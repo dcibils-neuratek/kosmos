@@ -122,6 +122,19 @@ function stream:position()
 end
 
 --
+-- **What the sound being heard is made of** (`docs/player.md` P10a): its 31
+-- bands, 20 Hz to 20 kHz, into `t[1]` to `t[31]`, and `t.rms_l`, `t.rms_r`,
+-- `t.peak_l`, `t.peak_r` - decibels below full scale, -96 the floor, after
+-- this stream's gain. The server measures every period and leaves the last
+-- sixteen in the ring; this is a load, not a round trip, and the table is
+-- the caller's own, filled in place. Returns the spectrum's number, so a
+-- caller can tell a new one; 0 when there is none, and `t` is untouched.
+--
+function stream:spectrum(t)
+  return sys.ring_spectrum(self.ring, t)
+end
+
+--
 -- How many frames between a sample written now and that sample being heard.
 --
 -- This is the number to divide by `self.rate` for a latency in seconds, and

@@ -129,8 +129,7 @@ table.plain th { font-size: 13px; color: var(--muted); font-weight: 600; }
   <tr><th>Piece</th><th>Supplied by</th><th></th></tr>
   <tr><td>The bands, the levels and the peaks</td><td><b>the audio server</b>, per stream, in C: 31 band-pass filters a third of an octave wide over each period after gain, each band's energy in decibels; RMS and peak a channel. With the vector unit, a few hundredths of a millisecond a period</td><td>new</td></tr>
   <tr><td>Where they travel</td><td><b>a region</b>, the stream's ring's header: a sequence number and the bands, written every period. It recurs on the device's clock, so it is data, not a message (<code>CLAUDE.md</code>, <i>Control by message, data by shared memory</i>). Today's peak is a message asked four times a second</td><td>new field</td></tr>
-  <tr><td>The rise, the fall and the held peak</td><td><b>the Spectrum Kit</b>, in C: the newest bands read from the ring, the ballistics applied, the bars filled into a surface</td><td>new</td></tr>
-  <tr><td>Drawing it</td><td><b>the UI kit</b>, <code>ui.spectrum</code>: lamps, bars or line, in the theme's colours, its fills in C</td><td>new, reusable</td></tr>
+  <tr><td>The rise, the fall and the held peak, and drawing it</td><td><b>the UI kit</b>, <code>ui.spectrum</code>, in Lua: the spectrum being heard read from the ring, the ballistics applied, the bars drawn in the theme's colours. (This said a Spectrum Kit in C; it is 31 numbers a frame, and nothing moves into C without a profile.)</td><td>new, reusable</td></tr>
   <tr><td>Music</td><td>places it, picks the stream, and opens the big view on a click</td><td>a few lines</td></tr>
 </table>
 <div class="q"><b>Agreed, 24 November 2026</b>: "bars, 31 bands, and yes to the big view". Written into <code>player.md</code> as step P10a, with its architecture in the diagram <code>player-architecture.png</code>.</div>

@@ -43645,3 +43645,54 @@ waited 37 ms is not answered by this; it is what keeps it from being heard.
 guest stops saying anything with twenty-odd of the gallery's twenty-six
 applications started. The gallery now prints the guest's last sixty
 lines when `tile` does not answer.
+
+## 18.1029 Music's spectrum: 31 bands measured in the audio server, read from the ring
+
+**The twenty lamps are a spectrum** (`player.md` P10a; Diego, 24 November
+2026: "the level meter in music is really bad", "like a eq viasualizar",
+and from `music-visualizer.html`: "bars, 31 bands, and yes to the big
+view"). The audio server runs a bank of 31 third-octave band-pass filters
+per stream (`user/include/audiobands.h`): IEC 61260's centres from 20 Hz to
+20 kHz, two RBJ biquads a band in a row, over the stream's mono sum after
+its gain and the master's, so the bars are what is heard. It is C with
+GCC's vector types, four lanes of eight; a band past 0.45 of the rate is
+not measured. Each period's 31 bands, its RMS and its peak a channel go
+into the stream's ring: the header page keeps the last sixteen, each
+stamped with the frame the period ends on in `frames_played`'s unit, and
+`audio_ring_spectrum` hands a reader the newest one it has heard - so the
+bars move with the speaker, not a device's depth ahead of it. One writer,
+one reader, and a count read again after the copy, so there is no lock.
+`sys.ring_spectrum` fills a table the caller reuses, `stream:spectrum(t)`
+and `q:spectrum(t)` reach it, and `ui.spectrum` in the UI kit moves and
+draws the bars: up at once, down 24 dB a second, each band's peak held a
+second, -60 to 0 dB, green to yellow to red, with left and right levels
+under them. In Music the strip at the right of what is playing is the
+spectrum; a click fills the main view with it, its frequencies under the
+bars, and a click or Escape goes back. The volume and the device's name
+moved left of it, to the end of the bar's row.
+
+The plan said a Spectrum Kit in C for the bars; they are Lua in
+`ui.spectrum`, 31 numbers and 35 rectangles a frame, with nothing
+measured asking for C (`player.md`, `music-visualizer.html` and the
+diagram corrected).
+
+**Proved by** `tools/test_audiobands.c` in `host`, natively and under
+Rosetta: a full-scale sine at each of the 31 centres reads within 0.07 dB
+of 0 in its own band, and two bands away at least 20 dB less - 17 below
+the 20 kHz band at 48 kHz, which Nyquist crowds, held to 15 there; RMS and
+peak 0 dB for full scale and -6.02 for half; silence and an empty period
+the floor; at 44.1 kHz thirty bands, the 20 kHz one the floor; and the
+vector loop the scalar one to a hundredth of a decibel over noise in
+periods of odd lengths. A second of 48 kHz costs 0.62 ms vectored on this
+Mac, 1.91 ms scalar. **Control**: one of the vector loop's two stages left
+out - the vector and scalar loops 38.5 dB apart, and the check fails.
+
+And by `x86-player`: the album's 997 Hz tone at half scale, as Music read
+it from its ring, is band 18 - 1 kHz - at -6.1 dB, left and right -6.1.
+**Control**: the album played again with the master muted, and no spectrum
+line may name a band above -40 dB - so the check reads what is heard, not
+the file.
+
+Found on the way: `audioring.h` is included by WebKit's media player as
+C++, where a struct declared inside another is nested; `struct
+audio_spectrum` is at file scope for it.

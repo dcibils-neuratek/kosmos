@@ -326,6 +326,52 @@ static int l_ring_position(lua_State *L)
 }
 
 /*
+ * `sys.ring_spectrum(ring, t)` -> its number, or 0 when there is none new
+ *
+ * The spectrum being heard (`audio_ring_spectrum`, `docs/player.md` P10a),
+ * into the caller's own table: `t[1]` to `t[31]` the bands from 20 Hz to
+ * 20 kHz, and `t.rms_l`, `t.rms_r`, `t.peak_l`, `t.peak_r`, all in decibels
+ * below full scale, -96 the floor. The same table every frame, so a window
+ * drawing it sixty times a second makes no garbage; the number says
+ * whether it is a spectrum the caller has not drawn yet.
+ */
+static int l_ring_spectrum(lua_State *L)
+{
+    struct audio_ring *r = ring_at(L, 1);
+    struct audio_spectrum sp;
+    uint32_t n;
+    int k;
+
+    luaL_checktype(L, 2, LUA_TTABLE);
+
+    if (r == NULL) {
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+
+    n = audio_ring_spectrum(r, audio_ring_played(r), &sp);
+
+    if (n != 0) {
+        for (k = 0; k < 31; k++) {
+            lua_pushnumber(L, (lua_Number)sp.band_cdb[k] / 100.0);
+            lua_rawseti(L, 2, k + 1);
+        }
+
+        lua_pushnumber(L, (lua_Number)sp.rms_cdb[0] / 100.0);
+        lua_setfield(L, 2, "rms_l");
+        lua_pushnumber(L, (lua_Number)sp.rms_cdb[1] / 100.0);
+        lua_setfield(L, 2, "rms_r");
+        lua_pushnumber(L, (lua_Number)sp.peak_cdb[0] / 100.0);
+        lua_setfield(L, 2, "peak_l");
+        lua_pushnumber(L, (lua_Number)sp.peak_cdb[1] / 100.0);
+        lua_setfield(L, 2, "peak_r");
+    }
+
+    lua_pushinteger(L, (lua_Integer)n);
+    return 1;
+}
+
+/*
  * `sys.ring_put(at, bytes)` -> true, or false when the ring is full.
  *
  * One period from a Lua string, which is how every source in Lua hands its
@@ -3325,6 +3371,7 @@ static const luaL_Reg sys_functions[] = {
     { "ring_ready",  l_ring_ready },
     { "ring_space",  l_ring_space },
     { "ring_position", l_ring_position },
+    { "ring_spectrum", l_ring_spectrum },
     { "ring_put",    l_ring_put },
     { "sleep",    l_sleep },
     { "ticks",    l_ticks },

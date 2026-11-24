@@ -4505,6 +4505,193 @@ function ui.history.draw(g, x, y, w, h, list, spec)
 end
 
 --------------------------------------------------------------------------
+-- **A spectrum** (`docs/player.md` P10a, agreed 24 November 2026: "bars,
+-- 31 bands, and yes to the big view"): a sound's bands as bars that rise at
+-- once and fall 24 dB a second, each band's peak held a second as a cap
+-- above it, and the left and right levels as two lines under them - from
+-- `stream:spectrum`, which reads what the audio server measured into the
+-- stream's ring. Here rather than in Music because anything that plays a
+-- sound may want to show it.
+--
+--   local sp = ui.spectrum.new()
+--   ui.spectrum.feed(sp, stream)           -- on the window's clock
+--   ui.spectrum.draw(g, x, y, w, h, sp, { levels = true, legend = false })
+--   ui.spectrum.moving(sp)                 -- anything still to fall
+--
+-- `feed` takes anything with a `spectrum(t)` method, a stream or a play
+-- queue. The scale is -60 to 0 dB, so a quiet passage still moves; green
+-- to 0.7 of it, yellow to 0.9, red above, as the system's meters are.
+--
+-- Lua and not C, against what the mockup's table first said: it is 31
+-- numbers and 35 rectangles a frame, and `CLAUDE.md` asks for a profile
+-- before anything moves into C; what the bars stand on - the bands - is C,
+-- in the server, and the one loop over samples there is.
+--------------------------------------------------------------------------
+
+ui.spectrum = {}
+
+local SPECTRUM_FLOOR = -60
+local SPECTRUM_FALL = 24          -- dB a second
+local SPECTRUM_HOLD = 1.0         -- seconds a peak is held
+
+function ui.spectrum.new()
+  local sp = { reading = {}, bars = {}, caps = {}, held = {}, seen = 0,
+               fresh = 0, level = { -96, -96 }, peak = { -96, -96 }, last = nil }
+
+  for k = 1, 31 do
+    sp.bars[k], sp.caps[k], sp.held[k] = SPECTRUM_FLOOR, SPECTRUM_FLOOR, 0
+  end
+
+  return sp
+end
+
+function ui.spectrum.feed(sp, source)
+  local hz = sp.hz or (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+
+  sp.hz = hz
+
+  local now = sys.ticks()
+  local dt = sp.last and math.min(0.1, (now - sp.last) / hz) or 0
+  local r = sp.reading
+  local n = source and source:spectrum(r) or 0
+
+  sp.last = now
+
+  -- A spectrum not new for a tenth of a second is a sound that stopped:
+  -- the bars fall to the floor rather than standing on its last period.
+  if n ~= 0 and n ~= sp.seen then
+    sp.seen, sp.fresh = n, now
+  end
+
+  local live = sp.seen ~= 0 and now - sp.fresh < hz // 10
+
+  for k = 1, 31 do
+    local v = live and math.max(SPECTRUM_FLOOR, math.min(0, r[k] or SPECTRUM_FLOOR))
+              or SPECTRUM_FLOOR
+    local b = sp.bars[k]
+
+    b = v > b and v or math.max(v, b - SPECTRUM_FALL * dt)
+    sp.bars[k] = b
+
+    if b >= sp.caps[k] then
+      sp.caps[k], sp.held[k] = b, SPECTRUM_HOLD
+    else
+      sp.held[k] = sp.held[k] - dt
+
+      if sp.held[k] < 0 then
+        sp.caps[k] = math.max(b, sp.caps[k] - SPECTRUM_FALL * 1.25 * dt)
+      end
+    end
+  end
+
+  local said = { live and r.rms_l or -96, live and r.rms_r or -96 }
+  local peaks = { live and r.peak_l or -96, live and r.peak_r or -96 }
+
+  for c = 1, 2 do
+    local l, p = sp.level[c], sp.peak[c]
+
+    sp.level[c] = said[c] > l and said[c] or math.max(said[c], l - SPECTRUM_FALL * dt)
+    sp.peak[c] = peaks[c] > p and peaks[c] or math.max(peaks[c], p - SPECTRUM_FALL * dt)
+  end
+
+  return live
+end
+
+-- Whether anything is above the floor, so a window knows to keep painting.
+function ui.spectrum.moving(sp)
+  for k = 1, 31 do
+    if sp.bars[k] > SPECTRUM_FLOOR or sp.caps[k] > SPECTRUM_FLOOR then return true end
+  end
+
+  return sp.level[1] > SPECTRUM_FLOOR or sp.level[2] > SPECTRUM_FLOOR
+end
+
+local SPECTRUM_GREEN, SPECTRUM_YELLOW, SPECTRUM_RED = 0xff34c759, 0xffffcc33, 0xffff453a
+
+local function spectrum_frac(v)
+  return math.max(0, math.min(1, (v - SPECTRUM_FLOOR) / -SPECTRUM_FLOOR))
+end
+
+-- A bar `f` of `h` tall from `bottom`: green, then yellow, then red.
+local function spectrum_bar(g, x, bottom, w, h, f)
+  local stops = { { 0.7, SPECTRUM_GREEN }, { 0.9, SPECTRUM_YELLOW }, { 1.0, SPECTRUM_RED } }
+  local from = 0
+
+  for _, s in ipairs(stops) do
+    local to = math.min(f, s[1])
+
+    if to > from then
+      local y0, y1 = bottom - math.floor(to * h + 0.5), bottom - math.floor(from * h + 0.5)
+
+      if y1 > y0 then g:fill(x, y0, w, y1 - y0, s[2]) end
+    end
+
+    from = s[1]
+    if f <= from then break end
+  end
+end
+
+-- The legend's frequencies, at the bands they name.
+local SPECTRUM_LEGEND = { { 2, "31" }, { 5, "63" }, { 8, "125" }, { 11, "250" },
+                          { 14, "500" }, { 17, "1k" }, { 20, "2k" }, { 23, "4k" },
+                          { 26, "8k" }, { 29, "16k" } }
+
+function ui.spectrum.draw(g, x, y, w, h, sp, spec)
+  spec = spec or {}
+
+  local foot = spec.levels and 18 or 0
+  local legend = spec.legend and gfx.height("ui") + 6 or 0
+  local top, gh = y + 2, h - foot - legend - 2
+  local gap = spec.gap or (w >= 600 and 6 or 3)
+  local bw = math.max(1, (w - gap * 30) // 31)
+  local x0 = x + (w - (bw * 31 + gap * 30)) // 2
+  local bottom = top + gh
+  local cap = gh >= 120 and 3 or 2
+
+  for k = 1, 31 do
+    local bx = x0 + (k - 1) * (bw + gap)
+    local f = spectrum_frac(sp.bars[k])
+
+    g:fill(bx, top, bw, gh, theme.track)
+    spectrum_bar(g, bx, bottom, bw, gh, f)
+
+    if sp.caps[k] > SPECTRUM_FLOOR then
+      local cy = bottom - math.floor(spectrum_frac(sp.caps[k]) * gh + 0.5)
+
+      g:fill(bx, math.max(top, math.min(bottom - cap, cy - cap)), bw, cap, theme.text)
+    end
+  end
+
+  if legend > 0 then
+    for _, l in ipairs(SPECTRUM_LEGEND) do
+      local cx = x0 + (l[1] - 1) * (bw + gap) + bw // 2
+
+      g:text(cx - gfx.measure(l[2], "ui") // 2, bottom + 5, l[2], theme.text_dim, nil, "ui")
+    end
+  end
+
+  if foot > 0 then
+    local ly = y + h - foot + 4
+    local lx = x0 + 12
+    local lw = x0 + bw * 31 + gap * 30 - lx
+
+    for c = 1, 2 do
+      local yy = ly + (c - 1) * 8
+      local p = sp.peak[c]
+
+      g:text(x0, yy - (gfx.height("ui") - 4) // 2 - 1, c == 1 and "L" or "R", theme.text_dim, nil, "ui")
+      g:fill(lx, yy, lw, 4, theme.track)
+      g:fill(lx, yy, math.floor(lw * spectrum_frac(sp.level[c]) + 0.5), 4, SPECTRUM_GREEN)
+
+      if p > SPECTRUM_FLOOR then
+        g:fill(lx + math.floor(lw * spectrum_frac(p) + 0.5) - 1, yy - 1, 2, 6,
+               p > -1 and SPECTRUM_RED or theme.text)
+      end
+    end
+  end
+end
+
+--------------------------------------------------------------------------
 -- **Who ran** (`docs/sysmonitor.md` S6): a lane a processor over the last
 -- `#lane.bands` ticks - two seconds - a colour a band, from what each core
 -- records at every tick (`sys.sched_lane`). Moved here from the Scheduler,

@@ -43,9 +43,9 @@
 --
 -- **Left for later steps**, as `player.md` orders them: the signal path,
 -- Up Next, the column browser, playlists made and edited, ratings set, the
--- mini player and the replicant (P8, P9); the equaliser and the L/R meter
--- (P10 - the one meter here is the server's peak of the stream, which is
--- one number); ReplayGain and crossfade (P11); Info, radio and the output
+-- mini player and the replicant (P8, P9); the equaliser (P10b - the
+-- spectrum and its L/R levels are P10a's, here); ReplayGain and crossfade
+-- (P11); Info, radio and the output
 -- chooser (P12). The window draws none of their controls until they do
 -- something: a control that does nothing is a lie on the screen.
 
@@ -414,7 +414,6 @@ if not q then print("music: " .. tostring(qwhy)) end
 local now = {}                   -- `q:now()`, as of the last pass
 local verdict                    -- the server's word on the stream: { exact, why }
 local device_name = ""
-local peak = 0
 local level = 1.0                -- the volume, 0 to 1
 local badge_said = nil
 
@@ -593,7 +592,12 @@ local nowv = ui.view{ x = 0, y = L.head, w = W, h = NOW_H, follow = { "left", "r
 
 -- The transport's places, in the band, laid out by `place_now`.
 local spots = {}
-local TOOLS_W = 300
+local TOOLS_W = 340
+
+-- **The spectrum** (`player.md` P10a): its bars in the strip, and the whole
+-- of the main view while `big` - a click on either changes which.
+local spectrum = ui.spectrum.new()
+local big = false
 
 local function place_now(w)
   local x = 16 + 68 + 14
@@ -606,10 +610,11 @@ local function place_now(w)
   spots["repeat"] = { x = x + 144, y = ty + 6, w = 20, h = 20 }
 
   local bx = x + 190
-  local bw = math.max(80, w - TOOLS_W - bx - 60)
+  local bw = math.max(80, w - TOOLS_W - bx - 200)
 
   spots.bar = { x = bx + 44, y = ty + 12, w = bw - 88, h = 8 }
-  spots.vol = { x = w - TOOLS_W + 60, y = 62, w = 110, h = 8 }
+  spots.vol = { x = w - TOOLS_W - 130, y = ty + 12, w = 100, h = 8 }
+  spots.spec = { x = w - TOOLS_W + 10, y = 6, w = TOOLS_W - 26, h = NOW_H - 12 }
 end
 
 local function arrow(g, x, y, s, colour, back)
@@ -738,24 +743,8 @@ function nowv:draw(g)
 
   if s then g:fill_round(b.x + math.floor(b.w * frac) - 6, b.y - 2, 12, 12, theme.text, 6) end
 
-  -- The meter: the server's peak of this stream, one number - the L/R
-  -- meter is P10's, in the server.
-  local mx, my = self.w - TOOLS_W + 20, 22
-  local lamps = math.floor(math.min(1, peak) * 20 + 0.5)
-
-  g:text(mx, my - 3, "level", theme.text_dim, nil, "ui")
-
-  for i = 1, 20 do
-    local colour = theme.track
-
-    if i <= lamps then
-      colour = i <= 14 and theme.good or i <= 18 and 0xffffcc33 or theme.bad
-    end
-
-    g:fill(mx + 40 + (i - 1) * 7, my, 5, 8, colour)
-  end
-
-  -- The volume: this stream's gain at the server, full being unchanged.
+  -- The volume: this stream's gain at the server, full being unchanged;
+  -- and which device plays, above it.
   local v = spots.vol
 
   g:line_icon(v.x - 24, v.y - 4, level > 0 and "sound" or "muted", theme.text_dim)
@@ -764,9 +753,21 @@ function nowv:draw(g)
   g:fill_round(v.x + math.floor(v.w * level) - 6, v.y - 4, 12, 12, theme.text, 6)
 
   if device_name ~= "" then
-    local d = ui.fitted(device_name, TOOLS_W - 30, "ui")
+    local d = ui.fitted(device_name, v.w + 60, "ui")
 
-    g:text(self.w - 16 - gfx.measure(d, "ui"), 76, d, theme.text_dim, nil, "ui")
+    g:text(v.x + v.w - gfx.measure(d, "ui"), v.y - 26, d, theme.text_dim, nil, "ui")
+  end
+
+  -- The spectrum, as heard: in the strip, or here as the frame it was
+  -- while the main view shows it large.
+  local sr = spots.spec
+
+  if big then
+    g:frame_round(sr.x, sr.y, sr.w, sr.h, theme.line_soft, 6)
+    g:text(sr.x + (sr.w - gfx.measure("Back to the list", "ui")) // 2,
+           sr.y + (sr.h - gfx.height("ui")) // 2, "Back to the list", theme.text_dim, nil, "ui")
+  else
+    ui.spectrum.draw(g, sr.x, sr.y, sr.w, sr.h, spectrum, { levels = true })
   end
 end
 
@@ -834,6 +835,9 @@ function nowv:mouse(action, x, y)
             q:shuffle(not q.shuffled)
           elseif name == "repeat" then
             q:repeating(({ off = "all", all = "one", one = "off" })[q.repeat_mode])
+          elseif name == "spec" then
+            big = not big
+            print("music: spectrum " .. (big and "big" or "in the strip"))
           end
 
           now = q:now()
@@ -1258,6 +1262,11 @@ local content_h = 0
 function main:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
 
+  if big then
+    ui.spectrum.draw(g, 24, 20, self.w - 48, self.h - 40, spectrum, { levels = true, legend = true })
+    return
+  end
+
   local saved = g:push(0, -top, self.w, self.h + top)
 
   -- Scrolled: everything below is drawn in the content's coordinates,
@@ -1366,6 +1375,13 @@ end
 
 function main:mouse(action, x, y)
   if action ~= "press" then return action == "release" or action == "move" end
+
+  if big then
+    big = false
+    print("music: spectrum in the strip")
+    win.dirty = true
+    return true
+  end
 
   win:focus_on(main)
 
@@ -1673,6 +1689,11 @@ function win:on_key(c)
       keep_in_view()
     end
     return true
+  elseif c == 27 and big then
+    big = false
+    print("music: spectrum in the strip")
+    win.dirty = true
+    return true
   elseif c == 27 and view == "album" then
     choose_view("albums")
     return true
@@ -1717,6 +1738,20 @@ local function play_given()
 end
 
 local asked_server = 0
+local spectrum_said = 0
+
+-- What the spectrum says, for the log and the suite: its loudest band, at
+-- which frequency, and the levels.
+local function spectrum_line()
+  local most, at = -999, 1
+
+  for k = 1, 31 do
+    if spectrum.reading[k] and spectrum.reading[k] > most then most, at = spectrum.reading[k], k end
+  end
+
+  return ("music: spectrum loudest band %d (%.0f Hz) at %.1f dB, L %.1f R %.1f dB"):format(
+    at, 10 ^ ((12 + at) / 10), most, spectrum.reading.rms_l or -96, spectrum.reading.rms_r or -96)
+end
 local asked_device = 0
 local painted = 0
 local first_pass = true
@@ -1760,7 +1795,7 @@ function win:on_frame()
     q:tick()
     now = q:now()
 
-    -- Four times a second: what the server did to this stream, and its peak.
+    -- Four times a second: what the server did to this stream.
     if now.song and t - asked_server > hz // 4 then
       asked_server = t
 
@@ -1769,7 +1804,6 @@ function win:on_frame()
       for _, st in ipairs(audio.streams() or {}) do
         if st.stream == id then
           verdict = { exact = st.exact, why = st.why }
-          peak = (st.peak or 0) / 32767
         end
       end
 
@@ -1794,13 +1828,24 @@ function win:on_frame()
       end
     end
 
-    -- Painted ten times a second while playing: the bar, the time, the meter.
-    if q.playing and t - painted > hz // 10 then
+    -- The spectrum read every pass - a load from the ring, no message -
+    -- and painted while it moves; the bar and the time ten times a second.
+    local live = ui.spectrum.feed(spectrum, q)
+    local moving = ui.spectrum.moving(spectrum)
+
+    if live and t - spectrum_said > hz * 2 then
+      spectrum_said = t
+      print(spectrum_line())
+    end
+
+    if moving then
+      changed = true
+    elseif q.playing and t - painted > hz // 10 then
       painted = t
       changed = true
     end
 
-    self.poll_wait_ticks = (q.playing or refreshing) and 1 or nil
+    self.poll_wait_ticks = (q.playing or refreshing or moving) and 1 or nil
   else
     self.poll_wait_ticks = refreshing and 1 or nil
   end

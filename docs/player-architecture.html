@@ -89,7 +89,7 @@
       <div class="row" style="grid-template-columns:1.3fr 1.2fr 1fr">
         <div class="box new"><span class="tag">NEW</span><b><code>library.lua</code> - the Library kit</b><p>songs, albums (compilations grouped), artists, playlists, smart rules, ratings, plays, history; facts kept as attributes on the files, found by query (decision 3); refreshed by the folder's pulse</p></div>
         <div class="box new"><span class="tag">GROWS</span><b><code>tags.lua</code> - the tag reader</b><p>as now: ID3v2/v1, WAV <code>LIST</code>. New: Vorbis comments, FLAC <code>PICTURE</code>, MP4 <code>ilst</code>/<code>covr</code>, <code>iTunSMPB</code>, LAME delay, ReplayGain, AIFF</p></div>
-        <div class="box"><b>ui, prefs, places, radio</b><p>the window, settings, USB drives, internet radio; covers by name to the window manager; <b><code>ui.spectrum</code></b>, the spectrum's widget (NEW, P10a)</p></div>
+        <div class="box"><b>ui, prefs, places, radio</b><p>the window, settings, USB drives, internet radio; covers by name to the window manager; <b><code>ui.spectrum</code></b> (NEW, P10a): the spectrum being heard read from a stream's ring, up at once and down 24 dB a second, peaks held a second, the bars drawn - Music's strip and big view, Groove, Video, the Mixer after</p></div>
       </div>
     </div>
     <div class="layer c"><h2>Kits (C, linked into <code>media.elf</code> with the POSIX layer)</h2>
@@ -102,7 +102,6 @@
         <div class="box later-box"><span class="tag later">TIER 2</span><b>ReplayGain, crossfade</b><p>in the feeder, with dither, only when asked; the badge says so</p></div>
       </div>
       <div class="row" style="grid-template-columns:1fr;margin-top:10px">
-        <div class="box new"><span class="tag">NEW</span><b>The Spectrum Kit - <code>/Kosmos/Kits/spectrum</code></b><p>given a stream's ring: the newest 31 bands and the levels read from its header, up at once and down 24 dB a second, peaks held a second, the bars filled into a surface - for Music's strip and big view, and Groove, Video, the Mixer and a desklet after (P10a, agreed 24 November)</p></div>
       </div>
     </div>
     <div class="layer srv"><h2>Servers and drivers</h2>

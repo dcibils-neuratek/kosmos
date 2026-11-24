@@ -13,6 +13,7 @@
 --   q:now()                  -- what is heard: { index, song, at, length,
 --                            --   playing, ended, source, stream, why }
 --   q:stream_id()            -- the stream, for `audio.streams()`'s `exact`
+--   q:spectrum(t)            -- its 31 bands as heard (`stream:spectrum`)
 --   q.on_heard = function(q, index, was, natural) end
 --   q:close()
 --   playqueue.facts(path)    -- a song's tags and its stream's format, for
@@ -749,6 +750,10 @@ end
 
 function Queue:stream_id()
   return self.stream and self.stream.id
+end
+
+function Queue:spectrum(t)
+  return self.stream and self.stream:spectrum(t) or 0
 end
 
 --------------------------------------------------------------------------

@@ -274,8 +274,8 @@ supply it?
 | **The stream at its own format**; the mix in 32 bits at the output's rate; the output following the highest-resolution stream; **bit-perfect reported** | **the audio server**, `audioproto.h`, `audio.c` | **grows** - the roadmap's *Hi-res* entry, written into `usbaudio.md` beside U7. Every program gets it, not only the player |
 | The equaliser | **the audio server**, per stream (`music.md` M4) | **new**, as agreed on 14 October |
 | **The spectrum's bands, the levels and the peaks** | **the audio server**, per stream, after gain: 31 band-pass biquads a third of an octave wide (IEC 61260's centres, 20 Hz to 20 kHz) over the stream's mono sum, each band's energy over the period in decibels; RMS and peak a channel. C with vector types, 31 filters in four lanes of eight; about 7 million multiplies a second at 48 kHz, a few hundredths of a millisecond a period | **new** - Groove, Video, the Mixer and a Deskbar desklet want it, and the equaliser shares its filter code |
-| **Where they travel** | **the stream's ring**, `audioring.h`: a sequence number, 31 bands and four levels in the header page, which has 4 KB free, written each period. It recurs on the device's clock, so it is data in a region, never a message (`CLAUDE.md`) | **new field** |
-| **The rise, the fall and the held peak; the drawing** | **a Spectrum Kit**, `/Kosmos/Kits/spectrum`, in C: given a stream's ring, it reads the newest bands, applies the ballistics by the time since it last looked, and fills bars into a surface in the theme's colours. `ui.spectrum` is its widget in the UI kit | **new** - one copy for every program that shows a sound |
+| **Where they travel** | **the stream's ring**, `audioring.h`: the last sixteen periods' spectra in the header page - 31 bands and four levels each, stamped with the frame the period ends on in `frames_played`'s unit - and a count the server publishes after each. A reader takes the newest it has heard (`audio_ring_spectrum`), so the bars move with the speaker rather than a device's depth ahead of it. It recurs on the device's clock, so it is data in a region, never a message (`CLAUDE.md`) | **new field** |
+| **The rise, the fall and the held peak; the drawing** | **the UI kit**, `ui.spectrum`, in Lua: `feed` reads the ring through `stream:spectrum(t)` into a table it reuses and moves the bars by the time since it last looked; `draw` fills 31 bars, their caps and the two levels in the theme's colours. Built 24 November 2026 | **new** - one copy for every program that shows a sound. This row said *a Spectrum Kit in C*; it is 31 numbers and 35 rectangles a frame, and nothing is moved into C without a profile that says so. If one ever does, `ui.spectrum`'s calls stay |
 | The device: M60 at 96/24, QEMU's speaker at 48/16, HD Audio | `xhci.c` and `uac_decode.c` (`usbaudio.md` U3, U7), the HAL's HD Audio | grows with U7 |
 | The hardware volume of a USB speaker | `uac_decode.c`'s feature unit, `xhci.c`'s class request | **new**, small - only if decision 6 chooses it; Mixer wants it too |
 | Files read | the Storage Kit and the POSIX layer inside the image (`w3.md`) | as it is |
@@ -453,8 +453,8 @@ At 192/24 they hold about 32 ms, still enough.
 **The window**, while playing, repaints the spectrum at the frame rate -
 sixty times a second, a damaged strip, or the big view's rectangle - and
 the bar and the time ten times a second. The spectrum's numbers come from
-the ring's header, which Music already maps: no message, no Lua table per
-frame, the bars filled in C. Paused, the bars fall to the floor and then
+the ring's header, which Music's own process holds: no message, and the
+same table filled every frame. Paused, the bars fall to the floor and then
 nothing is painted. **Opening a library** of ten
 thousand songs: the attributes' query, or the store, read in one go, and
 the grid drawn from it. Covers are decoded as they come into view, a few
@@ -539,13 +539,17 @@ repository. **Every check has a control that must fail.**
   - Control: a play counted at a skip must fail.
 - **P9 - the mini player, the replicant, the media keys.** The display
   harness opens both and presses the keys.
-- **P10a - the spectrum** (agreed 24 November 2026): the bands in the
-  server, the ring's field, the Spectrum Kit and `ui.spectrum`, the strip
-  and the big view in Music. A host test holds the filter bank: a tone at
-  each centre lands in its band and at least 20 dB under it in the bands
-  two away, and the vector loop matches the scalar one. In QEMU a 1 kHz
-  stream's ring says its loudest band is 1 kHz.
-  - Control: the bands computed and not written into the ring must fail.
+- **P10a - the spectrum** (agreed 24 November 2026, built the same day):
+  the bands in the server (`audiobands.h`), the ring's field, `ui.spectrum`,
+  the strip and the big view in Music. A host test holds the filter bank
+  (`tools/test_audiobands.c`): a tone at each centre lands in its band to
+  a decibel and at least 20 dB under it in the bands two away (15 below the
+  20 kHz band at 48 kHz, which Nyquist crowds), and the vector loop matches
+  the scalar one. In QEMU (`x86-player`) the album's 997 Hz tone at half
+  scale is the 1 kHz band at -6 dB in Music's spectrum, both channels -6.
+  - Control: one stage of the vector loop's two left out fails the host
+    test; the album played again with the master muted must read no band
+    above -40 dB, so the check reads what is heard rather than the file.
 - **P10b - the equaliser** (`music.md` M4, in the server). A tone through
   a band cut by 12 dB, measured in QEMU's WAV.
   - Control: the band set and not applied must fail.

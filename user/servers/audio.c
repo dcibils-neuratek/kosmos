@@ -30,6 +30,7 @@
 #include "kosmos.h"
 #include "audioring.h"
 #include "audioproto.h"
+#include "audiobands.h"
 #include "pcmconvert.h"
 #include "syscall.h"
 #include "usbaudioring.h"
@@ -85,6 +86,7 @@ struct conv {
 
 static struct stream streams[STREAM_MAX];
 static struct conv   convs[STREAM_MAX];
+
 static uint32_t      next_id = 1;
 static int32_t       master  = 256;
 
@@ -328,6 +330,35 @@ static bool converted(struct stream *s, unsigned frames)
     }
 }
 
+/*
+ * **Each stream's spectrum** (`docs/player.md` P10a): its 31 bands, run
+ * over what it put into the mix - after its gain and the master's, so the
+ * bars are what is heard - at the mix's rate, a period at a time, and
+ * written into its own ring with the frame it ends on. `bands_in` is that
+ * period as floats, made in the same loop that sums it.
+ */
+static struct audio_bands bands[STREAM_MAX];
+static float bands_in[HAL_SND_PERIOD_BYTES_MAX / 2];
+
+static void spectrum_out(unsigned i, unsigned samples)
+{
+    struct stream *s = &streams[i];
+    struct audio_spectrum sp;
+
+    if (bands[i].rate != mix_rate) {
+        audio_bands_prepare(&bands[i], mix_rate);
+    }
+
+    audio_bands_run(&bands[i], bands_in, samples / 2u);
+    audio_bands_take(&bands[i], sp.band_cdb, sp.rms_cdb, sp.peak_cdb);
+    sp.pad = 0;
+
+    /* In the stream's frames, as `frames_played` is: the frame this
+     * period ends on, which the speaker reaches a device's depth later. */
+    sp.at = s->convert ? s->consumed * s->rate / mix_rate : s->consumed;
+    audio_ring_put_spectrum(s->ring, &sp);
+}
+
 static bool mix(int32_t *out)
 {
     static int64_t acc[HAL_SND_PERIOD_BYTES_MAX / 2];
@@ -389,18 +420,21 @@ static bool mix(int32_t *out)
 
             for (k = 0; k < samples; k++) {
                 int32_t mag = (int32_t)((w[k] < 0 ? -(int64_t)w[k] : (int64_t)w[k]) >> 16);
+                int32_t side = (k & 1u) ? right : left;
 
                 if (mag > peak) {
                     peak = mag;
                 }
 
-                acc[k] += ((int64_t)w[k] * ((k & 1u) ? right : left)) / 256;
+                acc[k] += ((int64_t)w[k] * side) / 256;
+                bands_in[k] = (float)w[k] * ((float)side / (256.0f * 2147483648.0f));
             }
 
             s->peak = (uint32_t)peak;
             s->loud = peak > 0 && (left > 0 || right > 0);
             s->conv->got = 0;
             s->consumed += mix_frames;
+            spectrum_out(i, samples);
             mixed++;
             continue;
         }
@@ -411,6 +445,7 @@ static bool mix(int32_t *out)
         for (k = 0; k < samples; k++) {
             int32_t v = in[k];
             int32_t mag = (v < 0) ? -v : v;
+            int32_t side = (k & 1u) ? right : left;
 
             if (mag > peak) {
                 peak = mag;
@@ -418,7 +453,8 @@ static bool mix(int32_t *out)
 
             /* Even samples are the left channel, odd the right: that is what
              * interleaved stereo means and the only place a balance fits. */
-            acc[k] += ((int64_t)v * 65536 * ((k & 1u) ? right : left)) / 256;
+            acc[k] += ((int64_t)v * 65536 * side) / 256;
+            bands_in[k] = (float)v * ((float)side / (256.0f * 32768.0f));
         }
 
         s->peak = (uint32_t)peak;
@@ -429,6 +465,7 @@ static bool mix(int32_t *out)
          * was taken before this. `publish_positions` is where the two are
          * subtracted, and it is the only place that knows both. */
         s->consumed += mix_frames;
+        spectrum_out(i, samples);
         mixed++;
     }
 
@@ -947,6 +984,8 @@ static void do_open(const struct audio_request *req, long cap,
      * that has been used before is carrying the last stream's position and
      * the client would read it before the first period was ever mixed. */
     audio_ring_position(streams[i].ring, 0);
+    streams[i].ring->spectra = 0;       /* and its spectra, for the same reason */
+    audio_bands_prepare(&bands[i], mix_rate);
 
     /* The name is the client's own and nothing checks it: two copies of one
      * program get two streams called the same thing, which is right - they

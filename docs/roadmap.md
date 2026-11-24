@@ -1000,9 +1000,11 @@ viasualizar"; from `music-visualizer.html`: "bars, 31 bands, and yes to the
 big view"). The twenty lamps become 31 third-octave bars with held peaks
 and a thin left and right level, and a click opens them across the window.
 `player.md` P10a: the bands computed in the audio server per stream and
-written into the stream ring's header, a Spectrum Kit in C that reads them,
-moves the bars and fills them, `ui.spectrum` its widget - Groove, Video,
-the Mixer and a desklet after Music. Diagram: `player-architecture.png`.
+written into the stream ring's header, `ui.spectrum` in the UI kit reading
+them and moving and drawing the bars - Groove, Video, the Mixer and a
+desklet after Music. Diagram: `player-architecture.png`. **Built 24
+November 2026** (`testing.md` 18.1029); the Spectrum Kit in C the plan
+named became Lua in `ui.spectrum`, since nothing measured asks for C.
 
 **The dated screenshot has not been taken since 0.12.39 - found 24
 November 2026.** `make shot` (`tools/run_gallery.py`) fails every time it

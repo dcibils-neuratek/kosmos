@@ -123,7 +123,7 @@ FACE = ('fs.write("/Home/Preferences/appearance", { palette = "dark", fonts = { 
 # Everything Music says on the serial line when nothing has gone wrong. A
 # line it says that is none of these is a reason, which here is a fault.
 SAID_WELL = ("playing ", "heard ", "the queue ended", "library ", "badge ",
-             "search ", "opened ", "sorted by ")
+             "search ", "opened ", "sorted by ", "spectrum ")
 
 # The cover's four quarters: none of them a colour `music.lua` gives an
 # album without a picture (its SWATCHES), so the placeholder cannot pass.
@@ -283,6 +283,17 @@ def play_album(R, guest, wav, seen_name, during=None):
     guest.wait_for_line("music: the queue ended", "Music to play the album out", seen)
     end = settled(wav)
     return mark, end, seen
+
+
+def spectrum_lines(said):
+    """Music's spectrum lines in `said`: (band, dB, left, right) each."""
+    out = []
+
+    for m in re.finditer(r"music: spectrum loudest band (\d+) \(\d+ Hz\) at (-?[\d.]+) dB, "
+                         r"L (-?[\d.]+) R (-?[\d.]+) dB", said):
+        out.append((int(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4))))
+
+    return out
 
 
 def loud_seconds(left):
@@ -492,6 +503,17 @@ def main():
         why, facts = tone_check(samples(wav, mark, end))
         check(why is None, "the album as heard: %s" % why)
 
+        # **The spectrum** (`player.md` P10a): what the audio server measured
+        # into the stream's ring and Music read back - the tone's band, the
+        # 1 kHz one, the loudest, at the half scale it was made at, and both
+        # channels' level the same.
+        heard = spectrum_lines(said)
+        facts["spectrum"] = heard[-1] if heard else None
+        check(any(b == 18 and abs(db + 6.0) <= 1.5 and abs(l + 6.0) <= 1.5 and abs(r + 6.0) <= 1.5
+                  for b, db, l, r in heard),
+              "Music's spectrum never named the 1 kHz band at -6 dB for a 997 Hz tone at half "
+              "scale: %r" % heard)
+
         # The library the window read: the song's folder first, so it plays
         # at once, then everything - two albums, three songs.
         guest.wait_for_line("music: library 3 songs", "Music to read the whole library", seen)
@@ -645,8 +667,13 @@ def main():
                 time.sleep(1.0)
                 playing["shot"] = (R.parse_ppm(guest.screendump()), where)
 
+        seen = len(guest.seen)
         mark, end, _ = play_album(R, guest, wav, "the album muted", while_playing)
         control, _ = tone_check(samples(wav, mark, end))
+        muted = [h for h in spectrum_lines(guest.seen[seen:]) if h[1] > -40]
+        check(not muted,
+              "control: with the master muted the spectrum still read %r, so it is not "
+              "measuring what is heard" % muted)
         check(control is not None,
               "control: the tone check passed with the master muted, so it is "
               "not checking the sound")
@@ -710,9 +737,10 @@ def main():
 
     print("PASS: %d checks on Music (two FLAC songs joined at frame %d: %.2f s of %d Hz "
           "heard at %.2f Hz, worst %.0f steps off a sine; badge %r; search found it; "
-          "play pressed: %.2f s again; control muted: %s)"
+          "play pressed: %.2f s again; spectrum %r; control muted: %s)"
           % (checks, CUT, facts.get("seconds", 0), TONE, facts.get("hz", 0),
-             facts.get("residual", 0), facts.get("badge"), facts.get("pressed", 0), control))
+             facts.get("residual", 0), facts.get("badge"), facts.get("pressed", 0),
+             facts.get("spectrum"), control))
     return 0
 
 

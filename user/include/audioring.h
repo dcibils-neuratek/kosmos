@@ -77,6 +77,23 @@
  */
 #define AUDIO_RING_DATA    4096u
 
+/* The spectra a ring keeps: sixteen periods, 93 ms - more than a device and
+ * a USB speaker hold between them, so the one being heard is always here. */
+#define AUDIO_RING_SPECTRA 16u
+
+/*
+ * One period's spectrum, as `struct audio_ring` keeps sixteen of them -
+ * declared on its own rather than inside the ring, because C++ includes
+ * this file too (WebKit's media player) and would nest it there.
+ */
+struct audio_spectrum {
+    uint64_t at;                        /* frames played at the period's end */
+    int16_t  band_cdb[31];              /* hundredths of a dB; -9600 the floor */
+    int16_t  rms_cdb[2];                /* left, right */
+    int16_t  peak_cdb[2];
+    int16_t  pad;
+};
+
 struct audio_ring {
     uint32_t magic;
     uint32_t periods;
@@ -126,6 +143,24 @@ struct audio_ring {
      */
     volatile uint32_t read;
     volatile uint64_t frames_played;
+
+    /*
+     * **What the sound is made of, as it is heard** (`docs/player.md`
+     * P10a): the last sixteen periods' spectra, written by the server and
+     * read by whoever holds the ring - Music's bars first. Each says, in
+     * `at`, the stream's frames played when its period ends, in the unit
+     * `frames_played` is; a reader takes the newest whose `at` it has
+     * heard, so the bars move with the speaker rather than a device's
+     * depth ahead of it.
+     *
+     * The same discipline as the samples, the other way round: the server
+     * only writes, the client only reads, and `spectra` - monotonic, the
+     * count published - is the only number the two agree on.
+     * `audio_ring_spectrum` is the reading side, and why it needs no lock.
+     */
+    volatile uint32_t spectra;
+    uint32_t spectrum_reserved;
+    struct audio_spectrum spectrum[AUDIO_RING_SPECTRA];
 };
 
 /*
@@ -144,6 +179,12 @@ _Static_assert(offsetof(struct audio_ring, read) == 20,
                "the server's index moved; both sides must be rebuilt");
 _Static_assert(offsetof(struct audio_ring, frames_played) == 24,
                "the position moved, or needs padding it does not have");
+_Static_assert(offsetof(struct audio_ring, spectra) == 32,
+               "the spectra's count moved; both sides must be rebuilt");
+_Static_assert(offsetof(struct audio_ring, spectrum) == 40,
+               "the spectra moved; both sides must be rebuilt");
+_Static_assert(sizeof(struct audio_spectrum) == 80,
+               "a spectrum changed size; both sides must be rebuilt");
 _Static_assert(sizeof(struct audio_ring) <= AUDIO_RING_DATA,
                "the header has grown into the samples");
 
@@ -262,6 +303,63 @@ static inline uint64_t audio_ring_delay(const struct audio_ring *r,
     uint64_t heard = r->frames_played;
 
     return (written > heard) ? written - heard : 0;
+}
+
+/*
+ * **A period's spectrum, published** by the server: written into the slot
+ * after the last one, then the count, behind a barrier - the slot's bytes
+ * land before the number that says they are there.
+ */
+static inline void audio_ring_put_spectrum(struct audio_ring *r,
+                                           const struct audio_spectrum *sp)
+{
+    uint32_t n = r->spectra;
+
+    __builtin_memcpy((void *)&r->spectrum[n % AUDIO_RING_SPECTRA], sp, sizeof(*sp));
+    RING_BARRIER();
+    r->spectra = n + 1;
+}
+
+/*
+ * **The spectrum being heard**, copied into `out`: the newest whose `at`
+ * is no later than `played`, or the oldest kept when none is yet. Returns
+ * its number, counting from one, so a reader can tell a new one from the
+ * one it drew last; nought when the ring has none, or when the server wrote
+ * over the one being copied, which a reader takes as "nothing new".
+ *
+ * **Why no lock.** The server writes slot `n % 16` and only then counts it,
+ * so slots `n - 15` to `n - 1` are whole while the count reads `n`. A copy
+ * can still be overtaken - the server lapping the reader - and the count
+ * read again after the copy says whether it was: a slot that is still at
+ * least fifteen back from the newer count was not touched.
+ */
+static inline uint32_t audio_ring_spectrum(const struct audio_ring *r, uint64_t played,
+                                           struct audio_spectrum *out)
+{
+    uint32_t n = audio_ring_acquire(&r->spectra), first, i, pick = 0;
+
+    if (n == 0) {
+        return 0;
+    }
+
+    first = n > AUDIO_RING_SPECTRA - 1 ? n - (AUDIO_RING_SPECTRA - 1) : 0;
+
+    for (i = n; i-- > first;) {
+        pick = i;
+        if (r->spectrum[i % AUDIO_RING_SPECTRA].at <= played) {
+            break;
+        }
+    }
+
+    __builtin_memcpy(out, (const void *)&r->spectrum[pick % AUDIO_RING_SPECTRA], sizeof(*out));
+    RING_BARRIER();
+
+    n = r->spectra;
+    if (n - pick > AUDIO_RING_SPECTRA - 1) {
+        return 0;                       /* overtaken while it was copied */
+    }
+
+    return pick + 1;
 }
 
 static inline int audio_ring_valid(const struct audio_ring *r)
