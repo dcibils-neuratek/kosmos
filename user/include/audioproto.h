@@ -175,6 +175,8 @@ struct audio_reply {
     uint32_t late;              /* worst gap between turns, microseconds */
     uint32_t kept;              /* periods kept in the device now (4i e) */
     uint32_t device_dry;        /* looks that found the device empty */
+    uint32_t speaker_short;     /* gaps a USB speaker had mid-sound */
+    uint32_t speaker_keep;      /* how far ahead it is kept now, microseconds */
     uint32_t count;             /* how many entries in `list` are filled */
 
     struct audio_stream_info list[AUDIO_LIST_MAX];

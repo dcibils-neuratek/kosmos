@@ -865,9 +865,9 @@ def controls(text, said, doc, temperatures, tiles, gpu_why, battery, cost, pace_
     if not missing({k: v for k, v in said.items() if k != (26, "processes")}, doc):
         bitten.append("the inventory did not miss row 26 taken off the Processes page")
 
-    # A row the document has, asked for though no page tells it yet (S8's).
+    # A row the document has that no page tells: LLM Monitor's, never here.
     if not missing(said, doc, rows=[87]):
-        bitten.append("the inventory passed row 87, which no page tells yet")
+        bitten.append("the inventory passed row 87, which no page tells")
 
     # Nebula at a process's privilege.
     broken = dict(said)
@@ -1177,8 +1177,8 @@ def main():
             else:
                 check(False, "the Overview has no %s tile, or the sidebar no Overview" % page)
 
-            # The rows as last said: LLM's arrives with its server's first
-            # answer, and every row under it moves down.
+            # The rows as last said: a row that arrives after the first
+            # paint moves every row under it down.
             side.update((s_.group(1), (int(s_.group(2)), int(s_.group(3))))
                         for s_ in re.finditer(r"sysmon: sidebar (\S+) at (\d+),(\d+)", guest.seen[start:]))
 
@@ -1441,28 +1441,21 @@ def main():
             check(False, "System Monitor's grip was not tried: moved %r, the sidebar %r"
                   % (moved and moved.group(0), sorted(side)))
 
-        # ---- LLM, twice: one LLM Monitor, the second click raising it ----
-        # It opened another on every click (Diego on the M700, 23 November).
-        # Last but the meters, since LLM Monitor's window lands over this one.
-        # Its row comes with the LLM server's first answer, so it is waited
-        # for and read now rather than with the others.
-        said("sysmon: sidebar llm at ", start, 30)
-        side = dict((s_.group(1), (int(s_.group(2)), int(s_.group(3))))
-                    for s_ in re.finditer(r"sysmon: sidebar (\S+) at (\d+),(\d+)", guest.seen[start:]))
-        check("llm" in side, "the sidebar said no LLM row: %r" % sorted(side))
-
-        if "llm" in side:
-            mark = len(guest.seen)
-            click(ox + side["llm"][0], oy + side["llm"][1])
-            first_open = said("wm: launching /Kosmos/Apps/llmmon.lua", mark, 10)
-            shown = said("wm: window LLM Monitor at ", mark, 60)
-            mark = len(guest.seen)
-            click(ox + side["llm"][0], oy + side["llm"][1])
-            raised = said("wm: /Kosmos/Apps/llmmon.lua has a window, raised", mark, 10)
-            again = "wm: launching /Kosmos/Apps/llmmon.lua" in guest.seen[mark:]
-            check(first_open is not None and shown is not None and raised is not None and not again,
-                  "LLM twice did not open one LLM Monitor and raise it: %r, %r, %r, launched again %r"
-                  % (first_open, shown, raised, again))
+        # ---- No LLM: System Monitor is the machine's parts ----
+        # Diego, 24 November 2026: "remove the llm monitor entry from the
+        # system monitor", "system monitor is for hardware components". The
+        # LLM server runs here, and the window looked for it every tenth
+        # sample: so a dozen samples after it serves, a row or a tile for it
+        # would be up. Its control is what this replaced - the row was there,
+        # and LLM twice clicked it, until 0.12.109.
+        serving = said("llm: serving /Running/llm", 0, 30)
+        time.sleep(14)
+        guest._read_available()
+        rows = re.findall(r"sysmon: sidebar (\S+) at ", guest.seen[start:])
+        tiles = (re.findall(r"sysmon: tiles (.*)", guest.seen[start:]) or [""])[-1]
+        check(serving is not None and "llm" not in rows and "llm" not in tiles.split(", "),
+              "System Monitor showed the LLM, or its server never ran to show: served %r, "
+              "the rows %r, the tiles %r" % (serving, sorted(set(rows)), tiles))
 
         # ---- The Deskbar's meters open the Overview (row 103) ----
         meters = re.findall(r"deskbar: the meters at (\d+)", guest.seen[start:])

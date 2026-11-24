@@ -529,25 +529,6 @@ SOURCES.programs = {
   end,
 }
 
--- The LLM server's counts, while it runs: a message.
-SOURCES.llm = {
-  calls = 0, messages = 1,
-  ask = function(self) return self.llm_lib.stats() end,
-  take = function(self, s)
-    if not s then
-      self.llm_now = nil
-      return false
-    end
-
-    local wrote, answer = self.llm:take(s)
-
-    self.llm_now = s
-    if answer then self.llm_last = answer end
-
-    ui.history.push(self.llm_h, { wrote }, self.columns)
-    return true
-  end,
-}
 
 -- The window manager's windows, while the Processes page shows: how each
 -- process draws (its **draws** column). A message a page of windows.
@@ -629,8 +610,6 @@ function S:arrange()
 
   for _, d in ipairs(self.drives) do list[#list + 1] = drive_source(d) end
 
-  if self.llm_now then list[#list + 1] = SOURCES.llm end
-
   if self.wants.windows then list[#list + 1] = SOURCES.windows end
   if self.wants.rendering then list[#list + 1] = SOURCES.rendering end
   if self.wants.game then list[#list + 1] = SOURCES.game end
@@ -652,21 +631,10 @@ function S:arrange()
   self.sources = list
 end
 
--- Whether the LLM server answers now: asked when the window opens and every
--- tenth pace after, since it starts and stops on its own.
-function S:look_for_llm()
-  self.llm_lib = self.llm_lib or library("llm")
-
-  if not self.llm_lib then return end
-
-  local ok, s = pcall(self.llm_lib.stats)
-
-  self.llm_now = ok and s or nil
-end
 
 --
 -- `parts`, when given, is the set of parts a window shows - `cpu`,
--- `machine`, `processes`, `battery`, `gpu`, `network`, `drives`, `llm` -
+-- `machine`, `processes`, `battery`, `gpu`, `network`, `drives` -
 -- and only those are asked; who each process is is asked always, since
 -- every list of holders and programs names them.
 --
@@ -687,7 +655,7 @@ function M.new(counter_hz, columns, parts)
     cpu = meters.cpu(counter_hz, load0, cores),
     hot = meters.heat(counter_hz, info, sys.ticks()),
     procs = meters.processes(), net = meters.network(counter_hz),
-    gpu = meters.gpu(counter_hz), llm = meters.llm(),
+    gpu = meters.gpu(counter_hz),
     who_ran = meters.lanes(counter_hz, input), lane_readings = {}, game = nil,
     largest = {}, nebula_bytes = nil,
     drive = {}, drives = {}, totals = {}, temps = {}, busiest = {}, alive = 0,
@@ -737,7 +705,6 @@ function M.new(counter_hz, columns, parts)
   end
 
   if self:has("drives") then self:find_drives() end
-  if self:has("llm") then self:look_for_llm() end
   self:arrange()
   return self
 end
@@ -750,7 +717,7 @@ function S:clear()
   for c = 1, self.cores do self.core[c] = {} end
 
   self.heat_h, self.watts_h, self.memory_h, self.held_h = {}, {}, {}, {}
-  self.gpu_h, self.net_h, self.llm_h = {}, {}, {}
+  self.gpu_h, self.net_h = {}, {}
   self.gpu_clock_h, self.gpu_mem_h, self.gpu_disp_h, self.gpu_watts_h = {}, {}, {}, {}
   self.proc_hist = {}
   self.strip.share, self.strip.memory = {}, {}
@@ -809,15 +776,10 @@ end
 function S:take()
   self.samples = self.samples + 1
 
-  -- A stick comes and goes, and the LLM server starts and stops.
+  -- A stick comes and goes.
   if self.samples % 5 == 0 and self:has("drives") then
     self:find_drives()
     self:arrange()
-  end
-
-  if self.samples % 10 == 0 and not self.llm_now and self:has("llm") then
-    self:look_for_llm()
-    if self.llm_now then self:arrange() end
   end
 
   local quarter = self.pace_ticks // 4

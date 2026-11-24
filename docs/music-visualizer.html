@@ -1,0 +1,278 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Music's level meter replaced by a spectrum, drawn on 24 November 2026 from
+  Diego's ask: "the level meter in music is really bad", "i want something
+  much better", "like a eq viasualizar". A mockup first, as every window
+  is; nothing here is built. The sound is made by this page (a drum, a
+  bass and chords, synthesised), so the bars move as they would.
+-->
+<title>Music's Spectrum</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff; --accent: #2f6bdc;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --a-win: #1f2430; --a-side: #1a1e28; --a-raised: #262c39; --a-line: #333b4a;
+  --a-ink: #e9ecf1; --a-dim: #9aa3b2; --a-faint: #6b7486;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #6d9cf5; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #6d9cf5; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+h2 { font-family: var(--display); font-size: 20px; margin: 40px 0 10px; padding-top: 20px; border-top: 1px solid var(--rule); }
+.sub, p, li { max-width: 76ch; }
+.sub { color: var(--muted); margin: 0 0 22px; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0 22px; max-width: 820px; }
+.q b { font-family: var(--display); }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; max-width: 84ch; }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 8px; }
+table.plain { border-collapse: collapse; margin: 10px 0; max-width: 900px; width: 100%; }
+table.plain td, table.plain th { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.plain th { font-size: 13px; color: var(--muted); font-weight: 600; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; }
+.controls button { font: 600 14px var(--body); padding: 8px 16px; border-radius: 8px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); cursor: pointer; }
+.controls button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.controls .sep { width: 1px; height: 26px; background: var(--rule); }
+.controls label { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+
+/* The strip of Music's window that changes: what is playing, on top. */
+.win { width: 1100px; background: var(--a-win); color: var(--a-ink); border: 1px solid var(--a-line); border-radius: 12px;
+       box-shadow: 0 16px 44px rgba(0,0,0,.3); font-size: 13px; overflow: hidden; }
+.head { height: 40px; display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--a-line); background: var(--a-side); font-weight: 600; font-size: 14px; gap: 10px; }
+.head span { color: var(--a-dim); font-weight: 400; }
+.now { display: grid; grid-template-columns: 300px 1fr 330px; align-items: center; height: 120px; background: linear-gradient(180deg, #232938, #1f2430); }
+.who { display: flex; gap: 12px; align-items: center; padding-left: 16px; }
+.cover { width: 72px; height: 72px; border-radius: 6px; background: linear-gradient(135deg, #3a4f8f, #c0517a 60%, #f0a95a); box-shadow: 0 4px 14px rgba(0,0,0,.4); flex: none; }
+.who b { display: block; font-size: 14px; }
+.who span { color: var(--a-dim); display: block; }
+.who .fmt { font-family: var(--mono); font-size: 11px; color: var(--a-faint); margin-top: 4px; }
+.mid { padding: 0 20px; }
+.transport { display: flex; gap: 18px; justify-content: center; align-items: center; color: var(--a-dim); font-size: 16px; }
+.transport .play { width: 34px; height: 34px; border-radius: 50%; background: var(--a-ink); color: var(--a-win); display: grid; place-items: center; font-size: 13px; }
+.bar { display: grid; grid-template-columns: 40px 1fr 40px; gap: 10px; align-items: center; margin-top: 12px; color: var(--a-dim); font-family: var(--mono); font-size: 11px; }
+.bar i { height: 4px; border-radius: 2px; background: #3a4252; position: relative; display: block; }
+.bar i b { position: absolute; inset: 0 62% 0 0; background: var(--a-ink); border-radius: 2px; }
+.spec { padding: 0 16px 0 0; position: relative; }
+.spec canvas { display: block; width: 314px; height: 92px; cursor: pointer; }
+
+/* The bigger view: the spectrum where the list was, while it is chosen. */
+.big { border-top: 1px solid var(--a-line); padding: 18px 22px 16px; display: none; }
+.big.shown { display: block; }
+.big canvas { display: block; width: 1054px; height: 300px; }
+.big .legend { display: flex; justify-content: space-between; color: var(--a-faint); font-family: var(--mono); font-size: 11px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Music's spectrum</h1>
+<p class="sub">The twenty lamps beside what is playing become a spectrum: the sound split into bands from the lowest bass to the highest treble, each a bar that rises with its band and falls back smoothly, its peak held for a moment above it, and under it a thin left and right level. Click the spectrum and it fills the window, where the list was.</p>
+<div class="q"><b>Diego, 24 November 2026</b>: "the level meter in music is really bad", "i want something much better", "like a eq viasualizar".</div>
+
+<div class="controls">
+  <button id="go" class="on">▶ Play the sample sound</button>
+  <label><input type="checkbox" id="mute"> silent (the bars still move)</label>
+  <span class="sep"></span>
+  <button data-style="lamps">Lamps</button>
+  <button data-style="bars" class="on">Bars</button>
+  <button data-style="line">Line</button>
+  <span class="sep"></span>
+  <button data-bands="10">10 bands, the equaliser's</button>
+  <button data-bands="31" class="on">31 bands</button>
+</div>
+
+<div class="scroller">
+<div class="win">
+  <div class="head">Music <span>· Songs</span></div>
+  <div class="now">
+    <div class="who"><div class="cover"></div><div><b>Night Driver</b><span>Example Artist · Example Album</span><div class="fmt">MP3 · 44.1 kHz · 320 kbps</div></div></div>
+    <div class="mid">
+      <div class="transport"><span>⤮</span><span>⏮</span><span class="play">❚❚</span><span>⏭</span><span>↻</span></div>
+      <div class="bar"><span>1:24</span><i><b></b></i><span>3:52</span></div>
+    </div>
+    <div class="spec"><canvas id="small" width="628" height="184" title="Click for the big view"></canvas></div>
+  </div>
+  <div class="big" id="bigbox"><canvas id="big" width="2108" height="600"></canvas>
+    <div class="legend"><span>32 Hz</span><span>125</span><span>500</span><span>2 k</span><span>8 k</span><span>16 kHz</span></div>
+  </div>
+</div>
+</div>
+<p class="cap">The strip of Music's window that changes; the rest is as agreed in <code>music.html</code>. The song and its cover are examples. <b>Lamps</b> are the system's own meter look, segmented green to yellow to red; <b>Bars</b> are solid with a gradient; <b>Line</b> is a filled curve. Ten bands are the equaliser's own (32 Hz to 16 kHz, an octave apart), so moving a slider moves the bar under it; thirty-one are a third of an octave each, finer to look at.</p>
+
+<h2>How it moves</h2>
+<ul>
+  <li><b>Up at once, down slowly.</b> A band rises in the period that made it, and falls about 24 dB a second, so a drum is a jump and its fall is something the eye can follow.</li>
+  <li><b>The peak held.</b> The highest each band reached stays a second as a thin cap, then falls.</li>
+  <li><b>In decibels</b>, −60 to 0 dB, so a quiet passage still moves.</li>
+  <li><b>Sixty frames a second</b> while the song plays; nothing drawn while it is paused, the bars settling to the floor first.</li>
+  <li><b>Left and right</b> as two thin lines under the bars: the level (RMS) solid, the peak a tick, red at 0 dB.</li>
+</ul>
+
+<h2>What it is made of</h2>
+<p>The question asked of every piece (<code>CLAUDE.md</code>, <i>Kits supply, apps orchestrate</i>): Groove, Video, the Mixer and a Deskbar desklet all want a spectrum, and the equaliser wants its bands. So nothing of it is Music's.</p>
+<table class="plain">
+  <tr><th>Piece</th><th>Supplied by</th><th></th></tr>
+  <tr><td>The bands, the levels and the peaks</td><td><b>the audio server</b>, per stream, in C: 31 band-pass filters a third of an octave wide over each period after gain, each band's energy in decibels; RMS and peak a channel. With the vector unit, a few hundredths of a millisecond a period</td><td>new</td></tr>
+  <tr><td>Where they travel</td><td><b>a region</b>, the stream's ring's header: a sequence number and the bands, written every period. It recurs on the device's clock, so it is data, not a message (<code>CLAUDE.md</code>, <i>Control by message, data by shared memory</i>). Today's peak is a message asked four times a second</td><td>new field</td></tr>
+  <tr><td>The rise, the fall and the held peak</td><td><b>the Spectrum Kit</b>, in C: the newest bands read from the ring, the ballistics applied, the bars filled into a surface</td><td>new</td></tr>
+  <tr><td>Drawing it</td><td><b>the UI kit</b>, <code>ui.spectrum</code>: lamps, bars or line, in the theme's colours, its fills in C</td><td>new, reusable</td></tr>
+  <tr><td>Music</td><td>places it, picks the stream, and opens the big view on a click</td><td>a few lines</td></tr>
+</table>
+<div class="q"><b>Agreed, 24 November 2026</b>: "bars, 31 bands, and yes to the big view". Written into <code>player.md</code> as step P10a, with its architecture in the diagram <code>player-architecture.png</code>.</div>
+</div>
+
+<script>
+(() => {
+  const small = document.getElementById("small"), big = document.getElementById("big"), bigbox = document.getElementById("bigbox");
+  let style = "bars", bands = 31, ctx = null, analyser = null, out = null, running = false;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // The sample sound: four bars of a drum, a bass and chords, looped.
+  function start() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ctx.createAnalyser(); analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0;
+    out = ctx.createGain(); out.gain.value = document.getElementById("mute").checked ? 0 : 0.5;
+    const mix = ctx.createGain(); mix.connect(analyser); analyser.connect(out); out.connect(ctx.destination);
+    const bpm = 112, beat = 60 / bpm, t0 = ctx.currentTime + 0.1;
+    const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const chords = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
+    const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+    function kick(t) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+      g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35); o.connect(g); g.connect(mix); o.start(t); o.stop(t + 0.4); }
+    function hat(t, len, lvl) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = "highpass"; f.frequency.value = 7000;
+      g.gain.setValueAtTime(lvl, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(f); f.connect(g); g.connect(mix); s.start(t); s.stop(t + len + 0.02); }
+    function snare(t) { hat(t, 0.18, 0.5); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 190; g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12); o.connect(g); g.connect(mix); o.start(t); o.stop(t + 0.15); }
+    function note(t, m, len, type, lvl, cut) { const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = type; o.frequency.value = hz(m);
+      f.type = "lowpass"; f.frequency.value = cut; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lvl, t + 0.01); g.gain.setTargetAtTime(0, t + len * 0.8, 0.05);
+      o.connect(f); f.connect(g); g.connect(mix); o.start(t); o.stop(t + len + 0.3); }
+    let bar = 0;
+    function schedule() {
+      if (!running) return;
+      while (t0 + bar * 4 * beat < ctx.currentTime + 1.5) {
+        const tb = t0 + bar * 4 * beat, ch = chords[bar % 4];
+        for (let b = 0; b < 4; b++) { kick(tb + b * beat); if (b % 2) snare(tb + b * beat); }
+        for (let e = 0; e < 8; e++) hat(tb + e * beat / 2, 0.05, e % 2 ? 0.15 : 0.25);
+        for (let e = 0; e < 8; e++) note(tb + e * beat / 2, ch[0] - 24 + (e % 4 === 3 ? 7 : 0), beat / 2, "sawtooth", 0.22, 600);
+        ch.forEach(m => note(tb, m, beat * 3.6, "triangle", 0.09, 3000));
+        note(tb + beat * 2, ch[2] + 12, beat, "square", 0.04, 5000);
+        bar++;
+      }
+      setTimeout(schedule, 300);
+    }
+    running = true; schedule();
+  }
+
+  // Bands: edges spaced in octaves (10) or thirds of one (31), 32 Hz to 16 kHz.
+  const level = { small: [], big: [], peakS: [], peakB: [], heldS: [], heldB: [], l: 0, r: 0, lp: 0, rp: 0 };
+  function centres(n) { const lo = Math.log2(31.5), hi = Math.log2(16000); return Array.from({ length: n }, (_, i) => Math.pow(2, lo + (hi - lo) * i / (n - 1))); }
+  function measure(freq, n) {
+    const c = centres(n), half = n === 10 ? 0.5 : 1 / 6, binHz = ctx.sampleRate / analyser.fftSize, out = [];
+    for (const f of c) {
+      const a = Math.max(1, Math.floor(f * Math.pow(2, -half) / binHz)), b = Math.max(a + 1, Math.ceil(f * Math.pow(2, half) / binHz));
+      let p = 0; for (let k = a; k < b && k < freq.length; k++) p += Math.pow(10, freq[k] / 10);
+      out.push(10 * Math.log10(p + 1e-12) + 6);
+    }
+    return out;
+  }
+  // Up at once, down 24 dB a second; the peak held a second, then falling.
+  function ballistics(now, bars, peaks, held, dt) {
+    for (let i = 0; i < now.length; i++) {
+      const v = Math.max(-60, Math.min(0, now[i]));
+      bars[i] = bars[i] === undefined ? -60 : Math.max(v, bars[i] - 24 * dt);
+      if (peaks[i] === undefined || bars[i] >= peaks[i]) { peaks[i] = bars[i]; held[i] = 1; }
+      else if ((held[i] -= dt) < 0) peaks[i] = Math.max(-60, peaks[i] - 30 * dt);
+    }
+  }
+
+  const green = "#34c759", yellow = "#ffcc33", red = "#ff453a", track = "#2b3240", capC = "#e9ecf1";
+  function colourAt(f) { return f < 0.7 ? green : f < 0.9 ? yellow : red; }
+  function draw(cv, bars, peaks, meter) {
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height, s = W / 628 > 2 ? 2.4 : 1;
+    const foot = meter ? 22 * s : 0, top = 4 * s, h = H - foot - top, n = bars.length, gap = (n > 12 ? 3 : 6) * s, bw = (W - gap * (n - 1)) / n;
+    g.clearRect(0, 0, W, H);
+    const frac = v => (v + 60) / 60;
+    if (style === "line") {
+      const grad = g.createLinearGradient(0, top + h, 0, top); grad.addColorStop(0, green); grad.addColorStop(0.75, yellow); grad.addColorStop(1, red);
+      g.beginPath(); g.moveTo(0, top + h);
+      bars.forEach((v, i) => { const x = i * (bw + gap) + bw / 2, y = top + h - frac(v) * h; i ? g.lineTo(x, y) : g.lineTo(0, y), g.lineTo(x, y); });
+      g.lineTo(W, top + h - frac(bars[n - 1]) * h); g.lineTo(W, top + h); g.closePath();
+      g.globalAlpha = 0.35; g.fillStyle = grad; g.fill(); g.globalAlpha = 1; g.lineWidth = 2 * s; g.strokeStyle = grad;
+      g.beginPath(); bars.forEach((v, i) => { const x = i * (bw + gap) + bw / 2, y = top + h - frac(v) * h; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    } else {
+      const lamps = 16, lh = h / lamps;
+      for (let i = 0; i < n; i++) {
+        const x = i * (bw + gap), f = frac(bars[i]);
+        if (style === "lamps") {
+          for (let k = 0; k < lamps; k++) { const on = (k + 1) / lamps <= f + 1e-6; g.fillStyle = on ? colourAt(k / lamps) : track; g.fillRect(x, top + h - (k + 1) * lh + s, bw, lh - 2 * s); }
+        } else {
+          g.fillStyle = track; g.fillRect(x, top, bw, h);
+          const grad = g.createLinearGradient(0, top + h, 0, top); grad.addColorStop(0, green); grad.addColorStop(0.72, yellow); grad.addColorStop(1, red);
+          g.fillStyle = grad; g.fillRect(x, top + h - f * h, bw, f * h);
+        }
+        const py = top + h - frac(peaks[i]) * h; g.fillStyle = capC; g.fillRect(x, Math.min(top + h - 2 * s, py - 2 * s), bw, 2 * s);
+      }
+    }
+    if (meter) {
+      [[level.l, level.lp, "L"], [level.r, level.rp, "R"]].forEach(([rms, pk, name], j) => {
+        const y = H - foot + 6 * s + j * 8 * s, x0 = 12 * s, w = W - x0;
+        g.fillStyle = "#6b7486"; g.font = `${9 * s}px IBM Plex Mono, monospace`; g.fillText(name, 0, y + 5 * s);
+        g.fillStyle = track; g.fillRect(x0, y, w, 4 * s);
+        g.fillStyle = green; g.fillRect(x0, y, w * frac(rms), 4 * s);
+        g.fillStyle = pk > -1 ? red : capC; g.fillRect(x0 + w * frac(pk) - s, y - s, 2 * s, 6 * s);
+      });
+    }
+  }
+
+  let last = performance.now();
+  const freq = new Float32Array(4096), time = new Float32Array(8192);
+  function frame(t) {
+    const dt = Math.min(0.1, (t - last) / 1000); last = t;
+    if (analyser) {
+      analyser.getFloatFrequencyData(freq);
+      ballistics(measure(freq, bands), level.small, level.peakS, level.heldS, dt);
+      if (bigbox.classList.contains("shown")) ballistics(measure(freq, bands === 10 ? 31 : 62), level.big, level.peakB, level.heldB, dt);
+      analyser.getFloatTimeDomainData(time);
+      let sq = 0, pk = 0; for (const v of time) { sq += v * v; pk = Math.max(pk, Math.abs(v)); }
+      const rms = 20 * Math.log10(Math.sqrt(sq / time.length) + 1e-9) + 3, p = 20 * Math.log10(pk + 1e-9);
+      level.l = Math.max(rms, level.l - 24 * dt); level.r = Math.max(rms - 0.8, level.r - 24 * dt);
+      level.lp = Math.max(p, level.lp - 20 * dt); level.rp = Math.max(p - 0.6, level.rp - 20 * dt);
+    } else if (!level.small.length) {
+      // At rest, before Play: a plausible still frame, plainly the example.
+      const shape = i => -12 - i * 2.2 - (i % 3) * 3; level.small = Array.from({ length: bands }, (_, i) => shape(i * 10 / bands));
+      level.peakS = level.small.map(v => v + 5); level.l = -14; level.r = -15; level.lp = -6; level.rp = -7;
+    }
+    draw(small, level.small, level.peakS, true);
+    if (bigbox.classList.contains("shown") && level.big.length) draw(big, level.big, level.peakB, false);
+    if (!reduce || !analyser) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), 100);
+  }
+  requestAnimationFrame(frame);
+
+  document.getElementById("go").onclick = e => {
+    if (!ctx) { start(); e.target.textContent = "❚❚ Stop the sample sound"; return; }
+    if (ctx.state === "running") { ctx.suspend(); e.target.textContent = "▶ Play the sample sound"; } else { ctx.resume(); e.target.textContent = "❚❚ Stop the sample sound"; }
+  };
+  document.getElementById("mute").onchange = e => { if (out) out.gain.value = e.target.checked ? 0 : 0.5; };
+  document.querySelectorAll("[data-style]").forEach(b => b.onclick = () => { style = b.dataset.style; document.querySelectorAll("[data-style]").forEach(x => x.classList.toggle("on", x === b)); });
+  document.querySelectorAll("[data-bands]").forEach(b => b.onclick = () => { bands = +b.dataset.bands; level.small = []; level.peakS = []; level.heldS = []; level.big = []; level.peakB = []; level.heldB = [];
+    document.querySelectorAll("[data-bands]").forEach(x => x.classList.toggle("on", x === b)); });
+  small.onclick = () => { bigbox.classList.toggle("shown"); level.big = []; level.peakB = []; level.heldB = []; };
+})();
+</script>
+</body>
+</html>

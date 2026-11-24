@@ -339,6 +339,10 @@ def main():
                        if "error" in l.lower() or "not enough" in l.lower() or "died" in l.lower()
                        or l.startswith("maps") or l.startswith("writer") or "(maps)" in l or "(writer)" in l]
             print("opened: %s\ntrouble: %s" % (opened, trouble[-12:]), file=sys.stderr)
+            # And what the machine said last: "opened: []" alone was all a
+            # failure gave on 24 November, with not even the Deskbar up.
+            print("--- the guest's last lines ---\n%s"
+                  % "\n".join(guest.seen.replace("\r", "").splitlines()[-60:]), file=sys.stderr)
             raise Failure("tile did not arrange all %d windows: %s"
                           % (len(GALLERY) - 1, said or "it said nothing in five minutes"))
 

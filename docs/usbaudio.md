@@ -185,6 +185,22 @@ bytes a millisecond. The latency is the ring's depth: four periods, about
 23 ms, as HD Audio's is now, and *Decision 2* asks whether a USB output
 runs shallower.
 
+**And deeper when a gap is heard - 24 November 2026, 0.12.109.** On the
+M700 the Edifier M60 crackled, sounded harsh and thin, and its level went
+up and down (Diego: "it feels is going up and down in volume",
+"constantly"). The speaker was set once and never switched; what the
+server said was that it had gone up to 37 ms between two of its turns,
+while it keeps the speaker 23 ms ahead - so `xhci` found the ring short and
+played silence in the middle of the sound. QEMU, where the server never
+waits that long, recorded the same 44.1 kHz song into its 48 kHz speaker
+with no gap and no step past a clean sine's. So the depth is adaptive: 23
+ms to start, and **5 ms more each time a gap is heard mid-sound** - an
+interval `xhci` filled with silence between two periods that both had
+sound, which a pause is not - up to half the ring. `audio.stats()` says
+both, `speaker_short` and `speaker_keep` in microseconds. What it does not
+answer is why the server waited 37 ms, in the audio band; that is the
+cause, and this is what keeps it from being heard.
+
 **Pulled out mid-song.** `xhci` sees the port go (it already does), stops
 the endpoint and tells the server. The server marks the output gone and
 moves the mix to the machine's own device at once; the periods in the USB

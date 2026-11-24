@@ -13,9 +13,9 @@
 -- **Each tile gives its device's name, the one or two numbers that say how
 -- it is doing now, and a small graph of the history window**, as the
 -- drawing has them: the processor with a graph a core, heat and power,
--- memory, the GPU, the network, the drives, the LLM server while it runs,
--- and the busiest programs. **Nothing that is absent gets a tile**: under
--- QEMU there is no GPU tile, and the M700 has no battery, which the heat
+-- memory, the GPU, the network, the drives, and the busiest programs:
+-- the machine's parts, so no LLM (Diego, 24 November 2026). **Nothing
+-- that is absent gets a tile**: under QEMU there is no GPU tile, and the M700 has no battery, which the heat
 -- tile says rather than drawing a tile of its own.
 --
 -- **A measurement this machine does not give says so, in its place**, and
@@ -39,12 +39,11 @@ local UNMEASURED = cpu_page.UNMEASURED
 local GROUND = cpu_page.GRAPH_GROUND
 
 -- The drawing's colours for a part, the same in every look as Monitor's
--- red and green are: a temperature, a power, memory, the GPU, the LLM.
+-- red and green are: a temperature, a power, memory, the GPU.
 local HEAT_COL = 0xffff8a5c
 local MEM_COL  = 0xff4fb3ff
 local NEBULA_COL = 0xff2f7fc0    -- Nebula's part of memory, under the rest
 local GPU_COL  = 0xffb98cff
-local LLM_COL  = 0xffd98cff
 
 local PAD, GAP = 12, 12          -- in from a tile's edges, and between two
 local PIC = 46                   -- a tile's picture
@@ -399,31 +398,6 @@ function M.new(spec)
     }
   end
 
-  -- The LLM server, while it runs: the model, and tokens a second.
-  local function llm_tile()
-    return {
-      id = "llm", h = PAD + TOP_H + 10 + SMALL_H + PAD, opens = "llm",
-      draw = function(g, x, y, w)
-        local s = S.llm_now or {}
-        local model = (s.model or "") ~= "" and s.model:gsub("%.gguf$", "") or "Nothing loaded"
-        local last = S.llm_last and ("%.1f tokens/s last"):format(S.llm_last) or "nothing written yet"
-
-        top(g, x, y, w, picture(nil, "LLM"), "LLM", model, tostring(s.state or ""),
-            { { tostring(s.state == "answering" and "writing" or "idle"), last } })
-        graph(g, x + PAD, y + PAD + TOP_H + 10, w - 2 * PAD, SMALL_H, S.llm_h,
-              { mode = "line", most = math.max(1, ui.history.most(S.llm_h)), colours = { LLM_COL } })
-      end,
-      rows = function()
-        local s = S.llm_now or {}
-
-        return {
-          { 87, "Loaded", (s.model or "") ~= "" and s.model or tostring(s.state or "-") },
-          { 88, "Writing", S.llm_last and ("%.1f tokens a second"):format(S.llm_last) or "nothing written yet" },
-        }
-      end,
-    }
-  end
-
   -- The busiest five, by processor, each with its share and memory.
   local function busiest_tile()
     local ROW = UH + 6
@@ -476,7 +450,6 @@ function M.new(spec)
     if S.gpu_lib then list[#list + 1] = gpu_tile() end
     if S.card then list[#list + 1] = network_tile() end
     if #S.drives > 0 then list[#list + 1] = disks_tile() end
-    if S.llm_now then list[#list + 1] = llm_tile() end
 
     list[#list + 1] = busiest_tile()
     self.tiles = list
@@ -521,7 +494,7 @@ function M.new(spec)
   function page:stale()
     local want = { cpu = true, heat = true, memory = true, busiest = true,
                    gpu = S.gpu_lib ~= nil, network = S.card ~= nil,
-                   disks = #S.drives > 0, llm = S.llm_now ~= nil }
+                   disks = #S.drives > 0 }
     local have = {}
 
     for _, t in ipairs(self.tiles) do have[t.id] = true end

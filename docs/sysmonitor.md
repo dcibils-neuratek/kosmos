@@ -40,8 +40,11 @@ in `indicators.lua`. About This Machine (`machine.lua`) is an inventory
 rather than a monitor, and is at the end.
 
 "Goes to" names a page of System Monitor: **Overview**, **CPU**,
-**Memory**, **Processes**, **GPU**, **Disks**, **Network**, **LLM**, **Heat
-and power**.
+**Memory**, **Processes**, **GPU**, **Disks**, **Network**, **Heat and
+power**. **The LLM is not among them** (Diego, 24 November 2026: "remove
+the llm monitor entry from the system monitor", "system monitor is for
+hardware components"): rows 87-95 stay in LLM Monitor, and no page, tile
+or sidebar row of System Monitor shows them.
 
 ### Monitor - `sysmon.lua` ("System Monitor", the processors)
 
@@ -166,13 +169,13 @@ as a count, and its bar goes to **Memory** with the other pools.
 
 | # | What it shows | Where it comes from | Goes to |
 |---|---|---|---|
-| 87 | Loaded: the model, its quantisation, its size, where it runs ("on HD Graphics 530", "4 cores AVX2"); Loading %; Nothing | `llm.stats()` (`llmproto.h`) | LLM; Overview |
-| 88 | Writing: tokens a second now, the last minute's mean, the best | `answer_tokens`, `answer_us` | LLM; Overview |
-| 89 | Reading: tokens a second, so many in so long, so many kept | `prompt_tokens`, `prompt_us`, `kept_tokens` | LLM |
-| 90 | First word: how long a person waited, the last minute's range | `first_us` | LLM |
-| 91 | Writing over five minutes, a column every two seconds | `written_tokens` over `up_us` | LLM |
-| 92 | Who is asking: application, state, answers, read, written | `llm.stats().askers` | LLM; Processes (the selected process) |
-| 93 | "The LLM server does not answer: ..." | `llm.stats()`'s refusal | LLM |
+| 87 | Loaded: the model, its quantisation, its size, where it runs ("on HD Graphics 530", "4 cores AVX2"); Loading %; Nothing | `llm.stats()` (`llmproto.h`) | stays in LLM Monitor |
+| 88 | Writing: tokens a second now, the last minute's mean, the best | `answer_tokens`, `answer_us` | stays in LLM Monitor |
+| 89 | Reading: tokens a second, so many in so long, so many kept | `prompt_tokens`, `prompt_us`, `kept_tokens` | stays in LLM Monitor |
+| 90 | First word: how long a person waited, the last minute's range | `first_us` | stays in LLM Monitor |
+| 91 | Writing over five minutes, a column every two seconds | `written_tokens` over `up_us` | stays in LLM Monitor |
+| 92 | Who is asking: application, state, answers, read, written | `llm.stats().askers` | stays in LLM Monitor |
+| 93 | "The LLM server does not answer: ..." | `llm.stats()`'s refusal | stays in LLM Monitor |
 | 94 | **Inside**: a layer's heads and where they look, its neurons that fired, the residual stream, the candidates | `llm.inside()`, the ring of passages (`llmring.h`, `llminside.h`) | stays in LLM Monitor (see *What happens to each window*) |
 | 95 | **Story**: a token's passage as a tower, the logit lens | `llm.inside_layer` | stays in LLM Monitor |
 
@@ -287,7 +290,6 @@ of the above, and the suites hold that sentence (*How it is tested*).
   - **GPU**: its model, busy, the clock, asleep %, watts;
   - **each drive**: its name, reading and writing now;
   - **Network**: the card, in and out now;
-  - **LLM**, while the server runs: the model, tokens a second;
   - **Heat and power**: the package, the GPU and the battery, in one line;
   - **the busiest programs**: the top five by processor, each with its
     share and memory.
@@ -314,8 +316,8 @@ of the above, and the suites hold that sentence (*How it is tested*).
   sorting, columns shown, hidden and kept, End. Added to that, **the
   selected process in a strip under the table**: its processor share and
   memory over the minute, the drives it reads and writes (from each
-  drive's `.programs`), its connections (from `NET_OP_STATS`), its GPU
-  buffers and its LLM answers. Today those are four lists in four windows,
+  drive's `.programs`), its connections (from `NET_OP_STATS`), and its GPU
+  buffers. Today those are three lists in three windows,
   joined by process id. Here they become one.
 - **GPU**: GPU Monitor whole (rows 42-59) - the card, a chip for each
   engine (render, blitter, video, video enhance) with its share, busy, the
@@ -331,8 +333,6 @@ of the above, and the suites hold that sentence (*How it is tested*).
   disk's model and size, and its temperature after SMART.
 - **Network**: Network Monitor whole (rows 75-86). Added to that, once
   `NET_OP_INFO` says it, the link's speed.
-- **LLM**: LLM Monitor's main page (rows 87-93). **Inside** and **Story**
-  open LLM Monitor (see *What happens to each window*).
 - **Heat and power**: every temperature and every watt the machine
   measures, on one page. Each core's temperature as a row of numbers, and
   the package's against TjMax as a graph. The package's power against PL1
@@ -377,7 +377,7 @@ and pages that are mostly the old windows' code moved.
 | The card's name | `hardware.lua` | as it is |
 | The rendering mode's stages | `rendering.lua` | as it is |
 | The lanes' drawing (who ran) | moved out of `scheduler.lua` into the kit as **`ui.lanes`**, so the Scheduler and the CPU page draw with one copy | **moved** |
-| **The pages** | `user/lib/sysmon/`: `overview.lua`, `cpu.lua`, `memory.lua`, `processes.lua`, `gpu.lua`, `disks.lua`, `network.lua`, `llm.lua`, `heat.lua`. Each is a view and a `sample`, the old window's body moved in | **moved**, and new for Memory, Heat and power and the Overview |
+| **The pages** | `user/lib/sysmon/`: `overview.lua`, `cpu.lua`, `memory.lua`, `processes.lua`, `gpu.lua`, `disks.lua`, `network.lua`, `heat.lua`. Each is a view and a `sample`, the old window's body moved in | **moved**, and new for Memory, Heat and power and the Overview |
 | Processor time, user and kernel, speeds, each core's temperature | Nebula: `sys.cpuload()` | as it is |
 | The package's heat, RAPL's energy, PP1, the limits | Nebula: `sys.info()` | as it is. PP0 and DRAM later, small |
 | Processes and their threads, memory, band, core, file | Nebula: `sys.processes()`; the band names `sys.scheduler()` | as it is |
@@ -387,7 +387,6 @@ and pages that are mostly the old windows' code moved.
 | The GPU's counters and buffers | `intelgpu`: `GPU_OP_STATS` | as it is. The AMD driver's temperature later |
 | Network counts and connections | the network server: `NET_OP_STATS`, `NET_OP_INFO` | as it is. The link's speed later |
 | A drive's counts and its programs | each drive's server - `diskfs`, `ramfs`, `smbfs`, the sticks' - `.device` and `.programs` (`deviceproto.h`) | as it is. The model and size, then SMART, later |
-| The LLM's counts and askers | the LLM server: `llm.stats()` | as it is |
 | How each window draws; game mode | the window manager: `wmproto.windows()`, `rendering`, `game` | as it is |
 | Ending a process | Nebula: `sys.kill` with `needs processes` (`SPAWN_PROCCTL`) | as it is |
 | **History from the machine's start** | **a recorder**, a server in C that samples the totals every second and writes the rings into a region the Deskbar and System Monitor map read-only | **for Diego to decide**, decision 2 |
@@ -484,7 +483,6 @@ Only the totals are asked always, and they are cheap fixed shapes:
 | `gpu.stats()` | one message to `intelgpu`: a handful of register reads and its buffer table |
 | `fs.net_stats` | one message to the network server; its first page of connections |
 | `<drive>/.device` for each drive | one message to each drive's server: `/Home`, `/Temporary`, each stick, each share |
-| `llm.stats()`, while `/Running/llm` exists | one message |
 | `/Devices/battery`, where there is one | one message |
 | `sys.processes()` | a syscall, about a hundred rows: for Processes' table and the Overview's busiest five |
 
@@ -554,7 +552,7 @@ each.
 | **GPU Monitor** (`gpumon.lua`) | **Retired** once the GPU page shows rows 42-60 | S9 |
 | **Disk Monitor** (`diskmon.lua`) | **Retired** once the Disks page shows rows 61-74 | S9 |
 | **Network Monitor** (`netmon.lua`) | **Retired** once the Network page shows rows 75-86 | S9 |
-| **LLM Monitor** (`llmmon.lua`) | **Kept**, for Inside and Story, which are a lesson in how a model works rather than a meter (decision 4). Its main page's rows 87-93 are System Monitor's LLM page as well, drawn from the same `meters.lua` source, so they are not a second copy of the arithmetic | S8 |
+| **LLM Monitor** (`llmmon.lua`) | **Kept whole**: the LLM is a program, not a part of the machine, and System Monitor shows the machine's parts (decision 4, changed 24 November 2026). Rows 87-95 are its own | as it is |
 | **Scheduler** (`scheduler.lua`) | **Kept**: it is a preference. Its lanes move into the kit as `ui.lanes`, and the CPU page draws them read-only | S6 |
 | **About This Machine** (`machine.lua`) | **Kept**: an inventory, not a monitor. Each page's card opens the device's card there | as it is |
 | **The Deskbar's and Pewter's meters** | **Kept**, reading `meters.lua`. A click opens the Overview | S3 |
@@ -651,8 +649,10 @@ working until S9.
 7. **S7 - the history windows.** 1 minute, 10 minutes and 1 hour from the
    kit's three steps, the highest marked, the hover's readout.
    `test_series.c` holds the steps against a fake clock.
-8. **S8 - LLM.** LLM Monitor's main page as a page (rows 87-93), from
-   `meters.lua`. Inside and Story open LLM Monitor.
+8. **S8 - LLM. Dropped, 24 November 2026**: System Monitor is for the
+   machine's parts, and the LLM stays in LLM Monitor (decision 4).
+   The sidebar's row and the Overview's tile, which S3 had put there
+   ahead of it, were taken out (0.12.109).
 9. **S9 - the old windows go.** Process Viewer, GPU Monitor, Disk Monitor
    and Network Monitor removed, each only with its rows all passing in
    `x86-sysmon`. Their names open the page (decision 3). Their suites
@@ -692,7 +692,10 @@ working until S9.
    System Monitor on their page, or be removed with their windows.
    **Recommended**: open the page. It costs four lines, and every launcher
    and habit keeps working.
-4. **LLM Monitor.** Kept for Inside and Story, with its meters also on
+4. **LLM Monitor.** **Changed by Diego, 24 November 2026**: "system
+   monitor is for hardware components" - LLM Monitor is kept whole, and
+   System Monitor has no LLM page, row or tile. What was agreed on 22
+   November: kept for Inside and Story, with its meters also on
    System Monitor's LLM page. Or moved in whole, with Inside and Story as
    tabs of the LLM page. **Recommended**: kept. Inside and Story are a
    teaching tool with a page each and their own data, a ring the server

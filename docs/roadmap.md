@@ -988,6 +988,34 @@ after S6 is folded, since S6 changes the same pages. (b) and (d) done in
 0.12.107: Memory opens its own page, and a size dragged by the grip is
 kept and every page laid out at it.
 
+**The LLM out of System Monitor, 24 November 2026** (Diego: "remove the
+llm monitor entry from the system monitor", "as it doesent make sense",
+"system monitor is for hardware components"). The sidebar's LLM row and
+the Overview's LLM tile go, with the sampling behind them; LLM Monitor is
+kept whole and S8 is dropped (`sysmonitor.md`, decision 4).
+
+**Music's spectrum, agreed 24 November 2026** (Diego: "the level meter in
+music is really bad", "i want something much better", "like a eq
+viasualizar"; from `music-visualizer.html`: "bars, 31 bands, and yes to the
+big view"). The twenty lamps become 31 third-octave bars with held peaks
+and a thin left and right level, and a click opens them across the window.
+`player.md` P10a: the bands computed in the audio server per stream and
+written into the stream ring's header, a Spectrum Kit in C that reads them,
+moves the bars and fills them, `ui.spectrum` its widget - Groove, Video,
+the Mixer and a desklet after Music. Diagram: `player-architecture.png`.
+
+**The dated screenshot has not been taken since 0.12.39 - found 24
+November 2026.** `make shot` (`tools/run_gallery.py`) fails every time it
+runs, four of four on 24 November: the window manager starts twenty-odd of
+the twenty-six applications and then the guest says nothing more - no
+window drawn, `tile` never started, not even the shell - which is the
+whole machine stopped rather than one program. The same boot and the same
+`wm` line driven from a copy of the script got through twice, `tile`
+arranging all twenty-six. Pushes since 0.12.39 went without a picture.
+To find: what the machine is doing when it stops - the QEMU monitor's
+`info registers` on each processor, and Nebula's own state over the
+serial - and whether `opt/kosmos/smp=1` makes it go away.
+
 **Found in V6, to do, 22 November 2026.** (a) Settings turns the GPU on
 for both wherever Vulkan opens, and on the M700 that writes at 0.55-0.64
 of the processor's speed: decided, (2) above. (b) The

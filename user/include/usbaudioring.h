@@ -84,6 +84,7 @@
 /* What the server keeps in the ring, in milliseconds of the device's time:
  * four of HD Audio's periods, as decision 2 has it. */
 #define USB_AUDIO_KEEP_MS       23u
+#define USB_AUDIO_KEEP_STEP_MS   5u   /* more kept after each gap heard */
 
 struct usb_audio_ring {
     uint32_t magic;             /* set once, by xhci, when it maps it */

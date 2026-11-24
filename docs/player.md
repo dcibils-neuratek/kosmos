@@ -155,7 +155,17 @@ the mini player and ratings.
   composer and genre. Results are grouped as Songs, Albums and Artists.
 - **Now playing**, always on top: the cover, the song, artist and album,
   the format badge, shuffle, previous, play/pause, next and repeat (off,
-  all, one), a bar you can drag, the time, the volume and the L/R meter.
+  all, one), a bar you can drag, the time, the volume and **the spectrum**.
+- **The spectrum** (agreed 24 November 2026, `music-visualizer.html`;
+  Diego: "the level meter in music is really bad", "like a eq viasualizar",
+  then "bars, 31 bands, and yes to the big view"): the sound in 31 bands a
+  third of an octave apart, 20 Hz to 20 kHz, as solid bars green through
+  yellow to red, each up at once and down about 24 dB a second, its peak
+  held a second as a thin cap, in decibels from −60 to 0. Under the bars,
+  left and right as two thin lines, the level solid and the peak a tick.
+  **A click opens the big view**: the same 31 bands across the window
+  where the list was, with the frequencies and a decibel scale; a click,
+  or Escape, goes back. It replaces the twenty lamps.
 - **Gapless**: an album recorded without gaps plays without them. MP3's
   encoder delay and padding (LAME's header) and AAC's (iTunes's
   `iTunSMPB`, MP4's edit list) are trimmed. FLAC, ALAC and WAV need
@@ -262,7 +272,10 @@ supply it?
 | **PCM at any depth and rate** into the stream's ring | **the Playback Kit**'s WAV kind, widened past 8 and 16 bits | **grows** |
 | Converting rate and depth when the device must | `pcmconvert.h`, inside the server and the kit | **grows**: 24 and 32 bits in and out, and a better resampler (decision 5) |
 | **The stream at its own format**; the mix in 32 bits at the output's rate; the output following the highest-resolution stream; **bit-perfect reported** | **the audio server**, `audioproto.h`, `audio.c` | **grows** - the roadmap's *Hi-res* entry, written into `usbaudio.md` beside U7. Every program gets it, not only the player |
-| The equaliser, the L/R meter | **the audio server**, per stream (`music.md` M3, M4) | **new**, as agreed on 14 October |
+| The equaliser | **the audio server**, per stream (`music.md` M4) | **new**, as agreed on 14 October |
+| **The spectrum's bands, the levels and the peaks** | **the audio server**, per stream, after gain: 31 band-pass biquads a third of an octave wide (IEC 61260's centres, 20 Hz to 20 kHz) over the stream's mono sum, each band's energy over the period in decibels; RMS and peak a channel. C with vector types, 31 filters in four lanes of eight; about 7 million multiplies a second at 48 kHz, a few hundredths of a millisecond a period | **new** - Groove, Video, the Mixer and a Deskbar desklet want it, and the equaliser shares its filter code |
+| **Where they travel** | **the stream's ring**, `audioring.h`: a sequence number, 31 bands and four levels in the header page, which has 4 KB free, written each period. It recurs on the device's clock, so it is data in a region, never a message (`CLAUDE.md`) | **new field** |
+| **The rise, the fall and the held peak; the drawing** | **a Spectrum Kit**, `/Kosmos/Kits/spectrum`, in C: given a stream's ring, it reads the newest bands, applies the ballistics by the time since it last looked, and fills bars into a surface in the theme's colours. `ui.spectrum` is its widget in the UI kit | **new** - one copy for every program that shows a sound |
 | The device: M60 at 96/24, QEMU's speaker at 48/16, HD Audio | `xhci.c` and `uac_decode.c` (`usbaudio.md` U3, U7), the HAL's HD Audio | grows with U7 |
 | The hardware volume of a USB speaker | `uac_decode.c`'s feature unit, `xhci.c`'s class request | **new**, small - only if decision 6 chooses it; Mixer wants it too |
 | Files read | the Storage Kit and the POSIX layer inside the image (`w3.md`) | as it is |
@@ -437,8 +450,12 @@ different rates. The USB ring is not a risk at 96/24: its 9 pages hold
 6,133 frames of 6 bytes, about 64 ms, well over `USB_AUDIO_KEEP_MS`'s 23.
 At 192/24 they hold about 32 ms, still enough.
 
-**The window**, ten times a second while playing, repaints only the meter,
-the bar and the time, as damaged strips. **Opening a library** of ten
+**The window**, while playing, repaints the spectrum at the frame rate -
+sixty times a second, a damaged strip, or the big view's rectangle - and
+the bar and the time ten times a second. The spectrum's numbers come from
+the ring's header, which Music already maps: no message, no Lua table per
+frame, the bars filled in C. Paused, the bars fall to the floor and then
+nothing is painted. **Opening a library** of ten
 thousand songs: the attributes' query, or the store, read in one go, and
 the grid drawn from it. Covers are decoded as they come into view, a few
 at a time, small, and kept while the window lives.
@@ -522,8 +539,15 @@ repository. **Every check has a control that must fail.**
   - Control: a play counted at a skip must fail.
 - **P9 - the mini player, the replicant, the media keys.** The display
   harness opens both and presses the keys.
-- **P10 - the equaliser and the L/R meter** (`music.md` M3, M4, in the
-  server). A tone through a band cut by 12 dB, measured in QEMU's WAV.
+- **P10a - the spectrum** (agreed 24 November 2026): the bands in the
+  server, the ring's field, the Spectrum Kit and `ui.spectrum`, the strip
+  and the big view in Music. A host test holds the filter bank: a tone at
+  each centre lands in its band and at least 20 dB under it in the bands
+  two away, and the vector loop matches the scalar one. In QEMU a 1 kHz
+  stream's ring says its loudest band is 1 kHz.
+  - Control: the bands computed and not written into the ring must fail.
+- **P10b - the equaliser** (`music.md` M4, in the server). A tone through
+  a band cut by 12 dB, measured in QEMU's WAV.
   - Control: the band set and not applied must fail.
 - **P11 - ReplayGain and crossfade.** Host tests: ReplayGain's scale with
   TPDF dither, held to a reference within one LSB; a crossfade's curve held

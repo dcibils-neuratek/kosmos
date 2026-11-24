@@ -28,8 +28,7 @@
 -- and writes (each drive's `.programs`, asked of every drive while this
 -- page shows), its connections (`NET_OP_STATS`'s, by the process the
 -- stack named) and its GPU buffers (`GPU_OP_STATS`'s holders) - four lists
--- in four windows until now, joined here by the process's id. Its LLM
--- answers join them in S8.
+-- in four windows until now, joined here by the process's id.
 --
 -- **Nothing here asks anything in a repaint.** The rows are built on the
 -- window's clock from what the sample heard - `sys.processes()`,

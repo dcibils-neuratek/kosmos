@@ -43605,3 +43605,43 @@ it was before LLM's row arrived above it; the suite leaves the page first
 and reads the rows as last said. Measured in the boot that passed: the
 Overview at 880x787, its corner dragged, 1040x847 with the page 840 wide,
 and the CPU page after it at 1040.
+
+## 18.1028 The LLM out of System Monitor, and a USB speaker kept further ahead after a gap
+
+**System Monitor is the machine's parts** (Diego, 24 November 2026:
+"remove the llm monitor entry from the system monitor", "system monitor
+is for hardware components"). The sidebar's LLM row, the Overview's LLM
+tile, their sampling (`SOURCES.llm`, `look_for_llm`) and `ELSEWHERE` - a
+row that opened another window, which only the LLM used - are gone;
+LLM Monitor is kept whole and `sysmonitor.md`'s S8 is dropped.
+`x86-sysmon`'s "LLM twice" check became its opposite: with the LLM server
+serving (`llm: serving /Running/llm`), fourteen seconds later - past the
+tenth sample at which the window used to look for it - no sidebar row and
+no tile may be `llm`. Its control is what it replaced: until this revision
+the row was there and was clicked.
+
+**The Edifier M60 crackled on the M700** (Diego: crackles, "distorted or
+harsh", "thin, muffled or quiet", "it feels is going up and down in
+volume", "constantly"). Read over Telnet with 0.12.108 running: the
+speaker set its own volume once, at boot, to +0.00 dB, and never switched
+its setting; Music's 44.1 kHz stream was converted into a 48 kHz mix. The
+server's `late` - its worst gap between two turns, in microseconds - read
+30.7, 32.9 and then 37.2 ms over a few minutes, while it keeps the speaker
+23 ms ahead (`USB_AUDIO_KEEP_MS`): `xhci` finds the ring short and plays
+silence in the middle of the sound. In QEMU, a 44.1 kHz WAV played through
+`media.lua` as Music plays it into QEMU's 48 kHz USB speaker recorded 6.00 s
+of sound with every millisecond's peak between 15636 and 16001 and its
+largest step 995 against a clean sine's 924: the conversion is not it.
+
+So the depth is adaptive (`usbaudio.md`): 23 ms to start, and 5 ms more
+(`USB_AUDIO_KEEP_STEP_MS`) each time `xhci` counted a short interval
+between two periods that both had sound - a pause fills intervals with
+silence too, and is not counted - up to half the ring. `audio.stats()`
+says `speaker_short` and `speaker_keep`, in microseconds; on the M700 with
+0.12.109, before a song, 0 and 23000. Why the server, in the audio band,
+waited 37 ms is not answered by this; it is what keeps it from being heard.
+
+`make shot` failed four times of four on the way (`roadmap.md`): the
+guest stops saying anything with twenty-odd of the gallery's twenty-six
+applications started. The gallery now prints the guest's last sixty
+lines when `tile` does not answer.

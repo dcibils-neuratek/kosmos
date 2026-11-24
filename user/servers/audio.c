@@ -139,6 +139,9 @@ static struct usb_audio_ring *usb;
 static bool          usb_active;
 static uint32_t      usb_generation;
 static uint32_t      usb_keep;          /* frames of the speaker's to hold */
+static uint32_t      usb_short;         /* gaps heard mid-sound, this speaker */
+static uint32_t      usb_short_seen;    /* xhci's `starved` when last looked */
+static bool          usb_was_fresh;     /* the last period written had sound */
 static uint32_t      device_rate;       /* the machine's own, 44.1 kHz: format 0's */
 static uint32_t      mix_rate;          /* the mix's: the device's, or the speaker's */
 static unsigned      mix_frames;        /* a period of the mix, in its frames */
@@ -686,6 +689,9 @@ static void usb_check(void)
             pcm_sinc_prepare(&usb_sinc, (long)mix_rate, (long)usb->rate);
         }
         usb_keep = usb->rate / 1000u * USB_AUDIO_KEEP_MS;
+        usb_short = 0;
+        usb_short_seen = usb->starved;
+        usb_was_fresh = false;
 
         if (usb_keep > usb->frames / 2u) {
             usb_keep = usb->frames / 2u;
@@ -728,6 +734,33 @@ static bool refill_usb(void)
      * 18.1010).
      */
     fresh = mix(wide);
+
+    /*
+     * **A gap heard in the middle of the sound, and the margin it buys**
+     * (24 November 2026). `xhci` counts every interval it found the ring
+     * short and filled with silence - which is also every interval of a
+     * pause, so only what it counted between two periods that both had
+     * sound is a gap somebody heard: on the M700 the M60 crackled and
+     * pumped while this server went up to 37 ms between turns against
+     * 23 ms kept. Each such gap keeps 5 ms more, up to half the ring, so a
+     * busy machine pays latency rather than clicks and a quiet one keeps
+     * the 23 ms Groove wants. It starts again with each speaker.
+     */
+    {
+        uint32_t counted = usb->starved;
+
+        if (fresh && usb_was_fresh && counted != usb_short_seen) {
+            usb_short += counted - usb_short_seen;
+            usb_keep += usb->rate / 1000u * USB_AUDIO_KEEP_STEP_MS;
+
+            if (usb_keep > usb->frames / 2u) {
+                usb_keep = usb->frames / 2u;
+            }
+        }
+
+        usb_short_seen = counted;
+        usb_was_fresh = fresh;
+    }
 
     if (!fresh && usb_have == 0) {
         return false;
@@ -1046,6 +1079,9 @@ static void do_streams(struct audio_reply *rep)
     rep->late = late;
     rep->kept = device_depth;
     rep->device_dry = device_dry;
+    rep->speaker_short = usb_active ? usb_short : 0;
+    rep->speaker_keep = usb_active && usb->rate != 0
+                        ? (uint32_t)((uint64_t)usb_keep * 1000000u / usb->rate) : 0;
     rep->count = 0;
 
     for (i = 0; i < STREAM_MAX && rep->count < AUDIO_LIST_MAX; i++) {

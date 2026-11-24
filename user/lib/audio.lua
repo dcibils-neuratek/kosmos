@@ -300,8 +300,8 @@ local INFO_SIZE = 64
 local INEXACT = { { 1, "rate" }, { 2, "volume" }, { 4, "mixed" }, { 8, "narrowed" } }
 
 -- struct audio_reply, as far as the list
-local REPLY      = "<I4I4I4I4I4I4I4I4I4I4I4I4"   -- ..., late, kept, device_dry, count
-local REPLY_HEAD = 48
+local REPLY      = "<I4I4I4I4I4I4I4I4I4I4I4I4I4I4"   -- ..., late, kept, device_dry,
+local REPLY_HEAD = 56                               -- speaker_short, speaker_keep, count
 
 -- And after the list, `devices`: their count, the name chosen, and each
 -- struct audio_device_info - id, playing, rate, bits, channels,
@@ -367,7 +367,7 @@ function request(op, fields, pass)
   end
 
   local err, stream, period, periods, master, master_muted, mixes, starved,
-        late, kept, device_dry, count = string.unpack(REPLY, reply)
+        late, kept, device_dry, speaker_short, speaker_keep, count = string.unpack(REPLY, reply)
 
   if err ~= 0 then
     return nil, ERRORS[err] or ("audio error " .. tostring(err))
@@ -377,6 +377,7 @@ function request(op, fields, pass)
            master = master, master_muted = master_muted ~= 0,
            mixes = mixes, starved = starved,
            late = late, kept = kept, device_dry = device_dry,
+           speaker_short = speaker_short, speaker_keep = speaker_keep,
            count = count, bytes = reply }
 end
 
@@ -450,7 +451,10 @@ function audio.stats()
            master = r.master, master_muted = r.master_muted,
            -- The periods the server keeps in the device now, and how often
            -- it found the device empty (`depth.h`, 4i e).
-           kept = r.kept, device_dry = r.device_dry }
+           kept = r.kept, device_dry = r.device_dry,
+           -- A USB speaker's gaps heard mid-sound, and how far ahead it is
+           -- kept now in microseconds: 23 ms, and 5 more after each gap.
+           speaker_short = r.speaker_short, speaker_keep = r.speaker_keep }
 end
 
 --

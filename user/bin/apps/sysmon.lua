@@ -43,10 +43,9 @@
 --
 -- **The sidebar always shows**, a row for each part of this machine with
 -- a live number, and a row for each drive under Disks that opens the page
--- with that drive chosen. A part whose page is not here yet - the LLM
--- server, until S8 moves it in - opens the window that shows it today,
--- which stays until its rows have been seen here (S9), so nothing is out
--- of reach in between.
+-- with that drive chosen. **The parts are the machine's**: the LLM, a
+-- program, has no row here and stays in LLM Monitor (Diego, 24 November
+-- 2026: "system monitor is for hardware components").
 --
 -- **What it may do** (decision 7): `needs network`, for the network's
 -- counts, which Network Monitor held alone, and `needs processes`, for
@@ -161,10 +160,6 @@ end
 -- whose row 86 is what a suite waits for.
 local TOLD = { "overview", "cpu", "memory", "heat", "processes", "gpu", "disks", "network" }
 
-local ELSEWHERE = {
-  llm       = "/Kosmos/Apps/llmmon.lua",
-}
-
 local showing = pages[START] and START or "overview"
 
 print(("sysmon: processor %s | %s | %s"):format(P.maker, P.model, P.facts))
@@ -209,14 +204,6 @@ local function side_items()
 
   if S.card then
     items[#items + 1] = { id = "network", name = "Network", note = rate(S.net.rin + S.net.rout) }
-  end
-
-  if S.llm_now then
-    local s = S.llm_now
-
-    items[#items + 1] = { id = "llm", name = "LLM",
-                          note = s.state == "answering" and S.llm_last
-                                 and ("%.1f t/s"):format(S.llm_last) or "idle" }
   end
 
   local heat = S.hot.heat
@@ -426,9 +413,9 @@ local function say_where()
         win.origin_x or 0, win.origin_y or 0, mx + more.w // 2, my + more.h // 2))
 end
 
--- The sidebar's rows, said again whenever the set of them changes: LLM's
--- row arrives with the server's first answer, after the first paint, and
--- a suite that read the rows once never had it to click.
+-- The sidebar's rows, said again whenever the set of them changes: a
+-- stick's row arrives when it is plugged in, after the first paint, and
+-- a suite that read the rows once would not have it to click.
 local told_side = nil
 
 local function say_side()
@@ -755,15 +742,6 @@ function open_part(id, from)
   end
 
   side.selected = showing
-
-  local program = ELSEWHERE[id]
-
-  if program then
-    -- `front`: its window raised when it has one, never a second copy.
-    fs.send("/Running/wm", { type = "launch", program = program, front = true, wait = false })
-    print(("sysmon: %s opens %s, until its page is here"):format(id, program))
-  end
-
   win:paint()
 end
 

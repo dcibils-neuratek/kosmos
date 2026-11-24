@@ -253,7 +253,7 @@ table.plain th { font-family: var(--display); font-weight: 600; }
   <tr><td>GPU Monitor</td><td>the GPU page; then retired</td><td>42-60</td></tr>
   <tr><td>Disk Monitor</td><td>the Disks page, a sidebar row a drive; then retired</td><td>61-74</td></tr>
   <tr><td>Network Monitor</td><td>the Network page; then retired</td><td>75-86</td></tr>
-  <tr><td>LLM Monitor</td><td>its meters on the LLM page; the window kept for Inside and Story</td><td>87-95</td></tr>
+  <tr><td>LLM Monitor</td><td>kept whole: System Monitor is for the machine's parts (24 November)</td><td>87-95</td></tr>
   <tr><td>Scheduler</td><td>who ran, on the CPU page; the window kept, it is a preference</td><td>96-99</td></tr>
   <tr><td>The Deskbar's meters</td><td>kept; a click opens the Overview</td><td>100-103</td></tr>
 </table>
@@ -284,7 +284,6 @@ function nav(on) {
     ${r("home", "Internal drive", "transparent", "1.2 MB/s", "in")}
     ${r("tmp", "Temporary", "transparent", "18 KB/s", "in")}
     ${r("net", "Network", "var(--out)", "382 KB/s")}
-    ${r("llm", "LLM", "#d98cff", on === "gpu" ? "9.6 t/s" : "idle")}
     <h5>Across them</h5>
     ${r("heat", "Heat and power", "var(--heat)", on === "gpu" ? "58 °C" : "44 °C")}
   </div>`;
@@ -420,11 +419,6 @@ document.getElementById("overview").innerHTML = head("Overview · the last minut
         <div class="gname"><b>Internal drive</b><span>1.2 MB/s · 80 KB/s</span></div>${mirrored(17, 60, 20, 6, 34)}
         <div class="gname" style="margin-top:6px"><b>Temporary</b><span>18 KB/s · 2 KB/s</span></div>${mirrored(19, 60, 4, 2, 34)}
       </div>
-    </div>
-    <div class="tile">
-      <div class="top"><div><div class="kind">LLM</div><div class="name">phi-2 · Q4_0</div><div class="fx">1.6 GB · on HD Graphics 530</div></div>
-        <div class="big"><b>idle</b><span>9.6 tokens/s last</span></div></div>
-      <div style="margin-top:10px">${single(23, 60, (i, r) => (i > 37 && i < 47 ? 55 + r() * 15 : 0), "#d98cff", 40)}</div>
     </div>
     <div class="tile">
       <div class="top"><div><div class="kind">The busiest programs</div></div><div class="big"><span class="link">All 43 ›</span></div></div>

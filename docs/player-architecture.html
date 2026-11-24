@@ -89,7 +89,7 @@
       <div class="row" style="grid-template-columns:1.3fr 1.2fr 1fr">
         <div class="box new"><span class="tag">NEW</span><b><code>library.lua</code> - the Library kit</b><p>songs, albums (compilations grouped), artists, playlists, smart rules, ratings, plays, history; facts kept as attributes on the files, found by query (decision 3); refreshed by the folder's pulse</p></div>
         <div class="box new"><span class="tag">GROWS</span><b><code>tags.lua</code> - the tag reader</b><p>as now: ID3v2/v1, WAV <code>LIST</code>. New: Vorbis comments, FLAC <code>PICTURE</code>, MP4 <code>ilst</code>/<code>covr</code>, <code>iTunSMPB</code>, LAME delay, ReplayGain, AIFF</p></div>
-        <div class="box"><b>ui, prefs, places, radio</b><p>the window, settings, USB drives, internet radio; covers by name to the window manager</p></div>
+        <div class="box"><b>ui, prefs, places, radio</b><p>the window, settings, USB drives, internet radio; covers by name to the window manager; <b><code>ui.spectrum</code></b>, the spectrum's widget (NEW, P10a)</p></div>
       </div>
     </div>
     <div class="layer c"><h2>Kits (C, linked into <code>media.elf</code> with the POSIX layer)</h2>
@@ -101,11 +101,14 @@
         <div class="box new"><span class="tag">GROWS</span><b><code>pcmconvert.h</code> - the one converter</b><p>24 and 32 bits in and out; a windowed-sinc resampler (decision 5), shared by the kit and the server</p></div>
         <div class="box later-box"><span class="tag later">TIER 2</span><b>ReplayGain, crossfade</b><p>in the feeder, with dither, only when asked; the badge says so</p></div>
       </div>
+      <div class="row" style="grid-template-columns:1fr;margin-top:10px">
+        <div class="box new"><span class="tag">NEW</span><b>The Spectrum Kit - <code>/Kosmos/Kits/spectrum</code></b><p>given a stream's ring: the newest 31 bands and the levels read from its header, up at once and down 24 dB a second, peaks held a second, the bars filled into a surface - for Music's strip and big view, and Groove, Video, the Mixer and a desklet after (P10a, agreed 24 November)</p></div>
+      </div>
     </div>
     <div class="layer srv"><h2>Servers and drivers</h2>
       <div class="row" style="grid-template-columns:1fr 1.5fr 1fr">
         <div class="box"><b>/Home - diskfs</b><p>files read a megabyte at a time; attributes and <code>query</code> for the library; the folder's pulse</p></div>
-        <div class="box new"><span class="tag">GROWS</span><b>audio - the server</b><p>the roadmap's hi-res step: a stream opened at its own format; the mix in 32 bits at the output's rate; the output following the highest-resolution stream; unity is unity; <b><code>exact</code> per stream, and why not</b>; the equaliser and L/R meter (<code>music.md</code> M3-M4) <span class="f">H5</span></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b>audio - the server</b><p>the roadmap's hi-res step: a stream opened at its own format; the mix in 32 bits at the output's rate; the output following the highest-resolution stream; unity is unity; <b><code>exact</code> per stream, and why not</b>; <b>the spectrum</b>: 31 third-octave filters a stream, its bands and levels written into the ring's header each period (P10a); the equaliser (<code>music.md</code> M4) <span class="f">H5</span></p></div>
         <div class="box"><b>xhci - USB audio</b><p><code>usbaudio.md</code> U3 and U7: the USB ring, 96 frames of 24 bits a millisecond into isochronous TDs <span class="f">H6</span></p></div>
       </div>
     </div>
