@@ -164,7 +164,7 @@ end
 -- five watts above the most it holds.
 local function watts_top(S)
   local heat = S.hot.heat
-  local most = ui.history.most(S.watts_h)
+  local most = ui.history.most(S.watts_h, S.span)
 
   if heat and heat.burst_w and heat.burst_w >= most then return heat.burst_w end
   if heat and heat.limit_w and heat.limit_w >= most then return heat.limit_w end
@@ -201,16 +201,18 @@ function M.package_graphs(g, x, y, w, h, S)
 
   name_line(x, "The package's temperature", M.temperature_words(S))
   ui.history.draw(g, x, gy, gw, h, S.heat_h, {
-    mode = "line", columns = columns, ground = M.GRAPH_GROUND, radius = 6,
-    most = heat and heat.limit_c or 100, colours = { M.HEAT_COL } })
+    mode = "line", columns = columns, ground = M.GRAPH_GROUND, radius = 6, span = S.span,
+    most = heat and heat.limit_c or 100, colours = { M.HEAT_COL },
+    names = { "the package" }, say = function(v) return ("%d \u{b0}C"):format(math.floor(v + 0.5)) end })
 
   local px = x + gw + gap
   local top = watts_top(S)
 
   name_line(px, "The package's power", M.power_words(S))
   ui.history.draw(g, px, gy, gw, h, S.watts_h, {
-    mode = "line", columns = columns, ground = M.GRAPH_GROUND, radius = 6,
-    most = top, colours = { M.WATT_COL } })
+    mode = "line", columns = columns, ground = M.GRAPH_GROUND, radius = 6, span = S.span,
+    most = top, colours = { M.WATT_COL },
+    names = { "the package" }, say = function(v) return ("%.1f W"):format(v) end })
 
   -- PL1, a line across the graph where it lies under the top.
   if heat and heat.limit_w and heat.limit_w < top then
@@ -222,8 +224,8 @@ function M.package_graphs(g, x, y, w, h, S)
 
   -- Held, a mark a column it was held in.
   ui.history.draw(g, px, gy + h + 3, gw, M.HELD_H, S.held_h, {
-    mode = "stacked", columns = columns, ground = M.GRAPH_GROUND, radius = 2,
-    colours = { M.HELD_COL } })
+    mode = "stacked", columns = columns, ground = M.GRAPH_GROUND, radius = 2, span = S.span,
+    colours = { M.HELD_COL }, names = { "held" } })
 end
 
 function M.new(spec)
@@ -435,8 +437,8 @@ function M.new(spec)
     -- The kit's graph of a minute (`ui.history`): kernel time at the floor,
     -- user time on top of it.
     ui.history.draw(g, px, py + GRAPH_TOP, pw, ph, h, {
-      mode = "stacked", columns = S.columns, ground = M.GRAPH_GROUND,
-      colours = { M.KERNEL_COL, M.USER_COL },
+      mode = "stacked", columns = S.columns, ground = M.GRAPH_GROUND, span = S.span,
+      colours = { M.KERNEL_COL, M.USER_COL }, names = { "kernel", "user" },
     })
   end
 
@@ -475,6 +477,15 @@ function M.new(spec)
   function page:heading()
     return ("%d %s \u{b7} %d%% busy"):format(CORES, CORES == 1 and "processor" or "processors",
                                              S:busy())
+  end
+
+  -- Where the graph of every core is, in the page's coordinates, for a
+  -- suite to point at (S7's hover); the first core's when there is a graph
+  -- a core.
+  function page:graph_box()
+    local m = self.m or self:measure()
+
+    return L.page_side, m.graphs + GRAPH_TOP, self.per_core and m.graph_w or m.inner, m.graph_h
   end
 
   function page:draw(g)

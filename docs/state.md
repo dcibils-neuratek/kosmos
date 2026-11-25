@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-23, at 0.12.99. Pushed to 0.12.0; 0.12.1 to
-0.12.99 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-11-25, at 0.12.112. Pushed to 0.12.0; 0.12.1 to
+0.12.112 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -276,6 +276,30 @@ any city searched by name - in `docs/flight.md`, `flight.html` and
   `posixtest` dying in `malloc` under `x86-loader` (18.903), whose report
   now says which of three refusals it was (0.11.505, 18.905) - to be read
   the next time it fails.
+
+**23 to 25 November (0.12.100-0.12.112):**
+
+- **System Monitor**: S4, the Processes page (0.12.102); S5, the GPU,
+  Disks and Network pages (0.12.103); the prompt's monitors on
+  `meters.lua` (0.12.104); S6, Memory and Heat and power, and every page
+  laid out at the window's size (0.12.107); the LLM taken out of it, S8
+  dropped (0.12.109); **S7, 1 minute, 10 minutes and 1 hour** with the
+  busiest second marked and the pointer over a column saying it
+  (0.12.112, 18.1030). Next: S9, the old windows retired; S10, the
+  recorder, only if Diego chooses it.
+- **Sound**: a starved speaker part says so (0.12.100); a USB speaker kept
+  further ahead after a gap (0.12.109); **Music's spectrum** - 31
+  third-octave bands measured in the audio server and read from the
+  stream's ring (0.12.110, agreed 24 November). On the M700 as 0.12.111;
+  **Diego's report on the Edifier and the spectrum is awaited** - then
+  `python3 tools/kosmos_telnet.py 192.168.1.35 run "/Home/aud.lua"` reads
+  the speaker's counters.
+- **The Mixer's tiles** as tall as their lines, and LLM raised rather than
+  opened again (0.12.106), from Diego's report on 0.12.105.
+- **Not this session's, in the tree uncommitted**: Corona's documents,
+  `vmm.c`'s machine thread placed anywhere on a PC, and
+  `tools/appicons.py` - left out of every commit until their owner folds
+  them.
 
 **Still Diego's**: whether a program in `/Home` or `/Temporary` may ask
 for the audio band (`roadmap.md`, *A daily driver*, 1); and LG6's cost,

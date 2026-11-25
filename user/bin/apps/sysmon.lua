@@ -57,6 +57,15 @@
 -- **How often it samples is chosen in the dots' menu** (`roadmap.md` 6p):
 -- every half second, second or two seconds, for every page at once, and a
 -- history's sixty columns are that many of them.
+--
+-- **How far back every graph looks is chosen in the header** (S7): 1
+-- minute, 10 minutes or 1 hour, for every page at once. The minute is the
+-- pace's sixty columns; ten minutes and an hour are the Series Kit's
+-- coarser steps, sixty columns of ten seconds and of a minute, each its
+-- mean as the bar and its busiest second as a tick over it. They are kept
+-- from the moment the window opens - an hour fills in an hour - and begun
+-- again with the minute when the pace changes. The pointer over a column
+-- says its time and its numbers.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local files = use("/Kosmos/Libraries/files.lua")
@@ -111,11 +120,25 @@ local PACES = {
 local pace = PACES[2]
 local bits = false
 
+--
+-- **The three windows of history** (S7): the minute, whose words are the
+-- pace's, and the kit's two coarser steps, whose words are their own.
+--
+local SPANS = {
+  { word = "1 min" },
+  { word = "10 min", heading = "The last 10 minutes",
+    foot = "A column ten seconds: its mean the bar, its busiest second the tick." },
+  { word = "1 hour", heading = "The last hour",
+    foot = "A column a minute: its mean the bar, its busiest second the tick." },
+}
+local span = 1
+
 local function pace_ticks(p) return counter_hz * p.half // 2 end
 
 local S = sample.new(counter_hz, 60)
 
 S.pace_ticks = pace_ticks(pace)
+S.span = 0                            -- the step every page draws: 0, 1 or 2
 if START_DRIVE then S.chosen_drive = START_DRIVE end
 
 local CORES = S.cores
@@ -128,7 +151,16 @@ local MW = WIDE and 1180 or 680               -- a page
 --------------------------------------------------------------------------
 
 local P = cpu_page.processor(CORES)
-local function the_pace() return pace end
+-- What the pages say over their graphs: the pace's words for the minute,
+-- the span's for the longer two. `minute` is the pace's own, for a graph
+-- that keeps only the minute (the Processes strip).
+local function the_pace()
+  if span == 1 then return pace end
+
+  local w = SPANS[span]
+
+  return { heading = w.heading, foot = w.foot, menu = pace.menu, half = pace.half, minute = pace }
+end
 local function in_bits() return bits end
 
 local win, err                                -- the window, made once the pages say how tall
@@ -310,11 +342,15 @@ local legend_io = make_legend({ { theme.io_in, "Reading" }, { theme.io_out, "Wri
 local legend_net = make_legend({ { theme.io_in, "In" }, { theme.io_out, "Out" } })
 
 -- Declared here and defined with the sampling, which is what they change.
-local set_pace, set_bars, set_per_core, set_bits, show, refresh
+local set_pace, set_bars, set_per_core, set_bits, set_span, show, refresh
 local paced_at = sys.ticks()
 local told_ticks = 0                  -- how long `--tell` has taken since `paced_at`
 
 local more = ui.iconbutton{ icon = "more" }
+
+-- The history's window, beside the dots, for every page (S7).
+local spans = ui.segments{ items = { SPANS[1].word, SPANS[2].word, SPANS[3].word }, on = span,
+                           name = "History", on_change = function(_, i) set_span(i) end }
 
 -- The Processes page's one action, in the header while it shows: the
 -- process chosen ended, said in the header's line at once.
@@ -367,7 +403,8 @@ more.on_click = function()
 end
 
 local header = ui.header{ x = SIDE, y = 0, w = pages[showing].w, title = pages[showing].title,
-                          right = { legend, legend_io, legend_net, end_button, more }, title_bar = true }
+                          right = { legend, legend_io, legend_net, end_button, spans, more },
+                          title_bar = true }
 
 -- What the header holds on each page: the processors' colours where there
 -- are graphs of them, a drive's and the network's on theirs, End with the
@@ -400,6 +437,7 @@ for id, page in pairs(pages) do
   end
 end
 local painted = { ticks = 0, kb = 0 }
+local hover = nil                     -- { x, y, words }: the column under the pointer
 local open_part                       -- forward: a tile and the sidebar call it
 
 -- Where everything a suite presses is, in the window: once at the first
@@ -411,6 +449,11 @@ local function say_where()
 
   print(("sysmon: window at %d,%d; more at %d,%d"):format(
         win.origin_x or 0, win.origin_y or 0, mx + more.w // 2, my + more.h // 2))
+
+  local sx, sy = spans:in_window()
+
+  print(("sysmon: history at %d,%d, %d wide, %d segments"):format(sx, sy + spans.h // 2,
+        spans.w, #spans.items))
 end
 
 -- The sidebar's rows, said again whenever the set of them changes: a
@@ -475,9 +518,24 @@ function body:draw(g)
 
   local page = pages[showing]
 
+  ui.history.forget()
   if page.draw then page:draw(g) end
 
   painted.ticks, painted.kb = sys.ticks() - t0, collectgarbage("count") - kb
+
+  -- The column under the pointer, said beside it (S7).
+  if hover and hover.words then
+    local tw = gfx.measure(hover.words) + 20
+    local th = 24
+    local hx = math.max(4, math.min(hover.x - self.x + 12, self.w - tw - 4))
+    local hy = hover.y - self.y + 18
+
+    if hy + th > self.h - 4 then hy = hover.y - self.y - th - 8 end
+
+    g:fill_round(hx, hy, tw, th, theme.raised, 6)
+    g:frame_round(hx, hy, tw, th, theme.line_soft, 6)
+    g:text(hx + 10, hy + (th - gfx.height()) // 2, hover.words, theme.text, theme.raised, "ui")
+  end
 end
 
 function body:mouse(action, x, y)
@@ -634,6 +692,10 @@ function relayout(why)
   -- moves them: said again, for a suite that clicks them after a page.
   local mx, my = more:in_window()
   print(("sysmon: the dots at %d,%d"):format(mx + more.w // 2, my + more.h // 2))
+
+  local sx, sy = spans:in_window()
+  print(("sysmon: history at %d,%d, %d wide, %d segments"):format(sx, sy + spans.h // 2,
+        spans.w, #spans.items))
 end
 
 -- A page shown: the header's name, the sidebar's choice and the page, all
@@ -765,6 +827,17 @@ function set_bits(on)
   win:paint()
 end
 
+-- A window of history chosen: every page's graphs at once, from the
+-- columns already kept, painted in the click that chose it.
+function set_span(i)
+  span = i
+  S.span = i - 1
+  spans.on = i
+  hover = nil
+  print(("sysmon: history %s, %s"):format(SPANS[i].word, the_pace().heading:lower()))
+  win:paint()
+end
+
 --
 -- A pace chosen: the window's clock set to it, and every history begun
 -- again, since columns taken at one pace drawn beside columns at another
@@ -809,6 +882,38 @@ function win:on_resize(w, h)
 
   chosen_w, chosen_h = w, h - L.head
   relayout(("resized to %dx%d"):format(w, h))
+end
+
+--
+-- **The pointer over a graph** (S7): its column's time and numbers, from
+-- what `ui.history` remembered of the last paint. The counter is turned
+-- into a time of day from one reading of the board's clock beside it.
+--
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local clock = use("/Kosmos/Libraries/clock.lua")
+local clock_dev = fs.read("/Devices/clock")
+local epoch0, ticks0 = type(clock_dev) == "table" and clock_dev.epoch or 0, sys.ticks()
+
+local function time_of(at, plus)
+  local t = clock.at(epoch0 + (at - ticks0) // counter_hz + (plus or 0))
+
+  return ("%02d:%02d:%02d"):format(t.hour, t.min, t.sec)
+end
+
+wmproto.track(win.handle, true)
+
+win.on_hover = function(_, x, y)
+  local hit = ui.history.at(x, y)
+  local words = hit and ui.history.words(hit, time_of) or nil
+
+  -- Painted again only when the words change: within one column the
+  -- pointer moves nothing.
+  if (hover and hover.words) == words then return false end
+
+  hover = words and { x = x, y = y, words = words } or nil
+  if words and TELL then print("sysmon: hover " .. words) end
+  win:paint()
+  return true
 end
 
 win:run()

@@ -575,7 +575,7 @@ function S:find_drives()
 
   for _, d in ipairs(self.drives) do
     if not self.drive[d.key] then
-      self.drive[d.key] = meters.drive(self.hz, { history = {} })
+      self.drive[d.key] = meters.drive(self.hz, { history = self:kept(true) })
     end
   end
 end
@@ -711,18 +711,30 @@ end
 
 -- Every history begun again: a pace changed, so columns taken at one pace
 -- beside columns at another would be a time axis that lies.
+--
+-- Each list keeps ten minutes and an hour as well as the pace's minute
+-- (S7): a list told the counter and the pace, so its ring has the kit's
+-- coarser steps. Stacked unless its two series are mirrored, in over out,
+-- since the stack's highest of a reading and a writing means nothing.
+--
+function S:kept(mirrored)
+  return ui.history.timed({}, self.hz, self.pace_ticks, not mirrored)
+end
+
 function S:clear()
-  self.core, self.all = {}, {}
+  self.core, self.all = {}, self:kept()
 
-  for c = 1, self.cores do self.core[c] = {} end
+  for c = 1, self.cores do self.core[c] = self:kept() end
 
-  self.heat_h, self.watts_h, self.memory_h, self.held_h = {}, {}, {}, {}
-  self.gpu_h, self.net_h = {}, {}
-  self.gpu_clock_h, self.gpu_mem_h, self.gpu_disp_h, self.gpu_watts_h = {}, {}, {}, {}
+  self.heat_h, self.watts_h, self.memory_h, self.held_h =
+    self:kept(), self:kept(), self:kept(), self:kept()
+  self.gpu_h, self.net_h = self:kept(), self:kept(true)
+  self.gpu_clock_h, self.gpu_mem_h, self.gpu_disp_h, self.gpu_watts_h =
+    self:kept(), self:kept(), self:kept(), self:kept()
   self.proc_hist = {}
   self.strip.share, self.strip.memory = {}, {}
 
-  for _, m in pairs(self.drive) do m.history = {} end
+  for _, m in pairs(self.drive) do m.history = self:kept(true) end
 end
 
 --

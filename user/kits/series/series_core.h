@@ -26,6 +26,7 @@ struct series_config {
     uint32_t columns[SERIES_STEPS];     /* each step's; 0 leaves it off */
     uint64_t counter_hz;                /* 0: no coarser steps, whatever columns says */
     uint64_t pace_counter_ticks;        /* written into the ring for its readers */
+    bool     stacked;                   /* highests of the stack (SERIES_STEP_STACKED) */
 };
 
 /* The coarser steps' widths, in seconds of the counter. */
@@ -87,6 +88,7 @@ struct series_look {
     uint64_t  count;            /* how many of the newest are drawn */
     uint64_t  upto;             /* drawn up to this column; the ring's `written` */
     double    most;             /* the mirrored and line scale */
+    bool      peaks;            /* each column's highest marked over its mean (S7) */
     const uint32_t *colours;    /* one a series; past the end, opaque black */
     unsigned  ncolours;
 };
@@ -112,6 +114,13 @@ typedef void (*series_fill_fn)(void *ctx, long x, long y, long w, long h, uint32
  * `columns`th of the width less the two-pixel inset, with a pixel of
  * ground between two. The ground, and the mirrored centre line, are the
  * caller's: they are one rectangle each, drawn the way every other one is.
+ *
+ * **With `peaks`** (S7), a column's highest is marked where it stands above
+ * its mean - a tick two pixels tall in the series' colour for a bar, a
+ * pixel's dash for a line - so a second of 100% inside ten minutes of 5%
+ * still shows on the hour's graph. A stacked graph marks the stack's
+ * highest, and only from a ring made stacked: without the flag its highests
+ * are each series' own, and none of them is the stack's.
  */
 void series_draw(const struct series *s, long x, long y, long w, long h,
                  const struct series_look *look, const struct series_place *place,

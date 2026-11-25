@@ -43696,3 +43696,46 @@ the file.
 Found on the way: `audioring.h` is included by WebKit's media player as
 C++, where a struct declared inside another is nested; `struct
 audio_spectrum` is at file scope for it.
+
+## 18.1030 System Monitor's history: 1 minute, 10 minutes and 1 hour (S7)
+
+**What.** The header's **1 min | 10 min | 1 hour** (`ui.segments`) sets
+the step every page draws (`S.span`). A list told its clock
+(`ui.history.timed`, every list `sysmon/sample.lua` keeps) has a ring with
+the Series Kit's 10 s and 60 s steps, sixty columns each, from its first
+sample. `ui.history.draw` takes `span`, draws that step's newest `columns`
+with `peaks`, and a mirrored graph's scale from the step's highests;
+`ui.history.most` and the new `ui.history.peaks` give a span's scale and
+each series' busiest for the pages' words. The kit's `series_draw` marks
+each column's highest over its mean - a 2-pixel tick for a bar, a pixel's
+dash for a line. A ring made `stacked` keeps as each series' highest the
+highest of it and the series under it (`SERIES_STEP_STACKED`, in each
+step's `reserved` word, renamed `flags`; the ring's size and offsets
+unchanged), so a stacked graph's tick is the stack's busiest second. Every
+graph drawn is remembered with its ring (`ui.history.forget` at each
+paint), and the window's hover (`wmproto.track`, `on_hover`) finds the
+column under the pointer (`ui.history.at`) and says it
+(`ui.history.words`), repainting only when the words change. The CPU page
+says where its graph is (`graph_box`).
+
+**Checks.** `test_series`, 52 (12 new): ten seconds of a core with the
+busiest kernel second (40) and the busiest user second (90) apart - the
+stacked ring's highest 92, a ring not made stacked 40 and 90; at the pace
+a stacked column's highest is the stack; the stacked bars and the tick at
+row 10 in the top series' colour; mirrored ticks 40 rows up and 25 down;
+lines' dashes over their means. Controls: no peaks draws the bars alone, in
+all three modes, and a stacked graph of a ring not made stacked marks
+nothing. `x86-sysmon`, 57: after the grip, the CPU graph's newest column
+hovered at the minute (`HH:MM:SS · kernel N%, user N%`), 10 min chosen and
+hovered again (`HH:MM:SS to HH:MM:SS · kernel N%, user N%[ · busiest N%]`,
+the span held to ten seconds), then 1 hour and 1 min, each said with its
+heading; `history_wrong`'s five controls on the host - a span for the
+minute, a minute's span for ten seconds, a number missing, a choice not
+said, no readout - each refused.
+
+**Run.** `make test ONLY=x86-sysmon,x86-sysmon-io,x86-sysapps,x86-llmmon,host`:
+5 suites in 2:58, all passing. `ui.lua` is a shared piece, so the whole
+gate runs with the batch, at `make prepush`.
+
+**Left.** The Processes strip keeps the minute only; a pace change begins
+the long views again; an hour fills in an hour (S10, the recorder).

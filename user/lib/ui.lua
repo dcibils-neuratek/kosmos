@@ -4366,7 +4366,24 @@ ui.history = {}
 -- into its ring again when it is drawn.
 --
 local series_kit = nil
+local shown
 local rings = setmetatable({}, { __mode = "k" })
+
+--
+-- **A history that keeps the long views** (`docs/sysmonitor.md` S7). A list
+-- told its clock - the counter's rate and the pace it is pushed at - has a
+-- ring with the kit's two coarser steps as well, a column every ten seconds
+-- and every minute, sixty of each: ten minutes and an hour. `stacked` keeps
+-- the stack's highest in them (`SERIES_STEP_STACKED`), for a graph whose
+-- series sit on one another. A list not told stays the minute it was.
+--
+local clocks = setmetatable({}, { __mode = "k" })
+
+function ui.history.timed(list, hz, pace_ticks, stacked)
+  clocks[list] = { hz = hz, pace = pace_ticks, stacked = stacked and true or false }
+  rings[list] = nil
+  return list
+end
 
 -- Whether a list's ring still holds what the list does.
 local function in_step(r, list)
@@ -4388,15 +4405,26 @@ local function ring_of(list, columns)
     if #list[i] > wide then wide = #list[i] end
   end
 
+  local c = clocks[list]
+
   if not r or r.ring:series() < wide or r.ring:capacity() < math.max(n, columns) then
     series_kit = series_kit or use("/Kosmos/Kits/series")
-    r = { ring = series_kit.new{ series = wide, columns = math.max(n, columns, 60) } }
+    local keep = math.max(n, columns, 60)
+
+    r = { ring = series_kit.new{ series = wide, columns = keep,
+                                 hz = c and c.hz, pace = c and c.pace,
+                                 ten = keep, sixty = keep, stacked = c and c.stacked } }
     rings[list] = r
   else
     r.ring:clear()
   end
 
-  for i = 1, n do r.ring:push(list[i]) end
+  -- A timed list read into its ring afresh: each sample at its pace back
+  -- from now, which is where it was taken, so the coarser steps begin
+  -- again from what the list still holds rather than from nothing.
+  local now = c and sys.ticks() or 0
+
+  for i = 1, n do r.ring:push(list[i], c and now - (n - i) * c.pace or nil) end
 
   r.count, r.first, r.last = n, list[1], list[n]
   return r.ring
@@ -4407,7 +4435,7 @@ end
 -- (sixty, a minute at a second's pace). A sample is a list of numbers, one
 -- a series; a nil in it is a gap.
 --
-function ui.history.push(list, sample, columns)
+function ui.history.push(list, sample, columns, now)
   local r = rings[list]
   local was = r and in_step(r, list)
 
@@ -4415,8 +4443,12 @@ function ui.history.push(list, sample, columns)
 
   while #list > (columns or 60) do table.remove(list, 1) end
 
-  if was and #sample <= r.ring:series() and #list <= r.ring:capacity() then
-    r.ring:push(sample)
+  -- A timed list has a ring from its first sample, so the long views begin
+  -- when it does, not when it is first drawn.
+  if not r and clocks[list] then
+    ring_of(list, columns or 60)
+  elseif was and #sample <= r.ring:series() and #list <= r.ring:capacity() then
+    r.ring:push(sample, clocks[list] and (now or sys.ticks()) or nil)
     r.count, r.first, r.last = #list, list[1], sample
   elseif r then
     r.count = -1
@@ -4429,8 +4461,17 @@ end
 -- **The largest value in a history**, for a mirrored graph's scale: the
 -- busiest moment either way, so the graph is fitted to what it shows.
 --
-function ui.history.most(list)
+function ui.history.most(list, span)
   local most = 0
+
+  -- Over ten minutes or an hour, the busiest of the step's columns - each
+  -- column's highest, so a scale fits the ticks as well as the bars.
+  if span and span > 0 and clocks[list] and #list > 0 then
+    local ring = ring_of(list, 60)
+    local written = ring:written(span)
+
+    return ring:most(span, written, math.min(written, 60))
+  end
 
   for _, s in ipairs(list) do
     for _, v in ipairs(s) do
@@ -4439,6 +4480,39 @@ function ui.history.most(list)
   end
 
   return most
+end
+
+--
+-- **Each series' busiest**, over the minute or over the span shown: a
+-- table of one number a series, for words like "peak 4 MB/s reading". Over
+-- ten minutes or an hour, each column's highest, so the words agree with
+-- the ticks.
+--
+function ui.history.peaks(list, span)
+  local out = {}
+
+  if span and span > 0 and clocks[list] and #list > 0 then
+    local ring = ring_of(list, 60)
+    local upto = ring:written(span)
+
+    for i = upto - math.min(upto, 60), upto - 1 do
+      local _, highs = ring:column(span, i)
+
+      for k, v in pairs(highs or {}) do
+        if v > (out[k] or 0) then out[k] = v end
+      end
+    end
+
+    return out
+  end
+
+  for _, sample in ipairs(list) do
+    for k, v in pairs(sample) do
+      if type(v) == "number" and v > (out[k] or 0) then out[k] = v end
+    end
+  end
+
+  return out
 end
 
 --
@@ -4457,6 +4531,11 @@ end
 --   columns  how many samples fill the width (60)
 --   ground   the graph's own colour behind the columns
 --   radius   its corners (8)
+--   span     0, the pace (unsaid); 1, ten minutes; 2, an hour - from a
+--            timed list's coarser steps, `columns` of them, each its mean
+--            with its highest marked (S7)
+--   names, say   for the hover's readout (`ui.history.at`): a name a
+--            series, and a function from a value to its words
 --
 -- Returns the scale a mirrored graph was drawn to, for its caller to say.
 --
@@ -4466,6 +4545,100 @@ end
 -- (`series_core.c`, `emit`), which `tools/test_series.c` holds to this
 -- function as it was in Lua, pixel for pixel.
 --
+--
+-- **What lies under the pointer** (S7, the hover). Every graph drawn since
+-- `ui.history.forget` - which a window calls as it begins a repaint - is
+-- remembered with the ring and the columns it showed; `at` finds the one
+-- under `x`, `y` and the column there, and gives its time on the counter,
+-- each series' mean and highest, the step, and the graph's own `names` and
+-- `say`. Nil off every graph, and on a column not yet written or a gap.
+--
+shown = {}
+
+function ui.history.forget() shown = {} end
+
+function ui.history.at(x, y)
+  for i = #shown, 1, -1 do
+    local d = shown[i]
+
+    if x >= d.x + 2 and x < d.x + d.w - 2 and y >= d.y and y < d.y + d.h then
+      local slot = (x - d.x - 2) * d.columns // (d.w - 4)
+      local first = d.columns - d.count
+
+      if slot < first then return nil end
+
+      local index = d.upto - d.count + (slot - first)
+      local means, highs, at = d.ring:column(d.step, index)
+
+      if not means then return nil end
+
+      return { at = at, means = means, highs = highs, step = d.step,
+               names = d.names, say = d.say, graph = d }
+    end
+  end
+
+  return nil
+end
+
+--
+-- **A column in words**, for the hover: "14:02:31 · kernel 3%, user 21%"
+-- at the pace; over ten minutes or an hour the column's span and each
+-- series' mean, with the busiest moment after it - the stack's, for a
+-- stacked graph, as the tick marks it. `time_of(counter, seconds)` gives
+-- the time of day `seconds` after that counter; the graph's `names` and
+-- `say` give each series' name and words.
+--
+function ui.history.words(hit, time_of)
+  local d = hit.graph
+  local say = d.say or function(v)
+    return ("%d" .. (d.stacked and "%%" or "")):format(math.floor(v + 0.5))
+  end
+  local parts = {}
+  local n = d.ring:series()
+
+  for k = 1, n do
+    local v = hit.means[k]
+
+    if v then
+      local name = d.names and d.names[k]
+
+      parts[#parts + 1] = (name and (name .. " ") or "") .. say(v)
+    end
+  end
+
+  local when = time_of(hit.at)
+
+  if hit.step > 0 then
+    local width = hit.step == 1 and 10 or 60
+
+    when = ("%s to %s"):format(when, time_of(hit.at, width))
+
+    local busiest
+
+    if d.stacked then
+      for k = n, 1, -1 do
+        if hit.highs[k] then busiest = say(hit.highs[k]) break end
+      end
+    else
+      local each = {}
+
+      for k = 1, n do
+        if hit.highs[k] and hit.highs[k] > (hit.means[k] or 0) then
+          each[#each + 1] = (d.names and d.names[k] and (d.names[k] .. " ") or "") .. say(hit.highs[k])
+        end
+      end
+
+      busiest = #each > 0 and table.concat(each, ", ") or nil
+    end
+
+    local line = when .. " · " .. table.concat(parts, ", ")
+
+    return busiest and (line .. " · busiest " .. busiest) or line
+  end
+
+  return when .. " · " .. table.concat(parts, ", ")
+end
+
 function ui.history.draw(g, x, y, w, h, list, spec)
   local columns = spec.columns or 60
   local colours = spec.colours or { theme.io_in, theme.io_out }
@@ -4479,17 +4652,35 @@ function ui.history.draw(g, x, y, w, h, list, spec)
   local centre = y + 2 + inner // 2
 
   if mirrored then g:fill(x + 2, centre, w - 4, 1, theme.line_soft) end
-  if most <= 0 or #list == 0 then return most end
+  if #list == 0 then return most end
 
   local ring = ring_of(list, columns)
   local shades = {}
+  local span = (spec.span or 0) > 0 and clocks[list] and spec.span or 0
+  local upto = ring:written(span)
+  local count = span > 0 and math.min(upto, columns) or #list
+
+  -- Where it landed, for the hover (`ui.history.at`), in the window's own
+  -- coordinates - a quiet graph too, whose columns are noughts to say.
+  shown[#shown + 1] = { x = (g.ox or 0) + x, y = (g.oy or 0) + y, w = w, h = h,
+                        ring = ring, step = span, columns = columns, count = count,
+                        upto = upto, names = spec.names, say = spec.say,
+                        stacked = not mirrored and not line }
+
+  -- The long views' scale is their own: the minute's busiest says nothing
+  -- of an hour's. A scale the caller gave is the caller's.
+  if span > 0 and mirrored and not spec.most then
+    most = ring:most(span, upto, count)
+  end
+
+  if most <= 0 then return most end
 
   for k = 1, ring:series() do shades[k] = shade(colours[k]) or 0xff000000 end
 
   local o = { op = "series", ring = ring, x = x, y = y, w = w, h = h,
               mode = mirrored and "mirrored" or line and "line" or "stacked",
-              columns = columns, most = most, count = #list, upto = ring:written(),
-              colours = shades }
+              columns = columns, most = most, count = count, upto = upto,
+              step = span, peaks = span > 0, colours = shades }
 
   if g.ops then
     -- In the drawing context's own coordinates, and inside its clip, as

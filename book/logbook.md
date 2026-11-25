@@ -6352,3 +6352,39 @@ weapon and its health and armour.
 **Measurements.** In QEMU, on one emulated processor with software Vulkan,
 a map took about eight seconds to load. That says it works, not how fast
 it is; the M700 will say that.
+
+## 25 November 2026 - An hour on one graph
+
+**In short:** System Monitor's graphs can now look back ten minutes or an
+hour, not only a minute. A short spike still shows on the hour's graph as
+a small tick, and pointing at any column says when it was and what the
+numbers were.
+
+**What.** Three buttons in System Monitor's header - 1 min, 10 min, 1
+hour - change every graph on every page at once. The minute is what it
+always was, a column a second. Ten minutes is sixty columns of ten
+seconds, and an hour sixty columns of a minute. Each long column is drawn
+as the average over its stretch, with a two-pixel tick where the busiest
+second of it reached. Moving the pointer over a column shows a small label
+beside it: "14:02:30 to 14:02:40 · kernel 4%, user 18% · busiest 92%".
+
+**Why.** A minute is too short to see what a machine did while you were
+not looking: a build, a page that loaded slowly, a game that stuttered.
+The Series Kit, written for System Monitor a few days ago, already kept
+the longer columns; nothing drew them.
+
+**The part that needed thought.** On the CPU graph the kernel's time sits
+under the user's. Over ten seconds the busiest kernel second and the
+busiest user second are usually different seconds, so adding their two
+highest values marks a moment that never happened. A ring for a stacked
+graph now keeps the highest of the whole stack instead - the second when
+the core was busiest in total - and that is what the tick marks.
+
+**Visible impact.** Choose 10 min or 1 hour, and every graph redraws at
+once from what is already kept. The hour fills in over an hour from when
+the window opened; keeping history from the machine's start is the
+recorder, a later step.
+
+**Measurements.** The kit's host test has 12 new checks (52 in all),
+including the stack's busiest second at 92 where the two parts' highest
+are 40 and 90, and controls where nothing should be marked.

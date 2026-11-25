@@ -153,8 +153,8 @@ function M.new(spec)
 
     heading(g, x, y, w, pace().heading, right)
     ui.history.draw(g, x, y + L.group, w, GRAPH_H, S.memory_h, {
-      mode = "stacked", columns = S.columns, ground = GROUND, radius = 6,
-      colours = { NEBULA_COL, MEM_COL } })
+      mode = "stacked", columns = S.columns, ground = GROUND, radius = 6, span = S.span,
+      colours = { NEBULA_COL, MEM_COL }, names = { "Nebula", "the rest" } })
 
     -- What the two colours are, on the graph's ground.
     local ly = y + L.group + 8

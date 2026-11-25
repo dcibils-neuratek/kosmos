@@ -7,8 +7,10 @@
  *   local h = series.new{ series = 2 }          the pace only: 600 columns
  *   local h = series.new{ series = 2, hz = counter_hz, pace = ticks,
  *                         columns = 600, ten = 360, sixty = 1440,
- *                         names = { "kernel", "user" }, units = { "%", "%" } }
- *                                               and the 10 s and 60 s steps
+ *                         names = { "kernel", "user" }, units = { "%", "%" },
+ *                         stacked = true }
+ *                                               and the 10 s and 60 s steps;
+ *                                               `stacked`: highests of the stack
  *   h:push({ k, u }, now)       a sample; a nil in it is a gap. `now` the
  *                               counter (`sys.ticks()`), needed with `hz`
  *   h:tick(now)                 the coarser steps brought up to `now`
@@ -32,6 +34,7 @@
  *   upto     drawn up to this column (`written`)
  *   most     the mirrored and line scale (mirrored: the busiest drawn;
  *            line: 100)
+ *   peaks    each column's highest marked over its mean (S7)
  *   colours  one a series, numbers
  *   cx, cy, cw, ch   the clip in force (none)
  *   pct      the scale it is drawn at (100)
@@ -117,6 +120,9 @@ static int l_new(lua_State *L)
     c.columns[2] = (uint32_t)field_integer(L, 1, "sixty", SERIES_SIXTY_COLUMNS);
     c.counter_hz = (uint64_t)field_integer(L, 1, "hz", 0);
     c.pace_counter_ticks = (uint64_t)field_integer(L, 1, "pace", 0);
+    lua_getfield(L, 1, "stacked");
+    c.stacked = lua_toboolean(L, -1);
+    lua_pop(L, 1);
 
     if (c.counter_hz == 0) {
         c.columns[1] = c.columns[2] = 0;
@@ -320,6 +326,10 @@ static void read_look(lua_State *L, int t, struct series *s, struct series_look 
     } else {
         look->most = 100;
     }
+    lua_pop(L, 1);
+
+    lua_getfield(L, t, "peaks");
+    look->peaks = lua_toboolean(L, -1);
     lua_pop(L, 1);
 
     lua_getfield(L, t, "colours");

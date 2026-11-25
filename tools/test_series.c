@@ -84,7 +84,7 @@ static void rings(void)
 
     /* **Push, and the oldest let go**: five columns, seven pushed. */
     {
-        struct series_config c = { 2, { 5, 360, 1440 }, 0, 0 };
+        struct series_config c = { 2, { 5, 360, 1440 }, 0, 0, false };
         struct series *s = make(&c);
         const struct series_ring *r = series_ring_of_c(s);
 
@@ -135,7 +135,7 @@ static void rings(void)
      *   60 s column 0: mean 29.5, highest 59; column 1: 89.5, 119.
      */
     {
-        struct series_config c = { 2, { 600, 360, 1440 }, 1000, 1000 };
+        struct series_config c = { 2, { 600, 360, 1440 }, 1000, 1000, false };
         struct series *s = make(&c);
         const struct series_ring *r = series_ring_of_c(s);
         int bad = 0;
@@ -196,7 +196,7 @@ static void rings(void)
      * answers in a column.
      */
     {
-        struct series_config c = { 2, { 600, 6, 1440 }, 1000, 1000 };
+        struct series_config c = { 2, { 600, 6, 1440 }, 1000, 1000, false };
         struct series *s = make(&c);
         const struct series_ring *r = series_ring_of_c(s);
 
@@ -1093,9 +1093,136 @@ static void drawing(void)
     free(door);
 }
 
+/* ------------------------------------------------- the long views (S7) */
+
+/* Every rectangle a drawing hands over, in order. */
+struct rect { long x, y, w, h; uint32_t colour; };
+struct rects { struct rect r[64]; int n; };
+
+static void record(void *ctx, long x, long y, long w, long h, uint32_t colour)
+{
+    struct rects *o = ctx;
+
+    if (o->n < 64) {
+        o->r[o->n++] = (struct rect){ x, y, w, h, colour };
+    }
+}
+
+static const uint32_t TWO[2] = { 0xff0000aau, 0xff00aa00u };   /* kernel, user */
+
+/* One column of step 1 drawn alone, 64 wide and 104 tall: 100 rows inside. */
+static int draw_one(struct series *s, enum series_mode mode, bool peaks, double most,
+                    struct rects *out)
+{
+    struct series_look look = { mode, 1, 1, 1, series_ring_written(series_ring_of_c(s), 1),
+                                most, peaks, TWO, 2 };
+
+    out->n = 0;
+    series_draw(s, 0, 0, 64, 104, &look, NULL, record, out);
+    return out->n;
+}
+
+static int has(const struct rects *o, long y, long h, uint32_t colour)
+{
+    int i;
+
+    for (i = 0; i < o->n; i++) {
+        if (o->r[i].y == y && o->r[i].h == h && o->r[i].colour == colour) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * **The hour's columns, and what they mark** (S7). Ten seconds of a core at
+ * kernel 5 and user 10, but for one second of user 90 over kernel 2 - the
+ * stack at 92 - and one of kernel 40 under user 5, the stack at 45. The
+ * busiest kernel second (40) and the busiest user second (90) are different
+ * seconds; the stack's busiest is 92, which neither sum nor either part says.
+ */
+static void long_views(void)
+{
+    struct series_pair p[2];
+    struct rects o;
+    int stacked;
+
+    for (stacked = 0; stacked <= 1; stacked++) {
+        struct series_config c = { 2, { 600, 6, 60 }, 1000, 1000, stacked != 0 };
+        struct series *s = make(&c);
+        uint64_t t;
+
+        for (t = 0; t <= 10; t++) {
+            double v[2] = { 5, 10 };
+
+            if (t == 3) { v[0] = 2;  v[1] = 90; }
+            if (t == 6) { v[0] = 40; v[1] = 5; }
+            series_push(s, v, t * 1000);
+        }
+
+        check(column(s, 1, 0, p, NULL) && near(p[0].mean, 8.2) && near(p[1].mean, 17.5),
+              stacked ? "stacked: the means are each series' own, 8.2 and 17.5"
+                      : "control, not stacked: the same means");
+
+        if (stacked) {
+            check(p[0].high == 40 && p[1].high == 92,
+                  "stacked: kernel's highest 40, the stack's 92 - not 90, nor 130");
+            check(column(s, 0, 3, p, NULL) && p[0].mean == 2 && p[1].mean == 90
+                  && p[1].high == 92, "stacked: at the pace a column's highest is the stack");
+
+            /* Kernel 8 rows up from the floor at 102, user 17 over it, and
+             * the stack's 92 a tick at row 10 in user's colour. */
+            draw_one(s, SERIES_STACKED, true, 100, &o);
+            check(o.n == 3 && has(&o, 94, 8, TWO[0]) && has(&o, 77, 17, TWO[1])
+                  && has(&o, 10, 2, TWO[1]),
+                  "stacked with peaks: the two bars and the stack's busiest second at row 10");
+            check(draw_one(s, SERIES_STACKED, false, 100, &o) == 2,
+                  "control: without peaks, the bars alone");
+        } else {
+            check(p[0].high == 40 && p[1].high == 90,
+                  "control, not stacked: each series' own highest, 40 and 90");
+            check(draw_one(s, SERIES_STACKED, true, 100, &o) == 2,
+                  "control: a stacked graph of a ring not made stacked marks nothing");
+        }
+        free(s);
+    }
+
+    /* Mirrored and line: a drive reading 10 a second but one second at 80,
+     * writing 20 but one second at 50. Scale 100, half 50 rows each way
+     * about the centre at row 52. */
+    {
+        struct series_config c = { 2, { 600, 6, 60 }, 1000, 1000, false };
+        struct series *s = make(&c);
+        uint64_t t;
+
+        for (t = 0; t <= 10; t++) {
+            double v[2] = { t == 2 ? 80 : 10, t == 7 ? 50 : 20 };
+
+            series_push(s, v, t * 1000);
+        }
+
+        /* Reading's mean 17, writing's 23: 9 and 12 rows (rounded). */
+        draw_one(s, SERIES_MIRRORED, true, 100, &o);
+        check(o.n == 4 && has(&o, 52 - 9, 9, TWO[0]) && has(&o, 53, 12, TWO[1])
+              && has(&o, 52 - 40, 2, TWO[0]) && has(&o, 53 + 25 - 2, 2, TWO[1]),
+              "mirrored with peaks: 80 a tick 40 rows up, 50 a tick 25 rows down");
+        check(draw_one(s, SERIES_MIRRORED, false, 100, &o) == 2,
+              "control: mirrored without peaks, the bars alone");
+
+        /* As lines over 100 rows: reading's mean at level 17, its 80 at 79. */
+        draw_one(s, SERIES_LINE, true, 100, &o);
+        check(has(&o, 101 - 17, 1, TWO[0]) && has(&o, 101 - 79, 1, TWO[0])
+              && has(&o, 101 - 23, 1, TWO[1]) && has(&o, 101 - 50, 1, TWO[1]) && o.n == 4,
+              "lines with peaks: each mean and, above it, its highest as a dash");
+        check(draw_one(s, SERIES_LINE, false, 100, &o) == 2, "control: lines without peaks");
+        free(s);
+    }
+}
+
 int main(void)
 {
     rings();
+    long_views();
     drawing();
 
     if (failures) {

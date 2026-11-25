@@ -129,7 +129,7 @@ function M.new(spec)
   end
 
   local function graph(g, x, y, w, h, list, spec_)
-    spec_.columns, spec_.ground, spec_.radius = S.columns, GROUND, 6
+    spec_.columns, spec_.ground, spec_.radius, spec_.span = S.columns, GROUND, 6, S.span
     return ui.history.draw(g, x, y, w, h, list, spec_)
   end
 

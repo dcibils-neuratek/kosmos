@@ -210,7 +210,8 @@ function M.new(spec)
       -- pixels of near-black under every drive read as bars, not graphs.
       ui.history.draw(g, tx, y + DEV_H - 30, room, 20, s.history or {}, {
         mode = "mirrored", columns = S.columns, ground = theme.raised, radius = 4,
-        colours = { theme.io_in, theme.io_out },
+        colours = { theme.io_in, theme.io_out }, span = S.span,
+        names = { "reading", "writing" }, say = rate,
       })
     end
   end
@@ -304,13 +305,9 @@ function M.new(spec)
   end
 
   local function peaks(s)
-    local most_in, most_out = 0, 0
+    local p = ui.history.peaks(s.history or {}, S.span)
 
-    for _, h in ipairs(s.history or {}) do
-      most_in, most_out = math.max(most_in, h[1] or 0), math.max(most_out, h[2] or 0)
-    end
-
-    return most_in, most_out
+    return p[1] or 0, p[2] or 0
   end
 
   local function programs_heading()
@@ -342,8 +339,8 @@ function M.new(spec)
     heading(g, x, m.heading, pace().heading, ("peak %s reading, %s writing"):format(rate(most_in), rate(most_out)))
 
     local scale = ui.history.draw(g, x, m.graph, INNER, GRAPH_H, s.history or {}, {
-      mode = "mirrored", columns = S.columns, ground = GROUND,
-      colours = { theme.io_in, theme.io_out },
+      mode = "mirrored", columns = S.columns, ground = GROUND, span = S.span,
+      colours = { theme.io_in, theme.io_out }, names = { "reading", "writing" }, say = rate,
     })
 
     if scale > 0 then

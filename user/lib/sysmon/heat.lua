@@ -210,9 +210,10 @@ function M.new(spec)
   local function draw_gpu(g, x, y, w)
     heading(g, x, y, w, "The GPU's power", gpu_watts())
     ui.history.draw(g, x, y + L.group, w, GPU_H, S.gpu_watts_h, {
-      mode = "line", columns = S.columns, ground = GROUND, radius = 6,
-      most = math.max(5, math.ceil(ui.history.most(S.gpu_watts_h) / 5) * 5),
-      colours = { cpu_page.WATT_COL } })
+      mode = "line", columns = S.columns, ground = GROUND, radius = 6, span = S.span,
+      most = math.max(5, math.ceil(ui.history.most(S.gpu_watts_h, S.span) / 5) * 5),
+      colours = { cpu_page.WATT_COL },
+      names = { "the GPU" }, say = function(v) return ("%.1f W"):format(v) end })
   end
 
   local function draw_readings(g, x, y, w, m)

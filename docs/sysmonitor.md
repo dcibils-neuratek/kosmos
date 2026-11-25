@@ -648,7 +648,17 @@ working until S9.
    the next page shown at it (`x86-sysmon`'s grip check).
 7. **S7 - the history windows.** 1 minute, 10 minutes and 1 hour from the
    kit's three steps, the highest marked, the hover's readout.
-   `test_series.c` holds the steps against a fake clock.
+   `test_series.c` holds the steps against a fake clock. **Built in
+   0.12.112** (`testing.md` 18.1030). Two things the design did not say,
+   decided in building it: **a stacked graph's tick is the stack's busiest
+   second** - kernel and user peak in different seconds, and the sum of
+   their highests is a moment that never happened - so a ring made stacked
+   keeps, as each series' highest, the highest of it and those under it
+   (`SERIES_STEP_STACKED`, in each step's spare word, so the ring's layout
+   did not move); and **the hover says one graph's column**, "14:02:30 to
+   14:02:40 · kernel 4%, user 18% · busiest 92%", not every part's at that
+   moment as the feature list's example has it, which would need every
+   graph's ring read at a time no other graph's column shares.
 8. **S8 - LLM. Dropped, 24 November 2026**: System Monitor is for the
    machine's parts, and the LLM stays in LLM Monitor (decision 4).
    The sidebar's row and the Overview's tile, which S3 had put there

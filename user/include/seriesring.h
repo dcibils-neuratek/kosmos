@@ -85,9 +85,22 @@
  */
 #define SERIES_MAX           256u
 
+/*
+ * **A stacked ring's highests are the stack's** (S7). For a stacked graph
+ * - a core's kernel time under its user time - what an hour's column must
+ * mark is the busiest second of the whole stack, and the busiest kernel
+ * second and the busiest user second are rarely the same second, so their
+ * sum would mark a moment that never happened. A step with this flag keeps,
+ * as each series' highest, the highest of it and every series below it
+ * together, as far as the first gap; its means are each series' own, since
+ * the mean of a sum is the sum of the means. Set on every step of a ring
+ * made stacked, so a reader of any step knows which highests it has.
+ */
+#define SERIES_STEP_STACKED  1u
+
 struct series_step {
     uint32_t columns;       /* how many this step holds; 0: the step is off */
-    uint32_t reserved;
+    uint32_t flags;         /* SERIES_STEP_STACKED, or 0 */
 
     /*
      * A column's width in counter ticks - 10 s and 60 s of the counter -

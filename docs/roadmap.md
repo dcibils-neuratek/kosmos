@@ -994,6 +994,19 @@ llm monitor entry from the system monitor", "as it doesent make sense",
 the Overview's LLM tile go, with the sampling behind them; LLM Monitor is
 kept whole and S8 is dropped (`sysmonitor.md`, decision 4).
 
+**S7 built** (0.12.112, `testing.md` 18.1030; Diego, 25 November: "ok go
+ahead with s7"): 1 minute, 10 minutes and 1 hour in the header for every
+page, from the Series Kit's two coarser steps - a list told its clock
+(`ui.history.timed`) keeps them from the window's first sample - each
+column its mean as the bar and its busiest second as a tick, a stacked
+graph's tick the stack's busiest (`SERIES_STEP_STACKED`), the pointer over
+a column saying its time and numbers (`ui.history.at`, `words`). Next:
+S9, the old windows retired. **Left from S7**: the Processes strip keeps
+only the minute (its lists are made from a process's own ring); a pace
+change begins the long views again with the minute, where the coarser
+steps' columns would not have to; and an hour fills in an hour, until the
+recorder (S10, decision 2).
+
 **Music's spectrum, agreed 24 November 2026** (Diego: "the level meter in
 music is really bad", "i want something much better", "like a eq
 viasualizar"; from `music-visualizer.html`: "bars, 31 bands, and yes to the

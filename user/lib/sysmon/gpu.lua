@@ -90,8 +90,8 @@ local function buffer_bytes(s)
 end
 
 -- A watts graph's top: the next five watts above the most it holds.
-local function watts_top(list)
-  local most = ui.history.most(list)
+local function watts_top(list, span)
+  local most = ui.history.most(list, span)
 
   return math.max(5, math.ceil(most / 5) * 5)
 end
@@ -167,7 +167,7 @@ function M.new(spec)
 
   local function graph(g, x, y, w, h, list, colour, top, spec_)
     spec_ = spec_ or {}
-    spec_.columns, spec_.ground, spec_.colours = S.columns, GROUND, { colour }
+    spec_.columns, spec_.ground, spec_.colours, spec_.span = S.columns, GROUND, { colour }, S.span
     ui.history.draw(g, x, y, w, h, list, spec_)
 
     if top then g:text(x + 10, y + 6, top, FAINT, GROUND, "label") end
@@ -309,7 +309,7 @@ function M.new(spec)
       { "Power", S.gpu.watts and ("%.1f W now"):format(S.gpu.watts) or nil, WATT_COLOUR,
         function(cx, cy)
           if S.gpu.watts then
-            local top = watts_top(S.gpu_watts_h)
+            local top = watts_top(S.gpu_watts_h, S.span)
 
             graph(g, cx, cy, cw, CELL_H, S.gpu_watts_h, WATT_COLOUR, top .. " W", { mode = "line", most = top })
           else

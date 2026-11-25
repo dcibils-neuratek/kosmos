@@ -131,6 +131,7 @@ struct series *series_make(void *memory, const struct series_config *c)
         st->width_counter_ticks = k == 0 ? 0
                                   : c->counter_hz * (k == 1 ? SERIES_TEN_SECONDS
                                                             : SERIES_SIXTY_SECONDS);
+        st->flags = c->stacked ? SERIES_STEP_STACKED : 0;
         st->offset = offset;
         offset += series_ring_step_bytes(c->series, c->columns[k]);
     }
@@ -247,7 +248,36 @@ static void open_column(struct series *s, unsigned k, uint64_t bucket)
     }
 }
 
-static void accumulate(struct series *s, unsigned k, const double *values)
+/*
+ * What a sample's highests are measured on: the values themselves, or for a
+ * stacked ring each series with every series below it, up to the first gap
+ * - where the stacked drawing stops - and gaps from there.
+ */
+static const double *tops(const struct series *s, const double *values, double *out)
+{
+    double total = 0;
+    bool stopped = false;
+    uint32_t i;
+
+    if (!(s->ring->step[0].flags & SERIES_STEP_STACKED)) {
+        return values;
+    }
+
+    for (i = 0; i < s->n; i++) {
+        if (stopped || is_gap(values[i])) {
+            stopped = true;
+            out[i] = gap();
+            continue;
+        }
+        total += values[i];
+        out[i] = total;
+    }
+
+    return out;
+}
+
+static void accumulate(struct series *s, unsigned k, const double *values,
+                       const double *highs)
 {
     double *sum = s->sum + (size_t)k * s->n;
     double *high = s->high + (size_t)k * s->n;
@@ -264,8 +294,8 @@ static void accumulate(struct series *s, unsigned k, const double *values)
         sum[i] += v;
         count[i]++;
 
-        if (is_gap(high[i]) || v > high[i]) {
-            high[i] = v;
+        if (!is_gap(highs[i]) && (is_gap(high[i]) || highs[i] > high[i])) {
+            high[i] = highs[i];
         }
     }
 }
@@ -287,9 +317,11 @@ static void advance(struct series *s, unsigned k, uint64_t bucket)
 
 void series_push(struct series *s, const double *values, uint64_t now)
 {
+    double stack[SERIES_MAX];
+    const double *highs = tops(s, values, stack);
     unsigned k;
 
-    write_column(s, 0, now, values, values);
+    write_column(s, 0, now, values, highs);
 
     for (k = 1; k < SERIES_STEPS; k++) {
         uint64_t width = s->ring->step[k].width_counter_ticks;
@@ -317,7 +349,7 @@ void series_push(struct series *s, const double *values, uint64_t now)
             open_column(s, k, bucket);
         }
 
-        accumulate(s, k, values);
+        accumulate(s, k, values, highs);
     }
 }
 
@@ -453,6 +485,20 @@ static void emit(const struct series_place *p, series_fill_fn fill, void *ctx,
     fill(ctx, x0, y0, x1 - x0, y1 - y0, colour);
 }
 
+/* A mirrored half's height for `v`, as the bars' own arithmetic has it. */
+static long extent(double v, long half, double most)
+{
+    long e;
+
+    if (is_gap(v) || !(most > 0)) {
+        return 0;
+    }
+
+    e = floor_d((double)half * v / most + 0.5);
+
+    return e > half ? half : (e < 0 ? 0 : e);
+}
+
 static uint32_t colour_of(const struct series_look *look, uint32_t k)
 {
     /* A colour not given was `nil` to `g:fill`, and `paint.lua` paints a
@@ -518,6 +564,21 @@ void series_draw(const struct series *s, long x, long y, long w, long h,
             if (down > 0) {
                 emit(place, fill, ctx, x0, centre + 1, cw, down, colour_of(look, 1));
             }
+
+            if (look->peaks) {
+                long hu = s->n > 0 ? extent(pairs[0].high, half, look->most) : 0;
+                long hd = s->n > 1 ? extent(pairs[1].high, half, look->most) : 0;
+
+                if (hu > up) {
+                    emit(place, fill, ctx, x0, centre - hu, cw, hu - up < 2 ? hu - up : 2,
+                         colour_of(look, 0));
+                }
+                if (hd > down) {
+                    long t = hd - down < 2 ? hd - down : 2;
+
+                    emit(place, fill, ctx, x0, centre + 1 + hd - t, cw, t, colour_of(look, 1));
+                }
+            }
         } else if (look->mode == SERIES_LINE) {
             /*
              * **A line a series**, new in S1: a point a column at its share
@@ -541,6 +602,18 @@ void series_draw(const struct series *s, long x, long y, long w, long h,
 
                 emit(place, fill, ctx, x0, row, cw, 1, colour_of(look, k));
 
+                /* The highest a pixel's dash over the mean, where it stands
+                 * above it - drawn first of the column's marks after the
+                 * mean, so the line's joins stay the mean's. */
+                if (look->peaks && !is_gap(pairs[k].high)) {
+                    long top = floor_d((double)(inner - 1) * pairs[k].high / look->most + 0.5);
+
+                    if (top > inner - 1) { top = inner - 1; }
+                    if (top > level) {
+                        emit(place, fill, ctx, x0, base - 1 - top, cw, 1, colour_of(look, k));
+                    }
+                }
+
                 if (prev_seen[k] && prev_row[k] != row) {
                     long top = prev_row[k] < row ? prev_row[k] : row;
                     long bottom = prev_row[k] < row ? row : prev_row[k];
@@ -555,6 +628,7 @@ void series_draw(const struct series *s, long x, long y, long w, long h,
             /* Stacked: each series on the one below it, up from the floor,
              * as far as the first gap - `ipairs` stopped at the first nil. */
             long at = base;
+            uint32_t top = 0;
 
             for (k = 0; k < s->n; k++) {
                 double v = pairs[k].mean;
@@ -565,10 +639,25 @@ void series_draw(const struct series *s, long x, long y, long w, long h,
                 }
 
                 part = floor_d((double)inner * v / 100.0);
+                top = k + 1;
 
                 if (part > 0) {
                     emit(place, fill, ctx, x0, at - part, cw, part, colour_of(look, k));
                     at = at - part;
+                }
+            }
+
+            /* The stack's busiest moment over the column, in the top
+             * series' colour, where it stands above the bars. */
+            if (look->peaks && top > 0
+                && (s->ring->step[look->step].flags & SERIES_STEP_STACKED)
+                && !is_gap(pairs[top - 1].high)) {
+                double hv = pairs[top - 1].high > 100.0 ? 100.0 : pairs[top - 1].high;
+                long peak = base - floor_d((double)inner * hv / 100.0);
+
+                if (peak < at) {
+                    emit(place, fill, ctx, x0, peak, cw, at - peak < 2 ? at - peak : 2,
+                         colour_of(look, top - 1));
                 }
             }
         }

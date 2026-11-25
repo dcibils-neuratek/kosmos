@@ -177,13 +177,9 @@ function M.new(spec)
   end
 
   local function peaks()
-    local most_in, most_out = 0, 0
+    local p = ui.history.peaks(S.net_h, S.span)
 
-    for _, s in ipairs(S.net_h) do
-      most_in, most_out = math.max(most_in, s[1] or 0), math.max(most_out, s[2] or 0)
-    end
-
-    return most_in, most_out
+    return p[1] or 0, p[2] or 0
   end
 
   local function conns_heading()
@@ -213,8 +209,8 @@ function M.new(spec)
     heading(g, x, m.heading, pace().heading, ("peak %s in, %s out"):format(rate(most_in), rate(most_out)))
 
     local scale = ui.history.draw(g, x, m.graph, m.inner, GRAPH_H, S.net_h, {
-      mode = "mirrored", columns = S.columns, ground = GROUND,
-      colours = { theme.io_in, theme.io_out },
+      mode = "mirrored", columns = S.columns, ground = GROUND, span = S.span,
+      colours = { theme.io_in, theme.io_out }, names = { "in", "out" }, say = rate,
     })
 
     -- The scale, said at the graph's left edge - the oldest end, so the

@@ -248,7 +248,8 @@ function M.new(spec)
     local what = ("%s \u{b7} %d \u{b7} %s"):format(r.name, r.id, r.kind or "")
     local now = r.exited and "gone" or ("%d%% \u{b7} %s"):format(r.pct or 0, memory_of(r))
 
-    g:text(x + 14, y + 12, pace().heading:upper(), theme.text_dim, theme.raised, "label")
+    -- The strip keeps the pace's minute alone, whatever span the pages show.
+    g:text(x + 14, y + 12, (pace().minute or pace()).heading:upper(), theme.text_dim, theme.raised, "label")
     g:text(x + 14, y + 12 + lh, ui.fitted(what, w // 2, "ui"), theme.text, theme.raised, "ui")
     g:text(x + w - 14 - gfx.measure(now, "ui"), y + 12 + lh, now, theme.text_dim, theme.raised, "ui")
 
