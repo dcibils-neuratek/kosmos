@@ -154,6 +154,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - The libraries WebCore stands on, JetSki's W5 - agreed, fetched, zlib as the one deflate; W5a to W5e built: `docs/w5.md`
 - The Debug Kit - a function's name from an address, for a page that stopped and any crash - built: `docs/debug.md`
 - Blocking in JetSki - adverts and trackers kept out on WebKit's own content blocker, the filter lists converted by a Lua library, third-party cookies refused - agreed on 16 November, B1, B2 and B4 built, B3 not: `docs/adblock.md`, `docs/adblock.html`, `docs/adblock-architecture.png`
+- JetSki's private mode - a window that keeps nothing, and gives little away; its own process on a data store in memory, its network process not handed `/Home` - designed and agreed 27 November, P1 under way: `docs/private.md`, `docs/private.html`, `docs/private-architecture.png`
 - The review before 0.12.0 - eight batches, 205 findings, and Diego's seven decisions - done, 0.11.508 to 0.12.0: `docs/cleanup.md`, `docs/cleanup-findings.md`
 - Network Monitor - feature set, architecture, window, diagram - built (N1-N3), its window retired into System Monitor's Network page on 27 November (S9): `docs/netmonitor.md`, `docs/netmonitor.html`, `docs/netmonitor-architecture.png`
 - Disk Monitor - built (D1-D3), its window retired into System Monitor's Disks page on 27 November (S9): `docs/diskmonitor.md`, `docs/diskmonitor.html`, `docs/diskmonitor-architecture.png`

@@ -6655,6 +6655,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/te
 	@# reads through is a table here, which is the whole reason the reading
 	@# lives in `/lib` and not inside the Deskbar.
 	$(HOSTDIR)/lua tools/test_deskbarmenu.lua
+	@# Why an application did not start, in a person's words, for the
+	@# window that says it (docs/launchfail.html).
+	$(HOSTDIR)/lua tools/test_launchwhy.lua
 	$(HOSTDIR)/lua tools/test_places.lua
 	@# Shares as a window shows them (docs/sharing.md N6): the Network
 	@# group, an address as typed, the status line, the gone-away banner.

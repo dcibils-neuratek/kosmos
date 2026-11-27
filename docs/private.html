@@ -1,0 +1,255 @@
+<!--
+  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+  JetSki's private window, drawn on 27 November 2026 before any of it is
+  built, from Diego's "we need jetski to have a private mode for safe and
+  anonymouse browsing". Its feature set and architecture are
+  docs/private.md, its diagram docs/private-architecture.png. The pages
+  drawn in it are made up.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JetSki Private</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --w-bg: #ffffff; --w-line: #e3e6eb; --w-ink: #1b2330; --w-dim: #6b7484; --w-accent: #2f6bdc;
+  /* The private window's own: a deep violet top, a lighter violet for what is on it. */
+  --p-top: #2a2147; --p-tab: #3a2f60; --p-on: #4a3d7a; --p-ink: #efeaff; --p-dim: #b8acdf;
+  --p-mark: #b69cff; --p-page: #f6f3fd;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 22px; max-width: 76ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 86ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 840px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.row { display: flex; gap: 22px; align-items: flex-start; }
+
+.win { width: 980px; background: var(--w-bg); color: var(--w-ink); border-radius: 12px; overflow: hidden;
+       box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; position: relative; flex: none; }
+.win.small { width: 520px; }
+.lights { display: flex; gap: 7px; padding: 0 6px 8px 0; align-self: center; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.tabs { display: flex; align-items: flex-end; gap: 2px; padding: 10px 14px 0; background: #eef0f4; border-bottom: 1px solid var(--w-line); }
+.tab { display: flex; align-items: center; gap: 8px; border-radius: 9px 9px 0 0; padding: 7px 12px; font-size: 12.5px; color: #4a5262; width: 210px; white-space: nowrap; overflow: hidden; }
+.tab.on { background: #fff; color: #111; }
+.tab .ic { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.tab .x { margin-left: auto; color: #9aa2b0; }
+.tab.plus { width: auto; color: #6b7484; font-size: 16px; padding: 4px 10px; }
+.tool { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--w-line); background: #fff; }
+.tool .nav { color: #6b7484; letter-spacing: 8px; font-size: 15px; }
+.url { flex: 1; display: flex; align-items: center; gap: 8px; background: #f1f3f6; border-radius: 9px; padding: 6px 12px; color: #2a3240; font-size: 13px; min-width: 0; }
+.url .lock { color: #2e9b5f; font-size: 12px; }
+.url .host { color: #111; font-weight: 500; }
+.url .path { color: #6b7484; white-space: nowrap; overflow: hidden; }
+.tool .act { color: #6b7484; display: flex; gap: 14px; align-items: center; }
+
+/* The private window: the same window, its top violet. */
+.priv .tabs { background: var(--p-top); border-bottom-color: #1d1733; }
+.priv .tab { color: var(--p-dim); }
+.priv .tab.on { background: var(--p-on); color: var(--p-ink); }
+.priv .tab .x, .priv .tab.plus { color: var(--p-dim); }
+.priv .tool { background: var(--p-on); border-bottom-color: #3a2f60; }
+.priv .tool .nav, .priv .tool .act { color: var(--p-dim); }
+.priv .url { background: #352b5a; color: var(--p-ink); }
+.priv .url .host { color: #fff; }
+.priv .url .path { color: var(--p-dim); }
+.mask { display: inline-flex; align-items: center; gap: 6px; color: var(--p-mark); font-weight: 600; font-size: 12px; flex: none; }
+.mask svg { width: 22px; height: 14px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; background: #5a4a94; color: #fff; border-radius: 999px; padding: 2px 10px 2px 7px; font-size: 11.5px; font-weight: 600; flex: none; }
+.pill svg { width: 18px; height: 11px; }
+
+.view { height: 470px; background: #fff; overflow: hidden; }
+.win.small .view { height: 300px; }
+/* The private start page. */
+.start { background: var(--p-page); height: 100%; padding: 34px 0 0; }
+.start .inner { width: 640px; margin: 0 auto; }
+.start .head { display: flex; align-items: center; gap: 14px; }
+.start .head svg { width: 54px; height: 34px; }
+.start h3 { font-family: var(--display); font-size: 24px; margin: 0; color: #2a2147; }
+.start .lead { color: #4a4466; margin: 6px 0 18px; font-size: 13.5px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.col { background: #fff; border: 1px solid #e4def5; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
+.col b { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 6px; }
+.col.no b { color: #5a3fb0; } .col.yes b { color: #2e7a52; } .col.not b { color: #a5531a; }
+.col div { padding: 2px 0; color: #3a3550; }
+.favs { display: flex; gap: 18px; margin-top: 22px; }
+.fav { width: 92px; text-align: center; font-size: 12px; color: #3a3550; }
+.fav i { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 14px; margin: 0 auto 6px; color: #fff; font-style: normal; font-weight: 700; font-size: 22px; }
+
+/* A made-up page. */
+.page { padding: 22px 28px; font-size: 13px; color: #222; }
+.page h3 { font-family: Georgia, serif; font-weight: 400; font-size: 24px; margin: 0 0 8px; }
+.page .bar { height: 10px; background: #eceef1; border-radius: 5px; margin: 8px 0; }
+.page .bar.s { width: 70%; } .page .bar.t { width: 45%; }
+.page .slot { height: 70px; border: 1px dashed #d3c8f0; border-radius: 6px; display: grid; place-items: center; color: #8a7cb8; font-size: 11.5px; margin: 12px 0; }
+
+/* The Deskbar's strip, as it lists windows. */
+.strip { display: flex; gap: 6px; background: #1d2230; padding: 8px 10px; border-radius: 10px; width: fit-content; margin-top: 18px; }
+.sb { display: flex; align-items: center; gap: 8px; background: #2b3244; color: #e7ebf3; border-radius: 7px; padding: 5px 12px 5px 8px; font-size: 12.5px; }
+.sb .ji { width: 20px; height: 20px; border-radius: 5px; background: linear-gradient(140deg,#3d8bfd,#1d4fb8); position: relative; flex: none; }
+.sb .ji b { position: absolute; right: -5px; bottom: -4px; width: 15px; height: 10px; border-radius: 3px; background: #5a4a94; display: grid; place-items: center; }
+.sb .ji b svg { width: 11px; height: 7px; }
+.sb.on { background: #3a4359; }
+
+/* Menus. */
+.menu { width: 300px; background: #fff; border: 1px solid #dfe3ea; border-radius: 10px; box-shadow: 0 14px 34px rgba(0,0,0,.18); padding: 6px; font-size: 13px; color: #1b2330; flex: none; }
+.menu .h { color: #8a92a0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 8px 10px 4px; }
+.menu .r { display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 6px; }
+.menu .r span { color: #8a92a0; font-size: 12px; }
+.menu .r.on { background: var(--w-accent); color: #fff; }
+.menu .r.on span { color: #dfe8fb; }
+.menu .r.new { font-weight: 600; }
+.menu .sep { height: 1px; background: #eceef1; margin: 5px 4px; }
+.menu .r.dim { color: #a7aebb; }
+.tag { font-family: var(--mono); font-size: 10.5px; color: #5a3fb0; background: #efe9ff; border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+.pad { display: flex; gap: 18px; background: #232838; border-radius: 12px; padding: 18px 20px; width: fit-content; flex: none; }
+.pad .t { width: 84px; text-align: center; color: #e7ebf3; font-size: 12px; }
+.pad .t i { display: block; width: 52px; height: 52px; border-radius: 13px; margin: 0 auto 6px; position: relative; }
+.pad .t i b { position: absolute; right: -6px; bottom: -5px; width: 22px; height: 14px; border-radius: 4px; background: #5a4a94; display: grid; place-items: center; }
+.pad .t i b svg { width: 15px; height: 9px; }
+
+table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+td, th { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--display); font-weight: 600; }
+.tablewrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>JetSki Private</h1>
+<p class="sub">A JetSki window whose browsing leaves nothing on this machine once it closes, and which gives sites less to recognise you by. Drawn on 27 November 2026, before any of it is built: <code>docs/private.md</code> is the feature set and the architecture, and has six decisions for Diego, each with a recommendation. This page draws the recommendations.</p>
+<div class="q"><b>Diego, 27 November</b>: "after this we need jetski to have a private mode for safe and anonymouse browsing".</div>
+
+<h2>A private window, on its start page</h2>
+<div class="scroller">
+<div class="win priv" id="start"></div>
+</div>
+<p class="cap">The same window as any JetSki window. Its top is a deep violet, with a mask and <b>Private</b> beside the address, so even a screenshot of it says what it is. The new-tab page says in three columns what is kept and what is not. The third column is the honest one: a private window does not hide your address. The favorites are beneath, as on any new tab.</p>
+
+<h2>Beside an ordinary window, and in the Deskbar</h2>
+<div class="scroller"><div class="row">
+<div class="win small" id="plain"></div>
+<div class="win small priv" id="secret"></div>
+</div></div>
+<div class="strip">
+  <div class="sb"><span class="ji"></span>JetSki</div>
+  <div class="sb on"><span class="ji"><b><svg viewBox="0 0 22 14"><path fill="#efeaff" d="M1 3c3-2 7-2 10 0 3-2 7-2 10 0-1 6-4 9-7 9-2 0-3-2-3-3 0 1-1 3-3 3-3 0-6-3-7-9zm5 3a2 1.4 0 1 0 0 .1zm10 0a2 1.4 0 1 0 0 .1z"/></svg></b></span>JetSki - Private</div>
+</div>
+<p class="cap">Two JetSki processes. The ordinary window, left, is signed in to a made-up mail site. The private window, right, has its own session in memory and does not see that cookie, nor does the ordinary one see its. Every list is on in the private window, so the advert's slot is empty. In the Deskbar its button carries the mask and says <b>JetSki - Private</b>.</p>
+
+<h2>Ways in</h2>
+<div class="scroller"><div class="row">
+<div class="menu">
+  <div class="h">File</div>
+  <div class="r">New tab <span>Ctrl T</span></div>
+  <div class="r on new">New private window <span>Ctrl Shift N</span></div>
+  <div class="r">Open a file... <span>Ctrl O</span></div>
+  <div class="r">Save page as... <span>Ctrl S</span></div>
+  <div class="r dim">Print... <span>Ctrl P</span></div>
+  <div class="sep"></div>
+  <div class="h">Edit</div>
+  <div class="r">Find on the page... <span>Ctrl F</span></div>
+</div>
+<div class="menu">
+  <div class="r">Open link in a new tab</div>
+  <div class="r on new">Open link in a private window</div>
+  <div class="r">Copy link</div>
+  <div class="sep"></div>
+  <div class="r">Back</div>
+  <div class="r dim">Forward</div>
+  <div class="r">Reload</div>
+</div>
+<div class="pad">
+  <div class="t"><i style="background:linear-gradient(140deg,#3d8bfd,#1d4fb8)"></i>JetSki</div>
+  <div class="t"><i style="background:linear-gradient(140deg,#6a55c0,#2a2147)"><b><svg viewBox="0 0 22 14"><path fill="#efeaff" d="M1 3c3-2 7-2 10 0 3-2 7-2 10 0-1 6-4 9-7 9-2 0-3-2-3-3 0 1-1 3-3 3-3 0-6-3-7-9zm5 3a2 1.4 0 1 0 0 .1zm10 0a2 1.4 0 1 0 0 .1z"/></svg></b></i>JetSki Private</div>
+  <div class="t"><i style="background:linear-gradient(140deg,#e06b4a,#a23b22)"></i>Mail</div>
+</div>
+</div></div>
+<p class="cap">Left: JetSki's menu, one row added under <i>New tab</i>, with Control-Shift-N as Chrome and Firefox have it. Middle: a link's right-click, one row added. Right: the launcher pad with a <b>JetSki Private</b> launcher (decision 2), for a private window before JetSki is open. It runs <code>jetski --private</code>, as all three of the others do.</p>
+
+<h2>What is kept, and what is not</h2>
+<div class="tablewrap"><table>
+<tr><th>When a private window closes</th><th>Kept?</th><th>Why</th></tr>
+<tr><td>History, open tabs, the shield's monthly tally</td><td>No</td><td>JetSki does not write them in a private window</td></tr>
+<tr><td>Cookies, local storage, IndexedDB, service workers</td><td>No</td><td>WebKit's private session keeps them in memory; its network process is not handed <code>/Home</code></td></tr>
+<tr><td>The cache</td><td>No</td><td>Memory only, gone with the process</td></tr>
+<tr><td>The downloads list</td><td>No</td><td>Forgotten. The <i>files</i> stay where they were saved</td></tr>
+<tr><td>A favorite added, a page saved, a download, Settings</td><td>Yes</td><td>Each is something a person does on purpose (decision 4)</td></tr>
+<tr><td>Your address, to sites and to your network</td><td>Not hidden</td><td>That is Tor's job, decision 6</td></tr>
+</table></div>
+
+<h2>The decisions, as drawn</h2>
+<ol>
+  <li><b>A private window</b>, its own process, not private tabs in an ordinary window.</li>
+  <li><b>Opened from</b> JetSki's menu, Control-Shift-N, a link's right-click, <code>jetski --private</code>, and a <b>JetSki Private</b> launcher.</li>
+  <li><b>Two private windows, two sessions</b>: each starts clean.</li>
+  <li><b>Kept on purpose</b>: favorites, saved pages, downloads, Settings.</li>
+  <li><b>Anonymous without Tor</b>: every list, third-party cookies refused, Global Privacy Control, a common fingerprint.</li>
+  <li><b>Tor not now</b>: asked again after the rest is built.</li>
+</ol>
+</div>
+
+<script>
+const MASK = (fill) => `<svg viewBox="0 0 22 14"><path fill="${fill}" d="M1 3c3-2 7-2 10 0 3-2 7-2 10 0-1 6-4 9-7 9-2 0-3-2-3-3 0 1-1 3-3 3-3 0-6-3-7-9zm5 3a2 1.4 0 1 0 0 .1zm10 0a2 1.4 0 1 0 0 .1z"/></svg>`;
+const LIGHTS = '<span class="lights"><i style="background:#ee5048"></i><i style="background:#f0b232"></i><i style="background:#58c046"></i></span>';
+
+function windowTop(o) {
+  const tabs = o.tabs.map((t, i) => `<div class="tab${i === 0 ? " on" : ""}"><span class="ic" style="background:${t[1]}"></span>${t[0]}<span class="x">&times;</span></div>`).join("");
+  return `<div class="tabs">${LIGHTS}${tabs}<div class="tab plus">+</div></div>
+    <div class="tool"><span class="nav">&larr;&rarr;&#8635;</span>
+      ${o.priv ? `<span class="pill">${MASK("#fff")}Private</span>` : ""}
+      <div class="url">${o.url}</div>
+      <span class="act"><span>&#9733;</span><span>&#8942;</span></span></div>`;
+}
+
+document.getElementById("start").innerHTML = windowTop({
+  priv: true, tabs: [["New private tab", "#5a4a94"]],
+  url: '<span class="path">Search or type an address</span>'
+}) + `<div class="view"><div class="start"><div class="inner">
+  <div class="head">${MASK("#5a4a94")}<div><h3>A private window</h3></div></div>
+  <p class="lead">Pages you open here leave nothing on this machine once the window closes. Other JetSki windows cannot see what you do here, and this one cannot see theirs.</p>
+  <div class="cols">
+    <div class="col no"><b>Not kept</b><div>History</div><div>Cookies and site data</div><div>The cache</div><div>Open tabs</div><div>The downloads list</div></div>
+    <div class="col yes"><b>Kept, if you choose</b><div>A favorite you add</div><div>A page you save</div><div>A file you download</div><div>A change in Settings</div></div>
+    <div class="col not"><b>Not hidden</b><div>Your address, from the sites you visit</div><div>Where you go, from your network</div><div>Who you are, once you sign in</div></div>
+  </div>
+  <div class="favs">
+    <div class="fav"><i style="background:#2f6bdc">W</i>Wikipedia</div>
+    <div class="fav"><i style="background:#de5833">D</i>DuckDuckGo</div>
+    <div class="fav"><i style="background:#1b1f24">G</i>GitHub</div>
+    <div class="fav"><i style="background:#7a3fb0">K</i>Kosmos notes</div>
+  </div>
+</div></div></div>`;
+
+document.getElementById("plain").innerHTML = windowTop({
+  tabs: [["Inbox - Postbox", "#e06b4a"]],
+  url: '<span class="lock">&#128274;</span><span class="host">mail.postbox.example</span><span class="path">/inbox</span>'
+}) + `<div class="view"><div class="page"><h3>Inbox</h3><div class="bar"></div><div class="bar s"></div><div class="bar t"></div><div class="slot">an advert, allowed on this site in Settings</div><div class="bar"></div><div class="bar s"></div></div></div>`;
+
+document.getElementById("secret").innerHTML = windowTop({
+  priv: true, tabs: [["Sign in - Postbox", "#e06b4a"]],
+  url: '<span class="lock">&#128274;</span><span class="host">mail.postbox.example</span><span class="path">/signin</span>'
+}) + `<div class="view"><div class="page" style="background:#fff"><h3>Sign in</h3><div class="bar"></div><div class="bar t"></div><div class="slot" style="border-color:#e4def5;color:#b0a6cf">nothing here: every list is on in a private window</div><div class="bar s"></div></div></div>`;
+</script>
+</body>
+</html>

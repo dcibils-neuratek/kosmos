@@ -186,9 +186,126 @@ local function verify(folder, manifest)
 end
 
 --
--- **One package fetched, checked and put in place.** True, or nil and why.
+-- **One package installed by one process at a time** (`docs/packages.md`
+-- P6). The boot's update (`systemapps`) and a click on an offered
+-- application (`wm`'s `pkg install`) can ask for the same package at once,
+-- and both would download beside `into` and move its folders about: two
+-- `.zip`s written over each other, one install's `.new` removed as the
+-- other's leftover. So whoever installs a package holds a note in
+-- `/Temporary/packages` - a word of its own, the bytes come, and when it
+-- last said so - and a second asker waits for it, showing those bytes as
+-- its own, and then finds the package current and has nothing to do. A
+-- note not touched for `BUSY_QUIET_S` is one whose installer died, and is
+-- taken over. /Temporary is in memory, so a boot never finds an old one.
+--
+packages.BUSY = "/Temporary/packages"
+packages.BUSY_QUIET_S = 120
+
+local function busy_note(name)
+  return packages.BUSY .. "/" .. name .. ".busy"
+end
+
+local function read_busy(name)
+  local text = fs.read(busy_note(name))
+
+  if type(text) ~= "string" then return nil end
+
+  local word, got, at = text:match("^(%S+) (%d+) (%-?%d+)")
+
+  return word and { word = word, got = tonumber(got), at = tonumber(at) } or nil
+end
+
+local function write_busy(name, word, got)
+  fs.write(busy_note(name), ("%s %d %d\n"):format(word, got or 0, sys.ticks()))
+end
+
+local tick_hz
+
+local function nap()
+  tick_hz = tick_hz or (sys.info and sys.info().tick_hz) or 250
+  sys.sleep(math.max(1, tick_hz // 4))
+end
+
+-- Holds `name`'s note, waiting while another process holds it. True when
+-- this one holds it; false when another held it and has finished, which
+-- the caller follows by asking whether the package is current now.
+function packages.hold(name, progress)
+  local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 1
+  local word = ("%x-%x"):format(sys.ticks(), math.random(0, 0x7fffffff))
+  local waited = false
+
+  files.make_folder(packages.BUSY)
+
+  while true do
+    local held = read_busy(name)
+
+    if not held or sys.ticks() - held.at > packages.BUSY_QUIET_S * hz then
+      write_busy(name, word, 0)
+      nap()                                    -- two who wrote at once: one word stays
+
+      held = read_busy(name)
+
+      if held and held.word == word then return true, word end
+    else
+      if not waited then
+        print(("packages: %s is being installed by another - waiting for it"):format(name))
+        waited = true
+      end
+
+      if progress then progress(held.got) end
+
+      nap()
+
+      if not fs.getattr(busy_note(name)) then return false end
+    end
+  end
+end
+
+function packages.let_go(name, word)
+  local held = read_busy(name)
+
+  if held and held.word == word then files.remove(busy_note(name)) end
+end
+
+--
+-- **One package fetched, checked and put in place.** True, or nil and why -
+-- and only one process at it at a time (`packages.hold`, above).
 --
 function packages.install(p, server, progress)
+  local mine, word = packages.hold(p.name, progress)
+
+  if not mine then
+    -- The other installer finished: current now, or it failed and this
+    -- tries again, holding the note itself.
+    local m = packages.installed(p.name)
+
+    if m and packages.current(p) then return true, m end
+
+    return packages.install(p, server, progress)
+  end
+
+  local quarter = ((fs.read("/Devices/cpu") or {}).counter_hz or 4) // 4
+  local told = sys.ticks()
+
+  local ok, a, b = pcall(packages.install_held, p, server, function(got)
+    -- The bytes, for anyone waiting - at most four times a second - and
+    -- the note's time with them, which is what says this one is alive.
+    if sys.ticks() - told >= quarter then
+      told = sys.ticks()
+      write_busy(p.name, word, got)
+    end
+
+    if progress then progress(got) end
+  end)
+
+  packages.let_go(p.name, word)
+
+  if not ok then return nil, tostring(a) end
+
+  return a, b
+end
+
+function packages.install_held(p, server, progress)
   local fresh, old, archive = p.into .. ".new", p.into .. ".old", p.into .. ".zip"
 
   -- Onto the disk as it arrives, beside where it goes as `.new` and `.old`
@@ -204,7 +321,11 @@ function packages.install(p, server, progress)
 
   if not ok then
     if fs.getattr(archive) then files.remove(archive) end
-    return nil, tostring(oops)
+
+    -- A server's refusal ends at its status: the page it sent with it is
+    -- HTML, and was said whole on a button and in a window.
+    oops = tostring(oops)
+    return nil, oops:match("^(.-answered %d+)") or oops
   end
 
   -- Leftovers of an install that stopped halfway, first.

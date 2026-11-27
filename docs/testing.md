@@ -43824,3 +43824,58 @@ shown in its place marked stale, and sizes as the menu says them.
 alone) and `x86-player` (969 Hz heard for 997; 25 of 25 alone) - and
 `x86-usb-3` said it was starved and passed again alone.
 
+## 18.1033 The window when an application does not start, and one install at a time
+
+**What.** `docs/launchfail.html`, agreed on 22 November 2026 and built
+now, with the race install on request left (`roadmap.md`). `wm` writes
+what it knows of a failed start as facts (`user/lib/launchwhy.lua`) and
+opens `launchfail` over them, for a start a person asked for - not the
+desktop's own list, not a program in `/Kosmos/Programs`, not one asked
+`quiet` (automations): refused (`start`), ended badly before its first
+window (`stopped`, with its exit code and the last log line naming its
+file, a Lua error's `file.lua:LINE:` first), or not brought from the
+package server (`install`). The window: picture, name, why in a person's
+words, the system's words beneath, and Update and open (with the download
+in the window, `pkg install` followed through its report), Try again,
+Show in Tracker or Show the log. `packages.install` holds a note per
+package in `/Temporary/packages` while it installs; a second asker waits,
+showing the holder's bytes as its own, and then finds the package current;
+a note quiet for two minutes is taken over. A server's refusal is said up
+to its status, not with the HTML page it came with.
+
+**Suites.** `tools/test_launchwhy.lua`, 21 checks: every row of the
+mockup's table to its words and buttons - stale with and without a
+server, gone (as `no such program` and as the loader's `no such file`),
+stopped, anything else, not brought - and the facts through their file.
+`x86-onrequest`, 6 checks to 11: another installer's note on toy, quiet
+for all but its last 8 s, is waited for and taken over; `bad`, offered with
+no zip on the server, is said in a window as "Bad could not be installed";
+toy, once opened, asks as a click asks for an application whose program is
+gone ("gone did not start") and for one that errors at once ("Broken
+stopped while starting", its words "broken on purpose"); and `nothere`, a
+program at the prompt, gets no window. Its first runs found three things:
+a note written in a machine up less than two minutes had a negative time
+the pattern refused; the window was launched from inside `step_launches`,
+which stepped its list again and resumed a finished launch ("cannot resume
+dead coroutine") - failures are queued and opened from the loop; and a
+file on a disk has no title among its attributes, so the header gives it.
+
+**Overlap, kept.** A Lua error at start also posts `init`'s "Broken
+stopped" alert, which covers an application that stops at any time; the
+window is the start's fuller account.
+
+
+**The gate.** `x86-notify` failed first: the new window opened over
+Stubborn, the window it watches, since a Lua error at start is now told -
+the suite closes it with its OK and checks its words. `x86-servers`,
+`x86-player`, `x86-film-load` and `x86-usb-3` failed under the whole
+gate's load; `x86-servers` and `x86-player` passed alone, and the two
+others failed alone as well, `x86-usb-3` saying why itself - "QEMU handed
+the speaker's TDs back late 6 times, the longest 113 ms - the host is too
+busy for its sound to keep time" - while Spotlight's `mds_stores` and
+`mdworker` held about one and a half of the Mac's cores. Nothing this
+revision changed is on the sound's path, and the one way the window
+manager could have spun - `D.to_tell` left set, which makes its wait
+return at once - was read and is cleared on every pass. Both last passed
+at 0.12.113; `make prepush` runs them again before the push, on a quiet
+host.

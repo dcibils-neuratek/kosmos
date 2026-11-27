@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-27, at 0.12.115. Pushed to 0.12.0; 0.12.1 to
-0.12.115 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-11-27, at 0.12.116. Pushed to 0.12.0; 0.12.1 to
+0.12.116 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -335,10 +335,14 @@ in the Kosmos menu with its arrow and 75 MB, clicked, brought and opened -
 after `tools/packages.py` was made to read a package's facts from the
 program named after its folder, not the first Lua file in it (JetSki's
 `downloads.lua`, which has no header, had left it offered to nobody and
-without its WebKit). **Left**: the failure window (`launchfail.html`, agreed,
-not built) - a failure is said on the Deskbar's button for now; and
-`systemapps` and a click bringing the same package at once would race on
-one folder.
+without its WebKit). **And in 0.12.116** (Diego: "build the failure window
+and fix the race"; `testing.md` 18.1033): the window when an application
+does not start (`launchfail.html`) - refused, stopped before its window, or
+not brought - for a start a person asked for, with Update and open, Try
+again, Show in Tracker or Show the log; and one install of a package at a
+time, a second asker waiting on the first's note in `/Temporary/packages`.
+**Next**: JetSki's private mode (`roadmap.md`, asked the same day), to be
+designed first.
 
 
 **Paused V7 and designed three things, 22 November 2026** (Diego: "ok then

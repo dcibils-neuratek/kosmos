@@ -189,9 +189,18 @@ a second adds a fraction of that.
      `--announce` posts a notification. One install a name at a time: a
      second click finds it starting and does nothing new.
    - **When it fails**, `pkg`'s last words are said on that button as a
-     launch's failure is: "did not start", and the reason in the log. **Not
-     yet the window** `launchfail.html` draws, which is agreed and not
-     built; when it is, it takes this failure too.
+     launch's failure is, and in the window `launchfail.html` draws (built
+     in 0.12.116): "JetSki could not be installed", why, the system's own
+     words, and Try again.
+   - **One install of a package at a time** (0.12.116). The boot's update
+     and a click could bring the same package at once, both downloading
+     beside `into` and moving its folders. So `packages.install` holds a
+     note, `/Temporary/packages/NAME.busy` - a word of its own, the bytes
+     come, and when it last said so - and a second asker waits, showing
+     those bytes as its own progress, then finds the package current and
+     does nothing. A note untouched for two minutes (`BUSY_QUIET_S`) is an
+     installer that died, and is taken over; /Temporary is in memory, so
+     no boot finds an old one.
    - **A pin in the dock** names a program, as now. One that is not here
      and is offered draws its arrow, is named by its package's title, and
      its tip says what a click brings; a press launches it, which brings it.

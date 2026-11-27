@@ -50,6 +50,10 @@ print(("toy: ran, toylib %s, report progress %s, done %s"):format(
   tostring(lib and lib:gsub("%s+$", "")),
   tostring(report:find("progress %d+ %d+") ~= nil),
   tostring(report:find("done ok", 1, true) ~= nil)))
+-- And two starts as a click asks for them: one whose program is gone, one
+-- that stops before its window - each said in a window (launchfail.html).
+fs.send("/Running/wm", { type = "launch", program = "/Home/Apps/Gone/gone.lua", wait = false })
+fs.send("/Running/wm", { type = "launch", program = "/Home/Apps/Broken/broken.lua", wait = false })
 """
 
 
@@ -67,6 +71,11 @@ def main():
     offer("toy", *I.package("Toy", {"toy.lua": TOY},
                             dict(I.facts("toy", "Toy", "/Home/Apps/Toy"),
                                  section="applications", depends="toylib")))
+
+    # Offered, and its zip not there: a click that cannot be brought.
+    offer("bad", *I.package("Bad", {"bad.lua": "-- kosmos: application\n"},
+                            dict(I.facts("bad", "Bad", "/Home/Apps/Bad"), section="applications")))
+    del served["bad.zip"]
 
     def index():
         return "".join("\n" + I.P.facts_text(f) + "zip         %d\n" % f["zip"]
@@ -151,9 +160,20 @@ def main():
             '  if it.name == "Toy" then print("MENU " .. s.name .. " " .. tostring(it.install) .. " " .. tostring(it.hint)) end '
             'end end '
             'print("MENU-END") '
+            # The race (P6): another installer's note on toy, quiet for all
+            # but its last 8 s - waited for, then taken over.
+            'local F = use("/Kosmos/Libraries/files.lua") '
+            'local hz = fs.read("/Devices/cpu").counter_hz '
+            'F.make_folder(P.BUSY) '
+            'fs.write(P.BUSY .. "/toy.busy", ("other 1234 %d\\n"):format(sys.ticks() - (P.BUSY_QUIET_S - 8) * hz)) '
+            # An application that stops before its window.
+            'F.make_folder("/Home/Apps/Broken") '
+            'fs.write("/Home/Apps/Broken/broken.lua", "-- kosmos: application\\n-- kosmos: name Broken\\nerror(\\"broken on purpose\\")\\n") '
             ']])', "\nkosmos> ", 10)
         asked = run("/Temporary/offers.lua", "MENU-END", 60)
-        check("OFFERS toy=%d@/Home/Apps/Toy/toy.lua\n" % both in asked,
+        offers = next((l for l in asked.split("\n") if l.startswith("OFFERS ")), "")
+        check("toy=%d@/Home/Apps/Toy/toy.lua" % both in offers.split(" ", 1)[-1].split(",")
+              and "toylib=" not in offers,
               "toy alone was not offered, with both zips and its program: %r (want %d)"
               % (asked[-500:], both))
         check("MENU Applications offered " in asked,
@@ -161,8 +181,11 @@ def main():
               % asked[-500:])
 
         start = len(guest.seen)
-        guest.type("wm nothere,toy")
+        guest.type("wm nothere,bad,toy")
         ran = said("toy: ran, ", start, 120)
+        said("launchfail: /Home/Apps/Bad/bad.lua - ", start, 60)
+        said("launchfail: /Home/Apps/Broken/broken.lua - ", start, 30)
+        said("launchfail: /Home/Apps/Gone/gone.lua - ", start, 30)
         seen = guest.seen[start:].replace("\r", "")
 
         check("wm: toy is offered, not here: bringing toy from 10.0.2.2:%d first" % port in seen
@@ -170,6 +193,20 @@ def main():
               "the window manager did not bring toy before launching it: %r" % seen[-1500:])
         check(ran == "toylib underneath, report progress true, done true",
               "toy did not run with toylib there and a report that said how far it came: %r" % ran)
+        check("packages: toy is being installed by another - waiting for it" in seen,
+              "toy was not waited for while another installer's note was on it: %r" % seen[-1500:])
+        check(said("launchfail: /Home/Apps/Gone/gone.lua - ", start, 1) == "gone did not start",
+              "a program that is gone was not said in a window: %r" % seen[-2000:])
+        check(said("launchfail: /Home/Apps/Broken/broken.lua - ", start, 1)
+              == "Broken stopped while starting"
+              and "broken on purpose" in (said("wm: /Home/Apps/Broken/broken.lua did not start (stopped), "
+                                               "said in a window: ", start, 1) or ""),
+              "one that stopped before its window was not said in a window, with its last words: %r"
+              % seen[-2000:])
+        check(said("launchfail: /Home/Apps/Bad/bad.lua - ", start, 1) == "Bad could not be installed",
+              "one that could not be brought was not said in a window: %r" % seen[-2000:])
+        check("launchfail: /Kosmos/Programs/nothere.lua" not in seen,
+              "a program at the prompt was given a window: %r" % seen[-2000:])
         check("bringing nothere" not in seen
               and "wm: could not start /Kosmos/Programs/nothere.lua: no such program" in seen,
               "a name nobody offers was not simply refused: %r" % seen[-1500:])

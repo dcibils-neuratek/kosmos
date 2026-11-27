@@ -1546,7 +1546,7 @@ a small window in Astra's look: the application's icon and name, what went
 wrong in a person's words, the system's own words beneath for a report, and
 what to do about it as a button where there is one. For an application made
 for other protocols the button is **Update**, which runs `pkg install` for
-it and opens it when that finishes. Drawn first (`docs/launchfail.html`).
+it and opens it when that finishes. Drawn first (`docs/launchfail.html`). **Built in 0.12.116** (`testing.md` 18.1033).
 **And which protocols an installed application must match - ASKED on 22
 November** (Diego: "but what if the protocols that quake 3 arena uses,
 change in version but not in functionality? why we need to rebuild the
@@ -1582,9 +1582,27 @@ starts the package server with the boot server. **Built in 0.12.114**
 failure window, which waits for `launchfail.html` to be built - a failure
 is said on the Deskbar's button meanwhile. **Seen working on the M700 in
 0.12.115**: JetSki, removed, clicked in the Kosmos menu, brought with
-WebKit and opened. **To do from it**: an install
-`systemapps` is making and one a click asks for, of the same package at
-once, would race on one folder - one to wait for the other.
+WebKit and opened. **And in 0.12.116** (`testing.md` 18.1033): the
+failure window, `launchfail.html`, built for every start a person asked
+for - this one's failures among them - and the race between an install
+`systemapps` is making and one a click asks for, of the same package,
+closed: one waits for the other.
+
+**JetSki's private mode - ASKED on 27 November 2026** (Diego: "after this
+we need jetski to have a private mode for safe and anonymouse browsing").
+A private window keeps nothing once it closes - no history, cookies, cache,
+site data, form entries or downloads list - and is marked as private. To be
+designed first, as every change to an application's windows is: what
+"anonymous" covers beyond keeping nothing (third-party cookies already
+refused, `docs/adblock.md`; trackers blocked; a fingerprint kept plain), and
+how WebKit's ephemeral website data store is reached from JetSki's
+processes. **Designed the same day, and agreed - every recommendation** (Diego: "agreed with all your recommendations, build P1"): `docs/private.md`
+(feature set, architecture, steps P1-P5 and six decisions, each with a
+recommendation), `docs/private.html` (the window), and
+`docs/private-architecture.png`. A private window is a JetSki process of its
+own on a non-persistent WebKit data store, its network process not handed
+`/Home`; tracking protection at its strongest, with `adblock.md` B3 built
+for it; Tor in a sandbox only if chosen (P5).
 
 **Applications keep their state when closed, as on a phone** - Diego, 12
 October 2026: "what if all apps in kosmos have a state like apps do on

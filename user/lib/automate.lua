@@ -189,7 +189,9 @@ function auto.open(wanted, opts)
 
   for _, n in ipairs(running()) do before[n] = true end
 
-  local r, why = ask("/Running/wm", { type = "launch", program = program,
+  -- `quiet`: a failure is this caller's to say, not a window's
+  -- (`docs/launchfail.html`, *Left out, on purpose*).
+  local r, why = ask("/Running/wm", { type = "launch", program = program, quiet = true,
                                          args = opts.file and files.quote(opts.file) })
 
   if not r or r.ok == false then

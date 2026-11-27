@@ -283,6 +283,18 @@ def main():
         session.run("/Temporary/launch.lua /Temporary/bad.lua")
         said["bad"] = maybe('"Bad stopped", an alert, from /Temporary/bad.lua', "a program that stopped", mark)
 
+        # And said in a window too, a start a person asked for that stopped
+        # (`docs/launchfail.html`) - closed by its OK, at its bottom right,
+        # so it covers nothing the checks below click.
+        window = maybe("wm: window bad at ", "the window saying why it did not start", mark)
+        said["window"] = maybe("launchfail: /Temporary/bad.lua - ", "the failure window", mark)
+        w = re.match(r"(\d+),(\d+) (\d+)x(\d+)", window or "")
+
+        if w:
+            fx, fy, fw, fh = (int(v) for v in w.groups())
+            click(fx + fw - 24 - 22, fy + fh - 64 + 14 + 14, width, height)
+            maybe("launchfail: /Temporary/bad.lua - closed", "the failure window closed", mark)
+
         mark = len(guest.seen)
         session.run("/Temporary/launch.lua /Temporary/stubborn.lua")
         stubborn = maybe("wm: window Stubborn at ", "a window that will not listen", mark)
@@ -385,6 +397,9 @@ def main():
           "something: %r" % (said.get("prefs row"),))
     check(said.get("bad") is not None,
           "an application that stopped on an error was not said as an alert under its name")
+    check(said.get("window") == "bad stopped while starting",
+          "an application that stopped while starting was not said in a window: %r"
+          % (said.get("window"),))
     check(said.get("ended") is not None,
           "an application the window manager ended was not said as an alert")
     check(said.get("turned off") is not None and said.get("off held") is not None,

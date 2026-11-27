@@ -4716,6 +4716,9 @@ local function finish_launch(l, ok, err, id)
         D.settle(s, "failed", err)
       end
     end
+
+    -- And in a window, for a start a person asked for (`D.tell_failure`).
+    if l.person then D.tell_failure(l.path, "start", err) end
   else
     for _, s in ipairs(starting) do
       if s.launch == l then
@@ -4804,6 +4807,7 @@ function D.install(p, program, req, who)
   stop_starting(function(s) return s.path == program end)
 
   local s = { path = program, since = sys.ticks(), installing = 0,
+              person = D.person_asked(req, program),
               install = { name = p.name, report = report, req = again,
                           heard = sys.ticks(), said = "" } }
 
@@ -4830,6 +4834,117 @@ end
 function D.install_failed(s, why)
   s.installing, s.failed, s.since = nil, tostring(why), sys.ticks()
   print(("wm: %s was not brought: %s"):format(s.install.name, s.failed))
+  if s.person then D.tell_failure(s.path, "install", s.failed) end
+end
+
+--
+-- **An application that did not start says why, in a window**
+-- (`docs/launchfail.html`, agreed 22 November 2026; Diego: "we should show
+-- a window with the error message for me to understand why is not
+-- working"). For a start a person asked for - not one the desktop's own
+-- list made, not a program (`/Kosmos/Programs`), not one asked `quiet`, as
+-- an automation asks - whatever went wrong is written as facts
+-- (`launchwhy.lua`) and `launchfail` opened over them: refused (`start`),
+-- ended before its first window (`stopped`), or not brought from the
+-- package server (`install`). Its button is still said on the Deskbar
+-- as before.
+--
+D.why = use("/Kosmos/Libraries/launchwhy.lua")
+D.told = {}          -- program -> when its window was last opened
+D.told_n = 0
+
+function D.person_asked(req, path)
+  return not req.quiet
+         and not (D.loading and not D.loading.over)
+         and not tostring(path or ""):find("^/Kosmos/Programs/")
+end
+
+function D.tell_failure(program, kind, said, code)
+  program = tostring(program or "")
+
+  local now = sys.ticks()
+
+  -- One window for one failure: a second click on a broken application
+  -- within a few seconds finds the first window, not another.
+  if D.told[program] and now - D.told[program] < 5 * COUNTER_HZ then return end
+
+  D.told[program] = now
+
+  local attrs = fs.getattr(program)
+  local p, _ = D.pkgs().for_program(program)
+
+  -- A file on a disk has no title among its attributes, as one in the
+  -- image has: its header says it (`-- kosmos: name`, `-- kosmos: icon`).
+  if type(attrs) ~= "table" or not attrs.title then
+    local text = fs.read(program)
+    local head = type(text) == "string" and text:sub(1, 4096) or ""
+
+    attrs = { title = head:match("%-%- kosmos: name ([^\n]-)%s*\n"),
+              icon = head:match("%-%- kosmos: icon (%S+)") }
+  end
+
+  if not p then
+    p = D.pkgs().for_program(program:match("([^/]+)%.lua$") or "")
+  end
+
+  local facts = { program = program, kind = kind, said = said, code = code,
+                  title = (type(attrs) == "table" and attrs.title) or (p and p.title)
+                          or program:match("([^/]+)%.lua$"),
+                  icon = (type(attrs) == "table" and attrs.icon) or (p and p.icon),
+                  server = D.pkgs().server() }
+
+  if p then
+    facts.package = p.name
+    facts.bytes = D.pkgs().to_bring(p)
+  end
+
+  D.told_n = D.told_n + 1
+
+  local file = ("/Temporary/launchfail-%d.txt"):format(D.told_n)
+
+  D.why.write(file, facts)
+  print(("wm: %s did not start (%s), said in a window: %s"):format(program, kind, tostring(said)))
+
+  -- Opened from the loop, not from here: this is called while
+  -- `step_launches` walks its list, and a launch from inside it stepped
+  -- that list again - a finished launch resumed a second time.
+  D.to_tell = D.to_tell or {}
+  D.to_tell[#D.to_tell + 1] = file
+end
+
+function D.tell_now()
+  local files_ = D.to_tell
+
+  D.to_tell = nil
+
+  for _, file in ipairs(files_ or {}) do
+    handlers.launch({ program = "/Kosmos/Apps/launchfail.lua", args = file, wait = false, quiet = true })
+  end
+end
+
+-- What a program that ended before its window said last: the newest line
+-- of the log that names its file, a Lua error's `name.lua:LINE:` above all.
+function D.last_words(program)
+  local file = tostring(program or ""):match("([^/]+%.lua)$")
+  local text = file and sys.log and sys.log(65536)
+
+  if type(text) ~= "string" then return nil end
+
+  -- A Lua error names the file and a line - `broken.lua:3: ...` - and
+  -- that is preferred over any other line naming the file (a notification
+  -- of the same stop names it too).
+  local last, any
+
+  for line in text:gmatch("[^\n]+") do
+    if line:find(file, 1, true) and not line:find("wm: ", 1, true) then
+      any = line
+      if line:find(file .. ":%d+:") then last = line end
+    end
+  end
+
+  last = last or any
+
+  return last and (last:gsub("\r", ""))
 end
 
 D.installs_asked = 0
@@ -4974,11 +5089,12 @@ handlers.launch = function(req, who)
   -- program is starting, which is the whole of what it is for.
   --
   local l = { who = (req.wait ~= false) and who or nil,
-              program = req.program, path = path, args = req.args }
+              program = req.program, path = path, args = req.args,
+              person = D.person_asked(req, path) }
 
   -- A failure still on its button is replaced by the new try.
   stop_starting(function(s) return s.path == path end)
-  starting[#starting + 1] = { path = path, launch = l, since = sys.ticks() }
+  starting[#starting + 1] = { path = path, launch = l, since = sys.ticks(), person = l.person }
 
   -- A row of the loader, while a desktop is being started: whoever asked -
   -- the desktop's own list, its startup items, or one of those starting
@@ -8676,7 +8792,7 @@ local function sleep_for()
 
   -- An application being read off the disk is read a window a pass, so a
   -- pass that slept would be a load that crawled.
-  if #launching > 0 then return 0 end
+  if #launching > 0 or D.to_tell then return 0 end
 
   -- A frame held back for a flip on its way (`m700-2d.md` step 4b): asked
   -- again a tick later, so the last of a drag is not left until the next
@@ -8872,6 +8988,7 @@ while OUT.running do
 
   -- And any being brought from the package server first (P6).
   if #starting > 0 then D.follow_installs() end
+  if D.to_tell then D.tell_now() end
 
   if P.measuring then t, heap = P.charge("messages", t, heap) end
 
@@ -9001,12 +9118,28 @@ while OUT.running do
   -- Non-blocking, so a desktop with nothing to collect does not stop.
   --
   while true do
-    local gone = sys.wait(true)
+    local gone, code, death = sys.wait(true)
 
     if not gone then break end
 
-    -- A program that ended before it opened a window is no longer starting.
-    stop_starting(function(s) return s.pid == gone end, "ended")
+    -- A program that ended before it opened a window is no longer starting
+    -- - and one a person asked for that ended badly says why, in a window.
+    local s = stop_starting(function(s) return s.pid == gone end, "ended")
+
+    if s and s.person and ((code and code ~= 0) or type(death) == "table") then
+      local said = ("process %d (%s) ended, code %s"):format(gone,
+                   tostring(s.path):match("([^/]+)%.lua$") or tostring(s.path), tostring(code))
+
+      if type(death) == "table" then
+        said = said .. (", %s at 0x%x"):format(tostring(death.fault), death.pc or 0)
+      end
+
+      local last = D.last_words(s.path)
+
+      if last then said = said .. ": " .. last end
+
+      D.tell_failure(s.path, "stopped", said, code)
+    end
   end
 
   if #starting > 0 then

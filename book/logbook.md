@@ -6460,3 +6460,47 @@ appear in the menu on a fresh machine, with their sizes beside them.
 offered application marked with both packages' size, a name nobody offers
 refused as before, and the offered one brought with its dependency first
 and opened.
+
+## 27 November 2026 - When an application does not start, a window says why
+
+**In short.** An application you start that cannot open now says why in a
+small window - what went wrong in plain words, the system's own words
+beneath, and a button that fixes it where one can: Update and open, Try
+again, Show in Tracker, Show the log. And two installs of the same package
+no longer step on each other.
+
+**What.** Until now a failed start showed "did not start" on its Deskbar
+button for three seconds, and the reason went only to the log. Now the
+window manager writes down what it knows - the program, its name and
+picture, the system's sentence, the package that would update it - and
+opens a window over it. Four cases: made for another Kosmos (Update and
+open, the download shown in the window, then the application opened; or,
+with no package server, what to do instead); its program gone (Show in
+Tracker); it stopped before its first window (Show the log, with the Lua
+error quoted); and an install on request that failed (Try again). Only for
+starts a person asked for: the desktop's own list, a program at the
+prompt and an automation say their failures where they always did.
+
+**The race.** The boot's update and a click could install the same package
+at the same moment, both writing beside the same folder. Now whoever is
+installing a package leaves a note in `/Temporary`; anyone else waits for
+it, shows its progress as their own, and finds the package already there.
+A note nobody has touched for two minutes belongs to an installer that
+died, and is taken over.
+
+**Why.** Diego, 22 November, when Quake III and Flight would not open on
+the M700: "and also it does not say why", "we should show a window with
+the error message for me to understand why is not working". The window
+was drawn then and waited for install on request, which it also serves.
+
+**Found on the way.** The first version opened its window from inside
+the loop that steps launches, which stepped the loop again and resumed a
+launch that had already finished - a desktop bug that would have shown as
+a stray "cannot resume dead coroutine". Failures are now queued and opened
+on the next pass.
+
+**Measured.** The words of every case are checked on the Mac (21 checks);
+in QEMU, `x86-onrequest` grew from 6 checks to 11: a note from another
+installer waited for and taken over, a download that fails, a program
+that is gone and one that crashes each said in a window, and a program at
+the prompt given none.
