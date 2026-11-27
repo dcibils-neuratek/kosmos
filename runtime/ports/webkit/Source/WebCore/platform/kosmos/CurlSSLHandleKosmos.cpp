@@ -12,6 +12,10 @@
  *   How a server of one's own is trusted - and how `x86-sites` has its
  *   test authority trusted without anything built in knowing about it.
  *
+ * - **In a private window's network process** (`docs/private.md` P1),
+ *   which is handed no `/Home`, the same files arrive in a region its UI
+ *   process filled (`ProcessLauncherKosmos.cpp`), and are read from there.
+ *
  * curl itself was built to look for no bundle (`CURL_CA_BUNDLE=none`), so
  * these are all it has: a site whose chain ends anywhere else is refused.
  */
@@ -31,6 +35,22 @@ extern const unsigned long kosmos_ca_roots_size;
 namespace WebCore {
 
 static constexpr const char* addedCertificates = "/Home/Settings/JetSki/Certificates";
+
+// Handed, in a private window's network process: the files, as PEM.
+static bool handed;
+static const uint8_t* handedBytes;
+static size_t handedSize;
+
+} // namespace WebCore
+
+extern "C" void kosmos_curl_added_certificates(const void* bytes, unsigned long size)
+{
+    WebCore::handed = true;
+    WebCore::handedBytes = static_cast<const uint8_t*>(bytes);
+    WebCore::handedSize = size;
+}
+
+namespace WebCore {
 
 // One file's bytes onto the end of the list, with a newline between it and
 // the next, as PEM allows.
@@ -62,6 +82,15 @@ void CurlSSLHandle::platformInitialize()
     list.append('\n');
 
     unsigned added = 0;
+
+    if (handed) {
+        if (handedBytes && handedSize) {
+            list.append(std::span<const uint8_t>(handedBytes, handedSize));
+            WTFLogAlways("JetSki: %zu bytes of added authorities, handed to a private window", handedSize);
+        }
+        setCACertData(WTF::move(list));
+        return;
+    }
 
     if (DIR* folder = opendir(addedCertificates)) {
         while (struct dirent* entry = readdir(folder)) {

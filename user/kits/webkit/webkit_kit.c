@@ -14,6 +14,8 @@
  *   webkit.frame(x, y, w, h)     where the window is, and its whole size
  *   webkit.developer(on), webkit.inspector_files(folder),
  *   webkit.inspector_size(w, h)
+ *   webkit.private()             before the first view: this process a
+ *                                private window's (`docs/private.md`)
  *
  * and a view's own:
  *
@@ -295,6 +297,13 @@ static int l_wake(lua_State *L)
 {
     webkit_wake((long)luaL_checkinteger(L, 1), (unsigned)luaL_checkinteger(L, 2));
     return 0;
+}
+
+/* webkit.private() -> true, before the first view; false after one. */
+static int l_private(lua_State *L)
+{
+    lua_pushboolean(L, webkit_private());
+    return 1;
 }
 
 /* webkit.store_forgets(true): a suite's control only (`webkit.h`). */
@@ -822,6 +831,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "views", l_views },     { "frame", l_frame },     { "developer", l_developer },
         { "trace", l_trace },     { "wake", l_wake },
         { "store_forgets", l_store_forgets },
+        { "private", l_private },
         { "settings", l_settings }, { "zoom", l_zoom },
         { "said", l_said },       { "allow", l_allow },
         { "downloads", l_downloads }, { "download_cancel", l_download_cancel },

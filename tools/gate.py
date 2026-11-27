@@ -1173,6 +1173,15 @@ SUITES = [
                         "user/kits/webkit", "user/lib", "user/kits/network",
                         "user/servers/net.c", *WEBKIT, *W5)),
 
+    # **JetSki's private window** (`docs/private.md` P1): a page that leaves
+    # a cookie, storage and history in a private window, and none of it on
+    # /Home's disk once the window closed - where an ordinary window's is.
+    Suite("x86-private", ["python3", "tools/run_private.py", X86,
+                          "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_private.py", "user/installed/JetSki",
+                        "user/kits/webkit", "user/lib", "user/kits/network",
+                        "user/servers/net.c", *WEBKIT, *W5)),
+
     # **W5d's OpenSSL** (`docs/w5.md`): its own `evp_test` over every
     # vector file, `bntest` and `sslapitest` over its test certificates,
     # each run's results held line for line to this Mac's. In three parts

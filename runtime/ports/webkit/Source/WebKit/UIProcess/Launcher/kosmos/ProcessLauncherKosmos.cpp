@@ -9,6 +9,13 @@
  * network process - and the sound, since a page's film plays in it
  * (`docs/media.md` M4).
  *
+ * **A private window's network process** (`docs/private.md` P1) is handed
+ * what a web process is - every mount but `/Home` - and the network: it
+ * keeps its cookies, cache and site data in memory, so it needs no folder,
+ * and with none it cannot write one by mistake. What it did read from
+ * `/Home` - the authorities the person added - it is handed in a region
+ * (`certificatesRegion`).
+ *
  * Nebula has no paths to images and no command lines, so there is no
  * process path to choose and nothing to parse: the identifier WebKit gave
  * the process travels in the launch page.
@@ -28,13 +35,62 @@
 #include <wtf/StdLibExtras.h>
 #include <wtf/text/CString.h>
 
+#include <dirent.h>
+#include <stdio.h>
+
 namespace WebKit {
+
+bool kosmosPrivate;
 
 static bool reachable(const struct storage_mount& mount, ProcessLauncher::ProcessType type)
 {
-    if (type == ProcessLauncher::ProcessType::Network)
+    if (type == ProcessLauncher::ProcessType::Network && !kosmosPrivate)
         return true;
     return strcmp(mount.prefix, "/Home") && strncmp(mount.prefix, "/Home/", 6);
+}
+
+// Where a person adds an authority (`CurlSSLHandleKosmos.cpp`).
+static constexpr const char* addedCertificates = "/Home/Settings/JetSki/Certificates";
+
+// Every `.pem` there, one after another, in a region of their own: its
+// capability, and how many bytes; or -1 when there are none.
+static long certificatesRegion(uint32_t& bytes)
+{
+    Vector<uint8_t> list;
+    if (DIR* folder = opendir(addedCertificates)) {
+        while (struct dirent* entry = readdir(folder)) {
+            size_t length = strlen(entry->d_name);
+            if (length < 5 || strcmp(entry->d_name + length - 4, ".pem"))
+                continue;
+            char path[512];
+            if (snprintf(path, sizeof path, "%s/%s", addedCertificates, entry->d_name) >= static_cast<int>(sizeof path))
+                continue;
+            if (FILE* file = fopen(path, "rb")) {
+                uint8_t buffer[4096];
+                size_t got;
+                while ((got = fread(buffer, 1, sizeof buffer, file)) > 0)
+                    list.append(std::span<const uint8_t>(buffer, got));
+                fclose(file);
+                list.append('\n');
+            }
+        }
+        closedir(folder);
+    }
+    bytes = 0;
+    if (list.isEmpty())
+        return -1;
+    size_t pages = (list.size() + KOSMOS_PAGE_SIZE - 1) / KOSMOS_PAGE_SIZE;
+    long region = kosmos_mem_create(pages);
+    long address = region >= 0 ? kosmos_mem_map(region) : -1;
+    if (address < 0) {
+        if (region >= 0)
+            kosmos_cap_drop(region);
+        return -1;
+    }
+    memcpy(reinterpret_cast<void*>(address), list.span().data(), list.size());
+    kosmos_share_unmap(static_cast<unsigned long>(address), pages);
+    bytes = static_cast<uint32_t>(list.size());
+    return region;
 }
 
 void ProcessLauncher::launchProcess()
@@ -67,6 +123,9 @@ void ProcessLauncher::launchProcess()
     launch.mounts = 0;
     launch.network = -1;
     launch.framesTraced = kosmosFramesTraced;
+    launch.privately = kosmosPrivate;
+    launch.certificates = -1;
+    launch.certificatesBytes = 0;
     strncpy(launch.cwd, storage_cwd(), sizeof launch.cwd - 1);
     for (unsigned i = 0; i < count; ++i) {
         if (!reachable(mounts[i], m_launchOptions.processType))
@@ -90,6 +149,16 @@ void ProcessLauncher::launchProcess()
     if (net >= 0) {
         launch.network = static_cast<int32_t>(caps.size());
         caps.append(static_cast<int>(net));
+    }
+    std::optional<KosmosCapability> certificates;
+    if (network && kosmosPrivate) {
+        uint32_t bytes = 0;
+        if (long region = certificatesRegion(bytes); region >= 0) {
+            certificates = KosmosCapability::adopt(region);
+            launch.certificates = static_cast<int32_t>(caps.size());
+            launch.certificatesBytes = bytes;
+            caps.append(static_cast<int>(region));
+        }
     }
     kosmos_share_unmap(static_cast<unsigned long>(address), pages);
 

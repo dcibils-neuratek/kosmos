@@ -13,6 +13,8 @@
 --   wm jetski                              the start page
 --   wm jetski:https://en.wikipedia.org/    that page
 --   wm jetski:/Home/page.html              a page from the disk
+--   wm jetski:--private                    a private window (`docs/private.md`)
+--   wm "jetski:--private https://..."      a private window on that page
 --
 --   Control-L    type an address
 --   Escape       the address as it was
@@ -64,6 +66,28 @@ local have, webkit = pcall(use, "/Kosmos/Kits/webkit")
 if not have or type(webkit) ~= "table" then
   print("jetski: " .. tostring(webkit))
   return
+end
+
+--
+-- **A private window** (`docs/private.md` P1; Diego, 27 November 2026:
+-- "a private mode for safe and anonymouse browsing"), `--private` first
+-- among the words: this whole process is the window's. The kit is told
+-- before the first view - WebKit's data in memory, its network process
+-- handed no `/Home` - and this file writes nothing a page leaves behind:
+-- no history, no tabs to reopen, no month's tally. What a person keeps on
+-- purpose - a favorite, a page saved, a download, a setting - is kept.
+-- It is the one part kept by care rather than by construction, so it is
+-- the part `x86-private` reads the disk for.
+--
+local PRIVATE = { on = false, words = files.words(args) }
+if PRIVATE.words[1] == "--private" then
+  table.remove(PRIVATE.words, 1)
+  PRIVATE.on = webkit.private()
+  if not PRIVATE.on then
+    print("jetski: this JetSki could not be made private")
+    return
+  end
+  print("jetski: a private window")
 end
 
 --
@@ -237,7 +261,7 @@ local INSPECTOR_W = 548
 -- band above it, and the window manager's three sit at the strip's right
 -- end - where the look has no title bars; where it has, they stay above.
 --
-local win, why = ui.window{ title = "JetSki", w = W, h = H, x = X, y = Y, direct = true,
+local win, why = ui.window{ title = PRIVATE.on and "JetSki - Private" or "JetSki", w = W, h = H, x = X, y = Y, direct = true,
                             header = true, resizable = true }
 
 if not win then
@@ -454,12 +478,24 @@ local TAB_W, TAB_MIN, CLOSE = 210, 90, 22
 
 -- The strip's ground, between the window and its rules as the mockup's
 -- `#eef0f4` is, so it is right in every look (`theme.mix`).
-local function strip_ground() return theme.mix(theme.window, theme.line_soft, 500) end
+-- A private window's is a deep violet, light and dark alike, with the
+-- mask and the word at its right (`docs/private.html`).
+local function strip_ground()
+  if PRIVATE.on then return 0xff3b2a63 end
+  return theme.mix(theme.window, theme.line_soft, 500)
+end
+PRIVATE.ink, PRIVATE.ink_dim = 0xfff1ecfb, 0xffb9aedb
 local LIGHTS_ROOM = 84               -- the three, where they sit on the strip
 
 function strip:draw(g)
   g:fill(0, 0, self.w, self.h, strip_ground())
   g:fill(0, self.h - 1, self.w, 1, theme.line)
+  if PRIVATE.on then
+    local word = "Private"
+    local x = self.w - LIGHTS_ROOM - gfx.measure(word) - 15 - 22
+    g:line_icon(x, (self.h - 15) // 2, "private", PRIVATE.ink)
+    g:text(x + 21, (self.h - gfx.height()) // 2, word, PRIVATE.ink, strip_ground())
+  end
   if win.headed and win.lights then
     win:place_lights(self, self.w - ui.layout.lights_in - win.lights.w,
                      (self.h - win.lights.h) // 2)
@@ -475,13 +511,15 @@ local function tab_view(i)
     local fill = t.shown and theme.window or strip_ground()
     g:fill_round(0, 0, self.w, self.h + 8, fill, 8)
     if not t.shown then g:fill(self.w - 1, 7, 1, self.h - 14, theme.line) end
-    local dot = t.loading and theme.accent or theme.text_dim
+    -- On a private window's violet, what is not the shown tab is light.
+    local dim = (PRIVATE.on and not t.shown) and PRIVATE.ink_dim or theme.text_dim
+    local dot = t.loading and theme.accent or dim
     g:fill_round(10, (self.h - 8) // 2, 8, 8, dot, 4)
     local title = t.title ~= "" and t.title or "New tab"
     g:text(26, (self.h - gfx.height()) // 2,
            ui.fitted(title, self.w - 26 - CLOSE - 6),
-           t.shown and theme.text or theme.text_dim, fill)
-    g:line_icon(self.w - CLOSE - 2, (self.h - 15) // 2, "close", theme.text_dim)
+           t.shown and theme.text or dim, fill)
+    g:line_icon(self.w - CLOSE - 2, (self.h - 15) // 2, "close", dim)
   end
 
   function v:mouse(action, x)
@@ -501,7 +539,7 @@ end
 local plus = ui.view{ w = 30, h = TABS - 8, y = 4 }
 
 function plus:draw(g)
-  g:line_icon((self.w - 15) // 2, (self.h - 15) // 2, "plus", theme.text_dim)
+  g:line_icon((self.w - 15) // 2, (self.h - 15) // 2, "plus", PRIVATE.on and PRIVATE.ink_dim or theme.text_dim)
 end
 
 function plus:mouse(action)
@@ -514,7 +552,7 @@ local tab_views = {}
 -- The tabs laid along the strip: as wide as `TAB_W`, narrower as they
 -- crowd, and never under `TAB_MIN`.
 local function lay_tabs()
-  local room = W - 12 - plus.w - LIGHTS_ROOM
+  local room = W - 12 - plus.w - LIGHTS_ROOM - (PRIVATE.on and 100 or 0)
   local each = math.max(TAB_MIN, math.min(TAB_W, room // math.max(1, #tabs)))
 
   for i = #tab_views + 1, #tabs do
@@ -819,6 +857,7 @@ end
 -- IDE tutorial", 0.11.503's suite), and never commits. And not the same
 -- page and title twice in a row, a read and a write of the day for nothing.
 function FAV.remember(address, title)
+  if PRIVATE.on then return end
   if not FAV.keepable(address) or page.committed ~= address then return end
   local said = address .. "\n" .. tostring(title)
   if FAV.last == said then return end
@@ -834,7 +873,7 @@ FAV.read()
 -- The days Settings keeps (`history_days`) and no older, let go as JetSki
 -- starts.
 do
-  local now = clock.now()
+  local now = not PRIVATE.on and clock.now()
   if now and now.epoch then
     local oldest = FAV.history.day_of(clock.at(now.epoch - (setting.history_days or 30) * 86400))
     local gone = FAV.history.prune(oldest)
@@ -1075,7 +1114,7 @@ end
 -- Written when a page finishes or another tab is shown, and as JetSki
 -- closes: a page's later blocks join the next write.
 local function save_kept()
-  if not kept_dirty then return end
+  if not kept_dirty or PRIVATE.on then return end
   kept_dirty = false
   files.make_folder("/Home/Settings/Filters")
   fs.write(KEPT_FILE, kept)
@@ -1412,7 +1451,7 @@ local function keep_tabs()
     end
   end
   local now = table.concat(list, "\n") .. "\n" .. at
-  if now == kept_tabs then return end
+  if now == kept_tabs or PRIVATE.on then return end
   kept_tabs = now
   prefs.save_tabs(list, at, TABS_FILE)
 end
@@ -1994,7 +2033,8 @@ win.on_frame = function()
   if st.title ~= page.title then
     page.title = st.title
     tabs_changed()
-    win:retitle(page.title ~= "" and page.title or "JetSki")
+    local named = page.title ~= "" and page.title or "JetSki"
+    win:retitle(PRIVATE.on and (named .. " - Private") or named)
     print("jetski: title " .. page.title)
     -- Its title kept once: a page that finished without one is written
     -- again when one comes, and never for a title it changes after - a page
@@ -2123,7 +2163,8 @@ win:focus_on(view)
 -- `docs/mailweb.md`, decided 15 November 2026: "a new tab of the JetSki
 -- that is open"): an address written to `/Running/JetSki/open` - a link in
 -- Mail, a tutorial, the cheat sheet - opens in a tab of its own here.
-win:publish("open", function() return "" end, function(address)
+-- Not a private window's: a link from Mail opens in an ordinary one.
+if not PRIVATE.on then win:publish("open", function() return "" end, function(address)
   address = tostring(address or "")
   if address == "" then return end
   local id = web.tab_new()
@@ -2132,16 +2173,16 @@ win:publish("open", function() return "" end, function(address)
   shown_changed()
   visit(address)
   print("jetski: opened for another program: " .. address)
-end)
+end) end
 
 do
-  local start = files.words(args)[1]
+  local start = PRIVATE.words[1]
   -- A favorite, handed by Tracker, is the page it keeps (`favorites.lua`);
   -- the old browser opened them until 17 November 2026.
   if start and start:sub(1, 1) == "/" then
     start = use("/Kosmos/Libraries/favorites.lua").address_of(start) or start
   end
-  if not start and setting.opens == "tabs" and #had > 0 then
+  if not start and setting.opens == "tabs" and #had > 0 and not PRIVATE.on then
     -- The tab `web.open` made is the first; the rest wait to be shown.
     local ids = { web.shown_id() }
     for i = 2, #had do ids[i] = web.tab_new() end

@@ -65,6 +65,7 @@
 #include <WebKit/WKWebsiteDataStoreRef.h>
 #include <WebKit/WKWebsitePolicies.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include <wtf/FileSystem.h>
 #include <wtf/text/MakeString.h>
 #include <zlib.h>
@@ -492,6 +493,12 @@ void didSameDocument(WKPageRef, WKNavigationRef, WKSameDocumentNavigationType, W
  * unprintable - and made unique against the folder and every download
  * still running, `name (2).ext` as Finder and Tracker do. The curl port
  * hands each chunk on with totals of nought, so the count is the kit's.
+ *
+ * **In a private window** the network process cannot reach `/Home`, so it
+ * writes the file into `/Temporary/JetSki`, under a name of its own, and
+ * this process moves it into `/Home/Downloads` when it is finished: a file
+ * a person downloads is kept, as in every browser, and the list of them is
+ * not. Until then it is in memory, as the rest of a private window is.
  */
 struct Download {
     int id = 0;
@@ -505,6 +512,13 @@ struct Download {
     char path[1024] { };
     char address[1024] { };
     char reason[256] { };
+    // A private window's (`docs/private.md` P1): its network process,
+    // handed no `/Home`, writes into `/Temporary`, and this process - which
+    // has `/Home` - moves the file to `path` once it is whole, a slice of
+    // each pump at a time (`downloadsMoved`).
+    char writing[1024] { };
+    FILE* from = nullptr;
+    FILE* to = nullptr;
 };
 
 Vector<std::unique_ptr<Download>> downloads;
@@ -574,6 +588,10 @@ void uniquePath(const Download* self, const char* name, char* into, size_t room)
     }
 }
 
+// A private window's process (`webkit_private`): set before the first view.
+bool privately = false;
+const char privateFolder[] = "/Temporary/JetSki";
+
 WKStringRef downloadWhere(WKDownloadRef, WKURLResponseRef response, WKStringRef suggested, const void* info)
 {
     auto* d = downloadOf(info);
@@ -598,7 +616,67 @@ WKStringRef downloadWhere(WKDownloadRef, WKURLResponseRef response, WKStringRef 
             urlInto(url.get(), d->address, sizeof d->address);
     }
     downloadTold(d, "into");
+    if (privately) {
+        FileSystem::makeAllDirectories(String::fromUTF8(privateFolder));
+        snprintf(d->writing, sizeof d->writing, "%s/private-%d-%d", privateFolder, static_cast<int>(getpid()), d->id);
+        return WKStringCreateWithUTF8CString(d->writing);
+    }
     return WKStringCreateWithUTF8CString(d->path);
+}
+
+void downloadEnded(Download* d, int state, const char* what)
+{
+    d->state = state;
+    d->ended = WTF::MonotonicTime::now();
+    if (d->expected < 0 && state == WEBKIT_DOWNLOADED)
+        d->expected = d->received;
+    downloadTold(d, what);
+}
+
+// A private download's file, its own folder's no more: closed, and the
+// copy in `/Temporary` gone.
+void downloadUnwritten(Download* d)
+{
+    if (d->from)
+        fclose(d->from);
+    if (d->to)
+        fclose(d->to);
+    d->from = d->to = nullptr;
+    if (d->writing[0])
+        unlink(d->writing);
+    d->writing[0] = '\0';
+}
+
+// **A private download moved**, a few megabytes a pump, so a large one
+// never holds the window: from `/Temporary` - another server's, so not a
+// rename - into `/Home/Downloads`, and finished when the last byte is.
+void downloadsMoved()
+{
+    static constexpr size_t SLICE = 4 << 20;
+    static char buffer[256 << 10];
+    for (auto& each : downloads) {
+        auto* d = each.get();
+        if (!d->from)
+            continue;
+        size_t moved = 0;
+        while (moved < SLICE) {
+            size_t got = fread(buffer, 1, sizeof buffer, d->from);
+            if (!got)
+                break;
+            if (fwrite(buffer, 1, got, d->to) != got) {
+                snprintf(d->reason, sizeof d->reason, "it could not be written into %s", downloadFolder);
+                downloadUnwritten(d);
+                unlink(d->path);
+                downloadEnded(d, WEBKIT_DOWNLOAD_FAILED, "failed");
+                break;
+            }
+            moved += got;
+        }
+        if (d->from && moved < SLICE) {
+            downloadUnwritten(d);
+            downloadEnded(d, WEBKIT_DOWNLOADED, "finished");
+        }
+    }
 }
 
 void downloadWrote(WKDownloadRef, long long bytes, long long, long long expected, const void* info)
@@ -612,12 +690,20 @@ void downloadWrote(WKDownloadRef, long long bytes, long long, long long expected
 void downloadFinished(WKDownloadRef, const void* info)
 {
     auto* d = downloadOf(info);
-    d->state = WEBKIT_DOWNLOADED;
-    d->ended = WTF::MonotonicTime::now();
-    if (d->expected < 0)
-        d->expected = d->received;
     d->download = nullptr;
-    downloadTold(d, "finished");
+    if (d->writing[0]) {
+        // Whole in `/Temporary`: moved from the next pump on, and still
+        // downloading until it is.
+        d->from = fopen(d->writing, "rb");
+        d->to = d->from ? fopen(d->path, "wb") : nullptr;
+        if (!d->from || !d->to) {
+            snprintf(d->reason, sizeof d->reason, "it could not be moved into %s", downloadFolder);
+            downloadUnwritten(d);
+            downloadEnded(d, WEBKIT_DOWNLOAD_FAILED, "failed");
+        }
+        return;
+    }
+    downloadEnded(d, WEBKIT_DOWNLOADED, "finished");
 }
 
 void downloadFailed(WKDownloadRef, WKErrorRef error, WKDataRef, const void* info)
@@ -633,6 +719,7 @@ void downloadFailed(WKDownloadRef, WKErrorRef error, WKDataRef, const void* info
         copy(words.get(), d->reason, sizeof d->reason);
     }
     d->download = nullptr;
+    downloadUnwritten(d);
     downloadTold(d, "failed");
 }
 
@@ -1183,6 +1270,12 @@ void startRules()
 WKWebsiteDataStoreRef dataStore()
 {
     static WKWebsiteDataStoreRef shared = [] {
+        // **A private window's** (`docs/private.md` P1): WebKit's own
+        // ephemeral store - cookies in a SQLite of `:memory:`
+        // (`NetworkStorageSessionCurl.cpp`), no disk cache, a site's
+        // storage in memory - all of it gone with the process.
+        if (privately)
+            return WKWebsiteDataStoreCreateNonPersistentDataStore();
         auto configuration = adoptWK(WKWebsiteDataStoreConfigurationCreate());
         auto path = adoptWK(WKStringCreateWithUTF8CString("/Home/Settings/JetSki/cookies.db"));
         WKWebsiteDataStoreConfigurationSetCookieStorageFile(configuration.get(), path.get());
@@ -1795,6 +1888,7 @@ extern "C" void webkit_pump(unsigned ms, struct webkit_events* out)
             each->happened &= WEBKIT_PICTURE;
         }
     }
+    downloadsMoved();
     out->downloads = downloadsChanged;
     downloadsChanged = false;
     for (auto& d : downloads)
@@ -1839,6 +1933,9 @@ extern "C" int webkit_download_cancel(int id)
         if (d->download)
             WKDownloadCancel(d->download.get(), nullptr, [](WKDataRef, const void*) { });
         d->download = nullptr;
+        if (d->from)
+            unlink(d->path);         // half moved: not the person's file yet
+        downloadUnwritten(d.get());
         downloadTold(d.get(), "cancelled");
         return 1;
     }
@@ -2487,6 +2584,17 @@ extern "C" void webkit_target(int id, int inspector)
 {
     if (auto* view = views.find(id))
         view->toInspector = inspector != 0;
+}
+
+extern "C" int webkit_private(void)
+{
+    // The store is chosen with the first view, and kept: too late after it.
+    if (!views.all.isEmpty())
+        return privately;
+    privately = true;
+    WKKosmosSetPrivate(true);
+    fprintf(stderr, "webkit: a private window - its data in memory, its network process handed no /Home\n");
+    return 1;
 }
 
 extern "C" void webkit_store_forgets(int on)

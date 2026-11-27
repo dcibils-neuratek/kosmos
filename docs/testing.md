@@ -43879,3 +43879,54 @@ manager could have spun - `D.to_tell` left set, which makes its wait
 return at once - was read and is cleared on every pass. Both last passed
 at 0.12.113; `make prepush` runs them again before the push, on a quiet
 host.
+
+## 18.1034 JetSki's private window, P1: a window that keeps nothing
+
+`docs/private.md` P1, agreed by Diego on 27 November 2026 ("agreed with all
+your recommendations, build P1"). `wm jetski:--private` is a JetSki process
+whose WebKit keeps its data in memory - `webkit.private()` before the first
+view, so `dataStore()` is `WKWebsiteDataStoreCreateNonPersistentDataStore()`
+- and whose network process is handed every mount but `/Home`
+(`ProcessLauncherKosmos.cpp`, `kosmosPrivate`, carried to each child in the
+launch page). The authorities a person added are read by the UI process and
+handed over in a region, which curl reads in place of the folder; a
+download is written into `/Temporary/JetSki` and moved into
+`/Home/Downloads` by the kit, four megabytes a pump, once it is whole.
+JetSki writes no history, tabs or month's tally, publishes no
+`/Running/JetSki/open` - a link from Mail goes to an ordinary window - and
+draws its strip in violet with a mask (Lucide's `venetian-mask`, the line
+icon `private`) and the word *Private*; its title ends "- Private", which
+is what the Deskbar shows.
+
+**Suite.** `x86-private` (`tools/run_private.py`), new. A private window
+visits a page that leaves a word made for the run, `TOKEN`, every way a
+page can: a cookie with a lifetime from the server, `localStorage`, an
+IndexedDB row, and the history and tabs by being visited. Its second page
+must be asked for with the cookie and read both stores back - so they
+worked, in memory. A file is downloaded from it. The window is closed by
+its tab's close; the machine is turned off and booted again on the same
+disk, and an ordinary window visits the same server, leaving `OTOKEN`.
+Then `/Home`'s whole image is read as bytes: `TOKEN` is in it neither as
+UTF-8 nor UTF-16, and `OTOKEN` is in both and in `cookies.db` - the same
+scan sees what an ordinary window keeps. The ordinary window's requests
+carry no private cookie, the network process said it started without
+`/Home`, and `/Home/Downloads/kept.bin` is the server's bytes. 31 s.
+
+**Controls.** `KOSMOS_PRIVATE_BREAK=persistent` - JetSki skipping what it
+writes but never telling the kit - and `KOSMOS_PRIVATE_BREAK=remembering` -
+the history written in a private window: each must find `TOKEN` on the
+disk.
+
+Each does: `persistent` puts it in `cookies.db` and sends the private
+cookie to the ordinary window; `remembering` puts it in the history.
+
+**Its first runs found four things.** `gfx.width` is not a function - the
+kit measures text with `gfx.measure` - and the private window stopped as it
+drew its strip. Control-W Q, which the suite first closed it with, quits
+the desktop, not a window; and a `wm` started for one application has no
+launcher pad to open a second from, so the suite boots twice. And
+`remembering` passed at first - **a control that did not bite**: the
+private page's address did not hold the word, and the history and the tabs
+keep only an address and a title, so the scan could not have seen them.
+The address holds it now, in lower case, since the suite types it a key at
+a time and `P` is not a key's name.

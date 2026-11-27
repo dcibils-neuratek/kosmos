@@ -34,8 +34,22 @@ struct KosmosLaunch {
     int32_t console;    // the console's (`posix_console`), or -1
     int32_t audio;      // `/Devices/audio`'s (`audioclient.h`), or -1
     uint32_t framesTraced; // a frame's time said in the log (`KosmosFrameTimes.h`)
+    uint32_t privately;    // a private window's process (`docs/private.md`)
+    int32_t certificates;  // a private network process's: a region of the
+                           // person's added authorities, as PEM, or -1
+    uint32_t certificatesBytes;
     char cwd[STORAGE_PATH_MAX];
     struct storage_mount mount[STORAGE_MOUNTS_MAX];
 };
+
+/*
+ * **A private window's process** (`docs/private.md` P1): set in the UI
+ * process by `WKKosmosSetPrivate`, before the first view, and carried to
+ * each process it starts. Its network process is then handed no `/Home` -
+ * every mount a web process gets, and no more - so nothing a private page
+ * does can be written there; and the authorities the person added, which
+ * live in `/Home`, travel in a region of their own instead.
+ */
+extern bool kosmosPrivate;
 
 } // namespace WebKit

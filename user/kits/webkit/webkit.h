@@ -244,6 +244,12 @@ void webkit_trace(int on);
  * window's poll. A door below nought stops it. */
 void webkit_wake(long door, unsigned code);
 
+/* **A private window** (`docs/private.md` P1), asked before the first
+ * view: WebKit's data store in memory, the network process handed no
+ * `/Home`, and a download moved there from `/Temporary` when it is whole.
+ * 1 if this process is private now; 0 when a view came first. */
+int webkit_private(void);
+
 /* For a suite's control only (`run_jetski.py`, `forgetting`): WebKit's
  * buffer not being drawn owes nothing, and shows what it held before. */
 void webkit_store_forgets(int on);

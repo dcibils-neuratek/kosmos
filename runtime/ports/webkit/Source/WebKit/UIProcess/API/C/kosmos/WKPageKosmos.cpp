@@ -17,6 +17,7 @@
 #include "AuthenticationDecisionListener.h"
 #include "DrawingAreaProxyCoordinatedGraphics.h"
 #include "KosmosFrameTimes.h"
+#include "KosmosLaunch.h"
 #include "KosmosStore.h"
 #include "KosmosWake.h"
 #include "NativeWebKeyboardEvent.h"
@@ -275,6 +276,11 @@ void WKKosmosSetStoreMemory(bool (*make)(unsigned long, void**, long*), void (*r
 void WKKosmosSetStoreForgets(bool forgets)
 {
     WebKit::kosmosStoreForgets = forgets;
+}
+
+void WKKosmosSetPrivate(bool privately)
+{
+    WebKit::kosmosPrivate = privately;
 }
 
 namespace {

@@ -136,6 +136,10 @@ WK_EXPORT void WKKosmosSetStoreMemory(bool (*make)(unsigned long bytes, void** a
 /* For a suite's control only (`KosmosStore.h`): the other buffer owes
  * nothing, and shows what it held before. */
 WK_EXPORT void WKKosmosSetStoreForgets(bool);
+/* A private window's process (`docs/private.md` P1), before the first
+ * view: every process it starts is told, and its network process is
+ * handed no `/Home` (`KosmosLaunch.h`). */
+WK_EXPORT void WKKosmosSetPrivate(bool);
 
 /*
  * **Find on the page, with which match is shown** (`docs/webkit.html`,

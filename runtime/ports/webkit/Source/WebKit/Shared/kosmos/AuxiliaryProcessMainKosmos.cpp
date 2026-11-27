@@ -52,6 +52,10 @@ void AuxiliaryProcess::platformInitialize(const AuxiliaryProcessInitializationPa
 
 } // namespace WebKit
 
+// The authorities a private network process is handed, for curl
+// (`CurlSSLHandleKosmos.cpp`), which reads them in place of `/Home`'s.
+extern "C" void kosmos_curl_added_certificates(const void* bytes, unsigned long size);
+
 extern "C" int kosmos_webkit_role(unsigned long role)
 {
     using namespace WebKit;
@@ -76,6 +80,17 @@ extern "C" int kosmos_webkit_role(unsigned long role)
     if (launch.audio >= 0)
         audio_client_start(launch.audio);
     kosmosFramesTraced = launch.framesTraced;
+    kosmosPrivate = launch.privately;
+    if (launch.privately && role == kosmosNetworkProcessRole) {
+        // Mapped for the life of the process: curl reads it once, as it
+        // starts. No region - nobody added an authority - is none here
+        // either, never `/Home`'s folder, which this process cannot reach.
+        long at = launch.certificates >= 0 ? kosmos_mem_map(launch.certificates) : -1;
+        kosmos_curl_added_certificates(at >= 0 ? reinterpret_cast<const void*>(at) : nullptr,
+            at >= 0 ? launch.certificatesBytes : 0);
+        fprintf(stderr, "webkit: a private window's network process, no /Home, %u bytes of added authorities\n",
+            at >= 0 ? launch.certificatesBytes : 0);
+    }
 
     char identifier[24];
     snprintf(identifier, sizeof identifier, "%llu", static_cast<unsigned long long>(launch.processIdentifier));

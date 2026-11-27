@@ -6504,3 +6504,45 @@ in QEMU, `x86-onrequest` grew from 6 checks to 11: a note from another
 installer waited for and taken over, a download that fails, a program
 that is gone and one that crashes each said in a window, and a program at
 the prompt given none.
+
+## 27 November 2026 - A private window
+
+**In short.** JetSki can now open a private window: `wm jetski:--private`.
+Whatever a page does in it - cookies, the storage a site keeps, the
+history, the tabs to reopen - lives in memory and is gone when the window
+closes. And the part of WebKit that talks to the network is not even
+handed `/Home`, so it has nowhere to write those things by mistake.
+
+**What.** Diego asked for "a private mode for safe and anonymouse
+browsing", and agreed the whole design (`docs/private.md`). This is its
+first step, P1. A private window is a JetSki process of its own. It tells
+the WebKit Kit, before its first page, that it is private: WebKit then
+keeps its data in memory, the way every browser's private mode does. What
+is Kosmos's own is the next part: WebKit's network process - the one that
+writes cookies, the cache and site data - is started without `/Home` at
+all. Other browsers promise not to write; this one is not given the place.
+
+Two things it did need from `/Home` are brought another way. The
+certificates a person added are read by JetSki and handed over in a piece
+of shared memory. And a download, which a person does want kept, is
+written into `/Temporary` (memory) and moved into `/Home/Downloads` by
+JetSki once it is complete, a few megabytes at a time so the window never
+freezes. JetSki itself skips writing the history, the tabs and the
+shield's monthly count. The window's tab strip is a deep violet with a
+mask and the word *Private*, and its title ends "- Private".
+
+**Why.** A private window that only promises not to write is as private as
+its code is careful. Not handing the network process `/Home` turns the
+promise into something that could not have happened otherwise, which is
+how Kosmos prefers its guarantees.
+
+**Visible impact.** `wm jetski:--private` opens it; the menu item,
+Control-Shift-N, *Open link in a private window* and a launcher come in P2.
+
+**Measured.** The new suite, `x86-private`, has a private window visit a
+page that leaves a word made for that run every way a page can, turns the
+machine off and on, has an ordinary window do the same with another word -
+and then reads every byte of `/Home`'s disk. The private word is nowhere;
+the ordinary one is in the cookies file and in the site storage. 31
+seconds. Two deliberate breaks - JetSki never telling WebKit, and JetSki
+writing the history - each put the private word on the disk.

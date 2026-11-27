@@ -1603,6 +1603,14 @@ recommendation), `docs/private.html` (the window), and
 own on a non-persistent WebKit data store, its network process not handed
 `/Home`; tracking protection at its strongest, with `adblock.md` B3 built
 for it; Tor in a sandbox only if chosen (P5).
+**P1 built, 0.12.117** (`testing.md` 18.1034): a private window keeps
+nothing - `x86-private` finds none of a private page's cookie, storage,
+history or tabs on `/Home`'s disk - and its network process is handed no
+`/Home`. **Next, P2**: *New private window* in JetSki's menu, Control-Shift-N,
+*Open link in a private window*, a private start page saying what is and
+is not kept, a *JetSki Private* launcher, and the mask on its Deskbar
+button (the Deskbar shows an application's icon, and has no way yet for
+one window to show another). Then P3 and P4.
 
 **Applications keep their state when closed, as on a phone** - Diego, 12
 October 2026: "what if all apps in kosmos have a state like apps do on

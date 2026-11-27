@@ -4,7 +4,7 @@ Diego, 27 November 2026: "after this we need jetski to have a private mode
 for safe and anonymouse browsing". Designed the same day, and agreed - every recommendation below (*Decisions*):
 the window is `docs/private.html`, the diagram
 `docs/private-architecture.png`, drawn from
-`docs/private-architecture.html`. P1 is being built.
+`docs/private-architecture.html`. **P1 is built** (0.12.117, `testing.md` 18.1034).
 
 **In short.** A *private window* is a JetSki window whose browsing leaves
 nothing on the machine once it closes - no history, cookies, site data,
@@ -125,10 +125,22 @@ for free:
   WebKit's ephemeral session already keeps everything in memory; with
   `/Home` not there, a bug in it, or in our port, finds no place to write.
   **This is Kosmos's own answer**: other browsers promise not to write,
-  and this one is not handed the place. *To verify in P1*: whether a
-  namespace can hand one folder of a mount (`/Home/Downloads`) without the
-  rest of it. If it cannot, downloads go through the UI process, which
-  keeps `/Home`.
+  and this one is not handed the place. **Answered in P1**: a namespace
+  cannot hand one folder of a mount as authority. A mount's entry names a
+  folder on its server (`storage_mount.root`), but the capability is the
+  server's, and whoever holds it can name any path on it. So downloads go
+  through the UI process: the network process writes a download into
+  `/Temporary/JetSki`, in memory like the rest, and the WebKit Kit, in the
+  UI process, moves it into `/Home/Downloads` once it is whole, four
+  megabytes a pump, so a large one never holds the window
+  (`webkit.cpp`, `downloadsMoved`). A private window closed while a download
+  runs leaves the part in `/Temporary`, which is memory and empties at the
+  next boot.
+- **The authorities a person added** live in `/Home` too
+  (`/Home/Settings/JetSki/Certificates`). The UI process reads them and
+  hands a private network process a region holding them
+  (`ProcessLauncherKosmos.cpp`, `certificatesRegion`), which curl reads in
+  place of the folder.
 
 The UI process - JetSki's Lua - keeps `/Home`, because a favorite, *Save
 page as* and Settings are written there on purpose. What it must not write
