@@ -43739,3 +43739,47 @@ gate runs with the batch, at `make prepush`.
 
 **Left.** The Processes strip keeps the minute only; a pace change begins
 the long views again; an hour fills in an hour (S10, the recorder).
+
+## 18.1031 The four old monitors retired into System Monitor (S9)
+
+**What.** `procs.lua`, `gpumon.lua`, `diskmon.lua` and `netmon.lua` are
+deleted. `ns.program` answers their names - bare, or as the old
+`/Kosmos/Apps/<name>.lua` - with `/Kosmos/Apps/sysmon.lua` and a second
+value, the page (`RETIRED_WINDOWS`: processes, gpu, disks, network). Each
+place that starts a program by name puts the page before the words: the
+prompt's `run_program`, the window manager's `launch` and its own command
+line (`wm name:words`), the Terminal and `telnetd`. The Deskbar's menu and
+the launcher pad still show a person's launcher to one of the four
+(`deskbarmenu.present`, given `fs.program`). The default startup list
+lost `procs`. Code only those windows used went with them: the sampler's
+single-part mode (`sample.new`'s `parts`, `S:has`, `SOURCES.names`) and
+the table's frameless look and window line (`framed`, `say_window`). The
+Processes page now says `nebula holds N KB of M KB` once, as Process
+Viewer did.
+
+**Suites.** `x86-netmon`, `x86-diskmon` and `x86-sysapps` deleted, and
+`arm-sysapps` is `arm-sysmon` (not run: ARM is paused). What only
+`run_sysapps.py` held moved into `x86-sysmon` first - 69 checks, 12 new:
+`clocks` saying QEMU's processor keeps no heat or power, the speed asked
+for on the boot line heard, System Monitor's row running its file, the
+console's none, the kernel's threads, every other row at ring 3, the
+latest rows' drawing (screen, kit, nothing) and memory as a size, Nebula's
+own memory between 1 MB and the machine, the name column dragged and kept,
+and the headings' menu. The drawing is read from the latest rows, since
+the windows are sampled only while Processes shows and the first rows
+said do not know them yet - the first run failed on exactly that.
+`x86-gpumon` is `x86-gpu` (`run_gpu.py`, 18 checks), without GPU
+Monitor's window, whose words `x86-sysmon-io` holds. That half now opens
+System Monitor as `wm gpumon:--tell`, so its GPU page shown first is the
+retired name's doing - and the first run failed there, because `wm`'s own
+command line resolved names in a place the change had missed. Others
+moved off Process Viewer: the window-chrome phase and Starlight open
+System Monitor, `x86-servers`' window past the edge is the Calculator,
+`x86-queries` reads System Monitor's title in the shipped menu, and the
+gallery's picture loses the four windows.
+
+**Gate.** The whole gate first (init changed): 7 of 162 failed - the three
+above, `x86-queries`, and `x86-mail-4` (QEMU gone before the bar),
+`x86-usb-3` (starved) and `arm-sandbox` (one test short, with another's
+uncommitted `vmm.c` in the tree). Then the 55 the fixes reached: all pass
+in 8:13, `x86-usb-3` again alone after it said it was starved.

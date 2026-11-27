@@ -548,10 +548,10 @@ each.
 | Window | What happens | When |
 |---|---|---|
 | **Monitor** (`sysmon.lua`) | **Becomes System Monitor.** The file, the name "System Monitor" it already carries, its icon and its place in the menu stay. Its window becomes the CPU page, and its suite's Monitor half follows the page | S3 |
-| **Process Viewer** (`procs.lua`) | **Retired** once the Processes page shows rows 19-41. `procs` at the prompt and its launcher open System Monitor on Processes (decision 3) | S9 |
-| **GPU Monitor** (`gpumon.lua`) | **Retired** once the GPU page shows rows 42-60 | S9 |
-| **Disk Monitor** (`diskmon.lua`) | **Retired** once the Disks page shows rows 61-74 | S9 |
-| **Network Monitor** (`netmon.lua`) | **Retired** once the Network page shows rows 75-86 | S9 |
+| **Process Viewer** (`procs.lua`) | **Retired** once the Processes page shows rows 19-41. `procs` at the prompt and its launcher open System Monitor on Processes (decision 3) | **Retired in S9** (0.12.113) |
+| **GPU Monitor** (`gpumon.lua`) | **Retired** once the GPU page shows rows 42-60; `gpumon` opens it | **Retired in S9** |
+| **Disk Monitor** (`diskmon.lua`) | **Retired** once the Disks page shows rows 61-74; `diskmon` opens it | **Retired in S9** |
+| **Network Monitor** (`netmon.lua`) | **Retired** once the Network page shows rows 75-86; `netmon` opens it | **Retired in S9** |
 | **LLM Monitor** (`llmmon.lua`) | **Kept whole**: the LLM is a program, not a part of the machine, and System Monitor shows the machine's parts (decision 4, changed 24 November 2026). Rows 87-95 are its own | as it is |
 | **Scheduler** (`scheduler.lua`) | **Kept**: it is a preference. Its lanes move into the kit as `ui.lanes`, and the CPU page draws them read-only | S6 |
 | **About This Machine** (`machine.lua`) | **Kept**: an inventory, not a monitor. Each page's card opens the device's card there | as it is |
@@ -666,7 +666,14 @@ working until S9.
 9. **S9 - the old windows go.** Process Viewer, GPU Monitor, Disk Monitor
    and Network Monitor removed, each only with its rows all passing in
    `x86-sysmon`. Their names open the page (decision 3). Their suites
-   removed with them. The dated screenshot changed.
+   removed with them. The dated screenshot changed. **Built, 27 November
+   2026** (0.12.113, `testing.md` 18.1031): the names are one table in
+   `ns.program`, which the prompt and the window manager both ask, the
+   page the second answer; what each old suite held alone moved first -
+   Process Viewer's into `x86-sysmon`, GPU Monitor's suite kept as
+   `x86-gpu` for what was never the window's. The sampler's mode for a
+   window that showed one part, and the table's frameless look and its
+   window line, went with the windows that needed them.
 10. **S10 - the recorder**, if Diego chooses it (decision 2): a C server
     keeping the rings in a region from the machine's start, the Deskbar
     and System Monitor mapping it read-only.

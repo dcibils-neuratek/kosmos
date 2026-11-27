@@ -44,11 +44,6 @@
 -- a difference that needs every reading, and are made into rows only
 -- while Network or Processes shows (`"connections"`).
 --
--- **A window that shows one part** - GPU Monitor, Disk Monitor and Network
--- Monitor, until S9 retires them, draw System Monitor's page for it - asks
--- only that part: `sample.new(counter_hz, 60, { gpu = true, ... })` names
--- the parts, and nil is all of them.
---
 -- **What a sample cost**, for `--tell` and the M700 (`sysmonitor.md`, *The
 -- busiest path*): `cost` holds the counter's ticks spent asking and taking
 -- differences, the messages and the system calls it made, and the
@@ -387,19 +382,6 @@ SOURCES.rendering = {
   end,
 }
 
--- Who each process is, for a window that asks nothing else of them: a
--- system call. The Processes source fills the same names where it runs.
-SOURCES.names = {
-  calls = 1, messages = 0,
-  ask = function() return sys.processes() end,
-  take = function(self, list)
-    if not list then return false end
-
-    fill_names(self.names, list)
-    return true
-  end,
-}
-
 --
 -- **A connection as Network Monitor lists it**: the program the stack named
 -- when it was opened, where it goes, its state, and its rates by its own
@@ -580,33 +562,19 @@ function S:find_drives()
   end
 end
 
--- Whether this sample asks for a part: every part, unless the window that
--- made it named the ones it shows.
-function S:has(part)
-  return self.parts == nil or self.parts[part] == true
-end
-
 function S:arrange()
   local list = {}
 
-  if self:has("cpu") then
-    list[#list + 1] = SOURCES.cpu
-    SOURCES.lanes.calls = self.cores
-    list[#list + 1] = SOURCES.lanes
-  end
-  if self:has("machine") then list[#list + 1] = SOURCES.machine end
-
-  if self:has("processes") then
-    list[#list + 1] = SOURCES.processes
-  else
-    list[#list + 1] = SOURCES.names
-  end
+  list[#list + 1] = SOURCES.cpu
+  SOURCES.lanes.calls = self.cores
+  list[#list + 1] = SOURCES.lanes
+  list[#list + 1] = SOURCES.machine
+  list[#list + 1] = SOURCES.processes
 
   if self.has_battery then list[#list + 1] = SOURCES.battery end
   if self.gpu_lib then list[#list + 1] = SOURCES.gpu end
-  -- The network wherever it has a card - and always for a window that
-  -- names it, which says "No network card" from what the stack answers.
-  if self:has("network") and (self.card or self.parts) then list[#list + 1] = SOURCES.network end
+  -- The network wherever it has a card.
+  if self.card then list[#list + 1] = SOURCES.network end
 
   for _, d in ipairs(self.drives) do list[#list + 1] = drive_source(d) end
 
@@ -632,13 +600,7 @@ function S:arrange()
 end
 
 
---
--- `parts`, when given, is the set of parts a window shows - `cpu`,
--- `machine`, `processes`, `battery`, `gpu`, `network`, `drives` -
--- and only those are asked; who each process is is asked always, since
--- every list of holders and programs names them.
---
-function M.new(counter_hz, columns, parts)
+function M.new(counter_hz, columns)
   local load0 = sys.cpuload() or {}
   local cores = math.max(1, #load0)
   local info = sys.info() or {}
@@ -651,7 +613,7 @@ function M.new(counter_hz, columns, parts)
 
   local self = setmetatable({
     hz = counter_hz, columns = columns or 60, cores = cores, samples = 0,
-    pace_ticks = counter_hz, info = info, kernel = nil, parts = parts,
+    pace_ticks = counter_hz, info = info, kernel = nil,
     cpu = meters.cpu(counter_hz, load0, cores),
     hot = meters.heat(counter_hz, info, sys.ticks()),
     procs = meters.processes(), net = meters.network(counter_hz),
@@ -668,7 +630,7 @@ function M.new(counter_hz, columns, parts)
   self:clear()
 
   -- The battery, where the board reads one.
-  if self:has("battery") then
+  do
     local b = fs.read("/Devices/battery")
 
     self.has_battery = type(b) == "table" and b.present == 1
@@ -677,7 +639,7 @@ function M.new(counter_hz, columns, parts)
 
   -- The GPU, where its driver knows one; the driver's sentence where not
   -- ("no GPU this driver knows"), which the Overview and the GPU page say.
-  local gpu_lib = self:has("gpu") and library("gpu")
+  local gpu_lib = library("gpu")
 
   if gpu_lib then
     local ok, s, why = pcall(gpu_lib.stats)
@@ -688,12 +650,12 @@ function M.new(counter_hz, columns, parts)
     else
       self.gpu_why = ok and tostring(why) or tostring(s)
     end
-  elseif self:has("gpu") then
+  else
     self.gpu_why = "no GPU library"
   end
 
   -- The network's card by its name, and where it is on the network.
-  if self:has("network") then
+  do
     local ok, driven = pcall(hardware.network, sys.bus())
 
     driven = ok and driven or {}
@@ -704,7 +666,7 @@ function M.new(counter_hz, columns, parts)
     self.card = (driven[1] and driven[1].name) or (self.net_info and self.net_info.card and "Network card")
   end
 
-  if self:has("drives") then self:find_drives() end
+  self:find_drives()
   self:arrange()
   return self
 end
@@ -789,7 +751,7 @@ function S:take()
   self.samples = self.samples + 1
 
   -- A stick comes and goes.
-  if self.samples % 5 == 0 and self:has("drives") then
+  if self.samples % 5 == 0 then
     self:find_drives()
     self:arrange()
   end

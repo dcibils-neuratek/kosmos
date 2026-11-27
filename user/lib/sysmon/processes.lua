@@ -17,7 +17,7 @@
 -- by id and empty cells last, columns shown, hidden, dragged, fitted and
 -- kept, the selection following its process, End. What is here is the
 -- page around it: the four pools in a band, the strip, and where the rows
--- come from. Process Viewer goes in S9 and `procs` opens this page then
+-- come from. Process Viewer went in S9, and `procs` opens this page
 -- (decision 3).
 --
 -- **Added: the chosen process in a strip under the table** - its share of
@@ -130,7 +130,6 @@ function M.new(spec)
   local list = proctable.new{
     prefix = "sysmon: processes", x = L.page_side, y = 0, w = W - 2 * L.page_side,
     h = 1 + ROW * (VISIBLE + 1), window = spec.window, cpu = spec.cpu, prefs = "procs",
-    framed = true,
     on_choose = function(id, said)
       S:follow(id)
       if said then print("sysmon: strip " .. page:strip_words()) end
@@ -150,6 +149,20 @@ function M.new(spec)
     list:set(proctable.rows(S.proc_rows, { kernel = S.kernel, video = S.video, declared = declared,
                                            bands = BANDS, kernel_level = KERNEL_LEVEL,
                                            kernel_threads = S.procs.kernel_threads }))
+
+    -- What Nebula holds for itself, said once - Process Viewer's line,
+    -- moved here with it in S9, which its suite holds between the kernel's
+    -- image and the machine.
+    if not self.said_kernel_kb then
+      for _, r in ipairs(list.list) do
+        if r.synthetic and (r.kb or 0) > 0 then
+          self.said_kernel_kb = true
+          print(("sysmon: processes nebula holds %d KB of %d KB"):format(r.kb,
+                ((fs.read("/Devices/memory") or {}).total_mb or 0) * 1024))
+          break
+        end
+      end
+    end
 
     -- An End seen through: the process gone from the list, or ended in it.
     local e = self.ended

@@ -804,13 +804,10 @@ SUITES = [
     Suite("x86-record", ["python3", "tools/run_record.py", X86,
                          "build/user-x86_64-test/apps"], x86=True),
 
-    # **Processes and Monitor** (`roadmap.md` 6m, 6p): every row's file,
-    # threads and privilege, every heading's order worked out from the rows
-    # it printed, and each of Monitor's paces held to the counter rather
-    # than to its words. Both boards, because the privilege is an exception
-    # level on one and a ring on the other.
-    Suite("arm-sysapps", ["python3", "tools/run_sysapps.py", ARM]),
-    Suite("x86-sysapps", ["python3", "tools/run_sysapps.py", X86], x86=True),
+    # **System Monitor on AArch64** - what `arm-sysapps` held of Processes
+    # and Monitor until `docs/sysmonitor.md` S9 retired Process Viewer:
+    # every row's privilege is an exception level there, a ring here.
+    Suite("arm-sysmon", ["python3", "tools/run_sysmon.py", ARM]),
     # System Monitor (`docs/sysmonitor.md` S3-S6): the inventory's rows 1-86,
     # 96-99 and 102 on their pages, Memory and Heat and power among them,
     # QEMU's absences - TjMax, PL1 and PL2 too - the cost of a sample, pages
@@ -823,10 +820,11 @@ SUITES = [
     # The Scheduler: its lanes, Fair on every core and back, a turn, and
     # game mode said to be next (`docs/scheduler.md` G1-G2).
     Suite("x86-scheduler", ["python3", "tools/run_scheduler.py", X86], x86=True),
-    Suite("x86-netmon", ["python3", "tools/run_netmon.py", X86], x86=True),
     Suite("x86-install", ["python3", "tools/run_install.py", X86], x86=True),
-    Suite("x86-diskmon", ["python3", "tools/run_diskmon.py", X86], x86=True),
-    Suite("x86-gpumon", ["python3", "tools/run_gpumon.py", X86], x86=True),
+    # The GPU's programs, `gpustat`, contexts on the stand-in and the
+    # rendering modes, with no Intel GPU (`run_gpu.py`, `run_gpumon.py` until
+    # GPU Monitor was retired in S9).
+    Suite("x86-gpu", ["python3", "tools/run_gpu.py", X86], x86=True),
     # This Machine: every device a card, By connection and No driver
     # pressed (`docs/machine.md` M3).
     Suite("x86-machine", ["python3", "tools/run_machine.py", X86], x86=True),

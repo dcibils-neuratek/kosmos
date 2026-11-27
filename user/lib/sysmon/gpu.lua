@@ -10,10 +10,7 @@
 --   page:draw(g)              -- in the page's own coordinates
 --   page:rows()               -- the inventory's rows 42-60, for `--tell`
 --
--- **One page, two windows until S9.** GPU Monitor (`gpumon.lua`) draws
--- this same page in a window of its own, asking only the GPU, so there is
--- one body and not two that look alike (*Kits supply, applications
--- orchestrate*); S9 retires that window and `gpumon` opens this page.
+-- **GPU Monitor's window is gone** since S9: `gpumon` opens this page.
 --
 -- **It measures nothing itself.** The GPU's driver reads its registers and
 -- keeps its buffers (`GPU_OP_STATS`), Nebula reads the graphics plane's

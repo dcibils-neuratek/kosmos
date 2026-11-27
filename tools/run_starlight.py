@@ -2,7 +2,7 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """Starlight's plate (`docs/astra.md` S1), on one machine.
 
-Calculator and Processes opened under Starlight (`wm Starlight.desktop`),
+Calculator and System Monitor opened under Starlight (`wm Starlight.desktop`),
 and the one in front dragged by its header clear of the other:
 
   - the desktop wears its look: the window manager says the look is
@@ -98,7 +98,7 @@ def run(fails):
     try:
         guest.wait_for_line("kosmos> ", "the prompt")
         mark = len(guest.seen)
-        guest.type(startup(["calc", "procs"]))
+        guest.type(startup(["calc", "sysmon"]))
         guest.wait_for_line("STARTUP", "the Startup setting", mark)
         guest.type("wm Starlight.desktop")
 
@@ -156,7 +156,7 @@ def run(fails):
                          % (plates, sorted(where)))
             return seen
 
-        # The one that opened last is in front, and as large as Processes is
+        # The one that opened last is in front, and as large as System Monitor is
         # it covers the other: it is dragged by its header clear of it first,
         # which keeps it in front.
         order = [t for t in re.findall(r"wm: window (.+?) at", seen) if t in named]
@@ -345,7 +345,7 @@ def main():
         return 1
 
     print("PASS: %d checks on Starlight's plate (the desktop in Starlight's look and "
-          "chrome; Calculator and Processes each placed a plate and unfurled; the window in front's "
+          "chrome; Calculator and System Monitor each placed a plate and unfurled; the window in front's "
           "amber and the one behind's quiet; the one behind clicked, its amber swept in and the two swapped; "
           "its star; the Kosmos menu's top-left cut; the nebula baked and the menu's "
           "amber horizon; the one in front closed, rolling up into its plate; nothing died)" % CHECKS)

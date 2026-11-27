@@ -623,6 +623,12 @@ end
 -- different names, and neither can see the other's.
 --------------------------------------------------------------------------
 
+-- The windows System Monitor's pages replaced, and the page each name opens
+-- (`ns.program`; `docs/sysmonitor.md` S9).
+local RETIRED_WINDOWS = {
+  procs = "processes", gpumon = "gpu", diskmon = "disks", netmon = "network",
+}
+
 local function new_namespace()
   local mounts = {}
 
@@ -937,6 +943,18 @@ local function new_namespace()
     -- 6zs): a launcher or a startup list that says `editor` starts it, the
     -- same way, rather than being rewritten.
     if name == "editor" then name = "texteditor" end
+
+    --
+    -- **And the four windows System Monitor replaced** (`docs/sysmonitor.md`
+    -- S9, decision 3): Process Viewer, GPU Monitor, Disk Monitor and Network
+    -- Monitor are its pages now, so their names - at the prompt, in `open`,
+    -- in a launcher or a startup list a person wrote, by name or by the file
+    -- they had - start System Monitor on that page. The page is the second
+    -- answer, for whoever starts it to put before the words.
+    --
+    local page = RETIRED_WINDOWS[name:match("^/Kosmos/Apps/(%w+)%.lua$") or name]
+
+    if page then return "/Kosmos/Apps/sysmon.lua", page end
 
     if name:sub(1, 1) == "/" then return name end
 
@@ -5598,7 +5616,12 @@ query. `find` and `watch` are built on exactly these two calls.
   -- capabilities named here and can pass on no more than it holds.
   --------------------------------------------------------------------------
   local function run_program(name, argument, detach)
-    local path = ns.program(name)
+    local path, page = ns.program(name)
+
+    -- A retired window's name: System Monitor, on its page (`ns.program`).
+    if page then
+      argument = page .. ((argument and argument ~= "") and (" " .. argument) or "")
+    end
 
     -- Asked about rather than read. The shell does not need the program;
     -- the process that will run it does.

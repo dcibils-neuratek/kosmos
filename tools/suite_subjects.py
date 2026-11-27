@@ -222,7 +222,7 @@ suite("x86-display-2", "core",
       "repaints, unknown keys, power setting, volume keys, compositor budget, corners, shadow, wheel")
 suite("arm-display-3 x86-display-3", "core",
       [DISPLAY, "lib:faces.lua", "files:assets/fonts/*", "files:assets/wallpapers/*", "app:preferences",
-       "app:procs", "app:tracker", "app:calc", "app:launcheredit", "program:launcher", "program:save",
+       "app:sysmon", "app:tracker", "app:calc", "app:launcheredit", "program:launcher", "program:save",
        "lib:startup.lua", "lib:panel.lua", "lib:places.lua", "lib:sidebar.lua", "lib:keys.lua"],
       "run_screenshot.py phases faces .. panel: faces, wallpapers, direct menu, super drag, no title "
       "bar, tabs, appearance, deskbar(+focus, layers), starting, desktop, places, Open/Save panel")
@@ -256,13 +256,13 @@ suite("x86-desktops", "core", [WM, SHELL, "app:chooser", "app:menubar", "app:pre
       "Desktop row, Switch Desktop to Pewter")
 suite("x86-platinum", "core",
       [WM, SHELL, "app:menubar", "app:calc", "files:tools/run_gallery.py", "app:tracker", "app:gallery",
-       "app:music", "app:preferences", "app:terminal", "app:glgears", "app:machine", "app:procs",
-       "app:sysmon", "app:netmon", "app:diskmon", "app:gpumon", "app:llmmon", "app:cube3d",
+       "app:music", "app:preferences", "app:terminal", "app:glgears", "app:machine",
+       "app:sysmon", "app:llmmon", "app:cube3d",
        "app:cafesa3d", "app:ide", "app:texteditor", "app:groove", "app:servers", "app:writer",
        "app:passwords", "app:maps", "app:sandboxes", "app:automations", "app:fractal", "program:tile"],
       "run_platinum.py: run_gallery's every app under Pewter places Platinum's boxes; Calculator's "
       "close, collapse and bar clicked")
-suite("x86-starlight", "core", [WM, SHELL, "app:calc", "app:procs", "files:assets/wallpapers/*"],
+suite("x86-starlight", "core", [WM, SHELL, "app:calc", "app:sysmon", "files:assets/wallpapers/*"],
       "run_starlight.py: Starlight's amber plate, unfurl, star, cut menu corner and nebula glass")
 suite("x86-glass", "core",
       [WM, SHELL, "app:about", "app:passwords", "app:launchpad", "lib:notify.lua", "program:profile",
@@ -385,7 +385,7 @@ suite("arm-telnetd x86-telnetd", "app", ["program:telnetd", "files:tools/kosmos_
       "run_telnetd.py: telnetd and the Mac's client - output, cd, get, input, exit codes, Control-C")
 suite("arm-servers x86-servers", "app",
       ["app:servers", "lib:netprogram.lua", "program:telnetd", "program:httpd", "program:vncd",
-       "files:tools/kosmos_vnc.py", "app:procs", "app:calc", "app:about", "app:groove", "app:terminal"],
+       "files:tools/kosmos_vnc.py", "app:calc", "app:about", "app:groove", "app:terminal"],
       "run_servers.py: the Servers window, its servers kept starting at boot, VNC looked at")
 suite("x86-bluetooth", "core", ["driver:bluetooth", "driver:usb/btusb_decode", "driver:usb/xhci",
                                 "program:bt", "lib:bluetooth.lua"],
@@ -485,19 +485,15 @@ suite("x86-autod", "app", [AUTOMATE, "program:autod", "lib:automations.lua", "ap
 suite("x86-automations", "app", ["app:automations", AUTOMATE, "program:autod", "lib:automations.lua",
                                  "app:calc"],
       "run_automationswin.py: the Automations window - Run now, history, switch, new, steps")
-suite("arm-sysapps x86-sysapps", "app", ["app:procs", "lib:procshare.lua", "lib:prockind.lua",
-                                         "program:clocks", "lib:pulse.lua",
-                                         "lib:proctable.lua", "files:tools/run_sysmon.py"],
-      "run_sysapps.py: Processes' columns, files, threads, privilege and sorting")
-suite("x86-sysmon", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:meters.lua", "lib:pulse.lua",
+suite("arm-sysmon x86-sysmon", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:meters.lua", "lib:pulse.lua",
                             "lib:procshare.lua", "lib:drivelist.lua", "lib:gpu.lua", "lib:hardware.lua",
                             "app:deskbar", "lib:indicators.lua",
                             "lib:prockind.lua", "lib:wmproto.lua", "lib:prefs.lua", "lib:clock.lua",
                             "lib:filetypes.lua", "lib:proctable.lua", "program:spin",
-                            "app:gpumon", "app:diskmon", "app:netmon", "app:scheduler"],
+                            "program:clocks", "app:scheduler"],
       "run_sysmon.py: System Monitor - inventory rows 1-86, 96-99, 102 on their pages, Memory and Heat and power, QEMU's absences, cost, pages, paces, Deskbar meters")
 suite("x86-sysmon-io", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:meters.lua",
-                               "app:diskmon", "app:netmon", "app:gpumon", "server:net",
+                               "server:net",
                                "server:drives", "lib:drivelist.lua", "driver:usb/xhci",
                                "lib:proctable.lua", "lib:http.lua", "files:tools/fatstick.py",
                                "files:tools/run_sysmon.py"],
@@ -505,14 +501,9 @@ suite("x86-sysmon-io", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:me
 suite("x86-scheduler", "app", ["app:scheduler", "lib:scheduling.lua", "files:kernel/sched*",
                                "lib:wm/gamemode.lua", "lib:meters.lua"],
       "run_scheduler.py: the Scheduler window - lanes, Fair (round-robin), 20 ms turn, game mode")
-suite("x86-netmon", "app", ["lib:sysmon", "app:netmon", "kit:series", "server:net", "lib:hardware.lua"],
-      "run_netmon.py: Network Monitor's rate in, busiest connection by name, mirrored graph")
-suite("x86-diskmon", "app", ["lib:sysmon", "app:diskmon", "kit:series", "server:drives", "lib:drivelist.lua", "driver:usb/xhci",
-                             "files:tools/fatstick.py"],
-      "run_diskmon.py: Disk Monitor's rate on a FAT stick, the busiest program by name")
-suite("x86-gpumon", "app", ["lib:sysmon", "app:gpumon", "kit:series", "program:gpustat", "program:gpu", "lib:gpu.lua",
+suite("x86-gpu", "core", ["program:gpustat", "program:gpu", "lib:gpu.lua",
                             "program:rendering", "lib:rendering.lua", "driver:display/intelgpu"],
-      "run_gpumon.py: gpustat, the desktop's label and GPU Monitor with no Intel GPU; contexts")
+      "run_gpu.py: gpustat, the gpu programs, contexts, the desktop's label and rendering modes with no Intel GPU")
 suite("x86-machine", "app", ["app:machine", "lib:devices.lua", "lib:hardware.lua", "server:devices",
                              "app:deskbar", "files:hal/pc/pci.c"],
       "run_machine.py: This Machine's cards, By connection, No driver; the Deskbar's USB indicator")

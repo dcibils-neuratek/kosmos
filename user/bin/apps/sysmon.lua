@@ -28,7 +28,7 @@
 -- (`sysmon/processes.lua`), with the chosen process's minute under them;
 -- GPU Monitor's, Disk Monitor's and Network Monitor's windows are its GPU,
 -- Disks and Network pages since S5 (`sysmon/gpu.lua`, `disks.lua`,
--- `network.lua`), which those windows draw too until S9 retires them.
+-- `network.lua`); S9 retired those windows, and their names open the pages.
 -- Memory and Heat and power are pages of their own since S6
 -- (`sysmon/memory.lua`, `heat.lua`) - TjMax, PL1 and PL2 drawn for the
 -- first time - and the CPU page has the Scheduler's lanes, by the kit's

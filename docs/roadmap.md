@@ -1000,12 +1000,29 @@ page, from the Series Kit's two coarser steps - a list told its clock
 (`ui.history.timed`) keeps them from the window's first sample - each
 column its mean as the bar and its busiest second as a tick, a stacked
 graph's tick the stack's busiest (`SERIES_STEP_STACKED`), the pointer over
-a column saying its time and numbers (`ui.history.at`, `words`). Next:
-S9, the old windows retired. **Left from S7**: the Processes strip keeps
+a column saying its time and numbers (`ui.history.at`, `words`). **Left
+from S7**: the Processes strip keeps
 only the minute (its lists are made from a process's own ring); a pace
 change begins the long views again with the minute, where the coarser
 steps' columns would not have to; and an hour fills in an hour, until the
 recorder (S10, decision 2).
+
+**S9 built** (0.12.113, `testing.md` 18.1031; Diego, 27 November: "ok go
+ahead with s9"): Process Viewer, GPU Monitor, Disk Monitor and Network
+Monitor removed, their rows proven on System Monitor's pages first (rows
+19-86 in `x86-sysmon`). Their names open the page (decision 3): `procs`,
+`gpumon`, `diskmon` and `netmon` - at the prompt, in `open`, in a launcher
+or a startup list a person kept, by name or by the old file - are System
+Monitor on Processes, the GPU, Disks and Network, from one table in
+`ns.program` that the prompt and the window manager both ask. Their suites
+went with them, with what was theirs alone moved first: Process Viewer's
+checks (each row's file, threads, privilege and drawing, Nebula's memory,
+a column dragged and kept, the headings' menu, `clocks`, the speed asked
+for at boot) into `x86-sysmon`, and `x86-gpumon` kept as `x86-gpu` for the
+GPU's programs, contexts and rendering modes. `arm-sysapps` is
+`arm-sysmon`. The Deskbar's startup list no longer opens Processes, and
+the dated screenshot shows System Monitor in the four windows' place.
+Next, if chosen: S10, the recorder.
 
 **Music's spectrum, agreed 24 November 2026** (Diego: "the level meter in
 music is really bad", "i want something much better", "like a eq

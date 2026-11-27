@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-25, at 0.12.112. Pushed to 0.12.0; 0.12.1 to
-0.12.112 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-11-27, at 0.12.113. Pushed to 0.12.0; 0.12.1 to
+0.12.113 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -308,6 +308,22 @@ which wants the M700's look switched to Liquid Glass for a minute.
 ---
 
 ## Next
+
+**27 November 2026: S9 built, JetSki on the M700, and a question about
+JetSki in the image.** System Monitor's S9 is 0.12.113 (`testing.md`
+18.1031): the four old monitors gone, their names opening its pages. On
+the M700, JetSki would not start on 0.12.111 - "built for another Kosmos" -
+because WebKit, JetSki and five more packages were left at 0.12.105 by two
+hand-overs: `pkg update --at-boot` asked this Mac at five seconds into the
+boot, found no package server running, and never asked again. All 14 were
+installed by hand and JetSki ran. **Diego then asked for JetSki in the
+system image, "so its always available to run"** - waiting on his choice:
+WebKit's code is 174 MB against the whole image's 40 today, so the x86-64
+image would be about five times larger, loaded and held in memory at every
+boot; or it stays on the disk and the update at boot stops giving up (it
+retries until the server answers), with the Mac's package server started
+by `make netboot`. Next in System Monitor: S10 (the recorder), if chosen.
+
 
 **Paused V7 and designed three things, 22 November 2026** (Diego: "ok then
 i want to work on the other stuff we talked about", "start with usb

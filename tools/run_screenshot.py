@@ -4274,7 +4274,7 @@ def check_no_title_bar(guest):
     Then the rest (step 2): Preferences opened in the harness's look, with
     its tab, choosing Plex - the tab goes and the three are placed, which is
     a change of look reaching an open window - and dragged by its sidebar's
-    head; and Processes, Log View, the Terminal and Kosmos Write opened in
+    head; and System Monitor, Log View, the Terminal and Kosmos Write opened in
     Plex, each with its header as its title bar and the three in place -
     Write's tools under its band rather than at the top - and the
     Calculator, which draws no header and is given the kit's.
@@ -4533,9 +4533,9 @@ def check_no_title_bar(guest):
 
     try:
         mark = len(guest.seen)
-        guest.type("wm procs,logview,terminal,calc,writer")
+        guest.type("wm sysmon,logview,terminal,calc,writer")
 
-        for title in ("Processes", "Log", "Terminal", "Untitled - Kosmos Write"):
+        for title in ("System Monitor", "Log", "Terminal", "Untitled - Kosmos Write"):
             line, _, _, _, _ = placed(title, mark)
 
             if "its header the title bar" not in line:

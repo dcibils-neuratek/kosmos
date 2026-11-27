@@ -245,7 +245,7 @@ def main():
             'fs.getattr("/Kosmos/Deskbar/Applications/info") == nil, not wrote, '
             # Each one's name for a person (`kosmos: name`, 3 October): the
             # launcher's title, with the file's name still its own.
-            '"[" .. tostring(a("/Kosmos/Deskbar/System/procs").title) .. "]", '
+            '"[" .. tostring(a("/Kosmos/Deskbar/System/sysmon").title) .. "]", '
             '"[" .. tostring(fs.getattr("/Kosmos/Deskbar/Applications/machine") == nil) .. "]", '
             '"[" .. tostring(a("/Kosmos/Apps/machine.lua").title) .. "]", '
             # A page the menu opens (`user/pages`): JetSki, at its address -
@@ -387,7 +387,7 @@ def main():
              "its title, a picture read whole - or it took a write"),
             ("K-DESKBAR", "Applications,Demos,Development,Preferences,System launcher "
                           "/Kosmos/Apps/tracker.lua App_Tracker directory "
-                          "launcher true true true [Process Viewer] [true] [About This Machine] "
+                          "launcher true true true [System Monitor] [true] [About This Machine] "
                           "/Kosmos/Apps/JetSki/jetski.lua /Kosmos/Documentation/cheatsheet.html [Cheat Sheet]",
              "/Kosmos/Deskbar was not the shipped menu - its five sections, "
              "Tracker a launcher of its own path and picture, GL Demos a "

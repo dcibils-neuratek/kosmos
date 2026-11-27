@@ -59,7 +59,7 @@ def main():
         session = S.connect(telnet)
         # The windows that change every second closed, so what the frame
         # is compared with holds still while it travels.
-        for busy in ("procs", "sysmon", "logview"):
+        for busy in ("sysmon", "logview"):
             session.run("kill " + busy)
 
         session.run("open vncd")

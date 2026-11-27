@@ -6388,3 +6388,38 @@ recorder, a later step.
 **Measurements.** The kit's host test has 12 new checks (52 in all),
 including the stack's busiest second at 92 where the two parts' highest
 are 40 and 90, and controls where nothing should be marked.
+
+## 27 November 2026 - Four windows into one
+
+**In short:** Process Viewer, GPU Monitor, Disk Monitor and Network
+Monitor are gone. Each had become a page of System Monitor, and their
+names now open that page, so nothing a person typed or kept stops working.
+
+**What.** The four applications are removed from the system. Typing
+`procs`, `gpumon`, `diskmon` or `netmon` - at the prompt, with `open`, or
+from a Deskbar launcher made before today - opens System Monitor on
+Processes, the GPU, Disks or Network. Processes is no longer one of the
+windows a fresh machine opens at startup, since System Monitor already is.
+
+**Why.** The plan for System Monitor said every row of every old window
+had to be shown on its new page, and checked by the suite, before that
+window could go. Those rows have passed for days, so two windows drew the
+same thing and both had to be kept working.
+
+**How the old names work.** Kosmos has one function that turns a name
+into a program's file, `ns.program`, which the prompt and the window
+manager both ask. It already sent `editor` to the Text Editor. Now it
+answers the four old names with System Monitor's file and a second value,
+the page, which both callers put before the rest of the words.
+
+**What was not thrown away.** Each old window's suite held checks the new
+one did not. Process Viewer's - a row's file and threads, how each process
+draws, Nebula's own memory, a column dragged wider and kept, `clocks`, the
+processor's speed setting at boot - moved into System Monitor's suite
+before its own was deleted. GPU Monitor's suite was mostly about the GPU's
+programs and the rendering modes, not the window, so it stays, renamed
+`x86-gpu`. And code that only those windows used went with them: the
+sampler's mode for showing a single part, and the table's frameless look.
+
+**Visible impact.** Fewer windows in the menu and in the dated screenshot;
+System Monitor stands in their place.

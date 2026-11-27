@@ -393,7 +393,12 @@ local function launch(text)
   if name:match("%.lua$") or name:find("/", 1, true) then
     path = tidy(resolve(name))
   else
-    path = fs.program(name)
+    local page
+
+    path, page = fs.program(name)
+
+    -- A retired window's name: System Monitor on its page (`ns.program`).
+    if page then rest = page .. ((rest and rest ~= "") and (" " .. rest) or "") end
   end
 
   if not fs.getattr(path) then

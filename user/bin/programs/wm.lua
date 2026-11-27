@@ -4772,7 +4772,13 @@ handlers.launch = function(req, who)
     return { ok = false, error = "not a program name: " .. name }
   end
 
-  local path = fs.program(name)
+  local path, page = fs.program(name)
+
+  -- A retired window's name - `procs`, a launcher to `procs.lua` - is
+  -- System Monitor on that page (`ns.program`; `docs/sysmonitor.md` S9).
+  if page then
+    req.args = page .. ((req.args and req.args ~= "") and (" " .. tostring(req.args)) or "")
+  end
   --
   -- When, and with what result. `launch` is how everything except the
   -- desktop and the Deskbar gets started, so without this the log has no
@@ -8421,8 +8427,13 @@ for _, entry in entries(wanted) do
     local name, argument = entry:match("^([^:]+):(.*)$")
     name = name or entry
 
-    local path = fs.program(name)
+    local path, page = fs.program(name)
     local ok, err, id
+
+    -- A retired window's name, as `launch` takes it (`ns.program`).
+    if page then
+      argument = page .. ((argument and argument ~= "") and (" " .. argument) or "")
+    end
 
     if name:match("%.desktop$") and not argument then
       -- A desktop by its file, started as the chooser would start it.

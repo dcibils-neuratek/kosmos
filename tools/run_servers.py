@@ -875,10 +875,12 @@ def main():
         # pass (the M700, 8 October). The copy is to be watched once.
         import kosmos_vnc as V
         edge_session = connect(telnet)
-        edge_session.run("open procs")
-        guest.wait_for("wm: window Processes", "the Processes window")
+        # The Calculator, since Process Viewer went (`docs/sysmonitor.md` S9):
+        # any window does, and its name in /Running has no space.
+        edge_session.run("open calc")
+        guest.wait_for("wm: window Calculator", "the Calculator's window")
         time.sleep(1)
-        moved = edge_session.run("setprop /Running/Processes/x -60").decode(errors="replace")
+        moved = edge_session.run("setprop /Running/Calculator/x -60").decode(errors="replace")
         mark = len(guest.seen)
         # The password `look` kept, the suite's own.
         viewer = V.Viewer("127.0.0.1:%d" % vnc, password="Kosmos")

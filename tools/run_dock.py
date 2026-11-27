@@ -435,7 +435,7 @@ def main():
 
             found, _, _ = cells()
             dx, dy, dw, dh = dock_now()
-            loose = [n for n in found if n in ("logview", "sysmon", "procs")]
+            loose = [n for n in found if n in ("logview", "sysmon")]
 
             if loose:
                 mark = len(guest.seen)

@@ -23,8 +23,9 @@ M.NAME = "startup"
 -- **A default rather than an empty desktop**, because an empty desktop
 -- shows you nothing about the machine you just booted - and on a first
 -- boot, on new hardware, what a person wants to see is whether it works.
--- Tracker says the filesystem answers, Processes says the scheduler is
--- running things, and the monitor says the machine is alive.
+-- Tracker says the filesystem answers, and System Monitor says the machine
+-- is alive and the scheduler running things - on its Overview, where
+-- Processes was a window of its own until `docs/sysmonitor.md` S9.
 --
 -- **And the log, which is the one that earned its place on hardware.** A
 -- laptop has no serial port, so the kernel's ring is the only complete
@@ -42,7 +43,7 @@ M.NAME = "startup"
 -- file names it (`/Kosmos/Desktops/Astra.desktop`), because a desktop with
 -- no way to start anything is not a desktop.
 --
-M.DEFAULT = { "tracker", "sysmon", "procs", "logview" }
+M.DEFAULT = { "tracker", "sysmon", "logview" }
 
 --
 -- **Absent and empty are different, and the difference is the whole

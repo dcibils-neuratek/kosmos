@@ -50,8 +50,14 @@ shows, and a process for its End to end.
   something new pressed - and one twice - and the order held to what this
   works out from the rows the page printed; a heading pressed and slid off
   sorting nothing; a row with no file after every row with one; Nebula's
-  row at ring 0. `parse`, `expected` and the presses are here, and
-  `run_sysapps.py` reads them from here for Process Viewer until S9.
+  row at ring 0.
+- **Process Viewer's own, moved here when S9 retired it** with
+  `run_sysapps.py`: every row's privilege, System Monitor's file and the
+  console's none, the threads, how each draws and its memory as a size,
+  Nebula's own memory, the name column dragged wider and kept, the
+  headings' menu by a right click - and, before the window opens, `clocks`
+  saying QEMU's processor keeps no heat or power and the processor's speed
+  asked for on the boot line heard.
 - **End on `spin`**: its row chosen, End pressed, and the process gone
   from the list after it.
 - **The strip**: the process chosen has its minute at once, from before it
@@ -62,7 +68,8 @@ shows, and a process for its End to end.
 **The second half, `--io`** (S5), boots with a FAT stick and a network
 card, a program named `reader` reading the stick's file and one named
 `pull` asking this Mac for a megabyte at a time, and opens System Monitor
-on its GPU page (`wm sysmon:--tell gpu`) - Disk Monitor's and Network
+on its GPU page by GPU Monitor's old name (`wm gpumon:--tell`, which S9
+makes System Monitor on that page) - Disk Monitor's and Network
 Monitor's checks, moved here from `run_diskmon.py` and `run_netmon.py`:
 
 - the GPU page opened from outside, saying there is no GPU in the
@@ -342,7 +349,7 @@ def tiles_wrong(tiles, gpu_why, battery):
 
 # What each column sorts by, from a printed row, and which way it starts:
 # the same table as `SORT_BY` and `DOWN_FIRST` in `sysmon/processes.lua`
-# (and `procs.lua`'s, until S9), for the columns this presses.
+# for the columns this presses.
 KEY = {
     "id":        lambda r: r["id"],
     "name":      lambda r: r["name"].lower(),
@@ -1091,6 +1098,11 @@ def main():
     image = sys.argv[1]
     x86 = "x86_64" in image
     doc = inventory()
+    # **The processor choosing its own speed**, asked for on the command
+    # line (`roadmap.md`, "The processor's speed", step 2) - Process
+    # Viewer's suite's, moved here in S9: the kernel says it heard, and
+    # QEMU's processor, which has no such control, comes up as it always did.
+    R.extra_args(image, ["-fw_cfg", "name=opt/kosmos/speed,string=battery"])
     guest = R.Guest(image, 120)
     failed = []
     checks = 0
@@ -1119,6 +1131,19 @@ def main():
 
     try:
         guest.wait_for("kosmos> ", "reached a prompt")
+
+        # **The processor's heat and power** (`roadmap.md`): QEMU's is not an
+        # Intel the kernel knows to keep them, so `clocks` says so rather
+        # than showing a temperature nobody read - and the prompt comes back.
+        heard = len(guest.seen)
+        guest.type("clocks")
+        check(said("says nothing of its heat or its power to this kernel", heard, 30) is not None,
+              "clocks did not say QEMU's processor keeps no heat or power")
+        deadline = time.monotonic() + 30
+        while guest.seen.find("kosmos> ", heard) < 0 and time.monotonic() < deadline:
+            time.sleep(0.1)
+        check("the processor chooses its own speed, leaning 192 of 255" in guest.seen,
+              "opt/kosmos/speed=battery was not heard at boot as a leaning of 192")
 
         # No startup windows: the desktop's own System Monitor opens after
         # this one and over it, and takes the clicks meant for it (as
@@ -1382,6 +1407,31 @@ def main():
                   "the Processes page did not say its rows, its table and its End: %d rows, %r, %r"
                   % (len(listed), table, end_at))
 
+            # ---- Process Viewer's own checks, moved here with it (S9) ----
+            # The file each runs, its threads, its privilege, and how it
+            # draws: System Monitor runs its file and draws with the kit, the
+            # console - built into the image - runs none, the window server
+            # composes the screen, a server with no window draws nothing.
+            by_name = dict((r["name"], r) for r in listed)
+            me, console = by_name.get("sysmon"), by_name.get("console")
+            check(me is not None and me["file"] == "/Kosmos/Apps/sysmon.lua"
+                  and me["threads"] is not None and me["threads"] >= 1,
+                  "System Monitor's row does not say it runs /Kosmos/Apps/sysmon.lua: %r" % me)
+            check(console is not None and console["file"] is None,
+                  "the console, built into the image, says it runs a file: %r" % console)
+            kernel = by_name.get("nebula")
+            check(kernel is not None and kernel["threads"] is not None and kernel["threads"] >= 1,
+                  "the kernel's row has no threads of its own: %r" % kernel)
+            user_word = "ring 3" if x86 else "EL0"
+            wrong = [r for r in listed if r["name"] != "nebula" and r["priv"] != user_word]
+            check(not wrong, "a process not at %s: %r" % (user_word, wrong[:3]))
+
+            # Nebula's own memory: more than its image, less than the machine.
+            held = said("sysmon: processes nebula holds ", start, 10)
+            n = re.match(r"(\d+) KB of (\d+) KB", held or "")
+            check(n is not None and 1024 < int(n.group(1)) < int(n.group(2)),
+                  "the Processes page's Nebula row did not hold the kernel's own memory: %r" % held)
+
             sorted_seen = sort_checks(
                 heads,
                 press=lambda key: press_at(*heads[key]),
@@ -1428,6 +1478,65 @@ def main():
                 said("sysmon: process %d gone" % ident, mark, 15)
                 ended = (guest.seen[mark:], ident, "spin")
                 holds(ended_wrong(*ended), "End")
+
+            # How each draws, from the latest rows said - the sorting's, by
+            # now: the windows are asked only while this page shows, so the
+            # rows said as it first draws do not know them yet.
+            last = guest.seen.rfind("sysmon: processes drawn: ")
+            line = guest.seen[last:].split("\n", 1)[0][len("sysmon: processes drawn: "):] if last >= 0 else ""
+            drawn = {}
+            for item in line.split("; "):
+                parts = item.strip().split(":")
+                if len(parts) >= 3:
+                    drawn[parts[0]] = (parts[1], parts[2], parts[3] if len(parts) > 3 else "")
+            sizes = [v[2] for v in drawn.values() if v[2] != "-"]
+            check(sizes and all(re.fullmatch(r"\d+(\.\d)? (B|KB|MB|GB)", s) for s in sizes)
+                  and drawn.get("wm", ("", "", ""))[2].endswith(" MB"),
+                  "memory is not written as a size, the window manager's in MB: wm %r, %r"
+                  % (drawn.get("wm"), sizes[:6]))
+            check(drawn.get("nebula", ("", ""))[0] == "kernel",
+                  "the kernel's row is not Nebula, of kind kernel: %r" % (drawn.get("nebula"),))
+            check(drawn.get("windowserver", ("", ""))[1] == "screen"
+                  and drawn.get("sysmon", ("", ""))[1] == "kit"
+                  and drawn.get("binfs", ("", "x"))[1] == "-",
+                  "draws does not say screen, kit and nothing: windowserver %r, sysmon %r, binfs %r"
+                  % (drawn.get("windowserver"), drawn.get("sysmon"), drawn.get("binfs")))
+
+            # The kit's columns: name's edge dragged 40 wider and kept, and
+            # the headings' menu by a right click - last, since a wider column
+            # moves every heading to its right.
+            edges = dict((k, int(v)) for k, v in re.findall(
+                r"(\w+)@(\d+)", said("sysmon: processes edges ", start, 5) or ""))
+            if "name" in edges and "name" in heads and "kind" in heads:
+                hy = heads["name"][1]
+                at = len(guest.seen)
+                guest.mouse_to(*R._to_tablet(ox + edges["name"], oy + hy, width, height))
+                time.sleep(0.3)
+                guest.mouse_button(True)
+                time.sleep(0.2)
+                for step in range(1, 5):
+                    guest.mouse_to(*R._to_tablet(ox + edges["name"] + 10 * step, oy + hy, width, height))
+                    time.sleep(0.1)
+                guest.mouse_button(False)
+                dragged = said("sysmon: processes column name now ", at, 5)
+                kept = said("sysmon: processes columns ", at, 5)
+                w = re.match(r"(\d+)", dragged or "")
+                check(w is not None and kept is not None and ("name %s" % w.group(1)) in kept,
+                      "the name column dragged wider was not kept: %r, %r" % (dragged, kept))
+
+                at = len(guest.seen)
+                guest.mouse_to(*R._to_tablet(ox + heads["kind"][0], oy + hy, width, height))
+                time.sleep(0.3)
+                guest.mouse_button(True, "right")
+                time.sleep(0.1)
+                guest.mouse_button(False, "right")
+                check(said("sysmon: processes the headings' menu", at, 5) is not None,
+                      "a right click on the Processes page's headings did not open their menu")
+                guest.sendkey("esc")
+                time.sleep(0.5)
+            else:
+                check(False, "the Processes page did not say where its headings' edges are: %r"
+                      % (edges,))
 
             time.sleep(2)
             rows_now = told(guest.seen[start:])
@@ -1601,7 +1710,8 @@ def main():
 
 def main_io(image):
     """The second half (S5): a stick being read and a network card being
-    pulled through, with System Monitor opened on its GPU page."""
+    pulled through, with System Monitor opened on its GPU page by GPU
+    Monitor's name (S9)."""
     import http.server
     import threading
 
@@ -1693,7 +1803,11 @@ def main_io(image):
         # `run_machine` and `run_windows` keep theirs quiet).
         guest.type('fs.write("/Home/Preferences/startup", { items = {} })')
         start = len(guest.seen)
-        guest.type("wm sysmon:--tell gpu")
+        # By GPU Monitor's name (S9, decision 3): a retired window's name is
+        # System Monitor on that window's page - so the GPU page shown first
+        # below is this name's doing, and `sysmon:--tell` would show the
+        # Overview.
+        guest.type("wm gpumon:--tell")
 
         opened = said("sysmon: window at ", start, 90)
         m = re.match(r"(\d+),(\d+); more at (\d+),(\d+)", opened or "")

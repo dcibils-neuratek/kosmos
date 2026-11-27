@@ -389,11 +389,21 @@ end
 -- that names no program at all is not; and a path anywhere else is
 -- somebody's own, and trusted.
 --
-function menu.present(programs)
+-- `resolve`, when given, is `fs.program`: a launcher a person kept to a
+-- window System Monitor replaced - their `procs` - still opens its page
+-- (`ns.program`; `docs/sysmonitor.md` S9), so it is still shown.
+--
+function menu.present(programs, resolve)
   return function(program)
     if program == "" then return false end
 
     local short = short_of(program)
+
+    if short and programs[short] == nil and resolve then
+      local _, page = resolve(short)
+
+      if page then return true end
+    end
 
     if short then return programs[short] ~= nil end
 

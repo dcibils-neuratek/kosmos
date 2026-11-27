@@ -96,7 +96,7 @@ function M.sections(programs)
   local types = use("/Kosmos/Libraries/filetypes.lua")
 
   return menudata.layers(fs, menudata.installed(types.installed(fs), types.declared),
-                         menudata.present(programs or menudata.programs(fs)))
+                         menudata.present(programs or menudata.programs(fs), fs.program))
 end
 
 function M.items(sections, how)

@@ -13,9 +13,7 @@
 --   page:choose(key)          -- or from outside: the sidebar's row for it
 --   page:rows()               -- the inventory's rows 61-74, for `--tell`
 --
--- **One page, two windows until S9.** Disk Monitor (`diskmon.lua`) draws
--- this same page in a window of its own, asking only the drives; S9
--- retires that window and `diskmon` opens this page.
+-- **Disk Monitor's window is gone** since S9: `diskmon` opens this page.
 --
 -- **It counts nothing itself**: each drive's server does - `.device`'s
 -- counts and `.programs`' by the program that asked (`deviceproto.h`) -

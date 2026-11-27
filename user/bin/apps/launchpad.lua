@@ -74,7 +74,7 @@ local function everything()
   --
   local types = use("/Kosmos/Libraries/filetypes.lua")
   local sections = menu.layers(fs, menu.installed(types.installed(fs), types.declared),
-                               menu.present(menu.programs(fs)))
+                               menu.present(menu.programs(fs), fs.program))
 
   for _, section in ipairs(sections or {}) do
     order[#order + 1] = section.name

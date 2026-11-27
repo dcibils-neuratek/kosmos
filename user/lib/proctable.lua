@@ -1,8 +1,8 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- The table of processes, written once: what each row says, how the table
 -- sorts, chooses, scrolls and draws, the pools as levels, the header's
--- line and End. Process Viewer (`procs.lua`) and System Monitor's
--- Processes page (`sysmon/processes.lua`) both draw through it
+-- line and End. System Monitor's Processes page (`sysmon/processes.lua`)
+-- draws through it, and so did Process Viewer until S9 retired it
 -- (`docs/sysmonitor.md` S4).
 --
 --   local proctable = use("/Kosmos/Libraries/proctable.lua")
@@ -13,9 +13,10 @@
 --
 -- **One table, not two that look alike** (*Kits supply, applications
 -- orchestrate*). The page began as Process Viewer's table moved into
--- System Monitor, which left the same three hundred lines in two files
--- until S9 - a second copy, which this project counts as a defect from the
--- day it is made, not a convenience until later. So the table is here,
+-- System Monitor, which would have left the same three hundred lines in two
+-- files until S9 retired Process Viewer - a second copy, which this
+-- project counts as a defect from the day it is made, not a convenience
+-- until later. So the table is here,
 -- and each window is what is around it: its header, its band, where its
 -- numbers come from.
 --
@@ -25,11 +26,10 @@
 -- itself, save End's `sys.kill` and, when the kernel says no, the
 -- desktop. A heading sorts the rows it has, at once.
 --
--- **What it says**, for the suites, begins with `prefix`: `procs:` for
--- Process Viewer, as `tools/run_sysapps.py` reads, and `sysmon: processes`
--- for the page - `<prefix> headings ...`, `<prefix> rows: ...`, `<prefix>
--- sorted by id, ascending: ...`, the shapes `tools/run_sysmon.py`'s
--- `parse` and `sort_checks` read for both.
+-- **What it says**, for the suites, begins with `prefix` - `sysmon:
+-- processes` for the page - `<prefix> headings ...`, `<prefix> rows: ...`,
+-- `<prefix> sorted by id, ascending: ...`, the shapes `tools/run_sysmon.py`'s
+-- `parse` and `sort_checks` read.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
@@ -254,14 +254,12 @@ end
 
 --
 -- `spec`:
---   prefix      what its lines begin with ("procs:", "sysmon: processes")
+--   prefix      what its lines begin with ("sysmon: processes")
 --   x y w h     the view; `follow` as `ui.view`'s
 --   window      a function answering the window, for the headings' menu
 --   cpu         `/Devices/cpu`, for the privilege column
---   prefs       where the columns' arrangement is kept ("procs")
---   framed      a frame round it, on a page of cards; Process Viewer's
---               runs to its window's edges with a rule along the top
---   say_window  say where the window is with the headings (Process Viewer)
+--   prefs       where the columns' arrangement is kept ("procs", the name
+--               it has been kept under since Process Viewer)
 --   on_choose   function(id, said): the chosen process, after every change
 --               and on every press; `said` when a line said it
 --
@@ -499,11 +497,7 @@ function proctable.new(spec)
 
     g:fill(0, 0, self.w, self.h, theme.sunken)
 
-    if spec.framed then
-      g:frame(0, 0, self.w, self.h, theme.line_soft)
-    else
-      g:fill(0, 0, self.w, 1, theme.line_soft)
-    end
+    g:frame(0, 0, self.w, self.h, theme.line_soft)
 
     local visible = visible_rows()
     local selected = t.selected
@@ -532,12 +526,6 @@ function proctable.new(spec)
         edges[#edges + 1] = ("%s@%d"):format(c.key, ax + c.x + c.w - 4)
       end
 
-      if spec.say_window then
-        local win = window()
-
-        say("window at %d,%d", win.origin_x or 0, win.origin_y or 0)
-      end
-
       say("headings %s", table.concat(at, "; "))
       say("edges %s", table.concat(edges, " "))
       say("table at %d,%d, rows of %d, %d shown", ax, ay + 1 + ROW, ROW, visible)
@@ -562,7 +550,7 @@ function proctable.new(spec)
       local lit = on and not theme.flat
       local bg = on and (theme.flat and theme.line_soft or theme.accent) or theme.sunken
 
-      if on then g:fill(spec.framed and 1 or 0, y, room - (spec.framed and 1 or 0), ROW, bg) end
+      if on then g:fill(1, y, room - 1, ROW, bg) end
 
       local fg = lit and theme.text_on or theme.text
       local dim = lit and theme.text_on or theme.text_dim

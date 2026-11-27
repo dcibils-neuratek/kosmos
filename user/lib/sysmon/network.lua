@@ -10,9 +10,7 @@
 --   page:draw(g)              -- in the page's own coordinates
 --   page:rows()               -- the inventory's rows 75-86, for `--tell`
 --
--- **One page, two windows until S9.** Network Monitor (`netmon.lua`) draws
--- this same page in a window of its own, asking only the network; S9
--- retires that window and `netmon` opens this page.
+-- **Network Monitor's window is gone** since S9: `netmon` opens this page.
 --
 -- **It counts nothing itself.** The network server counts every frame and
 -- every connection's bytes (`NET_OP_STATS`), `meters.network` takes the

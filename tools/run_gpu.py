@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-"""GPU Monitor, `gpustat` and the desktop's label, where there is no Intel
-GPU (`docs/gpumonitor.md` G0 to G2).
+"""The GPU's programs, `gpustat` and the desktop's label, where there is no
+Intel GPU (`docs/gpumonitor.md` G0 to G2).
 
 QEMU has none, so this holds what every machine without one must do:
 
@@ -10,7 +10,12 @@ QEMU has none, so this holds what every machine without one must do:
 - **the desktop's label**: the window manager says what draws the desktop
   - `virtio - cursor` where QEMU's display has a cursor of its own, `none -
   software` where it has not - and nothing that names an Intel GPU;
-- **GPU Monitor** opens, says it has no GPU to watch, and draws its window.
+- **the rendering modes** switched while the desktop runs, and
+  Preferences' Displays page listing them.
+
+GPU Monitor's window was here until `docs/sysmonitor.md` S9 retired it: its
+words, "no GPU this driver knows", are System Monitor's GPU page's now, and
+`run_sysmon.py` holds them there. This was `run_gpumon.py`.
 
 - **programs' contexts** (G6e): answered by the driver's stand-in, which
   runs a batch's MI_ commands on the processor through each context's own
@@ -19,7 +24,7 @@ QEMU has none, so this holds what every machine without one must do:
 What it shows on a machine that has one - the clock, RC6, flips, the
 buffers and their holders - is the M700's to show (`testing.md` 18.664).
 
-Usage: run_gpumon.py IMAGE
+Usage: run_gpu.py IMAGE
 """
 
 import os
@@ -197,10 +202,10 @@ def main():
             time.sleep(0.1)
 
         mark = len(guest.seen)
-        # GPU Monitor, and the rendering modes switched while the desktop
-        # runs (`docs/rendering.md` R1): Framebuffer given as asked, then
-        # Blitter copy given as the most QEMU has - Cursor plane or less.
-        guest.type("wm gpumon,rendering:0 3,preferences:displays")
+        # The rendering modes switched while the desktop runs
+        # (`docs/rendering.md` R1): Framebuffer given as asked, then Blitter
+        # copy given as the most QEMU has - Cursor plane or less.
+        guest.type("wm rendering:0 3,preferences:displays")
 
         label = said("wm: the desktop drawn with: ", mark, 90)
         check(label in ("virtio - cursor plane", "none - framebuffer"),
@@ -226,29 +231,18 @@ def main():
         listed = said("preferences: the rendering list, ", mark, 90)
         check(listed is not None and listed.startswith("6 modes"),
               "Preferences' Displays page did not list the six modes: %r" % listed)
-
-        opened = said("gpumon: ", mark, 90)
-        check(opened == "no GPU: no GPU this driver knows",
-              "GPU Monitor did not say it has no GPU to watch: %r" % opened)
-
-        # Drawn, and still running a few samples later: a window whose
-        # first paint faulted would have ended by now.
-        time.sleep(3)
-        check("gpumon" in guest.seen[mark:] and "gpumon: error" not in guest.seen[mark:].lower()
-              and "process died" not in guest.seen[mark:],
-              "GPU Monitor's window said an error: %r" % guest.seen[mark:][-600:])
     finally:
         guest.close()
 
     if failed:
-        print("FAIL: %d of %d checks on GPU Monitor without a GPU:" % (len(failed), checks))
+        print("FAIL: %d of %d checks on the GPU without a GPU:" % (len(failed), checks))
         for f in failed:
             print("  " + f)
         return 1
 
-    print("PASS: %d checks on GPU Monitor without a GPU (gpustat and gpu engine say "
-          "none, in the driver's words; the desktop's label says what QEMU draws with; the window "
-          "opens and says so)" % checks)
+    print("PASS: %d checks on the GPU without a GPU (gpustat and the gpu programs say "
+          "none, in the driver's words; two programs' contexts on the stand-in; the desktop's "
+          "label says what QEMU draws with; the rendering modes switched and listed)" % checks)
     return 0
 
 
