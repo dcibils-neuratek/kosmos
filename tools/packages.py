@@ -133,9 +133,15 @@ def app_facts(folder, into):
     `user/installed/` and where it goes on the machine. A system
     application's kind is `system` (`installed.SYSTEM`): Kosmos's own, read
     as /Kosmos/Apps/<folder>, and brought up to its build at a netboot."""
-    program = next((os.path.join(I.INSTALLED, folder, f)
-                    for f in sorted(os.listdir(os.path.join(I.INSTALLED, folder)))
-                    if f.endswith(".lua")), None)
+    # The program is the one named after its folder - `JetSki/jetski.lua`,
+    # not `downloads.lua`, the first of its six files, whose header has no
+    # facts: read from that one, JetSki was offered by nobody and brought
+    # without WebKit (27 November 2026). The first file only for a folder
+    # with no file of its name.
+    here = os.path.join(I.INSTALLED, folder)
+    named = os.path.join(here, folder.lower() + ".lua")
+    program = named if os.path.isfile(named) else next(
+        (os.path.join(here, f) for f in sorted(os.listdir(here)) if f.endswith(".lua")), None)
     words = header(program) if program else {}
     kind = "system" if folder in I.SYSTEM else words.get("kind", "application")
     return {"version": version(), "build": build_name(), "protocols": stamp(),
