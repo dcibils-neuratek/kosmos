@@ -1580,7 +1580,9 @@ it waits for the server as it waits for an address, and `make netboot`
 starts the package server with the boot server. **Built in 0.12.114**
 (Diego: "yes build it as drawn"; `testing.md` 18.1032): all of it but the
 failure window, which waits for `launchfail.html` to be built - a failure
-is said on the Deskbar's button meanwhile. **To do from it**: an install
+is said on the Deskbar's button meanwhile. **Seen working on the M700 in
+0.12.115**: JetSki, removed, clicked in the Kosmos menu, brought with
+WebKit and opened. **To do from it**: an install
 `systemapps` is making and one a click asks for, of the same package at
 once, would race on one folder - one to wait for the other.
 

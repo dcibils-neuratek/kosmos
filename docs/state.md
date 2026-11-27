@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-27, at 0.12.114. Pushed to 0.12.0; 0.12.1 to
-0.12.114 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-11-27, at 0.12.115. Pushed to 0.12.0; 0.12.1 to
+0.12.115 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -329,8 +329,13 @@ and its size; one made for another Kosmos has an amber arrow. A click is a
 launch, and `wm` brings it with `pkg install --announce --report` first,
 the button's ring filling, then opens it. The boot's update asks the server
 until it answers, and `make netboot` makes the packages and starts the
-package server. **To see on the M700**: JetSki removed and clicked; the
-dock's JetSki pin. **Left**: the failure window (`launchfail.html`, agreed,
+package server. **Seen on the M700 in 0.12.115** (Diego: "it worked,
+jetski opened after downloading"): JetSki and WebKit removed, JetSki shown
+in the Kosmos menu with its arrow and 75 MB, clicked, brought and opened -
+after `tools/packages.py` was made to read a package's facts from the
+program named after its folder, not the first Lua file in it (JetSki's
+`downloads.lua`, which has no header, had left it offered to nobody and
+without its WebKit). **Left**: the failure window (`launchfail.html`, agreed,
 not built) - a failure is said on the Deskbar's button for now; and
 `systemapps` and a click bringing the same package at once would race on
 one folder.
