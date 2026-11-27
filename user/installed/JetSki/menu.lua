@@ -129,6 +129,7 @@ return function(J)
     local items = {
       heading("File"),
       row("New tab", "Ctrl T", J.new_tab),
+      row("New private window", "Ctrl Shift N", function() J.PRIVATE.open() end),
       row("Open a file...", "Ctrl O", MENU.open_file),
       row("Save page as...", "Ctrl S", save_page),
       later("Print...", "Ctrl P"),

@@ -11,6 +11,8 @@
 --   local weblink = use("/Kosmos/Libraries/weblink.lua")
 --   weblink.open("https://en.wikipedia.org/wiki/BeOS")
 --   weblink.open("/Kosmos/Documentation/cheatsheet.html")
+--   weblink.private("https://en.wikipedia.org/wiki/BeOS")
+--   weblink.private()                    a private window on its start page
 --
 -- True when the page was handed over, or false and why.
 
@@ -29,6 +31,22 @@ function weblink.open(address)
 
   local ok, why = fs.send("/Running/wm", { type = "launch", program = "jetski",
                                            args = address, wait = false })
+  if not ok then return false, why end
+  return true
+end
+
+--
+-- **A private window** (`docs/private.md` P2): always a JetSki of its own,
+-- `--private` - never a tab of one that is open, which would put the page
+-- in that window's session; and a second private window is a second
+-- session, a clean start (decision 3). JetSki's menu, Control-Shift-N and
+-- *Open link in a private window* all come here.
+--
+function weblink.private(address)
+  address = tostring(address or "")
+  local args = "--private" .. (address ~= "" and (" " .. address) or "")
+  local ok, why = fs.send("/Running/wm", { type = "launch", program = "jetski",
+                                           args = args, wait = false })
   if not ok then return false, why end
   return true
 end

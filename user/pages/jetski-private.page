@@ -1,0 +1,10 @@
+-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- JetSki's private window, a launcher of its own in the menu and the
+-- launcher pad (`docs/private.md` P2, decision 2: "a private window is
+-- often wanted before JetSki is open"). `binfs` makes the launcher from
+-- these lines, as it makes the cheat sheet's: JetSki, started with the
+-- words below.
+-- kosmos: page --private
+-- kosmos: name JetSki Private
+-- kosmos: icon App_NetSurf
+-- kosmos: section applications

@@ -43930,3 +43930,44 @@ private page's address did not hold the word, and the history and the tabs
 keep only an address and a title, so the scan could not have seen them.
 The address holds it now, in lower case, since the suite types it a key at
 a time and `P` is not a key's name.
+
+## 18.1035 JetSki's private window, P2: the ways in
+
+`docs/private.md` P2 (Diego, 27 November 2026: "then build P2"). Six ways
+into a private window, each a JetSki of its own with `--private`, through
+`weblink.private` - the one door other programs have to JetSki, which now
+has two:
+
+- *New private window* in JetSki's menu, under *New tab*;
+- **Control-Shift-N**, as Chrome and Firefox have it, in any JetSki window;
+- *Open link in a private window* on a link's right click, the link's page
+  the one the new window opens;
+- a *JetSki Private* launcher in the menu and the launcher pad,
+  `user/pages/jetski-private.page` - `kosmos: page --private`, which
+  `binfs` makes into a launcher as it makes the cheat sheet's;
+- **the private start page** (`JetSki/start.lua`): what is not kept, what
+  is kept if you choose, and what a private window does not hide, with the
+  favorites beneath. Made in JetSki and opened as a `data:` address, so no
+  file stands between a person and the page telling them what the window
+  does; the address field stays empty over it, and the log says "the
+  private start page" rather than nine kilobytes of address;
+- **the mask on its Deskbar button**: a window may carry a `badge`, a line
+  icon's name (`ui.window`), which `wm` keeps and hands on in its
+  `windows` page, and the Deskbar draws it on a violet disc over the
+  application's picture (`gc:badge_mark`). The Deskbar had no way for one
+  window of an application to look unlike its others.
+
+Two bugs the start page found. `visit` gave every address to
+`browserprefs.destination`, which does not know `data:` and would have
+searched for the page; the start page is now taken as it is. And a page's
+title arriving never asked for the window to be drawn again: an ordinary
+page's address changes after its title and drew the strip for it, the
+start page's does not, and its tab kept the address as its label.
+
+**Test**: `x86-private`, extended. The private window opened by `wm
+jetski:--private` must say "loaded the private start page" and take its
+title, "New private tab". In the second boot, the ordinary window is sent
+Control-Shift-N, and a second JetSki must ask for it, open "JetSki -
+Private" and load its start page. The shots are kept in `build/private/`.
+`x86-jetski`'s control `returnless` names the key line, which now ends in
+`PRIVATE.key(c)`, and moved with it.

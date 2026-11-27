@@ -1670,8 +1670,8 @@ CONTROLS = {
     "unpainted": [("  if not DL.panel.hidden then ui.paint_view(DL.panel, s, DL.panel.x, DL.panel.y) end\n", ""),
                   ("web.paint_inspector(s,", "local _ = (function() end)(s,")],
     # 0.11.462's: byte 10 - Return's and Control-J's - JetSki's own.
-    "returnless": [("  if inspector_key(c) or downloads_key(c) or zoom_key(c) then return true end\n",
-                    "  if c == 10 or inspector_key(c) or downloads_key(c) or zoom_key(c) then return true end\n")],
+    "returnless": [("  if inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end\n",
+                    "  if c == 10 or inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end\n")],
     # The bar asks WebKit nothing.
     "unfound": [("function web.find(...) if shown then shown:find(...) end end", "function web.find(...) end")],
     # The menu never asks what is under the pointer.

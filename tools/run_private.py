@@ -252,7 +252,13 @@ def main():
         wx, wy = int(window.group(1)), int(window.group(2))
         if not said(guest, mark, r"jetski: a private window", 10):
             failed.append("JetSki did not say it was a private window: %s" % last_words(guest, mark))
-        said(guest, mark, r"jetski: (loaded|could not load)", 60)
+        # P2: it opens on its own start page, made in JetSki, kept nowhere.
+        if not said(guest, mark, r"jetski: loaded the private start page", 60):
+            failed.append("the private window did not open on its start page: %s"
+                          % last_words(guest, mark))
+        elif not said(guest, mark, r"jetski: title New private tab", 10):
+            failed.append("the private start page came without its title: %s" % last_words(guest, mark))
+        shot("private-start")
         time.sleep(1)
         since = visit(at + PRIVATE_PAGE)
         stored = said(guest, since, r"jetski: title Private (not )?stored", 90)
@@ -309,11 +315,27 @@ def main():
                           % Page.cookies.get("/ordinary", ""))
         time.sleep(4)                       # its cookie, written
         shot("ordinary")
+
+        # 5. P2: Control-Shift-N in the ordinary window, a private window
+        # of its own - a second JetSki, on its start page.
+        since = len(guest.seen)
+        guest.sendkey("ctrl-shift-n")
+        if not said(guest, since, r"jetski: a private window asked for\r?\n", 10):
+            failed.append("Control-Shift-N did not ask for a private window: %s" % last_words(guest, since))
+        elif not said(guest, since, r"wm: window JetSki - Private at", 120):
+            failed.append("Control-Shift-N's private window never opened: %s" % last_words(guest, since))
+        elif not said(guest, since, r"jetski: loaded the private start page", 60):
+            failed.append("Control-Shift-N's private window did not open on its start page: %s"
+                          % last_words(guest, since))
+        else:
+            print("private: Control-Shift-N opened a private window on its start page")
+            time.sleep(2)
+            shot("from-the-key")
     finally:
         guest.close()
         server.shutdown()
 
-    # 5. The disk.
+    # 6. The disk.
     with open(HOME_DISK, "rb") as f:
         disk = f.read()
     where = found(disk, TOKEN)

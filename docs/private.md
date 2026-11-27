@@ -194,6 +194,10 @@ and what it skips writing. Nothing new is a loop over bytes.
 - **P2. Ways in.** *New private window*, Control-Shift-N, *Open link in a
   private window*, and the start page. **Test**: each opens a second
   JetSki process with `--private`, and the link's page is the one shown.
+  **Built, 0.12.118** (`testing.md` 18.1035): the four above, a *JetSki
+  Private* launcher, and the mask on the window's Deskbar button (a
+  window's `badge`, through `wm`). The start page is made in JetSki and
+  opened as a `data:` address.
 - **P3. Tracking protection at its strongest.** Every list attached;
   third-party cookies refused (`adblock.md` B3, built here, for every
   window); `Sec-GPC` and `DNT`. **Test**: a local page that loads a

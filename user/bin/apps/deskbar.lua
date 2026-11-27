@@ -716,7 +716,7 @@ local function refresh()
   for i, w_ in ipairs(list) do
     rows[i] = { handle = w_.handle, title = w_.title,
                 icon = picture(w_.program), program = w_.program,
-                focused = w_.focused, hidden = w_.hidden }
+                focused = w_.focused, hidden = w_.hidden, badge = w_.badge }
   end
 
   -- What is starting, after what is running: where its window's button
@@ -1468,6 +1468,7 @@ function bar:draw(g)
       g:icon(s.x + 4, iy, w_.icon .. ".png", ICON, fade)
 
       if w_.installing and not w_.failed then g:install_mark(s.x + 4, iy, ICON, w_.installing) end
+      if w_.badge then g:badge_mark(s.x + 4, iy, ICON, w_.badge) end
     end
 
     --

@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-27, at 0.12.117. Pushed to 0.12.0; 0.12.1 to
-0.12.117 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-11-27, at 0.12.118. Pushed to 0.12.0; 0.12.1 to
+0.12.118 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -350,10 +350,13 @@ handed no `/Home` - the added authorities in a region, a download moved
 into `/Home/Downloads` by the kit - JetSki writing no history, tabs or
 tally, and a violet strip with the mask. `x86-private` reads `/Home`'s
 whole disk for a word the private page left, and finds it nowhere.
-**Next**: P2, the ways in - *New private window* in the menu,
-Control-Shift-N, *Open link in a private window*, the private start page
-and a *JetSki Private* launcher; then P3 (every list, B3's third-party
-cookies, GPC and DNT) and P4 (the fingerprint).
+**P2 is 0.12.118** (18.1035): the ways in - *New private window* in the
+menu, Control-Shift-N, *Open link in a private window*, the private start
+page (`JetSki/start.lua`, a `data:` page), a *JetSki Private* launcher, and
+the mask on the window's Deskbar button (a window's `badge`, through `wm`).
+`wm`, `ui.lua` and the Deskbar changed, so the whole gate runs before the
+push. **Next**: P3 (every list, B3's third-party cookies, GPC and DNT) and
+P4 (the fingerprint).
 
 
 **Paused V7 and designed three things, 22 November 2026** (Diego: "ok then

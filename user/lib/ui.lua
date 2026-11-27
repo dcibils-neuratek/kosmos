@@ -526,6 +526,21 @@ ui.MARK_OFFERED, ui.MARK_STALE = 0xff4f8df7, 0xfff2b233
 -- How much of an offered application's picture shows: a little faded.
 ui.OFFERED_FADE = 165
 
+--
+-- **A window's mark** (`ui.window`'s `badge`), over the bottom right of its
+-- application's picture: the line icon of that name, light on a disc - a
+-- deep violet for `private`, JetSki's private window (`docs/private.md`),
+-- the look's accent for anything else.
+--
+ui.BADGE_COLOURS = { private = 0xff3b2a63 }
+
+function gc:badge_mark(x, y, size, name)
+  local d = 17
+  local mx, my = x + size - d + 4, y + size - d + 4
+  self:fill_round(mx, my, d, d, ui.BADGE_COLOURS[name] or ui.theme.accent, d // 2)
+  self:line_icon(mx + 1, my + 1, name, 0xffffffff, 15)
+end
+
 function gc:install_mark(x, y, size, state)
   if type(state) == "number" then
     local cx, cy, r = x + size / 2, y + size / 2, size / 2 + 2
@@ -8601,6 +8616,12 @@ function ui.window(spec)
     -- (`docs/pewter.md` P4), so "is that folder open already" has an
     -- answer a title cannot give.
     doc = type(spec.doc) == "string" and spec.doc or nil,
+
+    -- A mark on the window's Deskbar button, over its application's
+    -- picture: a line icon's name - `private`, JetSki's private window's
+    -- mask (`docs/private.md` P2) - for a window that is not like the
+    -- application's others.
+    badge = type(spec.badge) == "string" and spec.badge or nil,
 
     -- A strip at the foot of the screen that floats above the edge and is
     -- centred rather than across it - the dock (`roadmap.md`, a dock at the

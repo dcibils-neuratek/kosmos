@@ -4593,6 +4593,11 @@ handlers.open = function(req, who, cap)
   win.doc = type(req.doc) == "string" and #req.doc < 128
             and req.doc:match("^/[^%c]*$") and req.doc or nil
 
+  -- A mark for its Deskbar button, a line icon's name (`ui.window`'s
+  -- `badge`): a word, and short, since it travels in the `windows` page.
+  win.badge = type(req.badge) == "string" and req.badge:match("^[%a%-]+$")
+              and #req.badge <= 24 and req.badge or nil
+
   -- A game's window: game mode for it (`wm/gamemode.lua`).
   if OUT.game then OUT.game.opened(win) end
 
@@ -5548,6 +5553,10 @@ handlers.windows = function(req)
                -- The document it is, when it said: one window a folder
                -- under Pewter (`docs/pewter.md` P4) is asked by this.
                doc = win.doc,
+
+               -- A mark the bar draws over its picture: JetSki's mask on a
+               -- private window, which is otherwise a JetSki like the rest.
+               badge = win.badge,
 
                -- And whether it is minimised, which the bar needs for two
                -- reasons: to draw the button differently, and to know that

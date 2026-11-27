@@ -79,7 +79,9 @@ end
 -- It is the one part kept by care rather than by construction, so it is
 -- the part `x86-private` reads the disk for.
 --
-local PRIVATE = { on = false, words = files.words(args) }
+local PRIVATE = { on = false, words = files.words(args),
+                  -- A private window, always a JetSki of its own (P2).
+                  link = use("/Kosmos/Libraries/weblink.lua") }
 if PRIVATE.words[1] == "--private" then
   table.remove(PRIVATE.words, 1)
   PRIVATE.on = webkit.private()
@@ -261,7 +263,8 @@ local INSPECTOR_W = 548
 -- band above it, and the window manager's three sit at the strip's right
 -- end - where the look has no title bars; where it has, they stay above.
 --
-local win, why = ui.window{ title = PRIVATE.on and "JetSki - Private" or "JetSki", w = W, h = H, x = X, y = Y, direct = true,
+local win, why = ui.window{ title = PRIVATE.on and "JetSki - Private" or "JetSki",
+                            badge = PRIVATE.on and "private" or nil, w = W, h = H, x = X, y = Y, direct = true,
                             header = true, resizable = true }
 
 if not win then
@@ -709,6 +712,19 @@ local function downloads_key(c)
   return (key == 106 or key == 74) and mods == (keys.CTRL | keys.SHIFT)
 end
 
+-- **Control-Shift-N: a private window** (`docs/private.md` P2), as Chrome
+-- and Firefox have it - a JetSki of its own, whichever window asked.
+function PRIVATE.key(c)
+  local key, mods = keys.parts(c)
+  return (key == 110 or key == 78) and mods == (keys.CTRL | keys.SHIFT)
+end
+
+function PRIVATE.open(address)
+  local ok, why = PRIVATE.link.private(address)
+  print(("jetski: a private window asked for%s%s"):format(address and (", " .. address) or "",
+        ok and "" or (": " .. tostring(why))))
+end
+
 -- Control with plus (or equals, its key unshifted), minus or nought: 1, -1
 -- or 0 for `MENU.zoom_step`, nil for anything else.
 local function zoom_key(c)
@@ -722,7 +738,7 @@ end
 
 local function windows_key(c)
   if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20 then return true end
-  if inspector_key(c) or downloads_key(c) or zoom_key(c) then return true end
+  if inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end
   local key, mods = keys.parts(c)
   if key == 44 and mods & (keys.CTRL | keys.SUPER) ~= 0 then return true end
   return mods & keys.SUPER ~= 0 and key >= 49 and key <= 57
@@ -749,7 +765,8 @@ local HERE = tostring(sys.program or ""):match("^(.*)/[^/]+$") or "/Kosmos/Apps/
 local J = setmetatable({ ui = ui, keys = keys, files = files, prefs = prefs, theme = theme,
                          webkit = webkit, web = web, win = win, view = view, F = F, FAV = FAV,
                          HEAD = HEAD, WEBKIT = WEBKIT, DEVELOPER = DEVELOPER, more = more,
-                         dlbutton = dlbutton, tabs = tabs, setting = setting },
+                         dlbutton = dlbutton, tabs = tabs, setting = setting,
+                         PRIVATE = PRIVATE },
                        { __index = function(_, name)
                            error("jetski: J." .. tostring(name) .. " was never handed to its files", 2)
                          end })
@@ -1401,8 +1418,12 @@ local function visit(text)
   -- WebKit's network process reads from /Home with the files beside it.
   -- A path is never search words, though a name in it has spaces: they
   -- are encoded, since a saved page is named after its title.
+  -- The private start page is a `data:` address of JetSki's own making,
+  -- which `destination` would take for search words (`start.lua`).
   local where
-  if text:match("^%s*/") then
+  if PRIVATE.start and PRIVATE.start.is(text) then
+    where = text
+  elseif text:match("^%s*/") then
     where = "file://" .. text:match("^%s*(.-)%s*$"):gsub(" ", "%%20")
   else
     where = prefs.destination(text, setting.search)
@@ -1419,8 +1440,9 @@ local function visit(text)
   end
 
   page.address = where
-  field.text = where
-  say("loading " .. where)
+  local start = PRIVATE.start and PRIVATE.start.is(where)
+  field.text = start and "" or where
+  say("loading " .. (start and "the private start page" or where))
   web.load(where)
 end
 
@@ -1530,6 +1552,7 @@ function new_tab()
   if not id then return end
   web.tab_select(id)
   shown_changed()
+  if PRIVATE.start then visit(PRIVATE.start.address()) end
   field.text = ""
   web.focus(false)
   win:focus_on(field)
@@ -1594,6 +1617,7 @@ function view:on_context(x, y)
 
   if u.link ~= "" then
     add("Open link in a new tab", function() in_new_tab(u.link) end)
+    add("Open link in a private window", function() PRIVATE.open(u.link) end)
     add("Copy link", function() copy_text(u.link) say("copied " .. u.link) end)
   end
   if u.image ~= "" then
@@ -1896,6 +1920,9 @@ do
 end
 
 DL = part("downloads")
+-- A private window's start page (`start.lua`): on its first tab and every
+-- new one.
+if PRIVATE.on then PRIVATE.start = part("start") end
 
 win.on_frame = function()
   web.pump(page.loading and 12 or 4, st)
@@ -2014,7 +2041,9 @@ win.on_frame = function()
   if st.committed then page.committed = st.address end
 
   if st.finished then
-    say(("loaded %s"):format(st.address))
+    -- The private start page by name: its address is the whole page.
+    local start = PRIVATE.start and PRIVATE.start.is(st.address)
+    say(("loaded %s"):format(start and "the private start page" or st.address))
     FAV.read()
     page.finished_at = st.address
     page.untitled = (st.title or "") == ""
@@ -2033,6 +2062,9 @@ win.on_frame = function()
   if st.title ~= page.title then
     page.title = st.title
     tabs_changed()
+    -- The strip drawn again with it: a page whose address does not change
+    -- after its title - the private start page - kept its address on its tab.
+    changed = true
     local named = page.title ~= "" and page.title or "JetSki"
     win:retitle(PRIVATE.on and (named .. " - Private") or named)
     print("jetski: title " .. page.title)
@@ -2049,7 +2081,7 @@ win.on_frame = function()
   -- somebody is typing one.
   if st.address ~= "" and st.address ~= page.address and not field.focused then
     page.address = st.address
-    field.text = st.address
+    field.text = (PRIVATE.start and PRIVATE.start.is(st.address)) and "" or st.address
     changed = true
   end
   if FAV.follows() then changed = true end
@@ -2102,6 +2134,7 @@ win.on_key = function(_, c)
   -- Control-Shift-J: the downloads, as Safari's Option-Command-L and
   -- Chrome's Control-J show them (`downloads_key`, above).
   if downloads_key(c) then DL.toggle() return true end
+  if PRIVATE.key(c) then PRIVATE.open() return true end
 
   -- Control or Super with a comma: Settings, as Safari and Chrome have it.
   do
@@ -2195,7 +2228,7 @@ do
     shown_changed()
     print(("jetski: opened on the tabs it had, %d"):format(#had))
   else
-    visit(start or HOME)
+    visit(start or (PRIVATE.start and PRIVATE.start.address()) or HOME)
   end
 end
 win:run()

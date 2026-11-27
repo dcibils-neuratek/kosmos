@@ -6546,3 +6546,39 @@ and then reads every byte of `/Home`'s disk. The private word is nowhere;
 the ordinary one is in the cookies file and in the site storage. 31
 seconds. Two deliberate breaks - JetSki never telling WebKit, and JetSki
 writing the history - each put the private word on the disk.
+
+## 27 November 2026 - The ways into a private window
+
+**In short.** A private window can now be opened the ways people expect:
+*New private window* in JetSki's menu, Control-Shift-N, *Open link in a
+private window* on a link's right click, and a *JetSki Private* launcher.
+It opens on a page that says plainly what it keeps, what it keeps only if
+you ask, and what it cannot hide. Its Deskbar button wears a small mask.
+
+**What.** P2 of `docs/private.md`. Every way in goes through the same
+door, `weblink.private`, which starts a JetSki of its own with
+`--private`. The start page is made by JetSki itself and handed to WebKit
+as a `data:` address, so no file on the disk stands between a person and
+the page that tells them what the window does. It also says, in its third
+column, what a private window does not hide - the sites still see your
+address, your network still sees where you go - because a private mode
+that oversells itself is worse than none.
+
+For the mask, the Deskbar needed something new: until now it drew each
+window with its application's picture, so two JetSki windows always looked
+the same. A window can now carry a *badge* - the name of a line icon -
+which the window manager keeps and passes to the Deskbar, and the Deskbar
+draws it on a violet disc in the picture's corner.
+
+**Why.** A private mode reachable only by typing a command is a private
+mode nobody uses. And the first time someone opens it is the time to tell
+them its limits.
+
+**Visible impact.** Control-Shift-N in any JetSki window opens a violet
+one, on its start page. Two small bugs the start page found are fixed for
+every page: a page's title now redraws its tab at once, rather than when
+something else happens to.
+
+**Measured.** `x86-private` now checks that the private window opens on
+its start page with its title, and that Control-Shift-N in an ordinary
+window opens a second, private JetSki on that page.
