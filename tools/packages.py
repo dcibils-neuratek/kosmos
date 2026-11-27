@@ -124,7 +124,7 @@ def sha256(path):
 
 def facts_text(facts):
     keys = ("name", "title", "kind", "about", "version", "build", "protocols",
-            "into", "icon", "needs", "depends", "bytes", "sums")
+            "into", "icon", "section", "needs", "depends", "bytes", "sums")
     return "".join("%-11s %s\n" % (k, facts.get(k, "")) for k in keys)
 
 
@@ -141,6 +141,10 @@ def app_facts(folder, into):
     return {"version": version(), "build": build_name(), "protocols": stamp(),
             "name": folder.lower(), "title": words.get("name", folder), "kind": kind,
             "about": words.get("about", ""), "into": into, "icon": words.get("icon", ""),
+            # Where the Deskbar's menu files it, for an application a person
+            # opens - and nothing for anything else (JSC, a test program), so
+            # install on request (`docs/packages.md` P6) offers only those.
+            "section": words.get("section", "applications") if "application" in words else "",
             "needs": words.get("needs", ""), "depends": words.get("depends", "")}
 
 

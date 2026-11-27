@@ -225,6 +225,47 @@ function menu.merge(shipped, home)
 end
 
 --
+-- One item filed under the section a header says - `applications`, or
+-- `applications/Games` for a submenu - into `by` and `order`, the sections
+-- made so far.
+--
+local function file_under(by, order, said, item)
+  if said:lower() == "none" or said == "" then return end
+
+  local where, group = said:match("^([^/]+)/(.+)$")
+
+  where = where or said
+
+  local name = where:sub(1, 1):upper() .. where:sub(2)
+  local section = by[name]
+
+  if not section then
+    section = { name = name, items = {} }
+    by[name] = section
+    order[#order + 1] = section
+  end
+
+  local into = section.items
+
+  if group then
+    local sub = nil
+
+    for _, it in ipairs(section.items) do
+      if it.folder and it.name == group then sub = it end
+    end
+
+    if not sub then
+      sub = { name = group, folder = true, items = {} }
+      section.items[#section.items + 1] = sub
+    end
+
+    into = sub.items
+  end
+
+  into[#into + 1] = item
+end
+
+--
 -- **The applications installed in `/Home/Apps`** (`docs/elf.md` step 5), as
 -- sections to merge with the menu that ships: each filed by its header's
 -- `section` - Doom under Applications - as `binfs` files the shipped
@@ -235,48 +276,54 @@ end
 -- `apps` is `filetypes.installed`'s list; `declared` is
 -- `filetypes.declared`, so this reads nothing itself.
 --
-function menu.installed(apps, declared)
+-- `stale`, when given, answers whether an application's copy was made for
+-- another Kosmos - its folder's manifest names other protocols - and such
+-- an item is marked `install = "stale"`: an amber arrow, and a click that
+-- brings this build's (`docs/packages.md` P6).
+--
+function menu.installed(apps, declared, stale)
   local by, order = {}, {}
 
   for _, app in ipairs(apps or {}) do
-    local said = declared(app.source, "section") or "applications"
+    file_under(by, order, declared(app.source, "section") or "applications",
+               { name = app.folder, program = app.program, args = "",
+                 icon = declared(app.source, "icon"),
+                 title = declared(app.source, "name"),
+                 install = (stale and stale(app)) and "stale" or nil })
+  end
 
-    if said:lower() ~= "none" and said ~= "" then
-      local where, group = said:match("^([^/]+)/(.+)$")
+  return order
+end
 
-      where = where or said
+--
+-- **What the package server offers and this machine does not have**
+-- (`docs/packages.md` P6; Diego, 27 November 2026: "so i might have the
+-- jetski icon but its not really installed"): as sections to merge under the
+-- installed ones, each item marked `install = "offered"` - a blue arrow -
+-- with how much a click brings, dependencies and all, as its `hint`. `apps`
+-- is `packages.offered_apps`'s list; an installed copy of the same name,
+-- merged above it, takes its place.
+--
+local function size_of(bytes)
+  local mb = (bytes or 0) / (1024 * 1024)
 
-      local name = where:sub(1, 1):upper() .. where:sub(2)
-      local section = by[name]
+  if mb >= 10 then return ("%d MB"):format(math.floor(mb + 0.5)) end
+  if mb >= 1 then return ("%.1f MB"):format(mb) end
 
-      if not section then
-        section = { name = name, items = {} }
-        by[name] = section
-        order[#order + 1] = section
-      end
+  return ("%d KB"):format(math.max(1, (bytes or 0) // 1024))
+end
 
-      local item = { name = app.folder, program = app.program, args = "",
-                     icon = declared(app.source, "icon"),
-                     title = declared(app.source, "name") }
-      local into = section.items
+menu.size_of = size_of
 
-      if group then
-        local sub = nil
+function menu.offered(apps)
+  local by, order = {}, {}
 
-        for _, it in ipairs(section.items) do
-          if it.folder and it.name == group then sub = it end
-        end
-
-        if not sub then
-          sub = { name = group, folder = true, items = {} }
-          section.items[#section.items + 1] = sub
-        end
-
-        into = sub.items
-      end
-
-      into[#into + 1] = item
-    end
+  for _, app in ipairs(apps or {}) do
+    file_under(by, order, app.section or "applications",
+               { name = app.folder, program = app.program, args = "",
+                 icon = (app.icon ~= "" and app.icon) or nil,
+                 title = app.title, install = "offered",
+                 hint = size_of(app.bytes), package = app.name })
   end
 
   return order
@@ -412,15 +459,23 @@ function menu.present(programs, resolve)
 end
 
 --
--- **Three layers**: the menu that ships, the applications installed in
+-- **Three layers** (four, below): the menu that ships, the applications installed in
 -- `/Home/Apps` (`docs/elf.md` step 5) beside it - `installed` is
 -- `menu.installed`'s sections - and the person's own on top; each launcher
 -- shown only while `exists` says its program is there.
 --
-function menu.layers(store, installed, exists)
-  return menu.merge_sections(
-    menu.merge_sections(menu.sections(store, menu.SHIPPED, exists), installed),
-    menu.sections(store, menu.HOME, exists))
+-- **And a fourth, beneath the installed ones**: `offered`, when given, is
+-- `menu.offered`'s sections - an application the package server has and
+-- this machine does not, so an installed copy of the same name is shown
+-- rather than it.
+--
+function menu.layers(store, installed, exists, offered)
+  local shipped = menu.sections(store, menu.SHIPPED, exists)
+
+  if offered then shipped = menu.merge_sections(shipped, offered) end
+
+  return menu.merge_sections(menu.merge_sections(shipped, installed),
+                             menu.sections(store, menu.HOME, exists))
 end
 
 return menu

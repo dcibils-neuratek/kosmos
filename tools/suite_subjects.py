@@ -515,6 +515,9 @@ suite("x86-install", "app", ["program:install", "program:pkg", "lib:packages.lua
 suite("x86-packages", "app", ["app:packages", "program:pkg", "lib:packages.lua", "lib:zip.lua",
                               "lib:http.lua"],
       "run_packages.py: the Packages window - update, install with a dependency, remove")
+suite("x86-onrequest", "app", ["program:pkg", "program:wm", "program:systemapps", "lib:packages.lua",
+                               "lib:deskbarmenu.lua", "lib:kosmosmenu.lua", "lib:http.lua"],
+      "run_onrequest.py: an offered application kept, marked, and brought then opened by name")
 suite("arm-passwords x86-passwords", "app", ["app:passwords", KEYRING],
       "run_passwords.py: Passwords lists, sorts, shows, notes, searches and deletes keyring entries")
 suite("arm-diskbench x86-diskbench", "app", ["program:diskbench", "lib:diskbench.lua", DISK],

@@ -830,6 +830,9 @@ SUITES = [
     Suite("x86-machine", ["python3", "tools/run_machine.py", X86], x86=True),
     Suite("x86-fractal", ["python3", "tools/run_fractal.py", X86], x86=True),
     Suite("x86-packages", ["python3", "tools/run_packages.py", X86], x86=True),
+    # Install on request: an offered application opened by name, brought
+    # with its dependency first (`docs/packages.md` P6).
+    Suite("x86-onrequest", ["python3", "tools/run_onrequest.py", X86], x86=True),
 
     # **The editor, typed at through a keyboard** (`roadmap.md` 6n, steps 0
     # and 1): QEMU's own keys - the virtio keyboard on one board, the PS/2

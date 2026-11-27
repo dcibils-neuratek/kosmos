@@ -29,14 +29,32 @@
 -- removed. **Kept**: the manifest it was installed from, in /Home/Packages -
 -- what is installed, from which version, and every file it put there.
 
-local download = use("/Kosmos/Libraries/download.lua")
 local files = use("/Kosmos/Libraries/files.lua")
-local http = use("/Kosmos/Libraries/http.lua")
-local zip = use("/Kosmos/Libraries/zip.lua")
+
+--
+-- **The network's libraries when they are wanted**, not when this is: the
+-- Deskbar's menu reads what is offered (`offered_apps`) and never fetches,
+-- and should not carry HTTP and zip to do it.
+--
+local lazy = {}
+
+local function lib(name)
+  lazy[name] = lazy[name] or use("/Kosmos/Libraries/" .. name .. ".lua")
+  return lazy[name]
+end
 
 local packages = {}
 
 packages.KEPT = "/Home/Packages"
+
+--
+-- **The server's index, kept** (`docs/packages.md` P6, install on request):
+-- written each time the index is read, so the Deskbar's menu, the launcher
+-- pad and the dock can show what the server offers without asking it - a
+-- server gone quiet is a list a little old, never a menu that waits. Not in
+-- `KEPT`, whose every file is an installed package's manifest.
+--
+packages.OFFERED = "/Home/System/offered.txt"
 
 -- The boot's package server, `opt/kosmos/packages` - the Mac, named by
 -- `make netboot` - or nil.
@@ -89,11 +107,11 @@ function packages.parse(text)
 end
 
 local function get(server, name)
-  local reply, why = http.get("http://" .. server .. "/" .. name)
+  local reply, why = lib("http").get("http://" .. server .. "/" .. name)
 
   if not reply then return nil, tostring(why) end
 
-  local status, _, body = http.parse(reply)
+  local status, _, body = lib("http").parse(reply)
 
   if status ~= 200 then return nil, ("the server said %d for %s"):format(status, name) end
 
@@ -108,6 +126,9 @@ function packages.index(server)
   local list, by_name = packages.parse(text), {}
 
   for _, p in ipairs(list) do by_name[p.name] = p end
+
+  files.make_folder(files.parent(packages.OFFERED))
+  fs.write(packages.OFFERED, text)
 
   return list, by_name
 end
@@ -128,9 +149,17 @@ function packages.installed(name)
   return { name = name, version = kept:gsub("%s+$", ""), files = {} }
 end
 
--- Whether what is installed is the version offered.
+-- Whether what is installed is the version offered. A package with no kept
+-- manifest is held to the one in its folder: a stick writes JetSki and
+-- WebKit into /Home/System with theirs and keeps none in `KEPT`.
 function packages.current(p)
   local m = packages.installed(p.name)
+
+  if not m and p.into then
+    local text = fs.read(files.join(p.into, "package.txt"))
+
+    m = type(text) == "string" and packages.parse(text)[1] or nil
+  end
 
   return m ~= nil and m.version == p.version and (m.build or "") == (p.build or "")
          and (p.sums == nil or m.sums == p.sums)
@@ -142,7 +171,7 @@ end
 --
 local function verify(folder, manifest)
   for _, f in ipairs(manifest.files) do
-    local size, sha = download.sum(files.join(folder, f.path))
+    local size, sha = lib("download").sum(files.join(folder, f.path))
 
     if not size then return nil, f.path .. " is missing" end
     if size ~= f.size then
@@ -159,7 +188,7 @@ end
 --
 -- **One package fetched, checked and put in place.** True, or nil and why.
 --
-function packages.install(p, server)
+function packages.install(p, server, progress)
   local fresh, old, archive = p.into .. ".new", p.into .. ".old", p.into .. ".zip"
 
   -- Onto the disk as it arrives, beside where it goes as `.new` and `.old`
@@ -169,8 +198,9 @@ function packages.install(p, server)
   files.make_folder(files.parent(p.into))
   if fs.getattr(archive) then files.remove(archive) end
 
-  local ok, oops = download.file("http://" .. server .. "/" .. p.name .. ".zip", archive,
-                                 { size = (p.zip or 0) > 0 and p.zip or nil })
+  local ok, oops = lib("download").file("http://" .. server .. "/" .. p.name .. ".zip", archive,
+                                 { size = (p.zip or 0) > 0 and p.zip or nil,
+                                   progress = progress })
 
   if not ok then
     if fs.getattr(archive) then files.remove(archive) end
@@ -181,7 +211,7 @@ function packages.install(p, server)
   if fs.getattr(fresh) then files.remove(fresh) end
   if fs.getattr(old) then files.remove(old) end
 
-  ok, oops = zip.extract{ from = archive, into = fresh }
+  ok, oops = lib("zip").extract{ from = archive, into = fresh }
   files.remove(archive)
 
   if not ok then return nil, "it would not open: " .. tostring(oops) end
@@ -227,17 +257,141 @@ function packages.install(p, server)
   return true, manifest
 end
 
--- One file or one empty folder gone, as `files.remove` deletes each.
-local function delete(path)
-  return fs.send(path, { type = "delete" })
-end
-
 local function words_of(text)
   local out = {}
 
   for w in tostring(text or ""):gmatch("%S+") do out[#out + 1] = w:lower() end
 
   return out
+end
+
+--------------------------------------------------------------------------
+-- **Install on request** (`docs/packages.md` P6; Diego, 27 November 2026:
+-- "so i might have the jetski icon but its not really installed (we might
+-- need to add a marker to it like a small arrow that needs to be
+-- downloaded) so upon clicking it will download from the packages server
+-- the first time"). Read from the kept index, never the server.
+--------------------------------------------------------------------------
+
+-- What the kept index offers, or an empty list.
+function packages.kept_index()
+  local text = fs.read(packages.OFFERED)
+
+  return type(text) == "string" and packages.parse(text) or {}
+end
+
+--
+-- **The program a package's application is started by**: `Doom/doom.lua`
+-- in its folder, as `filetypes.installed` finds it, and Kosmos's own seen
+-- through `/Kosmos/Apps` (`ns.SYSTEM_APPS`). Nil for a package a person
+-- does not open - WebKit, JSC - whose manifest names no section.
+--
+function packages.program_of(p)
+  if not p.into or (p.section or "") == "" then return nil end
+
+  local folder = p.into:match("([^/]+)$")
+
+  if not folder then return nil end
+
+  if p.into:find("^/Home/System/Apps/") then
+    return "/Kosmos/Apps/" .. folder .. "/" .. folder:lower() .. ".lua", folder
+  end
+
+  return p.into .. "/" .. folder:lower() .. ".lua", folder
+end
+
+--
+-- **What a click brings, in bytes**: the package's zip and each dependency's
+-- that is not already current. `by_name` the kept index's, read when not
+-- given.
+--
+function packages.to_bring(p, by_name)
+  if not by_name then
+    by_name = {}
+    for _, q in ipairs(packages.kept_index()) do by_name[q.name] = q end
+  end
+
+  local bytes = p.zip or 0
+
+  for _, dep in ipairs(words_of(p.depends)) do
+    local d = by_name[dep]
+
+    if d and not packages.current(d) then bytes = bytes + (d.zip or 0) end
+  end
+
+  return bytes
+end
+
+--
+-- **The applications offered and not here**: each `{ name, folder,
+-- program, title, icon, section, bytes }`, `bytes` what a click brings -
+-- its zip and every dependency's not already current. `store` answers
+-- `getattr`, `fs` on the machine.
+--
+function packages.offered_apps(store)
+  store = store or fs
+
+  local list, by_name, out = packages.kept_index(), {}, {}
+
+  for _, p in ipairs(list) do by_name[p.name] = p end
+
+  for _, p in ipairs(list) do
+    local program, folder = packages.program_of(p)
+
+    if program and not store.getattr(program) then
+      out[#out + 1] = { name = p.name, folder = folder, program = program,
+                        title = p.title, icon = p.icon, section = p.section,
+                        bytes = packages.to_bring(p, by_name) }
+    end
+  end
+
+  return out
+end
+
+--
+-- **The package a program or a name is**: what `wm` asks when a launch
+-- names something that is not here, or here for other protocols. A path is
+-- compared with each package's program, a bare name with its own and with
+-- its program's short name - `jetski`.
+--
+function packages.for_program(name)
+  name = tostring(name or "")
+
+  for _, p in ipairs(packages.kept_index()) do
+    local program = packages.program_of(p)
+
+    if program then
+      local short = program:match("([^/]+)%.lua$")
+
+      if program == name or (not name:find("/", 1, true)
+                             and (p.name == name:lower() or short == name:lower())) then
+        return p, program
+      end
+    end
+  end
+
+  return nil
+end
+
+--
+-- **Whether an application here was made for another Kosmos**: its
+-- folder's manifest names protocols that are not this system's. A folder
+-- with no manifest - a person's own application - is never stale.
+--
+function packages.stale(program)
+  -- Only an application with a folder of its own can carry a manifest:
+  -- `/Home/Apps/Doom/doom.lua`, `/Kosmos/Apps/JetSki/jetski.lua`.
+  local folder = tostring(program or ""):match("^(.*/Apps/[^/]+)/[^/]+%.lua$")
+  local text = folder and fs.read(folder .. "/package.txt")
+  local m = type(text) == "string" and packages.parse(text)[1] or nil
+
+  return m ~= nil and sys.protostamp ~= nil and m.protocols ~= nil
+         and m.protocols ~= sys.protostamp
+end
+
+-- One file or one empty folder gone, as `files.remove` deletes each.
+local function delete(path)
+  return fs.send(path, { type = "delete" })
 end
 
 --
@@ -366,7 +520,12 @@ end
 --   pkg update                every installed package with another version
 --   ... --from ADDRESS:PORT   a server other than the boot's
 --
-function packages.command(words, say)
+--
+-- `note`, when given, is told what only a report wants: `progress GOT OF`,
+-- the bytes of the whole plan, at most a hundred times - how an icon fills
+-- while its application comes in (P6).
+--
+function packages.command(words, say, note)
   local server, rest = packages.server(), {}
   local i = 1
 
@@ -485,11 +644,27 @@ function packages.command(words, say)
 
   local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 1
   local all = true
+  local total, done, told = 0, 0, -1
+
+  for _, p in ipairs(plan) do total = total + (p.zip or 0) end
+
+  local function progress(got)
+    if not note or total <= 0 then return end
+
+    local per = math.min(100, (done + got) * 100 // total)
+
+    if per ~= told then
+      told = per
+      note(("progress %d %d"):format(math.min(done + got, total), total))
+    end
+  end
 
   for _, p in ipairs(plan) do
     local before = packages.installed(p.name)
     local started = sys.ticks()
-    local ok, err = packages.install(p, server)
+    local ok, err = packages.install(p, server, progress)
+
+    done = done + (p.zip or 0)
 
     if ok then
       say(("%s - %s%s in %s, %.1f s"):format(p.name,

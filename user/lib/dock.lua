@@ -81,7 +81,8 @@ end
 --
 -- The cells, left to right: the Kosmos button, the pinned applications, a
 -- separator, and what runs that is not pinned. `running` is the Deskbar's
--- list - each `{ handle, title, icon, program, focused, hidden, starting }`
+-- list - each `{ handle, title, icon, program, focused, hidden, starting,
+-- installing }`
 -- - and `icon_of(name)` a pinned application's picture when none of its
 -- windows is open to say.
 --
@@ -108,18 +109,21 @@ function dock.items(pins, running, icon_of)
 
   local function cell(name)
     local rows = by[name] or {}
-    local front, icon, title, starting = false, nil, nil, false
+    local front, icon, title, starting, installing = false, nil, nil, false, nil
 
     for _, row in ipairs(rows) do
       if row.focused and not row.hidden then front = true end
       if row.starting then starting = true end
+      -- Being brought from the package server first, this far (P6).
+      if row.installing then installing = row.installing end
       icon = icon or row.icon
       title = title or row.title
     end
 
     return { kind = "app", name = name, windows = rows,
              running = #rows > 0 and not (starting and #rows == 1 and rows[1].starting),
-             starting = starting, front = front, pinned = pinned_name[name] or nil,
+             starting = starting, installing = installing,
+             front = front, pinned = pinned_name[name] or nil,
              icon = icon or (icon_of and icon_of(name)) or "App_Generic",
              title = title or name }
   end

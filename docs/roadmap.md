@@ -1555,6 +1555,34 @@ protocol header, so a comment, or a header the application never uses,
 refuses it. The options are in `docs/packages.md`, *The stamp*. **Held on
 22 November** (Diego: "not sure, lets discuss this later and hold any
 changes for now"): nothing about the stamp changes until it is discussed.
+**Install on request - AGREED on 27 November 2026** (Diego, asked whether
+JetSki should be in the system image and then deciding against it: "lets
+not bundle jetski into system image", "but what we need to do is have our
+package manager in kosmos be able to install apps easily upon requesting
+them", "so i might have the jetski icon but its not really installed (we
+might need to add a marker to it like a small arrow that needs to be
+downloaded) so upon clicking it will download from the packages server the
+first time and so the experience becomes seamless"). So an application the
+package server offers and this machine does not have is shown where an
+installed one is: the Deskbar menu, the launcher pad, the dock and Tracker's
+`/Kosmos/Apps`, with its own icon and a small download arrow on it. A click
+installs it, with what it depends on (JetSki brings WebKit), and the
+icon shows the download as it goes. When the install finishes, the
+application opens: one click, as for anything installed. A copy made for
+other protocols takes the same path, which is `launchfail.html`'s Update
+without the window. The window comes only when it cannot work: there is no
+server, the download failed, or the copy does not match. Drawn first
+(`docs/onrequest.html`), designed in `docs/packages.md` as P6. **And the
+boot's update made to keep asking** - on 27 November `systemapps` asked the
+Mac once, 5 s into the boot, found nothing listening, and gave up for the
+whole boot, which is why the M700 kept JetSki 0.12.105 and refused it:
+it waits for the server as it waits for an address, and `make netboot`
+starts the package server with the boot server. **Built in 0.12.114**
+(Diego: "yes build it as drawn"; `testing.md` 18.1032): all of it but the
+failure window, which waits for `launchfail.html` to be built - a failure
+is said on the Deskbar's button meanwhile. **To do from it**: an install
+`systemapps` is making and one a click asks for, of the same package at
+once, would race on one folder - one to wait for the other.
 
 **Applications keep their state when closed, as on a phone** - Diego, 12
 October 2026: "what if all apps in kosmos have a state like apps do on
@@ -11368,6 +11396,15 @@ the applications make the system useful, and is not pulled forward.
       the Mac's package server when the copy there is missing, for other
       protocols or of another build. Read from the disk when it starts - no
       boot or memory cost. **Built in 0.11.431.**
+      **Asked again on 27 November 2026, and kept on the disk.** That
+      morning JetSki would not start on the M700: its WebKit was 0.12.105's
+      under a 0.12.111 system, left by two hand-overs, and `systemapps` had
+      found no package server at five seconds into the boot and not asked
+      again. Diego asked for it in the system image; measured, that is a
+      192 MB boot partition, a netboot of a 260 MB kernel, a spawn from the
+      image's own bytes and the suites' guests to move first. Diego: "lets
+      not bundle jetski into system image" - an application installed on
+      request instead (*Install on request*, under Packages).
     - *WebKit as a kit for Mail* (15 November 2026). **AGREED: one WebKit
       image** - Diego chose it over a page server of its own and over text
       until later. JetSki's image becomes Kosmos's WebKit image,

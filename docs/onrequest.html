@@ -1,0 +1,282 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Applications installed on request, drawn before any of it is built, on
+  27 November 2026, from Diego's words the same day after JetSki would not
+  open on the M700: "lets not bundle jetski into system image", "so i might
+  have the jetski icon but its not really installed (we might need to add a
+  marker to it like a small arrow that needs to be downloaded) so upon
+  clicking it will download from the packages server the first time and so
+  the experience becomes seamless". The design is docs/packages.md, P6.
+-->
+<title>Install on Request</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* Astra's dark look, as launchfail.html is drawn. */
+  --a-desk: #2a3142; --a-win: #1f2430; --a-raised: #262c39; --a-line: #333b4a; --a-ink: #e9ecf1;
+  --a-dim: #9aa3b2; --a-faint: #6b7486; --a-blue: #4f8df7; --a-ok: #4cc27a;
+  --a-warn: #f2b233; --a-bad: #e05a52; --a-sel: #2f4a7a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 28px; max-width: 72ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+p, li { max-width: 76ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 12px 0 0; max-width: 84ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 780px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.stage { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+.desk { background: var(--a-desk); border-radius: 12px; padding: 22px; color: var(--a-ink); font-size: 13px; }
+
+/* An icon, with its marker. */
+.ico { width: 48px; height: 48px; border-radius: 11px; background: #323a4b; display: grid; place-items: center; position: relative; flex: none; }
+.ico svg.g { width: 28px; height: 28px; stroke: var(--a-ink); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ico.small { width: 22px; height: 22px; border-radius: 5px; }
+.ico.small svg.g { width: 15px; height: 15px; stroke-width: 1.8; }
+.ico.offered svg.g { opacity: .62; }
+.mark { position: absolute; right: -4px; bottom: -4px; width: 19px; height: 19px; border-radius: 50%;
+        background: var(--a-blue); border: 2px solid var(--a-win); display: grid; place-items: center; }
+.mark svg { width: 11px; height: 11px; stroke: #fff; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ico.small .mark { width: 13px; height: 13px; right: -4px; bottom: -4px; border-width: 1.5px; }
+.ico.small .mark svg { width: 8px; height: 8px; stroke-width: 2.8; }
+.mark.stale { background: var(--a-warn); }
+.mark.stale svg { stroke: #1f2430; }
+/* The download, as a ring round the icon. */
+.ring { position: absolute; inset: -5px; }
+.ring circle { fill: none; stroke-width: 3; }
+.ring .track { stroke: rgba(255,255,255,.12); }
+.ring .done { stroke: var(--a-blue); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
+
+/* The Deskbar's menu. */
+.menu { width: 300px; background: var(--a-win); border: 1px solid var(--a-line); border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.3); padding: 6px; }
+.menu .hd { color: var(--a-faint); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; padding: 8px 10px 4px; }
+.row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; }
+.row.sel { background: var(--a-sel); }
+.row .n { flex: 1; }
+.row .n.off { color: var(--a-dim); }
+.row .sz { color: var(--a-faint); font: 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+.row .sz.go { color: var(--a-blue); }
+.sep { height: 1px; background: var(--a-line); margin: 6px 4px; }
+
+/* The launcher pad. */
+.pad { display: grid; grid-template-columns: repeat(5, 86px); gap: 18px 10px; }
+.cell { display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; font-size: 12px; }
+.cell .ico { width: 56px; height: 56px; border-radius: 13px; }
+.cell .ico svg.g { width: 32px; height: 32px; }
+.cell .l { line-height: 1.25; }
+.cell .l small { display: block; color: var(--a-faint); font: 10.5px var(--mono); font-variant-numeric: tabular-nums; }
+.cell .l small.go { color: var(--a-blue); }
+
+/* The dock. */
+.dock { display: inline-flex; gap: 12px; padding: 9px 12px; background: rgba(20,24,33,.82); border: 1px solid var(--a-line); border-radius: 16px; }
+.dock .slot { position: relative; display: flex; flex-direction: column; align-items: center; }
+.dock .tip { position: absolute; bottom: 64px; white-space: nowrap; background: var(--a-win); border: 1px solid var(--a-line); border-radius: 6px; padding: 3px 8px; font-size: 12px; }
+.dock .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--a-ink); margin-top: 4px; }
+.dock .dot.no { background: transparent; }
+
+/* The steps of one click. */
+.steps { display: grid; grid-template-columns: repeat(4, minmax(170px, 1fr)); gap: 14px; }
+.step { background: var(--a-desk); color: var(--a-ink); border-radius: 12px; padding: 18px 14px 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; font-size: 12.5px; }
+.step .ico { width: 56px; height: 56px; border-radius: 13px; }
+.step .ico svg.g { width: 32px; height: 32px; }
+.step .what { color: var(--a-dim); font: 11.5px/1.45 var(--mono); font-variant-numeric: tabular-nums; }
+.step b { font-weight: 600; }
+.mini { width: 150px; background: var(--a-win); border: 1px solid var(--a-line); border-radius: 8px; overflow: hidden; }
+.mini .bar { height: 14px; border-bottom: 1px solid var(--a-line); display: flex; gap: 4px; align-items: center; padding: 0 6px; }
+.mini .bar i { width: 6px; height: 6px; border-radius: 50%; background: #5a6170; display: block; }
+.mini .bar i:first-child { background: #ee5048; }
+.mini .pg { height: 70px; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.mini .pg span { height: 6px; border-radius: 3px; background: #343c4c; display: block; }
+
+/* A note, in place of a window, when it went wrong. */
+.win { width: 440px; background: var(--a-win); color: var(--a-ink); border: 1px solid var(--a-line);
+       border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; }
+.head { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 14px; border-bottom: 1px solid var(--a-line); }
+.head .t { font-weight: 600; font-size: 13.5px; flex: 1; }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.body { padding: 18px 18px 16px; display: grid; grid-template-columns: 56px 1fr; gap: 16px; }
+.body .ico { width: 56px; height: 56px; border-radius: 12px; }
+.body .ico svg.g { width: 34px; height: 34px; }
+.title { font-family: var(--display); font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+.why { color: var(--a-ink); margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; }
+.said { font: 11.5px/1.5 var(--mono); color: var(--a-dim); background: #191d27; border: 1px solid var(--a-line);
+        border-radius: 7px; padding: 7px 9px; margin: 8px 0 0; word-break: break-word; }
+.said small { display: block; color: var(--a-faint); font-family: var(--body); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 2px; }
+.foot { display: flex; justify-content: flex-end; gap: 8px; padding: 0 18px 16px; }
+.btn { border: 1px solid #4a5468; background: #323a4b; color: var(--a-ink); border-radius: 7px; padding: 6px 14px; font-size: 13px; font-weight: 500; font-family: var(--body); }
+.btn.go { background: var(--a-blue); border-color: var(--a-blue); color: #fff; }
+
+table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+td, th { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--display); font-weight: 600; }
+.tablewrap { overflow-x: auto; }
+@media (max-width: 760px) { .steps { grid-template-columns: repeat(2, minmax(150px, 1fr)); } .pad { grid-template-columns: repeat(3, 86px); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Install on request</h1>
+<p class="sub">An application the package server offers and this machine does not have yet is still shown in the Deskbar menu, the launcher pad, the dock and Tracker, with a small arrow on its icon. One click downloads it, along with anything it needs, and opens it. Drawn on 27 November 2026, before any of it is built. For Diego to change until it is right.</p>
+
+<div class="q"><b>Diego, 27 November</b>: "lets not bundle jetski into system image", "so i might have the jetski icon but its not really installed (we might need to add a marker to it like a small arrow that needs to be downloaded) so upon clicking it will download from the packages server the first time and so the experience becomes seamless".</div>
+
+<h2>The marker</h2>
+<div class="scroller"><div class="stage desk" id="markers"></div></div>
+<p class="cap">From the left: installed, so no marker. <b>Offered</b>: a blue arrow, and the icon a little faded. <b>Made for another Kosmos</b>: an amber arrow, because a copy is here but needs to be brought up to date. <b>Downloading</b>: a ring round the icon fills as the bytes arrive. Each marker has one meaning wherever it appears.</p>
+
+<h2>In the Deskbar's menu</h2>
+<div class="scroller"><div class="stage desk" id="menus"></div></div>
+<p class="cap">Offered applications stay in their own group, in alphabetical order with the installed ones, rather than in an "available" list somewhere else. A name that is not installed yet is drawn a little dimmer, with its download size on the right. Hovering an offered row shows the blue size. <b>Right</b>: the same menu one second after JetSki was clicked. The menu has closed and reopened; the row counts up and the icon shows the ring.</p>
+
+<h2>On the launcher pad</h2>
+<div class="scroller"><div class="stage desk" id="pad"></div></div>
+<p class="cap">The same marker on the large icon, and the size under the name in place of nothing. Typing to filter finds offered applications too: typing "jet" finds JetSki whether it is here or not.</p>
+
+<h2>In the dock</h2>
+<div class="scroller"><div class="stage desk" id="dock"></div></div>
+<p class="cap">A person can pin an offered application to the dock, as Diego asked for JetSki, and it stays pinned whether or not it is installed. The tip says what a click will do. A launcher on a machine that has never had JetSki is a JetSki icon from the first boot.</p>
+
+<h2>One click, from start to finish</h2>
+<div class="steps" id="steps"></div>
+<p class="cap">No window comes up while this happens. The progress is on the icon the person clicked, in every place that icon is shown. WebKit comes first because JetSki depends on it, and the ring counts both packages' bytes as one. When the ring closes, the application opens as it would have if it had always been there. A notification says it was installed, so a person who looked away knows why a new window appeared. A second click while the ring is turning does nothing new, and the same goes for a click in another place.</p>
+
+<h2>When it cannot</h2>
+<div class="scroller"><div class="stage" id="fails"></div></div>
+<p class="cap">Only now does a window come up, the same one <code>launchfail.html</code> draws, with the system's own words under the person's. <b>Left</b>: a machine booted from a stick, with no package server, which is the one case where an offered application is not shown at all. It can still be reached if it was pinned before. <b>Right</b>: the download stopped partway. <b>Try again</b> resumes from the bytes that already arrived.</p>
+
+<h2>What each state shows</h2>
+<div class="tablewrap"><table>
+<tr><th>What this machine has</th><th>The icon</th><th>A click</th></tr>
+<tr><td>Installed, this build's</td><td>Plain</td><td>Opens it</td></tr>
+<tr><td>Not installed, and the server offers it</td><td>Blue arrow, a little faded, with the size</td><td>Installs it with what it depends on, then opens it</td></tr>
+<tr><td>Installed, but made for another Kosmos</td><td>Amber arrow</td><td>Installs the server's copy, then opens it: <code>launchfail.html</code>'s Update, without asking first</td></tr>
+<tr><td>Installed, for another Kosmos, and no server to ask</td><td>Amber arrow</td><td>The window from <code>launchfail.html</code>: it cannot be updated from here</td></tr>
+<tr><td>Not installed, and no server</td><td>Not shown, unless pinned</td><td>A pinned one: the window above, on the left</td></tr>
+<tr><td>Being downloaded</td><td>The ring</td><td>Nothing new: it is already on its way</td></tr>
+</table></div>
+
+<h2>Left out, on purpose</h2>
+<ul>
+  <li><b>Asking before the download.</b> The person clicked an application, and an application that is not here yet can only open by being downloaded. A question would only stand between the click and the window. The size is shown before the click so it is not a surprise.</li>
+  <li><b>Every package in the menu.</b> Only the ones a person opens: applications and games. Developer files, WebKit and the other pieces an application stands on stay in the Packages window, and come in by themselves as dependencies.</li>
+  <li><b>Removing from the menu.</b> Removing stays in Packages. An application removed there goes back to being offered, with its arrow, in the same place.</li>
+  <li><b>Asking the server on every repaint.</b> The menu draws from a copy of the index kept in <code>/Home/System/offered.txt</code>, refreshed on its own clock, so a server that has gone quiet never holds up a menu.</li>
+</ul>
+</div>
+
+<script>
+const G = {
+  globe: '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>',
+  game: '<path d="M6.5 8h11a4 4 0 0 1 3.9 4.9l-1 4.2a2.4 2.4 0 0 1-4.1 1.1L14.5 16h-5l-1.8 2.2a2.4 2.4 0 0 1-4.1-1.1l-1-4.2A4 4 0 0 1 6.5 8z"/><path d="M8 10.5v3M6.5 12h3M15.5 11.5h.01M17.5 13h.01"/>',
+  plane: '<path d="M10.5 21l1.5-1.2 1.5 1.2V18l-1.5-1v-4l8 2v-2l-8-4.5V4.5a1.5 1.5 0 0 0-3 0V8.5L2 13v2l8-2v4l-1.5 1z"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  term: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',
+  quake: '<path d="M12 3v18M7 6c-2.5 2-3.5 4-3.5 6.5S6 18 12 21c6-3 8.5-6 8.5-8.5S19.5 8 17 6"/>',
+  snes: '<rect x="2.5" y="8" width="19" height="9" rx="4.5"/><circle cx="7" cy="12.5" r="1.6"/><path d="M15 11.5h.01M17.5 13.5h.01"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M6 12l3-3 3 2 4-4M9 20h6"/>',
+};
+const ARROW = '<svg viewBox="0 0 12 12"><path d="M6 2v7M3 6.2L6 9l3-2.8"/></svg>';
+const UPDATE = '<svg viewBox="0 0 12 12"><path d="M6 10V3M3 5.8L6 3l3 2.8"/></svg>';
+
+function ico(g, o = {}) {
+  const cls = ["ico"]; if (o.small) cls.push("small"); if (o.state === "offered") cls.push("offered");
+  let extra = "";
+  if (o.state === "offered") extra = `<span class="mark">${ARROW}</span>`;
+  if (o.state === "stale") extra = `<span class="mark stale">${UPDATE}</span>`;
+  if (o.progress != null) {
+    const r = 46, c = 2 * Math.PI * r;
+    extra = `<svg class="ring" viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="${r}"/><circle class="done" cx="50" cy="50" r="${r}" stroke-dasharray="${c * o.progress} ${c}"/></svg>`;
+  }
+  return `<div class="${cls.join(" ")}"><svg class="g" viewBox="0 0 24 24">${G[g]}</svg>${extra}</div>`;
+}
+
+document.getElementById("markers").innerHTML = [
+  ["mail", {}, "Mail"],
+  ["globe", { state: "offered" }, "JetSki"],
+  ["quake", { state: "stale" }, "Quake III"],
+  ["globe", { progress: 0.42 }, "JetSki, 42%"],
+].map(([g, o, l]) => `<div class="cell">${ico(g, o)}<div class="l">${l}</div></div>`).join("");
+
+const rows = (sel, jet) => `
+  <div class="menu">
+    <div class="hd">Applications</div>
+    ${[
+      ["folder", {}, "Tracker"],
+      ["globe", jet.o, "JetSki", jet.sz, jet.go],
+      ["mail", {}, "Mail"],
+      ["plane", { state: "offered" }, "Flight", "67 MB"],
+      ["music", {}, "Music"],
+      ["monitor", {}, "System Monitor"],
+      ["term", {}, "Terminal"],
+    ].map(([g, o, n, sz, go]) => `<div class="row${sel === n ? " sel" : ""}">${ico(g, { ...o, small: true })}<span class="n${o.state === "offered" ? " off" : ""}">${n}</span>${sz ? `<span class="sz${go ? " go" : ""}">${sz}</span>` : ""}</div>`).join("")}
+    <div class="sep"></div>
+    <div class="hd">Games</div>
+    ${[
+      ["game", {}, "Doom"],
+      ["quake", { state: "stale" }, "Quake III", "update"],
+      ["snes", { state: "offered" }, "Super Nintendo", "10 MB"],
+    ].map(([g, o, n, sz]) => `<div class="row">${ico(g, { ...o, small: true })}<span class="n${o.state === "offered" ? " off" : ""}">${n}</span>${sz ? `<span class="sz">${sz}</span>` : ""}</div>`).join("")}
+  </div>`;
+document.getElementById("menus").innerHTML =
+  rows("JetSki", { o: { state: "offered" }, sz: "75 MB", go: true }) +
+  rows("", { o: { progress: 0.42 }, sz: "32 of 75 MB", go: true });
+
+document.getElementById("pad").innerHTML = `<div class="pad">${[
+  ["folder", {}, "Tracker"], ["globe", { state: "offered" }, "JetSki", "75 MB"], ["mail", {}, "Mail"],
+  ["plane", { state: "offered" }, "Flight", "67 MB"], ["music", {}, "Music"],
+  ["game", {}, "Doom"], ["quake", { state: "stale" }, "Quake III", "update"], ["snes", { state: "offered" }, "Super Nintendo", "10 MB"],
+  ["monitor", {}, "System Monitor"], ["term", {}, "Terminal"],
+].map(([g, o, l, s]) => `<div class="cell">${ico(g, o)}<div class="l">${l}${s ? `<small${o.state === "offered" ? ' class="go"' : ""}>${s}</small>` : ""}</div></div>`).join("")}</div>`;
+
+document.getElementById("dock").innerHTML = `<div class="dock">${[
+  ["folder", {}, true], ["mail", {}, true], ["globe", { state: "offered" }, false, "JetSki - click to install (75 MB)"],
+  ["music", {}, false], ["term", {}, true],
+].map(([g, o, run, tip]) => `<div class="slot">${tip ? `<span class="tip">${tip}</span>` : ""}${ico(g, o)}<span class="dot${run ? "" : " no"}"></span></div>`).join("")}</div>`;
+
+const page = `<div class="mini"><div class="bar"><i></i><i></i><i></i></div><div class="pg"><span style="width:70%"></span><span></span><span style="width:85%"></span><span style="width:55%"></span></div></div>`;
+document.getElementById("steps").innerHTML = [
+  [ico("globe", { state: "offered" }), "<b>Clicked</b>", "jetski 0.12.113<br>needs webkit"],
+  [ico("globe", { progress: 0.18 }), "<b>WebKit first</b>", "14 of 75 MB<br>webkit, 1 of 2"],
+  [ico("globe", { progress: 0.86 }), "<b>Then JetSki</b>", "75 of 75 MB<br>jetski, 2 of 2"],
+  [page, "<b>Open</b>", "checked, put in place<br>JetSki's window"],
+].map(([v, t, w]) => `<div class="step">${v}<div>${t}</div><div class="what">${w}</div></div>`).join("");
+
+const head = (t) => `<div class="head"><span class="lights"><i style="background:#ee5048"></i><i style="background:#5a6170"></i><i style="background:#5a6170"></i></span><span class="t">${t}</span></div>`;
+const fail = (o) => `<div class="win">${head(o.head)}<div class="body">${ico("globe", { state: "offered" })}<div>
+  <p class="title">${o.title}</p><p class="why">${o.why}</p>
+  <div class="said"><small>The system said</small>${o.said}</div></div></div>
+  <div class="foot">${o.buttons}</div></div>`;
+document.getElementById("fails").innerHTML =
+  fail({ head: "JetSki", title: "JetSki is not on this computer",
+         why: "It is installed from a package server, and this computer was not started from one. Start it from the network, or install JetSki in Packages once it has a server.",
+         said: "pkg: no package server: opt/kosmos/packages is not set",
+         buttons: '<button class="btn go">OK</button>' }) +
+  fail({ head: "JetSki", title: "JetSki did not finish downloading",
+         why: "The package server stopped answering partway through. What arrived is kept, so trying again goes on from there.",
+         said: "pkg: webkit: nothing heard from 192.168.1.34:47701 for 30 s, at 48 of 75 MB",
+         buttons: '<button class="btn">Cancel</button><button class="btn go">Try again</button>' });
+</script>
+</body>
+</html>

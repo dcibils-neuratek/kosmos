@@ -511,6 +511,65 @@ function gc:icon(x, y, name, size, fade)
 end
 
 --
+-- **The mark on an application's icon that is not quite here**
+-- (`docs/packages.md` P6, `docs/onrequest.html`): drawn over an icon of
+-- `size` at `x`, `y`, by everything that shows one - the menu, the launcher
+-- pad, the dock - so the arrow means one thing wherever it is.
+--
+-- `state` is `"offered"` (a blue arrow down: the server has it, a click
+-- brings it), `"stale"` (an amber arrow up: made for another Kosmos, a
+-- click brings this build's), or a number from 0 to 1 (a ring round the
+-- icon, filled that far: it is on its way).
+--
+ui.MARK_OFFERED, ui.MARK_STALE = 0xff4f8df7, 0xfff2b233
+
+-- How much of an offered application's picture shows: a little faded.
+ui.OFFERED_FADE = 165
+
+function gc:install_mark(x, y, size, state)
+  if type(state) == "number" then
+    local cx, cy, r = x + size / 2, y + size / 2, size / 2 + 2
+    local track, done = {}, {}
+    local steps = 40
+    local upto = math.max(0, math.min(1, state))
+
+    for i = 0, steps do
+      local a = -math.pi / 2 + 2 * math.pi * i / steps
+      local px, py = cx + r * math.cos(a), cy + r * math.sin(a)
+
+      track[#track + 1], track[#track + 2] = px, py
+
+      if i / steps <= upto then done[#done + 1], done[#done + 2] = px, py end
+    end
+
+    self:polyline(track, 2, 0x40ffffff)
+    if #done >= 4 then self:polyline(done, 3, ui.MARK_OFFERED) end
+    return
+  end
+
+  local stale = (state == "stale")
+  local d = math.max(9, (size * 2) // 5)
+  local mx, my = x + size - d + 3, y + size - d + 3
+  local ink = stale and 0xff1f2430 or 0xffffffff
+  local mid = mx + d / 2
+  local head = math.max(2, d // 4)
+
+  self:fill_round(mx - 1, my - 1, d + 2, d + 2, 0xff1f2430, (d + 2) // 2)
+  self:fill_round(mx, my, d, d, stale and ui.MARK_STALE or ui.MARK_OFFERED, d // 2)
+
+  local top, bottom = my + d * 0.24, my + d * 0.76
+  local w = math.max(1.5, d / 7)
+
+  if stale then
+    self:polyline({ mid, bottom, mid, top + head }, w, ink)
+    self:triangle(mid - head - 0.5, top + head + 0.5, mid + head + 0.5, top + head + 0.5, mid, top - 0.5, ink)
+  else
+    self:polyline({ mid, top, mid, bottom - head }, w, ink)
+    self:triangle(mid - head - 0.5, bottom - head - 0.5, mid + head + 0.5, bottom - head - 0.5, mid, bottom + 0.5, ink)
+  end
+end
+
+--
 -- **A line icon, in a colour** (`roadmap.md` 5zp, `tools/lineicons.py`).
 --
 -- The mockups' small grey icons - a category in Preferences' sidebar, the
@@ -10217,14 +10276,20 @@ function window:paint_menu(m)
       end
 
       if it.icon then
-        g:icon(MENU_PAD + 2 + mark_w, y + (m.row - MENU_ICON) // 2,
-               it.icon .. ".png", MENU_ICON)
+        local ix, iy = MENU_PAD + 2 + mark_w, y + (m.row - MENU_ICON) // 2
+
+        g:icon(ix, iy, it.icon .. ".png", MENU_ICON,
+               it.install == "offered" and ui.OFFERED_FADE or nil)
+
+        -- Not quite here: offered by the package server, or made for
+        -- another Kosmos (`gc:install_mark`; `docs/packages.md` P6).
+        if it.install then g:install_mark(ix, iy, MENU_ICON, it.install) end
       end
 
       -- A heading names the rows under it, as a menu bar's title does in a
       -- menu that has none: at the edge, dim, and never lit or chosen.
       g:text(it.heading and MENU_PAD + 4 or text_x, y + centred(m.row), tostring(it.text or ""),
-             (it.disabled or it.heading) and theme.text_dim
+             (it.disabled or it.heading or (it.install == "offered" and not hot)) and theme.text_dim
              or (hot and theme.text_on or theme.text), bg)
 
       if it.hint then

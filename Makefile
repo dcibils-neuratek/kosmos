@@ -6316,8 +6316,12 @@ MAC_ADDRESS := $(shell ipconfig getifaddr en0 2>/dev/null)
 PACKAGES_PORT ?= 47701
 NETBOOT_ADD ?= opt/kosmos/vnc=control $(if $(MAC_ADDRESS),opt/kosmos/ready=$(MAC_ADDRESS):$(READY_PORT) opt/kosmos/packages=$(MAC_ADDRESS):$(PACKAGES_PORT))
 
+# **And the packages this build offers, served** (`docs/packages.md` P6): a
+# boot that names a package server finds one - its applications brought up
+# to this build at login, and any it does not have installed on a click.
 netboot: x86-build $(EFI_LOADER)
 	python3 tools/netboot.py $(X86_BUILD)/kosmos.bin --loader $(EFI_LOADER) $(if $(STICK),--stick $(STICK)) $(if $(NETBOOT_ADD),--add "$(NETBOOT_ADD)") --out build/netboot
+	$(if $(MAC_ADDRESS),python3 tools/packages.py $(HOME_DIR) && bash tools/packages_up.sh $(PACKAGES_PORT))
 
 netboot-serve:
 	bash tools/netboot-serve.sh build/netboot

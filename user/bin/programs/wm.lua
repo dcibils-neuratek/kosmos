@@ -4699,6 +4699,10 @@ local function finish_launch(l, ok, err, id)
   print(("wm: launched %s -> %s %s"):format(tostring(l.program),
         tostring(ok), tostring(ok and id or err)))
 
+  -- A process started for something else's sake - `pkg`, bringing an
+  -- application before it opens (`D.install`) - is told, and is no button.
+  if l.after then return l.after(ok, err, id) end
+
   local reply = { ok = true }
 
   if not ok then
@@ -4758,6 +4762,121 @@ local function step_launches()
   launching = still
 end
 
+--
+-- **Install on request** (`docs/packages.md` P6, `docs/onrequest.html`).
+-- An application the package server offers - not here, or here for other
+-- protocols - is brought by `pkg install NAME --report FILE` in a process
+-- of its own, as the Packages window runs it, and opened when that says
+-- `done ok`. Meanwhile its button in `starting` carries `installing`, the
+-- fraction come, which the Deskbar and the dock draw as a ring; a second
+-- click finds it already starting. A failure is said on that button, with
+-- `pkg`'s own last words, as a launch's is.
+--
+function D.pkgs()
+  D.packages = D.packages or use("/Kosmos/Libraries/packages.lua")
+  return D.packages
+end
+
+D.REPORTS = "/Temporary/onrequest"
+D.INSTALL_QUIET_S = 120      -- seconds of a report not moving before it is given up
+
+function D.install(p, program, req, who)
+  for _, s in ipairs(starting) do
+    if s.install and s.install.name == p.name and not s.failed then
+      print(("wm: %s is already being brought"):format(p.name))
+      return { ok = true, starting = true }
+    end
+  end
+
+  local report = D.REPORTS .. "-" .. p.name .. ".txt"
+
+  fs.write(report, "")
+
+  -- The launch to make once it is here, and nobody kept waiting for it.
+  local again = {}
+
+  for k, v in pairs(req) do again[k] = v end
+
+  again.program, again.brought, again.wait = program, true, false
+
+  if who and req.wait ~= false then pcall(sys.reply, who, { ok = true, starting = true }) end
+
+  stop_starting(function(s) return s.path == program end)
+
+  local s = { path = program, since = sys.ticks(), installing = 0,
+              install = { name = p.name, report = report, req = again,
+                          heard = sys.ticks(), said = "" } }
+
+  starting[#starting + 1] = s
+
+  local l = { program = "pkg", path = "/Kosmos/Programs/pkg.lua",
+              args = ("install %s --announce --report %s"):format(p.name, report) }
+
+  l.after = function(ok, err)
+    if not ok then D.install_failed(s, "pkg did not start: " .. tostring(err)) end
+  end
+
+  l.co = coroutine.create(function()
+    return run(l.path, l.args, true, {}, nil, coroutine.yield)
+  end)
+
+  launching[#launching + 1] = l
+  print(("wm: %s is offered, not here: bringing %s from %s first"):format(tostring(req.program),
+        p.name, tostring(D.pkgs().server())))
+
+  return (who and req.wait ~= false) and DEFER or { ok = true, starting = true }
+end
+
+function D.install_failed(s, why)
+  s.installing, s.failed, s.since = nil, tostring(why), sys.ticks()
+  print(("wm: %s was not brought: %s"):format(s.install.name, s.failed))
+end
+
+D.installs_asked = 0
+
+function D.follow_installs()
+  local now = sys.ticks()
+
+  if now - D.installs_asked < COUNTER_HZ // 4 then return end
+
+  D.installs_asked = now
+
+  for i = #starting, 1, -1 do
+    local s = starting[i]
+    local job = s.install
+
+    if job and not s.failed then
+      local text = fs.read(job.report)
+
+      text = type(text) == "string" and text or ""
+
+      if text ~= job.said then job.said, job.heard = text, now end
+
+      local got, all = nil, nil
+      local last = nil
+
+      for line in text:gmatch("[^\n]+") do
+        local a, b = line:match("^progress (%d+) (%d+)$")
+
+        if a then got, all = tonumber(a), tonumber(b)
+        elseif not line:match("^done ") then last = line end
+      end
+
+      if got and all and all > 0 then s.installing = math.max(0.01, got / all) end
+
+      if text:find("\ndone ok\n", 1, true) or text:find("^done ok\n") then
+        table.remove(starting, i)
+        print(("wm: %s brought, launching %s"):format(job.name, tostring(job.req.program)))
+        handlers.launch(job.req)
+      elseif text:find("done failed", 1, true) then
+        D.install_failed(s, last or "it was not installed")
+      elseif now - job.heard > D.INSTALL_QUIET_S * COUNTER_HZ then
+        D.install_failed(s, ("nothing from pkg for %d s"):format(D.INSTALL_QUIET_S))
+      end
+    end
+  end
+end
+
 handlers.launch = function(req, who)
   local name = tostring(req.program or "")
 
@@ -4778,6 +4897,27 @@ handlers.launch = function(req, who)
   -- System Monitor on that page (`ns.program`; `docs/sysmonitor.md` S9).
   if page then
     req.args = page .. ((req.args and req.args ~= "") and (" " .. tostring(req.args)) or "")
+  end
+
+  --
+  -- **Not here, or here for another Kosmos, and offered: brought first**
+  -- (`docs/packages.md` P6; Diego, 27 November 2026: "upon clicking it
+  -- will download from the packages server the first time"). Asked of the
+  -- kept index, a file, never the server; and answered now, the bringing
+  -- followed on this loop's clock (`D.follow_installs`).
+  --
+  if not req.brought then
+    local there = path and fs.getattr(path)
+
+    if not there or D.pkgs().stale(path) then
+      -- By its path, and by its name: `fs.program` guesses a path in
+      -- /Kosmos/Programs for a name it does not know, `toy` too.
+      local p, program = D.pkgs().for_program(path or name)
+
+      if not p and path then p, program = D.pkgs().for_program(name) end
+
+      if p and D.pkgs().server() then return D.install(p, program, req, who) end
+    end
   end
   --
   -- When, and with what result. `launch` is how everything except the
@@ -5318,7 +5458,7 @@ handlers.windows = function(req)
   local names = {}
 
   for i, s in ipairs(starting) do
-    names[i] = { program = s.path, failed = s.failed }
+    names[i] = { program = s.path, failed = s.failed, installing = s.installing }
   end
 
   -- The application in front and its menus, with the first page: what
@@ -5417,6 +5557,7 @@ local function tell_watchers()
 
     for i, s in ipairs(starting) do
       now[i] = s.path .. (s.failed and ("\t" .. s.failed) or "")
+               .. (s.installing and ("\t" .. math.floor(s.installing * 100)) or "")
     end
 
     now = table.concat(now, "\n")
@@ -8435,7 +8576,17 @@ for _, entry in entries(wanted) do
       argument = page .. ((argument and argument ~= "") and (" " .. argument) or "")
     end
 
-    if name:match("%.desktop$") and not argument then
+    -- Not here, or here for another Kosmos, and offered: brought first,
+    -- as a click brings it (`D.install`, `docs/packages.md` P6).
+    local offer = not name:match("%.desktop$")
+                  and (not (path and fs.getattr(path)) or D.pkgs().stale(path))
+                  and D.pkgs().server()
+                  and (D.pkgs().for_program(path or name) or D.pkgs().for_program(name))
+
+    if offer then
+      D.launch_entry(entry)
+      ok, id = true, "brought first"
+    elseif name:match("%.desktop$") and not argument then
       -- A desktop by its file, started as the chooser would start it.
       ok, err = D.start(name:match("^(.-)%.desktop$"), nil)
       path, id = name, "a desktop"
@@ -8719,6 +8870,9 @@ while OUT.running do
   -- A window of each application being read off the disk (`launching`).
   step_launches()
 
+  -- And any being brought from the package server first (P6).
+  if #starting > 0 then D.follow_installs() end
+
   if P.measuring then t, heap = P.charge("messages", t, heap) end
 
   -- 2b. What was lent (`remote`, above): a viewer's screen, pointer and
@@ -8861,7 +9015,10 @@ while OUT.running do
     for i = #starting, 1, -1 do
       local s = starting[i]
 
-      if now - s.since > (s.failed and FAILED_COUNTS or STARTING_COUNTS) then
+      -- An application being brought first is starting for as long as
+      -- that takes (`D.follow_installs` gives up on a quiet one).
+      if (s.failed or not s.install)
+         and now - s.since > (s.failed and FAILED_COUNTS or STARTING_COUNTS) then
         table.remove(starting, i)
         D.settle(s, "slow")
       end

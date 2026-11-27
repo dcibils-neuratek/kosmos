@@ -344,6 +344,37 @@ check(prefs_l and #prefs_l.items == 1 and prefs_l.items[1].name == "mine",
       "a launcher to an application that is gone is out of the layers, by "
       .. "any of its names, and one with no program; a person's own stays")
 
+-- **Install on request** (`docs/packages.md` P6): what the package server
+-- offers and this machine does not have, as a fourth layer under the
+-- installed ones - each marked, with what a click brings beside it - and an
+-- installed copy of the same name shown rather than the offer.
+local offered = menu.offered({
+  { name = "jetski", folder = "JetSki", program = "/Kosmos/Apps/JetSki/jetski.lua",
+    title = "JetSki", icon = "App_NetSurf", section = "applications",
+    bytes = 78852096 },
+  { name = "wobble", folder = "Wobble", program = "/Home/Apps/Wobble/wobble.lua",
+    title = "Wobble", icon = "", section = "applications/Toys", bytes = 3 * 1048576 },
+})
+local with_offers = menu.layers(machine, menu.installed({
+  { folder = "Wobble", program = "/Home/Apps/Wobble/wobble.lua",
+    source = "wobble", name = "wobble" },
+}, function(source, word)
+  return ({ section = "applications/Toys", name = "Wobble" })[word]
+end, function(app) return app.folder == "Wobble" end), menu.present(programs), offered)
+local apps_o = named(with_offers, "Applications")
+local jet = apps_o and named(apps_o.items, "JetSki")
+local toys = apps_o and named(apps_o.items, "Toys")
+local wob = toys and named(toys.items, "Wobble")
+
+check(jet and jet.install == "offered" and jet.hint == "75 MB"
+      and jet.program == "/Kosmos/Apps/JetSki/jetski.lua" and jet.icon == "App_NetSurf",
+      "an offered application is not in the menu with its mark, its size and its program")
+check(wob and wob.install == "stale" and toys and #toys.items == 1,
+      "an installed copy of an offered application is not shown in its place, "
+      .. "marked when it was made for another Kosmos")
+check(menu.size_of(3 * 1048576 // 2) == "1.5 MB" and menu.size_of(4000) == "3 KB",
+      "a size is not said as the menu says it")
+
 if failed == 0 then
   print(("PASS: %d checks on the Deskbar's menu as it is read off the disk, "
          .. "on this machine."):format(checks))

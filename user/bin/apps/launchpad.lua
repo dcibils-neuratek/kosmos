@@ -72,9 +72,12 @@ local function everything()
   -- added to the menu - so the grid, the first thing to show the count, said
   -- "Every application, 0" - and then all three without that check.
   --
-  local types = use("/Kosmos/Libraries/filetypes.lua")
-  local sections = menu.layers(fs, menu.installed(types.installed(fs), types.declared),
-                               menu.present(menu.programs(fs), fs.program))
+  -- With what the package server offers beneath, marked, and a stale copy
+  -- marked too - the Kosmos menu's own (`docs/packages.md` P6).
+  local kosmosmenu = use("/Kosmos/Libraries/kosmosmenu.lua")
+  local sections = menu.layers(fs, kosmosmenu.installed(),
+                               menu.present(menu.programs(fs), fs.program),
+                               kosmosmenu.offered())
 
   for _, section in ipairs(sections or {}) do
     order[#order + 1] = section.name
@@ -354,14 +357,30 @@ local function grid_mode(ax, ay)
       local x0 = cx + (cw - grid.TILE) // 2
 
       g:fill_round(x0, cy + 6, grid.TILE, grid.TILE, tile, grid.TILE // 2)
-      g:icon(x0 + (grid.TILE - grid.ICON) // 2, cy + 6 + (grid.TILE - grid.ICON) // 2,
-             picture(item) .. ".png", grid.ICON)
+      local ix, iy = x0 + (grid.TILE - grid.ICON) // 2, cy + 6 + (grid.TILE - grid.ICON) // 2
+
+      g:icon(ix, iy, picture(item) .. ".png", grid.ICON,
+             item.install == "offered" and ui.OFFERED_FADE or nil)
+
+      -- Offered by the package server, or made for another Kosmos: its
+      -- mark, and what a click brings under the name (`docs/onrequest.html`).
+      if item.install then g:install_mark(ix, iy, grid.ICON, item.install) end
 
       -- A name as wide as its cell allows, cut with an ellipsis if not.
       local name = ui.fitted(grid.title(item), cw - 8, small)
 
       g:text(cx + (cw - gfx.measure(name, small)) // 2, cy + 6 + grid.TILE + 6, name,
              theme.text, behind, "ui", SMALL)
+
+      local under = item.install == "offered" and item.hint
+                    or item.install == "stale" and "update" or nil
+
+      if under then
+        g:text(cx + (cw - gfx.measure(under, small)) // 2,
+               cy + 6 + grid.TILE + 6 + SMALL + 1, under,
+               item.install == "offered" and (ui.MARK_OFFERED) or theme.text_dim,
+               behind, "ui", SMALL)
+      end
     end
 
     if #list == 0 then

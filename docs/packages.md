@@ -146,6 +146,67 @@ a second adds a fraction of that.
    `x86-install`'s three checks - the same files under a new version left,
    other files brought, a copy for other protocols brought - with their
    control, every package said to be the server's, failing two of them.
+6. **P6 - install on request** (Diego, 27 November 2026: "so i might have
+   the jetski icon but its not really installed (we might need to add a
+   marker to it like a small arrow that needs to be downloaded) so upon
+   clicking it will download from the packages server the first time";
+   drawn in `docs/onrequest.html`, and "yes build it as drawn"). What it is
+   made of, all of it already here except the marker and one copy of the
+   index:
+   - **The index, kept.** Every time `packages.index` reads the server's
+     index, `systemapps` at login and every `pkg` included, it writes it to
+     `/Home/System/offered.txt` (`packages.OFFERED`; not in `/Home/Packages`,
+     where every file is an installed package's manifest). The menu, the
+     launcher pad and the dock read that file, never the server. A server
+     that stops answering means a stale list, not a menu that waits
+     (*nothing on the desktop waits on a server*).
+   - **What is offered.** A manifest carries `section`, from the
+     application's header, and nothing for a package nobody opens (WebKit,
+     JSC). `packages.offered_apps` is every package in the kept index with
+     a section whose program is not here - `Doom/doom.lua` in its folder, or
+     `/Kosmos/Apps/JetSki/jetski.lua` for Kosmos's own - with what a click
+     brings: its zip and each dependency's not already current
+     (`packages.to_bring`). `deskbarmenu.offered` makes them sections, each
+     item `install = "offered"` with its size as `hint`, and
+     `deskbarmenu.layers` merges them beneath the installed ones, so an
+     installed copy of the same name is shown instead.
+   - **A copy for another Kosmos.** `packages.stale(program)`: the folder's
+     own manifest names protocols that are not this system's.
+     `deskbarmenu.installed` marks such an item `install = "stale"`.
+   - **The marker.** `gc:install_mark` in the UI kit, from a state handed
+     in: a blue arrow down for offered, an amber one up for stale, a ring
+     filled to a fraction for one on its way. The menu
+     (`window:paint_menu`), the launcher pad and the Deskbar's dock and
+     buttons draw the same arrow from one place.
+   - **The click.** It is a launch as any other, so `wm`'s `launch` decides:
+     a path that is not here, or is stale, and that the kept index offers,
+     with a server named, starts `pkg install NAME --announce --report
+     /Temporary/onrequest-NAME.txt` in a process of its own and does not
+     wait for it. Its button in `starting` carries `installing`, the
+     fraction come from the report's `progress GOT OF` lines, which the
+     Deskbar draws as a ring and "installing 42%" and the dock as a ring.
+     On `done ok` it launches the name as if it had always been there, and
+     `--announce` posts a notification. One install a name at a time: a
+     second click finds it starting and does nothing new.
+   - **When it fails**, `pkg`'s last words are said on that button as a
+     launch's failure is: "did not start", and the reason in the log. **Not
+     yet the window** `launchfail.html` draws, which is agreed and not
+     built; when it is, it takes this failure too.
+   - **A pin in the dock** names a program, as now. One that is not here
+     and is offered draws its arrow, is named by its package's title, and
+     its tip says what a click brings; a press launches it, which brings it.
+   - **The boot's update asks until the server answers** - every 10 s for
+     30 minutes, where it asked once - and `make netboot` makes the
+     packages and starts the package server when nothing is listening
+     (`tools/packages_up.sh`).
+
+   **Held by `x86-onrequest`** (`tools/run_onrequest.py`): the server offers
+   `toy`, which depends on `toylib`; the index is kept, toy alone is offered
+   with both zips' size and is marked in the Kosmos menu, and `wm
+   nothere,toy` refuses the name nobody offers - the control - and brings
+   toylib and toy, then opens toy, which says toylib is there and its report
+   said how far it came and `done ok`. The menu's layers are held on the
+   host by `tools/test_deskbarmenu.lua`.
 
 Only x86-64 runs the tests for now (`CLAUDE.md`).
 

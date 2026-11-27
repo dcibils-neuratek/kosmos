@@ -43783,3 +43783,44 @@ above, `x86-queries`, and `x86-mail-4` (QEMU gone before the bar),
 `x86-usb-3` (starved) and `arm-sandbox` (one test short, with another's
 uncommitted `vmm.c` in the tree). Then the 55 the fixes reached: all pass
 in 8:13, `x86-usb-3` again alone after it said it was starved.
+
+## 18.1032 Install on request (P6)
+
+**What.** `docs/packages.md` P6, drawn in `docs/onrequest.html` (Diego,
+27 November 2026: "yes build it as drawn"). The server's index is kept as
+`/Home/System/offered.txt` whenever it is read. A manifest carries the
+application's `section` (`tools/packages.py`), and nothing for a package
+nobody opens. `packages.lua` gains `offered_apps`, `to_bring`,
+`program_of`, `for_program` and `stale`, and loads HTTP, zip and download
+only when it fetches. `deskbarmenu.offered` is a fourth layer beneath the
+installed ones, each item `install = "offered"` with its size; an
+installed copy for other protocols is `install = "stale"`. The UI kit's
+`gc:install_mark` draws the blue arrow, the amber arrow and the ring, for
+the menu, the launcher pad, the dock and the Deskbar's buttons. A launch of
+a program that is absent or stale and offered - by a click, `open`, or
+`wm`'s own command line - starts `pkg install NAME --announce --report
+/Temporary/onrequest-NAME.txt` in a process of its own; `wm` follows the
+report's `progress GOT OF` lines into the button's `installing` and
+launches on `done ok`. `systemapps` asks a server that did not answer every
+10 s for 30 minutes, and `make netboot` makes the packages and starts the
+server (`tools/packages_up.sh`). Not built: the failure window, which waits
+for `launchfail.html`.
+
+**Suites.** `x86-onrequest` (`tools/run_onrequest.py`, 6 checks): `toy`
+depends on `toylib`; the index kept, toy alone offered with both zips'
+bytes and its program, toy under Applications in the Kosmos menu marked
+offered, and `wm nothere,toy` refusing the name nobody offers - the
+control - while toy is brought with toylib first and opened, saying
+"toylib underneath, report progress true, done true". Its first two runs
+failed and each found something: the prompt has no `use` (the checks are
+a program now), and `wm`'s command line started its list by a second path
+and `fs.program` guesses a path for an unknown name, so the package is
+looked up by its name as well. `tools/test_deskbarmenu.lua` 26 checks, 3
+new: the offered item marked with its size and program, an installed copy
+shown in its place marked stale, and sizes as the menu says them.
+
+**Gate.** 135 suites in 801 s: two failed under load and passed alone -
+`x86-quicklook` (Escape and Return did not close the panel; 14 of 14
+alone) and `x86-player` (969 Hz heard for 997; 25 of 25 alone) - and
+`x86-usb-3` said it was starved and passed again alone.
+

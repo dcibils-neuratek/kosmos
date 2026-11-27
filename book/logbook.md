@@ -6423,3 +6423,40 @@ sampler's mode for showing a single part, and the table's frameless look.
 
 **Visible impact.** Fewer windows in the menu and in the dated screenshot;
 System Monitor stands in their place.
+
+## 27 November 2026 - An icon that is not installed yet
+
+**In short:** an application Kosmos can fetch but has not fetched yet now
+shows in the menus and the dock like any other, with a small arrow on its
+icon. One click downloads it, along with anything it needs, and opens it.
+
+**What.** The machine keeps a copy of the package server's list. The
+Deskbar's menu, the launcher pad and the dock read that copy and show
+every application on it that is not installed: its own icon a little
+faded, a blue arrow, and how much a click will download. Clicking it is
+the same as clicking anything else: the window manager notices the
+program is not there, starts `pkg install` for it in the background, fills
+a ring round its button as the bytes arrive, and opens it when it is done,
+with a notification saying it was installed. An application that is
+installed but was built for a different Kosmos shows an amber arrow and is
+updated the same way.
+
+**Why.** JetSki would not start on the M700: its copy was made for an
+older Kosmos, and the boot's update had asked the Mac once, found nothing
+listening, and given up. Diego first asked for JetSki in the system image,
+and on hearing what that would cost chose this instead: "so i might have
+the jetski icon but its not really installed ... so upon clicking it will
+download from the packages server the first time".
+
+**What else changed with it.** The boot's update now keeps asking the
+server for half an hour rather than once, and `make netboot` starts the
+package server itself, so the case that started this cannot happen the
+same way twice.
+
+**Visible impact.** Games and applications that live on the package server
+appear in the menu on a fresh machine, with their sizes beside them.
+
+**Measured.** A suite of its own, `x86-onrequest`: the list kept, the
+offered application marked with both packages' size, a name nobody offers
+refused as before, and the offered one brought with its dependency first
+and opened.

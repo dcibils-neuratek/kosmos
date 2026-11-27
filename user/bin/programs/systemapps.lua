@@ -36,6 +36,8 @@ local packages = use("/Kosmos/Libraries/packages.lua")
 local HERE = "/Home/System/Apps"
 local WEBKIT = "/Home/System/WebKit"
 local ADDRESS_S = 60                      -- seconds to wait for DHCP's answer
+local ASK_EVERY_S = 10                    -- seconds between asking a server that did not answer
+local ASK_S = 30 * 60                     -- and how long to go on asking
 
 local function say(line)
   print("systemapps: " .. line)
@@ -110,12 +112,33 @@ while not ipv4.given((fs.net_info("/Network") or {}).address) do
   waited = waited + 1
 end
 
+--
+-- **Asked until it answers** (`docs/packages.md` P6). It was asked once, 5 s
+-- into the boot, and on 27 November the Mac's package server was not
+-- running yet: "connection refused", and the M700 kept JetSki 0.12.105 for
+-- the whole boot and refused to start it. So every `ASK_EVERY_S` until
+-- `ASK_S` have gone, said once; and the index it answers with is kept
+-- (`packages.OFFERED`), which is what the menus offer from.
+--
 local list, why = packages.index(server)
+local asked = 0
 
-if not list then
-  say(("could not ask %s: %s"):format(server, tostring(why)))
-  return
+while not list do
+  if asked == 0 then
+    say(("could not ask %s: %s - asking again every %d s"):format(server, tostring(why), ASK_EVERY_S))
+  end
+
+  if asked >= ASK_S then
+    say(("%s did not answer in %d s: %s; nothing brought"):format(server, ASK_S, tostring(why)))
+    return
+  end
+
+  sys.sleep(tick_hz * ASK_EVERY_S)
+  asked = asked + ASK_EVERY_S
+  list, why = packages.index(server)
 end
+
+if asked > 0 then say(("%s answered after %d s"):format(server, asked)) end
 
 local failed = false
 

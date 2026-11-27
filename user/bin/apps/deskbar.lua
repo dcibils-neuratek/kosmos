@@ -75,6 +75,7 @@
 local ui = use("/Kosmos/Libraries/ui.lua")
 local menudata = use("/Kosmos/Libraries/deskbarmenu.lua")
 local files = use("/Kosmos/Libraries/files.lua")
+local packages = use("/Kosmos/Libraries/packages.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
 -- The *kit's* palette, not a copy of it.
 --
@@ -659,6 +660,14 @@ local function picture(program)
   if icon_of[program] == nil then
     local attrs = fs.getattr(program)
 
+    -- Not here yet, and being brought: its package's picture (P6). Kept
+    -- only once the program is there, whose own may differ.
+    if not attrs then
+      local p = packages.for_program(program)
+
+      if p and p.icon ~= "" then return p.icon end
+    end
+
     icon_of[program] = (attrs and attrs.icon) or "App_Generic"
     print(("deskbar: %s draws as %s"):format(program, icon_of[program]))
   end
@@ -720,7 +729,10 @@ local function refresh()
 
     rows[#rows + 1] = { starting = true, program = s.program,
                         title = title_of(s.program), icon = picture(s.program),
-                        failed = s.failed }
+                        failed = s.failed,
+                        -- Brought from the package server before it starts,
+                        -- this far (`docs/packages.md` P6).
+                        installing = s.installing }
 
     if s.failed then
       print(("deskbar: %s did not start: %s"):format(title_of(s.program),
@@ -744,7 +756,8 @@ local function refresh()
 
     if not was or was.handle ~= row.handle or was.title ~= row.title
        or was.focused ~= row.focused or was.hidden ~= row.hidden
-       or was.program ~= row.program or was.failed ~= row.failed then
+       or was.program ~= row.program or was.failed ~= row.failed
+       or was.installing ~= row.installing then
       changed = true
 
       if row.starting and not row.failed then
@@ -1453,6 +1466,8 @@ function bar:draw(g)
       local fade = w_.failed and 128 or (w_.starting and breath()) or nil
 
       g:icon(s.x + 4, iy, w_.icon .. ".png", ICON, fade)
+
+      if w_.installing and not w_.failed then g:install_mark(s.x + 4, iy, ICON, w_.installing) end
     end
 
     --
@@ -1470,6 +1485,9 @@ function bar:draw(g)
     if w_.failed then
       text = text .. " did not start"
       ink = theme.bad or 0xffe04848
+    elseif w_.installing then
+      text = ("%s, installing %d%%"):format(text, math.floor(w_.installing * 100))
+      ink = halfway((theme.strip_text or theme.tab_text), face)
     elseif w_.starting then
       ink = halfway((theme.strip_text or theme.tab_text), face)
     end
@@ -1668,10 +1686,16 @@ if DOCKED then
   local drag = nil                -- an icon pressed and maybe dragged (`bar:mouse`)
   local act, save_pins, show_tip_text, paint_cell, paint_ground, lens_drawing, lens_redraw, hit_at
 
+  -- A pin the package server offers and this machine does not have, by
+  -- name: its package's facts (`docs/packages.md` P6) - asked with
+  -- `absent`, below, on the dock's clock.
+  local offered_pin = {}
+
   local function pinned_icon(name)
     local attrs = programs[name]
+    local p = offered_pin[name]
 
-    return attrs and attrs.icon or nil
+    return attrs and attrs.icon or (p and p.icon ~= "" and p.icon) or nil
   end
 
   --
@@ -1700,6 +1724,16 @@ if DOCKED then
         local there = ok and path and fs.getattr(path) ~= nil
 
         if there then found[name] = true end
+
+        -- **Not here, and offered** (P6): drawn with its arrow, and a
+        -- press installs it - the window manager does, from a launch.
+        local p = not there and packages.for_program(name) or nil
+
+        if (p ~= nil) ~= (offered_pin[name] ~= nil) then
+          offered_pin[name] = p
+          changed = true
+        end
+
         if (not there) ~= (absent[name] == true) then
           absent[name] = (not there) or nil
           changed = true
@@ -1723,6 +1757,8 @@ if DOCKED then
     for _, it in ipairs(items) do
       if it.kind == "app" then
         it.absent = (absent[it.name] and not it.running and not it.starting) or nil
+        it.offered = (it.absent and offered_pin[it.name]) or nil
+        if it.offered then it.title = it.offered.title or it.title end
       end
     end
 
@@ -1782,8 +1818,17 @@ if DOCKED then
     else
       -- Grown upwards from where its foot is: the row's dots stay put.
       -- Faded when its program is not there.
-      g:icon(x + (it.w - size) // 2, cy + dock.ICON // 2 - 3 - size, it.icon .. ".png", size,
-             it.absent and 96 or nil)
+      local ix, iy = x + (it.w - size) // 2, cy + dock.ICON // 2 - 3 - size
+
+      g:icon(ix, iy, it.icon .. ".png", size,
+             it.offered and ui.OFFERED_FADE or it.absent and 96 or nil)
+
+      -- On its way, offered, or made for another Kosmos (P6).
+      if it.installing then
+        g:install_mark(ix, iy, size, it.installing)
+      elseif it.offered then
+        g:install_mark(ix, iy, size, "offered")
+      end
 
       -- Open, and in front: a dot, or a line, 3 under the picture - it
       -- was 9 off the dock's bottom edge, which left it nearer the edge
@@ -2024,7 +2069,12 @@ if DOCKED then
   function act(it)
     local what, arg = dock.action(it)
 
-    if what == "launch" and it.absent then
+    if what == "launch" and it.offered then
+      -- Offered by the package server: the window manager brings it and
+      -- opens it, and the dock shows it coming (`docs/packages.md` P6).
+      fs.send("/Running/wm", { type = "launch", program = arg, wait = false })
+      print(("deskbar: the dock's %s is offered, so installed and launched"):format(arg))
+    elseif what == "launch" and it.absent then
       -- Nothing to start: said where the press was, and nothing asked.
       local attrs = programs[it.name]
       local title = (attrs and attrs.title) or tostring(it.title or it.name)
@@ -2152,7 +2202,12 @@ if DOCKED then
 
     local name = tip_name(it)
 
-    if it.absent then name = name .. " is not installed" end
+    if it.offered then
+      name = ("%s - click to install (%s)"):format(name,
+             menudata.size_of(packages.to_bring(it.offered)))
+    elseif it.absent then
+      name = name .. " is not installed"
+    end
     show_tip_at(name, win.origin_x + (bar.offset or 0) + it.x + it.w // 2, it)
   end
 
