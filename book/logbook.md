@@ -6619,3 +6619,34 @@ tracker's script is kept out and its cookie never comes back, in an
 ordinary window and a private one. Switching the shield's two switches
 brings both back, which proves the checks can see them, and the private
 window's requests carry both headers. 56 seconds.
+
+## 28 November 2026 - What WireGuard is made of
+
+**In short.** The first step of a VPN for Kosmos is done: the Crypto Kit
+now has every piece of arithmetic WireGuard is built from. Nothing a
+person sees has changed yet; what changed is that the next step, the
+protocol itself, can be written on parts that are already proven.
+
+**What.** WireGuard uses a small, fixed set of primitives and nothing
+else. Kosmos had most of them for HTTPS - ChaCha20, Poly1305, X25519 - and
+lacked four: the two put together as one sealed-box operation (an AEAD),
+the variant of it with a longer nonce, the hash BLAKE2s, and the key
+derivation built on that hash. All four are in the kit, in C, as the rule
+for anything cryptographic says.
+
+**Why.** WireGuard was chosen over OpenVPN and IPsec because it is small
+enough to understand whole, and its cryptography is not negotiable - one
+suite, no options - so there is exactly one way for each piece to be
+right. Building the pieces first, alone, means that when the handshake
+fails in the next step, the arithmetic is not one of the suspects.
+
+**Visible impact.** None yet. The VPN page in Network, the key in the
+Deskbar and `vpn` at the prompt come in V5.
+
+**Measured.** About four thousand checks, on the Mac's own processor and
+again on an Intel one through Rosetta. The sealed box is held to Google's
+Wycheproof vectors - 502 that must seal to the expected bytes and 120
+forgeries that must be refused, with nothing written when they are. The
+hash is held to Python's copy of BLAKE2's reference code, and to the one
+value every WireGuard implementation carries: the hash of the protocol's
+own name. Five deliberate breaks, one at a time, each made the test fail.

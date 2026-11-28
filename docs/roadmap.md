@@ -1608,7 +1608,10 @@ own with no I/O, BLAKE2s and HChaCha20 added to the Crypto Kit, the
 private key behind a keyring door `vpn`. The large step is V3, the stack
 learning two interfaces and a route table. Every recommendation agreed,
 decision 8 among them: a provider's server list later, Mullvad first. Built
-in order, V1 first: BLAKE2s and HChaCha20 in the Crypto Kit.
+in order. **V1 built, 0.12.120** (`testing.md` 18.1037): the ChaCha20-
+Poly1305 AEAD, HChaCha20, XChaCha20-Poly1305, BLAKE2s, HMAC-BLAKE2s and
+HKDF-BLAKE2s in the Crypto Kit, held to Wycheproof and `hashlib`. **Next,
+V2**: the WireGuard Kit, on the Mac, against a reference peer.
 
 **JetSki's private mode - ASKED on 27 November 2026** (Diego: "after this
 we need jetski to have a private mode for safe and anonymouse browsing").
@@ -12732,6 +12735,13 @@ drives - exFAT, writing, NTFS read; (9) other people's files - DOCX, every
 Media Kit format, GIF, WebP, HEIC; (10) Telnet and VNC off in a stable
 build, then the lock screen. Write R1, Mail N1 and the web platform after;
 the laptop's Wi-Fi, touchpad and sleep a season of their own.
+**Three of them next, after the VPN** (Diego, 28 November 2026: "After
+vpn let's do 5 and 8 and 3"): **(5)** memory returned and a day's leak
+test, **then (8)** USB drives - exFAT, writing, NTFS read - **then (3)**
+JetSki's remaining basics - print, session restore, History's list,
+suggestions (find on the page is built, `testing.md` 18.866). Each
+designed first where it changes a window. The rest of the list keeps its
+order after them.
 
 **The order proposed before**, superseded by the one above: JetSki finished, Wi-Fi, sleep
 and wake, M6, updates with a way back, then login and encryption. And the

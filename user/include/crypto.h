@@ -38,6 +38,53 @@ void chacha20(const uint8_t key[32], uint32_t counter,
 void poly1305(const uint8_t key[32], const void *data, size_t bytes,
               uint8_t out[16]);
 
+/* The AEAD of RFC 8439 2.8: ChaCha20 from block 1, Poly1305 keyed by block
+ * 0 over the aad and the ciphertext. `open` checks the tag before it writes
+ * a byte, and answers 0, or -1 with `out` untouched. `in` and `out` may be
+ * the same buffer. The X form takes a 24-byte nonce through HChaCha20
+ * (draft-irtf-cfrg-xchacha), which WireGuard's cookie reply uses. */
+void chacha20poly1305_seal(const uint8_t key[32], const uint8_t nonce[12],
+                           const void *aad, size_t aad_bytes,
+                           const void *in, uint8_t *out, size_t bytes,
+                           uint8_t tag[16]);
+int  chacha20poly1305_open(const uint8_t key[32], const uint8_t nonce[12],
+                           const void *aad, size_t aad_bytes,
+                           const void *in, uint8_t *out, size_t bytes,
+                           const uint8_t tag[16]);
+void hchacha20(const uint8_t key[32], const uint8_t nonce[16],
+               uint8_t out[32]);
+void xchacha20poly1305_seal(const uint8_t key[32], const uint8_t nonce[24],
+                            const void *aad, size_t aad_bytes,
+                            const void *in, uint8_t *out, size_t bytes,
+                            uint8_t tag[16]);
+int  xchacha20poly1305_open(const uint8_t key[32], const uint8_t nonce[24],
+                            const void *aad, size_t aad_bytes,
+                            const void *in, uint8_t *out, size_t bytes,
+                            const uint8_t tag[16]);
+
+/* BLAKE2s (RFC 7693), keyed or not, 1 to 32 bytes out; and HMAC and HKDF
+ * (RFC 2104, 5869) over it - WireGuard's hash, MAC and KDF. */
+struct blake2s {
+    uint32_t h[8];
+    uint64_t t;
+    uint8_t  buffer[64];
+    size_t   held;
+    size_t   out_bytes;
+};
+
+void blake2s_init(struct blake2s *s, size_t out_bytes,
+                  const void *key, size_t key_bytes);
+void blake2s_update(struct blake2s *s, const void *data, size_t bytes);
+void blake2s_final(struct blake2s *s, uint8_t *out);
+void blake2s(uint8_t *out, size_t out_bytes, const void *key, size_t key_bytes,
+             const void *data, size_t bytes);
+void hmac_blake2s(const void *key, size_t key_bytes,
+                  const void *data, size_t bytes, uint8_t out[32]);
+void hkdf_blake2s(const void *salt, size_t salt_bytes,
+                  const void *ikm, size_t ikm_bytes,
+                  const void *info, size_t info_bytes,
+                  uint8_t *out, size_t out_bytes);
+
 void x25519(uint8_t out[32], const uint8_t scalar[32],
             const uint8_t point[32]);
 void x25519_base(uint8_t out[32], const uint8_t scalar[32]);

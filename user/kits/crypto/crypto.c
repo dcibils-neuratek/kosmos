@@ -557,6 +557,166 @@ void poly1305(const uint8_t key[32], const void *data, size_t bytes,
 }
 
 /*------------------------------------------------------------------------
+ * ChaCha20-Poly1305, the AEAD of RFC 8439 2.8, and its extended-nonce
+ * form, XChaCha20-Poly1305 (draft-irtf-cfrg-xchacha). WireGuard seals every
+ * packet with the first and its cookie with the second (`docs/vpn.md` V1);
+ * TLS has BearSSL's own.
+ *
+ * **The Poly1305 key is the cipher's block zero** for this key and nonce,
+ * and the message is enciphered from block one: a fresh one-time key for
+ * every nonce, which is what makes reusing Poly1305's key impossible here
+ * rather than merely forbidden. The MAC covers the associated data and the
+ * ciphertext, each padded to sixteen bytes, then both lengths as 64-bit
+ * little-endian numbers - so moving bytes from one to the other changes it.
+ *
+ * **Opened, the tag is checked before a byte is deciphered**, and compared
+ * in constant time: whether the first wrong byte was early or late is not
+ * something to tell whoever sent it.
+ *----------------------------------------------------------------------*/
+
+static void aead_mac(const uint8_t key[32], const uint8_t nonce[12],
+                     const uint8_t *aad, size_t aad_bytes,
+                     const uint8_t *ct, size_t bytes, uint8_t tag[16])
+{
+    static const uint8_t zeros[16];
+    struct poly1305 p;
+    uint8_t block[64];
+    uint8_t lengths[16];
+    unsigned i;
+
+    chacha20_block(key, 0, nonce, block);
+    poly1305_init(&p, block);
+    memset(block, 0, sizeof(block));
+
+    poly1305_update(&p, aad, aad_bytes);
+    poly1305_update(&p, zeros, (16u - aad_bytes % 16u) % 16u);
+    poly1305_update(&p, ct, bytes);
+    poly1305_update(&p, zeros, (16u - bytes % 16u) % 16u);
+
+    for (i = 0; i < 8; i++) {
+        lengths[i] = (uint8_t)((uint64_t)aad_bytes >> (8 * i));
+        lengths[8 + i] = (uint8_t)((uint64_t)bytes >> (8 * i));
+    }
+
+    poly1305_update(&p, lengths, sizeof(lengths));
+    poly1305_final(&p, tag);
+    memset(&p, 0, sizeof(p));
+}
+
+void chacha20poly1305_seal(const uint8_t key[32], const uint8_t nonce[12],
+                           const void *aad, size_t aad_bytes,
+                           const void *in, uint8_t *out, size_t bytes,
+                           uint8_t tag[16])
+{
+    chacha20(key, 1, nonce, in, out, bytes);
+    aead_mac(key, nonce, aad, aad_bytes, out, bytes, tag);
+}
+
+int chacha20poly1305_open(const uint8_t key[32], const uint8_t nonce[12],
+                          const void *aad, size_t aad_bytes,
+                          const void *in, uint8_t *out, size_t bytes,
+                          const uint8_t tag[16])
+{
+    uint8_t want[16];
+    uint8_t differ = 0;
+    unsigned i;
+
+    aead_mac(key, nonce, aad, aad_bytes, in, bytes, want);
+
+    for (i = 0; i < 16; i++) {
+        differ |= (uint8_t)(want[i] ^ tag[i]);
+    }
+
+    memset(want, 0, sizeof(want));
+
+    if (differ != 0) {
+        return -1;
+    }
+
+    chacha20(key, 1, nonce, in, out, bytes);
+    return 0;
+}
+
+/*
+ * HChaCha20: ChaCha20's twenty rounds over the key and a sixteen-byte
+ * nonce, with no counter and without the final addition, and words 0-3 and
+ * 12-15 taken as a new key. It is what turns a 24-byte nonce - long enough
+ * to pick at random without counting - into a key and an ordinary 12-byte
+ * nonce. Leaving out the addition is safe here because the output is a key
+ * nobody sees, not keystream.
+ */
+void hchacha20(const uint8_t key[32], const uint8_t nonce[16], uint8_t out[32])
+{
+    uint32_t x[16];
+    unsigned i;
+
+    x[0] = 0x61707865u; x[1] = 0x3320646eu; x[2] = 0x79622d32u; x[3] = 0x6b206574u;
+
+    for (i = 0; i < 8; i++) {
+        x[4 + i] = get_le32(key + i * 4);
+    }
+
+    for (i = 0; i < 4; i++) {
+        x[12 + i] = get_le32(nonce + i * 4);
+    }
+
+    for (i = 0; i < 10; i++) {
+        QR(x[0], x[4], x[8],  x[12]);
+        QR(x[1], x[5], x[9],  x[13]);
+        QR(x[2], x[6], x[10], x[14]);
+        QR(x[3], x[7], x[11], x[15]);
+
+        QR(x[0], x[5], x[10], x[15]);
+        QR(x[1], x[6], x[11], x[12]);
+        QR(x[2], x[7], x[8],  x[13]);
+        QR(x[3], x[4], x[9],  x[14]);
+    }
+
+    for (i = 0; i < 4; i++) {
+        put_le32(out + i * 4, x[i]);
+        put_le32(out + 16 + i * 4, x[12 + i]);
+    }
+
+    memset(x, 0, sizeof(x));
+}
+
+/* The subkey and the short nonce an extended nonce stands for: HChaCha20
+ * over its first sixteen bytes, and four zero bytes before its last eight. */
+static void xchacha_split(const uint8_t key[32], const uint8_t nonce[24],
+                          uint8_t subkey[32], uint8_t short_nonce[12])
+{
+    hchacha20(key, nonce, subkey);
+    memset(short_nonce, 0, 4);
+    memcpy(short_nonce + 4, nonce + 16, 8);
+}
+
+void xchacha20poly1305_seal(const uint8_t key[32], const uint8_t nonce[24],
+                            const void *aad, size_t aad_bytes,
+                            const void *in, uint8_t *out, size_t bytes,
+                            uint8_t tag[16])
+{
+    uint8_t subkey[32], short_nonce[12];
+
+    xchacha_split(key, nonce, subkey, short_nonce);
+    chacha20poly1305_seal(subkey, short_nonce, aad, aad_bytes, in, out, bytes, tag);
+    memset(subkey, 0, sizeof(subkey));
+}
+
+int xchacha20poly1305_open(const uint8_t key[32], const uint8_t nonce[24],
+                           const void *aad, size_t aad_bytes,
+                           const void *in, uint8_t *out, size_t bytes,
+                           const uint8_t tag[16])
+{
+    uint8_t subkey[32], short_nonce[12];
+    int r;
+
+    xchacha_split(key, nonce, subkey, short_nonce);
+    r = chacha20poly1305_open(subkey, short_nonce, aad, aad_bytes, in, out, bytes, tag);
+    memset(subkey, 0, sizeof(subkey));
+    return r;
+}
+
+/*------------------------------------------------------------------------
  * X25519. RFC 7748.
  *
  * The key exchange: each side has a secret scalar, sends the public point

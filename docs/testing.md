@@ -44013,3 +44013,52 @@ carried `Sec-GPC: 1` and `DNT: 1`. 56 s. The test's first run failed twice
 on itself - the pixel's cookie took its value from a word the pixel's
 address did not carry, and a second press of the shield closed the panel
 the first had left open - and neither was the browser.
+
+## 18.1037 WireGuard's primitives in the Crypto Kit, V1
+
+`docs/vpn.md` V1 (Diego, 28 November 2026: "Go head with your
+recommendations"). What WireGuard's handshake and transport are built from
+and the kit did not have:
+
+- **The ChaCha20-Poly1305 AEAD** (RFC 8439 2.8). The kit had ChaCha20 and
+  Poly1305 apart, for TLS by BearSSL's own composition; WireGuard needs the
+  composition as a door of its own. `chacha20poly1305_open` checks the tag
+  in constant time before it writes a byte, so a forgery leaves the buffer
+  as it was, and works in place.
+- **HChaCha20 and XChaCha20-Poly1305** (draft-irtf-cfrg-xchacha), the
+  24-byte-nonce form a cookie reply is sealed with.
+- **BLAKE2s** (RFC 7693), keyed and not, 1 to 32 bytes out - WireGuard's
+  hash and its `MAC1` - in a file of its own, `user/kits/crypto/blake2s.c`;
+  **HMAC-BLAKE2s** (RFC 2104 over its 64-byte block), and **HKDF-BLAKE2s**
+  (RFC 5869), which are Noise's KDF and WireGuard's `KDF1` to `KDF3`.
+
+**Test**: `tools/test_crypto.c`, natively and through Rosetta, 4097 and
+4102 checks. Wycheproof's ChaCha20-Poly1305 and XChaCha20-Poly1305 files,
+vendored beside its AES-CCM one, as shipped (`tools/vectors/wycheproof/`):
+502 valid vectors sealed in place to Wycheproof's ciphertext and tag and
+opened back, 120 forgeries refused with the buffer untouched, and 18 of
+another nonce length counted outside the door - the nonce is an array of
+the type's size, so no call could pass one. `wycheproof2c.py` now prefixes
+each file's arrays with its name, so three headers can be included at
+once. The draft's HChaCha20 vector. BLAKE2s at 0, 1, 3, 63, 64, 65, 127,
+128, 129 and 1000 bytes, with keys of 0, 1, 16 and 32 bytes, every short
+output length, whole and fed a byte at a time; HMAC with keys either side
+of the block; HKDF at 32, 64, 96 and lengths ending inside a block - all
+against Python's `hashlib.blake2s`, which is BLAKE2's reference code, and
+`hmac` (`tools/blake2s2c.py`, a header at build time). RFC 7693's own
+vector, and WireGuard's initial chaining key, the hash of
+`Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s`, which every implementation
+carries as a constant.
+
+**Controls**, each a copy of the kit broken in one place and built beside
+the test: the byte counter left out of the last block (154 FAIL lines);
+the last-block flag on the wrong word (156); HKDF's counter from 0 (8);
+the tag compare that never refuses (201 - every forgery opened); the aad's
+length left out of the MAC (1235). The unbroken copy built the same way
+passes.
+
+**Gate**: 162 of 165 suites in 953 s - the Makefile and `crypto.h` reach
+nearly all of them. `x86-player`, `x86-film-load` (its kit's input dry
+once) and `x86-usb-2` (the mouse's longest gap 50.5 ms against 50 while a
+keyboard is plugged) failed under the gate's load, at a load average of 12,
+and all three passed alone in 216 s. None of them touches the Crypto Kit.

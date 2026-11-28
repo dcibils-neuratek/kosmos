@@ -878,6 +878,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/crypto/cmac.c \
              user/kits/crypto/ccm.c \
              user/kits/crypto/kdf.c \
+             user/kits/crypto/blake2s.c \
              user/init/lua_glue.c \
              user/init/sys_user.c \
              user/init/elfimage.c \
@@ -2081,7 +2082,7 @@ $(HOSTDIR)/test_clock: tools/test_clock.c user/init/clock_user.c tools/stubs/clo
 # runs are its two choices.
 TEST_CRYPTO_SRCS := tools/test_crypto.c user/kits/crypto/crypto.c \
                     user/kits/crypto/md4.c user/kits/crypto/cmac.c user/kits/crypto/ccm.c \
-                    user/kits/crypto/kdf.c
+                    user/kits/crypto/kdf.c user/kits/crypto/blake2s.c
 TEST_CRYPTO_BEARSSL := $(addprefix runtime/upstream/bearssl/src/, \
                     aead/ccm.c mac/hmac.c hash/md5.c hash/sha2small.c \
                     symcipher/aes_common.c symcipher/aes_ct64.c \
@@ -2113,12 +2114,23 @@ $(HOSTDIR)/keyring_seed: tools/keyring_seed.c $(TEST_KEYFILE_SRCS) $(TEST_CRYPTO
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser/include -Iuser/servers $(BEARSSL_IFLAGS) -o $@ \
 	        tools/keyring_seed.c $(filter-out tools/test_keyfile.c,$(TEST_KEYFILE_SRCS)) $@.o/*.o
 
-# Wycheproof's AES-CCM vectors, as shipped, made a header (K1).
-$(HOSTDIR)/aes_ccm_vectors.h: tools/vectors/wycheproof/aes_ccm_test.json tools/wycheproof2c.py
+# Wycheproof's AEAD vectors, as shipped, made headers: AES-CCM for the
+# keyring (K1), ChaCha20-Poly1305 and XChaCha20-Poly1305 for WireGuard
+# (`docs/vpn.md` V1).
+$(HOSTDIR)/%_vectors.h: tools/vectors/wycheproof/%_test.json tools/wycheproof2c.py
 	@mkdir -p $(dir $@)
 	python3 tools/wycheproof2c.py $< $@
 
-$(HOSTDIR)/test_crypto: $(TEST_CRYPTO_SRCS) $(TEST_CRYPTO_BEARSSL) user/include/crypto.h $(HOSTDIR)/aes_ccm_vectors.h
+# BLAKE2s, HMAC-BLAKE2s and HKDF-BLAKE2s, as Python's hashlib and hmac
+# compute them (V1): hashlib's BLAKE2 is the reference implementation's code.
+$(HOSTDIR)/blake2s_vectors.h: tools/blake2s2c.py
+	@mkdir -p $(dir $@)
+	python3 tools/blake2s2c.py $@
+
+CRYPTO_VECTORS := $(addprefix $(HOSTDIR)/,aes_ccm_vectors.h chacha20_poly1305_vectors.h \
+                  xchacha20_poly1305_vectors.h blake2s_vectors.h)
+
+$(HOSTDIR)/test_crypto: $(TEST_CRYPTO_SRCS) $(TEST_CRYPTO_BEARSSL) user/include/crypto.h $(CRYPTO_VECTORS)
 	@mkdir -p $(dir $@)
 	@rm -rf $@.o && mkdir -p $@.o
 	cd $@.o && $(HOST_CC) -O1 -w -I$(CURDIR)/runtime/upstream/bearssl/inc \
@@ -2126,7 +2138,7 @@ $(HOSTDIR)/test_crypto: $(TEST_CRYPTO_SRCS) $(TEST_CRYPTO_BEARSSL) user/include/
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser/include -I$(HOSTDIR) $(BEARSSL_IFLAGS) -o $@ \
 	        $(TEST_CRYPTO_SRCS) $@.o/*.o
 
-$(HOSTDIR)/test_crypto_x86: $(TEST_CRYPTO_SRCS) $(TEST_CRYPTO_BEARSSL) user/include/crypto.h $(HOSTDIR)/aes_ccm_vectors.h
+$(HOSTDIR)/test_crypto_x86: $(TEST_CRYPTO_SRCS) $(TEST_CRYPTO_BEARSSL) user/include/crypto.h $(CRYPTO_VECTORS)
 	@mkdir -p $(dir $@)
 	@rm -rf $@.o && mkdir -p $@.o
 	cd $@.o && $(HOST_CC) -arch x86_64 -O1 -w -I$(CURDIR)/runtime/upstream/bearssl/inc \

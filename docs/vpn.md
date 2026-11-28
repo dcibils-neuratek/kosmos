@@ -228,6 +228,11 @@ own, decision 5 - so nothing waits for hardware.
   HKDF WireGuard uses, and XChaCha20-Poly1305. **Test**: RFC 7693's and the
   XChaCha draft's vectors in `tools/test_crypto.c`, natively and through
   Rosetta. **Control**: a vector's byte changed, FAIL.
+  **Built, 0.12.120** (`testing.md` 18.1037): the ChaCha20-Poly1305 AEAD
+  as a door of its own too, held to Wycheproof's ChaCha20-Poly1305 and
+  XChaCha20-Poly1305 files, and BLAKE2s, HMAC and HKDF to Python's
+  `hashlib` and to WireGuard's initial chaining key; five controls, each
+  the kit broken in one place.
 - **V2. The WireGuard Kit**, on the Mac only: the handshake, transport
   data, the replay window, rekeying after two minutes or 2^60 messages,
   keepalive, the cookie reply under load; ChaCha20 on the vector unit.

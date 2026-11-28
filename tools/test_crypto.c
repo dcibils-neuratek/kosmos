@@ -58,6 +58,9 @@
 
 #include "crypto.h"
 #include "aes_ccm_vectors.h"
+#include "chacha20_poly1305_vectors.h"
+#include "xchacha20_poly1305_vectors.h"
+#include "blake2s_vectors.h"
 
 static int failures, checks;
 
@@ -898,6 +901,179 @@ static void check_ccm_door(void)
     }
 }
 
+/*
+ * WireGuard's AEADs (`docs/vpn.md` V1), against Wycheproof: ChaCha20-
+ * Poly1305 with its 12-byte nonce, and XChaCha20-Poly1305 with its 24.
+ * A valid vector is sealed in place and must give Wycheproof's ciphertext
+ * and tag, then opened in place and give the message back; an invalid one
+ * - a changed tag, ciphertext or aad - must be refused with not a byte of
+ * the buffer written. Vectors whose nonce is another length are outside
+ * the door: the nonce is an array of the type's size, so there is no call
+ * that could pass one, and they are counted rather than asked.
+ */
+static int aead_sealed, aead_refused, aead_outside;
+
+static void aead_door(const char *name, const struct aead_vector *vs, size_t count,
+                      size_t nonce_bytes,
+                      void (*seal)(const uint8_t *, const uint8_t *, const void *, size_t,
+                                   const void *, uint8_t *, size_t, uint8_t *),
+                      int (*open)(const uint8_t *, const uint8_t *, const void *, size_t,
+                                  const void *, uint8_t *, size_t, const uint8_t *))
+{
+    static uint8_t data[4096], copy[4096], tag[16];
+    size_t i;
+
+    for (i = 0; i < count; i++) {
+        const struct aead_vector *v = &vs[i];
+        char what[96];
+
+        if (v->nonce_bytes != nonce_bytes || v->tag_bytes != 16 || v->key_bytes != 32) {
+            aead_outside++;
+            continue;
+        }
+
+        if (v->msg_bytes > sizeof data || v->ct_bytes > sizeof data) {
+            checks++, failures++;
+            printf("FAIL: %s vector %d is longer than the test's buffer\n", name, v->id);
+            continue;
+        }
+
+        if (v->valid) {
+            memcpy(data, v->msg, v->msg_bytes);
+            seal(v->key, v->nonce, v->aad, v->aad_bytes, data, data, v->msg_bytes, tag);
+            snprintf(what, sizeof what, "%s sealed, Wycheproof %d", name, v->id);
+            same(what, data, v->ct, v->ct_bytes);
+            snprintf(what, sizeof what, "%s tag, Wycheproof %d", name, v->id);
+            same(what, tag, v->tag, 16);
+
+            checks++;
+            if (open(v->key, v->nonce, v->aad, v->aad_bytes, data, data, v->ct_bytes, v->tag) != 0) {
+                failures++;
+                printf("FAIL: %s refused its own valid vector %d\n", name, v->id);
+            }
+            snprintf(what, sizeof what, "%s opened, Wycheproof %d", name, v->id);
+            same(what, data, v->msg, v->msg_bytes);
+            aead_sealed++;
+        } else {
+            memcpy(data, v->ct, v->ct_bytes);
+            memcpy(copy, v->ct, v->ct_bytes);
+            checks++;
+            if (open(v->key, v->nonce, v->aad, v->aad_bytes, data, data, v->ct_bytes, v->tag) != -1) {
+                failures++;
+                printf("FAIL: %s opened Wycheproof's forgery %d\n", name, v->id);
+            }
+            snprintf(what, sizeof what, "%s left a forgery's bytes alone, Wycheproof %d",
+                     name, v->id);
+            same(what, data, copy, v->ct_bytes);
+            aead_refused++;
+        }
+    }
+}
+
+static void seal12(const uint8_t *k, const uint8_t *n, const void *a, size_t ab,
+                   const void *in, uint8_t *out, size_t b, uint8_t *t)
+{
+    chacha20poly1305_seal(k, n, a, ab, in, out, b, t);
+}
+
+static int open12(const uint8_t *k, const uint8_t *n, const void *a, size_t ab,
+                  const void *in, uint8_t *out, size_t b, const uint8_t *t)
+{
+    return chacha20poly1305_open(k, n, a, ab, in, out, b, t);
+}
+
+static void seal24(const uint8_t *k, const uint8_t *n, const void *a, size_t ab,
+                   const void *in, uint8_t *out, size_t b, uint8_t *t)
+{
+    xchacha20poly1305_seal(k, n, a, ab, in, out, b, t);
+}
+
+static int open24(const uint8_t *k, const uint8_t *n, const void *a, size_t ab,
+                  const void *in, uint8_t *out, size_t b, const uint8_t *t)
+{
+    return xchacha20poly1305_open(k, n, a, ab, in, out, b, t);
+}
+
+static void check_aead_door(void)
+{
+    uint8_t key[32], nonce[16], out[32], want[32];
+    unsigned i;
+
+    aead_door("chacha20-poly1305", chacha20_poly1305_vectors,
+              sizeof chacha20_poly1305_vectors / sizeof chacha20_poly1305_vectors[0],
+              12, seal12, open12);
+    aead_door("xchacha20-poly1305", xchacha20_poly1305_vectors,
+              sizeof xchacha20_poly1305_vectors / sizeof xchacha20_poly1305_vectors[0],
+              24, seal24, open24);
+
+    /* HChaCha20 alone: draft-irtf-cfrg-xchacha-03, 2.2.1. */
+    for (i = 0; i < 32; i++) key[i] = (uint8_t)i;
+    unhex("000000090000004a0000000031415927", nonce);
+    unhex("82413b4227b27bfed30e42508a877d73a0f9e4d58a74a853c12ec41326d3ecdc", want);
+    hchacha20(key, nonce, out);
+    same("hchacha20, draft-irtf-cfrg-xchacha 2.2.1", out, want, 32);
+}
+
+/*
+ * BLAKE2s, its HMAC and its HKDF, against Python's hashlib (the reference
+ * code) and hmac; RFC 7693's appendix B on its own; and the first value a
+ * WireGuard handshake computes, its initial chaining key - the hash of the
+ * protocol's name, which every implementation carries as a constant.
+ */
+static void check_blake2s(void)
+{
+    uint8_t out[128], want[32];
+    struct blake2s s;
+    size_t i, j;
+    char what[96];
+
+    for (i = 0; i < sizeof blake2s_vectors / sizeof blake2s_vectors[0]; i++) {
+        const struct blake2s_vector *v = &blake2s_vectors[i];
+
+        blake2s(out, v->hash_bytes, v->key, v->key_bytes, v->msg, v->msg_bytes);
+        snprintf(what, sizeof what, "blake2s, %zu bytes, key %zu, out %zu",
+                 v->msg_bytes, v->key_bytes, v->hash_bytes);
+        same(what, out, v->hash, v->hash_bytes);
+
+        /* The same, fed a byte at a time: the buffer's edge, every byte. */
+        blake2s_init(&s, v->hash_bytes, v->key, v->key_bytes);
+        for (j = 0; j < v->msg_bytes; j++) blake2s_update(&s, v->msg + j, 1);
+        blake2s_final(&s, out);
+        snprintf(what, sizeof what, "blake2s byte by byte, %zu bytes, key %zu, out %zu",
+                 v->msg_bytes, v->key_bytes, v->hash_bytes);
+        same(what, out, v->hash, v->hash_bytes);
+    }
+
+    for (i = 0; i < sizeof hmac_blake2s_vectors / sizeof hmac_blake2s_vectors[0]; i++) {
+        const struct hmac_vector *v = &hmac_blake2s_vectors[i];
+
+        hmac_blake2s(v->key, v->key_bytes, v->msg, v->msg_bytes, out);
+        snprintf(what, sizeof what, "hmac-blake2s, key %zu, %zu bytes",
+                 v->key_bytes, v->msg_bytes);
+        same(what, out, v->mac, 32);
+    }
+
+    for (i = 0; i < sizeof hkdf_blake2s_vectors / sizeof hkdf_blake2s_vectors[0]; i++) {
+        const struct hkdf_vector *v = &hkdf_blake2s_vectors[i];
+
+        memset(out, 0, sizeof out);
+        hkdf_blake2s(v->salt, v->salt_bytes, v->ikm, v->ikm_bytes, v->info, v->info_bytes,
+                     out, v->okm_bytes);
+        snprintf(what, sizeof what, "hkdf-blake2s, salt %zu, ikm %zu, info %zu, out %zu",
+                 v->salt_bytes, v->ikm_bytes, v->info_bytes, v->okm_bytes);
+        same(what, out, v->okm, v->okm_bytes);
+    }
+
+    /* RFC 7693, appendix B: BLAKE2s-256("abc"). */
+    unhex("508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982", want);
+    blake2s(out, 32, NULL, 0, "abc", 3);
+    same("blake2s-256(\"abc\"), RFC 7693 appendix B", out, want, 32);
+
+    unhex("60e26daef327efc02ec335e2a025d2d016eb4206f87277f52d38d1988b78cd36", want);
+    blake2s(out, 32, NULL, 0, "Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s", 37);
+    same("WireGuard's initial chaining key", out, want, 32);
+}
+
 static const char *aes_used;
 
 static void check_ccm(void)
@@ -925,6 +1101,8 @@ int main(void)
     check_kdf();
     check_ccm();
     check_ccm_door();
+    check_aead_door();
+    check_blake2s();
 
     if (failures) {
         printf("FAIL: %d of %d checks on the Crypto Kit's primitives\n",
@@ -938,7 +1116,11 @@ int main(void)
            "HMAC-MD5, AES-CMAC, SP 800-108 KDF and AES-CCM; the AES-CCM "
            "door against Wycheproof: %d sealed with 256-bit keys, %d forgeries "
            "refused and zeroed, %d of sizes it does not take refused - AES "
-           "by %s)\n",
-           checks, ccm_sealed_256, ccm_refused, ccm_outside, aes_used);
+           "by %s; and WireGuard's: ChaCha20-Poly1305 and XChaCha20-Poly1305 "
+           "against Wycheproof, %d sealed and opened, %d forgeries refused "
+           "untouched, %d nonces of another length outside the door; "
+           "HChaCha20, BLAKE2s, HMAC-BLAKE2s and HKDF-BLAKE2s)\n",
+           checks, ccm_sealed_256, ccm_refused, ccm_outside, aes_used,
+           aead_sealed, aead_refused, aead_outside);
     return 0;
 }
