@@ -1596,6 +1596,12 @@ whole gate runs beside it, and once alone on a host still settling from it
 its host's load is a suite to fix, not to rerun: find whether it measures
 the kit or the Mac - its worst pass was 9.9 ms against a 23.2 ms device -
 and make it wait for the thing rather than for the host.
+**`x86-player` the same way** (0.12.120's and 0.12.121's gates, 28
+November): "the tone breaks 0.9345 s in", a break in the album as heard,
+under the whole gate both times and passing alone both times. Two sound
+suites failing only under the gate's load is one question - whether the
+guest's sound, or the host's QEMU, is starved - and it is asked once, for
+both.
 
 **A VPN - AGREED on 28 November 2026** (Diego: "How hard is to implement a
 VPN client for kosmos?", then "Write the VPN design", and "Go head with
@@ -1610,8 +1616,10 @@ learning two interfaces and a route table. Every recommendation agreed,
 decision 8 among them: a provider's server list later, Mullvad first. Built
 in order. **V1 built, 0.12.120** (`testing.md` 18.1037): the ChaCha20-
 Poly1305 AEAD, HChaCha20, XChaCha20-Poly1305, BLAKE2s, HMAC-BLAKE2s and
-HKDF-BLAKE2s in the Crypto Kit, held to Wycheproof and `hashlib`. **Next,
-V2**: the WireGuard Kit, on the Mac, against a reference peer.
+HKDF-BLAKE2s in the Crypto Kit, held to Wycheproof and `hashlib`. **V2
+built, 0.12.121** (18.1038): the WireGuard Kit, held to wireguard-go both
+ways, and ChaCha20 on the vector unit. **Next, V3**: two interfaces in the
+stack.
 
 **JetSki's private mode - ASKED on 27 November 2026** (Diego: "after this
 we need jetski to have a private mode for safe and anonymouse browsing").

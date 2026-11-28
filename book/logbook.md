@@ -6650,3 +6650,40 @@ forgeries that must be refused, with nothing written when they are. The
 hash is held to Python's copy of BLAKE2's reference code, and to the one
 value every WireGuard implementation carries: the hash of the protocol's
 own name. Five deliberate breaks, one at a time, each made the test fail.
+
+## 28 November 2026 - WireGuard, spoken by Kosmos
+
+**In short.** Kosmos can now speak WireGuard. A piece of the system, the
+WireGuard Kit, carries out the whole protocol - the handshake, sealing
+and opening every packet, and all the clocks that decide when to make new
+keys - and it has talked to the real thing, wireguard-go, a thousand
+packets each way, in both directions. It does not reach the network yet:
+that is the next step, when Kosmos's network stack learns to send some
+traffic through a tunnel.
+
+**What.** WireGuard is two messages to agree on keys, then every IP
+packet sealed with ChaCha20-Poly1305 and numbered, so a copy replayed by
+an attacker is noticed. Around that is a small set of timers: new keys
+every two minutes, a handshake retried after five seconds of silence and
+given up after ninety, a keepalive so the server does not wonder, and
+every key forgotten after nine minutes alone. The kit does all of that
+without owning a socket or a clock: it is handed bytes and the time and
+hands bytes back. That is what lets the same code run inside Kosmos and,
+today, in a test on the Mac.
+
+**Why.** A protocol is only right if the other side agrees, and two
+copies of the same code always agree with each other. The proof is that
+case exactly: with one byte of a label changed, the kit still talked to
+itself happily, and only wireguard-go refused it. So the reference is
+wireguard-go itself, run as a small program on its own private network
+stack - which needs no root, so it ran with nobody at the keyboard.
+
+**Visible impact.** None yet; the VPN page and the Deskbar's key come in
+V5.
+
+**Measured.** A handshake in about 25 milliseconds against wireguard-go.
+ChaCha20 now runs four blocks at once on the processor's vector unit, so
+sealing a full packet takes 1.77 microseconds instead of 2.57 - about six
+gigabits a second on one core, far more than any connection it will
+carry. Six deliberate breaks of the kit, one at a time, each failed the
+test.

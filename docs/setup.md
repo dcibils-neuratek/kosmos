@@ -83,6 +83,17 @@ with Diego's yes. Nothing in `make test` needs it.
 brew install acpica          # Homebrew; the binary is `iasl`
 ```
 
+**And Go, for one test's peer** (`docs/vpn.md` V2, 28 November 2026):
+`tools/wgpeer` is `wireguard-go` on its own user-space network stack, the
+reference the WireGuard Kit is held to in `make host-check`. Nothing in the
+system is written in Go and nothing in an image is built by it. Its
+modules come from Go's proxy the first time and are held to
+`tools/wgpeer/go.sum`; after that the build is offline.
+
+```
+brew install go              # 1.27.4 on 28 November 2026
+```
+
 ### Verify
 
 ```

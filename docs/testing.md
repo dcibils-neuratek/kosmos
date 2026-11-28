@@ -44062,3 +44062,64 @@ nearly all of them. `x86-player`, `x86-film-load` (its kit's input dry
 once) and `x86-usb-2` (the mouse's longest gap 50.5 ms against 50 while a
 keyboard is plugged) failed under the gate's load, at a load average of 12,
 and all three passed alone in 216 s. None of them touches the Crypto Kit.
+
+## 18.1038 The WireGuard Kit, V2 - against wireguard-go
+
+`docs/vpn.md` V2. **The kit**, `user/kits/wireguard/wireguard.c` and
+`user/include/wireguard.h`: one interface and one peer, no I/O - handed
+bytes and the time, handing bytes back through three functions - written
+from the WireGuard paper. Noise IKpsk2 both ways; transport data with a
+counter nonce, padded to 16 and trimmed back by the packet's own length;
+the replay window, RFC 6479's ring of 2048; the responder's keys waiting
+in `next` until the peer is seen using them; AllowedIPs on what arrives;
+mac1 always, mac2 and the cookie reply when the caller says the machine
+is under load; the timers - rekey at two minutes or 2^60 messages, the
+initiation retried at five seconds and a jitter, given up at ninety, a
+keepalive after ten seconds of silence back, a new handshake after
+fifteen of no answer, PersistentKeepalive, and every key forgotten after
+nine minutes. An initiation not newer than the last, or within 20 ms of
+it, is refused. Every secret compared in constant time and wiped after.
+
+**ChaCha20 on the vector unit**: four blocks at once, a vector per state
+word and a block per lane, in GCC's vector types - 68 NEON operations on
+AArch64 and SSE2 on x86-64 from one source, the scalar block kept as the
+tail and the reference. On this Mac, ChaCha20 721 to 1195 MB/s, and a
+1420-byte packet sealed in 1.77 µs rather than 2.57 - about 6 Gb/s on one
+core. `tools/test_crypto.c` holds the four-wide path to the scalar block
+at every length either side of 256 and counters that wrap past 2^32, in
+place and not; **control**: two lanes' counters swapped, 169 FAIL lines.
+
+**Test**: `tools/test_wireguard.c` in `make host-check`, natively and
+through Rosetta, 41 checks. First the kit against itself on a clock the
+test turns, through a wire the test holds: a packet held through the
+handshake; a thousand packets each way on one handshake; a datagram
+repeated, a changed one, and a packet from an address the peer is not
+allowed - each refused; rekeying at two minutes with packets flowing; a
+lost initiation retried at five seconds, with a pre-shared key; giving up
+at 90 s, the held packets let go; every key gone at nine minutes; an old
+initiation replayed, refused by its timestamp; under load, a cookie, and
+the retry carrying it answered; and the replay window against a plain
+model of it on 200,000 random counters, without a disagreement. Then
+against **wireguard-go** (`tools/wgpeer`, decision 5 - Go is a host tool
+of this test alone, `docs/setup.md`), over a real socket: the kit
+initiating, a handshake in 25 ms and 1000 of 1000 packets echoed from
+inside its tunnel; the same with a pre-shared key; wireguard-go
+initiating and the kit responding. **Control**: wireguard-go told another
+public key for us - no session in 7 s, not one datagram answered.
+
+**Controls on the kit**, each a copy broken in one place: the send and
+receive keys swapped (8 FAIL); the pre-shared key left out of the
+responder (3, wireguard-go's initiation among them); the replay window's
+mark ignored (4); the initiation's timestamp not compared (2); mac1's
+label one byte off (4 - **seen only by wireguard-go**, since two copies of
+the kit agree with each other); the initiation never retried (3). The
+unbroken copy passes. Writing the test found one thing, in the kit:
+`wg->st` was made true only by `wg_tick`, so a session read as down for
+the moment between a response and the next tick; every door now ends by
+making it true. And GCC found what clang had let pass, a cookie's 16-byte
+key handed to a MAC declared to read 32.
+
+**Gate**: 164 of 165 suites in 982 s, `host` with the WireGuard test in
+95 s. `x86-player` broke its tone under the gate's load, as in 0.12.120's
+gate, and passed alone in 136 s - on the roadmap beside `x86-film-load`
+as one question about sound under load.

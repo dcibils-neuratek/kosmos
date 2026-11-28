@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-28, at 0.12.120. Pushed to 0.12.0; 0.12.1 to
-0.12.120 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-11-28, at 0.12.121. Pushed to 0.12.0; 0.12.1 to
+0.12.121 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -370,9 +370,13 @@ in `wgd`, a process the stack routes through as `tun0`, the protocol a kit
 with no I/O, eight decisions all taken. **V1 is 0.12.120** (`testing.md`
 18.1037): the ChaCha20-Poly1305 AEAD, HChaCha20, XChaCha20-Poly1305,
 BLAKE2s, HMAC-BLAKE2s and HKDF-BLAKE2s in the Crypto Kit, held to
-Wycheproof and Python's `hashlib`. **Next, V2**: the WireGuard Kit on the
-Mac (`tools/test_wireguard.c`) against `wireguard-go`, and ChaCha20 on the
-vector unit.
+Wycheproof and Python's `hashlib`. **V2 is 0.12.121** (18.1038): the
+WireGuard Kit (`user/kits/wireguard/`), no I/O, held in
+`tools/test_wireguard.c` to itself on a test's clock and to wireguard-go
+(`tools/wgpeer`, Go a host tool of this test alone) both ways; ChaCha20
+four blocks at once. **Next, V3**: `struct iface` and a route table in
+`net.c`, `tun0` driven by an echoing test process (`x86-tun`) - the big
+step, and the stack, so every network suite runs.
 **After the VPN** (Diego, 28 November: "After vpn let's do 5 and 8 and
 3"): the daily-driver list's (5) memory returned and a day's leak test,
 (8) USB drives - exFAT, writing, NTFS read - and (3) JetSki's remaining

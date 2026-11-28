@@ -240,6 +240,13 @@ own, decision 5 - so nothing waits for hardware.
   kernel's own test vectors, then a handshake and a thousand packets each
   way with a reference peer on this Mac. **Control**: a peer with the wrong
   public key - no session.
+  **Built, 0.12.121** (`testing.md` 18.1038): the kit, `user/kits/wireguard/`,
+  held to itself on a test's clock and to wireguard-go (`tools/wgpeer`) in
+  both directions, with and without a pre-shared key, a handshake in about
+  25 ms; ChaCha20 four blocks at once, a packet sealed in 1.77 µs. The
+  paper and the kernel have no fixed vectors for a handshake - every one
+  is made of fresh ephemeral keys - so the reference is wireguard-go
+  itself, and the replay window is held to a model of it.
 - **V3. Two interfaces in the stack.** `struct iface`, the route table,
   source addresses by route, DNS by route, the kill switch - with `tun0`
   driven by a test process that echoes packets back, no cryptography yet.

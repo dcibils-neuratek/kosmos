@@ -117,8 +117,11 @@ def suite(names, tier, subjects, why):
 # The machine itself: boots, processors, memory, the tests inside the kernel.
 # ---------------------------------------------------------------------------
 
-suite("host", "core", ["core", "files:tools/test_audiobands.c"],
-      "make host-check: every decoder, kfs.lua, the crypto, the drivers' decode halves, the "
+suite("host", "core", ["core", "files:tools/test_audiobands.c", "files:tools/test_crypto.c",
+                       "files:tools/test_wireguard.c", "files:tools/wgpeer/*",
+                       "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
+      "make host-check: every decoder, kfs.lua, the crypto, WireGuard against wireguard-go, "
+      "the drivers' decode halves, the "
       "GPU emulator, the LLM's dot products and greps across user/ - the whole tree on the Mac")
 suite("arm-kernel x86-kernel", "core", ["core", "files:tests/*"],
       "run_tests.py: the kernel's own TAP suite (tests/tests.c) - syscalls, IPC, memory, threads")

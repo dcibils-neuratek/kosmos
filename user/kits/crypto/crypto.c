@@ -333,12 +333,94 @@ void chacha20_block(const uint8_t key[32], uint32_t counter,
     }
 }
 
+/*
+ * Four blocks at once on the vector unit (`docs/vpn.md` V2): one vector
+ * per word of the state, each of its four lanes a different block - the
+ * counter is the only word that differs between them - so a quarter-round
+ * is the scalar one with every operation four wide. GCC's vector types,
+ * which the compiler turns into NEON and SSE2 from this one source; the
+ * scalar `chacha20_block` above stays the reference it is held to
+ * (`tools/test_crypto.c`) and the tail it finishes on.
+ */
+typedef uint32_t u32x4 __attribute__((vector_size(16)));
+
+#define ROT4(v, n) (((v) << (n)) | ((v) >> (32 - (n))))
+#define QR4(a, b, c, d)                                 \
+    do {                                                \
+        a += b; d ^= a; d = ROT4(d, 16);                \
+        c += d; b ^= c; b = ROT4(b, 12);                \
+        a += b; d ^= a; d = ROT4(d, 8);                 \
+        c += d; b ^= c; b = ROT4(b, 7);                 \
+    } while (0)
+
+static void chacha20_x4(const uint32_t s[16], const uint8_t *in, uint8_t *out)
+{
+    u32x4 x[16], o[16];
+    unsigned i, j;
+
+    for (i = 0; i < 16; i++) {
+        o[i] = (u32x4){s[i], s[i], s[i], s[i]};
+    }
+    o[12] += (u32x4){0, 1, 2, 3};
+
+    for (i = 0; i < 16; i++) {
+        x[i] = o[i];
+    }
+
+    for (i = 0; i < 10; i++) {
+        QR4(x[0], x[4], x[8],  x[12]);
+        QR4(x[1], x[5], x[9],  x[13]);
+        QR4(x[2], x[6], x[10], x[14]);
+        QR4(x[3], x[7], x[11], x[15]);
+
+        QR4(x[0], x[5], x[10], x[15]);
+        QR4(x[1], x[6], x[11], x[12]);
+        QR4(x[2], x[7], x[8],  x[13]);
+        QR4(x[3], x[4], x[9],  x[14]);
+    }
+
+    for (i = 0; i < 16; i++) {
+        x[i] += o[i];
+    }
+
+    /* Each block's words gathered into rows of four and XORed sixteen
+     * bytes at a time - every machine Kosmos runs on is little-endian, so
+     * a row in a register is the row's bytes. Loads and stores through
+     * `__builtin_memcpy`, since a freestanding `memcpy` is a call. */
+    for (j = 0; j < 4; j++) {
+        for (i = 0; i < 16; i += 4) {
+            u32x4 row = {x[i][j], x[i + 1][j], x[i + 2][j], x[i + 3][j]}, v;
+            size_t at = j * 64 + i * 4;
+
+            __builtin_memcpy(&v, in + at, 16);
+            v ^= row;
+            __builtin_memcpy(out + at, &v, 16);
+        }
+    }
+}
+
 void chacha20(const uint8_t key[32], uint32_t counter,
               const uint8_t nonce[12], const uint8_t *in, uint8_t *out,
               size_t bytes)
 {
     uint8_t block[64];
     size_t at = 0;
+
+    if (bytes >= 256) {
+        uint32_t s[16];
+        unsigned i;
+
+        s[0] = 0x61707865u; s[1] = 0x3320646eu; s[2] = 0x79622d32u; s[3] = 0x6b206574u;
+        for (i = 0; i < 8; i++) s[4 + i] = get_le32(key + i * 4);
+        for (i = 0; i < 3; i++) s[13 + i] = get_le32(nonce + i * 4);
+
+        while (bytes - at >= 256) {
+            s[12] = counter;
+            chacha20_x4(s, in + at, out + at);
+            counter += 4;
+            at += 256;
+        }
+    }
 
     while (at < bytes) {
         size_t take = bytes - at;

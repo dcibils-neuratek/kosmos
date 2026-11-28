@@ -902,6 +902,50 @@ static void check_ccm_door(void)
 }
 
 /*
+ * ChaCha20's four-wide path (`docs/vpn.md` V2) against the scalar block
+ * it replaces: every length either side of 256, where the vector path
+ * starts and ends, a full packet and more; counters that wrap past 2^32
+ * inside a group of four; in place and not.
+ */
+static void check_chacha_lanes(void)
+{
+    static const size_t lengths[] = {0, 1, 63, 64, 65, 255, 256, 257, 511, 512, 513,
+                                     767, 1023, 1024, 1420, 1500, 4096};
+    static const uint32_t counters[] = {0, 1, 0xfffffffdu, 0xffffffffu};
+    static uint8_t in[4096], got[4096], want[4096], block[64];
+    uint8_t key[32], nonce[12];
+    size_t l, c, i;
+    char what[96];
+
+    for (i = 0; i < sizeof in; i++) in[i] = (uint8_t)(i * 31 + 7);
+    for (i = 0; i < 32; i++) key[i] = (uint8_t)(i * 3 + 1);
+    for (i = 0; i < 12; i++) nonce[i] = (uint8_t)(0xa0 + i);
+
+    for (l = 0; l < sizeof lengths / sizeof lengths[0]; l++) {
+        for (c = 0; c < sizeof counters / sizeof counters[0]; c++) {
+            size_t n = lengths[l], at;
+            uint32_t ctr = counters[c];
+
+            for (at = 0; at < n; at += 64, ctr++) {
+                chacha20_block(key, ctr, nonce, block);
+                for (i = 0; i < 64 && at + i < n; i++) want[at + i] = in[at + i] ^ block[i];
+            }
+
+            chacha20(key, counters[c], nonce, in, got, n);
+            snprintf(what, sizeof what, "chacha20 four-wide, %zu bytes from counter %08x",
+                     n, counters[c]);
+            same(what, got, want, n);
+
+            memcpy(got, in, n);
+            chacha20(key, counters[c], nonce, got, got, n);
+            snprintf(what, sizeof what, "chacha20 four-wide in place, %zu bytes from %08x",
+                     n, counters[c]);
+            same(what, got, want, n);
+        }
+    }
+}
+
+/*
  * WireGuard's AEADs (`docs/vpn.md` V1), against Wycheproof: ChaCha20-
  * Poly1305 with its 12-byte nonce, and XChaCha20-Poly1305 with its 24.
  * A valid vector is sealed in place and must give Wycheproof's ciphertext
@@ -1101,6 +1145,7 @@ int main(void)
     check_kdf();
     check_ccm();
     check_ccm_door();
+    check_chacha_lanes();
     check_aead_door();
     check_blake2s();
 
@@ -1119,7 +1164,8 @@ int main(void)
            "by %s; and WireGuard's: ChaCha20-Poly1305 and XChaCha20-Poly1305 "
            "against Wycheproof, %d sealed and opened, %d forgeries refused "
            "untouched, %d nonces of another length outside the door; "
-           "HChaCha20, BLAKE2s, HMAC-BLAKE2s and HKDF-BLAKE2s)\n",
+           "HChaCha20, BLAKE2s, HMAC-BLAKE2s and HKDF-BLAKE2s; ChaCha20 four-wide "
+           "held to its scalar block)\n",
            checks, ccm_sealed_256, ccm_refused, ccm_outside, aes_used,
            aead_sealed, aead_refused, aead_outside);
     return 0;
