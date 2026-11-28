@@ -514,6 +514,14 @@ static int l_allow(lua_State *L)
     return 0;
 }
 
+/* `webkit.allow_cookies(list)`: the sites allowed cross-site cookies, one a
+ * line; false in a private window. */
+static int l_allow_cookies(lua_State *L)
+{
+    lua_pushboolean(L, webkit_allow_cookies(luaL_checkstring(L, 1)));
+    return 1;
+}
+
 /* `v:anyway()`: its refused page loaded, its certificate taken as it is,
  * for this view alone; false when nothing was refused. */
 static int v_anyway(lua_State *L)
@@ -834,6 +842,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "private", l_private },
         { "settings", l_settings }, { "zoom", l_zoom },
         { "said", l_said },       { "allow", l_allow },
+        { "allow_cookies", l_allow_cookies },
         { "downloads", l_downloads }, { "download_cancel", l_download_cancel },
         { "download_forget", l_download_forget },
         { "inspector_files", l_inspector_files },           { "inspector_size", l_inspector_size },

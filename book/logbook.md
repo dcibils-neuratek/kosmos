@@ -6582,3 +6582,40 @@ something else happens to.
 **Measured.** `x86-private` now checks that the private window opens on
 its start page with its title, and that Control-Shift-N in an ordinary
 window opens a second, private JetSki on that page.
+
+## 28 November 2026 - Trackers' cookies refused, and a private window that asks not to be tracked
+
+**In short.** No JetSki window accepts cookies from third parties any more:
+a cookie belongs to the site whose page you are on, and a tracker's cookie
+embedded in that page is refused - including the ones kept before today,
+which are never sent again. A site that needs them, as some sign-ins do,
+can be allowed them from the shield. A private window allows no site past
+its lists or its cookies, and every request it makes says "do not track
+me, do not sell my data".
+
+**What.** P3 of `docs/private.md`, and B3 of `docs/adblock.md`, which it
+needed. WebKit's cookie store, curl's, already had the strict policy; the
+kit now turns it on for every window, and holds the first page until it is
+on. A patch to WebKit (0047) adds the two things it lacked: a list of
+sites allowed cross-site cookies, read from a file the shield's new switch
+writes, and the `Sec-GPC` and `DNT` headers on a private window's
+requests. A private window's network process cannot reach `/Home` at all,
+so it cannot read that list - nothing allowed by construction, not by a
+check.
+
+**Why.** Third-party cookies are how a tracker recognises the same person
+on a thousand unrelated sites. Refusing them costs ordinary browsing
+almost nothing and takes away the commonest way of being followed.
+Global Privacy Control is the header some privacy laws now make binding.
+
+**Visible impact.** The shield's panel has a second switch, *Allow
+cross-site cookies on this site*. In a private window the panel says every
+list is on and offers no switches.
+
+**Measured.** A new suite, `x86-tracking`, gives the browser two sites
+for the first time: QEMU hands a second address, 10.0.2.50, to a second
+server on the Mac. A page on one loads a tracker from the other; the
+tracker's script is kept out and its cookie never comes back, in an
+ordinary window and a private one. Switching the shield's two switches
+brings both back, which proves the checks can see them, and the private
+window's requests carry both headers. 56 seconds.

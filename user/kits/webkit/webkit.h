@@ -121,6 +121,15 @@ unsigned webkit_kept(int id, struct webkit_kept *out, unsigned room);
  */
 void webkit_allow_sites(const char *list);
 
+/*
+ * **Sites allowed cross-site cookies** (`adblock.md` B3): one site a line,
+ * each allowing itself and every host under it, whose pages may have third
+ * parties' cookies, which every other page is refused. Kept in
+ * `/Home/Settings/Filters/cookies-allowed`; 0 in a private window, which
+ * keeps nothing and allows no site.
+ */
+int webkit_allow_cookies(const char *list);
+
 /* What happened to the views together since the last pump. */
 struct webkit_events {
     int opened, opener;            /* a view a page opened, and whose page */

@@ -43971,3 +43971,45 @@ Control-Shift-N, and a second JetSki must ask for it, open "JetSki -
 Private" and load its start page. The shots are kept in `build/private/`.
 `x86-jetski`'s control `returnless` names the key line, which now ends in
 `PRIVATE.key(c)`, and moved with it.
+
+## 18.1036 Tracking protection at its strongest, P3 - and B3
+
+`docs/private.md` P3, with `adblock.md` B3 built in it, for every window
+(Diego, 28 November 2026: "Go ahead").
+
+- **Third parties' cookies refused, in every window.** The WebKit Kit sets
+  curl's cookie policy to `ExclusivelyFromMainDocumentDomain` as its lists
+  start: a cookie is set and sent only for the page's own site, and a
+  tracker's cookie kept before is never sent again - which is what
+  "cleared the first time" was for. The first load waits for the policy as
+  it waits for the lists, or a page could set a tracker's cookie first.
+- **Sites allowed cross-site cookies** (Diego, 16 November: "a way to opt
+  out for cookies on a site-basis"): a second switch in the shield's
+  panel, *Allow cross-site cookies on <site>*. The list is
+  `/Home/Settings/Filters/cookies-allowed`, one site a line, written by
+  the kit (`webkit.allow_cookies`), and read again by the network process
+  whenever the policy is set - **WebKit patch 0047**, in `CookieJarDB`.
+- **A private window allows nothing past**: the kit refuses the sites
+  allowed past blocking, and its network process, handed no `/Home`,
+  finds no site allowed cookies. Its shield's panel says every list is on,
+  and shows no switches.
+- **`Sec-GPC: 1` and `DNT: 1`** on every request of a private window -
+  patch 0047 again, in `NetworkDataTaskCurl`, for the one session that is
+  ephemeral. An ordinary window sends neither.
+
+**Test**: `x86-tracking`, new (`tools/run_tracking.py`). Two servers on
+this Mac, the site at 10.0.2.2 and a tracker at 10.0.2.50 - an address
+QEMU's network hands to `nc` (`guestfwd`), so the browser sees two sites.
+The site's page loads the tracker's `tracker.js`, which a list keeps out,
+and its pixel, which sets a cookie; its second page asks for the pixel
+again. In an ordinary window: `tracker.js` never asked for, the tracker's
+cookie not sent back, the site's own sent back, no `Sec-GPC` or `DNT`.
+**Controls, in the same window**: *Allow cross-site cookies* switched on
+for 10.0.2.2 and the tracker's cookie comes back; *Block adverts and
+trackers* switched off and `tracker.js` is asked for. Then Control-Shift-N
+and the same pages in a private window: both kept out although the site is
+allowed both in `/Home`, and every request, the site's and the tracker's,
+carried `Sec-GPC: 1` and `DNT: 1`. 56 s. The test's first run failed twice
+on itself - the pixel's cookie took its value from a word the pixel's
+address did not carry, and a second press of the shield closed the panel
+the first had left open - and neither was the browser.

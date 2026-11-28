@@ -1,0 +1,117 @@
+Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+
+Third parties' cookies refused, with sites allowed them one at a time, and
+a private window's requests asking not to be tracked (Kosmos
+docs/adblock.md B3, docs/private.md P3). The WebKit Kit sets curl's
+cookie policy to ExclusivelyFromMainDocumentDomain for every window; a
+site a person allowed cross-site cookies is a line of
+/Home/Settings/Filters/cookies-allowed, read again whenever the policy is
+set, and a page on it may have third parties' cookies, which some
+sign-ins need. A private window's network process cannot reach /Home, so
+no site is allowed there. Its session, the only ephemeral one, adds
+Sec-GPC: 1 and DNT: 1 to every request.
+
+diff -ruN a/Source/WebCore/platform/network/curl/CookieJarDB.cpp b/Source/WebCore/platform/network/curl/CookieJarDB.cpp
+--- a/Source/WebCore/platform/network/curl/CookieJarDB.cpp	2026-11-28 13:54:28.864176356 -0300
++++ b/Source/WebCore/platform/network/curl/CookieJarDB.cpp	2026-11-28 13:54:28.898895399 -0300
+@@ -358,6 +358,44 @@
+     return (m_acceptPolicy == CookieAcceptPolicy::Always || m_acceptPolicy == CookieAcceptPolicy::OnlyFromMainDocumentDomain || m_acceptPolicy == CookieAcceptPolicy::ExclusivelyFromMainDocumentDomain);
+ }
+ 
++// Kosmos: the policy set, and the sites a person allowed cross-site cookies
++// read again with it (Kosmos docs/adblock.md B3; Diego, 16 November 2026:
++// "have a way to opt out for cookies on a site-basis"). Third parties'
++// cookies are refused for every page, and a page on one of these sites -
++// some sign-ins need it - may have them. The list is a file of one site a
++// line, which the WebKit Kit writes and then sets the policy again; a
++// private window's network process is handed no /Home, so it finds none.
++void CookieJarDB::setAcceptPolicy(CookieAcceptPolicy policy)
++{
++    m_acceptPolicy = policy;
++#if OS(KOSMOS)
++    m_crossSiteAllowed.clear();
++    auto bytes = FileSystem::readEntireFile("/Home/Settings/Filters/cookies-allowed"_s);
++    if (!bytes)
++        return;
++    for (auto line : String::fromUTF8(bytes->span()).split('\n')) {
++        auto site = line.trim(isASCIIWhitespace<char16_t>).convertToASCIILowercase();
++        if (!site.isEmpty())
++            m_crossSiteAllowed.append(WTF::move(site));
++    }
++#endif
++}
++
++#if OS(KOSMOS)
++// A page on an allowed site, or on a host under one.
++bool CookieJarDB::crossSiteAllowed(const URL& firstParty) const
++{
++    auto host = firstParty.host().convertToASCIILowercase();
++    for (auto& site : m_crossSiteAllowed) {
++        if (host == site)
++            return true;
++        if (host.length() > site.length() && host.endsWith(site) && host[host.length() - site.length() - 1] == '.')
++            return true;
++    }
++    return false;
++}
++#endif
++
+ bool CookieJarDB::checkCookieAcceptPolicy(const URL& firstParty, const URL& url)
+ {
+     if (m_acceptPolicy == CookieAcceptPolicy::Always)
+@@ -373,6 +411,11 @@
+     if (RegistrableDomain(firstParty).matches(url))
+         return true;
+ 
++#if OS(KOSMOS)
++    if (crossSiteAllowed(firstParty))
++        return true;
++#endif
++
+     // third-party resources can read or write cookies if they have pre-existing cookies.
+     if (m_acceptPolicy == CookieAcceptPolicy::OnlyFromMainDocumentDomain && hasCookies(url))
+         return true;
+diff -ruN a/Source/WebCore/platform/network/curl/CookieJarDB.h b/Source/WebCore/platform/network/curl/CookieJarDB.h
+--- a/Source/WebCore/platform/network/curl/CookieJarDB.h	2026-11-28 13:54:28.857766695 -0300
++++ b/Source/WebCore/platform/network/curl/CookieJarDB.h	2026-11-28 13:54:28.898740231 -0300
+@@ -56,7 +56,7 @@
+     WEBCORE_EXPORT void open();
+     bool isEnabled() const;
+ 
+-    void setAcceptPolicy(CookieAcceptPolicy policy) { m_acceptPolicy = policy; }
++    void setAcceptPolicy(CookieAcceptPolicy);
+     CookieAcceptPolicy acceptPolicy() const { return m_acceptPolicy; }
+ 
+     HashSet<String> allDomains();
+@@ -75,6 +75,10 @@
+ 
+ private:
+     CookieAcceptPolicy m_acceptPolicy { CookieAcceptPolicy::Always };
++#if OS(KOSMOS)
++    Vector<String> m_crossSiteAllowed;
++    bool crossSiteAllowed(const URL& firstParty) const;
++#endif
+     String m_databasePath;
+ 
+     bool m_detectedDatabaseCorruption { false };
+diff -ruN a/Source/WebKit/NetworkProcess/curl/NetworkDataTaskCurl.cpp b/Source/WebKit/NetworkProcess/curl/NetworkDataTaskCurl.cpp
+--- a/Source/WebKit/NetworkProcess/curl/NetworkDataTaskCurl.cpp	2026-11-28 13:54:28.870634350 -0300
++++ b/Source/WebKit/NetworkProcess/curl/NetworkDataTaskCurl.cpp	2026-11-28 13:54:28.899008026 -0300
+@@ -136,6 +136,17 @@
+     if (status == RequestStatus::NewRequest && !m_blockingCookies)
+         appendCookieHeader(request);
+ 
++#if OS(KOSMOS)
++    // Kosmos: a private window's requests ask not to be tracked or sold
++    // (Kosmos docs/private.md P3) - Global Privacy Control, which some
++    // laws make binding, and Do Not Track, which none do. A private
++    // window's session, and only it, is ephemeral.
++    if (m_session->sessionID().isEphemeral()) {
++        request.setHTTPHeaderField("Sec-GPC"_s, "1"_s);
++        request.setHTTPHeaderField(HTTPHeaderName::DNT, "1"_s);
++    }
++#endif
++
+     // Creates a CurlRequest in suspended state.
+     // Then, NetworkDataTaskCurl::resume() will be called and communication resumes.
+     const auto captureMetrics = shouldCaptureExtraNetworkLoadMetrics() ? CurlRequest::CaptureNetworkLoadMetrics::Extended : CurlRequest::CaptureNetworkLoadMetrics::Basic;

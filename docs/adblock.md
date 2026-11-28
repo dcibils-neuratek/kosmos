@@ -316,7 +316,14 @@ M700: requests made, bytes, cookies kept, load time.
   EasyPrivacy, with sites allowed them one at a time (a patch to
   `CookieJarDB`), and the trackers' cookies cleared the first time. Test: a page on one host that a second host sets a cookie
   for; the second's cookie is not in `cookies.db`. Control: the policy
-  `Always`, and it is.
+  `Always`, and it is. **Built in 0.12.119** with `private.md` P3
+  (`testing.md` 18.1036): curl's `ExclusivelyFromMainDocumentDomain`, set
+  by the kit for every window, so a tracker's cookie kept before is never
+  sent again rather than deleted; *Allow cross-site cookies on this site*
+  in the shield's panel, kept in `/Home/Settings/Filters/cookies-allowed`
+  and read by the network process (WebKit patch 0047). Tested in a page
+  with a tracker on a second host, its cookie sent back only with the
+  site allowed. Settings' list of them waits for B5.
 - **B4. The shield.** Counts from `contentRuleListNotification`, the
   pop-over, *Off for this site*. **Corrected 16 November, before it is
   built**: an allowlist compiled alone cannot do it - WebKit evaluates

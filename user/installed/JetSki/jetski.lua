@@ -1158,6 +1158,27 @@ local function hand_allowed()
 end
 hand_allowed()
 
+-- **Sites allowed cross-site cookies** (`adblock.md` B3): every other page
+-- is refused third parties' cookies, by the kit, in every window. The list
+-- is the kit's file, one site a line, which the network process reads; a
+-- private window allows none.
+local COOKIES_FILE = "/Home/Settings/Filters/cookies-allowed"
+local cookie_sites = {}
+do
+  local text = not PRIVATE.on and fs.read(COOKIES_FILE) or nil
+  for line in (type(text) == "string" and text or ""):gmatch("[^\n]+") do
+    local site = line:match("^%s*(.-)%s*$")
+    if site ~= "" then cookie_sites[#cookie_sites + 1] = site:lower() end
+  end
+end
+
+local function cookies_allowed(site)
+  for _, s in ipairs(cookie_sites) do
+    if s == site then return true end
+  end
+  return false
+end
+
 -- The lists in use, by the names people know them by.
 local LIST_NAMES = { easylist = "EasyList", easyprivacy = "EasyPrivacy",
                      ["easylist-cookie"] = "EasyList Cookie", cookie = "EasyList Cookie" }
@@ -1186,6 +1207,8 @@ end
 local shieldpanel = ui.view{ w = 420, h = 10, hidden = true }
 local blocking_switch = ui.switch{ on = true }
 shieldpanel:add(blocking_switch)
+local cookies_switch = ui.switch{ on = false }
+shieldpanel:add(cookies_switch)
 local SHIELD_LH = 22
 
 local function shield_words()
@@ -1206,7 +1229,8 @@ local function shield_height()
     y = y + SHIELD_LH + 6
     if #list > 0 then y = y + SHIELD_LH * (1 + #list + (all > #list and 1 or 0)) end
   end
-  return y + 6 + 2 * SHIELD_LH + 8 + blocking_switch.h + 12
+  if PRIVATE.on then return y + 6 + 2 * SHIELD_LH + 8 + 2 * SHIELD_LH + 12 end
+  return y + 6 + 2 * SHIELD_LH + 8 + blocking_switch.h + 8 + cookies_switch.h + 12
 end
 
 function shieldpanel:draw(g)
@@ -1253,15 +1277,35 @@ function shieldpanel:draw(g)
          thousands(month.cookies)), theme.text)
   y = y + SHIELD_LH + 8
   g:fill(1, y - 6, self.w - 2, 1, theme.line_soft)
+  -- A private window: every list on every page, and no site's cookies let
+  -- through - so no switch to say otherwise (`docs/private.md` P3).
+  blocking_switch.hidden, cookies_switch.hidden = PRIVATE.on, PRIVATE.on
+  if PRIVATE.on then
+    g:text(14, y, "In a private window every list is on,", theme.text)
+    g:text(14, y + SHIELD_LH, "and no site is allowed past them.", theme.text_dim)
+    if not self.said then
+      self.said = true
+      print("jetski: the shield's panel, private: every list on")
+    end
+    return
+  end
   g:text(14, y + (blocking_switch.h - gfx.height()) // 2,
          ui.fitted(("Block adverts and trackers on %s"):format(site), self.w - 40 - blocking_switch.w),
          theme.text)
   blocking_switch.x, blocking_switch.y = self.w - 14 - blocking_switch.w, y
+  y = y + blocking_switch.h + 8
+  g:text(14, y + (cookies_switch.h - gfx.height()) // 2,
+         ui.fitted(("Allow cross-site cookies on %s"):format(site), self.w - 40 - cookies_switch.w),
+         theme.text)
+  cookies_switch.x, cookies_switch.y = self.w - 14 - cookies_switch.w, y
   if not self.said then
     self.said = true
     local x, sy = blocking_switch:in_window()
     print(("jetski: blocking switch at %d,%d"):format(x + blocking_switch.w // 2,
                                                        sy + blocking_switch.h // 2))
+    x, sy = cookies_switch:in_window()
+    print(("jetski: cookies switch at %d,%d"):format(x + cookies_switch.w // 2,
+                                                      sy + cookies_switch.h // 2))
   end
 end
 
@@ -1276,6 +1320,7 @@ end
 local function shield_open()
   local site, here, list, all, month = shield_words()
   blocking_switch.on = not site_allowed(site)
+  cookies_switch.on = cookies_allowed(site)
   shieldpanel.said = false
   shieldpanel.x = math.max(8, shield.x + shield.w - shieldpanel.w)
   shieldpanel.y = HEAD + 2
@@ -1299,6 +1344,20 @@ blocking_switch.on_change = function(_, on)
   fs.write(ALLOWED_FILE, allowed)
   hand_allowed()
   print(("jetski: blocking %s for %s"):format(on and "on" or "off", site))
+  web.reload()
+end
+
+cookies_switch.on_change = function(_, on)
+  local site = site_of(page.address)
+  if site == "" or PRIVATE.on then return end
+  local list = {}
+  for _, s in ipairs(cookie_sites) do
+    if s ~= site then list[#list + 1] = s end
+  end
+  if on then list[#list + 1] = site end
+  cookie_sites = list
+  if have then webkit.allow_cookies(#list > 0 and table.concat(list, "\n") .. "\n" or "") end
+  print(("jetski: cross-site cookies %s on %s"):format(on and "allowed" or "refused", site))
   web.reload()
 end
 

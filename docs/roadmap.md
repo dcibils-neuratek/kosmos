@@ -1588,6 +1588,28 @@ for - this one's failures among them - and the race between an install
 `systemapps` is making and one a click asks for, of the same package,
 closed: one waits for the other.
 
+**`x86-film-load` runs dry on a busy host** (seen 27 and 28 November 2026,
+`testing.md` 18.1033 and 18.1036's gates). "the kit's input ran dry 1
+times" in four seconds under the four display-band spinners, while the
+whole gate runs beside it, and once alone on a host still settling from it
+(load average 8.9); it passes alone on a quiet host. A suite that fails on
+its host's load is a suite to fix, not to rerun: find whether it measures
+the kit or the Mac - its worst pass was 9.9 ms against a 23.2 ms device -
+and make it wait for the thing rather than for the host.
+
+**A VPN - AGREED on 28 November 2026** (Diego: "How hard is to implement a
+VPN client for kosmos?", then "Write the VPN design", and "Go head with
+your recommendations"). `docs/vpn.md` (feature set, architecture, steps V1-V6, seven
+decisions, each with a recommendation), `docs/vpn.html` (Network's VPN
+page, adding one, the Deskbar's key, the blocked state, `vpn` at the
+prompt) and `docs/vpn-architecture.png`. WireGuard only: `wgd`, a process
+the stack treats as a second interface `tun0`, the protocol a kit of its
+own with no I/O, BLAKE2s and HChaCha20 added to the Crypto Kit, the
+private key behind a keyring door `vpn`. The large step is V3, the stack
+learning two interfaces and a route table. Every recommendation agreed,
+decision 8 among them: a provider's server list later, Mullvad first. Built
+in order, V1 first: BLAKE2s and HChaCha20 in the Crypto Kit.
+
 **JetSki's private mode - ASKED on 27 November 2026** (Diego: "after this
 we need jetski to have a private mode for safe and anonymouse browsing").
 A private window keeps nothing once it closes - no history, cookies, cache,
@@ -1610,8 +1632,11 @@ history or tabs on `/Home`'s disk - and its network process is handed no
 JetSki's menu, Control-Shift-N, *Open link in a private window*, a private
 start page saying what is and is not kept, a *JetSki Private* launcher,
 and the mask on its Deskbar button - a window's `badge`, which `wm` hands
-the Deskbar. **Next, P3**: every list, `adblock.md` B3's third-party
-cookies, `Sec-GPC` and `DNT`; then P4.
+the Deskbar. **P3 built, 0.12.119** (18.1036): third parties' cookies
+refused in every window (`adblock.md` B3), a site allowed them from the
+shield, a private window allowing no site past blocking or cookies, and
+`Sec-GPC` and `DNT` from a private window (WebKit patch 0047). **Next,
+P4**: a plainer fingerprint.
 
 **Applications keep their state when closed, as on a phone** - Diego, 12
 October 2026: "what if all apps in kosmos have a state like apps do on

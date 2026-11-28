@@ -355,8 +355,12 @@ menu, Control-Shift-N, *Open link in a private window*, the private start
 page (`JetSki/start.lua`, a `data:` page), a *JetSki Private* launcher, and
 the mask on the window's Deskbar button (a window's `badge`, through `wm`).
 `wm`, `ui.lua` and the Deskbar changed, so the whole gate runs before the
-push. **Next**: P3 (every list, B3's third-party cookies, GPC and DNT) and
-P4 (the fingerprint).
+push. **P3 is 0.12.119** (18.1036): curl's strict cookie policy for every
+window - `adblock.md` B3 - *Allow cross-site cookies* a site at a time from
+the shield, nothing allowed past in a private window, and `Sec-GPC` and
+`DNT` on a private window's requests (WebKit patch 0047); `x86-tracking`
+puts a tracker on a second host, 10.0.2.50, through QEMU's `guestfwd`.
+**Next**: P4 (the fingerprint), then Tor asked about again (decision 6).
 
 
 **Paused V7 and designed three things, 22 November 2026** (Diego: "ok then

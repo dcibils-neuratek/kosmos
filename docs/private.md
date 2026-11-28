@@ -204,6 +204,12 @@ and what it skips writing. Nothing new is a loop over bytes.
   "tracker" from a second host - blocked; a second host's cookie - not
   set; the request's headers, read by the test's server - both there.
   **Control**: an ordinary window with the tracker allowed, and it loads.
+  **Built, 0.12.119** (`testing.md` 18.1036): curl's
+  `ExclusivelyFromMainDocumentDomain` for every window, *Allow cross-site
+  cookies* a site at a time from the shield, a private window allowing no
+  site past either, and `Sec-GPC` and `DNT` from its ephemeral session
+  (WebKit patch 0047). `navigator.globalPrivacyControl`, the header's
+  script-side twin, is not there yet.
 - **P4. A plainer fingerprint** (if decision 5 says so): the user agent,
   the WebGL renderer string, permissions refused. **Test**: a page reads
   `navigator.userAgent` and `WEBGL_debug_renderer_info` and posts them to

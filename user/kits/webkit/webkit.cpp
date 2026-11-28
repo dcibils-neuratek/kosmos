@@ -61,6 +61,7 @@
 #include <WebKit/WKURLResponse.h>
 #include <WebKit/WKView.h>
 #include <WebKit/WKViewClient.h>
+#include <WebKit/WKHTTPCookieStoreRef.h>
 #include <WebKit/WKWebsiteDataStoreConfigurationRef.h>
 #include <WebKit/WKWebsiteDataStoreRef.h>
 #include <WebKit/WKWebsitePolicies.h>
@@ -1107,6 +1108,7 @@ WKUserContentControllerRef contentController()
 }
 
 WKUserContentExtensionStoreRef ruleStore();
+WKWebsiteDataStoreRef dataStore();
 
 void releaseHeld();
 
@@ -1229,12 +1231,41 @@ WKUserContentExtensionStoreRef ruleStore()
     return store;
 }
 
+/*
+ * **Third parties' cookies refused** (`docs/adblock.md` B3, `docs/private.md`
+ * P3), in every window: curl's policy `ExclusivelyFromMainDocumentDomain`,
+ * under which a cookie is set and sent only for the page's own site, and a
+ * tracker's cookie kept before is never sent again. A site a person allowed
+ * is a line of `/Home/Settings/Filters/cookies-allowed`, which the network
+ * process reads again each time the policy is set (WebKit patch 0047). The
+ * first load waits for the policy as it waits for the lists, or a page
+ * could set a tracker's cookie before it arrived.
+ */
+const char cookiesAllowedFile[] = "/Home/Settings/Filters/cookies-allowed";
+
+void cookiePolicySet(void*)
+{
+    fprintf(stderr, "webkit: third parties' cookies refused\n");
+    if (rules.compiling && !--rules.compiling)
+        releaseHeld();
+}
+
+void setCookiePolicy(bool holding)
+{
+    if (holding)
+        rules.compiling++;
+    WKHTTPCookieStoreSetHTTPCookieAcceptPolicy(WKWebsiteDataStoreGetHTTPCookieStore(dataStore()),
+        kWKHTTPCookieAcceptPolicyExclusivelyFromMainDocumentDomain, nullptr,
+        holding ? cookiePolicySet : nullptr);
+}
+
 void startRules()
 {
     if (rules.started)
         return;
     rules.started = true;
     rules.from = WTF::MonotonicTime::now();
+    setCookiePolicy(true);
 
     struct Folder { const char* path; const char* tag; };
     for (auto folder : { Folder { "/Kosmos/Filters", "kosmos-" }, Folder { "/Home/Settings/Filters", "home-" } }) {
@@ -2148,6 +2179,13 @@ extern "C" unsigned webkit_kept(int id, struct webkit_kept* out, unsigned room)
 extern "C" void webkit_allow_sites(const char* list)
 {
     allowedSites.clear();
+    // A private window has every list on every page (`docs/private.md`
+    // P3): no site is allowed past them, whatever an ordinary window was
+    // told.
+    if (privately) {
+        fprintf(stderr, "webkit: a private window - no site allowed past blocking\n");
+        return;
+    }
     for (const char* at = list ? list : ""; *at;) {
         size_t length = strcspn(at, "\n");
         const char* from = at;
@@ -2164,6 +2202,31 @@ extern "C" void webkit_allow_sites(const char* list)
     }
     fprintf(stderr, "webkit: %zu site%s allowed past blocking\n",
         static_cast<size_t>(allowedSites.size()), allowedSites.size() == 1 ? "" : "s");
+}
+
+/*
+ * **Sites allowed cross-site cookies** (`adblock.md` B3): the list, one
+ * site a line, written where the network process reads it, and the policy
+ * set again so that it does. Refused in a private window, whose network
+ * process could not read it, and which keeps nothing.
+ */
+extern "C" int webkit_allow_cookies(const char* list)
+{
+    if (privately)
+        return 0;
+    FileSystem::makeAllDirectories("/Home/Settings/Filters"_s);
+    const char* text = list ? list : "";
+    size_t length = strlen(text);
+    if (!FileSystem::overwriteEntireFile(String::fromLatin1(cookiesAllowedFile),
+            std::span(reinterpret_cast<const uint8_t*>(text), length)))
+        return 0;
+    if (rules.started)
+        setCookiePolicy(false);
+    unsigned sites = 0;
+    for (const char* at = text; *at; at += strcspn(at, "\n"), at += *at ? 1 : 0)
+        sites += strspn(at, " \t\r") != strcspn(at, "\n");
+    fprintf(stderr, "webkit: cross-site cookies allowed on %u site%s\n", sites, sites == 1 ? "" : "s");
+    return 1;
 }
 
 extern "C" int webkit_anyway(int id)

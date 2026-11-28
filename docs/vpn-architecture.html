@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  A VPN for Kosmos and what it stands on: wgd, a process holding WireGuard,
+  which the network stack treats as a second interface; the WireGuard Kit;
+  the Crypto Kit's primitives; the keyring's `vpn` door. The busiest path -
+  a packet out through the tunnel - drawn through it (O), and one coming
+  back (I). Drawn on 28 November 2026, before it is built; `docs/vpn.md` is
+  the argument and `docs/vpn.html` the windows.
+
+  Rendered to docs/vpn-architecture.png by headless Chrome at twice its
+  size, as docs/private-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VPN architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+<body>
+<h1>A VPN for Kosmos - what it stands on</h1>
+<p class="sub">WireGuard runs in <code>wgd</code>, a process of its own that the network stack treats as a second interface, <code>tun0</code>. A packet routed to the tunnel goes to <code>wgd</code> in a ring. <code>wgd</code> seals it with the Crypto Kit's ChaCha20-Poly1305 and sends it to the VPN's server as UDP, through a port it bound on the stack's real interface. The protocol is a kit with no I/O, so the same code runs in <code>wgd</code> and in a host test against a reference peer. The private key stays behind the keyring's <code>vpn</code> door, which only <code>wgd</code> holds.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>processes and servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">O</span><span>a packet out through the tunnel</span><span class="f">I</span><span>one coming back</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box"><b>JetSki, Mail, every program</b><p>unchanged: the Network Kit's TCP and UDP, and their packets routed through the tunnel without knowing <span class="f">O1</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Network</b><p>a sidebar and a <b>VPN</b> page: the list, its switch, status, <i>Add from file</i>, <i>New</i></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>the Deskbar</b><p>the VPN's key beside the network's: connected, connecting, down and blocked</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>vpn</code></b><p>at the prompt: the list, <code>on</code>, <code>off</code>, <code>status</code></p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>wgconf.lua</code></b><p>a <code>.conf</code> read and written: <code>[Interface]</code>, <code>[Peer]</code>. Network, <code>vpn</code> and Tracker's file type use the one copy</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>indicators.lua</code></b><p>asks <code>/Network/VPN</code> on its own clock, never in a repaint</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Processes and servers</h2>
+      <div class="row" style="grid-template-columns:1.25fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b><code>net.c</code>, the stack</b><p>two interfaces, <code>eth0</code> and <code>tun0</code>, each a <code>struct iface</code>. A route table, longest prefix first: the tunnel's networks to <code>tun0</code> <span class="f">O2</span>, the VPN server's own address to <code>eth0</code> always <span class="f">O5</span>. The source address and DNS follow the route. The kill switch drops what would go to a <code>tun0</code> that is down. <code>/Network/VPN</code>, <code>vpnproto.h</code></p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>wgd</code></b><p>WireGuard's process: the kit's state per peer, one UDP port bound on the stack, the tun ring. Drains every packet waiting before it sleeps <span class="f">O3</span> <span class="f">I2</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="ring">tun ring - IP packets, SPSC, <code>tunring.h</code> (new)</div>
+        <div class="ring">bound UDP port's ring - <code>NET_OP_UDP_BIND</code> (there)</div>
+        <div class="ring">eth ring - frames, <code>ethring.h</code> (there)</div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box"><b>the card's driver</b><p>unchanged: the server's datagrams are frames like any other <span class="f">O6</span> <span class="f">I1</span></p></div>
+        <div class="box new"><span class="tag">NEW DOOR</span><b>the keyring</b><p>a kind and a door, <code>vpn</code>, held by <code>wgd</code> alone. It hands over the private key once, at start</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C, in <code>wgd</code>'s process)</h2>
+      <div class="row" style="grid-template-columns:1.3fr 1fr">
+        <div class="box new"><span class="tag">NEW KIT</span><b>the WireGuard Kit - <code>user/kits/wireguard/</code></b><p>Noise IKpsk2, transport data, the replay window, rekeying, keepalive, the cookie. Given bytes and a clock, and hands back bytes. No I/O, so <code>tools/test_wireguard.c</code> runs it on the Mac against a reference peer <span class="f">O4</span> <span class="f">I3</span></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b>the Crypto Kit</b><p>there: ChaCha20, Poly1305, X25519. New: <b>BLAKE2s</b>, its HMAC and HKDF, <b>HChaCha20</b> and XChaCha20-Poly1305. ChaCha20 on the vector unit</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>regions and endpoints</b><p>the rings are regions. On, off and status are messages, never packets</p></div>
+        <div class="box"><b>capabilities</b><p><code>wgd</code> is handed one bound port and the tun ring, never the card. The stack is handed no key</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>O - a packet out through the tunnel</h3>
+      <ol><li><b>O1</b> A program's TCP segment is sent, as today.</li>
+          <li><b>O2</b> The stack's route lookup sends it to <code>tun0</code>, and the packet goes into the tun ring: one copy.</li>
+          <li><b>O3</b> <code>wgd</code> wakes and takes every packet waiting.</li>
+          <li><b>O4</b> The kit adds a counter and seals it with ChaCha20-Poly1305. This step is where the time goes.</li>
+          <li><b>O5</b> Into the bound port's ring as a datagram to the server, and routed through <code>eth0</code> by the server's own route.</li>
+          <li><b>O6</b> IP and Ethernet headers, the eth ring, the wire.</li></ol></div>
+    <div class="card"><h3>I - one coming back</h3>
+      <ol><li><b>I1</b> The server's datagram reaches <code>wgd</code>'s bound port.</li>
+          <li><b>I2</b> <code>wgd</code> takes it from the ring.</li>
+          <li><b>I3</b> Its counter is checked against the replay window before anything is decrypted. It is opened, and the source must be one of the peer's <code>AllowedIPs</code>.</li>
+          <li><b>I4</b> Into the tun ring, and the stack takes it as if <code>tun0</code> were a card.</li></ol></div>
+    <div class="card"><h3>What sees what</h3>
+      <table>
+        <tr><td>The network you are on</td><td>UDP to one server, and nothing inside it</td></tr>
+        <tr><td>Sites you visit</td><td>the VPN server's address</td></tr>
+        <tr><td>The VPN's provider</td><td>what your network used to see</td></tr>
+        <tr><td>The stack</td><td>packets, never a key</td></tr>
+        <tr><td><code>wgd</code></td><td>only what is routed to it</td></tr>
+      </table></div>
+  </div>
+</div>
+</body>
+</html>

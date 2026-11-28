@@ -1182,6 +1182,16 @@ SUITES = [
                         "user/kits/webkit", "user/lib", "user/kits/network",
                         "user/servers/net.c", *WEBKIT, *W5)),
 
+    # **Tracking protection** (`docs/private.md` P3, `adblock.md` B3): a
+    # tracker on a second host kept out and its cookie refused, in an
+    # ordinary window and a private one, the shield's switches as controls,
+    # and a private window's Sec-GPC and DNT.
+    Suite("x86-tracking", ["python3", "tools/run_tracking.py", X86,
+                           "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_tracking.py", "user/installed/JetSki",
+                        "user/kits/webkit", "user/lib", "user/kits/network",
+                        "user/servers/net.c", *WEBKIT, *W5)),
+
     # **W5d's OpenSSL** (`docs/w5.md`): its own `evp_test` over every
     # vector file, `bntest` and `sslapitest` over its test certificates,
     # each run's results held line for line to this Mac's. In three parts
