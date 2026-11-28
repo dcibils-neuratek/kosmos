@@ -124,6 +124,62 @@ local function network_now()
   return info
 end
 
+--
+-- **The VPN** (`docs/vpn.md` V5, `docs/vpn.html`'s *In the Deskbar*): a key
+-- beside the network's, and only while one is on - filled while connected,
+-- hollow while the handshake is under way, struck through while the tunnel
+-- is down and the kill switch is holding traffic back. From `wgd`'s door,
+-- which a bar holds because it declares `needs vpn`; nil without it, or
+-- while every VPN is off, and then nothing is drawn.
+--
+local have_vpn, vpn_lib = pcall(use, "/Kosmos/Libraries/vpn.lua")
+
+local function vpn_now()
+  if not have_vpn then return nil end
+
+  local ok, st = pcall(vpn_lib.status)
+
+  if not ok or type(st) ~= "table" or st.state == "off" then return nil end
+  if st.state == "up" then return "vpn", st end
+  if st.kill_switch and st.problem then return "unshielded", st end
+
+  return "shield", st
+end
+
+--
+-- What a click on the key opens: every VPN kept, the one on said and each
+-- a switch - choosing one turns it on, choosing the one on turns it off -
+-- and Network's VPN page. A list of menu items, for each bar to open in its
+-- own place.
+--
+function M.vpn_items(launch)
+  local items = {}
+
+  if not have_vpn then return items end
+
+  local st = select(2, pcall(vpn_lib.status))
+  local on = type(st) == "table" and st.state ~= "off" and st.name or nil
+
+  for _, v in ipairs(vpn_lib.list()) do
+    local here = v.name == on
+
+    items[#items + 1] = {
+      text = v.name .. (here and ("  -  " .. (st.state == "up" and "Connected" or "Connecting")) or ""),
+      disabled = v.broken ~= nil,
+      on_choose = function()
+        if here then vpn_lib.down() else vpn_lib.on(v.name) end
+        print("indicators: vpn " .. v.name .. (here and " off" or " asked on"))
+      end,
+    }
+  end
+
+  items[#items + 1] = { text = "Network's VPN page...", on_choose = function()
+    launch("/Kosmos/Apps/network.lua", "vpn")
+  end }
+
+  return items
+end
+
 -- Used and total, in MB: `meters.memory`, as System Monitor reads them.
 local function memory_now()
   local ok, m = pcall(fs.read, "/Devices/memory")
@@ -192,6 +248,7 @@ function M.new(who)
     heard.now = clock.now()
     heard.level, heard.muted = volume_now()
     heard.network = network_now() and "wired" or "offline"
+    heard.vpn, heard.vpn_status = vpn_now()
     heard.battery = battery_now()
     heard.usb = usb_now()
     heard.busy = load_now()

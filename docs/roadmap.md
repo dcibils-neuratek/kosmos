@@ -1630,13 +1630,16 @@ never resent once its timer ran out. **V4 built, 0.12.123** (18.1040):
 `x86-vpn` against wireguard-go - a page, a name and a megabyte through the
 tunnel at 9.4 MB/s under TCG, nothing around it on the wire. What V3 owed
 is paid: `NET_OP_TUN` behind a door only `wgd` is handed, and a life line
-that takes a tunnel down with its opener. **Next, V5**: Network's VPN
-page, the Deskbar's key, the rest of `vpn`, and the `.conf` reader. V6
+that takes a tunnel down with its opener. **V5 built, 0.12.124**
+(18.1041): Network's VPN page, *Add from file* and *New*, the key in the
+Deskbar, the dock and the menu bar, `vpn` at the prompt, and `wgconf.lua`;
+`x86-vpnwin` drives the window by each control's name. **Next, V6**, which
 owes:
 - the kill switch between `UP`'s answer (or boot) and `tun0` opening, when
   nothing yet drops;
 - the life line tested, by stopping `wgd`;
-- and the rate on the M700, at a gigabit.
+- and the rate on the M700, at a gigabit;
+- and `vpn` at the prompt's own suite - `import`, `list`, `on`, `remove`.
 
 **JetSki's private mode - ASKED on 27 November 2026** (Diego: "after this
 we need jetski to have a private mode for safe and anonymouse browsing").

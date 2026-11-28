@@ -1,17 +1,31 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- The VPN, from the prompt (`docs/vpn.md` V4; V5 adds the rest).
+-- The VPN, from the prompt (`docs/vpn.md` V4 and V5).
 -- kosmos: needs vpn
 --
---   vpn                 what is on, and how it is going
---   vpn off             the VPN off
---   vpn check PRIV PEER a VPN to 10.9.0.1:51820 brought up and used, for
---                       `tools/run_vpn.py`: PRIV this machine's private key
---                       and PEER the server's public key, in base64 as a
---                       `.conf` writes them (and as fits a boot command's
---                       128 bytes, which hex would not)
+--   vpn                        the VPNs kept, and which is on
+--   vpn status                 what is on, and how it is going
+--   vpn on NAME                that one on, and any other off
+--   vpn off                    the VPN off
+--   vpn import FILE [NAME]     a provider's `.conf` kept: its private key in
+--                              the keyring, the rest in /Home/Preferences/VPN
+--   vpn new NAME SERVER:PORT KEY ADDRESS [NETWORKS]
+--                              one for a server of your own: a key pair made
+--                              here and its public half said, to give the
+--                              server; KEY is the server's public key,
+--                              ADDRESS this machine's inside it, NETWORKS
+--                              what goes through it, everything unless said
+--   vpn remove NAME            forgotten: its key and its file
+--   vpn check PRIV PEER        a VPN to 10.9.0.1:51820 brought up and used, for
+--                              `tools/run_vpn.py`: PRIV this machine's private
+--                              key and PEER the server's public key, in base64
+--                              as a `.conf` writes them (and as fits a boot
+--                              command's 128 bytes, which hex would not)
+--
+-- A name with spaces in it is written in quotes: `vpn on "Provider - Amsterdam"`.
 --
 -- Through `/Network/VPN`, `wgd`'s door, which this program holds because
--- it declares it and the image serves it (`vpn.lua`, the library).
+-- it declares it and the image serves it (`vpn.lua`, the library), and the
+-- same door Network's VPN page uses: what is kept here is kept there.
 --
 -- What `check` does, each said on a line of its own and `FAIL` when not:
 --   - the private key kept in the keyring, its public key told back;
@@ -29,23 +43,23 @@
 --
 
 local vpn = use("/Kosmos/Libraries/vpn.lua")
+local wgconf = use("/Kosmos/Libraries/wgconf.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
+local files = use("/Kosmos/Libraries/files.lua")
 
-local words = {}
-
-for w in tostring(args or ""):gmatch("%S+") do words[#words + 1] = w end
+local words = files.words(args)
 
 local function hex(s)
   return (s:gsub(".", function(c) return ("%02x"):format(c:byte()) end))
 end
 
-local function key_of(text)
-  if type(text) ~= "string" or #text ~= 44 or text:find("[^%w%+/=]") then return nil end
+local key_of = wgconf.key_bytes
 
-  local compress = use("/Kosmos/Kits/compress")
-  local ok, bytes = pcall(compress.unbase64, text)
-
-  return ok and type(bytes) == "string" and #bytes == 32 and bytes or nil
+-- How long ago, in the words a person reads: "12 s", "3 min", "2 h 14 min".
+local function ago(seconds)
+  if seconds < 90 then return seconds .. " s" end
+  if seconds < 3600 then return (seconds // 60) .. " min" end
+  return ("%d h %d min"):format(seconds // 3600, seconds % 3600 // 60)
 end
 
 local function show(st)
@@ -54,16 +68,51 @@ local function show(st)
     return
   end
 
-  print(("vpn: %s is %s, server %s:%d, this machine %s inside"):format(
-    st.name, st.state, ipv4.text(st.endpoint), st.port, ipv4.text(st.address)))
-  print(("vpn: %d handshakes, %d bytes out, %d in, %d refused%s"):format(
-    st.handshakes, st.tx_bytes, st.rx_bytes, st.refused,
+  local now = (fs.read("/Devices/clock") or {}).epoch or 0
+
+  print(("vpn: %s is %s%s, server %s:%d, this machine %s inside"):format(
+    st.name, st.state, st.since_unix > 0 and now >= st.since_unix
+      and (" " .. ago(now - st.since_unix)) or "",
+    ipv4.text(st.endpoint), st.port, ipv4.text(st.address)))
+  print(("vpn: %d handshakes%s, %s out, %s in, %d refused%s"):format(
+    st.handshakes, st.handshake_unix > 0 and now >= st.handshake_unix
+      and (", the last " .. ago(now - st.handshake_unix) .. " ago") or "",
+    files.size(st.tx_bytes), files.size(st.rx_bytes), st.refused,
     st.kill_switch and (", the kill switch on, " .. st.killed .. " blocked") or ""))
 
   if st.problem then print("vpn: " .. st.problem) end
 end
 
-if words[1] == nil or words[1] == "status" then
+local function said(ok, why, line)
+  print(ok and ("vpn: " .. line) or ("vpn: " .. tostring(why)))
+end
+
+local command = words[1]
+
+if command == nil then
+  local kept = vpn.list()
+  local st = vpn.status()
+
+  if #kept == 0 then print("vpn: none kept - vpn import FILE, or vpn new") end
+
+  for _, v in ipairs(kept) do
+    local state = (st and st.name == v.name) and st.state or "off"
+
+    print(("vpn: %-24s %-22s %s"):format(v.name,
+      v.broken and "a file that does not read"
+        or (wgconf.full(v.conf) and "everything" or table.concat(wgconf.networks(v.conf), ", ")),
+      v.broken and v.broken or state))
+  end
+
+  if st and st.state ~= "off" and not (function()
+       for _, v in ipairs(kept) do if v.name == st.name then return true end end
+     end)() then
+    print(("vpn: %s is %s, and not kept here"):format(st.name, st.state))
+  end
+  return
+end
+
+if command == "status" then
   local st, why = vpn.status()
 
   if not st then print("vpn: " .. tostring(why)) return end
@@ -71,15 +120,83 @@ if words[1] == nil or words[1] == "status" then
   return
 end
 
-if words[1] == "off" then
+if command == "off" then
   local st, why = vpn.down()
 
-  print(st and "vpn: off" or ("vpn: " .. tostring(why)))
+  said(st, why, "off")
   return
 end
 
-if words[1] ~= "check" then
-  print("vpn: status, off, or check PRIVATE PEER")
+if command == "on" then
+  if not words[2] then print("vpn: on NAME") return end
+
+  local st, why = vpn.on(words[2])
+
+  said(st, why, words[2] .. " asked on, " .. tostring(st and st.state))
+  return
+end
+
+if command == "import" then
+  local file = words[2] and files.abs(words[2], cwd)
+
+  if not file then print("vpn: import FILE [NAME]") return end
+
+  local text = fs.read(file)
+
+  if type(text) ~= "string" then print("vpn: " .. file .. " could not be read") return end
+
+  local name = words[3] or vpn.name_from(file)
+  local conf, public = vpn.import(text, name)
+
+  if not conf then print("vpn: not kept: " .. tostring(public)) return end
+
+  print(("vpn: kept %s, %s through %s:%d; its private key is in the keyring, "
+         .. "and the file can be thrown away"):format(name,
+    wgconf.full(conf) and "everything" or table.concat(wgconf.networks(conf), ", "),
+    conf.host, conf.port))
+  print("vpn: this machine's public key " .. wgconf.key(public))
+  for _, what in ipairs(conf.ignored) do print("vpn: left out " .. what) end
+  return
+end
+
+if command == "new" then
+  local name, server, key, address = words[2], words[3], words[4], words[5]
+  local host, port = tostring(server):match("^(.-):(%d+)$")
+
+  if not (name and host and key_of(key) and address) then
+    print("vpn: new NAME SERVER:PORT KEY ADDRESS [NETWORKS]")
+    return
+  end
+
+  local text = table.concat({
+    "[Interface]", "Address = " .. address,
+    "[Peer]", "PublicKey = " .. key, "Endpoint = " .. host .. ":" .. port,
+    "AllowedIPs = " .. (words[6] or "0.0.0.0/0"),
+  }, "\n")
+  local conf, why = wgconf.read(text)
+
+  if not conf then print("vpn: not kept: " .. tostring(why)) return end
+
+  local made, public = vpn.make(name, conf)
+
+  if not made then print("vpn: not kept: " .. tostring(public)) return end
+
+  print("vpn: kept " .. name .. "; give the server this machine's public key:")
+  print("vpn: " .. wgconf.key(public))
+  return
+end
+
+if command == "remove" then
+  if not words[2] then print("vpn: remove NAME") return end
+
+  local ok, why = vpn.remove(words[2])
+
+  said(ok, why, words[2] .. " forgotten, its key and its file")
+  return
+end
+
+if command ~= "check" then
+  print("vpn: on, off, status, import, new, remove - or nothing, for the list")
   return
 end
 

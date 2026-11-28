@@ -3,7 +3,7 @@
 -- kosmos: icon App_Deskbar
 -- kosmos: name Menu bar
 -- kosmos: section none
--- kosmos: needs screen network
+-- kosmos: needs screen network vpn
 -- Pewter's menu bar: one strip across the top of the screen for every
 -- application (`docs/pewter.md` P3).
 --
@@ -225,6 +225,13 @@ function bar:draw(g)
     spans[#spans + 1] = { x = x - 4, w = LINE + 8, kind = "network" }
   end
 
+  -- The VPN's key, while one is on (`docs/vpn.md` V5, `indicators.lua`).
+  if heard.vpn then
+    x = x - PAD - LINE
+    g:line_icon(x, ly, heard.vpn, title_ink(), LINE)
+    spans[#spans + 1] = { x = x - 4, w = LINE + 8, kind = "vpn" }
+  end
+
   if heard.level then
     x = x - PAD - LINE
     g:line_icon(x, ly, heard.muted and "muted" or "sound", title_ink(), LINE)
@@ -353,6 +360,12 @@ function bar:mouse(action, x, _)
         launch("/Kosmos/Apps/mixer.lua")
       elseif sp.kind == "network" then
         launch("/Kosmos/Apps/network.lua")
+      elseif sp.kind == "vpn" then
+        win:open_menu(win.origin_x + sp.x + sp.w - 220, win.origin_y + H,
+                      indicators.vpn_items(function(program, args)
+                        fs.send("/Running/wm", { type = "launch", program = program,
+                                                 args = args, wait = false })
+                      end))
       end
 
       return true

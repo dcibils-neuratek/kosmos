@@ -1,0 +1,35 @@
+-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- The person at Network's VPN page, for `tools/run_vpnwin.py`: started
+-- with the desktop, it does what a person would, by each control's name,
+-- through the automations' library (`automate.lua`) - so what it presses
+-- is what a person presses, and nothing it does reaches `wgd` but through
+-- the window.
+
+local auto = use("/Kosmos/Libraries/automate.lua")
+
+local function say(...) print("vpnwin: " .. table.concat({ ... }, " ")) end
+
+local function try(what, ok, why)
+  say(ok and "done" or "FAIL", what, ok and "" or tostring(why))
+  return ok
+end
+
+sys.sleep(300)
+
+local net, why = auto.open("Network", { file = "/Home/Downloads/provider.conf" })
+
+if not try("open Network with the file", net, why) then return end
+
+sys.sleep(300)
+try("press Add", net:press("Add"))
+sys.sleep(300)
+try("switch provider on", net:set("provider", "on"))
+
+-- The window says when it is connected; the harness waits for it.
+for _ = 1, 60 do
+  sys.sleep(100)
+  local state = net:read("provider")
+  if state == "on" then break end
+end
+
+say("asked on")

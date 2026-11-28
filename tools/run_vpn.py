@@ -57,12 +57,14 @@ sys.path.insert(0, HERE)
 import scratch                                              # noqa: E402
 
 # A disk of its own, empty, for the keyring to keep the key on - made before
-# the harness is imported, which reads `KOSMOS_DISK` then.
-WORK = scratch.directory("vpn")
-DISK = os.path.join(WORK, "disk.img")
-subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
-                "create", DISK, "32"], check=True, capture_output=True, cwd=ROOT)
-os.environ["KOSMOS_DISK"] = DISK
+# the harness is imported, which reads `KOSMOS_DISK` then. A suite that
+# imports this one for its router (`run_vpnwin.py`) has made its own first.
+if not os.environ.get("KOSMOS_DISK"):
+    WORK = scratch.directory("vpn")
+    DISK = os.path.join(WORK, "disk.img")
+    subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
+                    "create", DISK, "32"], check=True, capture_output=True, cwd=ROOT)
+    os.environ["KOSMOS_DISK"] = DISK
 
 import run_screenshot as R                                  # noqa: E402
 import run_udp as U                                         # noqa: E402

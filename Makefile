@@ -6706,6 +6706,7 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/te
 	$(HOSTDIR)/lua tools/test_tally.lua
 	@# The local time of a moment: the Deskbar's clock, and Info's Modified.
 	$(HOSTDIR)/lua tools/test_clock.lua
+	$(HOSTDIR)/lua tools/test_wgconf.lua
 	@# What kind of thing a process is, for Processes: a driver by its
 	@# device authority, a server by init starting it, the rest by /bin.
 	$(HOSTDIR)/lua tools/test_prockind.lua

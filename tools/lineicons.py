@@ -141,6 +141,7 @@ ICONS = {
     "refused":    ("shield-x", None),
     "shield":     ("shield", None),       # JetSki's blocking (adblock.md B4)
     "unshielded": ("shield-off", None),   # and off for a site
+    "vpn":        ("shield-check", None), # a VPN connected (vpn.md V5)
     "private":    ("venetian-mask", None), # a private window (private.md P1)
     "star":       ("star", None),
     "sidebar":    ("panel-left", None),

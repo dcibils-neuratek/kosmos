@@ -134,4 +134,167 @@ function M.up(config) return ask(OP.up, config) end
 function M.down() return ask(OP.down) end
 function M.status() return ask(OP.status) end
 
+
+--------------------------------------------------------------------------
+-- The VPNs this machine knows (`docs/vpn.md` V5): each a `.conf` without
+-- its private key in `/Home/Preferences/VPN`, `<name>.conf`, and its key
+-- in the keyring under the same name. Network's VPN page, `vpn` at the
+-- prompt and a `.conf` opened from Tracker all keep them here, through
+-- these, so there is one place they are and one way they get there.
+--------------------------------------------------------------------------
+
+local wgconf = use("/Kosmos/Libraries/wgconf.lua")
+
+-- The settings kit's folder, named by it: a `.conf` is text a person can
+-- read, not a table, so it is written beside the settings rather than
+-- through them.
+M.DIR = use("/Kosmos/Libraries/prefs.lua").DIR .. "/VPN"
+
+-- A VPN's name: its file's, and its key's account in the keyring - so
+-- letters, digits, spaces, - _ and . as `wgd`'s `name_good` takes, under `vpnproto.h`'s 32 bytes.
+function M.name_ok(name)
+  name = tostring(name or "")
+  return #name >= 1 and #name <= 31 and not name:find("[^%w %-_%.]")
+         and not name:find("^[%s%.]") and not name:find("%s$")
+end
+
+local function path_of(name) return M.DIR .. "/" .. name .. ".conf" end
+
+--
+-- A name for what a file was called: `nl-ams-wg-004.conf` is
+-- `nl-ams-wg-004`, cut to fit and with what a name cannot have taken out.
+--
+function M.name_from(file)
+  local base = tostring(file or ""):match("([^/]+)$") or "VPN"
+
+  base = base:gsub("%.conf$", ""):gsub("[^%w %-_%.]", "-"):gsub("^[%s%.]+", "")
+  base = base:sub(1, 31):gsub("%s+$", "")
+
+  return base ~= "" and base or "VPN"
+end
+
+-- Every VPN kept: { { name, conf }, ... } in name order. One whose file
+-- no longer reads is listed with `broken`, its reason, so the window says
+-- so rather than leaving it out.
+function M.list()
+  local out = {}
+
+  for _, file in ipairs(fs.list(M.DIR) or {}) do
+    local name = file:match("^(.+)%.conf$")
+
+    if name then
+      local conf, why = wgconf.read(fs.read(path_of(name)))
+
+      out[#out + 1] = { name = name, conf = conf, broken = not conf and why or nil }
+    end
+  end
+
+  table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
+
+  return out
+end
+
+function M.load(name)
+  if not M.name_ok(name) then return nil, "that is not a VPN's name" end
+
+  local text = fs.read(path_of(name))
+
+  if text == nil then return nil, "there is no VPN called " .. name end
+
+  return wgconf.read(text)
+end
+
+-- The copy kept, written again: after an edit, or a choice changed.
+function M.save(name, conf)
+  if not M.name_ok(name) then return nil, "that is not a VPN's name" end
+
+  use("/Kosmos/Libraries/files.lua").make_folder(M.DIR)
+
+  local ok, why = fs.write(path_of(name), wgconf.write(conf))
+
+  if not ok then return nil, tostring(why) end
+
+  return true
+end
+
+--
+-- **A provider's file, kept**: read, its private key handed to the keyring
+-- under `name`, and the rest written to `/Home/Preferences/VPN`. The key
+-- first, so a file whose key the keyring would not keep leaves nothing
+-- behind. Answers the `conf` as kept and the public key - which is all a
+-- window ever shows of the pair.
+--
+function M.import(text, name)
+  if not M.name_ok(name) then return nil, "that is not a VPN's name" end
+
+  local conf, why = wgconf.read(text)
+
+  if not conf then return nil, why end
+  if not conf.private then return nil, "the file has no PrivateKey: it is not a provider's" end
+
+  local public, kwhy = M.keep_key(name, conf.private)
+
+  if not public then return nil, kwhy end
+
+  conf.private = nil
+
+  local ok, swhy = M.save(name, conf)
+
+  if not ok then
+    M.forget(name)
+    return nil, "not kept: " .. tostring(swhy)
+  end
+
+  return conf, public
+end
+
+--
+-- **One made here** (`vpn.md`, feature 2): the key pair is `wgd`'s - made
+-- and kept by it, and only the public half answered, to be given to the
+-- server - and `conf` is what the person said of the server.
+--
+function M.make(name, conf)
+  if not M.name_ok(name) then return nil, "that is not a VPN's name" end
+
+  local public, why = M.new_key(name)
+
+  if not public then return nil, why end
+
+  local ok, swhy = M.save(name, conf)
+
+  if not ok then
+    M.forget(name)
+    return nil, "not kept: " .. tostring(swhy)
+  end
+
+  return conf, public
+end
+
+-- Forgotten: its key from the keyring and its file from `/Home`, and off
+-- first if it is the one that is on.
+function M.remove(name)
+  if not M.name_ok(name) then return nil, "that is not a VPN's name" end
+
+  local st = M.status()
+
+  if st and st.name == name and st.state ~= "off" then M.down() end
+
+  M.forget(name)
+
+  local ok, why = fs.send(path_of(name), { type = "delete" })
+
+  if not ok then return nil, tostring(why) end
+
+  return true
+end
+
+-- On: the one kept under `name`, which turns off any other.
+function M.on(name)
+  local conf, why = M.load(name)
+
+  if not conf then return nil, why end
+
+  return M.up(wgconf.config(conf, name))
+end
+
 return M

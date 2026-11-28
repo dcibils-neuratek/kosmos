@@ -288,6 +288,26 @@ own, decision 5 - so nothing waits for hardware.
   `docs/vpn.html` - and the `.conf` reader. **Test**: a provider's `.conf`
   imported, its key found in the keyring and not in `/Home/Settings/VPN`,
   switched on from the window, the Deskbar's key filled.
+
+  **Built, 0.12.124** (`testing.md` 18.1041): `wgconf.lua`, the one
+  reader and writer of a `.conf`, held on the Mac by 37 checks; `vpn.lua`
+  keeps VPNs - `list`, `import`, `make`, `remove`, `on`; Network has a
+  sidebar, Ethernet and VPN, the VPN page a switch per VPN, its details,
+  *What goes through it* and the status; *Add from file* and *New*; the
+  key in the Deskbar, the dock and Pewter's menu bar, filled, hollow or
+  struck through, its menu each VPN and the page; and `vpn` at the prompt
+  - `list`, `status`, `on`, `off`, `import`, `new`, `remove`. `x86-vpnwin`
+  is a person at the window, by each control's name: a provider's file
+  added, switched on, `wgd` up, the page and the Deskbar's key saying so,
+  and the disk read after - the copy kept names the server and holds no
+  key, and the keyring's file is not the key in the clear. Where it is not
+  what was drawn: the files are in `/Home/Preferences/VPN` - there is no
+  `/Home/Settings` - and named through the settings kit; *New* says the
+  public key after Add, which `wgd` makes; a `.conf` from Tracker reaches
+  Network by *Open with*, the Text Editor still opening it by default; and
+  the key's menu is the VPNs and the page, its switch the menu's choice.
+  The window manager declares `vpn` now, so what it starts can be handed
+  the door. Owed to V6: `vpn` at the prompt's own suite beyond `check`.
 - **V6. Back on after a restart, and after the network changes** -
   decision 4.
 

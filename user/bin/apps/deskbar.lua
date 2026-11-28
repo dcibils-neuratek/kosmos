@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Deskbar
 -- kosmos: name Deskbar
--- kosmos: needs screen network
+-- kosmos: needs screen network vpn
 -- The Deskbar: the strip across the top, and everything you reach from it.
 --
 --   wm                  starts this by itself
@@ -1284,6 +1284,26 @@ function bar:draw(g)
   --
   local net = heard.network
 
+  --
+  -- **The VPN's key, beside the network's** (`docs/vpn.md` V5), and only
+  -- while one is on: filled, hollow, or struck through (`indicators.lua`).
+  --
+  if heard.vpn then
+    x = x - PAD - LINE
+    g:line_icon(x, ly, heard.vpn, (theme.strip_text or theme.tab_text), LINE)
+    self.vpn_x = x
+  else
+    self.vpn_x = nil
+  end
+
+  -- What was drawn, not what was heard, so a suite reading it reads the bar.
+  local drawn = self.vpn_x and heard.vpn
+
+  if self.vpn_said ~= drawn then
+    print("deskbar: vpn " .. tostring(drawn or "off"))
+    self.vpn_said = drawn
+  end
+
   if net then
     x = x - PAD - LINE
     g:line_icon(x, ly, net, (theme.strip_text or theme.tab_text), LINE)
@@ -1534,6 +1554,17 @@ local function open_usb()
   print("deskbar: This Machine asked for, the USB devices")
 end
 
+--
+-- The VPN key's menu (`indicators.vpn_items`): every VPN kept, a choice
+-- turning one on or off, and Network's VPN page - opened under the key.
+--
+local function vpn_menu(at_x)
+  win:open_menu(win.origin_x + (at_x or 0) - 160, win.origin_y + win.h,
+                indicators.vpn_items(function(program, args)
+                  fs.send("/Running/wm", { type = "launch", program = program, args = args })
+                end))
+end
+
 local function bar_target(self, x)
   if self.volume_x and x >= self.volume_x - 4 and x < self.volume_x + LINE + 4 then
     return "volume", opens("/Kosmos/Apps/mixer.lua")
@@ -1541,6 +1572,10 @@ local function bar_target(self, x)
 
   if self.network_x and x >= self.network_x - 4 and x < self.network_x + LINE + 4 then
     return "network", opens("/Kosmos/Apps/network.lua")
+  end
+
+  if self.vpn_x and x >= self.vpn_x - 4 and x < self.vpn_x + LINE + 4 then
+    return "vpn", function() vpn_menu(self.vpn_x) end
   end
 
   if self.usb_x and x >= self.usb_x - 4 and x < self.usb_x + LINE + 18 then
@@ -2576,6 +2611,15 @@ if DOCKED then
       x = x - 14
     end
 
+    if heard.vpn then
+      x = x - LINE
+      g:line_icon(x, ly, heard.vpn, ink, LINE)
+      self.vpn_x = x
+      x = x - 14
+    else
+      self.vpn_x = nil
+    end
+
     if heard.network then
       x = x - LINE
       g:line_icon(x, ly, heard.network, ink, LINE)
@@ -2633,6 +2677,7 @@ if DOCKED then
     if reach then return reach, reach_act end
     if near(strip.volume_x) then return "volume", opens("/Kosmos/Apps/mixer.lua") end
     if near(strip.network_x) then return "network", opens("/Kosmos/Apps/network.lua") end
+    if near(strip.vpn_x) then return "vpn", function() vpn_menu(strip.vpn_x) end end
     if strip.usb_x and x >= strip.usb_x - 6 and x < strip.usb_x + LINE + 20 then return "usb", open_usb end
     if x < (strip.clock_w or 0) + 16 then return "clock", open_history end
 

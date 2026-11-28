@@ -44327,3 +44327,56 @@ the flake already on the roadmap, and passed on its next run.
 - between `UP`'s answer and `tun0` opening there is no kill switch yet;
   after a restart that window is the one to close;
 - the life line tested, by stopping `wgd`.
+
+## 18.1041 Network's VPN page and the Deskbar's key, V5
+
+**What was built** (`docs/vpn.md` V5). `user/lib/wgconf.lua`, the one
+reader and writer of WireGuard's `.conf` - `wg-quick`'s lines under
+`[Interface]` and `[Peer]`, IPv6 halves and Linux's `PostUp` set aside and
+named, and a `[Kosmos]` section of our own for the kill switch and *on at
+start*; what it writes never holds the private key. `vpn.lua` keeps VPNs:
+a `.conf` each in `/Home/Preferences/VPN`, the key in the keyring under
+the same name. Network has a sidebar, Ethernet and VPN; the VPN page a
+switch per VPN, its server, addresses and keys, *What goes through it*
+and a status line, and the sheets *Add from file* and *New*. The key sits
+beside the network's in the Deskbar, the dock and Pewter's menu bar, and
+its menu is each VPN and the page. `vpn` at the prompt gained `list`,
+`status`, `on`, `off`, `import`, `new` and `remove`.
+
+**What is checked.**
+- `tools/test_wgconf.lua`, on the Mac, 37 checks: a provider's file read,
+  the copy kept without its key and read back, a split tunnel, and 13
+  refusals - a key that is not one, an endpoint without a port, a
+  section nobody knows.
+- `x86-vpnwin` (`tools/run_vpnwin.py`), 11 checks, the wire and server
+  `x86-vpn`'s. A provider's `.conf` is on the disk in `/Home/Downloads`,
+  and a probe started with the desktop (`tools/vpnwin_probe.lua`) is the
+  person, through `automate.lua`, each control by its name: Network opened
+  with the file says what it says; *Add* keeps it, and the public key the
+  window gives is the one `wgpeer` was given for this machine, so the
+  keyring holds the private half; the VPN's switch on brings `wgd` up and
+  the page says so; the Deskbar draws the key filled. With the machine
+  off, the disk is read: the copy kept names the server and holds no key,
+  and the keyring's file is not the key in the clear.
+
+**Controls.**
+- `wgconf.write` writing the key: `test_wgconf` failed 3 of 37. In the
+  window it did not, because `vpn.import` drops the key before saving -
+  so the write never had one. With both broken, `x86-vpnwin` failed on
+  "the copy kept has the private key in it".
+- The Deskbar not drawing the key: `x86-vpnwin` failed waiting for it.
+  The line it waited for said what was *heard*, and would have passed
+  for a key never drawn; it says what was drawn now.
+
+**Found on the way.**
+- **The window manager did not hold the VPN's door**, so Network,
+  started by it, was handed nothing: *Add* answered "no such path:
+  /Network/VPN". `wm` declares `vpn` now.
+- **A settings file is a table only with its first line**, `-- kosmos:
+  table`; the suite's startup file without it was read as text and the
+  desktop opened its defaults.
+- **`host-check` refuses a program that spells `/Home/Preferences`**: the
+  VPN's folder is named through the settings kit.
+
+**Gate**: `x86-vpnwin`, `x86-vpn`, `x86-tun`, `host`, `x86-desktops` and
+`x86-menus`, 6 of 6.

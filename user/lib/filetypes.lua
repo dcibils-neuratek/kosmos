@@ -68,7 +68,7 @@ end
 -- (`roadmap.md` 6zs, agreed on 28 September). A person's own choice still
 -- comes before this.
 --
-filetypes.PREFERRED = { md = "texteditor" }
+filetypes.PREFERRED = { md = "texteditor", conf = "texteditor" }
 
 --
 -- Type -> the programs that open it, the default first: the ones in

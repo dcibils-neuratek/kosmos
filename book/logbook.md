@@ -6801,3 +6801,49 @@ now checks first.
 
 **Visible impact.** Still none in a window: `vpn` at the prompt says what
 is on. Network's VPN page and the Deskbar's key are the next step, V5.
+
+## 28 November 2026 - The VPN from the desktop
+
+**In short.** The VPN can now be used without a prompt. A provider's
+configuration file opens in Network, one button adds it, and a switch
+turns it on; the Deskbar shows a shield while it is connected. The private
+key goes into the keyring and is never written anywhere else.
+
+**What.**
+- **Network has a VPN page.** A sidebar on the left now has Ethernet and
+  VPN. The VPN page lists every VPN kept, each with an on/off switch, and
+  shows the chosen one's server, addresses, keys and status. Two options,
+  *Block traffic when the VPN is down* and *Turn on at start*, sit under
+  *What goes through it*.
+- **Adding a VPN.** *Add from file* reads a provider's `.conf`, says what
+  it found (the server, and whether everything or only some networks go
+  through it), and keeps it. *New* makes one from scratch: Kosmos makes the
+  key pair and shows the public half to give the provider.
+- **The key in the bar.** Beside the network's icon, only while a VPN is
+  on: filled when connected, hollow while connecting, struck through when
+  the tunnel is down and the kill switch is holding traffic back. A click
+  lists the VPNs, to switch one on or off.
+- **`vpn` at the prompt** does the same: `list`, `status`, `on`, `off`,
+  `import`, `new`, `remove`.
+- **One reader for the file format**, `wgconf.lua`, used by all of the
+  above, so the window, the prompt and a file opened from Tracker cannot
+  disagree about what a `.conf` says.
+
+**Why.** A VPN people use has to be a switch, not a command. And the file
+a provider hands out contains the private key in plain text, so the step
+that matters most is what happens to it: it goes into the keyring, and the
+copy Kosmos keeps holds everything else.
+
+**Visible impact.** Network opens on a page with a sidebar; a VPN can be
+added from a downloaded file and switched on from the window; the Deskbar
+and Pewter's menu bar gain a shield.
+
+**Measurements.** The new test is a person at the window, played by a
+script that presses each control by its name: it adds a provider's file,
+switches it on, waits for the connection and the shield, and then reads
+the disk with the machine off to check that the key is nowhere in the
+clear. 11 checks; the file reader has 37 more of its own on the Mac.
+
+One thing the test found: the window manager had never been given the
+VPN's door, so nothing it started could reach the VPN at all. It has it
+now.
