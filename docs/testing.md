@@ -44458,3 +44458,33 @@ machine's disk, and before `wgd` is ended types at the prompt `vpn import
 (prov listed), `vpn remove prov` (forgotten) and `vpn` (none kept): 22
 checks now. **Control**: `vpn.remove` leaving the file - the list never
 came back empty, and the suite failed on it. **Gate**: `x86-vpn`.
+
+## 18.1044 Free pages given back, not only free arenas - daily driver 5, piece 1
+
+**What was built** (`roadmap.md`, *A daily driver* 5; Diego, 14 November:
+"returned to the OS when not needed anymore. i dont want memory leaks").
+`free` gave memory back to the machine only when a whole arena of a
+megabyte or more was left free. A long-running program keeps something
+small in nearly every arena, so it kept every page it had ever touched.
+Now the whole pages of any block freed inside a reserved arena go back
+too, sixteen or more of them (`RESERVE_DISCARD`, `madvise(MADV_DONTNEED)`'s
+equivalent): from the first page past the surviving block's header and bin
+links to the last before whatever follows it. They come back zeroed on
+their next touch, and the addresses are kept. `heap_init`'s own arena,
+which is not reserved, is left alone.
+
+**What is checked.** `x86-heapback` (`tools/run_heapback.py`), at the
+prompt in the shell's own process: 400 strings of 128 KB made, nine in ten
+let go with every tenth kept, so no arena is ever wholly free, and the
+kernel's `held` for the process read before, at the most and after. On the
+allocator before this: 13453 pages at the most and 13453 after - **0 of
+the 11520 freed went back** (the suite's control). After: 13453 and 2541,
+**10912 of 11520**.
+
+**The gate**, the whole of it (`malloc.c` is in every process): 175
+suites in 1018 s, every one passing but three, each rerun. `x86-usb-3`
+passed when retried; `x86-player` heard its tone at 993.3 Hz under the
+gate's load and passed alone. `x86-film-load` failed alone too (one period
+of the kit's input dry, 770 written) - **and fails the same way with the
+allocator from before this**, built and run in its place, so it is not
+this change's; it went into `roadmap.md` to be found.

@@ -1342,6 +1342,7 @@ SUITES = [
     Suite("x86-headless", ["python3", "tools/run_headless.py", X86], x86=True),
     Suite("x86-disk", ["python3", "tools/run_disk.py", X86], x86=True),
     Suite("x86-network", ["python3", "tools/run_network.py", X86], x86=True),
+    Suite("x86-heapback", ["python3", "tools/run_heapback.py", X86], x86=True),
 
     # **`run_uefi.py` is the one that boots the way a machine will**, and it
     # is here because everything above it goes through QEMU's `-kernel`,

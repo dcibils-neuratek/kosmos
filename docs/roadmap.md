@@ -11885,6 +11885,11 @@ the applications make the system useful, and is not pulled forward.
       go early when the machine runs short; (3) **a leak test**: a run of
       sites opened and left, the cache's lifetime waited out, and every
       `web` process gone and the free pages back where they began.
+      **(1) built in 0.12.127** (`testing.md` 18.1044): 10912 of 11520
+      freed pages back where none came back before. **Found beside it**:
+      `x86-film-load` fails alone, one period of the kit's input dry
+      under load, with the allocator from before as well as after - to
+      be found, as its own piece.
     - *The order after M4, Diego, 14 November 2026*: "now that we have
       all these decoders, can we do the video player with support for all
       these new formats?" - so **M6 comes after M4 - and after the browser's

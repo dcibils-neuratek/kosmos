@@ -94,6 +94,7 @@ struct link {
 
 static struct block *bins[BINS];
 static struct block *first;
+static uintptr_t first_end;     /* where `heap_init`'s arena ends: never reserved */
 
 /*
  * **Which bins hold anything, a bit each** (`roadmap.md` 6zz g, the
@@ -178,6 +179,7 @@ void heap_init(void *base, size_t size)
 
     filled = 0;
     first = base;
+    first_end = (uintptr_t)base + size;
     first->size = ALIGN_UP(size - HEADER) - ALIGNMENT;
     first->prev = NULL;
     first->next = NULL;
@@ -235,6 +237,9 @@ static void split(struct block *b, size_t want)
 
 /* An arena this large, left wholly free, is given back (`free`). */
 #define RETURN_BYTES (1024u * 1024u)
+
+/* And a block freed inside one, this many whole pages of it or more. */
+#define RETURN_RUN_PAGES 16u
 
 /*
  * More heap, from the kernel, as a new arena.
@@ -471,6 +476,11 @@ static void heap_free(void *p)
         panic("free: double free");
     }
 
+#ifdef KOSMOS_USER
+    uintptr_t freed_at = (uintptr_t)b;
+    uintptr_t freed_end = (uintptr_t)PAYLOAD(b) + b->size;
+#endif
+
     used -= b->size;
     b->free = 1;
 
@@ -514,6 +524,30 @@ static void heap_free(void *p)
          * links; the addresses are kept, and the arena goes into its bin
          * to be made again where it is (`grow`). */
         (void)kosmos_protect((char *)b + 4096, (b->size + HEADER) / 4096u - 1, RESERVE_DISCARD);
+    } else if ((uintptr_t)b >= first_end || (uintptr_t)b < (uintptr_t)first) {
+        /*
+         * **And the pages a block freed inside an arena held** (`roadmap.md`,
+         * *A daily driver* 5, piece 1; `testing.md` 18.1044). An arena gave
+         * its pages back only once it was wholly free, so a heap with one
+         * small allocation left in each arena - every long-running program's
+         * - kept every page it had ever touched: fifty megabytes of strings
+         * let go in the shell, every tenth kept, went back not at all. Now
+         * the whole pages of what was freed go back, sixteen or more of
+         * them, as `madvise(MADV_DONTNEED)` gives them back on Linux: from
+         * the first page past the surviving block's header and links to the
+         * last before whatever follows it. They come back zeroed when they
+         * are touched again, and the addresses are kept.
+         */
+        uintptr_t keep = (uintptr_t)PAYLOAD(b) + sizeof(struct link);
+        uintptr_t lo = (freed_at > keep ? freed_at : keep);
+        uintptr_t hi = freed_end;
+
+        lo = (lo + 4095u) & ~(uintptr_t)4095u;
+        hi &= ~(uintptr_t)4095u;
+
+        if (hi > lo && (hi - lo) / 4096u >= RETURN_RUN_PAGES) {
+            (void)kosmos_protect((void *)lo, (hi - lo) / 4096u, RESERVE_DISCARD);
+        }
     }
 #endif
 

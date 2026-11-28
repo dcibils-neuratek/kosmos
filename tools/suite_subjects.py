@@ -129,6 +129,8 @@ suite("arm-sandbox", "core", ["core", "files:tests/*", "files:user/init/vmtest.c
       "run_tests.py --virt: the kernel's TAP suite booted at EL2, so the guest test enters a guest")
 suite("rebuilds", "core", ["core", "files:Makefile", "files:kernel/syscall.h"],
       "test_rebuilds.py: every object whose .d names kernel/syscall.h is rebuilt when it changes")
+suite("x86-heapback", "core", ["files:runtime/libc/malloc.c", "files:kernel/reserve.c"],
+      "run_heapback.py: freed blocks' whole pages given back, no arena wholly free")
 suite("lanes", "core", ["kit:gfx", "files:runtime/libc/*", "files:Makefile"],
       "check_lanes.py: gfx's vector rows, pack, raster and blend call no memcpy (built objects)")
 suite("x86-bin", "core", ["core", "files:boot/*", "files:tools/test_efiboot.c"],
