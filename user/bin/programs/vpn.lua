@@ -15,6 +15,7 @@
 --                              ADDRESS this machine's inside it, NETWORKS
 --                              what goes through it, everything unless said
 --   vpn remove NAME            forgotten: its key and its file
+--   vpn boot                   the one that was on, on again (the shell's, at boot)
 --   vpn check PRIV PEER        a VPN to 10.9.0.1:51820 brought up and used, for
 --                              `tools/run_vpn.py`: PRIV this machine's private
 --                              key and PEER the server's public key, in base64
@@ -121,7 +122,7 @@ if command == "status" then
 end
 
 if command == "off" then
-  local st, why = vpn.down()
+  local st, why = vpn.off()
 
   said(st, why, "off")
   return
@@ -192,6 +193,15 @@ if command == "remove" then
   local ok, why = vpn.remove(words[2])
 
   said(ok, why, words[2] .. " forgotten, its key and its file")
+  return
+end
+
+-- At boot, from the shell (`init.lua`): the VPN that was on, on again.
+if command == "boot" then
+  local name, st, why = vpn.at_boot()
+
+  if name then said(st, why, "on again at start: " .. name)
+  else print("vpn: none was on, and none is on at start") end
   return
 end
 
@@ -310,6 +320,30 @@ else
   fail("the counters did not see the download")
 end
 
+-- **The network changed under it** (V6): `run_vpn.py` cuts the wire for
+-- two seconds on this line, and brings this machine back to the server from
+-- another port, as a NAT that forgot it or another network does. WireGuard
+-- has no connection to lose: the next packet sealed in the session is the
+-- server's news of where this machine is now.
+print("vpn: change the network")
+sys.sleep(3000)
+
+do
+  local t0 = sys.ticks()
+  local before = st and st.handshakes or 0
+  local reply, why = http.get("http://10.7.0.1/")
+
+  st = vpn.status()
+
+  if reply and reply:find("kosmos through wireguard", 1, true) then
+    print(("vpn: the network changed, and the page came through in %d ms, %d handshake%s since"):format(
+      (sys.ticks() - t0) * 1000 // hz, st.handshakes - before,
+      st.handshakes - before == 1 and "" or "s"))
+  else
+    fail("the network changed, and no page came through: " .. tostring(why))
+  end
+end
+
 -- The server stopped: what is tried now goes to it or nowhere.
 -- `run_vpn.py` stops it on reading this line; two seconds is room.
 print("vpn: stop the peer")
@@ -373,5 +407,24 @@ else
   print("vpn: off")
 end
 
+-- **Held, and `wgd` stopped** (V6): on once more, with the kill switch, to
+-- the server that is gone, and left on. `run_vpn.py` ends `wgd` at the
+-- prompt on reading this; the stack's life line takes `tun0` down with it,
+-- and its hold keeps what is tried after off the card.
+st = vpn.up({
+  name = "check", host = "10.9.0.1", port = 51820, peer = peer,
+  address = ipv4.bytes("10.7.0.2"), dns = ipv4.bytes("10.7.0.1"), mtu = 1420,
+  kill_switch = true, allowed = { { ipv4.bytes("0.0.0.0"), 0 } },
+})
+
+for _ = 1, 100 do
+  st = vpn.status()
+  if st and st.tunnel_open then break end
+  sys.sleep(5)
+end
+
+if not st or not st.tunnel_open then fail("held, tun0 was never opened") end
+
 sys.sleep(100)
 print(("vpn: check done, %d failed"):format(failed))
+print("vpn: held, stop wgd")

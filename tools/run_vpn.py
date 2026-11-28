@@ -81,6 +81,7 @@ LINES = [
     "vpn: vpn.kosmos.test is 10.7.0.53, asked through the tunnel",
     "vpn: 1048576 bytes through the tunnel in ",
     "vpn: counted ",
+    "vpn: the network changed, and the page came through",
     "vpn: a connection tried with the server gone",
     "vpn: connecting to a server gone, the kill switch dropped ",
     "vpn: off",
@@ -111,8 +112,27 @@ class Router(U.Segment):
         self.seen = 0
         self.lock = threading.Lock()
         self.trace = []             # (when, "out" or "in", bytes), for KOSMOS_VPN_TRACE
+        self.cut_until = 0.0        # the wire cut until then (V6)
+        self.rebind = False         # and back from another port to the server
+        self.rebound = None         # the port it came back from
+
+    def cut(self, seconds):
+        """Nothing through for `seconds`, then this machine on another port
+        as the server sees it: the network changed under the tunnel."""
+        with self.lock:
+            self.cut_until = time.monotonic() + seconds
+            self.rebind = True
 
     def step(self):
+        cutting = time.monotonic() < self.cut_until
+
+        if not cutting and self.rebind:
+            self.proxy.close()
+            self.proxy = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.proxy.bind(("127.0.0.1", 0))
+            self.rebind = False
+            self.rebound = self.proxy.getsockname()[1]
+
         ready, _, _ = select.select([self.rx, self.proxy], [], [], 0.05)
 
         if self.rx in ready:
@@ -124,6 +144,8 @@ class Router(U.Segment):
 
             for _, p in fresh:
                 u = U.udp_of(p)
+                if cutting:
+                    continue
                 if u and u[1] == SERVER and u[3] == WG_PORT and u[0] == GUEST:
                     self.guest_port = u[2]
                     self.proxy.sendto(u[4], self.peer)
@@ -137,7 +159,7 @@ class Router(U.Segment):
                 data, _ = self.proxy.recvfrom(4096, socket.MSG_DONTWAIT)
             except (BlockingIOError, OSError):
                 break
-            if self.guest_port and self.guest_mac:
+            if self.guest_port and self.guest_mac and not cutting:
                 self.udp(self.guest_mac, GUEST, WG_PORT, self.guest_port, data)
                 self.trace.append((time.monotonic(), "in", len(data)))
 
@@ -199,6 +221,7 @@ def main():
     routing = threading.Thread(target=route, daemon=True)
     routing.start()
     marks = {}
+    life = False
 
     def mark(name):
         with seg.lock:
@@ -207,12 +230,31 @@ def main():
     try:
         guest.wait_for("vpn: asked up, ", "asked the VPN up")
         mark("up")
+        guest.wait_for("vpn: change the network", "came to the network's change")
+        seg.cut(2.0)
         guest.wait_for("vpn: stop the peer", "came to the peer's stopping")
         mark("stopped")
         peer.kill()
         guest.wait_for_line("vpn: check done, ", "finished the check")
         mark("done")
         guest.wait_for("net: tun0 down", "took tun0 down")
+
+        # **Held, and `wgd` ended** (V6): the life line takes `tun0` down
+        # with it, and the stack's hold - which outlives it - keeps what is
+        # tried after it off the card.
+        guest.wait_for("vpn: held, stop wgd", "held, ready for wgd to stop")
+        down_before = guest.seen.count("net: tun0 down")
+        mark("held")
+        guest.type("kill wgd")
+        guest.wait_for("net: tun0 down", "the life line taking tun0 down",
+                       since=guest.seen.rfind("vpn: held, stop wgd"))
+        life = guest.seen.count("net: tun0 down") > down_before
+        guest.type('local c = fs.connect("/Network", string.char(203, 0, 113, 5), 80, true) '
+                   'local u = fs.udp("/Network", 0) if u then u:send(string.char(203, 0, 113, 5), '
+                   '7, "with wgd gone") end sys.sleep(500) print("HELD" .. "TRIED", c ~= nil)')
+        guest.wait_for("HELDTRIED", "a connection tried with wgd gone")
+        time.sleep(1)
+        mark("tried")
     except Exception as e:                      # noqa: BLE001 - said below
         fails.append("the check did not finish: %s: %s" % (type(e).__name__,
                                                           str(e).splitlines()[0]))
@@ -272,6 +314,23 @@ def main():
             fails.append("with the server stopped, nothing went to it at all - not the "
                          "sealed connection, not a handshake")
 
+    held, tried = marks.get("held"), marks.get("tried")
+
+    if held is not None and tried is not None:
+        if not life:
+            fails.append("wgd ended, and tun0 was not taken down with it")
+        wire = [kind(p) for _, p in frames[held:tried]]
+        other = sorted(set(k for k in wire if k not in ("wireguard", "multicast")))
+        if other:
+            fails.append("with wgd gone, these reached the wire: " + ", ".join(other))
+        if "net: held" not in seen:
+            fails.append("the stack never said it was held")
+        if "net: no longer held" in seen[seen.rfind("vpn: held, stop wgd"):]:
+            fails.append("the hold let go when wgd ended")
+
+    if marks.get("done") is not None and seg.rebound is None:
+        fails.append("the wire was never cut and brought back from another port")
+
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
@@ -282,6 +341,10 @@ def main():
             for when, way, n in seg.trace:
                 f.write("%.6f %s %d\n" % (when, way, n))
 
+    if fails and os.environ.get("KOSMOS_VPN_LOG"):
+        with open(os.environ["KOSMOS_VPN_LOG"], "w") as f:
+            f.write(seen)
+
     if fails:
         print("FAIL: %d checks on the VPN, wgd against wireguard-go:" % len(fails))
         for f in fails:
@@ -290,13 +353,14 @@ def main():
         print("  the machine said: " + " | ".join(tail[-16:]))
         return 1
 
-    print("PASS: 15 checks on the VPN, wgd against wireguard-go (the key kept and its "
+    print("PASS: 20 checks on the VPN, wgd against wireguard-go (the key kept and its "
           "public key told back; %s; a page and a name through the tunnel; %s; "
           "nothing on the wire but WireGuard to its server while on, %d multicast; "
           "the server stopped and nothing around the tunnel; on again to it and the kill "
-          "switch dropping what was tried; off, and tun0 down)"
+          "switch dropping what was tried; off, and tun0 down; held, wgd ended, tun0 "
+          "down with it and nothing on the wire after; %s)"
           % (said.get(LINES[2], "up"), rate[len("vpn: "):] if rate else "a megabyte",
-             multicast))
+             multicast, said.get(LINES[7], "the network changed")[len("vpn: "):]))
     return 0
 
 

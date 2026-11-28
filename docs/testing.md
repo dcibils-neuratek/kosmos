@@ -44380,3 +44380,72 @@ its menu is each VPN and the page. `vpn` at the prompt gained `list`,
 
 **Gate**: `x86-vpnwin`, `x86-vpn`, `x86-tun`, `host`, `x86-desktops` and
 `x86-menus`, 6 of 6.
+
+## 18.1042 Back on after a restart, and after the network changes, V6
+
+**What was built** (`docs/vpn.md` V6, decision 4).
+- **The hold** (`NET_OP_TUN_HOLD`, `net.c`): the kill switch without a
+  tunnel. `wgd` asks for it on `UP` with the kill switch, before it
+  answers, and lets go of it only on `DOWN` or an `UP` without one. While
+  it is on and `tun0` is not open, nothing leaves through the card but a
+  broadcast, a group and the local network. It is what holds the three
+  windows a tunnel had no say over: a VPN coming back at boot, the time
+  before `tun0` opens, and `wgd` gone.
+- **The life line, made to work.** `wgd` handed the stack the endpoint it
+  answers on, `VPN_EP`, which init made - so it outlived `wgd`, and the
+  tunnel outlived it too. It hands over an endpoint of its own now, which
+  ends when it does.
+- **The VPN that was on, remembered.** `vpn.on` writes its name into
+  `/Home/Preferences/vpn-on`, `vpn.off` writes that none is (first, so a
+  `wgd` that does not answer still leaves the machine to come up without
+  it), and the shell, before anything else it starts at boot, runs `vpn
+  boot` on a machine that keeps a VPN: the one remembered on, or one whose
+  file says `OnAtStart`.
+- **The network changing**: nothing to build. WireGuard has no connection
+  to lose; the server learns where this machine is from the next packet
+  sealed in the session.
+
+**What is checked.**
+- `x86-vpn`, 20 checks now. Two phases more. **The network changed**: the
+  router cuts the wire for two seconds and brings the machine back to
+  `wgpeer` from another port - the page came through in 9 ms after, with
+  no handshake. **Held, and `wgd` ended**: a VPN asked on with the kill
+  switch to a server that is gone, `kill wgd` at the prompt, `tun0` taken
+  down with it, and a connection and a datagram tried after - nothing on
+  the wire, and the hold not let go.
+- `x86-vpnwin`, 17 checks now: after the window's boot, the machine
+  started again on the same disk with its startup items emptied - nobody
+  touches anything - and the VPN on by itself: `vpn: on again at start`,
+  the stack held before `wgd` was up, `wgd` up, the Deskbar's key filled,
+  and nothing on the wire but WireGuard to its server.
+
+**Controls.**
+- The life line back to `VPN_EP`: `x86-vpn` failed waiting for `tun0` to
+  go down with `wgd`.
+- The hold ignored in `route_for`: `x86-vpn` failed on "with wgd gone,
+  these reached the wire: 203.0.113.5 proto 17, 203.0.113.5 proto 6".
+- The shell's `vpn boot` taken out: `x86-vpnwin` failed waiting for the
+  VPN on again at start.
+- The changed network has no Kosmos control: what makes it work is the
+  server's, by WireGuard's design. What the suite holds is that the wire
+  really was cut and the machine really came back from another port.
+
+**Found on the way.**
+- **A name in `/Home` is a name whatever its case.** The record was first
+  `/Home/Preferences/vpn`, beside the folder `VPN`; the write answered
+  "that is a directory", and nothing had said so - `remember`'s answer
+  was not looked at. It is `vpn-on`.
+- **A dead `wgd` leaves the machine held until it starts again**: nothing
+  restarts a server that died (`design.md` §10's level 2, on the roadmap
+  as *Servers and drivers restarted*), and a kill switch that let go when
+  its server died would be off exactly when it is wanted. The next boot
+  comes up with the VPN on, or off if it was turned off.
+- **Between boot and `vpn boot` the stack is not held**: it keeps nothing
+  on a disk, and the hold is asked for again by `vpn boot`, the first
+  thing the shell starts. What the second boot measured is the whole of
+  it, from the machine's first frame: nothing on the wire but WireGuard to
+  its server and multicast, which the hold lets through anyway.
+
+**Gate**: the whole of it, 172 of 174; `x86-film-load` (its input dry
+once) and `x86-usb-3` (a USB speaker's beeps cut short) failed under it
+and passed alone, both the load flakes already on the roadmap.

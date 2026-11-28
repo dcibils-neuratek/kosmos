@@ -167,7 +167,7 @@ function M.vpn_items(launch)
       text = v.name .. (here and ("  -  " .. (st.state == "up" and "Connected" or "Connecting")) or ""),
       disabled = v.broken ~= nil,
       on_choose = function()
-        if here then vpn_lib.down() else vpn_lib.on(v.name) end
+        if here then vpn_lib.off() else vpn_lib.on(v.name) end
         print("indicators: vpn " .. v.name .. (here and " off" or " asked on"))
       end,
     }

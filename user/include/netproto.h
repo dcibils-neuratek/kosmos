@@ -226,6 +226,20 @@
 #define NET_OP_TUN        17u
 #define NET_OP_TUN_STATE  18u
 
+/*
+ * **The hold** (`docs/vpn.md` V6): the kill switch without a tunnel. While
+ * it is on and `tun0` is not open, nothing leaves through the card but a
+ * broadcast, a group and the local network - DHCP, ARP and the router are
+ * what bring a tunnel up - and the rest is dropped and counted, as the kill
+ * switch drops it. `wgd` sets it when it is asked for a VPN with the kill
+ * switch, before anything else, and lets go of it only when asked for
+ * none: so the windows a tunnel has no say over - a VPN coming back at
+ * boot, a name being resolved before `tun0` opens, `wgd` gone - are held
+ * too. Through the tunnel door alone; `flags`' `NET_TUN_KILL_SWITCH` is
+ * on or off, and the reply's `state` is what has been dropped.
+ */
+#define NET_OP_TUN_HOLD   19u
+
 #define NET_TUN_UP           1u
 #define NET_TUN_KILL_SWITCH  2u
 

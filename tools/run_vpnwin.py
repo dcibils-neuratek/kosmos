@@ -32,6 +32,7 @@ import random
 import subprocess
 import sys
 import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -111,30 +112,36 @@ def main():
         print("FAIL: wgpeer did not start")
         return 1
 
-    ours, theirs = random.randint(20000, 29999), random.randint(40001, 60000)
-    seg = V.Router(ours, theirs, peer_port)
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
-    saved = getattr(R, board)
-    setattr(R, board, saved + [
-        "-netdev", "dgram,id=net0,local.type=inet,local.host=127.0.0.1,local.port=%d,"
-                   "remote.type=inet,remote.host=127.0.0.1,remote.port=%d" % (theirs, ours),
-        "-device", R.device(image, "net") + ",netdev=net0",
-        "-fw_cfg", "name=opt/kosmos/net_address,string=10.9.0.2/24,,10.9.0.1",
-        "-fw_cfg", "name=opt/kosmos/boot,string=wm Astra.desktop",
-    ])
 
-    stop = threading.Event()
+    def machine():
+        """The machine on a wire of its own, and the router on it; each boot
+        a new wire, so the server sees this machine come from a new port."""
+        ours, theirs = random.randint(20000, 29999), random.randint(40001, 60000)
+        seg = V.Router(ours, theirs, peer_port)
+        saved = getattr(R, board)
+        setattr(R, board, saved + [
+            "-netdev", "dgram,id=net0,local.type=inet,local.host=127.0.0.1,local.port=%d,"
+                       "remote.type=inet,remote.host=127.0.0.1,remote.port=%d" % (theirs, ours),
+            "-device", R.device(image, "net") + ",netdev=net0",
+            "-fw_cfg", "name=opt/kosmos/net_address,string=10.9.0.2/24,,10.9.0.1",
+            "-fw_cfg", "name=opt/kosmos/boot,string=wm Astra.desktop",
+        ])
+        stop = threading.Event()
 
-    def route():
-        while not stop.is_set():
-            seg.step()
+        def route():
+            while not stop.is_set():
+                seg.step()
 
-    try:
-        guest = R.Guest(image, 180)
-    finally:
-        setattr(R, board, saved)
+        try:
+            guest = R.Guest(image, 180)
+        finally:
+            setattr(R, board, saved)
 
-    threading.Thread(target=route, daemon=True).start()
+        threading.Thread(target=route, daemon=True).start()
+        return guest, seg, stop
+
+    guest, seg, stop = machine()
 
     try:
         guest.wait_for("network: vpn file read, 10.9.0.1:51820, Everything",
@@ -153,7 +160,46 @@ def main():
         stop.set()
         seen = guest.seen
         guest.close()
-        peer.kill()
+
+    #
+    # **And the machine started again** (V6, decision 4), the probe gone
+    # from its startup: nobody touches anything, and the VPN that was on is
+    # on - the stack held from the moment it is asked for, `wgd` up, the
+    # Deskbar's key filled - and nothing on the wire around it meanwhile.
+    #
+    again = ""
+
+    if not fails:
+        with open(startup, "w") as f:
+            f.write('-- kosmos: table\n{ items = {} }\n')
+        kfs("put", disk, startup, "/Home/Preferences/startup")
+
+        guest, seg, stop = machine()
+
+        try:
+            guest.wait_for("vpn: on again at start: provider", "the VPN on again at start")
+            guest.wait_for("net: held", "the stack held")
+            guest.wait_for("wgd: up, a session with the server", "wgd up again")
+            guest.wait_for("deskbar: vpn vpn", "the Deskbar's key, filled again")
+            time.sleep(1)
+        except Exception as e:                  # noqa: BLE001 - said below
+            fails.append("the machine started again did not get there: %s: %s"
+                         % (type(e).__name__, str(e).splitlines()[0]))
+        finally:
+            stop.set()
+            again = guest.seen
+            guest.close()
+            with seg.lock:
+                wire = [V.kind(p) for _, p in seg.frames]
+
+        other = sorted(set(k for k in wire if k not in ("wireguard", "multicast")))
+        check(not other, "started again, these reached the wire around the tunnel: "
+              + ", ".join(other))
+        check(again.find("net: held") < again.find("wgd: up, a session"),
+              "started again, the stack was held only after the tunnel was up")
+
+    peer.kill()
+    seen = seen + again
 
     for line in seen.splitlines():
         if "vpnwin: FAIL" in line:
@@ -190,8 +236,10 @@ def main():
 
     print("PASS: %d checks on the VPN from the desktop (a provider's file read by Network, "
           "Add, the public key the window said wgpeer's, the switch on and wgd up, the page "
-          "and the Deskbar's key saying so; the copy kept naming the server and holding no "
-          "key, and the keyring's file not the key in the clear)" % (checks + 6))
+          "and the Deskbar's key saying so; started again, the VPN on by itself, held "
+          "first, wgd up and the key filled, nothing around the tunnel; the copy kept "
+          "naming the server and holding no key, and the keyring's file not the key in "
+          "the clear)" % (checks + 10))
     return 0
 
 

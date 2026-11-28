@@ -277,7 +277,7 @@ function M.remove(name)
 
   local st = M.status()
 
-  if st and st.name == name and st.state ~= "off" then M.down() end
+  if st and st.name == name and st.state ~= "off" then M.off() end
 
   M.forget(name)
 
@@ -289,12 +289,54 @@ function M.remove(name)
 end
 
 -- On: the one kept under `name`, which turns off any other.
+--
+-- **Which one was on, remembered** (`docs/vpn.md` V6, decision 4): `on`
+-- writes its name into the settings, `off` writes that none is, and at boot
+-- `at_boot` brings that one back - so a machine that went down with a VPN
+-- on, crashed or not, comes up with it on, and its kill switch holding from
+-- the moment it is asked for. Without one remembered, a VPN whose file says
+-- `OnAtStart` comes on instead.
+--
+-- `vpn-on`, not `vpn`: a name in `/Home` is a name whatever its case, and
+-- `vpn` is the folder the VPNs are kept in (`testing.md` 18.1042).
+local function remember(name)
+  return use("/Kosmos/Libraries/prefs.lua").write("vpn-on", { on = name or false })
+end
+
 function M.on(name)
   local conf, why = M.load(name)
 
   if not conf then return nil, why end
 
-  return M.up(wgconf.config(conf, name))
+  local st, uwhy = M.up(wgconf.config(conf, name))
+
+  if st then remember(name) end
+
+  return st, uwhy
+end
+
+-- Off, and remembered off: forgotten first, so a `wgd` that does not answer
+-- still leaves the machine to come up without it.
+function M.off()
+  remember(false)
+  return M.down()
+end
+
+-- The VPN to bring back at boot, and the answer to asking for it; nil when
+-- there is none to.
+function M.at_boot()
+  local saved = use("/Kosmos/Libraries/prefs.lua").read("vpn-on")
+  local name = type(saved.on) == "string" and saved.on or nil
+
+  if not name then
+    for _, v in ipairs(M.list()) do
+      if not v.broken and v.conf.at_start then name = v.name break end
+    end
+  end
+
+  if not name or not M.load(name) then return nil end
+
+  return name, M.on(name)
 end
 
 return M

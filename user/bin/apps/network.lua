@@ -359,7 +359,7 @@ local function switch_for(v)
                         said = r and (v.name .. " asked on") or tostring(why)
                         print("network: vpn " .. v.name .. (r and " asked on" or (" not on: " .. tostring(why))))
                       else
-                        vpn.down()
+                        vpn.off()
                         said = v.name .. " off"
                         print("network: vpn " .. v.name .. " off")
                       end

@@ -512,6 +512,7 @@ static struct {
         struct conn *c;             /* the ST_TUN connection, or NULL */
         bool     up;                /* a session with the server */
         bool     kill_switch;       /* and while there is none, nothing out */
+        bool     hold;              /* and while there is no tunnel (V6) */
         bool     full;              /* a route to 0.0.0.0/0 */
         struct net_addr address;
         struct net_addr server;
@@ -1177,8 +1178,21 @@ static unsigned route_for(const struct net_addr *to)
     int best = -1;
     unsigned i;
 
-    if (net.tun.c == NULL || everybody(to) || multicast(to)
-        || same_addr(to, &net.tun.server)) {
+    if (everybody(to) || multicast(to)) {
+        return VIA_ETH;
+    }
+
+    /* No tunnel: the card, or, held, the local network alone (V6). */
+    if (net.tun.c == NULL) {
+        if (net.tun.hold
+            && !(net.configured && in_prefix(to, &net.address, prefix_of(&net.netmask)))) {
+            return VIA_DROP;
+        }
+
+        return VIA_ETH;
+    }
+
+    if (same_addr(to, &net.tun.server)) {
         return VIA_ETH;
     }
 
@@ -4090,6 +4104,7 @@ static void serve(const struct message *msg, uint64_t sender)
         struct conn *named = (req.op == NET_OP_CLOSE) ? conn_at(req.handle) : NULL;
 
         if (!door && (req.op == NET_OP_TUN || req.op == NET_OP_TUN_STATE
+                      || req.op == NET_OP_TUN_HOLD
                       || (named != NULL && named->state == ST_TUN))) {
             if (cap >= 0) {
                 (void)kosmos_cap_drop(cap);
@@ -4764,6 +4779,27 @@ static void serve(const struct message *msg, uint64_t sender)
             (void)kosmos_reply(sender, &msg);
         }
 
+        return;
+    }
+
+    case NET_OP_TUN_HOLD: {
+        bool was = net.tun.hold;
+
+        net.tun.hold = (req.flags & NET_TUN_KILL_SWITCH) != 0;
+
+        if (was != net.tun.hold) {
+            struct say_line line;
+
+            say_begin(&line);
+            say_text(&line, net.tun.hold
+                     ? "net: held - nothing out but the local network without a tunnel"
+                     : "net: no longer held");
+            say_send(net.console, &line);
+        }
+
+        reply.status = NET_OK;
+        reply.state  = (uint32_t)net.tun.killed;
+        answer(sender, &reply);
         return;
     }
 

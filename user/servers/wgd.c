@@ -30,8 +30,11 @@
  * into the tunnel rather than send it around it (`net.c`, `route_for`).
  *
  * **When `wgd` ends, so does the tunnel**: the request that opens `tun0`
- * carries this process's own endpoint, and the stack takes the tunnel down
- * once that endpoint is gone (V4's life line, `net.c`'s `expire`).
+ * carries an endpoint this process made, and the stack takes the tunnel
+ * down once that endpoint is gone, which it is when the process is (V4's
+ * life line, `net.c`'s `expire`). **Not the door it answers on**: init
+ * made that, so it outlived `wgd`, and the life line never fired - until
+ * V6 ended `wgd` to see (`testing.md` 18.1042).
  */
 
 #include <stdbool.h>
@@ -55,7 +58,7 @@ void wgd_server(long endpoint, long net_cap, long tun_cap, long console_cap,
 #define RETRY_S     5u              /* a set-up that failed, tried again */
 #define TICK_MS     100u            /* the kit's timers, at least this often */
 
-static long self = -1, net = -1, tun_door = -1, console = -1, keyring = -1, devices = -1;
+static long self = -1, life = -1, net = -1, tun_door = -1, console = -1, keyring = -1, devices = -1;
 static uint64_t hz = 62500000u;     /* the counter, a second */
 static uint64_t tick_hz = 250u;     /* the scheduler, a second */
 static uint64_t start_ticks, start_unix;
@@ -532,7 +535,7 @@ static uint32_t set_up(const struct vpn_config *cfg, const uint8_t key[32])
     memcpy(req.payload, &t, sizeof(t));
     memset(&dmsg, 0, sizeof(dmsg));
     dmsg.length = sizeof(req);
-    dmsg.cap_plus_one = (uint32_t)(self + 1);
+    dmsg.cap_plus_one = life >= 0 ? (uint32_t)(life + 1) : 0u;
     memcpy(dmsg.data, &req, sizeof(req));
     region = -1;
 
@@ -839,6 +842,32 @@ static void data_main(unsigned long unused)
  * The control thread: `/Network/VPN`.
  *----------------------------------------------------------------------*/
 
+/*
+ * **The hold** (`docs/vpn.md` V6, `NET_OP_TUN_HOLD`): asked for on the
+ * control thread, before `UP` is answered, so nothing leaves through the
+ * card from the moment a VPN with the kill switch is asked for - not only
+ * once `tun0` is open - and let go of when one without it is, or none.
+ * Never on `wgd`'s death: a kill switch that let go when its server died
+ * would be off exactly when it is wanted.
+ */
+static struct message hmsg, hout;
+
+static void hold(bool on)
+{
+    struct net_request req;
+
+    memset(&req, 0, sizeof(req));
+    req.op = NET_OP_TUN_HOLD;
+    req.flags = on ? NET_TUN_KILL_SWITCH : 0u;
+    memset(&hmsg, 0, sizeof(hmsg));
+    hmsg.length = sizeof(req);
+    memcpy(hmsg.data, &req, sizeof(req));
+
+    if (kosmos_call(tun_door, &hmsg, &hout) != 0) {
+        say_line("wgd: the stack did not answer the hold", NULL);
+    }
+}
+
 static bool name_good(const char *name)
 {
     size_t n = strnlen(name, VPN_NAME_MAX), i;
@@ -915,6 +944,7 @@ static void serve(const struct vpn_request *rq, struct vpn_reply *rp)
         shared.since_unix = now_unix();
         kosmos_unlock(&lock);
         memset(key, 0, sizeof(key));
+        hold((rq->config.flags & VPN_KILL_SWITCH) != 0);
         wake_data();
         say_line("wgd: asked to connect ", rq->config.name);
         break;
@@ -926,6 +956,7 @@ static void serve(const struct vpn_request *rq, struct vpn_reply *rp)
         shared.tunnel_open = false;
         memset(shared.key, 0, 32);
         kosmos_unlock(&lock);
+        hold(false);
         wake_data();
         break;
 
@@ -1014,6 +1045,7 @@ void wgd_server(long endpoint, long net_cap, long tun_cap, long console_cap,
     long at;
 
     self = endpoint;
+    life = kosmos_endpoint();       /* ends with this process: the life line */
     net = net_cap;
     tun_door = tun_cap;
     console = console_cap;

@@ -391,9 +391,12 @@ tunnel, the kill switch while it connects. **V5 is 0.12.124** (18.1041):
 page, *Add from file* and *New*; the Deskbar, the dock and the menu bar
 have the key; `vpn` at the prompt lists, imports, makes and removes.
 `x86-vpnwin` adds a provider's file and switches it on from the window.
-**Next, V6**: back on after a restart and after the network changes, and
-what it owes - the kill switch before `tun0` opens, the life line tested,
-the M700's rate, and a suite for `vpn` at the prompt.
+**V6 is 0.12.125** (18.1042): the stack held without a tunnel - at boot,
+while `tun0` opens, after `wgd` is gone - the life line made to work, the
+VPN that was on brought back by the shell at boot, and a changed network
+carried by WireGuard's roaming. Owed: the M700's rate (a netboot), `vpn`
+at the prompt's own suite, and `wgd` restarted when it dies (level 2).
+**Next, after the VPN** (below): (5) memory returned, with a leak test.
 **After the VPN** (Diego, 28 November: "After vpn let's do 5 and 8 and
 3"): the daily-driver list's (5) memory returned and a day's leak test,
 (8) USB drives - exFAT, writing, NTFS read - and (3) JetSki's remaining

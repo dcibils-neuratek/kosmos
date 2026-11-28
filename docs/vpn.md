@@ -311,6 +311,23 @@ own, decision 5 - so nothing waits for hardware.
 - **V6. Back on after a restart, and after the network changes** -
   decision 4.
 
+  **Built, 0.12.125** (`testing.md` 18.1042): **the hold**, the kill
+  switch without a tunnel - `NET_OP_TUN_HOLD`, asked for by `wgd` on `UP`
+  and let go of only on `DOWN`, so nothing leaves through the card at boot
+  before `tun0` opens, while it opens, or after `wgd` has gone. **The life
+  line works**: it was `VPN_EP`, which init made and which outlived `wgd`;
+  it is an endpoint `wgd` makes now. **The VPN that was on is on again**:
+  `vpn.on` remembers it in `/Home/Preferences/vpn-on`, `vpn.off` forgets
+  it, and the shell runs `vpn boot` first at boot - or brings up one whose
+  file says `OnAtStart`. **A network that changes** needs nothing: the wire
+  cut and the machine back from another port, the page came through in
+  9 ms with no handshake. `x86-vpn` ends `wgd` held and sees nothing on
+  the wire after; `x86-vpnwin` starts the machine again and sees the VPN
+  come back by itself, held first. **A dead `wgd` leaves the machine held
+  until the next boot**, which is fail closed: restarting it is level 2's,
+  *Servers and drivers restarted* on the roadmap. Owed: the rate on the
+  M700, and `vpn` at the prompt's own suite.
+
 ---
 
 ## Decisions, for Diego - a recommendation first in each

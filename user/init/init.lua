@@ -6112,6 +6112,21 @@ query. `find` and `watch` are built on exactly these two calls.
   end
 
   --
+  -- **The VPN that was on, first** (`docs/vpn.md` V6, decision 4): `vpn
+  -- boot` brings back the one remembered on - or one whose file says
+  -- `OnAtStart` - before anything below can reach the network, and waited
+  -- for, since what it asks `wgd` is answered at once and the stack is held
+  -- from that answer. Only on a machine that keeps a VPN.
+  --
+  if (ns.list("/Home/Preferences/VPN") or {})[1] then
+    local ok, why = run_program("vpn", "boot", false)
+
+    if not ok then
+      out("boot: vpn: " .. tostring(why) .. "\n")
+    end
+  end
+
+  --
   -- **And the sandboxes that start with Kosmos** (`docs/sandboxes.md` S5):
   -- each definition in `/Home/Sandboxes` whose `starts` line says so,
   -- started by `sandbox start` in the background - its image read into its

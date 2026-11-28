@@ -6847,3 +6847,39 @@ clear. 11 checks; the file reader has 37 more of its own on the Mac.
 One thing the test found: the window manager had never been given the
 VPN's door, so nothing it started could reach the VPN at all. It has it
 now.
+
+## 28 November 2026 - A VPN that stays on
+
+**In short.** A VPN with its kill switch on now really keeps everything
+inside it: from the moment it is asked for, through a restart, and even if
+the program running it crashes. After a restart the machine turns it back
+on by itself, and when the network under it changes, it carries on without
+reconnecting.
+
+**What.**
+- **A hold in the network stack.** The kill switch used to exist only once
+  the tunnel was open, which left three gaps: at boot, in the moment before
+  the tunnel opens, and after `wgd` (the VPN's server) died. The stack now
+  has a hold: while it is on and there is no tunnel, nothing leaves except
+  what the local network needs (DHCP, the router, discovery).
+- **When `wgd` dies, the tunnel goes with it**, as it was meant to. It
+  never did: `wgd` gave the stack an endpoint that init had made, and that
+  endpoint did not end with `wgd`. Testing it by stopping `wgd` found that
+  at once.
+- **Back on after a restart.** The VPN that was on is remembered, and the
+  first thing the machine does when it starts is turn it back on.
+- **The network changing.** WireGuard keeps no connection, so when the
+  network under it changes the next packet simply tells the server where
+  this machine is now.
+
+**Why.** A kill switch that lets traffic out at boot, or when its own
+server crashes, is one that fails exactly when it matters.
+
+**Visible impact.** A machine that went down with a VPN on comes up with
+it on and the shield in the Deskbar. If `wgd` crashes, the machine stays
+off the network rather than quietly using it, until it is restarted.
+
+**Measurements.** With the wire cut for two seconds and the machine coming
+back to the server from a different port, a page came through 9 ms later
+with no new handshake. With `wgd` stopped and a connection and a datagram
+tried, nothing reached the wire.
