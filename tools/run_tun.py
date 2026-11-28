@@ -24,6 +24,10 @@ puts on the wire:
   - and with it off, a tunnel that is down sends through the card;
   - nothing from the tunnel's address ever on the wire.
 
+And since V4 the tunnel is opened through the stack's tunnel door alone,
+which `tun` holds because it declares `kosmos: needs tunnel`: asked of
+`/Network`, the stack refuses it.
+
 The control (`testing.md`): `route_for`'s server rule removed, and the
 server's datagram goes into the tunnel - the suite fails.
 
@@ -48,6 +52,7 @@ FAR = bytes([203, 0, 113, 5])
 TUNNEL = bytes([10, 7, 0, 2])
 
 LINES = [
+    "tun: /Network alone refused a tunnel",
     "tun: open, mtu 1420",
     "tun: the server's datagram stayed outside the tunnel",
     "tun: the subnet's datagram stayed outside the tunnel",
@@ -165,12 +170,13 @@ def main():
         print("  the machine said: " + " | ".join(tail[-12:]))
         return 1
 
-    print("PASS: 15 checks on two interfaces, the card and tun0 (a full tunnel, its server "
+    print("PASS: 16 checks on two interfaces, the card and tun0 (/Network alone refused a "
+          "tunnel, which only the stack's tunnel door opens; a full tunnel, its server "
           "and the local subnet through the card to the router; 203.0.113.5 into the tunnel "
           "from 10.7.0.2 and its echo back; %s; names asked of the tunnel's DNS; the kill "
           "switch dropping a datagram and refusing a connection; a tunnel down without it "
           "through the card; nothing from 10.7.0.2 on the wire; tun0 down when closed)"
-          % said.get(LINES[5], "TCP"))
+          % said.get(LINES[6], "TCP"))
     return 0
 
 

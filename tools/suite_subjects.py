@@ -368,6 +368,10 @@ suite("x86-udp", "core", [NET, "program:udp"],
       "run_udp.py: datagrams and a multicast group on a wire of its own, IGMP, ARP, echo")
 suite("x86-tun", "core", [NET, "program:tun", "files:tools/run_udp.py"],
       "run_tun.py: tun0 beside the card - routes, the server's own, the kill switch, TCP's MSS")
+suite("x86-vpn", "core", [NET, KEYRING, "server:wgd", "kit:wireguard", "kit:crypto", "lib:vpn.lua",
+                          "program:vpn", "files:user/include/vpnproto.h", "files:tools/wgpeer/*",
+                          "files:tools/run_udp.py"],
+      "run_vpn.py: wgd against wireguard-go - a page, a name and a megabyte through the tunnel, no leak")
 suite("x86-mdns", "core", [NET, "server:mdnsd", "program:mdns", "lib:mdns.lua", "program:sharing",
                            "app:connect", "lib:netshares.lua", "files:user/servers/dnsmsg*"],
       "run_mdns.py: mdns browse/resolve against a peer, and sharing announced as Studio2 (mdnsd)")

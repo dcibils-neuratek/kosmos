@@ -520,6 +520,23 @@ static struct {
         struct net_route route[NET_TUN_ROUTES];
         unsigned routes;
         uint64_t killed;            /* packets the kill switch dropped */
+
+        /*
+         * **Whose it is** (V4). The operations on `tun0` are taken only
+         * through its own door, a second endpoint init hands `wgd` and no
+         * other server: a thread here receives on it and forwards each
+         * message with `token` stamped on, a number this process drew and
+         * nobody outside it knows - the keyring's arrangement for its doors.
+         * `/Network`, which every program has, cannot open a tunnel.
+         *
+         * And `life`, an endpoint the opener sent with its request: an
+         * endpoint ends with the process that made it, so when it is gone
+         * the opener is, and `tun0` comes down with it rather than routing
+         * into a ring nobody reads.
+         */
+        long     door;
+        uint64_t token;
+        long     life;
     } tun;
 } net;
 
@@ -3148,6 +3165,11 @@ static void tun_down(void)
     net.tun.up = false;
     net.tun.routes = 0;
 
+    if (net.tun.life >= 0) {
+        (void)kosmos_cap_drop(net.tun.life);
+        net.tun.life = -1;
+    }
+
     for (i = 0; i < conn_count(); i++) {
         struct conn *c = conn_slot(i);
 
@@ -4056,9 +4078,26 @@ static void serve(const struct message *msg, uint64_t sender)
      * sent with anything else is let go of at once rather than kept: this
      * process's table would otherwise fill with whatever callers sent.
      */
-    if (cap >= 0 && req.op != NET_OP_POLL && req.op != NET_OP_STATS) {
+    if (cap >= 0 && req.op != NET_OP_POLL && req.op != NET_OP_STATS && req.op != NET_OP_TUN) {
         (void)kosmos_cap_drop(cap);
         cap = -1;
+    }
+
+    /* The tunnel's operations through its door alone; everything else
+     * through either. */
+    {
+        bool door = net.tun.token != 0 && msg->tag == net.tun.token;
+        struct conn *named = (req.op == NET_OP_CLOSE) ? conn_at(req.handle) : NULL;
+
+        if (!door && (req.op == NET_OP_TUN || req.op == NET_OP_TUN_STATE
+                      || (named != NULL && named->state == ST_TUN))) {
+            if (cap >= 0) {
+                (void)kosmos_cap_drop(cap);
+            }
+
+            fail(sender, NET_ERR_REFUSED);
+            return;
+        }
     }
 
     switch (req.op) {
@@ -4598,17 +4637,20 @@ static void serve(const struct message *msg, uint64_t sender)
         unsigned i;
 
         if (!net.has_card) {
+            if (cap >= 0) {
+                (void)kosmos_cap_drop(cap);
+            }
+
             fail(sender, NET_ERR_NO_CARD);
             return;
         }
 
-        if (net.tun.c != NULL) {
-            fail(sender, NET_ERR_IN_USE);
-            return;
-        }
+        if (net.tun.c != NULL || req.length < sizeof(t)) {
+            if (cap >= 0) {
+                (void)kosmos_cap_drop(cap);
+            }
 
-        if (req.length < sizeof(t)) {
-            fail(sender, NET_ERR_BAD_ADDRESS);
+            fail(sender, net.tun.c != NULL ? NET_ERR_IN_USE : NET_ERR_BAD_ADDRESS);
             return;
         }
 
@@ -4618,14 +4660,19 @@ static void serve(const struct message *msg, uint64_t sender)
          * struct has room for, prefixes an address has bits for, and an
          * MTU a packet through the card's 1500 can carry with WireGuard's
          * 80 bytes around it. */
-        if (t.routes > NET_TUN_ROUTES || t.address.byte[0] == 0
-            || (t.mtu != 0 && (t.mtu < 576u || t.mtu > NET_TUN_PACKET_MAX))) {
-            fail(sender, NET_ERR_BAD_ADDRESS);
-            return;
-        }
+        {
+            bool bad = t.routes > NET_TUN_ROUTES || t.address.byte[0] == 0
+                       || (t.mtu != 0 && (t.mtu < 576u || t.mtu > NET_TUN_PACKET_MAX));
 
-        for (i = 0; i < t.routes; i++) {
-            if (t.route[i].prefix > 32u) {
+            for (i = 0; !bad && i < t.routes; i++) {
+                bad = t.route[i].prefix > 32u;
+            }
+
+            if (bad) {
+                if (cap >= 0) {
+                    (void)kosmos_cap_drop(cap);
+                }
+
                 fail(sender, NET_ERR_BAD_ADDRESS);
                 return;
             }
@@ -4634,6 +4681,10 @@ static void serve(const struct message *msg, uint64_t sender)
         c = conn_claim();
 
         if (c == NULL) {
+            if (cap >= 0) {
+                (void)kosmos_cap_drop(cap);
+            }
+
             fail(sender, NET_ERR_FULL);
             return;
         }
@@ -4648,6 +4699,11 @@ static void serve(const struct message *msg, uint64_t sender)
             }
 
             conn_clear(c);
+
+            if (cap >= 0) {
+                (void)kosmos_cap_drop(cap);
+            }
+
             fail(sender, NET_ERR_FULL);
             return;
         }
@@ -4658,6 +4714,7 @@ static void serve(const struct message *msg, uint64_t sender)
         c->ring->magic = TCP_RING_MAGIC;
         c->ring->bytes = c->ring_bytes;
 
+        net.tun.life     = cap;         /* the opener's endpoint, or -1 */
         c->state         = ST_TUN;
         c->from_listener = -1;
         c->process       = asker();
@@ -5082,6 +5139,12 @@ static void expire(uint64_t hz)
         }
 
         if (c->state == ST_TUN) {
+            /* Its opener gone: so is `tun0`. */
+            if (net.tun.life >= 0 && kosmos_cap_check(net.tun.life) != 0) {
+                tun_down();
+                continue;
+            }
+
             tun_drain(c);
             continue;
         }
@@ -5150,7 +5213,44 @@ static void expire(uint64_t hz)
     }
 }
 
-void net_server(long endpoint, long console, long frames, long frames2)
+/*
+ * The tunnel's door: whatever arrives on it, sent on to this process's own
+ * endpoint with the token stamped on, and the answer - with the ring's
+ * capability when it carries one - handed back. Its own thread, so the
+ * loop below receives on one endpoint as it always has.
+ */
+static long net_endpoint = -1;
+
+static void tun_door_main(unsigned long unused)
+{
+    static struct message in, back;
+
+    (void)unused;
+
+    for (;;) {
+        uint64_t caller = 0;
+
+        if (kosmos_receive(net.tun.door, &in, &caller, 0, 0) != 0) {
+            return;
+        }
+
+        in.tag = net.tun.token;
+
+        if (kosmos_call(net_endpoint, &in, &back) != 0) {
+            struct net_reply reply;
+
+            memset(&back, 0, sizeof(back));
+            memset(&reply, 0, sizeof(reply));
+            reply.status = NET_ERR_BAD_OP;
+            back.length = sizeof(reply);
+            memcpy(back.data, &reply, sizeof(reply));
+        }
+
+        (void)kosmos_reply(caller, &back);
+    }
+}
+
+void net_server(long endpoint, long console, long tun_door, long frames, long frames2)
 {
     struct netinfo card;
     uint64_t hz;
@@ -5171,6 +5271,19 @@ void net_server(long endpoint, long console, long frames, long frames2)
     net.console = console;
     wire.cap = -1;
     wire.region = -1;
+    net_endpoint = endpoint;
+    net.tun.door = tun_door;
+    net.tun.life = -1;
+
+    /* The token, never 0 - a message's tag is 0 unless somebody stamped
+     * one - and the door's thread only once there is one. */
+    while (tun_door >= 0 && net.tun.token == 0
+           && kosmos_entropy(&net.tun.token, sizeof(net.tun.token)) == (long)sizeof(net.tun.token)) {
+    }
+
+    if (tun_door >= 0 && net.tun.token != 0 && kosmos_thread_start(tun_door_main, 0) < 0) {
+        net.tun.token = 0;
+    }
 
     {
         char drop[12];
@@ -5399,6 +5512,18 @@ void net_server(long endpoint, long console, long frames, long frames2)
          * receive at all.
          */
         drain();
+
+        /*
+         * **And every parked poll looked at, before blocking.** What the
+         * last request did can have made one ready - a segment `serve`
+         * routed into `tun0` lands in a ring `wgd` polls on - and the polls
+         * were looked at only after the receive below, which, with nothing
+         * else arriving, is its whole deadline later. `wake_waiter` wakes a
+         * `WAIT`, never a `POLL`. Through the VPN that was every ACK a
+         * tenth of a second late, and a megabyte at 0.14 MB/s (`testing.md`
+         * 18.1040).
+         */
+        poll_service();
 
         status = kosmos_receive(endpoint, &msg, &sender, 0, 25UL);
 

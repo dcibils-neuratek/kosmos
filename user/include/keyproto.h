@@ -40,12 +40,14 @@
 #define KEY_KIND_SHARING 5u /* this machine's own account, the one a visitor signs
                              * in to smbd with: its NT hash, never the password
                              * (`docs/sharing.md` N12c) */
+#define KEY_KIND_VPN    6u  /* a WireGuard interface's private key, through the
+                             * `vpn` door, wgd's (`docs/vpn.md` V4) */
 
 /* The last kind: what the file's reader holds an entry to (`keyfile.c`). A
  * kind added above moves this, or every keyring holding one is set aside at
  * the next boot as "not a keyring this reads" - which is what KEY_KIND_SHARING
  * did on the M700, 11 October 2026, before this existed. */
-#define KEY_KIND_LAST    KEY_KIND_SHARING
+#define KEY_KIND_LAST    KEY_KIND_VPN
 
 #define KEY_AT_START    1u  /* smb: connect its shares when Kosmos starts */
 

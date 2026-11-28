@@ -70,7 +70,7 @@ void binfs_server(long endpoint, int libraries);
 void appfs_server(long endpoint);
 void console_server(long endpoint);
 void ramfs_server(long endpoint);
-void net_server(long endpoint, long console, long frames, long frames2);
+void net_server(long endpoint, long console, long tun_door, long frames, long frames2);
 
 /* Not a server anyone asks, and handed the console's endpoint rather than an
  * endpoint of its own: it is a driver, and it reports as a client. */
@@ -116,7 +116,7 @@ void llm_server(long running_cap, long models_disk_ep, long console_ep, long mod
  * manager door, and the console's. Given the screen when it is spawned. */
 void windowserver_server(long endpoint, long console_ep, long gpu_ep);
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
-                    long console, long mail_door, long sharing_door);
+                    long console, long mail_door, long sharing_door, long vpn_door);
 
 /* /Notifications (`roadmap.md`, *Notifications*): its own endpoint, and the
  * console's to say what it was told. */
@@ -129,6 +129,10 @@ void smbfs_server(long endpoint, long net, long console, long keyring);
 /* /Discovery (`docs/sharing.md` N11c): its own endpoint, the network
  * stack's to bind its port through, and the console's. */
 void mdnsd_server(long endpoint, long net, long console);
+/* /Network/VPN (`docs/vpn.md` V4): its own endpoint, the stack's two doors,
+ * the console's, the keyring's `vpn` door and the devices server's. */
+void wgd_server(long endpoint, long net_cap, long tun_cap, long console_cap,
+                long keyring_cap, long devices_cap);
 void smbd_server(long net, long console, long disk, long door, long keyring, long mdns);
 void vmm_server(long running, long ram, long setup, long more1, long more2, long more3,
                 long more4);
@@ -162,6 +166,7 @@ void vmm_server(long running, long ram, long setup, long more1, long more2, long
 #define ROLE_BLUETOOTH 35UL   /* the Bluetooth host stack (`bluetooth.md`) */
 #define ROLE_LLM      36UL    /* /Running/llm: a language model held (`xavier.md` X3) */
 #define ROLE_MODELSFS 37UL    /* serves /Models: language models (`xavier.md`) */
+#define ROLE_WGD      38UL    /* /Network/VPN: WireGuard (`docs/vpn.md` V4) */
 
 /*
  * **An image's own roles** (`docs/w7.md` W7a): 500 to 515 are the image's
@@ -1870,7 +1875,7 @@ int main(unsigned long arg)
 
     if (arg == ROLE_NET) {
         named("net");
-        net_server(0, 1, 2, 3);
+        net_server(0, 1, 2, 3, 4);
     }
 
     if (arg == ROLE_POWERBUTTON) {
@@ -1967,7 +1972,8 @@ int main(unsigned long arg)
     if (arg == ROLE_KEYRING) {
         named("keyring");
         keyring_server(0, 1, 2, 3, 4, kosmos_cap_check(5) == 0 ? 5 : -1,
-                       kosmos_cap_check(6) == 0 ? 6 : -1);
+                       kosmos_cap_check(6) == 0 ? 6 : -1,
+                       kosmos_cap_check(7) == 0 ? 7 : -1);
     }
 
     if (arg == ROLE_TILES) {
@@ -1989,6 +1995,13 @@ int main(unsigned long arg)
     if (arg == ROLE_MDNSD) {
         named("mdnsd");
         mdnsd_server(0, 1, 2);
+    }
+
+    if (arg == ROLE_WGD) {
+        named("wgd");
+        wgd_server(0, 1, 2, 3, kosmos_cap_check(4) == 0 ? 4 : -1,
+                   kosmos_cap_check(5) == 0 ? 5 : -1);
+        kosmos_exit(0);
     }
 
     if (arg == ROLE_SMBD) {

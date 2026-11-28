@@ -55,6 +55,7 @@ local ROLE_WINDOWSERVER = 27 -- holds the screen, composes (`astra-display.md` D
 local ROLE_MDNSD      = 28 -- /Discovery: multicast DNS (`sharing.md` N11c)
 local ROLE_SMBD       = 29 -- this machine's folders, shared over SMB (`sharing.md` N12)
 local ROLE_VMM        = 30 -- a sandbox's monitor (`docs/virtualization.md` V3)
+local ROLE_WGD        = 38 -- /Network/VPN: WireGuard (`docs/vpn.md` V4)
 
 --
 -- **Most of these roles never reach this file.** Every server and driver
@@ -1784,13 +1785,33 @@ local function new_namespace()
 
   -- The tunnel, `tun0` (`docs/vpn.md` V3): IP packets each way in a ring,
   -- for `wgd` - and for `tun check`, which reflects them. `spec` is
-  -- `net.tun`'s.
-  function ns.tun(path, spec)
-    local net, capability, why = net_at(path or "/Network")
+  -- `net.tun`'s. **Through the stack's tunnel door alone** (V4), which a
+  -- program holds only when the image serves it and it declares `kosmos:
+  -- needs tunnel`: `/Network`, which every program has, cannot open one.
+  local tunnel_cap = nil
 
-    if not net then return nil, why end
+  function ns.tunnel_door(cap) tunnel_cap = cap end
+  function ns.has_tunnel() return tunnel_cap ~= nil end
 
-    return net.tun(capability, spec)
+  -- `path`, when given, asks that endpoint instead - `/Network` itself,
+  -- which is how `tun check` proves the stack refuses a tunnel to anybody
+  -- without the door. Nothing rests on this side's refusing: the stack's
+  -- check is the one that holds (`net.c`, `serve`).
+  function ns.tun(spec, path)
+    if path then
+      local net, capability, why = net_at(path)
+
+      if not net then return nil, why end
+
+      return net.tun(capability, spec)
+    end
+
+    local net = network_kit()
+
+    if not net then return nil, "there is no network kit" end
+    if not tunnel_cap then return nil, "this program was not handed the tunnel's door" end
+
+    return net.tun(tunnel_cap, spec)
   end
 
   -- Answering on a port, and taking whoever arrives. The listener is a
@@ -2597,7 +2618,7 @@ local function new_namespace()
                        "it could not be written to the disk",
                        "the keyring did not open", "a secret that long" }
   local KEY_FILES = { [0] = "new", "opened", "set aside", "no disk" }
-  local KEY_KINDS = { "smb", "wifi", "web", "mail", "sharing" }
+  local KEY_KINDS = { "smb", "wifi", "web", "mail", "sharing", "vpn" }
   local keyring_cap = nil
   local mail_keys_cap = nil         -- the keyring's `mail` door (`docs/mail.md` M0)
 
@@ -4694,6 +4715,8 @@ local SPAWN_GRANTED = {
   keyring = { "keyring", keyring_grant },
   ["keyring-mail"] = { "mailkeys", keyring_grant },        -- Mail's (`docs/mail.md` M0)
   sharing = { "sharing", keyring_grant },                  -- smbd's (`docs/sharing.md` N12c)
+  tunnel = { "tunnel", keyring_grant },                    -- `tun0`'s (`docs/vpn.md` V4)
+  vpn = { "vpn", keyring_grant },                          -- /Network/VPN, wgd's (V4)
   windowserver = { "windowserver", windowserver_grant },
   pad = { "pad", windowserver_grant },                     -- the desktop's (F7)
   ["pad-test"] = { "padtest", padtest_grant },             -- the suite's (F7)
@@ -4810,7 +4833,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           midi_cap, notify_cap, share_cap, keyring_cap, tiles_cap,
                           mail_keys_cap, window_cap, mdns_cap, sharing_cap,
                           usb_cap, gpu_cap, bluetooth_cap, models_cap, disks_cap,
-                          pad_cap, padtest_cap, sandboxes_cap)
+                          pad_cap, padtest_cap, tunnel_cap, vpn_cap, sandboxes_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -4920,6 +4943,13 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
   -- smbd's door (`docs/sharing.md` N12c): the shell holds it to pass on,
   -- and to send what is to be shared when it starts with the machine.
   if sharing_cap then ns.sharing_door(sharing_cap) end
+  -- The stack's tunnel door (`docs/vpn.md` V4), held to pass on.
+  if tunnel_cap then ns.tunnel_door(tunnel_cap) end
+  -- `/Network/VPN` (`docs/vpn.md` V4): who may switch the VPN on and off -
+  -- a program that could switch it off could make what is meant to go
+  -- through it leak - so the shell holds it to pass on, and mounts it for
+  -- itself, the prompt's `vpn` being a program it runs.
+  if vpn_cap then ns.mount("/Network/VPN", vpn_cap, nil, "vpn") end
 
   -- The programs this image carries, the looks, the fonts and the menu:
   -- one store, read only, shown as folders (`BIN_FOLDERS`).
@@ -5659,6 +5689,7 @@ query. `find` and `watch` are built on exactly these two calls.
       windowserver = window_cap, sharing = sharing_cap, mdns = mdns_cap,
       sandboxes = sandboxes_cap, models = models_cap, gpu = gpu_cap,
       usb = usb_cap, disks = disks_cap, pad = pad_cap, padtest = padtest_cap,
+      tunnel = tunnel_cap, vpn = vpn_cap,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -5682,6 +5713,7 @@ query. `find` and `watch` are built on exactly these two calls.
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
       gpu = at.gpu, usb = at.usb, disks = at.disks,
       bluetooth = at.bluetooth, pad = at.pad, padtest = at.padtest,
+      tunnel = at.tunnel, vpn = at.vpn,
       home_in_memory = home_in_memory or nil,
       protostamp = sys.protostamp,
     })
@@ -6445,8 +6477,15 @@ if role == ROLE_INIT then
   -- smbd's own door, through which it is started and told what to share.
   local KEYRING_SHARING_EP = sys.endpoint()
   local SMBD_EP = sys.endpoint()
+  -- The keyring's `vpn` door, wgd's (`docs/vpn.md` V4): a WireGuard
+  -- interface's private key, kept sealed beside every other secret.
+  local KEYRING_VPN_EP = sys.endpoint()
+  -- `wgd`'s own door, `/Network/VPN`.
+  local VPN_EP = sys.endpoint()
   local AUDIO_EP = sys.endpoint()
   local NET_EP = sys.endpoint()
+  -- The stack's second door, `tun0`'s (`docs/vpn.md` V4).
+  local NET_TUN_EP = sys.endpoint()
   local BLOCKS_EP = sys.endpoint()
   local BLOCKS_WRITE_EP = sys.endpoint()
   -- `/Devices/disks`: the SATA disks' blocks, from the SATA driver, in
@@ -6800,7 +6839,10 @@ if role == ROLE_INIT then
   -- The console second, whatever wires follow: the stack says in the log
   -- what DHCP gave it (`net_server`'s second argument).
   --
-  local wires = { NET_EP, CONSOLE_EP }
+  -- And the tunnel's door third (`docs/vpn.md` V4): `tun0`'s operations,
+  -- taken through it alone, handed to `wgd` and to the shell to pass on to
+  -- a program the image serves that declares `kosmos: needs tunnel`.
+  local wires = { NET_EP, CONSOLE_EP, NET_TUN_EP }
 
   if ether_driver then wires[#wires + 1] = PCI_FRAMES_EP end
   if usb_driver then wires[#wires + 1] = FRAMES_EP end
@@ -6824,7 +6866,8 @@ if role == ROLE_INIT then
   --
   start("the keyring", ROLE_KEYRING, { KEYRING_SMB_EP, KEYRING_MANAGE_EP,
                                        KEYRING_DISK_EP, DEVICES_EP, CONSOLE_EP,
-                                       KEYRING_MAIL_EP, KEYRING_SHARING_EP })
+                                       KEYRING_MAIL_EP, KEYRING_SHARING_EP,
+                                       KEYRING_VPN_EP })
 
   --
   -- And the keyring's `smb` door, the one that answers passwords (K5): a
@@ -6873,6 +6916,12 @@ if role == ROLE_INIT then
   -- its port through; on a machine with no card it answers that there is
   -- no network, and asks nothing.
   start("the discovery server", ROLE_MDNSD, { MDNS_EP, NET_EP, CONSOLE_EP })
+  -- **/Network/VPN** (`docs/vpn.md` V4): `wgd`, WireGuard. It holds the
+  -- stack's tunnel door, which nothing else in the system does but `tun`
+  -- at the prompt, and the keyring's `vpn` door, which nothing else does.
+  -- Idle until it is asked to connect.
+  start("the VPN", ROLE_WGD, { VPN_EP, NET_EP, NET_TUN_EP, CONSOLE_EP,
+                               KEYRING_VPN_EP, DEVICES_EP })
 
   -- **smbd** (`docs/sharing.md` N12c), at every boot and idle: it opens no
   -- port until its own door, lent to the Servers window and `sharing`
@@ -7143,6 +7192,10 @@ if role == ROLE_INIT then
                         -- writable one under `opt/kosmos/pad=test` (the
                         -- read-only one again otherwise, so no gap).
                         PAD_READ, PAD_TEST,
+                        -- `tun0`'s door (`docs/vpn.md` V4), to pass on.
+                        NET_TUN_EP,
+                        -- `/Network/VPN` (`docs/vpn.md` V4), to pass on.
+                        VPN_EP,
                         SANDBOXES_EP },
                       -- The screen, and authority over processes.
                       --
@@ -7217,7 +7270,7 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31)
   return
 end
 
@@ -7401,6 +7454,8 @@ if role == ROLE_RUNNER then
   if req.mdns    then ns.mount("/Discovery",       req.mdns, nil, "mdns") end
   if req.mailkeys then ns.mail_keys_door(req.mailkeys) end
   if req.sharing then ns.sharing_door(req.sharing) end
+  if req.tunnel then ns.tunnel_door(req.tunnel) end
+  if req.vpn then ns.mount("/Network/VPN", req.vpn, nil, "vpn") end
   if req.windowserver then
     ns.mount("/Windowserver", req.windowserver, nil, "windowserver")
   end
@@ -7547,6 +7602,7 @@ if role == ROLE_RUNNER then
       windowserver = req.windowserver, sharing = req.sharing, mdns = req.mdns,
       sandboxes = req.sandboxes, models = req.models, gpu = req.gpu,
       usb = req.usb, disks = req.disks, pad = req.pad, padtest = req.padtest,
+      tunnel = req.tunnel, vpn = req.vpn,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -7572,7 +7628,7 @@ if role == ROLE_RUNNER then
       mailkeys = at.mailkeys, windowserver = at.windowserver, mdns = at.mdns,
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
       gpu = at.gpu, usb = at.usb, disks = at.disks, bluetooth = at.bluetooth,
-      pad = at.pad, padtest = at.padtest,
+      pad = at.pad, padtest = at.padtest, tunnel = at.tunnel, vpn = at.vpn,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others

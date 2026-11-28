@@ -713,6 +713,7 @@ SUITES = [
     Suite("x86-tcpmtu", ["python3", "tools/run_tcploss.py", X86, "--mtu"], x86=True),
     Suite("x86-udp", ["python3", "tools/run_udp.py", X86], x86=True),
     Suite("x86-tun", ["python3", "tools/run_tun.py", X86], x86=True),
+    Suite("x86-vpn", ["python3", "tools/run_vpn.py", X86], x86=True),
     Suite("x86-mdns", ["python3", "tools/run_mdns.py", X86], x86=True),
     Suite("x86-switcher", ["python3", "tools/run_switcher.py", X86], x86=True),
     Suite("x86-shortcuts", ["python3", "tools/run_shortcuts.py", X86], x86=True),

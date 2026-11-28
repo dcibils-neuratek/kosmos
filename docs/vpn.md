@@ -273,6 +273,17 @@ own, decision 5 - so nothing waits for hardware.
   stopped, and nothing leaves but handshakes to it. **Measured**: a
   download's rate through the tunnel against the same without it, under
   TCG for a regression and on the M700 for a number.
+  **Built, 0.12.123** (`testing.md` 18.1040): `wgd` in C, two threads -
+  the door answering at once, the data thread owning resolve, the port,
+  `tun0` and the kit - `/Network/VPN` in `vpnproto.h`, the keyring's `vpn`
+  door, `vpn.lua` and `vpn` at the prompt. `NET_OP_TUN` is now `wgd`'s
+  alone, behind a door of the stack's own, and a tunnel carries its
+  opener's endpoint as a life line. Not as drawn: the page is fetched by
+  `http.get` rather than JetSki; keys reach the test in base64, a boot
+  option's 128 bytes; and the suite makes a disk for the keyring. 9.4 MB
+  a second through the tunnel under TCG against 9.2 without one; the
+  M700's number is owed. Left for V6: the kill switch before `tun0` opens,
+  and the life line tested.
 - **V5. Network's VPN page, the Deskbar's key and `vpn`** - drawn in
   `docs/vpn.html` - and the `.conf` reader. **Test**: a provider's `.conf`
   imported, its key found in the keyring and not in `/Home/Settings/VPN`,

@@ -6738,3 +6738,66 @@ run.
 
 **Visible impact.** None yet; the VPN appears in Network and the Deskbar
 in V5.
+
+## 28 November 2026 - The VPN works: `wgd`
+
+**In short.** Kosmos can now connect to a WireGuard VPN server and send
+its traffic through it. A small server, `wgd`, holds the connection; the
+network stack sends everything into the tunnel, and the only thing on the
+real wire is encrypted traffic to the VPN server. Tested end to end
+against wireguard-go, WireGuard's own Go implementation, on the Mac.
+
+**What.** `wgd` is a server written in C. Anything that wants a VPN on,
+off or described asks it, at `/Network/VPN`. It does its work on two
+threads:
+- one answers questions, at once, and never touches the network, so a
+  window asking "is the VPN on?" never waits on a server that is slow to
+  answer;
+- the other does everything that can wait: looking up the server's name,
+  opening the tunnel, and running WireGuard's handshakes and encryption.
+
+The private key is kept in the keyring, under the VPN's name. Only `wgd`
+can read it back, and it never leaves `wgd`. Whatever program gives it a
+key is told only the matching public key, which is the half a VPN
+provider asks for.
+
+Two holes left by the previous step are closed. Opening a tunnel is now
+something only `wgd` can do: the stack keeps a separate door for it, and
+a program has to declare that it needs that door to be given it. And a
+tunnel now remembers who opened it, so if `wgd` dies, the tunnel goes with
+it instead of quietly swallowing traffic.
+
+**Why.** A VPN that is fast but leaks is worse than none, because
+someone trusting it believes they are hidden. So the test is mostly about
+what does *not* happen. And keeping the protocol in its own process
+means a bug in WireGuard's parsing cannot reach the network stack.
+
+**How it was tested.** The Mac plays the café's router, and behind it
+the VPN server. Each run makes two fresh key pairs. Kosmos boots, keeps
+its key, connects, and then:
+- fetches a web page that exists only inside the tunnel;
+- looks up a name that only the tunnel's DNS answers;
+- downloads a megabyte through the tunnel.
+
+The router records every packet that leaves the machine. While the VPN is
+on, everything recorded must be WireGuard traffic to the server, and it
+is. Then the server is stopped and the VPN switched on again. It stays
+"connecting", and with the kill switch on, a connection and a datagram
+tried in that state are dropped, not sent in the clear. Fifteen checks,
+in eight seconds. Two controls prove the checks bite: with the door's
+check removed, the tunnel test fails; with the kill switch left off, the
+VPN test catches the leaked packets on the wire.
+
+**Found on the way.** The first megabyte crawled at 0.13 MB a second.
+`wgd`'s own counters showed it was idle, waiting, so the slowness was
+elsewhere. It was in the test: the Mac's pretend router passed one of the
+server's packets along per step while dozens arrived at once. Fixed, the
+same download runs at 9.4 MB a second, slightly faster than the same
+kind of transfer without any tunnel (9.2). That is under emulation, so
+it detects slowdowns but says nothing about real speed; the M700's
+number is still to measure. The stack had a small delay of its own too:
+it waited for a message before checking whether anyone was polling, and
+now checks first.
+
+**Visible impact.** Still none in a window: `vpn` at the prompt says what
+is on. Network's VPN page and the Deskbar's key are the next step, V5.

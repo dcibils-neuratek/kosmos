@@ -569,15 +569,22 @@ class Guest:
         """
         return
 
-    def wait_for(self, text, what):
+    def wait_for(self, text, what, since=0):
+        """Until `text` is in `seen`, at `since` or after it."""
         deadline = time.monotonic() + self.timeout
 
         while time.monotonic() < deadline:
             self._read_available()
-            if text in self.seen:
+            if self.seen.find(text, since) >= 0:
                 return
             if self.proc.poll() is not None:
                 raise Failure(f"QEMU exited before {what}.")
+            # A look every hundredth of a second, not a spin: `_drain` reads
+            # all along, and a loop that never sleeps holds the interpreter's
+            # lock from every other thread a suite runs - `run_vpn.py`'s
+            # router got a turn once in five milliseconds (`testing.md`
+            # 18.1040).
+            time.sleep(0.01)
 
         raise Failure(
             f"the guest never {what} within {self.timeout}s.\n"

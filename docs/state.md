@@ -379,9 +379,15 @@ card in `net.c`. Its ring is the datagram ring; `route_for` sits in front
 of `next_hop`, with the server's own address through the card always; the
 source, the MSS and DNS follow the route; and there is a kill switch.
 `tun check` reflects packets and `x86-tun` is the router on the wire. A
-SYN-ACK that was never resent, an older bug, is fixed. **Next, V4**:
-`wgd`, which also owes V3 two things (`roadmap.md`): the operation open
-to `wgd` alone, and the tunnel taken down when `wgd` dies.
+SYN-ACK that was never resent, an older bug, is fixed. **V4 is
+0.12.123** (18.1040): `wgd` in C, the door on one thread and the network
+on another; `/Network/VPN` (`vpnproto.h`), the keyring's `vpn` door,
+`vpn.lua` and `vpn` at the prompt; `NET_OP_TUN` behind a door of the
+stack's own, and a life line. `x86-vpn` routes WireGuard to wireguard-go
+on this Mac: a page, a name, a megabyte at 9.4 MB/s, nothing around the
+tunnel, the kill switch while it connects. **Next, V5**: Network's VPN
+page, the Deskbar's key, the `.conf` reader; V6 owes the kill switch
+before `tun0` opens, the life line tested, and the M700's rate.
 **After the VPN** (Diego, 28 November: "After vpn let's do 5 and 8 and
 3"): the daily-driver list's (5) memory returned and a day's leak test,
 (8) USB drives - exFAT, writing, NTFS read - and (3) JetSki's remaining

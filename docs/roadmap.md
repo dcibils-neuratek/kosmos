@@ -1625,13 +1625,18 @@ ways, and ChaCha20 on the vector unit. **V3 built, 0.12.122** (18.1039):
 `tun0` beside the card, a route table in front of `next_hop`, the server's
 own address through the card always, the source address, the MSS and DNS
 following the route, and the kill switch. It also fixed a SYN-ACK that was
-never resent once its timer ran out. **Next, V4**: `wgd`. Two things V4
-owes V3:
-- `NET_OP_TUN` is taken from anyone holding `/Network`, and must be
-  `wgd`'s alone;
-- a tunnel whose opener died stays open, routing into a ring nobody reads;
-  it must come down with `wgd`, or be handed to the `wgd` the supervisor
-  starts again.
+never resent once its timer ran out. **V4 built, 0.12.123** (18.1040):
+`wgd`, `/Network/VPN`, the keyring's `vpn` door, `vpn` at the prompt, and
+`x86-vpn` against wireguard-go - a page, a name and a megabyte through the
+tunnel at 9.4 MB/s under TCG, nothing around it on the wire. What V3 owed
+is paid: `NET_OP_TUN` behind a door only `wgd` is handed, and a life line
+that takes a tunnel down with its opener. **Next, V5**: Network's VPN
+page, the Deskbar's key, the rest of `vpn`, and the `.conf` reader. V6
+owes:
+- the kill switch between `UP`'s answer (or boot) and `tun0` opening, when
+  nothing yet drops;
+- the life line tested, by stopping `wgd`;
+- and the rate on the M700, at a gigabit.
 
 **JetSki's private mode - ASKED on 27 November 2026** (Diego: "after this
 we need jetski to have a private mode for safe and anonymouse browsing").

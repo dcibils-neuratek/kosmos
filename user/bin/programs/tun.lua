@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- The tunnel interface, `tun0`, from the prompt (`docs/vpn.md` V3).
+-- kosmos: needs tunnel
 --
 --   tun check     open a full tunnel, reflect what reaches it, and prove
 --                 each of the stack's routes; `tools/run_tun.py` drives it
@@ -22,7 +23,9 @@
 --     connection refused at once;
 --   - and with it off, a tunnel that is down routes nothing.
 --
--- Through the namespace (`fs.tun`), as `udp` is.
+-- Through the stack's tunnel door (`fs.tun`, V4), which this program holds
+-- because it declares it: `/Network` alone cannot open a tunnel, and the
+-- check says so first.
 --
 
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
@@ -50,7 +53,20 @@ local function fail(what)
   print("tun: FAIL " .. what)
 end
 
-local tun, why = fs.tun("/Network", {
+-- Without the door, nothing: `/Network`'s own endpoint refuses the
+-- operation, as it refuses it of every program that is not `wgd`.
+do
+  local t, err = fs.tun({ address = ADDRESS, mtu = MTU, up = true }, "/Network")
+
+  if t then
+    fail("/Network opened a tunnel without the tunnel's door")
+    t:close()
+  else
+    print("tun: /Network alone refused a tunnel: " .. tostring(err))
+  end
+end
+
+local tun, why = fs.tun({
   address = ADDRESS, server = SERVER, dns = DNS, mtu = MTU,
   up = true, kill_switch = true,
   routes = { { ipv4.bytes("0.0.0.0"), 0 } },

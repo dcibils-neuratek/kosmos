@@ -272,15 +272,23 @@ def boot(image, extra, commands, seconds=90, then=None, after=None):
 
         for command in commands:
             # A command may name the line it ends with, for one whose own
-            # answer comes after a prompt could: the empty line typed after
-            # each prints one early.
+            # answer comes after its prompt - a job started with `&`.
             until = run_screenshot.PROMPT
 
             if isinstance(command, tuple):
                 command, until = command
 
+            #
+            # **One newline, which `type` adds.** This typed `command + "\n"`
+            # as well, so every command printed two prompts, and the second
+            # could arrive after `seen` was cleared for the next command -
+            # satisfying the wait for it before it had answered. A spinning
+            # `wait_for` had always read it in before the clear; given a pause
+            # between looks it took the second `host example.com` two runs in
+            # three (`testing.md` 18.1040).
+            #
             guest.seen = ""
-            guest.type(command + "\n")
+            guest.type(command)
 
             if then is not None and command is commands[-1]:
                 time.sleep(3)       # let it reach its accept loop

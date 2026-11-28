@@ -969,6 +969,8 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/llm/llm_gpu.c \
              user/servers/windowserver.c \
              user/servers/mdnsd.c \
+             user/servers/wgd.c \
+             user/kits/wireguard/wireguard.c \
              user/servers/vmm.c \
              user/servers/vmm_arm.c \
              user/servers/vmm_x86.c \
@@ -6996,7 +6998,7 @@ GATE_ARM_APPS ?= 1
 # made fresh every gate because the suites boot them and write to them -
 # and the four sticks are made side by side, each one's own temporary
 # files named after it.
-gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm
+gate-images: $(TARGET) $(HOSTDIR)/lua $(HOSTDIR)/llm_answer $(HOSTDIR)/test_llm $(HOSTDIR)/wgpeer
 	@if command -v x86_64-elf-gcc >/dev/null 2>&1; then \
 	    $(MAKE) --no-print-directory -j$(J) FILTERS= x86-build >/dev/null && \
 	    $(MAKE) --no-print-directory -j$(J) TEST=1 x86-build >/dev/null && \

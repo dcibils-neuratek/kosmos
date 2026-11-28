@@ -44214,3 +44214,116 @@ and passed alone (169 s for the three), all of them sound keeping time:
   failed again on its own retry inside the gate.
 
 `x86-usb-3` joins the roadmap's question about sound under load.
+
+## 18.1040 `wgd`, V4 - the VPN through wireguard-go
+
+`docs/vpn.md` V4. **`wgd` is the VPN**: a server in C
+(`user/servers/wgd.c`) answering `/Network/VPN` in a declared shape,
+`user/include/vpnproto.h` - up with a `.conf`'s fields but its private key,
+down, status, and the key kept, made, told back as its public key, or
+forgotten. One VPN at a time, named, and its private key is kept in the
+keyring under that name, through a seventh door, `vpn`, which only `wgd`
+is handed (`KEY_KIND_VPN`; Passwords lists it, `wgd` as its user). A key
+goes in once and never travels back out.
+
+**Two threads.** The control thread answers `/Network/VPN` at once and
+never touches the network, so the window and the prompt never wait on a
+server that is not answering (`CLAUDE.md`, *Nothing waits on hardware*).
+The data thread owns everything that can wait: the server's name asked of
+the stack, a UDP port bound, `tun0` opened, the WireGuard Kit run. It
+polls the port, the tunnel and a wake with `NET_OP_POLL` - a tenth of a
+second while up, for the kit's timers, a second while it retries, and no
+deadline while off. What both threads touch sits under one lock, never
+held across a call.
+
+**What V3 owed, paid.**
+- **`NET_OP_TUN` is `wgd`'s alone.** The stack serves a second endpoint,
+  `NET_TUN_EP`, from a door thread that stamps every message with a token
+  of the stack's own; `serve` refuses the tunnel's operations without it.
+  `/Network` alone is refused - `tun check` now says so first - and a
+  program gets the door only by declaring `-- kosmos: needs tunnel`, as
+  the keyring's doors are given (`SPAWN_GRANTED`).
+- **A tunnel comes down with its opener.** The request may carry the
+  opener's own endpoint, held by the stack as a life line; when that
+  endpoint is gone the tunnel is closed. **Not yet tested**: nothing in
+  V4 kills `wgd`. V6, which restarts it, holds it.
+
+**Test** (`x86-vpn`, `tools/run_vpn.py`): the machine on a wire of its
+own at 10.9.0.2, as `x86-tun` has it, and this Mac the router at 10.9.0.1
+and the VPN's server: what the machine sends to 10.9.0.1:51820 is handed to
+`wgpeer` - wireguard-go on its user-space network stack, V2's peer with
+`-address`, `-allowed`, `-serve` and `-genkey` added - and its answers come
+back as though from the router. Inside the tunnel `wgpeer` is 10.7.0.1,
+with a page on port 80 and a DNS server answering every name with
+10.7.0.53. Two key pairs are made fresh each run; the machine boots into
+`vpn check` (`user/bin/programs/vpn.lua`) with its private key and the
+server's public key in base64 - hex would not fit a boot option's 128
+bytes. The keyring keeps nothing without a disk, so the suite makes a
+32 MB `kfs` disk for it, empty. Fifteen checks:
+- the key kept, and the public key told back the one `wgpeer` was given;
+- up, with a handshake, and `wgd` saying so;
+- a page from 10.7.0.1, which only the tunnel reaches;
+- a name answered by the tunnel's DNS;
+- a megabyte through the tunnel, and the counters seeing it;
+- **nothing on the wire while the VPN is on but WireGuard to its server**,
+  multicast aside, and at least 700 datagrams of it;
+- the server stopped and a connection tried: sealed to the server or
+  nowhere, never around the tunnel;
+- on again to the stopped server: connecting, never up, and the kill
+  switch dropping a connection and a datagram tried then;
+- off, and `tun0` down with it;
+- nothing died.
+
+8 s of suite.
+
+**Measured**, under TCG, for a regression: a megabyte at **9.4 MB a
+second through the tunnel**, against `x86-tcpfar`'s 9.2 to the same kind
+of router without one, and up about 100 ms after it was asked. The M700's
+number, at a gigabit, is still owed.
+
+**Controls**:
+- the door's check removed from `serve`: `x86-tun` fails on three checks,
+  `/Network` alone opening a tunnel;
+- `wgd` opening `tun0` without the kill switch: `x86-vpn` fails on four,
+  203.0.113.5's TCP and UDP on the wire while it connects.
+
+**Found on the way.**
+- **0.13 MB a second, at first.** `wgd`'s counters said it was idle, and
+  the peer was held by its window: the router in Python forwarded one of
+  `wgpeer`'s datagrams a step, while a window's worth arrived together. It
+  drains them all now. And `run_screenshot.py`'s `wait_for` spun without
+  sleeping, holding the interpreter's lock from the routing thread; it
+  sleeps 10 ms a pass. Neither was in Kosmos.
+- **The stack's poll was answered late.** `net.c`'s main loop waited 25
+  ticks for a message before looking at its polls, so a datagram for a
+  polling `wgd` sat behind it; `poll_service` runs before every wait now.
+- **The counters were sometimes behind the download**: they are copied
+  into the shared state before the pushes that answer, not after.
+- **The kill switch "dropped nothing"** on the second up: whether `tun0`
+  was open was left from the first tunnel, so `vpn check` tried before the
+  new one was. It is cleared on every up and down, and `VPN_TUNNEL_OPEN`
+  says when it is; the stack's count of what it dropped is read each
+  second.
+- **The test is not JetSki**, as the design drew: `http.get` fetches the
+  page, so the suite does not stand on WebKit's image.
+- **The sleep took `x86-network` two runs in three**, and the cause was
+  the harness. Its second `host example.com` "hung", and V3's own stack
+  failed one run in three in V4's machine: a regression of nobody's
+  code. `type` ends a command with two newlines, so every command prints
+  two prompts; `seen` was cleared before the next command, and the second
+  prompt of the last one, arriving just after, satisfied the wait for the
+  next before it answered. A spinning `wait_for` had always read it in
+  before the clear. `run_network.py` types one newline now, not two, and
+  passes three runs in three with the sleep. (Waiting for the command's
+  echo first was tried and was worse: a `keyring:` line printed into the
+  middle of an echo made `x86-telnetd` wait for one that never came.)
+
+**Gate**: the whole of it, 170 of 173, then `x86-network`, `x86-telnetd`
+and `x86-film-load` again: the first two had failed on the echo wait above
+and passed with one newline; `x86-film-load`'s input running dry once is
+the flake already on the roadmap, and passed on its next run.
+
+**Left for V6**, on the roadmap:
+- between `UP`'s answer and `tun0` opening there is no kill switch yet;
+  after a restart that window is the one to close;
+- the life line tested, by stopping `wgd`.
