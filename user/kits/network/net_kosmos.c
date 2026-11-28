@@ -353,6 +353,7 @@ struct ring_handle {
     long             net_cap;
     int              closed;        /* `close` was asked for */
     int              datagram;      /* a port bound (`net.udp`), not a stream */
+    int              tun;           /* and of those, the tunnel's (`net.tun`) */
     uint32_t         port;          /* and which */
 
     /* Where it is in the poll set this call is building, and which call
@@ -1041,6 +1042,124 @@ static int l_udp(lua_State *L)
     return 1;
 }
 
+/* An address from a field of the table at `at`, or zeros without one. */
+static void field_addr(lua_State *L, int at, const char *name, struct net_addr *out)
+{
+    lua_getfield(L, at, name);
+    take_addr(L, -1, out);
+    lua_pop(L, 1);
+}
+
+/*
+ * **The tunnel** (`docs/vpn.md` V3): `net.tun(cap, spec)` - `tun0` opened,
+ * and a handle whose ring carries IP packets each way: `send(packet)` one
+ * out of the tunnel into the stack, `receive()` the next one the stack
+ * routed into it, `state(up, kill_switch)` what is known of the session.
+ * `spec` is `{ address, server, dns, mtu, up, kill_switch, routes = {
+ * { address, prefix }, ... } }`, addresses as four bytes. One tunnel at a
+ * time; `close` takes it down. For `wgd`, and for `tun check`.
+ */
+static int l_tun(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    struct net_request req;
+    struct net_reply rep;
+    struct net_tun t;
+    struct message msg, out;
+    struct ring_handle *h;
+    long region, at;
+    lua_Integer n;
+
+    luaL_checktype(L, 2, LUA_TTABLE);
+    memset(&t, 0, sizeof(t));
+    field_addr(L, 2, "address", &t.address);
+    field_addr(L, 2, "server", &t.server);
+    field_addr(L, 2, "dns", &t.dns);
+
+    lua_getfield(L, 2, "mtu");
+    t.mtu = (uint16_t)luaL_optinteger(L, -1, 0);
+    lua_pop(L, 1);
+
+    lua_getfield(L, 2, "up");
+    t.flags |= lua_toboolean(L, -1) ? NET_TUN_UP : 0u;
+    lua_pop(L, 1);
+
+    lua_getfield(L, 2, "kill_switch");
+    t.flags |= lua_toboolean(L, -1) ? NET_TUN_KILL_SWITCH : 0u;
+    lua_pop(L, 1);
+
+    lua_getfield(L, 2, "routes");
+
+    if (lua_istable(L, -1)) {
+        n = (lua_Integer)lua_rawlen(L, -1);
+        luaL_argcheck(L, n <= NET_TUN_ROUTES, 2, "more routes than a tunnel holds");
+
+        for (lua_Integer i = 1; i <= n; i++) {
+            lua_rawgeti(L, -1, i);
+            luaL_argcheck(L, lua_istable(L, -1), 2, "a route is { address, prefix }");
+            lua_rawgeti(L, -1, 1);
+            take_addr(L, -1, &t.route[t.routes].addr);
+            lua_pop(L, 1);
+            lua_rawgeti(L, -1, 2);
+            t.route[t.routes].prefix = (uint8_t)luaL_checkinteger(L, -1);
+            lua_pop(L, 2);
+            t.routes++;
+        }
+    }
+
+    lua_pop(L, 1);
+
+    memset(&req, 0, sizeof(req));
+    req.op     = NET_OP_TUN;
+    req.length = sizeof(t);
+    memcpy(req.payload, &t, sizeof(t));
+
+    memset(&msg, 0, sizeof(msg));
+    msg.length = sizeof(req);
+    memcpy(msg.data, &req, sizeof(req));
+
+    if (kosmos_call(cap, &msg, &out) != 0 || out.length < sizeof(rep)) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "the network stack did not answer");
+        return 2;
+    }
+
+    memcpy(&rep, out.data, sizeof(rep));
+
+    if (rep.status != NET_OK) {
+        return failed(L, rep.status);
+    }
+
+    if (out.cap_plus_one == 0) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "the stack opened it but sent no rings");
+        return 2;
+    }
+
+    region = (long)out.cap_plus_one - 1;
+    at = kosmos_mem_map(region);
+
+    if (at < 0) {
+        (void)kosmos_cap_drop(region);
+        lua_pushnil(L);
+        lua_pushliteral(L, "the rings could not be mapped");
+        return 2;
+    }
+
+    h = (struct ring_handle *)lua_newuserdatauv(L, sizeof(*h), 0);
+    memset(h, 0, sizeof(*h));
+    h->ring     = (struct tcp_ring *)(uintptr_t)at;
+    h->cap      = region;
+    h->handle   = rep.handle;
+    h->net_cap  = cap;
+    h->datagram = 1;
+    h->tun      = 1;
+    h->port     = rep.state;            /* the MTU */
+
+    luaL_setmetatable(L, "kosmos.tcp");
+    return 1;
+}
+
 static struct ring_handle *checkdatagram(lua_State *L)
 {
     struct ring_handle *h = checkring(L, 1);
@@ -1063,10 +1182,18 @@ static int l_send(lua_State *L)
     uint32_t write, space, i;
 
     memset(&d, 0, sizeof(d));
-    take_addr(L, 2, &d.addr);
-    d.port = (uint16_t)luaL_checkinteger(L, 3);
-    bytes = luaL_checklstring(L, 4, &len);
-    luaL_argcheck(L, len <= NET_DATAGRAM_MAX, 4, "more than one datagram carries");
+
+    if (h->tun) {
+        /* `tun:send(packet)`: an IP packet, no address beside it. */
+        bytes = luaL_checklstring(L, 2, &len);
+        luaL_argcheck(L, len <= NET_TUN_PACKET_MAX, 2, "more than one packet carries");
+    } else {
+        take_addr(L, 2, &d.addr);
+        d.port = (uint16_t)luaL_checkinteger(L, 3);
+        bytes = luaL_checklstring(L, 4, &len);
+        luaL_argcheck(L, len <= NET_DATAGRAM_MAX, 4, "more than one datagram carries");
+    }
+
     d.length = (uint16_t)len;
 
     write = h->ring->out_write;
@@ -1134,9 +1261,38 @@ static int l_receive(lua_State *L)
 
     tcp_ring_publish(&h->ring->in_read, read + (uint32_t)sizeof(d) + d.length);
     luaL_pushresult(&b);
+
+    if (h->tun) {
+        return 1;                       /* a packet says where it is from itself */
+    }
+
     push_addr(L, &d.addr);
     lua_pushinteger(L, d.port);
     return 3;
+}
+
+/* `tun:state(up, kill_switch)` - what is known of the tunnel's session,
+ * said to the stack; the packets the kill switch has dropped, back. */
+static int l_state(lua_State *L)
+{
+    struct ring_handle *h = checkdatagram(L);
+    struct net_request req;
+    struct net_reply rep;
+
+    luaL_argcheck(L, h->tun, 1, "only a tunnel has a state to say");
+
+    memset(&req, 0, sizeof(req));
+    req.op     = NET_OP_TUN_STATE;
+    req.handle = h->handle;
+    req.flags  = (lua_toboolean(L, 2) ? NET_TUN_UP : 0u)
+               | (lua_toboolean(L, 3) ? NET_TUN_KILL_SWITCH : 0u);
+
+    if (exchange(L, h->net_cap, &req, &rep) != 0 || rep.status != NET_OK) {
+        return failed(L, rep.status);
+    }
+
+    lua_pushinteger(L, (lua_Integer)rep.state);
+    return 1;
 }
 
 /* `port:port()` - which port it is, the one asked for or the one given. */
@@ -1261,7 +1417,8 @@ static int l_stats(lua_State *L)
         set_int(L, "local_port",  (lua_Integer)e.local_port);
         set_int(L, "remote_port", (lua_Integer)e.remote_port);
         lua_pushstring(L, e.kind == NET_KIND_LISTENER ? "listener"
-                        : e.kind == NET_KIND_UDP ? "udp" : "tcp");
+                        : e.kind == NET_KIND_UDP ? "udp"
+                        : e.kind == NET_KIND_TUN ? "tun" : "tcp");
         lua_setfield(L, -2, "kind");
         lua_pushstring(L, e.state == NET_TCP_OPENING ? "opening"
                         : e.state == NET_TCP_OPEN ? "open" : "closed");
@@ -1294,6 +1451,7 @@ void kosmos_net_kit(lua_State *L)
         { "stats",     l_stats },
         { "resolve",   l_resolve },
         { "udp",       l_udp },
+        { "tun",       l_tun },
         { NULL, NULL }
     };
 
@@ -1306,6 +1464,7 @@ void kosmos_net_kit(lua_State *L)
         { "send",   l_send },
         { "receive", l_receive },
         { "port",   l_port },
+        { "state",  l_state },
         { "__gc",   l_gc },
         { NULL, NULL }
     };

@@ -374,9 +374,14 @@ Wycheproof and Python's `hashlib`. **V2 is 0.12.121** (18.1038): the
 WireGuard Kit (`user/kits/wireguard/`), no I/O, held in
 `tools/test_wireguard.c` to itself on a test's clock and to wireguard-go
 (`tools/wgpeer`, Go a host tool of this test alone) both ways; ChaCha20
-four blocks at once. **Next, V3**: `struct iface` and a route table in
-`net.c`, `tun0` driven by an echoing test process (`x86-tun`) - the big
-step, and the stack, so every network suite runs.
+four blocks at once. **V3 is 0.12.122** (18.1039): `tun0` beside the
+card in `net.c`. Its ring is the datagram ring; `route_for` sits in front
+of `next_hop`, with the server's own address through the card always; the
+source, the MSS and DNS follow the route; and there is a kill switch.
+`tun check` reflects packets and `x86-tun` is the router on the wire. A
+SYN-ACK that was never resent, an older bug, is fixed. **Next, V4**:
+`wgd`, which also owes V3 two things (`roadmap.md`): the operation open
+to `wgd` alone, and the tunnel taken down when `wgd` dies.
 **After the VPN** (Diego, 28 November: "After vpn let's do 5 and 8 and
 3"): the daily-driver list's (5) memory returned and a day's leak test,
 (8) USB drives - exFAT, writing, NTFS read - and (3) JetSki's remaining

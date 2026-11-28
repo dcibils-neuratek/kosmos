@@ -6687,3 +6687,54 @@ sealing a full packet takes 1.77 microseconds instead of 2.57 - about six
 gigabits a second on one core, far more than any connection it will
 carry. Six deliberate breaks of the kit, one at a time, each failed the
 test.
+
+## 28 November 2026 - A second way out: the tunnel interface
+
+**In short.** Kosmos's network stack can now send traffic two ways: out
+through the network card, as always, or into a tunnel. Which way is
+decided packet by packet, by a short route table. Nothing encrypts the
+tunnel yet (that is the next step, `wgd`), but everything that decides
+what goes into it, and what must not, works and is tested.
+
+**What.** Until now the stack had one interface and one question: is
+this address on my network, or do I hand it to the router? There is now
+a second interface, `tun0`. It carries bare IP packets, with no Ethernet
+and no ARP, to whichever program opened it. A route table chooses
+between the two:
+- the tunnel's networks go into the tunnel, and a "full tunnel" takes
+  everything;
+- the local network and broadcasts stay on the card;
+- the VPN server's own address always goes through the card, because the
+  tunnel's own encrypted packets have to leave the machine somehow.
+
+A packet sent through the tunnel carries the tunnel's address as its
+sender. A connection keeps the way it opened on, so switching a VPN on
+does not break one already open. Names are looked up through the
+tunnel's DNS while it is up. And there is a **kill switch**: while the
+tunnel is meant to be up and is not, anything headed into it is dropped
+and counted, rather than quietly sent out in the clear.
+
+**Why.** Every one of those is a way a VPN can leak: a name lookup sent
+to the café's DNS, a packet with the wrong sender, traffic in the clear
+during a reconnect. They live in the stack, so they are proved there,
+before any cryptography is added on top.
+
+**How it was tested.** A small program, `tun check`, plays the far end
+of the tunnel. It sends back every packet that reaches it, as though
+from wherever the packet was going. The Mac plays the router on a
+private wire and watches what actually leaves the machine. Fifteen
+checks: which datagrams reach the wire, which never do, a TCP transfer
+through the tunnel sized to its smaller packets, the kill switch, and
+that nothing with the tunnel's address ever reaches the wire.
+
+**Found on the way.** The first run failed in a way that had nothing to
+do with the tunnel. When the stack answered someone connecting to it,
+and that answer (the SYN-ACK) went unacknowledged for a second, it tried
+to resend it through the path meant for data. That sent nothing and left
+its own count one off, so the connection could never open. A real
+network that lost that one packet would have left an incoming connection
+stuck. It is fixed, and the test now loses that packet on purpose every
+run.
+
+**Visible impact.** None yet; the VPN appears in Network and the Deskbar
+in V5.

@@ -1601,7 +1601,10 @@ November): "the tone breaks 0.9345 s in", a break in the album as heard,
 under the whole gate both times and passing alone both times. Two sound
 suites failing only under the gate's load is one question - whether the
 guest's sound, or the host's QEMU, is starved - and it is asked once, for
-both.
+both. **And `x86-usb-3`** in 0.12.122's gate (18.1039): "QEMU handed the
+speaker's TDs back late 6 times, the longest 109 ms". It failed again on
+the gate's own retry and passed alone. Its message already says it is the
+host, which makes it the third suite asking the same question.
 
 **A VPN - AGREED on 28 November 2026** (Diego: "How hard is to implement a
 VPN client for kosmos?", then "Write the VPN design", and "Go head with
@@ -1618,8 +1621,17 @@ in order. **V1 built, 0.12.120** (`testing.md` 18.1037): the ChaCha20-
 Poly1305 AEAD, HChaCha20, XChaCha20-Poly1305, BLAKE2s, HMAC-BLAKE2s and
 HKDF-BLAKE2s in the Crypto Kit, held to Wycheproof and `hashlib`. **V2
 built, 0.12.121** (18.1038): the WireGuard Kit, held to wireguard-go both
-ways, and ChaCha20 on the vector unit. **Next, V3**: two interfaces in the
-stack.
+ways, and ChaCha20 on the vector unit. **V3 built, 0.12.122** (18.1039):
+`tun0` beside the card, a route table in front of `next_hop`, the server's
+own address through the card always, the source address, the MSS and DNS
+following the route, and the kill switch. It also fixed a SYN-ACK that was
+never resent once its timer ran out. **Next, V4**: `wgd`. Two things V4
+owes V3:
+- `NET_OP_TUN` is taken from anyone holding `/Network`, and must be
+  `wgd`'s alone;
+- a tunnel whose opener died stays open, routing into a ring nobody reads;
+  it must come down with `wgd`, or be handed to the `wgd` the supervisor
+  starts again.
 
 **JetSki's private mode - ASKED on 27 November 2026** (Diego: "after this
 we need jetski to have a private mode for safe and anonymouse browsing").

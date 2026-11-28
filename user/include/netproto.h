@@ -200,6 +200,38 @@
  */
 #define NET_OP_NUDGE    16u
 
+/*
+ * **A second interface, `tun0`** (`docs/vpn.md` V3): IP packets with no
+ * link layer, handed to whoever opened it - `wgd`, which seals them for
+ * the VPN's server - and taken back from it as though a card had received
+ * them. The payload is a `struct net_tun`: the tunnel's own address, the
+ * server's (always reached through the card, or `wgd`'s datagrams would be
+ * routed into the tunnel they make), its DNS, its MTU, and the networks
+ * routed into it, longest prefix first; `0.0.0.0/0` is a full tunnel.
+ *
+ * Answered like `NET_OP_UDP_BIND`: a handle and a region of the two rings
+ * in `tcpring.h`, each packet a `struct net_datagram` - whose address and
+ * port mean nothing here and are zero - and the packet's bytes, up to
+ * `NET_TUN_PACKET_MAX`. In `in`, written by the stack, packets routed into
+ * the tunnel; in `out`, written by the opener, packets that came out of
+ * it. One tunnel at a time: a second is `NET_ERR_IN_USE`. Closing the
+ * handle is taking the interface down, and its routes with it.
+ *
+ * `NET_OP_TUN_STATE` says, for `handle`, whether the tunnel is up - a
+ * session with the server, which only `wgd` knows - and whether the kill
+ * switch is on, in `flags`. A packet routed into a tunnel that is not up
+ * goes out through the card as though there were none, or, with the kill
+ * switch, is dropped and counted.
+ */
+#define NET_OP_TUN        17u
+#define NET_OP_TUN_STATE  18u
+
+#define NET_TUN_UP           1u
+#define NET_TUN_KILL_SWITCH  2u
+
+#define NET_TUN_ROUTES      12u
+#define NET_TUN_PACKET_MAX  1500u
+
 
 /* The most a datagram carries: an Ethernet frame's, less IP and UDP. */
 #define NET_DATAGRAM_MAX  1472u
@@ -306,6 +338,26 @@ struct net_datagram {
 };
 
 
+/* A network routed into the tunnel (`NET_OP_TUN`). */
+struct net_route {
+    struct net_addr addr;
+    uint8_t  prefix;                /* 0 to 32 */
+    uint8_t  reserved[3];
+};
+
+/* What `NET_OP_TUN` carries in its payload. */
+struct net_tun {
+    struct net_addr address;        /* the tunnel's own, the `.conf`'s Address */
+    struct net_addr server;         /* the VPN server's: through the card, always */
+    struct net_addr dns;            /* asked while a full tunnel is up; 0 for none */
+    uint16_t mtu;                   /* 0 for 1420 */
+    uint16_t flags;                 /* NET_TUN_* */
+    uint32_t routes;                /* how many of `route` are used */
+    struct net_route route[NET_TUN_ROUTES];
+};
+
+_Static_assert(sizeof(struct net_tun) <= NET_PAYLOAD_MAX, "a tunnel's shape fits a request");
+
 /* What `NET_OP_STATS` writes: the totals, then a connection each. */
 struct net_stats {
     uint64_t bytes_in;              /* every frame's, headers included */
@@ -320,6 +372,7 @@ struct net_stats {
 #define NET_KIND_TCP       1u
 #define NET_KIND_LISTENER  2u
 #define NET_KIND_UDP       3u
+#define NET_KIND_TUN       4u
 
 struct net_stats_conn {
     uint64_t handle;

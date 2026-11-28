@@ -187,6 +187,7 @@ static void dhcp_receive(const uint8_t *m, unsigned length);
 #define ST_LAST_ACK     5       /* both sent; waiting to be acknowledged */
 #define ST_DEAD         6
 #define ST_UDP          9       /* a port bound for datagrams (N11a) */
+#define ST_TUN         10       /* the tunnel's packets, `tun0` (VPN V3) */
 
 /* RFC 792. */
 #define ICMP_TYPE       0
@@ -411,6 +412,11 @@ struct conn {
     struct net_addr group;
     bool     grouped;
     uint64_t out_waiting;
+
+    /* Which interface a TCP connection goes through (`VIA_*`), chosen
+     * when it opens and kept until it closes: one opened before a tunnel
+     * came up stays outside it, since moving it would break it. */
+    uint8_t  via;
 };
 
 static struct {
@@ -495,6 +501,26 @@ static struct {
     uint32_t next_seq;              /* where the next connection starts */
 
     uint8_t  frame[NET_FRAME_MAX];  /* one at a time; nothing here queues */
+
+    /*
+     * **The second interface, `tun0`** (`docs/vpn.md` V3): whoever opened
+     * it (`NET_OP_TUN`, `wgd`), the tunnel's address and its server's, the
+     * networks routed into it, and what `wgd` last said of it. No ARP and
+     * no Ethernet: what goes in its ring is an IP packet.
+     */
+    struct {
+        struct conn *c;             /* the ST_TUN connection, or NULL */
+        bool     up;                /* a session with the server */
+        bool     kill_switch;       /* and while there is none, nothing out */
+        bool     full;              /* a route to 0.0.0.0/0 */
+        struct net_addr address;
+        struct net_addr server;
+        struct net_addr dns;
+        uint32_t mtu;
+        struct net_route route[NET_TUN_ROUTES];
+        unsigned routes;
+        uint64_t killed;            /* packets the kill switch dropped */
+    } tun;
 } net;
 
 /*------------------------------------------------------------------------
@@ -1074,8 +1100,106 @@ static bool multicast(const struct net_addr *a)
     return (a->byte[0] & 0xf0u) == 0xe0u;
 }
 
-static bool send_ip_ttl(const struct net_addr *to, uint8_t protocol,
+/*
+ * **Which interface, for an address** (`docs/vpn.md` V3): the card, the
+ * tunnel, or neither. With no tunnel open it is the card, always, and
+ * nothing below costs more than one comparison.
+ *
+ * With one, a short route table, longest prefix first: the tunnel's
+ * networks to `tun0`; the local subnet to the card, as one route among
+ * them, so a tunnel's narrower network inside it still wins; and **the
+ * VPN server's own address to the card before anything**, or `wgd`'s
+ * datagrams would be routed into the tunnel they make. A broadcast or a
+ * group is the card's: they are about the wire this machine is on. A tie
+ * goes to the tunnel, which is what a person who switched one on meant.
+ *
+ * **The kill switch** is the one rule more: a packet the table sends into
+ * a tunnel that is not up - no session with the server yet, or not any
+ * more - is dropped and counted rather than given to the card. Without
+ * it, such a packet goes out through the card as though there were no
+ * tunnel, which is what "off" means while it connects.
+ */
+#define VIA_ETH   0u
+#define VIA_TUN   1u
+#define VIA_DROP  2u
+
+static bool in_prefix(const struct net_addr *a, const struct net_addr *base,
+                      unsigned prefix)
+{
+    unsigned i;
+
+    for (i = 0; i < 4 && prefix > 0; i++, prefix = prefix > 8 ? prefix - 8 : 0) {
+        uint8_t mask = (uint8_t)(prefix >= 8 ? 0xffu : (0xffu << (8 - prefix)) & 0xffu);
+
+        if ((a->byte[i] & mask) != (base->byte[i] & mask)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static unsigned prefix_of(const struct net_addr *mask)
+{
+    unsigned bits = 0, i;
+
+    for (i = 0; i < 4; i++) {
+        uint8_t b = mask->byte[i];
+
+        while (b & 0x80u) {
+            bits++;
+            b = (uint8_t)(b << 1);
+        }
+    }
+
+    return bits;
+}
+
+static unsigned route_for(const struct net_addr *to)
+{
+    int best = -1;
+    unsigned i;
+
+    if (net.tun.c == NULL || everybody(to) || multicast(to)
+        || same_addr(to, &net.tun.server)) {
+        return VIA_ETH;
+    }
+
+    for (i = 0; i < net.tun.routes; i++) {
+        if (in_prefix(to, &net.tun.route[i].addr, net.tun.route[i].prefix)
+            && (int)net.tun.route[i].prefix > best) {
+            best = net.tun.route[i].prefix;
+        }
+    }
+
+    if (best < 0
+        || (net.configured && in_prefix(to, &net.address, prefix_of(&net.netmask))
+            && (int)prefix_of(&net.netmask) > best)) {
+        return VIA_ETH;
+    }
+
+    if (!net.tun.up) {
+        return net.tun.kill_switch ? VIA_DROP : VIA_ETH;
+    }
+
+    return VIA_TUN;
+}
+
+/* This machine's address on an interface: what a packet sent through it
+ * is from, and what its checksums' pseudo-header says. */
+static const struct net_addr *source_for(unsigned via)
+{
+    return via == VIA_TUN ? &net.tun.address : &net.address;
+}
+
+static bool send_ip_via(unsigned via, const struct net_addr *to, uint8_t protocol,
                         const uint8_t *body, unsigned length, uint8_t ttl);
+
+static bool send_ip_ttl(const struct net_addr *to, uint8_t protocol,
+                        const uint8_t *body, unsigned length, uint8_t ttl)
+{
+    return send_ip_via(route_for(to), to, protocol, body, length, ttl);
+}
 
 static bool send_ip(const struct net_addr *to, uint8_t protocol,
                     const uint8_t *body, unsigned length)
@@ -1083,7 +1207,10 @@ static bool send_ip(const struct net_addr *to, uint8_t protocol,
     return send_ip_ttl(to, protocol, body, length, 64);
 }
 
-static bool send_ip_ttl(const struct net_addr *to, uint8_t protocol,
+/* A packet into the tunnel's ring, written below with the datagrams. */
+static void tun_put(const uint8_t *packet, unsigned length);
+
+static bool send_ip_via(unsigned via, const struct net_addr *to, uint8_t protocol,
                         const uint8_t *body, unsigned length, uint8_t ttl)
 {
     /*
@@ -1107,6 +1234,14 @@ static bool send_ip_ttl(const struct net_addr *to, uint8_t protocol,
         return false;
     }
 
+    /* Dropped, as though sent: what sent it is not to try again, and a
+     * connection through a tunnel that never comes back times out as one
+     * across a dead network does. */
+    if (via == VIA_DROP || (via == VIA_TUN && net.tun.c == NULL)) {
+        net.tun.killed++;
+        return true;
+    }
+
     /*
      * **To everybody: a broadcast, which asks nobody where it is.** DHCP's
      * questions go to 255.255.255.255 before this machine has an address
@@ -1126,9 +1261,9 @@ static bool send_ip_ttl(const struct net_addr *to, uint8_t protocol,
     }
 
     hop = everybody(to) || multicast(to) ? to : next_hop(to);
-    e = everybody(to) || multicast(to) ? NULL : arp_find(hop);
+    e = everybody(to) || multicast(to) || via == VIA_TUN ? NULL : arp_find(hop);
 
-    if (e == NULL && !everybody(to) && !multicast(to)) {
+    if (e == NULL && !everybody(to) && !multicast(to) && via != VIA_TUN) {
         /*
          * Nobody knows where that is yet. The question goes out and this
          * fails - it does not queue the packet waiting for an answer.
@@ -1153,7 +1288,7 @@ static bool send_ip_ttl(const struct net_addr *to, uint8_t protocol,
     packet[IP_TTL]     = ttl;
     packet[IP_PROTO]   = protocol;
 
-    memcpy(packet + IP_SRC, net.address.byte, 4);
+    memcpy(packet + IP_SRC, source_for(via)->byte, 4);
     memcpy(packet + IP_DST, to->byte, 4);
 
     /* Over the header only, and with the field itself zero - which it is,
@@ -1162,6 +1297,12 @@ static bool send_ip_ttl(const struct net_addr *to, uint8_t protocol,
     put_be16(packet + IP_CHECKSUM, checksum(packet, IP_HEADER));
 
     memcpy(packet + IP_HEADER, body, length);
+
+    /* Through the tunnel: the packet as it is, and no link layer. */
+    if (via == VIA_TUN) {
+        tun_put(packet, IP_HEADER + length);
+        return true;
+    }
 
     return send_frame(e != NULL ? e->mac : multicast(to) ? group_mac : BROADCAST,
                       ETHERTYPE_IP, packet, IP_HEADER + length);
@@ -1336,9 +1477,10 @@ static void icmp_receive(const uint8_t *packet, unsigned length,
 /* Written below, with the rest of TCP; declared here because a packet is
  * dispatched before it is decoded. */
 static void tcp_receive(const uint8_t *packet, unsigned total,
-                        const struct net_addr *from);
+                        const struct net_addr *from, unsigned via);
 
-static void ip_receive(const uint8_t *packet, unsigned length)
+/* A packet, from the card (`VIA_ETH`) or out of the tunnel (`VIA_TUN`). */
+static void ip_receive(const uint8_t *packet, unsigned length, unsigned via)
 {
     struct net_addr from;
     struct net_addr to;
@@ -1403,9 +1545,15 @@ static void ip_receive(const uint8_t *packet, unsigned length)
     /* To everybody is ours as well: a DHCP server's answer is, while a
      * lease is renewed. And a group this machine joined, and every host's
      * (224.0.0.1), where a router asks about groups (N11a). */
-    if (net.configured && !same_addr(&to, &net.address) && !everybody(&to)
+    if (via == VIA_ETH && net.configured && !same_addr(&to, &net.address) && !everybody(&to)
         && !(multicast(&to) && joined(to.byte))) {
         return;                     /* somebody else's, on a shared wire */
+    }
+
+    /* Out of the tunnel, only what is for the tunnel's own address: a
+     * tunnel has no broadcast, no groups and nobody else on it. */
+    if (via == VIA_TUN && !same_addr(&to, &net.tun.address)) {
+        return;
     }
 
     if (packet[IP_PROTO] == IP_PROTO_IGMP) {
@@ -1420,7 +1568,7 @@ static void ip_receive(const uint8_t *packet, unsigned length)
     if (packet[IP_PROTO] == IP_PROTO_ICMP) {
         icmp_receive(packet, total, &from, packet[IP_TTL]);
     } else if (packet[IP_PROTO] == IP_PROTO_TCP) {
-        tcp_receive(packet, total, &from);
+        tcp_receive(packet, total, &from, via);
     } else if (packet[IP_PROTO] == IP_PROTO_UDP) {
         udp_receive(packet, total);
     }
@@ -1460,6 +1608,9 @@ static uint64_t in_counter(uint32_t wait_ticks)
     return (uint64_t)wait_ticks * net.hz / net.tick_hz;
 }
 
+/* Who names are asked of: the card's resolver, or a full tunnel's. */
+static const struct net_addr *dns_server(void);
+
 static bool udp_send(const struct net_addr *to, uint16_t from_port,
                      uint16_t to_port, const uint8_t *body, unsigned length)
 {
@@ -1468,6 +1619,7 @@ static bool udp_send(const struct net_addr *to, uint16_t from_port,
     uint8_t datagram[UDP_HEADER + NET_DATAGRAM_MAX];
     uint32_t sum = 0;
     unsigned total = UDP_HEADER + length;
+    unsigned via = route_for(to);
     unsigned i;
 
     if (length > sizeof(datagram) - UDP_HEADER) {
@@ -1489,7 +1641,7 @@ static bool udp_send(const struct net_addr *to, uint16_t from_port,
      * a reason the other end never mentions.
      */
     for (i = 0; i < 4; i += 2) {
-        sum += get_be16(net.address.byte + i);
+        sum += get_be16(source_for(via)->byte + i);
         sum += get_be16(to->byte + i);
     }
 
@@ -1517,7 +1669,7 @@ static bool udp_send(const struct net_addr *to, uint16_t from_port,
 
     /* To a group with a time to live of 255, which multicast DNS asks of
      * everything it sends (RFC 6762) and nothing else here minds. */
-    return send_ip_ttl(to, IP_PROTO_UDP, datagram, total, multicast(to) ? 255 : 64);
+    return send_ip_via(via, to, IP_PROTO_UDP, datagram, total, multicast(to) ? 255 : 64);
 }
 
 /* Somewhere to record a question. NULL when there is no room. */
@@ -1569,7 +1721,7 @@ static bool dns_ask(const char *name, unsigned len, uint16_t id)
     put_be16(query + at, 1); at += 2;  /* type A */
     put_be16(query + at, 1); at += 2;  /* class IN */
 
-    return udp_send(&net.dns, DNS_FROM, DNS_PORT, query, at);
+    return udp_send(dns_server(), DNS_FROM, DNS_PORT, query, at);
 }
 
 /*
@@ -2228,6 +2380,18 @@ static uint32_t mss_of(const uint8_t *tcp, unsigned header)
 }
 
 /*
+ * **The most a segment through an interface carries**: an IP header and a
+ * TCP header less than its MTU - 1460 on the card, and 1380 through a
+ * tunnel of WireGuard's 1420, whose 80 bytes of its own then fit inside
+ * the card's 1500 (`docs/vpn.md` V3). Said in this end's SYN, and what
+ * holds a segment to them however large their SYN said they take.
+ */
+static uint32_t mss_for(unsigned via)
+{
+    return via == VIA_TUN ? net.tun.mtu - IP_HEADER - TCP_HEADER : TCP_MSS;
+}
+
+/*
  * **Their window scale** (RFC 7323 2.3, option kind 3): the shift their
  * SYN or SYN-ACK said, never past 14, which is the RFC's own limit and what
  * keeps a window under 2^30; -1 when it said nothing, which is "no scaling,
@@ -2358,10 +2522,10 @@ static bool tcp_send(struct conn *c, uint32_t flags, uint32_t seq,
 
     if ((flags & TCP_SYN) != 0) {
         /* Kind 2, length 4, then the value: 1460, which is the MTU less an
-         * IP header and a TCP header. */
+         * IP header and a TCP header - the tunnel's MTU through `tun0`. */
         segment[TCP_HEADER + 0] = 2;
         segment[TCP_HEADER + 1] = 4;
-        put_be16(segment + TCP_HEADER + 2, 1460);
+        put_be16(segment + TCP_HEADER + 2, (uint16_t)mss_for(c->via));
         header = TCP_HEADER + 4;
 
         /* A no-op to keep the header in whole words, then kind 3, length
@@ -2400,9 +2564,9 @@ static bool tcp_send(struct conn *c, uint32_t flags, uint32_t seq,
 
     put_be16(segment + TCP_CHECKSUM, 0);
     put_be16(segment + TCP_CHECKSUM,
-          tcp_checksum(&net.address, &c->remote, segment, header + length));
+          tcp_checksum(source_for(c->via), &c->remote, segment, header + length));
 
-    return send_ip(&c->remote, IP_PROTO_TCP, segment, header + length);
+    return send_ip_via(c->via, &c->remote, IP_PROTO_TCP, segment, header + length, 64);
 }
 
 /*
@@ -2820,6 +2984,73 @@ static void udp_drain(struct conn *c)
 }
 
 /*
+ * **The tunnel's ring** (`docs/vpn.md` V3): the datagrams' shape, a
+ * `struct net_datagram` and the bytes, with the bytes a whole IP packet and
+ * the address and port zero - so `wgd` reads and writes it with what the
+ * Network Kit already has for a bound port, and no second ring format
+ * exists. A packet routed in, written whole and published once; one that
+ * finds the ring full is dropped, as a card's full ring drops a frame.
+ */
+static void tun_put(const uint8_t *packet, unsigned length)
+{
+    struct conn *c = net.tun.c;
+    struct net_datagram d;
+    uint32_t write, space;
+
+    if (c == NULL || c->ring == NULL || length > NET_TUN_PACKET_MAX) {
+        net.tun.killed++;
+        return;
+    }
+
+    write = c->ring->in_write;
+    space = tcp_ring_space(c->ring_bytes, write, tcp_ring_acquire(&c->ring->in_read));
+
+    if (space < sizeof(d) + length) {
+        counted.dropped_out++;
+        return;
+    }
+
+    memset(&d, 0, sizeof(d));
+    d.length = (uint16_t)length;
+    c->bytes_out += length;
+
+    ring_put(c->ring_bytes, ring_in(c), write, &d, sizeof(d));
+    ring_put(c->ring_bytes, ring_in(c), write + sizeof(d), packet, length);
+    tcp_ring_publish(&c->ring->in_write, write + (uint32_t)sizeof(d) + length);
+    wake_waiter(c);
+}
+
+/* What came out of the tunnel, each packet taken as the card's would be -
+ * except that it is for the tunnel's address, and nothing else is. */
+static void tun_drain(struct conn *c)
+{
+    uint8_t packet[NET_TUN_PACKET_MAX];
+
+    while (c->ring != NULL && c == net.tun.c) {
+        uint32_t read = c->ring->out_read;
+        uint32_t write = tcp_ring_acquire(&c->ring->out_write);
+        uint32_t have = tcp_ring_ready(write, read);
+        struct net_datagram d;
+
+        if (have < sizeof(d)) {
+            return;
+        }
+
+        ring_get(c->ring_bytes, tcp_ring_out(c->ring), read, &d, sizeof(d));
+
+        if (d.length > NET_TUN_PACKET_MAX || sizeof(d) + d.length > have) {
+            tcp_ring_publish(&c->ring->out_read, write);
+            return;
+        }
+
+        ring_get(c->ring_bytes, tcp_ring_out(c->ring), read + sizeof(d), packet, d.length);
+        tcp_ring_publish(&c->ring->out_read, read + (uint32_t)sizeof(d) + d.length);
+        c->bytes_in += d.length;
+        ip_receive(packet, d.length, VIA_TUN);
+    }
+}
+
+/*
  * IGMPv2 (RFC 2236): a group joined is said - a membership report to the
  * group itself - so the network's switches send its traffic here; one left
  * is said to every router (224.0.0.2); and a router's query is answered
@@ -2886,6 +3117,52 @@ static void conn_die(struct conn *c, uint32_t status)
     wake_waiter(c);
 }
 
+/* Whether a full tunnel is up: then names are asked of the tunnel's DNS,
+ * and the card's resolver - the café's, the hotel's - hears none of them. */
+static bool tunnel_dns(void)
+{
+    return net.tun.c != NULL && net.tun.up && net.tun.full && net.tun.dns.byte[0] != 0;
+}
+
+static const struct net_addr *dns_server(void)
+{
+    return tunnel_dns() ? &net.tun.dns : &net.dns;
+}
+
+/*
+ * `tun0` taken down - its opener closed it - and its routes with it. A
+ * connection that went through it ends now, as one would whose cable was
+ * pulled, rather than timing out against a ring nobody reads.
+ */
+static void tun_down(void)
+{
+    struct conn *t = net.tun.c;
+    struct say_line line;
+    unsigned i;
+
+    if (t == NULL) {
+        return;
+    }
+
+    net.tun.c = NULL;
+    net.tun.up = false;
+    net.tun.routes = 0;
+
+    for (i = 0; i < conn_count(); i++) {
+        struct conn *c = conn_slot(i);
+
+        if (c->via == VIA_TUN && c->state != ST_FREE && c->state != ST_DEAD
+            && c->state != ST_LISTEN && c->state != ST_UDP && c->state != ST_TUN) {
+            conn_die(c, NET_ERR_CLOSED);
+        }
+    }
+
+    conn_free(t);
+    say_begin(&line);
+    say_text(&line, "net: tun0 down");
+    say_send(net.console, &line);
+}
+
 /*
  * **The window, said again once it has opened** (`roadmap.md` 6zz j).
  *
@@ -2925,7 +3202,8 @@ static void window_updates(void)
     unsigned i;
 
     for (i = 0; i < conn_count(); i++) {
-        if (conn_slot(i)->state != ST_FREE && conn_slot(i)->state != ST_UDP) {
+        if (conn_slot(i)->state != ST_FREE && conn_slot(i)->state != ST_UDP
+            && conn_slot(i)->state != ST_TUN) {
             window_update(conn_slot(i));
         }
     }
@@ -2942,7 +3220,7 @@ static void window_updates(void)
  * for the same reason.
  */
 static void tcp_receive(const uint8_t *packet, unsigned total,
-                        const struct net_addr *from)
+                        const struct net_addr *from, unsigned via)
 {
     const uint8_t *tcp = packet + IP_HEADER;
     unsigned tcp_len = total - IP_HEADER;
@@ -2984,7 +3262,7 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
         struct conn *k = conn_slot(i);
 
         if (k->state != ST_FREE && k->state != ST_DEAD
-            && k->state != ST_LISTEN && k->state != ST_UDP
+            && k->state != ST_LISTEN && k->state != ST_UDP && k->state != ST_TUN
             && k->local_port == get_be16(tcp + TCP_DPORT)
             && k->remote_port == get_be16(tcp + TCP_SPORT)
             && same_addr(&k->remote, from)) {
@@ -3070,7 +3348,12 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
         made->snd_nxt       = net.next_seq;
         made->peer_window   = get_be16(tcp + TCP_WINDOW);   /* a SYN's: never scaled */
         made->cwnd          = TCP_INITIAL_WINDOW;
+        made->via           = (uint8_t)via;
         made->mss           = mss_of(tcp, header);
+
+        if (made->mss > mss_for(via)) {
+            made->mss = mss_for(via);
+        }
 
         /* Their SYN offered a scale: this SYN-ACK offers one back, and
          * both are in force from the next segment. Otherwise neither. */
@@ -3147,6 +3430,10 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
         c->snd_una = ack;
         c->peer_window = get_be16(tcp + TCP_WINDOW);   /* a SYN's: never scaled */
         c->mss = mss_of(tcp, header);
+
+        if (c->mss > mss_for(c->via)) {
+            c->mss = mss_for(c->via);
+        }
 
         /* Scaling both ways if their SYN-ACK answered ours with a scale;
          * neither way if it did not. */
@@ -3600,7 +3887,7 @@ static void drain(void)
             arp_receive(net.frame + ETH_HEADER,
                         (unsigned)got - ETH_HEADER);
         } else if (type == ETHERTYPE_IP) {
-            ip_receive(net.frame + ETH_HEADER, (unsigned)got - ETH_HEADER);
+            ip_receive(net.frame + ETH_HEADER, (unsigned)got - ETH_HEADER, VIA_ETH);
         }
     }
 }
@@ -3654,7 +3941,7 @@ static void release_held(void)
             continue;
         }
 
-        if (net.dns.byte[0] == 0) {     /* a lease that named no resolver */
+        if (dns_server()->byte[0] == 0) {   /* a lease that named no resolver */
             a->used = a->held = false;
             fail(a->who, NET_ERR_NO_RESOLVER);
         } else if (dns_ask((const char *)a->name, a->length, a->id)) {
@@ -3701,7 +3988,7 @@ static void resolve(const struct net_request *req, uint64_t sender)
 
     /* Which resolver to ask is part of the lease, so a name asked for
      * before it arrives waits for it rather than hearing there is none. */
-    if (net.dns.byte[0] == 0 && !still_asking()) {
+    if (dns_server()->byte[0] == 0 && !still_asking()) {
         fail(sender, NET_ERR_NO_RESOLVER);
         return;
     }
@@ -3916,6 +4203,14 @@ static void serve(const struct message *msg, uint64_t sender)
             return;
         }
 
+        /* The kill switch, said at once rather than as a connection that
+         * times out: nothing goes there while the tunnel is down. */
+        if (route_for(&req.to) == VIA_DROP) {
+            net.tun.killed++;
+            fail(sender, NET_ERR_NO_ROUTE);
+            return;
+        }
+
         c = conn_claim();
 
         if (c == NULL) {
@@ -3971,7 +4266,8 @@ static void serve(const struct message *msg, uint64_t sender)
         c->snd_nxt     = net.next_seq;
         c->peer_window = 1460;
         c->cwnd        = TCP_INITIAL_WINDOW;
-        c->mss         = TCP_MSS;           /* until their SYN-ACK says */
+        c->via         = (uint8_t)route_for(&req.to);
+        c->mss         = mss_for(c->via);   /* until their SYN-ACK says */
         c->ssthresh    = 0xffffffffu;
         c->dupacks     = 0;
         c->state         = ST_SYN_SENT;
@@ -4062,6 +4358,8 @@ static void serve(const struct message *msg, uint64_t sender)
 
         if (c->state == ST_UDP) {
             udp_drain(c);
+        } else if (c->state == ST_TUN) {
+            tun_drain(c);
         } else {
             tcp_pump(c);
         }
@@ -4069,7 +4367,7 @@ static void serve(const struct message *msg, uint64_t sender)
         reply.status = NET_OK;
         reply.handle = req.handle;
         reply.state  = (c->state == ST_OPEN || c->state == ST_CLOSE_WAIT
-                        || c->state == ST_UDP)
+                        || c->state == ST_UDP || c->state == ST_TUN)
                        ? NET_TCP_OPEN : NET_TCP_CLOSED;
         answer(sender, &reply);
         return;
@@ -4144,6 +4442,15 @@ static void serve(const struct message *msg, uint64_t sender)
          * So this records the wish and `tcp_pump` acts on it once there is
          * nothing left to send.
          */
+        /* The tunnel: taken down, and what went through it with it. */
+        if (c->state == ST_TUN) {
+            tun_down();
+            reply.status = NET_OK;
+            reply.handle = req.handle;
+            answer(sender, &reply);
+            return;
+        }
+
         /* A port bound for datagrams has nothing to finish: let go now,
          * and its group left when nobody else here is in it. */
         if (c->state == ST_UDP) {
@@ -4281,6 +4588,152 @@ static void serve(const struct message *msg, uint64_t sender)
             (void)kosmos_reply(sender, &msg);
         }
 
+        return;
+    }
+
+    case NET_OP_TUN: {
+        struct net_tun t;
+        struct conn *c;
+        long region, at;
+        unsigned i;
+
+        if (!net.has_card) {
+            fail(sender, NET_ERR_NO_CARD);
+            return;
+        }
+
+        if (net.tun.c != NULL) {
+            fail(sender, NET_ERR_IN_USE);
+            return;
+        }
+
+        if (req.length < sizeof(t)) {
+            fail(sender, NET_ERR_BAD_ADDRESS);
+            return;
+        }
+
+        memcpy(&t, req.payload, sizeof(t));
+
+        /* A shape that could not have arrived wrong, held to it: routes the
+         * struct has room for, prefixes an address has bits for, and an
+         * MTU a packet through the card's 1500 can carry with WireGuard's
+         * 80 bytes around it. */
+        if (t.routes > NET_TUN_ROUTES || t.address.byte[0] == 0
+            || (t.mtu != 0 && (t.mtu < 576u || t.mtu > NET_TUN_PACKET_MAX))) {
+            fail(sender, NET_ERR_BAD_ADDRESS);
+            return;
+        }
+
+        for (i = 0; i < t.routes; i++) {
+            if (t.route[i].prefix > 32u) {
+                fail(sender, NET_ERR_BAD_ADDRESS);
+                return;
+            }
+        }
+
+        c = conn_claim();
+
+        if (c == NULL) {
+            fail(sender, NET_ERR_FULL);
+            return;
+        }
+
+        c->ring_bytes = TCP_RING_BYTES;
+        region = kosmos_mem_create(tcp_ring_pages(c->ring_bytes));
+        at = region >= 0 ? kosmos_mem_map(region) : -1;
+
+        if (at < 0) {
+            if (region >= 0) {
+                (void)kosmos_cap_drop(region);
+            }
+
+            conn_clear(c);
+            fail(sender, NET_ERR_FULL);
+            return;
+        }
+
+        c->region = region;
+        c->ring   = (struct tcp_ring *)(uintptr_t)at;
+        memset(c->ring, 0, TCP_RING_DATA);
+        c->ring->magic = TCP_RING_MAGIC;
+        c->ring->bytes = c->ring_bytes;
+
+        c->state         = ST_TUN;
+        c->from_listener = -1;
+        c->process       = asker();
+
+        net.tun.c           = c;
+        net.tun.address     = t.address;
+        net.tun.server      = t.server;
+        net.tun.dns         = t.dns;
+        net.tun.mtu         = t.mtu != 0 ? t.mtu : 1420u;
+        net.tun.up          = (t.flags & NET_TUN_UP) != 0;
+        net.tun.kill_switch = (t.flags & NET_TUN_KILL_SWITCH) != 0;
+        net.tun.routes      = t.routes;
+        net.tun.full        = false;
+
+        for (i = 0; i < t.routes; i++) {
+            net.tun.route[i] = t.route[i];
+            net.tun.full = net.tun.full || t.route[i].prefix == 0;
+        }
+
+        {
+            struct say_line line;
+
+            say_begin(&line);
+            say_text(&line, "net: tun0 at ");
+            say_addr(&line, &net.tun.address);
+            say_text(&line, ", ");
+            say_dec(&line, t.routes);
+            say_text(&line, net.tun.full ? " routes, a full tunnel" : " routes");
+            say_text(&line, "; its server ");
+            say_addr(&line, &net.tun.server);
+            say_text(&line, " through the card");
+            say_send(net.console, &line);
+        }
+
+        {
+            struct message msg;
+
+            memset(&reply, 0, sizeof(reply));
+            reply.status = NET_OK;
+            reply.handle = c->handle;
+            reply.state  = net.tun.mtu;
+
+            memset(&msg, 0, sizeof(msg));
+            msg.length = sizeof(reply);
+            msg.cap_plus_one = (uint32_t)c->region + 1u;
+            memcpy(msg.data, &reply, sizeof(reply));
+            (void)kosmos_reply(sender, &msg);
+        }
+
+        return;
+    }
+
+    case NET_OP_TUN_STATE: {
+        struct conn *c = conn_at(req.handle);
+        bool was = net.tun.up;
+
+        if (c == NULL || c->state != ST_TUN || c != net.tun.c) {
+            fail(sender, NET_ERR_NO_HANDLE);
+            return;
+        }
+
+        net.tun.up          = (req.flags & NET_TUN_UP) != 0;
+        net.tun.kill_switch = (req.flags & NET_TUN_KILL_SWITCH) != 0;
+
+        if (was != net.tun.up) {
+            struct say_line line;
+
+            say_begin(&line);
+            say_text(&line, net.tun.up ? "net: tun0 up" : "net: tun0 waiting for its server");
+            say_send(net.console, &line);
+        }
+
+        reply.status = NET_OK;
+        reply.handle = req.handle;
+        reply.state  = (uint32_t)net.tun.killed;
+        answer(sender, &reply);
         return;
     }
 
@@ -4427,7 +4880,8 @@ static void serve(const struct message *msg, uint64_t sender)
             e.bytes_out   = c->bytes_out;
             e.process     = c->process;
             e.kind        = c->state == ST_LISTEN ? NET_KIND_LISTENER
-                          : c->state == ST_UDP ? NET_KIND_UDP : NET_KIND_TCP;
+                          : c->state == ST_UDP ? NET_KIND_UDP
+                          : c->state == ST_TUN ? NET_KIND_TUN : NET_KIND_TCP;
             e.state       = (c->state == ST_SYN_SENT || c->state == ST_SYN_RCVD)
                           ? NET_TCP_OPENING
                           : (c->state == ST_OPEN || c->state == ST_CLOSE_WAIT)
@@ -4627,6 +5081,11 @@ static void expire(uint64_t hz)
             continue;
         }
 
+        if (c->state == ST_TUN) {
+            tun_drain(c);
+            continue;
+        }
+
         /* Anything the client wrote while a segment was in flight. */
         tcp_pump(c);
 
@@ -4664,6 +5123,18 @@ static void expire(uint64_t hz)
          */
         if (c->state == ST_SYN_SENT) {
             (void)tcp_send(c, TCP_SYN, c->snd_una, NULL, 0);
+        } else if (c->state == ST_SYN_RCVD) {
+            /*
+             * **Our SYN-ACK, again, as itself** (`testing.md` 18.1039). It
+             * fell to the branch below, which moved `snd_nxt` back to the
+             * SYN's own number and pumped bytes there were none of - so
+             * nothing was sent, and the ACK that did come then acknowledged
+             * one past what this end now expected and was refused. A
+             * SYN-ACK lost on the way, or answered after a second, left a
+             * connection half open until its tries ran out. `tun check`
+             * found it, its loop being slower than the timer.
+             */
+            (void)tcp_send(c, TCP_SYN | TCP_ACK_FLAG, c->snd_una, NULL, 0);
         } else if (c->fin_sent) {
             (void)tcp_send(c, TCP_ACK_FLAG | TCP_FIN, c->snd_una, NULL, 0);
         } else {
@@ -4768,12 +5239,43 @@ void net_server(long endpoint, long console, long frames, long frames2)
     }
 
     {
-        char text[24];
+        char text[40];
         long n = kosmos_boot_option("opt/kosmos/net_address", text, sizeof text - 1);
         unsigned part = 0, value = 0, bits = 24;
         uint8_t got[4] = { 0, 0, 0, 0 };
+        uint8_t router[4] = { 0, 0, 0, 0 };
         bool ok = n > 0;
         long k;
+
+        /*
+         * And `,E.F.G.H` after it, a router: for a suite whose other
+         * machine is the way out as well (`tools/run_tun.py`, where the
+         * VPN's server is past it). Read first and cut off, so the address
+         * is read below as it always was.
+         */
+        for (k = 0; ok && k < n; k++) {
+            if (text[k] == ',') {
+                unsigned at = 0, v = 0;
+                long j;
+
+                for (j = k + 1; ok && j < n; j++) {
+                    if (text[j] >= '0' && text[j] <= '9') {
+                        v = v * 10u + (unsigned)(text[j] - '0');
+                        ok = v <= 255u;
+                    } else if (text[j] == '.' && at < 3u) {
+                        router[at++] = (uint8_t)v;
+                        v = 0;
+                    } else {
+                        ok = false;
+                    }
+                }
+
+                ok = ok && at == 3u;
+                router[3] = (uint8_t)v;
+                n = k;
+                break;
+            }
+        }
 
         for (k = 0; ok && k < n; k++) {
             char ch = text[k];
@@ -4805,6 +5307,7 @@ void net_server(long endpoint, long console, long frames, long frames2)
             unsigned i;
 
             memcpy(net.address.byte, got, 4);
+            memcpy(net.gateway.byte, router, 4);
 
             for (i = 0; i < 4; i++) {
                 unsigned have = bits > i * 8u ? bits - i * 8u : 0u;

@@ -1782,6 +1782,17 @@ local function new_namespace()
     return net.udp(capability, port, group)
   end
 
+  -- The tunnel, `tun0` (`docs/vpn.md` V3): IP packets each way in a ring,
+  -- for `wgd` - and for `tun check`, which reflects them. `spec` is
+  -- `net.tun`'s.
+  function ns.tun(path, spec)
+    local net, capability, why = net_at(path or "/Network")
+
+    if not net then return nil, why end
+
+    return net.tun(capability, spec)
+  end
+
   -- Answering on a port, and taking whoever arrives. The listener is a
   -- number because it holds nothing; what `accept` hands back is a
   -- connection, which is a region somebody was given.

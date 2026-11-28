@@ -366,6 +366,8 @@ suite("x86-tcpin x86-tcpfar", "core", [NET, "program:netspeed"],
       "run_tcpin.py (--far): out-of-order kept in the ring, window scaling; 8 MB SHA-256 whole")
 suite("x86-udp", "core", [NET, "program:udp"],
       "run_udp.py: datagrams and a multicast group on a wire of its own, IGMP, ARP, echo")
+suite("x86-tun", "core", [NET, "program:tun", "files:tools/run_udp.py"],
+      "run_tun.py: tun0 beside the card - routes, the server's own, the kill switch, TCP's MSS")
 suite("x86-mdns", "core", [NET, "server:mdnsd", "program:mdns", "lib:mdns.lua", "program:sharing",
                            "app:connect", "lib:netshares.lua", "files:user/servers/dnsmsg*"],
       "run_mdns.py: mdns browse/resolve against a peer, and sharing announced as Studio2 (mdnsd)")

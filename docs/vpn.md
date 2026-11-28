@@ -255,6 +255,16 @@ own, decision 5 - so nothing waits for hardware.
   dropping a packet when the tun is down. **Control**: the route table's
   server entry removed, and the datagrams loop into the tunnel, FAIL.
   Every network suite runs too: this is the stack.
+  **Built, 0.12.122** (`testing.md` 18.1039): `NET_OP_TUN` and
+  `NET_OP_TUN_STATE`, `route_for` in front of `next_hop`, the source, the
+  MSS and DNS following the route, a TCP connection keeping the interface
+  it opened on, and the kill switch refusing a connection at once. Two
+  things are not as drawn above. The tun ring is the datagram ring a
+  bound UDP port already has, so there is no `tunring.h`. And there is no
+  `struct iface`: the card's fields stay, and the tunnel has a small state
+  of its own beside them. Writing the test found an older bug, a SYN-ACK
+  whose timer ran out never sent again, now fixed. Left for V4: the
+  operation open only to `wgd`, and the tunnel taken down when `wgd` dies.
 - **V4. `wgd`**, the kit and the two rings, started by `/Network/VPN`;
   the private key from the keyring's `vpn` door. **Test** (`x86-vpn`): a
   WireGuard peer on this Mac, as in V2, with a web server behind it at an

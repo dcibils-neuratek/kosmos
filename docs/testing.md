@@ -44123,3 +44123,94 @@ key handed to a MAC declared to read 32.
 95 s. `x86-player` broke its tone under the gate's load, as in 0.12.120's
 gate, and passed alone in 136 s - on the roadmap beside `x86-film-load`
 as one question about sound under load.
+
+## 18.1039 Two interfaces in the stack, V3 - the card and `tun0`
+
+`docs/vpn.md` V3. **`net.c` learns a second interface.** `NET_OP_TUN`
+opens `tun0` with a declared shape, `struct net_tun` in `netproto.h`: the
+tunnel's address, its server's, its DNS, its MTU (1420 unless said), and
+up to twelve routes into it. What comes back is a handle and a ring, the
+one a bound UDP port has, each packet a `struct net_datagram` and its
+bytes, whose address and port are zero. So `wgd` reads and writes it with
+what the Network Kit already has for datagrams, and no `tunring.h` exists:
+the design named one, and the datagram ring was already that shape. One
+tunnel at a time. `NET_OP_TUN_STATE` says whether the tunnel is up and
+whether the kill switch is on. Closing the handle takes `tun0` down, and
+every connection through it ends with it.
+
+**Routing.** `next_hop` stays as the card's own question, which machine
+on the wire. Before it, `route_for` picks the interface:
+- with no tunnel open, the card, at the cost of one comparison;
+- broadcast and multicast, the card;
+- **the VPN server's own address, the card, always**;
+- otherwise the longest prefix among the tunnel's routes and the card's
+  subnet, the tunnel winning a tie;
+- a packet for a tunnel that is not up is dropped and counted under the
+  kill switch, and sent through the card without it.
+
+**The source address follows the route**, in the IP header and in UDP's
+and TCP's pseudo-headers alike. A TCP connection keeps the interface it
+opened on (`conn.via`). Its MSS is the interface's MTU less 40: 1380
+through a 1420 tunnel, said in the SYN and held to whatever theirs says.
+A packet out of the tunnel is taken only when it is for the tunnel's
+address. While a full tunnel is up, names are asked of the tunnel's DNS.
+Under the kill switch a connection is refused at once (`NET_ERR_NO_ROUTE`)
+rather than left to time out.
+
+**The struct the design drew is not built.** `struct iface` was to hold
+both interfaces. The card's fields stay where they were, and the tunnel
+has a small state of its own beside them, `net.tun`. That is two
+interfaces of very different kinds, and one struct would have been fields
+half of each never used. `opt/kosmos/net_address` takes a router after a
+comma, `A.B.C.D/N,E.F.G.H` (written `,,` inside QEMU's own option), for
+a suite whose other machine is also the way out.
+
+**Test** (`x86-tun`, `tools/run_tun.py`): the machine on a wire of its
+own, as `run_udp.py` has it, with the Mac as the router at 10.9.0.1. It
+boots into `tun check` (`user/bin/programs/tun.lua`), which opens a full
+tunnel from 10.7.0.2 with the kill switch on and reflects every packet
+the stack routes into it: addresses and ports swapped, which leaves every
+checksum right. Fifteen checks:
+- the server's datagram and the subnet's went to the router through the
+  card;
+- one for 203.0.113.5 went into the tunnel from 10.7.0.2 and its echo
+  came back out, and it never reached the wire;
+- TCP to the tunnel's own address, 20,000 bytes at every segment through
+  the ring: mss 1380, segments at most 1380, and its first SYN-ACK lost on
+  purpose and sent again;
+- a name asked of 10.7.0.1 through the tunnel;
+- the kill switch dropping a datagram and refusing a connection;
+- with it off, a tunnel that is down sending through the card;
+- nothing from 10.7.0.2 on the wire;
+- `tun0` down when closed.
+
+6 s of suite.
+
+**Controls**:
+- `route_for`'s server rule removed: the server's datagram goes into the
+  tunnel it makes, and the suite fails on three checks.
+- The SYN-ACK fix below removed: the connection never opens, its client
+  ACKing a SYN-ACK the listener no longer counts.
+
+**Found on the way, and older than the tunnel.** A SYN-ACK whose timer
+ran out was resent through the data path: `snd_nxt` was moved back to
+the SYN's own number and the pump had no bytes to send. So nothing went,
+and when the ACK did arrive it acknowledged one past what this end now
+expected and was refused. Any incoming connection whose SYN-ACK was lost,
+or was answered after a second, stayed half open until its tries ran
+out. `tun check`'s loop was slower than the timer, and the first run met
+it. It is resent as a SYN-ACK now.
+
+**Left for V4**, on the roadmap:
+- `NET_OP_TUN` is open to anyone holding `/Network`, when it should be
+  `wgd`'s alone;
+- a tunnel whose opener has died stays open until closed.
+
+**Gate**: 162 of 165 suites in 939 s. Three failed under the gate's load
+and passed alone (169 s for the three), all of them sound keeping time:
+- `x86-player`, its tone at 993 Hz;
+- `x86-film-load`, a film's input running dry once;
+- `x86-usb-3`, QEMU handing the speaker's TDs back 109 ms late, which
+  failed again on its own retry inside the gate.
+
+`x86-usb-3` joins the roadmap's question about sound under load.
