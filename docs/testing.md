@@ -44449,3 +44449,12 @@ its menu is each VPN and the page. `vpn` at the prompt gained `list`,
 **Gate**: the whole of it, 172 of 174; `x86-film-load` (its input dry
 once) and `x86-usb-3` (a USB speaker's beeps cut short) failed under it
 and passed alone, both the load flakes already on the roadmap.
+
+## 18.1043 `vpn` at the prompt, held to its own checks
+
+What V5 and V6 owed. `x86-vpn` puts a provider's `.conf` on the
+machine's disk, and before `wgd` is ended types at the prompt `vpn import
+/Home/prov.conf prov` (kept, "everything through 10.9.0.1:51820"), `vpn`
+(prov listed), `vpn remove prov` (forgotten) and `vpn` (none kept): 22
+checks now. **Control**: `vpn.remove` leaving the file - the list never
+came back empty, and the suite failed on it. **Gate**: `x86-vpn`.

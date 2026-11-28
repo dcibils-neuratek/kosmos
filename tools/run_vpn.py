@@ -194,6 +194,17 @@ def main():
         print("FAIL: wgpeer did not start")
         return 1
 
+    # A provider's file on the disk, for `vpn import` at the prompt.
+    prompt_private, _ = genkey(wgpeer)
+    conf = os.path.join(os.path.dirname(os.environ["KOSMOS_DISK"]), "prov.conf")
+    with open(conf, "w") as f:
+        f.write("[Interface]\nPrivateKey = %s\nAddress = 10.8.0.2/32\n\n[Peer]\n"
+                "PublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 10.9.0.1:51820\n"
+                % (b64(prompt_private), b64(server_public)))
+    subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
+                    "put", os.environ["KOSMOS_DISK"], conf, "/Home/prov.conf"],
+                   check=True, capture_output=True, cwd=ROOT)
+
     ours, theirs = random.randint(20000, 29999), random.randint(40001, 60000)
     seg = Router(ours, theirs, peer_port)
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
@@ -222,6 +233,7 @@ def main():
     routing.start()
     marks = {}
     life = False
+    prompt = None
 
     def mark(name):
         with seg.lock:
@@ -243,6 +255,22 @@ def main():
         # with it, and the stack's hold - which outlives it - keeps what is
         # tried after it off the card.
         guest.wait_for("vpn: held, stop wgd", "held, ready for wgd to stop")
+
+        # **`vpn` at the prompt** (V6's owed suite): a provider's file kept,
+        # listed, forgotten, and the list empty again.
+        at = len(guest.seen)
+        guest.type("vpn import /Home/prov.conf prov")
+        kept = guest.wait_for_line("vpn: kept prov, ", "vpn import", since=at)
+        at = len(guest.seen)
+        guest.type("vpn")
+        listed = guest.wait_for_line("vpn: prov ", "vpn listing prov", since=at)
+        at = len(guest.seen)
+        guest.type("vpn remove prov")
+        guest.wait_for("vpn: prov forgotten", "vpn remove", since=at)
+        at = len(guest.seen)
+        guest.type("vpn")
+        guest.wait_for("vpn: none kept", "vpn listing none", since=at)
+        prompt = (kept, listed)
         down_before = guest.seen.count("net: tun0 down")
         mark("held")
         guest.type("kill wgd")
@@ -328,6 +356,11 @@ def main():
         if "net: no longer held" in seen[seen.rfind("vpn: held, stop wgd"):]:
             fails.append("the hold let go when wgd ended")
 
+    if prompt is None:
+        fails.append("vpn at the prompt did not import, list and remove a provider's file")
+    elif not prompt[0].startswith("everything through 10.9.0.1:51820"):
+        fails.append("vpn import said: " + prompt[0])
+
     if marks.get("done") is not None and seg.rebound is None:
         fails.append("the wire was never cut and brought back from another port")
 
@@ -353,12 +386,13 @@ def main():
         print("  the machine said: " + " | ".join(tail[-16:]))
         return 1
 
-    print("PASS: 20 checks on the VPN, wgd against wireguard-go (the key kept and its "
+    print("PASS: 22 checks on the VPN, wgd against wireguard-go (the key kept and its "
           "public key told back; %s; a page and a name through the tunnel; %s; "
           "nothing on the wire but WireGuard to its server while on, %d multicast; "
           "the server stopped and nothing around the tunnel; on again to it and the kill "
           "switch dropping what was tried; off, and tun0 down; held, wgd ended, tun0 "
-          "down with it and nothing on the wire after; %s)"
+          "down with it and nothing on the wire after; %s; vpn at the prompt importing, "
+          "listing and removing a provider's file)"
           % (said.get(LINES[2], "up"), rate[len("vpn: "):] if rate else "a megabyte",
              multicast, said.get(LINES[7], "the network changed")[len("vpn: "):]))
     return 0

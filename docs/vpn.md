@@ -326,7 +326,8 @@ own, decision 5 - so nothing waits for hardware.
   come back by itself, held first. **A dead `wgd` leaves the machine held
   until the next boot**, which is fail closed: restarting it is level 2's,
   *Servers and drivers restarted* on the roadmap. Owed: the rate on the
-  M700, and `vpn` at the prompt's own suite.
+  M700 - a netboot, Diego's to start. `vpn` at the prompt's suite is
+  0.12.126 (18.1043).
 
 ---
 

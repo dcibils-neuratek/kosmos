@@ -1639,7 +1639,7 @@ the life line made to work and tested, the VPN that was on on again at
 boot, and the network changing under it carried by WireGuard's roaming.
 Still owed:
 - the rate on the M700, at a gigabit - a netboot, Diego's to start;
-- `vpn` at the prompt's own suite - `import`, `list`, `remove`;
+- ~~`vpn` at the prompt's own suite~~ - 0.12.126 (18.1043);
 - `wgd` restarted when it dies (*Servers and drivers restarted*): until
   then a dead `wgd` holds the machine off the network until it boots again.
 

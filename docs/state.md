@@ -394,8 +394,9 @@ have the key; `vpn` at the prompt lists, imports, makes and removes.
 **V6 is 0.12.125** (18.1042): the stack held without a tunnel - at boot,
 while `tun0` opens, after `wgd` is gone - the life line made to work, the
 VPN that was on brought back by the shell at boot, and a changed network
-carried by WireGuard's roaming. Owed: the M700's rate (a netboot), `vpn`
-at the prompt's own suite, and `wgd` restarted when it dies (level 2).
+carried by WireGuard's roaming. `vpn` at the prompt has its suite (0.12.126,
+18.1043). Owed: the M700's rate (a netboot, Diego's to start), and `wgd`
+restarted when it dies (level 2).
 **Next, after the VPN** (below): (5) memory returned, with a leak test.
 **After the VPN** (Diego, 28 November: "After vpn let's do 5 and 8 and
 3"): the daily-driver list's (5) memory returned and a day's leak test,
