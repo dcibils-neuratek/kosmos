@@ -90,7 +90,8 @@
  */
 struct audio_request {
     uint32_t op;
-    uint32_t stream;            /* which stream, for close and set */
+    uint32_t stream;            /* which stream, for close and set; for open,
+                                 * the number this ring had - 0 for a new one */
     int32_t  gain;              /* 0..256, 256 is unity; -1 leaves it */
     int32_t  balance;           /* -100 left .. +100 right; -101 leaves it */
     int32_t  muted;             /* 0 or 1; -1 leaves it */
@@ -222,6 +223,42 @@ static inline int audio_format_valid(uint32_t rate, uint32_t bits, uint32_t chan
            && (bits == 16 || bits == 24 || bits == 32)
            && (channels == 1 || channels == 2);
 }
+
+/*
+ * **What outlives the audio server** (`docs/restart.md`, step 4): a page
+ * init makes, hands it as its third capability and holds while it comes and
+ * goes. The server writes it as it changes and a fresh server reads it back,
+ * every field held to what a request may say:
+ *
+ *   next_id       stream numbers keep rising, so a stale number never names
+ *                 a stranger's stream;
+ *   master, master_muted, chosen   the volume, its mute and the output;
+ *   entry         each open stream's number and its fader.
+ *
+ * A client whose stream a fresh server does not know opens it again with
+ * the same ring and `stream` set to the number it had (`audioclient.c`); a
+ * number this page lists comes back with its fader, and the ring's
+ * position and queued periods carry on where they were.
+ */
+#define AUDIO_KEPT_MAGIC  0x4b445541u       /* "AUDK" */
+
+struct audio_kept_entry {
+    uint32_t id;                /* 0: unused */
+    int32_t  gain;
+    int32_t  balance;
+    uint32_t muted;
+};
+
+struct audio_kept {
+    uint32_t magic;
+    uint32_t next_id;
+    int32_t  master;
+    uint32_t master_muted;
+    char     chosen[AUDIO_DEVICE_NAME_MAX];
+    struct audio_kept_entry entry[AUDIO_LIST_MAX];
+};
+
+_Static_assert(sizeof(struct audio_kept) <= 4096, "the audio server's page is one page");
 
 _Static_assert(sizeof(struct audio_request) <= 2048,
                "an audio request must fit in one message");

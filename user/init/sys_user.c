@@ -286,6 +286,35 @@ static int l_ring_create(lua_State *L)
     return 2;
 }
 
+/*
+ * `sys.audio_tend(cap, ring, id, name, rate, bits, channels)` - a stream
+ * `audio.lua` opened, tended as `audio_stream_open`'s are (`audioclient.h`):
+ * given its ring again, under its number, by a server started again after a
+ * death. `sys.audio_untend(cap)` ends that and answers the number it has
+ * now, for the `close` that follows - 0 when it was not tended.
+ */
+static int l_audio_tend(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    struct audio_ring *r = ring_at(L, 2);
+
+    if (r != NULL) {
+        audio_stream_tend(cap, r, (uint32_t)luaL_checkinteger(L, 3),
+                          luaL_optstring(L, 4, "sound"),
+                          (uint32_t)luaL_optinteger(L, 5, 0),
+                          (uint32_t)luaL_optinteger(L, 6, 0),
+                          (uint32_t)luaL_optinteger(L, 7, 0));
+    }
+
+    return 0;
+}
+
+static int l_audio_untend(lua_State *L)
+{
+    lua_pushinteger(L, (lua_Integer)audio_stream_untend((long)luaL_checkinteger(L, 1)));
+    return 1;
+}
+
 /* How many periods are waiting, and how many slots are free. */
 static int l_ring_ready(lua_State *L)
 {
@@ -3390,6 +3419,8 @@ static const luaL_Reg sys_functions[] = {
     { "yield",    l_yield },
     { "budget",   l_budget },
     { "ring_create", l_ring_create },
+    { "audio_tend", l_audio_tend },
+    { "audio_untend", l_audio_untend },
     { "ring_ready",  l_ring_ready },
     { "ring_space",  l_ring_space },
     { "ring_position", l_ring_position },

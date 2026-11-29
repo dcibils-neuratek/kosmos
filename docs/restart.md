@@ -114,7 +114,7 @@ each one lands.
 | discovery (`mdnsd`) | its port, which the stack lets go once its binder has ended; what it published, kept in a page init holds (`struct mdns_kept`) and announced again | 0.12.138 |
 | Intel driver | nothing above the card: the stack finds it gone at a SEND, or the look it takes once a second, and attaches again with the same ring; connections retransmit | 0.12.140 |
 | network stack | every connection and bound port, said lost; the address, asked of DHCP again or given again from a page init holds (`struct net_kept`), and the hold `wgd` asked for; handles numbered above the last stack's; the card taken from the driver; `telnetd`, `vncd` and `httpd` listen again, `mdnsd` binds again and `wgd` connects again | 0.12.141 |
-| audio | streams opened again by the Synth Kit | |
+| audio | every stream's ring, opened again by the program's own audio client - a thread that tends every ring it opened, and asks after one whose periods wait half a second untaken - under the number it had, with its fader, from a page init holds (`struct audio_kept`), as are the master, its mute and the output chosen; whatever feeds the ring, Lua or a kit's thread, is told nothing. A watch on the devices is lost | 0.12.142 |
 | notifications | its numbering, kept in a page init holds (`struct notify_kept`), so the Deskbar shows the next banner; the history before, lost and said | 0.12.139 |
 | `devices`, `appfs`, `drives` | `appfs`: every name in `/Running` | |
 | `diskfs` | its journal is replayed; open files said lost | |

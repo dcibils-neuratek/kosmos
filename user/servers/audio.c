@@ -90,6 +90,20 @@ static struct conv   convs[STREAM_MAX];
 static uint32_t      next_id = 1;
 static int32_t       master  = 256;
 
+/* The page that outlives this server (`audioproto.h`, `struct audio_kept`),
+ * or NULL when init gave none. */
+static struct audio_kept *kept;
+static void keep(void);
+
+/*
+ * **What the last server had and nobody has claimed yet**: the page's
+ * entries as this server found them, each until its client opens the ring
+ * again. Carried into every page written meanwhile - a page rewritten from
+ * the open streams alone, on the first `set` after a start, lost them all
+ * before any client had come back to ask.
+ */
+static struct audio_kept_entry unclaimed[AUDIO_LIST_MAX];
+
 /*
  * **Muted is not a level.** The volume keys' mute silences everything and
  * keeps `master` as it was, so unmuting comes back to it - and so everything
@@ -980,11 +994,43 @@ static void do_open(const struct audio_request *req, long cap,
     streams[i].loud = false;
     streams[i].consumed = 0;
 
-    /* Zeroed here as well as in the client's `ring_create`, because a slot
-     * that has been used before is carrying the last stream's position and
-     * the client would read it before the first period was ever mixed. */
-    audio_ring_position(streams[i].ring, 0);
-    streams[i].ring->spectra = 0;       /* and its spectra, for the same reason */
+    /*
+     * **A ring this machine had before, opened again** (`docs/restart.md`,
+     * step 4): the client of a server that died, asking a fresh one for the
+     * number it had. Given it, and its fader, when the page lists it and no
+     * open stream has it; and its position goes on from where the ring
+     * says it had got to, so a film's pictures keep their clock. Anything
+     * else is a new stream with a new number.
+     */
+    if (req->stream != 0 && find(req->stream) == NULL) {
+        unsigned k;
+
+        for (k = 0; k < AUDIO_LIST_MAX; k++) {
+            struct audio_kept_entry *e = &unclaimed[k];
+
+            if (e->id != 0 && e->id == req->stream) {
+                next_id--;
+                streams[i].id = e->id;
+                streams[i].gain = (e->gain >= 0 && e->gain <= 256) ? e->gain : 256;
+                streams[i].balance = (e->balance >= -100 && e->balance <= 100)
+                                     ? e->balance : 0;
+                streams[i].muted = e->muted == 1;
+                streams[i].consumed = audio_ring_played(streams[i].ring);
+                memset(e, 0, sizeof(*e));
+                break;
+            }
+        }
+    }
+
+    if (streams[i].consumed == 0) {
+        /* Zeroed here as well as in the client's `ring_create`, because a
+         * slot that has been used before is carrying the last stream's
+         * position and the client would read it before the first period
+         * was ever mixed. */
+        audio_ring_position(streams[i].ring, 0);
+        streams[i].ring->spectra = 0;   /* and its spectra, for the same reason */
+    }
+
     audio_bands_prepare(&bands[i], mix_rate);
 
     /* The name is the client's own and nothing checks it: two copies of one
@@ -993,6 +1039,7 @@ static void do_open(const struct audio_request *req, long cap,
     memcpy(streams[i].name, req->name, AUDIO_NAME_MAX);
     streams[i].name[AUDIO_NAME_MAX - 1] = '\0';
 
+    keep();
     rep->error = AUDIO_OK;
     rep->stream = streams[i].id;
     rep->period = streams[i].ring->period_bytes;
@@ -1026,6 +1073,7 @@ static void do_close(const struct audio_request *req, struct audio_reply *rep)
 
     kosmos_cap_drop(s->cap);
     memset(s, 0, sizeof(*s));
+    keep();
     rep->error = AUDIO_OK;
 }
 
@@ -1048,6 +1096,7 @@ static void do_set(const struct audio_request *req, struct audio_reply *rep)
     }
 
     if (req->stream == 0) {
+        keep();
         rep->error = AUDIO_OK;
         return;
     }
@@ -1055,6 +1104,7 @@ static void do_set(const struct audio_request *req, struct audio_reply *rep)
     s = find(req->stream);
 
     if (s == NULL) {
+        keep();
         rep->error = AUDIO_ERR_NO_STREAM;
         return;
     }
@@ -1063,7 +1113,49 @@ static void do_set(const struct audio_request *req, struct audio_reply *rep)
     if (req->balance >= -100 && req->balance <= 100) { s->balance = req->balance; }
     if (req->muted >= 0)   { s->muted = (req->muted != 0); }
 
+    keep();
     rep->error = AUDIO_OK;
+}
+
+/*
+ * **What a fresh server will need, written down** (`struct audio_kept`):
+ * after every open, close, set and choice. The entries are written first
+ * and the numbering last, so a server that dies halfway leaves a page
+ * whose every entry is still one this server had.
+ */
+static void keep(void)
+{
+    unsigned i, k = 0;
+
+    if (kept == NULL) {
+        return;
+    }
+
+    for (i = 0; i < STREAM_MAX && k < AUDIO_LIST_MAX; i++) {
+        if (streams[i].open) {
+            kept->entry[k].id = streams[i].id;
+            kept->entry[k].gain = streams[i].gain;
+            kept->entry[k].balance = streams[i].balance;
+            kept->entry[k].muted = streams[i].muted ? 1u : 0u;
+            k++;
+        }
+    }
+
+    for (i = 0; i < AUDIO_LIST_MAX && k < AUDIO_LIST_MAX; i++) {
+        if (unclaimed[i].id != 0) {
+            kept->entry[k++] = unclaimed[i];
+        }
+    }
+
+    for (; k < AUDIO_LIST_MAX; k++) {
+        memset(&kept->entry[k], 0, sizeof(kept->entry[k]));
+    }
+
+    kept->master = master;
+    kept->master_muted = master_muted ? 1u : 0u;
+    memcpy(kept->chosen, chosen, sizeof(kept->chosen));
+    kept->next_id = next_id;
+    kept->magic = AUDIO_KEPT_MAGIC;
 }
 
 /*
@@ -1197,6 +1289,7 @@ static void do_choose(const struct audio_request *req, struct audio_reply *rep)
     memcpy(chosen, req->device, sizeof(chosen));
     chosen[sizeof(chosen) - 1] = 0;
     tell_pending = true;
+    keep();
     do_devices(rep);
 }
 
@@ -1345,7 +1438,7 @@ static bool anyone_open(void)
  * spoke. Nothing can begin playing without an `open` first, and that *is* a
  * message, so an idle machine still blocks and an idle desktop is idle.
  */
-void audio_server(long endpoint, long usb_ring)
+void audio_server(long endpoint, long usb_ring, long kept_cap)
 {
     struct sysinfo info;
     unsigned long last_turn = 0;
@@ -1397,6 +1490,46 @@ void audio_server(long endpoint, long usb_ring)
         if (kosmos_boot_option("opt/kosmos/audio", option, sizeof(option)) == 7
             && memcmp(option, "machine", 7) == 0) {
             memcpy(chosen, AUDIO_MACHINE_NAME, sizeof(AUDIO_MACHINE_NAME));
+        }
+    }
+
+    /*
+     * **Started again, from what the last one wrote down** (`struct
+     * audio_kept`): the numbering, the master and its mute, and the output
+     * chosen, each held to what a request could have said. The streams'
+     * entries stay for their clients to claim when they open again.
+     */
+    {
+        long at = kept_cap < 0 ? -1 : kosmos_mem_map(kept_cap);
+
+        kept = at < 0 ? NULL : (struct audio_kept *)(uintptr_t)at;
+
+        if (kept != NULL && kept->magic == AUDIO_KEPT_MAGIC
+            && kept->next_id > 1 && kept->next_id < 0xffff0000u) {
+            next_id = kept->next_id;
+
+            if (kept->master >= 0 && kept->master <= 256) {
+                master = kept->master;
+            }
+
+            master_muted = kept->master_muted == 1;
+
+            {
+                unsigned k;
+
+                for (k = 0; k < AUDIO_LIST_MAX; k++) {
+                    if (kept->entry[k].id != 0 && kept->entry[k].id < next_id) {
+                        unclaimed[k] = kept->entry[k];
+                    }
+                }
+            }
+
+            kept->chosen[sizeof(kept->chosen) - 1] = 0;
+            memcpy(chosen, kept->chosen, sizeof(chosen));
+            usb_tell_master();
+        } else if (kept != NULL) {
+            memset(kept, 0, sizeof(*kept));
+            keep();
         }
     }
 

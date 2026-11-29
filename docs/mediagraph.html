@@ -1,0 +1,290 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Recording, a media clock and a media graph, before any of it is built.
+  Drawn on 29 November 2026 from Diego's "Yes, design it: recording, media
+  clock, node graph". docs/mediagraph.md has the feature set and the
+  architecture, docs/mediagraph-architecture.png what it stands on. Mixer's
+  Output card is docs/usbaudio.html's; what is new is Routing, Input,
+  Recorder and the Deskbar's microphone mark.
+-->
+<title>Media Graph</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6;
+  --accent: #2f6bdc; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* Astra's dark look, as Mixer is drawn in usbaudio.html. */
+  --a-win: #1f2430; --a-raised: #262c39; --a-line: #333b4a; --a-ink: #e9ecf1;
+  --a-dim: #9aa3b2; --a-faint: #6b7486; --a-blue: #4f8df7; --a-ok: #4cc27a;
+  --a-warn: #f2b233; --a-red: #ee5048; --a-fx: #b48cf2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #6d9cf5; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #6d9cf5; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 28px; max-width: 76ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13.5px; margin: 12px 0 0; max-width: 88ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 780px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.stage { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+
+.win { background: var(--a-win); color: var(--a-ink); border: 1px solid var(--a-line); border-radius: 12px;
+       box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; position: relative; }
+.head { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; border-bottom: 1px solid var(--a-line); }
+.head .t { font-weight: 600; font-size: 14px; flex: 1; }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.tabs { display: flex; gap: 2px; background: #2a3140; border: 1px solid var(--a-line); border-radius: 8px; padding: 2px; }
+.tabs span { padding: 3px 12px; border-radius: 6px; color: var(--a-dim); font-size: 12.5px; }
+.tabs .on { background: #3a4458; color: var(--a-ink); }
+.btn { border: 1px solid #4a5468; background: #323a4b; color: var(--a-ink); border-radius: 7px; padding: 4px 12px; font-size: 12.5px; font-weight: 500; }
+.body { padding: 14px 16px 16px; display: grid; gap: 14px; }
+.card { background: var(--a-raised); border: 1px solid var(--a-line); border-radius: 10px; padding: 12px 14px; }
+.card h3 { margin: 0 0 10px; font-family: var(--display); font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; }
+.card h3 span { font-family: var(--body); font-weight: 400; font-size: 12px; color: var(--a-dim); }
+
+/* The graph */
+.graph { display: block; }
+.graph text { font-family: var(--body); fill: var(--a-ink); }
+.graph .dim { fill: var(--a-dim); font-size: 11px; }
+.graph .lat { fill: var(--a-warn); font: 500 10.5px var(--mono); }
+.graph .node { fill: #2d3446; stroke: #485165; stroke-width: 1.2; }
+.graph .node.dev { stroke: var(--a-ok); }
+.graph .node.fx { stroke: var(--a-fx); fill: #2f2a44; }
+.graph .node.mix { stroke: var(--a-blue); fill: #26324a; }
+.graph .node.sel { stroke: #fff; stroke-width: 2; }
+.graph .wire { fill: none; stroke: #6b7486; stroke-width: 1.6; }
+.graph .wire.live { stroke: var(--a-blue); }
+.graph .port { fill: #9aa3b2; }
+.graph .kind { font: 600 9.5px var(--body); letter-spacing: .06em; }
+
+.side { width: 250px; border-left: 1px solid var(--a-line); padding: 14px; display: grid; gap: 12px; align-content: start; }
+.side h4 { margin: 0; font-family: var(--display); font-size: 15px; }
+.side .s { color: var(--a-dim); font-size: 12px; }
+.knobrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.knob { text-align: center; font-size: 11px; color: var(--a-dim); }
+.knob i { display: block; width: 40px; height: 40px; margin: 0 auto 4px; border-radius: 50%; border: 3px solid #3a4253;
+          border-top-color: var(--a-fx); border-right-color: var(--a-fx); transform: rotate(var(--r)); }
+.knob b { display: block; color: var(--a-ink); font: 500 12px var(--mono); }
+.eq { height: 70px; background: #232937; border: 1px solid var(--a-line); border-radius: 8px; }
+.list { display: grid; gap: 4px; }
+.list div { background: #2d3446; border: 1px solid #485165; border-radius: 7px; padding: 5px 9px; font-size: 12.5px; display: flex; justify-content: space-between; }
+.list small { color: var(--a-faint); }
+
+.meter { height: 8px; border-radius: 4px; background: #3a4253; overflow: hidden; display: flex; }
+.meter i { display: block; width: var(--v); background: linear-gradient(90deg, var(--a-ok) 70%, var(--a-warn)); }
+.mrow { display: grid; grid-template-columns: 70px 1fr 52px; gap: 12px; align-items: center; margin-top: 10px; color: var(--a-dim); }
+.mrow .v { text-align: right; font: 12px var(--mono); font-variant-numeric: tabular-nums; }
+.choose { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center;
+          background: #2d3446; border: 1px solid #485165; border-radius: 8px; padding: 7px 10px; }
+.choose .n { font-weight: 500; font-size: 13.5px; }
+.choose .s { color: var(--a-dim); font-size: 12px; }
+.ico { width: 34px; height: 34px; border-radius: 8px; background: #323a4b; display: grid; place-items: center; }
+.ico svg { width: 22px; height: 22px; stroke: var(--a-ink); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.who { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 6px 0; border-top: 1px solid var(--a-line); font-size: 12.5px; }
+.who span { color: var(--a-dim); }
+.tag { font: 600 10px var(--body); letter-spacing: .06em; border-radius: 999px; padding: 1px 8px; }
+.tag.rec { background: rgba(238,80,72,.16); color: #ff8a83; }
+
+/* Recorder */
+.rec-time { font: 500 40px var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.rec-time small { font-size: 14px; color: var(--a-dim); margin-left: 8px; }
+.wave { height: 64px; background: #232937; border: 1px solid var(--a-line); border-radius: 8px; overflow: hidden; }
+.controls { display: flex; gap: 10px; align-items: center; }
+.big { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #323a4b; border: 1px solid #4a5468; }
+.big.rec i { width: 18px; height: 18px; border-radius: 50%; background: var(--a-red); display: block; }
+.big.stop i { width: 15px; height: 15px; border-radius: 3px; background: var(--a-ink); display: block; }
+.big.pause i { width: 14px; height: 16px; border-left: 5px solid var(--a-ink); border-right: 5px solid var(--a-ink); display: block; }
+.files div { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; padding: 6px 0; border-top: 1px solid var(--a-line); font-size: 12.5px; }
+.files span { color: var(--a-dim); font: 12px var(--mono); }
+
+/* Deskbar */
+.bar { display: flex; align-items: center; gap: 14px; height: 34px; padding: 0 14px; background: #1b2029; color: var(--a-ink);
+       border: 1px solid var(--a-line); border-radius: 10px; font-size: 13px; width: 520px; }
+.bar .sp { flex: 1; }
+.bar .mic { display: inline-flex; align-items: center; gap: 6px; background: rgba(238,80,72,.16); color: #ff8a83; border-radius: 999px; padding: 2px 10px 2px 6px; font-weight: 500; }
+.bar .mic svg { width: 16px; height: 16px; stroke: #ff8a83; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+.tip { margin-top: 8px; margin-left: 236px; width: 250px; background: #2a3140; color: var(--a-ink); border: 1px solid #485165; border-radius: 9px; padding: 9px 12px; font-size: 12.5px; box-shadow: 0 10px 28px rgba(0,0,0,.4); }
+.tip span { color: var(--a-dim); display: block; }
+.ask { width: 380px; }
+.ask p { margin: 0; color: var(--a-dim); font-size: 13px; }
+.ask .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.btn.go { background: var(--a-blue); border-color: var(--a-blue); color: #fff; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-top: 10px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 2px solid; margin-right: 6px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Recording, a media clock and a media graph</h1>
+<p class="sub">This page shows where sound goes and how it can be changed, recording from a microphone or from the machine itself, and how a person always knows when something is listening. Drawn on 29 November 2026, before any of it is built. <code>docs/mediagraph.md</code> describes what it is made of. For Diego to change until it is right.</p>
+
+<div class="q"><b>Diego, 29 November:</b> "Yes, design it: recording, media clock, node graph".</div>
+
+<h2>Mixer &rarr; Routing: where sound goes</h2>
+<div class="scroller"><div class="stage"><div class="win" id="routing" style="width:1060px"></div></div></div>
+<div class="legend">
+  <span><i style="border-color:#485165"></i>a program's stream</span>
+  <span><i style="border-color:#4cc27a"></i>a device, in or out</span>
+  <span><i style="border-color:#b48cf2"></i>an effect, run by the audio server</span>
+  <span><i style="border-color:#4f8df7"></i>the mix</span>
+  <span style="color:#c99a2c;font-family:var(--mono);font-size:12px">12 ms</span><span>a path's latency, from the media clock</span>
+</div>
+<p class="cap">Every program that plays is on the left, wired into the <b>mix</b>, and the mix into the output, which is what every machine has today. Here Music passes through an <b>equalizer</b> on its way, the microphone through a <b>compressor</b> into Recorder, and the mix goes to the speakers and the USB headset at once. A wire is dragged from a port to a port; an effect is dragged in from <b>Add</b>, and its controls are on the right when it is selected. Latency is shown on each path into an output or a recording, so an overdub can be placed where it was heard. Nobody has to open this page: with nothing changed, the graph is exactly today's.</p>
+
+<h2>Mixer &rarr; Input: what records</h2>
+<div class="scroller"><div class="stage"><div class="win" id="input" style="width:560px"></div></div></div>
+<p class="cap">Beside the Output chooser drawn in <code>usbaudio.html</code>: each input with its format and a meter that moves, which is the first proof it hears. <b>What this machine plays</b> is an input like any other, so a screen recording or a podcast takes the sound the person hears. Below it, who is listening now, as the Deskbar says.</p>
+
+<h2>Recorder</h2>
+<div class="scroller"><div class="stage"><div class="win" id="recorder" style="width:440px"></div></div></div>
+<p class="cap">A small application of its own (decision D3). The input is chosen at the top; the time and the waveform as it arrives; Record, Pause and Stop. Each take is a WAV in <code>/Home/Recordings</code>, named by its date and opened by double-clicking it, in Music. The time is media time: a take begun while Groove plays lines up with Groove's bars.</p>
+
+<h2>Something is listening</h2>
+<div class="scroller"><div class="stage" style="flex-direction:column;gap:0"><div class="bar" id="bar"></div><div class="tip" id="tip"></div></div></div>
+<p class="cap">While any program has an input open, the Deskbar shows a red microphone with how many are listening. A hover names them. It is drawn from what the audio server says on the Deskbar's own clock, never in a repaint.</p>
+
+<div class="scroller" style="margin-top:20px"><div class="stage"><div class="win ask" id="ask"></div></div></div>
+<p class="cap">The first time a program that declared <code>kosmos: needs microphone</code> opens an input, it is asked once and remembered (D6). A program that did not declare it cannot open an input at all.</p>
+
+<h2>Left out, on purpose</h2>
+<ul>
+  <li><b>Effects a program writes itself.</b> Designed for, at one period's latency a hop and bypassed when late, and built only when a program wants it (D1).</li>
+  <li><b>A multitrack editor.</b> It is an application on top of this (the clock, latency compensation, Recorder's takes), not part of it.</li>
+  <li><b>Video in the graph.</b> Pictures keep the media clock and nothing more; they are not nodes.</li>
+</ul>
+</div>
+
+<script>
+const ICON = {
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+  loop: '<svg viewBox="0 0 24 24"><path d="M4 12a6 6 0 0 1 10-4.5L17 10M20 12a6 6 0 0 1-10 4.5L7 14"/><path d="M17 5v5h-5M7 19v-5h5"/></svg>',
+  line: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg>',
+};
+const lights = '<span class="lights"><i style="background:#ee5048"></i><i style="background:#f2b233"></i><i style="background:#3fbf4f"></i></span>';
+const mixerHead = (on) => `<div class="head">${lights}<span class="t">Mixer</span>
+  <span class="tabs">${["Levels","Routing","Input"].map(t => `<span${t===on?' class="on"':''}>${t}</span>`).join("")}</span>
+  ${on==="Routing" ? '<span class="btn">Add &#9662;</span>' : ""}</div>`;
+
+/* ---- Routing: an SVG graph ---- */
+function node(x, y, w, h, cls, kind, name, sub) {
+  return `<rect class="node ${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="9"/>
+    <text class="kind" x="${x+12}" y="${y+16}" fill="${cls.includes('fx')?'#b48cf2':cls.includes('dev')?'#4cc27a':cls.includes('mix')?'#4f8df7':'#9aa3b2'}">${kind}</text>
+    <text x="${x+12}" y="${y+33}" font-size="13.5" font-weight="500">${name}</text>
+    ${sub ? `<text class="dim" x="${x+12}" y="${y+49}">${sub}</text>` : ""}
+    <circle class="port" cx="${x}" cy="${y+h/2}" r="4"/><circle class="port" cx="${x+w}" cy="${y+h/2}" r="4"/>`;
+}
+function wire(x1, y1, x2, y2, live) {
+  const m = (x1 + x2) / 2;
+  return `<path class="wire${live?' live':''}" d="M${x1} ${y1} C${m} ${y1}, ${m} ${y2}, ${x2} ${y2}"/>`;
+}
+const W = 160, H = 58;
+const g = `
+<svg class="graph" width="790" height="470" viewBox="0 0 790 470">
+  ${wire(170,49, 232,49, 1)}
+  ${wire(392,49, 470,200, 1)}
+  ${wire(170,129, 470,210, 1)}
+  ${wire(170,209, 470,220, 0)}
+  ${wire(170,329, 232,329, 1)}
+  ${wire(392,329, 600,389, 1)}
+  ${wire(170,419, 600,409, 0)}
+  ${wire(630,210, 640,90, 1)}
+  ${wire(630,210, 640,170, 1)}
+  ${node(10,20,W,H,"","PROGRAM","Music","So What")}
+  ${node(232,20,W,H,"fx sel","EFFECT","Equalizer","5 bands")}
+  ${node(10,100,W,H,"","PROGRAM","Groove","Pattern 4")}
+  ${node(10,180,W,H,"","PROGRAM","JetSki","youtube.com")}
+  ${node(470,175,W-0,70,"mix","MIX","The mix","3 in, master 68%")}
+  ${node(640,61,140,H,"dev","OUTPUT","Speakers","Realtek ALC257")}
+  ${node(640,141,140,H,"dev","OUTPUT","USB headset","48 kHz")}
+  ${node(10,300,W,H,"dev","INPUT","USB headset mic","48 kHz, mono")}
+  ${node(232,300,W,H,"fx","EFFECT","Compressor","4:1 at -18 dB")}
+  ${node(10,390,W,H,"dev","INPUT","What plays here","the mix, looped back")}
+  ${node(600,370,180,H,"","RECORDING","Recorder","take 3")}
+  <text class="lat" x="660" y="54">12 ms</text>
+  <text class="lat" x="660" y="134">21 ms</text>
+  <text class="lat" x="618" y="364">9 ms</text>
+  <text class="dim" x="10" y="282" style="letter-spacing:.06em">IN</text>
+  <text class="dim" x="10" y="12" style="letter-spacing:.06em">PLAYING</text>
+</svg>`;
+const routingSide = `<div class="side">
+  <div><h4>Equalizer</h4><div class="s">on Music, before the mix</div></div>
+  <svg class="eq" viewBox="0 0 220 70" width="220" height="70"><path d="M0 40 C30 40, 40 26, 60 28 S100 44, 120 42 S160 30, 180 22 S210 30, 220 32" fill="none" stroke="#b48cf2" stroke-width="2"/>
+    <path d="M0 35 H220" stroke="#3a4253" stroke-dasharray="3 3"/></svg>
+  <div class="knobrow">
+    <div class="knob"><i style="--r:-20deg"></i>60 Hz<b>+3.0</b></div>
+    <div class="knob"><i style="--r:-80deg"></i>1 kHz<b>-2.5</b></div>
+    <div class="knob"><i style="--r:10deg"></i>8 kHz<b>+4.0</b></div>
+  </div>
+  <div class="s">Bypass &middot; Remove</div>
+  <div><h4 style="font-size:13px;margin-bottom:6px">Add an effect</h4>
+  <div class="list"><div>Equalizer<small>DSP Kit</small></div><div>Compressor<small>DSP Kit</small></div><div>Limiter<small>DSP Kit</small></div><div>Delay<small>DSP Kit</small></div><div>Reverb<small>DSP Kit</small></div><div>Meter<small>DSP Kit</small></div></div></div>
+</div>`;
+document.getElementById("routing").innerHTML = mixerHead("Routing") +
+  `<div style="display:flex"><div style="padding:14px 10px 10px 16px">${g}</div>${routingSide}</div>`;
+
+/* ---- Input ---- */
+document.getElementById("input").innerHTML = mixerHead("Input") + `<div class="body">
+  <div class="card"><h3>Input <span>3 inputs</span></h3>
+    <div class="choose"><span class="ico">${ICON.mic}</span><div><div class="n">USB headset mic</div><div class="s">USB 2.0 &middot; Audio Class 1 &middot; 16 bit &middot; 48 kHz &middot; mono</div></div><span style="color:var(--a-dim)">&#9662;</span></div>
+    <div class="mrow"><span>Level</span><span class="meter"><i style="--v:46%"></i></span><span class="v">-17 dB</span></div>
+    <div class="mrow"><span>Gain</span><span class="meter" style="background:#3a4253"><i style="--v:60%;background:var(--a-blue)"></i></span><span class="v">+6 dB</span></div>
+  </div>
+  <div class="card"><h3>Also here</h3>
+    <div class="choose" style="margin-bottom:8px"><span class="ico">${ICON.line}</span><div><div class="n">Line in</div><div class="s">HD Audio &middot; 16 bit &middot; 44.1 kHz &middot; stereo &middot; nothing plugged in</div></div><span></span></div>
+    <div class="choose"><span class="ico">${ICON.loop}</span><div><div class="n">What this machine plays</div><div class="s">the mix &middot; 16 bit &middot; 44.1 kHz &middot; stereo</div></div><span></span></div>
+  </div>
+  <div class="card"><h3>Listening now <span>1 program</span></h3>
+    <div class="who"><b style="font-weight:500">Recorder</b><span class="tag rec">RECORDING &middot; 2:41</span></div>
+  </div>
+</div>`;
+
+/* ---- Recorder ---- */
+let bars = "";
+for (let i = 0; i < 100; i++) {
+  const a = Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11)) * 26 + 3 + ((i * 7) % 5);
+  bars += `<rect x="${i*4}" y="${32-a}" width="2.6" height="${a*2}" rx="1" fill="${i>90?'#4f8df7':'#5a6a86'}"/>`;
+}
+document.getElementById("recorder").innerHTML = `<div class="head">${lights}<span class="t">Recorder</span></div>
+  <div class="body">
+    <div class="choose"><span class="ico">${ICON.mic}</span><div><div class="n">USB headset mic</div><div class="s">48 kHz &middot; mono &middot; through Compressor</div></div><span style="color:var(--a-dim)">&#9662;</span></div>
+    <div class="rec-time">02:41.36<small>recording</small></div>
+    <svg class="wave" viewBox="0 0 400 64" width="406" height="64">${bars}</svg>
+    <div class="mrow" style="grid-template-columns:50px 1fr 52px;margin-top:0"><span>Level</span><span class="meter"><i style="--v:58%"></i></span><span class="v">-12 dB</span></div>
+    <div class="controls"><span class="big pause"><i></i></span><span class="big stop"><i></i></span><span style="flex:1"></span><span style="color:var(--a-dim);font-size:12px">WAV &middot; 15.4 MB</span></div>
+    <div class="files">
+      <div><b style="font-weight:500">2026-11-29 18.02</b><span>04:12</span><span>WAV</span></div>
+      <div><b style="font-weight:500">2026-11-29 17.40</b><span>00:38</span><span>WAV</span></div>
+    </div>
+  </div>`;
+
+/* ---- Deskbar and the ask ---- */
+document.getElementById("bar").innerHTML = `<b>Kosmos</b><span style="color:var(--a-dim)">Recorder</span><span class="sp"></span>
+  <span class="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>1</span>
+  <span style="color:var(--a-dim)">68%</span><span>18:05</span>`;
+document.getElementById("tip").innerHTML = `<b>Listening: Recorder</b><span>USB headset mic, since 18:02</span>`;
+document.getElementById("ask").innerHTML = `<div class="head">${lights}<span class="t">Microphone</span></div>
+  <div class="body"><div style="display:grid;grid-template-columns:34px 1fr;gap:12px"><span class="ico">${ICON.mic}</span>
+    <div><b style="font-weight:600">Recorder wants to use the microphone</b><p>It will hear the USB headset mic while it records. You can change this later in Preferences.</p></div></div>
+    <div class="row"><span class="btn">Don't allow</span><span class="btn go">Allow</span></div></div>`;
+</script>
+</body>
+</html>

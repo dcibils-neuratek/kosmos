@@ -178,6 +178,12 @@ end
 local request
 
 function stream:close()
+  -- The number it has now: a server started again after a death may have
+  -- given it the ring anew (`docs/restart.md`, step 4).
+  local now = sys.audio_untend and sys.audio_untend(self.cap or -1) or 0
+
+  if now ~= 0 then self.id = now end
+
   request(OP_CLOSE, { stream = self.id })
 
   --
@@ -278,6 +284,17 @@ function audio.open(name, periods, format)
   -- been written yet, so what is free is the whole ring.
   --
   s.ring_periods = s:queued() + s:space()
+
+  --
+  -- **Tended** (`audioclient.h`): a ring whose periods wait untaken for half
+  -- a second is asked after, and opened again under this number with a
+  -- server init started after a death - so whatever feeds it, Lua or a
+  -- kit's thread, hears its sound come back.
+  --
+  if sys.audio_tend then
+    sys.audio_tend(cap, at, r.stream, tostring(name or "sound"):sub(1, 23),
+                   rate, bits, channels)
+  end
 
   return s
 end

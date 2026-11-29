@@ -187,8 +187,9 @@ suite("x86-storage", "core",
       "run_x86.py parts storage (NVMe), memdisk, memory (>768 MB), memory_home, identity "
       "(SMBIOS/neofetch), firmware (acpi save), machine_report, settings_text (prefs as text)")
 suite("x86-sound", "core",
-      [AUDIO_X86, "program:beep", "program:synthstart", "kit:synth"],
-      "run_x86.py parts sound (HDA tone heard), sound_slow_codec, sound_eapd, synth_start")
+      [AUDIO_X86, "program:beep", "program:synthstart", "program:audiorestart", "kit:synth"],
+      "run_x86.py parts sound (HDA tone heard), sound_slow_codec, sound_eapd, synth_start, "
+      "audio_restart (the audio server killed and its streams back)")
 suite("x86-usb-1", "core",
       [USB, "driver:usb/storage_decode", "program:sticks", "program:diskbench", "lib:diskbench.lua",
        "lib:blocks.lua", "lib:gpt.lua", DISK, "program:save", NET, "program:ping"],

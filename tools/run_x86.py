@@ -2895,6 +2895,59 @@ def synth_start(image, check):
           % (rounds, len(said), len(silent), silent[:3]))
 
 
+def audio_restart(image, check):
+    """**The audio server killed while a kit's thread plays through it**
+    (`docs/restart.md`, step 4).
+
+    `audiorestart` opens a stream called Survivor, turns it down to 77, and
+    has the Synth Kit play a held note into it from its own thread; then it
+    ends the audio server. init starts it again with the page it keeps; the
+    program's audio client, which tends every ring it opened, finds the
+    ring's periods waiting untaken and opens it again under the number it
+    had; and the kit's thread, told nothing, is taken from again.
+
+    The checks: init started the server again; the stream is listed again
+    under its own number with its fader at 77, within five seconds; the
+    thread rendered on afterwards with a peak above nought; and the close
+    that followed reached the stream it has now.
+    """
+    out = boot(image, None, 120.0, typed=["audiorestart"], extra=(
+        "-device", "ich9-intel-hda",
+        "-device", "hda-output,audiodev=a0",
+        "-audiodev", "none,id=a0",
+    ))
+
+    if out is None:
+        check(False, "the machine would not boot with an HDA controller")
+        return
+
+    said = re.search(r"audiorestart: back as (\d+), was (\d+), gain (\d+), after "
+                     r"(\d+) ms; rendered (\d+) more, peak ([0-9.]+); closed (\w+)", out)
+    told = "\n    ".join(l for l in out.splitlines()
+                         if "audiorestart" in l or l.startswith("init: the audio"))
+
+    check("init: the audio server started again" in out,
+          "init did not start the audio server again:\n    " + told)
+    check(said is not None,
+          "the stream did not come back after the audio server was killed:\n    " + told)
+
+    if said is not None:
+        print("audio_restart: back after %s ms, %s frames rendered after"
+              % (said.group(4), said.group(5)))
+        check(said.group(1) == said.group(2),
+              "the stream came back as %s, not under its own number %s"
+              % (said.group(1), said.group(2)))
+        check(said.group(3) == "77",
+              "the stream came back with its fader at %s, not the 77 it had"
+              % said.group(3))
+        check(int(said.group(5)) >= 16384 and float(said.group(6)) > 0.01,
+              "the kit's thread was not taken from again: %s frames rendered, "
+              "peak %s" % (said.group(5), said.group(6)))
+        check(said.group(7) == "true",
+              "the stream was still listed after it was closed: the close "
+              "named a number it no longer had")
+
+
 def sound_eapd(image, check):
     """**A pin that controls an amplifier's power has it switched on.**
 
@@ -7244,7 +7297,7 @@ def memory(image, check):
           "range is being counted and not adopted: %r" % said)
 
 
-PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
+PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
     'memory', 'memory_home', 'restart', 'notifications', 'settings_text', 'identity', 'firmware', 'machine_report', 'pointer', 'power_button', 'battery']
 
 
@@ -7291,6 +7344,8 @@ def main():
         sound_eapd(image, check)
     if 'synth_start' in wanted:
         synth_start(image, check)
+    if 'audio_restart' in wanted:
+        audio_restart(image, check)
 
     # And the disk, which is the other thing this board does not take from
     # virtio. A ThinkPad's storage is NVMe or nothing - `docs/thinkpad.md`

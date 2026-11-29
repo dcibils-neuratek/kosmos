@@ -7132,3 +7132,27 @@ session ends, and a second one opened a few seconds later works.
 handed over, and pings answered again; Telnet answered again inside a
 minute. Each check fails when the piece it covers is taken out.
 
+## 29 November 2026 - Sound survives its own crash
+
+**In short.** If the audio server dies, Kosmos starts it again and the
+music, the game or the film carries on after a gap of about half a second -
+at the volume it was set to, and without the program doing anything.
+
+**What and why.** A program never talks to the audio server while it plays:
+it writes its sound into a strip of its own memory that the server reads.
+So when the server dies nobody is told, and the many pieces that write
+sound - a synthesizer's thread, a film player's, a game engine - would each
+have had to notice. Instead the one library every program opens sound
+through now keeps an eye on what it opened: when sound stops being taken
+for half a second, it asks the server, and a fresh server that does not
+know the stream is handed the same memory again under the same number. The
+server writes down each stream's volume, the master volume and the chosen
+speaker in a page init keeps, so the fresh one gives all of that back.
+
+**Visible impact.** Kill the audio server mid-song: the song stops for
+about half a second and comes back, at the same place and volume.
+
+**Measured.** In QEMU, a held note from the synthesizer: back after 623 ms,
+under its own number, at the volume it had. Each part fails its check when
+taken out.
+

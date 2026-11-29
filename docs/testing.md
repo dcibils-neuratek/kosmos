@@ -44936,3 +44936,48 @@ takeover check fails and no ping comes back; `poll` ignoring a listener
 that is over - `telnetd` never listens again. `tg3.c` has the takeover too,
 compiled and not run, as QEMU has no Broadcom card.
 
+## 18.1059 The audio server comes back - daily driver 6, step 4
+
+The audio server holds a mapping of every client's ring and nothing else
+of theirs: a client writes periods into its own memory and says nothing
+per period, so a server that died is not something a client would ever be
+told. And what feeds a ring is often not the code that opened it - the
+Synth Kit's thread, the Playback Kit's, a game's engine - so asking each
+feeder to notice would be eight places to get it right.
+
+So the noticing is done once, in the audio client every program opens its
+streams through (`audioclient.c`, and `audio.lua` through
+`sys.audio_tend`): a thread of the program's own, started with its first
+stream, looks at every ring four times a second. One whose periods have
+waited half a second untaken is asked after with a `set` that changes
+nothing; a server that answers "no such stream" is one init started again,
+and the ring is opened with it again - the same capability, so the same
+memory, with `stream` set to the number it had. Whoever writes into it
+writes on and is heard again, and was told nothing.
+
+The server keeps what the stream had in a page init holds (`struct
+audio_kept`): the numbering, so a stale number never names a stranger's
+stream; the master, its mute and the output chosen; and each open stream's
+number and fader. A fresh server holds the page's entries as unclaimed
+until their clients come back, and carries them into every page it writes
+meanwhile - the first try rewrote the page from its open streams on the
+tender's own `set`, before the stream had been opened again, and it came
+back as a new number at full volume. A stream opened again carries on its
+position from the ring, so a film's pictures keep their clock.
+
+`x86-sound`'s new part, `audio_restart`, on QEMU's HDA: `audiorestart`
+opens Survivor, turns it to 77, has the Synth Kit hold a note into it, and
+ends the audio server. Init starts it again; Survivor is listed again
+under its own number at 77, 623 ms after the kill; the kit's thread
+renders 16640 frames more with a peak above nought; and the close after
+reaches it. Controls, by hand: no tending - Survivor is never listed
+again; the page's entries not read - it comes back as 2 at full volume.
+Not done: a watch on the devices (the Deskbar's, the Mixer's) is lost
+with the server, and nothing watches again yet.
+
+
+The whole gate passed but for `x86-usb-2`, once: the mouse's longest gap
+after a keyboard was plugged into its controller was 50.9 ms against the
+50 ms the check allows, with ten suites beside it. Alone it passed all 131
+checks in 214 s. Load, and nothing this revision touched; noted in case it
+comes back.

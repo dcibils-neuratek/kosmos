@@ -69,6 +69,24 @@ void audio_stream_close(struct audio_stream *s);
  * either -1 to leave it. 0, or an error as `open`'s. */
 long audio_stream_set(const struct audio_stream *s, int gain, int muted);
 
+/*
+ * **A stream that outlives its server** (`docs/restart.md`, step 4). A
+ * stream opened here is tended: a thread of this process's, started with
+ * the first, looks at every tended ring four times a second, and one whose
+ * periods have waited half a second untaken is asked after. A server that
+ * does not know it - one init started again after a death - is given the
+ * same ring again, under the number it had, so whoever writes into it
+ * writes on and hears its sound come back; `*id` is the number from then.
+ *
+ * `audio_stream_open` tends its own streams. `audio_stream_tend` is for one
+ * opened another way - `audio.lua`'s, from Lua - with what it was opened
+ * with, and `audio_stream_untend` ends it, answering the number the stream
+ * has now, for the `close` that follows; 0 when it was not tended.
+ */
+void audio_stream_tend(long cap, struct audio_ring *ring, uint32_t id, const char *name,
+                       uint32_t rate, uint32_t bits, uint32_t channels);
+uint32_t audio_stream_untend(long cap);
+
 #ifdef __cplusplus
 }
 #endif

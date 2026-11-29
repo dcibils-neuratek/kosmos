@@ -145,6 +145,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - How a PC boots, and why the loader is Kosmos's own: `docs/boot.md`
 - Threads in a process, written before they were built - steps 0 to 3 built, the rest in parts: `docs/threads.md`
 - LuaJIT, measured against Lua 5.4 for Diego to decide: `docs/luajit.md`
+- Android applications on Kosmos - Waydroid in the Linux sandbox, what it needs and what blocks it - analysed 29 November for Diego to decide, not built: `docs/android.md`
 - Virtual machines and sandboxes - small operating systems for a task - explored for Diego to decide: `docs/virtualization.md`, drawn in `docs/sandboxes.html`; the Sandboxes application's feature set and architecture: `docs/sandboxes.md`, `docs/sandboxes-architecture.png`
 - The Scheduler redesigned and a game mode, investigated for Diego to decide: `docs/scheduler.md`, drawn in `docs/scheduler.html`
 - Xavier - an assistant answering in a window and aloud, on an LLM engine run here - agreed, X1 and X3 to X6 built, X2 under way: `docs/xavier.md`, drawn in `docs/xavier.html`, its architecture `docs/xavier-architecture.png`
@@ -169,6 +170,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Kosmos Mail - built (M0-M6); the next Mail, N1-N5, agreed: `docs/mail.md`, `docs/mail.html`, `docs/mail-architecture.png`
 - Kosmos Sheets - designed and agreed, after Write; not built: `docs/sheets.md`, `docs/sheets.html`, `docs/sheets-architecture.png`
 - Kosmos Present - designed and agreed, after Write; not built: `docs/present.md`, `docs/present.html`, `docs/present-architecture.png`
+- Recording, a media clock and a media graph - BeOS's Media Kit answered: inputs, one timeline, effects and routing in the audio server - agreed 29 November, G1 to G8 to be built: `docs/mediagraph.md`, `docs/mediagraph.html`, `docs/mediagraph-architecture.png`
 - Flight - a flight simulator over a real city, its terrain and satellite imagery from tiles, drawn by Vulkan - agreed 20 November, F1 under way: `docs/flight.md`, `docs/flight.html`, `docs/flight-architecture.png`
 - The Graph Kit - a program as a graph of tasks - designed 1 November, for Diego to decide, not built: `docs/graph.md`, `docs/graph-architecture.png`
 - Everything `state.md` said before 19 November 2026, moved whole: `docs/state-history.md`

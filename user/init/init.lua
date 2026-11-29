@@ -6758,9 +6758,19 @@ if role == ROLE_INIT then
 
   if not USB_AUDIO_REGION then line("init: no ring for a USB speaker") end
 
+  --
+  -- **And a page that outlives it** (`audioproto.h`, `struct audio_kept`,
+  -- `docs/restart.md` step 4): its numbering, the master and the output
+  -- chosen, and every stream's fader, so a server started again after a
+  -- death gives each client back its stream when it opens its ring again.
+  -- Third, after the USB ring - and only with it, since a missing second
+  -- would make this the second.
+  --
+  local AUDIO_KEPT = USB_AUDIO_REGION and sys.memory(1) or nil
   local audio = start("the audio server", ROLE_AUDIO,
-                      { AUDIO_EP, USB_AUDIO_REGION },
-                      SPAWN_AUDIO_BAND | (may_pass_audio() and SPAWN_AUDIO or 0))
+                      { AUDIO_EP, USB_AUDIO_REGION, AUDIO_KEPT },
+                      SPAWN_AUDIO_BAND | (may_pass_audio() and SPAWN_AUDIO or 0),
+                      true)
 
   --
   -- And the network stack, on exactly the same terms.

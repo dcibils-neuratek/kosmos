@@ -3672,7 +3672,50 @@ started again on the same endpoint is reached by everyone who held it.
    moved to `wgd`'s own page, and `telnetd`, `vncd` and `httpd` listening
    again. Left from it: the Network Kit saying a connection lost on "no
    handle" to every other client, and a check with a download and the VPN
-   under `kill net`. Next, audio.
+   under `kill net`. **Audio in 0.12.142** (18.1059): every program's
+   audio client tends its rings and opens one again under its number with
+   a server started again, its fader kept in a page init holds; left from
+   it, a watch on the devices, lost with the server. Next, `devices`,
+   `appfs` and `drives`.
+
+**AGREED on 29 November 2026 - the shell, reworked for real work.** Diego:
+"i feel our terminal shell is really basic", "launch a rework of our
+bash-inspired shell so it can actually be used for real work. take the best
+from bash, c shell, z shell and make it great!". The shell is
+`shell_main` inside `init.lua`, about 1,570 lines. The rework is a library
+of its own, `user/lib/shell/`: quoting, variables and expansion, `&&` and
+`||`, pipes and redirection as far as Kosmos's processes carry them (no
+POSIX personality, `design.md` §17), globbing with `**`, aliases, csh's
+history (`!!`, `!$`) and Ctrl-R, Tab completion, a prompt with escapes,
+`cd -` and `pushd`, scripting, an rc file. It is held by a host test,
+`tools/test_shell.lua`. A lane writes `docs/shell.md` and the library
+(started 29 November); the main session wires it into `shell_main`.
+
+**AGREED on 29 November 2026 - a how-to for the shell.** Diego: "also
+when done please write a document on how-to use the kosmos shell with
+examples". When the rework above lands: `book/shell.md`, a person's guide
+rather than the design - getting around, quoting, variables, pipes and
+redirections, globbing, history, completion, scripts and functions, the
+prompt - each with examples that were run at the prompt, not imagined.
+
+**AGREED on 29 November 2026 to design - recording, a media clock and a
+media graph.** Diego, asked where BeOS's audio is ahead: "Yes, design it:
+recording, media clock, node graph". Designed first, as an application is:
+`docs/mediagraph.md`, its pages and its diagram, for him to agree before
+any of it is built.
+
+**AGREED on 29 November 2026 - built in eight steps, G1 to G8**
+(`docs/mediagraph.md`, *Steps*). Diego: "Agreed on all six, go with your
+proposals". So: effects run in the audio server only, from a new DSP Kit,
+and a program's own effect waits for G8 and a program that wants one (D1);
+the graph is a Routing page in Mixer (D2); Recorder is an application of
+its own (D3); WAV first, FLAC when the Media Kit's encoders are built (D4);
+the loopback first, then a USB microphone, then HD Audio's input, with the
+T14's own microphone read from the machine before it is promised (D5); and
+a microphone is asked for by name, asked of the person the first time,
+and shown in the Deskbar (D6). G1, the clock page, first: everything else
+is stamped on it. After step 4 of *Servers and drivers restarted*, between
+its servers.
 
 **x86-film-load runs dry once in about half its runs** (`testing.md`
 18.1056): the film's sound under four display-band spinners, the Playback

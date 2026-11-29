@@ -1,0 +1,148 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Recording, a media clock and a media graph, and what they stand on: the
+  audio server grown a graph, a clock page and inputs; the DSP Kit; the
+  Record Kit's sound door; HD Audio's capture and USB's isochronous IN.
+  The busiest path - a microphone's period to a file on the disk - drawn
+  through it (R). Drawn on 29 November 2026, before it is built;
+  `docs/mediagraph.md` is the argument and `docs/mediagraph.html` the
+  windows.
+
+  Rendered to docs/mediagraph-architecture.png by headless Chrome at twice
+  its size, as docs/vpn-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Media graph architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.later { background: var(--later); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+<body>
+<h1>Recording, a media clock and a media graph - what they stand on</h1>
+<p class="sub">The audio server grows three things: a <b>graph</b> of nodes and wires walked once a period, a <b>clock page</b> every process can map and read without a message, and <b>inputs</b> - HD Audio's capture, a USB microphone, and the mix looped back. Effects are the new DSP Kit's, run inside the server's period. A recording's bytes go from the device to the disk without ever being a Lua string. With no graph made, today's machine comes out bit for bit the same.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers and drivers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">R</span><span>a microphone's period, to a file</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Recorder</b><p>an input, Record, Pause, Stop, the takes. Lua says what; C moves the bytes <span class="f">R5</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Mixer</b><p>a <b>Routing</b> page - the graph, effects added and set - and an <b>Input</b> page with its meter</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>the Deskbar</b><p>a red microphone while anything listens, and who</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Groove, Music, films</b><p>unchanged streams, now placed on media time; a MIDI note at its sample (G7)</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b><code>audio.lua</code></b><p>inputs opened like outputs, the graph's nodes and wires, and <code>audio.clock()</code> - the page, read by seqlock</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>indicators.lua</code></b><p>asks who is listening on its own clock, never in a repaint</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C)</h2>
+      <div class="row" style="grid-template-columns:1.2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW KIT</span><b>the DSP Kit - <code>user/kits/dsp/</code></b><p>EQ, compressor, limiter, gain, delay, reverb, meter, on the vector unit. The Synth Kit's delay and reverb move here, so there is <b>one copy</b>; the server and the Synth Kit link it. <code>tools/test_dsp.c</code> <span class="f">R3</span></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b>the Record Kit</b><p>a sound door: WAV written into a region for the disk, from a ring of its own; a camera with its sound in MP4 <span class="f">R5</span></p></div>
+        <div class="box new"><span class="tag later">LATER</span><b>the Media Kit</b><p>FFmpeg's FLAC and AAC encoders, built when the format is wanted (D4)</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers and drivers</h2>
+      <div class="row" style="grid-template-columns:1.4fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>the audio server - <code>audio.c</code></b><p><b>The graph</b>: program, input, effect, mix, output and recording nodes, walked once a period - <code>AUDIO_OP_NODES</code>, <code>NODE_ADD</code>, <code>NODE_SET</code>, <code>CONNECT</code>, <code>DISCONNECT</code>, all in <code>audioproto.h</code>. <b>Inputs</b>, converted with <code>pcmconvert.h</code> <span class="f">R2</span>. <b>The clock page</b>, written by it alone. <b>The grant</b>: no input without <code>needs microphone</code>. Kept across a restart, as its streams are now</p></div>
+        <div class="box new"><span class="tag">GROWS</span><b><code>xhci.c</code>, USB audio</b><p>an isochronous <b>IN</b> endpoint - the camera's direction, already built for UVC - for microphones and headsets <span class="f">R1</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="ring">an input's ring - periods in, SPSC (new, the output ring turned round)</div>
+        <div class="ring">the clock page - read-only, seqlock, <code>struct audio_clock</code> (new)</div>
+        <div class="ring">a stream's ring - periods out, <code>audioring.h</code> (there)</div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula and the board</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>HD Audio - <code>hal/pc/hda.c</code></b><p>its input stream descriptors, counted today and never programmed <span class="f">R1</span></p></div>
+        <div class="box"><b>regions and the AUDIO band</b><p>rings and the clock page are regions; the server's thread runs in the band above the desktop, with its budget</p></div>
+        <div class="box"><b>capabilities</b><p>a program is handed its input's ring, never the device; the clock page read-only</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>R - a microphone's period, to a file</h3>
+      <ol><li><b>R1</b> The device fills a DMA buffer - HD Audio's input stream or USB's isochronous IN - and wakes the audio server, as output does (<code>process_wake_audio</code>).</li>
+          <li><b>R2</b> The input node converts it to the graph's format with <code>pcmconvert.h</code>.</li>
+          <li><b>R3</b> Effects on its path: DSP Kit calls, microseconds for an equalizer on 256 frames.</li>
+          <li><b>R4</b> Into each reader's ring: one copy of a period's bytes.</li>
+          <li><b>R5</b> Recorder's thread hands it to the Record Kit, which writes WAV into a region; the disk is written in large pieces by the window's loop, never by a thread in the audio band.</li></ol>
+      <p style="font-size:13.5px;color:var(--dim);margin-top:6px">The only loops over samples are R2 and R3: both C, both vectorised, both inside the server's 5.8 ms period. No sample is ever a Lua string.</p></div>
+    <div class="card"><h3>The clock page</h3>
+      <table>
+        <tr><td><code>sequence</code></td><td>odd while being written</td></tr>
+        <tr><td><code>rate</code></td><td>the output's frames a second</td></tr>
+        <tr><td><code>frames</code></td><td>media time</td></tr>
+        <tr><td><code>at_counter</code></td><td>the counter when <code>frames</code> was true</td></tr>
+        <tr><td><code>counter_hz</code></td><td>so the page converts both ways</td></tr>
+        <tr><td><code>epoch_frames</code></td><td>media time never jumps when the output changes</td></tr>
+      </table></div>
+    <div class="card"><h3>Who knows a microphone is open</h3>
+      <table>
+        <tr><td>The program</td><td>asked by name: <code>needs microphone</code></td></tr>
+        <tr><td>The person</td><td>asked the first time, and shown the Deskbar's mark</td></tr>
+        <tr><td>The log</td><td>every open and close</td></tr>
+        <tr><td>Everyone else</td><td>nothing: no ring, no device</td></tr>
+      </table></div>
+  </div>
+</div>
+</body>
+</html>
