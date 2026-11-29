@@ -97,6 +97,12 @@ def main():
                 fails.append("`service` did not list %s as running: %s"
                              % (name, listing[-600:]))
 
+        # A server that ended before init read its name - the power button
+        # driver, which exits on a machine without one - is still named.
+        if re.search(r"\n\? +ended ", listing):
+            fails.append("`service` listed an ended server with no name: %s"
+                         % listing[-900:])
+
         mark = len(guest.seen)
         guest.type("service restart binfs")
         guest.wait_for("service: binfs restarted, process", "restarted binfs", since=mark)

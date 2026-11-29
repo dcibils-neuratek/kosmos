@@ -44808,3 +44808,15 @@ everything a session runs is handed it the way `run` hands on the rest.
 `x86-telnetd` runs `service` through the Mac's own client and wants the
 program store listed as running: 14 checks, 27 s. Control, by hand: the
 declaration taken out, and the check fails with the M700's very words.
+
+## 18.1054 A server that ended before its name was read
+
+`service` on the M700, and under QEMU, listed the power button driver as
+`?`: it exits on a machine without a power button, before init's child pulse
+is set, and the children collected then were collected before init had read
+the process table for their names. An ended process stays in that table
+until it is collected, so init reads the names first and collects after:
+`powerbutton ended`.
+
+`x86-restart` wants no ended row without a name. Control, by hand: the
+read taken out, and the check fails.

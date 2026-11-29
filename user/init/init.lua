@@ -7560,7 +7560,11 @@ if role == ROLE_INIT then
 
   if not told then line("init: no pulse for a child's end; /Services is not answered") end
 
-  -- What ended before anything would have been told: collected now.
+  -- What ended before anything would have been told: collected now, its
+  -- name read first, while the process table still lists it - the power
+  -- button driver, which exits on a machine without one, was `?`.
+  if told then learn_names() end
+
   while told do
     local id, code, death = sys.wait(true)
 
