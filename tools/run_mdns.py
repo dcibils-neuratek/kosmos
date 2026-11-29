@@ -23,7 +23,10 @@ at the prompt as Studio2, and announced to the group - its PTR, SRV, TXT,
 `Studio2._smb._tcp.local` on port 445 at `studio2.local`, 10.9.0.2; asked
 what kind of machine it is, `model=Kosmos`; asked about a name it does not
 hold, silent, and asked before sharing started, silent (the controls); and
-sharing stopped, a goodbye, a time to live of 0.
+sharing stopped, a goodbye, a time to live of 0. Between the two, `mdnsd`
+killed: started again by init, the port let go to it by the stack, Studio2
+announced again from the page init kept and answered for, and the goodbye
+after it sent by the new one (`docs/restart.md`, step 4).
 
 Usage: run_mdns.py IMAGE
 """
@@ -435,6 +438,33 @@ def announced(image):
         dev = [r for r in got if r[1] == 16 and r[0] == "Studio2._device-info._tcp.local"]
         if not dev or b"model=Kosmos" not in dev[0][3]:
             fails.append("asked what Studio2 is, no model=Kosmos: %r" % [d[3] for d in dev])
+
+        # **mdnsd dies, and comes back** (`docs/restart.md`, step 4): init
+        # starts it again, the stack lets 5353 go to it, and it announces
+        # Studio2 again from the page init kept - smbd is never told - and
+        # still answers for it.
+        seg.frames.clear()
+        mark = len(guest.seen)
+        guest.type("kill mdnsd")
+        for text, what in (("init: the discovery server started again", "init started mdnsd again"),
+                           ("net: port 5353 let go", "the stack let the dead mdnsd's port go"),
+                           ("mdnsd: listening on 224.0.0.251 port 5353", "mdnsd listening again")):
+            guest.wait_for(text, what, since=mark)
+        got = records(20, lambda g: any(r[1] == 12 and r[2] > 0 and r[0] == "_smb._tcp.local"
+                                        and read_name(r[4], r[5])[0] == INST for r in g))
+        if not any(r[1] == 12 and r[2] > 0 and r[0] == "_smb._tcp.local"
+                   and read_name(r[4], r[5])[0] == INST for r in got):
+            fails.append("mdnsd started again, Studio2 was not announced again: %r"
+                         % [(r[0], r[1]) for r in got][:8])
+        if "mdnsd: started again; what was published, announced again" not in guest.seen[mark:]:
+            fails.append("mdnsd started again, and did not say it recalled what was published")
+
+        seg.frames.clear()
+        seg.udp(U.group_mac(MDNS), MDNS, 5353, 5353, query("_smb._tcp.local", 12))
+        got = records(10, lambda g: any(r[1] == 33 and r[0] == INST for r in g))
+        if not any(r[1] == 33 and r[0] == INST for r in got):
+            fails.append("mdnsd started again, asked for _smb._tcp, no SRV for Studio2: %r"
+                         % [(r[0], r[1]) for r in got][:8])
 
         # The control: a name it does not hold, no answer at all.
         seg.frames.clear()

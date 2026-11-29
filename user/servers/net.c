@@ -978,6 +978,57 @@ static uint32_t asker(void)
     return kosmos_sender(&who) == 0 ? who.id : 0;
 }
 
+/*
+ * **Whether a process has ended**, for a port it bound and never let go
+ * (`docs/restart.md`, step 4). A server started again - `mdnsd` - asks for
+ * the port its dead self held, and the stack, never told of the death, said
+ * it was in use. Asked only then, so nothing here watches for deaths: ids
+ * are never reused, so one the process table does not list has ended - and
+ * one it lists as exited has too. A table too big to read whole says
+ * nothing, and the port stays held.
+ */
+static bool process_gone(uint32_t id)
+{
+    unsigned long room = 128;
+
+    if (id == 0) {
+        return false;
+    }
+
+    for (;;) {
+        struct proc_info *table = malloc(room * sizeof *table);
+        long n, i;
+
+        if (table == NULL) {
+            return false;
+        }
+
+        n = kosmos_proctable(table, room);
+
+        if (n >= 0 && (unsigned long)n < room) {
+            bool gone = true;
+
+            for (i = 0; i < n; i++) {
+                if (table[i].id == id) {
+                    gone = table[i].exited != 0;
+                    break;
+                }
+            }
+
+            free(table);
+            return gone;
+        }
+
+        free(table);
+
+        if (n < 0 || room >= 65536) {
+            return false;
+        }
+
+        room *= 2;
+    }
+}
+
 static bool send_frame(const uint8_t *dst, uint16_t type,
                        const uint8_t *body, unsigned length)
 {
@@ -4570,10 +4621,42 @@ static void serve(const struct message *msg, uint64_t sender)
         }
 
         for (i = 0; i < conn_count(); i++) {
-            if (conn_slot(i)->state == ST_UDP && conn_slot(i)->local_port == port) {
-                fail(sender, NET_ERR_IN_USE);
-                return;
+            struct conn *held = conn_slot(i);
+
+            if (held->state != ST_UDP || held->local_port != port) {
+                continue;
             }
+
+            /* Held by a process that has ended: let go, and bound below
+             * to the one asking. Its group is joined again there if this
+             * one asks for it; left, if nobody here is in it, otherwise. */
+            if (process_gone(held->process)) {
+                bool was = held->grouped;
+                struct net_addr group = held->group;
+                static const struct net_addr ROUTERS = { { 224, 0, 0, 2 } };
+                struct say_line line;
+
+                say_begin(&line);
+                say_text(&line, "net: port ");
+                say_dec(&line, port);
+                say_text(&line, " let go; process ");
+                say_dec(&line, held->process);
+                say_text(&line, ", which bound it, has ended");
+                say_send(net.console, &line);
+
+                held->grouped = false;
+                conn_free(held);
+
+                if (was && !joined(group.byte)
+                        && !(multicast(&req.to) && memcmp(req.to.byte, group.byte, 4) == 0)) {
+                    igmp_send(IGMP_LEAVE, &group, &ROUTERS);
+                }
+
+                break;
+            }
+
+            fail(sender, NET_ERR_IN_USE);
+            return;
         }
 
         c = conn_claim();

@@ -44820,3 +44820,31 @@ until it is collected, so init reads the names first and collects after:
 
 `x86-restart` wants no ended row without a name. Control, by hand: the
 read taken out, and the check fails.
+
+## 18.1055 Discovery comes back - daily driver 6, step 4, `mdnsd`
+
+A fresh `mdnsd` met two things. **The port**: the stack records who bound a
+port for datagrams (`c->process`) and was never told of a death, so 5353
+stayed bound to a dead process and a restarted `mdnsd` was refused it as in
+use. Now a bind to a port held by a process that has ended lets it go and
+binds it to the asker. That is asked only then, so nothing in the stack
+watches for deaths: process ids are never reused, so an id the process table
+does not list, or lists as exited, has ended - and a table too big to read
+whole says nothing, and the port stays held.
+
+**What it published**: `smbd` publishes its sharing once, as it starts, and
+a fresh `mdnsd` had forgotten it. init makes one page and hands it to
+`mdnsd` as its fourth capability (`struct mdns_kept`, `mdnsproto.h`), holding
+it while `mdnsd` comes and goes. `mdnsd` writes what it publishes there
+after every PUBLISH and UNPUBLISH, the count set to nought first, and an
+`mdnsd` started again publishes each entry through the checks a PUBLISH
+gets. So a page torn by a death mid-write is refused entry by entry rather
+than believed. What windows browse, they ask for again on their own clock.
+
+`x86-mdns`, in the announcing boot, while Studio2 is shared: `kill mdnsd`;
+init starts it again, the stack says `port 5353 let go`, `mdnsd` listens
+again and announces Studio2 unasked, answers `_smb._tcp` with its SRV, and
+the goodbye when sharing stops comes from the new one. 15 checks, 48 s.
+Controls, by hand: the recall taken out, and Studio2 is neither announced
+nor answered for; the stack never letting a dead process's port go, and
+`mdnsd` never listens again.

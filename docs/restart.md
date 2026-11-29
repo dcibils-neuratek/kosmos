@@ -111,7 +111,7 @@ each one lands.
 | program store (`binfs`) | nothing: it serves the image's own files | 0.12.133 |
 | library store (`libfs`) | nothing: the same server over the libraries | 0.12.133 |
 | VPN (`wgd`) | its tunnel, which the stack already takes down with it; the VPN that was on is left with the stack (`NET_OP_TUN_WANTED`) and brought up again, held throughout | 0.12.135 |
-| discovery (`mdnsd`) | the names it announced, announced again | |
+| discovery (`mdnsd`) | its port, which the stack lets go once its binder has ended; what it published, kept in a page init holds (`struct mdns_kept`) and announced again | 0.12.138 |
 | Intel driver, network stack | the stack attaches again; open connections said lost | |
 | audio | streams opened again by the Synth Kit | |
 | notifications | numbers must keep rising across a restart | |
@@ -120,6 +120,13 @@ each one lands.
 | xHCI | keyboard, mouse and the stick under `/Home` found again | |
 | `ramfs` | `/Temporary`, lost and said | |
 | console, window server | last, if at all | |
+
+**A page that outlives a server** is how `mdnsd` keeps what it was asked
+to remember: init makes it, hands it over as a capability, and holds it
+while the server comes and goes; the server writes it in a declared shape
+and reads it back through the same checks a request gets. It is the shape
+the notification server's numbering wants too, which must keep rising
+across a restart.
 
 ## Step 5: a system application
 

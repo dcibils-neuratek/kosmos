@@ -127,8 +127,9 @@ void notify_server(long endpoint, long console);
 void smbfs_server(long endpoint, long net, long console, long keyring);
 
 /* /Discovery (`docs/sharing.md` N11c): its own endpoint, the network
- * stack's to bind its port through, and the console's. */
-void mdnsd_server(long endpoint, long net, long console);
+ * stack's to bind its port through, the console's, and the page init keeps
+ * what it publishes in across a restart (`struct mdns_kept`), or -1. */
+void mdnsd_server(long endpoint, long net, long console, long kept);
 /* /Network/VPN (`docs/vpn.md` V4): its own endpoint, the stack's two doors,
  * the console's, the keyring's `vpn` door and the devices server's. */
 void wgd_server(long endpoint, long net_cap, long tun_cap, long console_cap,
@@ -2004,7 +2005,8 @@ int main(unsigned long arg)
 
     if (arg == ROLE_MDNSD) {
         named("mdnsd");
-        mdnsd_server(0, 1, 2);
+        mdnsd_server(0, 1, 2, kosmos_cap_check(3) == 0 ? 3 : -1);
+        kosmos_exit(1);
     }
 
     if (arg == ROLE_NTFS) {

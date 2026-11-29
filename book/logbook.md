@@ -7083,3 +7083,27 @@ the key from the keyring, and connects.
 
 **Visible impact.** `kill wgd`: the tunnel goes down, the machine stays
 held, and a moment later the tunnel is back.
+
+## 29 November 2026 - Discovery survives its own crash
+
+**In short.** If the server that tells the network what this machine
+offers dies, Kosmos starts it again, and Macs nearby still see the machine's
+shared folders - nobody else is asked to do anything.
+
+**What and why.** Two things stood in the way. The network stack kept the
+dead server's port for ever, because nobody told it the server had died, so
+the new copy was refused it; now a port held by a process that has ended is
+handed to whoever asks for it next. And the file sharing server announces
+itself once, at start, so a fresh copy knew nothing to announce. Now init
+keeps one page of memory for the discovery server that outlives it, the
+server writes down there what it was asked to announce, and a fresh copy
+reads it back - checking each entry as if it were a new request, in case
+the old one died halfway through writing.
+
+**Visible impact.** `kill mdnsd` while sharing: a second later the machine
+is announced again on the network, unasked. The same page-that-outlives
+pattern is what the notification server needs next.
+
+**Measured.** The discovery suite does it on a wire of its own: killed,
+started again, the port let go, announced and answered for - 48 s for all
+15 checks.

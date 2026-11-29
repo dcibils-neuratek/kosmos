@@ -3659,7 +3659,10 @@ started again on the same endpoint is reached by everyone who held it.
    told to init as a pulse (`SYS_CHILD_PULSE`). Step 4, each server made
    to come back: **`wgd` in 0.12.135** (18.1052) - the VPN that was on left
    with the stack and brought up again by a `wgd` started after a death,
-   held throughout. Next, the network pair.
+   held throughout; **`mdnsd` in 0.12.138** (18.1055) - its port let go
+   by the stack once its binder has ended, and what it published kept in a
+   page init holds and announced again. `service` reached over Telnet in
+   0.12.136. Next, the network pair.
 
 Order: after the I219's stick (*Nothing waits on hardware* step 5, its
 reset done as Linux's `e1000e` does it), then 1 to 3 with the network pair of step 4, then the

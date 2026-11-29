@@ -6986,7 +6986,15 @@ if role == ROLE_INIT then
   -- **mdnsd** (`docs/sharing.md` N11c), after the network stack it binds
   -- its port through; on a machine with no card it answers that there is
   -- no network, and asks nothing.
-  start("the discovery server", ROLE_MDNSD, { MDNS_EP, NET_EP, CONSOLE_EP })
+  --
+  -- **It comes back** (`docs/restart.md`, step 4): the page below, which
+  -- init holds and `mdnsd` writes what it publishes in, outlives it, so an
+  -- `mdnsd` started again announces `smbd`'s sharing again without `smbd`
+  -- being told; and the stack lets the port go to it, its last self being
+  -- gone. What windows browse they ask for again on their own clock.
+  local MDNS_KEPT = sys.memory(1)
+  start("the discovery server", ROLE_MDNSD, { MDNS_EP, NET_EP, CONSOLE_EP, MDNS_KEPT },
+        0, true)
   -- **/Network/VPN** (`docs/vpn.md` V4): `wgd`, WireGuard. It holds the
   -- stack's tunnel door, which nothing else in the system does but `tun`
   -- at the prompt, and the keyring's `vpn` door, which nothing else does.

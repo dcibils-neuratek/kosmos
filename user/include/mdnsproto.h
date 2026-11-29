@@ -69,4 +69,32 @@ _Static_assert(sizeof(struct mdns_request) == 336,
 _Static_assert(sizeof(struct mdns_reply) == 384,
                "mdns.lua reads \"<I4I4I2I2c4c64c256c48\"");
 
+/*
+ * **What this machine publishes, kept past `mdnsd`** (`docs/restart.md`,
+ * step 4). init makes one page and hands it to `mdnsd` as its fourth
+ * capability, holding it while `mdnsd` comes and goes; `mdnsd` writes what
+ * it publishes there on every PUBLISH and UNPUBLISH, and an `mdnsd` started
+ * again publishes it again - `smbd`, which published once, is never asked.
+ * Read back through the checks a PUBLISH gets, so a page torn by a death
+ * mid-write is refused entry by entry rather than believed.
+ */
+#define MDNS_KEPT_MAGIC  0x4b4e444du      /* `MDNK` */
+#define MDNS_KEPT_MOST   12u
+
+struct mdns_kept_entry {                  /* 324 bytes */
+    char     type[MDNS_NAME_MAX + 1];     /* `_smb._tcp`, NUL-terminated */
+    char     instance[MDNS_INSTANCE_MAX + 1];
+    uint16_t port;
+    uint16_t pad;
+};
+
+struct mdns_kept {                        /* in one page */
+    uint32_t magic;
+    uint32_t count;                       /* of MDNS_KEPT_MOST */
+    struct mdns_kept_entry entry[MDNS_KEPT_MOST];
+};
+
+_Static_assert(sizeof(struct mdns_kept_entry) == 324, "a kept publication is 324 bytes");
+_Static_assert(sizeof(struct mdns_kept) <= 4096, "what mdnsd keeps fits a page");
+
 #endif

@@ -1128,6 +1128,106 @@ static bool busy(void)
  * The door.
  *----------------------------------------------------------------------*/
 
+/*
+ * One publication, from a request or from what was kept (`p` the one of
+ * that type and instance already published, or NULL): answered for, and
+ * announced.
+ */
+static uint32_t publish(struct published *p, const char *type, const char *instance,
+                        uint32_t port)
+{
+    if (p == NULL) {
+        if (!ROOM(publisheds)) {
+            return MDNS_ERR_FULL;
+        }
+
+        p = &publisheds[publisheds_n++];
+        memset(p, 0, sizeof(*p));
+        strncpy(p->type, type, MDNS_NAME_MAX);
+        strncpy(p->instance, instance, MDNS_INSTANCE_MAX);
+    }
+
+    if (host_name[0] == '\0') {
+        host_from(instance);
+    }
+
+    p->port = (uint16_t)port;
+    p->announced = 0;
+    p->next_announce = now();
+    self.next_look = 0;                     /* its address, asked now */
+    tick();
+    return MDNS_OK;
+}
+
+/*
+ * **Kept past this process** (`struct mdns_kept`): the page init holds,
+ * written whole after every change - the count to nought first, so a death
+ * halfway leaves fewer entries rather than a count over torn ones.
+ */
+static struct mdns_kept *kept;
+
+static void keep_published(void)
+{
+    unsigned i, n = 0;
+
+    if (kept == NULL) {
+        return;
+    }
+
+    __atomic_store_n(&kept->count, 0u, __ATOMIC_RELEASE);
+    kept->magic = MDNS_KEPT_MAGIC;
+
+    for (i = 0; i < publisheds_n && n < MDNS_KEPT_MOST; i++, n++) {
+        struct mdns_kept_entry *e = &kept->entry[n];
+
+        memset(e, 0, sizeof(*e));
+        memcpy(e->type, publisheds[i].type, sizeof(e->type) - 1);
+        memcpy(e->instance, publisheds[i].instance, sizeof(e->instance) - 1);
+        e->port = publisheds[i].port;
+    }
+
+    if (publisheds_n > MDNS_KEPT_MOST) {
+        say_line("mdnsd: more published than a restart keeps; the first twelve kept");
+    }
+
+    __atomic_store_n(&kept->count, n, __ATOMIC_RELEASE);
+}
+
+/* An mdnsd started again: what its last self published, published again,
+ * each entry held to what a PUBLISH is held to. */
+static void recall_published(void)
+{
+    unsigned i, n, again = 0;
+
+    if (kept == NULL || kept->magic != MDNS_KEPT_MAGIC) {
+        return;
+    }
+
+    n = __atomic_load_n(&kept->count, __ATOMIC_ACQUIRE);
+
+    for (i = 0; i < n && i < MDNS_KEPT_MOST; i++) {
+        struct mdns_kept_entry e = kept->entry[i];
+
+        e.type[sizeof(e.type) - 1] = '\0';
+        e.instance[sizeof(e.instance) - 1] = '\0';
+
+        if (!service_type(e.type) || e.instance[0] == '\0'
+            || strchr(e.instance, '.') || e.port == 0) {
+            continue;
+        }
+
+        if (publish(published_of(e.type, e.instance), e.type, e.instance, e.port) == MDNS_OK) {
+            again++;
+        }
+    }
+
+    if (again > 0) {
+        say_line("mdnsd: started again; what was published, announced again");
+    }
+
+    keep_published();
+}
+
 static void serve(const struct message *msg, uint64_t sender)
 {
     struct mdns_request req;
@@ -1176,30 +1276,12 @@ static void serve(const struct message *msg, uint64_t sender)
                 host_name[0] = '\0';
             }
 
+            keep_published();
             break;
         }
 
-        if (p == NULL) {
-            if (!ROOM(publisheds)) {
-                rep.error = MDNS_ERR_FULL;
-                break;
-            }
-
-            p = &publisheds[publisheds_n++];
-            memset(p, 0, sizeof(*p));
-            strncpy(p->type, req.name, MDNS_NAME_MAX);
-            strncpy(p->instance, req.instance, MDNS_INSTANCE_MAX);
-        }
-
-        if (host_name[0] == '\0') {
-            host_from(req.instance);
-        }
-
-        p->port = (uint16_t)req.index;
-        p->announced = 0;
-        p->next_announce = now();
-        self.next_look = 0;                     /* its address, asked now */
-        tick();
+        rep.error = publish(p, req.name, req.instance, req.index);
+        keep_published();
         break;
     }
 
@@ -1345,7 +1427,7 @@ static void serve(const struct message *msg, uint64_t sender)
     answer(sender, &rep);
 }
 
-void mdnsd_server(long endpoint, long net_cap, long console_cap)
+void mdnsd_server(long endpoint, long net_cap, long console_cap, long kept_cap)
 {
     struct sysinfo info;
     struct schedinfo s;
@@ -1359,6 +1441,16 @@ void mdnsd_server(long endpoint, long net_cap, long console_cap)
 
     if (kosmos_sched_info(&s) == 0 && s.tick_hz != 0) {
         tick_hz = s.tick_hz;
+    }
+
+    /* The page init keeps for it, when it was given one. */
+    if (kept_cap >= 0 && kosmos_cap_check(kept_cap) == 0) {
+        long at = kosmos_mem_map(kept_cap);
+
+        if (at >= 0) {
+            kept = (struct mdns_kept *)(uintptr_t)at;
+            recall_published();
+        }
     }
 
     for (;;) {
