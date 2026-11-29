@@ -44551,3 +44551,57 @@ did nothing at all, being the desktop's. And the probe counted itself:
 WebKit built again: 12 in 199 s, all passing but `x86-jetski`, whose film
 was heard at 352 Hz under the others' load - the sound under load of
 18.1044 - and which passed alone, 46 of 46.
+
+## 18.1046 exFAT read at /Drives - daily driver 8, piece 1 (USB 6f)
+
+**What was built.** An exFAT stick, which a stick from a shop or a
+camera's card usually is, opens at `/Drives` as a FAT one does, read only.
+`user/servers/exfat_decode.c` reads its main boot sector and its
+directories' entry sets from Microsoft's specification, and is pure, beside
+`fat_decode.c`. **The table is FAT's**: an exFAT volume is a `struct
+fat_volume` of kind FAT_EX, and `fat_decode.c` reads its 32-bit links (all
+32 bits, where FAT32 ignores four) and places its clusters. New to the
+drive server: a file or directory whose clusters NoFatChain says follow
+each other, with nothing in the table about them; sizes past four
+gigabytes (`fat_dirent.size` is 64 bits); bytes past ValidDataLength,
+answered as zeros without being read; the label from the root directory's
+Volume Label entry; and the free space counted out of the allocation
+bitmap, exactly, kept by the volume's place so a rescan does not read it
+again. `fatls` reads either. `DRIVES_FS_EXFAT` is 5, after OTHER, so no
+number already on the wire moves.
+
+**What is checked.**
+
+- `test_exfatdecode` (host), 54 checks on bytes built from the
+  specification: each field a main boot sector is held to, made wrong in
+  turn; TexFAT's second FAT as the one in use; all 32 bits of a link and the
+  media-descriptor values; the bitmap's bits; and entry sets whole, a name
+  over three File Name entries, a surrogate pair, past four gigabytes, with
+  AllocationPossible clear, and cut short - by an unused entry, by another
+  File entry, by a wrong checksum, a name before the stream, or
+  ValidDataLength past DataLength.
+- `test_fat.py` (host), now with **exFAT volumes this Mac's own exFAT
+  made** (`tools/exfatstick.py`: `hdiutil` makes, mounts in a folder of its
+  own, macOS writes): with no partition table and in hdiutil's MBR
+  partition of type 0x07, the same tree as FAT's, a file grown after
+  another was written behind it (two runs through the table), and one
+  extended past what was written. Every file's size and bytes, the label,
+  the bitmap found, NoFatChain seen, and a path found in the wrong case.
+  39 checks with FAT's, in 4 s.
+- `usb_exfat` in `x86-usb-2`: such a stick, `TRAVEL`, over xHCI. Its label,
+  `exFAT`, its free space **the 62,492,672 bytes macOS counted, exactly**,
+  its id its VolumeSerialNumber, a file and a path one down, a folder and a
+  file asked as Tracker asks, the 4 MB film read whole and into a region
+  with its SHA-256, the chained file, and the extended one as its thousand
+  bytes and zeros. 12 checks.
+
+Controls: `exfat_decode.c` ignoring NoFatChain - `test_exfatdecode` fails
+two checks and `fatls` stops on `a chain runs into a free cluster`. And the
+drive server following the table for a NoFatChain file: `exfat: film nil
+none nil none`, every other line as before.
+
+**The suites what changed reaches**: host and x86-usb-2, 2 in 241 s, both
+passing - x86-usb-2's 131 checks, `usb_exfat` among them.
+
+**Not done**: names are compared without regard to ASCII case, as FAT's
+are, and exFAT's up-case table is not read, nor NameHash checked against it.

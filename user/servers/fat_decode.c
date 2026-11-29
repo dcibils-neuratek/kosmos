@@ -29,6 +29,7 @@ const char *fat_kind_name(enum fat_kind kind)
     case FAT_12: return "FAT12";
     case FAT_16: return "FAT16";
     case FAT_32: return "FAT32";
+    case FAT_EX: return "exFAT";
     default:     return "not FAT";
     }
 }
@@ -241,7 +242,9 @@ bool fat_entry_place(const struct fat_volume *v, uint32_t cluster,
     }
 
     /* FATOffset, ThisFATSecNum and ThisFATEntOffset - FAT Type Determination. */
-    at = (uint64_t)cluster * ((v->kind == FAT_32) ? 4u : 2u);
+    /* exFAT's FatOffset sits where FAT32's reserved sectors end, and its
+     * entries are four bytes too ("FAT Region", exFAT specification 4.1). */
+    at = (uint64_t)cluster * ((v->kind == FAT_32 || v->kind == FAT_EX) ? 4u : 2u);
     *sector = v->reserved_sectors + (uint32_t)(at / v->bytes_per_sector);
     *offset = (uint32_t)(at % v->bytes_per_sector);
     return true;
@@ -252,7 +255,23 @@ enum fat_link fat_link_at(const struct fat_volume *v, const uint8_t *at,
 {
     uint32_t value;
 
-    if (v->kind == FAT_32) {
+    if (v->kind == FAT_EX) {
+        /*
+         * exFAT's FatEntry (specification 4.1.3) uses all 32 bits: FFFFFFFF
+         * is the end of a chain, FFFFFFF7 a bad cluster, and FFFFFFF8 to
+         * FFFFFFFE "media descriptor" values no chain may hold - which the
+         * range test below calls broken.
+         */
+        value = get_le32(at);
+
+        if (value == 0xFFFFFFFFu) {
+            return FAT_LINK_END;
+        }
+
+        if (value == 0xFFFFFFF7u) {
+            return FAT_LINK_BAD;
+        }
+    } else if (v->kind == FAT_32) {
         /* "A FAT32 FAT entry is actually only a 28-bit entry." */
         value = get_le32(at) & 0x0FFFFFFFu;
 
@@ -351,18 +370,23 @@ static unsigned put_utf8(char *to, unsigned at, unsigned end, uint32_t c)
  */
 static unsigned long_name(const struct fat_names *names, char *to)
 {
-    unsigned n = names->count * 13u, at = 0, end = FAT_NAME_BYTES - 1u;
+    return fat_utf16_name(names->units, names->count * 13u, to, FAT_NAME_BYTES);
+}
+
+unsigned fat_utf16_name(const uint16_t *units, unsigned n, char *to, unsigned bytes)
+{
+    unsigned at = 0, end = bytes - 1u;
 
     for (unsigned i = 0; i < n; i++) {
-        uint32_t c = names->units[i];
+        uint32_t c = units[i];
 
         if (c == 0u) {
             break;
         }
 
         if (c >= 0xD800u && c < 0xDC00u && i + 1u < n
-            && names->units[i + 1u] >= 0xDC00u && names->units[i + 1u] < 0xE000u) {
-            c = 0x10000u + ((c - 0xD800u) << 10) + (names->units[i + 1u] - 0xDC00u);
+            && units[i + 1u] >= 0xDC00u && units[i + 1u] < 0xE000u) {
+            c = 0x10000u + ((c - 0xD800u) << 10) + (units[i + 1u] - 0xDC00u);
             i++;
         } else if (c >= 0xD800u && c < 0xE000u) {
             c = '_';
@@ -491,6 +515,7 @@ enum fat_step fat_dirent_step(const struct fat_volume *v, const uint8_t *e,
     out->attributes = attr;
     out->directory = (attr & FAT_ATTR_DIRECTORY) != 0u;
     out->size = get_le32(e + 28);
+    out->valid_size = out->size;
     out->write_time = get_le16(e + 22);
     out->write_date = get_le16(e + 24);
 

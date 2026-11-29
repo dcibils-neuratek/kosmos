@@ -6924,3 +6924,36 @@ and 0.5 MB beyond the first round. The first round keeps 178 MB, which is
 the system's copy of the browser's program, kept so it starts faster next
 time. Whether that copy should also be let go when the machine is short
 is the next question.
+
+## 28 November 2026 - exFAT sticks
+
+**In short.** A USB stick or a camera card bought in a shop is usually
+exFAT, and Kosmos could show one but not open it. Now it opens: its
+folders, its files and its name, at `/Drives`, read only like FAT.
+
+**What.**
+- **A reader for exFAT**, written from Microsoft's published
+  specification, beside the FAT reader. exFAT keeps its table the way
+  FAT32 does, so that part is shared; what is new is how a folder lists
+  its files, files bigger than four gigabytes, and files whose clusters
+  sit end to end with nothing written in the table about them.
+- **The stick's name and free space.** exFAT keeps its name in the top
+  folder rather than at the start of the volume, and keeps a map of which
+  clusters are used rather than a count. Both are read, so the Drives
+  window says how full the stick is, exactly.
+- **Bytes never written read as zeros.** exFAT lets a file be longer than
+  what was written into it. The rest reads as zeros, as the specification
+  says, rather than whatever was on the stick before.
+
+**Why.** Diego asked for his drives to open in Kosmos, and the ones he
+has are FAT32 or exFAT. This is the first part of daily driver item 8;
+writing to a stick and reading NTFS come next.
+
+**Visible impact.** An exFAT stick appears in Tracker and the Drives
+window under its own name, with its folders browsable and its files
+openable, like a FAT stick.
+
+**Measurements.** The volumes for the tests are made by the Mac's own
+exFAT, so the reader is checked against someone else's copy of the
+format. A 4 MB film reads back with every byte right, and the free space
+matches what macOS counts, to the byte.

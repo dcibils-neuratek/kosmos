@@ -191,11 +191,11 @@ suite("x86-usb-1", "core",
       "usb_home_late, usb_ethernet, usb_stack (xHCI, sticks, /Home on USB, USB Ethernet)")
 suite("x86-usb-2", "core",
       ["core", USB, "driver:usb/storage_decode", "driver:usb/pad_decode", "driver:usb/uac", DISK,
-       "server:drives", "files:user/servers/fat_decode*", "files:user/servers/drives_decode*",
+       "server:drives", "files:user/servers/fat_decode*", "files:user/servers/exfat_decode*", "files:user/servers/drives_decode*",
        "lib:drivelist.lua", "lib:blocks.lua", "lib:sandboxes.lua", "program:cp", "program:models",
        "program:lsusb", "program:lsdev", "files:hal/pc/pointer.c", "files:hal/pc/i8042*",
        "files:kernel/boot.c", "app:deskbar"],
-      "run_x86.py parts usb_home_named, usb_sandboxes, usb_models, usb_home_large, usb_drives "
+      "run_x86.py parts usb_home_named, usb_sandboxes, usb_models, usb_home_large, usb_drives, usb_exfat "
       "(FAT at /Drives), flush_refused, cmdline_long, hotplug, usb_mouse(+recovers), usb_keyboard, "
       "usb_list(+none), usb_audio, pointer (PS/2)")
 suite("x86-usb-3", "core",

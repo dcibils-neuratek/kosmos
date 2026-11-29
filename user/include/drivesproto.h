@@ -56,7 +56,7 @@
 #define DRIVES_ERR_BAD_OP      3u  /* no such operation, or the wrong size */
 #define DRIVES_ERR_DEVICE      4u  /* the drive would not read */
 #define DRIVES_ERR_UNREADABLE  5u  /* a volume whose filesystem this cannot
-                                    * read: NTFS, ext4, exFAT until 6f - and
+                                    * read: NTFS and ext4 - and
                                     * kfs, which this lists and leaves to
                                     * `/Home` */
 #define DRIVES_ERR_DAMAGED     6u  /* a chain that leads nowhere, or a
@@ -106,6 +106,7 @@
 #define DRIVES_FS_FAT32    2u
 #define DRIVES_FS_KFS      3u
 #define DRIVES_FS_OTHER    4u
+#define DRIVES_FS_EXFAT    5u     /* after OTHER, so no number already sent moves */
 
 /*
  * One volume, as the Drives list shows it (`drives.html`).

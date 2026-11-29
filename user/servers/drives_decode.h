@@ -28,7 +28,7 @@
  *
  * A FAT label is eleven characters and kfs keeps none at all, so this is not
  * about what a volume can be called - it is room for the numbering below to
- * work in, and for exFAT's fifteen UTF-16 characters when 6f arrives.
+ * work in, and for exFAT's eleven UTF-16 characters, as UTF-8.
  */
 #define DRIVES_NAME_BYTES       64u
 
@@ -63,7 +63,7 @@
 
 /* Which filesystem a volume holds, as far as this can tell from its first
  * sectors. `FS_KIND_OTHER` is a partition that exists and holds something
- * this does not read - NTFS, ext4, exFAT until 6f - which is shown rather
+ * this does not read - NTFS, ext4 - which is shown rather
  * than hidden, because a drive with one partition missing looks broken. */
 /*
  * **Named `FS_KIND_*` rather than `DRIVES_FS_*`, and the collision is worth
@@ -79,6 +79,7 @@ enum drives_fs {
     FS_KIND_FAT32,
     FS_KIND_KFS,
     FS_KIND_OTHER,
+    FS_KIND_EXFAT,            /* USB step 6f, `exfat_decode.c` */
 };
 
 /*

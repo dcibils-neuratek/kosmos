@@ -1020,6 +1020,135 @@ def stick_with_home(path, megabytes=16, unique=None):
     return home
 
 
+def usb_exfat(image, check):
+    """**USB step 6f: a stick of exFAT, at `/Drives`.**
+
+    A stick this Mac's own exFAT made and filled (`tools/exfatstick.py`),
+    in the MBR partition of type 0x07 a stick from a shop has, attached over
+    xHCI. What each check is for:
+
+      - **the name is `TRAVEL`**, which exFAT keeps in a Volume Label entry
+        in the root directory rather than in the boot sector - a reader that
+        never walked the root would call it Untitled;
+      - **its filesystem is exFAT**, and its **free space** is the bytes
+        macOS counted, exactly: the allocation bitmap counted out, one bit a
+        cluster, rather than a hint;
+      - **its id is its VolumeSerialNumber**, as FAT's is its BS_VolID;
+      - **hello.txt and Italy/roma.txt**, a file and a path one down;
+      - **the 4 MB film**, read whole and into a region, its every byte -
+        a file macOS wrote with NoFatChain, whose clusters the table says
+        nothing about, so a reader that followed the table would stop at
+        the first;
+      - **spread.bin**, grown after another file was written behind it, so
+        its clusters are chained in the table;
+      - **extended.bin**, written for a thousand bytes and extended to
+        200000: what is past its ValidDataLength reads as zeros.
+    """
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import hashlib
+    import exfatstick
+
+    if not exfatstick.available():
+        print("SKIP: the exFAT phase, because hdiutil is macOS's.")
+        return
+
+    stick = scratch.path("x86-exfat-stick.img")
+    want_id, want_free = exfatstick.build(stick)
+
+    extra = ("-device", "qemu-xhci,id=usb0",
+             "-drive", "file=%s,format=raw,if=none,id=stick" % stick,
+             "-device", "usb-storage,bus=usb0.0,drive=stick")
+
+    # Programs written to /Temporary and run, as `usb_drives` does: a line
+    # typed at the prompt is cut at about a kilobyte, and has no `use`.
+    listing = (
+        'local names = fs.list("/Drives") '
+        'print("exfat" .. ": volumes " .. table.concat(names or {}, ",")) '
+        'local top = fs.list("/Drives/TRAVEL") '
+        'print("exfat" .. ": top " .. table.concat(top or {}, "|")) '
+        'print("exfat" .. ": hello " .. tostring(fs.read("/Drives/TRAVEL/hello.txt"))) '
+        'print("exfat" .. ": roma " .. tostring(fs.read("/Drives/TRAVEL/Italy/roma.txt"))) '
+        'local it = fs.getattr("/Drives/TRAVEL/Italy") '
+        'local fi = fs.getattr("/Drives/TRAVEL/film.bin") '
+        'print("exfat" .. ": kinds " .. tostring(it and it.kind) .. " " .. tostring(fi and fi.kind) '
+        '.. " " .. tostring(fi and fi.size)) '
+        'for _, v in ipairs(fs.volumes("/Drives") or {}) do '
+        'print("exfat" .. ": volume " .. v.name .. " " .. tostring(v.filesystem) .. " " '
+        '.. tostring(v.free) .. " " .. tostring(v.free_exact) .. " " .. tostring(v.id)) end'
+    )
+    sums = (
+        'local crypto = use("/Kosmos/Kits/crypto") '
+        'local whole = fs.read("/Drives/TRAVEL/film.bin") '
+        'local region = sys.memory(1024) '
+        'local n = fs.read_into("/Drives/TRAVEL/film.bin", region, 0, 4194304) '
+        'local back = n and sys.region_read(region, 0, n) '
+        'print("exfat" .. ": film " .. tostring(whole and #whole) .. " " '
+        '.. (whole and crypto.sha256(whole) or "none") .. " " .. tostring(n) .. " " '
+        '.. (back and crypto.sha256(back) or "none")) '
+        'local sp = fs.read("/Drives/TRAVEL/spread.bin") '
+        'print("exfat" .. ": spread " .. tostring(sp and #sp) .. " " .. (sp and crypto.sha256(sp) or "none")) '
+        'local ex = fs.read("/Drives/TRAVEL/extended.bin") '
+        'print("exfat" .. ": extended " .. tostring(ex and #ex) .. " " .. (ex and crypto.sha256(ex) or "none")) '
+        'print("exfat" .. ": done")'
+    )
+
+    out = boot(image, None, 180.0,
+               typed=("fs.write('/Temporary/e.lua', %r)" % listing,
+                      "/Temporary/e.lua",
+                      "fs.write('/Temporary/s.lua', %r)" % sums,
+                      "/Temporary/s.lua"),
+               extra=extra, after="watching for devices", until="exfat: done")
+
+    if out is None:
+        check(False, "the machine would not boot with an exFAT stick")
+        return
+
+    lines = [l.strip() for l in out.splitlines() if "exfat:" in l or "drives:" in l]
+    shown = "\n    ".join(lines) or "(the drive server said nothing)"
+
+    def said(prefix):
+        return next((l for l in lines if l.startswith("exfat: " + prefix)), "")
+
+    def sha(data):
+        return hashlib.sha256(data).hexdigest()
+
+    check("TRAVEL" in said("volumes").split(" ")[-1].split(","),
+          "/Drives did not list the stick under its label TRAVEL, from the root "
+          "directory's Volume Label entry:\n    " + shown)
+    volume = re.search(r"exfat: volume TRAVEL (\S+) (\S+) (\S+) (\S+)", out)
+    check(volume is not None and volume.group(1) == "exFAT",
+          "the stick's filesystem was not exFAT: %r" % (volume.group(0) if volume else shown))
+    check(volume is not None and volume.group(2) == str(want_free) and volume.group(3) == "true",
+          "the stick's free space was not the %d bytes macOS counted, exactly: %r"
+          % (want_free, volume.group(0) if volume else None))
+    check(volume is not None and volume.group(4) == want_id,
+          "the stick's id was not its VolumeSerialNumber %s: %r"
+          % (want_id, volume.group(0) if volume else None))
+
+    top = said("top")
+    check(all(n in top.split(" ", 2)[-1].split("|") for n in
+              ("hello.txt", "Italy", "film.bin", "spread.bin", "extended.bin")),
+          "a listing of the volume did not hold its five entries:\n    " + shown)
+    check("Kosmos reads exFAT." in said("hello"), "hello.txt did not read back:\n    " + shown)
+    check(said("roma") == "exfat: roma roma", "Italy/roma.txt did not resolve:\n    " + shown)
+    check(said("kinds") == "exfat: kinds directory file %d" % exfatstick.FILM_BYTES,
+          "Italy was not a directory and film.bin a file of 4 MB:\n    " + shown)
+
+    film = sha(exfatstick.FILM)
+    check(said("film") == "exfat: film %d %s %d %s" % (exfatstick.FILM_BYTES, film,
+                                                      exfatstick.FILM_BYTES, film),
+          "the 4 MB film, written NoFatChain, did not read back whole both ways, "
+          "its SHA-256 %s:\n    %s" % (film, shown))
+    check(said("spread") == "exfat: spread %d %s" % (len(exfatstick.SPREAD),
+                                                    sha(exfatstick.SPREAD)),
+          "spread.bin, chained in the table, did not read back:\n    " + shown)
+    ext = exfatstick.extended_bytes()
+    check(said("extended") == "exfat: extended %d %s" % (len(ext), sha(ext)),
+          "extended.bin did not read as its thousand bytes and zeros after its "
+          "ValidDataLength:\n    " + shown)
+    check(" died: " not in out, "something died reading the exFAT stick")
+
+
 def usb_drives(image, check):
     """**USB step 6b: another machine's FAT volume, at `/Drives`.**
 
@@ -7074,7 +7203,7 @@ def memory(image, check):
           "range is being counted and not adopted: %r" % said)
 
 
-PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
+PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
     'memory', 'memory_home', 'restart', 'notifications', 'settings_text', 'identity', 'firmware', 'machine_report', 'pointer', 'power_button', 'battery']
 
 
@@ -7163,6 +7292,8 @@ def main():
         usb_home_large(image, check)
     if 'usb_drives' in wanted:
         usb_drives(image, check)
+    if 'usb_exfat' in wanted:
+        usb_exfat(image, check)
     if 'usb_flush_refused' in wanted:
         usb_flush_refused(image, check)
     if 'cmdline_long' in wanted:

@@ -35,6 +35,7 @@
 #include "drivesproto.h"
 #include "drives_decode.h"
 #include "fat_decode.h"
+#include "exfat_decode.h"
 #include "kfs.h"
 #include "progcount.h"
 #include "drivers/usb/storage_decode.h"
@@ -58,7 +59,8 @@ _Static_assert((unsigned)DRIVES_FS_NONE  == (unsigned)FS_KIND_NONE
                && (unsigned)DRIVES_FS_FAT16 == (unsigned)FS_KIND_FAT16
                && (unsigned)DRIVES_FS_FAT32 == (unsigned)FS_KIND_FAT32
                && (unsigned)DRIVES_FS_KFS   == (unsigned)FS_KIND_KFS
-               && (unsigned)DRIVES_FS_OTHER == (unsigned)FS_KIND_OTHER,
+               && (unsigned)DRIVES_FS_OTHER == (unsigned)FS_KIND_OTHER
+               && (unsigned)DRIVES_FS_EXFAT == (unsigned)FS_KIND_EXFAT,
                "drivesproto.h and drives_decode.h disagree about a "
                "filesystem's number");
 
@@ -90,7 +92,9 @@ struct volume {
     uint64_t free_bytes;
     bool     free_exact;
     bool     readable;          /* whether this server can open it */
-    struct fat_volume fat;      /* when `fs` is FAT16 or FAT32 */
+    struct fat_volume fat;      /* when `fs` is FAT16, FAT32 or exFAT */
+    uint32_t bitmap_cluster;    /* exFAT: its allocation bitmap, from the root */
+    uint64_t bitmap_bytes;
     uint32_t id_kind;           /* DRIVES_ID_*, `drivesproto.h` says why */
     uint8_t  id[16];
 };
@@ -337,6 +341,8 @@ static bool fat16_free(struct volume *v, uint32_t *out)
     return true;
 }
 
+static bool exfat_used(struct volume *v, uint32_t *out);
+
 /* What a volume's free space is, by whichever route its filesystem allows. */
 static void measure_free(struct volume *v)
 {
@@ -396,6 +402,17 @@ static void measure_free(struct volume *v)
         return;
     }
 
+    if (v->fs == FS_KIND_EXFAT) {
+        uint32_t used = 0;
+
+        if (exfat_used(v, &used)) {
+            v->free_bytes = (uint64_t)(v->fat.clusters - used) * v->fat.cluster_bytes;
+            v->free_exact = true;
+        }
+
+        return;
+    }
+
     if (v->fs == FS_KIND_FAT16) {
         uint32_t free = 0;
 
@@ -405,6 +422,8 @@ static void measure_free(struct volume *v)
         }
     }
 }
+
+static bool exfat_root_facts(struct volume *v, char *label);
 
 /* What filesystem a partition holds, and its label if it has one. */
 static bool identify(struct volume *v)
@@ -463,6 +482,40 @@ static bool identify(struct volume *v)
         return true;
     }
 
+    /*
+     * **exFAT** (USB step 6f, `exfat_decode.c`): its main boot sector, then
+     * its root directory for what FAT keeps in the boot sector - the label -
+     * and what FAT keeps in the table - where the free clusters are.
+     */
+    if (exfat_volume_from(region, SECTOR, &fat, &why)) {
+        char label[DRIVES_NAME_BYTES];
+
+        v->fs = FS_KIND_EXFAT;
+        v->fat = fat;
+
+        /* A sector of 4096 on a drive of 512 is a volume copied from another
+         * drive, and every offset here would be eight times wrong. */
+        v->readable = fat.bytes_per_sector == SECTOR && exfat_root_facts(v, label);
+
+        if (!v->readable) {
+            label[0] = '\0';
+        }
+
+        v->id_kind = DRIVES_ID_FAT;
+
+        for (unsigned b = 0; b < 16u; b++) {
+            v->id[b] = 0u;
+        }
+
+        v->id[0] = (uint8_t)(fat.serial);
+        v->id[1] = (uint8_t)(fat.serial >> 8);
+        v->id[2] = (uint8_t)(fat.serial >> 16);
+        v->id[3] = (uint8_t)(fat.serial >> 24);
+
+        drives_label_name(v->name, sizeof(v->name), label);
+        return true;
+    }
+
     /* kfs keeps its superblock in block 0, which is eight sectors. */
     if (read_sectors(v->unit, v->first, KFS_BLOCK / SECTOR)
         && kfs_super_decode(region, KFS_BLOCK, &sb) == KFS_OK) {
@@ -479,8 +532,8 @@ static bool identify(struct volume *v)
         return true;
     }
 
-    /* Something is there and this cannot read it: NTFS, ext4, exFAT until
-     * 6f. Shown rather than hidden - a drive with a partition missing looks
+    /* Something is there and this cannot read it: NTFS, ext4. Shown rather
+     * than hidden - a drive with a partition missing looks
      * broken, and "unknown" is a fact about this system rather than the
      * drive. */
     v->fs = FS_KIND_OTHER;
@@ -744,6 +797,8 @@ struct dirwalk {
     uint32_t in_cluster;        /* sectors already given out of it */
     uint32_t sector;            /* root16: the next sector */
     uint32_t left;              /* root16: how many are left */
+    bool     contiguous;        /* exFAT's NoFatChain: clusters end to end */
+    uint64_t clusters_left;     /* contiguous: this one and those after it */
     bool     done;
     bool     damaged;
     bool     unread;            /* the drive would not read a sector */
@@ -762,6 +817,20 @@ static bool chain_step(struct dirwalk *w)
 {
     uint32_t sector, offset, next = 0;
     enum fat_link link;
+
+    /* A directory the table says nothing about: the next cluster is the
+     * next one, for as many as its DataLength covers. */
+    if (w->contiguous) {
+        if (w->clusters_left <= 1u || w->cluster + 1u > w->v->fat.clusters + 1u) {
+            w->done = true;
+            return false;
+        }
+
+        w->cluster++;
+        w->clusters_left--;
+        w->in_cluster = 0;
+        return true;
+    }
 
     if (!fat_entry_place(&w->v->fat, w->cluster, &sector, &offset)) {
         w->damaged = true;
@@ -793,9 +862,12 @@ static bool chain_step(struct dirwalk *w)
     return false;
 }
 
+/* `dir` is the directory's own entry, or NULL for the volume's root. */
 static void walk_start(struct dirwalk *w, const struct volume *v,
-                       uint32_t first_cluster, bool root)
+                       const struct fat_dirent *dir)
 {
+    const bool root = dir == NULL;
+
     zero(w, sizeof(*w));
     w->v = v;
 
@@ -806,7 +878,16 @@ static void walk_start(struct dirwalk *w, const struct volume *v,
         return;
     }
 
-    w->cluster = root ? v->fat.root_cluster : first_cluster;
+    w->cluster = root ? v->fat.root_cluster : dir->first_cluster;
+
+    if (!root && dir->contiguous) {
+        w->contiguous = true;
+        w->clusters_left = (dir->size + v->fat.cluster_bytes - 1u) / v->fat.cluster_bytes;
+
+        if (w->clusters_left == 0u) {
+            w->done = true;
+        }
+    }
 
     /* A directory whose first cluster is 0 has nothing in it. `..` pointing
      * at the root is written that way on purpose, and a file of no bytes is
@@ -883,6 +964,29 @@ static uint32_t walk_error(const struct dirwalk *w)
     return w->damaged ? DRIVES_ERR_DAMAGED : DRIVES_OK;
 }
 
+/* A directory's entries are FAT's or exFAT's, and the state each carries
+ * from one 32-byte entry to the next is its own. */
+struct entries {
+    struct fat_names names;
+    struct exfat_set set;
+};
+
+static void entries_clear(struct entries *st)
+{
+    fat_names_clear(&st->names);
+    exfat_set_clear(&st->set);
+}
+
+static enum fat_step entry_step(const struct volume *v, const uint8_t *at,
+                                struct entries *st, struct fat_dirent *out)
+{
+    if (v->fs == FS_KIND_EXFAT) {
+        return exfat_dirent_step(&v->fat, at, &st->set, out);
+    }
+
+    return fat_dirent_step(&v->fat, at, &st->names, out);
+}
+
 /*
  * The entry called `name` in a directory, if it is there.
  *
@@ -890,12 +994,12 @@ static uint32_t walk_error(const struct dirwalk *w)
  * how the volume's own filesystem finds them, and a path that worked on the
  * machine that wrote it must work here.
  */
-static bool dir_find(const struct volume *v, uint32_t cluster, bool root,
+static bool dir_find(const struct volume *v, const struct fat_dirent *dir,
                      const char *name, unsigned name_len,
                      struct fat_dirent *out, uint32_t *why)
 {
     struct dirwalk w;
-    struct fat_names names;
+    struct entries names;
     unsigned long steps = 0;
     char want[DRIVES_NAME_BYTES];
     unsigned i;
@@ -910,16 +1014,15 @@ static bool dir_find(const struct volume *v, uint32_t cluster, bool root,
 
     want[name_len] = '\0';
 
-    fat_names_clear(&names);
-    walk_start(&w, v, cluster, root);
+    entries_clear(&names);
+    walk_start(&w, v, dir);
 
     while (walk_next(&w, &steps)) {
         unsigned at;
 
         for (at = 0; at + FAT_DIRENT_BYTES <= SECTOR; at += FAT_DIRENT_BYTES) {
             struct fat_dirent e;
-            enum fat_step step = fat_dirent_step(&v->fat, region + at,
-                                                 &names, &e);
+            enum fat_step step = entry_step(v, region + at, &names, &e);
 
             if (step == FAT_STEP_END) {
                 *why = walk_error(&w);
@@ -953,7 +1056,7 @@ static bool dir_find(const struct volume *v, uint32_t cluster, bool root,
 static bool resolve_in(const struct volume *v, const char *rest,
                        struct fat_dirent *out, bool *is_root, uint32_t *code)
 {
-    uint32_t cluster = 0;
+    struct fat_dirent dir;
     bool root = true;
 
     *is_root = true;
@@ -973,7 +1076,7 @@ static bool resolve_in(const struct volume *v, const char *rest,
             continue;
         }
 
-        if (!dir_find(v, cluster, root, rest, n, &e, &why)) {
+        if (!dir_find(v, root ? NULL : &dir, rest, n, &e, &why)) {
             *code = (why != DRIVES_OK) ? why : DRIVES_ERR_NO_PATH;
             return false;
         }
@@ -990,7 +1093,7 @@ static bool resolve_in(const struct volume *v, const char *rest,
             return false;
         }
 
-        cluster = e.first_cluster;
+        dir = e;
         root = false;
         *out = e;
         *is_root = false;
@@ -1044,11 +1147,11 @@ static void answer_volume_entries(uint64_t sender, uint32_t offset)
 
 /* A directory's entries, from `offset`, up to a page of them. */
 static void answer_list(uint64_t sender, const struct volume *v,
-                        uint32_t cluster, bool root, uint32_t offset)
+                        const struct fat_dirent *dir, uint32_t offset)
 {
     struct drives_reply rep;
     struct dirwalk w;
-    struct fat_names names;
+    struct entries names;
     unsigned long steps = 0;
     unsigned seen = 0, taken = 0;
     bool ended = false;
@@ -1056,16 +1159,15 @@ static void answer_list(uint64_t sender, const struct volume *v,
     zero(&rep, sizeof(rep));
     rep.directory = 1u;
 
-    fat_names_clear(&names);
-    walk_start(&w, v, cluster, root);
+    entries_clear(&names);
+    walk_start(&w, v, dir);
 
     while (!ended && walk_next(&w, &steps)) {
         unsigned at;
 
         for (at = 0; at + FAT_DIRENT_BYTES <= SECTOR; at += FAT_DIRENT_BYTES) {
             struct fat_dirent e;
-            enum fat_step step = fat_dirent_step(&v->fat, region + at,
-                                                 &names, &e);
+            enum fat_step step = entry_step(v, region + at, &names, &e);
             unsigned i;
 
             if (step == FAT_STEP_END) {
@@ -1160,6 +1262,23 @@ static enum chain_step chain_next(const struct volume *v, uint32_t cluster,
     return (link == FAT_LINK_END) ? CHAIN_END : CHAIN_DAMAGED;
 }
 
+/* A file's next cluster: from the table, or for exFAT's NoFatChain file the
+ * one after, since its clusters are laid end to end. */
+static enum chain_step file_next(const struct volume *v, const struct fat_dirent *e,
+                                 uint32_t cluster, uint32_t *next)
+{
+    if (e->contiguous) {
+        if (cluster + 1u > v->fat.clusters + 1u) {
+            return CHAIN_DAMAGED;
+        }
+
+        *next = cluster + 1u;
+        return CHAIN_NEXT;
+    }
+
+    return chain_next(v, cluster, next);
+}
+
 /*
  * **Where the last read stopped**: a file's chain, the index of a cluster
  * in it and that cluster. A file read through asks for the bytes after the
@@ -1217,7 +1336,7 @@ static uint32_t read_file(const struct volume *v, const struct fat_dirent *e,
             return DRIVES_ERR_DAMAGED;
         }
 
-        step = chain_next(v, cluster, &next);
+        step = file_next(v, e, cluster, &next);
 
         if (step != CHAIN_NEXT) {
             /* An end before the size says is a chain that leads nowhere. */
@@ -1246,7 +1365,7 @@ static uint32_t read_file(const struct volume *v, const struct fat_dirent *e,
                 return DRIVES_ERR_DAMAGED;
             }
 
-            step = chain_next(v, last, &next);
+            step = file_next(v, e, last, &next);
 
             if (step == CHAIN_UNREAD) {
                 return DRIVES_ERR_DEVICE;
@@ -1311,7 +1430,7 @@ static uint32_t read_file(const struct volume *v, const struct fat_dirent *e,
             return DRIVES_ERR_DAMAGED;
         }
 
-        step = chain_next(v, last, &next);
+        step = file_next(v, e, last, &next);
 
         if (step != CHAIN_NEXT) {
             return (step == CHAIN_UNREAD) ? DRIVES_ERR_DEVICE : DRIVES_ERR_DAMAGED;
@@ -1323,6 +1442,146 @@ static uint32_t read_file(const struct volume *v, const struct fat_dirent *e,
 
     *took_out = took;
     return DRIVES_OK;
+}
+
+/*
+ * **What exFAT keeps in its root directory** (`exfat_decode.h`): the label,
+ * which FAT keeps in the boot sector, and the allocation bitmap, which says
+ * what FAT's table says about free clusters. Read once, as the volume is
+ * identified; false when the root could not be walked to its end.
+ */
+static bool exfat_root_facts(struct volume *v, char *label)
+{
+    struct dirwalk w;
+    struct entries names;
+    unsigned long steps = 0;
+    bool ended = false;
+
+    label[0] = '\0';
+    entries_clear(&names);
+    walk_start(&w, v, NULL);
+
+    while (!ended && walk_next(&w, &steps)) {
+        for (unsigned at = 0; at + FAT_DIRENT_BYTES <= SECTOR; at += FAT_DIRENT_BYTES) {
+            struct fat_dirent e;
+            enum fat_step step = entry_step(v, region + at, &names, &e);
+
+            if (step == FAT_STEP_END) {
+                ended = true;
+                break;
+            }
+
+            if (step == FAT_STEP_LABEL) {
+                unsigned k;
+
+                for (k = 0; k + 1u < DRIVES_NAME_BYTES && e.name[k] != '\0'; k++) {
+                    label[k] = e.name[k];
+                }
+
+                label[k] = '\0';
+            }
+
+            /* The first bitmap, or with TexFAT's two the one ActiveFat says
+             * is in use - the second when the FAT in use is the second. */
+            if (step == FAT_STEP_BITMAP
+                && (v->bitmap_cluster == 0u
+                    || (e.attributes == 1u && v->fat.fats == 2u
+                        && v->fat.reserved_sectors > v->fat.fat_sectors))) {
+                v->bitmap_cluster = e.first_cluster;
+                v->bitmap_bytes = e.size;
+            }
+        }
+    }
+
+    return walk_error(&w) == DRIVES_OK;
+}
+
+/*
+ * How many of an exFAT volume's clusters are in use, counted out of its
+ * allocation bitmap - one bit a cluster, so a 128 GB stick of 32 KB clusters
+ * is half a megabyte of bitmap. Kept by the volume's place, since a volume
+ * here is only read and a stick plugged in again is a new unit; a rescan
+ * every two seconds would otherwise read it again each time.
+ */
+static struct {
+    uint32_t unit;
+    uint64_t first;
+    uint32_t used;
+    bool     held;
+} exfat_counted[VOLUMES_MOST];
+
+static bool exfat_used(struct volume *v, uint32_t *out)
+{
+    const uint32_t bits = v->fat.clusters;
+    const uint32_t spc = v->fat.sectors_per_cluster;
+    const unsigned long bound = (unsigned long)v->fat.clusters + 2ul;
+    uint32_t cluster = v->bitmap_cluster, counted = 0, used = 0;
+    unsigned long steps = 0;
+    unsigned slot;
+
+    for (slot = 0; slot < VOLUMES_MOST; slot++) {
+        if (exfat_counted[slot].held && exfat_counted[slot].unit == v->unit
+            && exfat_counted[slot].first == v->first) {
+            *out = exfat_counted[slot].used;
+            return true;
+        }
+    }
+
+    /* DataLength, 7.1.6: "at least ClusterCount / 8, rounded up". */
+    if (cluster < 2u || v->bitmap_bytes < ((uint64_t)bits + 7u) / 8u) {
+        return false;
+    }
+
+    while (counted < bits) {
+        uint32_t next = 0;
+
+        for (uint32_t in = 0; in < spc && counted < bits; ) {
+            uint32_t take = spc - in;
+            uint32_t span;
+
+            if (take > REGION_SECTORS) {
+                take = REGION_SECTORS;
+            }
+
+            if (!read_sectors(v->unit,
+                              v->first + fat_cluster_sector(&v->fat, cluster) + in, take)) {
+                return false;
+            }
+
+            span = take * SECTOR * 8u;
+
+            if (span > bits - counted) {
+                span = bits - counted;
+            }
+
+            used += exfat_bitmap_used(region, span);
+            counted += span;
+            in += take;
+        }
+
+        if (counted >= bits) {
+            break;
+        }
+
+        if (++steps > bound || chain_next(v, cluster, &next) != CHAIN_NEXT) {
+            return false;
+        }
+
+        cluster = next;
+    }
+
+    for (slot = 0; slot < VOLUMES_MOST; slot++) {
+        if (!exfat_counted[slot].held) {
+            exfat_counted[slot].unit = v->unit;
+            exfat_counted[slot].first = v->first;
+            exfat_counted[slot].used = used;
+            exfat_counted[slot].held = true;
+            break;
+        }
+    }
+
+    *out = used;
+    return true;
 }
 
 /* Bytes of a file, from `at`: in the reply, or into the region that came
@@ -1366,7 +1625,28 @@ static void answer_read(uint64_t sender, const struct volume *v,
     }
 
     started = kosmos_ticks();
-    err = (want > 0u) ? read_file(v, e, at, want, to, &took) : DRIVES_OK;
+
+    /*
+     * exFAT's ValidDataLength (`exfat_decode.h`): bytes past it were never
+     * written, and "shall" read as zeros - so only those before it are read
+     * and the rest are made here. FAT's is the size.
+     */
+    {
+        uint64_t real = want;
+
+        if (at >= e->valid_size) {
+            real = 0;
+        } else if (want > e->valid_size - at) {
+            real = e->valid_size - at;
+        }
+
+        err = (real > 0u) ? read_file(v, e, at, real, to, &took) : DRIVES_OK;
+
+        if (err == DRIVES_OK && took == real && real < want) {
+            memset(to + real, 0, (size_t)(want - real));
+            took = want;
+        }
+    }
 
     if (into) {
         kosmos_share_unmap((unsigned long)mapped, (unsigned long)pages);
@@ -1529,8 +1809,7 @@ static void answer(const struct message *msg, uint64_t sender, long cap)
                 return;
             }
 
-            answer_list(sender, v, is_root ? 0u : e.first_cluster, is_root,
-                        req.offset);
+            answer_list(sender, v, is_root ? NULL : &e, req.offset);
             return;
         }
 

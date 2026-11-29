@@ -4327,7 +4327,15 @@ is the one that makes the machine Diego owns behave like a computer:
    partition... drawn and greyed (`testing.md` 18.108). A stick's partition
    table and the partitions no filesystem claims are the drive server's to
    report next; the machine's own disk is listed, its partitions not read
-   yet. **6f** exFAT.
+   yet. **6f DONE on 28 November (daily driver 8, piece 1) - exFAT read**:
+   `user/servers/exfat_decode.c` from Microsoft's specification, its
+   volume read into FAT's `struct fat_volume` so the table and a cluster's
+   place are `fat_decode.c`'s, and the drive server walking exFAT's entry
+   sets, its NoFatChain files and directories, sizes past four gigabytes,
+   zeros past ValidDataLength, the label from the root directory and the
+   free space from the allocation bitmap, exactly (`testing.md` 18.1046).
+   Names are compared without regard to ASCII case, as FAT's are; the
+   up-case table is not read.
 
    **6b's shape, read out of the code on 16 September, for Diego to agree
    before it is built.** `drives.html` says `/drives` is "one folder every
@@ -12787,7 +12795,8 @@ vpn let's do 5 and 8 and 3"): **(5)** memory returned and a day's leak
 test, **then (8)** USB drives - exFAT, writing, NTFS read - **then (3)**
 JetSki's remaining basics - print, session restore, History's list,
 suggestions (find on the page is built, `testing.md` 18.866). Each
-designed first where it changes a window. The rest of the list keeps its
+designed first where it changes a window. **(5) done** (0.12.127-128);
+**(8)'s exFAT done** (USB 6f, `testing.md` 18.1046), writing and NTFS next. The rest of the list keeps its
 order after them.
 
 **The order proposed before**, superseded by the one above: JetSki finished, Wi-Fi, sleep

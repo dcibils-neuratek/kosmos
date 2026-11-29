@@ -18,6 +18,12 @@
  *
  * FAT16 and FAT32 are read. FAT12 is recognised and refused. **Read only**:
  * nothing here writes, and nothing that uses it can.
+ *
+ * **exFAT shares the volume and the table** (`exfat_decode.h`, USB step 6f):
+ * its boot sector is read there, into the same `struct fat_volume` with
+ * `kind` FAT_EX, and from then on a cluster's sector, where its link is and
+ * what the link says are asked here like FAT32's - exFAT's table is FAT32's
+ * with all 32 bits used. Its directories are its own, and are read there.
  */
 
 #include <stdbool.h>
@@ -47,6 +53,7 @@ enum fat_kind {
     FAT_12,
     FAT_16,
     FAT_32,
+    FAT_EX,                 /* exFAT: `exfat_volume_from` made it */
 };
 
 struct fat_volume {
@@ -60,10 +67,11 @@ struct fat_volume {
     uint32_t root_entries;              /* BPB_RootEntCnt: FAT16's fixed root */
     uint32_t root_sectors;              /* RootDirSectors */
     uint32_t root_cluster;              /* BPB_RootClus: FAT32's root */
-    uint32_t total_sectors;             /* BPB_TotSec16, or BPB_TotSec32 */
+    uint64_t total_sectors;             /* BPB_TotSec16, BPB_TotSec32, or exFAT's VolumeLength */
     uint32_t first_data_sector;         /* FirstDataSector */
     uint32_t clusters;                  /* CountofClusters */
-    char     label[12];                 /* BS_VolLab, spaces trimmed; "" for NO NAME */
+    char     label[12];                 /* BS_VolLab, spaces trimmed; "" for NO NAME.
+                                           exFAT keeps its label in the root directory */
     uint32_t serial;                    /* BS_VolID, when `has_serial` */
     bool     has_serial;                /* BS_BootSig 0x29 said it is there */
 };
@@ -121,7 +129,11 @@ struct fat_dirent {
     char     short_name[13];        /* NAME.EXT, as stored */
     uint8_t  attributes;            /* DIR_Attr */
     uint32_t first_cluster;         /* DIR_FstClusHI (FAT32 only) and LO */
-    uint32_t size;                  /* DIR_FileSize */
+    uint64_t size;                  /* DIR_FileSize; exFAT's DataLength */
+    uint64_t valid_size;            /* exFAT's ValidDataLength: bytes past it read as
+                                       zeros. FAT: the size */
+    bool     contiguous;            /* exFAT's NoFatChain: the clusters follow each
+                                       other and the table says nothing about them */
     uint16_t write_time;            /* DIR_WrtTime */
     uint16_t write_date;            /* DIR_WrtDate */
     bool     directory;
@@ -134,6 +146,8 @@ enum fat_step {
     FAT_STEP_PIECE,         /* a long name's piece, kept in `names` */
     FAT_STEP_LABEL,         /* the volume's label, in `out->name` */
     FAT_STEP_ENTRY,         /* a file or a directory, in `out` */
+    FAT_STEP_BITMAP,        /* exFAT's allocation bitmap: `first_cluster`, `size`,
+                               and in `attributes` which of the two it is */
 };
 
 /*
@@ -154,5 +168,12 @@ uint8_t fat_short_checksum(const uint8_t *name);
  * the specification asks.
  */
 bool fat_name_matches(const char *want, const char *name);
+
+/*
+ * `n` UTF-16 units as UTF-8 in `to`, which holds `bytes` with its terminator,
+ * stopping at a 0 unit. A surrogate without its pair is shown as `_`. Returns
+ * the length. FAT's long names and exFAT's names both are UTF-16.
+ */
+unsigned fat_utf16_name(const uint16_t *units, unsigned n, char *to, unsigned bytes);
 
 #endif /* KOSMOS_SERVERS_FAT_DECODE_H */

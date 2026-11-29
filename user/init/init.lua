@@ -1151,7 +1151,7 @@ local function new_namespace()
   local DRIVES_PATH_MAX, DRIVES_DATA_MAX = 256, 1024
   local DRIVES_ENTRIES_MAX, DRIVES_VOLUMES_MAX = 12, 8
 
-  local DRIVES_FS_NAMES = { [0] = "none", "FAT16", "FAT32", "kfs", "unknown" }
+  local DRIVES_FS_NAMES = { [0] = "none", "FAT16", "FAT32", "kfs", "unknown", "exFAT" }
 
   local DRIVES_ERRORS = {
     [1] = "no such path",

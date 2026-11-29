@@ -12,7 +12,7 @@ else.
 | 3. a mouse | a HID mouse's reports moving the pointer the TrackPoint moves | built, and run on the ThinkPad |
 | 4. bulk transfers | bytes to and from an endpoint | built, and run under QEMU |
 | 5. mass storage | the stick Kosmos booted from, mounted as its disk | built, 5a to 5f, and run on the ThinkPad: `/Home` on the stick it booted from (`roadmap.md`) |
-| 6. drives | every drive shown and named - Tracker, a Drives app, one Open and Save window - and FAT16, FAT32 and exFAT read, read only (`drives.html`) | 6a built: FAT's bytes, read on the Mac |
+| 6. drives | every drive shown and named - Tracker, a Drives app, one Open and Save window - and FAT16, FAT32 and exFAT read, read only (`drives.html`) | 6a-6f built: FAT16, FAT32 and exFAT at `/Drives`, under QEMU and FAT on the M700 |
 | 7. Ethernet | a USB-C adapter carrying the network stack | 7a built: an adapter named, its MAC read, under QEMU and on Diego's RTL8153 through the Mac |
 | 8. a camera | a USB Video Class camera's live picture in a window, and recorded (`roadmap.md` 6d) | 8a-8f built: live on the C920 as root on 24 September at 30 frames a second, and recording to H.264 in an MP4 (8f, 0.10.163). Before that: the app on the test pattern, both boards; the real C920 found and refused without root, waiting for `sudo sh tools/camera.sh`; 8f, recording, next |
 
@@ -1838,8 +1838,12 @@ disk's partitions are the kernel's and not read.
   Kosmos started from is already open as `/Home`, through the disk server,
   and opening a second Kosmos volume here - a stick with Kosmos on it, say -
   is a piece of work of its own that nothing has asked for yet.
-- **exFAT is 6f.** FAT12 is refused, short names are not read through a code
-  page, and nothing is written.
+- **exFAT is 6f, built on 28 November** (`exfat_decode.c`, `testing.md`
+  18.1046): its volume is a `struct fat_volume` of kind FAT_EX, so the table
+  is read as FAT32's with all 32 bits; its entry sets, NoFatChain, sizes
+  past four gigabytes, ValidDataLength, its label and its allocation bitmap
+  are its own. FAT12 is refused, short names are not read through a code
+  page, exFAT's up-case table is not read, and nothing is written.
 
 ### How it is tested
 

@@ -16,6 +16,14 @@ a directory inside a directory, and a file mtools had to spread over two runs
 of clusters because another file was deleted from the middle first. And one
 file is looked up in the wrong case, as FAT looks names up.
 
+**And exFAT** (USB step 6f), whose second reading is this Mac's own: `hdiutil`
+makes a volume - with no partition table, and in the MBR partition of type
+0x07 it makes for one - and the same files go in through macOS's exFAT
+(`exfatstick.py`), with one file made to need a chain in
+the table by growing it after another file was written behind it, and one
+extended past what was written, so its ValidDataLength is under its size.
+macOS's `._` files beside each are its own, and are not counted.
+
 Usage: test_fat.py FATLS
 """
 
@@ -123,6 +131,93 @@ def expected(root):
             files[prefix + "/" + name] = (len(data), fnv1a64(data))
 
     return dirs, files
+
+
+def exfat_cases(fatls, check):
+    """exFAT volumes this Mac's exFAT made and filled (`exfatstick.py`),
+    read back by fatls."""
+    import exfatstick
+
+    if not exfatstick.available():
+        print("test_fat: exFAT's volumes are made by hdiutil, which is macOS's; skipped")
+        return
+
+    for where, layout in [("no partition table", "NONE"), ("an MBR partition", "MBRSPUD")]:
+        name = "exFAT, %s" % where
+        work = scratch.directory("exfat")
+        image = os.path.join(work, "drive.img")
+        src = os.path.join(work, "files")
+        label = "KOSMOS EX"
+        cluster = exfatstick.CLUSTER
+
+        def fill(mount):
+            for here, _, names in os.walk(src):
+                rel = os.path.relpath(here, src)
+                os.makedirs(os.path.join(mount, rel), exist_ok=True)
+                for n in names:
+                    shutil.copyfile(os.path.join(here, n), os.path.join(mount, rel, n))
+            exfatstick.grown(mount, "spread.bin", exfatstick.SPREAD)
+            exfatstick.extended(mount, "extended.bin")
+
+        try:
+            tree(src, cluster)
+            first = exfatstick.make(image, label, fill, layout)
+
+            # What went in, kept here: the tree, and the two made in place.
+            for n, data in [("spread.bin", exfatstick.SPREAD), ("behind.bin", b"b" * cluster),
+                            ("extended.bin", exfatstick.extended_bytes())]:
+                with open(os.path.join(src, n), "wb") as f:
+                    f.write(data)
+
+            if layout != "NONE":
+                with open(image, "rb") as f:
+                    kind = f.read(512)[446 + 4]
+                check(kind == 0x07, "%s: hdiutil's partition is of type %#x, not 0x07"
+                      % (name, kind))
+
+            out = run([fatls, image, str(first)])
+            lines = out.splitlines()
+            check(lines[0].startswith("kind exFAT "),
+                  "%s: fatls read it as %r" % (name, lines[0]))
+            check(lines[0].endswith("label %s bitmap" % label),
+                  "%s: the label and the bitmap are not %r: %r" % (name, label, lines[0]))
+
+            dirs, files = expected(src)
+            got_dirs, got_files, runs = set(), {}, {}
+
+            for line in lines[1:]:
+                if line.startswith("dir "):
+                    got_dirs.add(line[4:])
+                elif line.startswith("file "):
+                    words = line[5:].split(" ")
+                    tail = 4 if words[-1] == "contiguous" else 3
+                    path = " ".join(words[:-tail])
+                    if os.path.basename(path).startswith("._"):
+                        continue        # macOS's AppleDouble, not ours
+                    got_files[path] = (int(words[-tail]), int(words[-tail + 1], 16))
+                    runs[path] = (int(words[-tail + 2]), tail == 4)
+
+            check(got_dirs == dirs, "%s: directories differ - put in %s, read %s"
+                  % (name, sorted(dirs), sorted(got_dirs)))
+            wrong = sorted(p for p in set(files) | set(got_files)
+                           if files.get(p) != got_files.get(p))
+            check(not wrong, "%s: files differ in name, size or bytes: %s"
+                  % (name, ["%s put %s read %s" % (p, files.get(p), got_files.get(p))
+                            for p in wrong][:6]))
+            check(runs.get("/spread.bin", (0, True)) == (2, False),
+                  "%s: spread.bin is %s, not two runs through the table"
+                  % (name, runs.get("/spread.bin")))
+            check(runs.get("/hello.txt", (0, False))[1],
+                  "%s: hello.txt is not NoFatChain, so no file here was" % name)
+
+            size, digest = files["/Photos 2024/Italy/IMG_2213.JPG"]
+            found = run([fatls, image, str(first), "--find",
+                         "photos 2024/ITALY/img_2213.jpg"]).splitlines()[1]
+            check(found == "found /Photos 2024/Italy/IMG_2213.JPG %d %016x" % (size, digest),
+                  "%s: photos 2024/ITALY/img_2213.jpg did not find the picture: %r"
+                  % (name, found))
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def main():
@@ -244,16 +339,19 @@ def main():
             finally:
                 shutil.rmtree(work, ignore_errors=True)
 
+    exfat_cases(fatls, check)
+
     if fails:
-        print("FAIL: %d of %d checks on FAT volumes mtools made:"
+        print("FAIL: %d of %d checks on FAT volumes mtools made, and exFAT's this Mac made:"
               % (len(fails), len(fails) + checks))
         for complaint in fails:
             print("  " + complaint)
         return 1
 
-    print("PASS: %d checks on FAT volumes mtools made (FAT16 and FAT32, with no "
-          "partition table and in an MBR partition: every directory and file "
-          "read back with its size and bytes, a chain in two runs, and a name "
+    print("PASS: %d checks on FAT volumes mtools made and exFAT volumes this Mac "
+          "made (FAT16, FAT32 and exFAT, with no partition table and in an MBR "
+          "partition: every directory and file read back with its size and bytes, "
+          "a chain in two runs, exFAT's NoFatChain and ValidDataLength, and a name "
           "found in the wrong case)." % checks)
     return 0
 
