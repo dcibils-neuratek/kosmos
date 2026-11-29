@@ -3647,6 +3647,14 @@ started again on the same endpoint is reached by everyone who held it.
    server and driver, running or not, since when, how often restarted, its
    lines in the log, and Restart, Stop and Start.
 
+   **Step 1 was built for the shell** (`testing.md` 18.762: a call the
+   dying process had taken is answered `IPC_ERR_GONE`). **Step 2 built in
+   0.12.133** (18.1050; `docs/restart.md`): `init` keeps how it started
+   each server and driver and starts one marked as coming back again, three
+   times a minute; the program store and the library store are the first
+   two marked. Step 3's commands are `service restart`, `stop` and `start`,
+   since `restart` restarts the machine.
+
 Order: after the I219's stick (*Nothing waits on hardware* step 5, its
 reset done as Linux's `e1000e` does it), then 1 to 3 with the network pair of step 4, then the
 drawing for Diego.

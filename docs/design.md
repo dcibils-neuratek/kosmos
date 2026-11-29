@@ -1454,6 +1454,8 @@ As in Erlang: complexity goes far from the root, and what is near the root is so
 
 **Level 2 is being built, from 2 October 2026** - Diego: "based on the fact we have a microkernel arch we can have all these serveres, drivers, etc be restarted from the command line with a tool or from a system app" (`roadmap.md`, *Servers and drivers restarted*). This said level 2 would come "once you know what state matters", and by now every server's state is known. What already holds: `init` makes each server's endpoint, and an endpoint lives as long as its maker, so a server started again on the same one is reached by everyone holding it. What did not, and comes first: a caller whose message the dying server had already taken was never answered, since its endpoint outlives it. The list above predates the namespace becoming a kit, run in each process: there is no namespace server to lose. The console and the window manager are the visible ones, and come last.
 
+**Since 0.12.133 `init` restarts** (`docs/restart.md`): it keeps how it started every server and driver, and one marked as coming back is started again on the same endpoints when it ends other than cleanly, three times a minute at most. A server is marked only once its clients are known to survive a fresh copy - which is a property of each server, not of the mechanism - so the marking is done one server at a time, each with its check in the gate.
+
 ---
 
 ## 11. Hardware and bring-up

@@ -7026,3 +7026,28 @@ lost. Saving again when the page finishes fixed it.
 **Not kept.** Where the page you were looking at was scrolled to: WebKit
 records that only when you leave a page.
 
+
+## 29 November 2026 - A server that dies is started again
+
+**In short.** When one of Kosmos's servers dies, `init` - the first process,
+which starts all the others - now starts it again, and everyone who was
+using it carries on. The first two to do this are the program store and the
+library store, which serve every program and library in the system.
+
+**What and why.** This is the property a microkernel is for: a server is
+only a process, so a crash in one need not take the machine with it.
+Nebula already kept a dead server's door open, and answered whoever was
+waiting on it. Until now nobody walked back through it. `init` now remembers
+how it started each server, with which doors and which rights, and starts
+it again the same way.
+
+**What it will not do.** A server that dies a fourth time within a minute
+is left dead, and the log says so; one that fails as it starts would
+otherwise loop for ever. And a server comes back only once someone has
+checked that its users survive a fresh copy: a new notification server
+would count from 1 again and the Deskbar would never show another banner,
+so it waits for its own step.
+
+**Visible impact.** `kill binfs` at the prompt, and the next command still
+runs. Next: `service restart`, `stop` and `start` at the prompt, then each
+server made to come back in turn - the VPN and the network first.

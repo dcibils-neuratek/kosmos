@@ -116,6 +116,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - What Tracker's right click offers - Pin to sidebar, Compress, Info, Open with, File types - drawn first, and built on 27 and 28 September: `docs/rightclick.html`
 - The Servers app - Web, Command line by Telnet, Screen by VNC - as drawn and then built (the screen looked at; keys and the pointer next): `docs/servers.html`
 - Remote Screen, a VNC client - another computer's screen in a Kosmos window - agreed, to be built: `docs/screens.md`, `docs/screens.html`, `docs/screens-architecture.png`
+- Restarting what dies - init starting a server again, `service`, and each server made to come back - step 2 built, the rest to be: `docs/restart.md`
 - Pulses, one-way messages in Nebula, and Tracker live - agreed, P1 to P4 built in 0.11.227-0.11.230: `docs/pulses.md`
 - Linux on Kosmos - Alpine in a sandbox, its screen and input in a Kosmos window, a browser there (Epiphany, not Chromium: decision 4) - L1 to L3 built, and L4's path, Epiphany in `cage`: `docs/linux.md`, `docs/linux.html`, `docs/linux-architecture.png`
 - How Cafesa3D renders across several machines, before it is built: `docs/renderfarm.md`

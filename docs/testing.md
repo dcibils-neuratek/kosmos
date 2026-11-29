@@ -44707,3 +44707,32 @@ address alone, as before - fails both checks (no session given back, no
 Forward). `x86-jetski` and `x86-private` pass after the change (149 s);
 a private window still writes nothing.
 
+
+## 18.1050 Servers started again when they die - daily driver 6, step 2
+
+0.12.133. `init` keeps how it started every server and driver - the role,
+the capabilities and the authority, or the image it ran from - and one
+marked as coming back is started again when it ends other than cleanly, on
+the same endpoints, at most three times a minute (`docs/restart.md`). The
+program store and the library store are the first two marked; the rest are
+kept for `service` (step 3) and left as they were when they die. A death by
+a fault now says the fault beside the code.
+
+**`x86-restart`** (new, `tools/run_restart.py`, about 50 s): `kill binfs` at
+the prompt, `init: the program store started again (1 of 3 this minute)`,
+and `hello` run through it; `kill libfs`, the same, and a library read
+through it; then `libfs` killed until `died 4 times in a minute; not started
+again`.
+
+**What its first runs found were the suite's**: `use` is a program's and not
+the prompt's, so the library is read with `fs.read`; and a server started
+again names itself a moment after init says so, so a `kill` straight after
+found nothing of that name - `killed` asks again until it does.
+
+Control, by hand: both stores started without `true` - `the program store
+died with code -1`, nothing started again, and the suite fails.
+
+The gate after it: 170 of 172. `x86-mail-4`'s machine came up past 120 s
+and passed again on its own; `x86-sound`'s HDA ring underran (`audiolag`,
+worst write 24-30 ms) with `x86-mail-4` beside it, and passed twice alone -
+the known underrun on a busy host (`roadmap.md`, *Bounded under load*).

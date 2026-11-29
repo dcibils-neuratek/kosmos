@@ -6608,15 +6608,38 @@ if role == ROLE_INIT then
   -- Which child is which, so a death can be named rather than numbered.
   local names = {}
 
-  local function start(what, role, caps, flags)
+  --
+  -- **How each one was started, kept, so one that dies can be started
+  -- again** (`docs/restart.md`, step 2). `again` starts it once more on the
+  -- same endpoints, with the same authority; `back` says it has been made to
+  -- survive that - its clients carry on with a fresh one - and only those
+  -- are restarted. The rest are kept too, for `service` to list.
+  --
+  local kept = {}
+
+  local function keep(id, what, again, back)
+    names[id] = what
+    kept[id] = { what = what, again = again, back = back or false, deaths = {} }
+  end
+
+  local function spawned(what, role, caps, flags, back)
     local id, err = sys.spawn(role, caps, flags)
+
+    if id then
+      keep(id, what, function() return sys.spawn(role, caps, flags) end, back)
+    end
+
+    return id, err
+  end
+
+  local function start(what, role, caps, flags, back)
+    local id, err = spawned(what, role, caps, flags, back)
 
     if not id then
       line("init: could not start " .. what .. ": " .. tostring(err))
       sys.exit(1)
     end
 
-    names[id] = what
     return id
   end
 
@@ -6624,8 +6647,10 @@ if role == ROLE_INIT then
                         { CONSOLE_EP }, SPAWN_CONSOLE)
   local ramfs   = start("the ramfs", ROLE_RAMFS, { RAMFS_EP })
   local devices = start("the device server", ROLE_DEVICES, { DEVICES_EP })
-  local binfs   = start("the program store", ROLE_BINFS, { BINFS_EP })
-  local libfs   = start("the library store", ROLE_LIBFS, { LIBFS_EP })
+  -- The two stores come back: they serve the image's own files and hold
+  -- nothing a client could lose (`docs/restart.md`, step 4).
+  local binfs   = start("the program store", ROLE_BINFS, { BINFS_EP }, 0, true)
+  local libfs   = start("the library store", ROLE_LIBFS, { LIBFS_EP }, 0, true)
   local appfs   = start("the app registry", ROLE_APPFS, { APPFS_EP })
 
   -- The disk, to one process and no other.
@@ -6765,7 +6790,7 @@ if role == ROLE_INIT then
   -- one it answers that there are no disks.
   --
   do
-    local _, err = sys.spawn(ROLE_AHCI, { CONSOLE_EP, DISKS_EP, DISKS_WRITE_EP }, SPAWN_DEVICES)
+    local _, err = spawned("the SATA driver", ROLE_AHCI, { CONSOLE_EP, DISKS_EP, DISKS_WRITE_EP }, SPAWN_DEVICES)
 
     if err then line("init: no SATA driver: " .. tostring(err)) end
   end
@@ -6785,7 +6810,7 @@ if role == ROLE_INIT then
   local ether_driver = false
 
   do
-    local _, err = sys.spawn(ROLE_E1000, { CONSOLE_EP, PCI_FRAMES_EP },
+    local _, err = spawned("the Intel Ethernet driver", ROLE_E1000, { CONSOLE_EP, PCI_FRAMES_EP },
                              SPAWN_DEVICES)
 
     if err then
@@ -6812,7 +6837,7 @@ if role == ROLE_INIT then
   if not PAD_READ then line("init: no page for the game controllers") end
 
   do
-    local _, err = sys.spawn(ROLE_XHCI,
+    local _, err = spawned("the USB driver", ROLE_XHCI,
                              { CONSOLE_EP, BLOCKS_EP, BLOCKS_WRITE_EP,
                                FRAMES_EP, CAMERA_EP, MIDI_EP, NOTIFY_EP, USB_EP,
                                HCI_EP, BLUETOOTH_EP, PAD_REGION,
@@ -6833,7 +6858,7 @@ if role == ROLE_INIT then
   -- hardware, so it is not given the devices.
   --
   if usb_driver then
-    local _, err = sys.spawn(ROLE_BLUETOOTH, { CONSOLE_EP, BLUETOOTH_EP, HCI_EP })
+    local _, err = spawned("the Bluetooth stack", ROLE_BLUETOOTH, { CONSOLE_EP, BLUETOOTH_EP, HCI_EP })
 
     if err then line("init: no Bluetooth stack: " .. tostring(err)) end
   end
@@ -6962,11 +6987,10 @@ if role == ROLE_INIT then
                                                 SMBD_EP, KEYRING_SHARING_EP, MDNS_EP })
 
   if may_pass_screen() then
-    local id, err = sys.spawn(ROLE_WINDOWSERVER, { WINDOW_EP, CONSOLE_EP, GPU_EP }, SPAWN_SCREEN)
+    local id, err = spawned("the window server", ROLE_WINDOWSERVER,
+                            { WINDOW_EP, CONSOLE_EP, GPU_EP }, SPAWN_SCREEN)
 
-    if id then
-      names[id] = "the window server"
-    else
+    if not id then
       line("init: no window server: " .. tostring(err))
     end
   end
@@ -6984,7 +7008,7 @@ if role == ROLE_INIT then
   -- button. An optional driver that cannot start is a line in the log.
   --
   do
-    local _, err = sys.spawn(ROLE_POWERBUTTON, { CONSOLE_EP }, SPAWN_DEVICES)
+    local _, err = spawned("the power button driver", ROLE_POWERBUTTON, { CONSOLE_EP }, SPAWN_DEVICES)
 
     if err then
       line("init: no power button driver: " .. tostring(err))
@@ -7001,7 +7025,7 @@ if role == ROLE_INIT then
   -- other end and every caller waiting.
   --
   do
-    local _, err = sys.spawn(ROLE_BACKLIGHT, { CONSOLE_EP, BACKLIGHT_EP },
+    local _, err = spawned("the backlight driver", ROLE_BACKLIGHT, { CONSOLE_EP, BACKLIGHT_EP },
                              SPAWN_DEVICES)
 
     if err then
@@ -7017,7 +7041,7 @@ if role == ROLE_INIT then
   -- hears that it has none, and the driver answers that.
   --
   do
-    local _, err = sys.spawn(ROLE_INTELGPU, { CONSOLE_EP, GPU_EP }, SPAWN_DEVICES)
+    local _, err = spawned("the GPU driver", ROLE_INTELGPU, { CONSOLE_EP, GPU_EP }, SPAWN_DEVICES)
 
     if err then
       line("init: no GPU look: " .. tostring(err))
@@ -7177,7 +7201,9 @@ if role == ROLE_INIT then
         end
 
         if llm_id then
-          names[llm_id] = "the LLM server"
+          keep(llm_id, "the LLM server", function()
+            return sys.spawn_image(region, length, ROLE_LLM, llm_caps, 0)
+          end)
           line("init: the LLM server from " .. file)
         else
           line("init: the LLM server is the processor's: " .. tostring(why))
@@ -7221,7 +7247,10 @@ if role == ROLE_INIT then
       end
 
       if id then
-        names[id] = "the NTFS server"
+        keep(id, "the NTFS server", function()
+          return sys.spawn_image(region, length, ROLE_NTFS,
+                                 { NTFS_EP, BLOCKS_EP, CONSOLE_EP }, 0)
+        end)
 
         -- `DRIVES_OP_ATTACH` (7): a request whose path is empty, and the
         -- endpoint travelling with it (`drivesproto.h`).
@@ -7312,10 +7341,50 @@ if role == ROLE_INIT then
                       | SPAWN_PROCCTL
                       | SPAWN_PROFILE)
 
+  --
+  -- **Started again, three times a minute** (`docs/restart.md`, step 2). A
+  -- server that dies as it starts would otherwise loop for ever; a fourth
+  -- death inside `WITHIN` seconds is given up on and said. Counted on the
+  -- counter, which is for measuring, with its rate beside it.
+  --
+  local counter_hz = (sys.info() or {}).counter_hz or 0
+  local WITHIN, MOST = 60, 3
+
+  local function again(k)
+    local now = sys.ticks()
+    local recent = {}
+
+    for _, at in ipairs(k.deaths) do
+      if counter_hz > 0 and now - at < WITHIN * counter_hz then
+        recent[#recent + 1] = at
+      end
+    end
+
+    recent[#recent + 1] = now
+
+    if #recent > MOST then
+      line(("init: %s died %d times in a minute; not started again")
+           :format(k.what, #recent))
+      return
+    end
+
+    local new, err = k.again()
+
+    if not new then
+      line("init: " .. k.what .. " could not be started again: " .. tostring(err))
+      return
+    end
+
+    k.deaths = recent
+    kept[new] = k
+    names[new] = k.what
+    line(("init: %s started again (%d of %d this minute)"):format(k.what, #recent, MOST))
+  end
+
   -- And now it does what an init does, which is outlive everything and
   -- notice when something ends.
   while true do
-    local id, code = sys.wait()
+    local id, code, death = sys.wait()
     if not id then
       -- Nothing left. On a real system this is the moment to panic or to
       -- restart something; here there is nobody left to tell.
@@ -7339,7 +7408,18 @@ if role == ROLE_INIT then
     if code == 0 then
       line("init: " .. what .. " exited cleanly")
     else
-      line("init: " .. what .. " died with code " .. tostring(code))
+      line("init: " .. what .. " died with code " .. tostring(code)
+           .. (death and (", " .. tostring(death.fault)) or ""))
+    end
+
+    -- A clean exit is a choice - a driver with no device - and stays
+    -- ended. Anything else, for one that comes back, is started again.
+    local k = kept[id]
+
+    kept[id] = nil
+
+    if k and code ~= 0 and k.back then
+      again(k)
     end
   end
 end

@@ -614,6 +614,12 @@ SUITES = [
     # and a machine with neither refusing rather than pretending.
     Suite("entropy", ["python3", "tools/run_entropy.py", ARM, X86], x86=True),
 
+    # **Servers started again when they die** (`docs/restart.md`, step 2):
+    # the program store and the library store killed and started again by
+    # init on the same endpoints, a program and a library through each, and
+    # the fourth death in a minute given up on.
+    Suite("x86-restart", ["python3", "tools/run_restart.py", X86], x86=True),
+
     # **HTTPS, through the TLS Kit** (BearSSL): `fetch https://` from a TLS
     # server on this Mac - a page whole, and refused for another name, an
     # expired certificate, an authority it was not given, and no --cacert.
