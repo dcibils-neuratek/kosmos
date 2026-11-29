@@ -55,13 +55,13 @@
 
 <p>Each of those absences removes a reason the systems in this Prologue had to compromise. When something in Kosmos turns out wrong, I change it, because there is nobody to break. When something is slow, I measure it properly, because nothing ships on Friday. When a principle stops being true, I rewrite it and write down why, and that has already happened several times, in the open, in <a href="../design/principles.html">the principles</a>. OS/2 couldn't do that, and BeOS couldn't afford to. I can.</p>
 
-<p>The price is just as plain. Almost no existing program runs on Kosmos unported, and nobody else is going to write for it. I made that trade knowing what it was. I'd rather have a small system where the ideas hold than a large one where they sit in a museum case.</p>
+<p>The price is just as plain. Almost no existing program runs on Kosmos unported, and nobody else is going to write for it. I made that trade knowing what it was. And yes, I know: writing a new operating system in 2026 is an odd hobby. The world has three that work and plenty of others, and I have apparently decided it needed one more. I'd rather have a small system where the ideas hold than a large one where they sit in a museum case.</p>
 
 <h2>The hardware of now</h2>
 
 <p>The second reason is the machine. Every system in this Prologue was designed for hardware that has since disappeared: one processor, memory measured in megabytes, a disk whose head had to move, a graphics card that drew lines. Their designs carry those assumptions in ways that are very hard to remove.</p>
 
-<p>A system started now can assume the hardware as it is. Kosmos is 64-bit only, and always will be. It expects several processors from the start and spreads its threads across all of them. It expects a GPU and a solid-state disk, and memory enough that the kernel's pools can grow as the machine needs. It runs today under QEMU on ARM and x86-64, and on three real PCs - a ThinkPad T14, a ThinkCentre M700, and the 2013 Mac Pro from my shelf - and it is aimed at a Raspberry Pi 5, which I chose because it is hard: a fast desktop on a Pi is a real result.</p>
+<p>A system started now can assume the hardware as it is. Kosmos is 64-bit only, and always will be. It expects several processors from the start and spreads its threads across all of them. It expects a GPU and a solid-state disk, and memory enough that the kernel's pools can grow as the machine needs. It is meant to be fast on old hardware and new. It runs today under QEMU on ARM and x86-64, and on three real PCs - a ThinkPad T14, a ThinkCentre M700, and the 2013 Mac Pro from my shelf - and it is aimed at a Raspberry Pi 5, which I chose because it is hard: a fast desktop on a Pi is a real result.</p>
 
 <p>And because hardware looks after itself now, the old lessons can become design rules. The Sound Blaster's three numbers became one: a message says what to do, a shared region holds the data, and a stream that recurs - a frame, a period of sound, a packet - always lives in the region. The 640 KB line became another: hardware addresses appear in exactly one layer of the system, the HAL, because where hardware sits is a fact about the board, and the board's layer is the only one that should know it.</p>
 
@@ -73,7 +73,7 @@
 
 <p>The system has three names, and they came late, once there was enough of it to need them. <b>Kosmos</b> is the operating system: the servers, the namespace, the desktop, the applications. <b>Nebula</b> is the microkernel it runs on. <b>Astra</b> is the desktop - the window server and compositor, the Deskbar, the looks, and the kit every application is drawn with. On 7 October 2026 I wrote it down: the OS is called Kosmos, the kernel Nebula, and the whole desktop Astra.</p>
 
-<!-- DIEGO: where do the names come from? Is there a story behind Kosmos (Sagan's Cosmos? the Greek sense of an ordered whole?), and why Nebula and Astra for the kernel and the desktop? -->
+<p>All three names come from the same place. I am a space enthusiast, and I am always studying the cosmos and the new discoveries about it. It is just something I like a lot.</p>
 
 <h2>A learning project, and a life goal</h2>
 
@@ -83,7 +83,7 @@
 
 <p>It is also a hobby, in exactly the sense of the first page of this Prologue. Understanding hardware together with software has always been what I enjoy most, and an operating system lives entirely on that seam: every interrupt, every page table, every buffer handed from a card to a program goes through it. Building one is the most complete way I know to take a machine's lid off.</p>
 
-<!-- DIEGO: was there a particular moment, after all those years, when you decided "now" - a tool, a machine, a weekend, a conversation - that finally turned the life goal into a first line of code? -->
+<p>And I have been at it for a long time. I have written boot loaders, small kernels and user interfaces many times over the years. What is different now is that I use AI to accelerate my own design. Things that would have taken me ages before, I can now try, use, redesign and try again. It feels like having a super speed power as a developer.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="today.html">Previous: Where operating systems are now</a>

@@ -45112,3 +45112,31 @@ at the prompt, which had no `use`. It has one now, a program's: a kit by
 name, a library loaded into the prompt's environment - nothing the prompt
 could not already reach. `x86-shell` holds it (`kit-ba7816bf`, SHA-256 of
 `abc`), with `x=pear` and `$!`.
+
+## 18.1062 Internal disks at `/Drives` - the M700's Windows
+
+**The drive server walks the computer's own disks now**, beside the
+sticks (`docs/drives.md`, *Internal disks*). It is handed `/Devices/disks`,
+the SATA driver's read endpoint, and lists a volume there with the SATA
+driver's unit and `DRIVES_UNIT_DISK` (bit 31) set, so the NTFS server -
+handed the same endpoint fourth - reads it from the right driver. On a
+disk, only a partition `drives_part_is_data` calls a person's is read: GPT
+basic data, or an MBR type of NTFS, exFAT or FAT. The EFI system partition,
+Microsoft's reserved, Windows' recovery, Kosmos's and Linux's are never
+read, and the SATA driver refuses `/Home`'s and `/Sandboxes`' ranges
+underneath anyway.
+
+- **`host`**: `tools/test_drivesdecode.c` holds the rule to the M700's kinds
+  of partition, the type GUIDs written as the specification spells them and
+  read back through `drives_guid_text`. Control: every GPT partition taken
+  for data fails five checks.
+- **`x86-ntfs`**, 26 checks: a second boot with the suite's NTFS volume
+  behind q35's AHCI rather than on xHCI - TRAVEL on unit 2147483648,
+  readable; the 4 MB film read whole and into a region through
+  `/Devices/disks`; BitLocker listed and refused; the Drives window's model
+  putting both on the `QEMU HARDDISK` SATA drive.
+- **An `ntfs.elf` newer than its init** is given three capabilities, and
+  asks for the fourth with `kosmos_cap_check` - sticks only - as the drive
+  server does; an older `ntfs.elf` under this init reads sticks and refuses
+  a disk's volume, which is then listed as NTFS and not opened. The M700's
+  NTFS package is updated with the netboot.

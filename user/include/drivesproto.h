@@ -143,6 +143,15 @@
  * unique GUID is used for anything without one, such as kfs; and a volume on
  * an MBR drive whose filesystem carries no serial has `DRIVES_ID_NONE`.
  */
+/*
+ * **A volume on a computer's own disk** (`docs/drives.md`, *Internal
+ * disks*): its `unit` is the SATA driver's number for the disk, with this
+ * bit set - `/Devices/disks`' units and `/Devices/blocks`' both start at 0,
+ * and a volume has to say which it is on. The NTFS server is told the same
+ * way (`ntfsproto.h`).
+ */
+#define DRIVES_UNIT_DISK 0x80000000u
+
 #define DRIVES_ID_NONE   0u
 #define DRIVES_ID_FAT    1u     /* id[0..3]: BS_VolID, little-endian */
 #define DRIVES_ID_GPT    2u     /* id[0..15]: UniquePartitionGUID, as on disk */
@@ -155,7 +164,9 @@ struct drives_volume {
     uint64_t bytes;                     /* the volume's size */
     uint64_t free_bytes;
     uint32_t unit;                      /* which drive, as the USB driver
-                                         * numbers them */
+                                         * numbers them - or, with
+                                         * DRIVES_UNIT_DISK set, as the
+                                         * SATA driver does */
     uint32_t partition;                 /* which partition on it, from 0 */
     uint32_t readable;                  /* whether this server can open it */
     uint32_t id_kind;                   /* DRIVES_ID_*: what `id` holds */

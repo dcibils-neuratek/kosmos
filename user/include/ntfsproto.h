@@ -43,8 +43,10 @@
 #define NTFS_OP_FACTS   100u
 
 /*
- * Where the volume is: `unit` as the USB driver numbers drives, and its
- * first sector and length on that drive. A unit is never given out twice
+ * Where the volume is: `unit` as the USB driver numbers drives - or, with
+ * DRIVES_UNIT_DISK set (`drivesproto.h`), as the SATA driver numbers the
+ * computer's own disks, which the server reads through the endpoint init
+ * gave it fourth - and its first sector and length on that drive. A unit is never given out twice
  * (`blockproto.h`), so `unit` and `first` together name one volume for as
  * long as it is plugged in - and the server keeps it mounted by them.
  */

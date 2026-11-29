@@ -7220,3 +7220,28 @@ prompt as it does in a program, so a kit can be tried in one line.
 **Measured.** 39 checks on the prompt in QEMU on x86-64 (it had been tested
 only on ARM, which the gate leaves out for now), and 655 on the library on
 the Mac.
+
+## 29 November 2026 - Windows' files, from Kosmos
+
+**In short.** On a computer where Windows and Kosmos share one disk, as on
+the ThinkCentre M700, Windows' files now appear at `/Drives` and in
+Tracker, read only, the same way a USB stick's do.
+
+**What.** The drive server, which finds the filesystems on USB sticks, now
+also looks at the computer's own SATA disks. On those it reads only the
+partitions a person keeps files in - the ones Windows gives a drive letter
+- and hands an NTFS one to the NTFS server, which reads it with
+`libntfs-3g` as it reads a stick.
+
+**Why.** The M700's disk has Windows on it, beside Kosmos's `/Home`, and a
+file kept in Windows was the one place on that machine Kosmos could not
+reach.
+
+**What it leaves alone.** The partitions the firmware boots from, Windows'
+recovery, and Kosmos's own `/Home` and `/Sandboxes` are never read by it.
+The last two are refused underneath as well, by the disk driver itself, to
+anybody but the servers that own them. Nothing is written.
+
+**Measured.** The NTFS suite reads the same Windows-made volume twice now,
+once on a USB stick and once as a SATA disk, and checks every byte of a
+4 MB film both ways.

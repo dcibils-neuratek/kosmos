@@ -38,6 +38,8 @@ it is the running record the pages draw on, not a page.
 
 **Written as a person writes** (Diego, 29 November, on the Prologue: "i dont like phrases like \"One subject, not two\" that say something and then \"not\" something else", "the wriging needs to be more personal and less AI"). No "X, not Y", "X rather than Y" or "not X but Y"; no aphorism to close a paragraph, no triplet for rhythm, no sentence that repeats the one before as a moral. Say what a thing is, plainly; in Diego's own pages, in the first person, and never with a memory he has not told.
 
+**A little humour, never much** (Diego, 29 November: "i love to read books that add some jokes or funny anecdotes or realizations", "I use irony myself a lot", "do not abuse with them"). Dry irony aimed at history, the industry or the author, one or two on a page at most and many pages with none; never at a person, never an anecdote nobody told, never a joke that bends a fact.
+
 **The book is light, always** (Diego, 29 November: "its a book", "should be light themed"). `book.css` has no dark theme and sets `color-scheme: light`; a page never adds one, and code sits in pale panels rather than dark ones.
 
 ```html

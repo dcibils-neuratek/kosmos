@@ -103,6 +103,23 @@ struct volume {
 };
 
 static long blocks = -1;        /* the USB driver's read endpoint */
+
+/*
+ * **The SATA driver's read endpoint**, `/Devices/disks` (`docs/drives.md`,
+ * *Internal disks*): the computer's own disks, in the same protocol as a
+ * stick's. A unit with DRIVES_UNIT_DISK set is one of these. It refuses a
+ * read of any range a disk server guarded - `/Home`'s partition and
+ * `/Sandboxes`' - so what Kosmos keeps for itself is not readable here
+ * whatever this code does, and only a partition `drives_part_is_data` calls
+ * a person's is listed at all: Windows' volume, and none of the machine's
+ * own.
+ *
+ * Each driver copies into a region of its own, handed it with
+ * BLOCK_OP_OPEN, so `region` is whichever the last read used.
+ */
+static long disks = -1;
+static uint8_t *stick_region, *disk_region;
+static uint32_t disk_handle;
 static long console = -1;
 
 /*
@@ -187,7 +204,10 @@ static bool blocks_call(uint32_t op, uint32_t unit, uint64_t lba,
     struct message msg, rep;
     struct block_request *req = (struct block_request *)msg.data;
 
-    if (blocks < 0) {
+    const bool disk = (unit & DRIVES_UNIT_DISK) != 0u;
+    const long to = disk ? disks : blocks;
+
+    if (to < 0) {
         return false;
     }
 
@@ -196,12 +216,12 @@ static bool blocks_call(uint32_t op, uint32_t unit, uint64_t lba,
     msg.cap_plus_one = (pass >= 0) ? (uint32_t)(pass + 1) : 0u;
 
     req->op = op;
-    req->unit = unit;
+    req->unit = unit & ~DRIVES_UNIT_DISK;
     req->lba = lba;
     req->count = count;
-    req->handle = handle;
+    req->handle = disk ? disk_handle : handle;
 
-    if (kosmos_call(blocks, &msg, &rep) != 0) {
+    if (kosmos_call(to, &msg, &rep) != 0) {
         return false;
     }
 
@@ -214,9 +234,10 @@ static bool blocks_call(uint32_t op, uint32_t unit, uint64_t lba,
     return out->error == BLOCK_OK;
 }
 
-/* How many unit numbers the driver has given out. A walk goes up to this and
+/* How many unit numbers a driver has given out - the USB driver's, or with
+ * `base` DRIVES_UNIT_DISK the SATA driver's. A walk goes up to this and
  * steps over the gaps sticks that have left make (`blockproto.h`). */
-static unsigned units(void)
+static unsigned units(uint32_t base)
 {
     struct block_reply rep;
 
@@ -231,7 +252,7 @@ static unsigned units(void)
      * a failed call had never filled: stack garbage as a unit count, which
      * scans nothing or loops over billions, and compiles perfectly.
      */
-    (void)blocks_call(BLOCK_OP_INFO, 0u, 0u, 0u, -1, &rep);
+    (void)blocks_call(BLOCK_OP_INFO, base, 0u, 0u, -1, &rep);
 
     return rep.count;
 }
@@ -246,6 +267,7 @@ static bool read_sectors(uint32_t unit, uint64_t lba, uint32_t count)
     bool ok;
 
     last_guarded = false;
+    region = (unit & DRIVES_UNIT_DISK) ? disk_region : stick_region;
 
     if (region == NULL || count == 0u || count > REGION_SECTORS) {
         return false;
@@ -669,13 +691,12 @@ static bool identify(struct volume *v)
 }
 
 /* Every volume on every drive, named. */
-static void scan(void)
+static void scan_source(uint32_t base)
 {
-    unsigned u, total = units();
+    const bool internal = base == DRIVES_UNIT_DISK;
+    unsigned u, total = units(base);
 
-    volume_count = 0;
-
-    for (u = 0; u < total && volume_count < VOLUMES_MOST; u++) {
+    for (u = base; u < base + total && volume_count < VOLUMES_MOST; u++) {
         struct block_reply info;
         struct drives_part parts[DRIVES_PARTS_MAX];
         unsigned n, i;
@@ -695,6 +716,10 @@ static void scan(void)
          * mtools makes them and `tools/test_fat.py` tests them, and a stick
          * formatted by a camera often is one.
          */
+        if (n == 0u && internal) {
+            continue;           /* a computer's own disk with no table is nobody's files */
+        }
+
         if (n == 0u) {
             parts[0].first = 0u;
             parts[0].sectors = info.blocks;
@@ -708,6 +733,10 @@ static void scan(void)
             struct volume *v = &volumes[volume_count];
             const char *taken[VOLUMES_MOST];
             unsigned k;
+
+            if (internal && !drives_part_is_data(&parts[i])) {
+                continue;       /* the firmware's, Windows' recovery, Kosmos's own */
+            }
 
             zero(v, sizeof(*v));
             v->unit = u;
@@ -730,6 +759,13 @@ static void scan(void)
                 continue;
             }
 
+            /* On a computer's own disk, a volume of a kind this cannot read
+             * is the machine's, not a stick whose partition would look
+             * missing: it is left out. */
+            if (internal && (v->fs == FS_KIND_KFS || v->fs == FS_KIND_OTHER)) {
+                continue;
+            }
+
             /* Numbered against what is already listed, in arrival order -
              * Diego's answer of 16 September. */
             for (k = 0; k < volume_count; k++) {
@@ -741,7 +777,15 @@ static void scan(void)
             volume_count++;
         }
     }
+}
 
+/* Every volume on every drive, named: the sticks first, then the computer's
+ * own disks, so a stick keeps the name it had before there were any. */
+static void scan(void)
+{
+    volume_count = 0;
+    scan_source(0u);
+    scan_source(DRIVES_UNIT_DISK);
     scanned_at = kosmos_ticks();
 }
 
@@ -2033,12 +2077,13 @@ static void answer(const struct message *msg, uint64_t sender, long cap, bool *k
     }
 }
 
-void drives_server(long endpoint, long blocks_cap, long console_cap)
+void drives_server(long endpoint, long blocks_cap, long console_cap, long disks_cap)
 {
     long at;
 
     blocks = blocks_cap;
     console = console_cap;
+    disks = disks_cap;
 
     /*
      * The region the driver copies sectors into, made once.
@@ -2063,7 +2108,7 @@ void drives_server(long endpoint, long blocks_cap, long console_cap)
         return;
     }
 
-    region = (uint8_t *)(uintptr_t)at;
+    region = stick_region = (uint8_t *)(uintptr_t)at;
 
     {
         struct block_reply rep;
@@ -2079,6 +2124,32 @@ void drives_server(long endpoint, long blocks_cap, long console_cap)
                          "no drives will be listed\n");
         } else {
             handle = rep.handle;
+        }
+    }
+
+    /*
+     * **And a region for the SATA driver**, the same way. A machine with no
+     * SATA controller has a driver that answers no disks, so this asks and
+     * is told; a refusal leaves `disks` unused and only the sticks listed.
+     */
+    if (disks >= 0) {
+        struct block_reply rep;
+        long disk_cap = kosmos_mem_create(REGION_PAGES);
+        long disk_at = disk_cap < 0 ? -1 : kosmos_mem_map(disk_cap);
+
+        if (disk_at < 0) {
+            say(console, "drives: no memory for the disks' buffer; their volumes are not listed\n");
+            disks = -1;
+        } else {
+            disk_region = (uint8_t *)(uintptr_t)disk_at;
+
+            if (!blocks_call(BLOCK_OP_OPEN, DRIVES_UNIT_DISK, 0u, 0u, disk_cap, &rep)) {
+                say(console, "drives: the SATA driver would not take its buffer; "
+                             "the computer's own disks are not listed\n");
+                disks = -1;
+            } else {
+                disk_handle = rep.handle;
+            }
         }
     }
 

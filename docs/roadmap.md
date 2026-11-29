@@ -12959,8 +12959,10 @@ click, and three decisions - who may write (A: every program with
 `/Drives`), what delete does (A: asks, no Trash), a stick pulled out (A:
 said once, opened as it is). **NTFS read built on 28 November**
 (`docs/drives.md`, `testing.md` 18.1047): `libntfs-3g` in `ntfs.elf`,
-USB sticks read only, BitLocker listed and not opened; the M700's SATA
-Windows partition waits for the drive server to walk internal disks. The
+USB sticks read only, BitLocker listed and not opened; **and internal
+disks on 29 November** (`docs/drives.md`, *Internal disks*, `testing.md`
+18.1062): the M700's SATA Windows volume at `/Drives` beside a stick's,
+the firmware's, recovery's and Kosmos's own partitions never read. The
 rest of the list keeps its order after them.
 
 **Two of them pulled to the front, 29 November 2026**, after the shell's
@@ -13257,9 +13259,9 @@ a roadmap question; nothing decided. What it would take, honestly:
   `mkntfs` on the host (Homebrew's ntfs-3g), files of known sums read back
   through `/Drives`. **Built on 28 November for USB sticks** (`docs/drives.md`,
   `testing.md` 18.1047), with `mkntfs` built from the vendored library
-  rather than Homebrew's, which needs macFUSE and a password. **Left**: the
-  drive server walking internal disks, so the M700's SATA partition and the
-  ThinkPad's NVMe one are reached.
+  rather than Homebrew's, which needs macFUSE and a password. **Internal
+  SATA disks on 29 November** (`testing.md` 18.1062). **Left**: the
+  ThinkPad's NVMe disk, which has no driver yet.
 - **SMP.** Moved up to *Being built now* — see there, and `docs/smp.md` for
   the map. **This entry used to claim the kernel was "written SMP-ready: no
   loose mutable globals, a per-CPU pointer, a per-CPU runqueue with one CPU

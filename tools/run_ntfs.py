@@ -27,7 +27,14 @@ drive server finds the volume, the NTFS server reads it, and a program asks
   - **BitLocker's partition is listed and not opened**: `Untitled`, its
     filesystem BitLocker, not readable.
 
-**Control**: a second boot whose `/Home` has no NTFS server. The volume is
+**And on a SATA disk** (`docs/drives.md`, *Internal disks*): a second boot
+with the same bytes behind q35's AHCI rather than on xHCI, the way the
+M700's Windows sits on its own disk - TRAVEL listed on the SATA driver's
+unit with DRIVES_UNIT_DISK's bit, the film read through `/Devices/disks`,
+BitLocker listed and refused, and the Drives window's model putting both on
+the SATA drive.
+
+**Control**: a third boot whose `/Home` has no NTFS server. The volume is
 still there, listed as NTFS and not readable, and nothing died - the drive
 server never calls a server that is not there.
 
@@ -74,7 +81,8 @@ KINDS = SAY + (
 LISTING = SAY + (
     'for _, v in ipairs(fs.volumes("/Drives") or {}) do '
     'say("volume", v.name .. "|" .. tostring(v.filesystem) .. "|" .. tostring(v.readable) .. "|" '
-    '.. tostring(v.free) .. "|" .. tostring(v.free_exact) .. "|" .. tostring(v.id)) end '
+    '.. tostring(v.free) .. "|" .. tostring(v.free_exact) .. "|" .. tostring(v.id) .. "|" '
+    '.. tostring(v.unit)) end '
     'say("locked", fs.list("/Drives/Untitled")) '
     'say("listed", "done")'
 )
@@ -89,6 +97,16 @@ SUMS = SAY + (
     'say("spread", sum(fs.read("/Drives/TRAVEL/spread.bin"))) '
     'say("sparse", sum(fs.read("/Drives/TRAVEL/sparse.bin"))) '
     'say("summed", "done")'
+)
+
+
+# The Drives window's model, asked which volumes are on the SATA drive.
+SATA = SAY + (
+    'local dl = use("/Kosmos/Libraries/drivelist.lua") '
+    'for _, d in ipairs(dl.drives()) do if d.sata then local n = {} '
+    'for _, v in ipairs(d.volumes) do n[#n + 1] = v.name end '
+    'say("sata", d.name .. "|" .. table.concat(n, ",")) end end '
+    'say("drivelist", "done")'
 )
 
 
@@ -110,9 +128,11 @@ def make_disk(image, apps, disk, with_server):
     return True
 
 
-def boot(image, disk, stick, programs, last, ready):
-    """Boots with the disk as /Home and the stick on xHCI, runs `programs`,
-    and returns everything printed after the first was typed."""
+def boot(image, disk, stick, programs, last, ready, sata=False):
+    """Boots with the disk as /Home and the stick on xHCI - or, with `sata`,
+    the same bytes as a SATA disk behind q35's AHCI, the computer's own
+    disk (`docs/drives.md`, *Internal disks*) - runs `programs`, and returns
+    everything printed after the first was typed."""
     os.environ["KOSMOS_DISK"] = disk
     import run_screenshot as R                                  # noqa: E402
 
@@ -121,9 +141,14 @@ def boot(image, disk, stick, programs, last, ready):
     if not hasattr(R, "ntfs_base"):
         R.ntfs_base = (list(R.X86_ARGS), list(R.QEMU_ARGS))
     R.X86_ARGS, R.QEMU_ARGS = list(R.ntfs_base[0]), list(R.ntfs_base[1])
-    R.extra_args(image, ["-device", "qemu-xhci,id=usb0",
-                         "-drive", "file=%s,format=raw,if=none,id=stick" % stick,
-                         "-device", "usb-storage,bus=usb0.0,drive=stick"])
+    if sata:
+        R.extra_args(image, ["-device", "qemu-xhci,id=usb0",
+                             "-drive", "file=%s,format=raw,if=none,id=sata" % stick,
+                             "-device", "ide-hd,drive=sata,bus=ide.0"])
+    else:
+        R.extra_args(image, ["-device", "qemu-xhci,id=usb0",
+                             "-drive", "file=%s,format=raw,if=none,id=stick" % stick,
+                             "-device", "usb-storage,bus=usb0.0,drive=stick"])
     guest = R.Guest(image, 180)
 
     try:
@@ -249,6 +274,41 @@ def main():
     check(said("sparse") == sha(ntfsimage.FILES["sparse.bin"]),
           "sparse.bin did not read as its head, zeros and its tail: %r" % said("sparse"))
     check(" died: " not in out, "something died reading the NTFS stick:\n    " + shown)
+
+    # **The same volume on the computer's own disk** (`docs/drives.md`,
+    # *Internal disks*): the bytes as a SATA disk, as the M700's Windows is.
+    # Listed with the SATA driver's unit and DRIVES_UNIT_DISK's bit, read
+    # by the NTFS server through `/Devices/disks`, and shown on the SATA
+    # drive by the Drives window's model.
+    out = boot(image, disk, stick, [("l", LISTING), ("s", SUMS), ("d", SATA)],
+               "ntfs: drivelist done", "NTFS volumes are read by the NTFS server", sata=True)
+
+    if out is None:
+        return 1
+
+    lines = [l.strip() for l in out.splitlines() if "ntfs:" in l or "drives:" in l]
+    shown = "\n    ".join(lines) or "(the drive server said nothing)"
+    found = {}
+    for l in lines:
+        if l.startswith("ntfs: volume "):
+            f = l[len("ntfs: volume "):].split("|")
+            found[f[0]] = f
+
+    travel = found.get("TRAVEL")
+    check(travel is not None and travel[1:3] == ["NTFS", "true"]
+          and travel[6] == str(0x80000000),
+          "TRAVEL on a SATA disk was not a readable NTFS volume on the SATA "
+          "driver's unit 0: %r\n    %s" % (travel, shown))
+    check(said("film") == "%s %s" % (film, film),
+          "the film on a SATA disk did not read back whole and into a region: %r"
+          % said("film"))
+    locked = found.get("Untitled")
+    check(locked is not None and locked[1:3] == ["BitLocker", "false"],
+          "BitLocker's partition on a SATA disk was not listed and unreadable: %r" % (locked,))
+    check(said("sata") == "QEMU HARDDISK|TRAVEL,Untitled",
+          "the Drives window's model did not put TRAVEL and BitLocker on the SATA drive: %r"
+          % said("sata"))
+    check(" died: " not in out, "something died reading NTFS on a SATA disk:\n    " + shown)
 
     # The control: no NTFS server on /Home. The same file, made again:
     # `run_screenshot` reads KOSMOS_DISK once, when it is first imported.

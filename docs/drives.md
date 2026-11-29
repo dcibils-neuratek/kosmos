@@ -164,12 +164,41 @@ one is not planned.
   asked for at offset 0 and a directory of more than twelve names never
   finished listing. No FAT or exFAT stick in a suite had one.
 
+### Internal disks
+
+**A computer's own disk is read as a stick is, and only the person's
+volumes on it are listed** (29 November 2026; the M700, whose Windows is
+beside Kosmos's `/Home` and `/Sandboxes` on one SATA disk). The drive server
+is given `/Devices/disks` - the SATA driver's read endpoint, in the same
+`blockproto.h` shape as `/Devices/blocks` - beside the sticks', and walks
+both: the sticks first, so a stick keeps the name it had, then the disks.
+
+- **Which volume is on which**: `/Devices/disks`' units start at 0 as the
+  sticks' do, so a volume on a disk carries the SATA driver's unit with
+  `DRIVES_UNIT_DISK` (bit 31) set (`drivesproto.h`). The NTFS server is
+  handed the disks' endpoint fourth and told a volume's unit the same way
+  (`ntfsproto.h`); each server opens a region with each driver, since a
+  driver copies into the region it was handed.
+- **Only what Windows would give a letter**: on a disk, a partition is
+  walked only when `drives_part_is_data` says it is a person's - GPT's basic
+  data type (EBD0A0A2-...), or an MBR type of NTFS, exFAT or FAT. The EFI
+  system partition, Microsoft's reserved one, Windows' recovery, Kosmos's
+  own and Linux's are never read; and a volume of a kind nothing here reads
+  is left out, where on a stick it is listed so the stick does not look as
+  if a partition were missing.
+- **What Kosmos keeps is refused underneath as well**: the SATA driver
+  refuses a read of any range a disk server guarded, `/Home`'s and
+  `/Sandboxes`', to every holder of `/Devices/disks` - so they would not be
+  readable here whatever the type said.
+- **Read only**, as a stick is: the drive server holds no write endpoint,
+  and the NTFS volume is mounted `NTFS_MNT_RDONLY`.
+- **Tested** by `x86-ntfs`'s second boot, the suite's NTFS volume behind
+  q35's AHCI, and on the host by `tools/test_drivesdecode.c`, which holds
+  `drives_part_is_data` to the M700's kinds of partition (its control,
+  every GPT partition taken for data, fails five).
+
 ### Not done
 
-- **Internal disks.** The drive server reads USB sticks (`/Devices/blocks`);
-  the M700's SATA disk, whose Windows partition is beside Kosmos's, is the
-  disk server's and is not walked yet. The NTFS server reads whatever
-  `blockproto.h` endpoint it is handed, so this is the drive server's piece.
 - **Writing**, which `drivewrite.md` designs for FAT and exFAT and leaves
   NTFS out of: the volume is mounted `NTFS_MNT_RDONLY` and the device
   refuses every write with `EROFS`.

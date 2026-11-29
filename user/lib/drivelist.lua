@@ -70,8 +70,12 @@ function drivelist.drives()
   end
 
   -- **The SATA disks** (`roadmap.md`, *SATA*, A2): the machine's own,
-  -- through `/Devices/disks`, after the sticks. Their volumes are not read
-  -- yet - `/Drives` mounts a stick's - so all of one is unclaimed.
+  -- through `/Devices/disks`, after the sticks. `/Drives` lists the volumes
+  -- on one a person keeps files in - Windows' - with the SATA driver's unit
+  -- and DRIVES_UNIT_DISK's bit (`drivesproto.h`, `docs/drives.md`, *Internal
+  -- disks*); the rest of it, the firmware's and Kosmos's own partitions
+  -- among them, is unclaimed here.
+  local DISK_BIT = 0x80000000
   local disks = have_blocks and blocks.units(blocks.DISKS) or 0
 
   for unit = 0, (disks or 0) - 1 do
@@ -79,12 +83,26 @@ function drivelist.drives()
 
     if info and (info.blocks or 0) > 0 then
       local bytes = info.blocks * (info.block_size or 512)
-
-      out[#out + 1] = {
+      local drive = {
         kind = "SATA drive", unit = unit, sata = true,
         name = trimmed(info.product) ~= "" and trimmed(info.product) or ("SATA drive " .. unit),
-        bytes = bytes, volumes = {}, unclaimed = bytes, internal = true,
+        bytes = bytes, volumes = {}, internal = true,
       }
+      local claimed = 0
+
+      for _, v in ipairs(volumes) do
+        if v.unit == DISK_BIT + unit then
+          drive.volumes[#drive.volumes + 1] = v
+          claimed = claimed + (v.bytes or 0)
+        end
+      end
+
+      table.sort(drive.volumes, function(a, b)
+        return (a.partition or 0) < (b.partition or 0)
+      end)
+
+      drive.unclaimed = math.max(0, bytes - claimed)
+      out[#out + 1] = drive
     end
   end
 

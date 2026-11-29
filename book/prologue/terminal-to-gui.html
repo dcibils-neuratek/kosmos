@@ -42,7 +42,7 @@
 
 <p>By the standards of the time-sharing world, DOS was barely an operating system. It ran one program, and that program could do anything it liked to the machine: write straight into the screen's memory, reprogram the timer, take over the keyboard's interrupt. The fastest programs all did, because going through DOS was slow. That made the PC a wonderful place to learn. You could reach every piece of hardware directly, and if you wanted to know how the keyboard worked, you hooked its interrupt and watched.</p>
 
-<!-- DIEGO: which DOS did you grow up on - MS-DOS 3.3, 5, 6.22? - and was there a program you wrote, or a TSR you used, that hooked an interrupt or wrote straight to video memory? -->
+<p>My first DOS was IBM's, on the XT. After that it was mostly DOS 6.22, and on it I worked in QBasic, then Pascal, and some Clipper. In BASIC I learned to <code>PEEK</code> and <code>POKE</code> memory - reading and writing any byte of the machine I liked, by its address - which is about as close to the hardware as a language lets you get.</p>
 
 <p>The flip side is that every program could also break everything, and on DOS one bad pointer meant a reboot. Most of what came after DOS on the PC was the slow work of putting the operating system back between the programs and the machine while keeping the programs fast.</p>
 
@@ -60,7 +60,7 @@
 
 <p>The price was what Apple left out to fit in 128 KB. Multitasking came later and was cooperative - MultiFinder in 1987, then System 7 in 1991 - so every program had to hand the processor back by itself, and one that didn't froze the machine. There was no memory protection either, so one bad program could bring down the rest. The classic Mac OS carried both all the way to its end in 2001, and they are why Apple went shopping for a new operating system in the nineties. That story is on <a href="ones-that-got-away.html">the ones that got away</a>.</p>
 
-<!-- DIEGO: did you use a classic Mac - System 6, System 7, Mac OS 8 or 9 - and what did it feel like next to the PCs you were taking apart? -->
+<p>I came to the Mac late. The first one I used was a Power Mac G3 I bought second-hand from a friend, running Mac OS 9, and I was blown away!</p>
 
 <p class="note"><b>Mac OS 9, again.</b> One of Astra's desktops, Pewter, is drawn in Mac OS 9.2's manner and reimagined for now, with a menu bar along the top and one way of doing things. A desktop in Kosmos is a file you choose at boot, so the menu bar can come back while the rest of the system carries on exactly as it was. <a href="../system/astra.html">Astra</a> has the rest.</p>
 
@@ -70,7 +70,7 @@
 
 <p>It had no memory protection, because the 68000 it ran on couldn't provide any, so a bad program could still take everything down, and the famous "Guru Meditation" message was what you saw when one did. Underneath, though, a small kernel passing messages between tasks was the closest thing to a microkernel most people could buy, and the Amiga was the best proof of the decade that a personal computer could feel alive. What happened to it after Commodore collapsed in 1994 belongs on <a href="ones-that-got-away.html">the ones that got away</a>.</p>
 
-<!-- DIEGO: did you ever own or use an Amiga (or an Atari ST) - and if so, what was the moment it showed you something a PC of the time could not do? -->
+<p>I used the Amiga in high school, and I was amazed at how smooth the screen and the programs were. And it made music in a quality I had never heard from a computer before.</p>
 
 <p class="note"><b>Preemptive and cooperative.</b> In cooperative multitasking, a program runs until it decides to stop, and the system trusts it to decide soon. In preemptive multitasking, a timer interrupt arrives every few milliseconds and the system takes the processor back whether the program is finished or not. The first is simpler and lets any program freeze all the others. The second is what lets a busy program and a responsive desktop share one machine, and it is what Kosmos's scheduler does, with something QNX taught it on top: a more urgent thread takes the processor the moment it is ready. <a href="../system/scheduler.html">The scheduler</a> explains how.</p>
 
@@ -78,9 +78,9 @@
 
 <p>Microsoft's answer came in November 1985: Windows 1.0, running on top of DOS, with its windows tiled side by side because they couldn't overlap. Windows 2.0 in 1987 overlapped them, and Apple sued over the look of it and, after years in court, lost. Windows 3.0 in 1990 was the first one people bought in huge numbers, because it could finally use the memory above the 640 KB line, and 3.1 in 1992 made it respectable. All of them were cooperative and all of them sat on DOS, so one program that stopped answering could stop all the others with it.</p>
 
-<p>Windows 95, in August 1995, changed what a PC looked like. A taskbar along the bottom with a Start button at the end of it, long file names, preemptive multitasking for the new 32-bit programs, and Plug and Play, which meant the PC itself handed out IRQs and DMA channels and you no longer had to. It still booted from DOS and kept a great deal of the old world inside so that old programs would run. That compromise is why it sold so well, and also why it crashed so much.</p>
+<p>Windows 95, in August 1995, changed what a PC looked like. A taskbar along the bottom with a Start button at the end of it, long file names, preemptive multitasking for the new 32-bit programs, and Plug and Play, which meant the PC itself handed out IRQs and DMA channels and you no longer had to. It also taught a generation that the way to turn a computer off was to press Start. It still booted from DOS and kept a great deal of the old world inside so that old programs would run. That compromise is why it sold so well, and also why it crashed so much.</p>
 
-<!-- DIEGO: what was your first Windows - 3.0, 3.1, 95? - and is there a memory of the Windows 95 launch, or of Plug and Play actually working (or not), worth telling? -->
+<p>My first Windows was 3.1, on my dad's IBM ThinkPad. I remember changing the screen from 256 colours to millions and watching the icons change. I installed Trumpet Winsock, a TCP/IP stack, to dial up to the internet, and browsed the web with Netscape Navigator. It was amazing! Then one day my dad brought home the box of Windows 95, and I can still remember the moment we installed it from the CD and saw the new interface - and the videos that came on the CD with it. Remember the Weezer video! An operating system that came with a music video on the disc, and at the time it seemed perfectly normal.</p>
 
 <p>The other Windows, NT, arrived in 1993 on a completely different kernel, and the two lines only met with Windows XP in 2001. NT belongs on the next page, because the interesting part of it is underneath.</p>
 

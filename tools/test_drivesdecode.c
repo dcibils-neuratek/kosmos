@@ -432,6 +432,68 @@ static void test_names(void)
     check(strcmp(name, "PHOTOS") == 0, "an unused name is not numbered");
 }
 
+/*
+ * **An internal disk's partitions, the M700's as Windows and Kosmos left it**
+ * (`drives_part_is_data`): only Windows' own volume is a person's, and the
+ * rest - the firmware's, Microsoft's reserved, recovery, Kosmos's `/Home` -
+ * are the machine's. The type GUIDs as the specification spells them, put
+ * into a GPT's byte order here by reading them back with `drives_guid_text`.
+ */
+static void put_type(struct drives_part *p, const char *text)
+{
+    static const unsigned order[16] = { 3, 2, 1, 0, 5, 4, 7, 6,
+                                        8, 9, 10, 11, 12, 13, 14, 15 };
+    unsigned i, at = 0;
+    char back[37];
+
+    for (i = 0; i < 16u; i++) {
+        unsigned v;
+
+        if (text[at] == '-') {
+            at++;
+        }
+
+        sscanf(text + at, "%2x", &v);
+        p->type_guid[order[i]] = (uint8_t)v;
+        at += 2;
+    }
+
+    drives_guid_text(p->type_guid, back);
+    check(strcmp(back, text) == 0, "a type GUID put in the GPT's byte order reads back");
+}
+
+static void test_data_partitions(void)
+{
+    struct drives_part p;
+
+    memset(&p, 0, sizeof(p));
+    p.gpt = true;
+
+    put_type(&p, "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7");
+    check(drives_part_is_data(&p), "Windows' basic data partition is a person's");
+    put_type(&p, "C12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+    check(!drives_part_is_data(&p), "the EFI system partition is the machine's");
+    put_type(&p, "E3C9E316-0B5C-4DB8-817D-F92DF00215AE");
+    check(!drives_part_is_data(&p), "Microsoft's reserved partition is the machine's");
+    put_type(&p, "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC");
+    check(!drives_part_is_data(&p), "Windows' recovery partition is the machine's");
+    put_type(&p, "8A9DC8A8-83CF-4F7F-962B-43157A68F14A");
+    check(!drives_part_is_data(&p), "Kosmos's own partition is the machine's");
+    put_type(&p, "0FC63DAF-8483-4772-8E79-3D69D8477DE4");
+    check(!drives_part_is_data(&p), "a Linux filesystem is not listed");
+
+    memset(&p, 0, sizeof(p));
+    p.type = 0x07;
+    check(drives_part_is_data(&p), "an MBR partition of type 0x07 - NTFS, exFAT - is a person's");
+    p.type = 0x0C;
+    check(drives_part_is_data(&p), "an MBR FAT32 partition is a person's");
+    p.type = 0x27;
+    check(!drives_part_is_data(&p), "an MBR Windows recovery partition (0x27) is not");
+    p.type = 0x83;
+    check(!drives_part_is_data(&p), "an MBR Linux partition is not");
+    check(!drives_part_is_data(NULL), "no partition is nobody's");
+}
+
 int main(void)
 {
     test_mbr();
@@ -439,6 +501,7 @@ int main(void)
     test_kfs();
     test_fsinfo();
     test_names();
+    test_data_partitions();
 
     if (failures > 0) {
         printf("FAIL: %d of %d checks on where a drive's volumes are\n",

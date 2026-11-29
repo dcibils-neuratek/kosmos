@@ -96,7 +96,7 @@ extern void posix_changes_kept(void) __attribute__((weak));
 /* Its own endpoint, the USB driver's *read* endpoint, and the console's.
  * Never the write endpoint: `/Drives` is read-only by what it was handed
  * rather than by what it agrees to. */
-void drives_server(long endpoint, long blocks, long console);
+void drives_server(long endpoint, long blocks, long console, long disks);
 
 /* /Home (`docs/diskfs.md` step 3): its own endpoint, the USB driver's read
  * and write endpoints for a stick's partition and a SATA disk's, the devices server's for the
@@ -179,7 +179,8 @@ void vmm_server(long running, long ram, long setup, long more1, long more2, long
  * not carry. Weak, as `kosmos_project_role` is - the system's image has no
  * such function, and init starts the role only from that image.
  */
-extern void ntfs_server(long endpoint, long blocks_cap, long console_cap)
+extern void ntfs_server(long endpoint, long blocks_cap, long console_cap,
+                        long disks_cap)
     __attribute__((weak));
 
 /*
@@ -1954,7 +1955,7 @@ int main(unsigned long arg)
 
     if (arg == ROLE_DRIVES) {
         named("drives");
-        drives_server(0, 1, 2);
+        drives_server(0, 1, 2, kosmos_cap_check(3) == 0 ? 3 : -1);
     }
 
     if (arg == ROLE_DISKFS) {
@@ -2020,7 +2021,9 @@ int main(unsigned long arg)
         named("ntfs");
 
         if (ntfs_server) {
-            ntfs_server(0, 1, 2);
+            /* The SATA disks' endpoint where init gave one: an ntfs.elf
+             * newer than the init that started it is given three. */
+            ntfs_server(0, 1, 2, kosmos_cap_check(3) == 0 ? 3 : -1);
         } else {
             say("ntfs: this image has no NTFS server\n");
         }

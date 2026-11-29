@@ -20,9 +20,7 @@
 
 <h2>Something underneath</h2>
 
-<p>In 1990 I was writing BASIC. BASIC is a good way to start, because it hides almost everything from you, and sooner or later you start to wonder what it is hiding.</p>
-
-<!-- DIEGO: what machine was the BASIC on - a PC with GW-BASIC or QBasic, a home computer, a school machine? And what was the first program you remember being proud of? -->
+<p>In 1990 I was writing BASIC. It was GW-BASIC, on a home PC with an 8086 in it, and later QBasic on a 386. BASIC is a good way to start, because it hides almost everything from you, and sooner or later you start to wonder what it is hiding.</p>
 
 <p>Once that question arrived, it stayed. I typed <code>RUN</code> and something gave my program the processor. I asked for a file and something knew where on the disk it was. I pressed a key and something turned a change of voltage on a wire into the letter <code>A</code> on the screen. My program did none of that. So who did, and how?</p>
 
@@ -30,9 +28,7 @@
 
 <h2>The machine with its lid off</h2>
 
-<p>What made the question stick was hardware. The PCs of the early nineties were machines you opened. You bought a part, took the cover off, pushed a card into a slot, and very often it didn't work. Finding out why was the best education I could have asked for.</p>
-
-<!-- DIEGO: what was your first PC of your own - which processor (8088, 286, 386, 486?), how much memory, and did you build it or buy it? -->
+<p>What made the question stick was hardware. My first PC of my own was an IBM PC XT, with an 8088, an amber monitor, and IBM DOS. The PCs I grew up with were machines you opened. You bought a part, took the cover off, pushed a card into a slot, and very often it didn't work. Finding out why was the best education I could have asked for.</p>
 
 <h3>Processors</h3>
 
@@ -44,23 +40,21 @@
 
 <p>Memory was where software and hardware first argued with each other in plain sight. DOS ran programs in the first 640 KB of the address space, because the IBM PC's design in 1981 drew the line there. Above it, up to one megabyte, lived the video memory, the BIOS and the cards' own memory. Memory you had paid for beyond that had to be reached the hard way: through expanded memory, which swapped pages of it into a window below the line, or through extended memory, which needed a driver and a processor that could get there.</p>
 
-<p>So anybody who tinkered with a PC then learned <code>CONFIG.SYS</code> and <code>AUTOEXEC.BAT</code>. <code>HIMEM.SYS</code>, <code>EMM386.EXE</code>, <code>DEVICEHIGH</code>, <code>LOADHIGH</code>. You moved drivers about one at a time, rebooting after every change, until a game that wanted 590 KB free had 590 KB free. It was absurd. It was also the best lesson in how a machine's address space is laid out that I know of. Years later, when a textbook explained physical and virtual addresses, the tinkering had already taught me why they mattered.</p>
+<p>So anybody who tinkered with a PC then learned <code>CONFIG.SYS</code> and <code>AUTOEXEC.BAT</code>. <code>HIMEM.SYS</code>, <code>EMM386.EXE</code>, <code>DEVICEHIGH</code>, <code>LOADHIGH</code>. You moved drivers about one at a time, rebooting after every change, until a game that wanted 590 KB free had 590 KB free. So there you were, with megabytes of memory in the machine, spending an evening negotiating over the first 640 KB of it. It was absurd. It was also the best lesson in how a machine's address space is laid out that I know of. Years later, when a textbook explained physical and virtual addresses, the tinkering had already taught me why they mattered.</p>
 
 <p class="note"><b>A megabyte is a lot of address space.</b> The 640 KB line is often blamed on a remark about it being enough for anybody, and nobody has ever shown that the remark was made. The real story is duller and more useful. The IBM PC's designers had to fit the screen, the BIOS and the expansion cards somewhere in the 8088's one megabyte, and they put them at the top. A decision about where hardware sits in the address space became, for a decade, the shape of every program on the most popular computer in the world.</p>
 
 <h3>The Sound Blaster, and three numbers</h3>
 
-<p>Then came sound cards, and Creative's Sound Blaster above all of them. A Sound Blaster of that era wanted you to know three things about it: its I/O port, usually 220; its interrupt line, its IRQ, often 5 or 7; and its DMA channel, often 1. Every game's setup program asked you the same three questions, and a wrong answer got you silence, a crash, or one sound effect followed by nothing at all.</p>
+<p>Then came sound cards, and Creative's Sound Blaster above all of them. Mine was a Sound Blaster 16, and it is where I found out what an IRQ and DMA were! A Sound Blaster of that era wanted you to know three things about it: its I/O port, usually 220; its interrupt line, its IRQ, often 5 or 7; and its DMA channel, often 1. Every game's setup program asked you the same three questions, and a wrong answer got you silence, a crash, or one sound effect followed by nothing at all.</p>
 
 <p>Those three numbers turn out to be a complete introduction to how a device talks to a processor. The port is where the processor writes commands and reads status. The interrupt is how the card asks for attention when it needs it, so the processor doesn't have to keep checking. DMA is how the card moves a whole buffer of samples in or out of memory by itself while the processor gets on with something else, and says so when it's done. Commands, a signal, and bulk data moving on its own. A driver today has the same shape, and so do Kosmos's drivers: a message says what to do, a shared region holds the data, and an interrupt says when.</p>
-
-<!-- DIEGO: which Sound Blaster was it (the original, the 2.0, a Pro, a 16, an AWE32?), and what did getting its IRQ and DMA right - or wrong - teach you? Was there a clash with another card you remember? -->
 
 <p>Two cards that wanted the same interrupt would break each other, and nothing told you why. A network card and a sound card both on IRQ 5 meant one of them simply stopped working. Plug and Play, later, was the PC finally getting somebody in charge of handing those lines out, and that somebody was the operating system.</p>
 
 <h3>3D cards</h3>
 
-<p>The 3D card came last, and it was the most exciting of all. In the second half of the nineties you could buy a card whose only job was drawing textured triangles. You plugged it in beside the card that drew your desktop, joined the two with a short cable round the back, and a game you already owned turned into a different game: smooth where it had been blocky, and fast. I have never had a clearer demonstration that what a computer can do is decided by its hardware and its software together. That story has its own page, <a href="3d.html">Machines that drew in three dimensions</a>.</p>
+<p>The 3D card came last, and it was the most exciting of all. In the second half of the nineties you could buy a card whose only job was drawing textured triangles. You plugged it in beside the card that drew your desktop, joined the two with a short cable round the back, and a game you already owned turned into a different game: smooth where it had been blocky, and fast. Mine was a Voodoo 2, and the day I ran Quake on it is one I always remember. I have never had a clearer demonstration that what a computer can do is decided by its hardware and its software together. That story has its own page, <a href="3d.html">Machines that drew in three dimensions</a>.</p>
 
 <h2>A collector, by definition</h2>
 
@@ -70,13 +64,13 @@
 
 <h2>Hardware and software, together</h2>
 
-<p>Somewhere in all of that I found the thing that has interested me ever since: hardware and software are one subject. What I find most interesting is the seam between them, where a program's idea of the world meets the machine's real one and somebody has to translate.</p>
+<p>The moment it all came together for me was Linux. When I started working with it, I remember booting Slackware on my 486 and realising that it was all files - and that the devices were files too, sitting in <code>/dev</code>! Then I learned to compile kernels and to optimise the images, and spent all-nighters watching <code>gcc</code> work - which is exactly as thrilling as it sounds to anybody who has never done it, and somehow I loved it.</p>
+
+<p>That was when I understood that hardware and software are one subject. What I find most interesting is the seam between them, where a program's idea of the world meets the machine's real one and somebody has to translate.</p>
 
 <p>That seam is the operating system. It decides how a timer interrupt becomes a fair share of the processor, how a page of physical memory becomes part of a program's world, and how a card's buffer of samples becomes a sound that arrives on time. The jumpers, the drivers and the 640 KB line all lived there. Once I saw it like that I never stopped finding it interesting, and I spent a career in IT around the systems that do that translation - running them, reading about them, arguing about them, and taking notes.</p>
 
-<p>One of those systems changed what I thought an operating system could be. BeOS, running on the same PC where Windows could barely keep up with what I asked of it, did amazing things. It showed me the path to alternative operating systems, and I have leaned on it for inspiration ever since. It has a section of its own, <a href="ones-that-got-away.html#beos">BeOS: the Media OS</a>.</p>
-
-<!-- DIEGO: was there one moment when it "clicked" that software and hardware were the same subject - a book, a teacher, a machine you took apart, a crash you finally understood? -->
+<p>One of those systems changed what I thought an operating system could be. BeOS R5, on a Pentium where Windows could barely keep up with what I asked of it, did amazing things. It showed me the path to alternative operating systems, and I have leaned on it for inspiration ever since. It has a section of its own, <a href="ones-that-got-away.html#beos">BeOS: the Media OS</a>.</p>
 
 <p>At twenty, in college, I called building one a life goal. It took a long time to get to, and this book is what happened when I did. But first, the road.</p>
 

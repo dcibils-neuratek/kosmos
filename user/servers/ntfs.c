@@ -47,6 +47,13 @@ static long console = -1;
 static uint8_t *region;         /* where the driver's bytes arrive */
 static uint32_t handle;         /* what BLOCK_OP_OPEN answered */
 
+/* **The SATA driver's, for a volume on the computer's own disk** - a unit
+ * with DRIVES_UNIT_DISK set (`drivesproto.h`, `docs/drives.md`, *Internal
+ * disks*) - with a region and a handle of its own, as the drive server's. */
+static long disks = -1;
+static uint8_t *disk_region;
+static uint32_t disk_handle;
+
 struct mount {
     bool                 used;
     uint32_t             unit;
@@ -78,15 +85,21 @@ static bool read_volume(void *ctx, uint64_t lba, uint32_t count, void *into)
         return false;
     }
 
+    const bool disk = (m->unit & DRIVES_UNIT_DISK) != 0u;
+
+    if (disk && (disks < 0 || disk_region == NULL)) {
+        return false;
+    }
+
     memset(&msg, 0, sizeof(msg));
     msg.length = sizeof(*req);
     req->op = BLOCK_OP_READ;
-    req->unit = m->unit;
+    req->unit = m->unit & ~DRIVES_UNIT_DISK;
     req->lba = m->first + lba;
     req->count = count;
-    req->handle = handle;
+    req->handle = disk ? disk_handle : handle;
 
-    if (kosmos_call(blocks, &msg, &rep) != 0 || rep.length < sizeof(out)) {
+    if (kosmos_call(disk ? disks : blocks, &msg, &rep) != 0 || rep.length < sizeof(out)) {
         return false;
     }
 
@@ -96,7 +109,7 @@ static bool read_volume(void *ctx, uint64_t lba, uint32_t count, void *into)
         return false;
     }
 
-    memcpy(into, region, (size_t)count * SECTOR);
+    memcpy(into, disk ? disk_region : region, (size_t)count * SECTOR);
     return true;
 }
 
@@ -331,11 +344,12 @@ static void answer(const struct message *msg, uint64_t sender, long cap)
     fail(sender, DRIVES_ERR_BAD_OP);
 }
 
-void ntfs_server(long endpoint, long blocks_cap, long console_cap)
+void ntfs_server(long endpoint, long blocks_cap, long console_cap, long disks_cap)
 {
     long region_cap, at;
 
     blocks = blocks_cap;
+    disks = disks_cap;
     console = console_cap;
     kntfs_say_with(say_line);
 
@@ -367,6 +381,31 @@ void ntfs_server(long endpoint, long blocks_cap, long console_cap)
         }
 
         handle = out.handle;
+    }
+
+    /* And the SATA driver's region, the same way; refused, and only the
+     * sticks' NTFS volumes open. */
+    if (disks >= 0) {
+        struct message msg, rep;
+        struct block_request *req = (struct block_request *)msg.data;
+        struct block_reply out;
+        long disk_cap = kosmos_mem_create(REGION_PAGES);
+        long disk_at = disk_cap < 0 ? -1 : kosmos_mem_map(disk_cap);
+
+        memset(&msg, 0, sizeof(msg));
+        msg.length = sizeof(*req);
+        msg.cap_plus_one = (uint32_t)(disk_cap + 1);
+        req->op = BLOCK_OP_OPEN;
+
+        if (disk_at < 0 || kosmos_call(disks, &msg, &rep) != 0 || rep.length < sizeof(out)
+            || (memcpy(&out, rep.data, sizeof(out)), out.error != BLOCK_OK)) {
+            say(console, "ntfs: the SATA driver would not take its buffer; "
+                         "only sticks are read\n");
+            disks = -1;
+        } else {
+            disk_region = (uint8_t *)(uintptr_t)disk_at;
+            disk_handle = out.handle;
+        }
     }
 
     say(console, "ntfs: serving the drive server\n");

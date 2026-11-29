@@ -13,6 +13,7 @@
  * specification's checks; this reads the array it points at.
  */
 
+#include <string.h>
 #include <strings.h>
 
 #include "drives_decode.h"
@@ -121,6 +122,32 @@ void drives_guid_text(const uint8_t guid[16], char out[37])
     }
 
     out[at] = '\0';
+}
+
+bool drives_part_is_data(const struct drives_part *p)
+{
+    /* EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, as a GPT keeps it: the first
+     * three fields little-endian, the last two as written. */
+    static const uint8_t basic_data[16] = {
+        0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44,
+        0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7,
+    };
+
+    if (p == NULL) {
+        return false;
+    }
+
+    if (p->gpt) {
+        return memcmp(p->type_guid, basic_data, 16) == 0;
+    }
+
+    switch (p->type) {
+    case 0x01: case 0x04: case 0x06: case 0x07:
+    case 0x0B: case 0x0C: case 0x0E:
+        return true;
+    default:
+        return false;
+    }
 }
 
 bool gpt_entry_array(const uint8_t *header, unsigned size, unsigned most_bytes,

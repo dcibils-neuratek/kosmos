@@ -7203,8 +7203,14 @@ if role == ROLE_INIT then
   -- one boot path where a spawn that is skipped would leave `/Drives`
   -- unmounted and every program asking about it getting a different error.
   --
+  --
+  -- **And `DISKS_EP`, the computer's own disks** (`docs/drives.md`,
+  -- *Internal disks*): the M700's Windows volume at `/Drives` beside a
+  -- stick's. Read only, like `BLOCKS_EP`, and the SATA driver refuses a read
+  -- of `/Home`'s and `/Sandboxes`' partitions to every holder of it.
+  --
   start("the drive server", ROLE_DRIVES,
-        { DRIVES_EP, BLOCKS_EP, CONSOLE_EP })
+        { DRIVES_EP, BLOCKS_EP, CONSOLE_EP, DISKS_EP })
 
   -- And the notification server, which needs nothing but the console to say
   -- what it was told: who sent a post is the kernel's to say (`SYS_SENDER`).
@@ -7392,7 +7398,7 @@ if role == ROLE_INIT then
 
       if region then
         id, why = sys.spawn_image(region, length, ROLE_NTFS,
-                                  { NTFS_EP, BLOCKS_EP, CONSOLE_EP }, 0)
+                                  { NTFS_EP, BLOCKS_EP, CONSOLE_EP, DISKS_EP }, 0)
       end
 
       if id then

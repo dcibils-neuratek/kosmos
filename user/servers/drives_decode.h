@@ -143,6 +143,22 @@ unsigned gpt_partitions(const uint8_t *entries, unsigned bytes,
 void drives_guid_text(const uint8_t guid[16], char out[37]);
 
 /*
+ * **Whether a partition on a computer's own disk is where a person keeps
+ * files** (`docs/drives.md`, *Internal disks*): what Windows gives a drive
+ * letter. A GPT partition of the type Microsoft calls basic data
+ * (EBD0A0A2-B9E5-4433-87C0-68B6B72699C7), which is what Windows, a FAT
+ * volume and an exFAT volume are made as; or an MBR partition of the types
+ * those three are: 0x07, and FAT's 0x01, 0x04, 0x06, 0x0B, 0x0C and 0x0E.
+ *
+ * Everything else a disk like that carries is the machine's and not the
+ * person's - the EFI system partition the firmware boots from, Microsoft's
+ * reserved one, Windows' recovery, Kosmos's own `/Home` and `/Sandboxes`,
+ * Linux's - and `/Drives` lists a stick's partitions whatever they are but
+ * an internal disk's only when this says yes.
+ */
+bool drives_part_is_data(const struct drives_part *p);
+
+/*
  * Where a GPT header says its entry array is, and how it is shaped. False for
  * a header `gpt_header_at` would refuse, or one whose array is too large to
  * be read in one go by the caller's standards - which the caller says with
