@@ -149,11 +149,11 @@ def cover():
 def css(trim):
     w, h = trim
     return f"""
-@page {{ size: {w}in {h}in; margin: 0.8in 0.65in 0.85in 0.9in;
+@page {{ size: {w}in {h}in; margin: 0.7in 0.6in 0.75in 0.8in;
   @bottom-right {{ content: counter(page); font: 9pt var(--title); color: #737d90; }}
   @top-right {{ content: string(chapter); font: 8.5pt var(--title); color: #737d90;
                 letter-spacing: .04em; }} }}
-@page :left {{ margin: 0.8in 0.9in 0.85in 0.65in;
+@page :left {{ margin: 0.7in 0.8in 0.75in 0.6in;
   @bottom-left {{ content: counter(page); font: 9pt var(--title); color: #737d90; }}
   @bottom-right {{ content: none; }}
   @top-left {{ content: string(part); font: 8.5pt var(--title); color: #737d90;
@@ -164,9 +164,25 @@ def css(trim):
 @page :blank {{ @bottom-right {{ content: none; }} @top-right {{ content: none; }}
                 @bottom-left {{ content: none; }} @top-left {{ content: none; }} }}
 
-html {{ background: #fff; }}
+/* A book's type scale. The screen stylesheet sizes in pixels for a reading
+   width of 78rem; on a 6 x 9 in page that came out at 16 pt for a lead and
+   20 pt for a section, and the book at 906 pages. The root is 9.5 pt so that
+   every rem-based margin shrinks with the text. */
+html {{ background: #fff; font-size: 9.5pt; }}
 body {{ width: auto; max-width: none; margin: 0; padding: 0; border-radius: 0;
-       box-shadow: none; font-size: 10.5pt; line-height: 1.5; background: #fff; }}
+       box-shadow: none; font-size: 9.5pt; line-height: 1.42; background: #fff; }}
+h1 {{ font-size: 17pt; margin: 0 0 .6rem; }}
+h2 {{ font-size: 12.5pt; margin: 1.6rem 0 .5rem; padding-top: .7rem; }}
+h3 {{ font-size: 10.5pt; margin: 1.2rem 0 .35rem; }}
+h4 {{ font-size: 9.5pt; margin: 1rem 0 .3rem; }}
+p.lead {{ font-size: 11pt; line-height: 1.4; }}
+p.part {{ font-size: 7.5pt; }}
+p, ul, ol, dl, table, pre {{ margin-bottom: .8em; }}
+dl dt {{ font-size: 8.8pt; }}
+th {{ font-size: 7.5pt; }}
+figure {{ margin: 1.2rem 0 1.3rem; }}
+figcaption, p.caption {{ font-size: 7.8pt; line-height: 1.4; }}
+p.signature {{ font-size: 11pt; }}
 a {{ color: inherit; background: none; }}
 a[data-outside] {{ color: inherit; }}
 
@@ -191,17 +207,17 @@ a[data-outside] {{ color: inherit; }}
                     padding-left: .6em; font-variant-numeric: tabular-nums; }}
 
 section.chapter {{ break-before: right; }}
-section.chapter h1 {{ string-set: chapter content(text); font-size: 22pt; line-height: 1.15; }}
+section.chapter h1 {{ string-set: chapter content(text); font-size: 17pt; line-height: 1.15; }}
 section.chapter .part {{ string-set: part content(text); }}
 h2, h3, h4 {{ break-after: avoid; }}
 p, li {{ orphans: 3; widows: 3; }}
 figure, .note, p.why {{ break-inside: avoid; }}
-pre {{ font-size: 8.3pt; white-space: pre-wrap; overflow: visible; }}
+pre {{ font-size: 7.6pt; line-height: 1.4; white-space: pre-wrap; overflow: visible; }}
 pre code {{ white-space: pre-wrap; }}
 figure.diagram > .frame {{ overflow: visible; }}
 figure.diagram svg {{ min-width: 0; }}
 figure img {{ max-width: 100%; height: auto; }}
-table {{ display: table; table-layout: fixed; width: 100%; overflow: visible; font-size: 8.8pt; }}
+table {{ display: table; table-layout: fixed; width: 100%; overflow: visible; font-size: 8pt; }}
 th, td {{ overflow-wrap: anywhere; padding-right: .6em; }}
 code, kbd {{ overflow-wrap: anywhere; }}
 dl, pre {{ overflow: visible; }}
