@@ -69,6 +69,19 @@ import scratch                                               # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+
+def guest_line(command):
+    """A sandbox's command as Kosmos's shell must be given it: what follows
+    ` -- ` is the guest's own shell line, so it is one word, single-quoted
+    the POSIX way (a `'` inside is `'\\''`). Since 0.12.144 the prompt is a
+    real shell, and `;`, `|`, `$` and `>` unquoted were its own."""
+    head, sep, rest = command.partition(" -- ")
+
+    if not sep:
+        return command
+
+    return head + " -- '" + rest.replace("'", "'\\''") + "'"
+
 def main():
     image = sys.argv[1]
     folder = scratch.path("sandbox-home")
@@ -177,6 +190,7 @@ def main():
         return guest.seen[since:].replace("\r", "")
 
     def do(command, wait_for, seconds=60):
+        command = guest_line(command)
         at = len(guest.seen)
         guest.type(command)
         return until(wait_for, at, seconds)

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From the terminal to the GUI - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Prologue</span>
+  <a class="next" href="kernels.html">Next: Kernels and microkernels</a></nav>
+
+<p class="part">Prologue</p>
+<h1>From the terminal to the GUI</h1>
+<p class="lead">How people came to talk to computers: first by typing at a shared machine, then by typing at their own, then by pointing. Each step got something right that the next one forgot, and a system built today gets to keep all of it.</p>
+
+<h2>Sharing one enormous machine</h2>
+
+<p>The first operating systems were for the machine's owners, who wanted it kept busy. A computer in the 1950s cost a fortune an hour, and a person sitting at it thinking was wasting that fortune. So work was batched. You handed in a deck of punched cards, the operators ran it along with everybody else's, and you came back later for a printout. The operating system's job was to move from one job to the next without a human in between.</p>
+
+<p>Time-sharing turned that inside out. MIT's CTSS, demonstrated in 1961 under Fernando Corbató, let many people at many terminals each feel they had the machine to themselves, by switching between them faster than any of them could notice. Every operating system since has been built on that trick, Kosmos included: each program believes it owns the processor, and something underneath shares it out. Nebula's scheduler is a descendant of it, sixty years on.</p>
+
+<p>The terminals were Teletypes, typewriters wired to the computer and printing on a roll of paper. That is why Unix still calls a terminal a <code>tty</code>, and why the oldest Unix commands are so short. Everything you typed, the machine printed back, slowly and loudly, so a two-letter command was a kindness to everybody in the room.</p>
+
+<h2>Unix, on a cast-off PDP-7</h2>
+
+<p>Multics was the grand time-sharing project of the sixties, shared between MIT, General Electric and Bell Labs, and it was so ambitious that Bell Labs pulled out of it in 1969. Two people who had worked on it, Ken Thompson and Dennis Ritchie, wanted to keep the parts they had liked. Thompson wrote the first Unix that year on a PDP-7 nobody was using. Over the next few years it moved to the PDP-11, grew a language of its own - Ritchie's C - and in 1973 was rewritten in it. An operating system written in a high-level language could be carried to another machine, which was new, and it is most of the reason Unix outlived every computer it started on.</p>
+
+<p>What Unix got right is a short list of general mechanisms. A file is a stream of bytes, and nearly everything is a file. A process is a process. And in 1973, at Doug McIlroy's urging, came the pipe, which wires the output of one program straight into the input of the next. Small tools nobody designed to work together can be combined into something nobody planned: <code>sort file | uniq -c | sort -rn | head</code> is four programs by four people, written for four reasons, doing a job none of them knows about. I love that idea, and the Kosmos prompt has pipes because of it. The <a href="../using/shell.html">shell</a> is where they live.</p>
+
+<p>Unix also stopped partway. "Everything is a file" had exceptions from the start, and the exceptions grew. Plan 9 is the story of somebody going back to finish the job, and it is on <a href="ones-that-got-away.html">the ones that got away</a>.</p>
+
+<p class="note"><b>Why Unix speaks in two letters.</b> <code>ls</code>, <code>cp</code>, <code>mv</code>, <code>rm</code>, <code>cd</code>. On a Teletype printing ten characters a second, every letter cost a tenth of a second of clatter and a bit more ink. The paper went long ago and the names stayed. Kosmos's prompt keeps <code>ls</code> and <code>cd</code> because my fingers know them.</p>
+
+<h2>A computer of your own: CP/M and DOS</h2>
+
+<p>Then computers got small enough to own. The microcomputers of the late seventies needed an operating system too, a much smaller one: one user, one program at a time, a floppy disk. Gary Kildall's CP/M, from 1974, was that system, and it had one idea that mattered enormously. It put everything that knew about a particular machine - the console, the disk drives - in a small separate piece called the BIOS, so the rest of CP/M could run on any machine whose maker wrote one. A thin layer that knows the hardware, and a system above it that can ignore it: Kosmos draws the same line between <code>hal/</code> and everything else.</p>
+
+<p>When IBM built its Personal Computer in 1981, the operating system came from Microsoft, which had bought it from Seattle Computer Products, where Tim Paterson had written it in 1980 to look a lot like CP/M. It shipped as PC DOS, and as MS-DOS on everybody else's machines, and for most of the next fifteen years DOS was what a PC was.</p>
+
+<p>By the standards of the time-sharing world, DOS was barely an operating system. It ran one program, and that program could do anything it liked to the machine: write straight into the screen's memory, reprogram the timer, take over the keyboard's interrupt. The fastest programs all did, because going through DOS was slow. That made the PC a wonderful place to learn. You could reach every piece of hardware directly, and if you wanted to know how the keyboard worked, you hooked its interrupt and watched.</p>
+
+<!-- DIEGO: which DOS did you grow up on - MS-DOS 3.3, 5, 6.22? - and was there a program you wrote, or a TSR you used, that hooked an interrupt or wrote straight to video memory? -->
+
+<p>The flip side is that every program could also break everything, and on DOS one bad pointer meant a reboot. Most of what came after DOS on the PC was the slow work of putting the operating system back between the programs and the machine while keeping the programs fast.</p>
+
+<h2>Pointing: Engelbart, and Xerox PARC</h2>
+
+<p>The other road started in 1968, when Douglas Engelbart stood on a stage in San Francisco and showed, live, a mouse, windows of text, hypertext links, and two people editing the same document from different places. People call it the Mother of All Demos, and a remarkable amount of the next fifty years was in it.</p>
+
+<p>At Xerox's research centre in Palo Alto, PARC, a group took that further and built the Alto in 1973: a personal computer with a bitmapped screen, a mouse, overlapping windows, and the Smalltalk environment Alan Kay's group wrote for it, where everything on the screen was an object you could open up and change while it ran. PARC gave the world Ethernet and the laser printer in the same years, which is a lot for one building. Xerox sold the ideas as the Star in 1981, at a price that made sure almost nobody bought one.</p>
+
+<h2>The Lisa, the Macintosh, and the idea of a desktop</h2>
+
+<p>People from Apple saw the Alto in 1979. Apple shipped the Lisa in 1983 and the Macintosh in January 1984. The Lisa had the more ambitious system - a hard disk, several programs open at once - and cost about ten thousand dollars. The Macintosh had 128 KB of memory, ran one program at a time with no protection at all, cost a quarter as much, and changed everything.</p>
+
+<p>What the Mac got right was consistency. One menu bar, always at the top. The same commands under the same keys in every application, because Apple wrote down how an application should behave and developers mostly did what they were told. Copy and paste that worked between programs. Once you had learned one Mac application you had learned most of the next. That is a property of the whole system, it belongs to no single program, and once it is lost it is very hard to get back.</p>
+
+<p>The price was what Apple left out to fit in 128 KB. Multitasking came later and was cooperative - MultiFinder in 1987, then System 7 in 1991 - so every program had to hand the processor back by itself, and one that didn't froze the machine. There was no memory protection either, so one bad program could bring down the rest. The classic Mac OS carried both all the way to its end in 2001, and they are why Apple went shopping for a new operating system in the nineties. That story is on <a href="ones-that-got-away.html">the ones that got away</a>.</p>
+
+<!-- DIEGO: did you use a classic Mac - System 6, System 7, Mac OS 8 or 9 - and what did it feel like next to the PCs you were taking apart? -->
+
+<p class="note"><b>Mac OS 9, again.</b> One of Astra's desktops, Pewter, is drawn in Mac OS 9.2's manner and reimagined for now, with a menu bar along the top and one way of doing things. A desktop in Kosmos is a file you choose at boot, so the menu bar can come back while the rest of the system carries on exactly as it was. <a href="../system/astra.html">Astra</a> has the rest.</p>
+
+<h2>The Amiga, already doing it right</h2>
+
+<p>In July 1985 Commodore launched the Amiga 1000, and it did something no other personal computer at its price did: real, preemptive multitasking. Its kernel, Exec, switched between programs on a timer whenever it decided to, and programs talked to each other and to the system by sending messages to ports. Alongside that it had custom chips for graphics and sound that played digitised stereo and moved pictures around the screen in ways a PC of 1985 could only dream of. Several programs running at once, all of them answering, with sound that kept going while you dragged a window - in 1985.</p>
+
+<p>It had no memory protection, because the 68000 it ran on couldn't provide any, so a bad program could still take everything down, and the famous "Guru Meditation" message was what you saw when one did. Underneath, though, a small kernel passing messages between tasks was the closest thing to a microkernel most people could buy, and the Amiga was the best proof of the decade that a personal computer could feel alive. What happened to it after Commodore collapsed in 1994 belongs on <a href="ones-that-got-away.html">the ones that got away</a>.</p>
+
+<!-- DIEGO: did you ever own or use an Amiga (or an Atari ST) - and if so, what was the moment it showed you something a PC of the time could not do? -->
+
+<p class="note"><b>Preemptive and cooperative.</b> In cooperative multitasking, a program runs until it decides to stop, and the system trusts it to decide soon. In preemptive multitasking, a timer interrupt arrives every few milliseconds and the system takes the processor back whether the program is finished or not. The first is simpler and lets any program freeze all the others. The second is what lets a busy program and a responsive desktop share one machine, and it is what Kosmos's scheduler does, with something QNX taught it on top: a more urgent thread takes the processor the moment it is ready. <a href="../system/scheduler.html">The scheduler</a> explains how.</p>
+
+<h2>Windows, from 1.0 to 95</h2>
+
+<p>Microsoft's answer came in November 1985: Windows 1.0, running on top of DOS, with its windows tiled side by side because they couldn't overlap. Windows 2.0 in 1987 overlapped them, and Apple sued over the look of it and, after years in court, lost. Windows 3.0 in 1990 was the first one people bought in huge numbers, because it could finally use the memory above the 640 KB line, and 3.1 in 1992 made it respectable. All of them were cooperative and all of them sat on DOS, so one program that stopped answering could stop all the others with it.</p>
+
+<p>Windows 95, in August 1995, changed what a PC looked like. A taskbar along the bottom with a Start button at the end of it, long file names, preemptive multitasking for the new 32-bit programs, and Plug and Play, which meant the PC itself handed out IRQs and DMA channels and you no longer had to. It still booted from DOS and kept a great deal of the old world inside so that old programs would run. That compromise is why it sold so well, and also why it crashed so much.</p>
+
+<!-- DIEGO: what was your first Windows - 3.0, 3.1, 95? - and is there a memory of the Windows 95 launch, or of Plug and Play actually working (or not), worth telling? -->
+
+<p>The other Windows, NT, arrived in 1993 on a completely different kernel, and the two lines only met with Windows XP in 2001. NT belongs on the next page, because the interesting part of it is underneath.</p>
+
+<h2>X11, and the Unix desktops</h2>
+
+<p>Unix got its windows from MIT's Project Athena, which built the X Window System in 1984 and reached the version everybody still knows, X11, in 1987. X was designed for a campus full of workstations, and its big idea was network transparency: a program could run on one machine and draw its windows on another machine's screen, across the network, without knowing or caring.</p>
+
+<p>Its other idea was that X would provide the mechanism and leave the policy to others. X drew and routed input; what windows looked like, how you moved them and what the buttons did was up to a separate window manager and a toolkit inside each program. That kept X general, and it made the Unix desktop a patchwork for decades. Motif; then the Common Desktop Environment that Sun, HP and IBM agreed on in the nineties; then KDE from 1996 and GNOME from 1997 on Linux. Each was a serious attempt to give Unix the consistency the Mac had had in 1984, and each was fighting a base layer that left consistency to everyone else.</p>
+
+<p>X got one thing exactly right for me: the thing drawing the screen should be a process of its own, apart from the kernel and apart from the programs, and a program's windows are something it asks that process for. Astra's window server has that shape. Where X disappointed me is frames. Sixty frames a second was never what it was built for, and thirty years of extensions couldn't quite make it so. Wayland, its replacement, comes up on <a href="today.html">where operating systems are now</a>.</p>
+
+<p class="note"><b>A desktop called Corona.</b> CDE, the Solaris desktop of the late nineties, has a mockup among Kosmos's documents: a third desktop, Corona, with a switch between how CDE looked in 1999 and how it might look now. It exists as a page you can play with; the desktop itself is still to be built. I drew it because the look of a workstation in 1999 is part of what this Prologue is about.</p>
+
+<h2>NeXTSTEP: a workstation for one person</h2>
+
+<p>Steve Jobs left Apple in 1985 and founded NeXT, which showed its first computer in 1988. Its operating system, NeXTSTEP, was Unix underneath - Mach and BSD, which come up on the next page - with a desktop drawn by Display PostScript, so the screen used the same imaging model as the printer. Programs were written in Objective-C against a set of object-oriented frameworks and laid out visually in Interface Builder. For a programmer it was years ahead of everything else.</p>
+
+<p>NeXT sold very few computers. But Tim Berners-Lee wrote the first web browser and web server on one at CERN in 1990, id Software built its tools for Doom on them, and in 1996 Apple bought the company and NeXTSTEP became Mac OS X. So the most influential failed computer company of its time is, in a sense, the operating system on every Mac and every iPhone today.</p>
+
+<p>NeXT's lesson for me is that a good system hands a programmer most of an application ready made: a window, a text system, a print panel, a way to save a document. BeOS took that idea up as its kits, and Kosmos takes it from both. An application should be the thinnest layer there is.</p>
+
+<h2>What each one got right</h2>
+
+<p>Put side by side, the road from the Teletype to the desktop is a list of things that were right, each in a system that had to give something else up.</p>
+
+<table>
+<tr><th>System</th><th>What it got right</th><th>What it gave up</th></tr>
+<tr><td>CTSS, Multics</td><td>One machine shared so that each person seems to own it</td><td>The machine was a room</td></tr>
+<tr><td>Unix</td><td>Few general mechanisms; small tools composed with pipes</td><td>The desktop was left to others</td></tr>
+<tr><td>CP/M, DOS</td><td>A thin layer for the hardware, a system above it that can ignore it</td><td>Protection, multitasking, memory past 640 KB</td></tr>
+<tr><td>Alto, Smalltalk</td><td>Windows, a mouse, objects you could open up while they ran</td><td>A research machine nobody could buy</td></tr>
+<tr><td>Macintosh</td><td>One way of doing things, the same in every application</td><td>Preemption and protection, for seventeen years</td></tr>
+<tr><td>Amiga</td><td>Preemptive multitasking, messages, media, in 1985</td><td>Memory protection, and then its company</td></tr>
+<tr><td>Windows 95</td><td>A desktop for everybody, and Plug and Play</td><td>Stability, to keep every old program running</td></tr>
+<tr><td>X11</td><td>The screen as its own process; drawing across a network</td><td>Consistency, and frames on time</td></tr>
+<tr><td>NeXTSTEP</td><td>Frameworks that hand a programmer most of an application</td><td>Sales</td></tr>
+</table>
+
+<p>Every entry in the right-hand column came from its moment: memory measured in kilobytes, a processor with no protection, customers who couldn't be asked to recompile, a company that couldn't afford to wait. A system started now, on a protected processor with gigabytes of memory and nobody to stay compatible with, can take the whole middle column. When I saw that, it was one of the first reasons to build Kosmos.</p>
+
+<p>All of that is what people saw: terminals and desktops. Underneath them, a different argument was going on the whole time, about how much code should run with power over the whole machine. That argument is the next page.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="index.html">Previous: How I found out what an operating system was</a>
+  <a class="next" href="kernels.html">Next: Kernels and microkernels</a></nav>
+</body>
+</html>

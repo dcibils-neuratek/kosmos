@@ -37,6 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import run_screenshot as R                                   # noqa: E402
 import scratch                                               # noqa: E402
+from run_sandbox import guest_line                           # noqa: E402
 
 EARLY = os.environ.get("KOSMOS_SBW_EARLY") == "1"
 
@@ -96,7 +97,7 @@ def main():
                         "sandbox new shell1 --image alpine --memory 128",
                         "sandbox start web"):
             at = len(guest.seen)
-            guest.type(command)
+            guest.type(guest_line(command))
             until(r"\nkosmos> ", at, 240)
 
         at = len(guest.seen)

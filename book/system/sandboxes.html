@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sandboxes - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>How Kosmos works</span></nav>
+
+<p class="part">How Kosmos works</p>
+<h1>Sandboxes</h1>
+
+<p class="lead">A <dfn>sandbox</dfn> is a small operating system running in a
+virtual machine of its own, for a task: Alpine Linux to run a command
+Kosmos has no program for, or to run a Linux browser in a Kosmos window. The
+guest sees only what it was handed - a folder, the network, a disk, a
+screen - which is the capability rule applied to a whole other system.</p>
+
+<h2>How a virtual machine is made of Nebula's parts</h2>
+
+<p>The processor does the hard part: running the guest's instructions
+directly until something needs the host - a device register touched, an
+interrupt to deliver. Nebula's part is small and fits its four concepts. It
+hands out a guest's memory and each of its virtual processors as
+capabilities (<code>SYS_GUEST_CREATE</code>, <code>SYS_GUEST_MAP</code>,
+<code>SYS_VCPU_CREATE</code>), and runs a virtual processor until it exits
+(<code>SYS_VCPU_RUN</code>), handing back why.</p>
+
+<p>Everything else is an ordinary process, the <dfn>monitor</dfn>,
+<code>vmm</code>, one per guest, in C (<code>user/servers/vmm.c</code>, with
+<code>vmm_arm.c</code> and <code>vmm_x86.c</code> for each processor's
+virtualisation). It emulates the guest's devices, all as virtio, the
+standard Linux already has drivers for (<code>vdev.c</code>):</p>
+
+<dl>
+<dt>Folders (virtio-fs)</dt>
+<dd>A folder of <code>/Home</code> shared into the guest, read only if you
+say so (<code>vmmfs.c</code>).</dd>
+<dt>The network (virtio-net)</dt>
+<dd>Outgoing connections through Kosmos's own network stack, and a Kosmos
+port carried to one of the guest's (<code>vmmnet.c</code>).</dd>
+<dt>A disk (virtio-blk)</dt>
+<dd>A file in <code>/Sandboxes</code> as the guest's disk, so what it
+installs is kept (<code>vmmblk.c</code>).</dd>
+<dt>A screen (virtio-gpu)</dt>
+<dd>A 2D screen in a shared region the Linux window draws
+(<code>vmmgpu.c</code>).</dd>
+<dt>Keys and a pointer (virtio-input)</dt>
+<dd>A keyboard and a tablet, fed from the window through a ring
+(<code>vmminput.c</code>).</dd>
+</dl>
+
+<p class="why">Why not port QEMU: it is written against POSIX - threads,
+signals, <code>mmap</code>, descriptors, <code>select</code> - and glib,
+which Kosmos refuses at the system level, and without hardware help it is
+an emulator, running the guest at a small fraction of the machine's speed.
+The shape that fits is the hardware's own virtualisation, split as Kosmos
+splits everything: the mechanism in Nebula, the policy in a process - as KVM
+and QEMU are on Linux, and as seL4 and QNX do it.</p>
+
+<h2>Two architectures</h2>
+
+<p>On ARM the hardware help is EL2, the processor's virtualisation level; QEMU emulates EL2, so sandboxes
+were built and are tested under QEMU on AArch64 first - their suites run in
+every gate, even while the other ARM suites wait. There, a guest's exit
+costs about 1,300 counter ticks under emulation, and Alpine reaches its
+prompt in about 14 seconds. On a PC, Intel's VT-x runs the guest, which QEMU
+does not emulate, so the x86-64 sandbox was built on the M700, where Alpine
+boots in about a second.</p>
+
+<p>A guest has one virtual processor today. An x86-64 guest has up to 3 GB
+of memory, and the Linux sandbox is given 2 GB. Guests have no sound and no
+3D.</p>
+
+<h2>Using one</h2>
+
+<p>From the prompt, <code>sandbox</code> (<code>user/bin/programs/sandbox.lua</code>);
+the Sandboxes window uses the same library, <code>sandboxes.lua</code>:</p>
+
+<pre>sandbox run alpine -- uname -a          a task: run once, said, thrown away
+sandbox run alpine --share /Home/Projects/site:/work -- make
+sandbox run alpine --network -- wget -O- http://example.com/
+sandbox run alpine --port 8080:80 -- httpd -f -p 80
+sandbox run alpine                      a shell in a new one, until it ends
+sandbox disk new /Sandboxes/linux.img 4096
+sandbox new web --image alpine --service -- COMMAND
+sandbox start web | stop web | console web | delete web
+sandbox list
+sandbox images</pre>
+
+<p>What follows <code>--</code> is the guest's own shell line, and Kosmos's prompt is a shell too: a line with <code>;</code>, <code>|</code>, <code>$</code> or <code>&gt;</code> in it would be split by Kosmos before Linux ever saw it. So quote it as one word, as you would after <code>ssh</code>:</p>
+
+<pre>sandbox run alpine -- 'echo $((6*7)); uname -m; exit 3'
+sandbox new web --image alpine --service -- 'while true; do echo tick; sleep 1; done'</pre>
+
+<p>An image to start from is a package, installed into
+<code>/Home/Sandboxes</code>. A sandbox made with <code>new</code> is kept and
+can be a <dfn>service</dfn>, started with Kosmos and left running. In a
+console, <kbd>Control</kbd>+<kbd>W</kbd> then <kbd>D</kbd> leaves a sandbox
+running. Every option is a grant: a sandbox with no <code>--network</code> has
+no network card, and one with no <code>--share</code> sees none of your
+files. These need a disk and an image, so they are not tried here.</p>
+
+<h2>Linux in a window</h2>
+
+<p>The Linux application is a sandbox of its own, with a screen. Alpine
+boots from its disk into <code>cage</code>, a Wayland compositor that shows
+one program full screen, and the program is Epiphany - GNOME's browser,
+chosen over Chromium. wlroots draws with the processor onto the virtio-gpu
+screen, which the Kosmos window shows; keys and the pointer go back through
+virtio-input. The first run sets the disk up and installs Alpine's packages
+through Kosmos's network, and every run after boots straight into it.</p>
+
+<p>Built: the disk that keeps, the screen, the keyboard and pointer, and
+Epiphany running in a Kosmos window. Not built yet: the window's size
+followed by the guest, copy and paste between the two, and more than one
+processor for the guest.</p>
+
+<h2>Android</h2>
+
+<p>Android applications on Kosmos have been analysed and not built, and the
+route is not agreed. The recommendation is Waydroid, which runs Android in
+containers on Linux, inside the Linux sandbox; the hard part is graphics,
+then several processors, then sound.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="web.html">Previous: The web</a></nav>
+</body>
+</html>

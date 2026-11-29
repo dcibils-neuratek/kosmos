@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The architecture - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>How Kosmos works</span>
+  <a class="next" href="boot.html">Next: The boot</a></nav>
+
+<p class="part">How Kosmos works</p>
+<h1>The architecture</h1>
+<p class="lead">Kosmos is four layers - Nebula, the microkernel; the servers and drivers; the kits and libraries; and the applications - and every one above Nebula is an ordinary process that can reach only what it was handed. This page describes them, and follows one command from the key that was pressed to the disk and back.</p>
+
+<h2>Three names</h2>
+
+<p><b>Kosmos</b> is the operating system: the servers, the namespace, the desktop, the applications, everything a person uses. <b>Nebula</b> is the microkernel it runs on - threads, address spaces, IPC and capabilities, and nothing else. <b>Astra</b> is the desktop: the window manager and its compositor, the Deskbar, the dock, the launcher pad, notifications' banners, the looks, and the UI kit every application is drawn with. Tracker, the IDE and the other applications that run on Astra are Kosmos's.</p>
+
+<h2>The layers</h2>
+
+<table>
+<tr><th>Layer</th><th>What is there</th><th>Language</th><th>Where it runs</th></tr>
+<tr><td>Applications and programs</td><td>An <b>application</b> opens a window (<code>/Kosmos/Apps</code>, and <code>/Home/Apps</code> for what was installed); a <b>program</b> prints at the prompt (<code>/Kosmos/Programs</code>: <code>ls</code>, <code>cat</code>, <code>htop</code>, <code>service</code> and a hundred more)</td><td>Lua</td><td>EL0, a process each</td></tr>
+<tr><td>Libraries and kits</td><td>Code a program runs inside its own process. A <b>library</b> is Lua (<code>/Kosmos/Libraries/ui.lua</code>); a <b>kit</b> is C (<code>/Kosmos/Kits/gfx</code>, <code>pdf</code>, <code>crypto</code>, <code>tls</code>, <code>media</code>...) - the byte loops: pixels, samples, ciphers. Both are reached with <code>use()</code>, the same way</td><td>Lua and C</td><td>EL0, inside the caller</td></tr>
+<tr><td>init and the window manager</td><td><b>init</b>, the first process, starts everything else and holds the capabilities nobody else is given. The <b>window manager</b> composes every window's picture onto the screen</td><td>Lua, with C beneath</td><td>EL0</td></tr>
+<tr><td>Servers</td><td>Each owns something and rents it out under a name: <code>diskfs</code> (<code>/Home</code>), <code>ramfs</code> (<code>/Temporary</code>), <code>binfs</code> (<code>/Kosmos</code>), <code>devices</code> (<code>/Devices</code>), <code>appfs</code> (<code>/Running</code>), <code>console</code>, <code>audio</code>, <code>net</code> (<code>/Network</code>), <code>notify</code>, <code>drives</code> (<code>/Drives</code>), the keyring, the VPN and more, in <code>user/servers/</code></td><td>C</td><td>EL0, a process each</td></tr>
+<tr><td>Drivers</td><td>Hardware driven from a process: USB, Intel and Broadcom Ethernet, SATA, the backlight, Intel and AMD GPUs, Bluetooth, the power key, in <code>user/drivers/</code></td><td>C</td><td>EL0, a process each</td></tr>
+<tr><td colspan="4"><i>The system-call boundary: a call and its reply, a region mapped or shared, a capability always by index, an interrupt claimed. 85 calls (<code>kernel/syscall.h</code>).</i></td></tr>
+<tr><td>Nebula</td><td>Threads and their scheduler (seven strict priority bands, a runqueue per processor), physical pages and pools of kernel objects, processes and their capability tables, IPC, interrupt lines, entropy, the profile - in <code>kernel/</code></td><td>C</td><td>EL1</td></tr>
+<tr><td><code>arch/</code> and <code>boot/</code></td><td>"Which processor": page tables, the exception vector, the context switch, lazy floating point - written once for AArch64 and once for x86-64. <code>boot/efi/</code> is Kosmos's own UEFI loader for PCs</td><td>C and assembly</td><td>EL1</td></tr>
+<tr><td><code>hal/</code></td><td>"Which board": one interface, <code>hal/hal.h</code>, and an implementation for QEMU's <code>virt</code> (GIC, PL011, ramfb), for PCs (ACPI, the APIC, PCI, HDA sound, NVMe, the i8042 keyboard) and for virtio, which both use under QEMU</td><td>C</td><td>EL1</td></tr>
+<tr><td>Hardware</td><td>QEMU's <code>virt</code> (AArch64) and <code>q35</code> (x86-64); a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013. The Raspberry Pi 5 is the target, and not here yet</td><td></td><td></td></tr>
+</table>
+
+<p class="note">The tree draws this as one picture in <code>docs/stack.png</code>, from <code>docs/stack.html</code>; neither is in the system's image, which is why it is a table here.</p>
+
+<h2>What makes it a microkernel</h2>
+
+<p><b>Nebula does not know what a file is.</b> There is no <code>open</code> among its calls, because there is nothing for it to open. <code>/Temporary</code> is a process and <code>/Kosmos</code> is another. When <code>cat</code> reads a file it sends a message to a program and waits for the answer, exactly as it would over a network.</p>
+
+<p><b>The shell is not above the servers.</b> In a classical system the shell sits on the kernel and the kernel provides the filesystem. Here the shell and the filesystem are both processes at EL0 sending each other messages, and neither is underneath the other. The shell can do nothing <code>cat</code> cannot; it was simply handed more capabilities.</p>
+
+<p><b>There is no global namespace.</b> A process has a table of capabilities, by index, and a mount table mapping names onto them, which it builds itself with the namespace kit. A program that was not given <code>/Devices</code> does not get "permission denied": the path does not exist for it.</p>
+
+<p><b>A process is Lua and C in one address space.</b> A program is Lua source, and beneath it, in the same process at EL0, are the interpreter, the kits it loaded, the serialiser and a small libc. That C is not privileged. A bug in <code>gfx</code>'s pixel loop can damage the process it is in and nothing else - the same reach as a bug in the Lua above it, only faster.</p>
+
+<h3>Where the lines are drawn</h3>
+
+<table>
+<tr><th>Line</th><th>The rule</th></tr>
+<tr><td><code>arch/</code> and <code>hal/</code></td><td>which processor, and which peripheral. Two different questions</td></tr>
+<tr><td>Nebula and everything else</td><td>threads, address spaces, IPC and capabilities - if it is not one of those four it does not go in</td></tr>
+<tr><td>C and Lua</td><td>C is what runs on behalf of another process: Nebula, drivers, servers, kits. Lua is what runs for a person: applications, programs and their libraries. If another process's correctness or timing depends on you, you do not get a garbage collector</td></tr>
+<tr><td>a system call and a message</td><td>a call is for what only Nebula can do; everything else is a message to a process</td></tr>
+<tr><td>a message and a region</td><td>a message says what to do; a region holds what to do it to. A frame, a sound period, a packet or a disk block never travels as a message</td></tr>
+<tr><td>inside a process and the system</td><td>a libc inside a ported program is fine; a POSIX personality - <code>fork</code>, signals, global descriptors, a tree reachable without a namespace - is not</td></tr>
+</table>
+
+<h2>One command, all the way down: <code>cat /Home/notes.txt</code></h2>
+
+<p>Follow one command from the keyboard to the disk and back to the screen. Each step names the file where it happens. This is the prompt as <code>make x86</code> starts it - the text console, before any desktop.</p>
+
+<h3>1. The key</h3>
+
+<p>A key is pressed. On a PC the i8042 controller raises an interrupt; under QEMU's <code>virt</code> it is virtio-input, and over the serial line it is the PL011 or the PC's UART. Nebula's handler in <code>hal/</code> turns the scancode into a character and puts it on the kernel's input ring. That is all the kernel does with it.</p>
+
+<h3>2. The console server, holding a read</h3>
+
+<p>The shell asked for a line some time ago: a <code>CON_OP_READ</code> request to the console server (<code>user/servers/console.c</code>), which <b>does not answer it</b>. It keeps the shell's reply capability and goes on serving others, collecting characters as they arrive (<code>kosmos_getchar</code>), echoing them and editing the line. On Enter it replies with the whole line, and the shell's call returns. Until then the shell was blocked in one call, and nothing else on the machine waited with it.</p>
+
+<h3>3. The shell finds the program, without reading it</h3>
+
+<p>The shell splits the line. <code>cat</code> is not a Lua name, so it asks the namespace for a program of that name: a <code>getattr</code> to <code>binfs</code>, which serves <code>/Kosmos</code>, for <code>/Kosmos/Programs/cat.lua</code>. It asks whether the file exists, and does not read it.</p>
+
+<h3>4. A process of its own</h3>
+
+<p>The shell makes an endpoint for one exchange and spawns a <b>runner</b> - init's role 12 - in a new address space, handing it exactly the capabilities it chose: the console, <code>/Kosmos</code>, <code>/Temporary</code>, <code>/Home</code> and the rest of what a program at the prompt has. Then it calls the runner with the program's path, its arguments and the working directory. The runner builds a namespace from those capabilities and nothing else, fetches <code>cat.lua</code> through it from <code>binfs</code>, and runs it.</p>
+
+<p class="why">The shell never sent the source. It handed over a <i>name</i>, so the bytes crossed a boundary once, and only into the process that runs them. And nothing in this chain has ambient authority: <code>cat</code> can read <code>/Home</code> because the shell handed it that capability. Had it not, the path would not exist for <code>cat</code>.</p>
+
+<h3>5. <code>fs.read</code> reaches the disk server</h3>
+
+<p><code>cat</code> calls <code>fs.read("/Home/notes.txt")</code>. The namespace finds the longest mount that matches, <code>/Home</code>, and its capability: <code>diskfs</code>'s endpoint. The request is a declared shape, <code>struct disk_request</code> from <code>user/include/diskproto.h</code> with <code>DISK_OP_READ</code>, packed in C (<code>diskask.c</code>) - not a Lua table. A small file comes back in the reply's pages; a large one in a shared region (<code>DISK_REGION</code>), because file contents are bytes the size of the file and a message is 2048 bytes.</p>
+
+<h3>6. The disk server reads the blocks</h3>
+
+<p><code>diskfs</code> (<code>user/servers/diskfs.c</code>) walks the path through the filesystem's format (<code>kfs.c</code>), finds the file's blocks, takes those it has from its cache (<code>diskcache.c</code>) and asks for the rest. Where the blocks come from depends on the machine:</p>
+
+<ul>
+<li>under QEMU and on a PC's own drive, through <code>SYS_DISK_READ</code> into Nebula, whose <code>hal_blk_read</code> reads a disk the loader carried, an NVMe drive or a virtio disk, in that order (<code>hal/pc/blk_bind.c</code>);</li>
+<li>from a USB stick, from the xHCI driver - a process - over its blocks endpoint;</li>
+<li>from a SATA drive, from the AHCI driver, another process.</li>
+</ul>
+
+<p class="note">The first case is the old shape: a disk read by the kernel on behalf of a server. It is there because it came first, and it is the largest piece of driver work still inside Nebula.</p>
+
+<h3>7. And back</h3>
+
+<p><code>diskfs</code> replies; <code>cat</code>'s <code>fs.read</code> returns the bytes as a Lua string; <code>cat</code> writes them. Writing is a <code>CON_OP_WRITE</code> message to the console server, which calls <code>SYS_WRITE</code>, and Nebula's console puts each byte on the serial line and draws its glyph into the framebuffer. When <code>cat</code> ends, the runner replies to the shell, the shell prints its prompt, and asks the console for the next line.</p>
+
+<p>That is seven processes - the shell, the console server, <code>binfs</code>, the runner that became <code>cat</code>, <code>diskfs</code>, and the driver if the disk is a stick - and not one of them could reach anything it was not handed. Under the desktop the path is the same except at its two ends: the key arrives through the window manager, and the program's console is a Terminal window.</p>
+
+<h3>Try it</h3>
+
+<p>A machine under QEMU with no disk has its <code>/Home</code> in memory, served by the same <code>ramfs</code> as <code>/Temporary</code>, so the path through step 6 is shorter there. The commands are the same:</p>
+
+<pre class="try" data-expect="hello from the book"><kbd>kosmos&gt; fs.write("/Temporary/notes.txt", "hello from " .. "the book\n")</kbd>
+<kbd>kosmos&gt; cat /Temporary/notes.txt</kbd>
+hello from the book</pre>
+
+<p>And a server can answer with a value rather than bytes. <code>/Devices/cpu</code> is the devices server describing the processor, and <code>cat</code> prints the table it returns:</p>
+
+<pre class="try" data-expect="counter_hz|cores"><kbd>kosmos&gt; cat /Devices/cpu</kbd>
+{
+  ...
+  cores = ...
+  ...
+  counter_hz = ...
+  ...
+}</pre>
+
+<h2>What this buys</h2>
+
+<ul>
+<li><b>A driver's bug is a dead process, not a dead machine</b>, and init starts many servers again when they die (<a href="servers.html">The servers</a>).</li>
+<li><b>A hung application does not hang the screen.</b> Its window still shows what it drew and still moves, because its pixels are in a surface it shared with the compositor, and nothing in the compositor waits for it.</li>
+<li><b>What you were not handed, you cannot reach.</b> There is no configuration that grants a path and no check that denies one: the capability is in the table or it is not.</li>
+<li><b>The boundaries can be tested from outside</b>: a message is a declared shape, so a server can be asked anything and must answer correctly (<a href="../programming/testing.html">Testing</a>).</li>
+</ul>
+
+<h2>Not yet</h2>
+
+<ul>
+<li><b>Some drivers are still in Nebula</b>: the PC's keyboard and TrackPoint, HDA sound, NVMe, PCI and the virtio devices, linked into the kernel in <code>hal/</code>. Every new driver is a process, and an old one moves when it is being worked on.</li>
+<li><b>The Raspberry Pi 5</b>, the target the system is aimed at, is not here yet. AArch64 runs under QEMU only.</li>
+<li><b>Interrupt lines are a fixed table of sixteen</b> in the kernel, one of the few limits still compiled in.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a class="next" href="boot.html">Next: The boot</a></nav>
+</body>
+</html>

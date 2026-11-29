@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The MP3 Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="network.html">Next: The Network Kit</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The MP3 Kit</h1>
+<p class="lead">MP3 bytes in, sixteen-bit samples out. It decodes and it does not play: what to do with the samples is the caller's.</p>
+
+<h2>What it is for</h2>
+
+<p>An MP3 file has no header to read. It is a run of frames, each about 26 milliseconds of sound, and the only way to know its rate, its channels and its length is to find the first frame and decode it. The MP3 Kit does that, and decodes the rest a period at a time.</p>
+
+<p>It is deliberately small. It does not resample: a file is 44,100 or 48,000 or 22,050 samples a second, the device is what it is, and getting from one to the other is a question the system has already answered elsewhere (<code>sys.pcm</code>, and the Playback Kit). So <code>decode</code> reports the rate and channel count and leaves the samples as they came.</p>
+
+<p>Who uses it: <code>/Kosmos/Libraries/media.lua</code>, which probes a song with it before handing it to the <a href="playback.html">Playback Kit</a>, and the <code>mp3info</code> program. The Playback Kit links the same decoder in C, so a song played on its thread is decoded by the same code.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local mp3 = use("/Kosmos/Kits/mp3")</pre>
+
+<p>It is in the system's image, so any Lua program has it:</p>
+
+<pre class="try" data-expect="/Kosmos/Kits/mp3|decoder|probe"><kbd>kosmos&gt; kits mp3</kbd>
+/Kosmos/Kits/mp3
+  decoder          function
+  probe            function
+</pre>
+
+<h2>An example</h2>
+
+<p>A whole MP3 decoded - read a piece at a time, so a song of any length fits a heap of two megabytes - and what the kit found printed at the end: the rate, the channels, the bitrate, and how many seconds of sound came out. Save it as <code>/Home/decode.lua</code>, put a song of yours where <code>path</code> says, and at the prompt type <code>cd /Home</code> and then <code>./decode.lua</code>:</p>
+
+<pre class="code">local mp3 = use("/Kosmos/Kits/mp3")
+
+local path = "/Home/Music/song.mp3"        -- any MP3 of yours
+
+local d = mp3.decoder()
+local carry, info = "", nil
+local bytes, rate, channels = 0, 0, 0
+
+-- Decodes what is in `carry` and keeps what was not a whole frame.
+local function drain()
+  repeat
+    local pcm, used, r, c = d:decode(carry, 16384)
+    carry = carry:sub(used + 1)
+    if #pcm &gt; 0 then bytes, rate, channels = bytes + #pcm, r, c end
+  until used == 0
+end
+
+for piece in fs.chunks(path) do
+  carry = carry .. piece
+  if not info and #carry &gt;= 64 * 1024 then
+    info = assert(mp3.probe(carry))
+    carry = carry:sub(info.offset + 1)       -- past the ID3 tag
+  end
+  if info then drain() end
+end
+
+if not info then                             -- a file under 64 KB
+  info = assert(mp3.probe(carry))
+  carry = carry:sub(info.offset + 1)
+end
+drain()
+
+print(("%s: %d Hz, %d channels, %d kb/s"):format(path, info.rate, info.channels, info.bitrate))
+print(("decoded %.1f seconds of sound"):format(bytes / (rate * channels * 2)))</pre>
+
+<p>And at a plain prompt, with no file at all: given bytes that are not an MP3, <code>probe</code> says so, and a decoder given nothing gives nothing back.</p>
+
+<pre class="try" data-expect="no MP3 frame in the first part of this file|samples 0 used 0"><kbd>kosmos&gt; fs.write("/Temporary/mp3.lua", [[local mp3 = use("/Kosmos/Kits/mp3") print(mp3.probe("this is not a song")) local d = mp3.decoder() local pcm, used = d:decode("") print("samples " .. #pcm .. " used " .. used)]])</kbd>
+<kbd>kosmos&gt; /Temporary/mp3.lua</kbd>
+nil	no MP3 frame in the first part of this file
+samples 0 used 0
+</pre>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>mp3.probe(bytes) &rarr; info | nil, why</dt>
+<dd>What a file is, from its first part, without committing to playing it. <code>bytes</code> is a string holding the start of the file - a few kilobytes is enough, more if it opens with a large ID3 tag. It decodes the first frame with a decoder of its own, so probing leaves no state anywhere. The table has:
+<ul>
+<li><code>rate</code>, <code>channels</code>, <code>bits</code> (always 16) and <code>layer</code>;</li>
+<li><code>bitrate</code>, in kb/s: the first frame's, or, when the file carries a Xing or Info header, the average over the whole file;</li>
+<li><code>offset</code>, where the music starts, so a player can skip an ID3 tag and the header frame rather than feed them to the decoder on every rewind;</li>
+<li>and, when there is a Xing or Info header, <code>seconds</code> (the exact length), <code>frames</code>, and <code>vbr</code> (true for "Xing", which LAME writes for a variable bitrate, false for "Info").</li>
+</ul>
+Nil and <i>no MP3 frame in the first part of this file</i> when none was found.</dd>
+
+<dt>mp3.decoder() &rarr; decoder</dt>
+<dd>A decoder, holding the overlap between frames and the synthesis filter's history.</dd>
+</dl>
+
+<h3>A decoder</h3>
+
+<dl>
+<dt>d:decode(bytes [, want]) &rarr; pcm, used, rate, channels</dt>
+<dd>Decodes from <code>bytes</code> until there are at least <code>want</code> bytes of samples (4096 unless said) or the input runs out. Returns the samples as a string of 16-bit little-endian interleaved values, how many input bytes it used, and the rate and channel count of what it decoded. Bytes it could not make a whole frame of are not used: keep them and come back with more. A frame that yields no samples - an ID3 tag, the tail of a frame when a stream is picked up in the middle - is consumed and skipped, not taken for the end.</dd>
+
+<dt>d:reset()</dt>
+<dd>Starts again, keeping nothing. Needed after a seek or a new file: without it the first few milliseconds are the end of the last song.</dd>
+</dl>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>C, around lieff's minimp3</b>, vendored unchanged and compiled once in <code>user/kits/mp3/minimp3.c</code>, which the Playback Kit links too. The Lua door is <code>mp3_kosmos.c</code>.</li>
+<li><b>Why C</b>: a bit reader, a Huffman decode and a filter bank for every granule is a loop over bytes and samples, and MP3 is a finished format that will not change underneath it.</li>
+<li><b>A loop in C, not in Lua.</b> minimp3 gives one frame a call; <code>decode</code> loops until it has what was asked, so a period costs one crossing between Lua and C rather than forty.</li>
+<li><b>A message is not involved</b>: the kit runs in the caller's process. The samples it returns are a Lua string, which is fine for a probe or a tool; a song that is <i>played</i> goes through the Playback Kit instead, whose thread decodes the same frames with no Lua in the way.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="media.html">Previous: The Media Kit</a>
+  <a class="next" href="network.html">Next: The Network Kit</a></nav>
+</body>
+</html>

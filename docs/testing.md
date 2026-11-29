@@ -45023,3 +45023,92 @@ program checks it is fresh while the note plays. Controls:
 - the clock never fed by the output (`clock_feed` returning at once):
   `while a note played ... (fed false)` and the page stale after the
   restart - fails.
+
+## 18.1061 The prompt on the shell library - the hook-up
+
+`docs/shell.md`, *For the main session*, S1-S3 and S5: init's prompt is
+`user/lib/shell/` now, rather than the loop `shell_main` carried. The
+library is built into the image (`SHELL_PARTS` in the Makefile), its 646
+host checks run in `host`, and `shell_main` hands it the namespace, the
+console, a runner and the host's commands. A program in a pipe or under a
+redirect is started detached with a console endpoint of the shell's own,
+which the shell answers - its writes kept for the next stage or the file,
+its reads given the last stage's bytes and then `CON_ERR_END`. `piped` is
+set in such a program and `files.input()` reads to the end; `cat`, `grep`,
+`head`, `tail` and `wc` read it with no name, and `sort` and `uniq` are
+new.
+
+**Two things found by running it**, both in the first probe: a program at
+the end of a pipe wrote to the console through the shell's endpoint, and
+nothing forwarded it, so `ls | wc` printed nothing (a `capture` flag:
+forwarded when nothing downstream wants it); and `$?` inside `a && b`
+named the line before's status, not `a`'s (set before each step of a list;
+a host check added). **And one that looked like the hook-up and was not**:
+`devices > dev.txt` stopped the prompt - `devices` read every node in
+`/Devices`, `/Devices/console` among them, and a read of the console is a
+line of input, so it waited for one. It always had; nothing had typed
+`devices` and then waited for the prompt. It skips the console now, which
+it describes by hand anyway. `cat` printed a blank line after a file that
+ends in a newline, as every file `echo` writes does; it writes such a file
+as it is.
+
+**`x86-shell`**: `run_shell.py` ran as `arm-shell` alone, so while the
+gate is x86-64 only (Diego, 8 October) the prompt's verbs were checked on
+no machine at all. It runs on both now, `acpi`'s check by the machine (a
+PC lists its DSDT; the ARM board says it has no tables), and a new boot
+holds the language, one verb against another: four `echo`s with `>` and
+`>>` make a file `wc` counts as four lines, `sort` into a file and
+`sort -r` through a pipe name its two ends, `cat | sort | uniq -c | grep`
+counts the duplicate, `&&` and `||` with `$?`, `$(( ))` and braces,
+a `for` loop, `cd -`, and `devices` redirected and the prompt back after
+it:
+
+```
+PASS: 39 checks on the shell as a place to work (... pipes, redirects,
+$?, arithmetic and loops on the shell library).
+```
+
+A missing `.lua` now says `kosmos: nothere.lua: no such command or
+program`, the library's words (`docs/shell.md`, *Behaviour that changes at
+the prompt*). `help shell` is rewritten: its *TWO RULES THAT WILL CATCH
+YOU* - no pipes, Lua punctuation makes a line Lua - were both false.
+
+Left from the hook-up: S4, the console's raw keys behind
+`opt/kosmos/lineedit`, which the line editor, Control-R and Tab wait for.
+
+**What the whole gate found, and every one was the hook-up's.** Nine of
+172 failed on the first pass, and run again alone seven still failed the
+same way - not load. Each was a character the old prompt let through and
+a shell does not:
+
+- `notify Hello | from the prompt` - the bar was notify's own separator
+  and is now a pipe. It is written `notify "Hello | from the prompt"`, and
+  notify reads its words as the shell hands them (`files.words`), not the
+  raw string, which had kept the quotes. `x86-core`'s notification checks.
+- `wm notes.lua:"/Home/Notes/To do.note"` - the shell takes a word's quotes
+  off and quotes the whole word again for the program, so wm looked for a
+  program called `"/Kosmos/...`. wm now puts each word back as written: the
+  name and its colon bare, what follows quoted (`x86-ide`'s lesson 3).
+- A refused launch said `kosmos: <why>` where the prompt always said `run:`
+  - and `x86-loader`, `x86-tcc` and `x86-tcc-2` wait for `run:` before the
+  next line, three minutes each. The hook says `run:` again.
+- `sandbox run alpine -- echo $((6*7)); uname -m` - Kosmos's shell now
+  reads the `;`, `$` and `|` that were meant for Linux. What follows `--`
+  is one quoted word, as after `ssh`; the three runners quote it through
+  one helper, `guest_line` (`arm-sandboxwin`, `arm-sandbox-linux`).
+- `x86-usb-2`'s `df` met the shell's own history file, written to `/Home`
+  after each line: three blocks kfs.lua never counted. `df` is typed first.
+- `x86-usb-3` - a USB speaker's beeps cut short under the gate's load -
+  passed alone, as before (18.1052).
+
+**And two the book's writers found by reading**: `$!` was kept and never
+expanded (and `${!}` was taken by history expansion as an event), and
+`x=pear` was run as Lua, setting a global to nil. `$!` expands, and an
+unspaced `name=value` is the shell's unless its value is Lua's own -
+`t={1, 2}`, `l=fs.list("/")`. 655 host checks.
+
+**`use` at the prompt.** The book's kit pages type `use("/Kosmos/Kits/...")`
+at the prompt, which had no `use`. It has one now, a program's: a kit by
+name, a library loaded into the prompt's environment - nothing the prompt
+could not already reach. `x86-shell` holds it (`kit-ba7816bf`, SHA-256 of
+`abc`), with `x=pear` and `$!`.

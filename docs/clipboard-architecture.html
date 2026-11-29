@@ -1,0 +1,152 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Cut, copy and paste, everywhere, and what it stands on: the window
+  manager holding the clipboard per kind in regions of its own, the UI
+  kit giving every window the Edit items, a selection and the notice,
+  each application's header saying what it gives, and the bridges off the
+  machine. A copy (C) and a paste (P) drawn through it. Drawn on 29
+  November 2026, before it is built; `docs/clipboard.md` is the argument.
+
+  Rendered to docs/clipboard-architecture.png by headless Chrome at twice
+  its size, as docs/vpn-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clipboard architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+  .box.later { border-style: dashed; border-color: var(--later) !important; color: var(--later); }
+</style>
+<body>
+<h1>Cut, copy and paste, everywhere - what it stands on</h1>
+<p class="sub">The window manager keeps holding the clipboard. What changes is how it holds it: one region of its own per kind - text, a picture, files - with no cap but the machine's memory. A copy hands it a region to copy <i>from</i>, and a paste hands it one to copy <i>into</i>, so the bytes never pass through Lua in the window manager and nobody else can write to what it holds. The UI kit gives every window the Edit items, a selection on every text and list, and a notice when there is nothing to give. Each application's header says what it gives, so the window manager can answer for a game that never reads an intent.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>processes and servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">C</span><span>a copy</span><span class="f">P</span><span>a paste</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs - 71, each with a header line</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b>every window on the kit</b><p>Text Editor, Mail, Log Viewer, Reader, System Monitor ... answer through the widgets they already have. <code>-- kosmos: copies text</code> <span class="f">C1</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Tracker and the desktop</b><p>their private clipboards removed: files go on the desktop's, as paths, with a cut flag, and paste between processes</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Paint, Photo, Camera, Video, Cafesa3D, Maps</b><p>a picture as pixels with its size. Paint, Mail and Write take one</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="box new"><span class="tag">CHANGED</span><b>Terminal</b><p>a selection over the scrollback, a paste into the typed line that runs nothing until Return. Control-C copies with a selection and interrupts without one</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>JetSki</b><p>the web process's <code>Pasteboard</code> goes to the UI process - this window - which uses <code>wmproto</code>. The web process is never handed the clipboard</p></div>
+        <div class="box new"><span class="tag">HEADER</span><b>games, demos, the system's strips</b><p><code>-- kosmos: copies nothing</code>: the window manager answers for them, and a game that reads raw keys gets the key</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1.2fr 1fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>the UI kit, <code>ui.lua</code></b><p>one list of Cut, Copy, Paste and Select All, put into the dots menu, the right click and Pewter's Edit menu, greyed from what it has heard. <code>dispatch_edit</code> ends in the notice. <code>edit</code> on lists, columns, trees and cards: rows as tab-separated text</p></div>
+        <div class="box new"><span class="tag">NEW, ONE COPY</span><b><code>ui.selection</code></b><p>press, drag, word, line and the highlight, lifted out of <code>ui.editor</code> over <code>textbuf.lua</code>. Used by the editor, read-only text and the Terminal</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>wmproto.lua</code></b><p><code>copy</code> and <code>paste</code> keep their meaning, without <code>CLIP_MAX</code>. <code>copy_kinds</code> and <code>paste_into</code> handle pictures and files. The region handshake is <code>wmproto.screen</code>'s <span class="f">C2</span> <span class="f">P1</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box"><b><code>regions.lua</code>, <code>textbuf.lua</code></b><p>there: a region made and freed, the selection's model</p></div>
+        <div class="box"><b><code>filetypes.lua</code>'s header reader</b><p>there, and it reads <code>copies</code> and <code>pastes</code> as it reads <code>needs</code> and <code>opens</code></p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Processes and servers</h2>
+      <div class="row" style="grid-template-columns:1.4fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b>the window manager, <code>wm.lua</code></b><p>the clipboard: <b>a region of its own per kind</b>, its size and a serial. <code>clip_put</code> copies the bytes in <span class="f">C3</span>, and <code>clip_size</code> and <code>clip_get</code> copy them out <span class="f">P2</span>. A <code>clipboard</code> event goes to every window, carrying kinds and sizes and never bytes <span class="f">C4</span>. It reads only on a paste a person made, and answers with the notice for a <code>copies nothing</code> window</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>vncd</code></b><p>ClientCutText into the clipboard and ServerCutText out, on a pulse. <code>needs clipboard</code></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box new"><span class="tag">NEW DEVICE</span><b><code>vmm</code>: a virtio-console</b><p>one port each way to the guest's <code>wl-paste --watch</code> and <code>wl-copy</code>. The Linux window relays it, so <code>vmm</code> never talks to the window manager</p></div>
+        <div class="box later"><b>later: QEMU's window on the Mac</b><p>virtio-serial and the SPICE agent's clipboard (<code>qemu-vdagent</code>), decision 9</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C)</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>gfx</b><p>there: a picture is <code>0xAARRGGBB</code>, packed, so <code>gfx.wrap</code> takes the region as a surface and blits it. No pixel is ever a Lua value <span class="f">P3</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>WebKit's <code>PasteboardKosmos.cpp</code>, <code>EditorKosmos.cpp</code></b><p>an empty stub today. Becomes WebKit2's pasteboard strategy: plain text and URLs first, pictures as PNG</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box"><b>regions and <code>sys.region_copy</code></b><p>the bytes, copied once in and once out, in C</p></div>
+        <div class="box"><b>capabilities</b><p>a region handed for one call and released. Nobody holds another process's clipboard bytes</p></div>
+        <div class="box"><b>pulses</b><p>for a program that watches and is not a window (<code>pulses.md</code>)</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>C - a copy</h3>
+      <ol><li><b>C1</b> Control-C becomes the <code>copy</code> intent. The focused widget's selection is the thing copied.</li>
+          <li><b>C2</b> <code>regions.make</code>, filled in C, and <code>clip_put</code> with its kinds and the region's capability.</li>
+          <li><b>C3</b> The window manager makes a region of its own and does one <code>sys.region_copy</code>. The copier's capability is released.</li>
+          <li><b>C4</b> A <code>clipboard</code> event to every window, so Paste stops being greyed, and a pulse to each watcher.</li></ol></div>
+    <div class="card"><h3>P - a paste</h3>
+      <ol><li><b>P1</b> Control-V becomes the <code>paste</code> intent. <code>clip_size</code> returns the size, and a region of that size is made.</li>
+          <li><b>P2</b> <code>clip_get</code> with that region: one <code>sys.region_copy</code> into it, answered only for the focused window, during a paste.</li>
+          <li><b>P3</b> Text goes into the <code>textbuf</code>, where the time goes. A picture is wrapped and blitted.</li></ol></div>
+    <div class="card"><h3>What travels where</h3>
+      <table>
+        <tr><td>The bytes, any size</td><td>a region, one path for 12 bytes or 40 MB</td></tr>
+        <tr><td>What to do</td><td>a message: the intent, <code>clip_put</code>, <code>clip_get</code></td></tr>
+        <tr><td>That it changed</td><td>an event to windows, a pulse to a watcher: kinds and sizes only</td></tr>
+        <tr><td>The cap</td><td>none: 1900 bytes today, the machine's memory after</td></tr>
+      </table></div>
+    <div class="card"><h3>Held to it</h3>
+      <table>
+        <tr><td><code>run_clipboard.py</code></td><td>every application in <code>/Kosmos/Apps</code> pressed with Control-A, C, X and V. Silence fails</td></tr>
+        <tr><td><code>clipcheck.py</code></td><td>no <code>copies</code> header, or a header the code cannot keep, fails the build</td></tr>
+      </table></div>
+  </div>
+</div>
+</body>
+</html>

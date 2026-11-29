@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The shell - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Using Kosmos</span>
+  <a class="next" href="automations.html">Next: Automations</a></nav>
+
+<p class="part">Using Kosmos</p>
+<h1>The shell</h1>
+<p class="lead">The prompt is a shell in the Bourne family and a Lua interpreter at the same time. This page shows how to get around, put programs together with pipes and redirections, and write loops, functions and scripts, with examples you can type.</p>
+
+<p>The prompt is the line that says <code>kosmos&gt; </code>. You type a line, and the shell either runs it as Lua or carries it out as a command line. It is the machine's console after boot, on the screen and on the serial line when you run <code>make serial</code>. The shell is a library, <code>user/lib/shell/</code>. The machine's prompt is <code>shell_main</code> in <code>user/init/init.lua</code>, which gives the library what it is allowed to reach.</p>
+
+<p>It takes ideas from three shells. From the Bourne shell and bash come quoting, variables, <code>if</code>, <code>for</code>, <code>while</code>, functions, pipes and redirections. From csh come history events (<code>!!</code>, <code>!$</code>, <code>^old^new</code>) and the directory stack. From zsh come <code>**</code> and the prompt's <code>%</code> escapes. If you know bash, nearly everything on this page will be familiar. The differences come from Kosmos itself: there is no <code>fork</code>, no signals, no file descriptors shared between processes and no environment. Each of these is explained where it matters, and all of them together in <a href="#missing">What is not here</a>.</p>
+
+<p class="note">The <b>Terminal</b> application still runs its own, older shell. It moves onto this library in a later step (<code>docs/shell.md</code>, step 6). Until then, what this page describes is the machine's prompt.</p>
+
+<p>Every example below starts in <code>/Temporary</code>, which lives in memory and is there on every machine, with or without a disk. Nothing you make there survives a restart.</p>
+
+<h2>Lua, or a command</h2>
+
+<p>The prompt began as a Lua REPL with commands in front of it, and it still is one. For each line, the shell decides which language can read it, in this order:</p>
+
+<ol>
+<li>A line starting with <code>=</code> is Lua: <code>=1 + 1</code>.</li>
+<li>A line starting with <code>/name</code> is the command <code>name</code>, even when Lua also knows the word: <code>/help shell</code>.</li>
+<li>A first word ending in <code>.lua</code> is a file to run: <code>./hi.lua</code>.</li>
+<li>A line that Lua cannot compile is a command line: <code>ls -l</code>, <code>a | b</code>, <code>for f in *.txt; do ...</code>.</li>
+<li>A line that Lua can compile is Lua when Lua could do something with it. That means it starts with a Lua keyword or a name Lua has (<code>print</code>, <code>fs</code>, <code>help</code>, <code>sys</code>), it starts with a digit, a bracket or a quote, or it assigns (<code>x = 3</code>).</li>
+<li>Anything else is a command. <code>ls</code> compiles as Lua (it is <code>return ls</code>), but Lua has nothing called <code>ls</code>, so it is the program.</li>
+</ol>
+
+<p>So <code>for i = 1, 3 do print(i) end</code> is Lua and <code>for f in a b; do echo $f; done</code> is a shell loop. Both start with <code>for</code>, and the shell tells them apart by which language can read the line. A line with a typo that neither language can read comes back as <code>kosmos: x: no such command or program</code>. A line whose first word is Lua's (<code>print(</code>, <code>fs.</code>) still reports a Lua <code>error:</code>.</p>
+
+<p class="note">One consequence to watch for: <code>name=value</code> on a line by itself is also valid Lua, so it is run as a Lua assignment. <code>x=1</code> and <code>x='pear'</code> work, because Lua sets a global and the shell reads Lua globals as variables (below). <code>x=pear</code> on its own sets <code>x</code> to Lua's <code>pear</code>, which is nil, so <code>$x</code> is empty. To set a shell variable to a bare word, write <code>export x=pear</code>, or put the assignment on a line with something else: <code>x=pear; echo $x</code>.</p>
+
+<h2>Getting around</h2>
+
+<p><code>cd</code> prints where it went, as this prompt always has. <code>cd</code> alone goes to <code>$HOME</code>, which is <code>/Home</code>. <code>cd -</code> goes back to where you were before. <code>pushd</code> and <code>popd</code> keep a stack of places, in csh's manner, and <code>dirs</code> shows it.</p>
+
+<pre class="try" data-expect="/Kosmos/Programs /Temporary|/Temporary"><kbd>kosmos&gt; cd /Temporary</kbd>
+/Temporary
+<kbd>kosmos&gt; pwd</kbd>
+/Temporary
+<kbd>kosmos&gt; cd /Kosmos</kbd>
+/Kosmos
+<kbd>kosmos&gt; cd -</kbd>
+/Temporary
+<kbd>kosmos&gt; pushd /Kosmos/Programs</kbd>
+/Kosmos/Programs /Temporary
+<kbd>kosmos&gt; popd</kbd>
+/Temporary</pre>
+
+<p><code>ls</code> lists one level, with each entry's size and kind. <code>tree</code> lists every level below. <code>ls /</code> shows the mounts this shell was handed. <code>/</code> is not a filesystem: it is a list of mounts, and each one is answered by a different server (<a href="files.html">Files</a> explains them). The places worth knowing:</p>
+
+<table>
+<tr><th>Path</th><th>What is there</th></tr>
+<tr><td><code>/Home</code></td><td>Your files, on the disk. They survive a restart. With no disk, <code>/Home</code> is in memory.</td></tr>
+<tr><td><code>/Temporary</code></td><td>Memory. Gone at the next boot.</td></tr>
+<tr><td><code>/Kosmos/Programs</code></td><td>The programs in the system's image, one <code>.lua</code> file each.</td></tr>
+<tr><td><code>/Kosmos/Apps</code></td><td>The applications.</td></tr>
+<tr><td><code>/Kosmos/Libraries</code>, <code>/Kosmos/Kits</code></td><td>The libraries and kits programs are built from.</td></tr>
+<tr><td><code>/Devices</code></td><td>The hardware, read like files (<a href="monitoring.html">Watching the machine</a>).</td></tr>
+<tr><td><code>/Drives</code>, <code>/Network</code>, <code>/Running</code></td><td>Other drives by name, the network and its shares, and what is running.</td></tr>
+</table>
+
+<h2>Running programs</h2>
+
+<p>You run a program by typing its name. The shell asks the namespace whether <code>/Kosmos/Apps</code> or <code>/Kosmos/Programs</code> has it, and if so starts it in a process of its own, with the rest of the line as its arguments. <code>which</code> says where a program is. <code>type</code> says what a word would be if you typed it: a builtin, a function, an alias, a command of the machine's shell, or a program.</p>
+
+<pre class="try" data-expect="/Kosmos/Programs/grep.lua|cd is a builtin|grep is a program|Hello from a process of my own"><kbd>kosmos&gt; which grep</kbd>
+/Kosmos/Programs/grep.lua
+<kbd>kosmos&gt; type cd grep</kbd>
+cd is a builtin
+grep is a program
+<kbd>kosmos&gt; hello</kbd>
+Hello from a process of my own.
+
+  what I was given:  ...</pre>
+
+<p>Three other ways to start something are kept from the old prompt. <code>run name args</code> is the long spelling. <code>/name</code> says "the command", for a word Lua also knows. A file ending in <code>.lua</code> runs by its path: <code>./x.lua</code>, <code>../x.lua</code>, <code>/Home/x.lua</code>, <code>"/Home/my programs/x.lua"</code>, or a bare <code>x.lua</code> from the folder you are in.</p>
+
+<pre class="try" data-expect="hi there|hi again"><kbd>kosmos&gt; cd /Temporary</kbd>
+/Temporary
+<kbd>kosmos&gt; echo 'print("hi " .. args)' &gt; hi.lua</kbd>
+<kbd>kosmos&gt; ./hi.lua there</kbd>
+hi there
+<kbd>kosmos&gt; hi.lua again</kbd>
+hi again</pre>
+
+<p>A program receives its arguments as one string, <code>args</code>, and the folder you were in as <code>cwd</code>. The shell quotes words before it hands them on, so <code>cmd 'a b' c</code> arrives as <code>"a b" c</code>, which a program splits back into words with <code>files.words</code>. <a href="../programming/programs.html">Programs</a> covers writing one.</p>
+
+<p>The machine's shell also answers some commands itself, because they are about the machine: <code>devices</code>, <code>cpu</code>, <code>mem</code>, <code>ps</code>, <code>clear</code>, <code>def</code>, <code>help</code> and <code>commands</code>. <code>/commands</code> lists them. <code>/help shell</code> prints a one-page summary of everything on this page.</p>
+
+<h2>Quoting</h2>
+
+<p>Quoting follows the Bourne shell:</p>
+
+<ul>
+<li>Inside <code>'single quotes'</code>, nothing is special.</li>
+<li>Inside <code>"double quotes"</code>, <code>$</code>, <code>\</code> and <code>`</code> keep their meaning, but nothing splits into words and nothing globs.</li>
+<li>A backslash outside quotes makes the next character itself.</li>
+<li>To put a single quote inside single quotes, end the quote, add <code>\'</code>, and start a new quote.</li>
+</ul>
+
+<p>A <code>#</code> at the start of a word begins a comment. A line ending in <code>\</code> continues on the next line.</p>
+
+<pre class="try" data-expect="hello world hello $x|it's|a|b"><kbd>kosmos&gt; x=world; echo "hello $x" 'hello $x'</kbd>
+hello world hello $x
+<kbd>kosmos&gt; echo 'it'\''s' "a  b" a\ \ b</kbd>
+it's a  b a  b
+<kbd>kosmos&gt; echo '|;&amp;&lt;&gt;' a\|b</kbd>
+|;&amp;&lt;&gt; a|b</pre>
+
+<p>An unfinished line, such as an open quote, an <code>if</code> with no <code>fi</code> or a line ending in <code>|</code>, is not an error. The prompt changes to <code>&gt; </code> (the variable <code>PS2</code>) and waits for the rest. Lua's unfinished lines, like <code>function f()</code>, do the same.</p>
+
+<h2>Variables</h2>
+
+<p><code>name=value</code> sets a variable, and <code>$name</code> or <code>${name}</code> reads it. Read the note in the first section about a lone <code>name=value</code>. A variable set before a command, as in <code>x=1 cmd</code>, holds for that command only.</p>
+
+<p>The bash forms all work: <code>${x:-default}</code> (the default when <code>x</code> is unset or empty), <code>${x:=default}</code> (the same, and it also sets <code>x</code>), <code>${x:+other}</code>, <code>${x:?why}</code> (fails with the reason when <code>x</code> is unset), and <code>${#x}</code>, the length. Without the colon, as in <code>${x-default}</code>, only unset counts as unset; an empty value does not.</p>
+
+<p>Any Lua global with a plain value (a string, a number or a boolean) is also a shell variable. So you can work out a number in Lua and hand it to a command.</p>
+
+<pre class="try" data-expect="pear pears 4|none set|42"><kbd>kosmos&gt; export fruit=pear</kbd>
+<kbd>kosmos&gt; echo $fruit ${fruit}s ${#fruit}</kbd>
+pear pears 4
+<kbd>kosmos&gt; echo ${colour:-none} ${fruit:+set}</kbd>
+none set
+<kbd>kosmos&gt; answer = 6 * 7</kbd>
+<kbd>kosmos&gt; echo $answer</kbd>
+42</pre>
+
+<p>Some variables are special:</p>
+
+<table>
+<tr><th>Variable</th><th>What it holds</th></tr>
+<tr><td><code>$?</code></td><td>How the last command ended: 0 for success</td></tr>
+<tr><td><code>$#</code>, <code>$1</code>-<code>$9</code></td><td>How many arguments a function or script has, and each argument</td></tr>
+<tr><td><code>"$@"</code>, <code>$*</code></td><td>All the arguments. <code>"$@"</code> keeps each one whole.</td></tr>
+<tr><td><code>$0</code></td><td>The script's path, or <code>kosmos</code> at the prompt</td></tr>
+<tr><td><code>$HOME</code>, <code>$PWD</code>, <code>$OLDPWD</code></td><td>Home (<code>/Home</code>), where you are, and where you were</td></tr>
+<tr><td><code>$PROMPT</code>, <code>$PS2</code></td><td>The prompt, and the prompt shown for a line that continues</td></tr>
+</table>
+
+<p>An unquoted expansion splits into words, and a quoted one does not. An unquoted empty expansion is no word at all. <code>set</code> on its own lists the shell's variables. <code>unset name</code> removes one, and <code>unset -f name</code> removes a function.</p>
+
+<p><code>export</code> is accepted, but it changes nothing a program sees. Kosmos has no environment: a program starts with what it was handed (its capabilities, its arguments, its folder) and inherits nothing else. So <code>x=1 cmd</code> holds for a function or a builtin, but not for a program.</p>
+
+<h2>Pipes and redirections</h2>
+
+<p><code>a | b</code> makes what <code>a</code> prints the input that <code>b</code> reads. <code>&gt; file</code> writes a command's output into a file, replacing what was there. <code>&gt;&gt; file</code> adds to the end. <code>&lt; file</code> gives a file to a command as its input.</p>
+
+<pre class="try" data-expect="4 lines  4 words  21 bytes|      2 apple|pear|apple|fig"><kbd>kosmos&gt; cd /Temporary</kbd>
+/Temporary
+<kbd>kosmos&gt; echo pear &gt; fruit.txt</kbd>
+<kbd>kosmos&gt; echo apple &gt;&gt; fruit.txt</kbd>
+<kbd>kosmos&gt; echo fig &gt;&gt; fruit.txt</kbd>
+<kbd>kosmos&gt; echo apple &gt;&gt; fruit.txt</kbd>
+<kbd>kosmos&gt; wc fruit.txt</kbd>
+4 lines  4 words  21 bytes  /Temporary/fruit.txt
+<kbd>kosmos&gt; sort fruit.txt | uniq -c</kbd>
+      2 apple
+      1 fig
+      1 pear
+<kbd>kosmos&gt; sort -r fruit.txt | head -n 1</kbd>
+pear
+<kbd>kosmos&gt; grep apple &lt; fruit.txt</kbd>
+   2  apple
+   4  apple
+<kbd>kosmos&gt; sort -u fruit.txt &gt; kinds.txt; cat kinds.txt</kbd>
+apple
+fig
+pear</pre>
+
+<p>The programs that read their input when they are given no file are <code>cat</code>, <code>grep</code>, <code>head</code>, <code>tail</code>, <code>wc</code>, <code>sort</code> and <code>uniq</code>:</p>
+
+<table>
+<tr><th>Program</th><th>What it does</th></tr>
+<tr><td><code>cat [path]</code></td><td>Prints a file, or prints its input. A read here returns a <em>value</em>, so a file holding a Lua table prints as a table.</td></tr>
+<tr><td><code>grep pattern [path]</code></td><td>Prints the lines that match, each with its number. The pattern is a <b>Lua pattern</b>, not a regular expression: <code>%.</code> is a literal dot, and there is no <code>|</code>. When nothing matches it prints <code>no lines match</code>.</td></tr>
+<tr><td><code>head [-n N] [path]</code>, <code>tail [-n N] [path]</code></td><td>Prints the first or the last lines, ten by default.</td></tr>
+<tr><td><code>wc [path]</code></td><td>Prints lines, words and bytes (bytes, not characters).</td></tr>
+<tr><td><code>sort [-r] [-n] [-u] [path]</code></td><td>Sorts lines in byte order. <code>-r</code> reverses, <code>-n</code> sorts by the number each line starts with, and <code>-u</code> prints each line once.</td></tr>
+<tr><td><code>uniq [-c] [-d] [path]</code></td><td>Prints a run of the same line once. <code>-c</code> counts each run, and <code>-d</code> prints only repeated lines. Only neighbouring lines count, so <code>sort</code> first.</td></tr>
+</table>
+
+<p>Builtins, functions and the machine's own commands can be piped and redirected as well: <code>history | grep cd</code>, <code>devices &gt; dev.txt</code>. A program that does not read its input just ignores it.</p>
+
+<pre class="try" data-expect="HOME=/Home|/Devices/memory"><kbd>kosmos&gt; set | grep HOME</kbd>
+  ..  HOME=/Home
+<kbd>kosmos&gt; devices &gt; /Temporary/dev.txt; grep memory /Temporary/dev.txt</kbd>
+  ..  /Devices/memory    ... MB, ... MB free</pre>
+
+<h3>What the shell says, and 2&gt;</h3>
+
+<p>A Kosmos program has one place to print, the console. There is no second stream to separate errors from output. So <code>2&gt; file</code>, <code>2&gt;&amp;1</code>, <code>&gt;&amp;2</code> and <code>&amp;&gt; file</code> redirect what the <em>shell</em> says, such as "no such command" or <code>test</code>'s complaints, which is usually what a script redirecting them wants. <code>/dev/null</code> is understood by name, and means nowhere. <code>{ a; b; } &gt; file</code> redirects a whole group of commands.</p>
+
+<pre class="try" data-expect="kosmos: nosuchprogram: no such command or program|2 lines  2 words  8 bytes"><kbd>kosmos&gt; nosuchprogram 2&gt; /Temporary/err.txt</kbd>
+<kbd>kosmos&gt; cat /Temporary/err.txt</kbd>
+kosmos: nosuchprogram: no such command or program
+<kbd>kosmos&gt; echo gone &gt; /dev/null</kbd>
+<kbd>kosmos&gt; { echo one; echo two; } &gt; /Temporary/both.txt; wc /Temporary/both.txt</kbd>
+2 lines  2 words  8 bytes  /Temporary/both.txt</pre>
+
+<h3>Why a pipe runs one stage after another</h3>
+
+<p>In Unix, <code>a | b</code> starts both programs at once and joins them with a file descriptor. Kosmos has no descriptors to hand from one process to another, and does not want them: what passes between processes here is messages and shared memory. So the shell carries the bytes itself. It runs <code>a</code> with its console <em>captured</em>, so that what <code>a</code> prints comes back to the shell instead of the screen. Then it runs <code>b</code> and serves that text as <code>b</code>'s console. Each line <code>b</code> reads is the next line of the text, and the end of the text is the end of the input. This works because a process's <code>/Devices/console</code> is whatever its parent mounted there, and the shell mounts itself. <code>&gt; file</code> captures the output the same way and writes the file when the command ends.</p>
+
+<p>The stages run one after another, as MS-DOS's pipes did. That has two costs. A producer that never ends, like <code>log -f | grep x</code>, never hands anything on. And a large output is held whole in the shell's memory. Running the stages side by side is the next step (<code>docs/shell.md</code>, decided on 29 November 2026).</p>
+
+<h2>Globbing</h2>
+
+<p>An unquoted word with <code>*</code>, <code>?</code> or <code>[...]</code> in it becomes the names that match, sorted:</p>
+
+<ul>
+<li><code>*</code> matches any run of characters, and <code>?</code> matches one.</li>
+<li><code>[abc]</code>, <code>[a-z]</code>, <code>[!a]</code> and <code>[^a]</code> match one character from a set or outside it.</li>
+<li><code>**</code> matches any number of folders, as in zsh.</li>
+<li>A name starting with a dot is hidden unless the pattern also starts with a dot.</li>
+<li>A pattern that matches nothing stays as you typed it, as in bash. <code>setopt nullglob</code> makes it disappear instead, and <code>setopt nocaseglob</code> ignores case.</li>
+<li><code>**</code> stops at 32 levels and 20 000 names, so it cannot walk forever.</li>
+</ul>
+
+<pre class="try" data-expect="a.txt b.txt|c.log a.txt b.txt|deep/d.txt|*.none *.txt"><kbd>kosmos&gt; cd /Temporary</kbd>
+/Temporary
+<kbd>kosmos&gt; mkdir globs</kbd>
+made /Temporary/globs
+<kbd>kosmos&gt; cd globs</kbd>
+/Temporary/globs
+<kbd>kosmos&gt; echo x &gt; a.txt; echo y &gt; b.txt; echo z &gt; c.log</kbd>
+<kbd>kosmos&gt; mkdir deep</kbd>
+made /Temporary/globs/deep
+<kbd>kosmos&gt; echo w &gt; deep/d.txt</kbd>
+<kbd>kosmos&gt; echo *.txt</kbd>
+a.txt b.txt
+<kbd>kosmos&gt; echo ?.log [ab].txt</kbd>
+c.log a.txt b.txt
+<kbd>kosmos&gt; echo **/*.txt</kbd>
+a.txt b.txt deep/d.txt
+<kbd>kosmos&gt; echo *.none '*.txt'</kbd>
+*.none *.txt</pre>
+
+<p>The shell expands the pattern before the program runs, so any program can be given one: <code>wc *.txt</code> hands <code>wc</code> every name. Some programs, like <code>ls</code> and <code>wc</code>, read only their first word, so <code>for f in *.txt; do wc $f; done</code> is the way to run one on each.</p>
+
+<h2>How a command ended: $?, &amp;&amp; and ||</h2>
+
+<p>Every command ends with a status: 0 for success, anything else for failure. A name that is nothing at all ends with 127. <code>$?</code> holds the last status. <code>a &amp;&amp; b</code> runs <code>b</code> only if <code>a</code> succeeded. <code>a || b</code> runs <code>b</code> only if <code>a</code> failed. <code>! a</code> turns success into failure and failure into success. <code>a ; b</code> runs both, one after the other.</p>
+
+<pre class="try" data-expect="yes|failed-127|folder|absent|one"><kbd>kosmos&gt; true &amp;&amp; echo yes</kbd>
+yes
+<kbd>kosmos&gt; nosuchprogram || echo failed-$?</kbd>
+kosmos: nosuchprogram: no such command or program
+failed-127
+<kbd>kosmos&gt; test -d /Temporary &amp;&amp; echo folder</kbd>
+folder
+<kbd>kosmos&gt; ! test -e /Temporary/nothing &amp;&amp; echo absent</kbd>
+absent
+<kbd>kosmos&gt; echo one; echo two</kbd>
+one
+two</pre>
+
+<p><code>set -e</code> makes a failure end the line or the script, except where the failure is the question being asked: in an <code>if</code> or <code>while</code> condition, on the left of <code>&amp;&amp;</code> or <code>||</code>, or after a <code>!</code>. <code>set -x</code> prints each command before it runs it. <code>set +e</code> and <code>set +x</code> turn them off, and <code>set -o errexit</code> is the long spelling.</p>
+
+<h2>Arithmetic</h2>
+
+<p><code>$(( ... ))</code> is integer arithmetic with C's operators, as in bash. It has <code>+ - * / %</code>, <code>**</code> for powers, comparisons that give 1 or 0, <code>&amp;&amp; || !</code>, the bit operators, <code>?:</code>, <code>=</code>, <code>+=</code> and the other compound assignments, and <code>n++</code> and <code>--n</code>. Inside it, a name stands for its number and needs no <code>$</code>. A name that is not set counts as 0. Division rounds toward zero, so <code>7 / 2</code> is 3, which is what a script written for another shell expects. For fractions, use Lua, which is one line away: <code>=7 / 2</code> prints 3.5. Numbers may be written <code>0x1f</code>, <code>017</code> or <code>2#101</code>.</p>
+
+<pre class="try" data-expect="3 1 1024 1|7 21|31"><kbd>kosmos&gt; echo $((7 / 2)) $((7 % 2)) $((2 ** 10)) $((1 &lt; 2))</kbd>
+3 1 1024 1
+<kbd>kosmos&gt; i=5; echo $((i += 2)) $((i * 3))</kbd>
+7 21
+<kbd>kosmos&gt; echo $((0x1f))</kbd>
+31</pre>
+
+<h2>Braces</h2>
+
+<p>Braces make several words from one, as in csh and bash: <code>{a,b,c}</code> is a list, <code>{1..10}</code> a sequence, <code>{10..0..5}</code> a sequence with a step, and <code>{a..e}</code> letters. Braces can be nested. Quoted braces, and braces with no comma, stay as they are.</p>
+
+<pre class="try" data-expect="ac bc 1 2 3 10 5 0 a b c d e|report-jan.txt report-feb.txt"><kbd>kosmos&gt; echo {a,b}c {1..3} {10..0..5} {a..e}</kbd>
+ac bc 1 2 3 10 5 0 a b c d e
+<kbd>kosmos&gt; echo report-{jan,feb}.txt</kbd>
+report-jan.txt report-feb.txt</pre>
+
+<h2>A command's output as words: $( )</h2>
+
+<p><code>$(command)</code> is replaced by what the command printed, with trailing newlines removed. It can be nested, and it can hold a pipe. When it is not in quotes, the result splits into words, so runs of spaces become one. Backquotes, <code>`command`</code>, are not offered, because <code>$( )</code> nests and is easier to read.</p>
+
+<pre class="try" data-expect="first: apple|2 lines 2 words 11 bytes"><kbd>kosmos&gt; cd /Temporary</kbd>
+/Temporary
+<kbd>kosmos&gt; echo pear &gt; subst.txt; echo apple &gt;&gt; subst.txt</kbd>
+<kbd>kosmos&gt; echo "first: $(sort subst.txt | head -n 1)"</kbd>
+first: apple
+<kbd>kosmos&gt; count=$(wc subst.txt); echo $count</kbd>
+2 lines 2 words 11 bytes /Temporary/subst.txt</pre>
+
+<h2>Loops</h2>
+
+<p><code>for name in words; do ...; done</code> runs its body once for each word. Write <code>for name; do</code> to loop over the arguments of a script or a function. <code>while</code> runs its body for as long as its condition succeeds, and <code>until</code> for as long as it fails. <code>break</code> and <code>continue</code> take an optional number of loops to leave.</p>
+
+<pre class="try" data-expect="loop-x|loop-z|1|4|9|w0|w2"><kbd>kosmos&gt; for f in x y z; do echo loop-$f; done</kbd>
+loop-x
+loop-y
+loop-z
+<kbd>kosmos&gt; for i in {1..3}; do echo $((i * i)); done</kbd>
+1
+4
+9
+<kbd>kosmos&gt; i=0; while [ $i -lt 3 ]; do echo w$i; i=$((i + 1)); done</kbd>
+w0
+w1
+w2
+<kbd>kosmos&gt; for i in 1 2 3 4 5; do if [ $i = 4 ]; then break; fi; echo n$i; done</kbd>
+n1
+n2
+n3</pre>
+
+<p>A loop can be typed over several lines: after <code>for x in a b</code>, the prompt asks for more, and the loop runs when <code>done</code> arrives. The history keeps it as one entry.</p>
+
+<h2>Conditions: if and test</h2>
+
+<p><code>if</code> runs a command and looks at its status. <code>test</code>, also spelled <code>[ ... ]</code>, is the command an <code>if</code> usually asks. Its questions are:</p>
+
+<ul>
+<li>Files, asked through the namespace: <code>-e</code> exists, <code>-f</code> is a file, <code>-d</code> is a folder, <code>-s</code> is not empty.</li>
+<li>Strings: <code>-z</code> is empty, <code>-n</code> is not empty, <code>=</code> and <code>!=</code>.</li>
+<li>Integers: <code>-eq -ne -lt -le -gt -ge</code>.</li>
+<li>Joining: <code>!</code> for not, <code>-a</code> for and, <code>-o</code> for or.</li>
+</ul>
+
+<pre class="try" data-expect="file|both|[hi]|a/b c"><kbd>kosmos&gt; cd /Temporary</kbd>
+/Temporary
+<kbd>kosmos&gt; echo hi &gt; there.txt</kbd>
+<kbd>kosmos&gt; if [ -f there.txt ]; then echo file; elif [ -d there.txt ]; then echo folder; else echo nothing; fi</kbd>
+file
+<kbd>kosmos&gt; if [ -s there.txt -a 3 -gt 2 ]; then echo both; fi</kbd>
+both
+<kbd>kosmos&gt; cat there.txt | while read line; do echo "[$line]"; done</kbd>
+[hi]
+<kbd>kosmos&gt; printf 'a b c\n' | read one rest; echo $one/$rest</kbd>
+a/b c</pre>
+
+<p><code>read a b rest</code> reads one line, from a pipe or a <code>&lt;</code> when there is one and from the console otherwise. It splits the line among the names, and the last name takes the rest of the line. With no names it fills <code>$REPLY</code>. <code>read -p 'Name? ' n</code> shows a prompt first. <code>echo -n</code> leaves off the newline, and <code>echo -e</code> understands <code>\n</code> and <code>\t</code>. <code>printf</code> takes C's conversions and reuses its format while arguments remain: <code>printf '%s=%d\n' a 1 b 2</code> prints two lines.</p>
+
+<h2>Functions</h2>
+
+<p><code>name() { ...; }</code>, or <code>function name { ...; }</code>, defines a function. It is called like a command, and has its own <code>$1</code>, <code>$#</code> and <code>"$@"</code>. <code>local x=...</code> gives it a variable that is put back when it returns. <code>return n</code> ends it with a status. Any other variable it sets belongs to the shell. A function stays defined until <code>unset -f name</code>, or until the machine restarts. Put functions in the rc file (below) to have them every time.</p>
+
+<pre class="try" data-expect="hello you, from 3 words|144|greet is a function"><kbd>kosmos&gt; greet() { echo "hello $1, from $# words"; }</kbd>
+<kbd>kosmos&gt; greet you and me</kbd>
+hello you, from 3 words
+<kbd>kosmos&gt; square() { local n=$1; echo $((n * n)); }</kbd>
+<kbd>kosmos&gt; square 12</kbd>
+144
+<kbd>kosmos&gt; type greet</kbd>
+greet is a function</pre>
+
+<p>Functions can call themselves. This one is in the shell's own test:</p>
+
+<pre class="code">fact() { if [ $1 -le 1 ]; then echo 1; else echo $(( $1 * $(fact $(( $1 - 1 ))) )); fi; }
+fact 5        # 120</pre>
+
+<h2>Scripts</h2>
+
+<p>A file of these lines whose name ends in <code>.sh</code> is a script. <code>./name.sh args</code> runs it with its own <code>$0</code>, <code>$1</code> and so on. Like a script run by bash, it keeps nothing afterwards: its <code>cd</code>, its variables, its functions and its aliases end with it. <code>source file args</code>, or <code>. file</code>, runs the lines in <em>this</em> shell instead, so whatever they change stays changed. A first line such as <code>#!/Kosmos/Programs/sh</code> is a comment and is ignored.</p>
+
+<pre class="try" data-expect="/Temporary/args.sh was given 2 words: red green|now in /Kosmos|/Temporary"><kbd>kosmos&gt; cd /Temporary</kbd>
+/Temporary
+<kbd>kosmos&gt; echo 'echo $0 was given $# words: $1 $2' &gt; args.sh</kbd>
+<kbd>kosmos&gt; ./args.sh red green</kbd>
+/Temporary/args.sh was given 2 words: red green
+<kbd>kosmos&gt; printf 'cd /Kosmos\necho now in $PWD\n' &gt; move.sh</kbd>
+<kbd>kosmos&gt; ./move.sh</kbd>
+/Kosmos
+now in /Kosmos
+<kbd>kosmos&gt; pwd</kbd>
+/Temporary
+<kbd>kosmos&gt; source move.sh</kbd>
+/Kosmos
+now in /Kosmos
+<kbd>kosmos&gt; pwd</kbd>
+/Kosmos</pre>
+
+<p>A subshell, <code>( ... )</code>, does the same for part of a line: <code>(cd /Kosmos; ls)</code> leaves you where you were. There is no <code>fork</code> here, so a subshell is not a second process. The shell saves its state (variables, functions, aliases, the folder, the options) and puts it back afterwards, which is the job a subshell does. <code>eval words</code> runs its words as a line. <code>exit</code> ends a script. At the machine's own prompt, <code>exit</code> refuses, because that shell does not end.</p>
+
+<h2>Aliases</h2>
+
+<p>An alias is a word that stands for a piece of a line. It may hold a list or a pipe. Every spelling this prompt has taught works: bash's <code>alias ll='ls -l'</code>, and the older <code>alias m=monitor</code> and <code>alias ll devices</code>. <code>alias</code> alone lists them all, <code>alias name</code> shows one, and <code>unalias name</code> (or <code>unalias -a</code> for all) removes them. As in bash, an alias is not used on the line that defines it. An alias is not expanded inside itself, but an alias of another alias works.</p>
+
+<pre class="try" data-expect="alias aliases=alias|alias tl=|tl is an alias for ls /Temporary"><kbd>kosmos&gt; alias tl='ls /Temporary'</kbd>
+<kbd>kosmos&gt; alias</kbd>
+alias aliases=alias
+alias tl="ls /Temporary"
+<kbd>kosmos&gt; type tl</kbd>
+tl is an alias for ls /Temporary
+<kbd>kosmos&gt; unalias tl</kbd></pre>
+
+<h2>History</h2>
+
+<p>The shell keeps the lines you typed, numbered from one, as csh does. It does not keep a line that starts with a space, or a line that repeats the one before it. The list is written to <code>/Home/Preferences/shell/history</code> after each line and read back when the prompt starts, so <code>history</code> and the <code>!</code> events reach lines from before a restart. It keeps a thousand lines.</p>
+
+<table>
+<tr><th>Typed</th><th>Means</th></tr>
+<tr><td><code>!!</code></td><td>The line before</td></tr>
+<tr><td><code>!n</code>, <code>!-n</code></td><td>Line number <code>n</code>, or the <code>n</code>th line back</td></tr>
+<tr><td><code>!str</code>, <code>!?str?</code></td><td>The last line starting with <code>str</code>, or containing it</td></tr>
+<tr><td><code>!$</code>, <code>!^</code>, <code>!*</code></td><td>The line before's last word, its first argument, all its arguments</td></tr>
+<tr><td><code>!!:n</code>, <code>!n:n-m</code></td><td>Words of a line, by number</td></tr>
+<tr><td><code>^old^new</code></td><td>The line before, with <code>old</code> replaced by <code>new</code></td></tr>
+<tr><td><code>history [n]</code>, <code>history -c</code></td><td>The last <code>n</code> lines with their numbers, or the list cleared</td></tr>
+</table>
+
+<p>The expanded line is printed before it runs, so you can see what ran. A <code>!</code> inside quotes, or before a space or <code>=</code>, is just a <code>!</code>. That is how <code>x != y</code> and <code>print("done!")</code> stay as you typed them.</p>
+
+<pre class="try" data-expect="echo three|echo four|four"><kbd>kosmos&gt; echo one two three</kbd>
+one two three
+<kbd>kosmos&gt; !!</kbd>
+echo one two three
+one two three
+<kbd>kosmos&gt; echo !$</kbd>
+echo three
+three
+<kbd>kosmos&gt; ^three^four</kbd>
+echo four
+four
+<kbd>kosmos&gt; history 3</kbd>
+   ..  echo three
+   ..  echo four
+   ..  history 3</pre>
+
+<h2>The keys at the prompt</h2>
+
+<p>Today you have Backspace, Control-C to abandon the line, and the up and down arrows to walk back through the lines typed since the machine started. Those keys belong to the console server, which edits the line before the shell sees it.</p>
+
+<p class="note"><b>Not hooked up yet.</b> The shell has its own line editor (<code>user/lib/shell/lineedit.lua</code>), and it is built and tested. It has readline's keys: Control-A and Control-E, word moves, Control-W, Control-U, Control-K and Control-Y. It has Tab completion of commands, paths and <code>$names</code>, Control-R to search the history backwards, and up and down limited to lines starting with what you have typed. It needs the console to hand it the keys as they are typed, an operation the console server does not have yet (<code>docs/shell.md</code>, step 3). Until then none of these keys work at the machine's prompt.</p>
+
+<h2>The rc file and the prompt</h2>
+
+<p>When the prompt starts, the shell runs <code>/Home/Preferences/shell/rc</code>, as <code>source</code> would, if it exists. Put your aliases, your functions, your options and your prompt there. If a line in the file is broken, the shell says so and gives you the prompt anyway, because a prompt you cannot reach is a prompt you cannot fix the file from. The file needs a disk to survive a restart.</p>
+
+<pre class="code"># /Home/Preferences/shell/rc
+alias ll='ls /Home'
+alias h='history 20'
+up() { cd ..; }
+setopt nocaseglob
+PROMPT='%F{good}%~%f %(?..%F{bad}%? %f)&gt; '</pre>
+
+<p><code>PROMPT</code> takes zsh's escapes:</p>
+
+<table>
+<tr><th>Escape</th><th>Becomes</th></tr>
+<tr><td><code>%~</code>, <code>%/</code>, <code>%c</code></td><td>Where you are, with <code>/Home</code> as <code>~</code>; the whole path; only its last part</td></tr>
+<tr><td><code>%?</code></td><td>The last command's status</td></tr>
+<tr><td><code>%#</code></td><td><code>&gt;</code>. There is no root user, so there is no <code>#</code>.</td></tr>
+<tr><td><code>%h</code>, <code>%!</code></td><td>The next line's history number</td></tr>
+<tr><td><code>%j</code></td><td>How many jobs are running</td></tr>
+<tr><td><code>%m</code>, <code>%T</code>, <code>%D</code></td><td>The machine's name, the time, the date. The machine's prompt does not pass these in yet, so they show <code>kosmos</code>, <code>--:--</code> and <code>----------</code>.</td></tr>
+<tr><td><code>%F{name}</code> ... <code>%f</code></td><td>A colour, by the console's names (<code>good</code>, <code>bad</code>, <code>dim</code>, <code>accent</code>, <code>tab</code>, <code>ring</code>, <code>text</code>) or as <code>0xAARRGGBB</code></td></tr>
+<tr><td><code>%(?.yes.no)</code>, <code>%(j.yes.no)</code></td><td><code>yes</code> when the last status was 0, or when there are jobs; <code>no</code> otherwise</td></tr>
+<tr><td><code>%%</code></td><td>A percent sign</td></tr>
+</table>
+
+<p>The default prompt is <code>kosmos&gt; </code> and stays exactly that, because the system's own test suites wait for it.</p>
+
+<h2>Jobs</h2>
+
+<p>A program followed by <code>&amp;</code> starts and is not waited for. The shell prints its job number and process id. <code>jobs</code> lists the jobs, running or done, and reports a finished one once. <code>fg</code> (or <code>fg %n</code>) waits for a job, and <code>wait</code> waits for all of them. <code>kill %n</code> ends a job's process.</p>
+
+<pre class="try" data-expect="[1]|running  say 30 later|ended|6: soon"><kbd>kosmos&gt; say 30 later &amp;</kbd>
+[1] ..
+<kbd>kosmos&gt; jobs</kbd>
+[1] ..       running  say 30 later
+<kbd>kosmos&gt; kill %1</kbd>
+ended ..
+<kbd>kosmos&gt; say 1 soon &amp;</kbd>
+[2] ..
+<kbd>kosmos&gt; fg</kbd>
+say 1 soon
+1: soon
+...
+6: soon</pre>
+
+<p>A job in Kosmos never leaves the console: a program started with <code>&amp;</code> prints to it like any other. So <code>fg</code> does not bring anything to the front. It waits. Only a program can run in the background, because the shell has no second thread to run a list, a function or a builtin. There is no Control-Z and no <code>bg</code>, because there are no signals to stop a program with. Control-C reaches a running program as it always has: the program asks the console whether it was pressed.</p>
+
+<h2>Lua at the prompt</h2>
+
+<p>Any line that is Lua runs as Lua, in the shell's own environment. <code>fs</code> is the shell's namespace, <code>sys</code> the kernel's calls, and <code>help</code> the help pages. The result of an expression is printed. <code>=expr</code> forces Lua for a line that would otherwise be a command.</p>
+
+<pre class="try" data-expect="4|KOSMOS|10|30|true"><kbd>kosmos&gt; 2 + 2</kbd>
+4
+<kbd>kosmos&gt; ("kosmos"):upper()</kbd>
+KOSMOS
+<kbd>kosmos&gt; for i = 1, 3 do print(i * 10) end</kbd>
+10
+20
+30
+<kbd>kosmos&gt; fs.write("/Temporary/note", "written from Lua")</kbd>
+true
+<kbd>kosmos&gt; fs.read("/Temporary/note")</kbd>
+written from Lua</pre>
+
+<p><code>def name = lua</code> makes a line of Lua into a command. The rest of the command line arrives as <code>...</code>. The Lua is compiled once, when you define it, so a mistake is reported then and not the first time the command is run.</p>
+
+<pre class="try" data-expect="sq defined|144"><kbd>kosmos&gt; def sq = local n = tonumber(...) return n * n</kbd>
+sq defined; run it as /sq
+<kbd>kosmos&gt; sq 12</kbd>
+144</pre>
+
+<p><code>help</code> on its own prints the overview. <code>help "fs"</code> (the quotes matter, because <code>help</code> is a Lua value) or <code>/help fs</code> opens a topic: <code>shell</code>, <code>fs</code>, <code>gfx</code>, <code>sys</code>, <code>dev</code> and <code>demos</code>.</p>
+
+<h2 id="missing">What is not here, and why</h2>
+
+<p>Kosmos runs ported code with a POSIX layer <em>inside</em> a process, but it has no POSIX personality at the level of the system (<a href="../design/principles.html">The principles</a>). Each of these is missing for a reason:</p>
+
+<ul>
+<li><b>No <code>fork</code></b>, so a subshell or a script is the shell saving its state and putting it back, and only a program goes in the background.</li>
+<li><b>No signals</b>, so there is no Control-Z, <code>bg</code> or <code>trap</code>.</li>
+<li><b>No environment</b>, so <code>export</code> changes nothing a program sees.</li>
+<li><b>One console a program</b>, so <code>2&gt;</code> redirects what the shell says. There are no descriptors above 2, no <code>exec 3&lt;</code> and no <code>&lt;&amp;</code>.</li>
+<li><b>No users and no permission bits</b>, so there is no <code>chmod</code>, <code>chown</code>, <code>sudo</code>, <code>umask</code> or <code>ulimit</code>. What a program may reach is decided by the capabilities it was handed (<a href="security.html">Security</a>). There is also no <code>$$</code>, <code>exec</code>, <code>nohup</code> or <code>disown</code>.</li>
+<li><b>Not built yet</b>: <code>case ... esac</code> and here-documents (<code>&lt;&lt;EOF</code>) are next. Arrays are not planned, because Lua is this prompt's language for data.</li>
+<li><b><code>man</code></b> is <code>help</code>.</li>
+</ul>
+
+<h2>Every builtin</h2>
+
+<table>
+<tr><th>Builtin</th><th>What it does</th></tr>
+<tr><td><code>cd [dir|-]</code>, <code>pwd</code></td><td>Go somewhere, printing where; say where you are</td></tr>
+<tr><td><code>pushd [dir]</code>, <code>popd</code>, <code>dirs</code></td><td>The directory stack</td></tr>
+<tr><td><code>echo [-n] [-e]</code>, <code>printf format args</code></td><td>Print</td></tr>
+<tr><td><code>read [-p prompt] names</code></td><td>Read a line into variables</td></tr>
+<tr><td><code>test</code>, <code>[ ]</code>, <code>true</code>, <code>false</code>, <code>:</code></td><td>Questions and fixed answers</td></tr>
+<tr><td><code>set</code>, <code>setopt</code>, <code>unsetopt</code></td><td>Variables, the arguments (<code>set -- a b</code>), options: <code>errexit</code> (<code>-e</code>), <code>xtrace</code> (<code>-x</code>), <code>nullglob</code>, <code>nocaseglob</code></td></tr>
+<tr><td><code>export</code>, <code>unset [-f]</code>, <code>local</code></td><td>Set, remove, and keep a variable to a function</td></tr>
+<tr><td><code>alias</code>, <code>unalias</code></td><td>Words that stand for a line</td></tr>
+<tr><td><code>history</code></td><td>The kept lines</td></tr>
+<tr><td><code>jobs</code>, <code>fg</code>, <code>wait</code></td><td>Programs started with <code>&amp;</code></td></tr>
+<tr><td><code>source</code>, <code>.</code>, <code>eval</code>, <code>exit</code></td><td>Lines from a file or from words, and the end of a script</td></tr>
+<tr><td><code>return</code>, <code>break</code>, <code>continue</code>, <code>shift</code></td><td>Inside functions and loops</td></tr>
+<tr><td><code>run</code>, <code>type</code>, <code>lua</code></td><td>Start a program; say what a word is; run the rest of the line as Lua</td></tr>
+</table>
+
+<p>For a programmer: the library is <code>user/lib/shell/</code> (<code>lexer</code>, <code>parse</code>, <code>expand</code>, <code>glob</code>, <code>arith</code>, <code>history</code>, <code>complete</code>, <code>prompt</code>, <code>lineedit</code> and <code>shell</code>, which joins them). It is pure Lua with no <code>sys</code> and no <code>fs</code> of its own: whatever hosts it hands it a namespace, a console and a way to start programs. That is why its 646 checks run on the Mac in under a second (<code>tools/test_shell.lua</code>), and why a Terminal can use the same shell. <code>tools/run_shell.py</code> holds the machine's prompt to the same behaviour.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="applications.html">Previous: The applications</a>
+  <a class="next" href="automations.html">Next: Automations</a></nav>
+</body>
+</html>

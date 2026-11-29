@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Compute Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="console.html">Next: The Console Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The Compute Kit</h1>
+<p class="lead">Programs of your own on the GPU's execution units, from Lua: a kernel written in the GPU's own assembly, buffers the GPU and the program share, and a run over a grid that answers at once with a ticket.</p>
+
+<h2>What it is for</h2>
+
+<p>The Compute Kit puts the GPU's arithmetic in a Lua program's hands. A program writes a kernel as text - Intel's generation 9 instructions, the syntax Mesa's tools print - and the kit assembles it in the program's own process, says which line a mistake is on, and hands it to the GPU's driver, which checks it before it may run. The program makes buffers - numbers to read, pixels to write - runs the kernel over a grid of thread groups with up to 256 bytes of constants, and asks whether it is done or waits for it. It can read the GPU's own time for the run from its clock.</p>
+
+<p>Its users are GPU Fractal (<code>user/bin/apps/fractal/</code>), which draws the Mandelbrot set on the GPU beside the same picture on the processor, and Cafesa3D's ray tracer on the GPU, which lays its scene out through <a href="3d.html">the 3D Kit</a>'s <code>gpu_scene</code>. It runs on the Intel HD 530 of the ThinkCentre M700, through <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>. Under QEMU there is no such GPU, and the kit says so.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local compute = use("/Kosmos/Kits/compute")</pre>
+
+<p>The kit asks <code>/Devices/gpu</code> in the program's namespace. Every failure answers nil, a sentence, and the driver's error number.</p>
+
+<pre class="try" data-expect="nil"><kbd>kosmos&gt; print(use("/Kosmos/Kits/compute").available())</kbd>
+nil	no GPU's driver here	4294967295
+</pre>
+
+<h2>An example</h2>
+
+<p>A picture computed on the GPU and saved: every one of its 640 by 400 pixels coloured by a kernel - a thread for sixteen pixels of a row, a lane a pixel - and the result written out as a PNG. The kernel is the one lesson 15 of the IDE's tutorial builds, <code>user/tutorial/15-GPU/pattern.lua</code>, which shows the same picture moving in a window. Open the PNG in Tracker and look for red rising across and green rising down, each starting again every 256 pixels, with the blue of <code>x xor y</code> laid over both.</p>
+
+<pre class="code">-- gpupicture.lua: one picture computed on the GPU, saved as a PNG.
+
+local compute = use("/Kosmos/Kits/compute")
+
+local W, H = 640, 400
+
+-- The work for one pixel, written once. r0 is the thread's header - r0.1
+-- its group across, r0.6 its row - and r1.0 the frame's number, from the
+-- run's constants.
+local KERNEL = [[
+// Which pixel: the lanes 0 to 15, and the group's first pixel.
+mov (8|M0) r10.0&lt;1&gt;:uw 0x76543210:v
+add (8|M0) r10.8&lt;1&gt;:uw r10.0&lt;8;8,1&gt;:uw 8:uw
+mul (1|M0) r2.0&lt;1&gt;:ud r0.1&lt;0;1,0&gt;:ud 0x10:ud
+add (16|M0) r12.0&lt;1&gt;:ud r10.0&lt;8;8,1&gt;:uw r2.0&lt;0;1,0&gt;:ud
+mov (16|M0) r14.0&lt;1&gt;:ud r0.6&lt;0;1,0&gt;:ud
+
+// Its colour: red from x and the frame, green from y and the frame,
+// blue from x xor y - a byte each.
+add (16|M0) r16.0&lt;1&gt;:ud r12.0&lt;8;8,1&gt;:ud r1.0&lt;0;1,0&gt;:ud
+and (16|M0) r16.0&lt;1&gt;:ud r16.0&lt;8;8,1&gt;:ud 0xff:ud
+shl (16|M0) r16.0&lt;1&gt;:ud r16.0&lt;8;8,1&gt;:ud 0x10:ud
+add (16|M0) r18.0&lt;1&gt;:ud r14.0&lt;8;8,1&gt;:ud r1.0&lt;0;1,0&gt;:ud
+and (16|M0) r18.0&lt;1&gt;:ud r18.0&lt;8;8,1&gt;:ud 0xff:ud
+shl (16|M0) r18.0&lt;1&gt;:ud r18.0&lt;8;8,1&gt;:ud 0x8:ud
+xor (16|M0) r20.0&lt;1&gt;:ud r12.0&lt;8;8,1&gt;:ud r14.0&lt;8;8,1&gt;:ud
+and (16|M0) r20.0&lt;1&gt;:ud r20.0&lt;8;8,1&gt;:ud 0xff:ud
+or (16|M0) r22.0&lt;1&gt;:ud r16.0&lt;8;8,1&gt;:ud r18.0&lt;8;8,1&gt;:ud
+or (16|M0) r22.0&lt;1&gt;:ud r22.0&lt;8;8,1&gt;:ud r20.0&lt;8;8,1&gt;:ud
+or (16|M0) r22.0&lt;1&gt;:ud r22.0&lt;8;8,1&gt;:ud 0xff000000:ud
+
+// Written to the picture, buffer 0: sixteen pixels, 64 bytes, one row.
+mov (8|M0) r4.0&lt;1&gt;:ud r0.0&lt;8;8,1&gt;:ud
+shl (1|M0) r4.0&lt;1&gt;:ud r0.1&lt;0;1,0&gt;:ud 0x6:ud
+mov (1|M0) r4.1&lt;1&gt;:ud r0.6&lt;0;1,0&gt;:ud
+mov (1|M0) r4.2&lt;1&gt;:ud 0x3f:ud
+mov (16|M0) r5.0&lt;1&gt;:ud r22.0&lt;8;8,1&gt;:ud
+send.hdc1 (16|M0) acc0 r4:d 0x00000000 0x060A8000
+
+// And the thread ends.
+mov (8|M0) r112.0&lt;1&gt;:ud r0.0&lt;8;8,1&gt;:ud
+send.ts (16|M0) null r112:d 0x00000000 0x02000010 {EOT}
+]]
+
+local ok, why = compute.available()
+if not ok then print("gpupicture: " .. tostring(why)) return end
+
+local kernel = assert(compute.kernel(KERNEL))       -- assembled here, checked there
+local picture = assert(compute.picture(W, H))
+
+local ticket = assert(compute.run{ kernel = kernel, grid = { W // 16, H },
+                                   buffers = { picture },
+                                   constants = string.pack("&lt;i4", 0) })
+assert(ticket:wait(1000))
+print(("gpupicture: %.2f ms on the GPU"):format((ticket:time() or 0) / 1e6))
+
+-- The picture's pages, seen as a surface, and saved.
+local ok2, failed = fs.write("/Home/gpupicture.png", gfx.encode_png(picture:surface()))
+print(ok2 and "gpupicture: /Home/gpupicture.png" or ("gpupicture: " .. tostring(failed)))</pre>
+
+<p>Save it as <code>/Home/gpupicture.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./gpupicture.lua</kbd>. It needs the M700, or another machine with an Intel GPU of that generation: anywhere else it stops at the first question, in the driver's words.</p>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>compute.available() &rarr; true, or nil, why, code</dt>
+<dd>Whether there is a GPU to run on.</dd>
+
+<dt>compute.kernel(text) &rarr; kernel, or nil, why, code</dt>
+<dd>Assembles <code>text</code> with <code>/Kosmos/Libraries/eu.lua</code> and hands the instructions to the driver in a region. A mistake in the text, or an instruction the driver refuses, answers <code>"line N: why"</code> by the line it came from. <code>kernel.instructions</code> is how many it has; <code>kernel:forget()</code> lets it go.</dd>
+
+<dt>compute.buffer(bytes) &rarr; buffer, or nil, why, code</dt>
+<dd>A region of that many bytes shared with the GPU.</dd>
+
+<dt>compute.picture(w, h) &rarr; buffer, or nil, why, code</dt>
+<dd>Pixels the GPU writes, BGRA, up to 65535 a side.</dd>
+
+<dt>compute.run{ kernel = k, grid = { x, y }, simd = 16, buffers = { ... }, constants = s } &rarr; ticket, or nil, why, code</dt>
+<dd>One run of <code>k</code> over <code>x</code> by <code>y</code> thread groups, in SIMD8 or SIMD16. Each buffer is a buffer, or <code>{ buffer, view }</code> where the view is <code>"bytes"</code>, <code>"bgra"</code>, <code>"r8"</code>, <code>"r32f"</code> or <code>"table"</code>; a picture is seen as BGRA and bytes as bytes unless the view says otherwise. Up to <code>compute.BUFFERS</code> (8) buffers and <code>compute.CONSTANTS</code> (256) bytes of constants, which every thread sees from register r1 onwards. One run is in flight at a time: a second before the first is done answers nil and <code>"busy"</code>, for the program to try again on its own clock.</dd>
+
+<dt>compute.runs{ buffers, constants, step_at = byte, steps = { { kernel, simd, grid, step }, ... } } &rarr; ticket</dt>
+<dd>A list of 1 to 32 runs in one submission, each in turn, sharing the buffers and constants, each step's number written into the constants at <code>step_at</code>.</dd>
+</dl>
+
+<h3>A buffer</h3>
+<dl>
+<dt>b:write(offset, s)</dt><dd>Bytes in, held to the buffer's size.</dd>
+<dt>b:read(offset [, n]) &rarr; string</dt><dd>Bytes out.</dd>
+<dt>p:surface() &rarr; surface</dt><dd>A picture's pixels as a gfx surface over the same pages: a window shows what the GPU wrote without a copy. The surface keeps the buffer alive.</dd>
+<dt>b.size, b.pitch, p.width, p.height</dt>
+<dt>b:free()</dt>
+</dl>
+
+<h3>A ticket</h3>
+<dl>
+<dt>t:done() &rarr; boolean</dt><dd>Whether the run has finished, without waiting.</dd>
+<dt>t:wait(ms) &rarr; true, or nil and why</dt><dd>Until it is done, a scheduler tick at a time, for a program that has nothing else to do meanwhile.</dd>
+<dt>t:time() &rarr; nanoseconds</dt><dd>The GPU's own time for the run, by its clock.</dd>
+<dt>t.fence</dt>
+</dl>
+
+<p>A ticket holds the table it was asked with, so no kernel or buffer it uses is collected while the GPU may be reading it.</p>
+
+<h2>A kernel's text</h2>
+
+<pre class="code">mov (16|M0)  r10.0&lt;1&gt;:f   r11.0&lt;8;8,1&gt;:f
+add (16|M0)  r10.0&lt;1&gt;:d   r11.0&lt;8;8,1&gt;:d   1:d
+cmp (16|M0)  (lt)f0.0  null&lt;1&gt;:f  r24.0&lt;8;8,1&gt;:f  0x40800000:f
+(f0.0) sel (16|M0)  r30.0&lt;1&gt;:f  r31.0&lt;8;8,1&gt;:f  r32.0&lt;8;8,1&gt;:f
+loop:
+(f0.0.any16h) jmpi (1)  loop
+send.ts (16|M0)  null  r112  0x00000000  0x02000010  {EOT}</pre>
+
+<p>A label is a name and a colon on a line of its own; <code>//</code> begins a comment. The assembler, <code>user/lib/eu.lua</code>, takes the subset a compute kernel needs - moves and conversions, add, mul, mad, the logic and shifts, cmp and predication, sel, <code>math</code> (inv, sqt, rsq, sin, cos, log, exp, fdiv, pow), jmpi, the structured branches and send - and every form of it is held bit for bit to Mesa's own assembler by <code>tools/test_eu.lua</code>. A line outside the subset is refused with its number, never guessed at:</p>
+
+<pre class="try" data-expect="line 1"><kbd>kosmos&gt; print(use("/Kosmos/Kits/compute").kernel("frobnicate (16|M0) r1.0&lt;1&gt;:f r2.0&lt;8;8,1&gt;:f"))</kbd>
+nil	line 1: ...	0
+</pre>
+
+<p>The driver checks what it is given as well, and refuses a kernel that addresses a register indirectly, sends to a unit or a buffer a kernel may not use, branches outside itself, or does not end its thread properly.</p>
+
+<h2>How it is built</h2>
+
+<p><b>Control by message, data by shared memory.</b> A buffer is a region the kit makes and maps write-combining - so what the processor wrote is in memory before a run, and what the GPU wrote is read from memory after - and enters in the GPU's table. A run is one message, built by <code>compute_core.c</code>, and the bytes never travel in it. A run answers at once with a ticket, so nothing waits on the hardware.</p>
+
+<p>The Lua door is <code>user/kits/compute/compute_kosmos.c</code>; the message layout is <code>compute_core.c</code> against <code>user/include/gpuproto.h</code>; <code>compute_door.h</code> lets another kit's C reach a buffer's bytes directly, which is how the 3D Kit copies a scene into one without passing through Lua. The assembler is Lua because it turns text into numbers once, when a program starts, and its bug is a stack trace; nothing per pixel is Lua. The kernels are checked on the Mac by an emulator of the execution units (<code>tools/test_eu_emu</code>) - though an emulator agreeing is not the GPU agreeing, and the M700 has the last word.</p>
+
+<p>The C programs that want the GPU at a lower level - Mesa's Vulkan driver, the LLM server - use <a href="gpu.html">the GPU Kit</a> instead.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="compress.html">Previous: The Compress Kit</a>
+  <a class="next" href="console.html">Next: The Console Kit</a></nav>
+</body>
+</html>

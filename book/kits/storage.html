@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Storage Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="synth.html">Next: The Synth Kit</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The Storage Kit</h1>
+<p class="lead">Files from C, from any thread: a path resolved against the mounts this process was handed, and asked of the server that holds it in that server's own protocol.</p>
+
+<h2>What it is for</h2>
+
+<p>A Lua program reaches files through <code>fs</code>, which is the namespace. C in the same process - a kit, or a ported library - needs the same reach with no Lua in the way, from whatever thread it happens to be on. The Storage Kit is that: the client side of the file servers' protocols, by path, since no server hands out a handle.</p>
+
+<p>Who uses it: the <a href="media.html">Media Kit</a>, which opens a film through it; the Debug Kit and the 3D Kit on Vulkan; and above all the <b>POSIX layer</b> (<code>runtime/posix/fd.c</code>), whose <code>open</code>, <code>read</code>, <code>write</code> and <code>stat</code> are this kit underneath - which is how FFmpeg, WebKit and every other ported library read files on Kosmos without a global file tree.</p>
+
+<p>It has no Lua door. From Lua, the same files are <code>fs.read</code>, <code>fs.write</code> and the rest (<a href="../programming/namespace.html">Names and files</a>), and there is no kit by this name (below).</p>
+
+<h2>What a process may reach</h2>
+
+<p><b>Only the mount table its runner handed over</b>, once, before the program started. Each entry is a prefix, the capability this process holds for it, its root on the server and its protocol. A path that matches no mount is <code>STORAGE_ERR_NO_MOUNT</code> - the namespace's rule, from C: what you were not handed, you cannot reach. The runner is <code>init.lua</code>, which calls <code>sys.storage_start(ns.storage_mounts(), cwd)</code> for every program it starts; a second call is refused, so a program cannot hand itself another table.</p>
+
+<p>Three protocols are spoken, and the differences are the servers':</p>
+
+<table>
+<tr><th>Mount</th><th>Protocol</th><th>What it is like</th></tr>
+<tr><td><code>/Home</code></td><td><code>diskproto.h</code>, through <code>diskask</code></td><td>Read and written at an offset: a few kilobytes in the message itself, more through a region of the call's own, a megabyte a request.</td></tr>
+<tr><td><code>/Temporary</code></td><td><code>ramproto.h</code></td><td>The machine's memory. Four names a page when listing.</td></tr>
+<tr><td><code>/Kosmos</code></td><td><code>binproto.h</code></td><td>The image's own files, read only.</td></tr>
+</table>
+
+<h2>An example</h2>
+
+<p><code>wc</code> in C: a file's lines and bytes counted by reading it through the kit sixteen kilobytes at a time, from any mount this program was handed. It is a C application built inside Kosmos by the <a href="tcc.html">C Kit</a>, like the IDE's Primes template - so it needs the full image and the developer files in <code>/Home/Developer</code> (<code>make install-apps</code>). Make a folder <code>/Home/WC</code> and save these two files in it:</p>
+
+<pre class="code">/* wc.c - a file's lines and bytes, read through the Storage Kit. */
+#include "storage.h"
+#include "kosmos_kit.h"
+
+static int l_main(lua_State *L)
+{
+    const char *given = luaL_optstring(L, 1, "");
+    char path[STORAGE_PATH_MAX];
+    struct storage_stat st;
+    static char buf[16384];
+    uint64_t at = 0;
+    long lines = 0, n;
+
+    if (storage_absolute(given, path) != STORAGE_OK) {
+        return luaL_error(L, "wc: %s is not a path", given);
+    }
+    if (storage_stat(path, &amp;st) != STORAGE_OK || st.kind != STORAGE_KIND_FILE) {
+        return luaL_error(L, "wc: there is no file at %s", path);
+    }
+
+    while ((n = storage_read(path, at, buf, sizeof buf)) &gt; 0) {
+        for (long i = 0; i &lt; n; i++) {
+            lines += buf[i] == '\n';
+        }
+        at += (uint64_t)n;
+    }
+    if (n &lt; 0) {
+        return luaL_error(L, "wc: reading %s stopped, error %d", path, (int)n);
+    }
+
+    lua_pushfstring(L, "%s: %d lines, %d bytes", path, (int)lines, (int)at);
+    return 1;
+}
+
+KOSMOS_KIT(wc)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, l_main);
+    lua_setfield(L, -2, "main");
+}</pre>
+
+<pre class="code">-- kosmos: image build/wc.elf
+-- wc.lua: starts wc.c's image and prints what it says.
+print(use("wc.elf").main((args or ""):match("%S+") or ""))</pre>
+
+<p>Then, at the prompt: <code>cd /Home/WC</code>, <code>tcc wc.c -o build/wc.elf</code>, and <code>./wc.lua /Kosmos/Libraries/ui.lua</code> - or any file under <code>/Home</code> or <code>/Temporary</code>. A path given relative is made whole against the folder the program was started in, by <code>storage_absolute</code>.</p>
+
+<p>The kit itself has no door at a plain prompt:</p>
+
+<pre class="try" data-expect="there is no kit called storage"><kbd>kosmos&gt; kits storage</kbd>
+kits: there is no kit called storage
+</pre>
+
+<h2>Functions</h2>
+
+<pre class="code">#include "storage.h"            /* user/include/storage.h */</pre>
+
+<dl>
+<dt>int storage_start(const struct storage_mount *mounts, unsigned count, const char *cwd)</dt>
+<dd>The table and the working directory, once - the runner's call. A second is <code>STORAGE_ERR_DENIED</code>. A <code>struct storage_mount</code> is <code>{ prefix, root, cap, proto }</code> with <code>proto</code> one of <code>STORAGE_DISK</code>, <code>STORAGE_RAM</code>, <code>STORAGE_BIN</code>.</dd>
+<dt>unsigned storage_mounts(struct storage_mount *out, unsigned max)</dt>
+<dd>The table that was handed over, for a process starting another to hand on what it may reach, or less - as JetSki hands its web and network processes theirs.</dd>
+<dt>const char *storage_cwd(void)</dt>
+<dd>The working directory the process was started in.</dd>
+<dt>int storage_absolute(const char *path, char out[STORAGE_PATH_MAX])</dt>
+<dd>A path made whole: relative to the working directory, with <code>.</code>, <code>..</code> and doubled slashes gone.</dd>
+<dt>int storage_stat(const char *path, struct storage_stat *out)</dt>
+<dd><code>kind</code> (<code>STORAGE_KIND_FILE</code> or <code>_DIR</code>), <code>writable</code> (0 on a read-only mount), <code>size</code>, and <code>modified</code> in seconds since 1970 (0 when not known).</dd>
+<dt>long storage_read(const char *path, uint64_t offset, void *buf, size_t bytes)</dt>
+<dd>Up to <code>bytes</code> from <code>offset</code>: how many came, 0 at the end, or an error.</dd>
+<dt>long storage_write(const char *path, uint64_t offset, const void *buf, size_t bytes, unsigned flags)</dt>
+<dd><code>bytes</code> at <code>offset</code>; how many were written, or an error. <code>STORAGE_CREATE</code> makes the file if it is not there (without it, a missing file is <code>STORAGE_ERR_NO_FILE</code>); <code>STORAGE_CUT</code> ends the file where these bytes end; <code>STORAGE_OVER</code> lays bytes inside the file over its blocks rather than writing them anew, which is POSIX's <code>write</code>.</dd>
+<dt>int storage_truncate(const char *path, uint64_t size)</dt>
+<dd>The file made <code>size</code> long, the rest zeros.</dd>
+<dt>long storage_list(const char *path, uint64_t *cursor, char *names, size_t room)</dt>
+<dd>A directory's names a page at a time, each ending in a zero byte, from <code>*cursor</code> (0 to begin). How many names, 0 at the end; <code>*cursor</code> is where the next page starts.</dd>
+<dt>int storage_mkdir(path), storage_delete(path), storage_rename(from, to), storage_flush(path)</dt>
+<dd>A directory made; a file or an empty directory deleted; a rename within one mount; what was written pushed to the device, where there is one.</dd>
+<dt>int storage_room(const char *path, uint64_t *size, uint64_t *free_bytes)</dt>
+<dd>The size and the free space of the filesystem a path is on. <code>STORAGE_ERR_BAD</code> on <code>/Temporary</code> and <code>/Kosmos</code>, which cannot say.</dd>
+</dl>
+
+<h3>Errors</h3>
+
+<p>The kit's own, negative, saying what happened in Kosmos's terms; the POSIX layer turns them into <code>errno</code>.</p>
+
+<table>
+<tr><td><code>STORAGE_OK</code></td><td>0</td><td></td></tr>
+<tr><td><code>STORAGE_ERR_NO_MOUNT</code></td><td>-1</td><td>nothing is mounted where the path goes</td></tr>
+<tr><td><code>STORAGE_ERR_NO_FILE</code></td><td>-2</td><td></td></tr>
+<tr><td><code>STORAGE_ERR_NOT_DIR</code>, <code>_IS_DIR</code></td><td>-3, -4</td><td></td></tr>
+<tr><td><code>STORAGE_ERR_EXISTS</code>, <code>_NOT_EMPTY</code></td><td>-5, -6</td><td></td></tr>
+<tr><td><code>STORAGE_ERR_FULL</code>, <code>_READ_ONLY</code>, <code>_DENIED</code></td><td>-7, -8, -9</td><td></td></tr>
+<tr><td><code>STORAGE_ERR_CROSSES</code></td><td>-10</td><td>a rename from one mount to another</td></tr>
+<tr><td><code>STORAGE_ERR_TOO_LONG</code></td><td>-11</td><td>longer than the server takes</td></tr>
+<tr><td><code>STORAGE_ERR_IO</code></td><td>-12</td><td>the server did not answer, or said so</td></tr>
+<tr><td><code>STORAGE_ERR_BAD</code></td><td>-13</td><td>what was asked makes no sense</td></tr>
+<tr><td><code>STORAGE_ERR_NOT_READY</code></td><td>-14</td><td>no table handed over yet</td></tr>
+</table>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>One C file</b>, <code>user/kits/storage/storage.c</code>, with its header in <code>user/include/</code> because ported code and kits both include it. The <code>posixtest</code> suite's image holds it to its tests (<code>user/kits/posixtest/storagetest.c</code>).</li>
+<li><b>Any thread may call any of it at once.</b> The table is copied in once and published with a release store; every call builds its own messages on its own stack; the servers answer one request at a time.</li>
+<li><b>Declared shapes, not tables</b>: each request is the server's own struct, so nothing here can say what the protocol has no field for. <code>diskask</code> is the one C door to <code>/Home</code>, shared with everything else that asks it.</li>
+<li><b>Only mounts that speak these three are in the table.</b> The runner's <code>sys.storage_start</code> passes on the mounts whose protocol is <code>disk</code>, <code>ram</code> or <code>bin</code>; <code>/Network</code> and <code>/Devices/audio</code> travel in the same table but go to the Network Kit's C client and the audio client instead, which is what a ported library's <code>socket</code> and a film's sound from C reach. A mount served in any other protocol is reachable from Lua through <code>fs</code> and not from C through this kit.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="smb.html">Previous: The SMB Kit</a>
+  <a class="next" href="synth.html">Next: The Synth Kit</a></nav>
+</body>
+</html>

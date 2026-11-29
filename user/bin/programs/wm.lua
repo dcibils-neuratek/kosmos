@@ -8551,6 +8551,31 @@ local key = use("/Kosmos/Libraries/wm/keys.lua"){
 local wanted = tostring(args or ""):match("^%s*(.-)%s*$")
 
 --
+-- **As the shell hands it** (0.12.144): the shell takes a word's quotes off
+-- and quotes the whole word again for the program, so
+-- `wm notes.lua:"/Home/Notes/To do.note"` arrives as
+-- `"notes.lua:/Home/Notes/To do.note"`, and the list below would look for
+-- a program whose name starts with a quote. Each word is put back as it was
+-- written: a name and its colon bare, and only what follows quoted.
+--
+do
+  local files = use("/Kosmos/Libraries/files.lua")
+  local out = {}
+
+  for _, word in ipairs(files.words(wanted)) do
+    local name, rest = word:match("^([^%s\"]-):(.*)$")
+
+    if name and name ~= "" and rest:find("%s") and not rest:find('"', 1, true) then
+      out[#out + 1] = name .. ":" .. files.quote(rest)
+    else
+      out[#out + 1] = files.quote(word)
+    end
+  end
+
+  wanted = table.concat(out, " ")
+end
+
+--
 -- **The entries of that list**, split at each comma that is not inside
 -- quotes: `writer:"/Home/My Pictures/a, b.write",deskbar` is two. What
 -- follows a name's colon is that program's argument string as written,

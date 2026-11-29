@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Kosmos is, and who it is for - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Design</span>
+  <a class="next" href="notes.html">Next: Thirty years of taking notes</a></nav>
+
+<p class="part">Design</p>
+<h1>What Kosmos is, and who it is for</h1>
+<p class="lead">Why this operating system exists, what is unusual about it, and what each of its central decisions buys and costs - in its author's words.</p>
+
+<p class="note">This page was written in the first weeks of the project, before most of the system existed. The text is the author's. Where the system has since made a sentence untrue, the sentence has been corrected, and where a whole argument changed, a note marked <i>Since this was written</i> says what changed and why, rather than the old argument being quietly removed.</p>
+
+<h2>Why I am writing this</h2>
+
+<p>I have wanted to build an operating system since 1990.</p>
+
+<p>That is a long time to want something. In between, I built a career in IT, and I spent most of it around other people's operating systems - reading them, running them, arguing about them, and taking notes. Monolithic kernels and microkernels. Hybrids. Real-time systems. QNX, Solaris, IRIX, Windows, Linux, the BSDs, macOS, OS/2 Warp, BeOS, Haiku.</p>
+
+<p>Every one of them got something right. Not one of them got everything right, and the reasons why are usually not technical - a company ran out of money, or a decision made in 1988 could not be undone in 1998 without breaking the customers who were paying for it.</p>
+
+<p>So this book is the thing I have wanted to do for ages: take the parts I love from all of those systems, put them into one system, build it, and write down honestly what happened. Which parts fit together. Which parts fought each other. What each decision cost.</p>
+
+<p>Because that is the real subject here, and I want to say it on the first page: <b>an operating system is a trade-off game.</b> There is no design that only wins. Every choice buys you something and charges you something else, and most of the interesting engineering is in knowing what you are buying and what the bill is. A book that only lists the wins is a brochure. This one tries to show both sides of every decision, including the ones where I got the trade wrong and had to go back.</p>
+
+<h2>Start with what you see</h2>
+
+<p>Turn the machine on. Twelve lines go past on the serial cable, each one naming a thing that just started working - the MMU, the timer, the interrupt controller - and then a desktop appears. There is a bar along the top, the Deskbar, with the programs you can run. You open a Terminal, type <code>ls</code>, and a list comes back. You drag a window and it moves.</p>
+
+<p>None of that is unusual. That is the point. What is unusual is underneath.</p>
+
+<p>Almost nothing you just used is part of the kernel. The thing that listed the files is a program. The thing that drew the window is a program. The thing that read the keyboard is a program. If any of them crashed, the others would keep running, and the one that crashed could be started again without rebooting the machine.</p>
+
+<p>That arrangement has a name, and the name is the first thing to explain.</p>
+
+<h2>Three names, and they are not interchangeable</h2>
+
+<p><b>Kosmos</b> is the operating system. The servers, the namespace, the shell, the applications, the filesystem. Everything you can see.</p>
+
+<p><b>Nebula</b> is the microkernel underneath it. Threads, address spaces, message passing, capabilities. That is the complete list. It does not know what a file is. It has never heard of a window.</p>
+
+<p><b>Astra</b> is the desktop: the window manager and its compositor, the desktop itself, the Deskbar, the dock and the launcher pad, notifications' banners, the looks, and the UI kit every application is drawn with. The applications that run on it - Tracker, the IDE and the rest - are Kosmos's, not Astra.</p>
+
+<p>Almost every time somebody says "the kernel" they mean Nebula, almost every time somebody says "the desktop" they mean Astra, and almost every time somebody says "the system" they mean Kosmos. Keeping them apart is not pedantry - most of this book is about which of them a given job belongs to, and the answer is nearly always Kosmos.</p>
+
+<h2>What a microkernel actually means</h2>
+
+<p>Here is how an operating system is usually drawn.</p>
+
+<pre>
+    A conventional system
+
+    +-------------------------------------------------------+
+    |  your programs                                        |
+    +-------------------------------------------------------+
+    |                                                       |
+    |                      THE KERNEL                       |
+    |                                                       |
+    |    scheduler    memory     files      network         |
+    |    drivers      terminal   graphics   sockets         |
+    |                                                       |
+    +-------------------------------------------------------+
+    |  hardware                                             |
+    +-------------------------------------------------------+
+</pre>
+
+<p>The kernel is the widest box. Everything that matters lives inside it, and your programs sit on top because there is nowhere else to sit. The filesystem is kernel code. The terminal is kernel code. Drawing on the screen is kernel code.</p>
+
+<p>That has a real consequence: all of that code runs with complete authority over the machine. A bug in the graphics driver is not a graphics problem. It is a machine problem, because that code can write to any address it likes.</p>
+
+<p>Kosmos is drawn the other way round.</p>
+
+<pre>
+    Kosmos
+
+    +---------+  +---------+  +---------+  +---------+
+    |  file   |  | window  |  |  disk   |  |  your   |
+    | server  |  | manager |  | server  |  | program |
+    +---------+  +---------+  +---------+  +---------+
+
+       every one of these is an ordinary process, with its own
+       memory, unable to touch the others
+
+    +-------------------------------------------------------+
+    |  NEBULA                                               |
+    |  threads . address spaces . messages . capabilities   |
+    +-------------------------------------------------------+
+    |  hardware                                             |
+    +-------------------------------------------------------+
+</pre>
+
+<p>Now the kernel is the <i>narrowest</i> box. Almost everything the first picture put inside it has moved out and become a process standing beside your program rather than underneath it.</p>
+
+<p>The filesystem is a process. The window manager is a process. The thing that talks to the disk is a process. They are not special. They get started the same way your program does, they can be stopped, and if one of them has a bug it takes itself down and nothing else.</p>
+
+<p><b>That is the whole idea of a microkernel.</b> Push everything out of the privileged core that does not absolutely have to be there, so that a mistake is contained by the hardware instead of trusted not to happen.</p>
+
+<h3>And here is the bill</h3>
+
+<p>I said this book shows both sides, so here is the other side of that picture, immediately.</p>
+
+<p>Those processes now have to talk to each other, and every conversation crosses a boundary that used to be a plain function call. In the first diagram, the filesystem calling the disk driver is a <code>call</code> instruction. In the second, it is a message: a context switch out, a context switch back, and the kernel in the middle.</p>
+
+<p>That is not free, and it is the reason microkernels got a bad reputation in the 1990s. Mach was slow enough that the argument looked settled to a lot of people. It was not settled - QNX was shipping fast microkernels the entire time, and L4 later showed the cost could be cut by more than an order of magnitude - but the cost is real and it never goes to zero.</p>
+
+<p>I measured it on this system. One crossing between Lua and C costs about nine microseconds, which is roughly the time it takes to write two thousand pixels. That single number ended up deciding the design of the graphics layer (<a href="../programming/drawing.html">Drawing</a> tells how). For now the point is only this: <b>isolation is bought with communication cost.</b> That is the trade. Much of the rest of the book is about whether it was worth it, and where it was not.</p>
+
+<h2>The part that is not standard</h2>
+
+<p>Microkernels are not new. QNX shipped one commercially for decades, and L4 and seL4 are the serious research lineage. If Kosmos stopped here it would be a small QNX with fewer features.</p>
+
+<p>The unusual decision is the userland. <b>What runs for a person is written in Lua.</b></p>
+
+<p>Not scripting on top of a system written in C. The applications themselves, and the libraries they are made of: the shell, the desktop's shell, the window manager's placement and focus and menus, Tracker, the text editor, the IDE, the mail client. Lua.</p>
+
+<p>The C that remains does the work other things depend on. The line is a layer, and it is one sentence:</p>
+
+<blockquote><p>C is what runs on behalf of another process.<br>
+Lua is what runs for a person.</p></blockquote>
+
+<p>That puts the kernel in C, the drivers and the servers in C, the kits applications call for the loops over bytes and pixels in C, and the Lua interpreter itself in C. Everything else - every application and program, and the libraries they use - is Lua.</p>
+
+<p class="note"><i>Since this was written.</i> This section first said that <i>everything</i> above the kernel was Lua - the filesystem server, the window manager, the compositor - and drew the line at whether a bug "can corrupt another process". It went on: "the system can be changed while it is running. A server can be given new code without losing its state or its clients. That is the Lisp Machine idea, and it is the reason for nearly every other decision in the design." That was built, and then given up. The audio server, written in Lua, put a garbage collector inside a 5.8 ms deadline; every server moved to C, one at a time, between August and September 2026; and with the last one went hot reload, because there is no dynamic linking and nothing left that could be reloaded. What still argues for Lua is the shape of its bugs: a Lua program cannot overflow a buffer. <a href="principles.html">The principles</a> has the whole account.</p>
+
+<p><b>What that buys:</b> an application is quick to write and to change, and a mistake in one is a stack trace in its own process rather than an evening with a debugger.</p>
+
+<p><b>What it costs:</b> speed, in the places where speed comes from being close to the metal, and a garbage collector living inside the applications. Both of those show up later as real problems with real numbers, and both of them shaped the code.</p>
+
+<h2>The thesis</h2>
+
+<p>Here is the sentence the whole project was built on, and it is worth reading twice.</p>
+
+<blockquote><p><b>The protocol between servers is the data model of the userland language.</b></p></blockquote>
+
+<p>In plain terms: when one process talks to another, the message it sends is a Lua table. Not a byte buffer that both sides agree to interpret the same way. Not a struct defined in a header both sides include. Not something described in an interface definition language and code-generated into two stubs. A table - the ordinary thing you write in Lua every day.</p>
+
+<pre>
+   your program                          a server
+   ------------                          --------
+
+   { type = "read",         -------&gt;     receives that table,
+     path = "/Devices/cpu" }             looks at type and path
+
+                                         builds a reply table
+   { implementer = "ARM",   &lt;-------     and returns it
+     part = "Cortex-A72",
+     cores = 1 }
+</pre>
+
+<p>I have written code against IDLs and generated stubs in more than one of the systems in my list, and the work they create is never in the interesting part of the problem. It is in keeping two descriptions of the same thing in agreement. Removing that entirely is worth a great deal - and it is only possible because both ends of every conversation speak the same language, which is a constraint and not a free lunch.</p>
+
+<p class="note"><i>Since this was written.</i> The thesis held inside programs and failed at the door of the system, and the rule now reads: <b>the language's data model where the shape is the caller's to choose; a declared struct where the shape is agreed.</b> A table is still what travels inside a program and between a program and anything whose vocabulary is open - the window manager, application scripting. But every system server now speaks fixed-size structs declared in a header both sides compile against (<code>user/include/</code>), for two reasons found by building it: a server has to stay correct when its caller is wrong, out of date or hostile, and a struct cannot say what the protocol has no field for; and a garbage collector cannot sit where something else's timing depends on it. So there is marshalling, those headers are an IDL, and there are two worlds - a small one at the boundary and a large one above it. <a href="../programming/servers.html">Servers and protocols</a> shows both.</p>
+
+<h2>One protocol, and what it buys</h2>
+
+<p>On a conventional system, doing five ordinary things means learning five different mechanisms:</p>
+
+<table>
+<tr><th>What you want</th><th>How you get it on Linux</th></tr>
+<tr><td>read a file</td><td><code>open</code> / <code>read</code></td></tr>
+<tr><td>read a sensor</td><td>ioctl, or a sysfs file with a made-up text format</td></tr>
+<tr><td>list the processes</td><td>read and parse <code>/proc</code></td></tr>
+<tr><td>watch for changes</td><td>inotify</td></tr>
+<tr><td>read metadata</td><td><code>stat</code>, or xattr calls</td></tr>
+</table>
+
+<p>Five APIs. Five sets of error conventions. Five things to learn.</p>
+
+<p>On Kosmos it is one. Each of those is a path you read, and each answers with a table. These are real, and they work today:</p>
+
+<pre class="code">fs.read("/Home/notes.txt")    -- a file, on the actual disk
+fs.read("/Devices/cpu")       -- which processor this turned out to be
+fs.read("/Devices/memory")    -- how much there is, and how much is left
+fs.read("/Devices/screen")    -- the display's size and layout</pre>
+
+<p>The client code is identical. It does not know or care that the first one came off the disk through a driver and a server, and the second was assembled on the spot out of a register the processor was asked to describe itself with.</p>
+
+<p>Being straight about the current state: the list above is not yet the <i>whole</i> machine. Reading the process table is still a system call rather than a path (<code>sys.processes()</code>), though what each running program chooses to expose is a path, under <code>/Running</code>. The network, which did not exist when this was first written, is reached the same way, through <code>/Network</code>. A book written alongside a system has to be careful about that difference, and this one tries to be: where something is planned rather than built, it says so.</p>
+
+<p><b>The question this project exists to answer is exactly that:</b> how much does a system actually simplify if every resource speaks one protocol, and every process sees only what you handed it? Not "would it be nicer" - it obviously would - but how much, measured by building the thing.</p>
+
+<h2>What a process is allowed to see</h2>
+
+<p>There is a second idea doing as much work as the first, and it changes what security means here.</p>
+
+<p>A process on Kosmos has a <b>namespace</b>: a small list of what it can reach. Not a view of a big global tree with permissions on the branches. There is no big global tree. If <code>/Home</code> was not put into a process's namespace, then for that process <code>/Home</code> does not exist - not "permission denied", but <i>no such path</i>.</p>
+
+<p>This is not a description of how it ought to work. There is a program in <code>/Kosmos/Programs</code> called <code>hello</code> whose entire job is to print its own namespace. Type it:</p>
+
+<pre class="try" data-expect="Hello from a process of my own.|what I was given:|/Devices|/Home|only have the ones I was handed"><kbd>kosmos&gt; hello</kbd>
+Hello from a process of my own.
+
+  what I was given:  /Kosmos/Apps  ...  /Devices  ...  /Home  ...
+  arguments:         (none)
+
+I cannot reach anything that is not on that list. There is no
+global filesystem to walk and no name to guess: a capability is an
+index into my own table, and I only have the ones I was handed.
+</pre>
+
+<p>The list on your screen is longer than the one shown here, and which entries it holds is the shell's choice. That is the entire world that program can see. A different program started with a shorter list has a smaller world, and there is no call it can make to widen it - not one that fails, one that does not exist.</p>
+
+<p>If a game is handed the window manager so it can open a window, and nothing else, it cannot open your files. Not because it is forbidden. Because it has no way to name them.</p>
+
+<p>The mechanism underneath is <b>capabilities</b>. A process holds a small table of handles it was given, and a system call takes an <i>index into its own table</i>, never a global name. There is no string a process can guess its way to something with. If it was not handed to you, you cannot ask for it.</p>
+
+<p>This is why Lua does not need to be sandboxed here, which surprises people. Lua is not a secure language and this system does not pretend it is. The isolation is not in the language - it is in the hardware. Each process runs at the unprivileged level with its own page tables. If a program breaks out of Lua completely, it has broken out into its own address space, where there is nothing to steal and nothing to break but itself.</p>
+
+<p><b>The trade:</b> this is genuinely stronger than file permissions, and it is genuinely more work to set up. Somebody has to decide what every program gets, and there is no "just give it everything" fallback - because that fallback is exactly what would make the whole mechanism decorative. Whether the inconvenience is worth the guarantee is a fair question, and I will come back to it once there are enough programs here to have an opinion worth having. (Today a program says what it needs in its opening comment - <code>-- kosmos: needs audio</code>, for one - and is handed that; <a href="../using/security.html">Security</a> has the rest.)</p>
+
+<h2>Where the ideas came from</h2>
+
+<p>Nothing here is invented. Nearly every piece of Kosmos worked somewhere before, usually in a system that had commercial reasons not to take it further. What is new, if anything is, is the combination.</p>
+
+<table>
+<tr><th>Idea</th><th>Where from</th><th>What it solves</th></tr>
+<tr><td>Microkernel, messages as the only primitive</td><td>QNX, L4</td><td>A driver failing does not take the machine down</td></tr>
+<tr><td>Per-process namespaces, one protocol</td><td>Plan 9</td><td>Isolation and uniformity from one mechanism</td></tr>
+<tr><td>Typed attributes and queries in the filesystem</td><td>BeOS</td><td>Real search without an indexer bolted on</td></tr>
+<tr><td>Every window its own, input at top priority</td><td>BeOS</td><td>The feeling of a machine that responds</td></tr>
+<tr><td>A live image you can inspect and change while it runs</td><td>Lisp Machines</td><td>Iterating without recompiling - today the prompt and the IDE; a running server can no longer be given new code</td></tr>
+<tr><td>A complexity budget as a design constraint</td><td>Oberon</td><td>Fitting the whole system in one head</td></tr>
+<tr><td>Capabilities instead of permissions</td><td>seL4</td><td>You reach exactly what you were handed</td></tr>
+</table>
+
+<p>That table is the short version, and it does the sources an injustice. What each of those systems taught me is not really a row in a table - it is usually a specific moment of using the thing and noticing something. IRIX felt different from Solaris in a way it took me years to be able to name. QNX taught me that the performance argument against microkernels was an argument about <i>one</i> microkernel, not about microkernels. BeOS is the one I still miss.</p>
+
+<p>That is the <a href="notes.html">next page</a>, along with the things I looked at just as carefully and deliberately left out - which are as interesting as the inclusions, and sometimes more.</p>
+
+<h2>What Kosmos is not</h2>
+
+<p><b>It was not going to be your daily machine, and chasing that would kill it.</b> A daily machine needs a browser. A modern browser is around thirty million lines of code that assume POSIX, threads, a JIT compiler, a GPU and a full network stack. Porting one is more work than the entire operating system it would run on. Haiku hit that wall with twenty years and dozens of people, and Haiku had a far easier target than this one.</p>
+
+<p class="note"><i>Since this was written.</i> The wall was climbed. In November 2026 WebKit, with JavaScriptCore and its JIT, was ported to Kosmos as JetSki, in WebKit2's processes speaking over Nebula's endpoints and regions, with threads, a futex and a POSIX layer inside its own processes (<a href="../system/web.html">The web</a>). And on 14 November a daily-driver list was agreed: what stops a person using Kosmos all day, read through BeOS's bet - fast, a media machine, and productive - rather than a race to other systems' feature lists. What stays true is the rest of this paragraph: chasing parity for its own sake is what kills projects like this one.</p>
+
+<p><b>It is not a BeOS clone,</b> although the debt is obvious and there is a <a href="lineage.html">whole page</a> about it. BeOS was monolithic - drivers and the filesystem lived inside the kernel, and nothing could be replaced while running. Kosmos takes its concurrency model, its queries and its sense of taste. The architecture is QNX's.</p>
+
+<p><b>It does not chase compatibility at the system level.</b> A library with little system surface - SQLite, zlib, a font rasterizer, Doom, and in the end WebKit - is ported with a libc and a POSIX layer that live inside the process and resolve its file calls against that process's own namespace. That is fine, and it is done. What is refused is a POSIX personality: <code>fork</code>, signals, a global <code>/</code>, descriptors that cross between processes, authority a process has without being handed it. (Since November 2026 the POSIX <i>names</i> are allowed inside a process - a <code>socket()</code> private to one process, a descriptor table private to one process - because a name brings none of those four.)</p>
+
+<p>That is the hardest trade in the whole project, so let me be honest about what it costs. Refusing POSIX means refusing almost every program that already exists, and there is no shortcut back. In exchange, the namespace design stays load-bearing instead of becoming decoration - which is exactly what happened to Haiku, a system with queries, attributes and a beautiful message system, where most software ended up running on POSIX and ignoring all of it. I would rather have a small system where the ideas actually hold than a larger one where they are a museum exhibit. That is a preference, not a proof, and somebody could reasonably choose the other way.</p>
+
+<h2>The goal you can check</h2>
+
+<p>Vague goals produce vague systems, so there is a specific one.</p>
+
+<blockquote><p><b>Doom, at 35 frames a second, in a window on the desktop, on a Raspberry Pi, next to a prompt where you can redefine the window manager while the game is running.</b></p></blockquote>
+
+<p>Doom is a better operating system benchmark than it looks. It needs no GPU and no floating point on the hot path, but it does need a framebuffer with a fast blit, input that arrives with low latency, timing that is actually accurate, real file reads, and memory managed by the application. If it runs smoothly, the foundations are sound. If it stutters, something is genuinely wrong and can be found.</p>
+
+<p>The second half of that sentence is the harder half. Redefining a running window manager, without restarting it, without the windows it is managing noticing - that is the Lisp Machine idea, and it is the reason the userland is a dynamic language in the first place.</p>
+
+<p class="note"><i>Since this was written.</i> Doom runs in a window on the desktop, as an application installed with an image of its own. The Raspberry Pi 5 is still the target and is not here yet; the machines Kosmos runs on today are QEMU and three PCs. The second half of the goal went with hot reload: nothing in the running system can have its code replaced, so it is a goal that was given up, deliberately, rather than one still pending.</p>
+
+<h2>Who this is for</h2>
+
+<p><b>This book is for somebody who wants to understand how an operating system works,</b> and who has found that reading about them is not the same as watching one being built and being told why each decision went the way it did.</p>
+
+<p>You should be comfortable reading code. C and Lua both turn up, and neither is used cleverly - if a piece of code here needs a trick to understand, that is a bug in the code. You do not need to have written a kernel. You do not need to know AArch64 assembly; the parts that matter get explained where they come up.</p>
+
+<p><b>What you will not find is a tutorial.</b> This is not "build your own OS in twelve steps". The pages are areas, in the manner of the Be Book: each one readable on its own, and ordered so that front to back also works.</p>
+
+<p><b>What you will find is the reasoning, with both sides of it.</b> Every real decision here is written down with the argument that produced it, what it bought, what it cost, and what the alternative would have been. Including the decisions that turned out wrong. This project has changed its mind in public several times - a rule that got demoted when it stopped being true, a test that passed while the bug was still sitting there, a fix that broke something else on its way past. Those are the most useful pages in the book, and they only exist because the writing follows the building instead of leading it.</p>
+
+<h2>One more thing, about why this is possible</h2>
+
+<p>There are no users. There is no compatibility to maintain. There is no deadline, and nobody is waiting for a release.</p>
+
+<p>That sounds like a limitation and it is the opposite. Every system in my list made compromises that were not engineering decisions. Solaris carried weight for its customers. OS/2 carried weight for IBM. BeOS ran out of money before it ran out of ideas. Those compromises were rational, and they were still compromises.</p>
+
+<p>Here, when something turns out to be wrong, I can simply change it, because there is nobody to break. When something is slow I can measure it properly instead of patching around it, because nothing is shipping on Friday. That freedom is the one real advantage this project has over every system it borrows from, and most of what is interesting in this book lives in the space it opens up.</p>
+
+<p>The <a href="notes.html">next page</a> is the long version of where the ideas came from: the systems I actually used, roughly in the order I met them, and what each one turned out to be right about.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a class="next" href="notes.html">Next: Thirty years of taking notes</a></nav>
+</body>
+</html>

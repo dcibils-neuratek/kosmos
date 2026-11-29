@@ -1,105 +1,127 @@
-# The Kosmos Book — outline
+# The Kosmos Book - how it is written
 
-Laid out the way the Be Book is: areas rather than a tutorial, each one
-readable on its own, and ordered so that reading front to back also works.
+**The book is HTML, read in JetSki** (Diego, 29 November 2026: "remember
+you need to write the manual in html so i can open it in jetski", "the
+kosmos book (like we discussed about the Be Book) as an html-based book
+that explains the entire operating system"). This file said the book was
+Markdown chapters composed into one PDF, in the order a reader goes from
+front to back. That was a book about how Kosmos was built; what is wanted
+is the Be Book's: by area, each page readable on its own, for using the
+system, programming it, and understanding it.
 
-Chapters are `NN-name.md` in this folder and are composed into one PDF.
+`index.html` is the contents and the list of pages. A page that the
+contents do not reach does not exist, and the book's check says so.
 
-Diagrams are ASCII inside a fenced block, the way `architecture.md` already
-does it. They survive every format the text might end up in, they diff
-cleanly, and a picture that has to be redrawn in a separate tool is a
-picture that goes stale the first time the design moves.
+The image carries this folder as `/Kosmos/Documentation/book/`
+(`IMAGE_DOCS` in the Makefile), and the menu's *The Kosmos Book* opens
+`index.html` in JetSki. On the Mac, open `book/index.html` in any browser.
 
-**What this is not.** `docs/` is for somebody about to change the code:
-terse, current, and it assumes you have the tree open. This is for somebody
-learning how the thing works, read in order. The documents are the source
-material and not the draft — a chapter that reads like `design.md` with the
-headings changed has failed.
+## Where the pages are
 
-**How it gets written.** As we go, and mostly *after* the thing it describes
-works. A chapter written before the code is a chapter describing what was
-intended, and this project has already changed its mind in public several
-times — that is the interesting part and it only survives if the writing
-follows the building.
+```
+book/index.html            the contents
+book/book.css              the one stylesheet; no page has a style of its own
+book/using/                Using Kosmos
+book/programming/          Programming Kosmos
+book/kits/                 one page per kit, and index.html listing them
+book/system/               How Kosmos works
+book/design/               Design
+book/appendix/             glossary, keys, numbers
+book/images/               pictures, PNG, each named for its page
+```
 
-**The logbook** (`logbook.md`) is the running record the chapters draw
-on: every major decision and development as it happens, each with a
-high-level *In short* and then the technical account - what was done, why,
-what a person notices, and how it was measured.
+`01-what-kosmos-is.md` and `02-thirty-years-of-notes.md` are the sources
+of `design/why.html` and `design/notes.html`. `logbook.md` stays Markdown:
+it is the running record the pages draw on, not a page.
 
----
+## Every page
 
-## Part I — Why
+**Written as a person writes** (Diego, 29 November, on the Prologue: "i dont like phrases like \"One subject, not two\" that say something and then \"not\" something else", "the wriging needs to be more personal and less AI"). No "X, not Y", "X rather than Y" or "not X but Y"; no aphorism to close a paragraph, no triplet for rhythm, no sentence that repeats the one before as a moral. Say what a thing is, plainly; in Diego's own pages, in the first person, and never with a memory he has not told.
 
-| | Chapter | Sources that already exist |
-|---|---|---|
-| 01 | What Kosmos is, and who it is for - **written** | `design.md` §1, §15 |
-| 02 | Thirty years of taking notes | *new* — the systems tried, what each taught |
-| 03 | Learning by doing: the method | `CLAUDE.md`, `testing.md` §18.7 |
-| 04 | The principles, and why they are not laws | `CLAUDE.md` Principles |
+**The book is light, always** (Diego, 29 November: "its a book", "should be light themed"). `book.css` has no dark theme and sets `color-scheme: light`; a page never adds one, and code sits in pale panels rather than dark ones.
 
-## Part II — The machine
+```html
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The shell - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Using Kosmos</span>
+  <a class="next" href="automations.html">Next: Automations</a></nav>
 
-| | Chapter | Sources |
-|---|---|---|
-| 05 | AArch64 in the parts that matter | `state.md` decisions |
-| 06 | The boot, narrated | `boot.c`, `main.c` |
-| 07 | `arch/` and `hal/`: which CPU, which board | `hal.md` |
+<p class="part">Using Kosmos</p>
+<h1>The shell</h1>
+<p class="lead">One or two sentences: what this page lets you do.</p>
 
-## Part III — The kernel
+...
 
-| | Chapter | Sources |
-|---|---|---|
-| 08 | Why a microkernel, and what it refuses to know | `design.md` §2, §4.1 |
-| 09 | Threads, address spaces, and no allocator | `design.md` §4.1 |
-| 10 | IPC: a rendezvous, and nothing buffered | `design.md` §4.2 |
-| 11 | Capabilities: indices, never names | `design.md` §4.3 |
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="desktop.html">Previous: The desktop</a>
+  <a class="next" href="automations.html">Next: Automations</a></nav>
+</body>
+</html>
+```
 
-## Part IV — The userland
+- **Previous and Next follow the contents' order** within a part; the first
+  page of a part has no Previous, the last no Next.
+- **The words are the system's.** *Kosmos* the system, *Nebula* the kernel,
+  *Astra* the desktop (`CLAUDE.md`). An *app* has a window, a *program*
+  prints (`docs/glossary.md`); a *kit* is code you run, a *server* is
+  someone you ask.
+- **Written for the reader, not the tree.** `docs/` is for somebody about to
+  change the code; this is for somebody learning the system. Name a file in
+  the tree where it helps a programmer find more (`user/lib/ui.lua`), never
+  as a substitute for explaining.
+- **Every claim from the code**, read rather than remembered. A page that
+  describes what was intended rather than what is built has failed; what is
+  not built yet is said to be not built yet.
+- **Plain English**, active voice, short paragraphs. No marketing.
 
-| | Chapter | Sources |
-|---|---|---|
-| 12 | Lua at EL0, and the language split | `design.md` §5, §6 |
-| 13 | Namespaces: what you did not mount does not exist | `design.md` §4.4 |
-| 14 | Servers, and writing one | `architecture.md` |
-| 15 | Hot reload, and why the design exists for it | `design.md` §10 |
+## Examples
 
-## Part V — Pixels
+Something to type at the prompt is a `pre.try`. Each line typed starts with
+`kosmos> ` inside a `<kbd>`; what comes back follows, plain:
 
-| | Chapter | Sources |
-|---|---|---|
-| 16 | The path a pixel takes | `gfx.md` §19.7 |
-| 17 | Surfaces, sharing, and the commit | `gfx.md` §19.4, §19.8 |
-| 18 | The window manager | `ui.md` |
-| 19 | The UI kit, and its BeOS lineage | `ui.md`, `beos.md` |
-| 20 | A software 3D renderer, and what it decided | `g3d.lua` |
+```html
+<pre class="try" data-expect="4 lines|apple"><kbd>kosmos&gt; cd /Temporary</kbd>
+/Temporary
+<kbd>kosmos&gt; echo apple &gt; fruit.txt</kbd>
+...
+</pre>
+```
 
-## Part VI — Storage
+**The book's suite types every `pre.try`**, a page's in the order they come
+on one boot of the machine, and fails the page when anything in its
+`data-expect` - substrings, separated by `|` - is not in what came back. So
+`data-expect` names what is stable (a word, a count) and not what changes
+from boot to boot (a process number, a time, a free-memory figure). An
+example that cannot run in QEMU - it needs the M700's GPU, a USB stick, a
+person at the screen - is a plain `pre`, never a `pre.try`.
 
-| | Chapter | Sources |
-|---|---|---|
-| 21 | Attributes, indices and live queries | `design.md` §8.2 |
-| 22 | The disk: a format, borrowed | `design.md` §8.3, `kfs.lua` |
-| 23 | The journal | *not yet built* |
+Lua or C to read is a `pre.code`. A key is `<kbd>Super</kbd>`, a control's
+name in a window is `<b>Save</b>`.
 
-## Part VII — The desktop
+**Every kit, and every piece that deserves one, has a worked example**
+(Diego, 29 November 2026: "every kit and every piece that deserves needs to
+have an example written for the reader, i dont see an example in the gfx kit
+page"). Not a line of each call: a complete short program a reader copies,
+saves under `/Home` and runs with `./name.lua` - its `use(...)` line and
+every call checked against the source - under an `h2` "An example", ahead of
+the reference, with a sentence on what it does and what to look at. A
+drawing kit's opens a window and draws; a byte kit's does its job on a real
+file. Where the kit answers at a plain prompt, a `pre.try` as well.
 
-| | Chapter | Sources |
-|---|---|---|
-| 24 | Tracker and the Deskbar | `ui.md`, `beos.md` |
-| 25 | Replicants | `ui.md` |
-| 26 | The applications | the apps themselves |
+## The checks
 
-## Part VIII — Knowing it works
-
-| | Chapter | Sources |
-|---|---|---|
-| 27 | Testing a system with no operating system under it | `testing.md` |
-| 28 | Measurement, and what QEMU cannot tell you | `testing.md` §18.3 |
-| 29 | Things that broke, and what each one taught | `state.md` |
-
-## Appendices
-
-- A — The decision log, in full (`README.md`)
-- B — Glossary (`glossary.md`)
-- C — The numbers: sizes, budgets, benchmarks
+- **`book` (host)**: every page in `index.html` exists, every link inside
+  the book resolves, every page has the licence line, the stylesheet and
+  both trails, no page carries a `<style>`, and every kit in
+  `user/kits/` that is not a test kit has a page in `kits/`.
+- **`x86-book`**: every `pre.try`, typed, held to its `data-expect`; and
+  JetSki opening `/Kosmos/Documentation/book/index.html`.

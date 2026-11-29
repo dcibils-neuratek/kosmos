@@ -238,7 +238,7 @@ BIN_LUA := $(wildcard user/bin/apps/*.lua) $(wildcard user/bin/apps/*/*.lua) \
 LUA_FILES := user/init/init.lua $(BIN_LUA) $(wildcard user/installed/*/*.lua) \
              $(wildcard user/lib/*.lua) $(wildcard user/lib/translators/*.lua) \
              $(wildcard user/lib/wm/*.lua) $(wildcard user/lib/groove/*.lua) \
-             $(wildcard user/lib/sysmon/*.lua) \
+             $(wildcard user/lib/sysmon/*.lua) $(wildcard user/lib/shell/*.lua) \
              $(wildcard user/tests/*.lua)
 
 SRCS := boot/start.S \
@@ -3684,6 +3684,14 @@ SYSMON_PARTS := $(wildcard user/lib/sysmon/*.lua)
 SYSMON_ROOTED := --rooted user/lib/sysmon sysmon/
 
 #
+# **The shell's parts** (`docs/shell.md`): its lexer, parser, expansion,
+# globbing, history, completion, prompt, line editor and the shell itself,
+# under `shell/` - one library the machine's prompt and a Terminal share.
+#
+SHELL_PARTS := $(wildcard user/lib/shell/*.lua)
+SHELL_ROOTED := --rooted user/lib/shell shell/
+
+#
 # **luacheck**, for the IDE's checking (`roadmap.md` 6n, step 4): vendored
 # unmodified in runtime/upstream/luacheck/ and carried as `/lib/luacheck/`,
 # where `/lib/lint.lua`'s `require` finds its modules. Not in LUA_FILES:
@@ -3694,7 +3702,7 @@ LUACHECK := $(shell find runtime/upstream/luacheck/src/luacheck -name '*.lua' 2>
 LUACHECK_ROOTED := --rooted runtime/upstream/luacheck/src/luacheck luacheck/
 
 $(GEN)/libraries.c: $(wildcard user/lib/*.lua) $(SOLAR_DATA) $(TRANSLATORS) \
-                    $(WM_PARTS) $(GROOVE_PARTS) $(SYSMON_PARTS) $(LUACHECK) tools/progs2c.py $(HOSTDIR)/lua.ok
+                    $(WM_PARTS) $(GROOVE_PARTS) $(SYSMON_PARTS) $(SHELL_PARTS) $(LUACHECK) tools/progs2c.py $(HOSTDIR)/lua.ok
 	@mkdir -p $(dir $@)
 	python3 tools/progs2c.py libraries_lua $@ $(wildcard user/lib/*.lua) \
 	    $(SOLAR_ROOTED) $(SOLAR_DATA) \
@@ -3702,6 +3710,7 @@ $(GEN)/libraries.c: $(wildcard user/lib/*.lua) $(SOLAR_DATA) $(TRANSLATORS) \
 	    $(WM_ROOTED) $(WM_PARTS) \
 	    $(GROOVE_ROOTED) $(GROOVE_PARTS) \
 	    $(SYSMON_ROOTED) $(SYSMON_PARTS) \
+	    $(SHELL_ROOTED) $(SHELL_PARTS) \
 	    $(LUACHECK_ROOTED) $(LUACHECK)
 
 $(GEN)/luatest_lua.c: user/tests/luatest.lua tools/bin2c.py $(HOSTDIR)/lua.ok
@@ -6656,6 +6665,7 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/te
 	@# a path made whole and a folder with its parents; thousands, a bar and
 	@# lines; an address both ways and a network program's scaffolding.
 	$(HOSTDIR)/lua tools/test_files.lua
+	$(HOSTDIR)/lua tools/test_shell.lua
 	$(HOSTDIR)/lua tools/test_text.lua
 	$(HOSTDIR)/lua tools/test_ipv4.lua
 	@# libsmb2, as vendored, against Samba run as the user on this Mac, at

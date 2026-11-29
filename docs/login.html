@@ -1,0 +1,439 @@
+<!--
+  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+  The login, drawn on 29 November 2026 before any of it is built, from
+  Diego's "kosmos needs a password of login of some sort". Its feature set
+  and architecture are docs/login.md, its diagram docs/login-architecture.png.
+  The password in the playable lock is "kosmos"; the addresses are made up.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos Login</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* The window, as Astra draws one: light, whatever the page's theme. */
+  --w-bg: #ffffff; --w-side: #f4f5f8; --w-line: #e3e6eb; --w-ink: #1b2330; --w-dim: #6b7484;
+  --w-accent: #2f6bdc; --w-on: #e7efff;
+  --ok: #1f8a55; --ok-bg: #e5f5ec; --wait: #b7791f; --wait-bg: #fdf3e1; --stop: #c2412d; --stop-bg: #fbe9e5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 22px; max-width: 76ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 86ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 840px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.row { display: flex; gap: 22px; align-items: flex-start; }
+
+/* The states' switcher above the screen. */
+.states { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.states button { font: 500 13px var(--body); border: 1px solid var(--rule); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.states button.on { background: var(--w-accent); border-color: var(--w-accent); color: #fff; }
+
+/* The screen: 1920 by 1080 drawn at half size. */
+.screen { width: 960px; height: 540px; border-radius: 10px; position: relative; overflow: hidden; flex: none;
+          box-shadow: 0 14px 40px rgba(0,0,0,.28); background: #1c2a4a; color: #fff; font-family: var(--body); }
+.wall { position: absolute; inset: -30px; background:
+          radial-gradient(60% 70% at 25% 30%, #6d8fd8 0%, transparent 60%),
+          radial-gradient(50% 60% at 80% 70%, #c58ad0 0%, transparent 60%),
+          radial-gradient(70% 60% at 60% 10%, #3d63b8 0%, transparent 70%),
+          linear-gradient(160deg, #24427f, #1a2547 60%, #3a2856);
+        filter: blur(22px) saturate(1.1); }
+.wall.sharp { filter: none; inset: 0; }
+.dim { position: absolute; inset: 0; background: rgba(10,14,28,.18); }
+.corner { position: absolute; top: 12px; right: 16px; display: flex; gap: 14px; align-items: center; font-size: 12px; opacity: .92; }
+.corner svg { width: 16px; height: 16px; display: block; }
+.clock { position: absolute; top: 62px; width: 100%; text-align: center; }
+.clock .date { font-size: 16px; font-weight: 500; opacity: .9; }
+.clock .time { font-size: 88px; font-weight: 300; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.note { position: absolute; top: 215px; width: 100%; text-align: center; }
+.note span { display: inline-block; font-size: 12px; background: rgba(255,255,255,.18); border-radius: 999px; padding: 3px 12px; backdrop-filter: blur(6px); }
+.login { position: absolute; bottom: 92px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+/* Kosmos's mark, "Split" (docs/logos.html, concept 5, chosen by Diego on
+   29 November: "i like logo number 5"): a blue stem and coral arms,
+   leaning forward, as BeOS split its name in two colours. */
+.mark { width: 88px; height: 88px; border-radius: 50%; background: rgba(8,14,28,.42); display: grid; place-items: center; backdrop-filter: blur(6px); box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 6px 24px rgba(0,0,0,.35); }
+.mark svg { width: 52px; height: 52px; overflow: visible; }
+.mark .core { filter: drop-shadow(0 0 4px rgba(168,199,250,.9)); }
+.mark .spin { transform-origin: 50px 50px; animation: orbit 24s linear infinite; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mark .spin { animation: none; } }
+.who { font-size: 14px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.pw { position: relative; width: 230px; }
+.pw input { width: 100%; height: 32px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.22);
+            color: #fff; padding: 0 38px 0 14px; font: 14px var(--body); outline: none; backdrop-filter: blur(8px); }
+.pw input::placeholder { color: rgba(255,255,255,.75); }
+.pw input:focus { border-color: rgba(255,255,255,.75); box-shadow: 0 0 0 3px rgba(255,255,255,.18); }
+.pw .go { position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); display: grid; place-items: center; cursor: pointer; }
+.pw .go svg { width: 12px; height: 12px; }
+.msg { font-size: 12.5px; min-height: 18px; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.msg.bad { color: #ffd0c8; }
+.hint { font-size: 12px; opacity: .85; }
+.foot { position: absolute; bottom: 22px; width: 100%; display: flex; justify-content: center; gap: 46px; }
+.foot div { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11.5px; opacity: .92; }
+.foot i { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; backdrop-filter: blur(6px); }
+.foot svg { width: 16px; height: 16px; }
+@keyframes shake { 0%,100% { transform: translateX(0) } 20%,60% { transform: translateX(-9px) } 40%,80% { transform: translateX(9px) } }
+.shake { animation: shake .32s; }
+.checking input { opacity: .6; }
+
+/* The sheet the window manager draws over the desktop. */
+.sheetwrap { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10,14,28,.25); }
+.sheet { width: 420px; background: rgba(255,255,255,.96); color: var(--w-ink); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 20px 22px 18px; font-size: 13px; }
+.sheet h3 { margin: 0 0 4px; font-family: var(--display); font-size: 19px; }
+.sheet p { margin: 0 0 12px; color: var(--w-dim); font-size: 12.5px; }
+.form { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; align-items: center; font-size: 12.5px; }
+.form label { color: var(--w-dim); text-align: right; }
+.field { border: 1px solid #cfd5de; border-radius: 7px; padding: 5px 9px; background: #fff; font-family: var(--body); font-size: 12.5px; color: #1b2330; white-space: nowrap; overflow: hidden; min-height: 28px; }
+.field.dots { letter-spacing: .18em; font-size: 14px; padding-top: 3px; }
+.field.focus { border-color: var(--w-accent); box-shadow: 0 0 0 3px rgba(47,107,220,.18); }
+.small { font-size: 11.5px; color: var(--w-dim); grid-column: 2; margin-top: -4px; }
+.buttons { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; align-items: center; }
+.buttons .left { margin-right: auto; display: flex; align-items: center; gap: 7px; color: var(--w-dim); font-size: 12px; }
+.btn { border: 1px solid #cfd5de; border-radius: 7px; padding: 5px 12px; font-size: 12.5px; background: #fff; color: #1b2330; }
+.btn.pri { background: var(--w-accent); border-color: var(--w-accent); color: #fff; font-weight: 600; }
+.btn.danger { color: var(--stop); }
+.tick { width: 14px; height: 14px; border: 1.5px solid #aab2bf; border-radius: 4px; display: inline-block; }
+.warn { margin-top: 12px; font-size: 12px; color: #7a2a1c; background: var(--stop-bg); border-radius: 8px; padding: 8px 10px; }
+.meter { height: 4px; border-radius: 2px; background: #e3e6eb; margin-top: 2px; grid-column: 2; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 62%; background: var(--ok); }
+
+/* A dimmed desktop behind the first-password sheet. */
+.bar { position: absolute; top: 0; left: 0; right: 0; height: 22px; background: rgba(38,72,150,.92); display: flex; align-items: center; gap: 12px; padding: 0 10px; font-size: 11px; }
+.bar .r { margin-left: auto; }
+.ghost { position: absolute; background: rgba(255,255,255,.9); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+
+/* A window. */
+.win { width: 860px; background: var(--w-bg); color: var(--w-ink); border-radius: 12px; overflow: hidden;
+       box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; }
+.title { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--w-line); background: #f7f8fa; }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.title b { flex: 1; text-align: center; font-weight: 600; font-size: 13px; margin-right: 60px; }
+.body { display: grid; grid-template-columns: 190px 1fr; min-height: 440px; }
+.side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 12px 8px; }
+.side .it { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; color: #2a3240; }
+.side .it.on { background: var(--w-on); color: #143a8c; font-weight: 600; }
+.side .it svg { width: 16px; height: 16px; flex: none; }
+.main { padding: 18px 22px; }
+.main h3 { margin: 0 0 2px; font-family: var(--display); font-size: 19px; }
+.main .hintline { color: var(--w-dim); font-size: 12.5px; margin: 0 0 14px; }
+.group { border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
+.grow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--w-line); }
+.grow:first-child { border-top: 0; }
+.grow .nm { font-weight: 600; }
+.grow .nm span { display: block; font-weight: 400; color: var(--w-dim); font-size: 12px; }
+.grow.off { opacity: .5; }
+.pop { border: 1px solid #cfd5de; border-radius: 7px; padding: 4px 10px; font-size: 12.5px; background: #fff; display: inline-flex; gap: 8px; align-items: center; }
+.state { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.state.ok { color: var(--ok); background: var(--ok-bg); }
+.state.wait { color: var(--wait); background: var(--wait-bg); }
+.state.stop { color: var(--stop); background: var(--stop-bg); }
+.sw { width: 36px; height: 21px; border-radius: 999px; background: #cfd5de; position: relative; flex: none; display: inline-block; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw.on { background: var(--w-accent); }
+.sw.on::after { left: 17px; }
+.boxnote { margin-top: 4px; font-size: 12px; color: var(--w-dim); background: #f6f7f9; border-radius: 8px; padding: 8px 10px; }
+
+.term { background: #12151b; color: #d6dbe4; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; border-radius: 10px; padding: 14px 18px; width: 640px; flex: none; white-space: pre; }
+.term .p { color: #7fb8ff; } .term .ok { color: #7fd6a3; } .term .d { color: #8b95a5; } .term .bad { color: #f08a76; }
+
+table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+td, th { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--display); font-weight: 600; }
+.tablewrap { overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+@media (prefers-reduced-motion: no-preference) { .sw::after { transition: left .15s; } .fade { transition: opacity .25s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>The login</h1>
+<p class="sub">One password and no user name, asked at boot before any window, again on Super+L, and after a time idle. The window manager draws it and holds every key while it shows. The password seals the keyring's key, and telnet and the screen ask for it too. Drawn on 29 November 2026, before any of it is built: <code>docs/login.md</code> is the feature set, the architecture and twelve decisions for Diego.</p>
+<div class="q"><b>Diego, 29 November</b>: "kosmos needs a password of login of some sort", "right now the system is exposed", "or at least a password only as we dont have multiyser capability".</div>
+
+<h2>The lock, at boot and after Super+L</h2>
+<div class="states" id="states">
+  <button data-s="lock" class="on">At boot</button>
+  <button data-s="checking">Checking</button>
+  <button data-s="wrong">Wrong, with the hint</button>
+  <button data-s="wait">Wrong again: a wait</button>
+  <button data-s="locked">After Super+L, 3 notifications</button>
+  <button data-s="first">First time: choose a password</button>
+  <button data-s="forgot">Booted with lock=forgot</button>
+</div>
+<div class="scroller">
+<div class="screen" id="screen">
+  <div class="wall" id="wall"></div>
+  <div class="dim"></div>
+  <div class="corner" id="corner">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/></svg>
+    <span style="display:flex;gap:5px;align-items:center"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="10" height="6" fill="#fff" stroke="none"/></svg>74%</span>
+  </div>
+  <div class="clock" id="clock"><div class="date">Sunday 29 November</div><div class="time">21:47</div></div>
+  <div class="note" id="note" hidden><span>3 notifications</span></div>
+  <div class="login" id="login">
+    <div class="mark"><svg viewBox="0 0 100 100" aria-label="Kosmos">
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/>
+      </g>
+    </svg></div>
+    <div class="who">Kosmos</div>
+    <div class="pw" id="pw"><input id="pwin" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><span class="go" id="go" title="Unlock"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
+    <div class="msg" id="msg">Type the password and press Return</div>
+    <div class="hint" id="hint" hidden>Hint: the first machine, and the year</div>
+  </div>
+  <div class="foot" id="foot">
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></i>Restart</div>
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></i>Shut Down</div>
+  </div>
+  <div id="extra"></div>
+</div>
+</div>
+<p class="cap" id="cap">The password here is <code>kosmos</code>: type it, or anything else, and press Return. Behind the lock there is only the wallpaper, blurred, and never a window, because even a blurred window shows its shape. The time, the date, the battery and the network are what a glance is for. There is no user name, because there is one person.</p>
+
+<h2>Preferences' Lock page</h2>
+<div class="scroller">
+<div class="win">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Preferences</b></div>
+  <div class="body">
+    <div class="side">
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>Appearance</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>Magnet</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Displays</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>Notifications</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>Sound</div>
+      <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Lock</div>
+    </div>
+    <div class="main">
+      <h3>Lock</h3>
+      <p class="hintline">One password for this machine. It is asked at boot, after Super+L and after the time below, and it seals the keyring.</p>
+      <div class="group">
+        <div class="grow"><div class="nm">Password<span>Set on 29 November 2026. The hint is "the first machine, and the year".</span></div><div style="display:flex;gap:8px"><span class="btn">Change Password...</span><span class="btn danger">Remove...</span></div></div>
+        <div class="grow"><div class="nm">Lock after<span>No key pressed and the pointer still. A film playing holds it off.</span></div><span class="pop">10 minutes <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m6 9 6 6 6-6"/></svg></span></div>
+        <div class="grow off"><div class="nm">Require the password after sleep<span>When Kosmos can sleep. There is no suspend yet.</span></div><span class="sw on"></span></div>
+        <div class="grow"><div class="nm">Show notifications on the lock<span>Only how many arrived, never what they say.</span></div><span class="pop">Count only <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m6 9 6 6 6-6"/></svg></span></div>
+      </div>
+      <div class="group">
+        <div class="grow"><div class="nm">Over the network<span>Command line (Telnet) asks for this password. Screen (VNC) needs it set to serve at all.</span></div><span class="state ok">Asking</span></div>
+        <div class="grow"><div class="nm">Checking a password<span>Argon2id, 64 MB, 3 passes, measured on this machine when it was set</span></div><span style="font-variant-numeric:tabular-nums;color:var(--w-dim)">0.26 s</span></div>
+      </div>
+      <p class="boxnote">If the password is forgotten, the keyring's passwords cannot be opened by anybody, Kosmos included. Your files in /Home stay. Lock Screen is Super+L.</p>
+    </div>
+  </div>
+</div>
+</div>
+<p class="cap">A new page in Preferences. The buttons ask the window manager to show its own sheet, so a password typed at this keyboard never passes through Preferences (below). The cost of a check is shown because it is the one thing a person feels, and it is measured, not assumed. The note says plainly what forgetting costs.</p>
+
+<h2>Changing it, in the window manager's sheet</h2>
+<div class="scroller"><div class="row">
+<div class="sheet" style="box-shadow:0 14px 40px rgba(0,0,0,.28)">
+  <h3>Change the password</h3>
+  <p>The keyring is resealed under the new one. Nothing in it changes.</p>
+  <div class="form">
+    <label>Old password</label><div class="field dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+    <label>New password</label><div class="field dots focus">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+    <div class="meter"><i></i></div>
+    <label>Again</label><div class="field dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+    <label>Hint</label><div class="field">the first machine, and the year</div>
+    <div class="small">Shown after three wrong tries. Anybody with the disk can read it.</div>
+  </div>
+  <div class="buttons"><span class="btn">Cancel</span><span class="btn pri">Change</span></div>
+</div>
+<div class="sheet" style="box-shadow:0 14px 40px rgba(0,0,0,.28)">
+  <h3>Remove the password?</h3>
+  <p>Anyone at this keyboard will have the desktop, and the keyring's key goes back on the disk beside the keyring. Telnet and the screen will stop serving.</p>
+  <div class="form">
+    <label>Password</label><div class="field dots focus">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+  </div>
+  <div class="buttons"><span class="btn">Cancel</span><span class="btn pri" style="background:var(--stop);border-color:var(--stop)">Remove</span></div>
+</div>
+</div></div>
+<p class="cap">Both sheets are drawn by the window manager, over everything, and hold every key while they show, as the lock does. Each character goes into a C buffer that is zeroed, never into a Lua string. Remove is decision 12.</p>
+
+<h2>Over the network</h2>
+<div class="scroller"><div class="row">
+<div class="term"><span class="d">$ telnet 192.168.1.40</span>
+Trying 192.168.1.40...
+Connected to 192.168.1.40.
+Kosmos 0.12.150 on M700
+Password: <span class="d">(not echoed)</span>
+<span class="bad">Wrong password.</span>
+Password:
+Kosmos shell. A process, talking to servers.
+<span class="p">kosmos&gt;</span> uptime
+  2 h 14 min
+<span class="p">kosmos&gt;</span> </div>
+<div class="term" style="width:520px"><span class="d">$ telnet 10.0.2.15        # a fresh QEMU disk</span>
+Trying 10.0.2.15...
+Connected to 10.0.2.15.
+<span class="bad">This machine has no password: anyone on this
+network has this shell. Started by the boot line
+(opt/kosmos/telnetd).</span>
+<span class="p">kosmos&gt;</span> </div>
+</div></div>
+<p class="cap">Left: a machine with a password. Telnet turns echo off for that one line. Three wrong tries close the connection, and the waits after them are counted per address, never against the keyboard. Right: a machine with none, and <code>telnetd</code> started by the boot word, which is what the 35 suites that drive a guest through it do. It serves and says so (decision 4). Started from the Servers window instead, it refuses until a password exists. Telnet still crosses the network in the clear, so it keeps out a visitor, not a listener.</p>
+
+<h2>The Screen page of Servers</h2>
+<div class="scroller">
+<div class="win" style="width:620px">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Servers</b></div>
+  <div class="main">
+    <h3>Screen</h3>
+    <p class="hintline">This machine's screen, to a VNC viewer on this network.</p>
+    <div class="group">
+      <div class="grow"><div class="nm">Screen sharing<span>Needs this machine's password to be set (Preferences, Lock)</span></div><span class="state ok">On, port 5900</span></div>
+      <div class="grow"><div class="nm">Screen password<span>For VNC viewers, 8 characters. Kept in the keyring, not in a file.</span></div><span class="btn">Set Screen Password...</span></div>
+      <div class="grow off"><div class="nm">The Mac's Screen Sharing signs in with this machine's password<span>Later (step L7)</span></div><span class="sw"></span></div>
+    </div>
+    <p class="boxnote" style="background:var(--stop-bg);color:#7a2a1c">On a machine with no password the switch is off and cannot be turned on. The page says why and has a button to the Lock page.</p>
+  </div>
+</div>
+</div>
+<p class="cap">VNC's own authentication needs the password in the clear, so it cannot be checked against a password kept only as a slow hash (decision 5). Until step L7, viewers use a short screen password that moves out of <code>/Home/Preferences/servers</code>, where every program could read it, and into the keyring.</p>
+
+<h2>The decisions, as drawn</h2>
+<div class="tablewrap"><table>
+<tr><th>Decision</th><th>Recommended, and drawn</th></tr>
+<tr><td>1. Required?</td><td>Optional, but offered at the first desktop with <b>Not now</b></td></tr>
+<tr><td>2. The slow hash</td><td>Argon2id over BLAKE2b, 64 MB, passes measured to about 0.25 s</td></tr>
+<tr><td>3. Where the check lives</td><td>In the keyring: a <code>lock</code> door and a <code>login</code> door</td></tr>
+<tr><td>4. Telnet with no password</td><td>Serves only when the boot line started it, and says so</td></tr>
+<tr><td>5. VNC</td><td>Never without a password. A screen password in the keyring now, the login password through Apple's type later</td></tr>
+<tr><td>6. Lock after idle</td><td>10 minutes</td></tr>
+<tr><td>7. Before the password at boot</td><td>Servers and sandboxes start. The desktop, Startup items and automations wait</td></tr>
+<tr><td>8. The harness</td><td><code>opt/kosmos/lock=none</code>, which cannot remove a password</td></tr>
+<tr><td>9. Forgotten</td><td>Only by the boot line, <code>opt/kosmos/lock=forgot</code>. The keyring is kept aside</td></tr>
+<tr><td>10. Wrong tries</td><td>Three free, then 5 s up to 5 min. Never an erase</td></tr>
+<tr><td>11. Super+L</td><td>Fixed, and in the Kosmos menu</td></tr>
+<tr><td>12. Remove Password</td><td>Offered, behind the password</td></tr>
+</table></div>
+</div>
+<script>
+(function () {
+  var screen = document.getElementById("screen"), wall = document.getElementById("wall");
+  var login = document.getElementById("login"), pw = document.getElementById("pw"), input = document.getElementById("pwin");
+  var msg = document.getElementById("msg"), hint = document.getElementById("hint"), note = document.getElementById("note");
+  var foot = document.getElementById("foot"), clock = document.getElementById("clock"), corner = document.getElementById("corner");
+  var extra = document.getElementById("extra"), cap = document.getElementById("cap");
+  var tries = 0, timer = null;
+
+  var CAPS = {
+    lock: cap.innerHTML,
+    checking: "Return pressed. The field says <b>Checking...</b> at once. The keyring runs Argon2id on a thread of its own, about a quarter of a second, and tells the window manager with a pulse. Nothing in the window manager's key path waits on it.",
+    wrong: "A wrong password: the field shakes and empties. After the third wrong try the hint appears, if there is one.",
+    wait: "From the fourth wrong try, a wait: 5 s, 15 s, 30 s, 1 min, then 5 min at most, counted in the keyring and surviving a restart. The machine never locks its owner out for good and never erases anything.",
+    locked: "Locked with Super+L. Everything behind it goes on: music, a download, a sandbox. Three notifications arrived since, so the lock shows how many and not what they say.",
+    first: "The first desktop of a machine with no password. The window manager's sheet, over the desktop dimmed. <b>Not now</b> keeps today's behaviour, and the sheet comes back next boot unless <i>Don't ask again</i> is ticked. A harness boot with <code>opt/kosmos/lock=none</code> never shows it.",
+    forgot: "Booted with <code>opt/kosmos/lock=forgot</code> on the command line, the only way back from a forgotten password. Whoever can change the boot line can already take the disk out, so this gives nothing away. The old keyring is kept aside, never deleted."
+  };
+
+  function show(el, on) { el.hidden = !on; el.style.display = on ? "" : "none"; }
+  function clearTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+  function set(s) {
+    clearTimer();
+    document.querySelectorAll("#states button").forEach(function (b) { b.classList.toggle("on", b.dataset.s === s); });
+    extra.innerHTML = ""; wall.className = "wall"; screen.style.opacity = 1;
+    show(login, true); show(foot, true); show(clock, true); show(corner, true);
+    show(note, s === "locked"); show(hint, s === "wrong" || s === "wait");
+    pw.className = "pw"; input.disabled = false; input.value = "";
+    msg.className = "msg"; msg.textContent = "Type the password and press Return";
+    cap.innerHTML = CAPS[s];
+    if (s === "checking") { pw.className = "pw checking"; input.value = "kosmos"; input.disabled = true; msg.textContent = "Checking..."; }
+    if (s === "wrong") { tries = 3; msg.className = "msg bad"; msg.textContent = "Wrong password"; }
+    if (s === "wait") { tries = 4; input.disabled = true; msg.className = "msg bad"; countdown(15); }
+    if (s === "locked") { clock.querySelector(".time").textContent = "23:05"; } else { clock.querySelector(".time").textContent = "21:47"; }
+    if (s === "first" || s === "forgot") {
+      wall.className = "wall sharp"; show(login, false); show(foot, false); show(clock, false); show(corner, false);
+      extra.innerHTML = s === "first" ? firstSheet() : forgotSheet();
+    }
+  }
+
+  function countdown(n) {
+    msg.textContent = "Wrong password. Try again in " + n + " s";
+    timer = setInterval(function () {
+      n -= 1;
+      if (n <= 0) { clearTimer(); input.disabled = false; msg.className = "msg"; msg.textContent = "Type the password and press Return"; input.focus(); return; }
+      msg.textContent = "Wrong password. Try again in " + n + " s";
+    }, 1000);
+  }
+
+  var desk = '<div class="bar"><b>Kosmos</b><span>Tracker</span><span>Terminal</span><span class="r">Sun 29 Nov 21:47</span></div>' +
+    '<div class="ghost" style="left:70px;top:70px;width:300px;height:200px;opacity:.55"></div>' +
+    '<div class="ghost" style="left:560px;top:120px;width:320px;height:240px;opacity:.55"></div>';
+
+  function firstSheet() {
+    return desk + '<div class="sheetwrap"><div class="sheet"><h3>Choose a password for this machine</h3>' +
+      '<p>Asked when Kosmos starts and when the screen is locked. It also seals the keyring, so a lost disk gives away no saved password.</p>' +
+      '<div class="form"><label>Password</label><div class="field dots focus">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>' +
+      '<div class="meter"><i></i></div>' +
+      '<label>Again</label><div class="field dots"></div>' +
+      '<div class="small">At least eight characters. A sentence is easier to remember than a word.</div>' +
+      '<label>Hint</label><div class="field" style="color:#a7aebb">optional</div></div>' +
+      '<div class="buttons"><span class="left"><span class="tick"></span>Don\'t ask again</span><span class="btn">Not now</span><span class="btn pri">Set Password</span></div></div></div>';
+  }
+
+  function forgotSheet() {
+    return '<div class="sheetwrap" style="background:rgba(10,14,28,.45)"><div class="sheet"><h3>Start again with a new password</h3>' +
+      '<p>This machine was started with <code>lock=forgot</code>.</p>' +
+      '<div class="warn">The passwords kept in the keyring (2 shares, 1 mail account, 1 VPN) were sealed under the old password and <b>cannot be opened without it</b>. They are kept aside, not deleted, in case it comes back to you. Your files in /Home are all still there.</div>' +
+      '<div class="form" style="margin-top:12px"><label>New password</label><div class="field dots focus">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>' +
+      '<label>Again</label><div class="field dots"></div><label>Hint</label><div class="field" style="color:#a7aebb">optional</div></div>' +
+      '<div class="buttons"><span class="btn">Shut Down</span><span class="btn pri">Start Again</span></div></div></div>';
+  }
+
+  function attempt() {
+    if (input.disabled) return;
+    var v = input.value;
+    pw.className = "pw checking"; input.disabled = true; msg.className = "msg"; msg.textContent = "Checking...";
+    setTimeout(function () {
+      input.disabled = false; pw.className = "pw";
+      if (v === "kosmos") {
+        tries = 0; msg.textContent = "";
+        screen.classList.add("fade"); screen.style.opacity = 0;
+        setTimeout(function () {
+          screen.style.opacity = 1; wall.className = "wall sharp"; show(login, false); show(foot, false); show(clock, false); show(note, false); show(hint, false);
+          extra.innerHTML = desk + '<div style="position:absolute;bottom:14px;width:100%;text-align:center;font-size:12px;opacity:.85">Unlocked. Everything is where it was. <u style="cursor:pointer" id="again">Lock again (Super+L)</u></div>';
+          document.getElementById("again").onclick = function () { set("locked"); };
+        }, 260);
+        return;
+      }
+      tries += 1; input.value = "";
+      void pw.offsetWidth; pw.className = "pw shake";
+      msg.className = "msg bad"; msg.textContent = "Wrong password";
+      if (tries >= 3) show(hint, true);
+      if (tries >= 4) { input.disabled = true; countdown([5, 15, 30, 60, 300][Math.min(tries - 4, 4)]); }
+    }, 260);
+  }
+
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") attempt();
+    if (e.key === "Escape") input.value = "";
+  });
+  document.getElementById("go").onclick = attempt;
+  document.querySelectorAll("#states button").forEach(function (b) { b.onclick = function () { tries = 0; set(b.dataset.s); }; });
+})();
+</script>
+</body>
+</html>

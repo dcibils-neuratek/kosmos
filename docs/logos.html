@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos marks, second round</title>
+<style>
+:root { --ground: #0d1220; --panel: #151c2e; --ink: #e6eaf2; --soft: #9aa6bd; --rule: #263049;
+        --light: #f6f4ef; --lightink: #1d2a3a; }
+body { margin: 0; background: var(--ground); color: var(--ink);
+       font: 16px/1.55 "IBM Plex Sans", system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 30px; margin: 0 0 6px; font-weight: 600; }
+p.lead { color: var(--soft); max-width: 46em; margin: 0 0 8px; }
+.concept { display: grid; grid-template-columns: 300px 1fr; gap: 28px; padding: 28px 0;
+           border-top: 1px solid var(--rule); }
+@media (max-width: 760px) { .concept { grid-template-columns: 1fr; } }
+.big { background: var(--panel); border-radius: 18px; aspect-ratio: 1; display: grid; place-items: center; }
+.big svg { width: 62%; height: 62%; }
+.k { font: 600 13px "IBM Plex Mono", monospace; letter-spacing: .08em; color: var(--soft); }
+h2 { margin: 4px 0 8px; font-size: 22px; font-weight: 600; }
+.uses { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin: 16px 0; }
+.tile { width: 64px; height: 64px; border-radius: 15px; display: grid; place-items: center;
+        background: linear-gradient(160deg, #24314f, #111829); box-shadow: 0 0 0 1px #2c3a5a; }
+.tile svg { width: 40px; height: 40px; }
+.tiny { display: flex; gap: 10px; align-items: center; color: var(--soft); font-size: 13px; }
+.tiny svg { width: 16px; height: 16px; }
+.lock { width: 190px; height: 120px; border-radius: 10px; display: grid; place-items: center; align-content: center;
+        gap: 4px; background: radial-gradient(circle at 30% 30%, #3d5aa8, #141b33 70%); font-size: 11px; font-weight: 600; }
+.lock .face { width: 44px; height: 44px; border-radius: 50%; background: rgba(8,14,28,.45); display: grid; place-items: center;
+              box-shadow: 0 0 0 1px rgba(255,255,255,.14); }
+.lock .face svg { width: 28px; height: 28px; }
+.lock .field { width: 110px; height: 14px; border-radius: 7px; background: rgba(255,255,255,.18); }
+.word { display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
+.word svg { width: 34px; height: 34px; }
+.onlight { background: var(--light); color: var(--lightink); border-radius: 12px; padding: 12px 16px;
+           display: flex; gap: 18px; align-items: center; }
+.onlight .word svg { width: 30px; height: 30px; }
+.onlight .word { font-size: 22px; }
+dl { margin: 6px 0 0; color: var(--soft); font-size: 15px; }
+dt { color: var(--ink); font-weight: 600; margin-top: 6px; }
+dd { margin: 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- 1. Meander: a K drawn as one Greek-key line. -->
+    <symbol id="meander" viewBox="0 0 100 100">
+      <path d="M27 14 V86 M27 50 H44 V35 H59 V20 H76 M44 50 V65 H59 V80 H76"
+            fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="square" stroke-linejoin="miter"/>
+    </symbol>
+    <!-- 2. Order: six squares that are a K. -->
+    <symbol id="order" viewBox="0 0 100 100">
+      <g fill="currentColor">
+        <rect x="14" y="14" width="20" height="20" rx="3"/><rect x="14" y="40" width="20" height="20" rx="3"/>
+        <rect x="14" y="66" width="20" height="20" rx="3"/><rect x="40" y="40" width="20" height="20" rx="3"/>
+        <rect x="66" y="14" width="20" height="20" rx="3"/><rect x="66" y="66" width="20" height="20" rx="3"/>
+      </g>
+      <rect x="40" y="40" width="20" height="20" rx="3" fill="#ff8a73"/>
+    </symbol>
+    <!-- 3. Message: a stem and a chevron - a K, and a request going in and an answer coming out. -->
+    <symbol id="message" viewBox="0 0 100 100">
+      <rect x="16" y="12" width="17" height="76" rx="3" fill="currentColor"/>
+      <polygon points="88,12 66,12 40,50 58,50" fill="#7fb0ff"/>
+      <polygon points="40,50 58,50 88,88 66,88" fill="#ff8a73"/>
+    </symbol>
+    <!-- 4. Window: a K cut out of a window, the desktop's own shape. -->
+    <symbol id="window" viewBox="0 0 100 100">
+      <rect x="8" y="12" width="84" height="76" rx="12" fill="currentColor"/>
+      <rect x="8" y="12" width="84" height="16" rx="12" fill="#7fb0ff"/>
+      <rect x="8" y="22" width="84" height="6" fill="#7fb0ff"/>
+      <g fill="#0d1220">
+        <rect x="30" y="36" width="10" height="44" rx="1.5"/>
+        <polygon points="70,36 58,36 41,58 53,58"/>
+        <polygon points="41,58 53,58 72,80 60,80"/>
+      </g>
+    </symbol>
+    <!-- 5. Split: BeOS's way - two halves, two colours, leaning forward. -->
+    <symbol id="split" viewBox="0 0 100 100">
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/>
+      </g>
+    </symbol>
+    <!-- 6. Prompt: the cursor of a shell standing up as a K. -->
+    <symbol id="prompt" viewBox="0 0 100 100">
+      <path d="M26 22 L54 50 L26 78" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="58" y="70" width="28" height="10" rx="3" fill="#5eead4"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main>
+<h1>Kosmos marks, second round</h1>
+<p class="lead">Diego, 29 November: "i dont lik e that planetary thing logo". Six new marks, none of them an orbit: each shown large, as the dock's tile, on the lock above the password, at sixteen points as a tab or a menu would show it, and on a light ground. Pick one, or two to mix, and it is refined from there.</p>
+<p class="lead"><b style="color:#ff8a73">Chosen: 5, Split</b> - Diego, the same evening: "i like logo number 5".</p>
+
+<section class="concept" data-mark="meander">
+  <div class="big"></div>
+  <div>
+    <span class="k">1 · MEANDER</span>
+    <h2>A K drawn as one Greek-key line</h2>
+    <p><b>Kosmos</b> is Greek for <i>order</i>, and the meander is the Greek pattern for it. One unbroken squared line makes the letter: the stem and two arms that step out like the key's turns.</p>
+    <div class="uses"></div>
+    <dl><dt>Strength</dt><dd>Says Greek and order without a word, and still reads as a K at sixteen points.</dd>
+        <dt>Risk</dt><dd>One colour; it needs its tile or a colour of its own to feel warm.</dd></dl>
+  </div>
+</section>
+
+<section class="concept" data-mark="order">
+  <div class="big"></div>
+  <div>
+    <span class="k">2 · ORDER</span>
+    <h2>Six squares on a grid of nine</h2>
+    <p>The three by three grid, with six of its squares lit to make a K, and the centre - where the arms meet the stem - in a colour of its own. Order again, and a little like a keypad or a chip's cells.</p>
+    <div class="uses"></div>
+    <dl><dt>Strength</dt><dd>The simplest to draw anywhere - a boot screen, an LED, a favicon - and it animates easily: the squares lighting in turn while the machine starts.</dd>
+        <dt>Risk</dt><dd>Grid logos are common; the coral centre is what makes it this one.</dd></dl>
+  </div>
+</section>
+
+<section class="concept" data-mark="message">
+  <div class="big"></div>
+  <div>
+    <span class="k">3 · MESSAGE</span>
+    <h2>A stem, and a request in and an answer out</h2>
+    <p>The kernel is the upright; the arms are a message going in, blue, and its answer coming back, coral - which is the whole of what Nebula does. Read plainly, it is a K.</p>
+    <div class="uses"></div>
+    <dl><dt>Strength</dt><dd>Says microkernel without drawing one, and the two colours give it warmth.</dd>
+        <dt>Risk</dt><dd>Close to an arrow; it relies on the stem to stay a letter.</dd></dl>
+  </div>
+</section>
+
+<section class="concept" data-mark="window">
+  <div class="big"></div>
+  <div>
+    <span class="k">4 · WINDOW</span>
+    <h2>A K cut out of a window</h2>
+    <p>A window with its title bar, and the letter cut through it. A graphical system first, as the project wants to be seen: not a shell that grew windows.</p>
+    <div class="uses"></div>
+    <dl><dt>Strength</dt><dd>Obviously an operating system's mark, and the tile is the window itself.</dd>
+        <dt>Risk</dt><dd>Window logos have been taken, famously; this one has to stay in its own colours and proportions.</dd></dl>
+  </div>
+</section>
+
+<section class="concept" data-mark="split">
+  <div class="big"></div>
+  <div>
+    <span class="k">5 · SPLIT</span>
+    <h2>Two halves, two colours, leaning forward</h2>
+    <p>BeOS split its logo into Be and OS in two colours; About already splits Kosmos's name that way. Here the letter splits: a blue stem, coral arms, leaning forward as BeOS's letters did.</p>
+    <div class="uses"></div>
+    <dl><dt>Strength</dt><dd>Fast and confident, and the lineage is there for anyone who knows it.</dd>
+        <dt>Risk</dt><dd>The lean can read as speed-brand rather than system; it can be stood up straight.</dd></dl>
+  </div>
+</section>
+
+<section class="concept" data-mark="prompt">
+  <div class="big"></div>
+  <div>
+    <span class="k">6 · PROMPT</span>
+    <h2>The prompt and its cursor</h2>
+    <p>A chevron and a cursor: where you type to a system. Not a K at all - a mark that says "a place to work" and pairs with the word beside it.</p>
+    <div class="uses"></div>
+    <dl><dt>Strength</dt><dd>Instantly understood, and lovely when the cursor blinks on the boot screen.</dd>
+        <dt>Risk</dt><dd>Says terminal, when Kosmos is a desktop first - the opposite of 4.</dd></dl>
+  </div>
+</section>
+</main>
+
+<script>
+// Each concept drawn from its one symbol, in every place it would appear.
+function mark(id, colour) {
+  return '<svg viewBox="0 0 100 100" style="color:' + colour + '"><use href="#' + id + '"/></svg>';
+}
+document.querySelectorAll('.concept').forEach(function (section) {
+  var id = section.dataset.mark;
+  section.querySelector('.big').innerHTML = mark(id, '#e6eaf2');
+  section.querySelector('.uses').innerHTML =
+    '<span class="tile">' + mark(id, '#e6eaf2') + '</span>' +
+    '<span class="lock"><span class="face">' + mark(id, '#e6eaf2') + '</span>Kosmos<span class="field"></span></span>' +
+    '<span class="tiny">' + mark(id, '#e6eaf2') + 'Kosmos</span>' +
+    '<span class="onlight"><span class="word">' + mark(id, '#1d2a3a') + 'Kosmos</span>' +
+    '<span class="tiny" style="color:#1d2a3a">' + mark(id, '#1d2a3a') + '16 pt</span></span>';
+});
+</script>
+</body>
+</html>

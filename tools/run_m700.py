@@ -58,6 +58,19 @@ INSTALLED = ["/Home/Apps/Doom/doom.lua", "/Home/Apps/Quake/quake.lua",
 BATCH = 12
 
 
+
+def guest_line(command):
+    """A sandbox's command as Kosmos's shell must be given it: what follows
+    ` -- ` is the guest's own shell line, so it is one word, single-quoted
+    the POSIX way (a `'` inside is `'\\''`). Since 0.12.144 the prompt is a
+    real shell, and `;`, `|`, `$` and `>` unquoted were its own."""
+    head, sep, rest = command.partition(" -- ")
+
+    if not sep:
+        return command
+
+    return head + " -- '" + rest.replace("'", "'\\''") + "'"
+
 class Machine:
     """The M700, reached three ways: Telnet for commands and the log, VNC
     for the screen, and the boot server for what it starts with."""
@@ -152,6 +165,7 @@ class Suite:
     def test(self, title, command):
         """A command run over Telnet, kept, shown on the M700, returned."""
         started = time.monotonic()
+        command = guest_line(command)
         out = self.m.run(command)
         took = time.monotonic() - started
         self.outputs[title] = out

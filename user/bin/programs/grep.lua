@@ -20,13 +20,16 @@ local text = use("/Kosmos/Libraries/text.lua")
 
 local pattern, name = table.unpack(files.words(args), 1, 2)
 
-if not pattern or not name then
-  print("grep: grep <pattern> <path>")
+if not pattern or not (name or piped) then
+  print("grep: grep <pattern> <path>, or after a pipe: ... | grep <pattern>")
   return
 end
 
-local path = files.abs(name, cwd)
-local body, err = fs.read(path)
+-- A file, or what a pipe gave it (`files.input`).
+local path = name and files.abs(name, cwd) or "(input)"
+local body, err
+
+if name then body, err = fs.read(path) else body = files.input() end
 
 if body == nil then
   print("grep: " .. path .. ": " .. tostring(err))

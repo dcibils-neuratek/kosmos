@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Web Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="webkit.html">Next: The WebKit Kit</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The Web Kit</h1>
+<p class="lead">HTML parsed, laid out with its CSS and painted into a surface by NetSurf's libraries, in the calling process - and an SVG drawn.</p>
+
+<h2>What it is for</h2>
+
+<p><b>Mail is its one user</b>: an HTML message is parsed with this kit, laid out at the width of the paper, and painted into it as a page is, its pictures handed in as they arrive. It is not a browser and has no scripts: a browser is <a href="webkit.html">WebKit</a>, in JetSki. And it is on its way out - <code>docs/mailweb.md</code> moves Mail's HTML to WebKit too, after which this kit has no reason to exist and goes. Until then it is what a Lua program has for drawing a page of HTML of its own.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local web = use("/Kosmos/Kits/web")</pre>
+
+<p><b>It is in the full image only</b> (<code>make qemu</code>, <code>make x86</code>): <code>FULL=0</code> leaves NetSurf's libraries out, and Mail then shows a message as its text and says so. Before anything is laid out, the engine is set up once with NetSurf's own default stylesheets, which the image carries:</p>
+
+<pre class="code">assert(web.setup(sys.asset("netsurf/default.css"), sys.asset("netsurf/quirks.css")))</pre>
+
+<h2>An example</h2>
+
+<p>A page of HTML of the program's own - a heading, a paragraph with bold in it, a list, a table - laid out at the window's width and painted into it. Look at the window: NetSurf's default stylesheet is what gives the heading its size and the table its borders. Save it as <code>/Home/page.lua</code> and type <code>cd /Home</code> and <code>./page.lua</code> in a Terminal on the desktop:</p>
+
+<pre class="code">local web     = use("/Kosmos/Kits/web")
+local ui      = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+
+assert(web.setup(sys.asset("netsurf/default.css"), sys.asset("netsurf/quirks.css")),
+       "the web kit would not set up")
+
+local html = [[
+&lt;!DOCTYPE html&gt;
+&lt;html&gt;&lt;body&gt;
+&lt;h1&gt;Hello from NetSurf&lt;/h1&gt;
+&lt;p&gt;Parsed, laid out and painted by the &lt;b&gt;Web Kit&lt;/b&gt;, in this process.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;a list&lt;/li&gt;&lt;li&gt;with &lt;a href="https://example.com/"&gt;a link&lt;/a&gt;&lt;/li&gt;&lt;/ul&gt;
+&lt;table border="1"&gt;&lt;tr&gt;&lt;td&gt;a&lt;/td&gt;&lt;td&gt;table&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;/body&gt;&lt;/html&gt;]]
+
+local W, H = 520, 360
+local doc  = assert(web.parse(html, "utf-8"))
+local tall = assert(doc:ns_layout(W, H, "about:blank"))
+print(("laid out %d pixels tall"):format(tall))
+
+local win = assert(ui.window{ title = "Web Kit", w = W, h = H, direct = true })
+local s = win:surface()
+s:fill(0, 0, W, H, 0xffffffff)                 -- a page's ground, as a browser's
+doc:ns_paint(s, W, H, 0)                       -- from row 0 down
+win:commit{ x = 0, y = 0, w = W, h = H }
+
+while win.running do
+  local reply = wmproto.poll(win.handle, 100)
+  if not reply then break end
+  for _, ev in ipairs(reply.events or {}) do
+    if ev.type == "close" then win:close() end
+  end
+end
+doc:close()</pre>
+
+<p>And at a plain prompt of the full image, the kit set up, a line of HTML parsed and laid out:</p>
+
+<pre class="try" data-expect="set up true|laid out true"><kbd>kosmos&gt; fs.write("/Temporary/web.lua", [[local web = use("/Kosmos/Kits/web") print("set up " .. tostring(web.setup(sys.asset("netsurf/default.css"), sys.asset("netsurf/quirks.css")))) local doc = web.parse("&lt;p&gt;Hello&lt;/p&gt;", "utf-8") local tall = doc:ns_layout(400, 300, "about:blank") print("laid out " .. tostring(tall &gt; 0))]])</kbd>
+<kbd>kosmos&gt; /Temporary/web.lua</kbd>
+set up true
+laid out true
+</pre>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>web.setup(default_css [, quirks_css]) &rarr; boolean</dt>
+<dd>NetSurf's layout set up with its user-agent stylesheet, and the one a page in quirks mode adds. Until it is, nothing can be laid out.</dd>
+<dt>web.parse(html [, charset]) &rarr; doc | nil, why</dt>
+<dd>A whole page parsed at once into a document: the DOM by libhubbub and libdom. <code>charset</code> is what the bytes are in, when something outside them says - a message's header does.</dd>
+<dt>web.svg(bytes) &rarr; svg | nil, why</dt>
+<dd>An SVG read by libsvgtiny: <code>svg:size()</code> is its width and height, and <code>svg:draw(surface)</code> draws it stretched to fill the whole surface. Nil and <i>that is not an SVG</i> for bytes that are not one.</dd>
+</dl>
+
+<h3>A document</h3>
+
+<dl>
+<dt>doc:ns_layout(width, height [, address]) &rarr; tall, wide | nil, why</dt>
+<dd>The page laid out at <code>width</code> for a view <code>height</code> high: its height, and how wide it reached - <code>width</code>, or more where a box overflows. <code>address</code> is where the page came from, which its links and its stylesheets' <code>url()</code>s resolve against. The first call makes the box tree; a later one at another width lays the same tree out again. Nil and <i>NetSurf's layout is not set up: web.setup first</i> before <code>setup</code>.</dd>
+<dt>doc:ns_paint(surface, width, height, from [, x, y, w, h])</dt>
+<dd>The band of the page that starts <code>from</code> rows down, drawn into the surface - all of it, or where it meets that area of the page. The ground is the caller's to clear first.</dd>
+<dt>doc:ns_link_at(x, y) &rarr; address | nil</dt>
+<dd>The whole address of the link under a point of the page.</dd>
+<dt>doc:ns_objects() &rarr; { { url, x, y, w, h, background, arrived }, ... }</dt>
+<dd>The pictures the layout asked for, in page order, where each box is now.</dd>
+<dt>doc:ns_picture(k, surface, width, height) &rarr; boolean</dt>
+<dd>The <code>k</code>th picture's pixels handed in, at its natural size. Lay the page out again after: a picture the page gave no size to takes its own. Mail's <code>webpictures.lua</code> fetches and decodes them.</dd>
+<dt>doc:close()</dt>
+<dd>The document and its layout let go.</dd>
+</dl>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>NetSurf's libraries, vendored</b>: libhubbub (the HTML parser), libdom, libcss, libsvgtiny, libwapcaplet and libparserutils, with expat for XML. <code>user/kits/web/web_kosmos.c</code> is the door, <code>web_netsurf.c</code> NetSurf's layout and its drawing onto a Kosmos surface, <code>web_svg.c</code> the SVGs.</li>
+<li><b>All in the caller's process</b>: a kit is code you run. Zoom is NetSurf's own, through the device's DPI.</li>
+<li>Kosmos's own HTML layout, its probe <code>make web</code>, and every question only the old browser asked were removed in the review before 0.12.0 (<code>docs/cleanup.md</code>), leaving the NetSurf path alone.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="vulkan.html">Previous: The Vulkan Kit</a>
+  <a class="next" href="webkit.html">Next: The WebKit Kit</a></nav>
+</body>
+</html>

@@ -2514,7 +2514,9 @@ def usb_home_large(image, check):
                           home_guid=guid)
 
     out = boot(image, None, 150.0,
-               typed=("diskinfo", "df",
+               # `df` first: the shell keeps its history in /Home after each
+               # line (0.12.144), so a later df counts that file as well.
+               typed=("df", "diskinfo",
                       'local d = fs.read("/Home/videos/far.bin") '
                       'print("FAR" .. "FILE", d and #d, d and d:byte(1), '
                       'd and d:byte(131073), d and d:byte(#d))'),
@@ -2539,9 +2541,9 @@ def usb_home_large(image, check):
     guest = re.findall(r"(\d+) blocks free of (\d+)", out)
 
     check(wanted is not None and guest
-          and guest[-1] == (wanted.group(1), wanted.group(2)),
+          and guest[0] == (wanted.group(1), wanted.group(2)),
           "the machine's df and kfs.lua's disagree about the 512 MB /Home: "
-          "%r and %r" % (guest[-1] if guest else None, free))
+          "%r and %r" % (guest[0] if guest else None, free))
 
     expect = "FARFILE\t%d\t%d\t%d\t%d" % (len(far), far[0], far[131072],
                                           far[-1])
@@ -7006,12 +7008,13 @@ def notifications(image, check):
             "'after the newest', n.next(n.newest()))")
 
     out = boot(image, None, 150.0, typed=(
-        "notify Hello | from the prompt",
-        "notify --alert Timer | The 25 minutes are up",
+        # Quoted: the shell reads a bare bar as a pipe (0.12.144).
+        'notify "Hello | from the prompt"',
+        'notify --alert "Timer | The 25 minutes are up"',
         'fs.write("/Temporary/forge.lua", "%s")' % forge,
         "run /Temporary/forge.lua",
         "notify --list",
-        "notify | a line and no title",
+        'notify "| a line and no title"',
         "fs.write(\"/Temporary/keep.lua\", \"%s\")" % keep,
         "run /Temporary/keep.lua",
         "notify --list",

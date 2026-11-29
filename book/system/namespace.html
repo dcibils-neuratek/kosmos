@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The namespace - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>How Kosmos works</span>
+  <a class="next" href="servers.html">Next: The servers</a></nav>
+
+<p class="part">How Kosmos works</p>
+<h1>The namespace</h1>
+
+<p class="lead">In Kosmos there is no single tree of files that every
+program sees. Each process has a <dfn>namespace</dfn> of its own: a table of
+mounts, each a path prefix and the capability of the server that answers for
+it. A path the table does not reach does not exist for that process - not
+forbidden, simply not there. This is how capabilities, which the kernel
+deals in, become names a person can type.</p>
+
+<h2>A mount table in your own process</h2>
+
+<p>The namespace is a <dfn>kit</dfn>, not a server: code you run, not
+someone you ask. It is <code>new_namespace</code> in
+<code>user/init/init.lua</code>, and every process that uses files runs its
+own copy, in its own address space, with no endpoint and no thread. When a
+program reads <code>/Home/Notes.txt</code>, its namespace finds the longest
+mount prefix that matches - <code>/Home</code> - and sends the request
+straight to the capability mounted there. Nothing sits in between.</p>
+
+<p>The table a process has right now:</p>
+
+<pre class="try" data-expect="/Devices/console|/Kosmos/Programs|/Temporary"><kbd>kosmos&gt; print(table.concat(fs.mounts(), " "))</kbd>
+/Devices /Devices/audio /Devices/console ... /Kosmos/Programs ... /Temporary</pre>
+
+<p>Listing a folder merges what its server says with the mounts that sit
+under it, so <code>/</code> lists the top of every mount even though no
+server answers for <code>/</code> itself:</p>
+
+<pre class="try" data-expect="Kosmos|Temporary"><kbd>kosmos&gt; print(table.concat(fs.list("/"), " "))</kbd>
+Devices Home Kosmos ... Temporary</pre>
+
+<p>A path that reaches no mount, or a name the server has not got, is
+simply absent:</p>
+
+<pre class="try" data-expect="nil"><kbd>kosmos&gt; print(fs.read("/Nowhere/at/all"))</kbd>
+nil	...</pre>
+
+<p class="why">Why each process has its own: a global tree is ambient
+authority - every program can name every file, and the system has to check,
+on every access, whether it may. A per-process table turns the question
+around. What a program can reach is exactly what was mounted for it, so
+there is nothing to check and nothing to get wrong. This is Plan 9's idea,
+and capabilities are what make it hold: a mount is a capability, and a
+capability cannot be forged.</p>
+
+<h2>What a request looks like</h2>
+
+<p>The namespace has one shape of call for every server - <code>read</code>,
+<code>write</code>, <code>list</code>, <code>getattr</code>,
+<code>setattr</code>, <code>query</code>, <code>watch</code> - and turns each
+into the declared struct that server speaks: a disk request for
+<code>/Home</code>, a RAM one for <code>/Temporary</code>, a device one for
+<code>/Devices</code>. Every mount records its protocol for that purpose.
+The server is always told a whole path, and never where the caller thinks it
+is; the working directory lives in the shell, so <code>fs.read</code> is the
+same operation for everybody.</p>
+
+<p>A read larger than one message comes in pieces, which the namespace
+joins; a large file can instead be read straight into a shared region
+(<code>read_into</code>) and written from one (<code>write_from</code>), so
+the bytes never cross Lua at all.</p>
+
+<pre class="try" data-expect="hello"><kbd>kosmos&gt; fs.write("/Temporary/Notes.txt", "hello")</kbd>
+<kbd>kosmos&gt; print(fs.read("/Temporary/Notes.txt"))</kbd>
+hello</pre>
+
+<h2>Spelling</h2>
+
+<p>The mount part of a path is matched whatever its case, and answered in
+the mount's own spelling: <code>/temporary/x</code> is
+<code>/Temporary/x</code>. What comes after the mount is the server's, and
+keeps the case it was typed in.</p>
+
+<pre class="try" data-expect="/Temporary/x|hello"><kbd>kosmos&gt; print(fs.canonical("/temporary/x"))</kbd>
+/Temporary/x
+<kbd>kosmos&gt; print(fs.read("/TEMPORARY/Notes.txt"))</kbd>
+hello</pre>
+
+<h2>The places</h2>
+
+<p>What a fully started desktop mounts, and who answers for each:</p>
+
+<dl>
+<dt><code>/Home</code></dt>
+<dd>Your files, on the disk (<code>diskfs</code>), or in memory when there
+is no disk, and then it says so (<a href="storage.html">Storage</a>).</dd>
+<dt><code>/Temporary</code></dt>
+<dd>Files in memory, gone at the next boot (<code>ramfs</code>).</dd>
+<dt><code>/Kosmos</code></dt>
+<dd>The system, read only, from the image: <code>Apps</code>,
+<code>Programs</code>, <code>Libraries</code>, <code>Kits</code>,
+<code>Fonts</code>, <code>Themes</code>, <code>Desktops</code>,
+<code>Documentation</code> and the rest (<code>binfs</code> and
+<code>libfs</code>). Applications installed on the disk, such as JetSki,
+are shown under <code>/Kosmos/Apps</code> too. <code>/Kosmos/Kits</code> is
+answered inside your own process: a kit is code loaded into it.</dd>
+<dt><code>/Devices</code></dt>
+<dd>The machine: <code>cpu</code>, <code>memory</code>,
+<code>timer</code>, <code>screen</code>, and each driver's own mount -
+<code>audio</code>, <code>console</code>, <code>usb</code>,
+<code>gpu</code>, <code>disks</code> (<a href="devices.html">Devices and
+drivers</a>).</dd>
+<dt><code>/Drives</code></dt>
+<dd>Sticks and other disks, read only.</dd>
+<dt><code>/Network</code></dt>
+<dd>The network stack, and computers' shared folders under it; the VPN at
+<code>/Network/VPN</code>.</dd>
+<dt><code>/Running</code></dt>
+<dd>Programs that have registered a name, so others can ask them
+things.</dd>
+<dt>and others</dt>
+<dd><code>/Notifications</code>, <code>/Discovery</code> (who is on the
+network), <code>/Sandboxes</code>, <code>/Tiles</code> (map tiles),
+<code>/Services</code>, <code>/Windowserver</code>.</dd>
+</dl>
+
+<p>A mount can be <dfn>rooted</dfn>: the server sees only a subtree of what
+it holds. The disk server is reached that way at <code>/Home</code>, and by
+a second <dfn>door</dfn> - a separate endpoint that reaches only one folder -
+for the keyring and the model store, so a process handed that door cannot
+reach the rest of <code>/Home</code> through it. A mount can be read only, as
+<code>/Kosmos/Media</code> is.</p>
+
+<h2>How a program gets its namespace</h2>
+
+<p>When the shell or the desktop starts a program, it does not hand over its
+own table. The runner builds the new program's namespace from the
+capabilities it was given and from what the program's header asks for. A
+program says what it needs in its opening comment:</p>
+
+<pre class="code">-- kosmos: application
+-- kosmos: needs network, audio</pre>
+
+<p>Some mounts every program gets (the disk, the devices, the GPU, USB, the
+sandboxes); some only a program that declares them (the camera, MIDI,
+Bluetooth, map tiles); and some only a program the image itself serves - the
+keyring, file sharing, the VPN, the window server, service control - because
+a file on a disk could say anything in its header. A console program is not
+handed the screen while the desktop is composing it.</p>
+
+<p class="why">What you were not handed, you cannot reach. A program that
+did not ask for the network has no <code>/Network</code> mount, so there is
+nothing for it to misuse - not a refusal it could find a way around, but
+the absence of a name.</p>
+
+<h2>Attributes and queries</h2>
+
+<p>A file can carry attributes - small named values beside its contents, as
+BeOS's files did - and a folder can be asked which of its files have a given
+value:</p>
+
+<pre class="try" data-expect="a.txt"><kbd>kosmos&gt; fs.write("/Temporary/a.txt", "one")</kbd>
+<kbd>kosmos&gt; fs.write("/Temporary/b.txt", "two")</kbd>
+<kbd>kosmos&gt; fs.setattr("/Temporary/a.txt", { kind = "book" })</kbd>
+<kbd>kosmos&gt; print(table.concat(fs.query("/Temporary", { kind = "book" }), " "))</kbd>
+/Temporary/a.txt</pre>
+
+<p><code>fs.watch</code> asks the same question and blocks until the answer
+changes, and <code>fs.watch_folder</code> asks a folder to send a pulse when
+anything in it changes, which is how Tracker stays live
+(<a href="nebula.html">pulses</a>). <a href="../programming/namespace.html">Names
+and files</a> lists every call with its arguments.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="scheduler.html">Previous: The scheduler</a>
+  <a class="next" href="servers.html">Next: The servers</a></nav>
+</body>
+</html>

@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The Kosmos Book's cover, drawn as a printed one: a 6 x 9 inch trim, the
+  back, the spine and the front laid flat. Light, as the book is; the Split
+  mark as the picture; and along the foot of the front the system's layers
+  as strata - Nebula at the bottom, the applications on top - which is what
+  the book is about, drawn as its own structure. A mockup for Diego.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Kosmos Book cover</title>
+<style>
+@font-face { font-family: "Cover Title"; font-weight: 600;
+  src: url("../assets/fonts/IBMPlexSansCondensed-SemiBold.ttf"); }
+@font-face { font-family: "Cover Sans"; font-weight: 400;
+  src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); }
+@font-face { font-family: "Cover Sans"; font-weight: 500;
+  src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); }
+@font-face { font-family: "Cover Sans"; font-weight: 600;
+  src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); }
+@font-face { font-family: "Cover Serif"; font-weight: 400;
+  src: url("../assets/fonts/IBMPlexSerif-Regular.ttf"); }
+@font-face { font-family: "Cover Serif"; font-weight: 400; font-style: italic;
+  src: url("../assets/fonts/IBMPlexSerif-Italic.ttf"); }
+
+:root {
+  color-scheme: light;
+  --table: #d9dde5;        /* what the book lies on */
+  --paper: #f7f8fa;        /* the cover stock: a cool white, not cream */
+  --ink: #0f1a33;          /* the title */
+  --ink-soft: #46506a;
+  --ink-faint: #7a8398;
+  --blue: #2e5cb8;         /* the mark's stem */
+  --coral: #d2553b;        /* its arms */
+  --rule: #c9cfdb;
+
+  /* the strata, from the bottom: the kernel darkest */
+  --s-nebula: #0f1a33;
+  --s-servers: #22396e;
+  --s-kits: #2e5cb8;
+  --s-astra: #6f93d8;
+  --s-apps: #d2553b;
+
+  --title: "Cover Title", "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --sans: "Cover Sans", "IBM Plex Sans", system-ui, sans-serif;
+  --serif: "Cover Serif", "IBM Plex Serif", Georgia, serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--table);
+  color: var(--ink);
+  font-family: var(--sans);
+  padding: 40px 16px 56px;
+}
+
+.caption {
+  max-width: 1080px; margin: 0 auto 22px;
+  font-size: 14px; color: var(--ink-soft); line-height: 1.5;
+}
+.caption b { color: var(--ink); }
+
+/*
+ * The wrap: back, spine, front, at 6 x 9 in with a 0.9 in spine. One unit
+ * is a hundredth of an inch, so every size below is the printed one.
+ */
+.wrap {
+  --u: min(0.84px, calc((100vw - 32px) / 1290));
+  display: flex;
+  margin: 0 auto;
+  width: calc(1290 * var(--u));
+  box-shadow: 0 2px 4px rgba(15, 26, 51, .12), 0 24px 60px rgba(15, 26, 51, .22);
+}
+
+.back, .front, .spine {
+  position: relative;
+  height: calc(900 * var(--u));
+  background: var(--paper);
+  overflow: hidden;
+}
+.back, .front { width: calc(600 * var(--u)); }
+.spine {
+  width: calc(90 * var(--u));
+  border-left: 1px solid rgba(15, 26, 51, .07);
+  border-right: 1px solid rgba(15, 26, 51, .07);
+  background: linear-gradient(90deg, #eef0f4, var(--paper) 30%, var(--paper) 70%, #eef0f4);
+}
+
+/* ---- the front -------------------------------------------------------- */
+
+/* A faint grid under everything: the drafting paper the system was drawn on. */
+.front::before {
+  content: ""; position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(46, 92, 184, .07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(46, 92, 184, .07) 1px, transparent 1px);
+  background-size: calc(25 * var(--u)) calc(25 * var(--u));
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 78%);
+          mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 78%);
+}
+
+/* The mark, large, running off the top right edge. */
+.front .mark {
+  position: absolute;
+  width: calc(460 * var(--u)); height: calc(460 * var(--u));
+  right: calc(-104 * var(--u)); top: calc(-96 * var(--u));
+}
+/* Its construction lines: the drawing it was made from. */
+.front .mark .guide { stroke: var(--blue); stroke-width: .25; fill: none; opacity: .35; }
+
+.front .head {
+  position: absolute; left: calc(52 * var(--u)); right: calc(52 * var(--u));
+  top: calc(300 * var(--u));
+}
+.front .series {
+  font-family: var(--sans); font-weight: 600;
+  font-size: calc(11.5 * var(--u)); letter-spacing: .22em; text-transform: uppercase;
+  color: var(--coral); margin: 0 0 calc(10 * var(--u));
+}
+.front h1 {
+  font-family: var(--title); font-weight: 600;
+  font-size: calc(72 * var(--u)); line-height: .94; letter-spacing: -.01em;
+  margin: 0; color: var(--ink);
+}
+.front .book {
+  font-family: var(--sans); font-weight: 600;
+  font-size: calc(13 * var(--u)); letter-spacing: .22em; text-transform: uppercase;
+  color: var(--coral); margin: calc(20 * var(--u)) 0 0;
+}
+.front .sub {
+  font-family: var(--serif); font-style: italic;
+  font-size: calc(18 * var(--u)); line-height: 1.4; color: var(--ink-soft);
+  margin: calc(6 * var(--u)) 0 0; max-width: calc(470 * var(--u));
+}
+
+/* The strata: the system from Nebula up, each band its layer's name. */
+.strata {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column;
+}
+.strata div {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 calc(52 * var(--u));
+  font-family: var(--sans); font-weight: 500; font-size: calc(9.5 * var(--u));
+  letter-spacing: .12em; text-transform: uppercase;
+  color: rgba(255, 255, 255, .86);
+}
+.strata div span:last-child { opacity: .62; letter-spacing: .06em; text-transform: none; }
+.strata .apps    { background: var(--s-apps);    height: calc(26 * var(--u)); }
+.strata .astra   { background: var(--s-astra);   height: calc(30 * var(--u)); }
+.strata .kits    { background: var(--s-kits);    height: calc(34 * var(--u)); }
+.strata .servers { background: var(--s-servers); height: calc(38 * var(--u)); }
+.strata .nebula  { background: var(--s-nebula);  height: calc(62 * var(--u)); align-items: flex-start;
+                   padding-top: calc(12 * var(--u)); }
+
+.front .author {
+  margin: calc(22 * var(--u)) 0 0;
+  font-family: var(--sans); font-weight: 500;
+  font-size: calc(17 * var(--u)); letter-spacing: .04em; color: var(--ink);
+}
+.front .author::before {
+  content: ""; display: block;
+  width: calc(34 * var(--u)); height: calc(3 * var(--u));
+  background: var(--coral); margin-bottom: calc(12 * var(--u));
+}
+
+/* ---- the spine -------------------------------------------------------- */
+
+.spine .inner {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center;
+  padding: calc(34 * var(--u)) 0 0;
+}
+.spine .author-s {
+  writing-mode: vertical-rl;
+  font-family: var(--sans); font-weight: 500; font-size: calc(13 * var(--u));
+  letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft);
+}
+.spine .title-s {
+  writing-mode: vertical-rl;
+  font-family: var(--title); font-weight: 600; font-size: calc(30 * var(--u));
+  color: var(--ink); margin-top: calc(30 * var(--u));
+}
+.spine .mark-s {
+  position: absolute; bottom: calc(214 * var(--u)); left: 50%;
+  width: calc(44 * var(--u)); height: calc(44 * var(--u)); transform: translateX(-50%);
+}
+/* The strata carry round the spine, so the shelf shows the same stack. */
+.spine .band { position: absolute; left: 0; right: 0; }
+
+/* ---- the back --------------------------------------------------------- */
+
+.back .text {
+  position: absolute; left: calc(62 * var(--u)); right: calc(62 * var(--u));
+  top: calc(78 * var(--u));
+}
+.back .quote {
+  font-family: var(--title); font-weight: 600;
+  font-size: calc(32 * var(--u)); line-height: 1.12; color: var(--ink);
+  margin: 0 0 calc(26 * var(--u));
+}
+.back .quote em { font-style: normal; color: var(--coral); }
+.back p {
+  font-family: var(--serif); font-size: calc(14.5 * var(--u)); line-height: 1.62;
+  color: var(--ink-soft); margin: 0 0 calc(14 * var(--u));
+}
+.back .inside {
+  margin-top: calc(22 * var(--u));
+  display: grid; grid-template-columns: 1fr 1fr; gap: calc(8 * var(--u)) calc(26 * var(--u));
+  font-family: var(--sans); font-size: calc(12 * var(--u)); color: var(--ink);
+}
+.back .inside div { border-top: 1px solid var(--rule); padding-top: calc(7 * var(--u)); }
+.back .inside b { display: block; font-weight: 600; font-size: calc(10 * var(--u));
+                  letter-spacing: .16em; text-transform: uppercase; color: var(--blue);
+                  margin-bottom: calc(2 * var(--u)); }
+.back .foot {
+  position: absolute; left: calc(62 * var(--u)); right: calc(62 * var(--u)); bottom: calc(150 * var(--u));
+  display: flex; justify-content: space-between; align-items: flex-end;
+  font-family: var(--sans); font-size: calc(10.5 * var(--u)); color: var(--ink-faint);
+  letter-spacing: .04em;
+}
+.back .strata div span { opacity: 0; }    /* the back's strata carry no names */
+
+/* ===================================================================
+ * Night: a blueprint. The same book, the same five layers, drawn as a
+ * cross-section rather than as strata, on a deep navy.
+ * =================================================================== */
+h2.which {
+  max-width: 1080px; margin: 0 auto 12px;
+  font-family: var(--sans); font-weight: 600; font-size: 12px;
+  letter-spacing: .2em; text-transform: uppercase; color: var(--ink-soft);
+}
+h2.which.second { margin-top: 56px; }
+
+.night {
+  --n-ground: #0b1020;
+  --n-ink: #eef2fa;
+  --n-soft: #a8b3cc;
+  --n-faint: #6c7894;
+  --n-line: rgba(127, 176, 255, .16);
+  --n-blue: #7fb0ff;
+  --n-coral: #ff8a73;
+}
+.night .back, .night .front, .night .spine { background: var(--n-ground); color: var(--n-ink); }
+.night .spine {
+  background: linear-gradient(90deg, #070b16, var(--n-ground) 30%, var(--n-ground) 70%, #070b16);
+  border-color: rgba(255, 255, 255, .06);
+}
+
+/* The blueprint: a fine grid and a coarse one, all the way down. */
+.night .front::before, .night .back::before {
+  content: ""; position: absolute; inset: 0; -webkit-mask-image: none; mask-image: none;
+  background-image:
+    linear-gradient(var(--n-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--n-line) 1px, transparent 1px),
+    linear-gradient(rgba(127, 176, 255, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(127, 176, 255, .05) 1px, transparent 1px);
+  background-size: calc(100 * var(--u)) calc(100 * var(--u)), calc(100 * var(--u)) calc(100 * var(--u)),
+                   calc(20 * var(--u)) calc(20 * var(--u)), calc(20 * var(--u)) calc(20 * var(--u));
+}
+.night .front::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(70% 55% at 78% 22%, rgba(46, 92, 184, .45), transparent 70%),
+              radial-gradient(50% 40% at 10% 95%, rgba(210, 85, 59, .18), transparent 70%);
+}
+
+/* The mark twice: a line drawing, large, and the solid one inside it. */
+.night .front .plan {
+  position: absolute; z-index: 1;
+  width: calc(500 * var(--u)); height: calc(500 * var(--u));
+  left: calc(130 * var(--u)); top: calc(-64 * var(--u));
+}
+.night .front .plan .outline { fill: none; stroke: var(--n-blue); stroke-width: .35; }
+.night .front .plan .outline.arm { stroke: var(--n-coral); }
+.night .front .plan .dim { stroke: var(--n-faint); stroke-width: .18; fill: none; stroke-dasharray: 1 1.2; }
+.night .front .plan text { font-family: var(--sans); font-weight: 500; font-size: 2.1px; fill: var(--n-faint); letter-spacing: .08em; }
+.night .front .solid {
+  position: absolute; z-index: 2;
+  width: calc(150 * var(--u)); height: calc(150 * var(--u));
+  left: calc(52 * var(--u)); top: calc(52 * var(--u));
+}
+
+.night .front .head { z-index: 3; top: calc(392 * var(--u)); }
+.night .front h1 { color: var(--n-ink); font-size: calc(66 * var(--u)); }
+.night .front .book { color: var(--n-coral); }
+.night .front .sub { color: var(--n-soft); }
+.night .front .author { color: var(--n-ink); }
+.night .front .author::before { background: var(--n-coral); }
+
+/* The layers as a section: a label, a rule, what each one is. */
+.night .section {
+  position: absolute; z-index: 3; left: calc(52 * var(--u)); right: calc(52 * var(--u));
+  bottom: calc(34 * var(--u));
+  font-family: var(--sans); font-weight: 500; font-size: calc(9 * var(--u)); color: var(--n-soft);
+}
+.night .section div {
+  display: grid; grid-template-columns: calc(14 * var(--u)) calc(150 * var(--u)) 1fr;
+  align-items: center; gap: calc(10 * var(--u));
+  padding: calc(4 * var(--u)) 0; border-top: 1px solid rgba(255, 255, 255, .08);
+}
+.night .section div:last-child { border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.night .section i { width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 2px; display: block; }
+.night .section b { font-weight: 400; color: var(--n-ink); letter-spacing: .14em; text-transform: uppercase; }
+.night .section span { color: var(--n-faint); }
+
+.night .spine .author-s { color: var(--n-soft); }
+.night .spine .title-s { color: var(--n-ink); }
+.night .spine .band { opacity: .9; }
+
+.night .back .quote { color: var(--n-ink); }
+.night .back .quote em { color: var(--n-coral); }
+.night .back p { color: var(--n-soft); }
+.night .back .inside { color: var(--n-ink); }
+.night .back .inside div { border-top-color: rgba(255, 255, 255, .12); }
+.night .back .inside b { color: var(--n-blue); }
+.night .back .foot { color: var(--n-faint); }
+.night .back .text, .night .back .foot { z-index: 2; }
+@media (max-width: 760px) {
+  body { padding: 24px 16px 40px; }
+}
+</style>
+</head>
+<body>
+
+<p class="caption"><b>The Kosmos Operating System - The Kosmos Book. Two covers, laid flat.</b> Back, spine and front at a 6 x 9 inch trim. <b>Day</b>: light like the book, the Split mark as the picture, and along the foot the system as strata - Nebula at the bottom, the applications on top - carried round the spine and the back. <b>Night</b>: a blueprint - the mark drawn twice, as line and as solid, and the same layers as a cross-section diagram, each named with what it is.</p>
+
+<h2 class="which">Day</h2>
+
+<div class="wrap">
+
+  <!-- ===== the back ===== -->
+  <section class="back" aria-label="Back cover">
+    <div class="text">
+      <p class="quote">An operating system is a <em>trade-off game.</em> There is no design that only wins.</p>
+      <p>Kosmos is a microkernel operating system for 64-bit machines, built from the best ideas of thirty years of other systems: QNX's kernel and its priorities, BeOS's kits and its feel of a machine that answers at once, Plan 9's private namespaces, and capabilities in place of permissions.</p>
+      <p>This book is how to use it, how to write for it, and how it works underneath - every server, kit, device and application - and, for each decision, what it bought and what it cost.</p>
+      <div class="inside">
+        <div><b>Using</b>The desktop, files, the shell, automations</div>
+        <div><b>Programming</b>Applications in Lua, kits, servers in C</div>
+        <div><b>How it works</b>Nebula, the scheduler, storage, sound, the web</div>
+        <div><b>Design</b>The principles, and where each idea came from</div>
+      </div>
+    </div>
+
+
+    <div class="foot">
+      <span>Kosmos &middot; Astra &middot; Nebula</span>
+      <span>MIT &middot; 2026</span>
+    </div>
+
+    <div class="strata" aria-hidden="true">
+      <div class="apps"><span></span><span></span></div>
+      <div class="astra"><span></span><span></span></div>
+      <div class="kits"><span></span><span></span></div>
+      <div class="servers"><span></span><span></span></div>
+      <div class="nebula"><span></span><span></span></div>
+    </div>
+  </section>
+
+  <!-- ===== the spine ===== -->
+  <section class="spine" aria-label="Spine">
+    <div class="inner">
+      <span class="author-s">Diego Cibils</span>
+      <span class="title-s">The Kosmos Operating System</span>
+    </div>
+    <svg class="mark-s" viewBox="0 0 100 100" aria-hidden="true">
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#2e5cb8"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#d2553b"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#d2553b"/>
+      </g>
+    </svg>
+    <div class="band" style="bottom:0; height:calc(190 * var(--u)); background:linear-gradient(180deg, var(--s-apps) 0 13.7%, var(--s-astra) 13.7% 29.5%, var(--s-kits) 29.5% 47.4%, var(--s-servers) 47.4% 67.4%, var(--s-nebula) 67.4% 100%)"></div>
+  </section>
+
+  <!-- ===== the front ===== -->
+  <section class="front" aria-label="Front cover">
+    <svg class="mark" viewBox="0 0 100 100" role="img" aria-label="The Kosmos mark">
+      <!-- the construction it was drawn on -->
+      <g class="guide">
+        <line x1="0" y1="12" x2="100" y2="12"/>
+        <line x1="0" y1="50" x2="100" y2="50"/>
+        <line x1="0" y1="88" x2="100" y2="88"/>
+        <circle cx="50" cy="50" r="38"/>
+        <line x1="2" y1="100" x2="98" y2="0" />
+      </g>
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#2e5cb8"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#d2553b"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#d2553b"/>
+      </g>
+    </svg>
+
+    <div class="head">
+      <h1>The Kosmos<br>Operating<br>System</h1>
+      <p class="book">The Kosmos Book</p>
+      <p class="sub">How to use it, how to write for it, how it works underneath - and why it is built the way it is.</p>
+      <p class="author">Diego Cibils</p>
+    </div>
+
+    <div class="strata" aria-label="The layers of Kosmos">
+      <div class="apps"><span>Applications</span><span>Tracker, JetSki, Music, the IDE</span></div>
+      <div class="astra"><span>Astra</span><span>the desktop</span></div>
+      <div class="kits"><span>Kits</span><span>code you run</span></div>
+      <div class="servers"><span>Servers &amp; drivers</span><span>someone you ask</span></div>
+      <div class="nebula"><span>Nebula</span><span>threads, address spaces, messages, capabilities</span></div>
+    </div>
+  </section>
+
+</div>
+
+<h2 class="which second">Night</h2>
+
+<div class="wrap night">
+
+  <!-- ===== the back ===== -->
+  <section class="back" aria-label="Back cover">
+    <div class="text">
+      <p class="quote">An operating system is a <em>trade-off game.</em> There is no design that only wins.</p>
+      <p>Kosmos is a microkernel operating system for 64-bit machines, built from the best ideas of thirty years of other systems: QNX's kernel and its priorities, BeOS's kits and its feel of a machine that answers at once, Plan 9's private namespaces, and capabilities in place of permissions.</p>
+      <p>This book is how to use it, how to write for it, and how it works underneath - every server, kit, device and application - and, for each decision, what it bought and what it cost.</p>
+      <div class="inside">
+        <div><b>Using</b>The desktop, files, the shell, automations</div>
+        <div><b>Programming</b>Applications in Lua, kits, servers in C</div>
+        <div><b>How it works</b>Nebula, the scheduler, storage, sound, the web</div>
+        <div><b>Design</b>The principles, and where each idea came from</div>
+      </div>
+    </div>
+
+
+    <div class="foot">
+      <span>Kosmos &middot; Astra &middot; Nebula</span>
+      <span>MIT &middot; 2026</span>
+    </div>
+
+  </section>
+
+  <!-- ===== the spine ===== -->
+  <section class="spine" aria-label="Spine">
+    <div class="inner">
+      <span class="author-s">Diego Cibils</span>
+      <span class="title-s">The Kosmos Operating System</span>
+    </div>
+    <svg class="mark-s" viewBox="0 0 100 100" aria-hidden="true">
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/>
+      </g>
+    </svg>
+    <div class="band" style="bottom:0; height:calc(190 * var(--u)); background:linear-gradient(180deg, var(--s-apps) 0 13.7%, var(--s-astra) 13.7% 29.5%, var(--s-kits) 29.5% 47.4%, var(--s-servers) 47.4% 67.4%, var(--s-nebula) 67.4% 100%)"></div>
+  </section>
+
+  <!-- ===== the front ===== -->
+  <section class="front" aria-label="Front cover">
+    <svg class="plan" viewBox="0 0 100 100" aria-hidden="true">
+      <g class="dim">
+        <line x1="0" y1="12" x2="100" y2="12"/>
+        <line x1="0" y1="50" x2="100" y2="50"/>
+        <line x1="0" y1="88" x2="100" y2="88"/>
+        <circle cx="50" cy="50" r="38"/>
+        <circle cx="50" cy="50" r="46"/>
+      </g>
+      <g transform="skewX(-10) translate(9 0)">
+        <rect class="outline" x="14" y="12" width="20" height="76" rx="2"/>
+        <polygon class="outline arm" points="86,12 62,12 36,50 60,50"/>
+        <polygon class="outline arm" points="36,50 60,50 88,88 64,88"/>
+      </g>
+      <text x="3" y="10.6">STEM 20 x 76</text>
+      <text x="64" y="48.6">ARMS MEET AT 1/2</text>
+      <text x="70" y="93">SKEW 10&#176;</text>
+    </svg>
+
+    <svg class="solid" viewBox="0 0 100 100" role="img" aria-label="The Kosmos mark">
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/>
+      </g>
+    </svg>
+
+    <div class="head">
+      <h1>The Kosmos<br>Operating<br>System</h1>
+      <p class="book">The Kosmos Book</p>
+      <p class="sub">How to use it, how to write for it, how it works underneath - and why it is built the way it is.</p>
+      <p class="author">Diego Cibils</p>
+    </div>
+
+    <div class="section" aria-label="The layers of Kosmos">
+      <div><i style="background:#ff8a73"></i><b>Applications</b><span>what a person does</span></div>
+      <div><i style="background:#9fbdf0"></i><b>Astra</b><span>the desktop</span></div>
+      <div><i style="background:#7fb0ff"></i><b>Kits</b><span>code you run</span></div>
+      <div><i style="background:#4f78c8"></i><b>Servers &amp; drivers</b><span>someone you ask</span></div>
+      <div><i style="background:#2c4a86"></i><b>Nebula</b><span>threads, address spaces, messages, capabilities</span></div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

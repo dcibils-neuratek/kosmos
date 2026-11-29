@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The applications - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Using Kosmos</span>
+  <a class="next" href="shell.html">Next: The shell</a></nav>
+
+<p class="part">Using Kosmos</p>
+<h1>The applications</h1>
+<p class="lead">Every application Kosmos comes with, grouped by what it is for, with a line or two on each and where in this book it is covered more.</p>
+
+<p>An <b>application</b> in Kosmos is a program with a window. (A <b>program</b> prints, and is run by name at a prompt; <a href="shell.html">The shell</a> covers those.) Applications are written in Lua, on kits that do the heavy work in C, and they are deliberately thin: reading a format, decoding a film, drawing a page or playing a sound is done by a kit or a server that any application can use, and the application puts those together into something a person does.</p>
+
+<h2>Where they come from</h2>
+
+<ul>
+<li><b>In the system's image</b>, served as <code>/Kosmos/Apps</code>: most of what is on this page. They are there on every machine, with or without a disk.</li>
+<li><b>Kosmos's own, on the disk</b>: JetSki, Music and the Video Player are too big for the image and live in <code>/Home/System/Apps</code>, seen read only as <code>/Kosmos/Apps/JetSki</code> and so on. A machine without a disk - QEMU started with none - does not have them.</li>
+<li><b>Installed</b>, in <code>/Home/Apps</code>, one folder each holding everything the application is: its Lua, its own C linked into an image of its own, and its data. Doom's folder holds <code>doom.lua</code>, <code>doom.elf</code> and its WAD. Deleting the folder removes the application and everything it brought; what you saved through it stays.</li>
+</ul>
+
+<p>The <b>Packages</b> application, and <code>pkg</code> at the prompt, list what a package server offers, and install, update and remove packages with what they depend on - in the manner of APT. Today the server is a program on the development Mac (<code>tools/packages.py</code>).</p>
+
+<p>Start an application from the Kosmos menu, the dock, the launcher pad (<kbd>Super</kbd> <kbd>Space</kbd>), a launcher on the desktop, by opening a file it opens in Tracker, or by name: <code>wm tracker</code> starts the desktop with it, and <code>open tracker</code> asks a running desktop to start it, from a Terminal or over the network. An application that cannot start says why in a window of its own, <b>Did Not Start</b>, rather than failing silently.</p>
+
+<p>What an application is - its name, its picture, its section of the menu, the kinds of file it opens and the powers it needs - is written in the comment its file opens with, and the system reads it from there:</p>
+
+<pre class="try" data-expect="/Kosmos/Apps/calc.lua|section = applications|title = Calculator"><kbd>kosmos&gt; stat /Kosmos/Apps/calc.lua</kbd>
+/Kosmos/Apps/calc.lua
+  kind      ...
+  size      ...
+  attributes
+    icon = ...
+    section = applications
+    title = Calculator
+    ...</pre>
+
+<h2>Everyday work</h2>
+
+<table>
+<tr><th>Application</th><th>What it is for</th></tr>
+<tr><td><b>Tracker</b></td><td>The file manager: places, drives, the Trash, right-click menus, queries. <a href="files.html">Files</a>.</td></tr>
+<tr><td><b>Terminal</b></td><td>The prompt in a window: a program typed here runs inside it, its output in the window. Tabs with <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>T</kbd>. <a href="shell.html">The shell</a>.</td></tr>
+<tr><td><b>Text Editor</b></td><td>Letters, notes and lists, in plain text or Markdown, in a column about seventy characters wide. A <code>.lua</code> file opens in the IDE instead.</td></tr>
+<tr><td><b>Kosmos Write</b></td><td>A word processor: a document's pages as they will print, typed into and formatted, saved as <code>.write</code> and exported to PDF.</td></tr>
+<tr><td><b>PDF Viewer</b></td><td>A PDF as it was typeset, the whole document as one column of pages, with zoom, Go to page, Back and Copy.</td></tr>
+<tr><td><b>Reader</b></td><td>Markdown manuals and tutorials, read inside the system they describe.</td></tr>
+<tr><td><b>Mail</b></td><td>Mailboxes down the side, the messages in the middle, the one chosen on the right. Each message is kept as a file in <code>/Home/Mail</code> with its sender and subject as attributes; passwords go in the keyring. <a href="network.html">The network</a>.</td></tr>
+<tr><td><b>JetSki</b></td><td>The web browser, on WebKit: tabs, favorites, history, blocking of adverts and trackers, and private windows. On the disk, x86-64 only. <a href="../system/web.html">The web</a>.</td></tr>
+<tr><td><b>Maps</b></td><td>OpenStreetMap's world as shapes Kosmos draws itself, a region carried in the image and the rest fetched and cached, with places looked up by name.</td></tr>
+<tr><td><b>Xavier</b></td><td>An assistant that answers in a window, on a language model run on this machine. Each conversation is a file in <code>/Home/Xavier</code>. <kbd>Super</kbd> <kbd>X</kbd> asks it from anywhere.</td></tr>
+<tr><td><b>Automations</b></td><td>Tasks strung together and run on a trigger, applications driven by their controls' names. <a href="automations.html">Automations</a>.</td></tr>
+<tr><td><b>Calculator</b>, <b>Clock</b></td><td>What their names say. The clock is a replicant: it can be given away to another window, which then runs it.</td></tr>
+<tr><td><b>Shortcuts</b></td><td>Every key that works everywhere, searchable, and where shortcuts are made and changed. <a href="desktop.html">The desktop</a>.</td></tr>
+</table>
+
+<h2>Pictures, sound and film</h2>
+
+<table>
+<tr><th>Application</th><th>What it is for</th></tr>
+<tr><td><b>Photo Viewer</b></td><td>A picture in a window; the picture is decoded by a kit and never passes through Lua.</td></tr>
+<tr><td><b>Camera</b></td><td>A USB camera's live picture, mirrored or not, at a size you choose, and recordings into <code>/Home/Captures</code>.</td></tr>
+<tr><td><b>Music</b></td><td>A library player for <code>/Home/Music</code>: songs, albums and artists, at each file's own resolution. On the disk.</td></tr>
+<tr><td><b>Video Player</b></td><td>A film in a window, its controls under the picture rather than over it. On the disk.</td></tr>
+<tr><td><b>Groove</b></td><td>Making music: eight tracks of drums and synthesisers, clips launched in scenes, a song arranged from them, played from a MIDI keyboard, and a WAV at the end.</td></tr>
+<tr><td><b>Cafesa3D</b></td><td>Scenes of spheres, cubes and cylinders arranged in a 3D view, after Blender, and rendered by ray tracing. It has a tutorial of its own.</td></tr>
+<tr><td><b>Paint</b></td><td>Drawing with the pointer, the application owning its pixels and the compositor reading them.</td></tr>
+<tr><td><b>Sound Mixer</b></td><td>A fader and a meter for every program making a sound, and a master.</td></tr>
+</table>
+
+<p><a href="../system/media.html">Sound and pictures</a> explains what is underneath all of these.</p>
+
+<h2>Games</h2>
+
+<p>All installed in <code>/Home/Apps</code>, from packages or a stick, each with its engine in an image of its own. Each starts in game mode (<a href="desktop.html">The desktop</a>).</p>
+
+<table>
+<tr><th>Application</th><th>What it is</th></tr>
+<tr><td><b>Doom</b>, <b>Quake</b></td><td>The originals, their C unmodified, their data kept in the application's folder.</td></tr>
+<tr><td><b>Quake III Arena</b></td><td>Quake3e and its Vulkan renderer; x86-64 only.</td></tr>
+<tr><td><b>Super Nintendo</b></td><td>An emulator; the games are your own, in <code>/Home/roms/snes</code>.</td></tr>
+<tr><td><b>Flight</b></td><td>A light trainer flown over a real city, its hills from elevation tiles and its streets from satellite imagery, drawn by Vulkan.</td></tr>
+</table>
+
+<h2>The system</h2>
+
+<table>
+<tr><th>Application</th><th>What it is for</th></tr>
+<tr><td><b>System Monitor</b></td><td>Every monitor in one window: an overview, then the processors, processes, memory, heat and power, the GPU, the disks and the network. <a href="monitoring.html">Watching the machine</a>.</td></tr>
+<tr><td><b>About This Machine</b></td><td>Every device the machine has, driven or not, as a card saying whether Kosmos drives it and with what; or as a tree by how they are connected.</td></tr>
+<tr><td><b>About Kosmos</b></td><td>The version, the machine in brief, what the system is, and whose work is in it under what terms.</td></tr>
+<tr><td><b>Log Viewer</b></td><td>Everything the machine has printed - Nebula and every process together - in one window that looks like the console.</td></tr>
+<tr><td><b>Drives</b></td><td>The drives themselves: their partitions and what is on each. <a href="files.html">Files</a>.</td></tr>
+<tr><td><b>Packages</b></td><td>What is installed, what has another version, what can be installed. Above.</td></tr>
+<tr><td><b>Passwords</b></td><td>What this machine remembers so nothing is typed twice. <a href="security.html">Security</a>.</td></tr>
+<tr><td><b>Servers</b></td><td>The web server, the command line by Telnet, the screen by VNC and file sharing, each switched on and set up. <a href="network.html">The network</a> and <a href="security.html">Security</a>.</td></tr>
+<tr><td><b>Sandboxes</b>, <b>Linux</b></td><td>Small operating systems in a sandbox, given only what is chosen for them; Linux shows Alpine's screen in a Kosmos window, with a browser in it. <a href="../system/sandboxes.html">Sandboxes</a>.</td></tr>
+<tr><td><b>LLM Monitor</b></td><td>What the language-model server behind Xavier is doing: the model, how fast it writes, who has asked it, and a view inside it a token at a time.</td></tr>
+</table>
+
+<h2>Preferences</h2>
+
+<table>
+<tr><th>Application</th><th>What it is for</th></tr>
+<tr><td><b>Preferences</b></td><td>One place to configure Kosmos, divided by part. <a href="preferences.html">Preferences</a>.</td></tr>
+<tr><td><b>Network</b></td><td>What this machine is on the network, addresses set by hand, and the VPN. <a href="network.html">The network</a>.</td></tr>
+<tr><td><b>Scheduler</b></td><td>How Kosmos shares its processors, shown so it can be seen and changed, and game mode. <a href="../system/scheduler.html">The scheduler</a>.</td></tr>
+<tr><td><b>Launcher Editor</b></td><td>What a launcher starts, with what arguments, under what picture. Opened by right-clicking an item in the Kosmos menu.</td></tr>
+</table>
+
+<h2>Development</h2>
+
+<table>
+<tr><th>Application</th><th>What it is for</th></tr>
+<tr><td><b>Kosmos IDE</b></td><td>Where Lua for Kosmos is written and run: projects in <code>/Home/Development</code>, Run and Stop, problems marked as you type, and lessons. <a href="../programming/first-app.html">Your first application</a>.</td></tr>
+<tr><td><b>Widget Gallery</b></td><td>Every control the UI kit has, in one window. <a href="../programming/ui-kit.html">The UI kit</a>.</td></tr>
+<tr><td><b>Hello Window</b></td><td>The smallest application with a window.</td></tr>
+<tr><td><b>System Benchmark</b></td><td>What this machine can do, as one number and its parts.</td></tr>
+<tr><td><b>Window Latency</b></td><td>How long the window manager takes to answer when it has nothing to do.</td></tr>
+<tr><td><b>Stuck Window</b></td><td>An application that stops answering on purpose, to show that the desktop goes on around it.</td></tr>
+<tr><td><b>Adopt Test</b></td><td>Takes in whatever replicant was left in <code>/Temporary</code> and runs it.</td></tr>
+</table>
+
+<h2>Demos</h2>
+
+<p><b>3D Cube</b>, a solid cube rendered in software, the vertices in Lua and the triangles in C; <b>Plasma</b>, pixels drawn by the application itself thirty times a second; <b>Falling Blocks</b>; <b>Solar System</b>, a simulator that runs unchanged under plain Lua and here; <b>GPU Fractal</b>, the Mandelbrot set computed by the GPU's execution units beside the same picture on the processor, the GPU half saying so where there is no Intel GPU; and the <b>GL Demos</b> - Gears, Teapot, Mech, Morph 3D, Spin, Cube, Bounce and Textures - the classic OpenGL examples, unmodified, rasterised in software by TinyGL.</p>
+
+<h2>Parts of the desktop</h2>
+
+<p>A few applications are the desktop itself and are not in the menu: the <b>Deskbar</b>, the <b>Desktop</b>, the <b>Launcher</b> pad, <b>Notifications</b>, Pewter's <b>Menu bar</b>, the <b>Desktops</b> chooser, <b>Shut Down</b>'s question, <b>Get Info</b>, <b>Connect to Server</b> and <b>Did Not Start</b>. <a href="desktop.html">The desktop</a> describes them.</p>
+
+<pre class="try" data-expect="tracker.lua|terminal.lua|preferences.lua"><kbd>kosmos&gt; ls /Kosmos/Apps</kbd>
+  about.lua  ...
+  ...
+  preferences.lua  ...
+  ...
+  terminal.lua  ...
+  ...
+  tracker.lua  ...
+  ...</pre>
+
+<p class="note">The applications in the image are <code>user/bin/apps/</code> in the tree, and the installed ones <code>user/installed/</code>. Each one's opening comment is where to read what it does and how it is built.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="files.html">Previous: Files</a>
+  <a class="next" href="shell.html">Next: The shell</a></nav>
+</body>
+</html>

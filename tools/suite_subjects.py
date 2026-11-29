@@ -117,7 +117,7 @@ def suite(names, tier, subjects, why):
 # The machine itself: boots, processors, memory, the tests inside the kernel.
 # ---------------------------------------------------------------------------
 
-suite("host", "core", ["core", "files:tools/test_audiobands.c", "files:tools/test_crypto.c",
+suite("host", "core", ["core", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
                        "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
                        "files:tools/test_wireguard.c", "files:tools/wgpeer/*",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
@@ -554,11 +554,12 @@ suite("arm-passwords x86-passwords", "app", ["app:passwords", KEYRING],
       "run_passwords.py: Passwords lists, sorts, shows, notes, searches and deletes keyring entries")
 suite("arm-diskbench x86-diskbench", "app", ["program:diskbench", "lib:diskbench.lua", DISK],
       "run_diskbench.py: Disk Benchmark finds /Home, every row a number or a reason, file removed")
-suite("arm-shell", "app",
+suite("arm-shell x86-shell", "core",
       ["server:ramfs", "program:acpi", "program:attr", "program:df", "program:du", "program:grep",
        "program:head", "program:keys", "program:kill", "program:mkdir", "program:say", "program:stat",
-       "program:tail", "program:touch", "program:tree", "program:wc", "program:which"],
-      "run_shell.py: the prompt's verbs agree with each other on /Temporary")
+       "program:tail", "program:touch", "program:tree", "program:wc", "program:which",
+       "program:cat", "program:sort", "program:uniq", "lib:shell"],
+      "run_shell.py: the prompt's verbs agree with each other on /Temporary; pipes and redirects on the shell library")
 suite("arm-nogame x86-nogame", "app", ["app:Doom", "app:Quake", "files:runtime/libc/malloc.c",
                                        "files:user/init/elfimage.c"],
       "run_nogame.py: Doom and Quake start on an empty WAD/pak and come back to Lua cleanly")

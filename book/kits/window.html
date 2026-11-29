@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Window Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="wireguard.html">Next: The WireGuard Kit</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The Window Kit</h1>
+<p class="lead">A window from C, with no Lua of the application's own: open it, draw into its pixels, commit, poll for what happened - five calls in one header.</p>
+
+<h2>What it is for</h2>
+
+<p>A Lua application gets its window from <code>ui.window</code> in the UI kit. A C application - a game, a demo, a port - wants the same window without writing a line of Lua around it, and wants every frame to cost nothing in the interpreter. The Window Kit is that: <code>kosmos_window.h</code>, which the IDE's Plasma template and the CubeC example are written on, and under which the <a href="gl.html">GL Kit</a>, the <a href="3d.html">3D Kit</a> on Vulkan and Quake III open theirs.</p>
+
+<p><b>The pixels are the window's own</b>, in the region the window manager composes from: two buffers, and committing makes the one just drawn the one shown. Nothing is copied.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">#include "kosmos_window.h"          /* user/kits/window/; in the developer files too */</pre>
+
+<p>The kit's door is C's. From Lua, <code>/Kosmos/Kits/window</code> only says what it is - the header's name and the kit's step - because Lua's door to the same windows is <code>ui.window</code>:</p>
+
+<pre class="try" data-expect="/Kosmos/Kits/window|header|step"><kbd>kosmos&gt; kits window</kbd>
+/Kosmos/Kits/window
+  header           string
+  step             number
+</pre>
+
+<h2>An example</h2>
+
+<p>Squares: a window from C in which every click leaves a blue square where it was, and Escape or the close box ends it - at which the prompt says how many squares there were. Every frame is drawn whole, because the buffer drawn into next is the other one. It is built inside Kosmos by the <a href="tcc.html">C Kit</a>, so it needs the full image and the developer files in <code>/Home/Developer</code>. Make a folder <code>/Home/Squares</code> and save these two files in it:</p>
+
+<pre class="code">/* squares.c - a window from C: a square wherever you click. */
+#include "kosmos_kit.h"
+#include "kosmos_window.h"
+
+#define MOST 64
+
+static void fill(struct kw_surface s, int x0, int y0, int w, int h, uint32_t colour)
+{
+    for (int y = y0 &lt; 0 ? 0 : y0; y &lt; y0 + h &amp;&amp; y &lt; (int)s.height; y++) {
+        uint32_t *row = (uint32_t *)((char *)s.pixels + (size_t)y * s.pitch);
+
+        for (int x = x0 &lt; 0 ? 0 : x0; x &lt; x0 + w &amp;&amp; x &lt; (int)s.width; x++) {
+            row[x] = colour;
+        }
+    }
+}
+
+static int l_main(lua_State *L)
+{
+    struct kw_window *w = kw_open("Squares", 400, 300, KW_CENTRE);
+    struct kw_event e;
+    int xs[MOST], ys[MOST], n = 0;
+
+    if (w == NULL) {
+        return luaL_error(L, "squares: no window: %s", kw_why());
+    }
+
+    for (;;) {
+        struct kw_surface s = kw_surface(w);         /* asked again every frame */
+
+        if (s.pixels != NULL) {
+            fill(s, 0, 0, (int)s.width, (int)s.height, 0xff101820);
+            for (int i = 0; i &lt; n; i++) {
+                fill(s, xs[i] - 10, ys[i] - 10, 20, 20, 0xff3b82f6);
+            }
+            kw_commit(w, 0, 0, s.width, s.height);
+        }
+
+        if (kw_poll(w, &amp;e, 1000)) {
+            if (e.type == KW_CLOSE || (e.type == KW_KEY &amp;&amp; e.key == 27)) {
+                kw_close(w);
+                lua_pushfstring(L, "squares: %d squares", n);
+                return 1;
+            }
+            if (e.type == KW_POINTER &amp;&amp; e.action == KW_PRESS &amp;&amp; n &lt; MOST) {
+                xs[n] = e.x;
+                ys[n] = e.y;
+                n++;
+            }
+        }
+    }
+}
+
+KOSMOS_KIT(squares)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, l_main);
+    lua_setfield(L, -2, "main");
+}</pre>
+
+<pre class="code">-- kosmos: image build/squares.elf
+-- squares.lua: starts squares.c's image and prints what it says.
+print(use("squares.elf").main())</pre>
+
+<p>Then, in a Terminal on the desktop: <code>cd /Home/Squares</code>, <code>tcc squares.c -o build/squares.elf</code>, and <code>./squares.lua</code>. Click in the window.</p>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>struct kw_window *kw_open(const char *title, unsigned width, unsigned height, unsigned flags)</dt>
+<dd>A window that draws its own pixels, or NULL - and why, in <code>kw_why()</code>. <code>KW_RESIZABLE</code> gives it a grip and <code>KW_RESIZE</code> events; <code>KW_CENTRE</code> puts it in the middle of the screen.</dd>
+<dt>struct kw_surface kw_surface(struct kw_window *w)</dt>
+<dd>The buffer to draw into now: <code>pixels</code> (NULL when there is nothing to draw into), <code>width</code>, <code>height</code>, and <code>pitch</code>, the bytes from one row to the next - <b>almost never <code>width * 4</code></b>, so a row starts at <code>(char *)pixels + y * pitch</code>. Pixels are <code>0xAARRGGBB</code>. Ask again after every commit and every poll: the other buffer is the next one, and a resize replaces both.</dd>
+<dt>int kw_commit(struct kw_window *w, unsigned x, unsigned y, unsigned width, unsigned height)</dt>
+<dd>This frame is drawn: show it. The rectangle is what changed. 0 when the window has gone.</dd>
+<dt>int kw_poll(struct kw_window *w, struct kw_event *e, unsigned wait_ms)</dt>
+<dd>The next event into <code>e</code>: 1, or 0 when none came within <code>wait_ms</code> milliseconds; 0 answers at once.</dd>
+<dt>int kw_pad(struct kw_window *w, unsigned n, struct kw_pad *out)</dt>
+<dd>Game controller <code>n</code>, from 0, as of the last commit or poll, for the focused window: 1 when one is there. <code>present</code>, <code>buttons</code> (south, A, is bit 0; east, B, bit 1), sticks <code>lx</code>, <code>ly</code>, <code>rx</code>, <code>ry</code> from -1 to 1 with up and right positive, triggers <code>lt</code>, <code>rt</code> from 0 to 1.</dd>
+<dt>int kw_capture(struct kw_window *w, int on)</dt>
+<dd>The pointer to this window alone, or given back: while it is had the arrow stays still and the mouse's movement comes as <code>KW_MOTION</code>, with no screen edge - a game looking about. Asked, not taken: the window manager grants it only to the window in front, and takes it back on Super, a change of focus and close, saying so with <code>KW_CAPTURE</code>. 1 when the request was answered.</dd>
+<dt>void kw_close(struct kw_window *w)</dt>
+<dd>Closed and let go; not to be used after.</dd>
+<dt>const char *kw_why(void)</dt>
+<dd>Why the last <code>kw_open</code> answered NULL.</dd>
+</dl>
+
+<h3>Events</h3>
+
+<table>
+<tr><th>type</th><th>fields</th></tr>
+<tr><td><code>KW_KEY</code></td><td><code>key</code>: a character, or one of <code>keys.lua</code>'s codes</td></tr>
+<tr><td><code>KW_POINTER</code></td><td><code>action</code> (<code>KW_PRESS</code>, <code>KW_RELEASE</code>, <code>KW_MOVE</code>), <code>button</code> (<code>KW_LEFT</code>, <code>KW_RIGHT</code>), <code>x</code>, <code>y</code> in the window</td></tr>
+<tr><td><code>KW_WHEEL</code></td><td><code>amount</code> in steps, signed; <code>x</code>, <code>y</code></td></tr>
+<tr><td><code>KW_RESIZE</code></td><td><code>width</code>, <code>height</code>: the new surface's size</td></tr>
+<tr><td><code>KW_CLOSE</code></td><td>the close box, or the window manager gone</td></tr>
+<tr><td><code>KW_RAWKEY</code></td><td><code>key</code>, the keycode; <code>action</code>, <code>KW_PRESS</code> or <code>KW_RELEASE</code> - a key held, for a game</td></tr>
+<tr><td><code>KW_MOTION</code></td><td><code>dx</code>, <code>dy</code>: how far the mouse went, right and down, with the pointer captured</td></tr>
+<tr><td><code>KW_CAPTURE</code></td><td><code>action</code>: <code>KW_PRESS</code> when the pointer is had, <code>KW_RELEASE</code> when lost</td></tr>
+</table>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>What happens once is <code>ui.lua</code>'s; what happens every frame is C's.</b> Opening, the two buffers and a resize's new region are <code>ui.window</code>'s, called on the process's own Lua state rather than written a second time. <code>kw_commit</code> and <code>kw_poll</code>, sixty times a second, are <code>wmproto.h</code>'s structs sent straight to the window manager's endpoint: over tables they made 1,216 bytes of garbage a frame in an application that otherwise makes none.</li>
+<li><b>Errors from Lua never reach the application's C</b>: they become a NULL, a 0 or a <code>KW_CLOSE</code>, and the words go to <code>kw_why</code>.</li>
+<li><b>Data by shared memory</b>: the pixels are a region the window manager maps; a commit says only which buffer and what changed.</li>
+<li>One C file, <code>user/kits/window/window.c</code>. The design and its steps are <code>docs/windowkit.md</code>.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="webkit.html">Previous: The WebKit Kit</a>
+  <a class="next" href="wireguard.html">Next: The WireGuard Kit</a></nav>
+</body>
+</html>

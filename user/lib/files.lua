@@ -193,6 +193,31 @@ end
 -- copies, here now. One that is there already, a file or a folder, is left
 -- as it is; what is written into it next says whether it could be.
 --
+--
+-- **What the shell fed this program**, as one string: every line a pipe or
+-- a `<` gave it, read from `/Devices/console` until the input ends
+-- (`CON_ERR_END`, `docs/shell.md`). Nil when nothing was fed - the runner
+-- says so in `piped` - so a program asks this only where it would have
+-- read a file:
+--
+--   local body = name and fs.read(files.abs(name, cwd)) or files.input()
+--
+function files.input()
+  if not piped then return nil end
+
+  local lines = {}
+
+  while true do
+    local line = fs.read("/Devices/console")
+
+    if type(line) ~= "string" then break end
+
+    lines[#lines + 1] = line
+  end
+
+  return #lines > 0 and (table.concat(lines, "\n") .. "\n") or ""
+end
+
 function files.make_folder(path)
   if fs.getattr(path) then return true end
 

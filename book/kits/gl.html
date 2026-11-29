@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The GL and EGL Kits - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="gpu.html">Next: The GPU Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The GL and EGL Kits</h1>
+<p class="lead">Two kits about OpenGL. The GL Kit is TinyGL - OpenGL 1.x drawn on the processor - rendering into a Kosmos surface, from Lua or from C. The EGL Kit is EGL with no display, for ported code that asks for a GPU before deciding it can live without one.</p>
+
+<h2>The GL Kit</h2>
+
+<p>TinyGL is a small software implementation of a subset of OpenGL 1.x, vendored unmodified in <code>runtime/upstream/tinygl/</code>. A software rasteriser is a loop over pixels - the one thing that never belongs in Lua - so it is C, and the division is the one the whole system uses: <b>Lua decides what to draw and where; the loop over pixels happens down here.</b></p>
+
+<p>It carries TinyGL's own eight demos, run unmodified - gears, a textured cube, the Utah teapot, a walking mech - which the GL Demos application shows (<code>user/lib/gldemo.lua</code>), and it is the door a C program written to TinyGL's examples' <code>ui.h</code> uses to run in a window of its own, which is how the IDE's C examples draw in 3D. For a scene of its own an application wants <a href="3d.html">the 3D Kit</a>; for the GPU, <a href="vulkan.html">the Vulkan Kit</a>.</p>
+
+<p>It is reached as every kit is:</p>
+
+<pre class="code">local gl = use("/Kosmos/Kits/gl")</pre>
+
+<h2>An example</h2>
+
+<p>Brian Paul's gears, turning in a window: a TinyGL context the window's size, the demo started in it, and each frame drawn by TinyGL and copied into the window's buffer. Look for the three gears meshing as they turn - the demo is upstream's own <code>gears.c</code>, unchanged, so they look as they always have.</p>
+
+<pre class="code">-- kosmos: application
+-- kosmos: name Gears
+--
+-- gears.lua: TinyGL's gears, through the GL Kit, in a window.
+
+local ui = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local gl = use("/Kosmos/Kits/gl")
+
+local win, why = ui.window{ title = "Gears", w = 320, h = 240, centre = true,
+                            direct = true }
+
+if not win or not win:surface() then
+  print("gears: no window: " .. tostring(why))
+  return
+end
+
+local w, h = win:surface():size()
+local ctx, refused = gl.context(w, h)     -- refused when the heap is too small
+
+if not ctx then
+  print("gears: " .. refused)
+  return
+end
+
+assert(gl.start("gears", w, h))
+
+while win.running do
+  gl.frame()                              -- the demo moves, then draws
+  gl.blit(ctx, win:surface())             -- the frame, into the window
+  if not win:commit{ x = 0, y = 0, w = w, h = h } then break end
+
+  local reply = wmproto.poll(win.handle, 1)
+  if not reply then break end
+
+  for _, ev in ipairs(reply.events or {}) do
+    if ev.type == "close" then win:close() end
+  end
+end
+
+gl.close(ctx)</pre>
+
+<p>Save it as <code>/Home/gears.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./gears.lua</kbd>. Change <code>"gears"</code> to any name <code>gl.demos()</code> lists - <code>"teapot"</code>, <code>"mech"</code> - for another. Keep the window small: a context costs about ten bytes a pixel of the process's heap, and one much past 400 by 400 is refused with a sentence saying how many pixels would fit.</p>
+
+<p>Without a window, the kit lists its demos at the prompt:</p>
+
+<pre class="try" data-expect="demo gears|demo teapot|demo texobj"><kbd>kosmos&gt; local gl = use("/Kosmos/Kits/gl") for _, d in ipairs(gl.demos()) do print("demo " .. d.name) end</kbd>
+demo gears
+demo cube
+demo teapot
+...
+demo texobj
+</pre>
+
+<h2>The GL Kit's functions</h2>
+
+<dl>
+<dt>gl.context(width, height) &rarr; context, or nil and why</dt>
+<dd>A TinyGL context, 32 bits deep, made current; up to 4096 a side. It is refused, with a sentence saying how many pixels would fit, when its buffers would take more than three quarters of the process's heap - about ten bytes a pixel for colour, conversion and depth. TinyGL asserts when it runs out rather than returning, and an assert is a panic, so the kit refuses first. The fraction was measured: 388 by 400 runs and 460 by 380 died.</dd>
+
+<dt>gl.blit(context, surface [, x, y])</dt>
+<dd>The rendered frame onto a surface, row by row and clipped. A copy is unavoidable: a surface's pitch is padded and is almost never <code>width * 4</code>, and pointing TinyGL straight at a surface would work only for the widths where the two happen to agree.</dd>
+
+<dt>gl.close(context)<br>context:close()</dt>
+<dd>Its buffers given back; also done when it is collected.</dd>
+
+<dt>gl.demos() &rarr; { { name, what }, ... }</dt>
+<dd>The demos, for a launcher: <code>gears</code>, <code>cube</code>, <code>teapot</code>, <code>spin</code>, <code>bounce</code>, <code>morph3d</code>, <code>mech</code>, <code>texobj</code>.</dd>
+
+<dt>gl.start(name, width, height) &rarr; true, or nil and why</dt>
+<dd>Begins a demo in the current context: its <code>init</code>, then its <code>reshape</code>, in the order the demos assume.</dd>
+
+<dt>gl.frame()</dt>
+<dd>One frame of the demo: it moves, then draws. An error when no demo has been started.</dd>
+
+<dt>gl.key(code)</dt>
+<dd>A key handed to the demo, as TinyGL's <code>ui.h</code> numbers them.</dd>
+</dl>
+
+<p>The program <code>gltest</code> asks all of it at the prompt, with no window: it makes a context, starts gears, draws a frame, blits it into a surface and counts the pixels that are not background.</p>
+
+<pre class="try" data-expect="demos -&gt; 8 entries|gltest: gears started|gltest: the rasteriser works"><kbd>kosmos&gt; gltest</kbd>
+gltest: demos -&gt; 8 entries, type table
+  gears     Brian Paul's gears, the oldest OpenGL demo there is
+  ...
+gltest: context made
+gltest: gears started
+gltest: one frame drawn
+gltest: ... of ... sampled pixels are not background
+gltest: the rasteriser works
+</pre>
+
+<pre class="code">local gl = use("/Kosmos/Kits/gl")
+local ctx = gl.context(320, 240)
+gl.start("teapot", 320, 240)
+local surface = gfx.surface{ w = 320, h = 240 }
+
+gl.frame()                  -- each frame: two calls into C...
+gl.blit(ctx, surface)       -- ...and seven thousand lines of it turn them into a picture</pre>
+
+<h2>The GL Kit from C</h2>
+
+<p><code>user/kits/gl/kosmos_gl.h</code> runs a program written to TinyGL's <code>ui.h</code> - its own demos, unchanged - in a window, with one call:</p>
+
+<pre class="code">#include &lt;GL/gl.h&gt;
+#include "ui.h"
+#include "kosmos_gl.h"
+
+const char *why = kosmos_gl_run("Gears", 400, 300,
+                                init, draw, idle, reshape, key);</pre>
+
+<p>It opens the window through <a href="window.html">the Window Kit</a>, makes a context its size, calls <code>init</code> and <code>reshape</code>, then every frame <code>idle</code> and <code>draw</code> and copies the picture into the window, until the window is closed by its close box or by <kbd>Escape</kbd>. Arrows reach <code>key</code> as <code>ui.h</code>'s <code>KEY_UP</code> and the rest; a resize makes a new context and calls <code>reshape</code>. It answers NULL, or why the window would not open.</p>
+
+<h2>How the GL Kit is built</h2>
+
+<p><code>gl_kosmos.c</code> is the Lua door; <code>gl_demos.c</code> runs the eight demos, each of which defines a function called <code>draw</code> - solved on the compile line with <code>-Ddraw=gears_draw</code> and its companions, so the vendored source stays byte for byte as released; <code>gl_window.c</code> is the C door. An earlier attempt ported <code>gears.c</code> into Lua by hand, two hundred lines of retyped vertices, and was wrong twice over: a fresh chance to get a normal backwards for every demo, and upstream abandoned.</p>
+
+<h2>The EGL Kit</h2>
+
+<p>WebCore - every one of its ports links OpenGL ES - and Skia's GPU code under it ask for a GPU through EGL first: is there a display? The EGL Kit, <code>user/kits/egl/egl_kosmos.c</code>, answers <b>no, every time</b>, exactly as the EGL 1.5 specification says a call on a display that does not exist is answered, and a program that can live without a GPU then does: WebKit paints with Skia on the processor, as WebKitGTK does on a machine with none.</p>
+
+<ul>
+<li><code>eglGetDisplay</code> and <code>eglGetPlatformDisplay</code> answer <code>EGL_NO_DISPLAY</code>.</li>
+<li>Every function that takes a display answers <code>EGL_FALSE</code> with <code>EGL_BAD_DISPLAY</code>, or a null where an object would come back.</li>
+<li><code>eglQueryString</code> has no extensions and <code>eglGetProcAddress</code> no functions.</li>
+<li>The four that need no display - <code>eglWaitClient</code>, <code>eglWaitGL</code>, <code>eglWaitNative</code>, <code>eglReleaseThread</code> - succeed, having nothing to wait for.</li>
+<li><code>eglBindAPI</code> refuses every API with <code>EGL_BAD_PARAMETER</code>.</li>
+<li>The GL ES functions themselves are generated from the same Khronos header (<code>gles_unreached.c</code>), and each stops the process: with no display there is no context, so a call to one is a caller that did not ask EGL first.</li>
+</ul>
+
+<p>It is C only, linked into WebKit's image (JetSki and Mail), and has no Lua door. When EGL has a GPU to offer, this file is where a display comes from, and every program linked against it gains it unchanged. Its own comment says Kosmos has no GPU API yet; that was true when it was written, on 13 November 2026, and is not now - the Vulkan Kit runs Mesa's driver on the M700's GPU - but nothing joins EGL to it, so the answer EGL gives is still no.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="gfx.html">Previous: The Graphics Kit</a>
+  <a class="next" href="gpu.html">Next: The GPU Kit</a></nav>
+</body>
+</html>

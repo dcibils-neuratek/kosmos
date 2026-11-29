@@ -1,0 +1,146 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The login and what it stands on: the window manager's lock mode, the
+  keyring sealed under the password through two new doors, the Crypto Kit's
+  new slow hash, and telnetd and vncd asking. The busiest path - typing the
+  password and pressing Return - drawn through it (U), and a Telnet
+  connection asking (N). Drawn on 29 November 2026, before it is built;
+  `docs/login.md` is the argument and `docs/login.html` the screens.
+
+  Rendered to docs/login-architecture.png by headless Chrome at twice its
+  size, as docs/vpn-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Login architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .later { border-style: dashed !important; border-color: var(--later) !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.l { background: var(--later); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+<body>
+<h1>The login - what it stands on</h1>
+<p class="sub">One password, no user name. The window manager draws the lock in a mode of its own and holds every key while it shows, so no application hears the password. The password is never stored. It seals the keyring's key, through a slow hash new in the Crypto Kit, and the keyring is the one place that checks it: through a <code>lock</code> door for the window manager and a <code>login</code> door for <code>telnetd</code> and <code>vncd</code>. A right password over the network confirms who you are, but it unseals nothing.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>the window manager, Lua</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">U</span><span>the password typed, and Return</span><span class="f">N</span><span>a Telnet connection asking</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b>Preferences</b><p>a <b>Lock</b> page: set, change, remove, lock after, the measured cost. Asks the window manager for its sheet and never takes a password itself</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>telnetd</code></b><p><code>needs login</code>: <code>Password:</code> with echo off, before the shell <span class="f">N1</span>. With no password set, it serves only when the boot line started it</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>vncd</code></b><p>never serves without a password. A screen password from the keyring now, the login password by Apple's type 30 later (L7)</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Servers</b><p>the Screen page's password field goes, and is no longer kept in <code>/Home/Preferences</code></p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>The window manager (Lua)</h2>
+      <div class="row" style="grid-template-columns:1.3fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>wm/lock.lua</code>, a mode of <code>wm.lua</code></b><p>the lock at boot, on Super+L and after idle; the first-password sheet; the change sheet. While locked, the key path's first test sends every key here <span class="f">U1</span>, including VNC viewers' keys. The scene is the blurred wallpaper and the lock, and no window. On Return it posts UNLOCK and draws <i>Checking...</i> at once <span class="f">U2</span></p></div>
+        <div class="box"><b><code>keys.lua</code>, the scene, <code>handlers.power</code></b><p>Super+L bound and <code>fixed</code>. Restart and Shut Down from the lock as from the menu. Composed by the window server, the wallpaper blurred by <code>gfx</code>'s <code>blur.c</code> (there)</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:1.35fr 1fr">
+        <div class="box new"><span class="tag">CHANGED - K9</span><b>the keyring, <code>keyring.c</code></b><p>two new doors in <code>lockproto.h</code>: <b><code>lock</code></b>, to <code>wm.lua</code> alone (state, unlock, set, change, remove, forgot), and <b><code>login</code></b>, to <code>telnetd</code> and <code>vncd</code> (check, with the address it came from) <span class="f">N2</span>. The hash runs on a worker thread so the other doors keep answering <span class="f">U3</span>, then a pulse back <span class="f">U5</span>. The counters for wrong tries are kept apart: the keyboard's, and each address's</p></div>
+        <div class="box"><b>diskfs's door to <code>/Keyring</code></b><p>there (K3). <code>/Keyring/lock</code> is new: salt, parameters, hint, and the keyring's key sealed by AES-256-CCM. <code>/Keyring/machine-key</code> is removed once a password exists</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="ring">UNLOCK, CHECK: one message each, 160 bytes</div>
+        <div class="ring">64 MiB, the keyring's own, per check</div>
+        <div class="ring">a pulse back, never a held key path</div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box"><b>smbfs, Mail, <code>wgd</code>, smbd</b><p>unchanged. At boot their GETs are held until the keyring is unsealed, never refused <span class="f">U6</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>init</b><p><code>lock_grant</code> and <code>login_grant</code> beside <code>keyring_grant</code>. The boot words <code>lock=none</code> (the harness; it cannot remove a password) and <code>lock=forgot</code></p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C)</h2>
+      <div class="row" style="grid-template-columns:1.3fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>the Crypto Kit - <code>user/kits/crypto/</code></b><p>there: SHA-256, HMAC, AES-256-CCM, the generator. New: <b>BLAKE2b</b> (RFC 7693), on the vector unit, and <b>Argon2id</b> (RFC 9106) on it, held to both RFCs' vectors in <code>tools/test_crypto.c</code> <span class="f">U4</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>crypto.secret()</code></b><p>256 fixed bytes in C: add, back, clear, send. The password is never a Lua string in the window manager, and it is zeroed once sent</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>endpoints, pulses, threads</b><p>unchanged. The worker thread and the pulse are what keep the key path from waiting</p></div>
+        <div class="box"><b>capabilities</b><p>a door is reached only if init handed it over, and only to a file the image serves. No program can ask the keyring whether a password is right</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>U - the password, and Return</h3>
+      <ol><li><b>U1</b> A key: one byte into the C buffer, a dot drawn, one damage rectangle. No message.</li>
+          <li><b>U2</b> Return: the buffer is written into an UNLOCK and zeroed. The keyring answers "taken" at once.</li>
+          <li><b>U3</b> The keyring's worker thread maps 64 MiB.</li>
+          <li><b>U4</b> Argon2id, about 0.25 s, measured on this machine. <b>This is where the time goes, and it is meant to.</b> Then CCM opens 32 bytes.</li>
+          <li><b>U5</b> A pulse to the window manager, which asks for the answer.</li>
+          <li><b>U6</b> Right: the lock fades. At boot, the desktop starts and held GETs are answered. Wrong: a shake, then a wait.</li></ol></div>
+    <div class="card"><h3>N - a Telnet connection</h3>
+      <ol><li><b>N1</b> <code>telnetd</code> sends <code>Password:</code> with <code>WILL ECHO</code>.</li>
+          <li><b>N2</b> CHECK through <code>login</code>, with the address. The same hash. Yes, no, or wait.</li>
+          <li><b>N3</b> Yes: the prompt. The keyring stays as it was.</li></ol></div>
+    <div class="card"><h3>Who gets what</h3>
+      <table>
+        <tr><td>Someone at the keyboard</td><td>the lock, and only the lock</td></tr>
+        <tr><td>Someone on the network</td><td>a password prompt. Telnet is in the clear, so a listener still sees it</td></tr>
+        <tr><td>Any program</td><td>no door; cannot even ask</td></tr>
+        <tr><td>A lost disk or stick</td><td>/Home, readable. The keyring, sealed</td></tr>
+        <tr><td>Whoever forgets the password</td><td>/Home intact. The keyring kept aside, unopened</td></tr>
+      </table></div>
+  </div>
+</div>
+</body>
+</html>

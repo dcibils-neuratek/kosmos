@@ -3698,11 +3698,62 @@ programs reading their input plus `sort` and `uniq`, history on the disk,
 next. Order: the hook-up (S1 build, S2 runner and capture, S3 programs'
 input, S4 raw keys, S5 `shell_main`), then S6 integer division, `case` and
 here-documents, then S7 pipes side by side, then the Terminal on the
-library and `book/shell.md`.
+library and `book/shell.md`. **S1-S3 and S5 built in 0.12.144** (`testing.md`
+18.1061): the prompt is the library, pipes and redirects run, seven
+programs read their input, `help shell` rewritten, `x86-shell` in the
+gate. **S6's integer division built** with it (`arith.lua`). **Next: S4**,
+the console's raw keys, then `case` and here-documents.
+
+**AGREED on 29 November 2026 - the Kosmos Book, in HTML, read in
+JetSki.** Diego: "remember you need to write the manual in html so i can
+open it in jetski", "in fact we need to wrtite the kosmos book (like we
+discussed about the Be Book) as an html-based book that explains the
+entire operating system, how it works, its services, architecture,
+devices, kits, apps and design considerations", "how to write apps in
+Lua", "how to use the shell and examples", "how to do automations", "how
+to monitor system components like CPU", "etc etc etc". So `book/` is the
+Kosmos Book in HTML, in the Be Book's shape rather than the narrative
+`OUTLINE.md` planned for a PDF: **Using Kosmos** (the desktop, files, the
+applications, the shell, automations, monitoring, the network,
+security), **Programming Kosmos** (applications and programs in Lua, the
+UI kit, a page for every kit, the servers' protocols, drivers, C in an
+application), **How Kosmos works** (the architecture, Nebula, the
+namespace and capabilities, the servers, devices and the HAL, Astra,
+storage, the network, media, the boot), **Design** (the principles, the
+decisions, the lineage), and appendices (glossary, keys). One stylesheet;
+the IDE and Cafesa3D tutorials linked, not copied. Carried in the image as
+`/Kosmos/Documentation/book/` with a launcher, *The Kosmos Book*, that
+opens it in JetSki, **and an icon on the desktop that is always there**
+(Diego: "the Kosmos Book shortcut should be always in the destkop to
+launch it easily with the browser"), as the cheat sheet's is. **Every example is run**: an example is marked in the
+page with what it prints, and a suite types it at the prompt and compares;
+a host check fails a broken link, a page the contents do not reach, or a
+kit with no page. The shell's how-to below is its chapter, in HTML.
+
+**Agreed the same day, and written:** the book is **light, always** ("its
+a book"); **every kit, and every piece that deserves one, has a worked
+example** ("i dont see an example in the gfx kit page"); the text **follows
+the window's width**; it is **written as a person writes**, with no "X,
+not Y" ("that is a very claude way of writing and i dont write like
+that"); and it opens with a **Prologue**, *The road here*, in Diego's
+voice - how he found out what an operating system was, the terminal to the
+GUI, kernels and microkernels, SGI and 3D (the *Jurassic Park* scene
+where it began), the ones that got away with BeOS first among them, the
+systems of today, why he built his own, and the ideas underneath, which
+is where the Foreword went (Diego: "perhaps we need to put the foreword
+into the prologue?" - "yes do it"). Eight pages in `book/prologue/`, in
+the BeOS Bible's shape, with his remaining questions kept in the pages as
+comments. Its cover is `docs/bookcover.html`, in **two
+versions**, Day and Night, titled **The Kosmos Operating System** with
+*The Kosmos Book* beneath ("might sound like is a book of cosmos"), and no
+monospace on it. Still to build: the suite that types every example, the
+image carrying it, the launcher and the desktop icon, and the cover as the
+book's opening page.
 
 **AGREED on 29 November 2026 - a how-to for the shell.** Diego: "also
 when done please write a document on how-to use the kosmos shell with
-examples". When the rework above lands: `book/shell.md`, a person's guide
+examples". When the rework above lands: `book/using/shell.html` (in HTML, in
+the Kosmos Book, above - not `book/shell.md`), a person's guide
 rather than the design - getting around, quoting, variables, pipes and
 redirections, globbing, history, completion, scripts and functions, the
 prompt - each with examples that were run at the prompt, not imagined.
@@ -10222,6 +10273,14 @@ under QEMU does not have:
    (one colour or its three, its 16-point form), then on the dock's Kosmos
    button, the About window, the boot screen and the launcher's foot, and
    in 3D in the example, the three spheres orbiting the core.
+   **Core set aside, and Split chosen, 29 November 2026.** Diego, seeing
+   Core on the login's lock: "i dont lik e that planetary thing logo". A
+   second round of six marks with no orbits (`docs/logos.html`), and
+   "i like logo number 5": **Split** - a blue stem and coral arms, leaning
+   forward, BeOS's two colours in the letter itself. It goes on the lock
+   first (`docs/login.md`), then the dock's Kosmos button, About and the
+   boot screen, from one drawing in the image; the 3D example's mark is
+   Split too.
    The September plan follows, as it was:
    **AGREED again on 26 September, NOT STARTED - a tutorial: building Lua apps for Kosmos, in ten lessons.** Asked for by
    Diego on 14 September - "a simple tutorial on extending kosmos with lua
@@ -12903,6 +12962,52 @@ said once, opened as it is). **NTFS read built on 28 November**
 USB sticks read only, BitLocker listed and not opened; the M700's SATA
 Windows partition waits for the drive server to walk internal disks. The
 rest of the list keeps its order after them.
+
+**Two of them pulled to the front, 29 November 2026**, after the shell's
+hook-up lands:
+
+- **(10)'s lock, as a login: one password, asked before the desktop**
+  (Diego: "kosmos needs a password of login of some sort", "right now the
+  system is exposed", "a login screen with the username and password like
+  macos", "or at least a password only as we dont have multiyser
+  capability"). A password and no user name, because there is one person
+  and a name field would be a field with nothing behind it. Asked at boot
+  before any window, again on Super-L and after a time idle; the window
+  manager draws it and holds every key while it shows, so nothing behind it
+  hears what is typed. Kept as a slow hash in the Crypto Kit, never as the
+  password, and the same password unseals the keyring (K9), so that the
+  keyring's key is no longer beside its file. **And it reaches the
+  network**: what "exposed" means most today is `telnetd`, a shell to
+  anybody on the network with no password, and `vncd` with none unless one
+  is set - so both ask for this password, and a machine with none set
+  serves neither. Designed first as an app is - its feature set,
+  `docs/login.md`, `docs/login.html`, `docs/login-architecture.png` -
+  agreed before code. **Designed the same day** (`docs/login.md`,
+  `login.html`, `login-architecture.png`; "login mockup is great!"), with
+  Kosmos's mark on the lock. **And face unlock** (Diego: "a way to unlock
+  my kosmos computer with my webcam with facial recognition", "like
+  windows hello", "and apple faceid"): L8 in `login.md` - the password
+  once a start, as both of those require, then a face unlocks the lock; a
+  new Vision Kit (finding a face, knowing it) that Photo and Camera can
+  use; the face kept as numbers sealed in the keyring; infrared where the
+  camera has it, a blink asked where it does not, and the weakness of an
+  ordinary webcam said plainly. **AGREED, all fifteen decisions as
+  recommended** (Diego, 29 November: "Agreed on both, go with your
+  proposals"). Steps L1-L8, in order.
+- **(2) the clipboard, made universal** (Diego: "cut copy and paste
+  shpuld be universal in kosmos", "every app should support it"). Every
+  application answers Cut, Copy, Paste and Select All: text where there is
+  text, the selection in a list, a picture in a picture, files in Tracker -
+  and a window with nothing to give says so rather than being silent. The
+  clipboard has no 1900-byte cap and holds types (text, a picture, files),
+  in a region rather than a message; the UI kit gives every window the Edit
+  items and every text view a selection; the Terminal selects and pastes;
+  JetSki's pasteboard is the desktop's; the Linux sandbox and a VNC viewer
+  share it; and a suite holds every application in `/Kosmos/Apps` to
+  answering. `docs/clipboard.md` first, with the choices that are Diego's. **Designed and AGREED the same day, all nine decisions as recommended**
+  (`docs/clipboard.md`, an inventory of 71 applications - 8 answering, 15
+  in part, 48 not; "Agreed on both, go with your proposals"). Steps
+  C1-C10, after the login's L1-L4.
 
 **The order proposed before**, superseded by the one above: JetSki finished, Wi-Fi, sleep
 and wake, M6, updates with a way back, then login and encryption. And the

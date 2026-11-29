@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Programs - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="namespace.html">Next: Names and files</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>Programs</h1>
+<p class="lead">A program is a Lua file with no window: it is given words, prints lines, reads what a pipe feeds it and ends with a number. And it reaches every kit, server and device an application does.</p>
+
+<p>Kosmos has two kinds of thing a person runs. An <em>application</em> opens a window and says so in its header (<a href="first-app.html">Your first application</a>). A <em>program</em> is everything else: a Lua file run at a prompt, in a Terminal, from a shell script or from another program. It is the same file format, the same language and the same process underneath; the only difference is the header line <code>kosmos: application</code>, and a program simply does not have it.</p>
+
+<h2>The smallest one</h2>
+
+<p>A program is any file that ends in <code>.lua</code>. Write one and run it by its path:</p>
+
+<pre class="try" data-expect="hello, world"><kbd>kosmos&gt; fs.write("/Temporary/greet.lua", 'print("hello, " .. args)')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/greet.lua world</kbd>
+hello, world</pre>
+
+<p>The shell runs a word as a program when it ends in <code>.lua</code> or names a file in <code>/Kosmos/Programs</code>. A path with a slash in it is a file; <code>./greet.lua</code> is a file in the folder you are in; a bare name is looked for among Kosmos's own applications and programs (<code>ls</code>, <code>wc</code>, <code>notify</code>) and then among the installed applications in <code>/Home/Apps</code>. A file in <code>/Home</code> is run the same way as one in <code>/Temporary</code> - <code>/Temporary</code> is used here because it is in memory and every machine has it, disk or no disk. Your own programs belong in <code>/Home</code>, where they are kept.</p>
+
+<h2>What a program is born with</h2>
+
+<p>A program's Lua environment is Lua's standard one - <code>string</code>, <code>table</code>, <code>math</code>, <code>utf8</code>, <code>coroutine</code> and the base functions - without <code>io</code>, <code>os</code>, <code>package</code> or <code>debug</code>, plus these, all set by the runner in <code>user/init/init.lua</code> before the file's first line runs:</p>
+
+<table>
+<tr><th>Name</th><th>What it is</th></tr>
+<tr><td><code>args</code></td><td>Everything after the program's name on the line, as <b>one string</b>, the shell's quoting already applied. Empty when there was nothing.</td></tr>
+<tr><td><code>cwd</code></td><td>The folder the program was started in. A path the person typed is relative to it.</td></tr>
+<tr><td><code>print(...)</code></td><td>Each value through <code>tostring</code>, separated by tabs, and a newline: to the console, or into the pipe or file the shell sent the output to.</td></tr>
+<tr><td><code>write(text, colour)</code></td><td>A run of text, with no newline added, in a colour: a number <code>0xAARRGGBB</code> or a name - <code>text</code>, <code>dim</code>, <code>good</code>, <code>bad</code>, <code>accent</code>, <code>tab</code>, <code>ring</code>.</td></tr>
+<tr><td><code>use(path)</code></td><td>A library, a kit, or the program's own C (<a href="namespace.html">Names and files</a>).</td></tr>
+<tr><td><code>fs</code></td><td>This program's namespace: every path it can reach, and how to read, write, list and ask them.</td></tr>
+<tr><td><code>sys</code>, <code>gfx</code></td><td>The system calls, and the drawing primitives.</td></tr>
+<tr><td><code>piped</code></td><td><code>true</code> when the shell is feeding this program input, from a pipe or a <code>&lt;</code>; <code>nil</code> otherwise.</td></tr>
+<tr><td><code>interrupted()</code></td><td><code>true</code> once the person has pressed <kbd>Control</kbd>+<kbd>C</kbd>. A long loop asks it and stops itself; nothing stops a program from the outside half way through a line of Lua.</td></tr>
+<tr><td><code>run(path, args, detach)</code></td><td>Start another program. Without <code>detach</code> it returns when that program has finished, as a command line wants; with it, at once. It can pass on only what this program holds.</td></tr>
+</table>
+
+<h2>Words: <code>args</code> and <code>files.words</code></h2>
+
+<p>Because <code>args</code> is one string, a program that takes several arguments splits it - and splits it with the files library rather than on spaces, so that a quoted name with a space in it stays one word:</p>
+
+<pre class="try" data-expect="1: one|2: two three"><kbd>kosmos&gt; fs.write("/Temporary/words.lua", 'local files = use("/Kosmos/Libraries/files.lua") for i, w in ipairs(files.words(args)) do print(i .. ": " .. w) end')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/words.lua one "two three"</kbd>
+1: one
+2: two three</pre>
+
+<p>A path the person typed is made whole against the folder they were in with <code>files.abs(path, cwd)</code>, which also walks <code>.</code> and <code>..</code>.</p>
+
+<h2>Input: <code>piped</code> and <code>files.input()</code></h2>
+
+<p>A program fed by a pipe reads that input with <code>files.input()</code>: one string holding every line, read until the input ends. It is <code>nil</code> when nothing was fed, so the usual shape - a file if one was named, the pipe otherwise - is one line:</p>
+
+<pre class="code">local body = name and fs.read(files.abs(name, cwd)) or files.input()</pre>
+
+<pre class="try" data-expect="lines: 2"><kbd>kosmos&gt; fs.write("/Temporary/count.lua", 'local files = use("/Kosmos/Libraries/files.lua") local n = 0 for _ in (files.input() or ""):gmatch("[^\\n]*\\n") do n = n + 1 end print("lines: " .. n)')</kbd>
+true	nil
+<kbd>kosmos&gt; cd /Temporary</kbd>
+/Temporary
+<kbd>kosmos&gt; echo pear &gt; fruit.txt</kbd>
+<kbd>kosmos&gt; echo fig &gt;&gt; fruit.txt</kbd>
+<kbd>kosmos&gt; cat fruit.txt | ./count.lua</kbd>
+lines: 2</pre>
+
+<p>What the program prints goes on down the pipe, so it joins a pipeline like any of Kosmos's own: <code>./count.lua &lt; fruit.txt</code>, <code>cat fruit.txt | ./count.lua &gt; total.txt</code>.</p>
+
+<h2>Ending, and the exit code</h2>
+
+<p>A program ends when its file does. <code>sys.exit(code)</code> ends it at once, from anywhere, with that code; the shell has it as <code>$?</code>, and <code>&amp;&amp;</code> and <code>||</code> act on it. A program that ends normally ends with 0. One that raises an error ends with 1, and the shell prints the message with the file and line it came from:</p>
+
+<pre class="try" data-expect="status-3"><kbd>kosmos&gt; fs.write("/Temporary/fail.lua", 'sys.exit(3)')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/fail.lua; echo status-$?</kbd>
+status-3</pre>
+
+<pre class="try" data-expect="boom|status-1"><kbd>kosmos&gt; fs.write("/Temporary/boom.lua", 'error("boom")')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/boom.lua; echo status-$?</kbd>
+kosmos: /Temporary/boom.lua:1: boom
+status-1</pre>
+
+<p>A program that fails says why on the console and ends non-zero; one that has nothing to say says nothing.</p>
+
+<h2>Lua at the prompt, and <code>def</code></h2>
+
+<p>The prompt runs Lua as well as commands: a line that is Lua runs as Lua, and its value is printed. <code>fs</code>, <code>sys</code>, <code>gfx</code>, <code>print</code>, <code>write</code> and <code>help</code> are there; <code>use</code> is not - the prompt's own process is init, which loads its libraries its own way - so anything that needs a library goes in a file, as on this page. <code>=</code> before a line forces it to be Lua.</p>
+
+<pre class="try" data-expect="ok"><kbd>kosmos&gt; write("ok\n", "good")</kbd>
+ok</pre>
+
+<p><code>def</code> gives a line of Lua a name, so it can be run as a command, with its words as <code>...</code>:</p>
+
+<pre class="try" data-expect="hello defined; run it as /hello|hello, world"><kbd>kosmos&gt; def hello = print("hello, " .. ...)</kbd>
+hello defined; run it as /hello
+<kbd>kosmos&gt; /hello world</kbd>
+hello, world</pre>
+
+<h2 id="scripts">A script reaches what an application does</h2>
+
+<p>A program is a script, and a script has the whole system. <b>Everything an application stands on - every kit, every server, every device - is reachable from a twenty-line file with no window at all</b>, by the same <code>use</code> and the same paths. There is no second, lesser interface for the command line: the camera recording below is the Record Kit and <code>camera.lua</code> that the Camera application uses, and the notification is the one Mail posts. Kosmos draws no line between writing an application and changing the system (<code>docs/design.md</code> §9.1): the window manager, the Camera and your script are the same kind of thing, in the same language.</p>
+
+<p>That makes a script the quickest way to try a kit before an application is built on it, to automate something, or to do a job that never needed a window. Each example below is a whole file: save it in <code>/Home</code>, say as <code>/Home/devices.lua</code>, and run it with <code>./devices.lua</code> from <code>/Home</code>. The ones that run on any machine are given here as lines to type, writing the file into <code>/Temporary</code>.</p>
+
+<h3>Reading the machine: <code>/Devices</code></h3>
+
+<p><code>/Devices</code> answers with a table for each thing the board found: <code>cpu</code>, <code>memory</code>, <code>timer</code>, <code>screen</code>, and <code>battery</code> only on a machine that has one. <code>ls /Devices</code> lists them.</p>
+
+<pre class="code">local cpu = fs.read("/Devices/cpu")
+local mem = fs.read("/Devices/memory")
+
+print("cpu " .. cpu.arch .. ", " .. cpu.cores .. " cores")
+print("memory " .. mem.free_mb .. " of " .. mem.total_mb .. " MB free")
+
+local b = fs.read("/Devices/battery")
+if type(b) == "table" then
+  print("battery " .. b.percent .. "%, " .. b.state)    -- charging, discharging, holding
+else
+  print("no battery")
+end</pre>
+
+<pre class="try" data-expect="cpu x86-64|cores|MB free|no battery"><kbd>kosmos&gt; fs.write("/Temporary/devices.lua", 'local cpu = fs.read("/Devices/cpu") local mem = fs.read("/Devices/memory") print("cpu " .. cpu.arch .. ", " .. cpu.cores .. " cores") print("memory " .. mem.free_mb .. " of " .. mem.total_mb .. " MB free") local b = fs.read("/Devices/battery") if type(b) == "table" then print("battery " .. b.percent .. "%, " .. b.state) else print("no battery") end')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/devices.lua</kbd>
+cpu x86-64, 4 cores
+memory ... of ... MB free
+no battery</pre>
+
+<h3>Compressing a file</h3>
+
+<p>The zip library is what Tracker's <b>Compress</b> uses; the deflating is the Compress Kit's, in C, over regions, so no file's bytes pass through Lua. <code>paths</code> zips files and folders as they are; <code>entries</code> makes an archive from named strings or files.</p>
+
+<pre class="code">local zip = use("/Kosmos/Libraries/zip.lua")
+
+assert(zip.write{ paths = { "/Home/Documents" }, to = "/Home/Documents.zip" })
+
+for _, e in ipairs(zip.entries("/Home/Documents.zip")) do
+  print(e.name, e.usize, e.csize)
+end</pre>
+
+<pre class="try" data-expect="words.txt 7000 bytes|smaller true"><kbd>kosmos&gt; fs.write("/Temporary/pack.lua", 'local zip = use("/Kosmos/Libraries/zip.lua") assert(zip.write{ entries = { { name = "words.txt", text = string.rep("kosmos ", 1000) } }, to = "/Temporary/words.zip" }) local e = zip.entries("/Temporary/words.zip")[1] print(e.name .. " " .. e.usize .. " bytes") print("smaller " .. tostring(e.csize &lt; e.usize))')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/pack.lua</kbd>
+words.txt 7000 bytes
+smaller true</pre>
+
+<h3>Saying something: a notification</h3>
+
+<p>The notification server, <code>/Notifications</code>, takes a title, a line and what a press on the banner opens. Who posted it is not a field: the server asks the kernel which program sent it, so a script cannot post as Mail.</p>
+
+<pre class="code">local notify = use("/Kosmos/Libraries/notify.lua")
+
+local id, why = notify.post{ title = "Backup finished",
+                             body = "1,204 files, in 3 min 10 s.",
+                             open = "/Home/Backups" }
+if not id then print("no notification: " .. why) end</pre>
+
+<pre class="try" data-expect="posted true"><kbd>kosmos&gt; fs.write("/Temporary/say.lua", 'local notify = use("/Kosmos/Libraries/notify.lua") local id, why = notify.post{ title = "From a script", body = "It works." } print("posted " .. tostring(id ~= nil), why or "")')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/say.lua</kbd>
+posted true</pre>
+
+<p>The <code>notify</code> program at the prompt is this same call in a few more lines: <code>notify "Render finished | Kitchen, in 4 min"</code>.</p>
+
+<h3>Fetching a page: the network</h3>
+
+<p>The HTTP library is what <code>fetch</code>, Mail and Packages share: the address taken apart, the name looked up, the connection made through the Network Kit, TLS laid over it for <code>https</code>, and the reply read until it is whole. It wants a machine whose network reaches the address.</p>
+
+<pre class="code">local http = use("/Kosmos/Libraries/http.lua")
+
+local reply, why, how = http.get("https://example.com/")
+if not reply then print("no page: " .. tostring(why)) return end
+
+local status, head, body = http.parse(reply)
+print(status, #body .. " bytes", how.secure and "checked" or "")</pre>
+
+<h3>Playing a note: the Synth Kit</h3>
+
+<p>Sound goes into a stream the audio server mixes: <code>audio.open</code> makes the stream's ring, and the Synth Kit plays into it from a thread of its own, so the script only says which notes. It needs a sound device and a person to hear it; on a machine with none, <code>audio.open</code> answers <code>nil</code> and <code>this machine has no sound device</code>. <code>kosmos: needs audio</code> lets an application of Kosmos's own put its sound thread in the audio band; a script in <code>/Home</code> is heard just the same, at the ordinary priority.</p>
+
+<pre class="code">-- kosmos: needs audio
+local synth = use("/Kosmos/Kits/synth")
+local audio = use("/Kosmos/Libraries/audio.lua")
+
+local stream = assert(audio.open("my note", 8))
+synth.start(stream.ring, stream.rate)
+synth.song{ bpm = 120, tracks = { { type = "synth", vol = 0.8,
+            params = { w1 = 1, cut = 4000, res = 0.2, aA = 0.001, aR = 0.05 } } } }
+synth.note_on(1, 57, 0.8)       -- track 1, A above middle C, velocity 0.8
+sys.sleep(125)                  -- 125 scheduler ticks: half a second
+synth.note_off(1, 57)
+sys.sleep(25)
+synth.close()</pre>
+
+<p>A whole file of sound - a WAV or an MP3 - is the Playback Kit's (<a href="../kits/playback.html">The Playback Kit</a>); the <code>play</code> program is it at the prompt.</p>
+
+<h3>Recording the camera</h3>
+
+<p>The camera library opens a camera into a ring of frames this process owns, and its recording half hands those frames to the Record Kit, which encodes them as H.264 in an MP4 - without a frame passing through Lua. A program in <code>/Home</code> is handed <code>/Devices/camera</code> because its header asks for it; without the line, <code>camera.all()</code> is empty and says why. It needs a USB camera, which QEMU does not have.</p>
+
+<pre class="code">-- kosmos: needs camera
+local camera = use("/Kosmos/Libraries/camera.lua")
+
+local cams, why = camera.all()
+if #cams == 0 then print("no camera: " .. tostring(why)) return end
+
+local size = camera.pick(cams[1], 1280, 720)
+local cam = assert(camera.open(cams[1].index, size))
+assert(cam:record_start())
+
+local started = sys.ticks()
+local hz = fs.read("/Devices/cpu").counter_hz
+while sys.ticks() - started &lt; 10 * hz and not interrupted() do   -- ten seconds
+  cam:record_take()
+  sys.sleep(1)
+end
+
+local bytes = assert(cam:record_stop("/Home/clip.mp4"))
+print("recorded " .. bytes .. " bytes into /Home/clip.mp4")
+cam:close()</pre>
+
+<p>The two clocks are both here: <code>sys.ticks()</code> is the counter, for measuring how long, and <code>sys.sleep</code> takes scheduler ticks, for waiting. The counter's rate comes from <code>/Devices/cpu</code>; there is no ratio between them worth remembering. <a href="../kits/record.html">The Record Kit</a> has the kit underneath.</p>
+
+<h3>Asking the model a question</h3>
+
+<p>The LLM server, <code>/Running/llm</code>, is Xavier's engine, and any program may ask it. The answer is written into a region as the model produces it, and <code>wait</code> returns what came since the last call. It needs a model file in <code>/Home/Models</code>, and a machine with the memory to hold one.</p>
+
+<pre class="code">local llm = use("/Kosmos/Libraries/llm.lua")
+
+local models = llm.models()
+if #models == 0 then print("no model in " .. llm.MODELS) return end
+
+assert(llm.load(llm.choose()))
+local answer = assert(llm.ask("Instruct: What is a microkernel?\nOutput:", { tokens = 96 }))
+
+while true do
+  local text = answer:wait()
+  if not text then break end
+  write(text)
+end
+print()</pre>
+
+<h3>Scripts in pipes, and in shell scripts</h3>
+
+<p>Such a script is a command like any other, so the shell's pipes, redirections and scripts all take it. It reads what it is fed with <code>files.input()</code>, writes with <code>print</code>, and reports with its exit code:</p>
+
+<pre>kosmos&gt; ./devices.lua | grep memory
+kosmos&gt; ls /Home/Music | ./count.lua
+kosmos&gt; ./pack.lua &amp;&amp; notify "Packed"</pre>
+
+<p>A shell script - a <code>.sh</code> file of command lines - strings several of them together, and a Lua program may be any line of it:</p>
+
+<pre class="code">#!/Kosmos/Programs/sh
+cd /Home
+./devices.lua &gt; machine.txt
+./pack.lua || echo "pack failed: $?"</pre>
+
+<p>Where each tool does one thing well and the shell joins them, a script is the tool. <a href="../using/shell.html">The shell</a> is the whole of the shell's side: quoting, variables, loops, <code>$?</code> and scripts.</p>
+
+<h2>When a program needs more</h2>
+
+<p>A program is handed what every process is handed: the console, <code>/Temporary</code>, the libraries and kits, <code>/Home</code>, <code>/Running</code>, the network where the machine has one, <code>/Devices</code>, and the rest listed in <a href="namespace.html">Names and files</a>. A device that is a person's privacy - the camera, a MIDI keyboard, Bluetooth - is handed only to a program whose header asks with <code>kosmos: needs</code>. Anything it was not handed, it cannot name.</p>
+
+<p>When a program wants a window after all, it becomes an application by adding <code>-- kosmos: application</code> to its header and a <code>ui.window</code> to its code; nothing else changes.</p>
+
+<p class="note">No pictures are needed on this page; a Terminal showing a script in a pipe would do if one is wanted.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="first-app.html">Previous: Your first application</a>
+  <a class="next" href="namespace.html">Next: Names and files</a></nav>
+</body>
+</html>

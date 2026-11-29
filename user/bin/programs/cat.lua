@@ -19,6 +19,12 @@ local name = use("/Kosmos/Libraries/files.lua").words(args)[1]
 -- path and knows nothing about it (`files.abs`).
 local path = name and use("/Kosmos/Libraries/files.lua").abs(name, cwd)
 
+-- Nothing named, and a pipe or a `<` giving it something: that, as it came.
+if not path and piped then
+  write(use("/Kosmos/Libraries/files.lua").input() or "")
+  return
+end
+
 if not path then
   print("usage: cat <path>")
   print("  try /Temporary/notes, /Devices/cpu, or /Kosmos/Programs/hello.lua")
@@ -53,4 +59,10 @@ if value == nil then
   return
 end
 
-print(show(value))
+-- A file's bytes as they are: one that ends its last line already has its
+-- newline, and `print` would add a second - a blank line after every `cat`.
+if type(value) == "string" and value:sub(-1) == "\n" then
+  write(value)
+else
+  print(show(value))
+end

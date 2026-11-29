@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watching the machine - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Using Kosmos</span>
+  <a class="next" href="network.html">Next: The network</a></nav>
+
+<p class="part">Using Kosmos</p>
+<h1>Watching the machine</h1>
+<p class="lead">How busy the processors are, how much memory is used, what is running, what the disks and the network are doing, and what hardware the machine has: in System Monitor on the desktop, and with programs at the prompt.</p>
+
+<p>Every number on this page comes from whoever owns it. Processor time, memory and process pools come from Nebula, the kernel. Disk counts come from the disk servers, network counts from the network stack, and GPU counts from the GPU's driver. The windows and programs that show them count nothing themselves. They ask, and draw or print the answer. So System Monitor, the Deskbar's meters and <code>htop</code> at the prompt always agree, because they read the same answers.</p>
+
+<h2>System Monitor</h2>
+
+<p><b>System Monitor</b> is the one window for all of it. Open it from the Deskbar's menu or the launcher pad, by clicking the Deskbar's meters, or by typing <code>wm sysmon</code>. A page can be opened directly: <code>wm sysmon:cpu</code>, <code>wm sysmon:memory</code>, <code>wm sysmon:processes</code>, <code>wm sysmon:gpu</code>, <code>wm sysmon:disks</code> and <code>wm sysmon:network</code>. <code>wm sysmon:disks /Home</code> opens the Disks page with that drive chosen.</p>
+
+<p>The sidebar always shows a row for each part of the machine with its number now: the CPU's share, the memory used, how many processes are running, and the GPU's share. A row appears only for parts this machine has. There is no GPU row without a GPU driver, no Disks without a drive, and no Network without a card. The pages are:</p>
+
+<table>
+<tr><th>Page</th><th>What it shows</th></tr>
+<tr><td><b>Overview</b></td><td>A tile for each part of the machine, with its name, the one or two numbers that say how it is doing, and a small graph of the last minute. Click a tile to open its page.</td></tr>
+<tr><td><b>CPU</b></td><td>The processor in a card: its model, how many cores, its rated clock and features, and how fast it is running now. A graph for each core over the last minute, with the kernel's time in red under programs' time in green, and each core's speed and temperature where the processor reports them. Under the graphs, the package's temperature against its limit and its power against its limits (PL1 and PL2). <b>Who ran</b>: the Scheduler's lanes, a strip for each core coloured by priority band. "Show each core's bar" in the dots menu adds a bar per core.</td></tr>
+<tr><td><b>Memory</b></td><td>Used, free and Nebula's own part, over time. The kernel's four pools (threads, processes, endpoints, address spaces), each against its ceiling. Who holds the most. What the GPU's buffers and the drives' caches hold.</td></tr>
+<tr><td><b>Processes</b></td><td>Every process, with its kind (driver, server, application or program), its band, its share of the processor and its memory. Sort by any column, and show, hide or move columns. Under the table, the chosen process's last minute, and the drives, connections and GPU buffers it holds. <b>End</b> ends the chosen process.</td></tr>
+<tr><td><b>GPU</b></td><td>The GPU's clock and range, how much of the time it slept, the display's flips and frames (so its refresh rate is measured, not assumed), its power and temperature, and every buffer the driver made, with the process that holds it.</td></tr>
+<tr><td><b>Disks</b></td><td>Each drive: what it is reading and writing now, its last minute, how long a request takes, its cache, its totals since start, and the programs using it.</td></tr>
+<tr><td><b>Network</b></td><td>The card, the rate in and out now, the last minute, totals since the machine started, and every connection with the program that opened it, busiest first.</td></tr>
+<tr><td><b>Heat and power</b></td><td>Every temperature and every watt the machine measures, on one page, with the processor's limits named.</td></tr>
+</table>
+
+<p>How often it samples, every half second, second or two seconds, is chosen in the dots menu. A graph's sixty columns are that many samples.</p>
+
+<p class="note">System Monitor replaced five windows. Monitor became the CPU page, and Process Viewer, GPU Monitor, Disk Monitor and Network Monitor became pages too. Their old names still open the matching page: <code>procs</code>, <code>gpumon</code>, <code>diskmon</code>, <code>netmon</code>.</p>
+
+<p class="note">QEMU's processor reports no temperature, speed or power. Under QEMU those graphs show the share and nothing that looks like a reading, rather than an invented number.</p>
+
+<h2>The other windows</h2>
+
+<dl>
+<dt>About This Machine</dt>
+<dd>Every device the machine has, whether Kosmos drives it or not, each shown as a card in its group, with a pill for its driver or "no driver". <b>By connection</b> shows the same devices as a tree from the processor down. A filter shows only the devices with no driver, and <b>Full report</b> shows the whole text, which is what a bug report wants. It asks again every two seconds, so a stick you plug in appears. <code>wm machine</code>, <code>machine tree</code>, <code>machine usb</code>.</dd>
+<dt>Scheduler</dt>
+<dd>How Kosmos shares its processors, made visible. The modes are cards: <b>Balanced</b> (strict priority bands), <b>Fair</b> (round robin) and <b>Game mode</b>, each saying what it buys and what it costs. Lanes show who ran on each core over the last two seconds, and the bands are drawn as a ladder with what lives in each. This is where the mode is changed. System Monitor's CPU page only shows it. <code>wm scheduler</code>. <a href="../system/scheduler.html">The scheduler</a> explains the bands.</dd>
+<dt>LLM Monitor</dt>
+<dd>What the LLM server is doing: which model is loaded and where it runs, how fast it writes and reads, how long a person waits for the first word, five minutes of writing as a graph, and every application that has asked. <b>Inside</b> shows the model at work a token at a time, and <b>Story</b> tells one token's passage through it. The LLM is a program, not hardware, so it is not in System Monitor. <code>wm llmmon</code>, <code>wm llmmon:--inside</code>.</dd>
+<dt>Window Latency</dt>
+<dd>How long the window manager takes to answer when it has nothing to do. It asks two hundred times and judges the average against a scheduler tick. <code>wm wmlatency</code>.</dd>
+<dt>System Benchmark</dt>
+<dd>What the machine can do, as one number and its parts. It stays usable while it measures. <code>wm sysbench</code>, and <code>score</code> prints the same numbers at the prompt.</dd>
+</dl>
+
+<p>The Deskbar carries small meters for the processor and memory. Clicking them opens System Monitor's Overview.</p>
+
+<h2>At the prompt</h2>
+
+<p>The machine's shell answers four commands itself, from <code>/Devices</code> and the kernel. <code>cpu</code> describes the processor:</p>
+
+<pre class="try" data-expect="architecture  x86-64|running at    EL"><kbd>kosmos&gt; cpu</kbd>
+GenuineIntel f6m.. s.
+  architecture  x86-64
+  cores         ..
+  running at    EL..
+  addresses     ..-bit physical
+  cache line    64 bytes
+  counter       .. MHz  (not the core clock: a calibrated TSC)
+  features      fp simd ...</pre>
+
+<p><code>mem</code> reports the memory, <code>ps</code> lists the processes with their priority band, their share of the processor and how many capabilities each holds, and then the kernel's pools, and <code>devices</code> lists the nodes in <code>/Devices</code>:</p>
+
+<pre class="try" data-expect="MB of RAM at|used,|band|threads|/Devices/cpu|/Devices/memory"><kbd>kosmos&gt; mem</kbd>
+... MB of RAM at 0x..., in ... pages of 4 KB
+  ... MB used, ... MB free
+<kbd>kosmos&gt; ps</kbd>
+id   name             band        cpu     caps
+1    ...
+...
+threads    .. of ..
+processes  .. of ..
+endpoints  .. of ..
+spaces     .. of ..
+<kbd>kosmos&gt; devices</kbd>
+Devices found on this machine. ...
+  /Devices/console    served by the console server, not by /Devices: ...
+  /Devices/cpu        ...
+  /Devices/memory     ... MB, ... MB free
+  ...</pre>
+
+<p>The pools are the kernel's tables of threads, processes, endpoints and address spaces. Nebula keeps its objects in pools rather than in a heap. A pool grows a slab at a time, up to a ceiling worked out from the machine's memory, so running out is a refusal at a known limit (<a href="../system/nebula.html">Nebula, the kernel</a>). The first <code>ps</code> after boot cannot show the processor's busy share yet, because a share is the difference between two readings.</p>
+
+<p><code>htop</code> takes two readings a moment apart, so its percentages are for that moment rather than since boot. It shows the processor and memory as bars, the pools, and a row per process with its kind, its band and its capabilities. <code>htop 5</code> repeats five times. <code>spin</code> burns a core for a while (ten seconds, or <code>spin 3</code> for three), which gives the meters something to show:</p>
+
+<pre class="try" data-expect="KOSMOS|CPU|MEM|POOLS"><kbd>kosmos&gt; spin 5 &amp;</kbd>
+[1] ..
+<kbd>kosmos&gt; htop</kbd>
+
+KOSMOS                                                    up ..s
+
+  CPU  ...
+  MEM  ...  .. / .. MB
+  POOLS  threads ../..  processes ../..  spaces ../..  endpoints ../..
+...</pre>
+
+<p><code>neofetch</code> is the short answer: the kernel, the desktop, the processor, memory, display, disk and network in a column. It also runs when the prompt starts. <code>machine</code>, at a prompt with no desktop running, prints the full report of About This Machine: every device on every bus, driven or not, and a count. <code>lsdev</code> is the same list, grouped by kind, and <code>lsdev tree</code> shows it by connection.</p>
+
+<pre class="try" data-expect="Kernel|Memory|Programs|lsdev:|driven"><kbd>kosmos&gt; neofetch</kbd>
+  ...  Kernel     Nebula ..., build ...
+       Desktop    Astra ...
+       CPU        ...
+       Memory     ... of ... MB used
+       ...
+       Programs   .. applications, .. programs
+<kbd>kosmos&gt; lsdev</kbd>
+...
+lsdev: .. devices, .. driven, .. with no driver</pre>
+
+<p><code>df</code> lists each mount with how many entries and bytes it holds, then how much of the disk is free. It measures by walking every mount this process holds, so a new mount appears without the program changing. <code>du</code> shows how much is under each folder in a place, then the total:</p>
+
+<pre class="try" data-expect="mount|entries|/Kosmos/Programs"><kbd>kosmos&gt; df</kbd>
+mount           entries      bytes
+/Kosmos/Apps         ..       ...
+...
+<kbd>kosmos&gt; du /Kosmos/Programs</kbd>
+    ... KB  /Kosmos/Programs</pre>
+
+<p><code>jitter</code> measures how long the machine can take the processor away from a program without being asked. It runs a tight loop for a second (or <code>jitter 5</code>) and reports the biggest gap. It is the number any claim about sound or responsiveness has to be read against:</p>
+
+<pre class="try" data-expect="jitter: |worst gap"><kbd>kosmos&gt; jitter</kbd>
+jitter: ... samples over 1 s
+jitter: worst gap ... us   over 1 ms: ..   over 10 ms: ..</pre>
+
+<h3>Every monitoring program</h3>
+
+<table>
+<tr><th>Program</th><th>What it tells you</th></tr>
+<tr><td><code>htop [n]</code></td><td>Processor, memory, pools and every process, over a moment; <code>n</code> rounds</td></tr>
+<tr><td><code>ps</code>, <code>cpu</code>, <code>mem</code>, <code>devices</code></td><td>The shell's own: processes, the processor, memory, the <code>/Devices</code> nodes</td></tr>
+<tr><td><code>neofetch</code>, <code>machine</code></td><td>The machine in a column; the full report</td></tr>
+<tr><td><code>lsdev [tree]</code>, <code>lsusb</code></td><td>Every device, by kind or by connection; every USB device, driven or not</td></tr>
+<tr><td><code>clocks [s]</code></td><td>How fast each core is really running, measured from its own counters, with the package's heat and power. QEMU's processor does not say.</td></tr>
+<tr><td><code>df</code>, <code>du [path]</code></td><td>What each mount holds; what is under a place</td></tr>
+<tr><td><code>diskstat [drive]</code></td><td>What each drive has read and written, how long it took, and which programs did it, since its server started</td></tr>
+<tr><td><code>disks</code>, <code>sticks</code>, <code>diskinfo</code></td><td>The SATA disks and their partitions; USB sticks and theirs; what is on the Kosmos disk</td></tr>
+<tr><td><code>netstat</code></td><td>Bytes and frames in and out, and every connection with its program (<a href="network.html">The network</a>)</td></tr>
+<tr><td><code>gpustat [s]</code></td><td>The GPU's clock, sleep, frames and buffers, with who holds them. It needs a GPU driver, which today is the ThinkCentre M700's.</td></tr>
+<tr><td><code>jitter [s]</code>, <code>latency</code></td><td>The machine's noise floor; what a yield and a message round trip cost</td></tr>
+<tr><td><code>frames [s|on|read|off]</code></td><td>Where a window manager pass goes, stage by stage, and what each stage allocates</td></tr>
+<tr><td><code>monitor [s]</code></td><td>A status bar along the bottom of the screen, kept up to date while you use the prompt</td></tr>
+<tr><td><code>profile [s] [name]</code></td><td>Which process and which address every processor was at on every tick, written to <code>/Home/profiles</code> for the Mac to read</td></tr>
+<tr><td><code>log [n|all|word|save]</code></td><td>Everything the machine has printed: the last forty lines, the last <code>n</code>, every line with a word, or all of it saved to <code>/Home/log.txt</code></td></tr>
+<tr><td><code>diagnose [name]</code></td><td>Everything a diagnosis needs, in one file in <code>/Home</code>, to send rather than photograph a screen</td></tr>
+<tr><td><code>score</code>, <code>benchmark [n]</code>, <code>spin [s]</code>, <code>stress [n]</code></td><td>The benchmark, printed; <code>n</code> busy processes for ten seconds; one busy core; the machine used hard and then asked whether it gave everything back</td></tr>
+</table>
+
+<h2>The devices as files</h2>
+
+<p>Everything above reads <code>/Devices</code>, and so can you. A node there is read like a file, and what comes back is a Lua table, so you can ask for one field directly at the prompt:</p>
+
+<pre class="try" data-expect="arch = x86-64|counter_hz =|x86-64|true"><kbd>kosmos&gt; cat /Devices/cpu</kbd>
+{
+  aes = ..
+  arch = x86-64
+  ...
+  cores = ..
+  ...
+  counter_hz = ...
+  ...
+}
+<kbd>kosmos&gt; fs.read("/Devices/cpu").arch</kbd>
+x86-64
+<kbd>kosmos&gt; fs.read("/Devices/memory").free_mb &lt; fs.read("/Devices/memory").total_mb</kbd>
+true
+<kbd>kosmos&gt; #sys.processes() &gt; 1</kbd>
+true</pre>
+
+<table>
+<tr><th>Node</th><th>Fields</th></tr>
+<tr><td><code>/Devices/cpu</code></td><td><code>arch</code>, <code>name</code> when the processor gives one, <code>cores</code> (what Nebula schedules on), <code>cores_online</code>, <code>cores_present</code> (what the machine has), <code>counter_hz</code>, <code>el</code>. On a PC also <code>implementer</code>, <code>part</code>, <code>revision</code>, <code>signature</code>, <code>cache_line</code>, <code>pa_bits</code>, and <code>fp</code>, <code>simd</code>, <code>aes</code>, <code>sha1</code>, <code>sha2</code>, <code>crc32</code>, <code>atomics</code>. On AArch64, the same decoded from MIDR_EL1, with the raw register.</td></tr>
+<tr><td><code>/Devices/memory</code></td><td><code>total_mb</code>, <code>free_mb</code>, <code>kernel_mb</code>, <code>pages_total</code>, <code>pages_free</code>, <code>pages_kernel</code>, <code>page_size</code>, <code>base</code></td></tr>
+<tr><td><code>/Devices/kernel</code></td><td><code>busy_ticks</code> and <code>idle_ticks</code> (a share is the difference between two readings), <code>threads</code>, <code>processes</code>, <code>endpoints</code>, <code>spaces</code>, each with its <code>_max</code>, <code>tick_hz</code>, <code>memory_kb</code></td></tr>
+<tr><td><code>/Devices/timer</code></td><td><code>hz</code>, the scheduler's tick, and <code>counter_hz</code></td></tr>
+<tr><td><code>/Devices/clock</code></td><td><code>epoch</code>, seconds since 1970, in UTC</td></tr>
+<tr><td><code>/Devices/screen</code>, <code>/Devices/keyboard</code>, <code>/Devices/battery</code></td><td>Present only when the machine has one. The screen gives <code>width</code>, <code>height</code> and <code>pitch</code>. The battery gives <code>percent</code>, <code>state</code> (charging, discharging, holding), <code>on_ac</code> and <code>critical</code>.</td></tr>
+</table>
+
+<p>Other servers and drivers mount their own nodes under <code>/Devices</code> where the hardware is there: <code>console</code>, <code>audio</code>, <code>disks</code>, <code>blocks</code>, <code>usb</code>, <code>gpu</code>, <code>bluetooth</code>, <code>camera</code>, <code>midi</code>, <code>backlight</code> and <code>temp</code>. Reading <code>/Devices/console</code> does not describe it: it waits for the next line you type. <code>sys.processes()</code> is the kernel's process table, one row a process with its <code>id</code>, <code>name</code>, <code>priority</code> and <code>cpu</code>. <a href="../system/devices.html">Devices and drivers</a> has the rest.</p>
+
+<h2>Two clocks</h2>
+
+<p>When you read times yourself, remember that Kosmos has two clocks and their ratio differs between machines. The <b>counter</b> (<code>sys.ticks()</code>, at <code>counter_hz</code> in <code>/Devices/cpu</code>) is for measuring how long something took. Scheduler <b>ticks</b> (at <code>tick_hz</code> in <code>/Devices/kernel</code>) are for waiting: <code>sys.sleep</code> counts in them. To turn a counter reading into seconds, divide by <code>counter_hz</code>, read on the same machine:</p>
+
+<pre class="code">local hz = fs.read("/Devices/cpu").counter_hz
+print(("up %d s"):format(sys.ticks() // hz))</pre>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="automations.html">Previous: Automations</a>
+  <a class="next" href="network.html">Next: The network</a></nav>
+</body>
+</html>

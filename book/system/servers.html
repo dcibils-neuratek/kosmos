@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The servers - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>How Kosmos works</span>
+  <a class="next" href="devices.html">Next: Devices and drivers</a></nav>
+
+<p class="part">How Kosmos works</p>
+<h1>The servers</h1>
+
+<p class="lead">A <dfn>server</dfn> is a process that owns something - a
+disk, the sound device, the list of running names - and answers requests
+about it. Everything that is a file, a socket or a sound in Kosmos is a
+request to one of them. This page says what each server owns, where it is
+mounted, and which header declares what it can be asked.</p>
+
+<h2>How a server is made</h2>
+
+<p><b>Every server is C.</b> The rule is a layer, not a judgement: what runs
+on behalf of another process is C, and what runs for a person is Lua. If
+something else's correctness or timing depends on you, you do not get a
+garbage collector, whose pauses - about 1.25 ms, arriving when the collector
+chooses - would land in somebody else's deadline. The servers moved from Lua
+one at a time, audio first because it was on a deadline, the disk server
+last, on 29 September 2026.</p>
+
+<p><b>A server receives exactly what it expects.</b> What crosses into a
+server is a declared shape: fixed fields and fixed sizes, in a header in
+<code>user/include/</code> that both sides compile against -
+<code>diskproto.h</code>, <code>audioproto.h</code> and the rest. A Lua
+table would let a caller send any shape at all, an extra key, a wrong type,
+a megabyte of string, and the server would have to think about every one. A
+struct cannot say what the protocol has no field for. It is the same
+argument as capabilities, one layer up: a capability means you cannot
+<em>name</em> what you were not handed; a struct means you cannot
+<em>say</em> what the protocol has no word for.</p>
+
+<p><b>A server never waits.</b> A call blocks until it is answered, so a
+server that waits on hardware stops everyone behind it. On the M700, the
+network card's driver once waited for a card that never sent, the stack
+waited on the driver, and the Deskbar, asking the stack on every repaint,
+drew nothing for 23 seconds. So a server that must wait holds the caller's
+reply and goes on answering others, and answers when the thing it waited
+for arrives.</p>
+
+<p>Every server is started by <dfn>init</dfn>, the first process
+(<code>user/init/</code>), which makes each one's endpoint, spawns it with
+exactly the authority it needs, and mounts it in the namespaces it hands
+out. A server cannot claim an interrupt or map a device's registers -
+<code>tools/test_layout.py</code> holds every file in
+<code>user/servers/</code> to that; those are a driver's (<a href="devices.html">Devices
+and drivers</a>).</p>
+
+<h2>The servers, by what they own</h2>
+
+<h3>Files</h3>
+
+<dl>
+<dt><code>diskfs</code> - <code>/Home</code></dt>
+<dd>The disk's filesystem, Kosmos's own journalled format
+(<code>user/servers/diskfs.c</code>, <code>kfs.c</code>;
+<code>diskproto.h</code>). The only process that can write the disk. It is
+reached by two doors: <code>/Home</code>, and a second endpoint rooted at
+one folder for the keyring and the model store. <a href="storage.html">Storage</a>
+explains it.</dd>
+<dt><code>ramfs</code> - <code>/Temporary</code></dt>
+<dd>Files in memory (<code>ramfs.c</code>, <code>ramstore.c</code>;
+<code>ramproto.h</code>). It answers for <code>/Home</code> too when there is
+no disk.</dd>
+<dt><code>drives</code> - <code>/Drives</code></dt>
+<dd>Sticks and other disks, read only by construction: it is handed only the
+USB driver's read endpoint (<code>drives.c</code>;
+<code>drivesproto.h</code>). FAT and exFAT are read here; NTFS goes to
+<code>ntfs</code>, a server of its own built round
+<code>libntfs-3g</code>.</dd>
+<dt><code>binfs</code> and <code>libfs</code> - <code>/Kosmos</code></dt>
+<dd>The system's own files, carried in the image: applications, programs,
+themes, fonts, documentation (<code>binfs</code>), and the libraries
+(<code>libfs</code>, the same code over a different folder;
+<code>binproto.h</code>). It reads each program's header for its
+<code>kosmos:</code> words, so the Deskbar knows an application from a
+program without opening either.</dd>
+<dt><code>smbfs</code> - <code>/Network/&lt;computer&gt;/&lt;share&gt;</code></dt>
+<dd>Another computer's shared folders, over SMB 2 and 3
+(<code>smbfs.c</code>; <code>shareproto.h</code>, and
+<code>diskproto.h</code> for the files themselves, so a program reads a
+share the way it reads <code>/Home</code>).</dd>
+<dt><code>smbd</code></dt>
+<dd>The other direction: folders of yours shared to other computers, read
+only (<code>smbd.c</code>; <code>smbdproto.h</code>).</dd>
+</dl>
+
+<h3>The machine</h3>
+
+<dl>
+<dt><code>devices</code> - <code>/Devices</code></dt>
+<dd>What the kernel knows about the machine, as nodes: <code>cpu</code>,
+<code>memory</code>, <code>kernel</code>, <code>timer</code>,
+<code>clock</code>, <code>screen</code>, <code>keyboard</code>,
+<code>battery</code> (<code>devices.c</code>; <code>devproto.h</code>).</dd>
+<dt><code>console</code> - <code>/Devices/console</code></dt>
+<dd>The text console: lines in, text out (<code>console.c</code>;
+<code>conproto.h</code>). It holds a reader's reply until a line arrives,
+so the shell waits without spinning.</dd>
+<dt><code>audio</code> - <code>/Devices/audio</code></dt>
+<dd>The sound devices, every program's stream, and the mixer
+(<code>audio.c</code>; <code>audioproto.h</code>, <code>audioring.h</code>).
+The first server written in C. <a href="media.html">Sound and pictures</a>.</dd>
+<dt><code>windowserver</code> - <code>/Windowserver</code></dt>
+<dd>The screen: it composes every window's pixels and outlives the window
+manager (<code>windowserver.c</code>; <code>windowproto.h</code>).
+<a href="astra.html">Astra</a>.</dd>
+</dl>
+
+<h3>The network</h3>
+
+<dl>
+<dt><code>net</code> - <code>/Network</code></dt>
+<dd>The TCP/IP stack, in one process (<code>net.c</code>;
+<code>netproto.h</code>, <code>ethproto.h</code> to the card's driver).
+<a href="network.html">The network stack</a>.</dd>
+<dt><code>wgd</code> - <code>/Network/VPN</code></dt>
+<dd>WireGuard, a second interface the stack routes through
+(<code>wgd.c</code>; <code>vpnproto.h</code>).</dd>
+<dt><code>mdnsd</code> - <code>/Discovery</code></dt>
+<dd>Who is on the local network, and announcing this machine, by multicast
+DNS (<code>mdnsd.c</code>; <code>mdnsproto.h</code>).</dd>
+<dt><code>tiles</code> - <code>/Tiles</code></dt>
+<dd>Map tiles, fetched and cached for Maps and Flight
+(<code>tiles.c</code>; <code>tileproto.h</code>).</dd>
+</dl>
+
+<h3>Programs and people</h3>
+
+<dl>
+<dt><code>appfs</code> - <code>/Running</code></dt>
+<dd>The names running programs register, so others can find them
+(<code>appfs.c</code>; <code>appproto.h</code>). A name lasts exactly as
+long as its endpoint, and only the process that registered it can take it
+away: the server asks the kernel who sent each request
+(<code>SYS_SENDER</code>).</dd>
+<dt><code>notify</code> - <code>/Notifications</code></dt>
+<dd>Notifications: who posted each, from the kernel rather than from the
+message, and a history sized from the machine's memory
+(<code>notify.c</code>; <code>notifyproto.h</code>).</dd>
+<dt><code>keyring</code></dt>
+<dd>Passwords and keys, encrypted with AES-256-CCM in a file on the disk,
+reached through doors that each see only their own entries
+(<code>keyring.c</code>; <code>keyproto.h</code>).</dd>
+<dt><code>llm</code> - <code>/Running/llm</code></dt>
+<dd>The engine the assistant, Xavier, runs its language model on
+(<code>llm.c</code>; <code>llmproto.h</code>).</dd>
+<dt><code>vmm</code></dt>
+<dd>One per sandbox: the monitor that runs a guest operating system
+(<code>vmm.c</code>; <code>vmmproto.h</code>). <a href="sandboxes.html">Sandboxes</a>.</dd>
+</dl>
+
+<p>Some long-running things are not servers. Mail's fetcher
+(<code>maild</code>) and the automations runner (<code>autod</code>) are Lua
+programs that run in the background; they serve a person, not other
+processes.</p>
+
+<h2>When a server dies</h2>
+
+<p>Every endpoint is made by init, not by the server that receives on it,
+and an endpoint ends with the process that made it. So when a server dies
+its endpoint stays: its callers are answered with an error rather than left
+waiting, and a new copy of the server can take up the same endpoint, so
+nobody has to be told a new address.</p>
+
+<p>Init is pulsed whenever a child dies (<code>SYS_CHILD_PULSE</code>), and
+supervises every server it started. A clean exit stays ended - a driver that
+finds no device exits with 0. Anything else is a death, and a server that
+has been made to come back is started again; one that dies a fourth time in
+a minute is left down and said so. Coming back means not losing what the
+server's clients relied on, and each server has had to be made to: what must
+survive is kept in a page init holds and hands to the next copy - the
+network's address, the audio streams and their faders, the notification
+numbering.</p>
+
+<table>
+<tr><th>Comes back</th><th>Since</th></tr>
+<tr><td><code>binfs</code>, <code>libfs</code></td><td>0.12.133</td></tr>
+<tr><td><code>wgd</code></td><td>0.12.135</td></tr>
+<tr><td><code>mdnsd</code></td><td>0.12.138</td></tr>
+<tr><td><code>notify</code></td><td>0.12.139</td></tr>
+<tr><td>the Intel network driver</td><td>0.12.140</td></tr>
+<tr><td><code>net</code></td><td>0.12.141</td></tr>
+<tr><td><code>audio</code></td><td>0.12.142</td></tr>
+</table>
+
+<p>Not yet: <code>devices</code>, <code>appfs</code>, <code>drives</code>,
+<code>diskfs</code>, the USB driver, <code>ramfs</code>, the console and
+the window server. The shell, which the desktop runs under, is not
+supervised yet either.</p>
+
+<p><code>service</code> lists what init started and whether each comes
+back, and stops, starts or restarts one:</p>
+
+<pre class="try" data-expect="NAME|STATE|DEATHS|binfs|the program store|libfs"><kbd>kosmos&gt; service</kbd>
+NAME           STATE       PID       UP  DEATHS  WHAT
+binfs          running      ...     ...  0       the program store
+libfs          running      ...     ...  0       the library store
+...</pre>
+
+<pre class="try" data-expect="service: binfs restarted, process|Hello from a process"><kbd>kosmos&gt; service restart binfs</kbd>
+service: binfs restarted, process ...
+<kbd>kosmos&gt; hello</kbd>
+Hello from a process ...</pre>
+
+<p>The second line ran <code>hello</code> from a program store that had
+just been replaced, through the same endpoint the shell already held.</p>
+
+<p><a href="../programming/servers.html">Servers and protocols</a> shows how
+to write one.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="namespace.html">Previous: The namespace</a>
+  <a class="next" href="devices.html">Next: Devices and drivers</a></nav>
+</body>
+</html>

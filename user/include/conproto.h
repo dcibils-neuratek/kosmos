@@ -60,6 +60,15 @@
 #define CON_ERR_NO_READER   4u
 
 /*
+ * **There was input, and it has all been read** (`docs/shell.md`, decided
+ * 3): the shell feeding a program what a pipe or a `<` gave it answers a
+ * READ past the last line with this. Not `CON_ERR_NO_READER`, which says
+ * nobody will ever type here: a program may want to tell "nothing to read"
+ * from "read all of it".
+ */
+#define CON_ERR_END         5u
+
+/*
  * A write is capped rather than chunked here.
  *
  * The whole of a message is 2048 bytes and a reply has to fit beside the

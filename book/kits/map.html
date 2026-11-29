@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Map Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="media.html">Next: The Media Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The Map Kit</h1>
+<p class="lead">Maps, drawn: a region's archive of vector tiles opened, a tile decoded and drawn in a style, the names to write over it, the arithmetic of Web Mercator, and the heights in an elevation tile.</p>
+
+<h2>What it is for</h2>
+
+<p>A map on a screen is drawn from <i>tiles</i>: the world at each zoom level cut into squares, 2<sup>z</sup> by 2<sup>z</sup> of them, each holding the roads, water, buildings and names inside it as shapes rather than pixels - OpenMapTiles' layers, in Mapbox's vector tile format. A region's tiles come in one file, a <b>PMTiles</b> archive; the world's come from the network, one at a time. Decoding a tile and drawing a few thousand points of it every frame of a drag is the kind of work that belongs in C, so it is here, and Lua decides which tiles and where.</p>
+
+<p>Its users are Maps (<code>user/bin/apps/maps.lua</code>, <code>docs/maps.md</code>), Flight's minimap and terrain (<code>docs/flight.md</code>), and anything else that wants a map: a photo's place, a run's track. The style a map is drawn in is shared too, in <code>/Kosmos/Libraries/mapstyle.lua</code>, so Maps and Flight draw the same map.</p>
+
+<p>Every image carries a region to try it on: <b>Port Alder</b>, a made-up city on Null Island (longitude 0, latitude 0), 138 tiles at zooms 11 to 16 and 110 KB, written by <code>tools/mapcity.py</code> and reached as <code>sys.asset("maps/port-alder.pmtiles")</code>.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local map = use("/Kosmos/Kits/map")</pre>
+
+<h2>An example</h2>
+
+<p>Port Alder in a window: the four tiles at zoom 15 that meet at its centre, drawn in the light map's style, and the names of its streets, parks and places written over them where the tiles say they go. Look for the river and the parks in the system's colours, and for the street names, which <code>labels</code> places along the middle of each street.</p>
+
+<pre class="code">-- kosmos: application
+-- kosmos: name Port Alder
+--
+-- portalder.lua: four tiles of the Map Kit's region, drawn in a window.
+
+local ui = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local map = use("/Kosmos/Kits/map")
+local colours, style = use("/Kosmos/Libraries/mapstyle.lua").style_for(false)
+
+local SIZE, Z = 256, 15                   -- a tile's side in pixels, and the zoom
+
+local region = assert(map.open(sys.asset("maps/port-alder.pmtiles")))
+local info = region:info()                -- its bounds, zooms and centre
+
+-- The tile holding the centre, and the three above and to the left of it:
+-- the four meet at the centre point.
+local cx, cy = map.tile_of(info.lon + 1e-6, info.lat - 1e-6, Z)
+local tiles = {}
+
+for dy = -1, 0 do
+  for dx = -1, 0 do
+    local t = region:tile(Z, cx + dx, cy + dy)    -- decoded once, kept here
+    if t then
+      tiles[#tiles + 1] = { tile = t, x = (dx + 1) * SIZE, y = (dy + 1) * SIZE }
+    end
+  end
+end
+
+local win, why = ui.window{ title = "Port Alder", w = 2 * SIZE, h = 2 * SIZE,
+                            centre = true, direct = true }
+
+if not win or not win:surface() then
+  print("portalder: no window: " .. tostring(why))
+  return
+end
+
+local function draw(s)
+  local w, h = s:size()
+  s:fill(0, 0, w, h, 0xff000000 | colours.land)
+
+  for _, t in ipairs(tiles) do
+    t.tile:draw(s, t.x, t.y, SIZE, Z, style)
+  end
+
+  for _, t in ipairs(tiles) do                    -- names over every tile
+    for _, l in ipairs(t.tile:labels()) do
+      local x = t.x + math.floor(l.x * SIZE)
+      local y = t.y + math.floor(l.y * SIZE)
+      s:text(x - gfx.measure(l.name) // 2, y - 8, l.name, 0xff303030)
+    end
+  end
+end
+
+while win.running do
+  local s = win:surface()
+  local w, h = s:size()
+
+  draw(s)
+  if not win:commit{ x = 0, y = 0, w = w, h = h } then break end
+
+  local reply = wmproto.poll(win.handle, 25)
+  if not reply then break end
+
+  for _, ev in ipairs(reply.events or {}) do
+    if ev.type == "close" then win:close() end
+  end
+end</pre>
+
+<p>Save it as <code>/Home/portalder.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./portalder.lua</kbd>. The tiles are decoded once, when they are read, and drawn again from C for each frame; Maps does the same with however many tiles the window covers, at a zoom between two levels while a pinch or the wheel is moving it, and keeps its names from colliding, which this does not try to.</p>
+
+<p>At the prompt, the region and one of its tiles:</p>
+
+<pre class="try" data-expect="zooms 11 to 16|centre 0 0"><kbd>kosmos&gt; local map = use("/Kosmos/Kits/map") local i = map.open(sys.asset("maps/port-alder.pmtiles")):info() print(("zooms %d to %d, centre %g %g"):format(i.min_zoom, i.max_zoom, i.lon, i.lat))</kbd>
+zooms 11 to 16, centre 0 0
+</pre>
+
+<pre class="try" data-expect="tile 14/8192/8192 has features|rules drew true"><kbd>kosmos&gt; local map = use("/Kosmos/Kits/map") local r = map.open(sys.asset("maps/port-alder.pmtiles")) local x, y = map.tile_of(0.005, -0.005, 14) local t = r:tile(14, x, y) local _, style = use("/Kosmos/Libraries/mapstyle.lua").style_for(false) print(("tile 14/%d/%d has %s"):format(x, y, t:count() &gt; 0 and "features" or "nothing")) print("rules drew " .. tostring(t:draw(gfx.surface{ w = 256, h = 256 }, 0, 0, 256, 14, style) &gt; 0))</kbd>
+tile 14/8192/8192 has features
+rules drew true
+</pre>
+
+<p>And the arithmetic alone: where Null Island falls in the world, from 0 to 1 across and down.</p>
+
+<pre class="try" data-expect="world 0.5 0.5"><kbd>kosmos&gt; local x, y = use("/Kosmos/Kits/map").project(0, 0) print(("world %g %g"):format(x, y))</kbd>
+world 0.5 0.5
+</pre>
+
+<h2>Regions</h2>
+
+<dl>
+<dt>map.open(bytes) &rarr; region, or nil and why</dt>
+<dd>A PMTiles archive (version 3) from its bytes, which the region keeps: the archive points into them. Its tiles must be vector tiles; an archive of pictures answers nil and <code>"its tiles are not vector tiles"</code>.</dd>
+
+<dt>region:info() &rarr; { min_zoom, max_zoom, west, south, east, north, lon, lat, zoom, tiles }</dt>
+<dd>Its zooms, its bounds in degrees, the centre and zoom it says to open at, and how many entries its root directory has.</dd>
+
+<dt>region:tile(z, x, y) &rarr; tile, or nil and why</dt>
+<dd>A tile found in the archive, inflated if it was stored gzipped, and decoded, for the caller to keep and draw as often as it likes. Nil and why when the archive has no such tile.</dd>
+</dl>
+
+<h2>Tiles</h2>
+
+<dl>
+<dt>map.decode(bytes) &rarr; tile, or nil and why</dt>
+<dd>A tile from its own bytes, gzipped or not: what the map's <code>tiles</code> server keeps in <code>/Home/Cache/Maps</code> when they come from the network. Nil and <code>"the tile is not a vector tile"</code> for anything else.</dd>
+
+<dt>tile:draw(surface, x, y, size, zoom, style [, cx0, cy0, cx1, cy1]) &rarr; rules</dt>
+<dd>The tile drawn with its top left at <code>x, y</code>, <code>size</code> pixels a side, at <code>zoom</code> - a number, so a tile can be drawn between two levels while a zoom moves - in <code>style</code>, with nothing outside the clip, which may fall between pixels. Answers how many of the style's rules drew anything.</dd>
+
+<dt>tile:labels() &rarr; { { name, layer, class, rank, x, y, angle }, ... }</dt>
+<dd>The names a map writes - places, points of interest, streets by name, water by name and named parks - each with where it goes, <code>x</code> and <code>y</code> from 0 to 1 across the tile: a point at its own place, a line at the middle of its longest part with the way it runs there in <code>angle</code> (never upside down), a polygon at its middle.</dd>
+
+<dt>tile:count() &rarr; features, parts, points</dt>
+</dl>
+
+<p>The layers a tile and a style speak of are OpenMapTiles': <code>water</code>, <code>waterway</code>, <code>landcover</code>, <code>landuse</code>, <code>park</code>, <code>building</code>, <code>transportation</code>, <code>transportation_name</code>, <code>place</code>, <code>water_name</code>, <code>poi</code>, <code>boundary</code> and <code>aeroway</code>.</p>
+
+<h2>Styles</h2>
+
+<dl>
+<dt>map.style{ background = colour, rules = { rule, ... } } &rarr; style</dt>
+<dd>How a tile is drawn: the rules in order, each drawing the features of one <code>layer</code>, optionally only those whose class is in <code>classes</code> (<code>"primary,trunk"</code>), as a <code>fill</code> or a <code>line</code> of a colour <code>0xRRGGBB</code>. A line's <code>width</code> is a number, or up to six pairs of zoom and width in pixels - <code>{ 12, 1, 16, 6 }</code> - with the width straight between them and held at the ends. <code>minzoom</code> and <code>maxzoom</code> say when it is drawn; <code>admin = { lowest, highest }</code> limits a border to those levels. A rule naming a layer there is not, or with neither a fill nor a line, is an error saying which rule.</dd>
+</dl>
+
+<pre class="code">local colours, style = use("/Kosmos/Libraries/mapstyle.lua").style_for(dark)</pre>
+
+<p>is the one every map in Kosmos is drawn in, light or Night's dark, with the colours beside it for whatever a program draws over the map.</p>
+
+<h2>Positions</h2>
+
+<dl>
+<dt>map.project(lon, lat) &rarr; x, y<br>map.unproject(x, y) &rarr; lon, lat</dt>
+<dd>Web Mercator: a place as a point across the world, 0 to 1 from the west and from the north, and back.</dd>
+<dt>map.tile_of(lon, lat, z) &rarr; x, y</dt>
+<dd>The tile holding a place at a zoom.</dd>
+<dt>map.tile_bounds(z, x, y) &rarr; west, south, east, north</dt>
+<dd>What a tile covers, in degrees. A tile outside the zoom is an error.</dd>
+<dt>map.metres_per_pixel(lat, z [, size]) &rarr; metres</dt>
+<dd>The ground a pixel covers there, for a tile of <code>size</code> pixels (256 unless told, up to 4096): what a scale bar is drawn from.</dd>
+</dl>
+
+<h2>Elevation</h2>
+
+<dl>
+<dt>map.elevation(surface) &rarr; heights, or nil and why</dt>
+<dd>A terrain tile in Mapzen's <i>terrarium</i> encoding - a PNG, decoded by <code>gfx.png</code> into a surface - turned into metres kept in C, for Flight's ground. At least 2 by 2.</dd>
+<dt>heights:size() &rarr; w, h<br>heights:range() &rarr; lowest, highest<br>heights:at(x, y) &rarr; metres<br>heights:sample(u, v) &rarr; metres</dt>
+<dd>A sample counted from 0, or a point from 0 to 1 across the tile, between the four samples around it.</dd>
+</dl>
+
+<h2>How it is built</h2>
+
+<p><b>Lua decides, C draws.</b> Which tiles, at what zoom and where on the window is the caller's; the rest is C in <code>user/kits/map/</code>: <code>pmtiles.c</code> reads the archive and its directories, <code>mvt.c</code> decodes a tile's protocol buffers into features, parts and points, <code>mapdraw.c</code> matches each rule to its features once and draws them through gfx's paths - the same polygons and anti-aliased strokes as every other picture in the system - <code>mercator.c</code> is the arithmetic and <code>elevation.c</code> the heights. A gzipped tile is inflated by <a href="compress.html">the Compress Kit</a>'s one inflater.</p>
+
+<p>The map is held three ways: <code>tools/test_map</code> on the Mac, against Port Alder, which <code>tools/mapcity.py</code> writes for the purpose; Maps' own suite, <code>tools/run_maps.py</code>, in the running system; and the M700, which is where it was found that a clip can fall between pixels.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="mail.html">Previous: The Mail Kit</a>
+  <a class="next" href="media.html">Next: The Media Kit</a></nav>
+</body>
+</html>

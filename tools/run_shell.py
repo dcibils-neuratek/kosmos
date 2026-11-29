@@ -20,6 +20,7 @@ it: these verbs worked on the disk and not here until the mount grew
 them is the one that would have noticed.
 """
 
+import re
 import sys
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
@@ -64,8 +65,11 @@ def main():
              "tree did not walk into the directory"),
             # The ARM board is described by a device tree, not by ACPI, so
             # `acpi` has nothing to list - and says so, rather than nothing.
-            ("no firmware tables on this machine",
-             "acpi on a board with no ACPI did not say there were no tables"),
+            # A PC has the tables, and lists them: the DSDT is always one.
+            ("DSDT" if run_disk.machine(image) == "x86_64"
+             else "no firmware tables on this machine",
+             "acpi did not list the tables a PC has, or say an ARM board "
+             "has none"),
         ]:
             if marker not in out:
                 raise Failure(f"{what}.\nLooked for {marker!r} in:\n"
@@ -226,7 +230,7 @@ def main():
                         "directory"),
             ("hi-five", "../hi.lua did not run the file in the directory "
                         "above"),
-            ("run: /Temporary/sub/nothere.lua: no such program",
+            ("kosmos: nothere.lua: no such command or program",
              "a .lua that is not there did not say so"),
         ]:
             if marker not in programs:
@@ -331,10 +335,101 @@ def main():
                               + registry[-1500:])
             checks += 1
 
+        #
+        # ---- the shell's language, on the library ------------------------
+        #
+        # `docs/shell.md`: init's prompt is `user/lib/shell/` since the
+        # hook-up, so a pipe is the shell holding the bytes between two
+        # programs, and a redirect the shell writing them to a file. Held
+        # the same way as the verbs above, one against another: `wc` of a
+        # file `sort` wrote has to count the lines `printf`-like `echo`s put
+        # there, `head` of a pipe has to name the line `sort -r` put first,
+        # and `uniq -c` has to count the duplicate the file was given.
+        #
+        # `devices` is here because it stopped the prompt: it read
+        # `/Devices/console`, which is a line of input, and so it waited
+        # for one - after the hook-up a redirect looked like the cause.
+        #
+        lang = run_disk.boot(image, disk, [
+            "cd /Temporary",
+            "echo pear > fruit.txt",
+            "echo apple >> fruit.txt",
+            "echo fig >> fruit.txt",
+            "echo apple >> fruit.txt",
+            "wc fruit.txt",
+            "sort fruit.txt > sorted.txt && echo sorted-$?",
+            "head -n 1 sorted.txt",
+            "sort -r fruit.txt | head -n 1",
+            "cat fruit.txt | sort | uniq -c | grep apple",
+            "nosuchprogram || echo failed-$?",
+            "echo sum-$((7 / 2 + 2 ** 3)) {a,b}c",
+            "for f in x y; do echo loop-$f; done",
+            "cd /Kosmos; cd -",
+            "devices > dev.txt; grep memory dev.txt",
+            "echo after-devices",
+            'print("kit-" .. use("/Kosmos/Kits/crypto").sha256("abc"):sub(1, 8))',
+            "x=pear",
+            "echo var-$x",
+            "say 1 soon &",
+            "echo bang-$!",
+        ])
+
+        # A serial line ends each line with a carriage return as well.
+        lang = lang.replace("\r", "")
+
+        for marker, what in [
+            ("4 lines  4 words  21 bytes",
+             "four echoes, one written with > and three with >>, did not "
+             "make a file of four lines"),
+            ("sorted-0", "&& did not run after a redirect that worked, "
+                         "with $? nought"),
+            ("      2 apple",
+             "a pipe of four stages did not count the duplicate"),
+            ("failed-127", "|| did not run after a command that is not "
+                           "there, with $? 127"),
+            ("sum-11 ac bc", "arithmetic or braces did not expand as bash's "
+                             "do"),
+            ("loop-x\nloop-y", "a for loop did not run its body for each "
+                               "word"),
+            ("/Kosmos\n/Temporary\n", "cd - did not go back to where it came from"),
+            ("/Devices/memory", "devices did not reach its file - a "
+                                "redirect of a command the shell runs "
+                                "itself"),
+            ("after-devices", "the prompt did not come back after devices"),
+            ("kit-ba7816bf", "use() at the prompt did not reach a kit - "
+                             "SHA-256 of abc"),
+            ("var-pear", "x=pear, unspaced, was not the shell's assignment"),
+            (None, "$! did not name the job just started"),
+        ]:
+            if marker is None:
+                started = re.search(r"\[\d+\] (\d+)\n", lang)
+                if not started or ("bang-" + started.group(1)) not in lang:
+                    raise Failure(f"{what}.\n" + lang[-1200:])
+                checks += 1
+                continue
+            if marker not in lang:
+                raise Failure(f"{what}.\nLooked for {marker!r} in:\n"
+                              + lang[-1800:])
+            checks += 1
+
+        # The first line `sort` wrote and the first `sort -r` piped are the
+        # two ends of the same four lines.
+        first = lang.split("head -n 1 sorted.txt")[-1].split("kosmos>")[0]
+        last = lang.split("sort -r fruit.txt | head -n 1")[-1].split("kosmos>")[0]
+
+        if "apple" not in first or "pear" not in last or "fig" in last:
+            raise Failure("sort to a file and sort -r through a pipe did not "
+                          "name the two ends of the same lines.\n"
+                          + first + "\n---\n" + last)
+
+        checks += 1
+
         print(f"PASS: {checks} checks on the shell as a place to work "
               "(a file made at the prompt, then counted, read from both "
               "ends, searched, walked and measured - each verb agreeing "
-              "with the others about it - and a program run by its file).")
+              "with the others about it - a program run by its file, and "
+              "pipes, redirects, $?, arithmetic and loops on the shell "
+              "library).")
         return 0
     except Failure as e:
         print(f"FAIL: {e}")

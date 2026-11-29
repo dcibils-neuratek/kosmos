@@ -502,6 +502,7 @@ SUITES = [
     # `wc` says five lines, so `head` and `tail` have to name the first and
     # last two of exactly those.
     Suite("arm-shell", ["python3", "tools/run_shell.py", ARM]),
+    Suite("x86-shell", ["python3", "tools/run_shell.py", X86], x86=True),
 
     # And Disk Benchmark, the instrument storage is being made fast with:
     # held to saying what it measured and what it could not, rather than to a

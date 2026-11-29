@@ -16,13 +16,16 @@ local text = use("/Kosmos/Libraries/text.lua")
 
 local n, name = text.count_and_path(args, 10)
 
-if not name then
+if not name and not piped then
   print("head: head [-n <count>] <path>")
   return
 end
 
-local path = files.abs(name, cwd)
-local body, err = fs.read(path)
+-- A file, or what a pipe gave it (`files.input`).
+local path = name and files.abs(name, cwd) or "(input)"
+local body, err
+
+if name then body, err = fs.read(path) else body = files.input() end
 
 if body == nil then
   print("head: " .. path .. ": " .. tostring(err))

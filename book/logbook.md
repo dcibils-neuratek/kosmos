@@ -7179,3 +7179,44 @@ overdubbing and notes played at their exact sample are going to stand on.
 nothing playing, within 0.2% of it with a note playing, and was 3 ms from
 where it should have been after the audio server was killed and started
 again.
+
+
+## 29 November 2026 - The prompt becomes a real shell
+
+**In short.** The line you type at `kosmos>` is now run by a proper shell:
+programs can be joined with `|`, their output sent to a file with `>`, and
+small scripts written with loops, conditions and arithmetic, as in the
+shells of Linux and macOS.
+
+**What.** The shell library written beside the system (`user/lib/shell/`)
+is now what init runs at the prompt. `ls | sort -r | head -n 3`,
+`devices > dev.txt`, `sort a.txt > b.txt && echo ok`, `echo $((7 / 2))`, `for f in *.txt;
+do wc $f; done` all work. Seven programs - `cat`, `grep`, `head`, `tail`,
+`wc`, and the new `sort` and `uniq` - read what a pipe gives them when no
+file is named.
+
+**Why.** A shell that cannot join programs makes each one do everything.
+With pipes, a program does one thing and the shell composes them.
+
+**How a pipe works here.** There is no stream between two running
+programs, because Kosmos has no file descriptors to pass between
+processes. Instead the shell runs each stage in turn: it answers the first
+program's console itself, keeps what it wrote, and hands those bytes to the
+next program as its input, ending with a mark that says the input is over.
+That is the same result for every pipe a person types, and a later step
+runs the stages side by side.
+
+**Visible impact.** At the prompt, the things people type in any other
+shell now do what they expect. `help shell` describes them.
+
+**Found along the way.** `devices` had always stopped if anything was typed
+after it: it read every device node, including the console, and reading
+the console waits for a line of input.
+
+Also fixed: `$!` (the last job started with `&`) answered nothing, and
+`x=pear` without spaces was taken as Lua; and `use(...)` now works at the
+prompt as it does in a program, so a kit can be tried in one line.
+
+**Measured.** 39 checks on the prompt in QEMU on x86-64 (it had been tested
+only on ARM, which the gate leaves out for now), and 655 on the library on
+the Mac.

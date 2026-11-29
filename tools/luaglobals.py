@@ -69,13 +69,16 @@ ENVIRONMENTS = {
     # `pad` and `pad_write` are the game controllers' page (`padring.h`),
     # a region's capability: nil for every program but the desktop, and
     # `padtest` under `opt/kosmos/pad=test`, which init grants them to.
+    #
+    # `piped`: true when the shell feeds the program what a pipe or a `<`
+    # gave it (`files.input`, `docs/shell.md`), nil otherwise.
     "user/bin/": {"sys", "gfx", "fs", "args", "cwd", "run",
-                  "interrupted", "use", "write", "pad", "pad_write"},
+                  "interrupted", "use", "write", "pad", "pad_write", "piped"},
 
     # An installed application (`docs/elf.md` step 5) is a program like
     # any other, run from `/Home/Apps` rather than served from the image.
     "user/installed/": {"sys", "gfx", "fs", "args", "cwd", "run",
-                        "interrupted", "use", "write"},
+                        "interrupted", "use", "write", "piped"},
 
     # A library is loaded into the environment of whoever asked for it, so it
     # sees the same names a program does - minus `args`, which belongs to the
@@ -85,7 +88,7 @@ ENVIRONMENTS = {
     # (`lua_glue.c`, `design.md` 8.3e): a document's file is a table as
     # text inside a zip, which no `fs.read` decodes for it (`docfile.lua`).
     "user/lib/": {"sys", "gfx", "fs", "cwd", "run", "interrupted", "use",
-                  "write", "tabletext"},
+                  "write", "tabletext", "piped"},
 }
 
 

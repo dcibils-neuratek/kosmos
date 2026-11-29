@@ -17,13 +17,15 @@ window drawn in `docs/scheduler.html`. Nothing here is built.
   bands, round robin inside each, a thread that outranks the running one
   taking the processor at once - and **round-robin** (`sched_rr.c`), fair
   and nothing else.
-- **Six bands**: input, audio, display, normal, low, idle. A higher band
+- **Seven bands**: input, audio, display, game, normal, low, idle. A higher band
   always runs first; audio's is guarded by a budget (a thread there that
   runs a full ring's time without sleeping drops back).
 - **The quantum**: how long a thread may run before an equal gets a turn -
-  ten ticks, 40 ms at `TICK_HZ` 250 - changeable.
+  `TICK_HZ / 10`, 25 ticks or 100 ms at `TICK_HZ` 250 (`kernel/sched_prio.c`) -
+  changeable. This said ten ticks and 40 ms, which it has not been.
 - **Every thread has a home core**, the least busy one when it was made,
-  and never moves. Each core has its own queue.
+  and moves only when asked, as it blocks (`thread_move`, for game mode).
+  Each core has its own queue.
 
 ## Why the policy cannot be changed
 

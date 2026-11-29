@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Compress Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="compute.html">Next: The Compute Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The Compress Kit</h1>
+<p class="lead">Deflate and inflate, gzip, the two checksums that go with them, and base64 - the system's one copy of each, for a PNG, a PDF, a zip, a web page and a VNC screen alike.</p>
+
+<h2>What it is for</h2>
+
+<p>Inflate is the definition of a loop over bytes: a bit reader, a Huffman decode for every symbol, a copy for every match. So it is C, and there is one of it. The same inflater reads a PNG's pixels (<code>gfx.png</code>), a PDF's FlateDecode streams, a zip's entries (<code>zip.lua</code>), a gzipped web page (<code>http.lua</code>) and a map's tiles; the same deflater writes zips, Kosmos Write's PDFs and VNC's ZRLE stream. Base64 lives here too, because it is bytes in another shape, and the 3D Kit and <code>telnetd</code> each had their own before it moved.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local compress = use("/Kosmos/Kits/compress")</pre>
+
+<h2>Two ways in: strings and regions</h2>
+
+<p>Each operation comes in the form its callers need. <b>A string form</b> takes and returns Lua strings, which is right for something small. <b>A region form</b> takes addresses in regions this process has mapped - from <code>use("/Kosmos/Libraries/regions.lua")</code>, whose <code>regions.make(bytes)</code> answers <code>{ cap, at, size }</code> - and never makes a Lua string at either end. A process's Lua heap is small on purpose, so collections stay short; a file of megabytes is read into a region with <code>fs.read_into</code>, inflated into another, and handed on, without the heap seeing it. An address that is wrong faults this process and nothing else.</p>
+
+<h2>An example</h2>
+
+<p>A file squeezed and checked: read whole into a region, deflated at level 9 into a second, inflated back into a third, and the two CRC-32s compared, with the deflated bytes saved beside it. The file's bytes never become a Lua string on the way; what the program sees is addresses and sizes.</p>
+
+<pre class="code">-- squeeze.lua [file]: how small a file deflates, and that it comes back.
+
+local compress = use("/Kosmos/Kits/compress")
+local regions = use("/Kosmos/Libraries/regions.lua")
+local files = use("/Kosmos/Libraries/files.lua")
+
+local name = files.words(args)[1] or "/Kosmos/Libraries/ui.lua"
+local path = files.abs(name, cwd)
+
+local src, size = regions.read_whole(path)     -- the file, in a region of its own
+if not src then print("squeeze: " .. tostring(size)) return end
+
+-- Room for the worst case: deflate can make a file a little larger.
+local packed = assert(regions.make(size + size // 100 + 1024))
+local back = assert(regions.make(size))
+
+local n, why = compress.deflate_into(src.at, size, packed.at, packed.size, 9)
+if not n then print("squeeze: " .. why) regions.free(src, packed, back) return end
+
+local m = compress.inflate_into(packed.at, n, back.at, back.size, true)  -- raw deflate
+
+local same = m == size
+  and compress.crc32(src.at, size) == compress.crc32(back.at, m)
+
+print(("squeeze: %s, %d bytes to %d (%d%%), %s"):format(path, size, n,
+      n * 100 // math.max(size, 1), same and "back whole" or "NOT THE SAME"))
+
+regions.write_file("/Home/squeezed.deflate", packed, n)
+regions.free(src, packed, back)</pre>
+
+<p>Save it as <code>/Home/squeeze.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./squeeze.lua</kbd>, or <kbd>./squeeze.lua</kbd> and the name of a file of your own. With no name it squeezes the Interface Kit's own source, <code>ui.lua</code>, much of it comments in English: zlib's own deflater at level 9 takes its 410 KB to about 30% of that, and this one should land near it.</p>
+
+<p>The kit's CRC-32 is zip's, so the standard check - the nine digits <code>123456789</code> - gives the standard answer:</p>
+
+<pre class="try" data-expect="crc cbf43926"><kbd>kosmos&gt; local c = use("/Kosmos/Kits/compress") local R = use("/Kosmos/Libraries/regions.lua") local r = R.make(4096) sys.region_write(r.cap, 0, "123456789") print(string.format("crc %08x", c.crc32(r.at, 9))) R.free(r)</kbd>
+crc cbf43926
+</pre>
+
+<h2>Inflating</h2>
+
+<dl>
+<dt>compress.inflate(bytes) &rarr; text</dt>
+<dd>A zlib stream, or raw deflate when the first two bytes are not a zlib header, inflated into a string. At most 1 MB comes back this way; past that it is an error that says so, and <code>inflate_into</code> is the way. The trailing Adler-32 is not checked: a PDF whose producer got it wrong still has its page.</dd>
+
+<dt>compress.inflate_into(src, src_bytes, dst, dst_bytes [, raw]) &rarr; written</dt>
+<dd>The same, from one region into another. <code>raw</code> true says the data is raw deflate, as a zip's is, rather than letting the header be guessed. A result that does not fit is an error naming how much room it needed.</dd>
+
+<dt>compress.inflated_size(src, src_bytes) &rarr; bytes</dt>
+<dd>How large the result will be, decoded into the inflater's own window and kept nowhere: for sizing a region first.</dd>
+
+<dt>compress.gunzip(bytes [, most]) &rarr; text [, why]</dt>
+<dd>A gzip stream, every member inflated and checked. <code>text</code> alone when it was whole; <code>text</code> and why when it stopped part way - cut short, a check that does not match - with what it had inflated; nil and why for bytes that are not gzip. <code>most</code> is the most it may inflate to: a few kilobytes can claim to be gigabytes, and only the caller knows how much it can hold.</dd>
+
+<dt>compress.gunzip_stream([most]) &rarr; g</dt>
+<dd>The same as the bytes arrive, for a page handed to a parser while it is still coming. <code>g:feed(bytes)</code> answers what those bytes inflated to - often nothing - or nil and why once it has failed; <code>g:finish()</code> answers true, or false and why. The state and its 32 KB window live in the object.</dd>
+</dl>
+
+<h2>Deflating</h2>
+
+<dl>
+<dt>compress.deflate_into(src, bytes, dst, cap [, level]) &rarr; bytes, or nil and why</dt>
+<dd>Raw deflate, as a zip's method 8 is, from one region into another. <code>level</code> is zlib's, 0 to 9, 6 when not given; 0 stores the bytes in deflate's framing, which a zip writer falls back to for a file that does not get smaller. Nil and why when the result does not fit in <code>cap</code>.</dd>
+
+<dt>compress.zstream([level]) &rarr; z</dt>
+<dd>A zlib stream that goes on: its two-byte header at the start and never an end. <code>z:deflate(string)</code> or <code>z:deflate(at, bytes)</code> deflates what it is given on from everything before it, flushed to a byte boundary so the reader can decode all of it so far, and answers the bytes as a string. VNC's ZRLE is one such stream for a whole connection. Each stream holds about 320 KB of deflater, given back when it is collected.</dd>
+</dl>
+
+<h2>Checksums and copies</h2>
+
+<dl>
+<dt>compress.crc32(src, bytes [, crc]) &rarr; crc</dt>
+<dd>The CRC-32 a zip keeps of each file, over bytes in a region, continued from <code>crc</code> so a file read in pieces is summed as one.</dd>
+<dt>compress.adler32(src, bytes [, adler]) &rarr; adler</dt>
+<dd>The Adler-32 a zlib stream ends with, continued from <code>adler</code> (1 to begin).</dd>
+<dt>compress.copy_into(src, dst, bytes)</dt>
+<dd>Bytes from one place in the regions to another, as they are: a zip's stored entry put at the start of a region without passing through a Lua string.</dd>
+</dl>
+
+<h2>Base64</h2>
+
+<dl>
+<dt>compress.base64(bytes) &rarr; text</dt>
+<dt>compress.unbase64(text) &rarr; bytes</dt>
+<dd>Decoding stops at the first <code>=</code>. Anything else that is not base64 - a space, a line's end - is an error naming the byte, rather than skipped: text that is not what it says is worth hearing about. A message's base64, broken into lines, is <a href="mail.html">the Mail Kit</a>'s to undo.</dd>
+</dl>
+
+<pre class="try" data-expect="S29zbW9z"><kbd>kosmos&gt; local c = use("/Kosmos/Kits/compress") local t = c.base64("Kosmos") print(t, c.unbase64(t))</kbd>
+S29zbW9z	Kosmos
+</pre>
+
+<p>And a round trip through regions: seven hundred bytes deflated from one region into a second, and inflated into a third.</p>
+
+<pre class="try" data-expect="back 700"><kbd>kosmos&gt; local c = use("/Kosmos/Kits/compress") local R = use("/Kosmos/Libraries/regions.lua") local a, b, d = R.make(4096), R.make(4096), R.make(4096) local text = string.rep("kosmos ", 100) sys.region_write(a.cap, 0, text) local n = c.deflate_into(a.at, #text, b.at, b.size, 9) local m = c.inflate_into(b.at, n, d.at, d.size, true) print("deflated to " .. n, "back " .. m, sys.region_read(d.cap, 0, 6)) R.free(a, b, d)</kbd>
+deflated to 15	back 700	kosmos
+</pre>
+
+<h2>How it is built</h2>
+
+<p>C, in <code>user/kits/compress/</code>. Both halves are miniz's, vendored unmodified in <code>runtime/upstream/miniz/</code> and built with no stdio, no allocator and none of its archive code: <code>tinfl</code>, the inflater, runs in <code>gzip.c</code> and is the kit's only inflater, for gzip, zlib, PNG, PDF and zip alike; <code>tdefl</code>, the deflater, runs in <code>deflate.c</code>. <code>inflate.c</code> is the Lua door and builds the table; <code>base64.c</code> and <code>base64_core.c</code> are the encoding; <code>zsync.c</code> drains a flushed deflate whole. The structure of a zip - its headers and directory - is <code>zip.lua</code>'s: a few dozen bytes an entry and a decision about each, which is Lua's side of the line.</p>
+
+<p>The working state is in pages of the process's own rather than on the Lua heap: about 43 KB for the inflater and 320 KB for the deflater, mapped the first time they are wanted and kept. A PDF inflates a stream for every page and font it draws, and 43 KB of garbage each time would be the collector's to walk for nothing. The string form of <code>inflate</code> decodes twice on purpose - once to learn the exact size, once into pages of exactly that size - so nothing past its limit is ever mapped.</p>
+
+<p>C programs reach the same code through <code>gzip.h</code> (<code>kosmos_gunzip</code>, <code>kosmos_inflate</code>, <code>kosmos_inflated_size</code>, <code>kosmos_inflater</code>): the Map Kit inflates its tiles that way. The kit is held on the Mac by <code>tools/test_gunzip</code> and <code>tools/test_zsync</code>.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="audio.html">Previous: The Audio Kit</a>
+  <a class="next" href="compute.html">Next: The Compute Kit</a></nav>
+</body>
+</html>

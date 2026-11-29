@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Media Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="mp3.html">Next: The MP3 Kit</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The Media Kit</h1>
+<p class="lead">A film or a song taken apart and decoded: its streams found, its packets read, its pictures drawn onto a surface and its sound handed back as samples. One door for every program that plays something.</p>
+
+<h2>What it is for</h2>
+
+<p>Playing a file has two halves that every player needs and none should write again. <b>Demuxing</b> finds the streams inside a container - a picture, a sound, perhaps subtitles - and reads them out one packet at a time. <b>Decoding</b> turns a packet into a picture or into samples. The Media Kit does both, for:</p>
+
+<table>
+<tr><th>Containers</th><td>WebM and Matroska, MP4 (fragmented MP4 too, as web pages send it), Ogg, MP3, FLAC, ADTS and WAV</td></tr>
+<tr><th>Pictures</th><td>AV1 (by dav1d), VP9, VP8 and H.264</td></tr>
+<tr><th>Sound</th><td>Opus, AAC, Vorbis, MP3 and FLAC, and plain PCM</td></tr>
+</table>
+
+<p>What does the work underneath is FFmpeg 9.0.2, built whole with its assembly, and dav1d for AV1. Nothing of FFmpeg's shows through the kit: a caller never includes an FFmpeg header, and a decoder in the GPU later would change no caller.</p>
+
+<p>Its users are the <b>Video</b> and <b>Music</b> applications, the <code>listen</code> and <code>play</code> programs, the libraries they stand on (<code>/Kosmos/Libraries/video.lua</code>, <code>playqueue.lua</code>), and, from C, JetSki's <code>&lt;video&gt;</code> and Media Source Extensions, which is how YouTube plays.</p>
+
+<h2>Reaching it</h2>
+
+<p>The Media Kit is not in the system's image. FFmpeg is large, and only programs that play need it, so the kit lives in an image of its own, <code>media.elf</code>, installed in <code>/Home/System/Media</code> and seen read-only as <code>/Kosmos/Media</code>. A program runs there by saying so in its opening comment:</p>
+
+<pre class="code">-- kosmos: image media
+local media = use("/Kosmos/Kits/media")</pre>
+
+<p>Anywhere else there is no kit by that name, and <code>use</code> raises an error naming it. The prompt itself runs in the system's image, so it shows exactly that:</p>
+
+<pre class="try" data-expect="there is no kit called media"><kbd>kosmos&gt; kits media</kbd>
+kits: there is no kit called media
+</pre>
+
+<p>An installed application carries its own copy of the runtime, so <code>media.elf</code> has to be built again (<code>make apps</code>) when the protocols it speaks change.</p>
+
+<h2>An example</h2>
+
+<p>A film's pictures in a window, as fast as they decode and without sound - the loop <code>video.lua</code> runs, without the clock that holds each picture to its time. Look at the window: the film plays, too fast or too slow depending on the machine, and when it ends the prompt says how many pictures came. Save it as <code>/Home/film.lua</code>, name a film of yours in <code>path</code>, and type <code>cd /Home</code> and <code>./film.lua</code> in a Terminal on the desktop. The first line is what puts it in the Media Kit's image:</p>
+
+<pre class="code">-- kosmos: image media
+local media   = use("/Kosmos/Kits/media")
+local ui      = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+
+local path = "/Home/Films/clip.mp4"            -- a film of yours
+
+local src = assert(media.open(path))
+local stream, info
+for i, s in ipairs(src:streams()) do
+  if s.kind == "video" and not stream then stream, info = i - 1, s end
+end
+assert(stream, "there are no pictures in " .. path)
+
+local W, H = math.min(info.width, 1280), math.min(info.height, 720)
+local dec = assert(src:decoder(stream))
+local win = assert(ui.window{ title = path, w = W, h = H, direct = true })
+local shown = 0
+
+-- Every picture the decoder has ready, each shown. False when it wants
+-- another packet; nil when everything has come out.
+local function show()
+  while win.running do
+    local at, why = dec:picture(win:surface())     -- ask for the surface every time
+    if not at then
+      if why then print(why) end
+      return at
+    end
+    shown = shown + 1
+    win:commit{ x = 0, y = 0, w = W, h = H }
+    local reply = wmproto.poll(win.handle, 0)
+    for _, ev in ipairs(reply and reply.events or {}) do
+      if ev.type == "close" then win:close() end
+    end
+  end
+end
+
+while win.running do
+  local packet = src:read()                    -- nil at the end of the film
+  if packet == nil or packet.stream == stream then
+    while dec:send(packet) == false do show() end
+    if show() == nil or packet == nil then break end
+  else
+    packet:free()                              -- the sound's: not wanted here
+  end
+end
+
+print(("%d pictures from %s"):format(shown, path))
+src:close()</pre>
+
+<p>A picture larger than the window shows its top left corner: <code>dec:picture</code> draws at the film's own size and the surface clips it.</p>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>media.version()</dt>
+<dd>FFmpeg's version, as a string.</dd>
+
+<dt>media.open(path) &rarr; source | nil, why</dt>
+<dd>Opens a file for reading. The path is resolved against the program's own namespace through the <a href="storage.html">Storage Kit</a>, so a source reaches exactly what the program's <code>fs</code> does and nothing more. Fails with <i>there is no file at</i> the path, <i>the path is too long</i>, or the demuxer's own reason - <i>it is not a film or a song this kit reads</i> when it gives none.</dd>
+</dl>
+
+<h3>A source</h3>
+
+<dl>
+<dt>src:streams() &rarr; { stream, ... }</dt>
+<dd>One table for each stream, numbered from 1 in the list but counted from 0 when you name one to <code>decoder</code>. Every stream has <code>kind</code> (<code>"video"</code>, <code>"audio"</code> or <code>"other"</code>), <code>codec</code> (<code>"av1"</code>, <code>"h264"</code>, <code>"opus"</code>, <code>"aac"</code>...), <code>profile</code> (FFmpeg's name for it - <code>"LC"</code>, <code>"High"</code> - or an empty string) and, when the file says, <code>duration_us</code>. A picture adds <code>width</code>, <code>height</code>, <code>bits</code> (8, 10 or 12), <code>fps_num</code> and <code>fps_den</code>. A sound adds <code>rate</code>, <code>channels</code>, <code>source_bits</code> (the bits of a lossless source; 0 for a lossy one), <code>lossless</code>, <code>source_float</code>, <code>bitrate</code> and, once known, <code>pcm</code>: the format <code>dec:sound("native")</code> hands back - <code>"s16"</code>, <code>"s32"</code> or <code>"f32"</code>.</dd>
+
+<dt>src:read() &rarr; packet | nil | nil, why</dt>
+<dd>The next packet of any stream. Nil alone at the end of the file; nil and a reason when reading stopped.</dd>
+
+<dt>src:seek(us) &rarr; true | nil, why</dt>
+<dd>Moves to the key picture at or before <code>us</code> microseconds. Decoders should be flushed after it.</dd>
+
+<dt>src:decoder(i [, threads [, "untrimmed"]]) &rarr; decoder | nil, why</dt>
+<dd>A decoder for stream <code>i</code>, counted from 0. <code>threads</code> is how many threads the decoder may use (0 lets it choose). <code>"untrimmed"</code> leaves a sound's priming and padding in, for the Playback Kit to trim itself. The decoder holds its source, so the source lives as long as any decoder made from it. Fails with <i>this film has no stream</i> <code>i</code>, or with the codec's reason.</dd>
+
+<dt>src:close()</dt>
+<dd>Closes the file. The collector does the same for a source nobody closed. Using a closed source is an error: <i>this film is closed</i>.</dd>
+</dl>
+
+<h3>A packet</h3>
+
+<p>A packet is a userdata over the kit's own memory. <b>Its bytes never become a Lua string</b>: Lua decides which packet goes to which decoder, and C does everything to the bytes. Its fields:</p>
+
+<dl>
+<dt>packet.stream</dt><dd>Which stream it belongs to, counted from 0.</dd>
+<dt>packet.pts_us, packet.dts_us</dt><dd>When it is shown and when it is decoded, in microseconds; nil where the file says nothing.</dd>
+<dt>packet.duration_us, packet.key, packet.size</dt><dd>How long it lasts, whether it is a picture that needs no other to decode, and how many bytes it holds.</dd>
+<dt>packet.at</dt><dd>The address of its bytes, for a decoder in C that takes one - Video hands Motion JPEG's packets to <code>gfx.jpeg</code> this way.</dd>
+<dt>packet:free()</dt><dd>Lets the bytes go now rather than when the collector comes. Reading a freed packet is an error.</dd>
+</dl>
+
+<h3>A decoder</h3>
+
+<dl>
+<dt>dec:send(packet) &rarr; true | false | nil, why</dt>
+<dd>Hands the decoder its next packet. <b>False</b> means its finished frames must be taken out first: take them, then send the same packet again. <code>dec:send()</code> with no packet, at the end of the file, makes it give up the frames it still holds.</dd>
+
+<dt>dec:picture(surface) &rarr; time | false | nil | nil, why</dt>
+<dd>The next picture, drawn straight onto a <a href="gfx.html">surface</a> from the decoder's own planes, and its time in microseconds (<code>math.mininteger</code> where the film gives none). <b>False</b>: it wants another packet. <b>Nil</b>: everything has come out. Pictures of 10 and 12 bits are narrowed to 8 in buffers the decoder keeps. Only 4:2:0 is drawn yet; 4:2:2, 4:4:4 and NV12 are refused with a sentence. Pictures 720 lines high or more are taken as BT.709 and smaller ones as BT.601, studio range, since the kit does not yet read a film's own matrix.</dd>
+
+<dt>dec:sound() &rarr; at, bytes, time, frames | false | nil | nil, why</dt>
+<dd>The next sound as 16-bit interleaved samples, rounded and clipped, in a buffer of the decoder's own: its address, its length in bytes, its time and how many frames it holds. The buffer is valid until the next call. That is exactly the shape <a href="playback.html">the Playback Kit's</a> <code>p:frame(at, bytes)</code> takes, so a sound reaches the speaker without becoming a Lua string.</dd>
+
+<dt>dec:sound(format) &rarr; at, bytes, time, frames, format, bits</dt>
+<dd>The same at the file's own resolution. <code>format</code> is <code>"native"</code> (the decoder's own), <code>"s16"</code>, <code>"s32"</code> or <code>"f32"</code>; what comes back adds the format it is in and the source's bits. A 24-bit FLAC comes back as 32-bit integers, bit for bit, the sample in the top 24 bits. Music plays this way.</dd>
+
+<dt>dec:flush()</dt><dd>Lets go of what it holds, after a seek.</dd>
+<dt>dec:close()</dt><dd>Closes it; the collector does the same. Using it after is an error: <i>this decoder is closed</i>.</dd>
+</dl>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>C, around FFmpeg.</b> The Lua door is <code>user/kits/media/media_kosmos.c</code>; the door for C is <code>media.h</code>, which JetSki's WebCore player uses directly. Everything below it is FFmpeg's <code>libavformat</code> and <code>libavcodec</code> and dav1d, built by <code>tools/w5_build.py</code> with their SSE2, AVX2 and NEON assembly.</li>
+<li><b>Bytes come from the caller.</b> The kit opens nothing itself: <code>struct media_io</code> is a read and a seek the caller supplies - a file through the Storage Kit here, a download as it arrives, or what a page appended to a SourceBuffer in JetSki. No POSIX in the kit's own file; FFmpeg's POSIX calls are served inside the process by <code>runtime/posix/</code>.</li>
+<li><b>Time is microseconds everywhere</b>, whatever the container counts in, so a number that leaves the kit says what it is.</li>
+<li><b>A picture goes onto the surface in one call</b>, <code>gfx_draw_i420</code>, the YUV-to-pixel conversion written in vector lanes in <code>user/kits/gfx/yuv.c</code>. Lua never touches a pixel.</li>
+<li><b>A sound goes to the Playback Kit as PCM</b>, which plays it on a thread in the audio band; the Media Kit never plays anything itself.</li>
+<li>Not built yet: hardware decoding, pictures other than 4:2:0, and a film's own colour matrix. The design and its steps are <code>docs/media.md</code>.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="map.html">Previous: The Map Kit</a>
+  <a class="next" href="mp3.html">Next: The MP3 Kit</a></nav>
+</body>
+</html>

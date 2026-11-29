@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Names and files - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="ui-kit.html">Next: The UI kit</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>Names and files</h1>
+<p class="lead">Every path a program can reach is in its own namespace, <code>fs</code>, made from the capabilities it was handed when it started. What it was not handed has no name.</p>
+
+<p>Nebula, the kernel, knows nothing about files. It knows processes, threads, endpoints - doors a message can be sent through - and capabilities, the indices in a process's table that say which doors it holds. A path such as <code>/Home/notes.txt</code> is a Kosmos idea, and it lives in the program's own process: the <em>namespace kit</em>, <code>new_namespace</code> in <code>user/init/init.lua</code>, which every process runs for itself. It keeps a table of <em>mounts</em> - a prefix and the endpoint that answers for it - and turns each call on a path into a message to whoever holds the longest prefix that matches.</p>
+
+<p>So there is no global file tree. Two programs may see different things at the same path, and a path that was never mounted in this process does not say "forbidden": it does not exist.</p>
+
+<pre class="try" data-expect="nil	no such path: /Nowhere/x"><kbd>kosmos&gt; fs.read("/Nowhere/x")</kbd>
+nil	no such path: /Nowhere/x</pre>
+
+<h2>Reading and writing</h2>
+
+<p>Every call takes a path and returns its answer, or <code>nil</code> and a sentence saying why. Paths are case-insensitive and keep the case they were written with.</p>
+
+<pre class="try" data-expect="hello|5"><kbd>kosmos&gt; fs.write("/Temporary/note.txt", "hello")</kbd>
+true	nil
+<kbd>kosmos&gt; fs.read("/Temporary/note.txt")</kbd>
+hello
+<kbd>kosmos&gt; fs.getattr("/Temporary/note.txt").size</kbd>
+5</pre>
+
+<dl>
+<dt>fs.read(path) &rarr; value, or nil and why</dt>
+<dd>The whole of a file, as a string. A file larger than one message is read in as many messages as it takes. Some servers answer with a table rather than bytes - <code>/Devices/cpu</code> does - because a read returns a <em>value</em>.</dd>
+
+<dt>fs.write(path, value) &rarr; true, or false and why</dt>
+<dd>Replaces the file with <code>value</code>, making it if it is not there.</dd>
+
+<dt>fs.list(path) &rarr; names, or nil and why</dt>
+<dd>The names in a folder, as a list of strings. Mounts below the path are part of the listing, so <code>fs.list("/Kosmos")</code> shows <code>Apps</code> and <code>Libraries</code> although they are answered by two different servers.</dd>
+
+<dt>fs.getattr(path) &rarr; table, or nil and why</dt>
+<dd>What a path is: <code>kind</code> (<code>file</code>, <code>directory</code>, and in <code>/Kosmos</code> also <code>application</code>, <code>program</code>, <code>library</code>, <code>launcher</code>), <code>size</code>, and whatever else its server knows - a program's <code>title</code>, <code>section</code>, <code>icon</code> and <code>needs</code> from its header.</dd>
+
+<dt>fs.setattr(path, attrs)</dt>
+<dd>Attributes kept beside a file - a desktop icon's position, a tag.</dd>
+
+<dt>fs.send(path, message [, capability]) &rarr; reply, or nil and why</dt>
+<dd>Anything else, as a message: <code>{ type = "mkdir" }</code>, <code>{ type = "delete" }</code>, <code>{ type = "rename", to = path }</code>, and a server's own requests, such as <code>launch</code> to the window manager. The capability, when given, is passed along with it.</dd>
+
+<dt>fs.read_into(path, region, offset, bytes), fs.write_from(path, region, bytes)</dt>
+<dd>A file into a region of memory this process owns, or a region out to a file, without its bytes becoming a Lua string. This is how anything large is read - a picture, a song, an archive - and what <code>regions.lua</code>'s <code>read_file</code> and <code>write_file</code> stand on.</dd>
+
+<dt>fs.chunks(path)</dt>
+<dd>An iterator over a large file, a message at a time.</dd>
+
+<dt>fs.watch_folder(path, code), fs.unwatch_folder(path)</dt>
+<dd>A folder watched: the server sends a pulse when something in it changes. A window uses <code>win:watch_folder</code>, which does this and repaints.</dd>
+
+<dt>fs.mounts() &rarr; prefixes</dt>
+<dd>Every prefix mounted in this process, sorted.</dd>
+
+<dt>fs.canonical(path), fs.program(name)</dt>
+<dd>A path with its case as the server spells it; and where a program called <code>name</code> is - <code>/Kosmos/Apps</code>, <code>/Kosmos/Programs</code>, then <code>/Home/Apps/<i>name</i>/<i>name</i>.lua</code>.</dd>
+
+<dt>fs.capability(path)</dt>
+<dd>The index this process holds for the mount a path is under, for a kit that speaks to a server directly - <code>net.info(fs.capability("/Network"))</code>.</dd>
+</dl>
+
+<p>The network has its own calls on the namespace, <code>fs.resolve</code>, <code>fs.connect</code>, <code>fs.listen</code>, <code>fs.udp</code> and the rest; <a href="../kits/network.html">The Network Kit</a> describes them. The relative path, the <code>..</code>, and joining a name to a folder are the files library's (<a href="libraries.html">The libraries</a>), not the namespace's.</p>
+
+<pre class="try" data-expect="application|program|library"><kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/clock.lua").kind</kbd>
+application
+<kbd>kosmos&gt; fs.getattr("/Kosmos/Programs/wc.lua").kind</kbd>
+program
+<kbd>kosmos&gt; fs.getattr("/Kosmos/Libraries/ui.lua").kind</kbd>
+library</pre>
+
+<h2>What every program is handed</h2>
+
+<p>When a program starts, its starter hands it capabilities, and its namespace mounts each at its name. The list below is what a program started from a prompt or the desktop gets, where the machine has the thing at all:</p>
+
+<table>
+<tr><th>Path</th><th>What answers it</th></tr>
+<tr><td><code>/Devices/console</code></td><td>The console: what <code>print</code> writes to and <code>files.input</code> reads from.</td></tr>
+<tr><td><code>/Temporary</code></td><td>Files in memory, gone at the next boot.</td></tr>
+<tr><td><code>/Home</code></td><td>The person's files, on the disk - or in memory when there is no formatted disk.</td></tr>
+<tr><td><code>/Kosmos/Apps</code>, <code>/Kosmos/Programs</code>, <code>/Kosmos/Themes</code>, <code>/Kosmos/Desktops</code>, <code>/Kosmos/Templates</code>, <code>/Kosmos/Examples</code>, <code>/Kosmos/Tutorial</code>, <code>/Kosmos/Fonts</code>, <code>/Kosmos/Documentation</code>, ...</td><td>The system's image, read only. A change is refused with <code><i>path</i> is part of Kosmos, and read only</code>.</td></tr>
+<tr><td><code>/Kosmos/Libraries</code>, <code>/Kosmos/Kits</code></td><td>The Lua libraries and the C kits, answered inside the process itself.</td></tr>
+<tr><td><code>/Devices</code></td><td>What the board found: <code>cpu</code>, <code>memory</code>, <code>timer</code>, <code>screen</code>, <code>battery</code>. And beside it the devices with servers of their own: <code>/Devices/audio</code>, <code>/Devices/usb</code>, <code>/Devices/gpu</code>, <code>/Devices/blocks</code>, <code>/Devices/disks</code>, <code>/Devices/backlight</code>.</td></tr>
+<tr><td><code>/Running</code></td><td>The registry: every program that gave itself a name (below).</td></tr>
+<tr><td><code>/Network</code></td><td>The network stack, and the shares under it.</td></tr>
+<tr><td><code>/Notifications</code></td><td>The notification server.</td></tr>
+<tr><td><code>/Drives</code></td><td>Sticks and other disks, read by their own filesystems.</td></tr>
+<tr><td><code>/Discovery</code>, <code>/Sandboxes</code>, <code>/Models</code></td><td>Other machines on the network, the sandboxes, and the LLM's models.</td></tr>
+</table>
+
+<p>A program can ask what it has. Written to a file, so that it runs as a program and not as the prompt:</p>
+
+<pre class="try" data-expect="/Devices/console|/Temporary"><kbd>kosmos&gt; fs.write("/Temporary/mounts.lua", 'for _, m in ipairs(fs.mounts()) do print(m) end')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/mounts.lua</kbd>
+/Devices
+/Devices/console
+...
+/Temporary</pre>
+
+<p>The prompt itself is init, the first process, whose namespace holds everything; that is why the examples on these pages write a file and run it whenever what a <em>program</em> sees matters.</p>
+
+<h2>Asking for more: <code>kosmos: needs</code></h2>
+
+<p>Some things are not handed to everybody. A program asks for them in its header, and the starter decides - it gives only what it holds itself, and the kernel refuses anything else. A declaration is a request, never a grant.</p>
+
+<table>
+<tr><th>Word</th><th>What it brings</th><th>Who is given it</th></tr>
+<tr><td><code>camera</code>, <code>midi</code>, <code>bluetooth</code>, <code>tiles</code></td><td><code>/Devices/camera</code>, <code>/Devices/midi</code>, <code>/Devices/bluetooth</code>, <code>/Tiles</code></td><td>Any program that declares it, Kosmos's own or a file in <code>/Home</code>.</td></tr>
+<tr><td><code>audio</code></td><td>Its threads may enter the AUDIO band, above every program, with a budget that drops a thread back if it runs too long</td><td>A program in the system's image, or a system application; any program can play sound without it.</td></tr>
+<tr><td><code>network</code></td><td>The kernel's grant for the network stack's own door</td><td>A program in the image, on a machine with a card.</td></tr>
+<tr><td><code>processes</code></td><td>Ending any process, not only its own children</td><td>A program in the image (System Monitor, <code>kill</code>).</td></tr>
+<tr><td><code>profile</code></td><td>The kernel's sampling profiler</td><td>A program in the image.</td></tr>
+<tr><td><code>keyring</code>, <code>vpn</code>, <code>services</code>, <code>sharing</code></td><td>The passwords, the VPN, init's services, file sharing</td><td>A program in the image that declares it.</td></tr>
+<tr><td><code>desktop</code></td><td>The desktop's remote door - the screen's picture and its keys</td><td>Read by the window manager when it starts the program.</td></tr>
+</table>
+
+<p>That split is deliberate: a file someone downloaded into <code>/Home</code> can ask for the camera, and the person sees it ask, but it cannot give itself the keyring by writing a line. <code>user/init/init.lua</code>'s <code>spawn_grants</code> is the whole rule.</p>
+
+<h2><code>use</code>: libraries and kits</h2>
+
+<p><code>use(path)</code> is how a program reaches code the system supplies. It reads the file at <code>path</code> from the namespace and runs it in the program's own environment, so a library can do exactly what the program can. Whatever the file returns is what <code>use</code> returns, and it is kept: a second <code>use</code> of the same path, in any case, gets the same table, so a library's state is shared within one process and never between two.</p>
+
+<ul>
+<li><code>use("/Kosmos/Libraries/ui.lua")</code> - a Lua library.</li>
+<li><code>use("/Kosmos/Kits/pdf")</code> - a kit, which is C linked into the image; the call is the same, and the caller does not need to know the language.</li>
+<li><code>use("doom.elf")</code> - the application's own C, named by its header's <code>kosmos: image</code>.</li>
+<li><code>use("/Home/Apps/Tally/menu.lua")</code> - any Lua file the program can read, its own folder's included.</li>
+</ul>
+
+<p>There is no <code>require</code> and no search path. The names the system offers are listed with <code>kits</code> at the prompt, and the libraries with <code>ls /Kosmos/Libraries</code>.</p>
+
+<h2><code>/Running</code>: programs that answer</h2>
+
+<p>A program that wants to be asked things gives itself a name under <code>/Running</code> with an endpoint behind it, and anybody may then send to <code>/Running/<i>name</i></code>. The window manager is <code>/Running/wm</code>, the LLM server <code>/Running/llm</code>; every window is there too, under its application's name, which is how automations read and press it. The registry describes a registered name as a folder on its own, without asking the program behind it:</p>
+
+<pre class="try" data-expect="selfattr directory nil"><kbd>kosmos&gt; local ep = sys.endpoint() fs.send("/Running", { type = "register", name = "silent" }, ep) local a = fs.getattr("/Running/silent") or {} local b = fs.getattr("/Running/nosuchname") print("selfattr " .. tostring(a.kind) .. " " .. tostring(b))</kbd>
+selfattr directory nil</pre>
+
+<p>A name ends with the process that registered it. <code>ls /Running</code> shows what is answering now.</p>
+
+<h2><code>sys</code>: the system calls</h2>
+
+<p><code>sys</code> is the thin layer over Nebula's calls, and a few of the runtime's. The ones a program uses most:</p>
+
+<dl>
+<dt>sys.ticks()</dt>
+<dd>The counter, for measuring how long something took. Its rate is <code>counter_hz</code> in <code>/Devices/cpu</code>.</dd>
+<dt>sys.sleep(ticks)</dt>
+<dd>Waits that many scheduler ticks (one when not said); <code>sys.info().tick_hz</code> of them make a second. The two clocks have no fixed ratio, so a number that crosses to another program says which it is.</dd>
+<dt>sys.info()</dt>
+<dd>The machine in numbers: <code>tick_hz</code>, <code>counter_hz</code>, <code>cpus</code>, <code>ram_size</code>, <code>pages_free</code>, <code>screen_width</code>, <code>processes_used</code> and more.</dd>
+<dt>sys.exit(code)</dt>
+<dd>Ends this program with that code.</dd>
+<dt>sys.processes()</dt>
+<dd>Every process: <code>id</code>, <code>name</code>, <code>state</code>, <code>pages</code>, <code>threads</code>, <code>cpu</code>, <code>priority</code> - what System Monitor shows.</dd>
+<dt>sys.endpoint(), sys.receive(...), sys.reply(...), sys.call(...)</dt>
+<dd>Messages, for a program that serves.</dd>
+<dt>sys.memory(pages), sys.region_read(cap, offset, bytes), sys.region_write(cap, offset, text)</dt>
+<dd>Regions, usually through <code>regions.lua</code>.</dd>
+<dt>sys.entropy(bytes)</dt>
+<dd>Random bytes from the machine's source, checked by the kernel.</dd>
+<dt>sys.kit(name), sys.kit_names()</dt>
+<dd>What <code>use("/Kosmos/Kits/<i>name</i>")</code> does underneath.</dd>
+</dl>
+
+<pre class="try" data-expect="250"><kbd>kosmos&gt; sys.info().tick_hz</kbd>
+250</pre>
+
+<h2>Where it all comes from</h2>
+
+<p>The environment a program is born with - <code>fs</code>, <code>use</code>, <code>args</code>, <code>cwd</code>, <code>print</code>, <code>write</code>, <code>piped</code>, <code>interrupted</code>, <code>run</code> - is built by the runner role in <code>user/init/init.lua</code>, the same file that is the prompt and the first process. <code>sys</code> and <code>gfx</code> are the C bindings in <code>user/init/sys_user.c</code> and <code>user/kits/gfx/</code>. A program can read both, and is meant to.</p>
+
+<p class="note">No pictures are needed on this page.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="programs.html">Previous: Programs</a>
+  <a class="next" href="ui-kit.html">Next: The UI kit</a></nav>
+</body>
+</html>

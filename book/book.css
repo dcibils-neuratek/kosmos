@@ -1,0 +1,394 @@
+/* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
+/*
+ * The Kosmos Book's one stylesheet. Every page links it as
+ * `<link rel="stylesheet" href="../book.css">` (or `book.css` from the
+ * contents), so a page never carries a style of its own and the book reads
+ * as one thing.
+ *
+ * **Its faces are the system's own**: IBM Plex Serif to read, Plex Sans
+ * Condensed for titles and labels, Plex Mono for code - loaded from the
+ * font files themselves, so JetSki and a browser on the Mac show the same
+ * book. In the image the book is /Kosmos/Documentation/book/ and the
+ * fonts /Kosmos/Fonts, two folders up; in the tree it is book/ and they
+ * are assets/fonts, one up. Each face names both, and a browser takes the
+ * first that is there.
+ *
+ * **Its colours are the mark's**: *Split* (docs/logos.html) - a blue stem
+ * and coral arms - on a cool paper, with code on the dark of the lock.
+ */
+
+@font-face { font-family: "Book Serif"; font-weight: 400; font-style: normal;
+  src: local("IBM Plex Serif"), url("../../Fonts/IBMPlexSerif-Regular.ttf"),
+       url("../assets/fonts/IBMPlexSerif-Regular.ttf"); }
+@font-face { font-family: "Book Serif"; font-weight: 400; font-style: italic;
+  src: local("IBM Plex Serif Italic"), url("../../Fonts/IBMPlexSerif-Italic.ttf"),
+       url("../assets/fonts/IBMPlexSerif-Italic.ttf"); }
+@font-face { font-family: "Book Serif"; font-weight: 700; font-style: normal;
+  src: local("IBM Plex Serif Bold"), url("../../Fonts/IBMPlexSerif-Bold.ttf"),
+       url("../assets/fonts/IBMPlexSerif-Bold.ttf"); }
+@font-face { font-family: "Book Serif"; font-weight: 700; font-style: italic;
+  src: local("IBM Plex Serif Bold Italic"), url("../../Fonts/IBMPlexSerif-BoldItalic.ttf"),
+       url("../assets/fonts/IBMPlexSerif-BoldItalic.ttf"); }
+@font-face { font-family: "Book Title"; font-weight: 600; font-style: normal;
+  src: local("IBM Plex Sans Condensed SemiBold"), url("../../Fonts/IBMPlexSansCondensed-SemiBold.ttf"),
+       url("../assets/fonts/IBMPlexSansCondensed-SemiBold.ttf"); }
+@font-face { font-family: "Book Sans"; font-weight: 400; font-style: normal;
+  src: local("IBM Plex Sans"), url("../../Fonts/IBMPlexSans-Regular.ttf"),
+       url("../assets/fonts/IBMPlexSans-Regular.ttf"); }
+@font-face { font-family: "Book Sans"; font-weight: 600; font-style: normal;
+  src: local("IBM Plex Sans Medium"), url("../../Fonts/IBMPlexSans-Medium.ttf"),
+       url("../assets/fonts/IBMPlexSans-Medium.ttf"); }
+@font-face { font-family: "Book Mono"; font-weight: 400; font-style: normal;
+  src: local("IBM Plex Mono"), url("../../Fonts/IBMPlexMono-Regular.ttf"),
+       url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+@font-face { font-family: "Book Mono"; font-weight: 700; font-style: normal;
+  src: local("IBM Plex Mono Bold"), url("../../Fonts/IBMPlexMono-Bold.ttf"),
+       url("../assets/fonts/IBMPlexMono-Bold.ttf"); }
+
+:root {
+  color-scheme: light; /* a book: light, whatever the screen prefers */
+  --serif: "Book Serif", "IBM Plex Serif", Georgia, "Times New Roman", serif;
+  --title: "Book Title", "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --sans: "Book Sans", "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "Book Mono", "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+  --ground: #eef0f4;     /* the desk the page lies on */
+  --page: #ffffff;
+  --ink: #1b2230;
+  --ink-soft: #465063;
+  --ink-faint: #737d90;
+  --rule: #dde1e8;
+  --wash: #f3f5f9;       /* a quiet panel on the page */
+  --heading: #0f1a33;
+  --blue: #2e5cb8;       /* the mark's stem, deepened for a white page */
+  --blue-soft: #e8effc;
+  --coral: #d2553b;      /* the mark's arms, deepened likewise */
+  --coral-soft: #fdeee9;
+  --green: #1f7a52;
+  --code-ground: #f4f6fa; /* a light panel: the book is paper, always */
+  --code-ink: #1b2230;
+  --code-dim: #737d90;
+  --code-prompt: #1f7a52;
+  --code-out: #465063;
+  --code-edge: #d9dee8;
+  --shadow: 0 1px 2px rgba(16, 26, 51, .06), 0 8px 28px rgba(16, 26, 51, .08);
+}
+
+/* ---- the page ---------------------------------------------------------- */
+
+html { background: var(--ground); }
+
+body {
+  font-family: var(--serif);
+  /* The page follows the window: it is the window less a margin, up to
+     78rem, and the type grows a little with it - 17px on a laptop, 20px on
+     a wide screen - so a wider page is not only longer lines. */
+  font-size: clamp(17px, 0.55vw + 11px, 20px);
+  line-height: 1.65;
+  color: var(--ink);
+  background: var(--page);
+  width: calc(100% - 6vw);
+  max-width: 78rem;
+  box-sizing: border-box;
+  margin: 2.2rem auto 3rem;
+  padding: 2.4rem 3.2rem 2.6rem;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (max-width: 760px) {
+  body { width: auto; margin: 0; padding: 1.4rem 16px 2rem; border-radius: 0; box-shadow: none; font-size: 17px; }
+}
+
+::selection { background: var(--blue-soft); }
+
+a { color: var(--blue); text-decoration: none;
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0 1px; background-position: 0 100%; background-repeat: no-repeat;
+    transition: background-size .15s; }
+a:hover { background-size: 100% 1px; }
+a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 2px; }
+
+p, ul, ol, dl, table, pre { margin: 0 0 1.05em; }
+strong, b { font-weight: 700; color: var(--heading); }
+
+/* ---- where you are ------------------------------------------------------ */
+
+/*
+ * The trail at the top and the foot of every page. The mark leads the top
+ * one, drawn here so that no page carries it: the stem and the arms of
+ * docs/logos.html's fifth concept.
+ */
+nav.trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem 1.1rem;
+  font-family: var(--title);
+  font-size: 14px;
+  letter-spacing: .02em;
+  color: var(--ink-faint);
+  padding-bottom: .9rem;
+  margin: 0 0 2rem;
+  border-bottom: 1px solid var(--rule);
+}
+nav.trail a { color: var(--ink-soft); }
+nav.trail a:hover { color: var(--blue); }
+nav.trail > a:first-child {
+  display: inline-flex; align-items: center; gap: .5rem;
+  font-weight: 600; color: var(--heading); letter-spacing: .04em; text-transform: uppercase;
+}
+nav.trail:not(.foot) > a:first-child::before {
+  content: "";
+  width: 22px; height: 22px; flex: none;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g transform='skewX(-10) translate(9 0)'><rect x='14' y='12' width='20' height='76' rx='2' fill='%232e5cb8'/><polygon points='86,12 62,12 36,50 60,50' fill='%23d2553b'/><polygon points='36,50 60,50 88,88 64,88' fill='%23d2553b'/></g></svg>") center / contain no-repeat;
+}
+nav.trail .next { margin-left: auto; color: var(--blue); }
+nav.trail .next::after { content: " \2192"; }
+nav.trail.foot {
+  margin: 2.8rem 0 0; padding: 1rem 0 0;
+  border-bottom: 0; border-top: 1px solid var(--rule);
+}
+
+/* ---- titles ------------------------------------------------------------- */
+
+p.part {
+  font-family: var(--title);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--coral);
+  margin: 0 0 .35rem;
+}
+
+h1, h2, h3, h4 { font-family: var(--title); font-weight: 600; color: var(--heading);
+                 text-wrap: balance; line-height: 1.15; }
+h1 { font-size: 44px; letter-spacing: -.01em; margin: 0 0 .9rem; }
+h2 { font-size: 27px; margin: 2.6rem 0 .8rem; padding-top: 1.1rem; position: relative; }
+h2::before { content: ""; position: absolute; top: 0; left: 0; width: 2.4rem; height: 3px;
+             border-radius: 2px; background: var(--coral); }
+h3 { font-size: 20px; color: var(--blue); margin: 1.9rem 0 .5rem; }
+h4 { font-size: 17px; margin: 1.4rem 0 .4rem; }
+
+p.lead {
+  font-size: 21px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  margin-bottom: 1.8rem;
+}
+
+/* ---- asides ------------------------------------------------------------- */
+
+p.note, p.why, div.note {
+  background: var(--wash);
+  border-radius: 10px;
+  padding: .9rem 1.1rem .9rem 1.2rem;
+  border-left: 4px solid var(--blue);
+  color: var(--ink-soft);
+}
+p.why { border-left-color: var(--coral); font-style: italic; }
+p.warn, div.warn { background: var(--coral-soft); border-radius: 10px;
+                   padding: .9rem 1.1rem; border-left: 4px solid var(--coral); }
+
+blockquote { margin: 1.2em 0; padding: .2rem 0 .2rem 1.2rem; border-left: 3px solid var(--rule);
+             color: var(--ink-soft); font-style: italic; }
+
+/* ---- code --------------------------------------------------------------- */
+
+code, kbd, samp, pre { font-family: var(--mono); font-variant-ligatures: none; }
+
+code {
+  font-size: .84em;
+  color: var(--heading);
+  background: var(--wash);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: .06em .32em;
+  white-space: nowrap;
+}
+a code { color: var(--blue); }
+
+kbd {
+  font-size: .8em;
+  color: var(--heading);
+  background: var(--page);
+  border: 1px solid var(--rule);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: .05em .4em;
+}
+
+pre {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--code-ink);
+  background: var(--code-ground);
+  border: 1px solid var(--code-edge);
+  border-left: 3px solid var(--blue);
+  border-radius: 8px;
+  padding: 1rem 1.2rem;
+  overflow-x: auto;
+  tab-size: 4;
+}
+pre code { background: none; border: 0; padding: 0; color: inherit; font-size: inherit; white-space: pre; }
+
+/*
+ * An example to try at the prompt: what you type in <kbd>, what comes back
+ * plain. The book's suite types every one and holds the page to it
+ * (`data-expect`), and the label says so.
+ */
+pre.try { position: relative; color: var(--code-out); padding-top: 2.1rem; border-left-color: var(--green); }
+pre.try::before {
+  content: "Try it at the prompt";
+  position: absolute; top: .6rem; left: 1.2rem;
+  font-family: var(--title); font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--code-prompt);
+}
+pre.try kbd {
+  font-size: inherit; background: none; border: 0; padding: 0;
+  color: var(--code-ink); font-weight: 700;
+}
+
+/* Lua or C to read rather than type. */
+pre.code { position: relative; padding-top: 2.1rem; }
+pre.code::before {
+  content: "Code";
+  position: absolute; top: .6rem; left: 1.2rem;
+  font-family: var(--title); font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--code-dim);
+}
+
+/* ---- lists, tables, definitions ----------------------------------------- */
+
+ul, ol { padding-left: 1.3em; }
+li { margin: .3em 0; }
+li::marker { color: var(--coral); }
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.45;
+  display: block;
+  overflow-x: auto;
+}
+th, td { text-align: left; vertical-align: top; padding: .55rem .9rem .55rem 0;
+         border-bottom: 1px solid var(--rule); }
+th {
+  font-family: var(--title);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  border-bottom: 2px solid var(--rule);
+}
+td { font-variant-numeric: tabular-nums; }
+td code { white-space: nowrap; }
+
+/* A function and what it does: the Be Book's reference shape. */
+dl dt {
+  font-family: var(--mono);
+  font-size: 15.5px;
+  color: var(--heading);
+  margin-top: 1.4rem;
+  padding: .35rem .7rem;
+  background: var(--blue-soft);
+  border-left: 3px solid var(--blue);
+  border-radius: 0 6px 6px 0;
+  overflow-x: auto;
+}
+dl dd { margin: .5rem 0 0 .2rem; }
+dl dd > p:last-child { margin-bottom: 0; }
+
+img {
+  display: block; max-width: 100%; height: auto;
+  margin: 1.6rem 0 .5rem;
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+p.caption { font-family: var(--sans); font-size: 14px; color: var(--ink-faint); margin-top: 0; }
+
+hr { border: 0; border-top: 1px solid var(--rule); margin: 2.4rem 0; }
+
+/* The author's name under the prologue. */
+p.signature { font-family: var(--title); font-weight: 600; font-size: 19px;
+              color: var(--heading); margin-top: 2rem; }
+
+/* ---- the contents: a cover ---------------------------------------------- */
+
+/* No `overflow` here: on body it is the window's, and the page stops
+   scrolling. The heading rounds its own top corners instead. */
+body.cover { padding-top: 0; }
+
+.cover-head {
+  margin: 0 -3.2rem 2.4rem;
+  padding: 3.4rem 3.2rem 2.6rem;
+  color: var(--ink);
+  background:
+    radial-gradient(110% 140% at 0% 0%, var(--blue-soft), transparent 62%),
+    radial-gradient(90% 120% at 100% 100%, var(--coral-soft), transparent 58%),
+    var(--page);
+  border-bottom: 1px solid var(--rule);
+  border-radius: 14px 14px 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.6rem 2rem;
+  align-items: center;
+}
+.cover-head .mark { width: 96px; height: 96px; }
+.cover-head p.part { color: var(--coral); }
+.cover-head h1 { color: var(--heading); font-size: 56px; margin: 0; }
+.cover-head p.lead { grid-column: 1 / -1; color: var(--ink-soft); margin: 0; max-width: 56rem; }
+
+@media (max-width: 760px) {
+  .cover-head { margin: 0 -16px 1.6rem; padding: 2.2rem 16px 2rem; grid-template-columns: 1fr; border-radius: 0; }
+  .cover-head .mark { width: 64px; height: 64px; }
+  .cover-head h1 { font-size: 40px; }
+}
+
+.intro { max-width: 60rem; }
+
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: 1.2rem;
+  margin-top: 1.8rem;
+}
+.parts section {
+  background: var(--wash);
+  border-radius: 12px;
+  padding: 1.3rem 1.4rem 1.1rem;
+  border-top: 4px solid var(--blue);
+}
+.parts section:nth-child(2) { border-top-color: var(--coral); }
+.parts section:nth-child(3) { border-top-color: var(--green); }
+.parts section:nth-child(4) { border-top-color: var(--ink-faint); }
+.parts h2 { margin: 0 0 .2rem; padding: 0; font-size: 23px; }
+.parts h2::before { display: none; }
+.parts section > p { font-family: var(--sans); font-size: 14.5px; color: var(--ink-faint); margin: 0 0 .7rem; }
+.parts ul { list-style: none; padding: 0; margin: 0 0 .4rem; }
+.parts li { margin: 0; padding: .42rem 0; border-top: 1px solid var(--rule);
+            font-family: var(--sans); font-size: 14.5px; line-height: 1.4; color: var(--ink-faint); }
+.parts li:first-child { border-top: 0; }
+.parts li a { font-family: var(--title); font-weight: 600; font-size: 16.5px; display: inline-block; margin-right: .2rem; }
+.parts h2 + p + ul + h2 { margin-top: 1.2rem; }
+.parts section h2:not(:first-child) { margin-top: 1.3rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  a { transition: none; }
+}
+
+/* The foreword, first thing after the introduction on the cover. */
+.prologue-link {
+  display: flex; gap: 1.2rem; align-items: baseline; flex-wrap: wrap;
+  margin: 1.6rem 0 0; padding: 1.1rem 1.4rem;
+  background: var(--coral-soft); border-radius: 12px;
+}
+.prologue-link a { font-family: var(--title); font-weight: 600; font-size: 21px; }
+.prologue-link span { font-family: var(--sans); font-size: 15px; color: var(--ink-soft); }

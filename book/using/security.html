@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Using Kosmos</span></nav>
+
+<p class="part">Using Kosmos</p>
+<h1>Security</h1>
+<p class="lead">What keeps one program from another, where passwords are kept and what protects them, what a private window and the VPN do - and, said plainly, what this machine exposes today and what is still to be built.</p>
+
+<h2>A program reaches only what it was handed</h2>
+
+<p>On most systems a program can try to open any file by its name, and a list of permissions decides whether it may. Kosmos works the other way round. A program starts with a short list of what it was given - <code>/Home</code>, the console, the network - each a <b>capability</b>: a handle the kernel, Nebula, keeps for the program, which it uses by its place in its own list. There is no name that reaches anything the program was not given, no global table to look through, and no path to guess. Asked for something outside its list, the answer is not "permission denied" but <b>no such path</b>: for that program the thing does not exist.</p>
+
+<p>The prompt's own list shows it: <code>fs.mounts()</code> is every prefix this process was handed, and nothing outside them can be named. <code>/Keyring</code>, where the machine's passwords are kept, sits on the same disk as <code>/Home</code>, and the prompt cannot reach it, because nothing ever handed it there:</p>
+
+<pre class="try" data-expect="no such path|/Kosmos|/Temporary"><kbd>kosmos&gt; ls /Keyring</kbd>
+ls: /Keyring: no such path
+<kbd>kosmos&gt; print(table.concat(fs.mounts(), " "))</kbd>
+/Devices /Devices/console ... /Drives /Home ... /Kosmos/Apps ... /Kosmos/Programs ... /Network ... /Running /Temporary</pre>
+
+<p>Powers beyond the ordinary are handed out by word. An application says in its opening comment what it needs - <code>-- kosmos: needs audio</code> - and is granted that power or that device only if it says so: <code>processes</code> to see and end other programs, <code>audio</code> to make sound in the audio band, <code>network</code>, <code>camera</code>, <code>midi</code>, <code>profile</code>, <code>screen</code>, <code>desktop</code> to borrow the screen, <code>keyring</code> and a few more. A word is honoured only where it can be: <code>network</code> grants nothing on a machine with no network card, and <code>keyring</code> only to an application in <code>/Kosmos/Apps</code>, the system's own image - so a copy of Passwords put in <code>/Home</code> lists nothing.</p>
+
+<pre class="try" data-expect="keyring|screen network vpn"><kbd>kosmos&gt; print(table.concat(fs.getattr("/Kosmos/Apps/passwords.lua").needs, " "))</kbd>
+keyring
+<kbd>kosmos&gt; print(table.concat(fs.getattr("/Kosmos/Apps/deskbar.lua").needs, " "))</kbd>
+screen network vpn</pre>
+
+<p>And every program runs in an address space of its own. A program that crashes, or is hostile, cannot read or write another's memory, and the servers and drivers that do the system's work are ordinary programs in the same position. A server checks nothing it does not have to: what crosses into it is a message of a fixed shape, so most wrong requests cannot even be expressed.</p>
+
+<h3>What every program is handed today</h3>
+
+<p>The principle is built; using it narrowly is not, yet. Today <b>every program is handed all of <code>/Home</code>, to read and to write</b>, whatever it declares - an installed game included - along with <code>/Drives</code>, <code>/Network</code> and <code>/Temporary</code>. Handing an application only what it declares, or only its own folder, was proposed and set aside until the system has been used enough to know what the limits should be; it is on the roadmap as <i>per-launcher permissions</i>. What is kept from every program already: <code>/Keyring</code>, and the raw sectors of <code>/Home</code>'s own partition, which <code>/Devices/blocks</code> does not give out, so the filesystem cannot be read around.</p>
+
+<h2>Passwords and the keyring</h2>
+
+<p>The <b>keyring</b> is a server that keeps the passwords this machine signs in with, so none is typed twice: a shared folder on a Mac, a mail account, a VPN's private key. <b>Passwords</b>, in the System section, is its window: the kinds down the side, a searchable list, and the entry chosen - its account, its address, its password as dots with <b>Show</b>, when it was made, changed and last used, what uses it, the shares it opens and whether they connect when Kosmos starts, and notes of your own. You can edit an entry's title and notes, <b>Sign in again...</b> to replace its password, and <b>Delete...</b>, which asks first and says what will follow. Passwords are never added by hand: an entry is made by whatever signs in with it, and only once the server has accepted the password, so a mistyped one is never remembered.</p>
+
+<h3>How it is kept</h3>
+
+<ul>
+<li><b>Outside <code>/Home</code></b>, in <code>/Keyring</code> at the root of the disk. A copy of your home - a backup, your home on another machine - carries none of it.</li>
+<li><b>Sealed whole</b>, with AES-256-CCM, under a key of 32 random bytes made for this machine. The file says nothing, not even which servers this machine signs into.</li>
+<li><b>Behind doors.</b> The keyring answers by which door a request came through, not by who claims to be asking. The SMB client's door hands it the password it signs in with; the mail server's and the VPN's do the same for theirs; Passwords' door lists, shows, edits and forgets. No other program holds any door, and the disk's door every program has reaches only <code>/Home</code>.</li>
+</ul>
+
+<p><b>What that protects, and what it does not.</b> No program on this machine can read a password, list them or delete one. But nobody is asked for a password at boot: the keyring opens with a key kept on the same disk, beside the file. So <b>anybody at the keyboard</b> can open Passwords and press Show; and <b>a lost stick, or a copy of a QEMU disk image, gives up everything the keyring holds</b>, the key being next to the lock. That was a choice of convenience, made knowingly. The login below is what changes it.</p>
+
+<h2>Private windows in JetSki</h2>
+
+<p>A <b>private window</b> - <b>New private window</b> in JetSki's menu, <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>N</kbd>, <b>Open link in a private window</b>, or <code>jetski --private</code> - leaves nothing on the machine once it closes: no history, no cookies or site data, no cache on disk, no tabs to reopen. It is a JetSki process of its own whose web engine keeps its data in memory, and whose network process is not handed <code>/Home</code> at all, so it cannot write browsing data even by mistake. It also gives sites less to recognise you by: every tracker list on, third-party cookies refused, and a request not to sell or share sent with every page. Its header is deep violet with a mask and the word <i>Private</i>, and its button in the bar says so too. What you choose to keep - a favorite, a saved page, a download - is kept. What it does not do, and its start page says so: it does not hide your address from the sites you visit or from your network.</p>
+
+<p>Every JetSki window blocks adverts and trackers with WebKit's own content blocker and refuses third-party cookies; <a href="../system/web.html">The web</a> has more.</p>
+
+<h2>The VPN</h2>
+
+<p>A VPN carries everything this machine sends through an encrypted tunnel to a server elsewhere, so the network you are on sees only that you talk to that server, and the sites you visit see the server's address rather than yours. Kosmos speaks <b>WireGuard</b>, the protocol most providers offer. Add one in the <b>Network</b> application from the <code>.conf</code> file your provider gives you, or make one by hand for a server of your own; the private key goes into the keyring. Switch it on there or from its key in the Deskbar - filled while connected, hollow while connecting, struck through while traffic is blocked. While a VPN that should carry everything is not up, nothing leaves the machine except to the VPN's server, unless you turn that off. Names are looked up through the tunnel too. At the prompt: <code>vpn</code>, <code>vpn on &lt;name&gt;</code>, <code>vpn off</code>, <code>vpn status</code>. It does not hide what you do from the VPN's provider, nor stop a site recognising you by a cookie. <a href="network.html">The network</a> has the rest.</p>
+
+<h2>What this machine exposes today</h2>
+
+<p>Kosmos can serve four things to other computers, all set up in the <b>Servers</b> application. All four let in only machines on this machine's own network - a connection from outside its subnet is closed unanswered - but within that network:</p>
+
+<table>
+<tr><th>Server</th><th>What it gives, and to whom</th></tr>
+<tr><td><b>Command line</b> (<code>telnetd</code>, port 23)</td><td>A prompt on this machine, <b>with no password at all, by design</b>, to anybody on the network: every file in <code>/Home</code>, and the power to start and end programs. Telnet is not encrypted either, so what is typed can be read on the way.</td></tr>
+<tr><td><b>Screen</b> (<code>vncd</code>, port 5900)</td><td>The screen, to a VNC viewer. Looked at only, unless Servers says a viewer may also use the keyboard and pointer (or the boot line carries <code>opt/kosmos/vnc=control</code>). <b>A password only if one is set</b> in Servers - and VNC's own password is weak: eight characters, under a cipher broken long ago. It keeps out a casual visitor, not a determined one.</td></tr>
+<tr><td><b>Web</b> (<code>httpd</code>, port 80)</td><td>The files in <code>/Home/www</code> (or the folder chosen), static, to anybody, with no password.</td></tr>
+<tr><td><b>File sharing</b> (SMB, port 445)</td><td>The folders of <code>/Home</code> you choose to share, to a Mac's Finder or Windows, signed into with the account and password you set in Servers.</td></tr>
+</table>
+
+<p><b>When they run.</b> A server starts with the machine only if Servers has been told to start it, and on a development stick, whose boot line starts the command line by itself (<code>opt/kosmos/telnetd</code>). Otherwise each is started and stopped from Servers. While the screen or the command line is being served, the Deskbar shows it - a screen, a terminal - dim with nobody connected and lit while somebody is; clicking either opens Servers, where a session can be disconnected. And anyone at the keyboard has the whole machine, because nothing asks who they are.</p>
+
+<h2>What is designed and not built</h2>
+
+<p>A <b>login: one password, asked before the desktop.</b> One password and no user name, because there is one person on the machine. It would be asked at boot before any window, again after <kbd>Super</kbd> <kbd>L</kbd> or a few idle minutes, drawn by the window manager itself so that no application hears what is typed. The password would never be stored: what is stored is the keyring's key, sealed under a key made from the password by a slow hash, so the keyring opens only with the right password and its key no longer sits beside its file. And it would reach the network: the command line would ask for the same password before giving a prompt, and the screen would be served only by a machine that has one. It is designed (<code>docs/login.md</code>) and waiting to be agreed; it is the first of the two pieces of work pulled to the front of the roadmap on 29 November 2026. Until it is built, everything in <i>What this machine exposes today</i> above stands.</p>
+
+<p>Also on the roadmap: per-launcher permissions, so a program is handed only what it declares; and the Command line and Screen servers off in a build marked stable.</p>
+
+<h2>Underneath</h2>
+
+<ul>
+<li><b>Encryption is C, all of it</b>, in the Crypto Kit - every primitive held by its specification's test vectors. A Lua program is handed the operation, never the arithmetic.</li>
+<li><b>Random numbers</b> come from the processor's own generator where it has one (RDRAND on a PC) or QEMU's virtual one, checked by Nebula before any program sees them.</li>
+<li><b>No precompiled Lua.</b> Kosmos loads Lua only as source; Lua's bytecode loader checks nothing, so it is not used.</li>
+<li><b>A settings file cannot carry a program</b>: only values are read from it (<a href="preferences.html">Preferences</a>).</li>
+</ul>
+
+<p class="note">Capabilities are explained from the kernel's side in <a href="../system/nebula.html">Nebula, the kernel</a> and the namespace in <a href="../system/namespace.html">The namespace</a>. The keyring is <code>user/servers/keyring.c</code> and its shape <code>user/include/keyproto.h</code>; Passwords is <code>user/bin/apps/passwords.lua</code>; the network servers are <code>telnetd.lua</code>, <code>vncd.lua</code> and <code>httpd.lua</code> in <code>user/bin/programs/</code>, managed by <code>user/bin/apps/servers.lua</code>.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="preferences.html">Previous: Preferences</a></nav>
+</body>
+</html>

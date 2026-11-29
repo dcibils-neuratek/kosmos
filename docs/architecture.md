@@ -69,7 +69,7 @@ shell rather than underneath it.
        .   +--------+                                                   .
        ..................................................................
                                    |
-                        18 syscalls |  the whole interface
+                        86 syscalls |  the whole interface
                                    v
 ### What is inside one of those boxes
 
@@ -131,7 +131,7 @@ and that is a limitation rather than a principle. See `hal.md`.
 Three differences from the first picture, and they are the whole design.
 
 **The kernel does not know what a file is.** There is no `open` in the list of
-eighteen syscalls, because there is nothing for it to open. `/Temporary` is a
+eighty-six syscalls, because there is nothing for it to open. `/Temporary` is a
 process. `/bin` is a process. When `cat` reads a file it sends a message to
 another program and waits for the answer, exactly as it would over a network.
 
@@ -217,7 +217,12 @@ reserve** - the last thirty-second of memory, which only the kernel's own
 allocations may reach, so there is always room to start the process that ends
 it.
 
-### The syscall boundary - eighteen calls
+### The syscall boundary - eighty-six calls
+
+There were eighteen when this was first written, and these are they; the
+rest arrived with what needed them - threads, shared regions, interrupts
+for drivers, guests and virtual processors, pulses, entropy, the
+scheduler's controls - and `kernel/syscall.h` lists all eighty-six, 0 to 85:
 
 ```
    0 exit         6 reply          12 sysinfo

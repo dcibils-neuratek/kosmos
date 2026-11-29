@@ -2,9 +2,10 @@
 -- notify: say something as a notification, or read what has been said.
 --
 --   notify Render finished              a banner, titled that
---   notify Render finished | Kitchen.c3d, in 4 min 12 s
---                                       with a line under the title
---   notify --alert Timer | The 25 minutes are up
+--   notify "Render finished | Kitchen.c3d, in 4 min 12 s"
+--                                       with a line under the title - quoted,
+--                                       or the shell takes the bar for a pipe
+--   notify --alert "Timer | The 25 minutes are up"
 --                                       one that stays until it is closed
 --   notify --open /Home/Renders Render finished
 --                                       and what a press on it opens
@@ -16,12 +17,16 @@
 -- (`notifyproto.h`), not the post's.
 
 local notify = use("/Kosmos/Libraries/notify.lua")
-local text = tostring(args or ""):match("^%s*(.-)%s*$")
+local files = use("/Kosmos/Libraries/files.lua")
+
+-- The words as the shell split them, quotes taken off and put back
+-- together: `notify "Kettle | ready"` is one word with the bar in it.
+local text = table.concat(files.words(args), " "):match("^%s*(.-)%s*$")
 
 if text == "" then
-  print("usage: notify <title> [| <line>]   say something")
-  print("       notify --alert <title> [| <line>]   one that stays until closed")
-  print("       notify --open <path> <title> [| <line>]   and what a press opens")
+  print('usage: notify <title>, or "<title> | <line>" quoted   say something')
+  print('       notify --alert "<title> | <line>"   one that stays until closed')
+  print('       notify --open <path> "<title> | <line>"   and what a press opens')
   print("       notify --list | --clear")
   return
 end

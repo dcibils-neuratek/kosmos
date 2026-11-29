@@ -5155,18 +5155,50 @@ and it has never once worked.
 The prompt, as a place to work.
 
 THE LINE YOU ARE TYPING
-  up / down            the lines typed before, thirty-two of them
-  backspace            the only editing there is - there is no cursor
+  up / down            the lines typed before; they survive a reboot,
+                       in /Home/Preferences/shell/history
+  backspace            the editing there is, until the line editor's
+                       keys arrive
   Control-C            abandon the line and start a fresh one
+  !! !$ !grep ^a^b     the last line, its last word, the last grep,
+                       the last line with a changed to b
+  history              the lines kept, numbered; !12 runs one again
 
-A PATH WITH A SPACE IN IT
-  "/Home/My Pictures"  in double quotes, everywhere a path is typed;
-                       inside them \" is a quote and \\ a backslash.
-                       A path without a space is typed as it always was
+QUOTING
+  "/Home/My Pictures"  double quotes: one word; $x still expands
+  'it costs $5'        single quotes: nothing inside is special
+  My\ Pictures         a backslash: the next character as itself
+
+PUTTING PROGRAMS TOGETHER
+  ls | sort -r | head -n 3     each one's output the next one's input
+  devices > dev.txt            into a file; >> adds to the end of it
+  wc < dev.txt                 a file as the input
+  ls x && echo ok || echo no   the second if the first worked, else the third
+  a ; b                        one after the other, whatever happened
+  say 90 later &               started and not waited for; `jobs`, `fg`
+  echo $?                      how the last one ended: 0 is success
+  echo $((7 / 2 + n++))        integer arithmetic, as C's
+  echo {a,b}c {1..3}           ac bc 1 2 3
+  echo $(ls | wc)              what a command printed, as words
+  ls *.lua  ls **/*.png        names that match, here or at any depth
+
+SCRIPTING
+  x=1; echo $x                 a variable; a Lua global with a plain
+                               value is one too
+  for f in *.txt; do wc $f; done
+  if [ -f a.txt ]; then echo yes; else echo no; fi
+  while read line; do echo "$line"; done < a.txt
+  greet() { echo "hello $1"; }  then `greet you`
+  ./tidy.sh a b                a file of these lines, $1 and $2 inside
+  alias h='ls /Home'           a word that stands for a line
+  /Home/Preferences/shell/rc   run when the prompt starts: aliases,
+                               functions, PROMPT='%~> '
 
 MOVING AROUND
   pwd                  where you are
-  cd <path>            somewhere else; `cd` alone goes to /
+  cd <path>            somewhere else; `cd` alone goes to /Home
+  cd -                 back where you were
+  pushd <path> / popd  somewhere, and back again later
   ls [path]            one level
   tree [path]          all of them, from here down
 
@@ -5219,20 +5251,23 @@ WHERE THINGS LIVE
 different server, and `ls /` shows exactly the ones this process was
 handed.
 
-TWO RULES THAT WILL CATCH YOU
-  A line with Lua punctuation in it is Lua, not a command. `grep [ f`
-  is evaluated and fails; `/grep [ f` runs the program.
+ONE RULE THAT WILL CATCH YOU
+  A line that is Lua is run as Lua: `print(1 + 1)`, `fs.list("/")`,
+  `2 + 2`. Anything Lua cannot make sense of is a command line. When a
+  word is both, `/grep` is the program.
 
-  There are no pipes and no redirection. `|` and `>` are not spelled
-  differently here, they are absent - a shell that composed programs
-  that way would need a stream between two processes, and what this
-  system has between processes is messages and shared memory.
+  A pipe here is the shell holding the bytes between two programs, one
+  after the other, rather than a stream between two running processes:
+  what this system has between processes is messages and shared memory.
+  `docs/shell.md` has the whole account.
 
 WHAT IS DELIBERATELY MISSING
   chmod, chown, sudo, useradd - there are no users and no permission
   bits. What you may reach is decided by the capabilities you were
   handed, which is not something a command can change.
   man - it is `help`.
+  Control-Z, bg, trap, signals, fork - a program is not interrupted
+  from outside, and a subshell is this shell putting its state back.
 ]=]
 
   topics.fs = [=[
@@ -5576,28 +5611,6 @@ query. `find` and `watch` are built on exactly these two calls.
     return kit and kit.quote(word) or tostring(word)
   end
 
-  commands.pwd = function()
-    out(cwd .. "\n")
-  end
-
-  commands.cd = function(arg)
-    local target = resolve(words(arg)[1] or "/")
-
-    -- Checked by asking. There is no directory object to look up: a path is
-    -- a directory exactly when whoever serves it will list it, which is the
-    -- only definition that means anything across three different servers.
-    local entries, err = ns.list(target)
-
-    if not entries then
-      out("cd: " .. target .. ": " .. tostring(err) .. "\n")
-      return
-    end
-
-    -- `cd /home` is `/Home`, as its mount spells it.
-    cwd = ns.canonical(target)
-    out(cwd .. "\n")
-  end
-
   --------------------------------------------------------------------------
   -- Commands that are Lua programs.
   --
@@ -5653,15 +5666,6 @@ query. `find` and `watch` are built on exactly these two calls.
     out(name .. " defined; run it as /" .. name .. "\n")
   end
 
-  -- A trailing `&` detaches, as it does in every other shell: the program
-  -- is started rather than run, and the prompt comes straight back. That is
-  -- what a status bar wants and what a `cat` never does.
-  local function split_detach(argument)
-    local without = argument:match("^(.-)%s*&%s*$")
-    if without then return without, true end
-    return argument, false
-  end
-
   --------------------------------------------------------------------------
   -- Running a program.
   --
@@ -5673,7 +5677,78 @@ query. `find` and `watch` are built on exactly these two calls.
   -- no inherited environment, no global tree: the program gets exactly the
   -- capabilities named here and can pass on no more than it holds.
   --------------------------------------------------------------------------
-  local function run_program(name, argument, detach)
+  --
+  -- **A program's console served by the shell** (`docs/shell.md`, step S2):
+  -- for a pipe, a `>` or a `<`, the program is handed an endpoint of the
+  -- shell's own as its `/Devices/console`, and this answers it as
+  -- `terminal.lua` answers its child - a WRITE kept rather than shown, a
+  -- READ answered from what the shell is feeding it, line by line, and
+  -- `CON_ERR_END` when that is spent - until the program ends. Control-C
+  -- still reaches it: POLL asks the real console. There is no descriptor to
+  -- hand between processes (`design.md` §17), so the shell holds the bytes.
+  --
+  local con_kit
+
+  local function serve_child(cons, id, input, capture)
+    con_kit = con_kit or sys.kit("console")
+
+    local con = con_kit
+    local kept, lines, at = {}, {}, 1
+
+    if input then
+      for line in input:gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+      local last = input:match("([^\n]+)$")
+      if last then lines[#lines + 1] = last end
+    end
+
+    while true do
+      local bytes, who = sys.receive_raw(cons, false, 1)
+
+      if bytes and con then
+        local req = con.decode_request(bytes)
+        local reply
+
+        if not req then
+          reply = { error = con.ERR_BAD_OP }
+        elseif req.op == con.WRITE then
+          -- Kept for the next stage or the file; shown, as it comes, when
+          -- only its input was the shell's.
+          if capture then
+            kept[#kept + 1] = req.text
+          else
+            write_text(ns, "/Devices/console", req.text,
+                       (req.colour ~= 0) and req.colour or nil)
+          end
+          reply = {}
+        elseif req.op == con.READ then
+          if lines[at] then
+            reply = { line = lines[at] }
+            at = at + 1
+          else
+            reply = { error = con.ERR_END or con.ERR_NO_READER }
+          end
+        elseif req.op == con.POLL then
+          reply = { seen = ns.interrupted("/Devices/console") == true and 1 or 0 }
+        elseif req.op == con.KEYS then
+          reply = {}
+        else
+          reply = { error = con.ERR_BAD_OP }
+        end
+
+        pcall(sys.reply_raw, who, con.encode_reply(reply))
+      end
+
+      -- Whoever ended: this program ends the serving; anything else was a
+      -- job started with `&`, collected as `reap` would have.
+      local ended, code = sys.wait(true)
+
+      while ended and ended ~= id do ended, code = sys.wait(true) end
+
+      if ended == id then return code or 0, table.concat(kept) end
+    end
+  end
+
+  local function run_program(name, argument, detach, how)
     local path, page = ns.program(name)
 
     -- A retired window's name: System Monitor, on its page (`ns.program`).
@@ -5692,11 +5767,19 @@ query. `find` and `watch` are built on exactly these two calls.
     local ep = sys.endpoint()
     if not ep then return false, "no endpoint for the program" end
 
+    -- Its console the shell's to serve, when what it prints is kept or
+    -- what it reads is given (`serve_child`); started detached, since the
+    -- runner answers an attached call only when the program has ended.
+    local cons = how and (how.capture or how.input ~= nil) and sys.endpoint() or nil
+    local served = cons ~= nil
+
+    if served then detach = true end
+
     -- What the program declared, and what this shell may hand on
     -- (`spawn_grants`). The camera, MIDI and the rest go on the end, so
     -- everything before them keeps its number; their places are said in
     -- the request.
-    local caps = { ep, console_cap, ramfs_cap, bin_cap, devices_cap,
+    local caps = { ep, cons or console_cap, ramfs_cap, bin_cap, devices_cap,
                    lib_cap, app_cap, disk_cap, audio_cap, net_cap,
                    blocks_cap, drives_cap, backlight_cap, notify_cap,
                    share_cap }
@@ -5714,13 +5797,15 @@ query. `find` and `watch` are built on exactly these two calls.
 
     if not id then
       sys.destroy(ep)
+      if cons then sys.destroy(cons) end
       return false, why or "could not start a process for it"
     end
 
     -- A command line too long for a message is refused, as `launch`
     -- refuses it (18.734): raised, it ended the shell that typed it.
     local sent, reply = pcall(sys.call, ep, {
-      path = path, args = argument or "", cwd = cwd,
+      path = path, args = argument or "", cwd = how and how.cwd or cwd,
+      piped = how and how.input ~= nil or nil,
       detach = detach and true or false,
       console = 1, data = 2, bin = 3, devices = 4, lib = 5, app = 6,
       disk = 7, audio = 8, net = 9, blocks = 10, drives = 11,
@@ -5740,8 +5825,16 @@ query. `find` and `watch` are built on exactly these two calls.
     sys.destroy(ep)
 
     if not sent then
+      if cons then sys.destroy(cons) end
       sys.wait()
       return false, ("its command line, %d bytes, is too long to hand to it"):format(#(argument or ""))
+    end
+
+    if served then
+      local code, output = serve_child(cons, id, how.input, how.capture)
+
+      sys.destroy(cons)
+      return code == 0, nil, code, output, id
     end
 
     -- A detached program is still running; waiting for it would be exactly
@@ -5749,36 +5842,14 @@ query. `find` and `watch` are built on exactly these two calls.
     if not detach then sys.wait() end
 
     if not reply then return false, "the program did not answer" end
-    if not reply.ok then return false, reply.error end
 
-    return true
-  end
+    -- Its code as the runner heard it (`sys.exit`, or 1 for an error), so
+    -- `$?` and `&&` mean what they say.
+    local code = math.tointeger(reply.code) or (reply.ok and 0 or 1)
 
-  commands.run = function(arg)
-    if arg == "" then
-      out("usage: run <program or file> [arguments]\n")
-      out("`ls /bin` lists the programs. A bare program name works too,\n")
-      out("and so does a file from where you are: ./hello.lua\n")
-      return
-    end
+    if not reply.ok then return false, reply.error, code, nil, id end
 
-    local first, rest = words(arg, 1)
-    local name = first[1]
-
-    if not name then return end
-
-    local argument, detach = split_detach(rest)
-
-    -- A file, from where you are, as the prompt takes one.
-    if name:match("%.lua$") or name:find("/", 1, true) then
-      name = tidy(resolve(name))
-    end
-
-    local ok, err = run_program(name, argument, detach)
-
-    -- A program that ended with `sys.exit` and a code has said why itself;
-    -- only an error is the shell's to say.
-    if not ok and err ~= nil then out("run: " .. tostring(err) .. "\n") end
+    return true, nil, code, nil, id
   end
 
   commands.clear = function()
@@ -5809,7 +5880,14 @@ query. `find` and `watch` are built on exactly these two calls.
     out("                      description\n")
 
     for _, name in ipairs(names) do
-      local d = ns.read("/Devices/" .. name)
+      --
+      -- Not the console: it is described above, and a read of it is a line
+      -- of input, so reading it here waited for one - `devices` stopped
+      -- after `/Devices/clock` until somebody typed.
+      --
+      if name == "console" then goto next end
+
+      local d = ns.read("/Devices/" .. name) or {}
       local summary = ""
 
       if name == "cpu" then
@@ -5830,6 +5908,8 @@ query. `find` and `watch` are built on exactly these two calls.
       end
 
       out(string.format("  /Devices/%-10s %s\n", name, summary))
+
+      ::next::
     end
   end
 
@@ -5949,47 +6029,6 @@ query. `find` and `watch` are built on exactly these two calls.
     out("unknown one.\n")
   end
 
-  commands.alias = function(arg)
-    if arg == "" then
-      local names = {}
-      for k in pairs(aliases) do names[#names + 1] = k end
-      table.sort(names)
-      if #names == 0 then
-        out("No aliases yet. Make one:\n\n")
-        out("  alias ll devices\n")
-        out("  alias m=monitor\n")
-        return
-      end
-
-      for _, k in ipairs(names) do
-        out(string.format("  %-12s -> %s\n", k, aliases[k]))
-      end
-      return
-    end
-
-    -- Either spelling. `%S+` cannot be used for the name: it is greedy, so
-    -- on `m=monitor` it swallows the whole thing and leaves no target - which
-    -- is precisely the spelling this command's own usage line promises.
-    local name, target = arg:match("^([%w_%-]+)%s*=%s*(%S+)$")
-
-    if not name then
-      name, target = arg:match("^([%w_%-]+)%s+(%S+)$")
-    end
-
-    if not name or not target then
-      out("usage: alias <name> <command>   or   alias <name>=<command>\n")
-      return
-    end
-
-    if not commands[target] and not aliases[target] then
-      out("there is no command called " .. target .. "\n")
-      return
-    end
-
-    aliases[name] = target
-    out(name .. " -> " .. target .. "\n")
-  end
-
   commands.commands = function()
     local names = {}
     for k in pairs(commands) do names[#names + 1] = k end
@@ -6003,8 +6042,6 @@ query. `find` and `watch` are built on exactly these two calls.
     out("makes one.\n")
   end
 
-  -- Shipped so that the listing is reachable under the word most people try.
-  aliases.aliases = "alias"
 
 
 
@@ -6052,6 +6089,50 @@ query. `find` and `watch` are built on exactly these two calls.
     end,
   }
   setmetatable(env, { __index = _G })
+
+  --
+  -- **`use` at the prompt, as a program has it** (29 November 2026): a kit
+  -- by its name, `use("/Kosmos/Kits/crypto")`, and a Lua library by its
+  -- file, loaded into this environment. It hands out nothing the prompt
+  -- had not got - a kit is code run in your own process, and a library
+  -- reads what this namespace reaches - and it makes a line at the prompt
+  -- a script that reaches the system, as the book's examples are written.
+  --
+  local prompt_loaded = {}
+
+  env.use = function(path)
+    local key = tostring(path):lower()
+
+    if prompt_loaded[key] ~= nil then return prompt_loaded[key] end
+
+    local kit = key:match("^/kosmos/kits/([%w_]+)$")
+
+    if kit then
+      local value, why = sys.kit(kit)
+
+      if not value then error(("use: %s: %s"):format(path, tostring(why)), 2) end
+
+      prompt_loaded[key] = value
+      return value
+    end
+
+    local source, err = ns.read(path)
+
+    if type(source) ~= "string" then
+      error(("use: %s: %s"):format(path, tostring(err or "no such file")), 2)
+    end
+
+    local chunk, why = load(source, "=" .. path, "t", env)
+
+    if not chunk then error(("use: %s"):format(tostring(why)), 2) end
+
+    local value = chunk()
+
+    if value == nil then value = true end
+
+    prompt_loaded[key] = value
+    return value
+  end
 
   --------------------------------------------------------------------------
   -- What machine this turned out to be, before what to type at it.
@@ -6223,193 +6304,197 @@ query. `find` and `watch` are built on exactly these two calls.
     end
   end
 
+  --------------------------------------------------------------------------
+  -- **The shell** (`docs/shell.md`): the library `user/lib/shell/`, which
+  -- a Terminal shares and the host test holds - quoting, variables,
+  -- pipes, redirection, globbing, history, completion, scripts. What this
+  -- function keeps is what only the machine's prompt has: the commands
+  -- that are the machine's, help, and the runner with its capabilities.
+  --
+  -- This process has no `use`, so the library's files are loaded here,
+  -- each once, into an environment that has this namespace as `fs`.
+  --------------------------------------------------------------------------
+  local shell_libs = {}
+
+  local function shell_use(path)
+    local key = path:lower()
+
+    if key == "/kosmos/libraries/files.lua" then return files_door() end
+
+    if shell_libs[key] == nil then
+      local source = ns.read(path)
+      local chunk, why = nil, source
+
+      if type(source) == "string" then
+        chunk, why = load(source, "=" .. path, "t",
+                          setmetatable({ fs = ns, use = shell_use }, { __index = _G }))
+      end
+
+      if not chunk then error(path .. ": " .. tostring(why), 0) end
+
+      shell_libs[key] = chunk()
+    end
+
+    return shell_libs[key]
+  end
+
+  -- The machine's commands, as the library calls them: argv and a context
+  -- whose `write` is where the output goes, so `devices > /Home/d.txt`
+  -- works. They print through `out`, so `out` points there for the call.
+  local function host_command(fn)
+    return function(_, ctx)
+      local saved = out
+
+      out = function(text) ctx.write(text) end
+
+      local ok, e = pcall(fn, ctx.rest or "")
+
+      out = saved
+
+      if not ok then error(e, 0) end
+
+      return 0
+    end
+  end
+
+  -- A proxy rather than a copy, so a command `def` makes later is there.
+  local host = setmetatable({}, {
+    __index = function(_, name)
+      local fn = rawget(commands, name)
+
+      return fn and host_command(fn) or nil
+    end,
+    __pairs = function()
+      return function(_, k)
+        local name = next(commands, k)
+
+        if name == nil then return nil end
+
+        return name, host_command(commands[name])
+      end, nil, nil
+    end,
+  })
+
+  local shell = shell_use("/Kosmos/Libraries/shell/shell.lua")
+
+  local sh = shell.new{
+    fs = ns,
+    files = files_door(),
+    out = function(text, colour)
+      write_text(ns, "/Devices/console", tostring(text), colour)
+    end,
+    run = function(argv, how)
+      local started, ok, why, code, output, id =
+        pcall(run_program, argv[1], how.args, how.detach, how)
+
+      -- A launch refused says `run:`, as the prompt always has: it is the
+      -- launcher's sentence (an image for another processor, or built for
+      -- other protocols), and the suites and Tracker's reader of it,
+      -- `launchwhy.lua`, know it by that word.
+      if not started then
+        out("run: " .. tostring(ok) .. "\n")
+        return 1
+      end
+
+      if not ok and why ~= nil then out("run: " .. tostring(why) .. "\n") end
+
+      return code or (ok and 0 or 1), output, id
+    end,
+    exists = function(name)
+      local path = ns.program(name)
+
+      return path ~= nil and ns.getattr(path) ~= nil
+    end,
+    programs = function()
+      local names = {}
+
+      for _, dir in ipairs({ "/Kosmos/Programs", "/Kosmos/Apps" }) do
+        for _, n in ipairs(ns.list(dir) or {}) do
+          local stem = tostring(n):match("^(.-)%.lua$")
+
+          if stem then names[#names + 1] = stem end
+        end
+      end
+
+      return names
+    end,
+    commands = host,
+    raw = { def = true },
+    lua = function(src)
+      -- `2+2` is not a chunk, it is an expression. Every Lua prompt wraps
+      -- the line in `return` first and falls back to the line as written.
+      local chunk, err = load("return " .. src, "=stdin", "t", env)
+
+      if not chunk then chunk, err = load(src, "=stdin", "t", env) end
+
+      if not chunk then
+        out("error: " .. tostring(err) .. "\n")
+        return 1
+      end
+
+      local results = table.pack(pcall(chunk))
+
+      if not results[1] then
+        out("error: " .. tostring(results[2]) .. "\n")
+        return 1
+      end
+
+      for i = 2, results.n do
+        out(tostring(results[i]) .. (i < results.n and "\t" or "\n"))
+      end
+
+      return 0
+    end,
+    lua_name = shadows_lua,
+    lua_var = function(name) return env[name] end,
+    read_line = function() return readline() end,
+    alive = function(id)
+      for _, p in ipairs(sys.processes() or {}) do
+        if p.id == id and not p.exited then return true end
+      end
+
+      return false
+    end,
+    wait = function(id)
+      while true do
+        local got, code = sys.wait()
+
+        if not got or got == id then return code or 0 end
+      end
+    end,
+    home = "/Home",
+    cwd = "/",
+  }
+
+  sh:start()
+
   local autostart = sys.boot("opt/kosmos/boot")
 
   if autostart and autostart ~= "" then
     out("starting " .. autostart .. "\n")
 
-    -- Through the same function a typed program name goes through, so
-    -- `boot=wm` and typing `wm` are the same thing and there is one way a
-    -- program starts.
-    local first, rest = words(autostart, 1)
-    local word = first[1]
-    local ok, why = run_program(word, rest, false)
-
-    if not ok then
-      out("boot: " .. tostring(word) .. ": " .. tostring(why) .. "\n")
-    end
+    -- Through the shell, so `boot=wm` and typing `wm` are the same thing
+    -- and there is one way a program starts.
+    sh:line(autostart, false)
   end
 
   while true do
-    out("kosmos> ")
+    local runs = sh:prompt()
 
-    local input = readline()
-    if input == nil then return end          -- the console went away
-
-    if input ~= "" then
-      --------------------------------------------------------------------
-      -- A command, or a program?
-      --
-      -- The first word names a command, and what follows it does not *start*
-      -- with something that would make the line a Lua expression: that is a
-      -- command. Anything else is Lua.
-      --
-      -- Looking only at the first character is the whole trick, and the
-      -- first version got it wrong by testing the entire rest for
-      -- punctuation. `help("gfx")` and `help = 3` are Lua because the rest
-      -- begins with `(` and `=`; `devices all` is a command. But
-      -- `alias m=monitor` is *also* a command, and rejecting it because an
-      -- equals sign appears somewhere in the middle broke a spelling this
-      -- shell's own help had already promised.
-      --------------------------------------------------------------------
-      --------------------------------------------------------------------
-      -- A program by its file: `./hello.lua`, `notes/hello.lua`,
-      -- `/Home/hello.lua`, or `hello.lua` - found from where you are.
-      --
-      -- A first word ending in `.lua` is none of the other things a line can
-      -- be: not a command's name, and not Lua unless its stem already names
-      -- something in Lua, in which case `hello.lua` is a field and stays one.
-      -- It was: `hello.lua` went to Lua and failed on a table called `hello`,
-      -- and `/Home/hello.lua` was taken for a command called `home`.
-      --
-      -- **A bare name still means `/bin` and nothing else.** The current
-      -- directory is never searched for a word, so a file that happens to be
-      -- where you are cannot stand in for a program you meant.
-      --------------------------------------------------------------------
-      do
-        local file, after = input:match("^(%S+)%s*(.*)$")
-
-        -- A quoted file, `"/Home/my programs/hi.lua"`, read as every program
-        -- reads its words; anything else as it was, so a line of Lua with a
-        -- string in it is never taken apart as though it were a path.
-        if file and file:sub(1, 1) == '"' then
-          local first
-
-          first, after = words(input, 1)
-          file = first[1]
-        end
-        local stem = file and file:match("^([%a_][%w_]*)%.lua$")
-
-        if file and file:match("%.lua$")
-           and not after:match("^[=%(%:%[%,]")
-           and not (stem and shadows_lua(stem)) then
-          local path = tidy(resolve(file))
-          local argument, detach = split_detach(after)
-
-          if not ns.getattr(path) then
-            out("run: " .. path .. ": no such program\n")
-          else
-            local started, ok, err = pcall(run_program, path, argument,
-                                           detach)
-
-            if not started then
-              out("run: " .. tostring(ok) .. "\n")
-            elseif not ok and err ~= nil then
-              out("run: " .. tostring(err) .. "\n")
-            end
-          end
-
-          reap()
-          goto next_line
-        end
-      end
-
-      local slashed = input:match("^/(.*)$")
-      local word, rest = (slashed or input):match("^([%a][%w_%-]*)%s*(.*)$")
-      local name = word and (aliases[word] or word)
-
-      local dispatch = false
-
-      if name and commands[name] then
-        if slashed then
-          -- The explicit form. Always a command, whatever the name collides
-          -- with, which is the point of having it.
-          dispatch = true
-        elseif rest:match("^[=%(%.%:%[%,]") then
-          dispatch = false            -- `help("gfx")`, `help = 3`
-        elseif shadows_lua(word) then
-          -- The bare word also names something in Lua, so it stays Lua and
-          -- the slash is how you mean the command. Refusing to guess is the
-          -- whole reason `/` exists: a shell where `type` sometimes means a
-          -- command and sometimes means the function is a shell you cannot
-          -- write anything in.
-          dispatch = false
-        else
-          dispatch = true
-        end
-      end
-
-      if dispatch then
-        local ok, err = pcall(commands[name], rest)
-        if not ok then out("error: " .. tostring(err) .. "\n") end
-        reap()
-        goto next_line
-      end
-
-      if slashed then
-        out("no command called " .. tostring(word) ..
-            "; `/commands` lists them\n")
-        goto next_line
-      end
-
-      --------------------------------------------------------------------
-      -- Not a command. Is it a program?
-      --
-      -- The classic shell behaviour, and the reason it is safe here is the
-      -- same rule as before: only a word that does not already name
-      -- something in Lua is looked up in /bin. So `htop` runs the program
-      -- and `print` stays the function, and a program can never shadow the
-      -- language by being installed.
-      --------------------------------------------------------------------
-      if word and not shadows_lua(word) and not rest:match("^[=%(%.%:%[]") then
-        local exists = ns.getattr(ns.program(word))
-
-        if exists then
-          -- pcall, like the command path above. Without it a program that
-          -- fails to *start* - as opposed to one that fails while running,
-          -- which is already isolated in its own process - took the shell
-          -- down with it, and the shell cannot print its own last words
-          -- because it prints by asking the console server.
-          local argument, detach = split_detach(rest)
-          local started, ok, err = pcall(run_program, word, argument, detach)
-
-          if not started then
-            out("run: " .. tostring(ok) .. "\n")
-          elseif not ok and err ~= nil then
-            out("run: " .. tostring(err) .. "\n")
-          end
-          reap()
-            goto next_line
-        end
-      end
-
-      -- `2+2` is not a chunk, it is an expression. Every Lua prompt wraps
-      -- the line in `return` first and falls back to the line as written.
-      local chunk, err = load("return " .. input, "=stdin", "t", env)
-      if not chunk then
-        chunk, err = load(input, "=stdin", "t", env)
-      end
-
-      if not chunk then
-        out("error: " .. tostring(err) .. "\n")
-      else
-        local results = table.pack(pcall(chunk))
-        if not results[1] then
-          out("error: " .. tostring(results[2]) .. "\n")
-        else
-          for i = 2, results.n do
-            out(tostring(results[i]) .. (i < results.n and "\t" or "\n"))
-          end
-        end
-      end
-
-      reap()
+    for _, run in ipairs(runs) do
+      write_text(ns, "/Devices/console", run.text, run.colour)
     end
 
-    ::next_line::
+    local input = readline()
+
+    if input == nil then return end          -- the console went away
+
+    sh:line(input, true)
+    reap()
+
+    if input ~= "" then pcall(sh.save_history, sh) end
   end
 end
-
 --------------------------------------------------------------------------
 
 if role == ROLE_SPAWNTEST then
@@ -8063,6 +8148,13 @@ if role == ROLE_RUNNER then
     -- resolve a relative path needs it, and nothing else does.
     cwd = req.cwd or "/",
     run = launch,
+
+    -- True when the shell is feeding this program what a pipe or a `<`
+    -- gave it, as lines read from `/Devices/console` (`files.input`). A
+    -- program that reads a file when given one reads this when given
+    -- none - and only then, so `wc` typed alone at the prompt still says
+    -- how to use it rather than waiting for a keyboard that never ends.
+    piped = req.piped == true or nil,
 
     --
     -- Control-C, for a program that runs long enough to need interrupting.

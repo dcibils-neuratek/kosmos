@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where operating systems are now - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Prologue</span>
+  <a class="next" href="why-my-own.html">Next: Why I built my own</a></nav>
+
+<p class="part">Prologue</p>
+<h1>Where operating systems are now</h1>
+<p class="lead">Three families won: Linux, Windows and Apple's. Between them they run nearly every computer in the world, and they are better than anything before them at almost everything. Here is my account of what got better, and of the one thing that got worse.</p>
+
+<h2>The winners, briefly</h2>
+
+<p>Commercially, the arguments on the last four pages ended some time ago. On servers and phones the kernel is Linux. On the PCs people work at it is Windows NT, which absorbed the consumer Windows line with XP in 2001. On Macs, iPhones, iPads and watches it is XNU, NeXT's kernel. Nearly everything else - the QNX in a car, the MINIX in a chipset, the real-time kernel in a pacemaker - lives where nobody sees it.</p>
+
+<p>All three are big, and all three are old. The youngest of the three kernels is Linux, from 1991. Each is the work of decades and thousands of very good engineers, and each carries every decision it made along the way, because somebody somewhere still depends on every one of them.</p>
+
+<!-- DIEGO: what do you use every day now - a Mac, Linux, Windows, all three? It would help the reader to know which of these you are describing from your own desk. -->
+
+<h2>Linux, everywhere but the desktop</h2>
+
+<p>Linux won more completely than anybody in the 1992 argument could have imagined. Every one of the world's five hundred fastest supercomputers has run it since 2017. Most of the internet's servers run it, and so does nearly all of the cloud. Android is Linux underneath, which puts it in the pockets of billions of people who have never heard the name. It is in televisions, routers, cars, the Steam Deck and the space station.</p>
+
+<p>On the desktop it is still waiting. The Linux desktop has been next year's big thing for about twenty-five years. It is a good desktop today - GNOME and KDE are mature, and Valve's work to run Windows games on it has been remarkable - and it holds a few percent of the world's PCs. The reasons are mostly about everything around the code: the applications people need for work, the machines that come with Windows installed, and a desktop that is several competing desktops. That last one is X11's "mechanism, leave the policy to others", thirty years on.</p>
+
+<p>Technically, Linux keeps doing hard things. Wayland, started in 2008, has finally been replacing X11 as the way Linux draws its screen, with the compositor in charge of every frame. Rust has been allowed into the kernel since 2022, a careful admission that C's bugs are the kernel's bugs. And in 2024 the real-time patches that had lived outside the kernel for twenty years were merged in, so a stock Linux kernel can now be configured to bound how long anything waits. That is the IRIX lesson reaching the mainstream.</p>
+
+<p>Linux will always be monolithic. Its drivers live in its kernel, all of them, tens of millions of lines. It manages that extraordinarily well, with review, testing and a great many careful people, and the risk is still there every day.</p>
+
+<h2>Windows: the weight of everything</h2>
+
+<p>Windows is the greatest feat of compatibility in the history of computing. Programs written for Windows 95 often still run on Windows 11. Hardware from a decade ago usually still works. Businesses build on it because it keeps their software running, and Microsoft has kept that promise, at enormous cost, for thirty years.</p>
+
+<p>You can see the cost. Windows 11 holds several generations of interface at once: a setting opens a modern panel, and one click behind it there is a dialog from the nineties. There are several ways to do most things and several frameworks to write an application in, and none of them is the obvious one. The system carries every interface it has ever offered, because removing one breaks somebody. I'd call that the honest result of thirty years of keeping a promise.</p>
+
+<p>The most interesting thing in recent Windows is a confession. The Windows Subsystem for Linux, whose second version was announced in 2019, runs a real Linux kernel in a small virtual machine beside Windows. It exists because programmers needed Linux's tools and Linux itself provided them best. NT's plan in 1993 was personalities as user-space subsystems; a quarter of a century later the answer was a whole second kernel.</p>
+
+<h2>The Mac on Apple's own chips</h2>
+
+<p>The most striking change of the last few years happened to the Mac. In November 2020 Apple started moving it from Intel's processors to its own, the M1 and its successors, and it was one of the cleanest transitions any platform has ever made. A translator, Rosetta 2, ran old Intel programs so well that most people never noticed, and the new machines were faster, cooler and quieter than the ones they replaced, with batteries that lasted a working day. I have nearly all of them on my shelf.</p>
+
+<p>Apple did what SGI and the Amiga's designers did: it designed the chip, the computer and the operating system together. Memory that the processor and the GPU share, so a picture never has to be copied between them, is the O2's unified memory back after twenty years. Kosmos itself is built on a Mac.</p>
+
+<p>The system on top is NeXTSTEP's, grown for twenty-five years: XNU, Cocoa, and layer after layer of frameworks. It is polished, mostly consistent, and more closed every year, deciding more and more about what you may run and how. Its newest look, Liquid Glass, from 2025, is beautiful and asks a lot of the GPU. Astra has a Liquid Glass look too, one of its fourteen, chosen in Appearance.</p>
+
+<h2>The phone is the computer</h2>
+
+<p>For most people in the world, the computer is a phone. The iPhone arrived in 2007 and Android in 2008, and between them they are now the only computer a very large number of people own. It is the biggest change in operating systems since the graphical desktop, and it took less than a decade.</p>
+
+<p>The phone systems got several things right that desktops never managed. Every application runs in a sandbox of its own and can't read another's files. An application asks for the camera, the microphone or your location, and you decide, at the moment it matters. Applications you aren't looking at are suspended, so they can't drain the battery or the processor behind your back. For security, iOS and Android are much closer to a capability system than any desktop: an application has what it was granted, and only that. Kosmos agrees, and goes one step further: a Kosmos process can't even name what it wasn't handed.</p>
+
+<p>What I dislike about the phones is who is in charge. The person holding the phone needs a lot of effort to run what they like on it, look inside at what it is doing, or change how it works. Applications come from a store whose owner takes a share and sets the rules. It keeps most people safe, and it makes the phone a poor place to learn how a computer works, which is what this whole book is about.</p>
+
+<h2>The browser as the operating system</h2>
+
+<p>The other platform that won doesn't call itself an operating system. For a great deal of what people do - mail, documents, spreadsheets, meetings, music, shopping - the program they run is a web page, and the system underneath hardly matters. Google's ChromeOS, from 2011, made that literal: a Linux kernel and a browser, with the browser as the whole desktop.</p>
+
+<p>The browser came back onto the desktop in another form too. Many of the desktop applications people use today are built on Electron, so each one carries a whole copy of the Chromium browser inside it. A chat program that needs hundreds of megabytes of memory to show some text and a list of names makes no sense to an engineer, and it is also the most practical way a company has found to ship one program to three operating systems.</p>
+
+<p>The browser is probably the largest single program most people run, and certainly the most complicated: tens of millions of lines, a JavaScript compiler that writes machine code as it goes, a GPU process, a network process, a sandbox for every site. That is why I wrote, early in this project, that a browser was the wall any new operating system would hit. Kosmos got over it in November 2026, when WebKit came up as JetSki; <a href="../system/web.html">the web</a> has how.</p>
+
+<h2>Boxes inside boxes: containers and virtual machines</h2>
+
+<p>The last big change is that most software now runs inside something else. It runs in a container - a process given its own view of the filesystem, the network and the process list, which is Plan 9's per-process namespace under another name, built into Linux and made popular by Docker from 2013 - or in a virtual machine, a whole computer simulated by a hypervisor, as nearly everything in the cloud does. Often both: a container in a virtual machine on a server in somebody else's building.</p>
+
+<p>That vindicates a lot of the ideas on the earlier pages. Isolation turned out to be what everybody wanted. It arrived by wrapping the systems we already had in more and more boxes, and each box is another layer, another set of tools, another thing to understand. Kosmos has a box too - its Sandboxes, which run Alpine Linux and other small systems in a window - and in Kosmos the isolation starts underneath everything, in Nebula, so the box is built from the same parts as the rest of the system. <a href="../system/sandboxes.html">Sandboxes</a> tells that story.</p>
+
+<h2>What got better</h2>
+
+<p>A great deal got better, and most of it is invisible because it works.</p>
+
+<ul>
+<li><b>Programs crash alone.</b> Every mainstream system has had protected memory and preemptive multitasking for twenty-five years. A program that fails ends, and the rest carries on.</li>
+<li><b>Security, enormously.</b> Sandboxes, signed code, address randomisation, secure boot, encrypted disks by default, updates that install themselves. A computer today is vastly harder to break into than one from 2000.</li>
+<li><b>Hardware sets itself up.</b> No IRQs to choose, no jumpers, no DMA channels. You plug a device in and nearly always it works. The Sound Blaster lessons are unnecessary now, which is a loss for learning and a gain for everybody else.</li>
+<li><b>The hardware itself.</b> Many cores, solid-state disks with no seek time, GPUs with thousands of processors, displays with four times the pixels, batteries that last all day. By most measures the machine on a desk today is thousands of times faster than the ones at the start of this Prologue.</li>
+</ul>
+
+<h2>What got worse: the wait</h2>
+
+<p class="note"><b>Thirty milliseconds in 1983.</b> In 2017 Dan Luu measured, with a high-speed camera, how long a range of computers took to show a key on the screen after it was pressed. The fastest machine he tested was an Apple IIe from 1983, at about thirty milliseconds. Most of the modern machines took noticeably longer, some several times as long. The processors had become thousands of times faster, and the time from a finger to a letter had got worse.</p>
+
+<p>Latency, the time between asking and getting, stayed behind while the hardware raced ahead. Today a key goes through the keyboard's firmware, a USB stack, an input system, a compositor's queue, an application's event loop, a toolkit, a layout engine, a renderer, another compositor pass and the display's own buffering. Each layer adds a few milliseconds that seemed reasonable to whoever added them, and nobody owns the whole path, so nobody keeps it short.</p>
+
+<p>Complexity grew the same way. A modern desktop system is tens of millions of lines of code that nobody can understand in full, built in layers that each made sense when they arrived and that nothing removes once the reason has gone. A word processor can take longer to start on a machine with sixteen processors than one did on a single 486, and the hardware is the last thing to blame for that.</p>
+
+<p>You can see it on any modern desktop. On a machine a thousand times faster than a BeBox it is normal to see a window stutter as it opens, a menu hesitate before it appears, music skip when something else gets busy. BeOS, on two 66 MHz processors, didn't do that. Its engineers were no cleverer than today's. They made responsiveness the goal from the first day, and their system was small enough for one person to hold the whole path in their head.</p>
+
+<!-- DIEGO: is there a specific everyday moment on a modern system that annoys you most - a menu, a window, audio dropping, a fan for no reason - that would make this concrete? -->
+
+<h2>Where that leaves us</h2>
+
+<p>Today's systems are safer, more capable and more reliable than anything before them, and they run on astonishing hardware. They are also enormous and layered, and slower to answer a person than they have any right to be, because each carries thirty years of decisions and customers who depend on all of them.</p>
+
+<p>I don't blame the people who build them. A successful operating system accumulates, because it has to. The only way out is a system with no customers to keep, which no company can start, and which one person with a life goal and no deadline can.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="ones-that-got-away.html">Previous: The ones that got away</a>
+  <a class="next" href="why-my-own.html">Next: Why I built my own</a></nav>
+</body>
+</html>

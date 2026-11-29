@@ -539,6 +539,7 @@ static int l_message(lua_State *L)
     case CON_ERR_NO_POINTER: s = "this machine has no pointer"; break;
     case CON_ERR_BAD_OP:     s = "the console did not understand that"; break;
     case CON_ERR_NO_READER:  s = "this cannot be read from"; break;
+    case CON_ERR_END:        s = "the input has ended"; break;
     default:                 s = "console error"; break;
     }
 
@@ -619,6 +620,7 @@ void kosmos_console_kit(lua_State *L)
     set_int(L, "ERR_NO_POINTER", CON_ERR_NO_POINTER);
     set_int(L, "ERR_BAD_OP",     CON_ERR_BAD_OP);
     set_int(L, "ERR_NO_READER",  CON_ERR_NO_READER);
+    set_int(L, "ERR_END",        CON_ERR_END);
 
     /* What a `write` may carry, so a caller can split to it rather than
      * discovering the limit by having its text truncated. */

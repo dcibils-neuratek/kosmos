@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Console Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="crypto.html">Next: The Crypto Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The Console Kit</h1>
+<p class="lead">The console's wire format, compiled once against its header: for the namespace that writes to <code>/Devices/console</code>, for a terminal window that answers as one, and for the window manager reading keys and the pointer sixty times a second.</p>
+
+<h2>What it is for</h2>
+
+<p><code>/Devices/console</code> is the one protocol in Kosmos with <b>two implementations</b>. The console server answers it; so does every Terminal window, which mounts itself as its child's <code>/Devices/console</code>, so a program running in a terminal prints to an application and cannot tell. That is the namespace working as intended, and it means the console's protocol has an application at one end of it.</p>
+
+<p>So the layout - <code>user/include/conproto.h</code> - is compiled once, here, against the header itself. The namespace encodes requests with it, the console server and every terminal decode them with it, and there is one definition rather than a definition and a description of it in a second language. Most programs never use the kit directly: they <code>print</code>, and the namespace does the rest.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local con = use("/Kosmos/Kits/console")</pre>
+
+<h2>An example</h2>
+
+<p>Both halves of the protocol, from one program: a request built as a writer builds it, read back as a terminal reads it, and a reply built as a terminal answers, read back as the writer would - then every error number in the console's own words. It is what a Terminal window does for its child, without the window.</p>
+
+<pre class="code">-- conproto.lua: the console's protocol, both ends.
+
+local con = use("/Kosmos/Kits/console")
+
+-- The writer's end: a coloured line, as `print` sends one.
+local request = con.encode_request{ op = con.WRITE, colour = 0xff2e8b57,
+                                    text = "hello, terminal" }
+print(("a request is %d bytes"):format(#request))
+
+-- The terminal's end: the same bytes, decoded.
+local r = assert(con.decode_request(request))
+print(("op %d, colour %08x, text %q"):format(r.op, r.colour, r.text))
+
+-- A terminal's answer: two keys typed, as bytes, and the pointer.
+local reply = con.encode_reply{ error = con.OK, keys = { 111, 107 },  -- "o", "k"
+                                pointer = { x = 10, y = 20, buttons = 0 } }
+local back = assert(con.decode_reply(reply))
+print(("a reply is %d bytes; error %d, pointer at %d, %d")
+      :format(#reply, back.error, back.pointer.x, back.pointer.y))
+
+-- The protocol carries numbers; the sentences are composed here.
+for _, code in ipairs({ con.ERR_BUSY, con.ERR_NO_POINTER, con.ERR_BAD_OP,
+                        con.ERR_NO_READER, con.ERR_END }) do
+  print(code, con.message(code))
+end</pre>
+
+<p>Save it as <code>/Home/conproto.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./conproto.lua</kbd>. The two sizes it prints are <code>struct con_request</code> and <code>struct con_reply</code> in <code>user/include/conproto.h</code>: what crosses is always those bytes, however short the text.</p>
+
+<h2>The client's half</h2>
+
+<dl>
+<dt>con.encode_request{ op, ticks, colour, text } &rarr; bytes</dt>
+<dd>A request as the bytes of a <code>struct con_request</code>. <code>op</code> is one of the operations below; <code>text</code> is cut to <code>con.TEXT_MAX</code> (1024) bytes, and a caller splits a longer write. It answers exactly one value, on purpose: it once answered a second, and Lua expanding that into <code>sys.call_raw</code>'s next argument handed one of the writer's capabilities away with every short write.</dd>
+
+<dt>con.decode_reply(bytes) &rarr; { error, pointer = { x, y, min_x, max_x, min_y, max_y, buttons, moved } }, or nil and why</dt>
+<dd>A reply's fields. The pointer comes in its device's own units with the range beside them: only the window manager knows how big the screen is, so only it scales.</dd>
+</dl>
+
+<h2>The server's half</h2>
+
+<p>This is the side a terminal uses, and it is why this is a kit at all.</p>
+
+<dl>
+<dt>con.decode_request(bytes) &rarr; { op, ticks, colour, text }, or nil and why</dt>
+<dd>A request read. <code>text</code> is clamped to its field however long the sender claimed it was: <code>length</code> is a number another process chose.</dd>
+
+<dt>con.encode_reply{ error, seen, line, keys, events, pointer } &rarr; bytes</dt>
+<dd>A reply: <code>keys</code> the bytes typed (up to 64), <code>events</code> key transitions <code>{ code, down }</code> (up to 32), <code>line</code> a line read, <code>seen</code> whether a Control-C went past, and the pointer as above.</dd>
+</dl>
+
+<h2>The frame path</h2>
+
+<dl>
+<dt>con.wait(cap, ticks, out) &rarr; out, or nil and why</dt>
+<dd>One whole <code>WAIT</code> exchange, allocating nothing: the request is built on the C stack and the reply decoded straight into the tables of <code>out</code>, which the caller keeps and passes again. <code>out.keys</code>, <code>out.events</code> (<code>{ code, down }</code>), <code>out.clicks</code> (<code>{ x, y, buttons }</code>, every button transition since the last call, in order) and <code>out.pointer</code> (<code>x</code>, <code>y</code>, the ranges, <code>buttons</code>, <code>moved</code>, <code>wheel</code>, <code>dx</code>, <code>dy</code>, <code>clicks_lost</code>). Whatever reads <code>out</code> must be finished with it before the next call. An error from the console answers nil and its number.</dd>
+
+<dt>con.watch(console, endpoint) &rarr; true, or nil and why</dt>
+<dd>Asks the console to end a <code>WAIT</code>'s sleep when a caller arrives on <code>endpoint</code> as well. The capability travels with the message and the kernel copies it, so the caller keeps its own.</dd>
+
+<dt>con.message(code) &rarr; sentence</dt>
+<dd>The words for an error number. The protocol carries the number; whoever shows it to a person composes the sentence, and doing it here means two callers do not word the same failure differently.</dd>
+</dl>
+
+<h2>Constants</h2>
+
+<table>
+<tr><th>Operations</th><td><code>con.WRITE</code> 1, <code>READ</code> 2, <code>KEYS</code> 3, <code>WAIT</code> 4, <code>POINTER</code> 5, <code>POLL</code> 6, <code>WATCH</code> 8</td></tr>
+<tr><th>Errors</th><td><code>con.OK</code> 0, <code>ERR_BUSY</code> 1 (the console already has a reader), <code>ERR_NO_POINTER</code> 2, <code>ERR_BAD_OP</code> 3, <code>ERR_NO_READER</code> 4, <code>ERR_END</code> 5 (the input has ended)</td></tr>
+<tr><th>Sizes</th><td><code>con.TEXT_MAX</code> 1024</td></tr>
+</table>
+
+<pre class="try" data-expect="1 hello|the console already has a reader"><kbd>kosmos&gt; local con = use("/Kosmos/Kits/console") local r = con.decode_request(con.encode_request{ op = con.WRITE, text = "hello" }) print(r.op .. " " .. r.text) print(con.message(con.ERR_BUSY))</kbd>
+1 hello
+the console already has a reader
+</pre>
+
+<h2>How it is built</h2>
+
+<p>One file, <code>user/kits/console/con_kosmos.c</code>, against <code>user/include/conproto.h</code>. A request and a reply are each one message, under the 2048 bytes a message holds, which the header asserts at compile time. Colour is a field beside the text rather than an escape code inside it, for two reasons the header records: a server should not have to parse its payload to learn what it means, and the console has more than one writer, so set-colour-then-write would be two operations another process could get between.</p>
+
+<p><code>con.wait</code> exists because of a measurement. The window manager's profile said it made 4.2 KB of garbage a pass, and 3.63 KB of it was the marshalling of this one call - a Lua string for the request and one for the reply, and five tables, sixty times a second. Doing the exchange in C into reused tables took it to 0.6 KB a pass, one collection instead of four, and the worst collecting pass from 5.75 ms to 1.40 ms against a 16 ms frame. When a Lua process is on a deadline, ask what it allocates before asking what language it is.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="compute.html">Previous: The Compute Kit</a>
+  <a class="next" href="crypto.html">Next: The Crypto Kit</a></nav>
+</body>
+</html>

@@ -77,8 +77,10 @@ other process can print - it *asks*. The disk server is the only process
 with `SPAWN_DISK`, so it is the only thing that can read a raw sector,
 whatever any namespace says. The window manager owns the screen.
 
-Mechanically a server is `serve(endpoint, state, handlers)`: own an
-endpoint, receive a typed message, reply. What makes it worth the boundary
+Mechanically a server is a loop in C: own an endpoint, receive a message
+of a declared shape (a header in `user/include/`), reply. `serve`, the Lua
+loop that kept a server's state and behaviour apart, went with the last Lua
+server in September 2026. What makes it worth the boundary
 is not the loop, it is that the boundary is real - "only the disk server can
 corrupt the disk" is true because nothing else can name the disk.
 
@@ -145,9 +147,11 @@ second row keeping the policy servers in Lua. That was a judgement made per
 server, and it failed: the audio server sits on the period path, which is the
 frame path with a different clock, and nobody recognised it as a third case.
 A rule that needs you to spot a third case will miss the fourth, so the layer
-decides now and all seven moved. `diskfs` is the exception and not for
-language reasons: `kfs.lua` runs on the host too, which is what tests the
-journal without booting a machine.
+decides now and all seven moved. `diskfs` was the last, on 29 September
+2026, and the reason it waited was not language: `kfs.lua` ran on the host
+too, which is what tested the journal without booting a machine. Its format
+is now `user/servers/kfs.c`, held to `kfs.lua` block for block, and
+`tools/kfs.lua` still writes disk images from the Mac (`docs/diskfs.md`).
 
 **The argument for C is jitter rather than speed**, and that is worth being
 exact about. Structure-shaped code in Lua costs about 2%, measured - nothing.
@@ -203,15 +207,14 @@ else.
 
 **Acquire and release** — The two halves of publishing something to another processor. A release barrier before the store that announces it (`dmb ishst`), an acquire after the load that observes it (`dmb ishld`). Always a pair: a release with no matching acquire orders one side of a conversation. `volatile` is neither — it constrains the compiler and says nothing to the processor.
 
-**IPI** — Inter-processor interrupt. On GICv3 a *Software Generated Interrupt*, IDs 0–15, raised by writing `ICC_SGI1R_EL1`. Kosmos sends one to make another core look at its runqueue; the handler is empty, because the interruption is the whole message. Worth 25x on a cross-core wake, measured.
+**IPI** — Inter-processor interrupt. On GICv3 a *Software Generated Interrupt*, IDs 0–15, raised by writing `ICC_SGI1R_EL1`. Kosmos sends one to make another core look at its runqueue; the handler is empty, because the interruption is the whole message. Worth 25x on a cross-core wake, measured. On x86-64 it goes through the local APIC, and it is also how a TLB shootdown reaches the other cores, which that hardware does not broadcast.
 
 **Affinity** — How the interrupt controller names a processor: the value in that core's `MPIDR_EL1`. A core can only read its own, so a sender has to be *told* — each records its affinity as it comes up.
 
 **Redistributor** — The per-core half of a GICv3. One per processor, and the trap is that code addressing "the" redistributor configures core zero's for everybody.
 
-**Home core** — The processor a thread's runqueue belongs to (`t->sched.cpu`), assigned at creation and never changed. Kosmos does not migrate threads. That is what lets IPC release its lock before the context switch instead of handing it to the next thread — and it is the decision that work stealing would undo.
+**Home core** — The processor a thread's runqueue belongs to (`t->sched.cpu`), assigned at creation. A thread moves only when asked (`thread_move`, since 14 October 2026 for game mode), and takes the move up itself as it blocks, on its own core; there is no balancing and no work stealing. That is what lets IPC release its lock before the context switch instead of handing it to the next thread — and it is the decision that work stealing would undo.
 
-**IPI** — Inter-Processor Interrupt. An interrupt one core sends to another. Needed for cross-core IPC and for TLB shootdown.
 
 ---
 
@@ -227,7 +230,7 @@ else.
 
 ## BeOS
 
-**app_server** — The process that handles windows, decoration and compositing in BeOS. Kosmos has its equivalent, in Lua.
+**app_server** — The process that handles windows, decoration and compositing in BeOS. Kosmos's equivalent is the window manager, `wm`: its layout, focus and event routing in Lua, and its composing - the pixel work - in C.
 
 **BLooper / BHandler / BMessage** — BeOS's message model. A `BLooper` was a thread with a message queue; a `BMessage` a typed dictionary. In Kosmos they are coroutines and Lua tables.
 

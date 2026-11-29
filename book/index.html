@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Kosmos Book</title>
+<link rel="stylesheet" href="book.css">
+</head>
+<body class="cover">
+
+<header class="cover-head">
+<svg class="mark" viewBox="0 0 100 100" role="img" aria-label="Kosmos">
+  <g transform="skewX(-10) translate(9 0)">
+    <rect x="14" y="12" width="20" height="76" rx="2" fill="#2e5cb8"/>
+    <polygon points="86,12 62,12 36,50 60,50" fill="#d2553b"/>
+    <polygon points="36,50 60,50 88,88 64,88" fill="#d2553b"/>
+  </g>
+</svg>
+<div>
+<p class="part">The Kosmos Book</p>
+<h1>The Kosmos Operating System</h1>
+</div>
+<p class="lead">How to use Kosmos, how to write for it, and how it works underneath - every server, kit, device and application, and the reasons behind each of them.</p>
+</header>
+
+<div class="intro">
+<p>Kosmos is an operating system for 64-bit machines: a small kernel, Nebula, that knows threads, address spaces, messages and capabilities and nothing else; servers and drivers that run as ordinary processes; kits that applications are built from; and a desktop, Astra, drawn by all of them together. Applications are written in Lua, and what must be fast is written in C underneath them.</p>
+
+<p>The book is laid out the way the Be Book was: by area rather than as one long tutorial, so each part can be read on its own. Every example marked as one to try is typed at a real Kosmos prompt by the system's own tests, and the page is held to what it prints.</p>
+</div>
+
+<p class="prologue-link"><a href="prologue/index.html">Prologue: the road here</a>
+<span>by Diego Cibils - from tinkering with processors, memory and sound cards, through terminals, GUIs, kernels, SGI's 3D and BeOS, to the operating systems of today, why all of it led to building one, and the ideas the rest of the book follows from.</span></p>
+
+<div class="parts">
+
+<section>
+<h2>Prologue: the road here</h2>
+<p>In the designer's own words, before the system itself.</p>
+<ul>
+<li><a href="prologue/index.html">How I found out what an operating system was</a> - processors, memory, sound cards</li>
+<li><a href="prologue/terminal-to-gui.html">From the terminal to the GUI</a> - Unix, DOS, the Alto, the Mac, Windows, X</li>
+<li><a href="prologue/kernels.html">Kernels and microkernels</a> - Mach, QNX, L4, seL4, NT, XNU</li>
+<li><a href="prologue/3d.html">Machines that drew in three dimensions</a> - SGI, IRIX, OpenGL, 3dfx, Vulkan</li>
+<li><a href="prologue/ones-that-got-away.html">The ones that got away</a> - OS/2, BeOS, NeXT, Plan 9, the Amiga</li>
+<li><a href="prologue/today.html">Where operating systems are now</a> - what got better, and what got slower</li>
+<li><a href="prologue/why-my-own.html">Why I built my own</a> - all of it gathered into one decision</li>
+<li><a href="prologue/ideas.html">The ideas underneath</a> - what Kosmos aims at, and where each idea came from</li>
+</ul>
+</section>
+
+<section>
+<h2>Using Kosmos</h2>
+<p>For anybody sitting in front of it.</p>
+<ul>
+<li><a href="using/desktop.html">The desktop</a> - windows, the Deskbar, the launcher pad, the keys</li>
+<li><a href="using/files.html">Files</a> - Tracker, <code>/Home</code>, drives, attributes and queries</li>
+<li><a href="using/applications.html">The applications</a> - what each one is for</li>
+<li><a href="using/shell.html">The shell</a> - the prompt, pipes, scripts, with examples</li>
+<li><a href="using/automations.html">Automations</a> - tasks on a trigger, applications driven by name</li>
+<li><a href="using/monitoring.html">Watching the machine</a> - processors, memory, disks, network, GPU</li>
+<li><a href="using/network.html">The network</a> - addresses, sharing, servers, the VPN</li>
+<li><a href="using/preferences.html">Preferences</a> - looks, desktops, rendering, sound</li>
+<li><a href="using/security.html">Security</a> - capabilities, the keyring, Passwords, what is exposed</li>
+</ul>
+</section>
+
+<section>
+<h2>Programming Kosmos</h2>
+<p>For anybody writing an application, a program or a piece of the system.</p>
+<ul>
+<li><a href="programming/first-app.html">Your first application</a> - a window in Lua, run from the IDE</li>
+<li><a href="programming/programs.html">Programs</a> - the prompt's side: arguments, input, output</li>
+<li><a href="programming/namespace.html">Names and files</a> - <code>fs</code>, <code>use</code>, and what a process was handed</li>
+<li><a href="programming/ui-kit.html">The UI kit</a> - windows, widgets, events, menus</li>
+<li><a href="programming/drawing.html">Drawing</a> - surfaces, <code>gfx</code>, pixels that never touch Lua</li>
+<li><a href="programming/libraries.html">The libraries</a> - every Lua library, by what it is for</li>
+<li><a href="kits/index.html">The kits</a> - every kit, one page each</li>
+<li><a href="programming/c.html">C in an application</a> - a kit of your own, and when it is worth it</li>
+<li><a href="programming/servers.html">Servers and protocols</a> - declared shapes, regions, writing a server</li>
+<li><a href="programming/drivers.html">Drivers</a> - a process that drives hardware</li>
+<li><a href="programming/testing.html">Testing</a> - how Kosmos holds itself to what it claims</li>
+</ul>
+</section>
+
+<section>
+<h2>How Kosmos works</h2>
+<p>The machine, from the first instruction up.</p>
+<ul>
+<li><a href="system/architecture.html">The architecture</a> - the layers, and how a request crosses them</li>
+<li><a href="system/boot.html">The boot</a> - from the firmware to the desktop</li>
+<li><a href="system/nebula.html">Nebula, the kernel</a> - threads, address spaces, IPC, capabilities</li>
+<li><a href="system/scheduler.html">The scheduler</a> - bands, preemption, many processors</li>
+<li><a href="system/namespace.html">The namespace</a> - mounts, and no global names</li>
+<li><a href="system/servers.html">The servers</a> - each one, and what it owns</li>
+<li><a href="system/devices.html">Devices and drivers</a> - the HAL, <code>/Devices</code>, the machines it runs on</li>
+<li><a href="system/astra.html">Astra</a> - the window server, the compositor, the looks</li>
+<li><a href="system/storage.html">Storage</a> - the disk format, the journal, drives</li>
+<li><a href="system/network.html">The network stack</a> - from the card to TLS</li>
+<li><a href="system/media.html">Sound and pictures</a> - the audio server, the media clock, video, 3D</li>
+<li><a href="system/web.html">The web</a> - JetSki, WebKit, and the POSIX layer inside a process</li>
+<li><a href="system/sandboxes.html">Sandboxes</a> - Linux and other systems in a window</li>
+</ul>
+</section>
+
+<section>
+<h2>Design</h2>
+<p>Why it is the way it is.</p>
+<ul>
+<li><a href="design/why.html">What Kosmos is, and who it is for</a></li>
+<li><a href="design/notes.html">Thirty years of taking notes</a></li>
+<li><a href="design/principles.html">The principles</a> - and why they are not laws</li>
+<li><a href="design/lineage.html">BeOS, QNX and the rest</a> - what was taken, and what was not</li>
+<li><a href="design/decisions.html">The decisions</a> - the log, explained</li>
+</ul>
+<h2>Appendices</h2>
+<ul>
+<li><a href="appendix/glossary.html">Glossary</a></li>
+<li><a href="appendix/keys.html">Every key</a></li>
+<li><a href="appendix/numbers.html">The numbers</a> - sizes, budgets, measurements</li>
+</ul>
+<p>And the tutorials, which stay where they are: the <a href="../ide/index.html">IDE tutorial</a> and the <a href="../cafesa3d/index.html">Cafesa3D tutorial</a>.</p>
+</section>
+
+</div>
+
+</body>
+</html>
