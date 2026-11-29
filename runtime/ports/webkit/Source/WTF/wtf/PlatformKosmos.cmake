@@ -7,12 +7,12 @@
 # ask; threads are stopped by Nebula rather than a signal, so WTF's signal
 # table lives in `kosmos/SignalsKosmos.cpp`, where nothing is delivered to it
 # (W4c); and the footprint is Nebula's process table, read in
-# `kosmos/MemoryFootprintKosmos.cpp`. The run loop is WebKit's generic one,
+# `kosmos/MemoryFootprintKosmos.cpp`. Memory pressure is the Unix handler's,
+# told by the UI process's monitor (patch 0048). The run loop is WebKit's generic one,
 # on a condition variable, with no GLib.
 
 list(APPEND WTF_SOURCES
     generic/MainThreadGeneric.cpp
-    generic/MemoryPressureHandlerGeneric.cpp
     generic/RunLoopGeneric.cpp
     generic/WorkQueueGeneric.cpp
 
@@ -32,6 +32,7 @@ list(APPEND WTF_SOURCES
 
     unix/LanguageUnix.cpp
     unix/LoggingUnix.cpp
+    unix/MemoryPressureHandlerUnix.cpp
     unix/UniStdExtrasUnix.cpp
 )
 

@@ -64,6 +64,7 @@ list(APPEND WebKit_SOURCES
     UIProcess/WebsiteData/kosmos/WebsiteDataStoreKosmos.cpp
 
     UIProcess/kosmos/WebPageProxyKosmos.cpp
+    UIProcess/kosmos/MemoryPressureMonitorKosmos.cpp
     UIProcess/kosmos/WebProcessPoolKosmos.cpp
 
     Shared/kosmos/AuxiliaryProcessMainKosmos.cpp

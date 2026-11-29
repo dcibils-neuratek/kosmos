@@ -11890,6 +11890,18 @@ the applications make the system useful, and is not pulled forward.
       `x86-film-load` fails alone, one period of the kit's input dry
       under load, with the allocator from before as well as after - to
       be found, as its own piece.
+      **(2) and (3) built in 0.12.128** (`testing.md` 18.1045): the UI
+      process watches Nebula's free pages and, at 90% of the machine,
+      tells every process as Linux's port does (patch 0048,
+      `MemoryPressureMonitorKosmos.cpp`); `x86-jetski-memory` closes
+      JetSki three times, every WebKit process gone each time and 0.3 and
+      0.5 MB kept after the first, and makes the machine short, the UI,
+      web and network processes each answering. JetSki closes a tab with
+      **Super-W** - Control-W is the desktop's first window key. **Next,
+      found by it**: the first round keeps init's image of `webkit.elf`,
+      178 MB, which nothing lets go when the machine is short - whether
+      init's kept images should hear the same pressure is a question for
+      Diego before it is built.
     - *The order after M4, Diego, 14 November 2026*: "now that we have
       all these decoders, can we do the video player with support for all
       these new formats?" - so **M6 comes after M4 - and after the browser's

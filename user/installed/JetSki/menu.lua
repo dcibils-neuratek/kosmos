@@ -130,6 +130,7 @@ return function(J)
       heading("File"),
       row("New tab", "Ctrl T", J.new_tab),
       row("New private window", "Ctrl Shift N", function() J.PRIVATE.open() end),
+      row("Close tab", "Super W", function() J.close_tab(J.web.shown_id()) end),
       row("Open a file...", "Ctrl O", MENU.open_file),
       row("Save page as...", "Ctrl S", save_page),
       later("Print...", "Ctrl P"),

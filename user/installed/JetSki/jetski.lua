@@ -736,8 +736,17 @@ local function zoom_key(c)
   return nil
 end
 
+-- **The tab shown closed**: Super-W, as the Mac's Command-W, and a real
+-- Control-W - which the desktop hands through as Control-W twice, since one
+-- Control-W begins its own window keys (`wm/keys.lua`).
+local function close_key(c)
+  local key, mods = keys.parts(c)
+  return key == 119 and mods & keys.SUPER ~= 0 and mods & (keys.CTRL | keys.ALT) == 0
+end
+
 local function windows_key(c)
   if c == 4 or c == 6 or c == 12 or c == 15 or c == 19 or c == 20 then return true end
+  if c == 23 or close_key(c) then return true end
   if inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end
   local key, mods = keys.parts(c)
   if key == 44 and mods & (keys.CTRL | keys.SUPER) ~= 0 then return true end
@@ -1619,6 +1628,7 @@ end
 
 -- The last tab closed is the window closed, as Safari's is.
 function close_tab(id)
+  print(("jetski: closing tab %s of %d"):format(tostring(id), #tabs))
   if #tabs <= 1 then
     win:close()                      -- `win:run` ends with it
     return
@@ -2189,6 +2199,10 @@ win.on_key = function(_, c)
   end
 
   if c == 20 then new_tab() return true end
+
+  -- Super-W or a real Control-W: the tab shown closed, and the window
+  -- with the last one (`close_key`).
+  if c == 23 or close_key(c) then close_tab(web.shown_id()) return true end
 
   -- Control-Shift-J: the downloads, as Safari's Option-Command-L and
   -- Chrome's Control-J show them (`downloads_key`, above).

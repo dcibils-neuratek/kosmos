@@ -1,0 +1,134 @@
+Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+
+Memory pressure on Kosmos, as Linux's port has it (Kosmos roadmap.md, A
+daily driver 5, piece 2). The UI process watches Nebula's free pages
+(UIProcess/kosmos/MemoryPressureMonitorKosmos.cpp, a port file) and, at
+90% of the machine in use, triggers its own handler and sends every web
+and network process DidReceiveMemoryPressureEvent - the message, its
+receiver and the hold-off timer Linux, FreeBSD, Haiku and QNX already
+have, opened to OS(KOSMOS). The Unix handler is WTF's on Kosmos: a
+process's usage is its footprint as Nebula's process table says it, and
+each answer is said, for the suite that holds it.
+
+diff -ruN a/Source/WTF/wtf/MemoryPressureHandler.cpp b/Source/WTF/wtf/MemoryPressureHandler.cpp
+--- a/Source/WTF/wtf/MemoryPressureHandler.cpp	2026-11-28 19:50:12.576834812 -0300
++++ b/Source/WTF/wtf/MemoryPressureHandler.cpp	2026-11-28 19:50:27.839527667 -0300
+@@ -67,7 +67,7 @@
+ }
+ 
+ MemoryPressureHandler::MemoryPressureHandler()
+-#if (OS(LINUX) || OS(FREEBSD) || OS(HAIKU) || OS(QNX)) && !OS(ANDROID)
++#if ((OS(LINUX) || OS(FREEBSD) || OS(HAIKU) || OS(QNX)) && !OS(ANDROID)) || OS(KOSMOS)
+     : m_holdOffTimer(RunLoop::mainSingleton(), "MemoryPressureHandler::HoldOffTimer"_s, this, &MemoryPressureHandler::holdOffTimerFired)
+ #elif OS(WINDOWS)
+     : m_windowsMeasurementTimer(RunLoop::mainSingleton(), "MemoryPressureHandler::WindowsMeasurementTimer"_s, this, &MemoryPressureHandler::windowsMeasurementTimerFired)
+diff -ruN a/Source/WTF/wtf/MemoryPressureHandler.h b/Source/WTF/wtf/MemoryPressureHandler.h
+--- a/Source/WTF/wtf/MemoryPressureHandler.h	2026-11-28 19:50:12.565242773 -0300
++++ b/Source/WTF/wtf/MemoryPressureHandler.h	2026-11-28 19:50:27.839216043 -0300
+@@ -98,7 +98,7 @@
+     WTF_EXPORT_PRIVATE void NODELETE setMemoryFootprintPollIntervalForTesting(Seconds);
+     WTF_EXPORT_PRIVATE void setShouldUsePeriodicMemoryMonitor(bool);
+ 
+-#if OS(LINUX) || OS(FREEBSD) || OS(HAIKU) || OS(QNX)
++#if OS(LINUX) || OS(FREEBSD) || OS(HAIKU) || OS(QNX) || OS(KOSMOS)
+     WTF_EXPORT_PRIVATE void triggerMemoryPressureEvent(bool isCritical);
+ #endif
+ 
+@@ -268,7 +268,7 @@
+     HANDLE m_lowMemoryWaitHandle { nullptr };
+ #endif
+ 
+-#if (OS(LINUX) || OS(FREEBSD) || OS(HAIKU) || OS(QNX)) && !OS(ANDROID)
++#if ((OS(LINUX) || OS(FREEBSD) || OS(HAIKU) || OS(QNX)) && !OS(ANDROID)) || OS(KOSMOS)
+     RunLoop::Timer m_holdOffTimer;
+     void holdOffTimerFired();
+ #endif
+diff -ruN a/Source/WTF/wtf/unix/MemoryPressureHandlerUnix.cpp b/Source/WTF/wtf/unix/MemoryPressureHandlerUnix.cpp
+--- a/Source/WTF/wtf/unix/MemoryPressureHandlerUnix.cpp	2026-11-28 19:50:12.586702983 -0300
++++ b/Source/WTF/wtf/unix/MemoryPressureHandlerUnix.cpp	2026-11-28 19:50:27.840116415 -0300
+@@ -114,7 +114,11 @@
+ 
+ static size_t processMemoryUsage()
+ {
+-#if OS(LINUX) || OS(HAIKU)
++#if OS(KOSMOS)
++    // What Nebula's process table says this process holds (Kosmos's
++    // `MemoryFootprintKosmos.cpp`), the pages it touched and still has.
++    return memoryFootprint();
++#elif OS(LINUX) || OS(HAIKU)
+     ProcessMemoryStatus memoryStatus;
+     currentProcessMemoryStatus(memoryStatus);
+     return (memoryStatus.resident - memoryStatus.shared);
+@@ -155,6 +159,12 @@
+     int64_t processMemory = processMemoryUsage();
+     releaseMemory(critical, synchronous);
+     int64_t bytesFreed = processMemory - processMemoryUsage();
++#if OS(KOSMOS)
++    // Said, for the suite that holds it (Kosmos's `tools/run_jetski_memory.py`).
++    WTFLogAlways("webkit: process %d answered memory pressure%s: %lld KB given back, %zu KB held",
++        getpid(), critical == Critical::Yes ? ", critical" : "",
++        static_cast<long long>(std::max<int64_t>(bytesFreed, 0) / 1024), processMemoryUsage() / 1024);
++#endif
+     Seconds holdOffTime = s_maximumHoldOffTime;
+     if (bytesFreed > 0 && static_cast<size_t>(bytesFreed) >= s_minimumBytesFreedToUseMinimumHoldOffTime)
+         holdOffTime = (MonotonicTime::now() - startTime) * s_holdOffMultiplier;
+diff -ruN a/Source/WebKit/Shared/AuxiliaryProcess.cpp b/Source/WebKit/Shared/AuxiliaryProcess.cpp
+--- a/Source/WebKit/Shared/AuxiliaryProcess.cpp	2026-11-28 19:50:12.610766850 -0300
++++ b/Source/WebKit/Shared/AuxiliaryProcess.cpp	2026-11-28 19:50:27.840321414 -0300
+@@ -296,7 +296,7 @@
+     CRASH();
+ }
+ 
+-#if OS(LINUX) && !OS(ANDROID)
++#if (OS(LINUX) && !OS(ANDROID)) || OS(KOSMOS)
+ void AuxiliaryProcess::didReceiveMemoryPressureEvent(bool isCritical)
+ {
+     MemoryPressureHandler::singleton().triggerMemoryPressureEvent(isCritical);
+diff -ruN a/Source/WebKit/Shared/AuxiliaryProcess.h b/Source/WebKit/Shared/AuxiliaryProcess.h
+--- a/Source/WebKit/Shared/AuxiliaryProcess.h	2026-11-28 19:50:12.598362481 -0300
++++ b/Source/WebKit/Shared/AuxiliaryProcess.h	2026-11-28 19:50:27.840516997 -0300
+@@ -149,7 +149,7 @@
+     bool dispatchMessage(IPC::Connection&, IPC::Decoder&);
+     bool dispatchSyncMessage(IPC::Connection&, IPC::Decoder&, UniqueRef<IPC::Encoder>&);
+ 
+-#if OS(LINUX) && !OS(ANDROID)
++#if (OS(LINUX) && !OS(ANDROID)) || OS(KOSMOS)
+     void didReceiveMemoryPressureEvent(bool isCritical);
+ #endif
+ 
+diff -ruN a/Source/WebKit/Shared/AuxiliaryProcess.messages.in b/Source/WebKit/Shared/AuxiliaryProcess.messages.in
+--- a/Source/WebKit/Shared/AuxiliaryProcess.messages.in	2026-11-28 19:50:12.622229140 -0300
++++ b/Source/WebKit/Shared/AuxiliaryProcess.messages.in	2026-11-28 19:50:27.840727662 -0300
+@@ -35,7 +35,7 @@
+     [DeferSendingIfSuspendedWithCoalescingKeys=(domain, key)] PreferenceDidUpdate(String domain, String key, std::optional<String> encodedValue)
+ #endif
+ 
+-#if OS(LINUX) && !OS(ANDROID)
++#if (OS(LINUX) && !OS(ANDROID)) || OS(KOSMOS)
+     void DidReceiveMemoryPressureEvent(bool isCritical)
+ #endif
+ }
+diff -ruN a/Source/WebKit/UIProcess/WebProcessPool.cpp b/Source/WebKit/UIProcess/WebProcessPool.cpp
+--- a/Source/WebKit/UIProcess/WebProcessPool.cpp	2026-11-28 19:50:12.647480711 -0300
++++ b/Source/WebKit/UIProcess/WebProcessPool.cpp	2026-11-28 19:50:27.841667367 -0300
+@@ -447,7 +447,7 @@
+     sendToAllProcesses(Messages::WebProcess::FullKeyboardAccessModeChanged(fullKeyboardAccessEnabled));
+ }
+ 
+-#if OS(LINUX) && !OS(ANDROID)
++#if (OS(LINUX) && !OS(ANDROID)) || OS(KOSMOS)
+ void WebProcessPool::sendMemoryPressureEvent(bool isCritical)
+ {
+     sendToAllProcesses(Messages::AuxiliaryProcess::DidReceiveMemoryPressureEvent(isCritical));
+diff -ruN a/Source/WebKit/UIProcess/WebProcessPool.h b/Source/WebKit/UIProcess/WebProcessPool.h
+--- a/Source/WebKit/UIProcess/WebProcessPool.h	2026-11-28 19:50:12.634727259 -0300
++++ b/Source/WebKit/UIProcess/WebProcessPool.h	2026-11-28 19:50:27.841263535 -0300
+@@ -372,7 +372,7 @@
+ #endif
+ 
+     void fullKeyboardAccessModeChanged(bool fullKeyboardAccessEnabled);
+-#if OS(LINUX) && !OS(ANDROID)
++#if (OS(LINUX) && !OS(ANDROID)) || OS(KOSMOS)
+     void sendMemoryPressureEvent(bool isCritical);
+ #endif
+     void textCheckerStateChanged();

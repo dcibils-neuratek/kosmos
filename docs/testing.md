@@ -44488,3 +44488,66 @@ gate's load and passed alone. `x86-film-load` failed alone too (one period
 of the kit's input dry, 770 written) - **and fails the same way with the
 allocator from before this**, built and run in its place, so it is not
 this change's; it went into `roadmap.md` to be found.
+
+## 18.1045 WebKit told when the machine is short, and JetSki held to giving its memory back - daily driver 5, pieces 2 and 3
+
+**What was built** (`roadmap.md`, *A daily driver* 5). WebKit gives memory
+back when it hears the machine is short - the back/forward cache, the cache
+of web processes kept warm, the memory cache, a collection of JavaScript's
+heap - and on Kosmos nothing told it. Now the UI process watches Nebula's
+free pages (`UIProcess/kosmos/MemoryPressureMonitorKosmos.cpp`, a timer on
+its main run loop, every 5 s under half the machine and every second
+above): at 90% in use it triggers its own handler and sends every web and
+network process the message Linux's port sends, and at 95% it is critical.
+Patch 0048 opens to Kosmos the receiver, the message and the hold-off
+timer Linux, FreeBSD, Haiku and QNX have, and makes WTF's Unix handler
+Kosmos's, a process's usage being its footprint in Nebula's table. Each
+process says when it answers; the monitor says when the state changes.
+
+**And JetSki closes a tab from the keyboard**, which it could not: Super-W,
+as the Mac's Command-W, and "Close tab" in its menu. Control-W is the
+desktop's - the first key of its window keys, `Ctrl+W,Q` and the rest
+(`wm/keys.lua`) - so a real Control-W, which the desktop hands through as
+Control-W twice, closes it too.
+
+**What is checked.** `x86-jetski-memory` (`tools/run_jetski_memory.py`),
+on the desktop at a gigabyte, with a probe started by it
+(`jetski_memory_probe.lua`) opening JetSki as the Deskbar does on a page
+holding 16 MB of a script's arrays and a 1600x1000 canvas:
+
+- **closed with Super-W three times**, every WebKit process - the UI
+  process, the web process, the network process - gone after each, none
+  that ended still holding pages, and the free pages after rounds two and
+  three within 6 MB of those after round one: **0.3 and 0.5 MB**
+  (183072, 182983, 182942 pages);
+- **the machine made short**: the probe takes memory to 92% and holds it
+  ten seconds, and the UI process says `memory pressure, 93% of the
+  machine in use, 79 MB free`, and the UI, web and network processes each
+  answer - twice, the hold-off between - then `memory pressure over, 54%`.
+
+Controls: `KOSMOS_JETSKI_MEMORY_BREAK=lingering` keeps JetSki's process
+running once its window has closed - `round 1: WebKit's processes left
+after the window closed: jetski,network,web`, and round two with both.
+And `webkit.elf` built with `platformInitialize` not starting the monitor:
+the probe takes the same 398 MB, and `the UI process never saw the machine
+short`, `only 0 processes answered the pressure`.
+
+**What the numbers say, plainly.** The first round keeps 45,500 pages, 178
+MB, that never come back: init's kept image of `webkit.elf`, made under its
+name, size and mtime so the next JetSki starts without reading 213 MB
+again - and it does not grow after. Whether init lets it go when the
+machine is short is the next question (`roadmap.md`). And on this page each
+process's answer gave back **0 KB** of its footprint: the page's 16 MB
+is a live script's, which no cache holds; what pressure frees is cached
+pages and processes, which a run of real sites has.
+
+**What misled on the way.** The probe was first typed at the prompt -
+and once the desktop is up, what arrives on the serial line is its
+keyboard, so the probe's text went to JetSki's window as keys. Control-W
+did nothing at all, being the desktop's. And the probe counted itself:
+`jetski_memory_probe` matches "jetski", so the rounds never reached nought.
+
+**The suites WebKit and JetSki stand on**, with the monitor restored and
+WebKit built again: 12 in 199 s, all passing but `x86-jetski`, whose film
+was heard at 352 Hz under the others' load - the sound under load of
+18.1044 - and which passed alone, 46 of 46.

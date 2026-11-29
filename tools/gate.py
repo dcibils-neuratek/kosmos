@@ -1167,6 +1167,15 @@ SUITES = [
                         "user/bin/programs/wm.lua", "user/kits/gfx", "user/kits/egl",
                         "user/servers/net.c", *WEBKIT, *W5)),
 
+    # **JetSki's memory** (`roadmap.md`, *A daily driver* 5): opened and
+    # closed three times with every WebKit process gone and the pages back,
+    # then the machine made short and every process answering the pressure.
+    Suite("x86-jetski-memory", ["python3", "tools/run_jetski_memory.py", X86,
+                                "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_jetski_memory.py", "user/installed/JetSki", "user/kits/webkit",
+                        "user/lib", "user/bin/programs/wm.lua", "runtime/libc/malloc.c",
+                        "user/servers/net.c", *WEBKIT, *W5)),
+
     # **JetSki's padlock** (`docs/padlock.html`): pages over HTTPS with a
     # certificate refused, opened anyway, checked, out of its dates, and
     # over plain HTTP, and what JetSki's address field says of each.

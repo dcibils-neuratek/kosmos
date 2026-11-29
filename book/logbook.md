@@ -6883,3 +6883,44 @@ off the network rather than quietly using it, until it is restarted.
 back to the server from a different port, a page came through 9 ms later
 with no new handshake. With `wgd` stopped and a connection and a datagram
 tried, nothing reached the wire.
+
+## 28 November 2026 - Memory given back
+
+**In short.** Diego's words on 14 November were "i dont want memory
+leaks", and that memory should be "returned to the OS when not needed
+anymore". Three pieces now do that. Freed memory goes back to the machine,
+not only freed blocks. The browser is told when the machine runs short and
+empties its caches. And a test opens and closes the browser and checks
+that it leaves nothing behind.
+
+**What.**
+- **Freed pages go back.** Before, a program gave memory back only when a
+  whole megabyte block had nothing left in it, and a program that runs for
+  a while always leaves something small in each. Now any freed stretch of
+  sixteen pages or more goes back, wherever it is.
+- **The browser hears when memory runs short.** WebKit knows how to free
+  memory: cached pages, processes kept warm for the next site, decoded
+  pictures. On Linux it is told when to. On Kosmos nobody told it. Now
+  JetSki's main process looks at how much of the machine is free, and at
+  nine tenths used it tells every one of its processes, the same way
+  Linux's version does.
+- **A test that the browser leaves nothing behind.** JetSki is opened on
+  a page and closed three times. Each time, every one of its processes
+  must be gone and the memory must come back. Then the machine is filled
+  to 92% and each process must answer the warning.
+- **Super-W closes a tab**, as Command-W does on a Mac. Control-W could
+  not, because it already starts the desktop's own window keys.
+
+**Why.** A browser is most of a working day, and a system that loses a
+little memory each time a window closes becomes unusable by evening.
+
+**Visible impact.** Programs that run for a long time stop growing.
+JetSki, closed, gives back everything it took. When the machine fills up,
+the browser drops its caches before anything else has to fail.
+
+**Measurements.** In the allocator's test, 10,912 of 11,520 freed pages
+went back, where none did before. JetSki closed three times kept 0.3 MB
+and 0.5 MB beyond the first round. The first round keeps 178 MB, which is
+the system's copy of the browser's program, kept so it starts faster next
+time. Whether that copy should also be let go when the machine is short
+is the next question.
