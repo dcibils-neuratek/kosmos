@@ -125,9 +125,9 @@ random 16
 
 <h2>How it is built</h2>
 
-<p>The files are <code>crypto.c</code> (SHA-256, HMAC, ChaCha20, Poly1305, X25519, DES, the generator), <code>blake2s.c</code>, <code>md4.c</code>, <code>cmac.c</code>, <code>ccm.c</code> and <code>kdf.c</code>, and <code>crypto_kosmos.c</code>, the Lua door. The generator's seed comes from the kernel's <code>SYS_ENTROPY</code>, which hands out bytes from the machine's source (RDRAND on a PC that has it, virtio-rng under QEMU) only after <code>kernel/entropy.c</code> has held them to a repetition test, since a broken source still answers.</p>
+<p>The files are <code>crypto.c</code> (SHA-256, HMAC, ChaCha20, Poly1305, X25519, DES, the generator), <code>blake2s.c</code>, <code>md4.c</code>, <code>cmac.c</code>, <code>ccm.c</code> and <code>kdf.c</code>, and <code>crypto_kosmos.c</code>, the Lua door. The generator's seed comes from the kernel's <code>SYS_ENTROPY</code>, which hands out bytes from the machine's source (RDRAND on a PC that has it, virtio-rng in a virtual machine) only after <code>kernel/entropy.c</code> has held them to a repetition test, since a broken source still answers.</p>
 
-<p>The primitives were first written for an SSH server that has not been built, and became a kit of their own on 29 September 2026, when DES joined them for VNC and Diego asked for all encryption to be in C.</p>
+<p>The primitives were first written for an SSH server that has not been built, and became a kit of their own on 29 September 2026, when DES joined them for VNC and the rule was set that all encryption is C: a cipher is a loop over bits, and its mistakes are silent.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="console.html">Previous: The Console Kit</a>

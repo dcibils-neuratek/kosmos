@@ -16,7 +16,7 @@
 <h1>The ones that got away</h1>
 <p class="lead">OS/2, BeOS, NeXTSTEP, Plan 9 and the Amiga were each better at something important than whatever beat them. Most of them lost for business reasons, and pieces of every one of them turned up later in places you wouldn't expect. One of them, BeOS, is the reason I started looking at other operating systems at all.</p>
 
-<p>All five lost, but I want to be careful with that word. The easy way to tell these stories is good engineering beaten by bad business, and that is only half of it. Each of them also made choices about compatibility, about hardware or about who it was for that made losing more likely, and I learned as much from those choices as from the engineering. What each one taught me about engineering is in <a href="../design/notes.html">Notes on other operating systems</a>. Here I just tell the stories.</p>
+<p>All five lost, but I want to be careful with that word. The easy way to tell these stories is good engineering beaten by bad business, and that is only half of it. Each of them also made choices about compatibility, about hardware or about who it was for that made losing more likely, and I learned as much from those choices as from the engineering. What Kosmos took from each of them is in <a href="../design/lineage.html">Where the ideas came from</a>. Here I just tell the stories.</p>
 
 <h2>OS/2</h2>
 
@@ -26,7 +26,7 @@
 
 <p>It also ran Windows programs. IBM sold OS/2 as "a better DOS than DOS, and a better Windows than Windows", and it was true. Windows 3.1 programs ran inside it, each protected from the others, and they ran more reliably than on Windows itself. The trouble was what that meant for developers. If you wrote for Windows you reached OS/2's users for free, and if you wrote for OS/2 you reached OS/2's users and nobody else. So everybody wrote for Windows, and the Workplace Shell, the best reason to have OS/2, ended up as something only its fans talked about.</p>
 
-<p>I think that is the most important lesson in this book, and I go through it properly in <a href="../design/notes.html">my notes</a>. A compatibility layer competes with the native design for the same developers, and if the layer is good, the layer wins. That is why Kosmos gives ported code a POSIX library inside its own process and keeps that personality out of the system itself.</p>
+<p>I think that is the most important lesson in this book, and <a href="../design/lineage.html#compatibility">Where the ideas came from</a> says what Kosmos does about it. A compatibility layer competes with the native design for the same developers, and if the layer is good, the layer wins. That is why Kosmos gives ported code a POSIX library inside its own process and keeps that personality out of the system itself.</p>
 
 <p>I tried OS/2 Warp many times, in several versions, to see what it was like. A ThinkPad notebook we had came with the installation disks, so I installed it, and it worked really nicely. I remember that at the time it was much more secure and much less prone to crashes than Windows, because it had memory protection, real multitasking and the rest.</p>
 
@@ -56,7 +56,7 @@
 
 <p>There was no trick to it. BeOS was threaded all the way through. Every window had its own thread, so a busy program could never stop its own window from drawing, let alone anybody else's. The servers that drew the screen and played the sound were separate processes. Input ran at high priority, because input is what the person is doing. And BeOS was designed when machines with several processors already existed, so it was written for them from the start. Be called it the Media OS, and that was simply true.</p>
 
-<p>Then there was BFS, the filesystem. Every file had typed attributes, and queries were answered from indices the filesystem kept for itself, so a mailbox was a folder of files and an inbox was a query. I wrote more about it in <a href="../design/notes.html">my notes</a>. I have never got over it.</p>
+<p>Then there was BFS, the filesystem. Every file had typed attributes, and queries were answered from indices the filesystem kept for itself, so a mailbox was a folder of files and an inbox was a query. <a href="../design/lineage.html">Where the ideas came from</a> says what Kosmos kept of it. I have never got over it.</p>
 
 <h3>The near-sale to Apple</h3>
 
@@ -74,7 +74,7 @@
 
 <h3>What survived of it</h3>
 
-<p>More than you'd think. Haiku began in 2001, as OpenBeOS, to rebuild BeOS from scratch as open source. It is still going, with the attributes, the queries and the message-passing interface intact and a POSIX layer beside them; <a href="../design/notes.html">my notes</a> say what that layer did to it. Dominic Giampaolo, who wrote BFS, went to Apple. There the idea of a filesystem that knows what is in its files came back as Spotlight, and he later worked on Apple's filesystem, APFS. And Binder, the mechanism every Android application uses to talk to the system and to other applications, comes from OpenBinder, which was started at Be and continued at PalmSource. So there is a piece of Be's work at the centre of billions of phones.</p>
+<p>More than you'd think. Haiku began in 2001, as OpenBeOS, to rebuild BeOS from scratch as open source. It is still going, with the attributes, the queries and the message-passing interface intact and a POSIX layer beside them; <a href="../design/lineage.html#compatibility">Where the ideas came from</a> says what that layer did to it. Dominic Giampaolo, who wrote BFS, went to Apple. There the idea of a filesystem that knows what is in its files came back as Spotlight, and he later worked on Apple's filesystem, APFS. And Binder, the mechanism every Android application uses to talk to the system and to other applications, comes from OpenBinder, which was started at Be and continued at PalmSource. So there is a piece of Be's work at the centre of billions of phones.</p>
 
 <p>Kosmos takes a lot from it too: its Deskbar, its Tracker, its kits named after Be's, its servers for the screen and the sound, and above all the bet that a desktop should feel instant. <a href="../design/lineage.html">BeOS, QNX and the rest</a> lists exactly what I took and what I left.</p>
 
@@ -90,7 +90,7 @@
 
 <p>At Bell Labs, from the late eighties, many of the people who had made Unix built its successor. Among them were Rob Pike, Ken Thompson, Dave Presotto and Phil Winterbottom. They called it Plan 9 from Bell Labs, after a famously bad science-fiction film. It went out to universities in 1992 and more widely in 1995.</p>
 
-<p>Plan 9 took "everything is a file" all the way. Unix always had exceptions, like devices you configured with <code>ioctl</code> and a network you reached through sockets, and Plan 9 removed them. The network, the window system, processes and devices all appeared as files, served over one protocol, 9P, either locally or across the network. It also gave every process its own namespace, so each program saw a tree built from what it had been given. That is the idea Kosmos leans on hardest, and I tell it in <a href="../design/notes.html">my notes</a>, among the systems I read about and never ran.</p>
+<p>Plan 9 took "everything is a file" all the way. Unix always had exceptions, like devices you configured with <code>ioctl</code> and a network you reached through sockets, and Plan 9 removed them. The network, the window system, processes and devices all appeared as files, served over one protocol, 9P, either locally or across the network. It also gave every process its own namespace, so each program saw a tree built from what it had been given. That is the idea Kosmos leans on hardest (<a href="../system/namespace.html">The namespace</a>).</p>
 
 <p>Plan 9 asked people to throw away everything they had, and almost nobody did. Its pieces got out anyway. Thompson and Pike invented UTF-8 for it in 1992, and today nearly all the text in the world is stored in UTF-8. Linux's mount namespaces, which containers are built on, were inspired by Plan 9's. QEMU uses its 9P protocol to share a folder with a guest, and Windows uses it to reach the files inside its Linux subsystem. And Pike and Thompson went on to design the Go language at Google.</p>
 
@@ -115,7 +115,7 @@
 
 <p>If you read down the middle column, there is almost nothing about engineering in it. There is a partner's competing product, a buyer's choice, a monopoly's licences, a company's management and a demand too big to meet. In every case the engineering was at least as good as what replaced it.</p>
 
-<p>I wrote on the first page of <a href="../design/why.html">what Kosmos is</a> that good systems rarely fail for technical reasons, and I believe it more every year. Kosmos has no investors, no customers and nobody it has to stay compatible with, so none of those things can kill it. If it fails, it will be because of its engineering, and I'm happy to be judged on that.</p>
+<p>Good systems rarely fail for technical reasons, and I believe it more every year. Kosmos has no investors, no customers and nobody it has to stay compatible with, so none of those things can kill it. If it fails, it will be because of its engineering, and I'm happy to be judged on that.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="3d.html">Previous: Silicon Graphics and 3D</a>

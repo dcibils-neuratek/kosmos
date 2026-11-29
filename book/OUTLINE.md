@@ -33,9 +33,42 @@ book/images/               pictures, named for the page or subject: PNG for
                            carries it
 ```
 
-`01-what-kosmos-is.md` and `02-thirty-years-of-notes.md` are the sources
-of `design/why.html` and `design/notes.html`. `logbook.md` stays Markdown:
-it is the running record the pages draw on, not a page.
+`01-what-kosmos-is.md` and `02-thirty-years-of-notes.md` were the sources
+of two early Design pages, *What Kosmos is* and *Notes on other operating
+systems*, which were taken apart on 29 November 2026 (below); they are kept
+as sources and are not pages. `logbook.md` stays Markdown: it is the
+running record the pages draw on, not a page.
+
+### One home for each subject
+
+**Nothing is told twice** (Diego, 29 November 2026, on the old
+`design/why.html`: "sounds repetitive as we already say the lua thing and
+why in previous pages"). Each subject has one page that tells it in full;
+every other page that needs it says a sentence and links there. A page that
+finds itself retelling a story with its numbers - the audio server's
+garbage, the Ethernet driver that blanked the Deskbar, the two clocks - is
+the place to cut, not to copy.
+
+| Subject | Its one home |
+|---|---|
+| Diego's story, why Kosmos exists, no users and no deadline, what Kosmos aims at (the four goals, media) | `prologue/why-my-own.html` |
+| The history of other systems (Unix, Mach, QNX, NT, OS/2, BeOS, Plan 9, IRIX) | the Prologue's pages |
+| Who the book is for, what Kosmos is not, the checkable goal | `index.html`'s front text |
+| What you see on the screen | `using/desktop.html` |
+| The three names, what a microkernel is here and what it costs | `system/architecture.html` |
+| One protocol for every resource, what a process can see (`hello`) | `system/namespace.html` |
+| Every server, the protocol (call/receive/reply, declared shapes, regions, pulses), restarting, writing a server | `system/servers.html`, *Servers and protocols*; Programming's contents link to its `#writing` |
+| Each principle, with the measurement or failed attempt behind it; the two clocks (`#clocks`), declared shapes and the tables thesis (`#shapes`), control by message (`#regions`), not waiting (`#waiting`) | `design/principles.html` |
+| Why Lua and where C, collector pauses, hot reload, the namespace as a kit, LuaJIT, Rust | `design/lua-and-c.html` |
+| What Kosmos took from each system and what it left out | `design/lineage.html`, *Where the ideas came from* |
+| The design's history by theme, without retelling a principle | `design/decisions.html` |
+| The Lua language itself, and what Kosmos leaves out of it | `programming/lua.html` |
+| The login (planned) | `using/security.html`, *What is planned* |
+
+Astra is the only desktop since 29 November 2026: Pewter and Starlight were
+removed, and Starlight is one of Astra's looks (`user/lib/themes.lua`). A
+page that describes a desktop chooser, a menu-bar desktop or a choice of
+desktops is out of date.
 
 ## Every page
 
@@ -45,9 +78,16 @@ it is the running record the pages draw on, not a page.
 
 **Kosmos is never made smaller than it is** (Diego, 29 November: "we cant say that it runs on 5 machines!", "just say it targets arm and x86-64 architectures", "make sure we dont minimizse the capabilites of kosmos by saying it just runs on my thinkpad and m700! it will run in many other systems!"). Kosmos targets two 64-bit architectures, AArch64 and x86-64; the PC side is written for the PC as a standard. The ThinkPad, the M700 and the Mac Pro are where it is developed and tested, or where a number was measured, never the list of what it runs on.
 
+- Diego, 29 November, later: "we agreed that we are not going to write things that specify qemu or thinkpad machines or any other specific devices, we need to be broad and talk about architectures not specific machines unless we need to write about a scenario or an example". So a page names architectures (AArch64, x86-64) and hardware classes (Intel Gen9 GPUs, Intel I219 Ethernet, HD Audio codecs, xHCI USB, a UEFI PC); a specific machine appears only in a scenario, an example or a measurement. QEMU is named where a page tells the reader how to run or test something.
+
 **A little humour, never much** (Diego, 29 November: "i love to read books that add some jokes or funny anecdotes or realizations", "I use irony myself a lot", "do not abuse with them"). Dry irony aimed at history, the industry or the author, one or two on a page at most and many pages with none; never at a person, never an anecdote nobody told, never a joke that bends a fact.
 
 **Games and other people's work are never said to come with Kosmos** (Diego, 29 November: "i dont think we can say doom or snes or quake are bundled in kosmos as they have copyrights from their owners!"). Kosmos has ports of Doom's and Quake's engines, which id released as free software, and a Super Nintendo emulator; the games' data - a WAD, a pak, a ROM - is the reader's own copy, or a shareware episode its owner let people share.
+
+**The book states decisions and their reasons; it does not reproduce the conversations they came from** (Diego, 29 November, on `design/decisions.html`: "i dont want to show so much internal conversation with claude in the book", "there is no need to show that level of detail"). Outside the Prologue and *About the author*, a page does not quote chat messages, say who asked, chose or agreed, or describe sessions, lanes, gates as somebody's workflow, or anything "for Diego to decide". What was decided, the month, and the technical reason are written plainly in the third person; where the only reason is the author's preference, the page says "the author chose" and does not quote him. A message with typos is never quoted.
+
+- What stays, and is sharpened, is the engineering story (Diego: "what i do like is that we show how we decided things by measuring and trying ideas that didnt work", "that shows human criteria", "and critical thinking"). Decisions are shown through measurements and failed attempts: a plausible explanation that a measurement proved wrong, a principle questioned and changed with its reason, a number that settled an argument, a cost admitted. Where a passage mixes the two, the experiment and its result stay and only the who-said-what goes. Where a source document holds the reasoning or the failed attempt behind a result, the page keeps it; nothing is invented.
+- **Only what is agreed is written** (Diego: "things that are not agreed should not be written yet"). Built things are described; agreed and not built may appear briefly, marked as planned; something only analysed, explored, proposed or waiting for a decision (Android, the Graph Kit, writing to a stick, Corona and the like) is left out until it is agreed. `CLAUDE.md`'s list of documents says which is which, and `docs/roadmap.md` is the last word: the login was once left out as not agreed while the roadmap said "AGREED, all fifteen decisions" (`docs/login.md`), so it is back, briefly, as planned.
 
 **The book is light, always** (Diego, 29 November: "its a book", "should be light themed"). `book.css` has no dark theme and sets `color-scheme: light`; a page never adds one, and code sits in pale panels rather than dark ones.
 
@@ -100,9 +140,18 @@ it is the running record the pages draw on, not a page.
 what it shows and when, and its path is relative (`../images/...`). A
 diagram of Kosmos's own is drawn in the page as inline SVG inside
 `<figure class="diagram"><div class="frame">`, with a `<title>` and a
-`<desc>`, using `book.css`'s diagram classes (`.app`, `.lib`, `.kit`,
-`.srv`, `.neb`, `.low` for the layers; `.t`, `.m`, `.f`, `.h` for text) and
-never a colour of its own. Every box in one is checked against the code. A
+`<desc>`, using `book.css`'s diagram classes and never a colour of its own.
+They draw in the manner of a technical drawing (Diego, 29 November 2026:
+"draw new ones with a new style so they dont look like regular claude
+drawings!"): black ink, square corners, `.box` for a part and `.box.k` for
+the heavy one the figure is about, hatching from a `<pattern>` for a fill,
+`.tint` on at most one thing, and the one red (`.cut`, `.wire-r`, `.r`) for
+the privilege boundary or the path a message takes, so a figure prints in
+black and white. Text is `.t` (a name, bold mono), `.m` (mono), `.n` (a note,
+in the italic of the text face), `.f` (small), `.h` (tracked capitals) and
+`.tag` (what a box is written in); a step the caption explains is a
+`.co` circle with its number. The units are pixels at 680 wide, so the text
+stays readable when the print edition shrinks a figure to the column. Every box in one is checked against the code. A
 diagram copied from `docs/` is checked against its `.md` first and dated in
 its caption; one that has stopped being true is left out. A screenshot is
 taken from the newest `docs/screenshots/` or made fresh.

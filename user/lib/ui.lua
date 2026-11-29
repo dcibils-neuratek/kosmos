@@ -674,8 +674,8 @@ end
 
 --
 -- **A shape filled through points**, anti-aliased: `gfx`'s `polygon`, for
--- Starlight's slanted plates (`docs/astra.md` S1) - the Deskbar's Kosmos
--- button on its amber. `xy` is flat, x then y; not clipped to the view, as
+-- a slanted plate (`docs/astra.md` S1) - the Deskbar's Kosmos button on
+-- the Starlight look's amber. `xy` is flat, x then y; not clipped to the view, as
 -- `polyline` is not, and one wholly outside the clip is not sent.
 --
 function gc:polygon(xy, color)
@@ -3586,12 +3586,6 @@ ui.layout = {
   head_edge = 10,   -- controls, in from either edge
   head_gap  = 4,    -- between two controls
   lights_in = 12,   -- a title bar's three, in from the right (6zj)
-  platinum_in   = 10,   -- Platinum's boxes, in from either end (P2)
-  platinum_band = 12,   --   its pinstripes, how tall
-  platinum_gap  = 7,    --   and the plain ground kept round what is on them
-  plate_in      = 16,   -- Starlight's plate: before its title (S1)
-  plate_out     = 30,   --   and after it, the slanted edge included
-  plate_star    = 22,   --   a star before it, and the gap after (S5)
   page_top  = 22,   -- a page of cards: from the header to the first name
   page_side = 26,   --   and in from either side
   page_foot = 26,   --   and below the last card
@@ -4127,26 +4121,6 @@ end
 -- Placed from its own width every time it is drawn, so a window that is
 -- resized keeps its controls in the corner without a `follow` of their own.
 --
---
--- **Platinum's pinstripes** (`docs/pewter.md` P2) between `a` and `b`
--- across a header `L.head` tall: a light row and a dark one every three,
--- `L.platinum_band` tall in its middle. On anything with `fill` - a
--- header's drawing, or the band a direct window's surface carries.
---
-local function platinum_stripes(g, a, b)
-  if b <= a then return end
-
-  local ground = theme.sunken
-  local hi, lo = theme.lift(ground, 40), theme.lift(ground, -30)
-  local band = L.platinum_band
-  local top = (L.head - 1 - band) // 2
-
-  for y = top, top + band - 1, 3 do
-    g:fill(a, y, b - a, 1, hi)
-    g:fill(a, y + 1, b - a, 1, lo)
-  end
-end
-
 function ui.header(spec)
   --
   -- **The default `follow` goes in before the view is made**, because
@@ -4192,46 +4166,6 @@ function ui.header(spec)
     local x = edge_l
     local _, _, win = self:in_window()
 
-    --
-    -- **Platinum's bar** (`docs/pewter.md` P2): close alone at the left,
-    -- before every control, and zoom and collapse together at the right.
-    --
-    self.platinum = self.title_bar and win and win.headed and win.lights
-                    and win.chrome == "platinum" or nil
-
-    if self.platinum then
-      local ly = (L.head - 1 - win.lights.h) // 2
-      local close = win.lights.close or win.lights.h
-      local pair = win.lights.pair or win.lights.w
-
-      self.close_x = L.platinum_in
-      self.pair_x = self.w - L.platinum_in - pair
-      self.close_w = close
-      win:place_lights(self, self.close_x, ly, self.pair_x, L.head)
-      x = self.close_x + close + L.head_edge
-    end
-
-    --
-    -- **Starlight's plate** (`docs/astra.md` S1): the title, at the left
-    -- before every control, on an amber plate the window manager draws -
-    -- so which window is in front shows the moment it changes, from what
-    -- that process knows. The header leaves the plate's room, says how wide
-    -- it is and what it says, and draws no title of its own.
-    --
-    -- Or a desktop whose style says so (`theme.plate`, `desktops.lua`).
-    self.starlight = self.title_bar and win and win.headed
-                     and (win.chrome == "starlight" or theme.plate) or nil
-
-    if self.starlight then
-      local title = tostring(self.title or win.title or "")
-
-      -- And a star before the title where the look has one (S5).
-      self.plate_w = L.plate_in + (theme.star and L.plate_star or 0)
-                     + gfx.measure(title, "title") + L.plate_out
-      win:place_plate(self, self.plate_w, L.head - 1, title)
-      x = self.plate_w + L.head_gap
-    end
-
     -- A hidden control takes no room on either side: Tracker's place
     -- button and its search field share one slot, one of them hidden.
     for _, c in ipairs(self.left) do
@@ -4245,15 +4179,6 @@ function ui.header(spec)
     self.title_x = (#self.left > 0) and (x + L.head_edge - L.head_gap)
                    or L.head_in
 
-    -- Under Platinum the stripes start after the last control at the left,
-    -- or after close where there is none, and so do the words.
-    if self.platinum then
-      self.left_end = x
-      if #self.left == 0 then self.title_x = x + L.platinum_gap end
-    end
-
-    if self.starlight then self.title_x = x - L.head_gap + L.head_edge end
-
     local r = self.w - edge_r
 
     --
@@ -4261,9 +4186,7 @@ function ui.header(spec)
     -- control, as `docs/nochrome.html` draws them; the controls move left
     -- to make the room.
     --
-    if self.platinum then
-      r = self.pair_x - L.head_edge
-    elseif self.title_bar and win and win.headed and win.lights then
+    if self.title_bar and win and win.headed and win.lights then
       local lx = self.w - L.lights_in - win.lights.w
 
       win:place_lights(self, lx, (L.head - 1 - win.lights.h) // 2)
@@ -4281,20 +4204,6 @@ function ui.header(spec)
     end
 
     self.room = r - L.head_edge
-    if self.platinum then self.right_start = r end
-
-    --
-    -- Platinum's words are centred on the bar - in the room between the
-    -- controls, where the bar is wide enough, and after the left ones where
-    -- it is not.
-    --
-    if self.platinum and #self.after == 0 then
-      local title = tostring(self.title or "")
-      local w = title ~= "" and gfx.measure(title, "title") or 0
-      local free_l = self.title_x
-
-      self.title_x = math.max(free_l, math.min(self.room - w, (self.w - w) // 2))
-    end
 
     --
     -- After the subject and its words, or after the room kept for them: the
@@ -4304,7 +4213,7 @@ function ui.header(spec)
       local title = tostring(self.title or "")
       local x = self.title_x
 
-      if title ~= "" and not self.starlight then
+      if title ~= "" then
         x = x + gfx.measure(title, "title") + 8
       end
 
@@ -4325,16 +4234,13 @@ function ui.header(spec)
   end
 
   function v:draw(g)
-    if self.platinum then return self:draw_platinum(g) end
-
     g:fill(0, 0, self.w, L.head - 1, theme.sunken)
     g:fill(0, L.head - 1, self.w, 1, theme.line_soft)
 
     local x = self.title_x or L.head_in
     local title = tostring(self.title or "")
 
-    -- Under Starlight the title is on the plate (`window:place_plate`).
-    if title ~= "" and not self.starlight then
+    if title ~= "" then
       g:text(x, (L.head - 1 - gfx.height("title")) // 2, title, theme.text,
              nil, "title")
       x = x + gfx.measure(title, "title") + 8
@@ -4352,56 +4258,6 @@ function ui.header(spec)
 
       g:text(x, (L.head - 1 - gfx.height()) // 2, ui.fitted(sub, room),
              theme.text_dim)
-    end
-  end
-
-  --
-  -- **Platinum's bar**: the look's ground, pinstripes across the middle of
-  -- it - a light row, a dark one and a gap, every three - and the title on
-  -- a patch of plain ground in the middle of them. The stripes stop short
-  -- of the boxes, which the window manager draws in the gaps left for them
-  -- (`OUT.platinum_box_at`), and of the controls, so nothing a person
-  -- presses sits on a stripe.
-  --
-  function v:draw_platinum(g)
-    local ground = theme.sunken
-
-    g:fill(0, 0, self.w, L.head - 1, ground)
-    g:fill(0, L.head - 1, self.w, 1, theme.line_soft)
-
-    local title = tostring(self.title or "")
-    local x = self.title_x or L.head_in
-    local tw = title ~= "" and gfx.measure(title, "title") or 0
-    local sub = tostring(self.sub or "")
-    local room = (self.room or self.w) - x
-    local words = (sub ~= "" and tw + 8 < room) and ui.fitted(sub, room - tw - 8) or ""
-    local sw = words ~= "" and gfx.measure(words) + 8 or 0
-
-    -- Where the stripes run: from the last thing at the left to the first
-    -- at the right, less the title's patch.
-    local from = self.left_end or (self.close_x + (self.close_w or 0) + L.platinum_gap)
-    local to = self.right_start or (self.pair_x - L.platinum_gap)
-    local patch_l = x - L.platinum_gap
-    local patch_r = x + tw + sw + L.platinum_gap
-
-    -- Controls after the words take the rest of the bar from them.
-    if #self.after > 0 then patch_r = to end
-
-    local function stripes(a, b) platinum_stripes(g, a, b) end
-
-    if title ~= "" then
-      stripes(from, patch_l)
-      stripes(patch_r, to)
-    else
-      stripes(from, to)
-    end
-
-    if title ~= "" then
-      g:text(x, (L.head - 1 - gfx.height("title")) // 2, title, theme.text, nil, "title")
-    end
-
-    if words ~= "" then
-      g:text(x + tw + 8, (L.head - 1 - gfx.height()) // 2, words, theme.text_dim)
     end
   end
 
@@ -8763,16 +8619,6 @@ function ui.window(spec)
     -- which takes room away from the screen rather than sitting over it.
     strip = spec.strip or nil,
 
-    -- A strip a press does not give the keys to: Pewter's menu bar, whose
-    -- titles open the menus of the application in front and must leave it
-    -- in front, its keys and its boxes with it (`docs/pewter.md` P3).
-    keeps_front = (spec.strip and spec.keeps_front) or nil,
-
-    -- The document the window is, as a path: a spatial folder's
-    -- (`docs/pewter.md` P4), so "is that folder open already" has an
-    -- answer a title cannot give.
-    doc = type(spec.doc) == "string" and spec.doc or nil,
-
     -- A mark on the window's Deskbar button, over its application's
     -- picture: a line icon's name - `private`, JetSki's private window's
     -- mask (`docs/private.md` P2) - for a window that is not like the
@@ -8904,19 +8750,6 @@ function ui.window(spec)
     -- A direct window's menu bar - titles and items - for `direct_event`.
     direct_menus = spec.direct and spec.menubar or nil,
 
-    --
-    -- **Where its menus go** (`docs/pewter.md` P3): `window`, in it as on
-    -- Astra, or `screen` - every window's titles handed to the window
-    -- manager and drawn in the bar across the top, the items kept here.
-    -- `spec_menus` is a menu bar it was given; without one, its menus are
-    -- the buttons that open one (`window:screen_menus`).
-    --
-    menus_at = reply.menus == "screen" and "screen" or "window",
-    spec_menus = spec.menubar,
-
-    -- None, told: a window with no menus says nothing.
-    menus_told = "",
-
     -- Where this window's content begins on the screen. The window manager
     -- says so in the reply because it clamps what it was asked for, and
     -- anything that places a menu needs it.
@@ -8950,13 +8783,6 @@ function ui.window(spec)
     -- it (`window:place_lights`).
     headed = reply.headed == true,
     lights = type(reply.lights) == "table" and reply.lights or nil,
-
-    -- Which title bar its header draws, the desktop's (`docs/pewter.md`
-    -- P2): `astra`, or `platinum` under Pewter.
-    -- And `starlight` under Starlight (`docs/astra.md` S1), whose title is
-    -- on a plate the window manager draws.
-    chrome = (reply.chrome == "platinum" or reply.chrome == "starlight")
-             and reply.chrome or "astra",
 
     focus = 1,
     running = true,
@@ -9075,10 +8901,6 @@ function ui.window(spec)
     w:prime_band()
   end
 
-  -- A menu bar it was given, at the top of the screen from the start: a
-  -- window that runs its own loop may never paint through the kit.
-  if w.menus_at == "screen" and w.spec_menus then w:tell_menus() end
-
   return w
 end
 
@@ -9151,26 +8973,6 @@ function window:draw_band(s, slot)
   local x = L.head_in
   local title = tostring(self.title or "")
 
-  --
-  -- **Under Platinum** (P2), as `ui.header` draws it: close alone at the
-  -- left and the pair at the right - the window manager's, where it puts
-  -- them by default (`OUT.lights_at`) - the title centred on a patch of
-  -- plain ground, and the pinstripes the rest of the way.
-  --
-  local platinum = self.chrome == "platinum" and self.lights
-  local stripes_to = nil
-
-  if platinum then
-    local lt = self.lights
-    local from = L.platinum_in + (lt.close or lt.h or 0) + L.platinum_gap
-    local tw = title ~= "" and gfx.measure(title, "title") or 0
-
-    stripes_to = w - L.platinum_in - (lt.pair or lt.w or 0) - L.platinum_gap
-    x = math.max(from + L.platinum_gap, (w - tw) // 2)
-
-    if title ~= "" then platinum_stripes(s, from, x - L.platinum_gap) end
-  end
-
   if title ~= "" then
     s:text(x, (hh - 1 - gfx.height("title")) // 2, title, theme.text, nil, "title")
     x = x + gfx.measure(title, "title") + 2 * BAND_MENU_GAP
@@ -9178,20 +8980,13 @@ function window:draw_band(s, slot)
 
   self.band.spans = {}
 
-  -- Under `menus = screen` the titles are in the bar at the top instead.
-  for i, m in ipairs(self.menus_at ~= "screen" and self.direct_menus or {}) do
+  for i, m in ipairs(self.direct_menus or {}) do
     local words = tostring(m.title)
     local mw = gfx.measure(words)
 
     s:text(x, (hh - 1 - gfx.height()) // 2, words, theme.text_dim, nil, "ui")
     self.band.spans[#self.band.spans + 1] = { i = i, x = x - 8, w = mw + 16 }
     x = x + mw + BAND_MENU_GAP
-  end
-
-  if stripes_to then
-    platinum_stripes(s, title ~= "" and (x - 2 * BAND_MENU_GAP + L.platinum_gap)
-                        or (L.platinum_in + (self.lights.close or 0) + L.platinum_gap),
-                     stripes_to)
   end
 
   self.band.drawn[slot] = self.band.version
@@ -9994,58 +9789,23 @@ end
 -- place changes - a header measures itself on every paint, and a message
 -- per paint would be a round trip for nothing.
 --
---
--- `x2`, under Platinum, is where the pair at the right starts - close being
--- at `x`, alone at the left - and `band` how tall the header is, which is
--- what the window is collapsed to.
---
-function window:place_lights(view, x, y, x2, band)
+function window:place_lights(view, x, y)
   local vx, vy = view:in_window()
 
   x, y = vx + x, vy + y
-  x2 = x2 and vx + x2 or nil
 
   local told = self.lights_told
 
-  if told and told.x == x and told.y == y and told.x2 == x2 then return end
+  if told and told.x == x and told.y == y then return end
 
-  self.lights_told = { x = x, y = y, x2 = x2 }
+  self.lights_told = { x = x, y = y }
 
   local reply, why = fs.send("/Running/wm", { type = "lights",
                                               window = self.handle,
-                                              x = x, y = y, x2 = x2,
-                                              band = band })
+                                              x = x, y = y })
 
   if not (reply and reply.ok) then
     print(("ui: %s's three were not placed: %s"):format(
-          tostring(self.title), tostring(reply and reply.error or why)))
-  end
-end
-
---
--- **Where Starlight's plate goes** (`docs/astra.md` S1), told to the window
--- manager, which draws it: at the corner of `view`, the header, `w` wide and
--- `h` tall, saying `title`. Said once, and again only when it changes, as
--- the three are.
---
-function window:place_plate(view, w, h, title)
-  local vx, vy = view:in_window()
-  local told = self.plate_told
-
-  if told and told.x == vx and told.y == vy and told.w == w and told.h == h
-     and told.title == title then
-    return
-  end
-
-  self.plate_told = { x = vx, y = vy, w = w, h = h, title = title }
-
-  local reply, why = fs.send("/Running/wm", { type = "plate",
-                                              window = self.handle,
-                                              x = vx, y = vy, w = w, h = h,
-                                              title = title })
-
-  if not (reply and reply.ok) then
-    print(("ui: %s's plate was not placed: %s"):format(
           tostring(self.title), tostring(reply and reply.error or why)))
   end
 end
@@ -10063,10 +9823,7 @@ function window:take_hold(x, y)
   if self.held_at and now - self.held_at < ui_again() then
     self.held_at = nil
 
-    -- Platinum's bar collapses the window to itself, as Mac OS's did; the
-    -- zoom is its box's.
-    fs.send("/Running/wm", { type = self.chrome == "platinum" and "shade" or "maximise",
-                             window = self.handle })
+    fs.send("/Running/wm", { type = "maximise", window = self.handle })
     return
   end
 
@@ -10620,13 +10377,11 @@ function window:direct_event(ev)
   end
 
   if ev.type == "menubar" then
-    if not self:open_screen_menu(ev) then
-      local m = self.direct_menus and self.direct_menus[ev.index]
+    local m = self.direct_menus and self.direct_menus[ev.index]
 
-      if m then
-        self.menu_from = tonumber(ev.at)
-        self:open_menu(ev.x, ev.y, menu_items(m))
-      end
+    if m then
+      self.menu_from = tonumber(ev.at)
+      self:open_menu(ev.x, ev.y, menu_items(m))
     end
 
     return true
@@ -10776,11 +10531,10 @@ end
 -- (`roadmap.md`, a dock at the bottom).
 --
 --
--- **How long from the press to the menu drawn** (`docs/pewter.md` P3,
--- *The busiest path*), said each time a menu opens: from the counter at
--- the press this process saw last - or, for a title in the bar at the top
--- of the screen, the one the bar saw (`ev.at`), so the two posts between
--- them are in it. Committed is drawn: `push_menu` paints and commits
+-- **How long from the press to the menu drawn**, said each time a menu
+-- opens: from the counter at the press this process saw last - or, for a
+-- title in a direct window's strip, the one the window manager saw
+-- (`ev.at`), so the post between them is in it. Committed is drawn: `push_menu` paints and commits
 -- before it returns, and composing it is the window manager's next pass.
 --
 local COUNTER_HZ = (sys.info() or {}).counter_hz or 62500000
@@ -10903,107 +10657,7 @@ function window:menu_mouse(ev)
   return true
 end
 
---------------------------------------------------------------------------
--- **Menus at the top of the screen** (`docs/pewter.md` P3).
---
--- Under a desktop that says `menus = screen` every window hands its menus'
--- titles - only the titles - to the window manager, which tells the bar at
--- the top which window is in front and what it said; a press on a title
--- there comes back as the `menubar` event a direct window's strip has
--- always sent, and the menu opened under it is this kit's, its items'
--- `on_choose` run here where they were written.
---
--- A window's menus are the menu bar it was given (`menubar` in
--- `ui.window`'s spec), or, with none, the buttons in it that open a menu -
--- the dots in a header, a button with a `menu` - in the order they are
--- drawn: the dots go by the window's own title, a button by its words. So
--- an application written for Astra has its menus at the top on Pewter
--- without a line of it changing.
---------------------------------------------------------------------------
-
-function window:screen_menus()
-  if self.spec_menus then return self.spec_menus end
-
-  local out = {}
-
-  local function walk(v)
-    if v.hidden or #out >= 8 then return end
-
-    local m = v.menu
-
-    if v ~= self.root and (type(m) == "table" or type(m) == "function") then
-      local words = v.name or v.text
-
-      if type(words) ~= "string" or words == "" or words == "more" then
-        words = self:app_title()
-      end
-
-      out[#out + 1] = { title = tostring(words), items = m }
-    end
-
-    for _, c in ipairs(v.children or {}) do walk(c) end
-  end
-
-  walk(self.frame or self.root)
-
-  return out
-end
-
--- The application's name from its window's title: what follows the last
--- ` - `, since a document window is "notes.txt - Text Editor".
-function window:app_title()
-  local t = tostring(self.title or "")
-
-  return t:match(".* %- (.+)$") or t
-end
-
--- Said to the window manager when the titles differ from what it was last
--- told - on a paint, which is when a window's buttons could have changed -
--- and never otherwise, so a frame asks nothing. The list told is the one a
--- press is answered from, so the index the bar sends is the index meant.
-function window:tell_menus()
-  if self.menus_at ~= "screen" or not self.handle then return end
-
-  local list = self:screen_menus()
-  local titles = {}
-
-  for i, m in ipairs(list) do titles[i] = tostring(m.title):sub(1, 32) end
-
-  local key = table.concat(titles, "\n")
-
-  self.menus_list = list
-
-  if key == self.menus_told then return end
-
-  self.menus_told = key
-
-  local reply, why = fs.send("/Running/wm", { type = "menus", window = self.handle,
-                                              titles = titles })
-
-  if not (reply and reply.ok) then
-    print(("ui: %s's menus were not handed over: %s"):format(
-          tostring(self.title), tostring(reply and reply.error or why)))
-  end
-end
-
--- A title pressed in the bar at the top: its menu, under it. False when
--- there is no such menu - the list changed since it was told.
-function window:open_screen_menu(ev)
-  local m = (self.menus_list or {})[tonumber(ev.index) or 0]
-
-  if not m then return false end
-
-  print(("ui: %s's menu %s opened from the menu bar at %d,%d"):format(
-        tostring(self.title), tostring(m.title), tonumber(ev.x) or 0, tonumber(ev.y) or 0))
-  self.menu_from = tonumber(ev.at)
-  self:open_menu(tonumber(ev.x) or 0, tonumber(ev.y) or 0, menu_items(m))
-
-  return true
-end
-
 function window:paint()
-  if self.menus_at == "screen" then self:tell_menus() end
-
   --
   -- **A window that draws itself** (D2): the same frame as below, its
   -- commands drawn here into the buffer the screen is not showing, and that
@@ -11355,7 +11009,7 @@ end
 -- from its corner and `w` by `h`, rounded at `r`, so the window manager
 -- bends and lights its rim there. Said from a paint; told only when it
 -- changed, so a paint that draws the same shape sends nothing. `r` 0 for
--- a square one - a strip's, along whose top Starlight draws its horizon
+-- a square one - a strip's, along whose top the Starlight look draws its horizon
 -- (S3) - and no arguments for none.
 --
 function window:rim(x, y, w, h, r)
@@ -11596,9 +11250,6 @@ function window:run()
         --
         self.origin_x, self.origin_y = ev.x, ev.y
         self.x, self.y = ev.x, ev.y
-
-        -- And the application, if it keeps where it is: a spatial folder.
-        if self.on_moved then pcall(self.on_moved, self, ev.x, ev.y) end
       elseif ev.type == "menus_gone" then
         --
         -- Menus the window manager closed - a press outside them - which
@@ -11607,9 +11258,6 @@ function window:run()
         self:menus_gone(ev.menus)
 
         changed = true
-      elseif ev.type == "menubar" then
-        -- A title pressed in the bar at the top (`menus = screen`).
-        if self:open_screen_menu(ev) then changed = true end
       elseif ev.type == "mouse" and ev.menu then
         -- Tagged with a menu handle by the window manager, so it belongs to
         -- the open menu rather than to any widget in this window.

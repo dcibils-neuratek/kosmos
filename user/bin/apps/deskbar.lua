@@ -225,8 +225,8 @@ read_sections()
 -- `indicators.lua` asks - the sound, the network, the battery, the ports,
 -- the processor and memory, the clock and the notifications' newest - on
 -- the bar's own second, and a repaint draws what was heard. It was here,
--- and left for a library when Pewter's menu bar wanted the same
--- (`docs/pewter.md` P3): two bars, one copy.
+-- and went into a library when Pewter's menu bar wanted the same
+-- (`docs/pewter.md` P3), which is where it stays.
 --------------------------------------------------------------------------
 
 local indicators = use("/Kosmos/Libraries/indicators.lua").new("deskbar")
@@ -844,7 +844,7 @@ end
 
 --
 -- A launcher's row and a folder's rows, and the menu they make, are
--- `kosmosmenu.lua`'s - Pewter's menu bar opens the same menu. What is the
+-- `kosmosmenu.lua`'s. What is the
 -- Deskbar's is the button it puts up as a launcher is chosen, from what
 -- the row already knows - its name and its picture - before the window
 -- manager has answered (`docs/launching.html`).
@@ -1178,9 +1178,9 @@ function bar:draw(g)
 
   --
   -- **On a plate of its own** where the look's bar is not its tab
-  -- (`theme.strip`, Starlight's): the amber the window in front wears, with
-  -- the same slanted edge (`docs/astra.html`'s `.kplate`) - the one piece of
-  -- the bar in the look's flare.
+  -- (`theme.strip`, the Starlight look's): its amber `tab`, with a slanted
+  -- edge (`docs/astra.html`'s `.kplate`) - the one piece of the bar in the
+  -- look's flare.
   --
   local plated = theme.strip and theme.strip ~= theme.tab
 
@@ -1196,14 +1196,7 @@ function bar:draw(g)
            lit(lit(theme.tab, FACE), PRESSED))
   end
 
-  -- Kosmos's mark the four-point star where the look says so (S5).
-  if plated and theme.star then
-    -- `dock` is nil unless the bar is a dock; the star is `dock.lua`'s.
-    g:polygon(use("/Kosmos/Libraries/dock.lua").star(12 + ICON / 2, self.h / 2, ICON * 0.42),
-              theme.tab_text)
-  else
-    g:icon(12, iy, "App_Deskbar.png", ICON)
-  end
+  g:icon(12, iy, "App_Deskbar.png", ICON)
 
   g:text(12 + ICON + 8, ty, "Kosmos",
          plated and theme.tab_text or (theme.strip_text or theme.tab_text))
@@ -1840,13 +1833,7 @@ if DOCKED then
       -- The rocket (Haiku's Launchbox), as `docs/sandboxes.html` drew the
       -- dock; Diego, 11 October: "can we use the rocket icon for the
       -- kosmos button in the dock?"
-      -- Or the four-point star, Kosmos's mark, where the look says so (S5).
-      if theme.star then
-        g:polygon(dock.star(x + dock.KOSMOS_IN + dock.MARK / 2, cy, dock.MARK * 0.45),
-                  open and theme.text_on or theme.tab)
-      else
-        g:icon(x + dock.KOSMOS_IN, cy - dock.MARK // 2, "App_Launchbox.png", dock.MARK)
-      end
+      g:icon(x + dock.KOSMOS_IN, cy - dock.MARK // 2, "App_Launchbox.png", dock.MARK)
       g:text(x + dock.KOSMOS_IN + dock.MARK + 8, cy - gfx.font.h // 2, "Kosmos",
              open and theme.text_on or theme.text)
     elseif it.kind == "separator" then
@@ -1870,14 +1857,7 @@ if DOCKED then
       -- was 9 off the dock's bottom edge, which left it nearer the edge
       -- than the icon it belongs to (Diego, 7 October: "put the active
       -- and open indicator dot and line below closer to the icon").
-      if it.running and theme.star then
-        --
-        -- **A glint** (S5): a small four-point star under the picture,
-        -- amber and larger for the one in front, where today's is a dot.
-        --
-        g:polygon(dock.star(x + it.w / 2, cy + dock.ICON // 2 + 2, it.front and 5 or 3.5),
-                  it.front and theme.tab or theme.text_dim)
-      elseif it.running then
+      if it.running then
         local mw = it.front and 16 or 6
 
         g:fill_round(x + (it.w - mw) // 2, cy - 3 + dock.ICON // 2 + 3, mw, 4,
@@ -1903,16 +1883,7 @@ if DOCKED then
       edge = (0x60 * (100 - transparency) + 50) // 100
     end
 
-    if FLOATING and theme.cut then
-      -- Starlight's cut (`docs/astra.md` S2): the top-left on a slant,
-      -- eased, the other three round - its edge a pixel of the light.
-      g:polygon(dock.cut_outline(x, y, w, h, 14, 12, 3), at(0xffffffff, edge))
-      g:polygon(dock.cut_outline(x + 1, y + 1, w - 2, h - 2, 13, 11.6, 3),
-                at(ground, fill))
-
-      -- Its glass's shape, for Starlight's horizon along its top (S3).
-      if into and theme.glassy() then into:rim(x, y, w, h, dock.RADIUS) end
-    elseif FLOATING then
+    if FLOATING then
       g:fill_round(x, y, w, h, at(0xffffffff, edge), dock.RADIUS)
       g:fill_round(x + 1, y + 1, w - 2, h - 2, at(ground, fill), dock.RADIUS - 1)
 
@@ -2758,10 +2729,9 @@ win:add(bar)
 --------------------------------------------------------------------------
 -- Startup items are the window manager's now (`docs/pewter.md` P1): it
 -- opens what Preferences' Startup page ticked, and `maild` and `autod`,
--- once this window is up - as this file did - or, when a desktop was
--- chosen, once that desktop's programs have arrived. A desktop with no
--- Deskbar, as Pewter is, opens them too, and the chooser's loader
--- lists them as they start.
+-- once this window is up - as this file did - or, when the desktop was
+-- started at boot, once its programs have arrived, and the loader lists
+-- them as they start.
 --------------------------------------------------------------------------
 
 -- Repainted every pass while a program breathes on the bar - the passes

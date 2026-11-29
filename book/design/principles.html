@@ -46,7 +46,7 @@
 
 <p><b>Changed twice.</b> This principle used to read "no dynamic allocator in the kernel ... no <code>malloc</code> or equivalent", and that was never quite true: the design listed a page allocator among the kernel's duties five lines after saying there was none. When a question exposed it, the wording was corrected to what the principle had always meant, and the correction was recorded openly.</p>
 
-<p>The second change was the pools' <i>sizes</i>. They had been compiled in for a 512 MB QEMU guest, and on real machines they bit: spawning failed at twenty-six processes, Quake met a 32 MB cap on a region, the Super Nintendo emulator a 48 MB cap on what a process maps, and a PDF viewer ran out of capabilities at sixteen. On 19 September 2026: "Let's make sure we don't have caps on thread count, process count or else like we had in the past". So <b>the pools grow</b>, as Linux's and Haiku's do. When one is full it adds a slab of slots, pages from the page allocator, and it never gives a slab back. Every property above still holds. A claim is a scan or one slab, nothing is freed so nothing fragments, and running out is still a refusal. The ceiling a pool grows to is derived from the machine's memory, and that is what still keeps a process from making the kernel consume without bound. No limit is per process.</p>
+<p>The second change was the pools' <i>sizes</i>. They had been compiled in for a 512 MB QEMU guest, and on real machines they bit: spawning failed at twenty-six processes, Quake met a 32 MB cap on a region, the Super Nintendo emulator a 48 MB cap on what a process maps, and a PDF viewer ran out of capabilities at sixteen. Each of those was a fixed number written for the first machine. So since September 2026 <b>the pools grow</b>, as Linux's and Haiku's do. When one is full it adds a slab of slots, pages from the page allocator, and it never gives a slab back. Every property above still holds. A claim is a scan or one slab, nothing is freed so nothing fragments, and running out is still a refusal. The ceiling a pool grows to is derived from the machine's memory, and that is what still keeps a process from making the kernel consume without bound. No limit is per process.</p>
 
 <h3>No hardware addresses outside <code>hal/</code></h3>
 
@@ -66,15 +66,15 @@
 
 <p>A system call takes an index into the calling process's own table of capabilities. If a design needs to name something globally, the design is wrong. <b>What it protects:</b> what you were not handed, you cannot even name. You never get "permission denied", because there is no way to say it at all. <b>What it costs:</b> somebody must decide what every program gets, and there is no "give it everything" fallback (<a href="../using/security.html">Security</a>).</p>
 
-<h3>A server receives exactly what it expects</h3>
+<h3 id="shapes">A server receives exactly what it expects</h3>
 
 <p>Inside a program a Lua table is exactly right, because adding a field costs nothing. What crosses into the system is a <b>declared shape</b>: fixed fields and fixed sizes, in a header both sides compile against (<code>user/include/</code>). A server is a system component, and it has to stay correct when the caller is wrong, out of date, or hostile.</p>
 
-<p>This is the capability argument one layer up. A capability means you cannot <i>name</i> what you were not handed, and a struct means you cannot <i>say</i> what the protocol has no field for. In both cases the server no longer checks what arrived, because the shape could not have arrived wrong. <b>What it costs:</b> a new field means editing a header and rebuilding both sides. An error is a number, and whoever shows it to a person composes the sentence. And an installed application carries its own copy of the runtime, so it must be rebuilt when a protocol changes (<a href="../programming/servers.html">Servers and protocols</a>).</p>
+<p>This is the capability argument one layer up. A capability means you cannot <i>name</i> what you were not handed, and a struct means you cannot <i>say</i> what the protocol has no field for. In both cases the server no longer checks what arrived, because the shape could not have arrived wrong. <b>What it costs:</b> a new field means editing a header and rebuilding both sides. An error is a number, and whoever shows it to a person composes the sentence. And an installed application carries its own copy of the runtime, so it must be rebuilt when a protocol changes (<a href="../system/servers.html">Servers and protocols</a>).</p>
 
-<p><b>Changed.</b> The first thesis of the project was that the protocol between servers <i>is</i> the userland language's data model: tables everywhere, no schema. Every system server now speaks a declared shape instead. They moved one at a time, from <code>/Devices/audio</code> first to <code>/Home</code> last on 29 September 2026. <a href="why.html">What Kosmos is</a> keeps the original thesis and says what replaced it.</p>
+<p><b>Changed.</b> The first thesis of the project, the sentence it was built on, was that <i>the protocol between servers is the data model of the userland language</i>. A message was a Lua table, with no byte buffer both sides agreed to read the same way and no interface definition generating two stubs, because the work an IDL makes goes into keeping two descriptions of one thing in agreement. It held inside programs and failed at the door of the system, for two reasons found while building it: a server has to stay correct when its caller is wrong or hostile, and a garbage collector cannot sit where something else's timing depends on it. So the rule now reads <i>the language's data model where the shape is the caller's to choose, a declared struct where the shape is agreed</i>. A table still travels inside a program and to anything whose vocabulary is open, such as the window manager or an application's scripting. Every system server speaks a declared shape, and those headers are an IDL of a kind: one copy, no generated stub, and a change to it means compiling both sides. The servers moved one at a time, from <code>/Devices/audio</code> first to <code>/Home</code> last on 29 September 2026.</p>
 
-<h3>Control by message, data by shared memory</h3>
+<h3 id="regions">Control by message, data by shared memory</h3>
 
 <p>A message says <i>what to do</i>, and a region holds <i>what to do it to</i>. A stream of data never travels as a message payload: no audio periods, video frames, packets or disk blocks. The test is the rate. If it recurs because the hardware says so, the bytes live in a region and the message carries only where they are and how many. One-shot payloads, such as a reply to a question, a keystroke or a line of text, are fine.</p>
 
@@ -82,41 +82,21 @@
 
 <p><b>What it costs:</b> a region is two processes looking at the same bytes, which is harder to reason about than a copied message. So it comes with a discipline: single-producer, single-consumer rings with indices. One side only writes, one side only reads, and nobody takes a lock.</p>
 
-<h3>Two clocks, and which one a number is belongs in its name</h3>
+<h3 id="clocks">Two clocks, and which one a number is belongs in its name</h3>
 
-<p>The counter (<code>sys.ticks()</code>) is for <i>measuring</i> how long something took. Scheduler ticks are for <i>waiting</i>, and every timeout in the system is in them. Their ratio differs by a factor of forty between machines, so there is no ratio to keep in your head. Inside a function this is safe, because the conversion is visible three lines above the sum. <b>A number sent to another process arrives with nothing to say which clock it is in</b>, and twice that went wrong without any error: a timeout too large looks perfect, and one too small looks like a broken network. So a field that crosses a boundary is called <code>wait_ticks</code>, never <code>ticks</code>, and the conversion lives in exactly one function on each side.</p>
+<p>The counter (<code>sys.ticks()</code>, <code>kosmos_ticks()</code>, the processor's free-running counter) is for <i>measuring</i> how long something took, and every timestamp is on it. Scheduler ticks, 250 a second, are for <i>waiting</i>, and every timeout in the system is in them. Their ratio is about 250,000 on QEMU's ARM board and about four million on a PC, so there is no ratio to keep in your head. Inside a function this is safe, because the conversion with <code>counter_hz</code> from <code>/Devices/cpu</code> is visible three lines above the sum. <b>A number sent to another process arrives with nothing to say which clock it is in</b>, and twice that went wrong without any error, in the window manager and in the name resolver, the second after the first was fixed. A timeout too large looks perfect, and one too small looks like a broken network. So a field that crosses a boundary names its clock: a wait is <code>wait_ticks</code>, never <code>ticks</code>, a timestamp says it is on the counter (the notification server's <code>at_counter</code>), and the conversion lives in exactly one function on each side.</p>
 
 <p>The same bugs taught something cheaper too: <b>an operation with one caller is untested.</b> Both survived because the single caller and the single reader agreed on something wrong.</p>
 
 <h3>Compatibility inside a process yes, at system level never</h3>
 
-<p>A libc in an application's own address space, whose file functions resolve against that process's namespace, is fine and necessary. It is how the Doom port, SQLite, curl and WebKit run here. What is forbidden is a POSIX <i>personality</i>: <code>fork</code>, <code>exec</code>, signals, a path tree reachable without a namespace, descriptors that cross from one process to another, <code>ioctl</code>, or authority a process has without being handed it. If a port asks for one of those, the port is patched. <b>What it protects:</b> the namespace and the capabilities keep doing real work. OS/2's and Haiku's native designs ended up as decoration (<a href="notes.html">Notes on other operating systems</a>). <b>What it costs:</b> almost no existing program runs without porting.</p>
+<p>A libc in an application's own address space, whose file functions resolve against that process's namespace, is fine and necessary. It is how the Doom port, SQLite, curl and WebKit run here. What is forbidden is a POSIX <i>personality</i>: <code>fork</code>, <code>exec</code>, signals, a path tree reachable without a namespace, descriptors that cross from one process to another, <code>ioctl</code>, or authority a process has without being handed it. If a port asks for one of those, the port is patched. <b>What it protects:</b> the namespace and the capabilities keep doing real work. OS/2's and Haiku's native designs ended up as decoration (<a href="lineage.html#compatibility">Where the ideas came from</a>). <b>What it costs:</b> almost no existing program runs without porting.</p>
 
-<p><b>Changed, on 11 November 2026</b>, for JetSki's POSIX layer: "Amend the principle". The list used to forbid the <i>names</i> too (<code>socket</code>, <code>select</code>, <code>pipe</code>, <code>unistd.h</code>) along with the assumptions behind them. A process-private <code>socket()</code> on the Network Kit, a descriptor table private to one process, <code>read</code>, <code>poll</code>, pthreads and <code>mmap</code> bring none of the assumptions: no global tree, no ambient authority, no <code>fork</code>, no signals. So the names are allowed inside a process. The guard against POSIX becoming the easy path is where it lives: <code>runtime/posix/</code>, linked by ported code and never included by Kosmos's own kits, servers and applications. A binary built for Linux runs in a Linux sandbox. Kosmos does not translate Linux's system calls (<a href="../system/sandboxes.html">Sandboxes</a>).</p>
+<p><b>Changed, on 11 November 2026</b>, for JetSki's POSIX layer. The list used to forbid the <i>names</i> too (<code>socket</code>, <code>select</code>, <code>pipe</code>, <code>unistd.h</code>) along with the assumptions behind them. A process-private <code>socket()</code> on the Network Kit, a descriptor table private to one process, <code>read</code>, <code>poll</code>, pthreads and <code>mmap</code> bring none of the assumptions: no global tree, no ambient authority, no <code>fork</code>, no signals. So the names are allowed inside a process. The guard against POSIX becoming the easy path is where it lives: <code>runtime/posix/</code>, linked by ported code and never included by Kosmos's own kits, servers and applications. A binary built for Linux runs in a Linux sandbox. Kosmos does not translate Linux's system calls (<a href="../system/sandboxes.html">Sandboxes</a>).</p>
 
 <h2>C and Lua</h2>
 
-<h3>C is what runs on behalf of another process; Lua is what runs for a person</h3>
-
-<p>The kernel, <code>arch/</code>, <code>hal/</code>, drivers, servers and kits are C, along with the Lua interpreter, the syscall bindings and the libc. Applications, programs and the libraries they use are Lua. The line is drawn by <i>layer</i>: if something else's correctness or timing depends on you, you do not get a garbage collector.</p>
-
-<p><b>Changed.</b> The line used to be a judgement, "any server on the frame or the packet path", and the audio server sat on a path the rule had not named. That showed what a judgement costs. So now the layer decides, and the servers moved to C one at a time, the disk filesystem last, on 29 September 2026. <a href="lua-and-c.html">Why Lua, and where C</a> covers the rest: why Lua for a person at all, why the deciding argument is the collector's worst pause, what was measured, where C pays and where it buys nothing, and why LuaJIT was left out.</p>
-
-<h3>Hot reload</h3>
-
-<p>Hot reload was real: a server's code was replaced while a client was in the middle of a conversation with it. It was first ranked below speed. Then the question went away, because the servers ran out. Seven moved to C, there is no dynamic linking, and the RAM filesystem, the last one that could be reloaded, was converted in September 2026 knowing the price. Nothing in the running system can have its code replaced now. What survives is the other kind of recovery, a supervisor restarting a server that <i>died</i>, which never depended on the language (<a href="../system/servers.html">The servers</a>). <a href="why.html">What Kosmos is</a> shows how much of the original design rested on hot reload, and what replaced it.</p>
-
-<h3>The namespace is a kit</h3>
-
-<p>A <i>kit</i> is code you run; a <i>server</i> is someone you ask. The namespace runs in the caller's own process, has no endpoint and no thread, and nobody asks it anything. So it is a kit, it is Lua, and it is on the right side of the line. <b>Changed:</b> this project's own rules once listed it among "the policy servers", and an argument for converting four thousand lines to C was built on that wrong label before anybody looked at what the namespace actually is. A name in a document is a claim, and claims need checking (<a href="../system/namespace.html">The namespace</a>).</p>
-
-<h3>Pixels never go inside a Lua table, and nothing in Lua computes a pixel offset</h3>
-
-<p>A surface is a userdata over flat bytes. A Lua array of two million pixels makes the collector walk two million slots every cycle. A row's length in bytes is almost never <code>width * 4</code>, so all address arithmetic happens inside the C primitives (<a href="../programming/drawing.html">Drawing</a>). Lua decides what is drawn and where, and the loop runs in C.</p>
-
-<h3>Upstream Lua is not modified, and neither is vendored data</h3>
-
-<p><code>lua/upstream/</code> is Lua exactly as shipped. What a freestanding build needs is one header forced in front of every Lua file, which works because every hook upstream is guarded. Vendored fonts, icons and filter lists are byte for byte what their authors released, beside their licences, and everything done to them is a build step somebody can read. No precompiled Lua bytecode is ever loaded, because the bytecode loader verifies nothing.</p>
+<p><b>C is what runs on behalf of another process; Lua is what runs for a person.</b> The line is drawn by layer: if something else's correctness or timing depends on you, you do not get a garbage collector. It used to be a judgement, "any server on the frame or the packet path", and the audio server sat on a path the rule had not named. That rule, the rules that follow from it about pixels, bytecode and upstream Lua, the namespace that turned out to be a kit, hot reload, and everything measured along the way have one home, <a href="lua-and-c.html">Why Lua, and where C</a>.</p>
 
 <h2>A responsive machine</h2>
 
@@ -124,9 +104,9 @@
 
 <p>Responsiveness is a design goal from the start, and the scheduler is where it shows first. It takes <b>strict priority bands with immediate preemption</b> from QNX. A thread that becomes ready and outranks the running one takes the processor at the next exception; it does not wait for a quantum to run out. The quantum is a variable that can be changed and measured. Real-time here means <i>bounded</i>, which is a different thing from fast. Two things were left out: 256 levels, where seven say everything (IDLE, LOW, NORMAL, GAME, DISPLAY, AUDIO, INPUT), and hard guarantees, which would mean bounding every kernel operation (<a href="../system/scheduler.html">The scheduler</a>).</p>
 
-<h3>Nothing waits on hardware, and nothing on the desktop waits on a server</h3>
+<h3 id="waiting">Nothing waits on hardware, and nothing on the desktop waits on a server</h3>
 
-<p>A call blocks until it is answered, so a server that waits stops everyone behind it. On the M700 the Intel card's driver waited for a card that never sent, the network stack waited on the driver, and the Deskbar, which asked the stack on every repaint, drew nothing for 23 seconds. So a driver hands the hardware its work and collects the result when the hardware says. A server that must wait holds the caller's reply and goes on answering others. A window draws what it has already heard and asks on its own clock, never in a repaint or a click.</p>
+<p>A call blocks until it is answered, so a server that waits stops everyone behind it. On one PC the driver for its Intel I219 Ethernet card waited for the card to send, which it never did. The network stack waited on the driver, and the Deskbar, which asked the stack on every repaint, drew nothing for 23 seconds. So a driver hands the hardware its work and collects the result when the hardware says. A server that must wait holds the caller's reply and goes on answering others. A window draws what it has already heard and asks on its own clock, never in a repaint or a click.</p>
 
 <h3>Sound is above every program</h3>
 
@@ -148,14 +128,14 @@
 <li><b>QEMU numbers are not performance numbers.</b> Under emulation the processor's counters are not faithful. QEMU with <code>-icount</code> is deterministic, so it detects a regression, and that is all it does (<a href="../appendix/numbers.html">The numbers</a>).</li>
 <li><b>Everything finished leaves a permanent test</b>, and a check whose control does not fail when the bug is put back is not a check (<a href="../programming/testing.html">Testing</a>).</li>
 <li><b>Kits, servers and drivers supply; applications orchestrate.</b> Before an application is designed, every piece of it is asked "does another application want this?", and if so it is a kit from the start, with one door. A second copy of anything is a defect to remove.</li>
-<li><b>An application is designed before it is written</b>: a feature set, a drawing of its windows, an architecture and a diagram, agreed before any code.</li>
+<li><b>An application is designed before it is written</b>: a feature set, a drawing of its windows, an architecture and a diagram, settled before any code. Kosmos Write's PDF writer is why: it copied another library's helpers because no document had asked what already supplied them.</li>
 <li><b>A licence is never a reason not to use something.</b> GPL code may be read, adapted and vendored, and a part is chosen for what it does.</li>
+<li><b>Vendored code and data are not modified.</b> Fonts, icons, filter lists and Lua itself are byte for byte what their authors released, beside their licences, and everything done to them is a build step somebody can read.</li>
 </ul>
 
 <p class="why">The record of every one of these decisions, in the order they were taken, is <a href="decisions.html">The decisions</a>.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
-  <a href="notes.html">Previous: Notes on other operating systems</a>
   <a class="next" href="lua-and-c.html">Next: Why Lua, and where C</a></nav>
 </body>
 </html>

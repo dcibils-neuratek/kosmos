@@ -27,7 +27,13 @@
 <div class="intro">
 <p>Kosmos is an operating system for 64-bit machines: a small kernel, Nebula, that knows threads, address spaces, messages and capabilities and nothing else; servers and drivers that run as ordinary processes; kits that applications are built from; and a desktop, Astra, drawn by all of them together. Applications are written in Lua, and what must be fast is written in C underneath them.</p>
 
-<p>The book is laid out by area, the way the Be Book was, so each part can be read on its own. Every example marked as one to try is typed at a real Kosmos prompt by the system's own tests, and the tests check that the page shows what the prompt prints.</p>
+<p>The book is laid out by area, the way the Be Book was, so each part can be read on its own, and each subject is told in one place, with the others linking to it. Every example marked as one to try is typed at a real Kosmos prompt by the system's own tests, and the tests check that the page shows what the prompt prints.</p>
+
+<p><b>Who it is for.</b> Somebody who wants to understand how an operating system works. You should be comfortable reading code; C and Lua both turn up, and neither is used cleverly. You do not need to have written a kernel. Each decision comes with its reasoning, what it gained and what it cost, and the ones that turned out wrong are left in, with what changed them.</p>
+
+<p><b>What Kosmos is not.</b> It is not a BeOS clone: it takes BeOS's feel and its idea of a desktop that answers at once, and its architecture is QNX's. It does not chase compatibility at the system level. Ported code such as WebKit or the Doom engine runs with a libc and a POSIX layer inside its own process, and <code>fork</code>, signals and a global file tree stay out of the system. And it does not chase other systems' feature lists.</p>
+
+<p><b>A goal that can be checked.</b> The first one was Doom at 35 frames a second in a window on a Raspberry Pi, next to a prompt where the window manager could be changed while the game ran. The Doom port runs in a window today, on both architectures Kosmos targets; the Raspberry Pi 5 is still to come, and changing the window manager while it runs went when hot reload was removed (<a href="design/lua-and-c.html">Why Lua, and where C</a>).</p>
 </div>
 
 <p class="prologue-link"><a href="prologue/index.html">Prologue</a>
@@ -45,8 +51,7 @@
 <li><a href="prologue/3d.html">Silicon Graphics and 3D</a> - SGI, IRIX, OpenGL, 3dfx, Vulkan</li>
 <li><a href="prologue/ones-that-got-away.html">The ones that got away</a> - OS/2, BeOS, NeXT, Plan 9, the Amiga</li>
 <li><a href="prologue/today.html">Where operating systems are now</a> - what got better, and what got slower</li>
-<li><a href="prologue/why-my-own.html">Why I built my own</a> - all of it gathered into one decision</li>
-<li><a href="prologue/ideas.html">The ideas behind Kosmos</a> - what Kosmos aims at, and where each idea came from</li>
+<li><a href="prologue/why-my-own.html">Why I built my own</a> - all of it gathered into one decision, what Kosmos aims at, and the ideas behind it</li>
 </ul>
 </section>
 
@@ -61,7 +66,7 @@
 <li><a href="using/automations.html">Automations</a> - tasks on a trigger, applications driven by name</li>
 <li><a href="using/monitoring.html">Monitoring</a> - processors, memory, disks, network, GPU</li>
 <li><a href="using/network.html">The network</a> - addresses, sharing, servers, the VPN</li>
-<li><a href="using/preferences.html">Preferences</a> - looks, desktops, rendering, sound</li>
+<li><a href="using/preferences.html">Preferences</a> - looks, rendering, sound</li>
 <li><a href="using/security.html">Security</a> - capabilities, the keyring, Passwords, what is exposed</li>
 </ul>
 </section>
@@ -70,6 +75,7 @@
 <h2>Programming Kosmos</h2>
 <p>For anybody writing an application, a program or a piece of the system.</p>
 <ul>
+<li><a href="programming/lua.html">Lua</a> - the language, where it came from, and why applications are written in it</li>
 <li><a href="programming/first-app.html">Your first application</a> - a window in Lua, run from the IDE</li>
 <li><a href="programming/programs.html">Programs</a> - the prompt's side: arguments, input, output</li>
 <li><a href="programming/namespace.html">Names and files</a> - <code>fs</code>, <code>use</code>, and what a process was handed</li>
@@ -78,7 +84,7 @@
 <li><a href="programming/libraries.html">The libraries</a> - every Lua library, by what it is for</li>
 <li><a href="kits/index.html">The kits</a> - every kit, one page each</li>
 <li><a href="programming/c.html">C in an application</a> - a kit of your own, and when it is worth it</li>
-<li><a href="programming/servers.html">Servers and protocols</a> - declared shapes, regions, writing a server</li>
+<li><a href="system/servers.html#writing">Writing a server</a> - declared shapes, regions, the notification server step by step, in <i>Servers and protocols</i></li>
 <li><a href="programming/drivers.html">Drivers</a> - a process that drives hardware</li>
 <li><a href="programming/testing.html">Testing</a> - how Kosmos holds itself to what it claims</li>
 </ul>
@@ -88,12 +94,12 @@
 <h2>How Kosmos works</h2>
 <p>The system from the boot up.</p>
 <ul>
-<li><a href="system/architecture.html">The architecture</a> - the layers, and how a request crosses them</li>
+<li><a href="system/architecture.html">The architecture</a> - Kosmos, Nebula and Astra, what a microkernel is here, and how a request crosses the layers</li>
 <li><a href="system/boot.html">The boot</a> - from the firmware to the desktop</li>
 <li><a href="system/nebula.html">Nebula, the kernel</a> - threads, address spaces, IPC, capabilities</li>
 <li><a href="system/scheduler.html">The scheduler</a> - bands, preemption, many processors</li>
 <li><a href="system/namespace.html">The namespace</a> - mounts, and no global names</li>
-<li><a href="system/servers.html">The servers</a> - each one, and what it owns</li>
+<li><a href="system/servers.html">Servers and protocols</a> - each server and what it owns, how a client talks to one, restarting, writing one</li>
 <li><a href="system/devices.html">Devices and drivers</a> - the HAL, <code>/Devices</code>, the architectures it targets</li>
 <li><a href="system/astra.html">Astra</a> - the window server, the compositor, the looks</li>
 <li><a href="system/storage.html">Storage</a> - the disk format, the journal, drives</li>
@@ -108,12 +114,10 @@
 <h2>Design</h2>
 <p>Why it is the way it is.</p>
 <ul>
-<li><a href="design/why.html">What Kosmos is, and who it is for</a></li>
-<li><a href="design/notes.html">Notes on other operating systems</a></li>
-<li><a href="design/principles.html">The principles</a> - what each protects and what it costs</li>
+<li><a href="design/principles.html">The principles</a> - each one, what it protects and costs, and the measurement or failed attempt behind it</li>
 <li><a href="design/lua-and-c.html">Why Lua, and where C</a> - the language split, and what was measured</li>
-<li><a href="design/lineage.html">BeOS, QNX and the rest</a> - what Kosmos took from each</li>
-<li><a href="design/decisions.html">The decisions</a> - the log, explained</li>
+<li><a href="design/lineage.html">Where the ideas came from</a> - what Kosmos took from BeOS, QNX and the rest, and what it left out</li>
+<li><a href="design/decisions.html">The decisions</a> - the design's history by theme, through what was measured and tried</li>
 </ul>
 <h2>Appendices</h2>
 <ul>

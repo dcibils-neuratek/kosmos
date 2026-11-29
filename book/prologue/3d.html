@@ -36,7 +36,7 @@
 
 <h2>Using IRIX</h2>
 
-<p>IRIX is Unix, and anybody who knows Solaris or the BSDs can find their way around it. It still feels different from them, and I wrote in <a href="../design/notes.html">my notes</a> that it took me a long time to say why.</p>
+<p>IRIX is Unix, and anybody who knows Solaris or the BSDs can find their way around it. It still feels different from them, and it took me a long time to say why.</p>
 
 <p>What I came to is that IRIX was built around timing. SGI's customers needed a frame on the screen every sixtieth of a second, sound to the speaker without a gap, and video off the disk at a guaranteed rate. A machine that managed all that on average and missed now and then was useless to them. So IRIX had real-time scheduling built in, ways to give a process a processor of its own, and a filesystem, XFS, that could guarantee a stream a reading rate and hold to it. The desktop on top, the Indigo Magic Desktop, was drawn by the same graphics pipeline as everything else, and it was just as smooth.</p>
 
@@ -95,7 +95,7 @@
 
 <h2>3D in Kosmos</h2>
 
-<p>Kosmos draws 3D in two ways. On the processor, in C, there is TinyGL behind the GL Kit, a rasteriser in the Game Kit, and the 3D Kit's own rasteriser and path tracer, which are Cafesa3D's engine. On the GPU it goes through Vulkan and Mesa. Under QEMU that is lavapipe, which is Vulkan running on the processor. On the ThinkCentre M700 it is Intel's own Vulkan driver on the machine's GPU, over a Kosmos driver that gives each program its own hardware context. Flight, the flight simulator being built over a real city, draws with the 3D Kit's Vulkan half. <a href="../system/media.html">Sound and pictures</a> explains how, and <a href="../kits/vulkan.html">the Vulkan Kit</a> has the details.</p>
+<p>Kosmos draws 3D in two ways. On the processor, in C, there is TinyGL behind the GL Kit, a rasteriser in the Game Kit, and the 3D Kit's own rasteriser and path tracer, which are Cafesa3D's engine. On the GPU it goes through Vulkan and Mesa. On a machine without a GPU Kosmos drives, that is lavapipe, which is Vulkan running on the processor. On an Intel Gen9 GPU it is Intel's own Vulkan driver, over a Kosmos driver that gives each program its own hardware context. Flight, the flight simulator being built over a real city, draws with the 3D Kit's Vulkan half. <a href="../system/media.html">Sound and pictures</a> explains how, and <a href="../kits/vulkan.html">the Vulkan Kit</a> has the details.</p>
 
 <p>What Kosmos took from all this is more than an interface. It took the attitude of the machines at the start of this page: an operating system is there to get a picture and a sound out on time. SGI's machines were built that way and felt like it. BeOS called itself the Media OS and felt like it too. In the words I used the day I wrote it down, I want Kosmos to be "a multimedia monster". That wish goes straight back to SGI and IRIX, and to that scene in a film in 1993.</p>
 

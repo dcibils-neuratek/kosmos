@@ -8322,9 +8322,9 @@ def check_deskbar(guest):
     #
     # **The menu's width as the window manager says it opened**, rather
     # than as its widest name was guessed: the guess was `Applications`,
-    # and Switch Desktop... (`docs/pewter.md` P1) is wider, so the submenu
-    # opened further right than the pointer went and the press landed in
-    # the menu itself.
+    # and a wider name in the menu (Switch Desktop..., until 29 November
+    # 2026) opened the submenu further right than the pointer went, and the
+    # press landed in the menu itself.
     #
     guest._read_available()
     said = re.search(r"wm: menu of Deskbar at \d+,\d+ (\d+)x\d+",

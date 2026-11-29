@@ -73,9 +73,6 @@ return function(ctx)
   -- for none.
   --
   local function box_at(win, nx, mx)
-    -- Platinum's are apart, close at the left and the pair at the right.
-    if win.chrome == "platinum" then return OUT.platinum_box_at(win, nx) end
-
     local slot = nx >= mx and OUT.IN_SLOT[(nx - mx) // OUT.BOX_W]
 
     if slot then return slot end
@@ -126,8 +123,6 @@ return function(ctx)
 
     if slot == "minimise" then
       minimise(win)
-    elseif slot == "shade" then
-      OUT.shade(win)
     elseif slot == "maximise" then
       maximise(win)
     else
@@ -354,9 +349,7 @@ return function(ctx)
       local win, fx, fy = window_at(nx, ny)
 
       if win then
-        -- A strip that keeps the front - Pewter's menu bar - is pressed
-        -- without taking the keys from the application its titles belong to.
-        if not win.keeps_front then raise(win) end
+        raise(win)
 
         --
         -- Super held: the window moves, from wherever it was

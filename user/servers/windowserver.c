@@ -263,7 +263,6 @@ static bool read_scene(const struct ws_rect **rects, uint32_t *nrect)
     sc->track = h.track;
     sc->line_soft = h.line_soft;
     sc->outline = h.outline;
-    sc->cut = h.cut >= 0 && h.cut <= 32 ? h.cut : 0;
 
     for (k = 0; k < SC_SLOTS; k++) {
         sc->fill[k] = h.fill[k];
@@ -295,7 +294,7 @@ static bool read_scene(const struct ws_rect **rects, uint32_t *nrect)
     } else {
         sc->rim_bevel = sc->rim_refraction = sc->rim_specular = 0;
     }
-    /* Starlight's horizon (S3): a colour, whatever it is, or none. */
+    /* The Starlight look's horizon (S3): a colour, whatever it is, or none. */
     sc->rim_horizon = h.rim_horizon;
     /* Live glass (LG6): a radius the blur takes, or none. */
     sc->live_blur = h.live_blur >= 0 && h.live_blur <= (int32_t)GFX_BLUR_MOST
@@ -340,7 +339,6 @@ static bool read_scene(const struct ws_rect **rects, uint32_t *nrect)
         w->bar_h = clamp(in.bar_h, w->bar ? (long)w->bar->height : 0);
         w->bx = in.bx;
         w->by = in.by;
-        w->bx2 = in.bx2;
         w->held = in.held >= 0 && in.held < SC_SLOTS ? in.held : -1;
         w->picture_slot = in.picture;
         w->bar_slot = in.bar;
@@ -354,12 +352,6 @@ static bool read_scene(const struct ws_rect **rects, uint32_t *nrect)
             w->ix = in.ix;
             w->iy = in.iy;
         }
-
-        /* A plate (Starlight's), where the window manager put it. */
-        w->plate = picture(in.plate);
-        w->plate_slot = in.plate;
-        w->px = in.plate_x;
-        w->py = in.plate_y;
 
         /* A glass strip's shape, held to its picture by the scene itself
          * (`strip_shape`): one past its window is no shape. */

@@ -133,7 +133,8 @@ end
 --
 -- **Twelve since 17 November**: Starlight, worn by the Starlight desktop and
 -- offered among the looks - Diego, "yes to starlight but dont replace the
--- current astra one" (`docs/astra.md`, *Identity*).
+-- current astra one" (`docs/astra.md`, *Identity*) - and since that desktop
+-- was removed on 29 November, one of Astra's looks for its colours.
 --
 --
 -- **Fourteen since 18 November**: Liquid Glass and Liquid Glass Night -
@@ -164,13 +165,6 @@ for _, name in ipairs(themes.order) do
   -- focused pair is the Deskbar's too (`roadmap.md` 5y).
   check(math.abs(luminance(p.tab) - luminance(p.tab_text)) >= 100,
         name .. "'s title words are too close to its focused tab to read")
-  --
-  -- The words on an idle tab are `tab_idle_text` where a look names them -
-  -- Starlight's night plates - and `tab_text` where it does not, as
-  -- `theme.apply` resolves them.
-  --
-  check(math.abs(luminance(p.tab_idle) - luminance(p.tab_idle_text or p.tab_text)) >= 100,
-        name .. "'s title words are too close to an unfocused tab to read")
 end
 
 -- 2b. The glass (`docs/astra.md`, *Liquid Glass*, LG1): Liquid Glass's two
@@ -198,8 +192,6 @@ do
         check(p[k] > 0 and p[k] <= 100, name .. "'s " .. k .. " is " .. p[k])
       end
       check(p.rim_front >> 24 == 0xff, name .. " has no warm rim")
-      check(p.plate == nil and p.star == nil and p.cut == nil,
-            name .. " says a desktop's style - plate, star or cut")
       check(p.glass_windows == true, name .. "'s windows are not glass")
       check(p.glass_top == 0 and p.glass_bottom == 0 and p.grain == 0 and p.horizon == 0,
             name .. " says Starlight's nebula")
@@ -209,7 +201,7 @@ do
             name .. "'s tint is not light: " .. ("%08x"):format(p.glass_tint))
       check(p.glass_windows == false, name .. "'s windows are glass")
       check(p.bevel == 0 and p.refraction == 0 and p.specular == 0,
-            name .. " has a rim; its edges are cut, not bent")
+            name .. " has a rim; its edges are not bent")
       check(p.glass_top >> 24 > 0 and p.glass_bottom >> 24 > p.glass_top >> 24,
             ("%s's nebula is %08x to %08x, not darkening down the screen")
               :format(name, p.glass_top, p.glass_bottom))
@@ -217,9 +209,6 @@ do
       check(p.horizon == p.tab, ("%s's horizon is %08x, not its amber %08x")
                                   :format(name, p.horizon, p.tab))
     else
-      -- The plate, the star and the cut are a desktop's, never a look's.
-      check(p.plate == nil and p.star == nil and p.cut == nil,
-            name .. " says a desktop's style - plate, star or cut")
       for k, v in pairs(theme.GLASS_NONE) do
         check(p[k] == v, name .. "'s " .. k .. " is " .. tostring(p[k])
               .. ", not " .. tostring(v) .. " - it is not glass")
@@ -273,22 +262,11 @@ glass_windows = maybe
   check(not theme.glassy(), "Endeavour after Liquid Glass is glassy")
   check(theme.glass == "none" and theme.bevel == 0 and theme.glass_tint == 0,
         "Endeavour after Liquid Glass kept its glass: " .. tostring(theme.glass))
-  -- Liquid Glass chosen in Astra wears no Starlight (Diego, 18 November:
-  -- "the theme is colors and transparency"): the desktop's style decides.
-  theme.apply(theme.read(themes.liquidglassnight, "dark"))
-  check(not theme.plate and not theme.star and not theme.cut,
-        "Liquid Glass Night applied brought a plate, a star or the cut")
-  theme.wear({ cut = true, star = true, plate = true })
-  theme.apply(theme.read(themes.endeavour, "dark"))
-  check(theme.plate and theme.star and theme.cut,
-        "Starlight's style worn lost its plate, star or cut to Endeavour")
-  theme.wear({})
-  theme.apply(theme.read(themes.liquidglass, "dark"))
-  check(not theme.plate and not theme.star and not theme.cut,
-        "Astra's style worn kept Starlight's under Liquid Glass")
+  -- The plate, the star and the cut went with the Starlight desktop on 29
+  -- November 2026: a look that still says one is told it has no such token.
   theme.style = nil
   local _, told = theme.read("star = yes\nplate = yes\ncut = no\n", "dark")
-  check(#told == 3 and (told[1] or ""):find("a desktop's style", 1, true),
+  check(#told == 3 and (told[1] or ""):find("no token called", 1, true),
         "a look saying star, plate and cut was told as: " .. table.concat(told, "; "))
   theme.apply(theme.read(themes.liquidglassnight, "dark"))
 
@@ -302,11 +280,8 @@ glass_windows = maybe
   end
   theme.apply(theme.read(themes.liquidglassnight, "dark"))
 
-  -- A built-in palette names neither cue, and wears neither because the
-  -- look before it did.
+  -- A built-in palette is not glass because the look before it was.
   theme.apply("dark")
-  check(not theme.plate and not theme.star,
-        "a built-in palette after Liquid Glass kept its plate or star")
   check(theme.glass == "none", "a built-in palette after a glass look kept the glass")
 end
 
@@ -491,7 +466,7 @@ do
           tostring(theme.metrics.corner), tostring(theme.metrics.shadow),
           tostring(theme.flat), tostring(theme.title_bars)))
 
-  -- Each desktop that ships says all six, and wears them over any look.
+  -- The desktop that ships says all three, and wears them over any look.
   local was_use, was_fs = use, fs
   use = function(path)
     assert(path == "/Kosmos/Libraries/theme.lua", path)
@@ -499,9 +474,7 @@ do
   end
   local desktops = dofile("user/lib/desktops.lua")
   local want = {
-    Astra     = { cut = false, star = false, plate = false, flat = true,  title_bars = false, shadow = 14 },
-    Starlight = { cut = true,  star = true,  plate = true,  flat = true,  title_bars = false, shadow = 24 },
-    Pewter    = { cut = false, star = false, plate = false, flat = false, title_bars = true,  shadow = 14 },
+    Astra     = { flat = true, title_bars = false, shadow = 14 },
   }
 
   for name, w in pairs(want) do

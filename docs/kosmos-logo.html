@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The KOSMOS logo, drawn on 29 November 2026 from the K on the book's cover
+  (docs/bookcover.html): the same stem, arms, skew and colours, with the
+  name set beside it in the cover's IBM Plex Sans Condensed. The wordmark
+  here and in assets/brand/ is the font's outlines as paths, written by a
+  script from assets/fonts/IBMPlexSansCondensed-SemiBold.ttf, so nothing
+  that draws it needs the font. Each <symbol> below is the same drawing as
+  the files in assets/brand/; the colours come from CSS variables so one
+  drawing serves every ground.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The KOSMOS logo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light dark;
+  /* The page around the drawings. */
+  --page: #eceff4; --text: #0f1a33; --soft: #46506a; --faint: #7a8398; --rule: #c9cfdb;
+  /* The cover's colours, light. */
+  --paper: #f7f8fa; --ink: #0f1a33; --blue: #2e5cb8; --coral: #d2553b;
+  /* The cover's night colours for the mark, and the Night look's grounds. */
+  --n-blue: #7fb0ff; --n-coral: #ff8a73;
+  --n-desktop: #0b1220; --n-window: #1e2636; --n-text: #e6eaf2; --n-dim: #a3adbf; --n-accent: #a8c7fa;
+  --title: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --serif: "IBM Plex Serif", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --page: #10151f; --text: #e6eaf2; --soft: #a3adbf; --faint: #7d889c; --rule: #263049; }
+}
+:root[data-theme="dark"] { --page: #10151f; --text: #e6eaf2; --soft: #a3adbf; --faint: #7d889c; --rule: #263049; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--text); font: 15px/1.55 var(--sans); }
+main { max-width: 1080px; margin: 0 auto; padding: 40px 16px 72px; }
+h1 { font: 600 34px/1.1 var(--title); margin: 0 0 8px; }
+.lead { color: var(--soft); max-width: 72ch; margin: 0 0 10px; }
+.q { font-family: var(--serif); font-style: italic; color: var(--text); }
+h2 { font: 600 12px var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--coral);
+     margin: 48px 0 12px; padding-top: 18px; border-top: 1px solid var(--rule); }
+.note { color: var(--soft); max-width: 78ch; margin: 12px 0 0; font-size: 14px; }
+code { font-family: var(--mono); font-size: 13px; }
+
+/* The two grounds every drawing is shown on. */
+.light { --stem: var(--blue); --arm: var(--coral); --word: var(--ink); background: var(--paper); color: var(--ink); }
+.night { --stem: var(--n-blue); --arm: var(--n-coral); --word: var(--n-text); background: var(--n-desktop); color: var(--n-text); }
+.night.window { background: var(--n-window); }
+.night.panel, .use.night { box-shadow: 0 0 0 1px rgba(127, 176, 255, .14), 0 10px 30px rgba(0, 0, 0, .25); }
+.white { --stem: #fff; --arm: #fff; --word: #fff; }
+.inkonly { --stem: var(--ink); --arm: var(--ink); --word: var(--ink); }
+
+/* The cover's drafting grid, faint, under the light panels. */
+.grid { background-image:
+          linear-gradient(rgba(46, 92, 184, .07) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(46, 92, 184, .07) 1px, transparent 1px);
+        background-size: 25px 25px; }
+.night.grid { background-image:
+          linear-gradient(rgba(127, 176, 255, .07) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(127, 176, 255, .07) 1px, transparent 1px); }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
+.panel { border-radius: 14px; padding: 40px 28px; display: grid; place-items: center; min-height: 220px;
+         box-shadow: 0 1px 2px rgba(15, 26, 51, .08), 0 10px 30px rgba(15, 26, 51, .10); position: relative; }
+.panel .tag { position: absolute; left: 14px; top: 10px; font: 500 11px var(--sans); letter-spacing: .14em;
+              text-transform: uppercase; opacity: .55; }
+.panel svg { display: block; max-width: 100%; height: auto; }
+.lockup-h { width: 440px; }
+.lockup-s { width: 190px; }
+
+/* The K large, with the construction it was drawn on, as on the cover. */
+.big { min-height: 420px; }
+.big svg { width: 360px; }
+.guide { stroke: var(--blue); stroke-width: .25; fill: none; opacity: .35; }
+.dims text { font: 500 2.1px var(--sans); fill: #7a8398; letter-spacing: .08em; }
+
+/* The small sizes, at their real pixels. */
+.sizes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 30px; }
+.sizes figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
+                font: 500 11px var(--mono); opacity: .9; }
+.sizes svg { display: block; }
+.tile { border-radius: 22%; display: grid; place-items: center; }
+.zoom { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-end; margin-top: 22px; }
+.zoom figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; font: 500 11px var(--mono); }
+.zoom canvas { width: 128px; height: 128px; image-rendering: pixelated; border-radius: 6px; display: block; }
+
+/* In use: a strip of where it will go. */
+.uses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+@media (max-width: 760px) { .uses { grid-template-columns: 1fr; } }
+.use { border-radius: 14px; overflow: hidden; min-height: 170px; position: relative; display: grid; place-items: center; }
+.lockscreen { background:
+          radial-gradient(60% 70% at 25% 30%, #6d8fd8 0%, transparent 60%),
+          radial-gradient(50% 60% at 80% 70%, #c58ad0 0%, transparent 60%),
+          linear-gradient(160deg, #24427f, #1a2547 60%, #3a2856); }
+.lockscreen svg { width: 200px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .3)); }
+.dock { display: flex; gap: 10px; padding: 9px 12px; border-radius: 18px; background: rgba(30, 38, 54, .92);
+        box-shadow: 0 0 0 1px #343f53; }
+.dock i { width: 44px; height: 44px; border-radius: 12px; background: #2a3446; display: grid; place-items: center; }
+.dock i:first-child { background: linear-gradient(160deg, #24314f, #111829); box-shadow: 0 0 0 1px #2c3a5a; }
+.dock svg { width: 30px; height: 30px; }
+.tab { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 8px 8px 0 0; padding: 7px 14px;
+       font: 500 13px var(--sans); color: #1b2330; box-shadow: 0 0 0 1px #e3e6eb; }
+
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.sw { width: 150px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--rule); font-size: 12px; }
+.sw i { display: block; height: 52px; }
+.sw div { padding: 7px 10px; background: var(--paper); color: var(--ink); }
+.sw code { display: block; color: var(--soft); font-size: 12px; }
+.files { border-collapse: collapse; font-size: 14px; margin-top: 6px; }
+.files td { padding: 6px 18px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="k" viewBox="0 0 100 100" overflow="visible"><g transform="skewX(-10) translate(9 0)"><rect x="14" y="12" width="20" height="76" rx="2" fill="var(--stem)"/><polygon points="86,12 62,12 36,50 60,50" fill="var(--arm)"/><polygon points="36,50 60,50 88,88 64,88" fill="var(--arm)"/></g></symbol>
+<symbol id="word" viewBox="0 0 3877.0 698" overflow="visible"><path fill="var(--word)" d="M209 378 125 489V698H0V0H125V228L119 349H133L212 228L371 0H512L295 293L529 698H383ZM890 710Q827 710 776.5 689.5Q726 669 690.5 625.5Q655 582 635.5 513.5Q616 445 616 349Q616 253 635.5 184.5Q655 116 690.5 72.5Q726 29 776.5 8.5Q827 -12 890 -12Q953 -12 1003.5 8.5Q1054 29 1089.5 72.5Q1125 116 1144.5 184.5Q1164 253 1164 349Q1164 445 1144.5 513.5Q1125 582 1089.5 625.5Q1054 669 1003.5 689.5Q953 710 890 710ZM890 600Q958 600 995 557.5Q1032 515 1032 436V262Q1032 183 995 140.5Q958 98 890 98Q822 98 785 140.5Q748 183 748 262V436Q748 515 785 557.5Q822 600 890 600ZM1537 710Q1459 710 1399.5 681.5Q1340 653 1297 597L1379 518Q1409 559 1449 580.5Q1489 602 1539 602Q1651 602 1651 500Q1651 458 1631 436Q1611 414 1565 404L1504 392Q1409 372 1364 324Q1319 276 1319 190Q1319 90 1378.5 39Q1438 -12 1548 -12Q1623 -12 1676.5 12.5Q1730 37 1768 89L1686 166Q1660 131 1627 113.5Q1594 96 1546 96Q1493 96 1468 117Q1443 138 1443 185Q1443 224 1462.5 245Q1482 266 1526 276L1587 289Q1638 300 1673.5 316Q1709 332 1731.5 356Q1754 380 1764.5 412.5Q1775 445 1775 489Q1775 597 1713.5 653.5Q1652 710 1537 710ZM2420 300 2428 182H2414L2368 296L2242 565L2117 296L2071 183H2057L2065 300V698H1947V0H2084L2188 227L2239 370H2248L2299 227L2401 0H2538V698H2420ZM2992 710Q2929 710 2878.5 689.5Q2828 669 2792.5 625.5Q2757 582 2737.5 513.5Q2718 445 2718 349Q2718 253 2737.5 184.5Q2757 116 2792.5 72.5Q2828 29 2878.5 8.5Q2929 -12 2992 -12Q3055 -12 3105.5 8.5Q3156 29 3191.5 72.5Q3227 116 3246.5 184.5Q3266 253 3266 349Q3266 445 3246.5 513.5Q3227 582 3191.5 625.5Q3156 669 3105.5 689.5Q3055 710 2992 710ZM2992 600Q3060 600 3097 557.5Q3134 515 3134 436V262Q3134 183 3097 140.5Q3060 98 2992 98Q2924 98 2887 140.5Q2850 183 2850 262V436Q2850 515 2887 557.5Q2924 600 2992 600ZM3639 710Q3561 710 3501.5 681.5Q3442 653 3399 597L3481 518Q3511 559 3551 580.5Q3591 602 3641 602Q3753 602 3753 500Q3753 458 3733 436Q3713 414 3667 404L3606 392Q3511 372 3466 324Q3421 276 3421 190Q3421 90 3480.5 39Q3540 -12 3650 -12Q3725 -12 3778.5 12.5Q3832 37 3870 89L3788 166Q3762 131 3729 113.5Q3696 96 3648 96Q3595 96 3570 117Q3545 138 3545 185Q3545 224 3564.5 245Q3584 266 3628 276L3689 289Q3740 300 3775.5 316Q3811 332 3833.5 356Q3856 380 3866.5 412.5Q3877 445 3877 489Q3877 597 3815.5 653.5Q3754 710 3639 710Z"/></symbol>
+<symbol id="word-s" viewBox="0 0 4527.0 698" overflow="visible"><path fill="var(--word)" d="M209 378 125 489V698H0V0H125V228L119 349H133L212 228L371 0H512L295 293L529 698H383ZM1020 710Q957 710 906.5 689.5Q856 669 820.5 625.5Q785 582 765.5 513.5Q746 445 746 349Q746 253 765.5 184.5Q785 116 820.5 72.5Q856 29 906.5 8.5Q957 -12 1020 -12Q1083 -12 1133.5 8.5Q1184 29 1219.5 72.5Q1255 116 1274.5 184.5Q1294 253 1294 349Q1294 445 1274.5 513.5Q1255 582 1219.5 625.5Q1184 669 1133.5 689.5Q1083 710 1020 710ZM1020 600Q1088 600 1125 557.5Q1162 515 1162 436V262Q1162 183 1125 140.5Q1088 98 1020 98Q952 98 915 140.5Q878 183 878 262V436Q878 515 915 557.5Q952 600 1020 600ZM1797 710Q1719 710 1659.5 681.5Q1600 653 1557 597L1639 518Q1669 559 1709 580.5Q1749 602 1799 602Q1911 602 1911 500Q1911 458 1891 436Q1871 414 1825 404L1764 392Q1669 372 1624 324Q1579 276 1579 190Q1579 90 1638.5 39Q1698 -12 1808 -12Q1883 -12 1936.5 12.5Q1990 37 2028 89L1946 166Q1920 131 1887 113.5Q1854 96 1806 96Q1753 96 1728 117Q1703 138 1703 185Q1703 224 1722.5 245Q1742 266 1786 276L1847 289Q1898 300 1933.5 316Q1969 332 1991.5 356Q2014 380 2024.5 412.5Q2035 445 2035 489Q2035 597 1973.5 653.5Q1912 710 1797 710ZM2810 300 2818 182H2804L2758 296L2632 565L2507 296L2461 183H2447L2455 300V698H2337V0H2474L2578 227L2629 370H2638L2689 227L2791 0H2928V698H2810ZM3512 710Q3449 710 3398.5 689.5Q3348 669 3312.5 625.5Q3277 582 3257.5 513.5Q3238 445 3238 349Q3238 253 3257.5 184.5Q3277 116 3312.5 72.5Q3348 29 3398.5 8.5Q3449 -12 3512 -12Q3575 -12 3625.5 8.5Q3676 29 3711.5 72.5Q3747 116 3766.5 184.5Q3786 253 3786 349Q3786 445 3766.5 513.5Q3747 582 3711.5 625.5Q3676 669 3625.5 689.5Q3575 710 3512 710ZM3512 600Q3580 600 3617 557.5Q3654 515 3654 436V262Q3654 183 3617 140.5Q3580 98 3512 98Q3444 98 3407 140.5Q3370 183 3370 262V436Q3370 515 3407 557.5Q3444 600 3512 600ZM4289 710Q4211 710 4151.5 681.5Q4092 653 4049 597L4131 518Q4161 559 4201 580.5Q4241 602 4291 602Q4403 602 4403 500Q4403 458 4383 436Q4363 414 4317 404L4256 392Q4161 372 4116 324Q4071 276 4071 190Q4071 90 4130.5 39Q4190 -12 4300 -12Q4375 -12 4428.5 12.5Q4482 37 4520 89L4438 166Q4412 131 4379 113.5Q4346 96 4298 96Q4245 96 4220 117Q4195 138 4195 185Q4195 224 4214.5 245Q4234 266 4278 276L4339 289Q4390 300 4425.5 316Q4461 332 4483.5 356Q4506 380 4516.5 412.5Q4527 445 4527 489Q4527 597 4465.5 653.5Q4404 710 4289 710Z"/></symbol>
+</defs>
+</svg>
+
+<main>
+<h1>The KOSMOS logo</h1>
+<p class="lead">The K from the book's cover, with the name beside it. Diego, 29 November 2026, of <code>docs/bookcover.html</code>: <span class="q">"using that cover style we need to create a KOSMOS logo with that K letter and we should use it on the new login screen"</span>.</p>
+<p class="lead">The K is the cover's drawing unchanged: a blue stem and coral arms, leaning ten degrees, which is Split from <code>docs/logos.html</code>. The name is IBM Plex Sans Condensed SemiBold in capitals, the cover's title face, turned into outlines so it draws without the font. The files are in <code>assets/brand/</code>.</p>
+
+<h2>The logo</h2>
+<div class="pair">
+  <div class="panel light grid"><span class="tag">Light</span>
+    <svg class="lockup-h" viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS"><use href="#k" width="100" height="100"/><use href="#word" x="114.9" y="28.0" width="244.4" height="44.0"/></svg></div>
+  <div class="panel night grid"><span class="tag">Night</span>
+    <svg class="lockup-h" viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS"><use href="#k" width="100" height="100"/><use href="#word" x="114.9" y="28.0" width="244.4" height="44.0"/></svg></div>
+</div>
+<p class="note">The K and the name side by side. The capitals are a little more than half the K's height and centred on the line where the arms meet. On the night ground the K takes the night cover's lighter blue and coral, and the name takes the Night look's text colour, <code>#e6eaf2</code>. This is the one to use when there is room for it.</p>
+
+<h2>Stacked</h2>
+<div class="pair">
+  <div class="panel light grid"><span class="tag">Light</span>
+    <svg class="lockup-s" viewBox="0 0 139.2 134.0" role="img" aria-label="KOSMOS"><use href="#k" x="19.41" width="100" height="100"/><use href="#word-s" x="8.0" y="103" width="123.23" height="19.0"/></svg></div>
+  <div class="panel night grid"><span class="tag">Night</span>
+    <svg class="lockup-s" viewBox="0 0 139.2 134.0" role="img" aria-label="KOSMOS"><use href="#k" x="19.41" width="100" height="100"/><use href="#word-s" x="8.0" y="103" width="123.23" height="19.0"/></svg></div>
+</div>
+<p class="note">The K above the name, for a square space such as the boot screen or the top of About. The name is smaller here and spaced wider, like the small capitals on the cover ("THE KOSMOS BOOK"), so that it spans the K.</p>
+
+<h2>The K</h2>
+<div class="pair">
+  <div class="panel light grid big"><span class="tag">As drawn</span>
+    <svg viewBox="0 0 100 100" role="img" aria-label="The Kosmos K">
+      <g class="guide">
+        <line x1="0" y1="12" x2="100" y2="12"/><line x1="0" y1="50" x2="100" y2="50"/><line x1="0" y1="88" x2="100" y2="88"/>
+        <circle cx="50" cy="50" r="38"/><line x1="2" y1="100" x2="98" y2="0"/>
+      </g>
+      <use href="#k" width="100" height="100"/>
+      <g class="dims"><text x="3" y="10.6">STEM 20 x 76</text><text x="64" y="48.6">ARMS MEET AT 1/2</text><text x="72" y="93">SKEW 10&#176;</text></g>
+    </svg></div>
+  <div class="panel night grid big"><span class="tag">Night</span>
+    <svg viewBox="0 0 100 100" role="img" aria-label="The Kosmos K"><use href="#k" width="100" height="100"/></svg></div>
+</div>
+<p class="note">A stem 20 by 76 in a square of 100, two arms that meet it halfway up, and the whole letter leaned back by ten degrees. These are the cover's numbers, and the construction lines are the cover's too. Nothing about the shape changed.</p>
+
+<h3 style="font:600 14px var(--sans);margin:28px 0 10px">At 64, 32, 24 and 16 pixels</h3>
+<div class="pair">
+  <div class="panel light" style="min-height:0;padding:30px 24px"><span class="tag">Light</span>
+    <div class="sizes" id="sizes-l"></div></div>
+  <div class="panel night window" style="min-height:0;padding:30px 24px"><span class="tag">Night window</span>
+    <div class="sizes" id="sizes-n"></div></div>
+</div>
+<div class="zoom" id="zoom"></div>
+<p class="note">The sizes are real pixels, and the squares underneath are the 16 and 24 pixel ones blown up eight and five times so each pixel shows. At 16 the stem is three pixels wide and the letter is twelve pixels tall, and it still reads as a K on both grounds. Where the arms meet the stem the pixels run together, and the two colours are what keep the parts apart. The 16 is the smallest Kosmos draws it, in a tab or a menu.</p>
+
+<h2>One colour</h2>
+<div class="pair">
+  <div class="panel night white" style="background:var(--n-desktop)"><span class="tag">White</span>
+    <svg class="lockup-h" viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS"><use href="#k" width="100" height="100"/><use href="#word" x="114.9" y="28.0" width="244.4" height="44.0"/></svg></div>
+  <div class="panel light inkonly"><span class="tag">Ink</span>
+    <svg class="lockup-h" viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS"><use href="#k" width="100" height="100"/><use href="#word" x="114.9" y="28.0" width="244.4" height="44.0"/></svg></div>
+</div>
+<div class="pair" style="margin-top:14px">
+  <div class="panel white" style="background:var(--coral);min-height:150px"><span class="tag" style="color:#fff">White on coral</span>
+    <div class="sizes"><svg width="64" height="64"><use href="#k"/></svg><svg width="32" height="32"><use href="#k"/></svg><svg width="16" height="16"><use href="#k"/></svg></div></div>
+  <div class="panel white" style="background:var(--blue);min-height:150px"><span class="tag" style="color:#fff">White on blue</span>
+    <div class="sizes"><svg width="64" height="64"><use href="#k"/></svg><svg width="32" height="32"><use href="#k"/></svg><svg width="16" height="16"><use href="#k"/></svg></div></div>
+</div>
+<p class="note">For places that take one colour: a line icon tinted by the look, a print in one ink, or a ground that is already blue or coral. The shape is the same and only the fill changes. In one colour the arms join the stem and the K becomes a single shape. It still reads as a K at every size down to 16.</p>
+
+<h2>Where it goes</h2>
+<div class="uses">
+  <div class="use lockscreen night"><span class="tag" style="position:absolute;left:14px;top:10px;font:500 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;opacity:.7">The lock</span>
+    <svg viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS" style="--word:#fff"><use href="#k" width="100" height="100"/><use href="#word" x="114.9" y="28.0" width="244.4" height="44.0"/></svg></div>
+  <div class="use night"><span class="tag" style="position:absolute;left:14px;top:10px;font:500 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;opacity:.6">The dock</span>
+    <div class="dock"><i><svg viewBox="0 0 100 100"><use href="#k"/></svg></i><i></i><i></i><i></i></div></div>
+  <div class="use light" style="background:#eef0f4"><span class="tag" style="position:absolute;left:14px;top:10px;font:500 11px var(--sans);letter-spacing:.14em;text-transform:uppercase;opacity:.55">A tab</span>
+    <div class="tab"><svg width="16" height="16"><use href="#k"/></svg>About Kosmos</div></div>
+</div>
+<p class="note">The lock first, as <code>docs/login.md</code> has it: the logo above the password field, on the blurred wallpaper. The dock's Kosmos button, About and the boot screen come after, each drawn from the same files.</p>
+
+<h2>Colours and type</h2>
+<div class="swatches">
+  <div class="sw"><i style="background:#2e5cb8"></i><div>Stem<code>#2e5cb8</code></div></div>
+  <div class="sw"><i style="background:#d2553b"></i><div>Arms<code>#d2553b</code></div></div>
+  <div class="sw"><i style="background:#0f1a33"></i><div>Name, light<code>#0f1a33</code></div></div>
+  <div class="sw"><i style="background:#7fb0ff"></i><div>Stem, night<code>#7fb0ff</code></div></div>
+  <div class="sw"><i style="background:#ff8a73"></i><div>Arms, night<code>#ff8a73</code></div></div>
+  <div class="sw"><i style="background:#e6eaf2"></i><div>Name, night<code>#e6eaf2</code></div></div>
+</div>
+<p class="note">The light colours are the day cover's, and the night K is the night cover's. The name on the night ground is the Night look's <code>text</code>. The name is IBM Plex Sans Condensed SemiBold, capitals, with a little extra space between letters (6 per cent of the size in the side-by-side logo, 19 in the stacked one) and the font's own kerning between K and O.</p>
+
+<h2>The files</h2>
+<table class="files">
+  <tr><td><code>assets/brand/kosmos-k.svg</code></td><td>The K in colour, for a light ground</td></tr>
+  <tr><td><code>assets/brand/kosmos-k-white.svg</code></td><td>The K in white, for a dark or coloured ground</td></tr>
+  <tr><td><code>assets/brand/kosmos-lockup.svg</code></td><td>The K and the name, for a light ground</td></tr>
+  <tr><td><code>assets/brand/kosmos-lockup-night.svg</code></td><td>The K and the name, for the night ground and the lock</td></tr>
+</table>
+<p class="note">Each file draws itself with shapes and paths only and needs no font. <code>assets/brand/README.md</code> says how they were made and how the lock will carry them.</p>
+</main>
+
+<script>
+// The small sizes, and a magnified copy of the 16 and 24 so each pixel shows.
+(function () {
+  function k(px, extra) {
+    return '<figure><svg width="' + px + '" height="' + px + '" viewBox="0 0 100 100"' + (extra || '') +
+           '><use href="#k"/></svg>' + px + '</figure>';
+  }
+  [64, 32, 24, 16].forEach(function (px) {
+    document.getElementById('sizes-l').insertAdjacentHTML('beforeend', k(px));
+    document.getElementById('sizes-n').insertAdjacentHTML('beforeend', k(px));
+  });
+  var K = '<g transform="skewX(-10) translate(9 0)"><rect x="14" y="12" width="20" height="76" rx="2" fill="%S%"/>' +
+          '<polygon points="86,12 62,12 36,50 60,50" fill="%A%"/><polygon points="36,50 60,50 88,88 64,88" fill="%A%"/></g>';
+  var zoom = document.getElementById('zoom');
+  [[16, '#f7f8fa', '#2e5cb8', '#d2553b', 'light'], [16, '#1e2636', '#7fb0ff', '#ff8a73', 'night'],
+   [24, '#f7f8fa', '#2e5cb8', '#d2553b', 'light'], [24, '#1e2636', '#7fb0ff', '#ff8a73', 'night']].forEach(function (c) {
+    var px = c[0], src = document.createElement('canvas'), big = document.createElement('canvas');
+    src.width = src.height = px; big.width = big.height = 128;
+    var fig = document.createElement('figure'); fig.appendChild(big);
+    fig.appendChild(document.createTextNode(px + ' px, ' + c[4]));
+    zoom.appendChild(fig);
+    var img = new Image();
+    img.onload = function () {
+      var s = src.getContext('2d'); s.fillStyle = c[1]; s.fillRect(0, 0, px, px); s.drawImage(img, 0, 0, px, px);
+      var b = big.getContext('2d'); b.imageSmoothingEnabled = false; b.drawImage(src, 0, 0, 128, 128);
+    };
+    img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
+      K.replace('%S%', c[2]).replace(/%A%/g, c[3]) + '</svg>');
+  });
+})();
+</script>
+</body>
+</html>

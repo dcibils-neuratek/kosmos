@@ -124,7 +124,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - The desktop on the M700's GPU, 2D first - the plan, for Diego to decide: `docs/m700-2d.md`
 - `diskfs` in C and speaking a declared shape, written before it was built - steps 1 to 4 built, from 29 September: `docs/diskfs.md`
 - Maps - its feature set and architecture, the window, the diagram - M1 to M6 built, from 8 October: `docs/maps.md`, `docs/maps.html`, `docs/maps-architecture.png`
-- Astra in Mac OS 9.2's manner - "Pewter", a desktop of its own with a menu bar, reimagined for 2026, and desktops as files chosen at every boot - agreed, P1 to P4 built on 8 November, P5 and P6 to be built: `docs/pewter.md`, `docs/pewter.html`, `docs/desktops.html`, `docs/pewter-architecture.png`
+- Astra in Mac OS 9.2's manner - "Pewter", a desktop of its own with a menu bar, and desktops as files chosen at every boot - P1 to P4 built on 8 November; Pewter and Starlight removed on 29 November 2026, Starlight's colours kept as a look of Astra's: `docs/pewter.md`, `docs/pewter.html`, `docs/desktops.html`, `docs/pewter-architecture.png`
 - A third desktop in the Solaris desktop's manner - Corona, CDE with a 1999 / 2026 switch, a playable mockup, not coded: `docs/corona.html`
 - Shortcuts - an index of every system-wide key, grouped and searchable - K1 to K4 built: `docs/shortcuts.md`, `docs/shortcuts.html`, `docs/shortcuts-architecture.png`
 - Automations - tasks run on a trigger, and every application scriptable by its controls' names - A1 to A4 built, consent (A5) and scripts (A6) to be: `docs/automations.md`, `docs/automations.html`, `docs/automations-architecture.png`

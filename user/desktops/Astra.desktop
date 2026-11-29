@@ -3,37 +3,25 @@
 # the dock, the launcher pad, your files behind everything.
 #
 # A desktop is a file (`docs/pewter.md`, agreed 7 November 2026): which
-# programs make it up, started by the window manager in this order when it
-# is chosen. The window manager is the same one under every desktop; what
-# differs is what it starts and, as Pewter is built, how it draws.
+# programs make it up, started by the window manager in this order. There
+# were three, and Astra is the one kept: Pewter and Starlight were removed
+# on 29 November 2026, Starlight's colours kept as a look (`user/themes`).
 #
-#   name        what the chooser calls it
+#   name        what the loader calls it
 #   says        a line under the name
 #   shell       the programs that are the desktop, in order, as `wm` takes
 #               them: a name, or a name and its words after a colon
 #   background  those of them that open no window when they start, and are
 #               ready as soon as they are running
-#   chrome      which title bar the kit draws: astra, platinum, or
-#               starlight
-#   menus       where an application's menus go: in its window, or on the
-#               screen - the bar across the top
-#   look        the look it wears, by its key (`user/themes`) - `starlight`;
-#               left out, whichever look is in force stays
 #
-# and its style, below: cut, star, plate, flat, title_bars and shadow.
+# and its style, below: flat, title_bars and shadow.
 
 name       = Astra
 says       = The Deskbar, the dock and the launcher pad
 shell      = notifications, desktop, deskbar
 background = notifications
-chrome     = astra
-menus      = window
-# Its style (`desktops.lua`, M.STYLE): none of Starlight's cut, star or
-# plate; flat, a window's header its title bar, and the kit's shadow -
-# Plex's, the look a first boot wears.
-cut        = no
-star       = no
-plate      = no
+# Its style (`desktops.lua`, M.STYLE): flat, a window's header its title
+# bar, and the kit's shadow - Plex's, the look a first boot wears.
 flat       = yes
 title_bars = no
 shadow     = 14

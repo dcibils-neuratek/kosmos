@@ -1,6 +1,18 @@
 <!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
 # Pewter, and desktops as a thing Kosmos has several of
 
+**Removed on 29 November 2026.** Pewter and Starlight, the two desktops
+beside Astra, were taken out of the tree that day. Diego: "ive decided i want to remove the pewter and starlight desktops and just leave astra. but before you delete them i like a lot the color scheme of starlight and i want to add it to the themes of astra."
+So Astra is the one desktop. Starlight's colours stay as a look of
+Astra's, `user/themes/Starlight.theme`, chosen in Appearance like any
+other. What went with the two desktops: `menubar.lua`, Platinum's boxes and
+collapse, the menus at the top of the screen, Tracker's spatial folders and
+Pewter's desktop arrangement, Starlight's plate, unfurl, star and cut
+corner, Switch Desktop, Preferences' Desktop row, and the chooser. The
+chooser's loading screen stayed and is `loading.lua`, and `Astra.desktop`
+is still the file that names Astra's programs. This document is kept as
+the record of what was built and why.
+
 Written on 7 November 2026, before any of it is built. The desktop as it
 should look is `docs/pewter.html`; the chooser shown at boot is
 `docs/desktops.html`; the picture of what it stands on is

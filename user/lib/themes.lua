@@ -55,7 +55,10 @@ local themes = {}
 -- Sakura and Meadow light, after Night.
 --
 -- **Starlight on 17 November** (`docs/astra.md`, *Identity*): the look the
--- Starlight desktop wears, and offered here for its colours alone.
+-- Starlight desktop wore, and since that desktop was removed on 29
+-- November 2026 one of Astra's looks, kept for its colours (Diego: "i like
+-- a lot the color scheme of starlight and i want to add it to the themes
+-- of astra").
 --
 -- **Liquid Glass and Liquid Glass Night on 18 November** (`docs/astra.md`,
 -- *Liquid Glass*, L1): today's Astra made of glass, light and dark.

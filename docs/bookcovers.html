@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The Kosmos Book's covers side by side, for Diego to choose from: the
+  current one, docs/bookcover.html, and four others in different manners.
+  Each front is the real page in a frame, shrunk; each name opens the whole
+  cover, back, spine and front.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos Book covers</title>
+<style>
+:root { color-scheme: light; --s: .56; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: #e4e2dd; color: #1b1b1f; font: 15px/1.5 system-ui, -apple-system, sans-serif; padding: 36px 16px 56px; }
+h1 { max-width: 1520px; margin: 0 auto 6px; font-size: 22px; font-weight: 650; }
+.lead { max-width: 1520px; margin: 0 auto 28px; color: #55555e; }
+.row { max-width: 1520px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 28px 22px; justify-content: center; }
+figure { margin: 0; width: calc(504px * var(--s)); }
+.frame { position: relative; width: calc(504px * var(--s)); height: calc(756px * var(--s)); overflow: hidden;
+         box-shadow: 0 2px 4px rgba(0,0,0,.12), 0 18px 40px rgba(0,0,0,.22); background: #fff; }
+.frame iframe { position: absolute; left: 0; top: 0; border: 0; width: 504px; height: 756px;
+                transform: scale(var(--s)); transform-origin: 0 0; pointer-events: none; }
+/* The current cover has no front-only view: the frame shows the day front
+   where it sits on that page at 1400 px wide. */
+.frame iframe.whole { width: 1400px; height: 1000px; left: calc(-737.8px * var(--s)); top: calc(-152px * var(--s)); }
+figcaption { margin-top: 12px; font-size: 13px; color: #55555e; }
+figcaption a { display: block; font-size: 15px; font-weight: 650; color: #1b1b1f; text-decoration: none; margin-bottom: 2px; }
+figcaption a:hover { text-decoration: underline; }
+@media (max-width: 640px) { :root { --s: .62; } }
+</style>
+</head>
+<body>
+<h1>The Kosmos Book: five covers</h1>
+<p class="lead">The fronts side by side. Each name opens the whole cover, back, spine and front, at a 6 x 9 inch trim.</p>
+<div class="row">
+  <figure>
+    <div class="frame"><iframe class="whole" src="bookcover.html" title="Cover 1" loading="lazy" scrolling="no"></iframe></div>
+    <figcaption><a href="bookcover.html">1. Strata (current)</a>The Kosmos mark large, the layers as coloured strata along the foot. A night variant too.</figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><iframe src="bookcover-2.html#front" title="Cover 2" loading="lazy" scrolling="no"></iframe></div>
+    <figcaption><a href="bookcover-2.html">2. Swiss</a>A six-column grid, one red field, huge type, the five layers as rules that get heavier towards Nebula.</figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><iframe src="bookcover-3.html#front" title="Cover 3" loading="lazy" scrolling="no"></iframe></div>
+    <figcaption><a href="bookcover-3.html">3. Engineering plate</a>Ink on cream: Nebula in section with its servers and drivers around it, numbered like a patent drawing, with a title block.</figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><iframe src="bookcover-4.html#front" title="Cover 4" loading="lazy" scrolling="no"></iframe></div>
+    <figcaption><a href="bookcover-4.html">4. Star chart</a>Nebula at the centre, drivers, servers, Astra and applications on four orbits, kits as constellations.</figcaption>
+  </figure>
+  <figure>
+    <div class="frame"><iframe src="bookcover-5.html#front" title="Cover 5" loading="lazy" scrolling="no"></iframe></div>
+    <figcaption><a href="bookcover-5.html">5. Retro box</a>A 1990s software box: bitmap type, the mark in big pixels, the layers as climbing bands, a boot screen and a 64-bit sticker.</figcaption>
+  </figure>
+</div>
+</body>
+</html>

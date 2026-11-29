@@ -95,7 +95,7 @@ function paint.new(picture_named, sized, always)
     end,
 
     -- A filled shape through points (`gc:polygon`), checked as `polyline`
-    -- is: Starlight's slanted plates (`docs/astra.md` S1).
+    -- is: the Deskbar's slanted Kosmos plate under the Starlight look.
     polygon = function(s, o)
       local xy = type(o.xy) == "table" and o.xy or {}
 

@@ -10,7 +10,7 @@
 <body>
 <nav class="trail"><a href="../index.html">The Kosmos Book</a>
   <span>How Kosmos works</span>
-  <a class="next" href="servers.html">Next: The servers</a></nav>
+  <a class="next" href="servers.html">Next: Servers and protocols</a></nav>
 
 <p class="part">How Kosmos works</p>
 <h1>The namespace</h1>
@@ -75,6 +75,25 @@ joins. A large file can also be read straight into a shared region
 (<code>read_into</code>) and written from one (<code>write_from</code>), so
 the bytes never cross Lua at all.</p>
 
+<p>The same calls reach everything. The idea came from Plan 9, and it was
+the question the project started with: how much simpler a system gets when
+every resource answers the same way. On Linux, reading a file, a sensor, the process list and
+a file's metadata, and watching for a change, are five mechanisms:
+<code>open</code> and <code>read</code>, an <code>ioctl</code> or a sysfs
+file in a format of its own, parsing <code>/proc</code>, <code>stat</code>
+and xattr calls, and inotify. On Kosmos each is a path:</p>
+
+<pre class="code">fs.read("/Home/notes.txt")    -- a file, on the disk
+fs.read("/Devices/cpu")       -- which processor this is
+fs.read("/Devices/memory")    -- how much there is, and how much is free
+fs.watch_folder("/Home/Music", 1)  -- a pulse when it changes</pre>
+
+<p>The caller writes the same code whether the answer came off the disk
+through a driver and a server or was put together on the spot from what the
+processor says about itself. Not all of the machine is a path yet: the
+process table is still a system call, <code>sys.processes()</code>, though
+what each running program offers is a path under <code>/Running</code>.</p>
+
 <pre class="try" data-expect="hello"><kbd>kosmos&gt; fs.write("/Temporary/Notes.txt", "hello")</kbd>
 <kbd>kosmos&gt; print(fs.read("/Temporary/Notes.txt"))</kbd>
 hello</pre>
@@ -97,140 +116,158 @@ hello</pre>
 
 <figure class="diagram">
 <div class="frame">
-<svg viewBox="0 0 1000 830" role="img" aria-labelledby="ns-title ns-desc" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 680 666" role="img" aria-labelledby="ns-title ns-desc" xmlns="http://www.w3.org/2000/svg">
 <title id="ns-title">What lives where, and who answers</title>
-<desc id="ns-desc">The names a fully started program sees, and the process that answers each: /Kosmos from the program store, binfs, and the library store, libfs, with /Kosmos/Kits answered inside the program's own process; /Home by diskfs, or ramfs when there is no disk; /Temporary by ramfs; /Devices by the devices server, with the console, audio and each driver mounted over parts of it; /Drives by drives; /Network by the network stack, with the VPN by wgd; /Running by appfs; and /Notifications, /Discovery, /Services, /Sandboxes, /Models, /Tiles and /Windowserver by a server each.</desc>
-<text class="h c-low" x="16" y="26">The path a program uses</text>
-<text class="h c-low" x="560" y="26">Who answers</text>
-<text class="h c-app" x="16" y="68">/Kosmos - what the system ships, the same on every machine</text>
-<path class="line" d="M 26 76 v 12 h 7"/>
-<text class="m" x="38" y="92">/Kosmos/Apps · Programs · Themes · Fonts · ...</text>
-<line class="dash" x1="382" y1="88" x2="556" y2="88"/>
-<rect class="box srv" x="560" y="75" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="91">binfs</text>
-<text class="f" x="652" y="91">the program store, from the image, read only</text>
-<path class="line" d="M 26 103 v 12 h 7"/>
-<text class="m" x="38" y="119">/Kosmos/Libraries</text>
-<line class="dash" x1="170" y1="115" x2="556" y2="115"/>
-<rect class="box srv" x="560" y="102" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="118">libfs</text>
-<text class="f" x="652" y="118">the Lua libraries, from the image</text>
-<path class="line" d="M 26 130 v 12 h 7"/>
-<text class="m" x="38" y="146">/Kosmos/Kits</text>
-<line class="dash" x1="134" y1="142" x2="556" y2="142"/>
-<rect class="box kit" x="560" y="129" width="109" height="22" rx="5"/>
-<text class="m" x="570" y="145">your process</text>
-<text class="f" x="681" y="145">the kits are linked in; answered without a message</text>
-<path class="line" d="M 26 157 v 12 h 7"/>
-<text class="m" x="38" y="173">/Kosmos/Apps/JetSki · /Kosmos/WebKit · /Kosmos/Media</text>
-<line class="dash" x1="426" y1="169" x2="556" y2="169"/>
-<rect class="box srv" x="560" y="156" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="172">diskfs</text>
-<text class="f" x="652" y="172">read only, from /Home/System on the disk</text>
-<text class="h c-app" x="16" y="212">/Home and /Temporary - files</text>
-<text class="m" x="16" y="236">/Home</text>
-<line class="dash" x1="60" y1="232" x2="556" y2="232"/>
-<rect class="box srv" x="560" y="219" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="235">diskfs</text>
-<text class="f" x="652" y="235">the disk; ramfs, in memory, when there is none</text>
-<text class="m" x="16" y="263">/Temporary</text>
-<line class="dash" x1="97" y1="259" x2="556" y2="259"/>
-<rect class="box srv" x="560" y="246" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="262">ramfs</text>
-<text class="f" x="652" y="262">memory, gone at the next start</text>
-<text class="h c-app" x="16" y="302">/Devices - the machine</text>
-<text class="m" x="16" y="326">/Devices</text>
-<line class="dash" x1="82" y1="322" x2="556" y2="322"/>
-<rect class="box srv" x="560" y="309" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="325">devices</text>
-<text class="f" x="652" y="325">cpu, memory, timer, screen, kernel, battery</text>
-<path class="line" d="M 26 337 v 12 h 7"/>
-<text class="m" x="38" y="353">/Devices/console</text>
-<line class="dash" x1="163" y1="349" x2="556" y2="349"/>
-<rect class="box srv" x="560" y="336" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="352">console</text>
-<text class="f" x="652" y="352">the prompt&#x27;s text in and out</text>
-<path class="line" d="M 26 364 v 12 h 7"/>
-<text class="m" x="38" y="380">/Devices/audio</text>
-<line class="dash" x1="148" y1="376" x2="556" y2="376"/>
-<rect class="box srv" x="560" y="363" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="379">audio</text>
-<text class="f" x="652" y="379">sound, mixed</text>
-<path class="line" d="M 26 391 v 12 h 7"/>
-<text class="m" x="38" y="407">/Devices/usb · blocks · camera · midi</text>
-<line class="dash" x1="316" y1="403" x2="556" y2="403"/>
-<rect class="box srv" x="560" y="390" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="406">xhci</text>
-<text class="f" x="652" y="406">the USB driver</text>
-<path class="line" d="M 26 418 v 12 h 7"/>
-<text class="m" x="38" y="434">/Devices/disks</text>
-<line class="dash" x1="148" y1="430" x2="556" y2="430"/>
-<rect class="box srv" x="560" y="417" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="433">ahci</text>
-<text class="f" x="652" y="433">the SATA driver</text>
-<path class="line" d="M 26 445 v 12 h 7"/>
-<text class="m" x="38" y="461">/Devices/gpu</text>
-<line class="dash" x1="134" y1="457" x2="556" y2="457"/>
-<rect class="box srv" x="560" y="444" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="460">intelgpu</text>
-<text class="f" x="652" y="460">or AMD&#x27;s driver where the GPU is AMD&#x27;s</text>
-<path class="line" d="M 26 472 v 12 h 7"/>
-<text class="m" x="38" y="488">/Devices/backlight · /Devices/bluetooth</text>
-<line class="dash" x1="331" y1="484" x2="556" y2="484"/>
-<rect class="box srv" x="560" y="471" width="175" height="22" rx="5"/>
-<text class="m" x="570" y="487">backlight · bluetooth</text>
-<text class="f" x="747" y="487">a driver each</text>
-<text class="h c-app" x="16" y="527">Other drives, the network, what is running</text>
-<text class="m" x="16" y="551">/Drives</text>
-<line class="dash" x1="75" y1="547" x2="556" y2="547"/>
-<rect class="box srv" x="560" y="534" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="550">drives</text>
-<text class="f" x="652" y="550">sticks and other disks; ntfs beside it</text>
-<text class="m" x="16" y="578">/Network</text>
-<line class="dash" x1="82" y1="574" x2="556" y2="574"/>
-<rect class="box srv" x="560" y="561" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="577">net</text>
-<text class="f" x="652" y="577">the stack; smbfs for shared folders under it</text>
-<path class="line" d="M 26 589 v 12 h 7"/>
-<text class="m" x="38" y="605">/Network/VPN</text>
-<line class="dash" x1="134" y1="601" x2="556" y2="601"/>
-<rect class="box srv" x="560" y="588" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="604">wgd</text>
-<text class="f" x="652" y="604">WireGuard, handed only to who may switch it</text>
-<text class="m" x="16" y="632">/Running</text>
-<line class="dash" x1="82" y1="628" x2="556" y2="628"/>
-<rect class="box srv" x="560" y="615" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="631">appfs</text>
-<text class="f" x="652" y="631">programs that registered a name</text>
-<text class="h c-app" x="16" y="671">And the rest</text>
-<text class="m" x="16" y="695">/Notifications</text>
-<line class="dash" x1="126" y1="691" x2="556" y2="691"/>
-<rect class="box srv" x="560" y="678" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="694">notify</text>
-<text class="f" x="652" y="694">what applications have said</text>
-<text class="m" x="16" y="722">/Discovery</text>
-<line class="dash" x1="97" y1="718" x2="556" y2="718"/>
-<rect class="box srv" x="560" y="705" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="721">mdnsd</text>
-<text class="f" x="652" y="721">who is on the network, by name</text>
-<text class="m" x="16" y="749">/Services</text>
-<line class="dash" x1="90" y1="745" x2="556" y2="745"/>
-<rect class="box srv" x="560" y="732" width="80" height="22" rx="5"/>
-<text class="m" x="570" y="748">init</text>
-<text class="f" x="652" y="748">what init started; only to a program granted it</text>
-<text class="m" x="16" y="776">/Sandboxes · /Models</text>
-<line class="dash" x1="170" y1="772" x2="556" y2="772"/>
-<rect class="box srv" x="560" y="759" width="168" height="22" rx="5"/>
-<text class="m" x="570" y="775">sandboxfs · modelsfs</text>
-<text class="f" x="740" y="775">a drive each, on a machine started with one</text>
-<text class="m" x="16" y="803">/Tiles · /Windowserver</text>
-<line class="dash" x1="185" y1="799" x2="556" y2="799"/>
-<rect class="box srv" x="560" y="786" width="168" height="22" rx="5"/>
-<text class="m" x="570" y="802">tiles · windowserver</text>
-<text class="f" x="740" y="802">only to a program that declares or is granted it</text>
+<desc id="ns-desc">The names a program started from the desktop sees, and the process that answers each, joined by a dotted leader: /Kosmos from the program store, binfs, and the library store, libfs, with /Kosmos/Kits answered inside the program's own process; /Home by diskfs, or ramfs when there is no disk; /Temporary by ramfs; /Devices by the devices server, with the console, audio and each driver mounted over parts of it; /Drives by drives; /Network by the network stack, with the VPN by wgd; /Running by appfs; and /Notifications, /Discovery, /Services, /Sandboxes, /Models, /Tiles and /Windowserver by a server each. The /Devices/audio row is drawn in red and marked 1: it is a longer prefix than /Devices, so a path under it reaches the audio server.</desc>
+<defs>
+<marker id="ns-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="ns-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<pattern id="ns-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<text class="h" x="0" y="14">PATH IN THE PROGRAM'S TABLE</text>
+<text class="h" x="316" y="14">WHO ANSWERS</text>
+<line class="ln k" x1="0" y1="22" x2="680" y2="22"/>
+<text class="t" x="0" y="48">/Kosmos</text>
+<text class="h" x="60.4" y="48">what the system ships, the same everywhere</text>
+<path class="ln" d="M 28 55 V 67 H 37"/>
+<text class="m" x="40" y="71">/Kosmos/Apps · Programs · Themes · ...</text>
+<line class="lead" x1="296.8" y1="67.5" x2="312" y2="67.5"/>
+<rect class="box" x="316" y="57" width="47" height="18"/>
+<text class="m" x="323" y="70">binfs</text>
+<text class="n" x="373" y="70">the program store, from the image</text>
+<path class="ln" d="M 28 67 V 88 H 37"/>
+<text class="m" x="40" y="92">/Kosmos/Libraries</text>
+<line class="lead" x1="158.2" y1="88.5" x2="312" y2="88.5"/>
+<rect class="box" x="316" y="78" width="47" height="18"/>
+<text class="m" x="323" y="91">libfs</text>
+<text class="n" x="373" y="91">the Lua libraries, from the image</text>
+<path class="ln" d="M 28 88 V 109 H 37"/>
+<text class="m" x="40" y="113">/Kosmos/Kits</text>
+<line class="lead" x1="125.2" y1="109.5" x2="312" y2="109.5"/>
+<rect class="box open tint" x="316" y="99" width="93.2" height="18"/>
+<text class="m" x="323" y="112">this process</text>
+<text class="n" x="419.2" y="112">C linked in; no message at all</text>
+<path class="ln" d="M 28 109 V 130 H 37"/>
+<text class="m" x="40" y="134">/Kosmos/WebKit · Media · Apps/JetSki</text>
+<line class="lead" x1="283.6" y1="130.5" x2="312" y2="130.5"/>
+<rect class="box" x="316" y="120" width="53.6" height="18"/>
+<text class="m" x="323" y="133">diskfs</text>
+<text class="n" x="379.6" y="133">read only, from /Home/System</text>
+<text class="h" x="0" y="160">Files</text>
+<text class="m" x="24" y="183">/Home</text>
+<line class="lead" x1="63" y1="179.5" x2="312" y2="179.5"/>
+<rect class="box" x="316" y="169" width="53.6" height="18"/>
+<text class="m" x="323" y="182">diskfs</text>
+<text class="n" x="379.6" y="182">the disk; ramfs when there is none</text>
+<text class="m" x="24" y="204">/Temporary</text>
+<line class="lead" x1="96" y1="200.5" x2="312" y2="200.5"/>
+<rect class="box" x="316" y="190" width="47" height="18"/>
+<text class="m" x="323" y="203">ramfs</text>
+<text class="n" x="373" y="203">memory, gone at the next start</text>
+<text class="h" x="0" y="230">The machine</text>
+<text class="m" x="24" y="253">/Devices</text>
+<line class="lead" x1="82.8" y1="249.5" x2="312" y2="249.5"/>
+<rect class="box" x="316" y="239" width="60.2" height="18"/>
+<text class="m" x="323" y="252">devices</text>
+<text class="n" x="386.2" y="252">cpu, memory, timer, screen, battery</text>
+<path class="ln" d="M 28 258 V 270 H 37"/>
+<text class="m" x="40" y="274">/Devices/console</text>
+<line class="lead" x1="151.6" y1="270.5" x2="312" y2="270.5"/>
+<rect class="box" x="316" y="260" width="60.2" height="18"/>
+<text class="m" x="323" y="273">console</text>
+<text class="n" x="386.2" y="273">the prompt's text in and out</text>
+<path class="ln" d="M 28 270 V 291 H 37"/>
+<text class="m r" x="40" y="295">/Devices/audio</text>
+<line class="wire-r" x1="138.4" y1="291.5" x2="312" y2="291.5" marker-end="url(#ns-r)"/>
+<rect class="box red" x="316" y="281" width="47" height="18"/>
+<text class="m" x="323" y="294">audio</text>
+<text class="n" x="373" y="294">sound, mixed</text>
+<circle class="co" cx="8" cy="291" r="7.5"/>
+<text class="co-n" x="8" y="294.6" text-anchor="middle">1</text>
+<path class="ln" d="M 28 291 V 312 H 37"/>
+<text class="m" x="40" y="316">/Devices/usb · blocks · camera · midi</text>
+<line class="lead" x1="290.2" y1="312.5" x2="312" y2="312.5"/>
+<rect class="box" x="316" y="302" width="40.4" height="18"/>
+<text class="m" x="323" y="315">xhci</text>
+<text class="n" x="366.4" y="315">the USB driver</text>
+<path class="ln" d="M 28 312 V 333 H 37"/>
+<text class="m" x="40" y="337">/Devices/disks</text>
+<line class="lead" x1="138.4" y1="333.5" x2="312" y2="333.5"/>
+<rect class="box" x="316" y="323" width="40.4" height="18"/>
+<text class="m" x="323" y="336">ahci</text>
+<text class="n" x="366.4" y="336">the SATA driver</text>
+<path class="ln" d="M 28 333 V 354 H 37"/>
+<text class="m" x="40" y="358">/Devices/gpu</text>
+<line class="lead" x1="125.2" y1="354.5" x2="312" y2="354.5"/>
+<rect class="box" x="316" y="344" width="66.8" height="18"/>
+<text class="m" x="323" y="357">intelgpu</text>
+<text class="n" x="392.8" y="357">or amdgpu, where the GPU is AMD's</text>
+<path class="ln" d="M 28 354 V 375 H 37"/>
+<text class="m" x="40" y="379">/Devices/backlight · bluetooth</text>
+<line class="lead" x1="244" y1="375.5" x2="312" y2="375.5"/>
+<rect class="box" x="316" y="365" width="73.4" height="18"/>
+<text class="m" x="323" y="378">backlight</text>
+<rect class="box" x="395.4" y="365" width="73.4" height="18"/>
+<text class="m" x="402.4" y="378">bluetooth</text>
+<text class="n" x="478.8" y="378">a driver each</text>
+<text class="h" x="0" y="405">Other drives, the network, what is running</text>
+<text class="m" x="24" y="428">/Drives</text>
+<line class="lead" x1="76.2" y1="424.5" x2="312" y2="424.5"/>
+<rect class="box" x="316" y="414" width="53.6" height="18"/>
+<text class="m" x="323" y="427">drives</text>
+<text class="n" x="379.6" y="427">sticks and other disks; ntfs beside it</text>
+<text class="m" x="24" y="449">/Network</text>
+<line class="lead" x1="82.8" y1="445.5" x2="312" y2="445.5"/>
+<rect class="box" x="316" y="435" width="33.8" height="18"/>
+<text class="m" x="323" y="448">net</text>
+<text class="n" x="359.8" y="448">the stack; smbfs for shares</text>
+<path class="ln" d="M 28 454 V 466 H 37"/>
+<text class="m" x="40" y="470">/Network/VPN</text>
+<line class="lead" x1="125.2" y1="466.5" x2="312" y2="466.5"/>
+<rect class="box" x="316" y="456" width="33.8" height="18"/>
+<text class="m" x="323" y="469">wgd</text>
+<text class="n" x="359.8" y="469">WireGuard, to who may switch it</text>
+<text class="m" x="24" y="491">/Running</text>
+<line class="lead" x1="82.8" y1="487.5" x2="312" y2="487.5"/>
+<rect class="box" x="316" y="477" width="47" height="18"/>
+<text class="m" x="323" y="490">appfs</text>
+<text class="n" x="373" y="490">programs that registered a name</text>
+<text class="h" x="0" y="517">And the rest</text>
+<text class="m" x="24" y="540">/Notifications</text>
+<line class="lead" x1="122.4" y1="536.5" x2="312" y2="536.5"/>
+<rect class="box" x="316" y="526" width="53.6" height="18"/>
+<text class="m" x="323" y="539">notify</text>
+<text class="n" x="379.6" y="539">what applications have said</text>
+<text class="m" x="24" y="561">/Discovery</text>
+<line class="lead" x1="96" y1="557.5" x2="312" y2="557.5"/>
+<rect class="box" x="316" y="547" width="47" height="18"/>
+<text class="m" x="323" y="560">mdnsd</text>
+<text class="n" x="373" y="560">who is on the network, by name</text>
+<text class="m" x="24" y="582">/Services</text>
+<line class="lead" x1="89.4" y1="578.5" x2="312" y2="578.5"/>
+<rect class="box" x="316" y="568" width="40.4" height="18"/>
+<text class="m" x="323" y="581">init</text>
+<text class="n" x="366.4" y="581">what init started; only if granted</text>
+<text class="m" x="24" y="603">/Sandboxes · /Models</text>
+<line class="lead" x1="162" y1="599.5" x2="312" y2="599.5"/>
+<rect class="box" x="316" y="589" width="73.4" height="18"/>
+<text class="m" x="323" y="602">sandboxfs</text>
+<rect class="box" x="395.4" y="589" width="66.8" height="18"/>
+<text class="m" x="402.4" y="602">modelsfs</text>
+<text class="n" x="472.2" y="602">on a machine started with one</text>
+<text class="m" x="24" y="624">/Tiles · /Windowserver</text>
+<line class="lead" x1="175.2" y1="620.5" x2="312" y2="620.5"/>
+<rect class="box" x="316" y="610" width="47" height="18"/>
+<text class="m" x="323" y="623">tiles</text>
+<rect class="box" x="369" y="610" width="93.2" height="18"/>
+<text class="m" x="376" y="623">windowserver</text>
+<text class="n" x="472.2" y="623">declared or granted</text>
+<line class="ln" x1="0" y1="646" x2="680" y2="646"/>
+<text class="h" x="0" y="660">The namespace of a program started from the desktop</text>
+<text class="f" x="680" y="660" text-anchor="end">from user/init/init.lua</text>
 </svg>
 </div>
-<figcaption><b>What lives where.</b> Every name on the left is a mount in the program's own table, and the longest one that matches a path wins. That is how <code>/Devices/audio</code> reaches the audio server while the rest of <code>/Devices</code> reaches the devices server. A program sees only the names it was handed, and this is what a program started from the desktop has. From <code>user/init/init.lua</code>'s mounts and <code>docs/layout.md</code>.</figcaption>
+<figcaption><b>What lives where.</b> Every name on the left is a mount in the program's own table, and the longest one that matches a path wins. That is how <code>/Devices/audio</code>, marked 1 and drawn in red, reaches the audio server while the rest of <code>/Devices</code> reaches the devices server. <code>/Kosmos/Kits</code>, the dashed box, is answered inside the program itself, with no message. A program sees only the names it was handed, and this is what a program started from the desktop has. From <code>user/init/init.lua</code>'s mounts and <code>docs/layout.md</code>.</figcaption>
 </figure>
 
 <dl>
@@ -297,6 +334,27 @@ that did not ask for the network has no <code>/Network</code> mount, so
 there is nothing for it to misuse. There is no refusal for it to find a way
 around, because the name is simply missing.</p>
 
+<p><code>hello</code>, in <code>/Kosmos/Programs</code>, prints the
+namespace it was started with. That list is the whole world the program can
+see, and there is no call that would widen it:</p>
+
+<pre class="try" data-expect="Hello from a process of my own.|what I was given:|/Devices|/Home|only have the ones I was handed"><kbd>kosmos&gt; hello</kbd>
+Hello from a process of my own.
+
+  what I was given:  /Kosmos/Apps  ...  /Devices  ...  /Home  ...
+  arguments:         (none)
+
+I cannot reach anything that is not on that list. There is no
+global filesystem to walk and no name to guess: a capability is an
+index into my own table, and I only have the ones I was handed.
+</pre>
+
+<p>A game handed the window manager so it can open a window, and nothing
+else, could not open your files. Nothing forbids it; it has no way to name
+them. This is also why Lua needs no sandbox here: the isolation is in the
+hardware and the capabilities, and a program that broke out of Lua entirely
+would find itself in its own address space with nothing else in reach.</p>
+
 <h2>Attributes and queries</h2>
 
 <p>A file can carry attributes, small named values stored beside its
@@ -317,6 +375,6 @@ and files</a> lists every call with its arguments.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="scheduler.html">Previous: The scheduler</a>
-  <a class="next" href="servers.html">Next: The servers</a></nav>
+  <a class="next" href="servers.html">Next: Servers and protocols</a></nav>
 </body>
 </html>

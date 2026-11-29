@@ -26,11 +26,11 @@
 
 <table>
 <tr><th>Where</th><th>What is there</th><th>Why</th></tr>
-<tr><td><code>hal/</code>, inside Nebula</td><td>the serial port, the timer, the interrupt controller, the boot framebuffer; on a PC also the i8042 keyboard and TrackPoint, HDA sound, NVMe, PCI and ACPI; and the virtio devices under QEMU</td><td>the kernel needs them before there is a userland, or they predate the primitives below</td></tr>
+<tr><td><code>hal/</code>, inside Nebula</td><td>the serial port, the timer, the interrupt controller, the boot framebuffer; on a PC also the i8042 keyboard and TrackPoint, HDA sound, NVMe, PCI and ACPI; and the virtio devices of a virtual machine</td><td>the kernel needs them before there is a userland, or they predate the primitives below</td></tr>
 <tr><td><code>user/drivers/</code>, processes</td><td>by kind: <code>usb/xhci.c</code>, <code>net/e1000.c</code> and <code>net/tg3.c</code>, <code>storage/ahci.c</code>, <code>display/</code> (backlight, Intel and AMD GPUs), <code>bluetooth/</code>, <code>power/powerbutton.c</code></td><td>every new driver goes here</td></tr>
 </table>
 
-<p>Having two models in one tree is a real cost. New drivers go to userland; an old one moves only when it is being worked on anyway. The disk under QEMU and on the ThinkPad is still read by the kernel on behalf of <code>/Home</code>, through <code>SYS_DISK_READ</code>. That is a monolithic kernel's design inside a microkernel, and it is there because it came first.</p>
+<p>Having two models in one tree is a real cost. New drivers go to userland; an old one moves only when it is being worked on anyway. A virtio disk or a PC's NVMe drive is still read by the kernel on behalf of <code>/Home</code>, through <code>SYS_DISK_READ</code>. That is a monolithic kernel's design inside a microkernel, and it is there because it came first.</p>
 
 <h2>The calls a driver makes</h2>
 
@@ -124,7 +124,7 @@ static inline uint32_t mmio_read32(uintptr_t addr)
 
 <h2>Nothing waits on hardware</h2>
 
-<p>A call blocks until it is answered, so a driver that waits on its device inside a request stops its client and everything behind it. On the M700 the Ethernet driver waited for a card that never sent, the network stack waited on the driver, and the Deskbar drew nothing for 23 seconds. So <b>a driver hands its hardware work and collects the result when the hardware says</b>, never inside a request.</p>
+<p>A call blocks until it is answered, so a driver that waits on its device inside a request stops its client and everything behind it. An Ethernet driver once did, and blanked the Deskbar for 23 seconds (<a href="../design/principles.html#waiting">The principles</a>). So <b>a driver hands its hardware work and collects the result when the hardware says</b>, never inside a request.</p>
 
 <p>The Intel Ethernet driver shows how this is done. The network stack talks to it through a control endpoint, and the frames themselves travel in a ring in a shared region (<code>ethring.h</code>), never in messages. Its loop is one <code>kosmos_irq_wait_any</code> on the card's interrupt and the stack's endpoint, with a deadline: an interrupt means the card has finished something, a waiting caller is answered at once, and the deadline lets it notice a card that has gone quiet. A frame to send is put on the card's ring and the caller answered; the card says later that it went.</p>
 
@@ -142,7 +142,7 @@ static inline uint32_t mmio_read32(uintptr_t addr)
 <tr><td><code>user/drivers/bluetooth/hci_decode.c</code>, <code>gap_decode.c</code></td><td><code>tools/test_btdecode.c</code></td></tr>
 </table>
 
-<p>The driver itself is then the part that touches the device: mapping, ringing doorbells, waiting. The part that is hard to get right is proved before the device is ever powered on. The Broadcom driver for the Mac Pro was written this way: read from Linux's driver, decoded, tested on the Mac, and then taken to the machine.</p>
+<p>The driver itself is then the part that touches the device: mapping, ringing doorbells, waiting. The part that is hard to get right is proved before the device is ever powered on. The Broadcom Ethernet driver was written this way: read from Linux's driver, decoded, tested on the Mac, and then taken to a Mac Pro from 2013, which has one of its chips.</p>
 
 <h2>Example: the power button driver</h2>
 
@@ -236,10 +236,10 @@ backlight      running      19     12 s  0       the backlight driver  (does not
 <li><b>Exercise it under QEMU</b> where QEMU has the device or something of its family (the Intel driver's test runs on QEMU's 82540EM and 82574L), before it goes to a machine.</li>
 </ol>
 
-<p><a href="../system/devices.html">Devices and drivers</a> describes the HAL and the machines Kosmos runs on.</p>
+<p><a href="../system/devices.html">Devices and drivers</a> describes the HAL and the hardware Kosmos runs on.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
-  <a href="servers.html">Previous: Servers and protocols</a>
+  <a href="c.html">Previous: C in an application</a>
   <a class="next" href="testing.html">Next: Testing</a></nav>
 </body>
 </html>

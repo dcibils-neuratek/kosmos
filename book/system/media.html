@@ -26,7 +26,7 @@ and 3D are drawn.</p>
 
 <p><code>user/servers/audio.c</code>, mounted at <code>/Devices/audio</code>,
 owns every sound output: the machine's own (HD Audio on a PC, virtio-sound
-under QEMU) and USB speakers and headphones. It mixes every program's stream
+in a virtual machine) and USB speakers and headphones. It mixes every program's stream
 into the chosen output, with a fader for each program and a master volume.
 It was the first server written in C, and the reason the others were
 moved to C after it.</p>
@@ -43,14 +43,9 @@ on AArch64), so the reader never sees an index ahead of its data. No message
 is sent per period.</p>
 
 <p class="why">The rule <em>control by message, data by shared memory</em>
-was written after this. The first audio server was written in Lua, and it
-took each 1024-byte period as a message payload, 172 times a second. That
-meant a Lua string allocated on each side for every period, 340 KB a second
-of garbage made inside a 5.8 ms deadline, with the collector's worst pause
-at 1.25 ms. It played, but it jittered, and no scheduling change fixed it,
-because the collector sat in the audio path by design. It was done that way
-only because a message holds 2048 bytes and a period is 1024, so the period
-fit.</p>
+was written after the first audio server, in Lua, carried each period in a
+message and jittered (<a href="../design/principles.html#regions">The
+principles</a> has the numbers).</p>
 
 <p>Its threads run in the audio band, above every program (<a href="scheduler.html">The
 scheduler</a>), and a program's own sound thread can join them if it was
@@ -123,13 +118,13 @@ plain loop is kept as the reference that a host test checks it against
 <p>Kosmos's 3D on the GPU is Vulkan, through Mesa. On the processor it is C code: TinyGL in <a href="../kits/gl.html">the GL Kit</a>, and the rasteriser and path tracer of <a href="../kits/3d.html">the 3D Kit</a>. Vulkan comes in two drivers:</p>
 
 <ul>
-<li><b>lavapipe</b>, Vulkan on the processor, which runs everywhere, including
-under QEMU on both architectures. A window presents its frames the way every window does, as
+<li><b>lavapipe</b>, Vulkan on the processor, which runs on every machine of
+both architectures, a virtual one included. A window presents its frames the way every window does, as
 shared surfaces.</li>
-<li><b>anv</b>, Intel's own Vulkan driver, on the M700's GPU, over Kosmos's
+<li><b>anv</b>, Intel's own Vulkan driver, on Intel Gen9 GPUs, over Kosmos's
 <code>intelgpu</code> driver, which gives each program its own hardware
 context and page table. <code>vkcube</code> runs in a window, and Khronos's
-conformance tests run on the machine: 1,441 passed, 2,124 not supported, none
+conformance tests, run on an HD Graphics 530: 1,441 passed, 2,124 not supported, none
 failed. A frame's fence comes back in 0.22 ms.</li>
 </ul>
 

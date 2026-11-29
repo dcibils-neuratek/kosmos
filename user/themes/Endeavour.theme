@@ -39,8 +39,8 @@
 name       = endeavour
 
 # **Flat, which was the whole of what made this look itself** - and is
-# the desktop's since 0.11.506 (`desktops.lua`, M.STYLE), Astra's and
-# Starlight's flat whichever look they wear. Diego, 23 September 2026: "the endeavor theme uses flat shading and our
+# the desktop's since 0.11.506 (`desktops.lua`, M.STYLE), Astra's flat
+# whichever look it wears. Diego, 23 September 2026: "the endeavor theme uses flat shading and our
 # theme uses bevels in the deskbar and else, lets use flat shading like the
 # mockups". Every place this system draws two edges to say "this sticks
 # out" draws one hairline instead - the kit's raised and sunken, the window

@@ -21,7 +21,7 @@
 
 <p>The Compute Kit puts the GPU's arithmetic in a Lua program's hands. A program writes a kernel as text, in Intel's generation 9 instructions and the syntax Mesa's tools print. The kit assembles it in the program's own process, says which line a mistake is on, and hands it to the GPU's driver, which checks it before it may run. The program makes buffers of numbers to read or pixels to write, runs the kernel over a grid of thread groups with up to 256 bytes of constants, and asks whether it is done or waits for it. It can read the GPU's own time for the run from its clock.</p>
 
-<p>Its users are GPU Fractal (<code>user/bin/apps/fractal/</code>), which draws the Mandelbrot set on the GPU beside the same picture on the processor, and Cafesa3D's ray tracer on the GPU, which lays its scene out through <a href="3d.html">the 3D Kit</a>'s <code>gpu_scene</code>. It runs on the Intel HD 530 of the ThinkCentre M700, through <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>. Under QEMU there is no such GPU, and the kit says so.</p>
+<p>Its users are GPU Fractal (<code>user/bin/apps/fractal/</code>), which draws the Mandelbrot set on the GPU beside the same picture on the processor, and Cafesa3D's ray tracer on the GPU, which lays its scene out through <a href="3d.html">the 3D Kit</a>'s <code>gpu_scene</code>. It runs on Intel's GPUs of the Skylake generation (Gen9), such as the HD 530, through <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>. Under QEMU there is no such GPU, and the kit says so.</p>
 
 <h2>Reaching it</h2>
 
@@ -97,7 +97,7 @@ print(("gpupicture: %.2f ms on the GPU"):format((ticket:time() or 0) / 1e6))
 local ok2, failed = fs.write("/Home/gpupicture.png", gfx.encode_png(picture:surface()))
 print(ok2 and "gpupicture: /Home/gpupicture.png" or ("gpupicture: " .. tostring(failed)))</pre>
 
-<p>Save it as <code>/Home/gpupicture.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./gpupicture.lua</kbd>. It needs an Intel GPU of the generation the driver knows, such as the M700's HD 530: anywhere else it stops at the first question, in the driver's words.</p>
+<p>Save it as <code>/Home/gpupicture.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./gpupicture.lua</kbd>. It needs an Intel GPU of the generation the driver knows, Gen9, such as the HD 530: anywhere else it stops at the first question, in the driver's words.</p>
 
 <h2>Functions</h2>
 
@@ -162,7 +162,7 @@ nil	line 1: ...	0
 
 <p><b>Control by message, data by shared memory.</b> A buffer is a region the kit makes, maps write-combining and enters in the GPU's table. Write-combining means what the processor wrote is in memory before a run, and what the GPU wrote is read from memory after it. A run is one message, built by <code>compute_core.c</code>, and the bytes never travel in it. A run answers at once with a ticket, so nothing waits on the hardware.</p>
 
-<p>The Lua door is <code>user/kits/compute/compute_kosmos.c</code>; the message layout is <code>compute_core.c</code> against <code>user/include/gpuproto.h</code>; <code>compute_door.h</code> lets another kit's C reach a buffer's bytes directly, which is how the 3D Kit copies a scene into one without passing through Lua. The assembler is Lua because it turns text into numbers once, when a program starts, and its bug is a stack trace; nothing per pixel is Lua. The kernels are checked on the Mac by an emulator of the execution units (<code>tools/test_eu_emu</code>). The emulator can agree with a kernel the GPU still gets wrong, so the M700 has the last word.</p>
+<p>The Lua door is <code>user/kits/compute/compute_kosmos.c</code>; the message layout is <code>compute_core.c</code> against <code>user/include/gpuproto.h</code>; <code>compute_door.h</code> lets another kit's C reach a buffer's bytes directly, which is how the 3D Kit copies a scene into one without passing through Lua. The assembler is Lua because it turns text into numbers once, when a program starts, and its bug is a stack trace; nothing per pixel is Lua. The kernels are checked on the Mac by an emulator of the execution units (<code>tools/test_eu_emu</code>). The emulator can agree with a kernel the GPU still gets wrong, so the GPU itself has the last word.</p>
 
 <p>C programs that want the GPU at a lower level, such as Mesa's Vulkan driver and the LLM server, use <a href="gpu.html">the GPU Kit</a> instead.</p>
 

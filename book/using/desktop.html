@@ -18,9 +18,11 @@
 
 <p>Kosmos is meant to be used through its desktop, and almost everything in this part of the book happens in a window. The desktop is called <b>Astra</b>. It is a few programs that work together: the window manager, which owns the screen, the keyboard and the pointer; the <b>Deskbar</b>, which is the bar and the dock; the desktop itself, which shows your files behind every window; and the banners that notifications appear in. Every application's window is drawn with the same kit, so the same gestures work in all of them.</p>
 
+<p>None of that is part of the kernel. The window manager, the Deskbar, the program that lists your files and the one that reads the keyboard are ordinary processes, each in its own memory. If one of them crashes, the others keep running, and the one that crashed can often be started again without a reboot. <a href="../system/architecture.html">The architecture</a> explains how.</p>
+
 <figure>
-<img src="../images/desktop-gallery.jpg" alt="The Kosmos desktop at 1920 by 1080 with about thirty windows tiled edge to edge: Kosmos Write, Maps, Files, a Terminal, Preferences, Processes, Network Monitor, Disk Monitor, LLM Monitor, This Machine, GPU Monitor, the IDE, Cafesa3D, Groove, Servers, a Markdown file, Passwords, GPU Fractal, Sandboxes, Automations, Flight, Gears, Cube, Music, Calculator, Widgets and Monitor, under the Deskbar as one bar across the top.">
-<figcaption><b>Astra with every application open.</b> Each application that draws something of its own, tiled across a 1920 by 1080 screen with nothing on a disk, under the Deskbar in its one-bar shape: the Kosmos menu at the left, a button for each window, the indicators and the clock at the right. This is the picture <code>make shot</code> takes before every push, here on 20 November 2026, in the default look. Network, Disk and GPU Monitor were still windows of their own then; since 27 November they are pages of System Monitor.</figcaption>
+<img src="../images/desktop-gallery.jpg" alt="The Kosmos desktop in the Night look at 1920 by 1080, twelve applications tiled: Maps, the Kosmos IDE, Cafesa3D, Groove, Kosmos Write, This Machine, Tracker, a Terminal, System Monitor, the Calculator, Gears and Music, under the Deskbar.">
+<figcaption><b>Astra with twelve applications open.</b> In the Night look, tiled across a 1920 by 1080 screen under the Deskbar: the Kosmos menu at the left, a button for each window, the indicators and the clock at the right. Kosmos 0.12.152, 29 November 2026, taken by <code>make book-shots</code>.</figcaption>
 </figure>
 
 <h2>Starting it</h2>
@@ -29,7 +31,7 @@
 
 <pre>kosmos&gt; wm</pre>
 
-<p><code>wm</code> is the window manager. Given nothing else it starts whichever desktop Preferences names (Astra on a machine that never chose one). It also takes names after it: <code>wm tracker</code> starts the desktop with Tracker open, and <code>wm tracker:/Home/Music</code> passes the words after the colon to the application. <kbd>Control-W</kbd> then <kbd>Q</kbd> ends the desktop and gives the prompt back. It takes two presses on purpose, because it is the most destructive thing the keyboard can do.</p>
+<p><code>wm</code> is the window manager. Given nothing else it starts Astra. It also takes names after it: <code>wm tracker</code> starts the desktop with Tracker open, and <code>wm tracker:/Home/Music</code> passes the words after the colon to the application. <kbd>Control-W</kbd> then <kbd>Q</kbd> ends the desktop and gives the prompt back. It takes two presses on purpose, because it is the most destructive thing the keyboard can do.</p>
 
 <p>The boot command line decides whether a machine starts into the desktop, with the option <code>opt/kosmos/boot=wm</code>. A stick is built with it, and <code>USB_BOOT=</code> makes one that stops at the prompt instead.</p>
 
@@ -67,7 +69,7 @@
 
 <h2>The Kosmos menu</h2>
 
-<p>The Kosmos button, at the left of the bar or in the first cell of the dock, opens the Kosmos menu. Pressing <kbd>Super</kbd> alone does the same, unless Preferences' Keyboard page says it should do nothing. The menu has a submenu for each section (<b>Applications</b>, <b>System</b>, <b>Development</b>, <b>Demos</b> and <b>Preferences</b>), then <b>Switch Desktop...</b>, <b>Restart</b> and <b>Shut Down</b>, each of which asks first.</p>
+<p>The Kosmos button, at the left of the bar or in the first cell of the dock, opens the Kosmos menu. Pressing <kbd>Super</kbd> alone does the same, unless Preferences' Keyboard page says it should do nothing. The menu has a submenu for each section (<b>Applications</b>, <b>System</b>, <b>Development</b>, <b>Demos</b> and <b>Preferences</b>), then <b>Restart</b> and <b>Shut Down</b>, each of which asks first.</p>
 
 <p><b>The menu is a folder of launchers.</b> A launcher is an empty file whose attributes say what to start and with what arguments. The menu you see is two folders merged: <code>/Kosmos/Deskbar</code>, the menu as Kosmos ships it, laid out from what each application says about itself, and <code>/Home/Deskbar</code>, which holds only what you made. So to add an item you make a launcher in <code>/Home/Deskbar/Applications</code>. To move one between sections you move the file, and to give one arguments you set an attribute. Right-click an item to open it in the Launcher Editor, which saves a changed item as yours and can hide one that ships. Right-click the Kosmos button on the bar across the top for <b>Reload Menus</b> and <b>Open Deskbar Folder</b>. <a href="files.html">Files</a> shows a launcher being made at the prompt.</p>
 
@@ -107,23 +109,12 @@ notify: 1 kept</pre>
 
 <p><kbd>Super</kbd> <kbd>G</kbd> puts the application in front into <b>game mode</b>, or takes it out. While one of its windows is in front, its work comes before every other program's, below only the screen, the sound and the keys. It gives that back when another window comes forward. The Doom and Quake ports and the Super Nintendo emulator are in game mode from the moment they open, because their headers say they are games. A notification says when it starts and ends. <a href="../system/scheduler.html">The scheduler</a> explains the bands.</p>
 
-<h2>Other desktops</h2>
+<h2>What the desktop is made of</h2>
 
-<p>A desktop is a file in <code>/Kosmos/Desktops</code> that names the programs it is made of and how windows look. Kosmos has three:</p>
+<p>Which programs make up the desktop, and in what order the window manager starts them, is kept in a file, <code>/Kosmos/Desktops/Astra.desktop</code>, along with the desktop's style: whether bevels are flat, whether a maximised window's header is its title bar, and how far a window's shadow reaches. While they start, a loader lists each piece and each startup application with its state, and it goes once everything has arrived, or once nothing has moved for a second and a half. You can read the file at the prompt:</p>
 
-<table>
-<tr><th>Desktop</th><th>What it is</th></tr>
-<tr><td><b>Astra</b></td><td>The Deskbar, the dock and the launcher pad, as described on this page. The default.</td></tr>
-<tr><td><b>Starlight</b></td><td>Astra's programs in night indigo, with the title of the window in front on an amber plate, a small cut corner on what floats, and a four-point star as the Kosmos mark.</td></tr>
-<tr><td><b>Pewter</b></td><td>Astra in Mac OS 9's manner: one menu bar across the top for every application, Platinum's bevelled windows, and spatial folders, where each folder is one window and opens where it was left. It is still being built: the Control Strip is not there yet.</td></tr>
-</table>
-
-<p>Choose one with <b>Switch Desktop...</b> in the Kosmos menu, or in Preferences under Appearance, <b>Desktop</b>. Switch Desktop first asks every application to quit, as Restart does, and one with an unsaved document asks its own question. Then the chooser fills the screen with a card for each desktop. The one you pick starts at once, without a restart, and every boot starts it from then on. While it starts, the chooser lists each piece and each startup application with its state, and never waits more than a second and a half for one that is slow. You can see the files at the prompt:</p>
-
-<pre class="try" data-expect="Astra.desktop|Pewter.desktop|Starlight.desktop|notifications, desktop, deskbar"><kbd>kosmos&gt; ls /Kosmos/Desktops</kbd>
+<pre class="try" data-expect="Astra.desktop|notifications, desktop, deskbar"><kbd>kosmos&gt; ls /Kosmos/Desktops</kbd>
   Astra.desktop       ...
-  Pewter.desktop      ...
-  Starlight.desktop   ...
 <kbd>kosmos&gt; cat /Kosmos/Desktops/Astra.desktop</kbd>
 ...
 name       = Astra
@@ -131,7 +122,7 @@ says       = The Deskbar, the dock and the launcher pad
 shell      = notifications, desktop, deskbar
 ...</pre>
 
-<p>How Astra looks, its colours, glass and shadows, is set in <a href="preferences.html">Preferences</a>. How it draws is <a href="../system/astra.html">Astra</a>, in the part on how Kosmos works.</p>
+<p>Kosmos had three desktops for a while, Astra, Pewter and Starlight, and a chooser between them. Pewter and Starlight were removed on 29 November 2026, and Astra is the only one. Starlight's colours stayed as one of Astra's looks. How Astra looks, its colours, glass and shadows, is set in <a href="preferences.html">Preferences</a>. How it draws is <a href="../system/astra.html">Astra</a>, in the part on how Kosmos works.</p>
 
 <h2>Global keys</h2>
 

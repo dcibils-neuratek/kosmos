@@ -9,7 +9,8 @@
 </head>
 <body>
 <nav class="trail"><a href="../index.html">The Kosmos Book</a>
-  <span>Appendices</span></nav>
+  <span>Appendices</span>
+  <a class="next" href="author.html">Next: About the author</a></nav>
 
 <p class="part">Appendices</p>
 <h1>The numbers</h1>
@@ -31,7 +32,7 @@
 <tr><td>A pulse</td><td>16 bytes; a ring of 32 per endpoint</td><td><code>docs/pulses.md</code>, 18.622</td></tr>
 <tr><td>The scheduler's tick</td><td>250 a second, 4 ms</td><td><code>TICK_HZ</code>, <code>kernel/kernel.h</code>. Chosen by the sound device: a 5.8 ms period cannot be fed on a 10 ms clock</td></tr>
 <tr><td>Scheduling bands</td><td>7</td><td>IDLE, LOW, NORMAL, GAME, DISPLAY, AUDIO, INPUT (<code>kernel/sched.h</code>); QNX has 256</td></tr>
-<tr><td>Processors</td><td>up to 256</td><td><code>CPU_MAX</code>, <code>kernel/percpu.h</code>. QEMU boots four by default</td></tr>
+<tr><td>Processors</td><td>up to 256</td><td><code>CPU_MAX</code>, <code>kernel/percpu.h</code>. Nebula starts every processor the machine reports, up to this</td></tr>
 <tr><td>The reserve</td><td>the last 1/32 of memory, between 8 MB and 256 MB</td><td>Memory only the kernel's own allocations may reach</td></tr>
 <tr><td>Pools</td><td>no compiled-in limit</td><td>They grow by slabs up to a ceiling derived from the machine's memory; no limit is per process</td></tr>
 <tr><td>A name</td><td>64 characters, anywhere in Kosmos</td><td>The decision log, September 2026</td></tr>
@@ -46,7 +47,7 @@
 <tr><td>A frame</td><td>16 ms</td><td>Sixty a second. Anything with a frame budget is judged by its worst case and its 99th percentile. The average does not count</td></tr>
 <tr><td>An audio period</td><td>5.8 ms</td><td>256 frames at 44.1 kHz; the device holds four periods, 23.2 ms</td></tr>
 <tr><td>The garbage collector's worst pause</td><td>about 1.25 ms (<code>gc_pause_max</code>)</td><td>Arrives when the collector chooses; it is why servers are C, and why a Lua process on a deadline is asked what it allocates</td></tr>
-<tr><td><code>make test</code></td><td>5 to 10 minutes</td><td>Diego, 18 September 2026: "5 to 10 minutes max from now on". 4:37 on that day with every suite side by side (18.97). At 0.12.88 the 127 suites an ordinary change runs passed in 571 s, 9:31, on ten cores (18.1009)</td></tr>
+<tr><td><code>make test</code></td><td>5 to 10 minutes</td><td>The budget since 18 September 2026. 4:37 on that day with every suite side by side (18.97). At 0.12.88 the 127 suites an ordinary change runs passed in 571 s, 9:31, on ten cores (18.1009)</td></tr>
 <tr><td><code>make prepush</code></td><td>allowed past ten minutes</td><td>It runs every library's suite as well, once before a push: 870 s at 0.12.87, 6,473 s of processor (18.1009)</td></tr>
 <tr><td>A web page in JetSki</td><td>5 seconds</td><td>Every site loads within five seconds on any computer, or JetSki is at fault (decided 16 November 2026)</td></tr>
 </table>
@@ -92,16 +93,16 @@
 <p>A query by name over 2,000 files takes 6 ms, by a scan; a query of 200 answers, which had failed outright in Lua because its reply was too big for a message, 12 to 15 ms. <i>Where:</i> QEMU AArch64, a 256 MB disk with a 1 MB file and 2,000 small files in 20 folders, 29 September 2026 (18.283; <code>docs/diskfs.md</code> step 3b).</p>
 
 <h3>The network</h3>
-<p>100 MB from the Mac to the M700 in 1.92 s, <b>52 MB/s</b>; back in 2.06 s, <b>49 MB/s</b>, about half of what the wire carries (about 112 MB/s). <i>Where:</i> the ThinkCentre M700, Intel I219, gigabit through a switch, 0.11.138, 11 October 2026, measured with <code>netspeed</code> against a peer on the Mac (18.533).</p>
+<p>100 MB from the Mac to Kosmos in 1.92 s, <b>52 MB/s</b>; back in 2.06 s, <b>49 MB/s</b>, about half of what the wire carries (about 112 MB/s). <i>Where:</i> an Intel I219 at gigabit through a switch, in a ThinkCentre M700, 0.11.138, 11 October 2026, measured with <code>netspeed</code> against a peer on the Mac (18.533).</p>
 
 <h3>The language model</h3>
-<p>Xavier's engine on the M700's processor (a Core i7-6700, eight processors on four cores), phi-2 at Q4_0: <b>5.3 tokens a second</b> writing an answer with eight cores and AVX2, 5.8 reading the question; 1.6 on one core with plain code. <i>Where:</i> the M700, 0.11.326 (<code>docs/xavier.md</code>). On its GPU through Vulkan, once the GPU's L3 cache was turned back on: a 0.5B Qwen model at <b>21.84 tokens a second</b> against the processor's 22.0, a 1.5B one at 10.33 against 12.77. So on an Intel GPU, the processor stays Xavier's default (18.993, 18.994).</p>
+<p>Xavier's engine on a Core i7-6700 (eight processors on four cores), phi-2 at Q4_0: <b>5.3 tokens a second</b> writing an answer with eight cores and AVX2, 5.8 reading the question; 1.6 on one core with plain code. <i>Where:</i> a ThinkCentre M700, 0.11.326 (<code>docs/xavier.md</code>). On the same machine's GPU, an Intel HD 530, through Vulkan, once the GPU's L3 cache was turned back on: a 0.5B Qwen model at <b>21.84 tokens a second</b> against the processor's 22.0, a 1.5B one at 10.33 against 12.77. So on an Intel GPU, the processor stays Xavier's default (18.993, 18.994).</p>
 
 <h3>A game on the GPU</h3>
-<p>Quake III's demo at <b>125 frames a second</b>, the engine's cap, in a 1280x720 window. <i>Where:</i> the M700's HD 530, 22 November 2026 (<code>docs/state.md</code>).</p>
+<p>Quake III's demo at <b>125 frames a second</b>, the engine's cap, in a 1280x720 window. <i>Where:</i> an Intel HD 530, 22 November 2026 (<code>docs/state.md</code>).</p>
 
 <h3>A server waiting on hardware</h3>
-<p>On the M700 the Intel card's driver waited for a card that never sent, the network stack waited on the driver, and the Deskbar, which asked the stack on every repaint, drew nothing for <b>23 seconds</b>. That is where the rule comes from: nothing waits on hardware and nothing on the desktop waits on a server (18.345).</p>
+<p>On a ThinkCentre M700, the driver for its Intel I219 waited for a card that never sent, the network stack waited on the driver, and the Deskbar, which asked the stack on every repaint, drew nothing for <b>23 seconds</b>. That is where the rule comes from: nothing waits on hardware and nothing on the desktop waits on a server (18.345).</p>
 
 <h2>The emulator's own speed</h2>
 

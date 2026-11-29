@@ -449,7 +449,7 @@ lanes; the float sum across blocks stays in order.
 - **On this Mac the plain loop wins**, because clang targets an M1, which
   has `dotprod`, and makes the plain loop `sdot`; it does not see `sdot` in
   the explicit lanes. **That says nothing about Kosmos**: GCC builds
-  Kosmos, for an i5-6500T and for ARMv8.0, neither of which has `sdot` -
+  Kosmos, for an i7-6700 and for ARMv8.0, neither of which has `sdot` -
   and GCC's x86 output for the plain loop is already `pmaddwd`, four of
   them a block. Which form is faster there is measured on the M700, and
   the kit chooses it - which is the run-time choice X2b needs anyway.
@@ -579,7 +579,7 @@ process through `sysinfo`, which `/Devices/cpu` reads - and each is held
 to the scalar reference by a host test, so the fastest path and the
 plainest one give the same answer.
 
-| | M700 (i5-6500T) | Mac Pro 2013 (Xeon E5 v2) | QEMU, ARM |
+| | M700 (i7-6700) | Mac Pro 2013 (Xeon E5 v2) | QEMU, ARM |
 |---|---|---|---|
 | Vector lanes | SSE2, **AVX2** | SSE2, AVX (floats only: no AVX2, no FMA) | NEON; `dotprod` if the core has it |
 | F16 scales | F16C | F16C | NEON's `fcvtl` |

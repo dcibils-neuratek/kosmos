@@ -10,7 +10,7 @@
 <body>
 <nav class="trail"><a href="../index.html">The Kosmos Book</a>
   <span>Programming Kosmos</span>
-  <a class="next" href="servers.html">Next: Servers and protocols</a></nav>
+  <a class="next" href="drivers.html">Next: Drivers</a></nav>
 
 <p class="part">Programming Kosmos</p>
 <h1>C in an application</h1>
@@ -223,7 +223,7 @@ fractal.fill(win:surface(), ITERATIONS)</pre>
 <li><b>It runs at EL0, in your process, with your process's page tables.</b> A bug in it can corrupt your process and nothing else. That is the same reach as a bug in your Lua, only faster. That is why the language rule allows it.</li>
 <li><b>It reaches only what your process was handed.</b> A kit asks for capabilities through its caller (<code>kitenv.h</code>), never around it.</li>
 <li><b>It does not use the POSIX layer.</b> <code>runtime/posix/</code> (<code>open</code>, <code>socket</code>, <code>pthread</code> and the rest, private to one process) exists for code ported from elsewhere: WebKit, SQLite, TinyCC itself. Kosmos's own kits, servers and applications speak the Kosmos protocols directly.</li>
-<li><b>It never blocks a window's drawing on a server.</b> A window draws what it already knows and asks on its own clock (<a href="servers.html">Servers and protocols</a>).</li>
+<li><b>It never blocks a window's drawing on a server.</b> A window draws what it already knows and asks on its own clock (<a href="../system/servers.html">Servers and protocols</a>).</li>
 </ul>
 
 <h2>Where to read more</h2>
@@ -235,6 +235,6 @@ fractal.fill(win:surface(), ITERATIONS)</pre>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="../kits/wireguard.html">Previous: The WireGuard Kit</a>
-  <a class="next" href="servers.html">Next: Servers and protocols</a></nav>
+  <a class="next" href="drivers.html">Next: Drivers</a></nav>
 </body>
 </html>

@@ -109,7 +109,6 @@ struct ws_scene_head {
     int32_t  box, box_w, run, d;
     uint32_t track, line_soft;
     int32_t  outline;
-    int32_t  cut;               /* a menu's top-left cut, or 0 (Starlight's) */
     uint32_t fill[3], ring[3], mark[3], held_fill[3];
 
     uint32_t desktop;
@@ -140,11 +139,8 @@ struct ws_scene_window {
     int32_t  picture, src_w, src_h;
     int32_t  bar, bar_h;
     int32_t  bx, by, held;
-    int32_t  bx2;               /* Platinum's zoom and collapse (`SC_PLATINUM`) */
     int32_t  inset;             /* a second picture over the first, or WS_NONE */
     int32_t  ix, iy, iw, ih;    /* where, in the first's pixels (`sc_window`) */
-    int32_t  plate;             /* Starlight's plate over its header, or WS_NONE */
-    int32_t  plate_x, plate_y;  /* where, from the window's corner, on the screen */
     int32_t  rim_x, rim_y;      /* a glass strip's shape, from its corner */
     int32_t  rim_w, rim_h;      /*   in screen pixels (`sc_window.rr`), */
     int32_t  rim_r;             /*   rounded at this; 0 for none */
@@ -160,7 +156,7 @@ struct ws_rect {
     int32_t  x, y, w, h;
 };
 
-_Static_assert(sizeof(struct ws_scene_window) == 108, "a window on the wire is 27 words");
+_Static_assert(sizeof(struct ws_scene_window) == 92, "a window on the wire is 23 words");
 _Static_assert(sizeof(struct ws_scene_menu) == 24, "a menu on the wire is six words");
 
 #endif /* KOSMOS_WINDOWPROTO_H */

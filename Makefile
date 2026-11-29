@@ -3609,7 +3609,7 @@ THEMES := $(wildcard user/themes/*.theme)
 
 # **The desktops** (`docs/pewter.md` P1): `user/desktops/*.desktop`, the
 # same way and shown as `/Kosmos/Desktops` - which programs are each
-# desktop, for the chooser to offer and the window manager to start.
+# desktop, for the window manager to start.
 DESKTOPS := $(wildcard user/desktops/*.desktop)
 
 # **Pages the menu opens** (`user/pages/*.page`): a launcher in the shipped
@@ -7284,7 +7284,7 @@ prepush:
 	@echo "ready to push: suites green and $(SHOTDIR) has today's picture."
 
 
-.PHONY: shot tutorial-shots ide-tutorial-shots packages packages-serve
+.PHONY: shot book-shots tutorial-shots ide-tutorial-shots packages packages-serve
 # **On x86-64**, where the suites run since 8 October, and where the
 # machine's memory is read from the firmware: the ARM board assumes 512 MB
 # whatever `-m` says (`hal/qemu-virt/memory.c`), and twenty applications
@@ -7298,6 +7298,17 @@ shot:
 	@mkdir -p $(SHOTDIR)
 	python3 tools/run_gallery.py build/x86_64/kosmos.elf \
 	  --out $(SHOTDIR)/$$(date +%Y-%m-%d-%H%M)-$$(git rev-parse --short HEAD).png
+
+# The Kosmos Book's pictures: every application the book names, one at a
+# time, in the Night look, and the desktop (`tools/book_shots.py`). Run it
+# again whenever the UI changes - Diego, 29 November 2026: "make sure we
+# have a screenshot tool to run many times as we migh tneed to redo them",
+# "because we change the UI often". ONLY=calc,maps takes just those.
+book-shots:
+	@$(MAKE) --no-print-directory x86-build
+	@$(MAKE) --no-print-directory ARCH=x86_64 apps
+	python3 tools/book_shots.py build/x86_64/kosmos.elf --out build/book-shots \
+	  $(if $(ONLY),--only $(ONLY))
 
 # Where a window manager pass goes, under an idle desktop, an animating one
 # and a drag. Not gated and deliberately not: these are QEMU numbers and

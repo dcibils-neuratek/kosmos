@@ -188,7 +188,7 @@ world 0.5 0.5
 
 <p>The caller, in Lua, chooses which tiles, at what zoom and where on the window. The rest is C in <code>user/kits/map/</code>. <code>pmtiles.c</code> reads the archive and its directories. <code>mvt.c</code> decodes a tile's protocol buffers into features, parts and points. <code>mapdraw.c</code> matches each rule to its features once and draws them through gfx's paths, with the same polygons and anti-aliased strokes as every other picture in the system. <code>mercator.c</code> does the arithmetic and <code>elevation.c</code> the heights. A gzipped tile is inflated by <a href="compress.html">the Compress Kit</a>'s one inflater.</p>
 
-<p>The kit is tested in three places: <code>tools/test_map</code> on the Mac, against Port Alder, which <code>tools/mapcity.py</code> writes for the purpose; Maps' own suite, <code>tools/run_maps.py</code>, in the running system; and the M700, where it turned out that a clip can fall between pixels.</p>
+<p>The kit is tested in three places: <code>tools/test_map</code> on the Mac, against Port Alder, which <code>tools/mapcity.py</code> writes for the purpose; Maps' own suite, <code>tools/run_maps.py</code>, in the running system; and a real PC, where it turned out that a clip can fall between pixels.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="mail.html">Previous: The Mail Kit</a>

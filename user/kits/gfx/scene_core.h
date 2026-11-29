@@ -29,9 +29,9 @@ enum {
     SC_FOCUSED  = 1u << 8,
     SC_MAXIMISE = 1u << 9,      /* it can be maximised */
     SC_STALE    = 1u << 10,     /* its picture is from before a resize */
-    SC_PLATINUM = 1u << 11,     /* Platinum's boxes (`docs/pewter.md` P2):
-                                   close alone at `bx`, zoom and collapse
-                                   at `bx2` */
+    /* 1u << 11 was SC_PLATINUM, Pewter's boxes, gone with Pewter on 29
+     * November 2026; left a gap so the flags after it, which the window
+     * manager sends by number, keep theirs. */
     SC_GLASS    = 1u << 12,     /* glass where it draws: over the
                                    wallpaper's glass rather than what is
                                    under it (Liquid Glass LG4). With
@@ -45,8 +45,7 @@ enum {
                                    the screen */
 };
 
-/* The lights, from the left: maximise, minimise, close (`OUT.SLOT`) - and
- * under Platinum zoom, collapse and close, in the same slots. */
+/* The lights, from the left: maximise, minimise, close (`OUT.SLOT`). */
 #define SC_SLOTS 3
 
 struct sc_window {
@@ -57,7 +56,6 @@ struct sc_window {
     struct surface *bar;        /* a menu bar above the picture, or NULL */
     long bar_h;
     long bx, by;
-    long bx2;                   /* the second run, under `SC_PLATINUM` */
     int held;                   /* the light pressed, its slot, or -1 */
 
     /*
@@ -70,19 +68,9 @@ struct sc_window {
     struct surface *inset;
     long ix, iy, iw, ih;
 
-    /*
-     * **A plate** (`docs/astra.md`, *Identity*, S1): Starlight's - the
-     * window in front's title on an amber trapezoid at its header's left -
-     * a picture the window manager draws, blended over the window at
-     * `px`, `py` from its corner in screen pixels, under the three and
-     * inside its rounded corners. NULL for none.
-     */
-    struct surface *plate;
-    long px, py;
-
     /* Described for the window server (`scene.c`), the pictures by slot -
      * `WS_NONE` for none - in place of the surfaces above. */
-    int picture_slot, bar_slot, inset_slot, plate_slot;
+    int picture_slot, bar_slot, inset_slot;
 
     /*
      * **Its glass's shape** (Liquid Glass LG4): for a blended glass strip -
@@ -121,8 +109,6 @@ struct scene {
     uint32_t track, line_soft;
     uint32_t fill[SC_SLOTS], ring[SC_SLOTS], mark[SC_SLOTS], held_fill[SC_SLOTS];
     long outline;
-    /* Starlight's cut on a menu's top-left corner, or 0 (`docs/astra.md` S2). */
-    long cut;
 
     /* The desktop. */
     uint32_t desktop;
@@ -139,7 +125,7 @@ struct scene {
      * changes, never in a frame otherwise; `lens_ok` says it was. */
     long rim_bevel, rim_refraction, rim_specular, rim_split;
     uint32_t rim_front;         /* the window in front's light; 0, white */
-    uint32_t rim_horizon;       /* a glass surface's top row, 0 none (Starlight S3) */
+    uint32_t rim_horizon;       /* a glass surface's top row, 0 none (the Starlight look, S3) */
     struct gfx_lens lens;
     void *lens_mem;
     long lens_of[4];

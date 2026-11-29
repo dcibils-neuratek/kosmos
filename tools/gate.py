@@ -160,7 +160,7 @@ def library(*own):
 # `.claude/` holds the skills the sessions that build Kosmos follow - the
 # humanizer, 29 November 2026 - which no image carries and no suite runs.
 #
-WRITING = ["docs", "book", "README.md", "CLAUDE.md", ".claude"]
+WRITING = ["docs", "book", "website", "README.md", "CLAUDE.md", ".claude"]
 
 
 def image_docs():
@@ -728,15 +728,12 @@ SUITES = [
     Suite("x86-mdns", ["python3", "tools/run_mdns.py", X86], x86=True),
     Suite("x86-switcher", ["python3", "tools/run_switcher.py", X86], x86=True),
     Suite("x86-shortcuts", ["python3", "tools/run_shortcuts.py", X86], x86=True),
-    # Desktops (`docs/pewter.md` P1): the chooser a bare `wm` starts, its
-    # loader told of each piece, Switch Desktop, and the choice kept.
+    # The desktop at boot (`docs/pewter.md` P1): the loading screen a bare
+    # `wm` starts, told of each piece, and Astra in its own style.
     Suite("x86-desktops", ["python3", "tools/run_desktops.py", X86], x86=True),
-    Suite("x86-platinum", ["python3", "tools/run_platinum.py", X86], x86=True),
-    # Starlight's plate (`docs/astra.md` S1): amber on the window in front.
-    Suite("x86-starlight", ["python3", "tools/run_starlight.py", X86], x86=True),
     Suite("x86-glass", ["python3", "tools/run_glass.py", X86], x86=True),
     Suite("x86-menus", ["python3", "tools/run_menus.py", X86], x86=True),
-    Suite("x86-spatial", ["python3", "tools/run_spatial.py", X86], x86=True),
+    Suite("x86-deskdrive", ["python3", "tools/run_deskdrive.py", X86], x86=True),
     Suite("x86-tracker", ["python3", "tools/run_tracker.py", X86], x86=True),
     Suite("x86-trackerlist", ["python3", "tools/run_trackerlist.py", X86], x86=True),
     Suite("x86-wallpapers", ["python3", "tools/run_wallpapers.py", X86], x86=True),

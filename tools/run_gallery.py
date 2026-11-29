@@ -172,8 +172,7 @@ OPEN.append("tile:%d" % len(OPEN))
 #
 # **And Flight** (`docs/flight.md`), which is installed in `/Home/Apps`
 # rather than carried in the image, so it comes on a `/Home` of its own,
-# made here - and it is not in `OPEN`, which `run_platinum.py` opens on a
-# machine with no disk. Its sources point at a port nobody serves, so the
+# made here, and is not in `OPEN`. Its sources point at a port nobody serves, so the
 # picture is the same every time: Flight offline, over its invented island
 # (F5j), with "Offline: an invented island" in its corner. 640 by 420 is
 # big enough that `tile` gives it two cells by two.

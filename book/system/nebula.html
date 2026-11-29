@@ -118,8 +118,8 @@ and no memory a sender can make the kernel spend. When an endpoint is
 destroyed, every thread waiting on it is woken with an error
 (<code>IPC_ERR_GONE</code>), so none is left waiting forever; and an
 endpoint ends with the process that made it, which is why the endpoints init
-makes for a server outlive that server when it dies (<a href="servers.html">The
-servers</a>).</p>
+makes for a server outlive that server when it dies (<a href="servers.html">Servers and
+protocols</a>).</p>
 
 <p>A capability can travel with a message, and the kernel translates it.
 The receiver gets an index into <em>its own</em> table, never the
@@ -135,68 +135,97 @@ server could wait behind a background job that had nothing to do with it.</p>
 says what to do; a region holds what to do it to. A stream that recurs
 because the hardware says so (a frame, a sound period, a packet, a disk
 block) never travels as a message payload, even when it fits. Kosmos
-learned that from its own audio server, which once carried each 1024-byte
-period in a message, 172 times a second, and spent 340 KB a second of
-garbage inside a 5.8 ms deadline. Now the samples live in a shared ring and
-the message says only where and how much (<a href="media.html">Sound and
-pictures</a>).</p>
+learned that from its own audio server (<a href="../design/principles.html#regions">The
+principles</a>). Now the samples live in a shared ring and the message says
+only where and how much (<a href="media.html">Sound and pictures</a>).</p>
 
 <figure class="diagram">
 <div class="frame">
-<svg viewBox="0 0 1000 400" role="img" aria-labelledby="msg-title msg-desc" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 680 390" role="img" aria-labelledby="msg-title msg-desc" xmlns="http://www.w3.org/2000/svg">
 <title id="msg-title">A message, and a region</title>
-<desc id="msg-desc">A program that plays sound calls the audio server once: the message, AUDIO_OP_OPEN, carries a capability to a ring the program made, and Nebula copies the message straight from the caller's thread to the server's and translates the capability into the server's own table. The server replies with the stream's number and the period's size. From then on the samples go through the ring, a region both processes have mapped: the program writes and advances one index, the server reads and advances the other, and no period is ever a message.</desc>
+<desc id="msg-desc">Three columns: a program that plays sound, Nebula drawn narrow between two red lines that mark the change from EL0 to EL1 and back, and the audio server. 1: the program calls the server's endpoint with AUDIO_OP_OPEN and a capability to a ring it made; Nebula copies the message from the caller's thread to the server's and moves the capability into the server's own table. 2: the server replies with the stream's number, the period's size and how many periods the device holds. 3: from then on the samples go through the ring, a region of eight periods both processes have mapped; the program advances the write index, the server the read index, and Nebula is not involved.</desc>
 <defs>
-<marker id="msg-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="arrow" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="msg-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="msg-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<pattern id="msg-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
 </defs>
-
-<!-- the program -->
-<rect class="box app" x="20" y="30" width="270" height="200" rx="10"/>
-<text class="t" x="36" y="56">A program that plays sound</text>
-<text x="36" y="76">Lua, with the C under it,</text>
-<text x="36" y="93">in its own address space</text>
-<rect class="box plain" x="36" y="150" width="238" height="58" rx="6"/>
-<text class="t" x="48" y="172">its sound thread</text>
-<text x="48" y="194">writes each period into the ring</text>
-
-<!-- Nebula -->
-<rect class="box neb" x="365" y="30" width="270" height="200" rx="10"/>
-<text class="t" x="381" y="56">Nebula</text>
-<rect class="box plain" x="381" y="140" width="238" height="40" rx="6"/>
-<text class="m" x="393" y="165">the audio server's endpoint</text>
-<text x="381" y="200">copies the bytes from one thread to</text>
-<text x="381" y="217">the other; buffers nothing</text>
-
-<!-- the server -->
-<rect class="box srv" x="710" y="30" width="270" height="200" rx="10"/>
-<text class="t" x="726" y="56">The audio server</text>
-<text x="726" y="76">C, a process of its own, mixing</text>
-<text x="726" y="93">every stream into the device</text>
-<rect class="box plain" x="726" y="150" width="238" height="58" rx="6"/>
-<text class="t" x="738" y="172">the mix</text>
-<text x="738" y="194">reads every stream's ring</text>
-
-<!-- 1, the call -->
-<line class="wire" x1="290" y1="124" x2="706" y2="124" marker-end="url(#msg-a)"/>
-<text class="m" x="300" y="116">1 · call: AUDIO_OP_OPEN + the ring's capability</text>
-
-<!-- 2, the reply -->
-<line class="wire" x1="710" y1="250" x2="294" y2="250" marker-end="url(#msg-a)"/>
-<text class="m" x="300" y="270">2 · reply: the stream's number, the period's size</text>
-<text class="f" x="300" y="290">each message at most 2048 bytes, in a declared shape</text>
-
-<!-- 3, the region -->
-<rect class="box kit" x="20" y="300" width="960" height="84" rx="10"/>
-<text class="t" x="36" y="324">3 · The ring: a region both processes map</text>
-<text x="36" y="346">The program writes samples and moves the write index; the server reads them and moves the read index.</text>
-<text x="36" y="366">One writer, one reader, no lock. Every period goes this way, and not one of them is a message.</text>
-<line class="data" x1="60" y1="230" x2="60" y2="300"/>
-<line class="data" x1="940" y1="230" x2="940" y2="300"/>
-<text class="f" x="68" y="290">mapped</text>
-<text class="f" x="886" y="290">mapped</text>
+<line class="cut" x1="260" y1="6" x2="260" y2="196"/>
+<line class="cut" x1="420" y1="6" x2="420" y2="196"/>
+<text class="h r" x="254" y="14" text-anchor="end">EL0</text>
+<text class="h r" x="266" y="14">EL1</text>
+<text class="h r" x="414" y="14" text-anchor="end">EL1</text>
+<text class="h r" x="426" y="14">EL0</text>
+<rect class="box" x="16" y="26" width="220" height="62"/>
+<text class="t" x="26" y="43">A program that plays sound</text>
+<text class="n" x="26" y="60">Lua, and the C under it,</text>
+<text class="n" x="26" y="75">in its own address space</text>
+<rect class="box k" x="284" y="26" width="112" height="62"/>
+<text class="t" x="292" y="43">Nebula</text>
+<text class="n" x="292" y="60">copies the bytes,</text>
+<text class="n" x="292" y="75">keeps no buffer</text>
+<rect class="box" x="444" y="26" width="220" height="62"/>
+<text class="t" x="454" y="43">The audio server</text>
+<text class="tag" x="658" y="42" text-anchor="end">C</text>
+<text class="n" x="454" y="60">a process of its own, mixing</text>
+<text class="n" x="454" y="75">every stream into the device</text>
+<line class="life" x1="120" y1="88" x2="120" y2="232"/>
+<line class="life" x1="560" y1="88" x2="560" y2="232"/>
+<line class="life" x1="340" y1="88" x2="340" y2="100"/>
+<line class="life" x1="340" y1="128" x2="340" y2="190"/>
+<circle class="co" cx="20" cy="118" r="7.5"/>
+<text class="co-n" x="20" y="121.6" text-anchor="middle">1</text>
+<text class="m r" x="128" y="114">AUDIO_OP_OPEN</text>
+<text class="f r" x="128" y="137">+ a capability</text>
+<text class="f r" x="128" y="149">  to the ring</text>
+<line class="wire-r" x1="120" y1="122" x2="559" y2="122" marker-end="url(#msg-r)"/>
+<rect class="box red" x="334" y="116" width="12" height="12"/>
+<text class="f" x="340" y="112" text-anchor="middle">endpoint</text>
+<text class="f" x="428" y="114">the capability,</text>
+<text class="f" x="428" y="137">now in the server's</text>
+<text class="f" x="428" y="149">own table</text>
+<circle class="co" cx="20" cy="172" r="7.5"/>
+<text class="co-n" x="20" y="175.6" text-anchor="middle">2</text>
+<line class="wire" x1="560" y1="176" x2="121" y2="176" marker-end="url(#msg-h)"/>
+<text class="m" x="128" y="170">reply</text>
+<text class="f" x="128" y="190">stream, period,</text>
+<text class="f" x="128" y="202">periods</text>
+<text class="f" x="554" y="190" text-anchor="end">at most 2048 bytes</text>
+<text class="n" x="266" y="214">each message a declared struct, copied once</text>
+<circle class="co" cx="20" cy="258" r="7.5"/>
+<text class="co-n" x="20" y="261.6" text-anchor="middle">3</text>
+<rect class="box tint" x="34" y="242" width="630" height="110"/>
+<text class="t" x="44" y="260">The ring</text>
+<text class="n" x="112" y="260">a region both processes map; Nebula is not in it</text>
+<text class="n" x="44" y="276">one writer, one reader, no lock: not one period is ever a message</text>
+<path class="wire" d="M 120 232 V 242" marker-end="url(#msg-h)"/>
+<path class="wire" d="M 560 232 V 242" marker-end="url(#msg-h)"/>
+<text class="f" x="126" y="238">mapped</text>
+<text class="f" x="566" y="238">mapped</text>
+<rect class="box" x="150" y="302" width="47.5" height="28"/>
+<rect class="box" x="197.5" y="302" width="47.5" height="28"/>
+<rect class="ground" x="245" y="302" width="47.5" height="28" fill="url(#msg-x)"/>
+<rect class="box fill-none" x="245" y="302" width="47.5" height="28"/>
+<rect class="ground" x="292.5" y="302" width="47.5" height="28" fill="url(#msg-x)"/>
+<rect class="box fill-none" x="292.5" y="302" width="47.5" height="28"/>
+<rect class="ground" x="340" y="302" width="47.5" height="28" fill="url(#msg-x)"/>
+<rect class="box fill-none" x="340" y="302" width="47.5" height="28"/>
+<rect class="ground" x="387.5" y="302" width="47.5" height="28" fill="url(#msg-x)"/>
+<rect class="box fill-none" x="387.5" y="302" width="47.5" height="28"/>
+<rect class="box" x="435" y="302" width="47.5" height="28"/>
+<rect class="box" x="482.5" y="302" width="47.5" height="28"/>
+<path class="wire" d="M 435.0 290 V 301" marker-end="url(#msg-h)"/>
+<text class="f" x="441" y="298">write: the program moves it</text>
+<path class="wire" d="M 245.0 344 V 331" marker-end="url(#msg-h)"/>
+<text class="f" x="251" y="344">read: the server moves it</text>
+<text class="n" x="540" y="310">eight periods;</text>
+<text class="n" x="540" y="324">hatched: written,</text>
+<text class="n" x="540" y="338">not yet mixed</text>
+<line class="ln" x1="0" y1="370" x2="680" y2="370"/>
+<text class="h" x="0" y="384">A message, and a region</text>
+<text class="f" x="680" y="384" text-anchor="end">from audioproto.h, audioring.h, kernel/ipc.h</text>
 </svg>
 </div>
-<figcaption><b>Control by message, data by shared memory.</b> The call says what to do, once; the ring holds what to do it to, for as long as the sound plays. Nebula carries the first two steps; the third never reaches it. From <code>user/include/audioproto.h</code>, <code>audioring.h</code> and <code>kernel/ipc.h</code>.</figcaption>
+<figcaption><b>Control by message, data by shared memory.</b> At 1 the program calls the audio server once, and the message carries a capability to the ring. At 2 the server answers with the stream's number and the period's size. At 3, for as long as the sound plays, every period goes through the ring both processes map. Nebula, between the red lines, carries the first two steps and never sees the third. From <code>user/include/audioproto.h</code>, <code>audioring.h</code> and <code>kernel/ipc.h</code>.</figcaption>
 </figure>
 
 

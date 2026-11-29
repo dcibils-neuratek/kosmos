@@ -46,7 +46,6 @@ text_on    = #ffffff
 tab        = #f2a93b
 tab_idle   = #dfe4ef
 tab_text   = #2a1703
-tab_idle_text = #4f566c
 
 # The strip is glass, not the flare: the amber is the window in front's.
 strip      = #e7ebf5

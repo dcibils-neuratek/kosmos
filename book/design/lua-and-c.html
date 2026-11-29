@@ -10,7 +10,7 @@
 <body>
 <nav class="trail"><a href="../index.html">The Kosmos Book</a>
   <span>Design</span>
-  <a class="next" href="lineage.html">Next: BeOS, QNX and the rest</a></nav>
+  <a class="next" href="lineage.html">Next: Where the ideas came from</a></nav>
 
 <p class="part">Design</p>
 <h1>Why Lua, and where C</h1>
@@ -28,7 +28,7 @@
 
 <p><b>You can change the system while you use it.</b> A line typed at the prompt runs at once, and a program is a source file you can open, read and edit.</p>
 
-<p>The choice of Lua was Diego's, made at the very start of the project, before any of the measurements on this page existed. His reasons are short: "I picked Lua because it's small and fast to embed" - and he loves its syntax, which he finds elegant, and its simplicity.</p>
+<p>Lua was chosen at the very start of the project, before any of the measurements on this page existed, because it is small and quick to embed, and because the author likes how it reads. The rest of this page is what those measurements later said about the choice.</p>
 
 <h2>Which parts are C</h2>
 
@@ -49,13 +49,13 @@
 
 <p>None of those had anything to do with sound. Each came from being a Lua process. A rule that asks you to recognise a third case will miss the fourth, so now the layer decides. The servers then moved to C one at a time: audio first, then the small ones, then the program and library stores, the console, the RAM filesystem, and the disk filesystem last, on 29 September 2026. Each one was used for a while before the next was started, and that is how the bugs were found.</p>
 
-<p class="note"><b>The namespace stayed Lua.</b> It was once listed among "the policy servers", and an argument for converting four thousand lines to C was built on that label. The namespace is run inside the caller's own process, with no endpoint and no thread; nobody asks it anything. That makes it a kit, and a kit for a person's program is Lua. <a href="../system/namespace.html">The namespace</a> has the rest.</p>
+<p class="note"><b>The namespace stayed Lua.</b> It was once listed among "the policy servers", and an argument for converting four thousand lines to C was built on that label. The namespace is run inside the caller's own process, with no endpoint and no thread; nobody asks it anything. That makes it a kit, and a kit for a person's program is Lua. A name in a document is a claim, and this one went unchecked for months. <a href="../system/namespace.html">The namespace</a> has the rest.</p>
 
 <h2>Collector pauses</h2>
 
 <p>Speed alone would not have moved the servers. Structure-shaped code - decisions, dispatch, protocol, state, layout - costs about 2% more in Lua than in C, measured, and 2% of nothing is nothing.</p>
 
-<p>What decides is the collector's worst pause, read as <code>gc_pause_max</code>: about 1.25 ms, arriving whenever the collector chooses, against a frame of 16 ms. Optimising the Lua does not remove it, and responsiveness is measured by the worst case. The audio server is the example. It carried each 1024-byte period as a message, 172 times a second, which meant a Lua string on each side of every one - 340 KB a second of garbage made inside a 5.8 ms deadline. It played, but it jittered, and no change to the scheduling fixed it, because the collector was built into the audio path. Now the samples live in a shared ring and the message says only where and how much.</p>
+<p>What decides is the collector's worst pause, read as <code>gc_pause_max</code>: about 1.25 ms, arriving whenever the collector chooses, against a frame of 16 ms. Optimising the Lua does not remove it, and responsiveness is measured by the worst case. The audio server is the example: in Lua it made 340 KB a second of garbage inside a 5.8 ms deadline, and it jittered until its samples moved into a shared ring (<a href="principles.html#regions">The principles</a>).</p>
 
 <p>So every piece of code gets the same question:</p>
 
@@ -85,6 +85,8 @@
 
 <p>For a loop over bytes, C is much faster. Measured on a page of a real PDF, the scanner took 538 ms in Lua and takes 4.7 ms in C, for identical output. That is 110 times faster, and nothing was given up for it. The same was found in the filesystem's journal, written first in Lua: its transactions, ordering and recovery cost about 2%, and one checksum computed a byte at a time through the interpreter cost about thirty.</p>
 
+<p>Where the bytes are matters as much as the language. C writing into a Lua table was measured slower than the interpreter, 0.56 times its speed, because every element is still a Lua value; into a surface the same loop was 18.7 times faster. So the data moves before the loop does.</p>
+
 <h3>Pixels</h3>
 
 <p>Pixels never go into a Lua table. A surface is a userdata over flat bytes, because a Lua array of two million pixels would have the collector walk two million slots every cycle. And nothing in Lua computes a pixel offset: the length of a row in bytes is almost never <code>width * 4</code>, so every address is worked out inside the C primitives. Lua decides what is drawn and where, and the loop runs in C. <a href="../programming/drawing.html">Drawing</a> shows how a program does it.</p>
@@ -113,13 +115,17 @@
 
 <p><b>No precompiled bytecode.</b> Lua's bytecode loader verifies nothing, so loading bytecode is arbitrary execution. Kosmos loads source only.</p>
 
-<p class="note"><b>Hot reload.</b> The userland was first made a dynamic language partly for the Lisp Machine's idea: a running server given new code without losing its clients. It was built, and it worked. Then the servers moved to C, there is no dynamic linking, and in September 2026 hot reload was removed. What remains of the idea is the prompt and the IDE. <a href="principles.html">The principles</a> keep the record.</p>
+<h2>Hot reload</h2>
+
+<p>The first design put <i>everything</i> above the kernel in Lua, the filesystem server, the window manager and the compositor included, and drew the line at whether a bug could corrupt another process. Its strongest reason was the Lisp Machine's idea: the system could be changed while it ran, and a server given new code without losing its state or its clients. That was built, and it worked; a server's code was replaced while a client was in the middle of a conversation with it.</p>
+
+<p>Then the audio server put a garbage collector inside a 5.8 ms deadline, and the servers moved to C one at a time. There is no dynamic linking, so a C server cannot be reloaded, and once seven had moved the question went away by itself. The RAM filesystem, the last server that could be reloaded, was converted in September 2026 knowing the price. Nothing in the running system can have its code replaced now. What remains of the idea is the prompt, where Lua is typed and run at once, and the IDE. The other kind of recovery survived, because it never depended on the language: a supervisor starting again a server that <i>died</i> (<a href="../system/servers.html#dies">Servers and protocols</a>).</p>
 
 <h2>LuaJIT</h2>
 
 <p>Anyone looking at a system written in Lua asks about LuaJIT, and it was studied in detail (<code>docs/luajit.md</code>). On Kosmos's own libraries, measured on a Mac, its compiler ran them two to four times faster than Lua 5.4: 2.3 times on the IDE's lexer, 2.45 on the editor's buffer, 4.3 on the planet simulation, and about the same on Markdown, whose time is in the string library, which is C either way. Its interpreter alone was 1.1 to 1.5 times.</p>
 
-<p>Three things count against it. LuaJIT is Lua 5.1, and more than half of Kosmos's Lua files - 189 of 332, counted in November 2026 - use something 5.1 lacks, above all the 64-bit integers that the protocols, the filesystem's dates and the counter depend on. Its compiler writes machine code as it runs; since November 2026 Nebula has the calls a JIT needs, for JavaScriptCore, but LuaJIT's code must also land within a fixed distance of its interpreter, and no reservation Nebula hands out does. And most of the time goes elsewhere: composing is C, the window manager's Lua is about a tenth of a millisecond a frame on the M700, and what is felt is the collector's worst pause, where LuaJIT's collector is older than 5.4's.</p>
+<p>Three things count against it. LuaJIT is Lua 5.1, and more than half of Kosmos's Lua files - 189 of 332, counted in November 2026 - use something 5.1 lacks, above all the 64-bit integers that the protocols, the filesystem's dates and the counter depend on. Its compiler writes machine code as it runs; since November 2026 Nebula has the calls a JIT needs, for JavaScriptCore, but LuaJIT's code must also land within a fixed distance of its interpreter, and no reservation Nebula hands out does. And most of the time goes elsewhere: composing is C, the window manager's Lua is about a tenth of a millisecond a frame on a 6th-generation Core i7, and what is felt is the collector's worst pause, where LuaJIT's collector is older than 5.4's.</p>
 
 <p><b>Decided, on 17 November 2026: not now.</b> Kosmos keeps Lua 5.4, and a measured loop still moves to C. LuaJIT comes back if an application that must stay in Lua is profiled and found bound by the interpreter, on a loop no kit can take. The cheaper steps come first: 5.4's generational collector measured on the frame path, then Lua 5.5.</p>
 
@@ -131,6 +137,6 @@
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="principles.html">Previous: The principles</a>
-  <a class="next" href="lineage.html">Next: BeOS, QNX and the rest</a></nav>
+  <a class="next" href="lineage.html">Next: Where the ideas came from</a></nav>
 </body>
 </html>

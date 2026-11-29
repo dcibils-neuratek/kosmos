@@ -67,12 +67,12 @@ KVM and QEMU divide the work the same way on Linux, and so do seL4 and QNX.</p>
 <h2>Two architectures</h2>
 
 <p>On ARM the hardware help is EL2, the processor's virtualisation level; QEMU emulates EL2, so sandboxes
-were built and are tested under QEMU on AArch64 first. Their suites run in
-every gate, even while the other ARM suites wait. There, a guest's exit
+were built and are tested under QEMU on AArch64 first. There, a guest's exit
 costs about 1,300 counter ticks under emulation, and Alpine reaches its
 prompt in about 14 seconds. On a PC, Intel's VT-x runs the guest, which QEMU
-does not emulate, so the x86-64 sandbox was built on the M700, where Alpine
-boots in about a second.</p>
+does not emulate, so the x86-64 sandbox was built on a real PC. On a
+ThinkCentre M700, for example, Alpine boots in about a
+second.</p>
 
 <p>A guest has one virtual processor today. An x86-64 guest has up to 3 GB
 of memory, and the Linux sandbox is given 2 GB. Guests have no sound and no
@@ -121,13 +121,6 @@ through Kosmos's network, and every run after boots straight into it.</p>
 keyboard and pointer, and Epiphany running in a Kosmos window. Not built
 yet: the guest following the window's size, copy and paste between the two, and more than one
 processor for the guest.</p>
-
-<h2>Android</h2>
-
-<p>Android applications on Kosmos have been analysed and not built, and the
-route is not agreed. The recommendation is Waydroid, which runs Android in
-containers on Linux, inside the Linux sandbox. The hardest part is
-graphics, then several processors, then sound.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="web.html">Previous: The web</a></nav>

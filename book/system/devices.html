@@ -30,25 +30,13 @@ whoever made it, and what a particular machine adds is drivers for its
 devices. The ARM side works the same way, with a board's own
 <code>hal/</code>.</p>
 
-<p>These are the machines Kosmos is developed and tested on:</p>
+<p>It is developed and tested under QEMU, on <code>virt</code> for AArch64
+and <code>q35</code> for x86-64, where every suite runs, and on real PCs,
+laptops and desktops, booted from a stick or over the network.</p>
 
-<table>
-<tr><th>Machine</th><th>What it is to Kosmos</th></tr>
-<tr><td>QEMU <code>virt</code>, AArch64</td><td>the first machine, and the
-architecture Kosmos is designed around</td></tr>
-<tr><td>QEMU <code>q35</code>, x86-64</td><td>where every suite runs for
-now</td></tr>
-<tr><td>ThinkPad T14</td><td>the first real machine: its sound, TrackPoint,
-USB, battery, brightness keys and eight processors work</td></tr>
-<tr><td>ThinkCentre M700</td><td>booted over the network; its Intel GPU,
-Intel network card and SATA disk have drivers</td></tr>
-<tr><td>Mac Pro 2013</td><td>boots to the desktop; its Broadcom network card's
-driver is written and not yet run</td></tr>
-</table>
-
-<p>The ARM board Kosmos is aimed at is a Raspberry Pi 5, chosen because a
-fast desktop on it is a real result; its <code>hal/</code> is still to be
-written. Kosmos is 64-bit only, and a 32-bit machine is out of scope. That is a limit
+<p>On ARM, Kosmos is aimed at boards such as the Raspberry Pi 5, chosen
+because a fast desktop on one is a real result; its <code>hal/</code> is
+still to be written. Kosmos is 64-bit only, and a 32-bit machine is out of scope. That is a limit
 on word size and says nothing about architecture: x86-64 is a second
 instruction set, a different interrupt controller and a different boot, and
 none of it disturbs the 64-bit assumptions.</p>
@@ -78,7 +66,7 @@ ramfb, which does not.</p>
 <p>Some of what the HAL reports is deliberately raw. A pointer reports in
 the device's own units with its range beside them, because only the window
 manager knows how big the screen is. And when a machine has several relative
-pointing devices (the ThinkPad's TrackPoint and a USB mouse), the board adds
+pointing devices (a laptop's TrackPoint and a USB mouse), the board adds
 them into one position, since two "moved this far"s are only more movement.</p>
 
 <h2>Drivers that are processes</h2>
@@ -104,7 +92,8 @@ description most hardware has, and they are read and adapted freely.</p>
 
 <dl>
 <dt><code>power/powerbutton.c</code></dt>
-<dd>The first, on QEMU's ARM board. It does almost nothing on purpose:
+<dd>The first, for a power key wired to an ARM PL061 GPIO controller, as
+QEMU's <code>virt</code> board has it. It does almost nothing on purpose:
 it finds the power key's controller, maps it, claims its interrupt and says
 when the key is pressed, which proved the three primitives with a device too
 simple to hide a fault.</dd>
@@ -113,16 +102,19 @@ simple to hide a fault.</dd>
 (<code>/Devices/blocks</code>), USB sound, cameras, MIDI, game pads and
 Bluetooth adapters. Each class is decoded in a file of its own beside it.</dd>
 <dt><code>net/e1000.c</code></dt>
-<dd>Intel's network cards, the M700's I219 among them. Restarted without
+<dd>Intel's Ethernet controllers, the 82540EM, the 82574L and the I219 among them. Restarted without
 losing connections since 0.12.140.</dd>
 <dt><code>net/tg3.c</code></dt>
-<dd>Broadcom's, for the Mac Pro: written and checked against its decoder's
-tests, but not yet run on the machine.</dd>
+<dd>Broadcom's Ethernet controllers of the BCM57762's family, read from
+Linux's <code>tg3</code>: written and checked against its decoder's tests,
+and not yet run on real hardware.</dd>
 <dt><code>storage/ahci.c</code></dt>
-<dd>SATA disks, the M700's drive.</dd>
+<dd>SATA disks, through an AHCI controller.</dd>
 <dt><code>display/intelgpu.c</code>, <code>amdgpu.c</code>, <code>backlight.c</code></dt>
-<dd>The M700's Intel GPU (its display, its blitter and its 3D engine for
-Vulkan), the Mac Pro's AMD GPU, and a laptop's screen brightness.</dd>
+<dd>Intel's GPUs of the Skylake generation, Gen9, such as the HD 530 (the
+display, the blitter and the 3D engine for Vulkan); AMD's Southern Islands
+GPUs (GCN 1.0), such as the FirePro D300 to D700; and the backlight of a
+laptop panel on Intel's display engine.</dd>
 <dt><code>bluetooth/bluetooth.c</code></dt>
 <dd>The Bluetooth host stack, for keyboards and mice.</dd>
 </dl>
@@ -133,13 +125,13 @@ host too, so it is tested without the hardware.</p>
 
 <p>Still in the kernel, in <code>hal/</code>: the PC's keyboard controller,
 its HD Audio (the sound itself is mixed by the audio server, a process),
-PCI enumeration, NVMe, and the virtio devices QEMU offers: disk, network,
+PCI enumeration, NVMe, and the virtio devices a virtual machine such as QEMU offers: disk, network,
 sound, input, GPU and random numbers. Those still reach userland through
 syscalls (<code>SYS_DISK_*</code>, <code>SYS_NET_*</code>). That is a
 monolithic design inside a microkernel, so they are on the list to
 move. The NVMe driver is written and has never been tried on a machine.
-WiFi is not built; the plan is to adapt OpenBSD's driver for the ThinkPad's
-card.</p>
+WiFi is not built; the plan is to adapt OpenBSD's <code>iwx</code> driver,
+which names Intel's AX201 and AX211.</p>
 
 <h2><code>/Devices</code></h2>
 
@@ -168,8 +160,8 @@ x86-64
 <code>hz</code> is the scheduler's clock, 250 ticks a second, which every
 timeout in the system is counted in. <code>counter_hz</code> is the
 processor's counter, used for measuring how long something took, and its
-rate differs by machine: 62.5 MHz on QEMU's ARM board, about a gigahertz on
-its PC. There is no ratio between them to remember, so a number sent to
+rate differs by machine: for example, 62.5 MHz on QEMU's ARM board and about
+a gigahertz on its PC. There is no ratio between them to remember, so a number sent to
 another process says in its name which clock it is (<code>wait_ticks</code>,
 never <code>ticks</code>).</p>
 
@@ -184,7 +176,7 @@ machine</a>). <a href="../programming/drivers.html">Drivers</a> shows how to
 write one.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
-  <a href="servers.html">Previous: The servers</a>
+  <a href="servers.html">Previous: Servers and protocols</a>
   <a class="next" href="astra.html">Next: Astra</a></nav>
 </body>
 </html>

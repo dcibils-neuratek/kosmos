@@ -84,7 +84,8 @@ nothing at all.</li>
 hung keeps its last picture on the screen and can still be moved. Nothing is
 waiting on it.</p>
 
-<p>On the M700, 98.9% of the desktop's passes take under a millisecond, and a
+<p>Measured on a 6th-generation Core i7 with Intel HD Graphics 530, 98.9% of
+the desktop's passes take under a millisecond, and a
 key reaches the screen in 3.8 ms. Composing costs 3.4 ns a pixel, and
 dragging a window 1.37 ms a frame.</p>
 
@@ -100,10 +101,10 @@ with <code>rendering</code> at the prompt. Each mode adds to the one before
 (<code>WS_OP_RENDERING</code>):</p>
 
 <table>
-<tr><th>Mode</th><th>What it does</th><th>Measured, a dragged window, M700</th></tr>
+<tr><th>Mode</th><th>What it does</th><th>Measured, a dragged window, Core i7 and HD Graphics 530</th></tr>
 <tr><td>Framebuffer</td><td>The processor composes every frame into the
 screen the firmware lit, the pointer drawn into it. Every machine without an
-Intel GPU, QEMU included.</td><td>a core busy, 514 frames a second</td></tr>
+Intel GPU Kosmos drives, a virtual machine included.</td><td>a core busy, 514 frames a second</td></tr>
 <tr><td>Cursor plane</td><td>As above, the pointer the display's own.</td><td></td></tr>
 <tr><td>Page flips (default)</td><td>Two screens: the frame is copied into
 the one not shown, and the display switches at its vertical blank - no
@@ -124,7 +125,7 @@ scheduler tick late, so its frames arrive late by a varying amount. A mode a
 machine cannot have is shown with the reason.</p>
 
 <figure>
-<img src="../images/astra-composing.png" alt="A table of six stages - a window draws, the desktop is described, the frame is composed, it is copied to the screen, it is shown, the pointer - in three columns: without the GPU, with the display engine and the blitter as on the M700 at 0.11.270, and with the render engine, still to be built. Measured costs a frame are written in the boxes.">
+<img src="../images/astra-composing.png" alt="A table of six stages - a window draws, the desktop is described, the frame is composed, it is copied to the screen, it is shown, the pointer - in three columns: without the GPU, with the display engine and the blitter of an Intel Gen9 GPU at 0.11.270, and with the render engine, still to be built. Measured costs a frame are written in the boxes.">
 <figcaption><b>How a frame is composed, without the GPU and with it</b>, drawn on 17 October 2026 at 0.11.270. The first column is Framebuffer mode; the middle one is Page flips with the cursor plane and the Blitter copy; the third, the GPU composing, is not built. The six stages are the same in every column, and only who does each one changes. From <code>docs/composing.html</code>.</figcaption>
 </figure>
 
@@ -135,9 +136,10 @@ machine cannot have is shown with the reason.</p>
 <figcaption><b>The same desktop in Liquid Glass</b>, one of the fourteen looks. The layout is the same in every look. The colours, the fonts and the glass change. <code>make shot</code> takes this one beside the default, 20 November 2026.</figcaption>
 </figure>
 
-<p>The desktop is a file. <code>user/desktops/</code> carries
-<b>Astra</b>, <b>Pewter</b> (a desktop in Mac OS 9's manner with a menu bar,
-reimagined) and <b>Starlight</b>, and the one to use is chosen at boot. A
+<p>The desktop is a file. <code>user/desktops/Astra.desktop</code> names
+the programs Astra is made of and its style, and the window manager starts
+what it names. (There were three desktops until 29 November 2026; Pewter and
+Starlight were removed, and Starlight's colours stayed as a look.) A
 look is a file too: fourteen themes in <code>user/themes/</code>, from
 Classic and Night to Liquid Glass, chosen in Appearance and applied to every
 window at once. The desktop scales from 100% to 200%.</p>

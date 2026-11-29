@@ -26,57 +26,84 @@ behind everything else that is running.</p>
 
 <figure class="diagram">
 <div class="frame">
-<svg viewBox="0 0 1000 320" role="img" aria-labelledby="bands-title bands-desc" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 680 304" role="img" aria-labelledby="bands-title bands-desc" xmlns="http://www.w3.org/2000/svg">
 <title id="bands-title">The seven bands</title>
-<desc id="bands-desc">Seven priority bands, from input at the top to idle at the bottom: input, audio, display, game, normal, low and idle. A processor runs a thread from the highest band that has one ready, and a thread that wakes in a band above the running one takes the processor at the next exception.</desc>
+<desc id="bands-desc">Seven priority bands, numbered as kernel/sched.h numbers them, from input at the top to idle at the bottom, with who is in each. A processor asks them from the top down. On the right, one processor over time: a normal thread runs; at 1 a display thread wakes; at 2, the next exception, it takes the processor although the normal thread's quantum had time left; at 3 it blocks and the normal thread runs again.</desc>
 <defs>
-<marker id="bands-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0 0 L10 5 L0 10 z"/></marker>
-<marker id="bands-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow-g" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="bands-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="bands-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<pattern id="bands-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
 </defs>
-<line class="line" x1="100" y1="24" x2="100" y2="290" marker-end="url(#bands-g)"/>
-<text class="h c-low" x="0" y="16">asked first</text>
-<text class="f" x="0" y="312">asked last</text>
-<text class="f" x="0" y="144">a band runs</text>
-<text class="f" x="0" y="160">only when</text>
-<text class="f" x="0" y="176">every band</text>
-<text class="f" x="0" y="192">above is idle</text>
-<rect class="box low" x="120" y="20" width="560" height="34" rx="6"/>
-<text class="m" x="136" y="42">6</text>
-<text class="t" x="160" y="42">input</text>
-<text x="250" y="42">reserved for the input path; nothing holds it yet</text>
-<rect class="box kit" x="120" y="60" width="560" height="34" rx="6"/>
-<text class="m" x="136" y="82">5</text>
-<text class="t" x="160" y="82">audio</text>
-<text x="250" y="82">threads that feed the sound device - granted, and held to a budget</text>
-<rect class="box app" x="120" y="100" width="560" height="34" rx="6"/>
-<text class="m" x="136" y="122">4</text>
-<text class="t" x="160" y="122">display</text>
-<text x="250" y="122">the compositor and the window server</text>
-<rect class="box lib" x="120" y="140" width="560" height="34" rx="6"/>
-<text class="m" x="136" y="162">3</text>
-<text class="t" x="160" y="162">game</text>
-<text x="250" y="162">the game in front, while game mode is on</text>
-<rect class="box plain" x="120" y="180" width="560" height="34" rx="6"/>
-<text class="m" x="136" y="202">2</text>
-<text class="t" x="160" y="202">normal</text>
-<text x="250" y="202">applications, programs, most servers - where threads are born</text>
-<rect class="box low" x="120" y="220" width="560" height="34" rx="6"/>
-<text class="m" x="136" y="242">1</text>
-<text class="t" x="160" y="242">low</text>
-<text x="250" y="242">work nobody is waiting for</text>
-<rect class="box low" x="120" y="260" width="560" height="34" rx="6"/>
-<text class="m" x="136" y="282">0</text>
-<text class="t" x="160" y="282">idle</text>
-<text x="250" y="282">each processor's idle loop</text>
-<path class="wire" d="M 690 197 C 750 197, 750 117, 690 117" marker-end="url(#bands-a)"/>
-<text class="t" x="772" y="128">Woken above it?</text>
-<text x="772" y="148">A thread that wakes in a band</text>
-<text x="772" y="165">above the running one takes the</text>
-<text x="772" y="182">processor at the next exception,</text>
-<text x="772" y="199">however long its quantum had left.</text>
+<text class="h" x="0" y="14">BAND</text>
+<text class="h" x="98" y="14">WHO IS THERE</text>
+<text class="h" x="470" y="14">ONE PROCESSOR, OVER TIME</text>
+<line class="ln k" x1="0" y1="22" x2="680" y2="22"/>
+<text class="t" x="0" y="49">6</text>
+<text class="t" x="20" y="49">input</text>
+<text class="n" x="98" y="49">reserved for input; nothing holds it yet</text>
+<line class="lead" x1="0" y1="60" x2="676" y2="60"/>
+<line class="ln" x1="470" y1="30" x2="470" y2="60"/>
+<text class="t" x="0" y="79">5</text>
+<text class="t" x="20" y="79">audio</text>
+<text class="n" x="98" y="79">sound threads; granted, on a budget</text>
+<line class="lead" x1="0" y1="90" x2="676" y2="90"/>
+<line class="ln" x1="470" y1="60" x2="470" y2="90"/>
+<text class="t" x="0" y="109">4</text>
+<text class="t" x="20" y="109">display</text>
+<text class="n" x="98" y="109">the compositor, drivers, programs given the screen</text>
+<line class="lead" x1="0" y1="120" x2="676" y2="120"/>
+<line class="ln" x1="470" y1="90" x2="470" y2="120"/>
+<text class="t" x="0" y="139">3</text>
+<text class="t" x="20" y="139">game</text>
+<text class="n" x="98" y="139">the game in front; a budget of one second</text>
+<line class="lead" x1="0" y1="150" x2="676" y2="150"/>
+<line class="ln" x1="470" y1="120" x2="470" y2="150"/>
+<text class="t" x="0" y="169">2</text>
+<text class="t" x="20" y="169">normal</text>
+<text class="n" x="98" y="169">where threads are born; most servers</text>
+<line class="lead" x1="0" y1="180" x2="676" y2="180"/>
+<line class="ln" x1="470" y1="150" x2="470" y2="180"/>
+<text class="t" x="0" y="199">1</text>
+<text class="t" x="20" y="199">low</text>
+<text class="n" x="98" y="199">work nobody is waiting for</text>
+<line class="lead" x1="0" y1="210" x2="676" y2="210"/>
+<line class="ln" x1="470" y1="180" x2="470" y2="210"/>
+<text class="t" x="0" y="229">0</text>
+<text class="t" x="20" y="229">idle</text>
+<text class="n" x="98" y="229">each processor's idle loop</text>
+<line class="lead" x1="0" y1="240" x2="676" y2="240"/>
+<line class="ln" x1="470" y1="210" x2="470" y2="240"/>
+<path class="wire" d="M 456 36 V 234" marker-end="url(#bands-h)"/>
+<text class="h" transform="translate(448 135) rotate(-90)" text-anchor="middle">asked from the top down</text>
+<line class="ln" x1="470" y1="254" x2="676" y2="254" marker-end="url(#bands-h)"/>
+<text class="f" x="676" y="268" text-anchor="end">time</text>
+<line class="ln" x1="494" y1="250" x2="494" y2="258"/>
+<line class="ln" x1="548" y1="250" x2="548" y2="258"/>
+<line class="ln" x1="602" y1="250" x2="602" y2="258"/>
+<line class="ln" x1="656" y1="250" x2="656" y2="258"/>
+<text class="f" x="494" y="268" text-anchor="middle">exception</text>
+<rect class="ground" x="474" y="160" width="74" height="10" fill="url(#bands-x)"/>
+<rect class="box fill-none" x="474" y="160" width="74" height="10"/>
+<text class="f" x="476" y="185">a normal thread</text>
+<path class="wire-r" d="M 524 97.0 V 113.0"/>
+<circle class="co" cx="510" cy="94" r="7.5"/>
+<text class="co-n" x="510" y="97.6" text-anchor="middle">1</text>
+<line class="wire-r" x1="548" y1="159" x2="548" y2="111" marker-end="url(#bands-r)"/>
+<rect class="box k" x="548" y="100" width="72" height="10"/>
+<path class="life" d="M 524 105.0 H 548"/>
+<circle class="co" cx="560" cy="179" r="7.5"/>
+<text class="co-n" x="560" y="182.6" text-anchor="middle">2</text>
+<line class="wire" x1="620" y1="111" x2="620" y2="159" marker-end="url(#bands-h)"/>
+<rect class="ground" x="620" y="160" width="48" height="10" fill="url(#bands-x)"/>
+<rect class="box fill-none" x="620" y="160" width="48" height="10"/>
+<circle class="co" cx="632" cy="94" r="7.5"/>
+<text class="co-n" x="632" y="97.6" text-anchor="middle">3</text>
+<line class="ln" x1="0" y1="284" x2="680" y2="284"/>
+<text class="h" x="0" y="298">The seven bands</text>
+<text class="f" x="680" y="298" text-anchor="end">from kernel/sched.h</text>
 </svg>
 </div>
-<figcaption><b>The seven bands</b>, as <code>kernel/sched.h</code> numbers them. Each processor has its own runqueue and asks its bands from the top down. The arrow is QNX's idea, and the reason a key or a sound period does not wait behind a busy program.</figcaption>
+<figcaption><b>The seven bands</b>, as <code>kernel/sched.h</code> numbers them. Each processor has its own runqueue and asks its bands from the top down. On the right is one processor: a normal thread is running when a display thread wakes (1). At the next exception the display thread takes the processor (2), however much of the normal thread's quantum was left, and when it blocks the normal thread runs again (3). That is QNX's idea, and the reason a key or a sound period does not wait behind a busy program.</figcaption>
 </figure>
 
 <p>Every thread is in one band, and a band runs only when every band above
@@ -88,7 +115,7 @@ it has nothing ready. From the bottom (<code>kernel/sched.h</code>):</p>
 <tr><td>low</td><td>work nobody is waiting for</td><td>by asking</td></tr>
 <tr><td>normal</td><td>applications, programs, most servers</td><td>where threads are born</td></tr>
 <tr><td>game</td><td>the game in front, in game mode</td><td>given by its parent, the window manager</td></tr>
-<tr><td>display</td><td>the compositor and the window server</td><td>by asking; held only while it blocks</td></tr>
+<tr><td>display</td><td>the compositor, the drivers, and programs handed the screen</td><td>given with the screen or the devices, at birth</td></tr>
 <tr><td>audio</td><td>threads that feed the sound device</td><td>a grant at birth, <code>kosmos: needs audio</code></td></tr>
 <tr><td>input</td><td>reserved for the input path</td><td>nothing in the running system holds it yet</td></tr>
 </table>
@@ -170,14 +197,12 @@ a processor.</p>
 
 <p>While a game has the band, it also gets a processor of its own. The least
 busy core other than core zero is kept for its first thread. Nothing new is
-placed there, and every other thread that can move is asked to leave. Running
-the scheduler clock at 1000 Hz while a game plays was designed but is not
-built, so the clock is always 250 Hz.</p>
+placed there, and every other thread that can move is asked to leave. The
+scheduler clock stays at 250 Hz while a game plays.</p>
 
 <h2>Many processors</h2>
 
-<p>Nebula starts every processor the machine has: four under QEMU, eight
-on the ThinkPad. Each one installs its own exception vector, starts its own
+<p>Nebula starts every processor the machine has. Each one installs its own exception vector, starts its own
 timer, and finds its own <code>struct percpu</code> through a register
 (<code>TPIDR_EL1</code> on AArch64, the <code>GS</code> base on x86-64). On
 AArch64 a processor is started through the firmware's PSCI call; on a PC

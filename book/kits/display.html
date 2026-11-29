@@ -21,7 +21,7 @@
 
 <p>Every monitor carries a small block of bytes, its EDID, that a computer reads over the display cable: who made it, what it is called, how large it is, and which resolutions and refresh rates it takes. Choosing a mode for the screen starts there. The Display Kit is the decoder for those bytes, Whatever reads a monitor's EDID (a GPU's driver over DisplayPort's AUX channel or HDMI's GMBUS, or the HAL under virtio-gpu) hands the bytes to this one piece of code.</p>
 
-<p class="note"><b>What is built and what is not.</b> The decoder is built and tested (step D2 of <code>docs/displaymodes.md</code>), and it is linked into the system's image. Nothing calls it yet: reading the M700's monitor's EDID (D3), the list of modes in the Displays page (D4), and setting a mode (D5 onward) are still to be built. There is no Lua door, and the <code>display.lua</code> that the header names as Lua's way to it does not exist yet.</p>
+<p class="note"><b>What is built and what is not.</b> The decoder is built and tested (step D2 of <code>docs/displaymodes.md</code>), and it is linked into the system's image. Nothing calls it yet: reading a monitor's EDID through an Intel GPU (D3), the list of modes in the Displays page (D4), and setting a mode (D5 onward) are still to be built. There is no Lua door, and the <code>display.lua</code> that the header names as Lua's way to it does not exist yet.</p>
 
 <h2>An example</h2>
 

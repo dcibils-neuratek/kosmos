@@ -18,7 +18,7 @@
 
 <h2>What it is for</h2>
 
-<p>A folder shared by a Mac or a Windows machine appears in Kosmos under <code>/Network</code>, as <code>/Network/diego-mac/Projects</code> for example, and every program reads it as it reads <code>/Home</code>, by path: <code>ls</code>, <code>cat</code>, Tracker, Music. What makes that possible is <b><code>smbfs</code></b>, a server that speaks SMB to the other machine on one side and Kosmos's own disk protocol (<code>diskproto.h</code>) on the other. Going the other way, <b><code>smbd</code></b> shares folders of this machine's <code>/Home</code> with the Mac's Finder and with Windows. Both are C servers, and both are built on the SMB Kit.</p>
+<p>A folder shared by a Mac or a Windows machine appears in Kosmos under <code>/Network</code>, as <code>/Network/studio-mac/Projects</code> for example, and every program reads it as it reads <code>/Home</code>, by path: <code>ls</code>, <code>cat</code>, Tracker, Music. What makes that possible is <b><code>smbfs</code></b>, a server that speaks SMB to the other machine on one side and Kosmos's own disk protocol (<code>diskproto.h</code>) on the other. Going the other way, <b><code>smbd</code></b> shares folders of this machine's <code>/Home</code> with the Mac's Finder and with Windows. Both are C servers, and both are built on the SMB Kit.</p>
 
 <p>So the kit has <b>no Lua door</b>, and that is deliberate. A program that wants a share asks the namespace for a path, and never sees a dialect, a credit or a signature. How sharing looks to a person is <a href="../using/network.html">The network</a>.</p>
 
@@ -28,7 +28,7 @@
 
 <pre class="code">local regions = use("/Kosmos/Libraries/regions.lua")
 
-local share = "/Network/diego-mac/Projects"    -- a share of yours, as /Network shows it
+local share = "/Network/studio-mac/Projects"    -- a share of yours, as /Network shows it
 
 local first
 for _, name in ipairs(assert(fs.list(share))) do
@@ -54,7 +54,7 @@ end</pre>
 <li><b>Dialects</b> 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1. No SMB 1.</li>
 <li><b>Sign-in</b> by NTLMv2, in SPNEGO. No guests and no Kerberos.</li>
 <li><b>Signing</b> when the server asks: HMAC-SHA256 for SMB 2, AES-CMAC for SMB 3. <b>Sealing</b> (encryption) when it insists: SMB 3's transform with AES-128-CCM.</li>
-<li>Reading only, both ways, for now: <code>smbfs</code> refuses a write under <code>/Network</code> with a sentence (<i>diego-mac's Projects is open read only</i>), and <code>smbd</code> answers anything that would change a byte with "access denied".</li>
+<li>Reading only, both ways, for now: <code>smbfs</code> refuses a write under <code>/Network</code> with a sentence (<i>studio-mac's Projects is open read only</i>), and <code>smbd</code> answers anything that would change a byte with "access denied".</li>
 </ul>
 
 <h2>Reaching it, from C</h2>
@@ -73,7 +73,7 @@ smb_kit_start(net_cap);      /* the network stack's capability, before any conne
 <dt>uint32_t smb_kit_last_refusal(void)</dt>
 <dd>What the stack told the last connection asked for, a <code>NET_ERR_*</code> number, or <code>NET_OK</code>.</dd>
 <dt>bool smb_kit_server_name(int fd, char *out, size_t room)</dt>
-<dd>What the server on this connection calls itself, read out of NTLM's challenge: its NetBIOS computer name, or the first label of its DNS name - <code>Diegos-Mac-mini</code> of <code>Diegos-Mac-mini.local</code> - and never a piece of its address. False when it gave none, and the server is then named by its whole address.</dd>
+<dd>What the server on this connection calls itself, read out of NTLM's challenge: its NetBIOS computer name, or the first label of its DNS name - <code>Studio-Mac-mini</code> of <code>Studio-Mac-mini.local</code> - and never a piece of its address. False when it gave none, and the server is then named by its whole address.</dd>
 <dt>bool smb_kosmos_peer(int fd, uint8_t address[4])</dt>
 <dd>Who an accepted connection is from, for <code>smbd</code>.</dd>
 </dl>

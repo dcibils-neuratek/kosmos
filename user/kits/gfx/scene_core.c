@@ -217,59 +217,12 @@ static void keep_corners(struct scene *sc, long kept[4][6], int n)
     }
 }
 
-/*
- * What the cut leaves outside a frame's top-left corner, put back from the
- * square kept from under it: as much of each pixel as the frame does not
- * cover (`gfx_cut_cover`), the two meetings eased by a circle seven eighths
- * of the cut - `docs/astra.html`'s menu, cut at 8 and eased over 3 pixels
- * either side of each meeting.
- */
-static void cut_back(struct scene *sc, const long kept[6], long fx, long fy, long cut)
-{
-    long ease = cut * 7 / 8;
-
-    for (long row = 0; row < kept[3]; row++) {
-        long y = kept[1] + row;
-
-        if (y < 0 || y >= (long)sc->back->height) continue;
-
-        for (long col = 0; col < kept[2]; col++) {
-            long x = kept[0] + col;
-            long cover = 255 - gfx_cut_cover(x, y, fx, fy, cut, ease);
-            uint32_t *dp, sp;
-
-            if (cover <= 0 || x < 0 || x >= (long)sc->back->width) continue;
-
-            dp = (uint32_t *)((uint8_t *)sc->back->pixels + (size_t)y * sc->back->pitch) + x;
-            sp = *((uint32_t *)((uint8_t *)sc->keep.pixels
-                                + (size_t)(kept[5] + row) * sc->keep.pitch) + kept[4] + col);
-
-            if (cover >= 255) {
-                *dp = sp;
-            } else {
-                /* The kept pixel over the frame's, by how much is uncovered. */
-                *dp = mix_opaque(*dp, sp, (uint32_t)cover);
-            }
-        }
-    }
-}
-
 static void put_back(struct scene *sc, long kept[4][6], int n,
-                     long fx, long fy, long fw, long fh, long size, long cut)
+                     long fx, long fy, long fw, long fh)
 {
     int k;
 
     for (k = 0; k < n; k++) {
-        /*
-         * **The top-left of a cut frame** (Starlight's, `docs/astra.md` S2):
-         * kept from the first of the four squares, and what lies outside
-         * the cut put back - the eased chamfer instead of the arc.
-         */
-        if (cut > 0 && kept[k][4] < size && kept[k][5] < size) {
-            cut_back(sc, kept[k], fx, fy, cut);
-            continue;
-        }
-
         blit_round_on(sc->back, &sc->keep, kept[k][4], kept[k][5], kept[k][2],
                       kept[k][3], kept[k][0], kept[k][1], fx, fy, fw, fh,
                       sc->corner, 1);
@@ -373,40 +326,9 @@ static void light(struct scene *sc, long x, long y, int slot, bool lit, bool off
     }
 }
 
-/*
- * **One of Platinum's boxes** (`OUT.platinum_box`, `docs/pewter.md` P2): a
- * square with softened corners in the look's colours for its slot, and its
- * mark always shown, as Mac OS drew them - close is the plain box, zoom a
- * smaller square inside it, collapse two lines across. Nothing at all on a
- * window that is not in front: Platinum takes the boxes off a window behind
- * rather than greying them.
- */
-static void platinum_box(struct scene *sc, long x, long y, int slot, bool held)
-{
-    long d = sc->d;
-    long dx = x + (sc->box - d) / 2, dy = y + (sc->box - d) / 2;
-    long r = d / 5, k = d / 4;
-
-    fill_round_on(sc->back, dx, dy, d, d, held ? sc->held_fill[slot] : sc->fill[slot], r);
-    frame_round_on(sc->back, dx, dy, d, d, sc->ring[slot], r);
-
-    if (slot == 0) {                                    /* zoom */
-        long s = d - 2 * k;
-
-        frame_round_on(sc->back, dx + k, dy + k, s, s, sc->mark[slot], 1);
-    } else if (slot == 1) {                             /* collapse */
-        fill_on(sc->back, dx + k - 1, dy + d / 2 - 2, d - 2 * k + 2, 1, sc->mark[slot]);
-        fill_on(sc->back, dx + k - 1, dy + d / 2 + 1, d - 2 * k + 2, 1, sc->mark[slot]);
-    }
-}
-
 /* Where a window's box in `slot` is, across its title bar. */
 static long box_left(const struct scene *sc, const struct sc_window *w, int slot)
 {
-    if (w->flags & SC_PLATINUM) {
-        return slot == 2 ? w->bx : w->bx2 + sc->box_w * slot;
-    }
-
     return w->bx + sc->box_w * slot;
 }
 
@@ -924,12 +846,12 @@ static void rim_light(struct scene *sc, const struct surface *picture, long px, 
 }
 
 /*
- * **Starlight's horizon** (S3, `docs/astra.md`): the one-pixel line of the
+ * **The Starlight look's horizon** (S3, `docs/astra.md`): the one-pixel line of the
  * look's colour along the top of a glass surface, over its picture once it
  * is blended - its shape's first row, wherever the picture draws there.
  * Solid, not by the picture's alpha: a glass surface's picture is its
  * light tint, and the line by that was a third of an amber (the first
- * gate). A cut or a rounded corner draws nothing at its ends, so the line
+ * gate). A rounded corner draws nothing at its ends, so the line
  * stops where the surface does; a menu's corners are put back after.
  */
 static void horizon(struct scene *sc, const struct surface *picture, long px, long py,
@@ -1183,22 +1105,8 @@ static void draw_window(struct scene *sc, const struct sc_window *w, const struc
         }
     }
 
-    /* Its plate over its header (Starlight's), blended for the slant. */
-    if (w->plate != NULL && x1 > x0 && y1 > y0) {
-        long dx = w->x + w->px, dy = w->y + w->py;
-        long ax0 = x0 > dx ? x0 : dx;
-        long ay0 = y0 > dy ? y0 : dy;
-        long ax1 = x1 < dx + (long)w->plate->width ? x1 : dx + (long)w->plate->width;
-        long ay1 = y1 < dy + (long)w->plate->height ? y1 : dy + (long)w->plate->height;
-
-        if (ax1 > ax0 && ay1 > ay0) {
-            blend_on(sc->back, w->plate, ax0 - dx, ay0 - dy, ax1 - ax0, ay1 - ay0,
-                     ax0, ay0, 255);
-        }
-    }
-
-    /* The star specular, last, so that a plate over the corner does not
-     * hide it: the light's end is over everything the header holds. */
+    /* The star specular, last: the light's end is over everything the
+     * header holds. */
     if (starred) {
         long in = (long)sc->corner * 29 / 100;
 
@@ -1234,19 +1142,12 @@ static void draw_window(struct scene *sc, const struct sc_window *w, const struc
                 continue;
             }
 
-            if (!(w->flags & SC_PLATINUM)) {
-                light(sc, x, w->by, slot, (w->flags & SC_LIT) || held, off, held);
-            } else if (w->flags & SC_FOCUSED) {
-                /* Zoom on a window that cannot be zoomed is not there. */
-                if (slot != 0 || (w->flags & SC_MAXIMISE)) {
-                    platinum_box(sc, x, w->by, slot, held);
-                }
-            }
+            light(sc, x, w->by, slot, (w->flags & SC_LIT) || held, off, held);
         }
     }
 
     if (nkept > 0) {
-        put_back(sc, kept, nkept, w->x, w->y, w->w, w->h, sc->corner, 0);
+        put_back(sc, kept, nkept, w->x, w->y, w->w, w->h);
     }
 }
 
@@ -1421,17 +1322,14 @@ long scene_compose(struct scene *sc, long rx, long ry, long rw, long rh)
         long y0 = m->y > r.y ? m->y : r.y;
         long x1 = m->x + m->w < r.x + r.w ? m->x + m->w : r.x + r.w;
         long y1 = m->y + m->h < r.y + r.h ? m->y + m->h : r.y + r.h;
-        long kept[4][6], size;
+        long kept[4][6];
         int nkept;
 
         if (x1 <= x0 || y1 <= y0 || m->picture == NULL) {
             continue;
         }
 
-        /* A menu under a look with the cut keeps a square large enough
-         * for it at each corner (`sc->cut`, Starlight's). */
-        size = sc->cut > sc->corner ? sc->cut : sc->corner;
-        nkept = corners(sc, m->x, m->y, m->w, m->h, &r, kept, size);
+        nkept = corners(sc, m->x, m->y, m->w, m->h, &r, kept, sc->corner);
         keep_corners(sc, kept, nkept);
 
         /* Under a glass look, a menu is glass as the dock is (LG4): the
@@ -1452,7 +1350,7 @@ long scene_compose(struct scene *sc, long rx, long ry, long rw, long rh)
         } else {
             blit_on(sc->back, m->picture, x0 - m->x, y0 - m->y, x1 - x0, y1 - y0, x0, y0);
         }
-        put_back(sc, kept, nkept, m->x, m->y, m->w, m->h, size, sc->cut);
+        put_back(sc, kept, nkept, m->x, m->y, m->w, m->h);
     }
 
     /* The rubber band. */

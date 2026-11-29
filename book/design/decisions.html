@@ -13,138 +13,120 @@
 
 <p class="part">Design</p>
 <h1>The decisions</h1>
-<p class="lead">The decision log, explained: the big choices Kosmos made between August and November 2026, grouped by theme and in order, each with its reason and where the book covers it.</p>
+<p class="lead">The main choices Kosmos made between August and November 2026, grouped by theme and in order, each with its reason, what it was measured against, and where the book covers it.</p>
 
-<p>Every design decision taken outside the documents is recorded first as a row in the decision log at the end of <code>README.md</code>: the date, the decision with its reason, and where it landed. By the end of November 2026 there were about five hundred rows. Most are small and local, such as a bug that taught something, a widget's behaviour or a stick's layout. This page does not copy them. It picks out the decisions that shaped the system and groups them by subject. Decisions that were later reversed are included, because the log keeps them too.</p>
-
-<p>Dates are the month a row carries. A quotation is Diego's, from the row.</p>
+<p>Every design decision is recorded as a row in the decision log at the end of <code>README.md</code>: the date, the decision with its reason, and where it landed. By the end of November 2026 there were about five hundred rows, most of them small and local. This page picks out the ones that shaped the system. The principles themselves, and the times one was changed, are on <a href="principles.html">The principles</a>, and the split between Lua and C on <a href="lua-and-c.html">Why Lua, and where C</a>; this page does not tell them again. Decisions that were later reversed are included, because the reversal is usually where something was learned. Dates are the month a row carries.</p>
 
 <h2>The project itself</h2>
 
 <ul>
-<li><b>August: the name.</b> The project was renamed Kosmos (it had been Komo), and the microkernel was named <b>Nebula</b>. In October the desktop got its own name, <b>Astra</b>, so that three different things no longer shared two words (<a href="why.html">What Kosmos is</a>).</li>
-<li><b>August: principles that can be broken.</b> Departing from one is a decision taken out loud and never a drift. The kernel's ten-thousand-line figure is a smoke alarm and does not count as a rule (<a href="principles.html">The principles</a>).</li>
-<li><b>August: Doom as a goal you can check.</b> 35 frames a second in a window, on a Raspberry Pi. In September the aim was restated as what it had become: a fast, responsive graphical operating system, BeOS's bet with QNX's answers, aimed at a Pi 5.</li>
-<li><b>September: Kosmos is MIT.</b> Every file carries one line saying so, and a licence is never a reason not to use something. GPL code may be vendored freely, and an image linked with id's Doom engine is a GPLv2 work.</li>
-<li><b>September: Kosmos is a media OS.</b> "I plan kosmos to be a multimedia monster so we need to have low latency audio, 3d rendering, nice and friendly kits and else." This reversed an August line saying Kosmos did not share BeOS's media focus (<a href="lineage.html">BeOS, QNX and the rest</a>).</li>
-<li><b>October: kits, servers and drivers supply, and applications orchestrate.</b> This is a premise. Anything an application needs that is not about that one application is a kit with one door, and a second copy of anything is a defect. It was written the day Kosmos Write's PDF writer copied another library's helpers. With it came the rule that <b>an application is designed before it is written</b>, with a feature set, a drawing, an architecture and a diagram.</li>
+<li><b>August: the names.</b> The system is Kosmos and its microkernel is <b>Nebula</b>. In October the desktop became <b>Astra</b>, so that three different things no longer shared two words (<a href="../system/architecture.html">The architecture</a>).</li>
+<li><b>August: a goal you can check.</b> Doom at 35 frames a second in a window on a Raspberry Pi. By September the aim was a fast, responsive graphical operating system, BeOS's bet with QNX's answers.</li>
+<li><b>September: Kosmos is MIT</b>, and GPL code may be vendored beside it; an image linked with id's Doom engine is a GPLv2 work, and <code>LICENSE</code> says so.</li>
+<li><b>September: a media system.</b> Low-latency sound, 3D and kits pleasant to build with. An August note had said Kosmos did not share BeOS's media focus (<a href="lineage.html">Where the ideas came from</a>).</li>
 </ul>
 
 <h2>The languages</h2>
 
 <ul>
-<li><b>August: Lua 5.4 for the userland and freestanding C11 for the kernel.</b> LuaJIT and Rust were both rejected. Lua's error handling jumps up the stack without unwinding it, and that does not fit a language whose destructors must run. LuaJIT was measured again later, for a decision of Diego's.</li>
-<li><b>August: no Lua in the kernel.</b> Its tests and benchmarks moved to user space.</li>
-<li><b>September: the line between C and Lua is a layer.</b> At first the test was "structure against loops over bytes". After the audio server, written in Lua, jittered inside its deadline, it became <i>C runs on behalf of another process, Lua runs for a person</i>. The kernel, drivers, servers and kits are C, and applications are Lua (<a href="principles.html">The principles</a>).</li>
-<li><b>September: speed over hot reload, and then hot reload removed.</b> First speed was ranked above it. Then seven servers went to C, there was no dynamic linking, and nothing was left to reload, so it was taken out. The original design had rested on it, which is why <a href="why.html">What Kosmos is</a> carries notes about it.</li>
-<li><b>September: kits.</b> C libraries are reached as <code>use("/Kosmos/Kits/pdf")</code>, through the namespace like any library, so the caller never needs to know which language something is written in (<a href="../kits/index.html">The kits</a>).</li>
-<li><b>September: moving a loop to C is worth nothing until the data it walks stops being a Lua value.</b> C writing into a Lua table was measured slower than the interpreter.</li>
-<li><b>October: one C compiler inside Kosmos, TinyCC.</b> C is compiled on the machine into a program file that starts like any other (<a href="../programming/c.html">C in an application</a>).</li>
+<li><b>August to November: Lua for the userland and C beneath it.</b> Lua 5.4 and freestanding C11 in August, Rust turned down, the line redrawn as a layer after the audio server in September, hot reload removed, the window manager kept in Lua by its own profile, and LuaJIT not now in November: each with its numbers in <a href="lua-and-c.html">Why Lua, and where C</a>.</li>
+<li><b>October: TinyCC inside Kosmos</b>, so C is compiled on the machine into a program file (<a href="../programming/c.html">C in an application</a>).</li>
 </ul>
 
 <h2>Nebula, the kernel</h2>
 
 <ul>
 <li><b>August: how a kill works.</b> A kill marks the process and unblocks it, and the process dies at its own next entry into the kernel, because teardown ends with the thread that performs it. Only a parent may end a child.</li>
-<li><b>August: a monotonic counter is a system call, and the wall clock stays a capability.</b> In September this grew into the two-clocks rule, after two silent timeout bugs: a number that crosses a boundary says in its name which clock it is in.</li>
-<li><b>September: floating point saved lazily.</b> The switch disarms the registers, and the first instruction that wants them traps. A context switch got 29.9% faster and an IPC round trip 16.2%. It is also why the kernel is compiled so that it cannot touch an FP register.</li>
-<li><b>September: the scheduler.</b> Strict priority bands from QNX, a wake that preempts at the next exception, the quantum as a variable, priority inheritance across IPC, and the tick at 250 Hz. The sound device chose that rate, because a 5.8 ms period cannot be fed on a 10 ms clock (<a href="../system/scheduler.html">The scheduler</a>).</li>
-<li><b>September: many processors.</b> Every lock masks interrupts, a thread has a home core, a cross-core wake is an interrupt (worth 25 times), and x86-64 gets a TLB shootdown of its own. Once the faults were out, new threads spread across every processor by default.</li>
-<li><b>September: "no heap for kernel objects".</b> This replaced "no dynamic allocator", which had never been quite true. With it, <b>the pools grow</b>, and there is no compiled-in limit anywhere: each one is derived from the machine or grown (<a href="../system/nebula.html">Nebula</a>).</li>
-<li><b>September: threads in a process.</b> This reversed an earlier argument that they were "not a gap to be filled later", and they were built in steps.</li>
-<li><b>September: 64-bit only.</b> The constraint is on word size and leaves the architecture open. The Pi 1 was the best board to learn on, and it is out of scope.</li>
-<li><b>October: pulses and game mode.</b> Pulses are QNX's news sent without waiting, sixteen bytes queued on an endpoint, added because call and reply made every publisher wait on its subscribers. <b>Game mode</b> is a band between normal and the desktop's, given by a parent and never taken, with one move of a thread to a core of its own.</li>
-<li><b>November: three things for JetSki.</b> A futex. Memory that is reserved, then protected and released, and never writable and executable at once, with the JIT's code mapped twice. And a way for a process to suspend one of its own threads and read its registers.</li>
+<li><b>August: the clocks.</b> A monotonic counter is a system call and the wall clock a capability. The rule about naming which clock a number is in came in September, after two silent bugs (<a href="principles.html#clocks">The principles</a>).</li>
+<li><b>September: floating point saved lazily.</b> The switch disarms the registers and the first instruction that wants them traps. A context switch got 29.9% faster and an IPC round trip 16.2%, which is why the kernel is compiled so that it cannot touch an FP register.</li>
+<li><b>September: the scheduler.</b> Strict priority bands from QNX, a wake that preempts at the next exception, priority inheritance across IPC, and a 250 Hz tick, because a 5.8 ms sound period cannot be fed on a 10 ms clock (<a href="../system/scheduler.html">The scheduler</a>).</li>
+<li><b>September: many processors.</b> A cross-core wake is an interrupt, and x86-64 has its own TLB shootdown. Spreading work took two fixes, and neither was placement, which measured correct all along: only core zero preempted when a quantum ran out, and a wake from another core never preempted its target.</li>
+<li><b>September: pools that grow</b>, by slabs, up to a ceiling derived from the machine's memory (<a href="principles.html">The principles</a>, <a href="../system/nebula.html">Nebula</a>).</li>
+<li><b>September: threads in a process.</b> An earlier argument against them gave way to ported code that needed them, and they were built in steps.</li>
+<li><b>October: pulses and game mode.</b> Pulses are QNX's sixteen-byte news sent without waiting, added because with call and reply alone every publisher waited on its subscribers. Game mode is a band between normal and the desktop's, with one move of a thread to a core of its own.</li>
+<li><b>November: what JetSki needed.</b> A futex, memory reserved then protected, never writable and executable at once with the JIT's code mapped twice, and a way for a process to suspend its own thread and read its registers.</li>
 </ul>
 
 <h2>How processes talk</h2>
 
 <ul>
-<li><b>August: a live query is a parked reply.</b> A callback was ruled out, because a server that calls a client can be blocked by it. The same reasoning gave <b>a server pumps while it waits</b> instead of starting a second thread.</li>
-<li><b>August: a program hands capabilities to its children under names.</b> The <code>/app</code> registry hands out capabilities and never forwards, since a forwarding registry would be one process any application could stop.</li>
-<li><b>August: a capability slot carries a kind</b>, with one index space for endpoints and memory both. In September a capability could be given back, and a full table got its own error.</li>
-<li><b>August: a read may span several messages.</b> The message size was kept as it was, because every thread embeds a message and all of them would pay for a bigger one.</li>
-<li><b>September: control by message, data by shared memory.</b> A stream never travels as a message payload. A connection's bytes are two rings in a region, a large file is delivered as mapped pages, and a frame is an address and a length. It is never a Lua string.</li>
-<li><b>September: a boundary is an agreement.</b> What crosses into a system server is a declared struct. Every system server moved to that, <code>/Devices/audio</code> first and <code>/Home</code> last (<a href="../programming/servers.html">Servers and protocols</a>).</li>
-<li><b>September: the namespace is a kit.</b> It runs in the caller's own process and has no endpoint and no thread.</li>
-<li><b>October: replies and stamps.</b> A reply is addressed by a token the kernel looks up, never by an address. A server may ask the kernel who sent a message. Every image carries a stamp of the protocols it speaks, so a program built for another version refuses with a sentence.</li>
+<li><b>August: a live query is a parked reply.</b> A callback was ruled out because a server that calls a client can be blocked by it. For the same reason a server pumps while it waits instead of starting a second thread.</li>
+<li><b>August: capabilities handed down under names, and a slot carries a kind.</b> The <code>/app</code> registry hands out capabilities and never forwards, since a forwarding registry would be one process any application could stop.</li>
+<li><b>August: a read may span several messages.</b> The message size stayed, because every thread embeds a message and all of them would pay for a bigger one.</li>
+<li><b>September: every system server on a declared shape</b>, <code>/Devices/audio</code> first and <code>/Home</code> last, and streams moved into rings in shared regions (<a href="principles.html#shapes">The principles</a>, <a href="../system/servers.html">Servers and protocols</a>).</li>
+<li><b>October: replies and stamps.</b> A reply is addressed by a token the kernel looks up, a server may ask who sent a message, and every image carries a stamp of the protocols it speaks, so a program built for another version refuses with a sentence.</li>
 </ul>
 
-<h2>Names, capabilities and POSIX</h2>
+<h2>Names and capabilities</h2>
 
 <ul>
-<li><b>August: where the POSIX line is drawn.</b> A libc inside a process is allowed and a POSIX personality is not. Programs live in <code>/bin</code>, served read-only from the image, and each runs in a process of its own with the capabilities the shell chose. (The layout became <code>/Kosmos</code> and <code>/Home</code> on 27 September: <a href="../system/namespace.html">The namespace</a>.)</li>
-<li><b>September: declared devices.</b> A camera, a sound band or a screen is handed only to a program that declares it in its opening comment.</li>
-<li><b>October: the web, three ways.</b> Native applications for the work, a light browser of Kosmos's own for reading, and Linux in a sandbox for the rest.</li>
-<li><b>November: the POSIX names allowed inside a process.</b> A process-private <code>socket()</code>, descriptors private to one process, pthreads and <code>mmap</code> are allowed. The four assumptions behind POSIX are still refused: <code>fork</code>, signals, a global tree and ambient authority. With it, Linux binaries run in a sandbox, Linux sources are recompiled on the POSIX layer, and a Linux-syscall personality is refused (<a href="../system/sandboxes.html">Sandboxes</a>).</li>
+<li><b>August: a process each, with the capabilities its starter chose.</b> The layout became <code>/Kosmos</code> and <code>/Home</code> in September (<a href="../system/namespace.html">The namespace</a>).</li>
+<li><b>September: declared devices.</b> A camera, the sound band or the screen is handed only to a program that declares it.</li>
+<li><b>November: Linux binaries in a sandbox</b>, with a Linux kernel of their own, instead of a translated system-call layer in Kosmos (<a href="../system/sandboxes.html">Sandboxes</a>).</li>
 </ul>
 
 <h2>Drawing and the desktop</h2>
 
 <ul>
-<li><b>August: a command-based drawing model.</b> Applications sent drawing commands to the window manager, and shared memory was the exception. <b>Reversed in October: every window draws itself</b>, in its own process, into a region of two pictures, and the window manager composes them and draws no application's pixels. Before the commands were removed, the two ways were checked to give the same result in every pixel. With this came a <b>window server in C</b>, started by init at boot, which composes surfaces and routes input. Astra's shell in Lua keeps placement, focus, menus and the look (<a href="../system/astra.html">Astra</a>).</li>
-<li><b>August: no pixels in Lua tables, and no line of Lua computes a pixel offset.</b> Presentation is double-buffered with an explicit commit and mandatory damage. A Lua/C crossing costs about as much as two thousand pixels, so a primitive writes at least that much or is batched (<a href="../programming/drawing.html">Drawing</a>).</li>
-<li><b>August: the UI kit takes BeOS's structure</b> and leaves its skin, with follow modes and no constraint solver. Also an absolute pointing device, a press that grabs, and the cursor as part of the composite.</li>
-<li><b>August: the window manager reserves one key, Control-W, and it starts a command.</b> In September Control-C became copy, and ending the desktop moved behind the prefix (<a href="../appendix/keys.html">Keyboard shortcuts</a>).</li>
-<li><b>September: the compositor uses the vector unit.</b> It was measured natively, without emulation, and keeping the branches is what made it eight times faster.</li>
-<li><b>September: the look.</b> BeOS by default, then IBM Plex for the fonts, one number for how large the interface is, and very few options ("Too many config options make the system vulnerable to changes and complicated"). A title bar across the whole window, and a Deskbar of 32 pixels that is not a setting.</li>
-<li><b>November: a desktop is a file, chosen at every boot.</b> One window manager draws them all. Mac OS 9.2's manner became Pewter, a desktop of its own with a menu bar, and Starlight and Liquid Glass are two looks of Astra's own.</li>
+<li><b>August, reversed in October: who draws a window.</b> Applications first sent drawing commands to the window manager. Then every window drew itself, in its own process, into a region of two pictures, and a window server in C composes them. Before the commands were removed, both ways were checked to give the same result in every pixel (<a href="../system/astra.html">Astra</a>).</li>
+<li><b>August: a primitive writes enough pixels to pay for its call.</b> A Lua/C crossing costs about as much as writing two thousand pixels, so a primitive writes at least that much or is batched (<a href="../programming/drawing.html">Drawing</a>).</li>
+<li><b>August: the UI kit takes BeOS's structure</b>, with follow modes and no constraint solver, and leaves its skin.</li>
+<li><b>August, then September: keys.</b> The window manager reserved Control-W as a prefix. Control-C became copy, and ending the desktop moved behind the prefix (<a href="../appendix/keys.html">Keyboard shortcuts</a>).</li>
+<li><b>September: the compositor on the vector unit.</b> Measured on real cores, keeping the fast paths for opaque and transparent pixels made it eight times faster.</li>
+<li><b>September: few options.</b> One number for how large the interface is, a title bar across the whole window, and a 32-pixel Deskbar that is not a setting, because many options make a system fragile and complicated.</li>
+<li><b>November: a desktop is a file.</b> Which programs make up the desktop is data the window manager reads. For a few weeks there were three desktops, Astra, Pewter in Mac OS 9's manner and Starlight, chosen at boot. On 29 November the author chose to keep Astra alone, and Pewter and Starlight were removed; Starlight's colours stayed as a look.</li>
 </ul>
 
 <h2>Storage</h2>
 
 <ul>
-<li><b>August: the filesystem is no relational database.</b> BeOS tried that through DR8 and pulled it. Name, size and date are always indexed, the rest when declared. There are entity files with only attributes, and attribute indices are rebuilt at mount instead of being stored.</li>
-<li><b>September: journalling, ext3-style.</b> Journal, commit block, apply, clear, and the order is the guarantee. It is tested by cutting the power at an exact instant.</li>
-<li><b>September: storage made fast before anything more is built on it.</b> It is measured with Disk Benchmark, and the filesystem's server moved from Lua to C when the measurement showed that was where the time went: "if you need to take the filesystem from lua to c do it".</li>
-<li><b>September: other machines' drives.</b> They are read through Kosmos's own FAT and exFAT reader, read-only first. NTFS followed in November, in a server of its own (<a href="../system/storage.html">Storage</a>).</li>
+<li><b>August: no relational database as the filesystem.</b> BeOS tried that through DR8 and pulled it. Name, size and date are always indexed, the rest when declared.</li>
+<li><b>September: an ext3-style journal</b>, tested by cutting the power at an exact instant.</li>
+<li><b>September: storage measured before it is built on.</b> Disk Benchmark found about 45% of a random read in the round trip and 38% in the path walked twice in Lua, and the disk server moved to C on 29 September (<a href="../system/storage.html">Storage</a>).</li>
+<li><b>September and November: other machines' drives</b>, read through Kosmos's own FAT and exFAT reader, and NTFS in a server of its own.</li>
 <li><b>November: the disk commits in groups</b> instead of once per operation.</li>
 </ul>
 
 <h2>Devices and machines</h2>
 
 <ul>
-<li><b>August: QEMU first, then the Pi.</b> The Raspberry Pi 5 is still the target and is not here yet. Kosmos targets AArch64 and x86-64, and runs under QEMU and on real PCs (<a href="../system/devices.html">Devices and drivers</a>).</li>
-<li><b>August: a keyboard is no new HAL call.</b> It is another source of characters. Hardware is inventoried at a path reached through the namespace, and there is no shell built-in for it.</li>
-<li><b>September: a card is a device, and a stack is someone you ask.</b> The network stack is a server, and the card's driver is a separate thing (<a href="../system/network.html">The network stack</a>).</li>
-<li><b>September: a driver is a process.</b> It lives outside the kernel. The first one was a power button, chosen because it is the least interesting device on the machine. A driver can be handed a device's registers and never RAM, and an interrupt reaches it as a wake.</li>
-<li><b>September: USB next.</b> The machine chose it: the ThinkPad had no other way to take a mouse. A PC boots through Kosmos's own UEFI loader.</li>
-<li><b>September: the firmware's ACPI code is handed up and never run</b>, and a PC is switched to ACPI mode at boot.</li>
-<li><b>October: network boot and drivers that do not wait.</b> A machine boots Kosmos over the network from the Mac. And <b>a driver does not wait on its hardware while somebody waits on it</b>, after a card that never sent left the Deskbar blank for 23 seconds.</li>
-<li><b>October: servers and drivers can be restarted</b>, from the prompt and from a system application. In November init started restarting a server that dies, if it is marked as coming back (<a href="../system/servers.html">The servers</a>).</li>
+<li><b>August: QEMU first, then real machines.</b> Kosmos targets AArch64 and x86-64, with the Raspberry Pi 5 as the hard target (<a href="../system/devices.html">Devices and drivers</a>).</li>
+<li><b>August: a keyboard is another source of characters</b>, so it needed no new HAL call.</li>
+<li><b>September: a driver is a process.</b> The first was a power button, the least interesting device on the machine. A driver can be handed a device's registers and never RAM, and its interrupt arrives as a wake. The network stack is a server, separate from the card's driver (<a href="../system/network.html">The network stack</a>).</li>
+<li><b>September: USB</b>, because the first real PC had no other way to take a mouse, and a UEFI loader of Kosmos's own. The firmware's ACPI code is handed up and never run.</li>
+<li><b>October: drivers that never wait inside a request</b>, after an Ethernet driver blanked the Deskbar for 23 seconds (<a href="principles.html#waiting">The principles</a>).</li>
+<li><b>October and November: restarting.</b> Servers and drivers can be restarted, and init restarts one that dies if it is marked as coming back (<a href="../system/servers.html#dies">Servers and protocols</a>).</li>
 </ul>
 
 <h2>Sound and pictures</h2>
 
 <ul>
-<li><b>September: audio is in scope, and guaranteed latency is not.</b> The mixer reports its worst refill instead of promising one. Then came <b>sound above every program</b>, a band of its own with a budget. A sound position crosses the boundary in frames, and a ring's depth is the program's choice (<a href="../system/media.html">Sound and pictures</a>).</li>
-<li><b>September: one engine for Music and video.</b> Music plays through an engine a video application can share, and Kosmos drives a USB camera itself, recording H.264 in an MP4.</li>
-<li><b>October: the M700's GPU.</b> The display engine first, and GPU kernels written in a language of Kosmos's own, checked before they run.</li>
-<li><b>November: video, Vulkan and the media graph.</b> Video in JetSki on a Media Kit, with FFmpeg whole; the Playback Kit; Vulkan, with Flight and Xavier's language model on it. And on 29 November, <b>recording, one media clock and a media graph, all in the audio server</b>, as Kosmos's answer to BeOS's Media Kit. The clock is built and the rest is still to do.</li>
+<li><b>September: sound in a band above every program</b> (<a href="principles.html">The principles</a> has the numbers). Guaranteed latency was left out; the mixer reports its worst refill instead (<a href="../system/media.html">Sound and pictures</a>).</li>
+<li><b>September: one engine for Music and video</b>, and Kosmos's own USB camera driver, recording H.264.</li>
+<li><b>October: Intel's Gen9 GPUs</b>, the display engine first, and GPU kernels in a language of Kosmos's own, checked before they run.</li>
+<li><b>November: video in JetSki on a Media Kit, the Playback Kit, and Vulkan.</b> And on 29 November, recording, one media clock and a media graph in the audio server; the clock is built and the rest is planned.</li>
 </ul>
 
 <h2>The web</h2>
 
 <ul>
-<li><b>September: a web page parses on Kosmos.</b> NetSurf's parsers run at user level, and the first browser window said plainly what it lacked: text only, no layout engine. It got layout, pictures, tabs and forms through September and October.</li>
-<li><b>October: a light browser of Kosmos's own to read the web, and Linux for the rest.</b></li>
-<li><b>November: Kosmos ports WebKit, natively, as JetSki.</b> "I need a new web browser that is current and usable like safari or chrome". It was chosen over Chromium for a tenth of the size. This reversed October's light browser, and the old browser's application was removed. JavaScript is compiled, with JavaScriptCore's JITs on Nebula's W^X. A site loads within five seconds on any computer, or JetSki is at fault. Mail draws its HTML with the same WebKit (<a href="../system/web.html">The web</a>).</li>
+<li><b>September and October: NetSurf's parsers</b> and a light browser of Kosmos's own, which grew layout, pictures, tabs and forms.</li>
+<li><b>November: WebKit, natively, as JetSki.</b> The aim became a current browser usable every day, which the light browser was not going to be, and WebKit was chosen over Chromium for a tenth of the size. JavaScriptCore's JITs run on Nebula's W^X, a site loads within five seconds or JetSki is at fault, and Mail draws its HTML with the same WebKit (<a href="../system/web.html">The web</a>).</li>
 </ul>
 
 <h2>How the work is checked</h2>
 
 <ul>
-<li><b>August: a test harness from the first day.</b> A host runner and results over serial, and every milestone's definition of done became a permanent test.</li>
-<li><b>August: QEMU with <code>-icount</code> for regressions, hardware for budgets.</b> They measure different things. Anything with a frame budget is judged by its maximum and its 99th percentile, never by its average.</li>
-<li><b>September: a released binary must survive <code>make stress</code></b>, and leaks are checked against the kernel's own counters.</li>
-<li><b>September: crypto is checked against its specification's vectors</b> in every gate, because it is the one place where a bug is silent.</li>
-<li><b>September: a check whose control does not bite does not count as a check.</b></li>
-<li><b>November: tests in five to ten minutes, run for what changed.</b> Each suite names what it exercises, its files are worked out from the build instead of written by hand, and the whole gate runs before every push (<a href="../programming/testing.html">Testing</a>).</li>
+<li><b>August: a test harness from the first day</b>, and whatever proved a piece works became a permanent test.</li>
+<li><b>August: a frame budget is judged by its maximum and 99th percentile</b>, never its average, on hardware; QEMU with <code>-icount</code> is for regressions (<a href="../appendix/numbers.html">The numbers</a>).</li>
+<li><b>September: a released binary must survive <code>make stress</code></b>, because every resource bug so far had been a pool that filled on the fiftieth try.</li>
+<li><b>September: crypto is held to its specification's vectors</b>, the one place where a bug is silent, and a check whose control does not fail when the bug is put back is no check.</li>
+<li><b>November: tests in five to ten minutes, run for what changed.</b> Each suite names what it exercises and its files are worked out from the build (<a href="../programming/testing.html">Testing</a>).</li>
 </ul>
 
 <p class="why">The full log is in <code>README.md</code>, under <i>Decision log</i>. Each row says where its decision landed in <code>docs/</code>.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
-  <a href="lineage.html">Previous: BeOS, QNX and the rest</a></nav>
+  <a href="lineage.html">Previous: Where the ideas came from</a></nav>
 </body>
 </html>

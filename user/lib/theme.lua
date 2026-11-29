@@ -244,19 +244,12 @@ theme.tokens = {
   "tab", "tab_idle", "tab_text", "desktop_text",
   --
   -- **`strip` and `strip_text`: the Deskbar's ground and its words**, where
-  -- a look wants them other than its tab's. Starlight's amber is the window
-  -- in front's alone (`docs/astra.md` S1), so its bar is night and only the
-  -- Kosmos button wears the amber. A look that does not say them has them
-  -- as `tab` and `tab_text`, as every bar had (`theme.apply`).
+  -- a look wants them other than its tab's. The Starlight look's bar is
+  -- night (`docs/astra.md` S1), and only the Kosmos button wears its amber
+  -- `tab`. A look that does not say them has them as `tab` and `tab_text`,
+  -- as every bar had (`theme.apply`).
   --
   "strip", "strip_text",
-  --
-  -- **`tab_idle_text`: the words on a tab not in front** - Starlight's
-  -- plates (`docs/astra.md` S1), whose amber is the window in front's alone
-  -- and whose idle plate is night, which the dark brown written on amber
-  -- cannot be read on. A look that does not say it writes `tab_text` there.
-  --
-  "tab_idle_text",
   --
   -- **`swatch`: the one colour that stands for the look** where somebody
   -- chooses between looks - Preferences' Theme row, as `docs/
@@ -285,37 +278,9 @@ theme.tokens = {
   -- It was a look's, as "part of what a look is" (`ui.md` 16.8b), and is a
   -- *desktop's* since 0.11.506 (`desktops.lua`, M.STYLE; Diego, 18
   -- November: "yes move all three to the desktop"): bevels are how a
-  -- control is drawn, not what colour it is - Astra and Starlight flat,
-  -- Pewter bevelled, since "Platinum's bevels are part of the desktop
-  -- rather than a colour on it" (`docs/pewter.md`).
+  -- control is drawn, not what colour it is. Astra is flat.
   --
   "flat",
-
-  --
-  -- **`cut`: Starlight's softened cut** (`docs/astra.md` S2) - what floats,
-  -- the dock and menus, has its top-left corner cut on a slant, the two
-  -- meetings eased, and the other three round. A *desktop's* style since
-  -- 18 November (`desktops.lua`, M.STYLE), not a look's: the window
-  -- manager wears the desktop's and sends it with the palette.
-  --
-  "cut",
-
-  --
-  -- **`star`: Kosmos's mark a four-point star** (`docs/astra.md` S5, I8) -
-  -- on the Deskbar's Kosmos plate and the dock's button, before a title on
-  -- its plate, and under a running application in the dock as a *glint*,
-  -- amber for the one in front, where today's is a dot. The desktop's.
-  --
-  "star",
-
-  --
-  -- **`plate`: the window in front's title on an amber plate** (`docs/
-  -- astra.md` S1, L5). Under glass the plate is amber glass and the
-  -- others' the header's own. The desktop's (`desktops.lua`, M.STYLE) -
-  -- it was a look's, and Liquid Glass chosen in Astra wore Starlight's
-  -- plate (Diego, 18 November: "the theme is colors and transparency").
-  --
-  "plate",
 
   --
   -- **`title_bars`: whether a window with a header of its own wears a
@@ -725,15 +690,14 @@ end
 -- being loaded to match. The faces are applied on purpose, by whoever
 -- chooses the theme; applying a palette never touches them.
 --
-theme.STYLE = { "cut", "star", "plate", "flat", "title_bars", "shadow" }
+theme.STYLE = { "flat", "title_bars", "shadow" }
 
 for _, k in ipairs(theme.STYLE) do STYLED[k] = true end
 
 -- What each is where nothing says it: a desktop file that leaves one out,
 -- and a window manager started with no desktop - the harness's, which
 -- names its programs. Every desktop that ships says all of them.
-theme.STYLE_NONE = { cut = false, star = false, plate = false,
-                     flat = false, title_bars = true, shadow = theme.SHADOW }
+theme.STYLE_NONE = { flat = false, title_bars = true, shadow = theme.SHADOW }
 
 -- One of them as a desktop gives it: the yes or no as true or false, the
 -- shadow as points.
@@ -779,13 +743,9 @@ function theme.apply(palette)
   if palette.strip_text == nil and palette.tab_text ~= nil then
     theme.strip_text = palette.tab_text
   end
-  if palette.tab_idle_text == nil and palette.tab_text ~= nil then
-    theme.tab_idle_text = palette.tab_text
-  end
 
   -- **The desktop's style over whatever came** (`theme.wear`): in the
-  -- window manager, the desktop's - `cut`, `star`, `plate`, `flat`,
-  -- `title_bars` and `shadow` - so a look cannot bring them; every other
+  -- window manager, the desktop's - `flat`, `title_bars` and `shadow` - so a look cannot bring them; every other
   -- process takes them from the palette the window manager sends, which
   -- carries them. A palette that names none, with no style worn - a look
   -- read from a file - wears `STYLE_NONE`, rather than the last one's:

@@ -30,7 +30,6 @@ text_on    = #0a1b38
 tab        = #f2a93b
 tab_idle   = #262b44
 tab_text   = #2a1703
-tab_idle_text = #aab1c9
 
 strip      = #1a1f35
 strip_text = #eef0fa

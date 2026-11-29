@@ -40,9 +40,9 @@
 
 <h2><code>make test</code></h2>
 
-<p><code>make test</code> is <code>tools/gate.py</code>. It runs the suites side by side, prints each one's time, names the slowest at the end, and exits 0 or 1. It follows two rules, and both came from Diego:</p>
+<p><code>make test</code> is <code>tools/gate.py</code>. It runs the suites side by side, prints each one's time, names the slowest at the end, and exits 0 or 1. It follows two rules:</p>
 
-<p class="why"><b>Five to ten minutes, never more.</b> After a gate that ran for forty: "i dont want 40 minutes tests any more, 5 to 10 minutes max from now on". The checks stay the same and take less time: parallel builds, suites run side by side, and waits for the thing itself instead of for a number of seconds. Checks are never dropped to make the number. A suite that pushes the whole past ten minutes is the thing to fix before anything else lands. A suite that hangs is stopped at three times what it took last time, and never sooner than three minutes.</p>
+<p class="why"><b>Five to ten minutes, never more.</b> The rule was set in September 2026, after a full run had taken forty minutes, which is long enough that tests stop being run. The checks stay the same and take less time: parallel builds, suites run side by side, and waits for the thing itself instead of for a number of seconds. Checks are never dropped to make the number. A suite that pushes the whole past ten minutes is the thing to fix before anything else lands. A suite that hangs is stopped at three times what it took last time, and never sooner than three minutes.</p>
 
 <p class="why"><b>Test what changed.</b> A change to one application is proved by that application's suites. Only a change to something every suite stands on runs them all.</p>
 

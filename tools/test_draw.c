@@ -128,9 +128,9 @@ static void scene(void)
     sc->corner = 8;
     check(scene_set_windows(sc, 3) && scene_set_menus(sc, 1), "room for three windows and a menu");
 
-    sc->win[0] = (struct sc_window){ 10, 10, 100, 60, SC_ROUNDED, &w1, 100, 60, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
-    sc->win[1] = (struct sc_window){ 60, 40, 100, 60, SC_ROUNDED, &w2, 100, 60, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
-    sc->win[2] = (struct sc_window){ 150, 5, 40, 40, SC_HIDDEN, &w1, 100, 60, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 10, 10, 100, 60, SC_ROUNDED, &w1, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[1] = (struct sc_window){ 60, 40, 100, 60, SC_ROUNDED, &w2, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[2] = (struct sc_window){ 150, 5, 40, 40, SC_HIDDEN, &w1, 100, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
     sc->menu[0] = (struct sc_menu){ 140, 80, 40, 30, &menu, -1, 0 };
 
     drawn = scene_compose(sc, 0, 0, 200, 120);
@@ -222,8 +222,8 @@ static void glass(void)
     sc->glass = &frost;
     sc->wx = sc->wy = 0;
     check(scene_set_windows(sc, 2), "room for a window and a strip");
-    sc->win[0] = (struct sc_window){ 0, 0, 120, 60, 0, &win, 120, 60, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
-    sc->win[1] = (struct sc_window){ 50, 20, 60, 20, SC_BLEND | SC_GLASS, &strip, 60, 20, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 0, 0, 120, 60, 0, &win, 120, 60, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[1] = (struct sc_window){ 50, 20, 60, 20, SC_BLEND | SC_GLASS, &strip, 60, 20, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
 
     (void)scene_compose(sc, 0, 0, 120, 60);
     p = at(&back, 80, 30);
@@ -262,7 +262,7 @@ static void glass(void)
      * frame and its picture blended over that, still glass (LG4) - and a
      * window that is not glass, stretched, copied as it always was. */
     check(scene_set_windows(sc, 2) && scene_set_menus(sc, 0), "room for two windows");
-    sc->win[1] = (struct sc_window){ 50, 20, 60, 20, SC_GLASS, &strip, 60, 20, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[1] = (struct sc_window){ 50, 20, 60, 20, SC_GLASS, &strip, 60, 20, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
     (void)scene_compose(sc, 0, 0, 120, 60);
     p = at(&back, 80, 30);
     check(((p >> 8) & 0xff) > 0xb0 && (p & 0xff) < 0x90 && (p & 0xff) > 0x70,
@@ -343,7 +343,7 @@ static void live(void)
     sc->glass = &frost;
     sc->wx = sc->wy = 0;
     check(scene_set_windows(sc, 1), "room for the window under live glass");
-    sc->win[0] = (struct sc_window){ 0, 0, W, H, 0, &win, W, H, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 0, 0, W, H, 0, &win, W, H, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
 
     /* The reference: the back buffer without the strip, its reach blurred. */
     (void)scene_compose(sc, 0, 0, W, H);
@@ -353,7 +353,7 @@ static void live(void)
     gfx_blur(ref, ref, (size_t)ew, (unsigned)ew, (unsigned)eh, R, 3, tmp, sums);
 
     check(scene_set_windows(sc, 2), "room for the window and a strip");
-    sc->win[1] = (struct sc_window){ SX, SY, SW, SH, SC_BLEND | SC_GLASS | SC_LIVE, &strip, SW, SH, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[1] = (struct sc_window){ SX, SY, SW, SH, SC_BLEND | SC_GLASS | SC_LIVE, &strip, SW, SH, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
     sc->live_blur = R;
     sc->live_made = 0;
     (void)scene_compose(sc, 0, 0, W, H);
@@ -482,7 +482,7 @@ static void beads(void)
         sc->ring[s] = 0xff803020u;
     }
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for a window with buttons");
-    sc->win[0] = (struct sc_window){ 10, 10, 100, 40, SC_LIGHTS | SC_FOCUSED | SC_MAXIMISE, &pic, 100, 40, NULL, 0, 20, 12, 0, -1, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 10, 10, 100, 40, SC_LIGHTS | SC_FOCUSED | SC_MAXIMISE, &pic, 100, 40, NULL, 0, 20, 12, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
 
     sc->rim_bevel = 4;
     (void)scene_compose(sc, 0, 0, 120, 60);
@@ -506,7 +506,6 @@ static void beads(void)
 static void rim(void)
 {
     struct surface back = make(120, 80, 0xff000000u);
-    struct surface plate = make(40, 12, 0xff806020u);
     struct surface pic = make(80, 40, 0x01000000u);
     struct surface frost = make(120, 80, 0);
     struct scene *sc = malloc(sizeof(*sc));
@@ -525,7 +524,7 @@ static void rim(void)
     sc->rim_refraction = 60;
     sc->rim_specular = 0;
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for a window");
-    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_GLASS | SC_ROUNDED, &pic, 80, 40, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_GLASS | SC_ROUNDED, &pic, 80, 40, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
 
     (void)scene_compose(sc, 0, 0, 120, 80);
     check(sc->lens_ok, "the lens was made for a corner of 8 and a bevel of 4");
@@ -564,9 +563,6 @@ static void rim(void)
      * for both, the star is all that differs - an arm two from its middle,
      * at the top-left corner's 45 degrees (2 in, for a corner of 8). */
     sc->rim_front = 0xffffffffu;
-    sc->win[0].plate = &plate;         /* over its corner, as a header's is */
-    sc->win[0].px = 0;
-    sc->win[0].py = 0;
     (void)scene_compose(sc, 0, 0, 120, 80);
     q = at(&back, 24, 22);
     sc->win[0].flags |= SC_FOCUSED;
@@ -574,9 +570,8 @@ static void rim(void)
     p = at(&back, 24, 22);
     check(((p >> 16) & 0xff) + ((p >> 8) & 0xff) + (p & 0xff)
           > ((q >> 16) & 0xff) + ((q >> 8) & 0xff) + (q & 0xff) + 40,
-          "the window in front's corner ends in a star of light, over its plate");
+          "the window in front's corner ends in a star of light");
     sc->win[0].flags &= ~(uint32_t)SC_FOCUSED;
-    sc->win[0].plate = NULL;
 
     /* The split: glass whose blue is its x as well as its red, no light.
      * At the left edge red is read further in than blue, so red is the
@@ -604,7 +599,6 @@ static void rim(void)
 
     scene_free(sc);
     free(sc);
-    free(plate.pixels);
     free(back.pixels);
     free(pic.pixels);
     free(frost.pixels);
@@ -639,7 +633,7 @@ static void strip_rim(void)
     sc->rim_refraction = 60;
     sc->rim_specular = 0;
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for a strip");
-    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_BLEND | SC_GLASS, &pic, 80, 40, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 8, 2, 60, 36, 12 };
+    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_BLEND | SC_GLASS, &pic, 80, 40, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 8, 2, 60, 36, 12 };
 
     (void)scene_compose(sc, 0, 0, 120, 80);
     for (i = 0; i < sizeof sc->rims / sizeof sc->rims[0]; i++) {
@@ -682,7 +676,7 @@ static void strip_rim(void)
 }
 
 /*
- * **Starlight's horizon** (S3): with no rim at all, a strip's square glass
+ * **The Starlight look's horizon** (S3): with no rim at all, a strip's square glass
  * shape (8,2 60x36 inside an 80 by 40 picture at 20,20) gets one row of the
  * look's amber along its top, wherever the picture draws - and nothing
  * on the row below, nothing outside the shape's columns, nothing with no
@@ -703,7 +697,7 @@ static void horizon_row(void)
     sc->glass = &frost;
     sc->corner = 8;
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for a strip");
-    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_BLEND | SC_GLASS, &pic, 80, 40, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 8, 2, 60, 36, 0 };
+    sc->win[0] = (struct sc_window){ 20, 20, 80, 40, SC_BLEND | SC_GLASS, &pic, 80, 40, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 8, 2, 60, 36, 0 };
 
     (void)scene_compose(sc, 0, 0, 120, 80);
     plain_top = at(&back, 50, 22);
@@ -769,7 +763,7 @@ static void stale(void)
     scene_init(sc, &back);
     sc->desktop = 0xff808080u;
     check(scene_set_windows(sc, 1) && scene_set_menus(sc, 0), "room for one window");
-    sc->win[0] = (struct sc_window){ 10, 10, 60, 50, SC_STALE, &pic, 40, 30, NULL, 0, 0, 0, -1, 0, NULL, 0, 0, 0, 0, NULL, 0, 0, -1, -1, -1, -1, 0, 0, 0, 0, 0 };
+    sc->win[0] = (struct sc_window){ 10, 10, 60, 50, SC_STALE, &pic, 40, 30, NULL, 0, 0, 0, -1, NULL, 0, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0 };
     (void)scene_compose(sc, 0, 0, 100, 80);
 
     for (y = 0; y < 30; y++) {

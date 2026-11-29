@@ -217,6 +217,9 @@ pre code {{ white-space: pre-wrap; }}
 figure.diagram > .frame {{ overflow: visible; }}
 figure.diagram svg {{ min-width: 0; }}
 figure img {{ max-width: 100%; height: auto; }}
+.shots {{ grid-template-columns: 1fr 1fr; gap: 0.12in 0.14in; }}
+.shots figure.shot {{ margin: 0; }}
+.shots-note {{ font-size: 7.4pt; }}
 table {{ display: table; table-layout: fixed; width: 100%; overflow: visible; font-size: 8pt; }}
 th, td {{ overflow-wrap: anywhere; padding-right: .6em; }}
 code, kbd {{ overflow-wrap: anywhere; }}

@@ -54,7 +54,7 @@ sys.path.insert(0, HERE)
 
 import run_screenshot as R                                  # noqa: E402
 
-CHECKS = 19
+CHECKS = 18
 
 SWAP = r'''
 local theme = use("/Kosmos/Libraries/theme.lua")
@@ -100,8 +100,8 @@ print("GLASSBANNER " .. tostring(notify.post{ title = "Glass", body = "A banner 
 
 # Ten changes of focus between About and Passwords under `profile`, and
 # what was composed for them, once the start is over - the banner up and
-# the Desktops chooser gone, since the chooser closing whole inside the
-# measure read 13.6 Mpx on 18 November, when the network made the start
+# the loading screen gone, since the loading screen closing whole inside
+# the measure read 13.6 Mpx on 18 November, when the network made the start
 # slower. It is the last of the startup items, so that it is
 # over before anything else is looked at: Passwords, its sidebar looked at
 # in the five seconds it is held in front after, closed and About in front
@@ -118,7 +118,7 @@ for _ = 1, 200 do
     if w.title == "About Kosmos" then a = w.handle end
     if w.title == "Passwords" then c = w.handle end
     if w.title == "Notifications" then n = 1 end
-    if w.title == "Desktops" then d = 1 end
+    if w.title == "Loading" then d = 1 end
   end
   if a and c and n and not d then break end
   sys.sleep(5)
@@ -167,7 +167,7 @@ def roughness(at, x0, x1, y):
     return total / max(1, x1 - x0 - 1)
 
 
-def frosted(guest, what, row, x0, x1, inside_y, above_y, most, fails):
+def frosted(guest, what, row, x0, x1, inside_y, above_y, most, fails, beside=None):
     """A surface's ground frosted: a row of it, clear of its words and
     icons, far smoother than a row of the wallpaper beside it - the blur's
     doing. Over the sharp wallpaper the tint alone would leave two thirds
@@ -184,7 +184,9 @@ def frosted(guest, what, row, x0, x1, inside_y, above_y, most, fails):
         return tuple(data[o:o + 3])
 
     inside = roughness(at, x0, x1, inside_y)
-    above = roughness(at, x0, x1, above_y)
+    # The wallpaper's row: above the surface, or - where something else
+    # stands above it - a stretch of the same row beside it, `beside`.
+    above = roughness(at, beside[0], beside[1], inside_y) if beside else roughness(at, x0, x1, above_y)
     # And not merely smooth: a solid ground is smooth too, and is one colour
     # end to end, where glass drifts with the wallpaper under it. The menu
     # came out solid once - composed on a path that knew no glass - and read
@@ -256,8 +258,19 @@ def menu_frosted(guest, screen, mark, fails):
         return None
     mx, my, mw, mh = (int(at.group(i)) for i in range(1, 5))
     time.sleep(2)
+    # Against the wallpaper beside it, past About: the menu lost Switch
+    # Desktop on 29 November with Pewter and Starlight, and the shorter menu
+    # opens with its top across About, whose frost the row above read
+    # (0.3) - a reference as smooth as the glass it was to be held to.
+    about = re.findall(r"wm: window About Kosmos at (-?\d+),(-?\d+) (\d+)x(\d+)", guest.seen)
+    right = mx + mw
+    if about:
+        ax, ay, aw, ah = (int(v) for v in about[-1])
+        if ay <= my + 5 < ay + ah:
+            right = max(right, ax + aw)
     return frosted(guest, "menu", "at %d,%d %dx%d" % (mx, my, mw, mh),
-                   mx + mw // 2, mx + mw - 12, my + 5, my - 8, 0.4, fails)
+                   mx + mw // 2, mx + mw - 12, my + 5, my - 8, 0.4, fails,
+                   beside=(right + 24, right + 24 + mw // 2 - 12))
 
 
 def window_frosted(guest, mark, fails):
@@ -309,19 +322,6 @@ def rim_lit(guest, mark, fails):
                      "%d in its header" % (warm, plain))
 
 
-def plate_glass(guest, mark, fails):
-    """No plate on About: the plate is a desktop's style, and Astra's says
-    none, whatever look it wears (Diego, 18 November 2026: "the theme is
-    colors and transparency"). Until 0.11.496 Liquid Glass brought one, and
-    this checked it was amber glass; that plate is Starlight's desktop's
-    alone now, worn under a glass look, and its check there is owed
-    (`roadmap.md`, Liquid Glass)."""
-    plate = re.search(r"wm: About Kosmos's plate at (-?\d+),(-?\d+) (\d+)x(\d+)", guest.seen)
-    if plate:
-        fails.append("About wears a plate on Astra under Liquid Glass - Starlight's style "
-                     "from a look: %s" % plate.group(0))
-
-
 def sidebar_frosted(guest, fails):
     """A sidebar's ground (LG4's test): the kit's `panel`, the look's own
     tint under glass - Passwords', held in front at 978,200 by the focus
@@ -340,7 +340,7 @@ def sidebar_frosted(guest, fails):
 def focus_damage(guest, fails):
     """LG5's test: a change of focus composes the window coming forward
     whole and, of the one going back, only what says it is behind - its
-    shadow, its lights, its plate and its rim. Ten raises, About and
+    shadow, its lights and its rim. Ten raises, About and
     Passwords in turn, Passwords moved clear of About - where they overlap,
     damage merged covers both whichever is damaged whole, and the control
     passed: what was composed, against the two windows' areas.
@@ -602,7 +602,6 @@ def run(fails):
         rims_said(guest, mark, last or dockat, fails)
         window_frosted(guest, mark, fails)
         rim_lit(guest, mark, fails)
-        plate_glass(guest, mark, fails)
         menu_frosted(guest, screen, len(guest.seen), fails)
         time.sleep(2)
         focus_damage(guest, fails)

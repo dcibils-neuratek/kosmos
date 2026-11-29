@@ -102,15 +102,22 @@ This is the case for doing this, and every line below comes from a file:
   wallpaper, blurred, and nothing else. A window drawn blurred would still
   show its shape.
 - **What the lock shows**: the time, large, and the date, as macOS's lock
-  does. **Kosmos's mark above the field** - *Core*, concept 2 of
-  *Split*, concept 5 of `docs/logos.html` (Diego, 29 November: "we
-  need a nice Kosmos logo in there as well", then, of the first one, *Core*
-  from `docs/logo.html`: "i dont lik e that planetary thing logo", and of
-  the second round, "i like logo number 5"): a blue stem and coral arms,
-  leaning forward. The lock is
-  where the mark lands first; the dock's Kosmos button, About and the boot
-  screen follow it from the same drawing, one picture in the image rather
-  than a copy each. One password field. Below it, *Restart* and *Shut Down*. In the
+  does. **The KOSMOS logo in the top-left corner** of the lock, 320 points wide (Diego: "it needs to be smaller by 20% at least", "its all too crowded in the middle and centred"): the K
+  from the book's cover, a blue stem and coral arms leaning forward, with
+  the name beside it in the cover's IBM Plex Sans Condensed
+  (`docs/kosmos-logo.html`, the files in `assets/brand/`, the lock's being
+  `kosmos-lockup-night.svg`). Diego, 29 November, of `docs/bookcover.html`:
+  "using that cover style we need to create a KOSMOS logo with that K
+  letter and we should use it on the new login screen". He had asked for
+  "a nice Kosmos logo in there as well" earlier that day. The first mark
+  drawn, *Core* (`docs/logo.html`), he turned down ("i dont lik e that
+  planetary thing logo"), and from a second round he chose *Split*
+  (`docs/logos.html`, "i like logo number 5"), which is the K the cover
+  and this logo use. The lock is where the logo lands first; the dock's
+  Kosmos button, About and the boot screen follow it from the same files,
+  one picture in the image rather than a copy each. The name under the
+  mark that the first drawing had is gone, since the logo says it. One
+  password field. Below it, *Restart* and *Shut Down*. In the
   corner, the battery when there is one and the network's symbol. A
   **count** of notifications that arrived while it was locked, and never
   their text (*What it shows, and what it does not*).

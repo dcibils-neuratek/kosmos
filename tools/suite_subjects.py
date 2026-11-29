@@ -62,7 +62,7 @@ ROOT = os.path.dirname(HERE)
 # whose point is them.
 WM = ["program:wm", "lib:wm", "lib:wmproto.lua", "lib:ui.lua", "server:windowserver",
       "kit:gfx", "kit:window", "server:console"]
-# Astra's own pieces: what `Astra.desktop` starts, and how a desktop is chosen.
+# Astra's own pieces: what `Astra.desktop` starts, and the file that says so.
 SHELL = ["app:deskbar", "app:desktop", "app:notifications", "lib:desktops.lua",
          "files:user/desktops/*.desktop", "lib:kosmosmenu.lua", "lib:deskbarmenu.lua",
          "lib:dock.lua", "lib:theme.lua", "lib:themes.lua", "files:user/themes/*.theme"]
@@ -261,28 +261,17 @@ suite("x86-switcher", "core", [WM, "app:calc", "app:preferences"],
       "run_switcher.py: Super+Tab panel (lib/wm/switcher.lua) and Alt+Tab, with Calculator/Preferences")
 suite("x86-shortcuts", "core", [WM, "lib:prefs.lua", "app:terminal", "app:calc", "app:shortcuts"],
       "run_shortcuts.py: the person's global keys from /Home/Preferences/shortcuts, listening windows")
-suite("x86-desktops", "core", [WM, SHELL, "app:chooser", "app:menubar", "app:preferences",
-                               "app:tracker", "lib:startup.lua", "lib:prefs.lua"],
-      "run_desktops.py: the desktop chosen at boot, its loader and startup items, Preferences' "
-      "Desktop row, Switch Desktop to Pewter")
-suite("x86-platinum", "core",
-      [WM, SHELL, "app:menubar", "app:calc", "files:tools/run_gallery.py", "app:tracker", "app:gallery",
-       "app:music", "app:preferences", "app:terminal", "app:glgears", "app:machine",
-       "app:sysmon", "app:llmmon", "app:cube3d",
-       "app:cafesa3d", "app:ide", "app:texteditor", "app:groove", "app:servers", "app:writer",
-       "app:passwords", "app:maps", "app:sandboxes", "app:automations", "app:fractal", "program:tile"],
-      "run_platinum.py: run_gallery's every app under Pewter places Platinum's boxes; Calculator's "
-      "close, collapse and bar clicked")
-suite("x86-starlight", "core", [WM, SHELL, "app:calc", "app:sysmon", "files:assets/wallpapers/*"],
-      "run_starlight.py: Starlight's amber plate, unfurl, star, cut menu corner and nebula glass")
+suite("x86-desktops", "core", [WM, SHELL, "app:loading", "app:tracker", "lib:startup.lua",
+                               "lib:prefs.lua"],
+      "run_desktops.py: Astra at boot, in its own style, its loading screen and startup items")
 suite("x86-glass", "core",
       [WM, SHELL, "app:about", "app:passwords", "app:launchpad", "lib:notify.lua", "program:profile",
        "files:tools/run_gallery.py", "files:assets/wallpapers/*"],
       "run_glass.py: Liquid Glass's wallpaper glass, frosted dock, banner and window, lit rim")
-suite("x86-menus", "core", [WM, SHELL, "app:menubar", "app:pdfview", "app:texteditor"],
-      "run_menus.py: menus at the top of the screen under Pewter, in the window under Astra")
-suite("x86-spatial", "core", [WM, SHELL, "app:tracker", "lib:iconlayout.lua"],
-      "run_spatial.py: Pewter's desktop arrangement and spatial folders; Astra's Drive in Tracker")
+suite("x86-menus", "core", [WM, SHELL, "app:pdfview"],
+      "run_menus.py: menus in the window under Astra, the PDF viewer's File opened in its header")
+suite("x86-deskdrive", "core", [WM, SHELL, "app:tracker", "lib:iconlayout.lua"],
+      "run_deskdrive.py: Astra's desktop arrangement, and the Drive opened in a Tracker window")
 suite("x86-magnet", "core", [WM, "app:tracker", "app:preferences", "lib:prefs.lua", "files:hal/pc/i8042*"],
       "run_magnet.py: Tracker dragged to edges and Super+arrow keys snap halves, quarters, thirds")
 suite("x86-dock-1 x86-dock-2", "core",
@@ -382,7 +371,7 @@ suite("x86-vpn", "core", [NET, KEYRING, "server:wgd", "kit:wireguard", "kit:cryp
       "run_vpn.py: wgd against wireguard-go - a page, a name and a megabyte through the tunnel, no leak")
 suite("x86-vpnwin", "core", [NET, KEYRING, WM, SHELL, "server:wgd", "kit:wireguard", "lib:vpn.lua",
                              "lib:wgconf.lua", "lib:indicators.lua", "lib:automate.lua",
-                             "app:network", "app:menubar", "files:tools/vpnwin_probe.lua",
+                             "app:network", "files:tools/vpnwin_probe.lua",
                              "files:tools/run_vpn.py", "files:tools/wgpeer/*", "files:tools/run_udp.py"],
       "run_vpnwin.py: Network's VPN page - a provider's file added, switched on, the Deskbar's key")
 suite("x86-mdns", "core", [NET, "server:mdnsd", "program:mdns", "lib:mdns.lua", "program:sharing",

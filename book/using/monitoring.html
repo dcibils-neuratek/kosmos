@@ -194,7 +194,7 @@ true</pre>
 
 <h2>Two clocks</h2>
 
-<p>When you read times yourself, remember that Kosmos has two clocks and their ratio differs between machines. The <b>counter</b> (<code>sys.ticks()</code>, at <code>counter_hz</code> in <code>/Devices/cpu</code>) is for measuring how long something took. Scheduler <b>ticks</b> (at <code>tick_hz</code> in <code>/Devices/kernel</code>) are for waiting: <code>sys.sleep</code> counts in them. To turn a counter reading into seconds, divide by <code>counter_hz</code>, read on the same machine:</p>
+<p>When you read times yourself, the counter (<code>sys.ticks()</code>) is for measuring and the scheduler's ticks are for waiting, and their ratio differs between machines (<a href="../design/principles.html#clocks">The principles</a> says why that matters). To turn a counter reading into seconds, divide by <code>counter_hz</code>, read on the same machine:</p>
 
 <pre class="code">local hz = fs.read("/Devices/cpu").counter_hz
 print(("up %d s"):format(sys.ticks() // hz))</pre>

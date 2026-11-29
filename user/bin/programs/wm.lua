@@ -211,7 +211,6 @@ OUT.BOX        = 20
 OUT.GRIP       = 16
 OUT.BOX_W      = OUT.BOX + 4        -- minimise and maximise, at the right
 OUT.RUN        = OUT.BOX_W * 2 + OUT.BOX    -- the three, end to end
-OUT.PAIR       = OUT.BOX_W + OUT.BOX        -- Platinum's zoom and collapse
 
 -- Nothing may be resized smaller than `scale.MIN_W` by `scale.MIN_H`, 120 by
 -- 60 at 100 per cent. Below it a window is all decoration and no window.
@@ -272,7 +271,6 @@ function scale.chrome()
   OUT.GRIP    = scale.px(16)
   OUT.BOX_W   = OUT.BOX + scale.px(4)
   OUT.RUN     = OUT.BOX_W * 2 + OUT.BOX
-  OUT.PAIR    = OUT.BOX_W + OUT.BOX
   scale.MIN_W = scale.px(120)
   scale.MIN_H = scale.px(60)
 end
@@ -753,7 +751,7 @@ OUT.wall_glass, OUT.wall_glass_of = nil, nil
 function OUT.glass_wallpaper()
   local glassy = theme.glass and theme.glass ~= "none" and (theme.glass_blur or 0) > 0
   local r = glassy and math.max(1, scale.px(theme.glass_blur) // 3) or 0
-  -- Starlight's nebula (S3): a gradient and its dust, baked in with the
+  -- The Starlight look's nebula (S3): a gradient and its dust, baked in with the
   -- blur, so a look that changes only them makes the glass again.
   local top, bottom, grain = theme.glass_top or 0, theme.glass_bottom or 0, theme.grain or 0
   local nebula = top ~= 0 or bottom ~= 0 or grain > 0
@@ -1239,8 +1237,8 @@ local STARTING_COUNTS = STARTING_FOR * COUNTER_HZ
 local FAILED_COUNTS = FAILED_FOR * COUNTER_HZ
 
 --
--- **The loader's rows** (`docs/pewter.md` P1): while a desktop is being
--- started, each launch is a row, and the chooser that asked for the
+-- **The loader's rows** (`docs/pewter.md` P1): while the desktop is being
+-- started, each launch is a row, and the loader that asked for the
 -- desktop is posted one `loading` event as each row moves - `starting`,
 -- then `ready` at its first window, `failed`, `ended` (it ran and went
 -- without opening one, as `desktop` does when it has started Tracker) or
@@ -1253,7 +1251,7 @@ local FAILED_COUNTS = FAILED_FOR * COUNTER_HZ
 --
 -- The desktop being started, and what starts it, in one table: this
 -- chunk is at Lua's two hundred locals.
-local D = { loading = nil, chrome = "astra", menus = "window" }   -- loading: { watcher, rows, background, startup, over }
+local D = { loading = nil }   -- loading: { watcher, rows, background, startup, over }
 
 function D.post_row(row)
   if not D.loading or not D.loading.watcher then return end
@@ -1507,11 +1505,7 @@ local function frame_of(win)
   -- rounded, and with its shadow, which the others here do not have.
   -- **Since one chrome's step 3 (8 October) every window is this**: no
   -- window has a tab or a border the window manager draws round it.
-  --
-  -- **A window collapsed to its title bar is that tall** (`OUT.shade`), and
-  -- below the bar is whatever is under it: to the pointer, to the damage
-  -- and to the compositor alike, because all three ask here.
-  return win.x, win.y, win.w, win.shaded or win.h
+  return win.x, win.y, win.w, win.h
 end
 
 --
@@ -1706,18 +1700,13 @@ function OUT.order()
     if w.tip then tips = true end
   end
 
-  if not dock and not tips and #OUT.rolling == 0 then return nil end
+  if not dock and not tips then return nil end
 
   local n = 0
 
   for i, w in ipairs(windows) do
     if w.strip ~= "bottom" and not w.tip then n = n + 1; drawing_order[n] = i end
   end
-
-  -- A Starlight window rolling up as it closes (`OUT.roll_begin`): above
-  -- the windows, as it was when it closed, and below the dock and tips. Its
-  -- record rather than an index, since it is in no list a click reaches.
-  for _, g in ipairs(OUT.rolling) do n = n + 1; drawing_order[n] = g end
 
   for i, w in ipairs(windows) do
     if w.strip == "bottom" then n = n + 1; drawing_order[n] = i end
@@ -1797,8 +1786,7 @@ end
 -- The room the three take, in a window's points: what its header leaves
 -- free for this process to draw them in (`handlers.lights`).
 function OUT.lights_size(pct)
-  return { w = scale.pt(OUT.RUN, pct), h = scale.pt(OUT.BOX, pct),
-           close = scale.pt(OUT.BOX, pct), pair = scale.pt(OUT.PAIR, pct) }
+  return { w = scale.pt(OUT.RUN, pct), h = scale.pt(OUT.BOX, pct) }
 end
 
 
@@ -1822,15 +1810,6 @@ function OUT.lights_at(win)
 
   local pct = win.pct or 100
   local y = (scale.px(46, pct) - 1 - OUT.BOX) // 2
-
-  --
-  -- **Platinum's** (`docs/pewter.md` P2): close alone at the left, and zoom
-  -- and collapse together at the right, each 10 in from its edge - where
-  -- Mac OS put them, and where a header puts them until it has said.
-  --
-  if win.chrome == "platinum" then
-    return { x = scale.px(10, pct), x2 = win.w - scale.px(10, pct) - OUT.PAIR, y = y }
-  end
 
   return { x = win.w - scale.px(12, pct) - OUT.RUN, y = y }
 end
@@ -1902,54 +1881,10 @@ OUT.LIGHTS = {
 -- order in macOS's colours. Close stays outermost.
 --
 -- One table that the drawing, the scene and the press all read, so a box
--- cannot be drawn in one slot and pressed in another. `shade` is
--- Platinum's collapse, in minimise's slot (below).
+-- cannot be drawn in one slot and pressed in another.
 --
-OUT.SLOT = { maximise = 0, minimise = 1, shade = 1, close = 2 }
+OUT.SLOT = { maximise = 0, minimise = 1, close = 2 }
 OUT.IN_SLOT = { [0] = "maximise", [1] = "minimise", [2] = "close" }
-
---
--- **Platinum's three in the same slots** (`docs/pewter.md` P2): zoom where
--- maximise is, collapse where minimise is, close where close is - so the
--- compositor's colours and its held box are one table either way, and
--- only where each is drawn differs (`SC_PLATINUM`). There is no minimise:
--- Mac OS's was the collapse.
---
--- Their colours, one set for every slot: a box is grey in Platinum, and
--- which is which is said by where it is and what is drawn in it. A light
--- one on a light look, a dark one on a dark look - as the mockup's 2026
--- pass has them (`docs/pewter.html`).
---
--- Two sets, made once: this is asked on every compose pass under Platinum,
--- and only read (`cleanup.md` finding 86).
-OUT.PLATINUM_DARK  = { fill = 0xff55565c, ring = 0xff2a2b30, mark = 0xffd8d8de, held = 0xff3c3d42 }
-OUT.PLATINUM_LIGHT = { fill = 0xffe6e6ea, ring = 0xff7a7a80, mark = 0xff4a4a50, held = 0xffb4b4bc }
-
-function OUT.platinum_colours()
-  local c = theme.sunken or 0xffe0e0e0
-  local r, g, b = (c >> 16) & 255, (c >> 8) & 255, c & 255
-
-  return (r * 3 + g * 6 + b) < 1280 and OUT.PLATINUM_DARK or OUT.PLATINUM_LIGHT
-end
-
---
--- Which of Platinum's boxes is at `nx` on the screen, or nil: each is a
--- `BOX` square of its own, with nothing between close and the pair but the
--- title bar - which is the window's, and a press there is its drag.
---
-function OUT.platinum_box_at(win, nx)
-  local bx = boxes_x(win)
-
-  if not bx then return nil end
-
-  local x2 = win.x + OUT.lights_at(win).x2
-
-  if nx >= bx and nx < bx + OUT.BOX then return "close" end
-  if nx >= x2 and nx < x2 + OUT.BOX then return "maximise" end
-  if nx >= x2 + OUT.BOX_W and nx < x2 + OUT.BOX_W + OUT.BOX then return "shade" end
-
-  return nil
-end
 
 --
 -- The window whose three the pointer is over, or nil - and the rectangle
@@ -1962,13 +1897,6 @@ function OUT.boxes_rect(win)
 
   if win.headed then
     local at = OUT.lights_at(win)
-
-    -- Platinum's span the bar, from close to the end of the pair: what a
-    -- change to one of them repaints. Which is under a point is
-    -- `OUT.platinum_box_at`'s to say.
-    if win.chrome == "platinum" then
-      return bx, win.y + at.y, win.x + at.x2 + OUT.PAIR - bx, OUT.BOX
-    end
 
     return bx, win.y + at.y, OUT.RUN, OUT.BOX
   end
@@ -2274,266 +2202,6 @@ local function cursor_size()
 
   return math.max(CURSOR_W, BADGE_DX + bw),
          math.max(CURSOR_H, BADGE_DY + bh)
-end
-
---
--- **Starlight's plate** (`docs/astra.md` S1): a window's title on an amber
--- trapezoid at its header's left - the window in front's alone amber, as
--- BeOS's tab was yellow, and every other one the look's quiet `tab_idle`.
--- The header leaves the room and says how wide (`handlers.plate`); this
--- process draws it, so which window is in front shows the moment it
--- changes. The edge is `docs/astra.html`'s clip: the top corners eased, the
--- right edge slanting 22 in over the height and eased into the bottom.
---
--- Made again only when what it says, its size or which of the two it is
--- changes, in a region, so the window server can be handed it.
---
-function OUT.plate_picture(win, front)
-  local spec = win.plate_spec
-  local made = win.plate_made
-  local face = front and theme.tab or theme.tab_idle
-  local ink = front and theme.tab_text or (theme.tab_idle_text or theme.tab_text)
-  -- **Under glass** (Liquid Glass L5), over a frosted window: the plate in
-  -- front amber glass - the amber at 0xc8, the window's glass through it,
-  -- and a specular line along its top - and the others no plate at all,
-  -- their titles on the header's own glass. Only where the windows are
-  -- glass: Starlight's floating surfaces are, its windows and plates not.
-  local glass = (OUT.wall_glass and theme.glass_window()) and true or false
-
-  --
-  -- **The sweep** (`docs/astra.md` S4): a plate coming to the front has its
-  -- amber sweep in from the left over 90 ms, rather than appear. Begun the
-  -- first time it is drawn in front after being drawn behind; stepped by
-  -- `OUT.sweep_step`, which says how far it has come (`win.sweep.p`).
-  --
-  if front and made and not made.front and not win.sweep then
-    win.sweep = { at = sys.ticks(), p = 0 }
-  elseif not front then
-    win.sweep = nil
-  end
-
-  local p = win.sweep and win.sweep.p or 1
-
-  if made and made.w == spec.w and made.h == spec.h and made.title == spec.title
-     and made.face == face and made.ink == ink and made.star == theme.star
-     and made.glass == glass and made.p == p then
-    return made.picture
-  end
-
-  if made then made.picture:free() end
-
-  local W, H = spec.w, spec.h
-  local pct = win.pct or 100
-  local function u(v) return v * pct / 100 end
-
-  local edge = {
-    0, u(10), u(0.62), u(5.62), u(2.5), u(2.5), u(5.62), u(0.62), u(10), 0,
-    W - u(5), 0, W - u(2.82), u(0.31), W - u(1.28), u(1.25),
-    W - u(0.37), u(2.81), W - u(0.11), u(5),
-    W - u(21.91), H - u(4), W - u(22.2), H - u(2.25), W - u(22.98), H - u(1),
-    W - u(24.24), H - u(0.25), W - u(26), H, 0, H,
-  }
-
-  -- One plate, in front or behind, in its face and ink.
-  local function drawn(infront, f, k)
-    local picture = gfx.surface{ w = W, h = H, shared = true }   -- zeroed: clear
-
-    if not glass then
-      picture:polygon(edge, f)
-    elseif infront then
-      -- The polygon paints opaque; its coverage is the mask the amber is
-      -- laid through at the glass's alpha, which `tint` multiplies.
-      local mask = gfx.surface{ w = W, h = H }
-
-      mask:polygon(edge, 0xffffffff)
-      picture:tint(mask, 0, 0, W, H, 0, 0, 0xc8000000 | (f & 0xffffff))
-      mask:free()
-      picture:fill_round(u(10), 0, W - u(15), 1, 0x90ffffff)
-    end
-
-    local tx = scale.px(16, pct)
-
-    -- Kosmos's star before the title where the look has one (S5): the
-    -- header left the room for it (`L.plate_star`).
-    if theme.star then
-      -- `dock.lua` is arithmetic only; fetched here, where it is wanted,
-      -- since this file is at Lua's two hundred locals.
-      picture:polygon(use("/Kosmos/Libraries/dock.lua").star(tx + u(6.5), H / 2, u(6.5)), k)
-      tx = tx + scale.px(22, pct)
-    end
-
-    if spec.title ~= "" then
-      -- On glass the words have no ground of their own to be drawn against.
-      picture:text(tx, (H - gfx.height("title")) // 2, spec.title, k,
-                   not glass and f or nil, "title")
-    end
-
-    return picture
-  end
-
-  local picture = drawn(front, face, ink)
-
-  -- Part way: the plate behind, and the one in front over it as far as
-  -- the sweep has come. The two have the one outline, so a rectangle of
-  -- the one copied over the other is the sweep, with no clip to compute.
-  if p < 1 then
-    local behind = drawn(false, theme.tab_idle,
-                         theme.tab_idle_text or theme.tab_text)
-    local reach = math.floor(W * p)
-
-    if reach > 0 then behind:blit(picture, 0, 0, reach, H, 0, 0) end
-    picture:free()
-    picture = behind
-  end
-
-  win.plate_made = { picture = picture, w = W, h = H, title = spec.title,
-                     face = face, ink = ink, star = theme.star, glass = glass,
-                     front = front, p = p }
-
-  return picture
-end
-
-OUT.SWEEP_MS = 90
-
--- How far each sweep has come, and its plate damaged so it is drawn again.
-function OUT.sweep_step(win)
-  local sw = win.sweep
-  local spec = win.plate_spec
-  local t = (sys.ticks() - sw.at) * 1000 / (COUNTER_HZ * OUT.SWEEP_MS)
-  local p = t >= 1 and 1 or t
-
-  if spec then add_damage(win.x + spec.x, win.y + spec.y, spec.w, spec.h) end
-
-  if p ~= sw.p then
-    sw.p = p
-    sw.steps = (sw.steps or 0) + 1
-  end
-
-  if p >= 1 then
-    win.sweep = nil
-    print(("wm: %s's plate swept in in %d ms, %d steps"):format(tostring(win.title),
-          (sys.ticks() - sw.at) * 1000 // COUNTER_HZ, sw.steps or 0))
-  end
-end
-
---
--- **The unfurl** (`docs/astra.md` S4): under Starlight a window opens as
--- its header first and its body unrolls downward beneath it, 150 ms eased
--- out - Mac OS 9's window shade as a gesture, and nobody else's opening. A
--- clip, not a scale: the scene shows the window's top rows, as it does a
--- window collapsed to its bar (`OUT.shade`), and nothing is blended. Begun
--- with the window's first frame, so what unrolls is what it drew.
---
-OUT.UNFURL_MS = 150
-
-function OUT.unfurl_begin(win)
-  if win.chrome ~= "starlight" or not win.headed or win.shaded then return end
-
-  local from = math.min(win.band or scale.px(46), win.h)
-
-  win.unfurl = { at = sys.ticks(), from = from, h = from }
-  damage_window(win)
-end
-
---
--- **The roll** (`docs/astra.md` S4): the unfurl's other half. A Starlight
--- window closing rolls back up into its plate in 120 ms, eased in -
--- settled at first, then gone - from a copy of the last picture it showed,
--- since its own buffers are the application's and go back with the window.
--- The copy is composed above the windows and below the dock and tips
--- (`OUT.order`), in no list a click, a key or focus reaches, so the window
--- is closed the moment it is asked to be and only its picture lingers.
---
-OUT.ROLL_MS = 120
-OUT.rolling = {}
-
-function OUT.roll_begin(win)
-  if win.chrome ~= "starlight" or not win.headed or win.kind == "menu" or win.hidden
-     or win.drawn == false or win.strip or win.tip or win.backdrop or win.fullscreen then
-    return
-  end
-
-  local shown = win.shared and win.shared[win.shared.live] or win.surface
-  local bar = win.menubar
-  local sw = win.src_w or win.w
-  local sh = win.src_h or (bar and (win.h - bar.h) or win.h)
-
-  if not shown or sw <= 0 or sh <= 0 then return end
-
-  local copy = gfx.surface{ w = sw, h = sh, shared = true }
-  local from = win.shaded or win.h
-
-  copy:blit(shown, 0, 0, sw, sh, 0, 0)
-
-  local g = { x = win.x, y = win.y, w = win.w, h = from, surface = copy,
-              src_w = sw, src_h = sh, headed = true, pinned = true, popup = true,
-              chrome = win.chrome, title = win.title, pct = win.pct,
-              glassable = win.glassable, plate_spec = win.plate_spec,
-              plate_made = win.plate_made,
-              rolling = { at = sys.ticks(), from = from, h = from,
-                          to = math.min(win.band or scale.px(46), from) } }
-
-  -- Its plate goes with the copy, and is freed when the roll ends.
-  win.plate_made = nil
-  OUT.rolling[#OUT.rolling + 1] = g
-  damage_window(g)
-  print(("wm: %s rolling up from %d to %d"):format(tostring(win.title), from, g.rolling.to))
-end
-
-function OUT.roll_step()
-  local now = sys.ticks()
-
-  for i = #OUT.rolling, 1, -1 do
-    local g = OUT.rolling[i]
-    local r = g.rolling
-    local t = (now - r.at) * 1000 / (COUNTER_HZ * OUT.ROLL_MS)
-
-    damage_window(g)
-
-    if t >= 1 then
-      table.remove(OUT.rolling, i)
-      g.surface:free()
-      if g.plate_made then g.plate_made.picture:free() end
-      print(("wm: %s rolled up in %d ms, %d steps"):format(tostring(g.title),
-            (now - r.at) * 1000 // COUNTER_HZ, r.steps or 0))
-    else
-      -- Eased in: it leaves slowly, then quickly.
-      local h = r.from - math.floor((r.from - r.to) * t * t)
-
-      if h ~= r.h then
-        r.h = h
-        r.steps = (r.steps or 0) + 1
-      end
-    end
-  end
-end
-
-function OUT.unfurl_step(win)
-  local u = win.unfurl
-  local t = (sys.ticks() - u.at) * 1000 / (COUNTER_HZ * OUT.UNFURL_MS)
-
-  if t >= 1 then
-    win.unfurl = nil
-    damage_window(win)
-    print(("wm: %s unfurled in %d ms, %d steps"):format(tostring(win.title),
-          (sys.ticks() - u.at) * 1000 // COUNTER_HZ, u.steps or 0))
-    return
-  end
-
-  -- Eased out: quick at first, settling into place.
-  local e = 1 - (1 - t) * (1 - t) * (1 - t)
-  local h = u.from + math.floor((win.h - u.from) * e)
-
-  if h ~= u.h then
-    if not u.said then
-      u.said = true
-      print(("wm: %s unfurling from %d to %d"):format(tostring(win.title), u.from, win.h))
-    end
-
-    u.h = h
-    u.steps = (u.steps or 0) + 1
-    damage_window(win)
-  end
 end
 
 --
@@ -2878,15 +2546,6 @@ function OUT.let_go_buffers(t)
 end
 
 --
--- **The cut on a menu's top-left** (`docs/astra.md` S2), in pixels: a
--- look's, Starlight's, as `docs/astra.html` draws it - the slant meeting
--- the sides 8 points from the corner, eased - or none.
---
-function OUT.cut_size()
-  return theme.cut and scale.px(8) or 0
-end
-
---
 -- Live glass's radius (LG6): the wallpaper glass's, 0 for clear glass, or
 -- nil - none - when Appearance has not asked for it or the look is not
 -- glass.
@@ -2906,28 +2565,12 @@ function OUT.describe()
   local lift = theme.lift
   local pic = OUT.pic
 
-  if D.chrome == "platinum" then
-    --
-    -- Platinum's boxes are grey, all three alike (`OUT.platinum_colours`):
-    -- one desktop's windows wear one chrome, so the look's colours for the
-    -- three slots are that chrome's.
-    --
-    local P = OUT.platinum_colours()
-
-    scene:look(OUT.corner, OUT.shadow, OUT.GRIP, theme.edge_light, theme.edge_dark,
-               OUT.BOX, OUT.BOX_W, OUT.RUN, OUT.BOX - scale.px(6), theme.track,
-               theme.line_soft, OUTLINE,
-               P.fill, P.ring, P.mark, P.held, P.fill, P.ring, P.mark, P.held,
-               P.fill, P.ring, P.mark, P.held, OUT.cut_size())
-  else
-    scene:look(OUT.corner, OUT.shadow, OUT.GRIP, theme.edge_light, theme.edge_dark,
-               OUT.BOX, OUT.BOX_W, OUT.RUN, OUT.BOX - scale.px(4), theme.track,
-               theme.line_soft, OUTLINE,
-               L.maximise.fill, L.maximise.ring, L.maximise.mark, lift(L.maximise.fill, -40),
-               L.minimise.fill, L.minimise.ring, L.minimise.mark, lift(L.minimise.fill, -40),
-               L.close.fill, L.close.ring, L.close.mark, lift(L.close.fill, -40),
-               OUT.cut_size())
-  end
+  scene:look(OUT.corner, OUT.shadow, OUT.GRIP, theme.edge_light, theme.edge_dark,
+             OUT.BOX, OUT.BOX_W, OUT.RUN, OUT.BOX - scale.px(4), theme.track,
+             theme.line_soft, OUTLINE,
+             L.maximise.fill, L.maximise.ring, L.maximise.mark, lift(L.maximise.fill, -40),
+             L.minimise.fill, L.minimise.ring, L.minimise.mark, lift(L.minimise.fill, -40),
+             L.close.fill, L.close.ring, L.close.mark, lift(L.close.fill, -40))
 
   local stamped, sx, sy = stamp_now()
 
@@ -2965,7 +2608,7 @@ function OUT.describe()
 
   for k = 1, count do
     local i = order and order[k] or k
-    local win = type(i) == "table" and i or windows[i]
+    local win = windows[i]
     local framed = not (win.backdrop or win.strip or win.fullscreen or win.tip)
     local flags = 0
 
@@ -3003,8 +2646,7 @@ function OUT.describe()
 
     local can = resizable(win)
 
-    -- No grip on a window collapsed to its bar: it has no corner to pull.
-    if can then flags = flags | (win.shaded and 0 or 32) | 512 end
+    if can then flags = flags | 32 | 512 end
     -- In front: the focused window, as `front` is - never a tip or a
     -- banner, which take no focus. It was the last in the list, so a
     -- notification arriving put the window being typed into among those
@@ -3012,7 +2654,7 @@ function OUT.describe()
     if win == front then flags = flags | 256 end
     if win.stale then flags = flags | 1024 end
 
-    local bx, by, held, bx2 = 0, 0, -1, 0
+    local bx, by, held = 0, 0, -1
 
     if win.headed and not win.pinned then
       local x, y = OUT.boxes_rect(win)
@@ -3020,11 +2662,6 @@ function OUT.describe()
       if x then
         bx, by = x, y
         flags = flags | 64
-
-        if win.chrome == "platinum" then
-          flags = flags | 2048
-          bx2 = win.x + OUT.lights_at(win).x2
-        end
 
         if OUT.hover_boxes == win then flags = flags | 128 end
 
@@ -3037,42 +2674,15 @@ function OUT.describe()
     local bar = win.menubar
     local shown = win.shared and win.shared[win.shared.live] or win.surface
     local lower = bar and (win.h - bar.h) or win.h
-    local h = win.h
 
-    --
-    -- **Collapsed to its title bar** (`OUT.shade`): the same picture, only
-    -- its top rows shown, and the window that tall. Nothing is asked of the
-    -- application, which keeps its size and goes on drawing.
-    --
-    if win.shaded then
-      h = win.shaded
-      lower = math.min(lower, h)
-    elseif win.unfurl then
-      -- Unrolling from its plate (`OUT.unfurl_step`): the same picture,
-      -- only its top rows, as a collapsed window's are.
-      h = win.unfurl.h
-      lower = math.min(lower, h)
-    elseif win.rolling then
-      -- Rolling back up into it as it closes (`OUT.roll_step`), from the
-      -- last picture it showed.
-      h = win.rolling.h
-      lower = math.min(lower, h)
-    end
-
-    scene:window(k, win.x, win.y, win.w, h, flags, pic(shown),
-                 win.src_w or win.w, (win.shaded or win.rolling) and lower or (win.src_h or lower),
-                 pic(bar and bar.surface or nil), bar and bar.h or 0, bx, by, held, bx2)
+    scene:window(k, win.x, win.y, win.w, win.h, flags, pic(shown),
+                 win.src_w or win.w, win.src_h or lower,
+                 pic(bar and bar.surface or nil), bar and bar.h or 0, bx, by, held)
 
     local inset = win.inset
 
     if inset then
       scene:inset(k, pic(inset[inset.live]), inset.x, inset.y, inset.w, inset.h)
-    end
-
-    local plate = win.plate_spec
-
-    if plate and (win.chrome == "starlight" or theme.plate) and win.headed then
-      scene:plate(k, pic(OUT.plate_picture(win, win == front)), plate.x, plate.y)
     end
 
     -- A glass strip's shape (LG4): where its glass is bent and lit.
@@ -3132,9 +2742,6 @@ function OUT.maximised(win)
 end
 
 local function maximise(win)
-  -- A collapsed window is opened out first, and then zoomed.
-  if win.shaded then OUT.shade(win) end
-
   if not resizable(win) then return false end
 
   if win.restore then
@@ -3579,9 +3186,8 @@ end
 -- **What a window losing the focus changes** (Liquid Glass LG5): where this
 -- process draws something that says which window is in front, and nothing
 -- else - the window coming forward is damaged whole, and covers the rest.
--- Its shadow, lighter behind (`SC_DIM`); its three lights, grey; its
--- plate, amber in front and the look's quiet one behind; and under glass
--- its rim, lit warm in front and cool behind, with the star at its corner
+-- Its shadow, lighter behind (`SC_DIM`); its three lights, grey; and
+-- under glass its rim, lit warm in front and cool behind, with the star at its corner
 -- - a band the lens deep round its inside. An application is not told of
 -- focus, so its own picture does not change. A window with no header of
 -- its own, whose title bar this process draws, is damaged whole as before.
@@ -3590,7 +3196,7 @@ end
 -- which under glass is a frosting of all of it for four bands of light.
 --
 function OUT.damage_focus(win)
-  if not win.headed or win.shaded or win.unfurl then
+  if not win.headed then
     damage_window(win)
     return
   end
@@ -3605,10 +3211,6 @@ function OUT.damage_focus(win)
   add_damage(x + w, y, fx + fw - (x + w), h)
 
   OUT.damage_boxes(win)
-
-  local plate = win.plate_spec
-
-  if plate then add_damage(x + plate.x, y + plate.y, plate.w, plate.h) end
 
   -- The rim: four bands as deep as the lens's side, which is the corner
   -- and the bevel, so the corners' light is inside them. Not overlapping,
@@ -4103,10 +3705,8 @@ handlers.open = function(req, who, cap)
     win.surface:fill(0, 0, w_, h_, 0xff202020)
   end
 
-  -- And a menu bar above it, when one was asked for (`strips`) - unless
-  -- the desktop puts every menu at the top of the screen, where the kit
-  -- hands its titles over instead (`handlers.menus`).
-  if D.menus ~= "screen" then strips.accept(win, req.menubar) end
+  -- And a menu bar above it, when one was asked for (`strips`).
+  strips.accept(win, req.menubar)
 
   --
   -- **A header that can be the title bar** (`roadmap.md` 6zj): the window
@@ -4116,10 +3716,6 @@ handlers.open = function(req, who, cap)
   --
   win.can_head = OUT.wants_head(req) or nil
   win.headed = OUT.headed(win)
-
-  -- Which title bar it wears, the desktop's (`docs/pewter.md` P2): told in
-  -- the reply, so it draws the right one from its first frame.
-  win.chrome = win.headed and D.chrome or nil
 
   --
   -- Cascaded, if something is already there.
@@ -4387,10 +3983,6 @@ handlers.open = function(req, who, cap)
   if req.strip == "top" then
     win.strip = "top"
     win.pinned = true
-
-    -- Pressed without being raised, so the window in front stays there
-    -- (`pointer.lua`): Pewter's menu bar.
-    win.keeps_front = req.keeps_front and true or nil
     win.x, win.y = 0, 0
     reserved_top = win.h
     fit_backdrop()
@@ -4586,13 +4178,6 @@ handlers.open = function(req, who, cap)
   win.program = said or pending_program
   pending_program = nil
 
-  -- The document it is, as a path, when it says: a spatial folder's.
-  -- Held to a program's length, since six of each go in a `windows` page
-  -- of 2048 bytes; a folder deeper than that is not found by it, and a
-  -- second window opens on it.
-  win.doc = type(req.doc) == "string" and #req.doc < 128
-            and req.doc:match("^/[^%c]*$") and req.doc or nil
-
   -- A mark for its Deskbar button, a line icon's name (`ui.window`'s
   -- `badge`): a word, and short, since it travels in the `windows` page.
   win.badge = type(req.badge) == "string" and req.badge:match("^[%a%-]+$")
@@ -4662,8 +4247,7 @@ handlers.open = function(req, who, cap)
            screen_w = scale.pt(W, pct), screen_h = scale.pt(H, pct),
            palette = theme.current(), desktop = theme.desktop,
            fonts = theme.fonts, headed = win.headed or false,
-           lights = OUT.lights_size(pct), chrome = win.chrome,
-           menus = D.menus,
+           lights = OUT.lights_size(pct),
            double_click_ms = OUT.mouse.double_click_ms,
            draws_itself = win.draws_itself or nil }
 end
@@ -5147,31 +4731,25 @@ handlers.launch = function(req, who)
 end
 
 --
--- **A desktop, chosen** (`docs/pewter.md` P1).
+-- **The desktop, started** (`docs/pewter.md` P1).
 --
--- `{ type = "desktop", name = "Pewter", watch = handle }` starts the
--- programs `/Kosmos/Desktops/Pewter.desktop` names, through `launch` like
+-- `{ type = "desktop", name = "Astra", watch = handle }` starts the
+-- programs `/Kosmos/Desktops/Astra.desktop` names, through `launch` like
 -- everything else, and then the Startup page's items once those have
--- settled - so the chooser's loader, the window `watch` names, is posted a
--- row for each as it starts and as it arrives. The choice is kept, for the
--- chooser to start on next time.
+-- settled - so the loader, the window `watch` names, is posted a row for
+-- each as it starts and as it arrives.
 --
--- `{ type = "desktop", name = false }` is Switch Desktop: every window is
--- asked to close, as a window's close box asks, and ended a second later if
--- it has not; what the desktop started that has no window is ended; and
--- when the screen is empty the chooser is started again.
---
--- `{ type = "desktop", switch = "Pewter" }` is Preferences' Desktop row:
--- the choice kept, the screen emptied the same way, and then that desktop
--- started with the loader over it, as a boot starts it - no chooser.
+-- There was a choice of three desktops, Astra, Pewter and Starlight, and
+-- Switch Desktop and Preferences' Desktop row to change it. Pewter and
+-- Starlight were removed on 29 November 2026 (`docs/pewter.md`), and with
+-- them the choosing: Astra is the desktop, and its file is still what says
+-- which programs it is.
 --
 -- What this lets a caller do is what `launch` already does - start a
--- program by name - and close windows, which `power` does to every one.
+-- program by name.
 --
 D.desktops = use("/Kosmos/Libraries/desktops.lua")
 D.startup = use("/Kosmos/Libraries/startup.lua")
-
-D.switching = false
 
 -- A list given to `wm` with the Deskbar in it opens the startup items as
 -- the Deskbar did, once the Deskbar's window is up (the boot, below).
@@ -5188,7 +4766,7 @@ end
 --
 -- **The Startup page's items, opened by the window manager.** The Deskbar
 -- opened them once its own window was up, which made them the Deskbar's -
--- a desktop with no Deskbar, as Pewter will be, would open none - and the
+-- a desktop with no Deskbar would open none - and the
 -- loader could list only what this process starts.
 --
 function D.open_startup()
@@ -5251,7 +4829,7 @@ end
 --
 -- Once a pass while a desktop loads: when the shell's rows have settled the
 -- startup items are opened, and when every row has, the loading ends - said
--- to the chooser, which takes its window away. A pass rather than the
+-- to the loader, which takes its window away. A pass rather than the
 -- moment a row settles, because a row settles inside `step_launches`, and
 -- a launch started from in there would be lost when that step finished.
 --
@@ -5305,43 +4883,14 @@ function D.start(name, watcher)
     print(("wm: %s.desktop %s"):format(name, line))
   end
 
-  print(("wm: desktop %s chosen"):format(d.name))
+  print(("wm: desktop %s started"):format(d.name))
 
-  -- Its chrome before its first window, so nothing is drawn twice.
-  D.chrome = d.chrome or "astra"
-  print(("wm: chrome %s"):format(D.chrome))
-
-  -- And its style - cut, star, plate, flat, title bars, shadow - worn
-  -- over every look from now on.
+  -- Its style - flat, title bars, shadow - worn over every look from now
+  -- on, before its first window, so nothing is drawn twice.
   theme.wear(d)
-  local function yn(v) return v and "yes" or "no" end
-  print(("wm: style cut %s, star %s, plate %s, flat %s, title bars %s, shadow %d"):format(
-        yn(theme.cut), yn(theme.star), yn(theme.plate), yn(theme.flat),
-        yn(theme.title_bars), theme.shadow))
+  print(("wm: style flat %s, title bars %s, shadow %d"):format(
+        theme.flat and "yes" or "no", theme.title_bars and "yes" or "no", theme.shadow))
   scale.outside()
-
-  --
-  -- **And the look it wears** (`look`, Starlight's): applied before its
-  -- first window, which is handed the palette as it opens. A look chosen
-  -- afterwards in Appearance applies as ever, until the next start.
-  --
-  if d.look then
-    local palette, why = OUT.find_theme(d.look)
-
-    if palette then
-      theme.apply(palette)
-      scale.outside()
-      add_damage(0, 0, W, H)
-      OUT.glass_wallpaper()
-      print(("wm: look %s, the desktop's"):format(d.look))
-    else
-      print(("wm: look %s would not load: %s"):format(d.look, tostring(why)))
-    end
-  end
-
-  -- And where its windows' menus go (P3): in them, or the bar at the top.
-  D.menus = d.menus or "window"
-  print(("wm: menus in the %s"):format(D.menus))
 
   D.loading = { name = d.name, watcher = watcher, rows = {},
               background = d.background, startup = true, over = false,
@@ -5351,51 +4900,12 @@ function D.start(name, watcher)
     D.launch_entry(entry)
   end
 
-  D.desktops.remember(name)
-
   return d
 end
 
 handlers.desktop = function(req)
-  if req.switch ~= nil then
-    local d, why = D.desktops.read(req.switch)
-
-    if not d then return { ok = false, error = tostring(why) } end
-
-    local kept, cannot = D.desktops.remember(d.name)
-
-    if not kept then return { ok = false, error = "not kept: " .. tostring(cannot) } end
-
-    D.switch_to = d.name
-  end
-
-  if req.name == false or req.switch ~= nil then
-    if D.switching then return { ok = true } end
-
-    D.switching = true
-    print("wm: switching desktop" .. (D.switch_to and (" to " .. D.switch_to) or ""))
-
-    local now = sys.ticks()
-
-    for _, win in ipairs(windows) do
-      win.closing = win.closing or (now + OUT.close_grace)
-      post(win, { type = "close" })
-    end
-
-    -- What the desktop started with no window to close: ended.
-    for _, row in ipairs(D.loading and D.loading.rows or {}) do
-      if row.background and row.pid then sys.kill(row.pid) end
-    end
-
-    D.loading = nil
-
-    for i = #starting, 1, -1 do starting[i] = nil end
-
-    return { ok = true }
-  end
-
   if type(req.name) ~= "string" then
-    return { ok = false, error = "a desktop is named, or false to choose again" }
+    return { ok = false, error = "a desktop is named" }
   end
 
   if D.loading and not D.loading.over then
@@ -5409,8 +4919,7 @@ handlers.desktop = function(req)
   return { ok = true, name = d.name }
 end
 
--- A pass's look at the desktop: the loading's next step, and the chooser
--- again once Switch Desktop has emptied the screen.
+-- A pass's look at the desktop: the loading's next step.
 function D.step()
   if D.loading and not D.loading.over then D.loading_step() end
 
@@ -5430,19 +4939,6 @@ function D.step()
   if D.startup_due then
     D.startup_due = false
     D.open_startup()
-  end
-
-  if D.switching and #windows == 0 then
-    D.switching = false
-
-    if D.switch_to then
-      print("wm: the screen is empty, starting " .. D.switch_to)
-      D.switch_to = nil
-      D.launch_entry("chooser:--start")
-    else
-      print("wm: the screen is empty, choosing again")
-      D.launch_entry("chooser")
-    end
   end
 end
 
@@ -5550,10 +5046,6 @@ handlers.windows = function(req)
                -- like calling itself today.
                program = win.program,
 
-               -- The document it is, when it said: one window a folder
-               -- under Pewter (`docs/pewter.md` P4) is asked by this.
-               doc = win.doc,
-
                -- A mark the bar draws over its picture: JetSki's mask on a
                -- private window, which is otherwise a JetSki like the rest.
                badge = win.badge,
@@ -5586,20 +5078,7 @@ handlers.windows = function(req)
     names[i] = { program = s.path, failed = s.failed, installing = s.installing }
   end
 
-  -- The application in front and its menus, with the first page: what
-  -- the bar at the top draws between the Kosmos menu and the indicators.
-  front = nil
-
-  if from == 1 then
-    local f = OUT.front_app()
-
-    if f then
-      front = { handle = f.handle, title = f.title, program = f.program,
-                menus = f.menu_titles }
-    end
-  end
-
-  return { ok = true, windows = out, starting = names, front = front,
+  return { ok = true, windows = out, starting = names,
            more = (last < #windows) and (last + 1) or nil }
 end
 
@@ -5633,8 +5112,7 @@ end
 -- pass, and it allocates nothing unless something changed - it is on the
 -- frame path.
 --
-local told = { n = 0, handle = {}, title = {}, hidden = {}, starting = "",
-               front = nil, front_menus = nil }
+local told = { n = 0, handle = {}, title = {}, hidden = {}, starting = "" }
 local told_focus = nil
 
 local function already_told(win)
@@ -5665,16 +5143,6 @@ local function tell_watchers()
   end
 
   told.n = n
-
-  -- The application in front, and which of its menus it last said: the
-  -- bar at the top draws those.
-  local f = OUT.front_app()
-  local fm = f and f.menu_version
-
-  if f ~= told.front or fm ~= told.front_menus then
-    told.front, told.front_menus = f, fm
-    changed = true
-  end
 
   -- What is starting, as one string to compare: a handful of paths at most.
   if #starting > 0 or told.starting ~= "" then
@@ -5878,7 +5346,6 @@ handlers.commit = function(req)
     damage_window(win)
     print(("wm: %s drawn, shown after %d ms"):format(tostring(win.title),
           (sys.ticks() - (win.born or sys.ticks())) * 1000 // COUNTER_HZ))
-    OUT.unfurl_begin(win)
   end
 
   -- A finished frame, under `wm trace`, as a frame of drawing commands is
@@ -6212,7 +5679,7 @@ handlers.rim = function(req)
   local was = win.rim
   local rim = nil
 
-  -- Round or square (Starlight's strip, S3): a radius of 0 is a shape too.
+  -- Round or square (a strip's, S3): a radius of 0 is a shape too.
   if n(req.r) >= 0 and n(req.w) > 0 and n(req.h) > 0 then
     rim = { x = scale.px(n(req.x), pct), y = scale.px(n(req.y), pct),
             w = scale.px(n(req.w), pct), h = scale.px(n(req.h), pct),
@@ -6356,85 +5823,13 @@ handlers.lights = function(req)
 
   y = math.max(0, math.min(scale.px(y, pct), win.h - OUT.BOX))
 
-  local at = { y = y }
-
-  --
-  -- **Platinum's are two places**: `x` is the close box, at the left, and
-  -- `x2` the pair at the right (`OUT.platinum_box_at`).
-  --
-  --
-  -- A window that draws its own bar and knows only Astra's run - Groove -
-  -- says where the three go at its right, and is given the pair at the end
-  -- of that room and close at the left, where Platinum puts it.
-  --
-  if win.chrome == "platinum" then
-    local x2 = tonumber(req.x2)
-
-    if x2 then
-      at.x = math.max(0, math.min(scale.px(x, pct), win.w - OUT.BOX))
-      at.x2 = math.max(0, math.min(scale.px(x2, pct), win.w - OUT.PAIR))
-    else
-      at.x = scale.px(10, pct)
-      at.x2 = math.max(0, math.min(scale.px(x, pct) + OUT.RUN - OUT.PAIR, win.w - OUT.PAIR))
-    end
-  else
-    at.x = math.max(0, math.min(scale.px(x, pct), win.w - OUT.RUN))
-  end
-
-  -- How tall the header is, and so the window collapsed to it (`OUT.shade`).
-  if tonumber(req.band) then win.band = scale.px(tonumber(req.band), pct) end
+  local at = { y = y, x = math.max(0, math.min(scale.px(x, pct), win.w - OUT.RUN)) }
 
   OUT.damage_boxes(win)
   win.lights_at = at
   OUT.damage_boxes(win)
 
-  if at.x2 then
-    print(("wm: %s's close at %d,%d and its pair at %d in it"):format(
-          tostring(win.title), at.x, y, at.x2))
-  else
-    print(("wm: %s's three at %d,%d in it"):format(tostring(win.title), at.x, y))
-  end
-
-  return { ok = true }
-end
-
---
--- **Where Starlight's plate goes** (`docs/astra.md` S1), said by the header
--- that left room for it (`window:place_plate`): its corner in the window,
--- how wide and tall, and what it says. Held inside the window, as the three
--- are, so nothing a window says can have this process draw over another.
---
-handlers.plate = function(req)
-  local win = by_handle[req.window]
-  if not win then return { ok = false, error = "no such window" } end
-
-  if win.chrome ~= "starlight" and not (theme.plate and win.headed) then
-    return { ok = false, error = "this window wears no plate" }
-  end
-
-  local x, y = tonumber(req.x), tonumber(req.y)
-  local w, h = tonumber(req.w), tonumber(req.h)
-
-  if not (x and y and w and h) or w < 1 or h < 1 then
-    return { ok = false, error = "a plate needs a place and a size" }
-  end
-
-  local pct = win.pct or 100
-
-  x = math.max(0, math.min(scale.px(x, pct), win.w - 1))
-  y = math.max(0, math.min(scale.px(y, pct), win.h - 1))
-  w = math.max(1, math.min(scale.px(w, pct), win.w - x))
-  h = math.max(1, math.min(scale.px(h, pct), win.h - y))
-
-  local title = tostring(req.title or ""):sub(1, 128)
-  local old = win.plate_spec
-
-  if old then add_damage(win.x + old.x, win.y + old.y, old.w, old.h) end
-
-  win.plate_spec = { x = x, y = y, w = w, h = h, title = title }
-  add_damage(win.x + x, win.y + y, w, h)
-
-  print(("wm: %s's plate at %d,%d %dx%d"):format(tostring(win.title), x, y, w, h))
+  print(("wm: %s's three at %d,%d in it"):format(tostring(win.title), at.x, y))
 
   return { ok = true }
 end
@@ -6497,109 +5892,6 @@ end
 -- **Maximise, and back, asked by the window** - a double click on its
 -- header's band, which is where a title bar's double click went.
 --
---
--- **Collapse a window to its title bar, and back** (`docs/pewter.md` P2):
--- Mac OS's window shade, which Platinum's right-hand box and a double click
--- on its bar do. Only the window manager changes - the window is shown that
--- tall, and everything below its bar is the desktop's again - and the
--- application keeps its size and is told nothing, so opening it out shows
--- what it drew meanwhile. Its bar is as tall as its header said
--- (`handlers.lights`' `band`), or as every header is until it has.
---
-function OUT.shade(win)
-  damage_window(win)
-
-  if win.shaded then
-    win.shaded = nil
-  else
-    win.shaded = math.min(win.h, win.band or scale.px(46, win.pct or 100))
-  end
-
-  damage_window(win)
-  print(("wm: %s %s"):format(tostring(win.title), win.shaded and "collapsed" or "opened out"))
-
-  return true
-end
-
---
--- **A window's menus, at the top of the screen** (`docs/pewter.md` P3).
---
--- Under `menus = screen` the kit says its window's titles here - on open
--- and when they change - and they are kept with the window, at most eight
--- of at most thirty-two characters as a direct window's strip takes them
--- (`strips.titles`). The bar at the top hears them in the `windows` reply,
--- as `front`, and a press on one comes back as `menu_open`.
---
-handlers.menus = function(req)
-  local win = by_handle[req.window]
-  if not win then return { ok = false, error = "no such window" } end
-
-  local kept = strips.titles(req.titles)
-
-  win.menu_titles = kept
-  win.menu_version = (win.menu_version or 0) + 1
-
-  print(("wm: %s's menus: %s"):format(tostring(win.title),
-        kept and table.concat(kept, ", ") or "none"))
-
-  return { ok = true }
-end
-
---
--- A title pressed in the bar at the top: the window that said it is
--- posted the `menubar` event a direct window's strip sends, and opens its
--- own menu under the title. Posted - the bar asks for nothing back, and
--- a window that has stopped answering opens nothing and holds nobody.
---
-handlers.menu_open = function(req)
-  local win = by_handle[req.window]
-  local i = math.floor(tonumber(req.index) or 0)
-  local titles = win and win.menu_titles
-
-  if not (titles and titles[i]) then
-    return { ok = false, error = "that window has no such menu" }
-  end
-
-  local x, y = math.floor(tonumber(req.x) or 0), math.floor(tonumber(req.y) or 0)
-
-  print(("wm: menu %s of %s from the menu bar at %d,%d"):format(titles[i],
-        tostring(win.title), x, y))
-  -- `at`, the counter when the bar saw the press, carried through for the
-  -- kit's measure of the whole path (`window:open_menu`).
-  post(win, { type = "menubar", index = i, title = titles[i], x = x, y = y,
-              at = math.tointeger(tonumber(req.at)) })
-
-  return { ok = true }
-end
-
--- The application in front, whose menus the bar at the top shows: the
--- highest window that is not chrome, a tip, the loader or put away.
-function OUT.front_app()
-  for i = #windows, 1, -1 do
-    local w = windows[i]
-
-    if not (w.tip or w.backdrop or w.strip or w.popup or w.hidden
-            or (D.loading and D.loading.watcher == w)) then
-      return w
-    end
-  end
-
-  return nil
-end
-
-handlers.shade = function(req)
-  local win = by_handle[req.window]
-  if not win then return { ok = false, error = "no such window" } end
-
-  if not win.headed then
-    return { ok = false, error = "this window has no title bar to collapse to" }
-  end
-
-  OUT.shade(win)
-
-  return { ok = true, shaded = win.shaded ~= nil }
-end
-
 handlers.maximise = function(req)
   local win = by_handle[req.window]
   if not win then return { ok = false, error = "no such window" } end
@@ -7211,16 +6503,6 @@ handlers.close = function(req)
   -- click and is not.
   if win.kind ~= "menu" then
     print(("wm: closed %s"):format(tostring(win.title)))
-  end
-
-  -- Under Starlight, its picture rolls up into its plate (S4), from a
-  -- copy taken before its buffers go; the plate goes with it.
-  if win.kind ~= "menu" then OUT.roll_begin(win) end
-
-  -- Its plate, if it wore one (`OUT.plate_picture`).
-  if win.plate_made then
-    win.plate_made.picture:free()
-    win.plate_made = nil
   end
 
   --
@@ -8431,8 +7713,7 @@ function OUT.boxes_under(x, y)
 
   local bx, by, bw, bh = OUT.boxes_rect(win)
 
-  if bx and x >= bx and x < bx + bw and y >= by and y < by + bh
-     and (win.chrome ~= "platinum" or OUT.platinum_box_at(win, x)) then
+  if bx and x >= bx and x < bx + bw and y >= by and y < by + bh then
     return win
   end
 
@@ -8627,17 +7908,12 @@ do
   wanted = table.concat(rest, ",")
 
   --
-  -- **Nothing named: the desktop chosen**, the one the `desktop` setting
-  -- names, with the chooser's loader over it while it starts and no
-  -- question asked (`docs/pewter.md`, *At every boot*). It asked at every
-  -- boot until 8 November 2026 - Diego: "make sure we remove the desktop
-  -- selector upon booting, i want it to be a setting in preferences from
-  -- now on so it always boots the selected desktop until changed".
-  -- Preferences' Desktop row changes it, and so does Switch Desktop.
-  -- `wm Astra.desktop` starts one without the loader, and a list of
-  -- programs starts those and nothing else, as it always has.
+  -- **Nothing named: Astra**, with the loader over it while it starts
+  -- (`docs/pewter.md`, *At every boot*). `wm Astra.desktop` starts it
+  -- without the loader, and a list of programs starts those and nothing
+  -- else, as it always has.
   --
-  if wanted == "" then wanted = "chooser:--start" end
+  if wanted == "" then wanted = "loading" end
 
   if TRACE then
     print(("wm: tracing, screen %dx%d"):format(W, H))
@@ -8737,7 +8013,7 @@ for _, entry in entries(wanted) do
       D.launch_entry(entry)
       ok, id = true, "brought first"
     elseif name:match("%.desktop$") and not argument then
-      -- A desktop by its file, started as the chooser would start it.
+      -- A desktop by its file, started as the loader would start it.
       ok, err = D.start(name:match("^(.-)%.desktop$"), nil)
       path, id = name, "a desktop"
     else
@@ -8919,12 +8195,7 @@ while OUT.running do
 
   -- A new window that has not drawn within half a second, shown anyway
   -- (`win.drawn`): a few windows looked at, every pass.
-  if OUT.rolling[1] then OUT.roll_step() end
-
   for _, win in ipairs(windows) do
-    if win.unfurl then OUT.unfurl_step(win) end
-    if win.sweep then OUT.sweep_step(win) end
-
     if win.drawn == false and sys.ticks() - win.born > COUNTER_HZ // 2 then
       win.drawn = true
       damage_window(win)

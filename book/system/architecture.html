@@ -24,126 +24,119 @@
 
 <figure class="diagram">
 <div class="frame">
-<svg viewBox="0 0 1000 640" role="img" aria-labelledby="layers-title layers-desc" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 680 508" role="img" aria-labelledby="layers-title layers-desc" xmlns="http://www.w3.org/2000/svg">
 <title id="layers-title">The layers of Kosmos</title>
-<desc id="layers-desc">From the bottom: the machine; arch/ and hal/; Nebula, the microkernel, at EL1; then, as ordinary processes at EL0, init, the servers and the drivers, written in C; above them the kits (C) and libraries (Lua) that run inside a program's own process; and the applications and programs, in Lua, on top. Astra, the desktop, is drawn across the layers it has a part in: the Deskbar and launcher pad, the UI kit and the looks, and the window manager with the window server.</desc>
-
-<!-- the left column: what each row is -->
-<text class="t" x="0" y="66">Applications</text>
-<text class="t" x="0" y="84">and programs</text>
-<text class="f" x="0" y="102">Lua · a process each</text>
-
-<text class="t" x="0" y="162">Libraries</text>
-<text class="f" x="0" y="180">Lua · in the caller</text>
-
-<text class="t" x="0" y="237">Kits</text>
-<text class="f" x="0" y="255">C · in the caller</text>
-
-<text class="t" x="0" y="330">init, servers</text>
-<text class="t" x="0" y="348">and drivers</text>
-<text class="f" x="0" y="366">C, init Lua · a process each</text>
-
-<text class="t" x="0" y="456">Nebula</text>
-<text class="f" x="0" y="474">C · EL1, privileged</text>
-
-<text class="t" x="0" y="538">arch/ and hal/</text>
-<text class="f" x="0" y="556">C and assembly · EL1</text>
-
-<text class="t" x="0" y="610">The machine</text>
-
-<!-- row 1: applications and programs -->
-<rect class="box app" x="170" y="40" width="290" height="80" rx="8"/>
-<text class="t" x="184" y="62">Applications</text>
-<text x="184" y="81">a window each: Tracker, Write, Mail,</text>
-<text x="184" y="97">Music, the IDE, JetSki, System Monitor</text>
-<text class="m" x="184" y="113">/Kosmos/Apps  /Home/Apps</text>
-
-<rect class="box app" x="470" y="40" width="290" height="80" rx="8"/>
-<text class="t" x="484" y="62">Programs</text>
-<text x="484" y="81">print at the prompt or in a Terminal:</text>
-<text x="484" y="97">ls, cat, htop, service, pkg, vpn...</text>
-<text class="m" x="484" y="113">/Kosmos/Programs</text>
-
-<!-- row 2: libraries -->
-<rect class="box lib" x="170" y="135" width="590" height="60" rx="8"/>
-<text class="t" x="184" y="157">Libraries</text>
-<text x="264" y="157">files.lua, zip.lua, http.lua, markdown.lua, the namespace...</text>
-<text class="m" x="184" y="182">use("/Kosmos/Libraries/files.lua")</text>
-
-<!-- row 3: kits -->
-<rect class="box kit" x="170" y="210" width="590" height="60" rx="8"/>
-<text class="t" x="184" y="232">Kits</text>
-<text x="226" y="232">the byte loops: gfx, pdf, crypto, tls, media, compress, network...</text>
-<text class="m" x="184" y="257">use("/Kosmos/Kits/pdf")</text>
-<text class="f" x="470" y="257">the same call as a library's</text>
-
-<!-- the bracket: rows 1 to 3 are one process -->
-<path class="line" d="M 765 44 h 6 v 222 h -6"/>
-<text class="f" x="0" y="290">A program, its libraries and its kits share one address space, with the Lua interpreter and a small libc under them.</text>
-
-<!-- row 4: init, servers and drivers -->
-<rect class="box srv" x="170" y="300" width="150" height="92" rx="8"/>
-<text class="t" x="184" y="322">init</text>
-<text x="184" y="341">the first process;</text>
-<text x="184" y="357">starts the rest and</text>
-<text x="184" y="373">hands each its doors</text>
-
-<rect class="box srv" x="330" y="300" width="260" height="92" rx="8"/>
-<text class="t" x="344" y="322">Servers</text>
-<text x="344" y="341">each owns something and rents it out:</text>
-<text class="m" x="344" y="359">diskfs ramfs binfs devices</text>
-<text class="m" x="344" y="375">appfs console audio net drives</text>
-
-<rect class="box srv" x="600" y="300" width="160" height="92" rx="8"/>
-<text class="t" x="614" y="322">Drivers</text>
-<text x="614" y="341">a process each:</text>
-<text class="m" x="614" y="359">xhci ahci e1000 tg3</text>
-<text class="m" x="614" y="375">intelgpu amdgpu</text>
-
-<!-- the system-call boundary -->
-<line class="dash" x1="170" y1="412" x2="990" y2="412"/>
-<text class="f" x="176" y="428">the system-call boundary: a call and its reply, a region mapped or shared, a capability always by index</text>
-
-<!-- row 5: Nebula -->
-<rect class="box neb" x="170" y="438" width="820" height="56" rx="8"/>
-<text class="t" x="184" y="460">Nebula</text>
-<text x="244" y="460">threads and the scheduler · address spaces · IPC: endpoints, messages, pulses · capabilities</text>
-<text x="184" y="482">physical pages, and the pools every kernel object lives in. No files, no network, no pixels.</text>
-
-<!-- row 6: arch and hal -->
-<rect class="box low" x="170" y="512" width="400" height="56" rx="8"/>
-<text class="t" x="184" y="534">arch/ - which processor</text>
-<text x="184" y="555">page tables, exceptions, the switch: aarch64, x86_64</text>
-
-<rect class="box low" x="580" y="512" width="410" height="56" rx="8"/>
-<text class="t" x="594" y="534">hal/ - which board</text>
-<text x="594" y="555">qemu-virt, pc, virtio; the drivers still in the kernel</text>
-
-<!-- row 7: the machine -->
-<rect class="box plain" x="170" y="586" width="820" height="40" rx="8"/>
-<text x="184" y="611">64-bit ARM (AArch64) and x86-64 · under QEMU and on real PCs</text>
-
-<!-- Astra, across the layers it has a part in -->
-<rect class="astra" x="782" y="10" width="208" height="390" rx="12"/>
-<text class="h c-kit" x="798" y="31">Astra, the desktop</text>
-
-<rect class="box app" x="796" y="40" width="180" height="80" rx="8"/>
-<text class="t" x="810" y="62">Deskbar and dock</text>
-<text x="810" y="81">the launcher pad,</text>
-<text x="810" y="97">notifications' banners</text>
-
-<rect class="box lib" x="796" y="135" width="180" height="60" rx="8"/>
-<text class="t" x="810" y="157">The UI kit</text>
-<text class="m" x="810" y="180">ui.lua  theme.lua</text>
-
-<rect class="box srv" x="796" y="300" width="180" height="92" rx="8"/>
-<text class="t" x="810" y="322">Window manager</text>
-<text x="810" y="341">wm, in Lua: what goes</text>
-<text x="810" y="357">where. The window</text>
-<text x="810" y="373">server, in C, composes</text>
+<desc id="layers-desc">From the bottom: the machine; arch/ and hal/; Nebula, the microkernel, at EL1, drawn heavy; then, above the red system-call line, ordinary processes at EL0: init, the servers and the drivers, in C; the kits (C) and libraries (Lua) that run inside a program's own process; and the applications and programs, in Lua, on top. A bracket marks the top three rows as one process. Astra, the desktop, is a column on the right with a piece in three layers: the Deskbar, the UI kit, and wm with the window server.</desc>
+<defs>
+<marker id="layers-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="layers-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<pattern id="layers-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<path class="dim" d="M 556 20 V 14 H 676 V 20"/>
+<text class="h" x="676" y="9" text-anchor="end">ASTRA, THE DESKTOP</text>
+<rect class="box" x="104" y="28" width="232" height="82"/>
+<text class="t" x="114" y="45">Applications</text>
+<text class="tag" x="330" y="43" text-anchor="end">Lua</text>
+<text class="n" x="114" y="63">a window each:</text>
+<text x="114" y="79">Tracker  Write  Mail  Music</text>
+<text x="114" y="93">the IDE  JetSki  System Monitor</text>
+<text class="f" x="114" y="105">/Kosmos/Apps  /Home/Apps</text>
+<rect class="box" x="344" y="28" width="176" height="82"/>
+<text class="t" x="354" y="45">Programs</text>
+<text class="tag" x="514" y="43" text-anchor="end">Lua</text>
+<text class="n" x="354" y="63">print at a prompt:</text>
+<text x="354" y="79">ls cat htop</text>
+<text x="354" y="93">service pkg vpn ...</text>
+<text class="f" x="354" y="105">/Kosmos/Programs</text>
+<rect class="box" x="556" y="28" width="120" height="82"/>
+<text class="t" x="564" y="45">Deskbar</text>
+<text class="tag" x="670" y="43" text-anchor="end">Lua</text>
+<text class="n" x="564" y="63">the dock,</text>
+<text class="n" x="564" y="78">the launcher pad,</text>
+<text class="n" x="564" y="93">notifications'</text>
+<text class="n" x="564" y="106">banners</text>
+<rect class="box" x="104" y="118" width="416" height="38"/>
+<text class="t" x="114" y="134">Libraries</text>
+<text class="tag" x="514" y="133" text-anchor="end">Lua</text>
+<text class="n" x="194" y="134">run inside the caller</text>
+<text class="m" x="114" y="149">files.lua zip.lua http.lua markdown.lua ...</text>
+<rect class="box" x="556" y="118" width="120" height="38"/>
+<text class="t" x="564" y="134">UI kit</text>
+<text class="tag" x="670" y="133" text-anchor="end">Lua</text>
+<text class="m" x="564" y="149">ui.lua theme.lua</text>
+<rect class="box" x="104" y="164" width="416" height="38"/>
+<text class="t" x="114" y="180">Kits</text>
+<text class="tag" x="514" y="179" text-anchor="end">C</text>
+<text class="n" x="154" y="180">the byte loops, inside the caller</text>
+<text class="m" x="114" y="195">gfx pdf crypto tls media compress network ...</text>
+<path class="dim" d="M 536 28 H 530 V 202 H 536"/>
+<text class="h" transform="translate(544 115) rotate(-90)" text-anchor="middle">one process</text>
+<rect class="box" x="104" y="214" width="96" height="74"/>
+<text class="t" x="112" y="231">init</text>
+<text class="tag" x="194" y="229" text-anchor="end">C+Lua</text>
+<text class="n" x="112" y="249">the first</text>
+<text class="n" x="112" y="263">process; hands</text>
+<text class="n" x="112" y="277">out the doors</text>
+<rect class="box" x="208" y="214" width="190" height="74"/>
+<text class="t" x="216" y="231">Servers</text>
+<text class="tag" x="392" y="229" text-anchor="end">C</text>
+<text x="216" y="249">diskfs ramfs binfs devices</text>
+<text x="216" y="263">appfs console audio net</text>
+<text x="216" y="277">drives notify wgd ...</text>
+<rect class="box" x="406" y="214" width="114" height="74"/>
+<text class="t" x="414" y="231">Drivers</text>
+<text class="tag" x="514" y="229" text-anchor="end">C</text>
+<text x="414" y="249">xhci ahci</text>
+<text x="414" y="263">e1000 tg3</text>
+<text x="414" y="277">intelgpu amdgpu</text>
+<rect class="box" x="556" y="214" width="120" height="34"/>
+<text class="t" x="564" y="229">wm</text>
+<text class="tag" x="670" y="228" text-anchor="end">Lua</text>
+<text class="n" x="564" y="242">what goes where</text>
+<rect class="box" x="556" y="254" width="120" height="34"/>
+<text class="t" x="564" y="269">windowserver</text>
+<text class="tag" x="670" y="268" text-anchor="end">C</text>
+<text class="n" x="564" y="282">composes</text>
+<line class="cut" x1="0" y1="308" x2="676" y2="308"/>
+<text class="n r" x="104" y="303">system calls: a call and its reply, a region mapped, a capability by index</text>
+<rect class="box k tint" x="104" y="320" width="572" height="52"/>
+<text class="t" x="114" y="338">Nebula</text>
+<text class="tag" x="670" y="336" text-anchor="end">C</text>
+<text x="174" y="338">threads and the scheduler · address spaces · IPC · capabilities</text>
+<text class="n" x="114" y="359">pages, and pools for its own objects. No files, no network, no pixels.</text>
+<rect class="box" x="104" y="382" width="280" height="52"/>
+<text class="t" x="114" y="399">arch/</text>
+<text class="n" x="158" y="399">which processor</text>
+<text class="tag" x="378" y="398" text-anchor="end">C+asm</text>
+<text x="114" y="414">page tables, exceptions, the switch</text>
+<text class="m" x="114" y="427">aarch64  x86_64</text>
+<rect class="box" x="392" y="382" width="284" height="52"/>
+<text class="t" x="402" y="399">hal/</text>
+<text class="n" x="440" y="399">which board</text>
+<text class="tag" x="670" y="398" text-anchor="end">C</text>
+<text class="m" x="402" y="414">qemu-virt  pc  virtio  fwcfg</text>
+<text class="n" x="402" y="427">and the drivers still in the kernel</text>
+<rect class="ground" x="104" y="448" width="572" height="9" fill="url(#layers-x)"/>
+<line class="ln k" x1="104" y1="448" x2="676" y2="448"/>
+<text class="h" x="104" y="473">THE MACHINE</text>
+<text class="n" x="196" y="473">AArch64 and x86-64 machines, real or virtual</text>
+<text class="t r" x="0" y="44">EL0</text>
+<text class="h" x="0" y="58">user</text>
+<text class="h" x="0" y="70">space</text>
+<text class="n" x="0" y="86">a process</text>
+<text class="n" x="0" y="100">each, or</text>
+<text class="n" x="0" y="114">inside one</text>
+<path class="dim" d="M 98 28 H 92 V 288 H 98"/>
+<text class="t r" x="0" y="336">EL1</text>
+<text class="h" x="0" y="350">kernel</text>
+<text class="n" x="0" y="366">privileged</text>
+<path class="dim" d="M 98 320 H 92 V 434 H 98"/>
+<line class="ln" x1="0" y1="488" x2="680" y2="488"/>
+<text class="h" x="0" y="502">The layers of Kosmos</text>
+<text class="f" x="680" y="502" text-anchor="end">checked against the tree, 29.11.2026</text>
 </svg>
 </div>
-<figcaption><b>The layers.</b> Everything above the dashed line is an ordinary process at EL0, and reaches another only through Nebula. Blue is Lua a person runs, green the Lua libraries and coral the C kits it loads into its own process, gold the processes others depend on, mostly C. Astra, outlined, has a piece in three of the layers. Drawn from <code>docs/architecture.md</code>, <code>docs/layout.md</code> and the tree.</figcaption>
+<figcaption><b>The layers.</b> Everything above the red line is an ordinary process at EL0, and reaches another process only through Nebula, below the line at EL1. The top three rows are one process: a program, the Lua libraries it uses and the C kits it loads. The small tag in each box's corner says what that part is written in. Astra, the column on the right, has a piece in three of the layers. Drawn from <code>docs/architecture.md</code>, <code>docs/layout.md</code> and the tree.</figcaption>
 </figure>
 
 <table>
@@ -156,8 +149,8 @@
 <tr><td colspan="4"><i>The system-call boundary: a call and its reply, a region mapped or shared, a capability always by index, an interrupt claimed. 85 calls (<code>kernel/syscall.h</code>).</i></td></tr>
 <tr><td>Nebula</td><td>Threads and their scheduler (seven strict priority bands, a runqueue per processor), physical pages and pools of kernel objects, processes and their capability tables, IPC, interrupt lines, entropy, the profile - in <code>kernel/</code></td><td>C</td><td>EL1</td></tr>
 <tr><td><code>arch/</code> and <code>boot/</code></td><td>"Which processor": page tables, the exception vector, the context switch, lazy floating point - written once for AArch64 and once for x86-64. <code>boot/efi/</code> is Kosmos's own UEFI loader for PCs</td><td>C and assembly</td><td>EL1</td></tr>
-<tr><td><code>hal/</code></td><td>"Which board": one interface, <code>hal/hal.h</code>, and an implementation for QEMU's <code>virt</code> (GIC, PL011, ramfb), for PCs (ACPI, the APIC, PCI, HDA sound, NVMe, the i8042 keyboard) and for virtio, which both use under QEMU</td><td>C</td><td>EL1</td></tr>
-<tr><td>Hardware</td><td>64-bit machines of two architectures, AArch64 and x86-64: QEMU's <code>virt</code> and <code>q35</code>, and real PCs, a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013 among them. On ARM it is aimed at the Raspberry Pi 5</td><td></td><td></td></tr>
+<tr><td><code>hal/</code></td><td>"Which board": one interface, <code>hal/hal.h</code>, and an implementation for QEMU's <code>virt</code> (GIC, PL011, ramfb), for PCs (ACPI, the APIC, PCI, HDA sound, NVMe, the i8042 keyboard) and for virtio, which both use in a virtual machine</td><td>C</td><td>EL1</td></tr>
+<tr><td>Hardware</td><td>64-bit machines of two architectures, AArch64 and x86-64: on x86-64 a PC that boots by UEFI and describes itself through ACPI and PCI, real or under QEMU; on ARM, boards such as the Raspberry Pi 5</td><td></td><td></td></tr>
 </table>
 
 <h2>What makes it a microkernel</h2>
@@ -169,6 +162,10 @@
 <p><b>There is no global namespace.</b> A process has a table of capabilities, by index, and a mount table mapping names onto them, which it builds itself with the namespace kit. A program that was not given <code>/Devices</code> does not get "permission denied": the path does not exist for it.</p>
 
 <p><b>A process is Lua and C in one address space.</b> A program is Lua source, and beneath it, in the same process at EL0, are the interpreter, the kits it loaded, the serialiser and a small libc. That C is not privileged. A bug in <code>gfx</code>'s pixel loop can damage the process it is in and nothing else - the same reach as a bug in the Lua above it, only faster.</p>
+
+<h3>What it costs</h3>
+
+<p>On a system with one large kernel, the filesystem asking the disk driver for a block is a function call. Here it is a message: a switch into Nebula, a switch to the server, and the same again on the way back. Isolation is paid for in communication, and the cost never goes to zero. Before the disk server moved to C, a random read of a cached file was taken apart: about 45% of its time was the request's round trip, the namespace, the IPC and a table packed on both sides. That is why every server now speaks a declared shape packed in C, and why streams travel in shared regions (<a href="servers.html">Servers and protocols</a>). How the argument over that cost went between Mach, QNX and L4 is in the Prologue, <a href="../prologue/kernels.html">Kernels and microkernels</a>.</p>
 
 <h3>Where the lines are drawn</h3>
 
@@ -213,7 +210,7 @@
 <p><code>diskfs</code> (<code>user/servers/diskfs.c</code>) walks the path through the filesystem's format (<code>kfs.c</code>), finds the file's blocks, takes those it has from its cache (<code>diskcache.c</code>) and asks for the rest. Where the blocks come from depends on the machine:</p>
 
 <ul>
-<li>under QEMU and on a PC's own drive, through <code>SYS_DISK_READ</code> into Nebula, whose <code>hal_blk_read</code> reads a disk the loader carried, an NVMe drive or a virtio disk, in that order (<code>hal/pc/blk_bind.c</code>);</li>
+<li>from a disk the loader carried, an NVMe drive or a virtio disk, through <code>SYS_DISK_READ</code> into Nebula, whose <code>hal_blk_read</code> tries them in that order (<code>hal/pc/blk_bind.c</code>);</li>
 <li>from a USB stick, from the xHCI driver - a process - over its blocks endpoint;</li>
 <li>from a SATA drive, from the AHCI driver, another process.</li>
 </ul>
@@ -248,7 +245,7 @@ hello from the book</pre>
 <h2>What the design gives you</h2>
 
 <ul>
-<li><b>A bug in a driver kills that driver's process and leaves the machine running</b>, and init starts many servers again when they die (<a href="servers.html">The servers</a>).</li>
+<li><b>A bug in a driver kills that driver's process and leaves the machine running</b>, and init starts many servers again when they die (<a href="servers.html#dies">Servers and protocols</a>).</li>
 <li><b>A hung application does not hang the screen.</b> Its window still shows what it drew and still moves, because its pixels are in a surface it shared with the compositor, and nothing in the compositor waits for it.</li>
 <li><b>What you were not handed, you cannot reach.</b> There is no configuration that grants a path and no check that denies one: the capability is in the table or it is not.</li>
 <li><b>The boundaries can be tested from outside</b>: a message is a declared shape, so a server can be asked anything and must answer correctly (<a href="../programming/testing.html">Testing</a>).</li>

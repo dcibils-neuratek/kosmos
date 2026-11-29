@@ -116,7 +116,7 @@ program ends, the POSIX layer asks once for everything it changed to be kept
 <h2>The disks</h2>
 
 <p><code>diskfs</code> reads blocks from whatever holds <code>/Home</code>:
-QEMU's virtio disk and NVMe through the kernel, a USB stick through the USB
+a virtio disk and NVMe through the kernel, a USB stick through the USB
 driver, a SATA disk through the AHCI driver. On a stick, <code>/Home</code>
 is a partition of its own, 2 GB. The disk server is the only process given
 the write endpoint, so nothing else can write <code>/Home</code>.</p>
@@ -133,9 +133,8 @@ not opened there. The server cannot write at all: it is handed only the USB
 driver's read endpoint, so even a bug that tried to write would have no way
 to.</p>
 
-<p>Some of this is not built yet. Writing to a stick (FAT and exFAT, Eject,
-deleting there) is designed and waiting to be agreed. And the machine's own
-internal disks are not walked into <code>/Drives</code> yet.</p>
+<p>The machine's own internal disks are not walked into <code>/Drives</code>
+yet.</p>
 
 <p><a href="../using/files.html">Files</a> explains how to use all this from
 Tracker and the prompt.</p>

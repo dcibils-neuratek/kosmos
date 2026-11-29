@@ -38,7 +38,7 @@
 <tr><td><code>resizable</code></td><td>It may be resized from its edges; <code>on_resize</code> is then called.</td></tr>
 <tr><td><code>maximised</code>, <code>fullscreen</code></td><td>Opens filling the desktop, or the whole screen.</td></tr>
 <tr><td><code>header</code></td><td>A <code>ui.header</code> of the window's own in place of the plain title bar - the toolbar look Tracker and Preferences have.</td></tr>
-<tr><td><code>menubar</code></td><td>A list of <code>{ title, items }</code>: the window's menus, drawn by the desktop that has a menu bar and in the window by one that has not.</td></tr>
+<tr><td><code>menubar</code></td><td>A list of <code>{ title, items }</code>: the window's menus, drawn in the window.</td></tr>
 <tr><td><code>background</code></td><td>The colour of the inside; a palette name or <code>0xAARRGGBB</code>.</td></tr>
 <tr><td><code>direct</code></td><td>The window draws its own pixels and uses no views: <code>win:surface()</code> and <code>win:commit</code> (<a href="drawing.html">Drawing</a>).</td></tr>
 <tr><td><code>tick_every</code></td><td>Wake the window at this period, in counter units, even when nothing happened - for a clock.</td></tr>

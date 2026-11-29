@@ -14,7 +14,7 @@
 
 <p class="part">Using Kosmos</p>
 <h1>Preferences</h1>
-<p class="lead">Preferences is one window for configuring Kosmos: its looks and desktops, how the screen is drawn, sound, the keyboard and mouse, what starts with the desktop and which application opens which file. This page also covers where every choice is kept, as text you can read.</p>
+<p class="lead">Preferences is one window for configuring Kosmos: its looks, how the screen is drawn, sound, the keyboard and mouse, what starts with the desktop and which application opens which file. This page also covers where every choice is kept, as text you can read.</p>
 
 <h2>The window</h2>
 
@@ -31,7 +31,6 @@
 <li><b>The bar</b>: a dock at the bottom of the screen (the default) or one bar across the top. For the dock, whether it is the whole width or floats, its size (Small, Medium, Large, Larger), how much shows through it, and how much its icons grow under the pointer.</li>
 <li><b>Wallpaper</b>: one of the pictures Kosmos carries, or one of yours in <code>/Home/Wallpapers</code>, filling the screen or centred.</li>
 <li><b>Scale</b>: 100, 125, 150 or 200 per cent, making everything larger together, for a small screen at a high resolution.</li>
-<li><b>Desktop</b>: Astra, Starlight or Pewter, started now and at every boot from then on (<a href="desktop.html">The desktop</a>).</li>
 <li><b>Windows</b>: rounded corners; drop shadows (off by default, because they are expensive on a slow machine); <b>Glass shows what is behind</b>, which under a glass look makes the dock and menus blur the windows under them as well as the wallpaper (also off by default, for the same reason); and <b>Focus follows the pointer</b>, with how long the pointer must rest, from no time at all to two seconds.</li>
 <li><b>Icons</b>: small, normal or large, on the desktop and in Tracker's windows.</li>
 </ul>
@@ -48,7 +47,7 @@
 
 <table>
 <tr><th>Mode</th><th>What it does</th></tr>
-<tr><td><b>Framebuffer</b></td><td>The processor composes every frame and copies it into the screen the firmware lit, the pointer drawn into each frame. No GPU at all. What every machine without an Intel GPU does, QEMU included.</td></tr>
+<tr><td><b>Framebuffer</b></td><td>The processor composes every frame and copies it into the screen the firmware lit, the pointer drawn into each frame. No GPU at all. What every machine without an Intel GPU Kosmos drives does, a virtual machine included.</td></tr>
 <tr><td><b>Cursor plane</b></td><td>The same, and the display draws the pointer over the screen, so moving the mouse composes nothing.</td></tr>
 <tr><td><b>Page flips</b></td><td>Two screens: the processor copies into the hidden one and the display switches to it at its vertical blank. No tearing, a frame each refresh. The default, and on the machines measured, the smoothest.</td></tr>
 <tr><td><b>Blitter copy</b></td><td>As Page flips, and the GPU's blit engine does the copy, so the processor only composes. The least processor time.</td></tr>
@@ -131,7 +130,7 @@ accent     = #a8c7fa
 font.mono    = ibmplexmono 16
 ...</pre>
 
-<p>A desktop, such as Astra, Starlight or Pewter, is a different thing from a look. It says which programs make up the desktop and how windows are decorated, and it can name a look to use, as Starlight does. A look only changes colours and faces.</p>
+<p>A look is a different thing from the desktop's own file, <code>/Kosmos/Desktops/Astra.desktop</code>, which says which programs make up the desktop and its style: flat bevels, title bars and how far a shadow reaches (<a href="desktop.html">The desktop</a>). A look only changes colours and faces.</p>
 
 <h2>Where choices are kept</h2>
 

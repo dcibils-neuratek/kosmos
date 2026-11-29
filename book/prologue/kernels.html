@@ -26,7 +26,7 @@
 
 <p>If you put in as little as you can, only what really needs the privileged level, you have a <b>microkernel</b>. The filesystem, the drivers and the network stack become ordinary programs, each in its own address space, and they ask each other for things by sending messages through the kernel. A bug in the network driver crashes the network driver, and the machine keeps going. The cost is that every request that used to be a function call is now a trip through the kernel and back.</p>
 
-<p>Both descriptions are true, and that is why people argued about it for forty years. I drew it out properly, with a picture, in <a href="../design/notes.html">Notes on other operating systems</a>. Here I want to tell how it went.</p>
+<p>Both descriptions are true, and that is why people argued about it for forty years. Here I want to tell how it went.</p>
 
 <h2>Monolithic, micro and hybrid</h2>
 
@@ -84,7 +84,7 @@
 
 <p>I met QNX through reading. I was always on OSnews, and on Ars Technica, Phoronix and other sites that wrote about other operating systems, and QNX kept coming up. It had an x86 image you could download, so I did. It was amazing, and I loved how it looked and felt.</p>
 
-<p>QNX is why I wrote, in <a href="../design/notes.html">my notes</a>, that the performance argument against microkernels was an argument about one microkernel. Nebula's messages are modelled on QNX's as well.</p>
+<p>QNX is why I say that the performance argument against microkernels was an argument about one microkernel. Nebula's messages are modelled on QNX's as well.</p>
 
 <h2>L4</h2>
 
@@ -106,7 +106,7 @@
 
 <p>Microsoft hired Dave Cutler from Digital Equipment, where he had led VMS, in 1988, and his team built NT, which shipped as Windows NT 3.1 in 1993. The design was clean and layered. It had a small kernel, an executive above it, a hardware abstraction layer underneath so it could run on several kinds of processor, and "environment subsystems" in user space that gave it several personalities (Win32, OS/2 and POSIX). The window system ran in a user-space process.</p>
 
-<p>In NT 4.0, in 1996, the window manager and the graphics system moved into the kernel, because the crossings cost too much and the desktop felt slow. The desktop got faster, and for years afterwards that code was the source of a great many crashes and security holes. For Kosmos this is the precedent that matters most, because Astra's window server is a process and is going to stay one. <a href="../design/notes.html">My notes</a> say what I make of it.</p>
+<p>In NT 4.0, in 1996, the window manager and the graphics system moved into the kernel, because the crossings cost too much and the desktop felt slow. The desktop got faster, and for years afterwards that code was the source of a great many crashes and security holes. For Kosmos this is the precedent that matters most, because Astra's window server is a process and is going to stay one. <a href="../design/lineage.html">Where the ideas came from</a> says what I make of it.</p>
 
 <h3>XNU</h3>
 

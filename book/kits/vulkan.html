@@ -20,7 +20,7 @@
 
 <p>Vulkan is wordy. Before the first triangle you need an instance, a physical device, a logical device, a queue, a pool, a command buffer, memory types and barriers. The kit does that work once for the C that needs it: the <a href="3d.html">3D Kit</a> on Vulkan, which Flight draws with; the LLM Kit's tensors, which Xavier's model runs on; Quake III's renderer; and <code>vulkantest</code>, which holds the driver to its pictures. The code belonged to <code>vulkantest.c</code> until the 3D Kit needed the same thing, and avoiding a second copy is what a kit is for.</p>
 
-<p><b>There is no Vulkan loader.</b> Nothing in Kosmos is loaded at run time, so the driver is linked into the image. The kit looks up every function through the driver's <code>vk_icdGetInstanceProcAddr</code>, as a loader would. Under QEMU the driver is <b>lavapipe</b>, Mesa's Vulkan on llvmpipe, which runs on the processor. On the ThinkCentre M700 it is <b>anv</b>, Intel's driver, on the GPU. A window is a surface through Kosmos's own <code>VK_KOSMOS_surface</code>.</p>
+<p><b>There is no Vulkan loader.</b> Nothing in Kosmos is loaded at run time, so the driver is linked into the image. The kit looks up every function through the driver's <code>vk_icdGetInstanceProcAddr</code>, as a loader would. On a machine without a GPU Kosmos drives, a virtual machine among them, the driver is <b>lavapipe</b>, Mesa's Vulkan on llvmpipe, which runs on the processor. On an Intel Gen9 GPU it is <b>anv</b>, Intel's driver, on the GPU. A window is a surface through Kosmos's own <code>VK_KOSMOS_surface</code>.</p>
 
 <h2>Reaching it</h2>
 

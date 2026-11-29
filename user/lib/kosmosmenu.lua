@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- The Kosmos menu's items: the sections of `/Kosmos/Deskbar` and
 -- `/Home/Deskbar` as submenus of launchers (`deskbarmenu.lua` reads the
--- tree), then Switch Desktop..., Restart and Shut Down.
+-- tree), then Restart and Shut Down.
 --
 --   local kosmosmenu = use("/Kosmos/Libraries/kosmosmenu.lua")
 --   win:open_menu(x, y, kosmosmenu.items(sections, {
@@ -9,9 +9,10 @@
 --     launching = function(item) ... end,   -- optional, before the launch
 --   }))
 --
--- **The Deskbar's, moved rather than copied** (`docs/pewter.md` P3):
--- Pewter's menu bar opens the same menu from its left end, and two bars
--- building it each their own way would be two menus to keep alike.
+-- **The Deskbar's, and the launcher pad's**: one place builds it, so the
+-- two cannot drift apart. It was moved here from the Deskbar when Pewter's
+-- menu bar wanted the same menu (`docs/pewter.md` P3); Pewter was removed
+-- on 29 November 2026, and the launcher pad still shares it.
 --
 -- Launching goes through the window manager rather than happening here,
 -- because starting a windowed program means handing the new process an
@@ -145,21 +146,7 @@ function M.items(sections, how)
   -- and a menu that mixed the two would eventually be a machine somebody
   -- turned off while reaching for a calculator.
   --
-  -- **Switch Desktop...** (`docs/pewter.md` P1): every window asked to
-  -- close, and the chooser again on an empty screen - another desktop
-  -- without restarting the machine. Above the two that end everything,
-  -- since it ends only what is open.
-  --
   items[#items + 1] = { separator = true }
-
-  items[#items + 1] = {
-    text = "Switch Desktop...",
-    icon = "Prefs_Backgrounds",
-    on_choose = function()
-      how.say("switching desktop")
-      fs.send("/Running/wm", { type = "desktop", name = false })
-    end,
-  }
 
   items[#items + 1] = {
     text = "Restart",

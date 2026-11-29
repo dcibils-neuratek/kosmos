@@ -6,6 +6,7 @@
 // front as its first page and its back as its last.
 //
 //     python3 tools/book_print.py && node tools/book_pdf.mjs
+//     COVER=4 node tools/book_pdf.mjs      (docs/bookcover-4.html's)
 //
 // Chrome's own --print-to-pdf prints when the page has loaded, which is
 // before Paged.js has laid out a single page, so this drives Chrome over
@@ -23,6 +24,10 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = process.argv[2] || join(ROOT, "build", "kosmos-book.pdf");
+// Which cover: docs/bookcover.html, or one of the others by its number
+// (COVER=3 for docs/bookcover-3.html; docs/bookcovers.html shows them all).
+const COVER = process.env.COVER && process.env.COVER !== "1"
+  ? `docs/bookcover-${process.env.COVER}.html` : "docs/bookcover.html";
 const CHROME = process.env.CHROME ||
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const HTTP = 8791, DEBUG = 9391;
@@ -79,7 +84,7 @@ try {
   // inch of the book's 6 in width, for the first page and the last.
   await send("Emulation.setDeviceMetricsOverride",
              { width: 1400, height: 1200, deviceScaleFactor: 1, mobile: false });
-  await send("Page.navigate", { url: `http://127.0.0.1:${HTTP}/docs/bookcover.html` });
+  await send("Page.navigate", { url: `http://127.0.0.1:${HTTP}/${COVER}` });
   await until("the cover", () => value(
     "document.readyState === 'complete' && document.fonts.status === 'loaded'"), 30);
   for (const side of ["front", "back"]) {

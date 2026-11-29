@@ -9,9 +9,9 @@
 --   indicators.heard.level         -- what a repaint draws from
 --
 -- **It was the Deskbar's, and moved rather than copied** (`docs/pewter.md`
--- P3): Pewter's menu bar shows the same things, and a second copy of how
--- to read the battery is a second thing to be wrong. Each bar draws in its
--- own manner; what is read, and how, is here once.
+-- P3), when Pewter's menu bar showed the same things: a second copy of how
+-- to read the battery is a second thing to be wrong. Pewter was removed on
+-- 29 November 2026; what is read, and how, stays here once.
 --
 -- **What the bar last heard, which is all it draws from** (`testing.md`
 -- 18.345; Diego, 2 October: "all that needs to be programmed async so it

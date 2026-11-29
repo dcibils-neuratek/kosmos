@@ -154,7 +154,7 @@ pattern 240x160
 <dt>dst:stretch(src, sx, sy, sw, sh, dx, dy, dw, dh [, alpha [, smooth [, cx, cy, cw, ch]]])</dt><dd>Scaled, nearest or smooth, optionally clipped.</dd>
 <dt>dst:tint(src, sx, sy, w, h, dx, dy, colour)</dt><dd>The source used as a mask: its alpha says how much of each pixel is covered, and the colour comes from the call. For line icons drawn in the theme's colour.</dd>
 <dt>dst:blur(src, radius [, passes])</dt><dd><code>src</code> blurred into this surface, the same size: box passes (3 by default, within a few per cent of a Gaussian). What Liquid Glass is frosted with. <code>src</code> may be this surface.</dd>
-<dt>glass:nebula(top, bottom, grain, seed)</dt><dd>Starlight's nebula glass: a gradient and a grain over a blurred wallpaper, in place.</dd>
+<dt>glass:nebula(top, bottom, grain, seed)</dt><dd>The Starlight look's nebula glass: a gradient and a grain over a blurred wallpaper, in place.</dd>
 <dt>dst:pixels(t, w, h [, scale])</dt><dd>A Lua array of pixels onto a surface in one call, for a renderer written in Lua: the alternative is a call per pixel.</dd>
 <dt>s:camera(at, mirror, last)</dt><dd>The newest whole frame from a camera's region; <code>last</code> is the sequence last drawn, so an unchanged picture costs nothing.</dd>
 </dl>

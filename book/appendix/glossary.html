@@ -35,7 +35,7 @@
 
 <dl>
 <dt>server</dt>
-<dd>A process that owns something and lets other processes use it through a message protocol. The disk server is the only process that can read a raw sector, so it is the only thing that can corrupt the disk; nothing else can even name it. Every system server is C and speaks a declared shape. See <a href="../system/servers.html">The servers</a>.</dd>
+<dd>A process that owns something and lets other processes use it through a message protocol. The disk server is the only process that can read a raw sector, so it is the only thing that can corrupt the disk; nothing else can even name it. Every system server is C and speaks a declared shape. See <a href="../system/servers.html">Servers and protocols</a>.</dd>
 <dt>driver</dt>
 <dd>Code that drives hardware. That one line is the whole test. What Nebula itself needs before there is a userland (a UART, a timer, an interrupt controller) is in <code>hal/</code>; every other driver is a process in <code>user/drivers/</code>, which maps its own registers and claims its own interrupt, so one that crashes takes nothing with it. <code>/Drives</code> reads FAT off blocks someone else fetched, so it is a server. See <a href="../programming/drivers.html">Drivers</a>.</dd>
 <dt>kit</dt>
@@ -45,7 +45,7 @@
 <dt>program</dt>
 <dd>Console-based: it prints, reads lines, and is run by name at the prompt (<code>ls</code>, <code>htop</code>) or by its file (<code>./hello.lua</code>). The ones Kosmos ships are in <code>/Kosmos/Programs</code>. See <a href="../programming/programs.html">Programs</a>.</dd>
 <dt>app, application</dt>
-<dd>Graphical: it opens a window, is driven with the pointer and the keyboard, appears in the Deskbar, and says so with <code>-- kosmos: application</code> in its opening comment. The ones Kosmos ships are in <code>/Kosmos/Apps</code>. "Let us build an app" means a window, every time.</dd>
+<dd>Graphical: it opens a window, is driven with the pointer and the keyboard, appears in the Deskbar, and says so with <code>-- kosmos: application</code> in its opening comment. The ones Kosmos ships are in <code>/Kosmos/Apps</code>. An application always has a window.</dd>
 <dt>system application</dt>
 <dd>An application carried with every Kosmos and read from the disk, since the image does not hold it. JetSki is one, at <code>/Home/System/Apps</code>, seen as <code>/Kosmos/Apps/JetSki</code>.</dd>
 <dt>tool</dt>
@@ -115,7 +115,7 @@
 <dt>framebuffer, pitch</dt>
 <dd>The memory the display scans out, and the bytes one row occupies, which is almost never <code>width * 4</code>.</dd>
 <dt>the machines</dt>
-<dd>QEMU's <code>virt</code> (AArch64) and <code>q35</code> (x86-64); a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013. The Raspberry Pi 5 is the target and is not here yet. See <a href="../system/devices.html">Devices and drivers</a>.</dd>
+<dd>64-bit machines of two architectures: x86-64, a PC that boots by UEFI, and AArch64, aimed at boards such as the Raspberry Pi 5, whose <code>hal/</code> is not written yet. Kosmos is developed under QEMU's <code>virt</code> and <code>q35</code> and on real PCs. See <a href="../system/devices.html">Devices and drivers</a>.</dd>
 <dt>stick</dt>
 <dd>A USB stick a PC boots Kosmos from, with <code>/Home</code> in a partition of its own.</dd>
 </dl>
@@ -140,7 +140,7 @@
 <dt>watch</dt>
 <dd>Asking to be told, by a pulse, when a folder changes.</dd>
 <dt>declared shape</dt>
-<dd>What crosses into a system server: a struct with fixed fields and sizes, in a header in <code>user/include/</code> both sides compile against. A struct cannot say what the protocol has no field for. See <a href="../programming/servers.html">Servers and protocols</a>.</dd>
+<dd>What crosses into a system server: a struct with fixed fields and sizes, in a header in <code>user/include/</code> both sides compile against. A struct cannot say what the protocol has no field for. See <a href="../system/servers.html">Servers and protocols</a>.</dd>
 </dl>
 
 <h2>Astra's words</h2>
@@ -159,7 +159,7 @@
 <dt>dock, launcher pad, switcher</dt>
 <dd>The row of applications at the bottom; the place to start something by typing part of its name (<kbd>Super</kbd>+<kbd>Space</kbd>); the running applications shown while <kbd>Super</kbd>+<kbd>Tab</kbd> is held.</dd>
 <dt>desktop (a file)</dt>
-<dd>One of Kosmos's desktops, such as Astra or Pewter, kept as a file in <code>/Kosmos/Desktops</code> and chosen at every boot.</dd>
+<dd>Astra's own file, <code>/Kosmos/Desktops/Astra.desktop</code>: the programs the desktop is made of, in the order the window manager starts them, and its style.</dd>
 <dt>look</dt>
 <dd>Colours and faces, kept as a file; chosen in Preferences.</dd>
 <dt>replicant</dt>

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The Kosmos Book's cover, second version: Swiss. A six-column grid, one
+  red field, the title set as large as the trim allows, and the system's
+  five layers as five rules whose weight grows towards Nebula. No picture:
+  the type is the picture. Back, spine and front at 6 x 9 in, as
+  docs/bookcover.html lays them out; tools/book_pdf.mjs captures
+  section.front and section.back. A mockup for Diego.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos Book, Swiss</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&display=swap" rel="stylesheet">
+<script>if (location.hash === "#front") document.documentElement.classList.add("front-only");</script>
+<style>
+:root {
+  color-scheme: light;
+  --table: #d8d6d2;
+  --red: #e0361c;
+  --paper: #f3f1ec;
+  --ink: #111111;
+  --ink-soft: #3b3b3b;
+  --sans: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--table); color: var(--ink); font-family: var(--sans); padding: 40px 16px 56px; }
+.caption { max-width: 1080px; margin: 0 auto 22px; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
+.caption b { color: var(--ink); }
+
+.wrap { display: flex; width: 1083.6px; margin: 0 auto;
+        box-shadow: 0 2px 4px rgba(0,0,0,.12), 0 24px 60px rgba(0,0,0,.22); }
+.back, .front, .spine { position: relative; height: 756px; overflow: hidden; background: var(--paper); }
+.back, .front { width: 504px; flex: none; }
+.spine { width: 75.6px; flex: none; background: var(--red); }
+
+/* ---- the front: the grid is 33.6px margins, six columns of 63.84px, 13.44px gutters */
+.front .field { position: absolute; left: 0; right: 0; top: 0; height: 470.4px; background: var(--red); }
+.front .the {
+  position: absolute; left: 33.6px; top: 30.24px;
+  font-weight: 800; font-size: 53.76px; letter-spacing: -.035em; line-height: 1; color: var(--ink);
+}
+.front .kosmos, .front .bookword {
+  position: absolute; left: 28.56px;
+  font-weight: 800; font-size: 127.68px; letter-spacing: -.055em; line-height: .8;
+}
+.front .kosmos { top: 361.2px; color: #fff; }
+.front .bookword { top: 488.88px; color: var(--ink); }
+
+/* The layers, columns three to six: Applications on top, Nebula at the foot */
+.front .stack { position: absolute; left: 188.16px; right: 33.6px; top: 36.96px; }
+.front .stack div {
+  display: grid; grid-template-columns: 23.52px 1fr; column-gap: 6.72px;
+  padding: 6.72px 0 23.52px; font-size: 9.24px; line-height: 1.25; color: var(--ink);
+}
+.front .stack b { font-weight: 600; letter-spacing: .01em; }
+.front .stack span { grid-column: 2; color: rgba(17,17,17,.72); }
+.front .stack .n { grid-row: 1 / span 2; font-weight: 600; }
+.front .stack .l5 { border-top: 0.84px solid var(--ink); }
+.front .stack .l4 { border-top: 1.68px solid var(--ink); }
+.front .stack .l3 { border-top: 2.94px solid var(--ink); }
+.front .stack .l2 { border-top: 4.62px solid var(--ink); }
+.front .stack .l1 { border-top: 10.08px solid var(--ink); padding-bottom: 0; }
+
+.front .sub {
+  position: absolute; left: 33.6px; width: 218.4px; top: 646.8px;
+  margin: 0; font-size: 10.92px; line-height: 1.38; color: var(--ink);
+}
+.front .author {
+  position: absolute; left: 265.44px; right: 33.6px; top: 646.8px;
+  margin: 0; font-weight: 600; font-size: 14.28px; line-height: 1.2;
+}
+.front .author::before { content: ""; display: block; height: 2.52px; width: 63.84px; background: var(--red); margin-bottom: 8.4px; }
+.front .colophon {
+  position: absolute; left: 265.44px; right: 33.6px; bottom: 33.6px;
+  font-size: 8.4px; letter-spacing: .02em; color: var(--ink-soft);
+}
+
+/* ---- the spine ---- */
+.spine .t {
+  position: absolute; left: 0; right: 0; top: 33.6px; display: flex; justify-content: center;
+  writing-mode: vertical-rl; font-weight: 800; font-size: 28.56px; letter-spacing: -.02em; color: #fff;
+}
+.spine .a {
+  position: absolute; left: 0; right: 0; bottom: 33.6px; display: flex; justify-content: center;
+  writing-mode: vertical-rl; font-weight: 600; font-size: 10.92px; color: var(--ink);
+}
+.spine .rule { position: absolute; left: 0; right: 0; bottom: 176.4px; height: 10.08px; background: var(--ink); }
+
+/* ---- the back ---- */
+.back .quote {
+  position: absolute; left: 33.6px; right: 33.6px; top: 30.24px; margin: 0;
+  font-weight: 800; font-size: 38.64px; line-height: .98; letter-spacing: -.035em;
+}
+.back .quote em { font-style: normal; color: var(--red); }
+.back .cols {
+  position: absolute; left: 33.6px; right: 33.6px; top: 164.64px;
+  display: grid; grid-template-columns: 1fr 1fr; column-gap: 13.44px;
+}
+.back .cols p { margin: 0 0 8.4px; font-size: 9.74px; line-height: 1.45; color: var(--ink); }
+.back .inside { position: absolute; left: 33.6px; right: 33.6px; top: 436.8px; }
+.back .inside h2 { margin: 0 0 5.04px; font-size: 9.24px; font-weight: 600; letter-spacing: .02em; }
+.back .inside div {
+  display: grid; grid-template-columns: 23.52px 141.12px 1fr; column-gap: 6.72px;
+  border-top: 0.84px solid var(--ink); padding: 4.2px 0 5.04px; font-size: 9.24px; line-height: 1.3;
+}
+.back .inside div:last-child { border-bottom: 0.84px solid var(--ink); }
+.back .inside b { font-weight: 600; }
+.back .band {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 109.2px; background: var(--red);
+  display: flex; justify-content: space-between; align-items: flex-end;
+  padding: 0 33.6px 30.24px; font-size: 9.24px; font-weight: 500; color: #fff;
+}
+.back .band .big { font-weight: 800; font-size: 25.2px; letter-spacing: -.03em; color: var(--ink); line-height: 1; }
+
+.front-only body { padding: 0; background: none; }
+.front-only .caption, .front-only .back, .front-only .spine { display: none; }
+.front-only .wrap { width: auto; box-shadow: none; }
+</style>
+</head>
+<body>
+
+<p class="caption"><b>The Kosmos Book, Swiss.</b> Back, spine and front at a 6 x 9 inch trim. A six-column grid, one red field, the title as large as the page allows. The five layers of the system are five rules, getting heavier towards Nebula at the bottom of the stack.</p>
+
+<div class="wrap">
+
+  <section class="back" aria-label="Back cover">
+    <p class="quote">What you were not handed, <em>you cannot reach.</em></p>
+    <div class="cols">
+      <div>
+        <p>Kosmos is an operating system for 64-bit machines, built to feel instant. Its kernel, Nebula, knows threads, address spaces, messages and capabilities, and nothing else. The drivers, the filesystem, the network, sound and the window server all run as ordinary programs, so a driver that crashes is just a process that ended, and the machine keeps going.</p>
+      </div>
+      <div>
+        <p>Its ideas come from systems that were better than what beat them: QNX's kernel and priorities, BeOS's kits and its feel for media, Plan 9's private namespaces. Applications are written in Lua and the fast parts in C. It runs a WebKit browser, a word processor, mail, music, maps and 3D, on QEMU and on real PCs.</p>
+        <p>This book shows how to use Kosmos, how to write applications, kits, servers and drivers for it, and how every part works, with what each decision bought and what it cost.</p>
+      </div>
+    </div>
+    <div class="inside">
+      <h2>Inside</h2>
+      <div><b>1</b><b>Prologue</b><span>Where the ideas came from, from DOS to BeOS</span></div>
+      <div><b>2</b><b>Using</b><span>The desktop, files, the shell, automations</span></div>
+      <div><b>3</b><b>Programming</b><span>Applications in Lua, servers and drivers in C</span></div>
+      <div><b>4</b><b>The kits</b><span>Drawing, 3D, sound, the web, PDF, crypto</span></div>
+      <div><b>5</b><b>How it works</b><span>Nebula, the scheduler, storage, the network</span></div>
+      <div><b>6</b><b>Design</b><span>The principles, and where each idea came from</span></div>
+    </div>
+    <div class="band">
+      <span class="big">Kosmos<br>Astra<br>Nebula</span>
+      <span>MIT &middot; 2026</span>
+    </div>
+  </section>
+
+  <section class="spine" aria-label="Spine">
+    <span class="t">The Kosmos Book</span>
+    <div class="rule"></div>
+    <span class="a">Diego Cibils</span>
+  </section>
+
+  <section class="front" aria-label="Front cover">
+    <div class="field"></div>
+    <div class="stack" aria-label="The layers of Kosmos">
+      <div class="l5"><b class="n">5</b><b>Applications</b><span>Tracker, JetSki, Music, the IDE</span></div>
+      <div class="l4"><b class="n">4</b><b>Astra</b><span>the desktop</span></div>
+      <div class="l3"><b class="n">3</b><b>Kits</b><span>code you run</span></div>
+      <div class="l2"><b class="n">2</b><b>Servers and drivers</b><span>someone you ask</span></div>
+      <div class="l1"><b class="n">1</b><b>Nebula</b><span>threads, address spaces, messages, capabilities</span></div>
+    </div>
+    <h1 style="margin:0;font:inherit"><span class="the">The</span> <span class="kosmos">Kosmos</span> <span class="bookword">Book</span></h1>
+    <p class="sub">How to use it, how to write for it, how it works underneath, and why it is built the way it is.</p>
+    <p class="author">Diego Cibils</p>
+    <div class="colophon">AArch64 &middot; x86-64</div>
+  </section>
+
+</div>
+</body>
+</html>

@@ -727,6 +727,20 @@ menu is the application's, and the bar is not told when it closes); the
 Kosmos menu has no search yet (P6's menus searched); and a kit window
 with a `ui.menubar` view keeps it in the window - no application has one.
 
+**Pewter and Starlight removed, 29 November 2026.** Diego: "ive decided i want to remove the pewter and starlight desktops and just leave astra. but before you delete them i like a lot the color scheme of starlight and i want to add it to the themes of astra."
+Done the same day. Astra is the one desktop, and Starlight is a look of
+Astra's in Appearance (`user/themes/Starlight.theme`). Removed with the two
+desktops: `menubar.lua`, `chooser.lua`, `Pewter.desktop`,
+`Starlight.desktop`, Platinum's boxes and collapse (`SC_PLATINUM`,
+`handlers.shade`), menus handed to the window manager, spatial folders,
+the plate, unfurl, star and cut corner, Switch Desktop and Preferences'
+Desktop row. The loading screen at boot is `loading.lua`. So P5 and P6
+above, and what P3 left, will not be built. The suites `x86-platinum`,
+`x86-starlight` and `x86-spatial` went; `x86-desktops` and `x86-menus`
+keep their Astra halves, and `x86-deskdrive` holds Astra's desktop folder.
+Left over: the look token `tab_idle` has no reader now that Starlight's
+plate is gone.
+
 **Xavier, an assistant on this machine - AGREED on 8 November 2026: E1,
 our own LLM Kit, a server, phi-2 converted ("E1, server yes, convert
 phi-2, go ahead"); X1 built - the LLM Kit's core in C, held to llama.cpp
@@ -10281,6 +10295,12 @@ under QEMU does not have:
    first (`docs/login.md`), then the dock's Kosmos button, About and the
    boot screen, from one drawing in the image; the 3D example's mark is
    Split too.
+   **The KOSMOS logo, from the book cover's K, 29 November 2026.** Diego,
+   of `docs/bookcover.html`: "using that cover style we need to create a
+   KOSMOS logo with that K letter and we should use it on the new login
+   screen". The cover's K with a KOSMOS wordmark in its type, drawn in
+   `docs/kosmos-logo.html` with its files in `assets/brand/`; the lock
+   (`docs/login.md`) shows it first, then the places Split was to go.
    The September plan follows, as it was:
    **AGREED again on 26 September, NOT STARTED - a tutorial: building Lua apps for Kosmos, in ten lessons.** Asked for by
    Diego on 14 September - "a simple tutorial on extending kosmos with lua
@@ -13016,6 +13036,27 @@ hook-up lands:
   (`docs/clipboard.md`, an inventory of 71 applications - 8 answering, 15
   in part, 48 not; "Agreed on both, go with your proposals"). Steps
   C1-C10, after the login's L1-L4.
+- **Several people, each with their own `/Home`, after the login's L1-L8**
+  (Diego, 29 November 2026: "how hard is to make kosmos multiuser so 2
+  users can use it with their own home directories?", then "add multiuser
+  to the roadmap after login"). Built on what Kosmos already has: a program
+  sees only the `/Home` its namespace was handed, and `diskfs` already
+  serves a folder as a root (`/Sandboxes`, `/Models`), so a person's home
+  is `/Users/<name>` handed over as `/Home`. Nobody can name another
+  person's files, and no Unix permission bits are needed. What it takes:
+  the lock picks a person, with a lock file and a keyring each
+  (`docs/login.md`, *Not here*); init builds the desktop's namespace per
+  person; what belongs to the machine (`/Home/System`, packages, fonts,
+  models) moves to a place everyone reads; the servers that hold a
+  person's state (keyring, mail, Preferences, Automations, Xavier) run per
+  session or know who asked; `telnetd` and `vncd` ask whose account. First
+  one person at a time, logging out and in; two logged in at once,
+  switched without logging out, is a second and much larger step (a window
+  manager each, the screen and sound handed between them). It changes
+  `design.md`'s "Multiuser ... out of scope (capabilities solve it
+  better)": capabilities are how it is built, so that line moves when this
+  is designed. Designed first, `docs/multiuser.md` with a mockup of the
+  lock's people, agreed before code.
 
 **The order proposed before**, superseded by the one above: JetSki finished, Wi-Fi, sleep
 and wake, M6, updates with a way back, then login and encryption. And the
@@ -14339,7 +14380,7 @@ round, as today**, in Starlight's colours. Steps: S1 the look's colours
 and the plate (**built in 0.11.468**, `testing.md` 18.868); S2 the cut corners (a `gfx` shape; **built in 0.11.469** for menus and the dock, `testing.md` 18.869); S3 the glass's grain and its horizon (**built in 0.11.492**, `testing.md` 18.891: the dock, menus and banners nebula glass, the windows not);
 S4 the unroll (**opening built in 0.11.471**, `testing.md` 18.871; **the roll back up on closing built in 0.11.497**, 18.896; **the focus sweep in 0.11.498**, 18.897 - **S4 built**); S5 the star (**built in 0.11.470**, `testing.md` 18.870).
 
-**Liquid Glass, a look of its own - ASKED on 17 November 2026; drawn and AGREED the same day** (`docs/liquidglass.html`, `astra.md` *Liquid Glass*; Diego: "Love the Liquid Glass!" - the nine decisions taken as recommended, LG1-LG7 in that order, after Starlight's first steps). **LG1, the two looks and the glass keys, built in 0.11.472** (`testing.md` 18.872). **LG2, the blur and the wallpaper's glass, built in 0.11.473** (`testing.md` 18.873) - which is also wallpaper glass's (G1) first half. **LG3, the lens's table, built in 0.11.474** (`testing.md` 18.874); its rim pass comes with LG4. **LG4 begun in 0.11.475**: the dock frosted (`testing.md` 18.875); the banners in 0.11.476 (18.876); menus in 0.11.477 (18.877); windows' grounds in 0.11.478 (18.878); the rim on windows and menus in 0.11.479 (18.879); sidebars and feet as glass, one `panel` for ten copies, in 0.11.487 (18.886) - **LG4 built**; left as refinements, a rim on the dock and banners - **built in 0.11.490** (18.889), each saying its glass's shape and the scene making a lens for its radius; a stack of banners stays flat - and a glass window's ground while it is stretched in a resize, **built in 0.11.491** (18.890); quick settings when they exist. **LG5 begun in 0.11.480**: the star, the glints, the warm rim on the window in front and the amber-and-indigo split (18.880); the beads in 0.11.481 (18.881); the amber glass plate in 0.11.482 (18.882); the star specular in 0.11.483 (18.883) - every cue drawn; a focus change composes only the parts of the window going back in 0.11.484 (18.884); the gallery's second picture, in Liquid Glass, in 0.11.485 (18.885) - **LG5 built**. **LG6 built in 0.11.488** (18.887): live glass for the dock, its lens, tips, banners and menus, behind Appearance's *Glass shows what is behind*, off by default; and the dock's lens made glass, which it never was. Owed from it: its cost measured on the M700 (`frames`, a film under the dock, on and off, under 1 ms a pass more), and the quarter-size blur if it is over. LG7 next. **The star and the plate left the looks in 0.11.496** (`astra.md`, *A desktop's style, a look's colours*; Diego, 18 November: "the theme is colors and transparency"): Liquid Glass chosen in Astra wears Astra's style, and Starlight's desktop file says its own cut, star and plate. `flat`, `title_bars` and `shadow` followed in 0.11.506 (Diego: "yes move all three to the desktop"; the corner was every look's already) - a desktop file says all six (`testing.md` 18.906). Owed from it: the amber *glass* plate's pixel check, which `x86-glass` made on Astra until the plate left the look - it belongs now on Starlight's desktop wearing a glass look.
+**Liquid Glass, a look of its own - ASKED on 17 November 2026; drawn and AGREED the same day** (`docs/liquidglass.html`, `astra.md` *Liquid Glass*; Diego: "Love the Liquid Glass!" - the nine decisions taken as recommended, LG1-LG7 in that order, after Starlight's first steps). **LG1, the two looks and the glass keys, built in 0.11.472** (`testing.md` 18.872). **LG2, the blur and the wallpaper's glass, built in 0.11.473** (`testing.md` 18.873) - which is also wallpaper glass's (G1) first half. **LG3, the lens's table, built in 0.11.474** (`testing.md` 18.874); its rim pass comes with LG4. **LG4 begun in 0.11.475**: the dock frosted (`testing.md` 18.875); the banners in 0.11.476 (18.876); menus in 0.11.477 (18.877); windows' grounds in 0.11.478 (18.878); the rim on windows and menus in 0.11.479 (18.879); sidebars and feet as glass, one `panel` for ten copies, in 0.11.487 (18.886) - **LG4 built**; left as refinements, a rim on the dock and banners - **built in 0.11.490** (18.889), each saying its glass's shape and the scene making a lens for its radius; a stack of banners stays flat - and a glass window's ground while it is stretched in a resize, **built in 0.11.491** (18.890); quick settings when they exist. **LG5 begun in 0.11.480**: the star, the glints, the warm rim on the window in front and the amber-and-indigo split (18.880); the beads in 0.11.481 (18.881); the amber glass plate in 0.11.482 (18.882); the star specular in 0.11.483 (18.883) - every cue drawn; a focus change composes only the parts of the window going back in 0.11.484 (18.884); the gallery's second picture, in Liquid Glass, in 0.11.485 (18.885) - **LG5 built**. **LG6 built in 0.11.488** (18.887): live glass for the dock, its lens, tips, banners and menus, behind Appearance's *Glass shows what is behind*, off by default; and the dock's lens made glass, which it never was. Owed from it: its cost measured on the M700 (`frames`, a film under the dock, on and off, under 1 ms a pass more), and the quarter-size blur if it is over. LG7 next. **The star and the plate left the looks in 0.11.496** (`astra.md`, *A desktop's style, a look's colours*; Diego, 18 November: "the theme is colors and transparency"): Liquid Glass chosen in Astra wears Astra's style, and Starlight's desktop file says its own cut, star and plate. `flat`, `title_bars` and `shadow` followed in 0.11.506 (Diego: "yes move all three to the desktop"; the corner was every look's already) - a desktop file says all six (`testing.md` 18.906). Owed from it: the amber *glass* plate's pixel check, which `x86-glass` made on Astra until the plate left the look - it belongs now on Starlight's desktop wearing a glass look. That check is owed no longer: Starlight's desktop and its plate were removed on 29 November 2026.
 Named by Diego: "Let's call it Liquid Glass". Diego: "Can we try another desktop style called glass inspired by this repo
 https://github.com/zakisheriff/Liquid-Glass", "It's the current asta but
 full glass". One more of Appearance's looks beside Starlight: today's Astra

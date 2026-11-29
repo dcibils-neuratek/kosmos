@@ -51,7 +51,7 @@ screen network vpn</pre>
 <li><b>Behind doors.</b> The keyring decides what to answer by the door a request came through. Who claims to be asking makes no difference. The SMB client's door hands it the password it signs in with; the mail server's and the VPN's do the same for theirs; Passwords' door lists, shows, edits and forgets. No other program holds any door, and the disk's door every program has reaches only <code>/Home</code>.</li>
 </ul>
 
-<p><b>What this protects, and its limits.</b> No program on this machine can read a password, list them or delete one. But nobody is asked for a password at boot: the keyring opens with a key kept on the same disk, beside the file. So <b>anybody at the keyboard</b> can open Passwords and press Show; and <b>a lost stick, or a copy of a QEMU disk image, gives up everything the keyring holds</b>, because the key is on the same disk as the file. This was chosen for convenience, knowing the cost. The login below is what changes it.</p>
+<p><b>What this protects, and its limits.</b> No program on this machine can read a password, list them or delete one. But nobody is asked for a password at boot: the keyring opens with a key kept on the same disk, beside the file. So <b>anybody at the keyboard</b> can open Passwords and press Show; and <b>a lost stick, or a copy of the disk's image, gives up everything the keyring holds</b>, because the key is on the same disk as the file. This was chosen for convenience, knowing the cost.</p>
 
 <h2>Private windows in JetSki</h2>
 
@@ -77,9 +77,9 @@ screen network vpn</pre>
 
 <p><b>When they run.</b> A server starts with the machine only if Servers has been told to start it, and on a development stick, whose boot line starts the command line by itself (<code>opt/kosmos/telnetd</code>). Otherwise each is started and stopped from Servers. While the screen or the command line is being served, the Deskbar shows it as a screen or a terminal, dim with nobody connected and lit while somebody is; clicking either opens Servers, where a session can be disconnected. Anyone at the keyboard has the whole machine, because nothing asks who they are.</p>
 
-<h2>What is designed and not built</h2>
+<h2>What is planned</h2>
 
-<p>A <b>login: one password, asked before the desktop.</b> One password and no user name, because there is one person on the machine. It would be asked at boot before any window, again after <kbd>Super</kbd> <kbd>L</kbd> or a few idle minutes, drawn by the window manager itself so that no application hears what is typed. The password would never be stored: what is stored is the keyring's key, sealed under a key made from the password by a slow hash, so the keyring opens only with the right password and its key no longer sits beside its file. And it would reach the network: the command line would ask for the same password before giving a prompt, and the screen would be served only by a machine that has one. It is designed (<code>docs/login.md</code>) and waiting to be agreed; it is the first of the two pieces of work pulled to the front of the roadmap on 29 November 2026. Until it is built, everything in <i>What this machine exposes today</i> above stands.</p>
+<p><b>A login</b>, agreed and not built yet. Kosmos will have one password and no user name, because there is one person on the machine. It is asked at boot, before any window opens, and again after <kbd>Super</kbd> <kbd>L</kbd> locks the screen. The password itself is never stored: it unseals the keyring, whose key then no longer sits on the disk beside its file, so a lost stick or a copied disk no longer gives up the passwords. The same password guards the network: the Command line asks for it before it gives a prompt, and the Screen is served only on a machine that has one. It will not encrypt <code>/Home</code>, which somebody holding the disk can still read.</p>
 
 <p>Also on the roadmap: per-launcher permissions, so a program is handed only what it declares; and the Command line and Screen servers off in a build marked stable.</p>
 
@@ -87,7 +87,7 @@ screen network vpn</pre>
 
 <ul>
 <li><b>Encryption is C, all of it</b>, in the Crypto Kit, with every primitive held by its specification's test vectors. A Lua program calls the operation and never does the arithmetic itself.</li>
-<li><b>Random numbers</b> come from the processor's own generator where it has one (RDRAND on a PC) or QEMU's virtual one, checked by Nebula before any program sees them.</li>
+<li><b>Random numbers</b> come from the processor's own generator where it has one (RDRAND on a PC) or a virtual machine's virtio-rng, checked by Nebula before any program sees them.</li>
 <li><b>No precompiled Lua.</b> Kosmos loads Lua only as source; Lua's bytecode loader checks nothing, so it is not used.</li>
 <li><b>A settings file cannot carry a program</b>: only values are read from it (<a href="preferences.html">Preferences</a>).</li>
 </ul>

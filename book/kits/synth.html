@@ -18,7 +18,7 @@
 
 <h2>What it is for</h2>
 
-<p>The Synth Kit renders sound from a song's notes and steps. <b>Groove</b>, the clip-launching music application, is its first user: its window shows the song and takes a person's clicks, keys and MIDI, and the kit plays. Flight uses it for its engine's sound. The sound is PulseMusic's - Diego's LÖVE application - converted line for line from its <code>dsp.lua</code> into C in doubles: the same oscillators with their polyBLEP corners, the same state-variable filter, the same drum models and the same Freeverb.</p>
+<p>The Synth Kit renders sound from a song's notes and steps. <b>Groove</b>, the clip-launching music application, is its first user: its window shows the song and takes a person's clicks, keys and MIDI, and the kit plays. Flight uses it for its engine's sound. The sound is PulseMusic's - the author's LÖVE application - converted line for line from its <code>dsp.lua</code> into C in doubles: the same oscillators with their polyBLEP corners, the same state-variable filter, the same drum models and the same Freeverb.</p>
 
 <p><b>Why it has a thread.</b> The engine renders a period at a time straight into the audio ring the stream gave, and sleeps a scheduler tick when it is far enough ahead. The window's Lua, its garbage collector and its drawing are never between a step and its sound. "Far enough ahead" is as few periods as this machine holds: a note is heard after everything queued before it, so a full ring of eight periods was 46 ms on every key. The kit starts with the ring full and comes down from there: one period fewer for each quarter second in which every wake found two still queued, and one more at once when a wake finds the ring empty.</p>
 

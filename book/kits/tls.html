@@ -113,7 +113,7 @@ conn:close()</pre>
 <ul>
 <li><b>Whom to trust</b>: Mozilla's roots, from <code>assets/ca/cacert.pem</code> (curl's copy), turned into BearSSL's anchors at build time by <code>brssl ta</code> into <code>build/host/tls_anchors.c</code>, plus any anchors a caller adds.</li>
 <li><b>The clock</b>: a certificate's dates are held to the machine's own clock, so a machine whose clock is wrong refuses certificates that are good.</li>
-<li><b>The randomness</b>: <code>SYS_ENTROPY</code>, the kernel's tested source (RDRAND, or virtio-rng under QEMU). A machine with none cannot make a client.</li>
+<li><b>The randomness</b>: <code>SYS_ENTROPY</code>, the kernel's tested source (RDRAND, or virtio-rng in a virtual machine). A machine with none cannot make a client.</li>
 <li><b>Sessions</b> are kept one per name and offered back only to a connection whose certificate checked out. A connection opened anyway never gets one.</li>
 </ul>
 

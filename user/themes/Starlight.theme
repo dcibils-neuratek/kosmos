@@ -1,25 +1,28 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-# Starlight: Astra with an identity of its own.
+# Starlight: night indigo and an amber flare, one of Astra's looks.
 #
 # Diego, 17 November 2026, of a review that made Astra nicer: "it looks
 # like macos exactly the same. no real personality", "we need to have some
 # identity like beos had or sgi irix had". Of three directions drawn in
 # `docs/astra.html`, "yes to starlight but dont replace the current astra
-# one" - so a look of its own, worn by the Starlight desktop
-# (`user/desktops/Starlight.desktop`) and offered among the looks; never
-# the default. Every colour below is that page's `.d-star.dark` tokens.
+# one". Every colour below is that page's `.d-star.dark` tokens.
 #
-# Night indigo, and the flare: an amber `tab`, which is the window in
-# front's plate - its title on an amber trapezoid at the header's left
-# (`docs/astra.md`, *Identity*, I2) - as it was BeOS's yellow tab. What is
-# written on the flare is a dark brown, never white. Selection and the
-# controls' accent are an astral blue, so the flare stays the window in
-# front's alone.
+# It was worn by a desktop of its own, Starlight, until that desktop was
+# removed on 29 November 2026 - Diego: "ive decided i want to remove the
+# pewter and starlight desktops and just leave astra. but before you delete
+# them i like a lot the color scheme of starlight and i want to add it to
+# the themes of astra". Its colours and its glass are all here, so chosen
+# in Appearance on Astra it is the whole of what Starlight looked like
+# save the desktop's own shapes - the amber plate, the star and the cut.
+#
+# Night indigo, and the flare: an amber `tab`, which the Deskbar's Kosmos
+# button wears (`strip`, below) - as BeOS's tab was yellow. What is written
+# on the flare is a dark brown, never white. Selection and the controls'
+# accent are an astral blue, so the flare stays the Kosmos button's.
 #
 name       = starlight
-# The star, the plate and the cut, flat or bevelled, a title bar's room and
-# the shadow are the desktop's style, not a look's (`desktops.lua`, M.STYLE;
-# Diego, 18 November 2026).
+# Flat or bevelled, a title bar's room and the shadow are the desktop's
+# style, not a look's (`desktops.lua`, M.STYLE; Diego, 18 November 2026).
 
 desktop    = #0b0c1f
 window     = #191b31
@@ -41,10 +44,9 @@ text_on    = #0d0f2a
 tab        = #f2a93b
 tab_idle   = #2a2d4c
 tab_text   = #1e1305
-tab_idle_text = #9b98ba
 
-# The Deskbar in the night, the flare kept for the window in front and the
-# Kosmos button's plate (`theme.lua`'s `strip`).
+# The Deskbar in the night, the flare kept for the Kosmos button's plate
+# (`theme.lua`'s `strip`).
 strip      = #141630
 strip_text = #ebe8f7
 desktop_text = #ffffff
@@ -60,12 +62,11 @@ stamp      = #34386a
 # Plex's faces at the sizes the fixed layout holds (`theme.lua`), as every
 # look has them.
 # **Nebula glass** (`docs/astra.md`, Starlight S3): the dock, the menus and
-# the banners are glass, the windows keep their ground - the plate is on
-# a header. The wallpaper's glass is shaded once, when it is made, from a
+# the banners are glass, the windows keep their ground. The wallpaper's glass is shaded once, when it is made, from a
 # violet dusk at the head of the screen to the night at its foot, with a
 # faint star dust in it; each surface's own tint is light over that, and
-# an amber horizon runs along its top. No rim: Starlight's edges are cut,
-# not bent.
+# an amber horizon runs along its top. No rim: Starlight's edges are not
+# bent.
 glass         = frosted
 glass_tint    = #2e191b31
 glass_blur    = 24

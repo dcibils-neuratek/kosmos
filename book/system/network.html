@@ -30,9 +30,9 @@ down when the network does (RFC 5681's congestion window). It does not do
 simultaneous opens. Its tables of connections and ports grow as they fill,
 with no compiled-in number to stop at.</p>
 
-<p>The card underneath is QEMU's virtio-net, driven inside the kernel, or an
-Intel card driven by a process (<code>user/drivers/net/e1000.c</code>, the
-M700's I219), which hands frames over through a declared protocol
+<p>The card underneath is a virtio-net card, driven inside the kernel, or an
+Intel gigabit card of the e1000 family, the I219 among them, driven by a
+process (<code>user/drivers/net/e1000.c</code>), which hands frames over through a declared protocol
 (<code>ethproto.h</code>).</p>
 
 <p class="why">The bytes travel in a region. A connection's data crosses
