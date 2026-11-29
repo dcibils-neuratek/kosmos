@@ -44896,3 +44896,43 @@ at least three of the eight later pings come back. Control, by hand: SEND
 never taken as the driver gone, and none come back. Not tried on the M700
 yet: a driver that did not come back there would leave it out of reach
 until somebody is in front of it.
+
+## 18.1058 The network stack comes back - daily driver 6, step 4
+
+The stack is the server every network client holds a piece of: a handle
+for each connection and bound port, and the rings behind them. A fresh
+stack has none of that, so what had to be built is how each holder finds
+out, and that the machine is reachable again after.
+
+- **Handles never name a stranger.** The stack numbers generations from
+  its epoch (`NET_EPOCH_SHIFT`, 20 bits up), kept with one more than the
+  last in a page init holds (`struct net_kept`), so an old handle names
+  nothing and is answered `NET_ERR_NO_HANDLE`.
+- **The address comes back.** The page says whether the last stack had its
+  address by DHCP or was given one; the new stack asks DHCP again, or gives
+  itself the same four addresses (`configure_given`, now one function for
+  `NET_OP_CONFIG` and this). The hold `wgd` asked for is kept there too.
+- **The card is taken over.** A driver whose stack died still holds its
+  ring and answered the new one `ETH_ERR_TAKEN`. `e1000.c` and `tg3.c`
+  remember who attached and, asked again while that process has ended
+  (`kosmos_process_ended`, now in `user/include/ended.h` for the stack and
+  the drivers alike), let the old ring go.
+- **The listeners listen again.** `fs.poll` returns a third value, the
+  listener over, and `netprogram.lua`'s `poll` listens again once the new
+  stack has an address, telling `telnetd`, `vncd` and `httpd` to end their
+  connections. Before, `telnetd` said `poll: 4294967295` and ended.
+- **The VPN moves out of the stack** into `struct vpn_kept`, a page init
+  holds for `wgd`; `NET_OP_TUN_WANTED` is gone and 20 is not reused.
+  `mdnsd` and `wgd` read "no handle" on their next push and bind or connect
+  again.
+
+Two checks. `x86-core`'s `ethernet` part, on QEMU's 82574L, types `kill
+net` after the driver's own kill: init starts the stack again, it says
+`stack 2`, the driver says `the new one takes it`, and at least two of the
+twelve later pings come back. `x86-telnetd` sends `kill net` through its
+own session, connects again within a minute, and runs `hello`. Controls,
+by hand, both suites together: the driver never giving the ring up - the
+takeover check fails and no ping comes back; `poll` ignoring a listener
+that is over - `telnetd` never listens again. `tg3.c` has the takeover too,
+compiled and not run, as QEMU has no Broadcom card.
+

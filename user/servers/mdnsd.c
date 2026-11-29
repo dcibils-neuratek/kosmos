@@ -62,6 +62,7 @@ static uint64_t tick_hz = 250u;     /* the scheduler, a second */
 static struct {
     bool bound;
     uint64_t handle;
+    long region;                    /* the ring's capability */
     struct tcp_ring *ring;
     uint64_t next_try;
 } port;
@@ -248,16 +249,60 @@ static void bind_port(void)
 
     port.bound = true;
     port.handle = rep.handle;
+    port.region = region;
     port.ring = (struct tcp_ring *)(uintptr_t)at;
     say_line("mdnsd: listening on 224.0.0.251 port 5353");
+
+    /* What is published, announced on it - again, after a stack that went. */
+    {
+        unsigned i;
+
+        for (i = 0; i < publisheds_n; i++) {
+            publisheds[i].announced = 0;
+            publisheds[i].next_announce = now();
+        }
+    }
+}
+
+/*
+ * **The stack went** (`docs/restart.md`, step 4): one started again knows
+ * nothing of this port, and says so - `NET_ERR_NO_HANDLE` to a PUSH. So the
+ * port is let go here too, and `bind_port` takes it again from the new
+ * stack within a second, where what this machine publishes is announced.
+ */
+static void port_lost(void)
+{
+    if (port.ring != NULL
+        && kosmos_share_unmap((unsigned long)(uintptr_t)port.ring,
+                              tcp_ring_pages(port.ring->bytes)) == 0) {
+        (void)kosmos_cap_drop(port.region);
+    }
+
+    port.bound = false;
+    port.ring = NULL;
+    port.next_try = 0;
+    say_line("mdnsd: the network stack went; binding the port again");
+}
+
+/* "There is something in the ring": a PUSH, and what it says of the port. */
+static void push(void)
+{
+    struct net_request req;
+    struct net_reply rep;
+
+    memset(&req, 0, sizeof(req));
+    req.op = NET_OP_PUSH;
+    req.handle = port.handle;
+
+    if (net_ask(&req, &rep, NULL) && rep.status == NET_ERR_NO_HANDLE) {
+        port_lost();
+    }
 }
 
 /* A message, to the group. */
 static void send_datagram(const uint8_t *m, unsigned n)
 {
     struct net_datagram d;
-    struct net_request req;
-    struct net_reply rep;
     unsigned k;
     uint32_t write, space;
 
@@ -286,11 +331,7 @@ static void send_datagram(const uint8_t *m, unsigned n)
     }
 
     tcp_ring_publish(&port.ring->out_write, write + (uint32_t)sizeof(d) + n);
-
-    memset(&req, 0, sizeof(req));
-    req.op = NET_OP_PUSH;
-    req.handle = port.handle;
-    (void)net_ask(&req, &rep, NULL);
+    push();
 }
 
 /* One question, to the group. */
@@ -541,6 +582,13 @@ static void learn_self(void)
     }
 
     self.next_look = now() + 5u * hz;
+
+    /* And whether the port is still the stack's: an empty PUSH, which a
+     * stack started since answers "no handle" (`port_lost`). */
+    if (port.bound) {
+        push();
+    }
+
     memset(&req, 0, sizeof(req));
     req.op = NET_OP_INFO;
 

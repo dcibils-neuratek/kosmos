@@ -56,6 +56,7 @@
 
 #include "kosmos.h"
 #include "bytes.h"
+#include "ended.h"
 #include "ethproto.h"
 #include "ethring.h"
 #include "netproto.h"
@@ -539,9 +540,6 @@ static struct {
         uint64_t token;
         long     life;
 
-        /* `wgd`'s, kept for a `wgd` started again (`NET_OP_TUN_WANTED`). */
-        uint8_t  wanted[NET_TUN_WANTED_HALVES][NET_PAYLOAD_MAX];
-        uint32_t wanted_len[NET_TUN_WANTED_HALVES];
     } tun;
 } net;
 
@@ -656,11 +654,15 @@ static void conn_clear(struct conn *c)
     c->generation = generation;
 }
 
-/* A slot just taken, named: the slot, and one more generation of it. */
+/* Where this stack's generations count from (`struct net_kept`). */
+static uint32_t generation_base;
+
+/* A slot just taken, named: the slot, and one more generation of it -
+ * counted above every handle an earlier stack handed out. */
 static void conn_named(struct conn *c)
 {
     c->generation++;
-    c->handle = ((uint64_t)c->generation << 32) | c->slot;
+    c->handle = ((uint64_t)(uint32_t)(generation_base + c->generation) << 32) | c->slot;
 }
 
 /*
@@ -1042,56 +1044,6 @@ static uint32_t asker(void)
     return kosmos_sender(&who) == 0 ? who.id : 0;
 }
 
-/*
- * **Whether a process has ended**, for a port it bound and never let go
- * (`docs/restart.md`, step 4). A server started again - `mdnsd` - asks for
- * the port its dead self held, and the stack, never told of the death, said
- * it was in use. Asked only then, so nothing here watches for deaths: ids
- * are never reused, so one the process table does not list has ended - and
- * one it lists as exited has too. A table too big to read whole says
- * nothing, and the port stays held.
- */
-static bool process_gone(uint32_t id)
-{
-    unsigned long room = 128;
-
-    if (id == 0) {
-        return false;
-    }
-
-    for (;;) {
-        struct proc_info *table = malloc(room * sizeof *table);
-        long n, i;
-
-        if (table == NULL) {
-            return false;
-        }
-
-        n = kosmos_proctable(table, room);
-
-        if (n >= 0 && (unsigned long)n < room) {
-            bool gone = true;
-
-            for (i = 0; i < n; i++) {
-                if (table[i].id == id) {
-                    gone = table[i].exited != 0;
-                    break;
-                }
-            }
-
-            free(table);
-            return gone;
-        }
-
-        free(table);
-
-        if (n < 0 || room >= 65536) {
-            return false;
-        }
-
-        room *= 2;
-    }
-}
 
 static bool send_frame(const uint8_t *dst, uint16_t type,
                        const uint8_t *body, unsigned length)
@@ -4187,6 +4139,68 @@ static void resolve(const struct net_request *req, uint64_t sender)
              : 0;
 }
 
+/* An address given by hand - by `.network`, through init's shell, or by
+ * what a stack before this one was given. */
+static void configure_given(const struct net_addr *address, const struct net_addr *netmask,
+                            const struct net_addr *gateway, const struct net_addr *dns)
+{
+    net.dhcp.on    = false;         /* an address by hand ends asking */
+    net.addressed_by = NET_ADDRESS_GIVEN;
+    net.address    = *address;
+    net.netmask    = *netmask;
+    net.gateway    = *gateway;
+    net.dns        = *dns;
+    net.configured = true;
+
+    /*
+     * And ask for the gateway straight away, rather than waiting for
+     * the first packet to fail.
+     *
+     * Almost every first packet goes through the router, so without
+     * this the first `ping` always reports one lost - which reads as a
+     * flaky network rather than as a cache that had not been filled.
+     */
+    (void)arp_ask(&net.gateway);
+
+    /*
+     * And the resolver, for exactly the same reason and it was missed.
+     *
+     * `send_ip` fails rather than queueing when it has no MAC for an
+     * address, so the *first* datagram to the resolver was always lost:
+     * the first name anybody looked up failed with "no route" and the
+     * second worked. That reads as a flaky network rather than as a
+     * cache nobody had filled, which is the sentence above this about
+     * the gateway, one address later.
+     *
+     * Not conditional on the resolver being on this subnet: `arp_ask`
+     * for something the router owns is answered by the router, and one
+     * frame that goes nowhere is cheaper than the question.
+     */
+    if (net.dns.byte[0] != 0) {
+        (void)arp_ask(&net.dns);
+    }
+}
+
+/* The page init keeps for the stack (`struct net_kept`), or NULL. */
+static struct net_kept *net_kept;
+
+/* How the address was had, kept for a stack started after this one. */
+static void kept_how(uint32_t how)
+{
+    if (net_kept == NULL) {
+        return;
+    }
+
+    net_kept->how = how;
+
+    if (how == NET_KEPT_GIVEN) {
+        memcpy(net_kept->address, net.address.byte, 4);
+        memcpy(net_kept->netmask, net.netmask.byte, 4);
+        memcpy(net_kept->gateway, net.gateway.byte, 4);
+        memcpy(net_kept->dns, net.dns.byte, 4);
+    }
+}
+
 static void serve(const struct message *msg, uint64_t sender)
 {
     struct net_request req;
@@ -4223,7 +4237,7 @@ static void serve(const struct message *msg, uint64_t sender)
         struct conn *named = (req.op == NET_OP_CLOSE) ? conn_at(req.handle) : NULL;
 
         if (!door && (req.op == NET_OP_TUN || req.op == NET_OP_TUN_STATE
-                      || req.op == NET_OP_TUN_HOLD || req.op == NET_OP_TUN_WANTED
+                      || req.op == NET_OP_TUN_HOLD
                       || (named != NULL && named->state == ST_TUN))) {
             if (cap >= 0) {
                 (void)kosmos_cap_drop(cap);
@@ -4256,6 +4270,7 @@ static void serve(const struct message *msg, uint64_t sender)
         /* Not over an address the machine was booted with. */
         if (!net.fixed) {
             dhcp_start();
+            kept_how(NET_KEPT_DHCP);
         }
 
         reply.status = NET_OK;
@@ -4263,42 +4278,8 @@ static void serve(const struct message *msg, uint64_t sender)
         return;
 
     case NET_OP_CONFIG:
-        net.dhcp.on    = false;         /* an address by hand ends asking */
-        net.addressed_by = NET_ADDRESS_GIVEN;
-        net.address    = req.address;
-        net.netmask    = req.netmask;
-        net.gateway    = req.gateway;
-        net.dns        = req.dns;
-        net.configured = true;
-
-        /*
-         * And ask for the gateway straight away, rather than waiting for
-         * the first packet to fail.
-         *
-         * Almost every first packet goes through the router, so without
-         * this the first `ping` always reports one lost - which reads as a
-         * flaky network rather than as a cache that had not been filled.
-         */
-        (void)arp_ask(&net.gateway);
-
-        /*
-         * And the resolver, for exactly the same reason and it was missed.
-         *
-         * `send_ip` fails rather than queueing when it has no MAC for an
-         * address, so the *first* datagram to the resolver was always lost:
-         * the first name anybody looked up failed with "no route" and the
-         * second worked. That reads as a flaky network rather than as a
-         * cache nobody had filled, which is the sentence above this about
-         * the gateway, one address later.
-         *
-         * Not conditional on the resolver being on this subnet: `arp_ask`
-         * for something the router owns is answered by the router, and one
-         * frame that goes nowhere is cheaper than the question.
-         */
-        if (net.dns.byte[0] != 0) {
-            (void)arp_ask(&net.dns);
-        }
-
+        configure_given(&req.address, &req.netmask, &req.gateway, &req.dns);
+        kept_how(NET_KEPT_GIVEN);
         reply.status = NET_OK;
         answer(sender, &reply);
         return;
@@ -4694,7 +4675,7 @@ static void serve(const struct message *msg, uint64_t sender)
             /* Held by a process that has ended: let go, and bound below
              * to the one asking. Its group is joined again there if this
              * one asks for it; left, if nobody here is in it, otherwise. */
-            if (process_gone(held->process)) {
+            if (kosmos_process_ended(held->process)) {
                 bool was = held->grouped;
                 struct net_addr group = held->group;
                 static const struct net_addr ROUTERS = { { 224, 0, 0, 2 } };
@@ -4938,6 +4919,11 @@ static void serve(const struct message *msg, uint64_t sender)
 
         net.tun.hold = (req.flags & NET_TUN_KILL_SWITCH) != 0;
 
+        /* Kept for a stack started after this one, which starts held. */
+        if (net_kept != NULL) {
+            net_kept->held = net.tun.hold ? 1u : 0u;
+        }
+
         if (was != net.tun.hold) {
             struct say_line line;
 
@@ -4950,32 +4936,6 @@ static void serve(const struct message *msg, uint64_t sender)
 
         reply.status = NET_OK;
         reply.state  = (uint32_t)net.tun.killed;
-        answer(sender, &reply);
-        return;
-    }
-
-    case NET_OP_TUN_WANTED: {
-        uint64_t half = req.handle;
-
-        if (half >= NET_TUN_WANTED_HALVES || req.length > NET_PAYLOAD_MAX) {
-            reply.status = NET_ERR_BAD_OP;
-            answer(sender, &reply);
-            return;
-        }
-
-        if (req.flags & NET_TUN_WANTED_SET) {
-            if (half == 0 && req.length == 0) {
-                memset(net.tun.wanted_len, 0, sizeof(net.tun.wanted_len));
-            } else {
-                memcpy(net.tun.wanted[half], req.payload, req.length);
-                net.tun.wanted_len[half] = req.length;
-            }
-        } else {
-            reply.length = net.tun.wanted_len[half];
-            memcpy(reply.payload, net.tun.wanted[half], reply.length);
-        }
-
-        reply.status = NET_OK;
         answer(sender, &reply);
         return;
     }
@@ -5463,7 +5423,8 @@ static void tun_door_main(unsigned long unused)
     }
 }
 
-void net_server(long endpoint, long console, long tun_door, long frames, long frames2)
+void net_server(long endpoint, long console, long tun_door, long frames, long frames2,
+                long kept_cap)
 {
     struct netinfo card;
     uint64_t hz;
@@ -5484,6 +5445,35 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
     net.console = console;
     wire.cap = -1;
     wire.region = -1;
+
+    /* How many stacks there have been, raised for this one. */
+    if (kept_cap >= 0 && kosmos_cap_check(kept_cap) == 0) {
+        long at = kosmos_mem_map(kept_cap);
+
+        if (at >= 0) {
+            struct net_kept *kept = (struct net_kept *)(uintptr_t)at;
+            uint32_t epoch = kept->magic == NET_KEPT_MAGIC ? kept->epoch + 1u : 0u;
+
+            if (epoch == 0) {
+                memset(kept, 0, sizeof(*kept));
+            }
+
+            kept->epoch = epoch;
+            kept->magic = NET_KEPT_MAGIC;
+            net_kept = kept;
+            generation_base = epoch << NET_EPOCH_SHIFT;
+
+            if (epoch > 0) {
+                struct say_line line;
+
+                say_begin(&line);
+                say_text(&line, "net: started again (stack ");
+                say_dec(&line, epoch + 1u);
+                say_text(&line, "); what the last one held is lost");
+                say_send(console, &line);
+            }
+        }
+    }
     net_endpoint = endpoint;
     net.tun.door = tun_door;
     net.tun.life = -1;
@@ -5680,6 +5670,41 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
     }
 
     net.next_id = 1;
+
+    /*
+     * **A stack started again asks for its address itself**, as init's
+     * shell asked for the first one: DHCP - sent once a card is attached,
+     * as at boot - or what `.network` gave. Not over an address the machine
+     * was booted with, which this stack has read for itself already.
+     */
+    /*
+     * **Held, if the one before was** (`docs/vpn.md` V6): a kill switch
+     * that let go when the stack died would let this one send through the
+     * card before `wgd` had a tunnel again - exactly when it is wanted.
+     */
+    if (net_kept != NULL && net_kept->epoch > 0 && net_kept->held != 0) {
+        struct say_line line;
+
+        net.tun.hold = true;
+        say_begin(&line);
+        say_text(&line, "net: held, as the stack before was - nothing out but the "
+                        "local network without a tunnel");
+        say_send(console, &line);
+    }
+
+    if (net_kept != NULL && net_kept->epoch > 0 && !net.fixed) {
+        if (net_kept->how == NET_KEPT_DHCP) {
+            dhcp_start();
+        } else if (net_kept->how == NET_KEPT_GIVEN) {
+            struct net_addr address, netmask, gateway, dns;
+
+            memcpy(address.byte, net_kept->address, 4);
+            memcpy(netmask.byte, net_kept->netmask, 4);
+            memcpy(gateway.byte, net_kept->gateway, 4);
+            memcpy(dns.byte, net_kept->dns, 4);
+            configure_given(&address, &netmask, &gateway, &dns);
+        }
+    }
 
     /*
      * Where sequence numbers start.

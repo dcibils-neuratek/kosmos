@@ -52,7 +52,7 @@
 #include "init/say.h"
 
 void wgd_server(long endpoint, long net_cap, long tun_cap, long console_cap,
-                long keyring_cap, long devices_cap);
+                long keyring_cap, long devices_cap, long kept_cap);
 
 #define KEY_SERVICE "wireguard"     /* a VPN's key: (this, the VPN's name) */
 #define RETRY_S     5u              /* a set-up that failed, tried again */
@@ -266,6 +266,7 @@ static struct {
     long     udp_region, tun_region;
     struct tcp_ring *udp_ring, *tun_ring;
     bool     push_udp, push_tun;
+    bool     lost;                  /* the stack knows neither handle: it went */
     bool     told_up;
     uint64_t told_ms;               /* when the stack was last told */
     uint64_t retry_ms;              /* a failed set-up, tried again then */
@@ -345,7 +346,10 @@ static void push(uint64_t handle)
     memset(&req, 0, sizeof(req));
     req.op = NET_OP_PUSH;
     req.handle = handle;
-    (void)net_ask(&dmsg, &dout, &req, &rep, -1, NULL);
+
+    if (net_ask(&dmsg, &dout, &req, &rep, -1, NULL) && rep.status == NET_ERR_NO_HANDLE) {
+        d.lost = true;
+    }
 }
 
 /* Closing a handle the stack gave, and unmapping its rings first. */
@@ -664,9 +668,14 @@ static void tell_stack(bool up)
 
     if (kosmos_call(tun_door, &dmsg, &dout) == 0 && dout.length >= sizeof(rep)) {
         memcpy(&rep, dout.data, sizeof(rep));
-        kosmos_lock(&lock);
-        shared.killed = rep.state;
-        kosmos_unlock(&lock);
+
+        if (rep.status == NET_ERR_NO_HANDLE) {
+            d.lost = true;          /* a stack started since: `tun0` is not its */
+        } else {
+            kosmos_lock(&lock);
+            shared.killed = rep.state;
+            kosmos_unlock(&lock);
+        }
     }
 
     if (d.told_up != up) {
@@ -874,6 +883,24 @@ static void data_main(unsigned long unused)
         if ((d.wg.st.up != 0) != d.told_up || now().ms - d.told_ms >= 1000u) {
             tell_stack(d.wg.st.up != 0);
         }
+
+        /*
+         * **The network stack went** (`docs/restart.md`, step 4): the one
+         * init started in its place knows neither the port nor `tun0`, and
+         * says so. Taken down here and set up again at once from what is
+         * wanted - the new stack, holding as the old one held, sends nothing
+         * through the card meanwhile.
+         */
+        if (d.lost) {
+            say_line("wgd: the network stack went; connecting again", NULL);
+            tear_down();
+            d.lost = false;
+            d.retry_ms = 0;
+            kosmos_lock(&lock);
+            shared.tunnel_open = false;
+            shared.state = VPN_STATE_CONNECTING;
+            kosmos_unlock(&lock);
+        }
     }
 }
 
@@ -908,85 +935,39 @@ static void hold(bool on)
 }
 
 /*
- * **The VPN that is on, left with the stack** (`docs/restart.md`, step 4;
- * `NET_OP_TUN_WANTED`): the stack outlives this process, so a `wgd` that
- * init starts again after a death asks it what was on and brings it up -
- * the configuration only, the key fetched from the keyring as `UP` does.
- * Forgotten on `DOWN`. Two halves, since a request carries 128 bytes.
+ * **The VPN that is on, kept past this process** (`struct vpn_kept`): the
+ * page init holds, written by the control thread on `UP` and `DOWN` and
+ * read once by the data thread as it starts. `on` is cleared first and set
+ * last, so a death halfway leaves nothing to bring back rather than half a
+ * configuration - and what is brought back is an `UP`, checked as any is.
  */
-static struct message wmsg, wout;       /* the control thread's */
-static struct message rmsg, rout;       /* the data thread's */
-
-static bool wanted_half(struct message *ask, struct message *answer,
-                        unsigned half, bool set, const void *bytes, uint32_t n,
-                        void *out, uint32_t room, uint32_t *got)
-{
-    struct net_request req;
-    struct net_reply rep;
-
-    memset(&req, 0, sizeof(req));
-    req.op = NET_OP_TUN_WANTED;
-    req.handle = half;
-    req.flags = set ? NET_TUN_WANTED_SET : 0u;
-    req.length = n;
-
-    if (n > 0) {
-        memcpy(req.payload, bytes, n);
-    }
-
-    memset(ask, 0, sizeof(*ask));
-    ask->length = sizeof(req);
-    memcpy(ask->data, &req, sizeof(req));
-
-    if (kosmos_call(tun_door, ask, answer) != 0 || answer->length < sizeof(rep)) {
-        return false;
-    }
-
-    memcpy(&rep, answer->data, sizeof(rep));
-
-    if (rep.status != NET_OK) {
-        return false;
-    }
-
-    if (out != NULL) {
-        *got = rep.length > room ? room : rep.length;
-        memcpy(out, rep.payload, *got);
-    }
-
-    return true;
-}
+static struct vpn_kept *kept;
 
 static void remember(const struct vpn_config *c)
 {
-    const uint8_t *b = (const uint8_t *)c;
-    uint32_t first = sizeof(*c) < NET_PAYLOAD_MAX ? sizeof(*c) : NET_PAYLOAD_MAX;
-
-    if (c == NULL) {
-        (void)wanted_half(&wmsg, &wout, 0, true, NULL, 0, NULL, 0, NULL);
+    if (kept == NULL) {
         return;
     }
 
-    if (!wanted_half(&wmsg, &wout, 0, true, b, first, NULL, 0, NULL)
-        || !wanted_half(&wmsg, &wout, 1, true, b + first, (uint32_t)sizeof(*c) - first, NULL, 0, NULL)) {
-        say_line("wgd: the stack did not keep the VPN that is on", NULL);
+    __atomic_store_n(&kept->on, 0u, __ATOMIC_RELEASE);
+
+    if (c != NULL) {
+        kept->config = *c;
+        kept->magic = VPN_KEPT_MAGIC;
+        __atomic_store_n(&kept->on, 1u, __ATOMIC_RELEASE);
     }
 }
 
 static bool recall(struct vpn_config *c)
 {
-    uint8_t *b = (uint8_t *)c;
-    uint32_t a = 0, z = 0;
-
-    if (!wanted_half(&rmsg, &rout, 0, false, NULL, 0, b, NET_PAYLOAD_MAX, &a) || a == 0
-        || !wanted_half(&rmsg, &rout, 1, false, NULL, 0, b + a, (uint32_t)sizeof(*c) - a, &z)) {
+    if (kept == NULL || kept->magic != VPN_KEPT_MAGIC
+        || __atomic_load_n(&kept->on, __ATOMIC_ACQUIRE) != 1u) {
         return false;
     }
 
-    return a + z == sizeof(*c);
+    *c = kept->config;
+    return true;
 }
-
-_Static_assert(sizeof(struct vpn_config) <= NET_TUN_WANTED_HALVES * NET_PAYLOAD_MAX,
-               "the VPN that is on fits the stack's two halves");
 
 static bool name_good(const char *name)
 {
@@ -1160,7 +1141,7 @@ static void serve(const struct vpn_request *rq, struct vpn_reply *rp)
 }
 
 void wgd_server(long endpoint, long net_cap, long tun_cap, long console_cap,
-                long keyring_cap, long devices_cap)
+                long keyring_cap, long devices_cap, long kept_cap)
 {
     struct sysinfo info;
     struct schedinfo s;
@@ -1173,6 +1154,14 @@ void wgd_server(long endpoint, long net_cap, long tun_cap, long console_cap,
     console = console_cap;
     keyring = keyring_cap;
     devices = devices_cap;
+
+    if (kept_cap >= 0 && kosmos_cap_check(kept_cap) == 0) {
+        long page = kosmos_mem_map(kept_cap);
+
+        if (page >= 0) {
+            kept = (struct vpn_kept *)(uintptr_t)page;
+        }
+    }
 
     if (kosmos_sysinfo(&info) == 0 && info.counter_hz != 0) {
         hz = info.counter_hz;

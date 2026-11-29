@@ -113,4 +113,23 @@ _Static_assert(sizeof(struct vpn_request) == 284, "vpn_request has no padding");
 _Static_assert(sizeof(struct vpn_reply) == 160, "vpn_reply has no padding");
 _Static_assert(sizeof(struct vpn_request) <= 2048, "a request fits in one message");
 
+/*
+ * **The VPN that is on, kept past `wgd`** (`docs/restart.md`, step 4): a
+ * page init makes and hands to `wgd` as its seventh capability, holding it
+ * while `wgd` - and the network stack - come and go. `UP` writes the
+ * configuration there, never the key, which the keyring keeps; `DOWN`
+ * clears it; a `wgd` started again asks its own door for that `UP`, which
+ * checks it as it checks any. It lived in the stack until the stack came
+ * back from a death too (0.12.135-0.12.140).
+ */
+#define VPN_KEPT_MAGIC  0x4b4e5056u         /* `VPNK` */
+
+struct vpn_kept {
+    uint32_t magic;
+    uint32_t on;                            /* 1 while `config` is the VPN that is on */
+    struct vpn_config config;
+};
+
+_Static_assert(sizeof(struct vpn_kept) <= 4096, "what wgd keeps fits a page");
+
 #endif /* KOSMOS_VPNPROTO_H */

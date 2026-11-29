@@ -54,6 +54,7 @@
 #include "ethring.h"
 #include "tg3_decode.h"
 #include "bytes.h"
+#include "ended.h"
 
 /*
  * The device kind: 7, which `kernel/syscall.h` keeps for this lane. The
@@ -426,6 +427,7 @@ static struct {
 
     struct eth_ring *ring;
     long          ring_cap;
+    uint32_t      attacher;         /* the process whose stack has the ring */
 } card;
 
 static void keep_answering(void);
@@ -1991,9 +1993,28 @@ static void answer(const struct message *msg, uint64_t sender, long cap,
         case ETH_OP_ATTACH: {
             long at;
 
+            /*
+             * An adapter answers one stack - but a stack that has ended
+             * attaches no more, and the one init started in its place
+             * (`docs/restart.md`, step 4) is given the card: the old ring
+             * let go, and the new one taken below. `e1000.c`'s, the same.
+             */
             if (card.ring != NULL) {
-                rep.error = ETH_ERR_TAKEN;
-                break;
+                if (!kosmos_process_ended(card.attacher)) {
+                    rep.error = ETH_ERR_TAKEN;
+                    break;
+                }
+
+                if (kosmos_share_unmap((unsigned long)(uintptr_t)card.ring,
+                                       (ETH_RING_REGION + 4095u) / 4096u) == 0) {
+                    (void)kosmos_cap_drop(card.ring_cap);
+                }
+
+                card.ring = NULL;
+                card.ring_cap = -1;
+                say_begin(line);
+                say_text(line, "tg3: the stack that had it has ended; the new one takes it");
+                say_send(console, line);
             }
 
             at = cap < 0 ? -1 : kosmos_mem_map(cap);
@@ -2005,6 +2026,12 @@ static void answer(const struct message *msg, uint64_t sender, long cap,
 
             card.ring = (struct eth_ring *)(uintptr_t)at;
             card.ring_cap = cap;
+
+            {
+                struct sender_info who;
+
+                card.attacher = kosmos_sender(&who) == 0 ? who.id : 0;
+            }
             about(&rep);
 
             say_begin(line);

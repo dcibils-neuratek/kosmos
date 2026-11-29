@@ -3666,7 +3666,13 @@ started again on the same endpoint is reached by everyone who held it.
    kept in a page init holds, so the Deskbar shows the next banner. **The
    Intel driver in 0.12.140** (18.1057): the stack finds it gone and
    attaches again, connections untouched; to be tried on the M700 with
-   Diego in front of it. Next, the stack itself.
+   Diego in front of it. **The stack itself in 0.12.141** (18.1058):
+   handles numbered above the last stack's, the address and the hold kept
+   in a page init holds, the card taken from the driver, the VPN's note
+   moved to `wgd`'s own page, and `telnetd`, `vncd` and `httpd` listening
+   again. Left from it: the Network Kit saying a connection lost on "no
+   handle" to every other client, and a check with a download and the VPN
+   under `kill net`. Next, audio.
 
 **x86-film-load runs dry once in about half its runs** (`testing.md`
 18.1056): the film's sound under four display-band spinners, the Playback

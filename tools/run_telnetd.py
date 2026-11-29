@@ -138,7 +138,29 @@ def talk(port):
 
     # And `open` with no desktop says so, and fails.
     results["open"] = session.run("open tracker").decode(errors="replace")
+
+    # **The network stack killed from here, and here again after**
+    # (`docs/restart.md`, step 4): init starts the stack again, which knows
+    # none of the last one's connections; telnetd ends its sessions, listens
+    # again once the new stack has its address, and the Mac connects anew.
+    session.sock.sendall(b"kill net\r\n")
+    time.sleep(2)
     session.close()
+
+    deadline = time.monotonic() + 60
+    again = None
+
+    while again is None:
+        try:
+            again = K.Session("127.0.0.1:%d" % port, timeout=20)
+        except (ConnectionError, OSError, socket.timeout):
+            if time.monotonic() > deadline:
+                raise
+
+            time.sleep(1)
+
+    results["again"] = again.run("hello").decode(errors="replace")
+    again.close()
 
 
 def wait_for(session, text, seconds=30):
@@ -267,6 +289,14 @@ def main():
         fails.append("a command split across two reads was typed into the "
                      "line: %r" % results.get("split"))
 
+    if ("Hello from a process of my own." not in results.get("again", "")
+            or "telnetd: the network stack went; listening again" not in out
+            or "telnetd: listening on port 23 again" not in out):
+        fails.append("after `kill net`, telnetd did not listen again and "
+                     "answer: %r\n    %s" % (results.get("again"), "\n    ".join(
+                         l for l in out.splitlines()
+                         if l.startswith(("telnetd", "net:", "init: the network")))))
+
     if " died: " in out:
         fails.append("something died: " + out[out.find(" died: ") - 80:][:400])
 
@@ -303,7 +333,7 @@ def main():
                          l for l in lonely.splitlines()
                          if "telnetd" in l or "TELNETD" in l))
 
-    checks = 14
+    checks = 15
 
     if fails:
         print("FAIL: %d of %d checks on telnetd:" % (len(fails), checks))
@@ -318,7 +348,7 @@ def main():
           "value in them, whole; a read given the next line typed; a failure's "
           "exit code; Control-C as Telnet's interrupt; no such program; a file "
           "put into new folders and back; a program pushed and run; open with "
-          "no desktop refused; a command split across two reads; nothing dead; and waiting for an address)."
+          "no desktop refused; a command split across two reads; listening again after the network stack was killed; nothing dead; and waiting for an address)."
           % (checks, len(BLOB)))
     return 0
 

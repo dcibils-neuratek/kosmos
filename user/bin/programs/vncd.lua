@@ -733,12 +733,16 @@ while true do
     if v.want then eager = true end
   end
 
-  local ready, arrived = fs.poll("/Network", reading, writing, net.listener,
-                                 eager and EAGER or IDLE)
+  local ready, arrived, lost = net:poll(reading, writing, eager and EAGER or IDLE)
 
   if not ready then
     print("vncd: poll: " .. tostring(arrived))
     break
+  end
+
+  -- The network stack started again, knowing none of these viewers.
+  if lost then
+    for at = #viewers, 1, -1 do close(at, "the network stack went") end
   end
 
   -- A viewer, from this network; anybody else was turned away.

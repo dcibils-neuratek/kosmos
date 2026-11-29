@@ -343,11 +343,19 @@ while true do
     end
   end
 
-  local ready, arrived = fs.poll("/Network", reading, writing, net.listener, 25)
+  local ready, arrived, lost = net:poll(reading, writing, 25)
 
   if not ready then
     net:note("poll: " .. tostring(arrived))
     break
+  end
+
+  -- The network stack started again, knowing none of these connections.
+  if lost then
+    for i = #live, 1, -1 do
+      live[i].conn:close()
+      live[i] = nil
+    end
   end
 
   --

@@ -521,12 +521,17 @@ while true do
 
   -- A child's output arrives on its console, which the network cannot wake
   -- this for: a tick while one runs, a tenth of a second otherwise.
-  local ready, arrived = fs.poll("/Network", reading, writing, net.listener,
-                                 running and 1 or 25)
+  local ready, arrived, lost = net:poll(reading, writing, running and 1 or 25)
 
   if not ready then
     print("telnetd: poll: " .. tostring(arrived))
     break
+  end
+
+  -- The network stack started again, knowing none of these connections:
+  -- each session ended, and the listener is already listening again.
+  if lost then
+    for at = #sessions, 1, -1 do close(at) end
   end
 
   -- Somebody new, from this network; anybody else was turned away.

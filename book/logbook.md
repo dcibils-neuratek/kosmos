@@ -7107,3 +7107,28 @@ pattern is what the notification server needs next.
 **Measured.** The discovery suite does it on a wire of its own: killed,
 started again, the port let go, announced and answered for - 48 s for all
 15 checks.
+
+## 29 November 2026 - The network survives its own crash
+
+**In short.** If the network stack - the server every connection goes
+through - dies, Kosmos starts it again, the machine gets its address back,
+and you can Telnet or VNC into it again a few seconds later.
+
+**What and why.** A new stack knows nothing of the old one's connections,
+and four things had to be made true for that to be safe. Old connection
+numbers must never point at someone's new connection, so each stack counts
+from where the last one stopped, kept in a page of memory init holds. The
+address has to come back, so that page also says whether it came from DHCP
+or was typed in. The card's driver was still holding the dead stack's
+connection to it and refused the new one; now a driver lets go once the
+process that held it has ended. And the programs that wait for visitors -
+Telnet, VNC, the web server - used to stop for good; now they notice their
+listener is gone and listen again.
+
+**Visible impact.** `kill net`, typed even from a Telnet session: that
+session ends, and a second one opened a few seconds later works.
+
+**Measured.** In QEMU, on the Intel card: the stack started again, the card
+handed over, and pings answered again; Telnet answered again inside a
+minute. Each check fails when the piece it covers is taken out.
+

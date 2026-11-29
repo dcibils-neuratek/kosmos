@@ -9,6 +9,7 @@
 --   p.listener, p.port, p.info          what `fs.listen` and `/Network` said
 --   p:note("10.0.2.2  connected")       a line in its log, and printed
 --   p:publish{ sessions = list }        its state, for the Servers window
+--   local ready, arrived, lost = p:poll(reading, writing, ticks)
 --   local conn, from = p:accept(1)      a connection, from a neighbour
 --   p:disconnects(function(from) ... return how_many end)
 --
@@ -223,6 +224,43 @@ function methods:accept(wait_ticks)
   end
 
   return conn, from
+end
+
+--
+-- **Waiting on the listener and `reading` and `writing`**, within
+-- `ticks`: what `fs.poll` answers - ready and arrived - and a third value,
+-- true when the network stack went and came back (`docs/restart.md`).
+-- A stack that started again knows none of the connections or the
+-- listener the last one held, so each program drops its own when that is
+-- true; the listener is made again here, waiting for the new stack to have
+-- an address. Nil and why when it could not listen again in a minute.
+--
+local AGAIN_SECONDS = 60
+
+function methods:poll(reading, writing, ticks)
+  local ready, arrived, over = fs.poll("/Network", reading, writing,
+                                       self.listener, ticks)
+
+  if ready and not over then return ready, arrived end
+
+  self:note("the network stack went; listening again")
+
+  local tick_hz = (sys.info() or {}).tick_hz or 250
+
+  for _ = 1, AGAIN_SECONDS do
+    local listener = fs.listen("/Network", self.port)
+
+    if listener then
+      self.listener = listener
+      self.info = fs.net_info("/Network") or self.info
+      self:note(("listening on port %d again"):format(self.port))
+      return {}, false, true
+    end
+
+    sys.sleep(tick_hz)
+  end
+
+  return nil, "could not listen on port " .. self.port .. " again"
 end
 
 --

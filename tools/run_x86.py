@@ -6528,7 +6528,8 @@ def ethernet(image, check):
              "-device", "qemu-xhci,id=usb0")
     out = boot(image, None, 120.0, extra=extra,
                typed=("ping 10.0.2.2", "ping 10.0.2.2", "kill e1000",
-                      "ping 10.0.2.2", "ping 10.0.2.2"))
+                      "ping 10.0.2.2", "ping 10.0.2.2", "kill net",
+                      "ping 10.0.2.2", "ping 10.0.2.2", "ping 10.0.2.2"))
 
     if out is None:
         check(False, "the machine would not boot with an Intel Ethernet card")
@@ -6539,6 +6540,8 @@ def ethernet(image, check):
     # the stack finds it gone at its next SEND or look and attaches again -
     # and the address, the stack's, never changed.
     after = out[out.find("kill e1000"):] if "kill e1000" in out else ""
+    stack = after[after.find("kill net"):] if "kill net" in after else ""
+    after = after[:len(after) - len(stack)]
 
     check("init: the Intel Ethernet driver started again" in after,
           "init did not start the Intel Ethernet driver again after `kill "
@@ -6551,6 +6554,25 @@ def ethernet(image, check):
           "%d pings came back after the driver was started again, of the 8 "
           "sent: the frames do not go through the new one"
           % len(re.findall(r"ttl=255 time=", after)))
+
+    # **The stack killed, and the network still there** (`docs/restart.md`,
+    # step 4): init starts it again on the same endpoint with the page it
+    # keeps; the driver lets the new stack take the ring the dead one held,
+    # and DHCP gives the address again.
+    told = "\n    ".join(l for l in stack.splitlines()
+                         if l.startswith(("net:", "e1000:", "init:")))
+
+    check("init: the network stack started again" in stack
+          and "net: started again (stack 2)" in stack,
+          "init did not start the network stack again after `kill net`:\n    "
+          + told)
+    check("e1000: the stack that had it has ended; the new one takes it" in stack,
+          "the driver did not give the dead stack's ring to the new one:\n    "
+          + told)
+    check(len(re.findall(r"ttl=255 time=", stack)) >= 2,
+          "%d pings came back after the stack was started again, of the 12 "
+          "sent: the new stack has no address, or no card"
+          % len(re.findall(r"ttl=255 time=", stack)))
 
     shown = "\n    ".join(l.strip() for l in out.splitlines()
                           if l.strip().startswith("e1000:"))

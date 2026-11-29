@@ -6918,12 +6918,17 @@ if role == ROLE_INIT then
   -- And the tunnel's door third (`docs/vpn.md` V4): `tun0`'s operations,
   -- taken through it alone, handed to `wgd` and to the shell to pass on to
   -- a program the image serves that declares `kosmos: needs tunnel`.
-  local wires = { NET_EP, CONSOLE_EP, NET_TUN_EP }
+  --
+  -- And fourth the page init keeps for it (`struct net_kept`): how many
+  -- stacks there have been, so one started again hands out no handle an
+  -- earlier one did (`docs/restart.md`, step 4).
+  local NET_KEPT = sys.memory(1)
+  local wires = { NET_EP, CONSOLE_EP, NET_TUN_EP, NET_KEPT }
 
   if ether_driver then wires[#wires + 1] = PCI_FRAMES_EP end
   if usb_driver then wires[#wires + 1] = FRAMES_EP end
 
-  local net = start("the network stack", ROLE_NET, wires, SPAWN_NET)
+  local net = start("the network stack", ROLE_NET, wires, SPAWN_NET, true)
 
   --
   -- **The SMB client** (`docs/sharing.md` step N2), after the stack it
@@ -7004,8 +7009,13 @@ if role == ROLE_INIT then
   -- stack's tunnel door, which nothing else in the system does but `tun`
   -- at the prompt, and the keyring's `vpn` door, which nothing else does.
   -- Idle until it is asked to connect.
+  --
+  -- Its seventh capability is the page the VPN that is on is kept in
+  -- (`struct vpn_kept`), which init holds while `wgd` and the stack come
+  -- and go (`docs/restart.md`, step 4).
+  local VPN_KEPT = sys.memory(1)
   start("the VPN", ROLE_WGD, { VPN_EP, NET_EP, NET_TUN_EP, CONSOLE_EP,
-                               KEYRING_VPN_EP, DEVICES_EP }, 0, true)
+                               KEYRING_VPN_EP, DEVICES_EP, VPN_KEPT }, 0, true)
 
   -- **smbd** (`docs/sharing.md` N12c), at every boot and idle: it opens no
   -- port until its own door, lent to the Servers window and `sharing`

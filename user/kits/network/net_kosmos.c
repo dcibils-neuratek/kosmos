@@ -897,7 +897,7 @@ static int pollset_collect(lua_State *L, int index, uint32_t want, int at)
 }
 
 /*
- * poll(cap, reading, writing, listener, ticks) -> ready, arrived
+ * poll(cap, reading, writing, listener, ticks) -> ready, arrived, over
  *
  * Two lists because they are two questions - see `NET_OP_POLL` in
  * `netproto.h`. What comes back is one list of whichever connections are
@@ -971,7 +971,13 @@ static int l_poll(lua_State *L)
 
     lua_pushboolean(L, listening && n > 0
                        && (pollset.set[listener_at].got & NET_WANT_ACCEPT) != 0);
-    return 2;
+
+    /* And whether the listener is over: a stack that started again knows
+     * nothing of it, and a listener it does not know is never going to
+     * have anybody arrive (`docs/restart.md`). */
+    lua_pushboolean(L, listening && n > 0
+                       && (pollset.set[listener_at].got & NET_GOT_OVER) != 0);
+    return 3;
 }
 
 

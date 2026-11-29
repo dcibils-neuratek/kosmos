@@ -110,10 +110,10 @@ each one lands.
 |---|---|---|
 | program store (`binfs`) | nothing: it serves the image's own files | 0.12.133 |
 | library store (`libfs`) | nothing: the same server over the libraries | 0.12.133 |
-| VPN (`wgd`) | its tunnel, which the stack already takes down with it; the VPN that was on is left with the stack (`NET_OP_TUN_WANTED`) and brought up again, held throughout | 0.12.135 |
+| VPN (`wgd`) | its tunnel, which the stack already takes down with it; the VPN that was on is kept in a page init holds (`struct vpn_kept`, 0.12.141 - it was kept in the stack, `NET_OP_TUN_WANTED`, from 0.12.135) and brought up again, held throughout | 0.12.135 |
 | discovery (`mdnsd`) | its port, which the stack lets go once its binder has ended; what it published, kept in a page init holds (`struct mdns_kept`) and announced again | 0.12.138 |
 | Intel driver | nothing above the card: the stack finds it gone at a SEND, or the look it takes once a second, and attaches again with the same ring; connections retransmit | 0.12.140 |
-| network stack | every connection, the address, the tunnel and `wgd`'s VPN kept with it; to be designed | |
+| network stack | every connection and bound port, said lost; the address, asked of DHCP again or given again from a page init holds (`struct net_kept`), and the hold `wgd` asked for; handles numbered above the last stack's; the card taken from the driver; `telnetd`, `vncd` and `httpd` listen again, `mdnsd` binds again and `wgd` connects again | 0.12.141 |
 | audio | streams opened again by the Synth Kit | |
 | notifications | its numbering, kept in a page init holds (`struct notify_kept`), so the Deskbar shows the next banner; the history before, lost and said | 0.12.139 |
 | `devices`, `appfs`, `drives` | `appfs`: every name in `/Running` | |
@@ -129,7 +129,7 @@ and reads it back through the same checks a request gets. It is the shape
 the notification server's numbering, which must keep rising across a
 restart, is kept the same way (0.12.139).
 
-### The network stack, designed before it is built
+### The network stack, designed before it is built - and built in 0.12.141
 
 The stack is the one server in step 4 whose clients each hold something
 of it: a handle per connection and per bound port, and a region of rings
@@ -158,6 +158,17 @@ each holder finds out, and what it does then.
    answers a new one `ETH_ERR_TAKEN`. So the driver takes the rule the
    stack took for ports (0.12.138): an attach while the one who attached
    has ended replaces it - asked of the process table only then.
+**As built (0.12.141).** Points 1, 3 and 4 as written: `struct net_kept`
+holds the epoch, how the address was had (DHCP, or given, with the four
+addresses) and the hold, and `struct vpn_kept` holds `wgd`'s VPN. Point 2
+landed for the programs that listen: `netprogram.lua`'s `poll` reads the
+listener over - a third value `fs.poll` now returns - listens again once
+the new stack has an address, and tells `telnetd`, `vncd` and `httpd` to
+end their connections. `mdnsd` and `wgd` read "no handle" on their next
+push and bind or connect again. Still to do: the Network Kit saying a
+connection lost on "no handle" to every other client, and the check in
+point 5 with a download and the VPN.
+
 5. **The check**: a download under way when `kill net` is typed is said lost,
    a second one started after it completes, Telnet answers again, and the
    VPN and discovery are back. Controls: the epoch not raised (an old handle

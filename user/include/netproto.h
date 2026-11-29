@@ -241,18 +241,11 @@
 #define NET_OP_TUN_HOLD   19u
 
 /*
- * **What the tunnel's server was last asked for** (`docs/restart.md`, step
- * 4): bytes `wgd` leaves with the stack, which outlives it, so a `wgd`
- * started again after a death brings up the VPN that was on. The stack
- * keeps them and never reads them. Two halves of `NET_PAYLOAD_MAX`, the
- * request's `handle` saying which: `flags` `NET_TUN_WANTED_SET` keeps
- * `length` bytes as that half (a first half of 0 bytes forgets both), and
- * without it the half is answered in the reply's payload. Through the
- * tunnel door alone.
+ * 20 was `NET_OP_TUN_WANTED`, the VPN that was on left with the stack for a
+ * `wgd` started again (0.12.135). The stack dies too now, and comes back, so
+ * it was the wrong place to keep it: `wgd` has a page of its own from init
+ * (`struct vpn_kept`). Not reused.
  */
-#define NET_OP_TUN_WANTED 20u
-#define NET_TUN_WANTED_SET   1u
-#define NET_TUN_WANTED_HALVES 2u
 
 #define NET_TUN_UP           1u
 #define NET_TUN_KILL_SWITCH  2u
@@ -307,6 +300,41 @@
  * connection's end names nothing, rather than whichever took the slot next.
  */
 #define NET_HANDLE_SLOT(h)  ((uint32_t)(h))
+
+/*
+ * **And a stack started again names nothing an old one handed out**
+ * (`docs/restart.md`, step 4). A fresh stack's slots would be taken from
+ * their first generation again, so a program's handle from before could
+ * name another program's new connection. So init holds a page for the
+ * stack, its fourth capability, with how many stacks there have been; each
+ * raises it as it starts, and a generation counts from that many times
+ * 2^20. An old handle then names nothing and is told `NET_ERR_NO_HANDLE` -
+ * which is how a program learns its connection was lost with the stack.
+ */
+#define NET_KEPT_MAGIC  0x4b54454eu         /* `NETK` */
+#define NET_EPOCH_SHIFT 20u
+
+/*
+ * And **how the address was had**, for the same stack: init's shell asks
+ * once, at boot - DHCP, or the address `.network` gives - and a stack
+ * started again asks for itself, the same way.
+ */
+#define NET_KEPT_NONE   0u
+#define NET_KEPT_DHCP   1u
+#define NET_KEPT_GIVEN  2u
+
+struct net_kept {                           /* 32 bytes, in one page */
+    uint32_t magic;
+    uint32_t epoch;                         /* stacks before this one */
+    uint32_t how;                           /* NET_KEPT_NONE, _DHCP, _GIVEN */
+    uint8_t  address[4];                    /* when given */
+    uint8_t  netmask[4];
+    uint8_t  gateway[4];
+    uint8_t  dns[4];
+    uint32_t held;                          /* the kill switch's hold, as `NET_OP_TUN_HOLD` left it */
+};
+
+_Static_assert(sizeof(struct net_kept) == 32, "the stack's page's shape is 32 bytes");
 
 /*
  * **What `NET_OP_POLL` waits on: a list in a region the caller owns.**

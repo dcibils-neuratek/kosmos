@@ -70,7 +70,8 @@ void binfs_server(long endpoint, int libraries);
 void appfs_server(long endpoint);
 void console_server(long endpoint);
 void ramfs_server(long endpoint);
-void net_server(long endpoint, long console, long tun_door, long frames, long frames2);
+void net_server(long endpoint, long console, long tun_door, long frames, long frames2,
+                long kept);
 
 /* Not a server anyone asks, and handed the console's endpoint rather than an
  * endpoint of its own: it is a driver, and it reports as a client. */
@@ -132,9 +133,10 @@ void smbfs_server(long endpoint, long net, long console, long keyring);
  * what it publishes in across a restart (`struct mdns_kept`), or -1. */
 void mdnsd_server(long endpoint, long net, long console, long kept);
 /* /Network/VPN (`docs/vpn.md` V4): its own endpoint, the stack's two doors,
- * the console's, the keyring's `vpn` door and the devices server's. */
+ * the console's, the keyring's `vpn` door, the devices server's, and the
+ * page init keeps the VPN that is on in (`struct vpn_kept`). */
 void wgd_server(long endpoint, long net_cap, long tun_cap, long console_cap,
-                long keyring_cap, long devices_cap);
+                long keyring_cap, long devices_cap, long kept_cap);
 void smbd_server(long net, long console, long disk, long door, long keyring, long mdns);
 void vmm_server(long running, long ram, long setup, long more1, long more2, long more3,
                 long more4);
@@ -1887,7 +1889,8 @@ int main(unsigned long arg)
 
     if (arg == ROLE_NET) {
         named("net");
-        net_server(0, 1, 2, 3, 4);
+        net_server(0, 1, 2, 4, 5, kosmos_cap_check(3) == 0 ? 3 : -1);
+        kosmos_exit(1);
     }
 
     if (arg == ROLE_POWERBUTTON) {
@@ -2026,7 +2029,8 @@ int main(unsigned long arg)
     if (arg == ROLE_WGD) {
         named("wgd");
         wgd_server(0, 1, 2, 3, kosmos_cap_check(4) == 0 ? 4 : -1,
-                   kosmos_cap_check(5) == 0 ? 5 : -1);
+                   kosmos_cap_check(5) == 0 ? 5 : -1,
+                   kosmos_cap_check(6) == 0 ? 6 : -1);
         kosmos_exit(0);
     }
 
