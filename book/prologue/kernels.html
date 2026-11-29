@@ -118,6 +118,12 @@
 
 <p>The most recent serious microkernel from a big company is Google's Fuchsia, whose kernel, Zircon, grew from Travis Geiselbrecht's small LK kernel. Geiselbrecht's earlier NewOS is also the kernel Haiku is built on. Fuchsia uses capabilities, which it calls handles, runs its drivers as processes, and gives each component its own view of the filesystem. It shipped on Google's Nest Hub in 2021. Whatever happens to it, it tells me that people who build operating systems for a living still think the idea is worth choosing.</p>
 
+<h2>The scheduler, which I keep studying</h2>
+
+<p>One part of the kernel has had more of my attention than any other over the years: the scheduler, the code that decides which thread runs next and for how long. I have been studying process scheduling for a long time, and how it shapes two things at once - how much work a machine gets done, and how it feels to use. Game mode, and giving the processor first to whatever needs an instant response, are the questions I keep coming back to.</p>
+
+<p>That is why Kosmos comes with a Scheduler, an application in Preferences that changes the scheduling policy in one click: Balanced, which is the strict priority bands; Fair, which is plain round robin; and Game mode, which gives one game a band of its own and a processor to itself while it is in front. It draws who ran on each processor over the last two seconds, so I can try a scenario or an idea, watch what it does, and switch back. <a href="../system/scheduler.html">The scheduler</a> has how the policies work underneath.</p>
+
 <h2>Where I stand</h2>
 
 <table>

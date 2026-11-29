@@ -12962,7 +12962,13 @@ said once, opened as it is). **NTFS read built on 28 November**
 USB sticks read only, BitLocker listed and not opened; **and internal
 disks on 29 November** (`docs/drives.md`, *Internal disks*, `testing.md`
 18.1062): the M700's SATA Windows volume at `/Drives` beside a stick's,
-the firmware's, recovery's and Kosmos's own partitions never read. The
+the firmware's, recovery's and Kosmos's own partitions never read. Read
+on the M700 that evening (Diego: "ntfs works!"). **Two follow-ups it
+showed**: on the first boot of a new build, init starts the NTFS server
+from the `ntfs.elf` on `/Home` at 1.5 s and `systemapps` updates that
+package at 4 s, so the old server serves until the next boot - an updated
+system package's server should be started again; and `libntfs-3g`'s
+messages reach the log without their line ends. The
 rest of the list keeps its order after them.
 
 **Two of them pulled to the front, 29 November 2026**, after the shell's

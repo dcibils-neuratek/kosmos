@@ -15,7 +15,8 @@
 --
 --   - **the modes as cards**, each saying what it is for, what it buys and
 --     what it costs - Balanced (the priority policy), Fair (round robin)
---     and Game mode, which is the next step (G3) and drawn as such;
+--     and Game mode (G3 and G4, built 14 October: a band of its own
+--     and a core of its own for one application);
 --   - **who ran**: a lane for each processor over the last two seconds,
 --     a colour a band, from what each core records at every tick
 --     (`sys.sched_lane`) - drawn by the kit's `ui.lanes`, which System
