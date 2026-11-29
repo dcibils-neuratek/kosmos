@@ -3662,7 +3662,15 @@ started again on the same endpoint is reached by everyone who held it.
    held throughout; **`mdnsd` in 0.12.138** (18.1055) - its port let go
    by the stack once its binder has ended, and what it published kept in a
    page init holds and announced again. `service` reached over Telnet in
-   0.12.136. Next, the network pair.
+   0.12.136. **Notifications in 0.12.139** (18.1056): their numbering
+   kept in a page init holds, so the Deskbar shows the next banner. Next,
+   the network pair.
+
+**x86-film-load runs dry once in about half its runs** (`testing.md`
+18.1056): the film's sound under four display-band spinners, the Playback
+Kit's input empty for one period. Measured on 0.12.136's sources as well, so
+it predates step 4's servers; to be found, with the kit's pass and the audio
+server's turn beside it.
 
 Order: after the I219's stick (*Nothing waits on hardware* step 5, its
 reset done as Linux's `e1000e` does it), then 1 to 3 with the network pair of step 4, then the

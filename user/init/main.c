@@ -118,9 +118,10 @@ void windowserver_server(long endpoint, long console_ep, long gpu_ep);
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door);
 
-/* /Notifications (`roadmap.md`, *Notifications*): its own endpoint, and the
- * console's to say what it was told. */
-void notify_server(long endpoint, long console);
+/* /Notifications (`roadmap.md`, *Notifications*): its own endpoint, the
+ * console's to say what it was told, and the page its numbering is kept in
+ * across a restart (`struct notify_kept`), or -1. */
+void notify_server(long endpoint, long console, long kept);
 
 /* Shares over the network (`docs/sharing.md` step N2): its own endpoint,
  * the network stack's to connect through, and the console's. */
@@ -1972,7 +1973,8 @@ int main(unsigned long arg)
 
     if (arg == ROLE_NOTIFY) {
         named("notify");
-        notify_server(0, 1);
+        notify_server(0, 1, kosmos_cap_check(2) == 0 ? 2 : -1);
+        kosmos_exit(1);
     }
 
     if (arg == ROLE_SMBFS) {

@@ -44848,3 +44848,28 @@ the goodbye when sharing stops comes from the new one. 15 checks, 48 s.
 Controls, by hand: the recall taken out, and Studio2 is neither announced
 nor answered for; the stack never letting a dead process's port go, and
 `mdnsd` never listens again.
+
+## 18.1056 Notifications come back - daily driver 6, step 4, `notify`
+
+A fresh notification server numbered from 1 again, and the Deskbar - which
+asks for what came after the last number it saw - would never have shown
+another banner. So the numbering is kept the way `mdnsd`'s publications
+are (18.1055): a page init makes and holds, handed over as the server's
+third capability (`struct notify_kept`, `notifyproto.h`), with the number the
+next post gets and the person's `keep`, written before the poster hears its
+number. One started again numbers on from there and says so: `notify:
+started again; numbering from 3, what was said before it lost`. The history
+is not kept; a page torn by a death costs at most a gap in the numbers,
+since a number at or past the last never names an entry.
+
+`x86-restart`: posted as 1; `service stop notify` and `start`, the next
+post is 2; `kill notify`, init starts it again, and the next is 3. Control,
+by hand: the page ignored, and the server started again numbers 1 after 1.
+
+**x86-film-load fails about half its runs alone, and not because of this.**
+It failed in the gates of 0.12.138 and 0.12.139 - "the kit's input ran dry
+under load ... 1 times" - and in two runs of four alone. With 0.12.136's
+sources put back for the measurement, before the stack's, mdnsd's, init's
+and notify's changes of 0.12.137-0.12.139, it failed three of five. Its
+earlier failures (0.12.21, 0.12.85, 0.12.91, 0.12.95) are the same line. It
+goes into the roadmap to find, apart from step 4.

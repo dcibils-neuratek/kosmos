@@ -110,6 +110,18 @@ def main():
         guest.type("hello")
         guest.wait_for("Hello from a process", "ran hello after service restart", since=mark)
 
+        # A number said before the notification server goes, to number on
+        # from (`docs/restart.md`, step 4).
+        def said(title):
+            mark = len(guest.seen)
+            guest.type("notify " + title)
+            guest.wait_for("notify: said, as ", "posted " + title, since=mark)
+            time.sleep(0.5)
+            got = re.search(r"notify: said, as (\d+)", guest.seen[mark:])
+            return int(got.group(1)) if got else None
+
+        first = said("Before")
+
         mark = len(guest.seen)
         guest.type("service stop notify")
         guest.wait_for("service: notify stopped", "stopped notify", since=mark)
@@ -128,6 +140,25 @@ def main():
         mark = len(guest.seen)
         guest.type("notify --list")
         guest.wait_for("notify: 0 kept", "asked the notification server started again", since=mark)
+
+        # Numbered on: the next post is the one after, not 1 again - which
+        # the Deskbar, asking for what came after the last it saw, needs.
+        after_start = said("After the start")
+        if first is None or after_start != first + 1:
+            fails.append("the notification server started again numbered %r after %r"
+                         % (after_start, first))
+
+        # And a death, which it comes back from now.
+        mark = len(guest.seen)
+        killed(guest, "notify", "the notification server", mark)
+        guest.wait_for("init: the notification server started again",
+                       "started the notification server again", since=mark)
+        guest.wait_for("notify: started again; numbering from",
+                       "the notification server said where it numbers from", since=mark)
+        after_death = said("After the death")
+        if after_start is None or after_death != after_start + 1:
+            fails.append("the notification server, after a death, numbered %r after %r"
+                         % (after_death, after_start))
 
         # Until init gives up: deaths two and three are restarts, four is not.
         for n in (2, 3):

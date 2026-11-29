@@ -45,6 +45,18 @@ static uint32_t first_id = 1;               /* the oldest that may be kept */
 static uint32_t next_id = 1;                /* the one the next post gets */
 static uint32_t held;                       /* kept, not removed */
 
+/* The page init keeps the numbering in (`struct notify_kept`), or NULL. */
+static struct notify_kept *kept_page;
+
+static void keep_numbers(void)
+{
+    if (kept_page != NULL) {
+        kept_page->next_id = next_id;
+        kept_page->keep = keep;
+        __atomic_store_n(&kept_page->magic, NOTIFY_KEPT_MAGIC, __ATOMIC_RELEASE);
+    }
+}
+
 static unsigned limit(void)
 {
     return (keep > 0 && keep < capacity) ? keep : capacity;
@@ -196,6 +208,7 @@ static void answer(const struct message *in, uint64_t sender)
     switch (req.op) {
     case NOTIFY_OP_POST:
         post(&req, rep);
+        keep_numbers();                 /* before the poster hears its number */
         break;
 
     case NOTIFY_OP_NEXT: {
@@ -239,6 +252,7 @@ static void answer(const struct message *in, uint64_t sender)
     case NOTIFY_OP_KEEP:
         keep = req.count;
         trim(0);
+        keep_numbers();
         break;
 
     default:
@@ -251,7 +265,7 @@ static void answer(const struct message *in, uint64_t sender)
     (void)kosmos_reply(sender, &out);
 }
 
-void notify_server(long endpoint, long console_cap)
+void notify_server(long endpoint, long console_cap, long kept_cap)
 {
     struct sysinfo info;
     unsigned long table_pages;
@@ -280,6 +294,36 @@ void notify_server(long endpoint, long console_cap)
 
     /* Zeroed by `kosmos_map`: every chunk unmapped until it is needed. */
     chunks = (struct notify_entry **)(uintptr_t)at;
+
+    /*
+     * **Started again**: numbered on from where the last one stopped, so
+     * no reader is shown a number twice, and the person's `keep` as it
+     * was. Read once, and held to what a number can be: one at or past
+     * the last never names an entry here, so a torn page costs at most a
+     * gap in the numbers.
+     */
+    if (kept_cap >= 0 && kosmos_cap_check(kept_cap) == 0) {
+        long page = kosmos_mem_map(kept_cap);
+
+        if (page >= 0) {
+            kept_page = (struct notify_kept *)(uintptr_t)page;
+
+            if (__atomic_load_n(&kept_page->magic, __ATOMIC_ACQUIRE) == NOTIFY_KEPT_MAGIC
+                && kept_page->next_id > 1u && kept_page->next_id < 0xffff0000u) {
+                struct say_line line;
+
+                first_id = next_id = kept_page->next_id;
+                keep = kept_page->keep;
+                say_begin(&line);
+                say_text(&line, "notify: started again; numbering from ");
+                say_dec(&line, next_id);
+                say_text(&line, ", what was said before it lost");
+                say_send(console, &line);
+            }
+
+            keep_numbers();
+        }
+    }
 
     {
         struct say_line line;

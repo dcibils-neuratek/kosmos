@@ -114,7 +114,7 @@ each one lands.
 | discovery (`mdnsd`) | its port, which the stack lets go once its binder has ended; what it published, kept in a page init holds (`struct mdns_kept`) and announced again | 0.12.138 |
 | Intel driver, network stack | the stack attaches again; open connections said lost | |
 | audio | streams opened again by the Synth Kit | |
-| notifications | numbers must keep rising across a restart | |
+| notifications | its numbering, kept in a page init holds (`struct notify_kept`), so the Deskbar shows the next banner; the history before, lost and said | 0.12.139 |
 | `devices`, `appfs`, `drives` | `appfs`: every name in `/Running` | |
 | `diskfs` | its journal is replayed; open files said lost | |
 | xHCI | keyboard, mouse and the stick under `/Home` found again | |
@@ -125,8 +125,8 @@ each one lands.
 to remember: init makes it, hands it over as a capability, and holds it
 while the server comes and goes; the server writes it in a declared shape
 and reads it back through the same checks a request gets. It is the shape
-the notification server's numbering wants too, which must keep rising
-across a restart.
+the notification server's numbering, which must keep rising across a
+restart, is kept the same way (0.12.139).
 
 ## Step 5: a system application
 

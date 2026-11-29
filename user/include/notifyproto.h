@@ -94,4 +94,24 @@ _Static_assert(sizeof(struct notify_reply) == 632,
 _Static_assert(sizeof(struct notify_reply) <= 2048,
                "a notify reply must fit in one message");
 
+/*
+ * **The numbering, kept past the server** (`docs/restart.md`, step 4). init
+ * makes one page and hands it to the notification server as its third
+ * capability, holding it while the server comes and goes. The server writes
+ * the number its next post gets, and the person's `keep`, before it answers
+ * any request that changed them; one started again numbers on from there,
+ * so the Deskbar - which asks for what came after the last number it saw -
+ * shows the next banner. The history is not kept: it is lost, and said so.
+ */
+#define NOTIFY_KEPT_MAGIC  0x4b544f4eu      /* `NOTK` */
+
+struct notify_kept {                        /* 16 bytes, in one page */
+    uint32_t magic;
+    uint32_t next_id;                       /* the one the next post gets */
+    uint32_t keep;                          /* the person's; 0 is the ceiling */
+    uint32_t pad;
+};
+
+_Static_assert(sizeof(struct notify_kept) == 16, "the notify page's shape is 16 bytes");
+
 #endif /* KOSMOS_NOTIFYPROTO_H */

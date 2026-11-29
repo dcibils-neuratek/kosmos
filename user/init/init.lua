@@ -7090,7 +7090,14 @@ if role == ROLE_INIT then
 
   -- And the notification server, which needs nothing but the console to say
   -- what it was told: who sent a post is the kernel's to say (`SYS_SENDER`).
-  start("the notification server", ROLE_NOTIFY, { NOTIFY_EP, CONSOLE_EP })
+  --
+  -- **It comes back** (`docs/restart.md`, step 4): its numbering is kept in
+  -- the page below, which init holds, so one started again numbers on and
+  -- the Deskbar, asking for what came after the last it saw, shows the
+  -- next banner. What was said before is lost, and the server says so.
+  local NOTIFY_KEPT = sys.memory(1)
+  start("the notification server", ROLE_NOTIFY, { NOTIFY_EP, CONSOLE_EP, NOTIFY_KEPT },
+        0, true)
 
   --
   -- And its address, which init asks for or gives because the stack has no
