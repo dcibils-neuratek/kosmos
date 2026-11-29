@@ -11820,6 +11820,10 @@ the applications make the system useful, and is not pulled forward.
       (`mailcompose.lua`, `draw_suggestions`) and the IDE (`ide.lua`, step
       5) each draw a list of their own already; the address field's is
       written as one kit piece, and the other two move onto it after.
+      **Built in 0.12.131** (`testing.md` 18.1048): `ui.suggestions` in the kit,
+      and JetSki's `suggest.lua` filling it - the search or the address,
+      five pages of History, three favorites; Up, Down, Return, Escape and
+      a press. Mail's and the IDE's lists are still to move onto it.
     - *The start page* (Diego, 17 November 2026: "jetski needs a new empty
       page with my favorites and or with out top 20 sites added as
       favorites so we can clik and open them", with Safari's start page

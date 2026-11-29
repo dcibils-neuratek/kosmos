@@ -602,6 +602,7 @@ def use(guest, R, dump, window, mark):
     failed.extend(downloaded(guest, R))
     failed.extend(saved_page(guest))
     failed.extend(menued(guest, R, window, sw, sh))
+    failed.extend(suggested(guest, R, window, sw, sh))
     failed.extend(settings(guest, R, window, sw, sh))
     failed.extend(inspected(guest, R, window, sw, sh))
     failed.extend(stopped(guest, R, window, sw, sh))
@@ -777,6 +778,83 @@ def menued(guest, R, window, sw, sh):
         if not said(guest, since, "jetski: " + word, 10):
             failed.append("%s did not say %s: %s" % (key, word, re.findall(r"jetski: [^\r\n]*",
                                                                       guest.seen[since:])[-3:] or "nothing said"))
+    return failed
+
+
+def suggested(guest, R, window, sw, sh):
+    """**Suggestions under the address field** (`docs/webkit.html`, *Typing
+    in the address field*; `suggest.lua`): letters typed offer the search
+    first and then the pages of History they are in; Down chooses the page
+    - its row drawn chosen - and Return goes there. Escape puts the list
+    away, and a press on a row goes as Return does."""
+    failed = []
+    other = Page.address + "other.html"
+    offered = re.compile(r"jetski: suggests (\d+): ([^;\r\n]*); row 2 at (\d+),(\d+)")
+
+    def typed(word):
+        since = len(guest.seen)
+        guest.sendkey("ctrl-l")
+        time.sleep(0.6)
+        for k in keys_for(word):
+            guest.sendkey(k)
+            time.sleep(0.05)
+        end = time.monotonic() + 15
+        while time.monotonic() < end:
+            guest._read_available()
+            got = offered.findall(guest.seen[since:])
+            if got and got[-1][1].startswith(word + " |"):
+                return got[-1]
+            time.sleep(0.25)
+        return None
+
+    got = typed("other")
+    if not got:
+        return ["\"other\" typed in the address field offered nothing: %s"
+                % (re.findall(r"jetski: [^\r\n]*", guest.seen)[-3:] or "nothing said")]
+    rows = got[1].split(" | ")
+    print("suggested: " + got[1])
+    if rows[0] != "other" or other not in rows[1:]:
+        failed.append("\"other\" was not offered as a search first and %s after it: %s" % (other, got[1]))
+    x, y = window[0] + int(got[2]), window[1] + int(got[3])
+    box = [x - 120, y - 8, 240, 16]
+    before = guest.screendump()
+    since = len(guest.seen)
+    guest.sendkey("down")
+    time.sleep(0.8)
+    shot = guest.screendump()
+    R.write_png(os.path.join(KEPT, "jetski-suggestions.png"), shot)
+    lit = changed_in(R, before, shot, box)
+    print("suggested: row 2 %.1f%% changed when chosen" % (lit * 100))
+    if lit < 0.2:
+        failed.append("Down did not draw the second suggestion chosen: %.1f%% of it changed" % (lit * 100))
+    guest.sendkey("ret")
+    if not said(guest, since, "jetski: suggestion taken: " + other, 10) \
+       or not said(guest, since, "jetski: loaded " + other, 30):
+        failed.append("Down and Return did not go to %s: %s"
+                      % (other, re.findall(r"jetski: [^\r\n]*", guest.seen[since:])[-3:] or "nothing said"))
+
+    # Escape puts it away; typed again, a press on the row goes there.
+    got = typed("other")
+    since = len(guest.seen)
+    guest.sendkey("esc")
+    if not said(guest, since, "jetski: suggests none", 10):
+        failed.append("Escape did not put the suggestions away")
+    guest.sendkey("backspace")
+    if not said(guest, since, "jetski: suggests 2", 10) and not offered.search(guest.seen[since:]):
+        failed.append("a letter taken back did not offer again")
+    got = offered.findall(guest.seen[since:])
+    if got:
+        since = len(guest.seen)
+        x, y = window[0] + int(got[-1][2]), window[1] + int(got[-1][3])
+        guest.mouse_to(*R._to_tablet(x, y, sw, sh))
+        time.sleep(0.4)
+        guest.mouse_button(True)
+        time.sleep(0.15)
+        guest.mouse_button(False)
+        if not said(guest, since, "jetski: suggestion taken: ", 10):
+            failed.append("a press on a suggestion did not take it: %s"
+                          % (re.findall(r"jetski: [^\r\n]*", guest.seen[since:])[-3:] or "nothing said"))
+        said(guest, since, "jetski: loaded ", 30)
     return failed
 
 

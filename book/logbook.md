@@ -6989,3 +6989,22 @@ any BitLocker partition beside it marked as such.
 time and read the test stick in 288 transfers; keeping 2 MB in small
 blocks, and sending big files straight through, made it 13. The free
 space matches what macOS's own NTFS counts, to the byte.
+
+## 29 November 2026 - Suggestions in JetSki's address field
+
+**In short.** Typing in JetSki's address field now offers, under it, the
+search those words would make, then pages you have visited whose address or
+title has them, then your favorites. Up and Down choose, Return goes.
+
+**What and why.** It is the first of the four browser basics left (daily
+driver 3). The list itself is a piece of the UI kit, `ui.suggestions`, not
+JetSki's: Mail's address suggestions and the IDE's name suggestions each
+draw their own today, and they are to move onto this one, so there is one
+list of the kind in the system rather than three.
+
+**What you see.** A rounded list under the field, the chosen row in the
+accent colour, each history page with its day ("today", "yesterday").
+
+**Measurements.** History is read once when you start typing - the newest
+400 pages - and searched in memory after, so a key costs no disk messages.
+

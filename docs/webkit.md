@@ -643,11 +643,24 @@ letters are typed; the arrows choose, Return goes, Esc closes. **One list in
 the kit**: `ui.suggestions`, a view under any field that is handed rows -
 a mark, a line, a dimmer line, and a heading between groups - and says
 which one was taken. It draws nothing about where the rows come from.
-JetSki asks `history.search` and `favorites.lua`; Mail's composer
-(`mailcompose.lua`, `draw_suggestions`) and the IDE (`ide.lua`, step 5) move
-onto it after, each in its own revision with its own suite, and their two
-lists go. History's search is the one door to the files under
-`/Home/Settings/JetSki/History`; nothing reads them another way.
+Mail's composer (`mailcompose.lua`, `draw_suggestions`) and the IDE
+(`ide.lua`, step 5) move onto it after, each in its own revision with its
+own suite, and their two lists go.
+
+**Built in JetSki** (`suggest.lua`, one of its files). What Return would do
+with the words comes first - a search, or the address - then up to five
+pages of History whose address or title has them, a page whose host begins
+with them before one that only has them somewhere, each saying its day;
+then up to three favorites. **History is read once a typing**, by
+`history.lately` - the newest 400 pages, each once - when the field is first
+typed into, and filtered in memory after: `history.search` reads every
+day's file, and thirty files a letter would be thirty messages to `/Home`
+a key. `history.lua` stays the one door to the files under
+`/Home/Settings/JetSki/History`. The favorites are the star's own list,
+already in hand. The list's keys go to it before the field's - Up, Down,
+Return, Escape - so the field never sees them while it shows, and it goes
+away when the field is let go. A private window offers history too, as
+Safari's and Chrome's do: it reads, and writes none.
 
 **The session, after any stop.** What is built: Settings' *When JetSki
 opens: the tabs it had*, and the addresses written as tabs change, so a

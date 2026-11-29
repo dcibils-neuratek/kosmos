@@ -3006,6 +3006,162 @@ function ui.field(spec)
 end
 
 --
+-- **Suggestions under a field** (`docs/webkit.md`, *A day's browsing,
+-- finished*; drawn in `docs/webkit.html`, *Typing in the address field*):
+-- rows in groups, each group after the first under a heading, one row
+-- chosen - the first, to begin with, so Return does what the field alone
+-- would have - Up and Down to move, Return or a press to take one, Escape
+-- to put the list away.
+--
+-- **One piece for every list of the kind.** JetSki's address field is the
+-- first; Mail's composer and the IDE's names each draw a list of their own
+-- (`mailcompose.lua`'s `draw_suggestions`, `ide.lua`'s `suggest`) and are
+-- to move onto this (`roadmap.md`). The caller places it, says what is in
+-- it and hands it the keys before its field; it draws, and answers keys
+-- and presses.
+--
+--   local s = ui.suggestions{ w = 600, on_choose = function(self, row) end }
+--   s:set({ { rows = { { icon = "search", text = "saturn rings",
+--                        dim = "search", right = "Return" } } },
+--           { heading = "History", rows = { ... } } })
+--   if s:key(c) then return true end      -- in the field's key, first
+--
+-- A row is `{ icon, text, dim, right }` and whatever else its caller wants
+-- back when it is taken - an address, a name. `dim` follows the text,
+-- greyed; `right` sits at the row's end.
+--
+function ui.suggestions(spec)
+  local v = ui.view(spec)
+  v.control = v.control or "suggestions"
+  v.hidden = true
+  v.groups, v.rows, v.at, v.on = {}, {}, {}, nil
+
+  local PAD, ROW, HEADING, ICON = 6, 30, 24, 15
+
+  -- What is in it: its rows laid out, the first chosen, and as tall as they
+  -- are. Nothing to show is hidden.
+  function v:set(groups)
+    self.groups, self.rows, self.at = groups or {}, {}, {}
+
+    local y, heads = PAD, {}
+
+    for _, g in ipairs(self.groups) do
+      local rows = g.rows or {}
+
+      if #rows > 0 then
+        if g.heading and #self.rows > 0 then
+          heads[#heads + 1] = { y = y, text = tostring(g.heading) }
+          y = y + HEADING
+        end
+
+        for _, r in ipairs(rows) do
+          self.rows[#self.rows + 1] = r
+          self.at[#self.rows] = y
+          y = y + ROW
+        end
+      end
+    end
+
+    self.heads = heads
+    self.h = y + PAD
+    self.on = #self.rows > 0 and 1 or nil
+    self.hidden = #self.rows == 0
+  end
+
+  -- Put away; true when it was showing.
+  function v:close()
+    if self.hidden then return false end
+    self.hidden = true
+    return true
+  end
+
+  -- Row `i` taken: the list put away, and its caller told.
+  function v:choose(i)
+    local r = self.rows[i]
+    if not r then return false end
+    self.hidden = true
+    if self.on_choose then self.on_choose(self, r) end
+    return true
+  end
+
+  -- Where row `i` is, in this view: for whoever drives the window from
+  -- outside, as a suite does.
+  function v:row_box(i)
+    if not self.at[i] then return nil end
+    return PAD, self.at[i], self.w - 2 * PAD, ROW
+  end
+
+  function v:draw(g)
+    g:fill_round(0, 0, self.w, self.h, theme.line, 10)
+    g:fill_round(1, 1, self.w - 2, self.h - 2, theme.window, 9)
+
+    for _, h in ipairs(self.heads or {}) do
+      g:text(PAD + 10, h.y + (HEADING - gfx.height("label")) // 2 + 2,
+             h.text:upper(), theme.text_dim, nil, "label")
+    end
+
+    local ty = (ROW - gfx.height()) // 2
+
+    for i, r in ipairs(self.rows) do
+      local y, on = self.at[i], (i == self.on)
+      local ink = on and theme.text_on or theme.text
+      local dim = on and theme.text_on or theme.text_dim
+      local x, right = PAD + 10, self.w - PAD - 10
+
+      if on then g:fill_round(PAD, y, self.w - 2 * PAD, ROW, theme.accent, 6) end
+      if r.icon then g:line_icon(x, y + (ROW - ICON) // 2, r.icon, dim) end
+      x = x + ICON + 10
+
+      if r.right and r.right ~= "" then
+        local rw = gfx.measure(r.right)
+        g:text(right - rw, y + ty, r.right, dim)
+        right = right - rw - 16
+      end
+
+      local text = ui.fitted(tostring(r.text or ""), right - x)
+      g:text(x, y + ty, text, ink)
+      x = x + gfx.measure(text) + 8
+
+      if r.dim and r.dim ~= "" and right - x > 40 then
+        g:text(x, y + ty, ui.fitted(r.dim, right - x), dim)
+      end
+    end
+  end
+
+  -- Up and Down round the rows, Return the chosen one, Escape away: true
+  -- for a key that was the list's, so its field never sees it.
+  function v:key(c)
+    if self.hidden or not self.on then return false end
+
+    if c == keys.UP or c == keys.DOWN then
+      self.on = (self.on - 1 + (c == keys.DOWN and 1 or -1)) % #self.rows + 1
+      return true
+    end
+
+    if c == 10 or c == 13 then return self:choose(self.on) end
+    if c == 27 then return self:close() end
+
+    return false
+  end
+
+  function v:mouse(action, _, y)
+    if action ~= "press" then return true end
+
+    for i = 1, #self.rows do
+      if y >= self.at[i] and y < self.at[i] + ROW then
+        self.on = i
+        self:choose(i)
+        break
+      end
+    end
+
+    return true
+  end
+
+  return v
+end
+
+--
 -- **A path as a row of targets**: `/ > home > Desktop`, each name going there
 -- when pressed, and the last - where you already are - drawn full and going
 -- nowhere. Tracker's, moved here on 18 September when the Open and Save

@@ -16,8 +16,9 @@
 --   wm jetski:--private                    a private window (`docs/private.md`)
 --   wm "jetski:--private https://..."      a private window on that page
 --
---   Control-L    type an address
---   Escape       the address as it was
+--   Control-L    type an address; what it may be is offered under it,
+--                Up and Down to choose, Return to go (`suggest.lua`)
+--   Escape       the suggestions away, then the address as it was
 --   Control-T    a new tab           Super-1..9  that tab
 --   Control-O    an HTML file from the disk, by the Open window;
 --                one dropped on the window opens as well
@@ -797,6 +798,10 @@ end
 STOP = part("stopped")
 
 SET = part("settings")
+
+-- The suggestions under the address field (`suggest.lua`).
+J.field = field
+J.S = part("suggest")
 
 -- The pointer passing over, nothing held: links light up, and say so.
 use("/Kosmos/Libraries/wmproto.lua").track(win.handle, true)
@@ -1779,7 +1784,7 @@ local inset = { gen = nil, view = nil }        -- gen nil: no inset shown
 
 local function page_clear()
   return SET.view.hidden and not STOP.now() and not refusal
-         and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden
+         and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
 end
 
 local function inset_off()
@@ -1840,6 +1845,7 @@ local function frame(page_only)
   take_damage()
 
   lay_lock()
+  J.S.follow()
   shield_said()
   back.disabled = not page.can_back
   forward.disabled = not page.can_forward
@@ -1881,6 +1887,7 @@ local function frame(page_only)
     ui.paint_view(shieldpanel, s, shieldpanel.x, shieldpanel.y)
   end
   if not DL.panel.hidden then ui.paint_view(DL.panel, s, DL.panel.x, DL.panel.y) end
+  J.S.paint(s)
 
   s:fill(0, H - STAT, W, STAT, theme.window)
   s:fill(0, H - STAT, W, 1, theme.line)
@@ -2158,7 +2165,7 @@ win.on_frame = function()
   if changed then return true end
   if st.picture then
     if SET.view.hidden and not STOP.now() and not refusal and not inspecting
-       and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden
+       and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
        and status_text() == status_drawn then
       page_frame()
     else
@@ -2262,6 +2269,7 @@ J.close_tab, J.lock_close, J.shield_close, J.host_of = close_tab, lock_close, sh
 win:add(lockpanel)                   -- over everything, while it is open
 win:add(shieldpanel)
 win:add(DL.panel)
+win:add(J.S.view)                    -- the suggestions, over the page
 tabs_changed()
 win:focus_on(view)
 

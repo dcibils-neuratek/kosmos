@@ -44667,3 +44667,18 @@ rerun, nothing of this revision on its path. `host`, `x86-player` and
 Windows partition is not reached yet; names past a `/Drives` entry's 63
 bytes are cut and do not open; compressed files, EFS and reparse points
 are untried.
+
+## 18.1048 Suggestions under JetSki's address field - daily driver 3, piece 1
+
+0.12.131. `ui.suggestions` (`user/lib/ui.lua`), the kit's one list of
+suggestions under a field, and JetSki's `suggest.lua`, which fills it as
+the address is typed: what Return would do first, then History's pages,
+then favorites, as `webkit.html` draws it.
+
+`x86-jetski` gained `suggested`: "other" typed offers `other` as a search
+first and the suite's own `other.html` from History second; Down draws the
+second row chosen (100% of its box changed, `build/jetski/jetski-
+suggestions.png`) and Return loads it; Escape says `suggests none`; a
+letter taken back offers again, and a press on the row loads it. The suite
+passed in 179 s (140 s its own).
+
