@@ -3663,8 +3663,10 @@ started again on the same endpoint is reached by everyone who held it.
    by the stack once its binder has ended, and what it published kept in a
    page init holds and announced again. `service` reached over Telnet in
    0.12.136. **Notifications in 0.12.139** (18.1056): their numbering
-   kept in a page init holds, so the Deskbar shows the next banner. Next,
-   the network pair.
+   kept in a page init holds, so the Deskbar shows the next banner. **The
+   Intel driver in 0.12.140** (18.1057): the stack finds it gone and
+   attaches again, connections untouched; to be tried on the M700 with
+   Diego in front of it. Next, the stack itself.
 
 **x86-film-load runs dry once in about half its runs** (`testing.md`
 18.1056): the film's sound under four display-band spinners, the Playback

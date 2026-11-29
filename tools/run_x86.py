@@ -6527,11 +6527,30 @@ def ethernet(image, check):
     extra = ("-netdev", "user,id=n0", "-device", "e1000e,netdev=n0",
              "-device", "qemu-xhci,id=usb0")
     out = boot(image, None, 120.0, extra=extra,
-               typed=("ping 10.0.2.2", "ping 10.0.2.2"))
+               typed=("ping 10.0.2.2", "ping 10.0.2.2", "kill e1000",
+                      "ping 10.0.2.2", "ping 10.0.2.2"))
 
     if out is None:
         check(False, "the machine would not boot with an Intel Ethernet card")
         return
+
+    # **The driver killed, and the network still there** (`docs/restart.md`,
+    # step 4): init starts it again on the same endpoint, it resets the card,
+    # the stack finds it gone at its next SEND or look and attaches again -
+    # and the address, the stack's, never changed.
+    after = out[out.find("kill e1000"):] if "kill e1000" in out else ""
+
+    check("init: the Intel Ethernet driver started again" in after,
+          "init did not start the Intel Ethernet driver again after `kill "
+          "e1000`:\n    " + after[:600].replace("\n", "\n    "))
+    check("net: the card's driver is gone; attaching to it again" in after
+          and "net: the card's driver answers again; frames go through it" in after,
+          "the stack did not find the driver gone and attach to it again:\n    "
+          + "\n    ".join(l for l in after.splitlines() if l.startswith(("net:", "e1000:"))))
+    check(len(re.findall(r"ttl=255 time=", after)) >= 3,
+          "%d pings came back after the driver was started again, of the 8 "
+          "sent: the frames do not go through the new one"
+          % len(re.findall(r"ttl=255 time=", after)))
 
     shown = "\n    ".join(l.strip() for l in out.splitlines()
                           if l.strip().startswith("e1000:"))
@@ -6610,7 +6629,7 @@ def ethernet(image, check):
     times = [float(t) for t in re.findall(r"ttl=255 time=([\d.]+) ms", out)]
 
     check(len(times) >= 6,
-          "%d of 8 pings came back across two runs. The first of a run is "
+          "%d of 16 pings came back across four runs. The first of a run is "
           "lost to ARP - the stack has no queue for a packet whose address "
           "is not resolved yet - so six is every one that can answer:\n    %s"
           % (len(times), shown))

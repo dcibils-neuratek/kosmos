@@ -112,7 +112,8 @@ each one lands.
 | library store (`libfs`) | nothing: the same server over the libraries | 0.12.133 |
 | VPN (`wgd`) | its tunnel, which the stack already takes down with it; the VPN that was on is left with the stack (`NET_OP_TUN_WANTED`) and brought up again, held throughout | 0.12.135 |
 | discovery (`mdnsd`) | its port, which the stack lets go once its binder has ended; what it published, kept in a page init holds (`struct mdns_kept`) and announced again | 0.12.138 |
-| Intel driver, network stack | the stack attaches again; open connections said lost | |
+| Intel driver | nothing above the card: the stack finds it gone at a SEND, or the look it takes once a second, and attaches again with the same ring; connections retransmit | 0.12.140 |
+| network stack | every connection, the address, the tunnel and `wgd`'s VPN kept with it; to be designed | |
 | audio | streams opened again by the Synth Kit | |
 | notifications | its numbering, kept in a page init holds (`struct notify_kept`), so the Deskbar shows the next banner; the history before, lost and said | 0.12.139 |
 | `devices`, `appfs`, `drives` | `appfs`: every name in `/Running` | |
@@ -127,6 +128,41 @@ while the server comes and goes; the server writes it in a declared shape
 and reads it back through the same checks a request gets. It is the shape
 the notification server's numbering, which must keep rising across a
 restart, is kept the same way (0.12.139).
+
+### The network stack, designed before it is built
+
+The stack is the one server in step 4 whose clients each hold something
+of it: a handle per connection and per bound port, and a region of rings
+behind each. A fresh stack has none of them, so the design is about how
+each holder finds out, and what it does then.
+
+1. **No handle names a stranger's connection.** A handle is a slot and that
+   slot's generation, and a fresh stack would number generations from 1
+   again - so a client's old handle could name somebody else's new
+   connection, and a `write` would go to the wrong place. The page pattern
+   again: init holds a page for the stack with an epoch, raised by each
+   stack as it starts, and generations start above it. An old handle then
+   names nothing, and is answered `NET_ERR_NO_HANDLE`.
+2. **A client told "no handle" knows the stack went**, and does what losing
+   a connection already means to it: the Network Kit says the connection
+   was lost, as it does when the far end resets it; a TLS session, an SMB
+   share and a page loading in JetSki each already handle that.
+3. **What the stack kept for others moves out of it.** `wgd`'s VPN, kept in
+   the stack since 0.12.135, goes to a page init holds for `wgd` - the
+   stack was a convenient place to keep it only while it never died.
+   `mdnsd` and `wgd`, holding a port and the tunnel, are told by "no handle"
+   and bind or open them again.
+4. **The address comes back by DHCP**, asked for again with the same
+   identifier, so a router gives the same lease. **The card is attached
+   again** - but a driver whose stack died still holds the old ring, and
+   answers a new one `ETH_ERR_TAKEN`. So the driver takes the rule the
+   stack took for ports (0.12.138): an attach while the one who attached
+   has ended replaces it - asked of the process table only then.
+5. **The check**: a download under way when `kill net` is typed is said lost,
+   a second one started after it completes, Telnet answers again, and the
+   VPN and discovery are back. Controls: the epoch not raised (an old handle
+   reaches a new connection), and the VPN's note kept in the stack (it is
+   not back).
 
 ## Step 5: a system application
 

@@ -6825,9 +6825,14 @@ if role == ROLE_INIT then
 
   local ether_driver = false
 
+  -- **It comes back** (`docs/restart.md`, step 4): started again on the
+  -- same endpoint, it resets the card as it did at boot, and the stack -
+  -- told "no ring" by its first SEND, or by the look it takes once a
+  -- second - attaches to it again. The address and the connections are the
+  -- stack's, so they outlive the driver.
   do
     local _, err = spawned("the Intel Ethernet driver", ROLE_E1000, { CONSOLE_EP, PCI_FRAMES_EP },
-                             SPAWN_DEVICES)
+                             SPAWN_DEVICES, true)
 
     if err then
       line("init: no Intel Ethernet driver: " .. tostring(err))

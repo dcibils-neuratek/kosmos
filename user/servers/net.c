@@ -867,7 +867,9 @@ static struct {
     long              region;           /* the ring's capability */
     struct eth_ring  *ring;             /* mapped here */
     bool              attached;
+    bool              lost;             /* its driver went; attaching again */
     uint64_t          asked_at;         /* counter, for the next attempt */
+    uint64_t          looked_at;        /* counter, the last SEND */
 } wire;
 
 /* Ask a driver something. False when there is none or it refused. */
@@ -900,10 +902,61 @@ static bool wire_ask_at(long cap, uint32_t op, long region,
     return out->error == ETH_OK;
 }
 
-/* The one that answered, for everything after the attach. */
+/*
+ * **The card's driver went** (`docs/restart.md`, step 4): it died, and init
+ * started it again on the same endpoint, where it answers SEND with "no
+ * ring" because nobody has attached to it yet - or the call itself was
+ * abandoned, the driver dying with it. So the ring is emptied, the driver
+ * forgotten, and attached again on the loop's next turn. Nothing above the
+ * card is touched: the address and its lease are this machine's whatever
+ * driver carries the frames, so open connections retransmit what was lost
+ * and go on.
+ */
+static void wire_lost(void)
+{
+    struct say_line line;
+    unsigned i;
+
+    wire.attached = false;
+    wire.lost = true;
+    wire.asked_at = 0;                  /* at once, not in a second */
+
+    wire.ring->out_write = 0;
+    wire.ring->out_read = 0;
+    wire.ring->in_write = 0;
+    wire.ring->in_read = 0;
+
+    for (i = 0; i < ETH_RING_SLOTS; i++) {
+        wire.ring->out_length[i] = 0;
+        wire.ring->in_length[i] = 0;
+    }
+
+    say_begin(&line);
+    say_text(&line, "net: the card's driver is gone; attaching to it again");
+    say_send(net.console, &line);
+}
+
+/* The one that answered, for everything after the attach. A SEND that
+ * finds the driver gone says so (`wire_lost`). */
 static bool wire_ask(uint32_t op, long region, struct eth_reply *out)
 {
-    return wire_ask_at(wire.cap, op, region, out);
+    bool ok;
+
+    memset(out, 0, sizeof(*out));
+    ok = wire_ask_at(wire.cap, op, region, out);
+
+    if (op == ETH_OP_SEND) {
+        wire.looked_at = kosmos_ticks();
+
+        /* Refused as a driver with no ring refuses, or never answered: an
+         * error of ETH_OK with no answer is the call itself failing. */
+        if (!ok && (out->error == ETH_OK || out->error == ETH_ERR_NO_RING
+                    || out->error == ETH_ERR_NO_ADAPTER)) {
+            wire_lost();
+        }
+    }
+
+    return ok;
 }
 
 /*
@@ -954,7 +1007,18 @@ static bool wire_attach(void)
 
         wire.cap = wire.caps[i];
         wire.attached = true;
+        wire.looked_at = kosmos_ticks();
         net.has_card = true;
+
+        if (wire.lost) {
+            struct say_line line;
+
+            wire.lost = false;
+            say_begin(&line);
+            say_text(&line, "net: the card's driver answers again; frames go through it");
+            say_send(net.console, &line);
+        }
+
         net.mtu = rep.mtu > ETH_HEADER ? rep.mtu - ETH_HEADER : rep.mtu;
         memcpy(net.mac, rep.mac, sizeof(net.mac));
         return true;
@@ -5692,6 +5756,18 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
                 wire.asked_at = now;
                 (void)wire_attach();
             }
+        }
+
+        /*
+         * **And a driver that went while nothing was sent** is found within
+         * a second: a machine nobody is using sends nothing, and would stay
+         * deaf to a Telnet or a VNC client until it did. A SEND with an
+         * empty ring is "look"; the driver has nothing to do, and answers.
+         */
+        if (wire.attached && kosmos_ticks() - wire.looked_at >= hz) {
+            struct eth_reply rep;
+
+            (void)wire_ask(ETH_OP_SEND, -1, &rep);
         }
 
         drain();

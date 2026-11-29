@@ -44873,3 +44873,26 @@ sources put back for the measurement, before the stack's, mdnsd's, init's
 and notify's changes of 0.12.137-0.12.139, it failed three of five. Its
 earlier failures (0.12.21, 0.12.85, 0.12.91, 0.12.95) are the same line. It
 goes into the roadmap to find, apart from step 4.
+
+## 18.1057 The Intel driver comes back - daily driver 6, step 4
+
+The card's driver is the half of the network pair whose death costs least,
+because everything a connection is - the address and its lease, the ARP
+table, every TCP sequence number - belongs to the stack. So the driver is
+marked as coming back, and the stack learns to notice it went: a fresh
+driver on the same endpoint answers SEND with `ETH_ERR_NO_RING`, nobody
+having attached to it, and a driver that died holding the call leaves the
+call failed. Either is `wire_lost`: the ring's indices emptied, the driver
+forgotten, and an attach on the loop's next turn, which hands it the same
+ring. A machine nobody is using sends nothing and would stay deaf to Telnet
+and VNC until it did, so the stack also says "look" - a SEND with an empty
+ring - when nothing has been sent for a second: one call a second, on a
+clock its loop already runs.
+
+`x86-core`'s `ethernet` part, on QEMU's 82574L: two pings, `kill e1000`,
+two more. After the kill init starts the driver again, the stack says
+`the card's driver is gone; attaching to it again` and `answers again`, and
+at least three of the eight later pings come back. Control, by hand: SEND
+never taken as the driver gone, and none come back. Not tried on the M700
+yet: a driver that did not come back there would leave it out of reach
+until somebody is in front of it.
