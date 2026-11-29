@@ -2599,6 +2599,11 @@ void process_exit(struct process *p, int code)
     {
         unsigned long flags = spin_lock(&processes_lock);
 
+        struct endpoint *told = NULL;
+        unsigned         told_generation = 0;
+        uint32_t         told_code = 0;
+        unsigned         my_id = p->id;  /* the slot may be reaped once let go */
+
         p->thread = NULL;
         p->exit_code = code;
         p->exited = true;
@@ -2607,11 +2612,38 @@ void process_exit(struct process *p, int code)
             thread_wake(p->parent->waiter);
         }
 
+        /* The parent's own, if it is still the parent: its slot may be
+         * another process's once it has ended, and the id says so. */
+        if (p->parent != NULL && p->parent->in_use && !p->parent->exited
+            && p->parent->id == p->parent_id) {
+            told = p->parent->child_pulse;
+            told_generation = p->parent->child_generation;
+            told_code = p->parent->child_code;
+        }
+
         spin_unlock(&processes_lock, flags);
+
+        /* After `exited`, so the parent's `wait` finds this one when the
+         * pulse wakes it; and outside the pool's lock, which an endpoint's
+         * lock is never taken under. */
+        if (told != NULL) {
+            (void)ipc_pulse_endpoint(told, told_generation, told_code, my_id);
+        }
     }
 
     /* Never returns. The thread's slot and stacks go back to the pool. */
     thread_exit();
+}
+
+void process_set_child_pulse(struct process *p, struct endpoint *ep,
+                             unsigned generation, uint32_t code)
+{
+    unsigned long flags = spin_lock(&processes_lock);
+
+    p->child_pulse = ep;
+    p->child_generation = generation;
+    p->child_code = code;
+    spin_unlock(&processes_lock, flags);
 }
 
 /*

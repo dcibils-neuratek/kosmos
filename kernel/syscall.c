@@ -541,6 +541,26 @@ static long spawn_finish(struct process *child, uintptr_t caps_ptr, size_t ncaps
     return (long)child->id;
 }
 
+/* `SYS_CHILD_PULSE`: the endpoint `cap` names, kept by pointer and
+ * generation, so a capability given up later does not take it back - the
+ * generation does, if the endpoint itself is destroyed. */
+static long sys_child_pulse(struct process *p, long cap, uint32_t code)
+{
+    struct endpoint *ep = NULL;
+    unsigned generation = 0;
+
+    if (cap >= 0) {
+        ep = ipc_endpoint_of((cap_t)cap, &generation);
+
+        if (ep == NULL) {
+            return IPC_ERR_BAD_CAP;
+        }
+    }
+
+    process_set_child_pulse(p, ep, generation, code);
+    return 0;
+}
+
 static long sys_spawn(struct process *p, unsigned long arg, uintptr_t caps_ptr,
                       size_t ncaps, unsigned long flags)
 {
@@ -2956,6 +2976,10 @@ void syscall_dispatch(struct syscall_frame *sc)
 
     case SYS_REPLY:
         result = sys_reply(p, sc->arg[0], sc->arg[1]);
+        break;
+
+    case SYS_CHILD_PULSE:
+        result = sys_child_pulse(p, (long)sc->arg[0], (uint32_t)sc->arg[1]);
         break;
 
     case SYS_PULSE:

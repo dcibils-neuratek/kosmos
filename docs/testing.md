@@ -44736,3 +44736,31 @@ The gate after it: 170 of 172. `x86-mail-4`'s machine came up past 120 s
 and passed again on its own; `x86-sound`'s HDA ring underran (`audiolag`,
 worst write 24-30 ms) with `x86-mail-4` beside it, and passed twice alone -
 the known underrun on a busy host (`roadmap.md`, *Bounded under load*).
+
+## 18.1051 `service`, and a child's end told as a pulse - daily driver 6, step 3
+
+0.12.134. Nebula's `SYS_CHILD_PULSE (cap, code)`: a parent names an
+endpoint, kept by pointer and generation, and each child's end is pulsed
+there with the child's id - after `exited`, so the parent's nonblocking
+`SYS_WAIT` finds it when woken. init receives on `/Services` and hears
+deaths and requests in one receive (`docs/restart.md`, step 3);
+`serviceproto.h`, `user/lib/services.lua` and `service` at the prompt -
+list, stop, start and restart.
+
+**`x86-restart`**, grown: `service` lists binfs, libfs and notify running;
+`service restart binfs`, then `hello`; `service stop notify`, which stays
+stopped for 3 s and is listed so, then `service start notify` and `notify
+--list` answered. Step 2's checks unchanged, through the pulse now.
+
+**Every UP read 0 s on the first run, and that was true**: the guest's
+clock reaches the prompt about 0.9 s after it starts, and the list was
+asked straight after; five seconds' wait read 5 s.
+
+Control, by hand: the pulse in `process_exit` never sent - init, waiting
+on `/Services`, hears no death, `the program store died` is never said,
+and the suite fails.
+
+The gate after it: 169 of 172. `x86-usb-3` (QEMU handing the speaker's
+TDs back 111 ms late, "the host is too busy"), `x86-player` (a tone at
+994.47 Hz for 997) and `x86-writeapp` (`kfs.lua get` reading a disk mid-
+write) - all three passed run again on their own.

@@ -24,7 +24,7 @@ keeps running.
 - **init is told of every death**, with the exit code and, for a fault, what
   Nebula recorded. Until now it said so and did nothing else.
 
-## Step 2: init supervises
+## Step 2: init supervises - built in 0.12.133
 
 Every server and driver init starts is kept: its name, and how to start it
 again - its role, the capabilities it was handed and its authority, or the
@@ -52,7 +52,7 @@ image it was run from.
 - **The shell is not supervised yet.** The desktop runs under it, so the
   shell coming back is the window manager coming back, which is last.
 
-## Step 3: `service`, at the prompt
+## Step 3: `service`, at the prompt - built in 0.12.134
 
 `restart` is taken: it restarts the machine. So the commands are one program
 with three words:
@@ -83,7 +83,22 @@ answered. One wait, one loop, and nothing polled.
 start, restart - and a name; the list's reply is one fixed row a server:
 its name, whether it is running, its process, whether it comes back, the
 deaths this minute and in all, and since when. The reply is paged when there
-are more rows than one message holds.
+are more rows than one message holds - a row a request, by its index.
+
+**As built.** `user/lib/services.lua` is the door for Lua, with `list`,
+`stop`, `start` and `restart`, and `service` is its first user. A program
+is handed `/Services` only if the image serves it and it declares `kosmos:
+needs services`. A server stopped through it is marked first, so its end
+is said as a stop and never counted as a death. A restart collects the old
+process before starting the new one on the same endpoints. Each server's
+process name (`binfs`) is learnt from the process table, while it is alive
+and once more as its end is pulsed, before it is collected.
+
+```
+NAME           STATE       PID       UP  DEATHS  WHAT
+binfs          running      31      0 s  1 (1)   the program store
+notify         running      26      0 s  0       the notification server  (does not come back yet)
+```
 
 ## Step 4: each server made to come back
 

@@ -3652,8 +3652,11 @@ started again on the same endpoint is reached by everyone who held it.
    0.12.133** (18.1050; `docs/restart.md`): `init` keeps how it started
    each server and driver and starts one marked as coming back again, three
    times a minute; the program store and the library store are the first
-   two marked. Step 3's commands are `service restart`, `stop` and `start`,
-   since `restart` restarts the machine.
+   two marked. **Step 3 built in 0.12.134** (18.1051): `service`, `service
+   restart`, `stop` and `start` at the prompt - not `restart`, which
+   restarts the machine - asked of init on `/Services`, with a child's end
+   told to init as a pulse (`SYS_CHILD_PULSE`). Next, step 4: each server
+   made to come back, `wgd` and the network pair first.
 
 Order: after the I219's stick (*Nothing waits on hardware* step 5, its
 reset done as Linux's `e1000e` does it), then 1 to 3 with the network pair of step 4, then the

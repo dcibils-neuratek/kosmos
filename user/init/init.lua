@@ -4731,6 +4731,7 @@ local SPAWN_GRANTED = {
   sharing = { "sharing", keyring_grant },                  -- smbd's (`docs/sharing.md` N12c)
   tunnel = { "tunnel", keyring_grant },                    -- `tun0`'s (`docs/vpn.md` V4)
   vpn = { "vpn", keyring_grant },                          -- /Network/VPN, wgd's (V4)
+  services = { "services", keyring_grant },                -- /Services, init's (`restart.md`)
   windowserver = { "windowserver", windowserver_grant },
   pad = { "pad", windowserver_grant },                     -- the desktop's (F7)
   ["pad-test"] = { "padtest", padtest_grant },             -- the suite's (F7)
@@ -4847,7 +4848,8 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           midi_cap, notify_cap, share_cap, keyring_cap, tiles_cap,
                           mail_keys_cap, window_cap, mdns_cap, sharing_cap,
                           usb_cap, gpu_cap, bluetooth_cap, models_cap, disks_cap,
-                          pad_cap, padtest_cap, tunnel_cap, vpn_cap, sandboxes_cap)
+                          pad_cap, padtest_cap, tunnel_cap, vpn_cap, services_cap,
+                          sandboxes_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -4964,6 +4966,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
   -- through it leak - so the shell holds it to pass on, and mounts it for
   -- itself, the prompt's `vpn` being a program it runs.
   if vpn_cap then ns.mount("/Network/VPN", vpn_cap, nil, "vpn") end
+  if services_cap then ns.mount("/Services", services_cap, nil, "services") end
 
   -- The programs this image carries, the looks, the fonts and the menu:
   -- one store, read only, shown as folders (`BIN_FOLDERS`).
@@ -5703,7 +5706,7 @@ query. `find` and `watch` are built on exactly these two calls.
       windowserver = window_cap, sharing = sharing_cap, mdns = mdns_cap,
       sandboxes = sandboxes_cap, models = models_cap, gpu = gpu_cap,
       usb = usb_cap, disks = disks_cap, pad = pad_cap, padtest = padtest_cap,
-      tunnel = tunnel_cap, vpn = vpn_cap,
+      tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -5727,7 +5730,7 @@ query. `find` and `watch` are built on exactly these two calls.
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
       gpu = at.gpu, usb = at.usb, disks = at.disks,
       bluetooth = at.bluetooth, pad = at.pad, padtest = at.padtest,
-      tunnel = at.tunnel, vpn = at.vpn,
+      tunnel = at.tunnel, vpn = at.vpn, services = at.services,
       home_in_memory = home_in_memory or nil,
       protostamp = sys.protostamp,
     })
@@ -6511,6 +6514,14 @@ if role == ROLE_INIT then
   local KEYRING_VPN_EP = sys.endpoint()
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
+
+  --
+  -- **`/Services`, init's own door** (`docs/restart.md`, step 3): every
+  -- server and driver listed, stopped, started and restarted, asked by
+  -- `service`. init receives on it for ever once the system is up, and
+  -- each child's end is pulsed to it, so one receive hears both.
+  --
+  local SERVICES_EP = sys.endpoint()
   local AUDIO_EP = sys.endpoint()
   local NET_EP = sys.endpoint()
   -- The stack's second door, `tun0`'s (`docs/vpn.md` V4).
@@ -6615,11 +6626,16 @@ if role == ROLE_INIT then
   -- survive that - its clients carry on with a fresh one - and only those
   -- are restarted. The rest are kept too, for `service` to list.
   --
-  local kept = {}
+  local kept, services = {}, {}
 
   local function keep(id, what, again, back)
+    local k = { what = what, again = again, back = back or false, deaths = {},
+                id = id, started = sys.ticks(), total = 0,
+                stopped = false, gave_up = false }
+
     names[id] = what
-    kept[id] = { what = what, again = again, back = back or false, deaths = {} }
+    kept[id] = k
+    services[#services + 1] = k
   end
 
   local function spawned(what, role, caps, flags, back)
@@ -7303,6 +7319,9 @@ if role == ROLE_INIT then
                         NET_TUN_EP,
                         -- `/Network/VPN` (`docs/vpn.md` V4), to pass on.
                         VPN_EP,
+                        -- `/Services`, init's own door (`docs/restart.md`
+                        -- step 3), to pass on to `service`.
+                        SERVICES_EP,
                         SANDBOXES_EP },
                       -- The screen, and authority over processes.
                       --
@@ -7350,8 +7369,7 @@ if role == ROLE_INIT then
   local counter_hz = (sys.info() or {}).counter_hz or 0
   local WITHIN, MOST = 60, 3
 
-  local function again(k)
-    local now = sys.ticks()
+  local function recent_deaths(k, now)
     local recent = {}
 
     for _, at in ipairs(k.deaths) do
@@ -7360,37 +7378,56 @@ if role == ROLE_INIT then
       end
     end
 
+    return recent
+  end
+
+  -- Started once more, its new process kept as its own.
+  local function launch(k)
+    local new, err = k.again()
+
+    if not new then
+      line("init: " .. k.what .. " could not be started again: " .. tostring(err))
+      return false
+    end
+
+    k.id, k.started, k.gave_up, k.stopped = new, sys.ticks(), false, false
+    kept[new] = k
+    names[new] = k.what
+    return true
+  end
+
+  local function again(k)
+    local now = sys.ticks()
+    local recent = recent_deaths(k, now)
+
     recent[#recent + 1] = now
+    k.deaths = recent
 
     if #recent > MOST then
+      k.gave_up = true
       line(("init: %s died %d times in a minute; not started again")
            :format(k.what, #recent))
       return
     end
 
-    local new, err = k.again()
-
-    if not new then
-      line("init: " .. k.what .. " could not be started again: " .. tostring(err))
-      return
+    if launch(k) then
+      line(("init: %s started again (%d of %d this minute)"):format(k.what, #recent, MOST))
     end
-
-    k.deaths = recent
-    kept[new] = k
-    names[new] = k.what
-    line(("init: %s started again (%d of %d this minute)"):format(k.what, #recent, MOST))
   end
 
-  -- And now it does what an init does, which is outlive everything and
-  -- notice when something ends.
-  while true do
-    local id, code, death = sys.wait()
-    if not id then
-      -- Nothing left. On a real system this is the moment to panic or to
-      -- restart something; here there is nobody left to tell.
-      sys.exit(0)
-    end
+  -- What each one calls itself, read while it is alive - and while it has
+  -- ended and is not yet collected, which is when a death is pulsed - so a
+  -- stopped one is still found by its name.
+  local function learn_names()
+    for _, p in ipairs(sys.processes() or {}) do
+      local k = kept[p.id]
 
+      if k and p.name and p.name ~= "" then k.name = p.name end
+    end
+  end
+
+  -- One child ended, collected and said.
+  local function ended(id, code, death)
     -- **Said out loud.**
     --
     -- This used to be recorded into a local and dropped, on the reasoning
@@ -7404,22 +7441,158 @@ if role == ROLE_INIT then
     -- It found this the first time it mattered: the shell died on a bad
     -- edit and the only symptom was a prompt that never answered.
     local what = names[id] or ("process " .. tostring(id))
-
-    if code == 0 then
-      line("init: " .. what .. " exited cleanly")
-    else
-      line("init: " .. what .. " died with code " .. tostring(code)
-           .. (death and (", " .. tostring(death.fault)) or ""))
-    end
-
-    -- A clean exit is a choice - a driver with no device - and stays
-    -- ended. Anything else, for one that comes back, is started again.
     local k = kept[id]
 
     kept[id] = nil
+    names[id] = nil
+    if k then
+      k.id = nil
+      if code ~= 0 and not k.stopped then k.total = k.total + 1 end
+    end
 
-    if k and code ~= 0 and k.back then
+    if code == 0 then
+      line("init: " .. what .. " exited cleanly")
+      return
+    end
+
+    -- Stopped on purpose is not a death: `stopped` was said when asked.
+    if k and k.stopped then return end
+
+    line("init: " .. what .. " died with code " .. tostring(code)
+         .. (death and (", " .. tostring(death.fault)) or ""))
+
+    -- A clean exit is a choice - a driver with no device - and stays
+    -- ended, as does one stopped on purpose. Anything else, for one that
+    -- comes back, is started again.
+    if k and k.back and not k.stopped then
       again(k)
+    end
+  end
+
+  --
+  -- **`/Services`** (`serviceproto.h`): a request is answered, a pulse is
+  -- a child that ended. Every request is a declared shape and anything else
+  -- is refused by its size.
+  --
+  local REQUEST, REPLY = "<I4I4c24", "<I4I4I4I4I4I4I4I4c24c48"
+  local CHILD_ENDED = 1
+  local OP_LIST, OP_STOP, OP_START, OP_RESTART = 1, 2, 3, 4
+  local ERR_END, ERR_NAME, ERR_RUNNING, ERR_STOPPED, ERR_SPAWN, ERR_SHAPE = 1, 2, 3, 4, 5, 6
+
+  assert(#string.pack(REQUEST, 0, 0, "") == 32 and
+         #string.pack(REPLY, 0, 0, 0, 0, 0, 0, 0, 0, "", "") == 104,
+         "serviceproto.h and init disagree")
+
+  local function row(status, k)
+    if not k then
+      return string.pack(REPLY, status, 0, 0, 0, 0, 0, #services, 0, "", "")
+    end
+
+    local now = sys.ticks()
+    local flags = (k.id and 1 or 0) | (k.back and 2 or 0)
+                  | (k.stopped and 4 or 0) | (k.gave_up and 8 or 0)
+    local up = (k.id and counter_hz > 0) and (now - k.started) // counter_hz or 0
+
+    return string.pack(REPLY, status, flags, k.id or 0, k.total,
+                       #recent_deaths(k, now), up, #services, 0,
+                       (k.name or ""):sub(1, 24), k.what:sub(1, 48))
+  end
+
+  local function named(want)
+    for _, k in ipairs(services) do
+      if k.name == want then return k end
+    end
+  end
+
+  local function answer(bytes)
+    if #bytes ~= 32 then return row(ERR_SHAPE) end
+
+    local op, index, name = string.unpack(REQUEST, bytes)
+
+    name = name:gsub("%z.*$", "")
+    learn_names()
+
+    if op == OP_LIST then
+      local k = services[index + 1]
+      return row(k and 0 or ERR_END, k)
+    end
+
+    local k = named(name)
+
+    if not k then return row(ERR_NAME) end
+
+    if op == OP_STOP or op == OP_RESTART then
+      if not k.id then
+        if op == OP_STOP then return row(ERR_STOPPED, k) end
+      else
+        -- Marked first, so its end is not a death to answer; the end
+        -- itself arrives as a pulse and is collected there.
+        k.stopped = true
+        line("init: " .. k.what .. " stopped" .. (op == OP_RESTART and ", to start again" or ""))
+        sys.kill(k.id)
+
+        if op == OP_STOP then return row(0, k) end
+
+        -- Restarted on the same endpoints, which needs the old one gone
+        -- first: collected here rather than left for the pulse.
+        local id, code, death = sys.wait()
+
+        while id and id ~= k.id do
+          ended(id, code, death)
+          id, code, death = sys.wait()
+        end
+
+        if id then ended(id, code, death) end
+      end
+    elseif op == OP_START then
+      if k.id then return row(ERR_RUNNING, k) end
+    else
+      return row(ERR_SHAPE)
+    end
+
+    if not launch(k) then return row(ERR_SPAWN, k) end
+
+    line("init: " .. k.what .. " started")
+    return row(0, k)
+  end
+
+  local told = sys.child_pulse(SERVICES_EP, CHILD_ENDED)
+
+  if not told then line("init: no pulse for a child's end; /Services is not answered") end
+
+  -- What ended before anything would have been told: collected now.
+  while told do
+    local id, code, death = sys.wait(true)
+
+    if not id then break end
+    ended(id, code, death)
+  end
+
+  -- And now it does what an init does, which is outlive everything and
+  -- notice when something ends - and answer `/Services` meanwhile.
+  while true do
+    if not told then
+      local id, code, death = sys.wait()
+
+      if not id then sys.exit(0) end
+      ended(id, code, death)
+    else
+      local bytes, sender = sys.receive_raw(SERVICES_EP)
+
+      if bytes and sender == 0 then
+        -- A child ended - perhaps several, merged into one pulse: every one
+        -- ready is collected.
+        learn_names()
+
+        while true do
+          local id, code, death = sys.wait(true)
+
+          if not id then break end
+          ended(id, code, death)
+        end
+      elseif bytes then
+        sys.reply_raw(sender, answer(bytes))
+      end
     end
   end
 end
@@ -7428,7 +7601,7 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29, 30, 31)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32)
   return
 end
 
@@ -7614,6 +7787,7 @@ if role == ROLE_RUNNER then
   if req.sharing then ns.sharing_door(req.sharing) end
   if req.tunnel then ns.tunnel_door(req.tunnel) end
   if req.vpn then ns.mount("/Network/VPN", req.vpn, nil, "vpn") end
+  if req.services then ns.mount("/Services", req.services, nil, "services") end
   if req.windowserver then
     ns.mount("/Windowserver", req.windowserver, nil, "windowserver")
   end
@@ -7760,7 +7934,7 @@ if role == ROLE_RUNNER then
       windowserver = req.windowserver, sharing = req.sharing, mdns = req.mdns,
       sandboxes = req.sandboxes, models = req.models, gpu = req.gpu,
       usb = req.usb, disks = req.disks, pad = req.pad, padtest = req.padtest,
-      tunnel = req.tunnel, vpn = req.vpn,
+      tunnel = req.tunnel, vpn = req.vpn, services = req.services,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -7787,6 +7961,7 @@ if role == ROLE_RUNNER then
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
       gpu = at.gpu, usb = at.usb, disks = at.disks, bluetooth = at.bluetooth,
       pad = at.pad, padtest = at.padtest, tunnel = at.tunnel, vpn = at.vpn,
+      services = at.services,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others

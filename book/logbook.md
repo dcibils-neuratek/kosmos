@@ -7051,3 +7051,20 @@ so it waits for its own step.
 **Visible impact.** `kill binfs` at the prompt, and the next command still
 runs. Next: `service restart`, `stop` and `start` at the prompt, then each
 server made to come back in turn - the VPN and the network first.
+
+## 29 November 2026 - `service`, at the prompt
+
+**In short.** `service` lists every server and driver Kosmos runs - whether
+it is running, for how long, how often it has died - and restarts, stops
+and starts them by name: `service restart net`.
+
+**What and why.** init started every one of them and knows how, so it is the
+one to ask. But init spent its life waiting for a child to end, and a
+process waiting there hears nothing else. Nebula now tells a parent that a
+child ended with a pulse - QNX's way - on an endpoint the parent chose, so
+init waits in one place for both: a question from `service`, or a death.
+
+**Visible impact.** `service` prints the list; a server stopped with it
+stays stopped, and is not mistaken for one that crashed. Most servers say
+"does not come back yet": each is made to survive a fresh copy of itself in
+its own step, the VPN and the network first.

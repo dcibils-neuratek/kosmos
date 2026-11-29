@@ -1022,6 +1022,15 @@ static inline long kosmos_pulse(long cap, uint32_t code, uint64_t value)
 }
 
 /*
+ * **Every child's end pulsed to `cap`** with `code` and the child's id
+ * (`SYS_CHILD_PULSE`); a negative `cap` stops it.
+ */
+static inline long kosmos_child_pulse(long cap, uint32_t code)
+{
+    return sys2(SYS_CHILD_PULSE, cap, (long)code);
+}
+
+/*
  * The address space a process is given. Fixed rather than negotiated,
  * because there is nothing yet to negotiate with; `design.md` §9.2's
  * manifest is what decides this at M5, and it will decide it per process.

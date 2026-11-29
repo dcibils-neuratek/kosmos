@@ -1568,17 +1568,37 @@ static void pulse_into(struct message *msg, const struct pulse *pl)
  */
 int ipc_pulse(cap_t index, uint32_t code, uint64_t value)
 {
-    struct thread *self = thread_current();
-    struct endpoint *ep = resolve(self, index);
-    struct thread *receiver;
-    unsigned long  epflags;
-    unsigned       i;
+    unsigned generation = 0;
+    struct endpoint *ep = resolve_as(thread_current(), index, &generation);
 
     if (ep == NULL) {
         return IPC_ERR_BAD_CAP;
     }
 
+    return ipc_pulse_endpoint(ep, generation, code, value);
+}
+
+struct endpoint *ipc_endpoint_of(cap_t index, unsigned *generation)
+{
+    return resolve_as(thread_current(), index, generation);
+}
+
+int ipc_pulse_endpoint(struct endpoint *ep, unsigned generation,
+                       uint32_t code, uint64_t value)
+{
+    struct thread *receiver;
+    unsigned long  epflags;
+    unsigned       i;
+
     epflags = spin_lock(&ep->lock);
+
+    /* Destroyed since it was named, and perhaps somebody else's now: the
+     * pool never frees a slot, so the pointer is safe to look through and
+     * the generation says whose it is. */
+    if (!ep->in_use || ep->generation != generation) {
+        spin_unlock(&ep->lock, epflags);
+        return IPC_ERR_BAD_CAP;
+    }
 
     /* Somebody is waiting for exactly this: theirs at once, as a call's
      * message would be, and woken - with no sender, so no reply is owed. */

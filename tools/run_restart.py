@@ -9,6 +9,11 @@ afterwards - `hello`, which the store serves - must answer, through the
 same endpoint everyone already held. The library store the same way, with a
 library read through it after.
 
+Then `service` (step 3): the list says binfs, libfs and notify are
+running; `service restart binfs`, and `hello` again; `service stop notify`,
+which must stay stopped and be listed so, and `service start notify`, asked
+afterwards.
+
 Then the back-off: the library store killed until init gives up on it. The
 first three deaths of a minute are restarts, and the fourth must be said and
 left: `died 4 times in a minute; not started again`.
@@ -80,6 +85,44 @@ def main():
         if got != "true":
             fails.append("a library read through the library store started again: %s" % got)
 
+        # Step 3: `service` lists them, restarts one, and stops one that
+        # then stays stopped until started.
+        mark = len(guest.seen)
+        guest.type("service")
+        guest.wait_for("notify ", "listed the servers", since=mark)
+        time.sleep(1)
+        listing = guest.seen[mark:]
+        for name in ("binfs", "libfs", "notify"):
+            if not re.search(r"\n%s +running " % name, listing):
+                fails.append("`service` did not list %s as running: %s"
+                             % (name, listing[-600:]))
+
+        mark = len(guest.seen)
+        guest.type("service restart binfs")
+        guest.wait_for("service: binfs restarted, process", "restarted binfs", since=mark)
+        mark = len(guest.seen)
+        guest.type("hello")
+        guest.wait_for("Hello from a process", "ran hello after service restart", since=mark)
+
+        mark = len(guest.seen)
+        guest.type("service stop notify")
+        guest.wait_for("service: notify stopped", "stopped notify", since=mark)
+        time.sleep(3)
+        if "init: the notification server started" in guest.seen[mark:]:
+            fails.append("the notification server, stopped, was started again")
+        mark = len(guest.seen)
+        guest.type("service")
+        guest.wait_for("WHAT", "listed again", since=mark)
+        time.sleep(1)
+        if not re.search(r"\nnotify +stopped ", guest.seen[mark:]):
+            fails.append("`service` did not list notify as stopped: %s" % guest.seen[mark:][-600:])
+        mark = len(guest.seen)
+        guest.type("service start notify")
+        guest.wait_for("service: notify started, process", "started notify", since=mark)
+        mark = len(guest.seen)
+        guest.type("notify --list")
+        guest.wait_for("notify: 0 kept", "asked the notification server started again", since=mark)
+
         # Until init gives up: deaths two and three are restarts, four is not.
         for n in (2, 3):
             mark = len(guest.seen)
@@ -111,7 +154,8 @@ def main():
 
     print("PASS: restarting what dies - the program store killed and started again, "
           "hello run through it; the library store the same, a library read through it; "
-          "and given up on at its fourth death in a minute")
+          "`service` listing them, restarting binfs, and stopping notify until started; "
+          "and the library store given up on at its fourth death in a minute")
     return 0
 
 

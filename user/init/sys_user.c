@@ -933,6 +933,28 @@ static int l_pulse(lua_State *L)
     return 1;
 }
 
+/* `sys.child_pulse(ep, code)`: every child's end pulsed to `ep` with `code`
+ * and its id (`docs/restart.md`, step 3); `sys.child_pulse(-1)` stops it. */
+static int l_child_pulse(lua_State *L)
+{
+    long cap = (long)luaL_checkinteger(L, 1);
+    lua_Integer code = luaL_optinteger(L, 2, 0);
+    long status;
+
+    if (code < 0 || code > (lua_Integer)UINT32_MAX) {
+        return luaL_argerror(L, 2, "a pulse's code is 0 to 4294967295");
+    }
+
+    status = kosmos_child_pulse(cap, (uint32_t)code);
+
+    if (status != 0) {
+        return fail(L, status);
+    }
+
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 /*
  * The other half of `call_raw`: receiving and answering bytes.
  *
@@ -3427,6 +3449,7 @@ static const luaL_Reg sys_functions[] = {
     { "receive",  l_receive },
     { "receive_raw", l_receive_raw },
     { "pulse",    l_pulse },
+    { "child_pulse", l_child_pulse },
     { "reply",    l_reply },
     { "reply_raw", l_reply_raw },
     { "pack",     l_pack },

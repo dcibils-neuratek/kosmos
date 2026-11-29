@@ -736,7 +736,16 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * device authority, or SYS_ERR_NO_DEVICE when the board refuses.
  */
 #define SYS_DEV_CONFIG_SET 83 /* (kind, index, offset, value) -> 0 or error */
-#define SYS_MAX         84
+/*
+ * **A child's end, told as a pulse** (`docs/restart.md`, step 3): from now
+ * on, whenever one of this process's children ends, the endpoint `cap`
+ * names is pulsed with `code` and the child's id - so a supervisor that
+ * also answers requests waits in one receive and collects with a
+ * nonblocking `SYS_WAIT` when told, rather than sitting in `SYS_WAIT`.
+ * QNX's death pulse. A negative `cap` stops it. 0, or -1 (`IPC_ERR_BAD_CAP`).
+ */
+#define SYS_CHILD_PULSE 84  /* (cap, code)            -> 0 or error         */
+#define SYS_MAX         85
 
 #define RESERVE_NONE    0
 #define RESERVE_READ    1

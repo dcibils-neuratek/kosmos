@@ -153,6 +153,19 @@ _Static_assert(sizeof(struct pulse) == 16, "a pulse is two words");
 int ipc_pulse(cap_t index, uint32_t code, uint64_t value);
 
 /*
+ * **A pulse to an endpoint held by pointer**, for the kernel's own news: a
+ * child's end, told to the endpoint its parent named (`SYS_CHILD_PULSE`).
+ * `generation` is what the parent's capability held when it named it, so an
+ * endpoint destroyed since - and its slot taken by another - is told
+ * nothing. `ipc_endpoint_of` is that naming: the endpoint and generation the
+ * running thread's `index` holds, or NULL.
+ */
+struct endpoint;
+struct endpoint *ipc_endpoint_of(cap_t index, unsigned *generation);
+int ipc_pulse_endpoint(struct endpoint *ep, unsigned generation,
+                       uint32_t code, uint64_t value);
+
+/*
  * How many capabilities a thread may hold.
  *
  * There is no global table to enumerate and no identifier to guess, so the

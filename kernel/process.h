@@ -488,6 +488,18 @@ struct process {
     struct process   *parent;
     struct thread    *waiter;
 
+    /*
+     * **Where a child's end is told** (`SYS_CHILD_PULSE`, `docs/restart.md`
+     * step 3): an endpoint this process named, pulsed with `child_code` and
+     * the child's id when any of its children has ended - so a supervisor
+     * that also answers requests waits in one receive, not in `wait`. NULL
+     * for none. Written by its own thread, read by a dying child's under
+     * `processes_lock`.
+     */
+    struct endpoint  *child_pulse;
+    unsigned          child_generation;
+    uint32_t          child_code;
+
     /* And the parent's id, kept at the spawn for `process_table`: the
      * pointer's slot may be somebody else's once the parent has ended. */
     uint32_t          parent_id;
@@ -846,6 +858,15 @@ int process_wait(struct process *parent, unsigned *id, int *code,
  * and nothing else may. It does not take effect here - see `killed`.
  */
 int process_kill(struct process *parent, unsigned id);
+
+/*
+ * Where `p`'s children's ends are told (`SYS_CHILD_PULSE`): `ep` and the
+ * generation its capability held, pulsed with `code`; NULL for nowhere.
+ * Under the pool's lock, which the dying child reads them under.
+ */
+struct endpoint;
+void process_set_child_pulse(struct process *p, struct endpoint *ep,
+                             unsigned generation, uint32_t code);
 
 /*
  * **Game mode for a child, given or taken by its parent** (`docs/scheduler.md`

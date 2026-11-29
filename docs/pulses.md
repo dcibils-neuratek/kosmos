@@ -164,3 +164,15 @@ path serves the Open/Save window and the desktop's icons.
 2. ~~The ring's size~~ - **32 an endpoint**, Diego: "Agree to Both".
 3. ~~P4 in this piece or later~~ - **in this piece**, P1 to P4 in order,
    each with its own tests, Tracker live at the end.
+
+## The kernel's own pulse: a child's end
+
+*0.12.134* (`docs/restart.md`, step 3). `SYS_CHILD_PULSE (cap, code)`: a
+parent names an endpoint, and every child's end is pulsed there with
+`code` and the child's id - QNX's death pulse. The kernel keeps the
+endpoint by pointer and generation, not by the parent's capability, so
+the pulse is sent from the dying child's thread without reaching into the
+parent's table. A destroyed endpoint is told nothing. The pulse goes after
+the child is marked `exited`, so the parent's nonblocking wait finds it.
+init is the first user: it answers `/Services` and hears its children's
+deaths in the same receive.

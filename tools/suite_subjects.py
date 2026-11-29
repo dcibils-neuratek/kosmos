@@ -151,7 +151,9 @@ suite("x86-timer", "core", ["core", "files:hal/pc/timer.c", "files:hal/pc/apic*"
 suite("x86-virtprobe", "core", ["core", "files:kernel/vm.c", "files:arch/x86_64/vcpu.c",
                                 "files:arch/x86_64/cpu.c"],
       "run_virtprobe.py: the kernel's VT-x probe says 'nothing to run a guest with' without faulting")
-suite("x86-restart", "core", ["core", "files:user/servers/binfs.c", "program:kill", "program:hello"],
+suite("x86-restart", "core", ["core", "files:user/servers/binfs.c", "program:kill", "program:hello",
+                              "program:service", "files:user/lib/services.lua",
+                              "files:user/include/serviceproto.h"],
       "run_restart.py: binfs and libfs killed and started again by init; given up on at a fourth death")
 suite("entropy", "core", ["files:kernel/entropy.c", "files:hal/pc/entropy_bind.c",
                           "files:hal/qemu-virt/entropy_bind.c", "files:hal/virtio/rng.c", "kit:crypto"],
