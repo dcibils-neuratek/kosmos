@@ -1,0 +1,138 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Writing to a stick and what it stands on: the drive server handed the USB
+  driver's write endpoint, a pure writer per format beside its reader, and
+  Eject. Drawn on 28 November 2026, before it is built; `docs/drivewrite.md`
+  is the argument and `docs/drivewrite.html` the windows.
+
+  Rendered to docs/drivewrite-architecture.png by headless Chrome at twice
+  its size, as docs/vpn-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Writing to a stick - architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+<body>
+<h1>Writing to a stick - what it stands on</h1>
+<p class="sub">A program writes to <code>/Drives</code> as it writes to <code>/Home</code>, through the namespace. The drive server, which until now could only read, is handed the USB driver's write endpoint. Each format has one pure writer, tested on the Mac against the Mac's own FAT and exFAT. Bytes travel in a region; the message says where. Writes go in an order that means a stick pulled out loses at most the file being written.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>pure C, beside the readers</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>processes and servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">W</span><span>a file copied onto a stick</span><span class="f">E</span><span>Eject</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b>Tracker</b><p>copy onto a stick, with its progress and <i>Stop</i>; make a folder, rename, delete there; <b>Eject</b> beside each stick in the sidebar and in a right click <span class="f">W1</span> <span class="f">E1</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Drives</b><p>an <b>Eject</b> button for the chosen stick</p></div>
+        <div class="box"><b>every application's Save window</b><p>unchanged: <code>openfile.lua</code>'s window already offers <code>/Drives</code>; saving there now works</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>the namespace</b><p>unchanged calls - <code>fs.write</code>, <code>fs.write_from</code>, <code>fs.mkdir</code>, <code>fs.rename</code>, <code>fs.remove</code> - encoded for <code>drivesproto.h</code>'s new operations <span class="f">W2</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>drivelist.lua</code>'s <code>eject</code></b><p>one door for the three places Eject is pressed</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Processes and servers</h2>
+      <div class="row" style="grid-template-columns:1.3fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b><code>drives.c</code>, <code>/Drives</code></b><p>WRITE, MKDIR, RENAME, REMOVE and EJECT, declared shapes in <code>drivesproto.h</code>. Sets the volume's dirty mark at the first write and clears it at Eject <span class="f">W3</span> <span class="f">E2</span></p></div>
+        <div class="box"><b>the USB driver</b><p>its write endpoint, now handed to the drive server too; its guard still refuses the blocks of <code>/Home</code>'s partition <span class="f">W5</span> <span class="f">E3</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="ring">a file's bytes - the caller's region, a megabyte a request (<code>DRIVES_REGION</code>, there)</div>
+        <div class="ring">to the stick - the drive server's region, <code>BLOCK_OP_WRITE</code> (there)</div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr;margin-top:10px">
+        <div class="box"><b>notifications</b><p>"TRAVEL can be removed", and the once-only notice for a stick pulled out <span class="f">E4</span></p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Pure C, in the drive server, tested on the Mac</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>fat_write.c</code></b><p>free clusters found, a chain grown or freed, both FATs, a short and long name made, FSInfo's hint <span class="f">W4</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>exfat_write.c</code></b><p>the allocation bitmap, NoFatChain kept while a file stays in one run, an entry set and its checksum, the up-case hash</p></div>
+        <div class="box"><b><code>fat_decode.c</code>, <code>exfat_decode.c</code></b><p>there: what the writers write is read back by the readers in every test</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>regions</b><p>a file's bytes are never a message's payload</p></div>
+        <div class="box"><b>capabilities</b><p>the write endpoint is what writing is: the drive server holds it, a program does not</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>W - a file copied onto a stick</h3>
+      <ol><li><b>W1</b> Tracker reads a megabyte of the file into a region.</li>
+          <li><b>W2</b> <code>fs.write_from</code> hands the region to <code>/Drives</code>.</li>
+          <li><b>W3</b> The drive server finds free clusters for it.</li>
+          <li><b>W4</b> Order: the data clusters, then both FATs (or the bitmap), then the directory entry last.</li>
+          <li><b>W5</b> Each is one <code>BLOCK_OP_WRITE</code> of up to a megabyte. The stick's own speed decides the time: 10 to 30 MB a second on USB 2.</li></ol></div>
+    <div class="card"><h3>E - Eject</h3>
+      <ol><li><b>E1</b> Eject is pressed.</li>
+          <li><b>E2</b> Outstanding writes finish; FSInfo's hint is written; the dirty mark is cleared.</li>
+          <li><b>E3</b> <code>BLOCK_OP_FLUSH</code>: the stick writes out what it holds.</li>
+          <li><b>E4</b> The stick leaves the sidebar, and the notice says it can come out.</li></ol></div>
+    <div class="card"><h3>A stick pulled out mid-copy</h3>
+      <table>
+        <tr><td>The file being written</td><td>its clusters marked used, no entry naming it: space lost, nothing wrong shown</td></tr>
+        <tr><td>Every other file</td><td>as it was</td></tr>
+        <tr><td>The dirty mark</td><td>still set: the notice next time, here or on Windows and macOS</td></tr>
+      </table></div>
+  </div>
+</div>
+</body>
+</html>

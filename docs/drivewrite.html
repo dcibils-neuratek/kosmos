@@ -1,0 +1,307 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Writing to a stick, before any of it is built: copying onto FAT and exFAT
+  sticks in Tracker, Eject, deleting there, and a stick pulled out. Designed
+  28 November 2026 for Diego to agree (docs/drivewrite.md). The stick and its
+  files are examples.
+-->
+<title>Writing to a Stick</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7;
+    --ink: #1b2330;
+    --muted: #5b6677;
+    --rule: #dde2ea;
+    --accent: #2a55c9;
+    --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    /* The Kosmos desktop itself, the same in either theme. */
+    --k-desk: #3d63b8;
+    --k-tab: #f2c230;
+    --k-tab-ink: #3a2e00;
+    --k-win: #e4e4e2;
+    --k-pane: #fbfbfa;
+    --k-line: #b9b9b5;
+    --k-ink: #1e1e1e;
+    --k-dim: #6c6c68;
+    --k-sel: #cfdcf5;
+    --k-bar: #4f7fd8;
+    --k-bar-ground: #d6d6d2;
+    --k-boot: #2f8a55;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0f141b;
+      --ink: #e6edf3;
+      --muted: #97a3b4;
+      --rule: #283241;
+      --accent: #85a8ff;
+      --card: #171e28;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0f141b;
+    --ink: #e6edf3;
+    --muted: #97a3b4;
+    --rule: #283241;
+    --accent: #85a8ff;
+    --card: #171e28;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 900px; margin: 0 auto; padding: 44px 22px 72px; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; text-wrap: balance; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 52px 0 10px; text-wrap: balance; }
+  p { margin: 0 0 12px; max-width: 66ch; }
+  .lede { font-size: 19px; color: var(--muted); max-width: 60ch; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+
+  /* ---- the Kosmos mockups ---- */
+  .desk {
+    background: var(--k-desk);
+    border-radius: 10px;
+    padding: 26px 22px 30px;
+    overflow-x: auto;
+    margin-top: 20px;
+  }
+  .win {
+    min-width: 700px;
+    background: var(--k-win);
+    border: 1px solid #7c7c78;
+    box-shadow: 3px 3px 0 rgba(0,0,0,.25);
+    font: 13px/1.35 var(--mono);
+    color: var(--k-ink);
+  }
+  .tab {
+    display: inline-block;
+    background: var(--k-tab);
+    color: var(--k-tab-ink);
+    font-weight: 500;
+    padding: 4px 16px 3px 10px;
+    border: 1px solid #b08a10;
+    border-bottom: 0;
+    margin: -1px 0 0 -1px;
+  }
+  .menus { padding: 4px 10px; border-bottom: 1px solid var(--k-line); }
+  .menus span { margin-right: 18px; }
+  .tools { display: flex; gap: 6px; padding: 7px 10px; align-items: center; }
+  .btn { border: 1px solid var(--k-line); background: var(--k-pane); padding: 2px 9px; }
+  .search { margin-left: auto; width: 170px; border: 1px solid var(--k-line); background: #fff; padding: 2px 6px; color: var(--k-dim); }
+  .where { padding: 2px 12px 8px; color: var(--k-dim); }
+  .where b { color: var(--k-ink); font-weight: 500; }
+  .body { display: grid; grid-template-columns: 250px 1fr; gap: 8px; padding: 0 10px 10px; }
+  .side, .main { background: var(--k-pane); border: 1px solid var(--k-line); padding: 8px 0; min-height: 300px; }
+  .group { padding: 6px 12px 2px; color: var(--k-dim); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 3px 12px 3px 22px; white-space: nowrap; }
+  .row.sel { background: var(--k-sel); }
+  .row .sub { color: var(--k-dim); font-size: 12px; }
+  .row.collapsed { color: var(--k-dim); }
+  .row.fsrow { padding-left: 46px; }
+  svg.ico { width: 16px; height: 16px; flex: none; }
+
+  .drive-tile { display: grid; grid-template-columns: 40px 1fr; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--k-line); }
+  .drive-tile:last-child { border-bottom: 0; }
+  .drive-tile svg { width: 36px; height: 36px; }
+  .drive-name { font-weight: 500; }
+  .badge { display: inline-block; font-size: 11px; color: #fff; background: var(--k-boot); padding: 0 6px; margin-left: 6px; }
+  .drive-kind { color: var(--k-dim); font-size: 12px; margin-bottom: 6px; }
+  .fs { display: grid; grid-template-columns: 150px 70px 1fr; gap: 10px; align-items: center; padding: 2px 0; }
+  .fs .fsname { white-space: nowrap; }
+  .fs .fstype { color: var(--k-dim); }
+  .bar { height: 9px; background: var(--k-bar-ground); position: relative; }
+  .bar i { position: absolute; inset: 0 auto 0 0; background: var(--k-bar); }
+  .fs .free { font-size: 12px; color: var(--k-dim); }
+  .fs.cant .fsname, .fs.cant .free { color: var(--k-dim); }
+
+  .files .head, .files .file { display: grid; grid-template-columns: 1fr 90px 90px; padding: 3px 14px; }
+  .files .head { color: var(--k-dim); border-bottom: 1px solid var(--k-line); margin-bottom: 4px; }
+  .files .file { align-items: center; }
+  .files .file span:first-child { display: flex; gap: 8px; align-items: center; }
+
+  .foot { text-align: right; padding: 0 14px 8px; color: var(--k-dim); }
+  .gets { margin: 0 10px 10px; padding: 6px 10px; background: #fff7d6; border: 1px solid #d9b640; }
+  .gets b { font-weight: 500; }
+
+
+  .dtable { width: 100%; border-collapse: collapse; }
+  .dtable th, .dtable td { text-align: left; padding: 4px 14px; white-space: nowrap; }
+  .dtable th { color: var(--k-dim); font-weight: 400; border-bottom: 1px solid var(--k-line); }
+  .dtable tr.sel td { background: var(--k-sel); }
+  .map-wrap { padding: 12px 14px 6px; border-top: 1px solid var(--k-line); }
+  .map-title { color: var(--k-dim); margin-bottom: 6px; }
+  .map { display: flex; height: 46px; border: 1px solid #7c7c78; }
+  .seg { display: flex; flex-direction: column; justify-content: center; padding: 0 8px; border-right: 1px solid #7c7c78; font-size: 12px; line-height: 1.25; overflow: hidden; white-space: nowrap; }
+  .seg:last-child { border-right: 0; }
+  .seg.fat { background: #f6dd7d; min-width: 130px; }
+  .seg.kfs { background: #9fc0f2; min-width: 150px; }
+  .seg.free { background: repeating-linear-gradient(135deg, #f1f1ef 0 6px, #e1e1dd 6px 12px); flex: 1; color: var(--k-dim); }
+  .scale { font-size: 11px; color: var(--k-dim); margin-top: 4px; }
+  .actions { display: flex; gap: 8px; padding: 10px 14px 12px; }
+  .actions .btn.off { color: #a6a6a2; }
+
+  .paths { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 14px; }
+  .paths th, .paths td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  .paths th { font: 600 13px/1.3 var(--display); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .paths td code { white-space: nowrap; }
+  .paths tr.kosmos td { font-weight: 600; }
+  .table-wrap { overflow-x: auto; }
+  ul.checks { list-style: none; padding: 0; margin: 12px 0; max-width: 66ch; }
+  ul.checks li { padding: 6px 0 6px 28px; position: relative; border-bottom: 1px solid var(--rule); }
+  ul.checks li::before { content: ""; position: absolute; left: 4px; top: 13px; width: 12px; height: 12px; border: 2px solid var(--accent); border-radius: 3px; }
+  ul.checks li.has::before { background: var(--accent); }
+  ul.checks span { color: var(--muted); }
+
+  /* ---- the explanations ---- */
+  .stick {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .stick .outer {
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    padding: 14px 16px 16px;
+    background: var(--card);
+  }
+  .stick .outer > b { font: 600 17px/1.3 var(--display); }
+  .parts { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 10px; }
+  .part { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; }
+  .part b { display: block; }
+  .part span { font-size: 14px; color: var(--muted); }
+  .part.home { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+
+  .borrowed { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
+  .borrowed div { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; }
+  .borrowed h3 { font: 600 17px/1.25 var(--display); margin: 0 0 6px; }
+  .borrowed p { font-size: 14px; margin: 0 0 6px; }
+  .borrowed .take { color: var(--ink); }
+  .borrowed .take::before { content: "Kosmos takes: "; font-weight: 600; }
+  .borrowed .leave { color: var(--muted); }
+  .borrowed .leave::before { content: "Kosmos leaves: "; font-weight: 600; }
+
+  ol.decide { padding-left: 22px; max-width: 66ch; }
+  ol.decide li { margin-bottom: 10px; }
+  ol.decide b { display: block; }
+  ol.decide span { color: var(--muted); }
+
+  .row .eject { margin-left: auto; width: 18px; height: 16px; border: 1px solid var(--k-line); background: #fff; display: inline-flex; align-items: center; justify-content: center; }
+  .row .eject svg { width: 10px; height: 10px; }
+  .progress { margin: 0 10px 10px; padding: 6px 10px; background: var(--k-pane); border: 1px solid var(--k-line); display: grid; grid-template-columns: 1fr 160px auto; gap: 10px; align-items: center; }
+  .progress .bar { height: 9px; }
+  .sheet { min-width: 460px; max-width: 520px; margin: 0 auto; background: var(--k-win); border: 1px solid #7c7c78; box-shadow: 3px 3px 0 rgba(0,0,0,.25); font: 13px/1.45 var(--mono); color: var(--k-ink); padding: 14px 16px 12px; }
+  .sheet p { margin: 0 0 10px; max-width: none; }
+  .sheet .actions { justify-content: flex-end; padding: 4px 0 0; }
+  .sheet .btn.def { border-color: #1d2f5a; background: #cfdcf5; }
+  .banner { min-width: 360px; max-width: 420px; margin-left: auto; background: #fbfbfa; border: 1px solid #7c7c78; box-shadow: 3px 3px 0 rgba(0,0,0,.25); font: 13px/1.45 var(--mono); color: var(--k-ink); padding: 10px 12px; display: grid; grid-template-columns: 26px 1fr; gap: 10px; }
+  .banner b { font-weight: 500; display: block; }
+  .banner span { color: var(--k-dim); }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; }
+  .rec { font: 600 12px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--k-boot); margin-left: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Writing to a stick</h1>
+  <p class="note" style="margin:-2px 0 16px">A design, 28 November 2026, for Diego to agree before any of it is built - daily driver 8, piece 2. The copy in the repository is <code>docs/drivewrite.html</code>; the architecture is <code>docs/drivewrite.md</code>. The stick and its files are examples.</p>
+  <p class="lede"><code>/Drives</code> opens FAT and exFAT sticks and changes nothing on them. This is the other half: files copied on, folders made, things renamed and deleted - and <b>Eject</b>, so a stick comes out with everything on it.</p>
+
+  <h2>Tracker, copying onto a stick</h2>
+  <p>Files dragged from Home onto <b>TRAVEL</b>. The copy goes on at the foot of the window, and the stick's row in the sidebar has an <b>Eject</b> button, as every stick does from now on. A stick from a shop, or one formatted by a camera, is FAT32 or exFAT, and both are written.</p>
+
+  <div class="desk">
+    <div class="win">
+      <span class="tab">Tracker</span>
+      <div class="menus"><span>File</span><span>Go</span><span>View</span></div>
+      <div class="tools">
+        <span class="btn">&lt;</span><span class="btn">&gt;</span><span class="btn">Up</span><span class="btn">Home</span>
+        <span class="search">Search</span>
+      </div>
+      <div class="where">Drives / <b>TRAVEL</b></div>
+      <div class="body">
+        <div class="side">
+          <div class="group">Places</div>
+          <div class="row"><svg class="ico" viewBox="0 0 16 16"><path d="M2 8 8 2l6 6v6H2z" fill="#e0a020" stroke="#6b4a00"/><rect x="6.5" y="10" width="3" height="4" fill="#fff"/></svg>Home</div>
+          <div class="group">Drives</div>
+          <div class="row"><svg class="ico" viewBox="0 0 16 16"><rect x="4" y="1.5" width="8" height="13" rx="1" fill="#2b2b2b"/><rect x="5.5" y="12" width="5" height="3" fill="#e6b400"/></svg>Kingston DataTraveler <span class="sub">boot</span></div>
+          <div class="row fsrow">KOSMOS HOME <span class="sub">kfs</span></div>
+          <div class="row sel"><svg class="ico" viewBox="0 0 16 16"><rect x="4" y="1.5" width="8" height="13" rx="1" fill="#e9e9e9" stroke="#777"/><rect x="5.5" y="12" width="5" height="3" fill="#8aa"/></svg>TRAVEL <span class="sub">exFAT</span><span class="eject" title="Eject"><svg viewBox="0 0 10 10"><path d="M5 1 9 6H1z" fill="#1e1e1e"/><rect x="1" y="7.5" width="8" height="1.5" fill="#1e1e1e"/></svg></span></div>
+          <div class="row"><svg class="ico" viewBox="0 0 16 16"><rect x="4" y="1.5" width="8" height="13" rx="1" fill="#e9e9e9" stroke="#777"/><rect x="5.5" y="12" width="5" height="3" fill="#8aa"/></svg>CAMERA <span class="sub">FAT32</span><span class="eject" title="Eject"><svg viewBox="0 0 10 10"><path d="M5 1 9 6H1z" fill="#1e1e1e"/><rect x="1" y="7.5" width="8" height="1.5" fill="#1e1e1e"/></svg></span></div>
+        </div>
+        <div class="main files">
+          <div class="head"><span>Name</span><span>Size</span><span>Kind</span></div>
+          <div class="file"><span><svg class="ico" viewBox="0 0 16 16"><path d="M1.5 4h5l1 1.5h7v8h-13z" fill="#e8c14a" stroke="#7a5d00"/></svg>Italy</span><span></span><span>Folder</span></div>
+          <div class="file"><span><svg class="ico" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" fill="#9fc0f2" stroke="#394150"/><path d="M2 12l4-4 3 3 2-2 3 3z" fill="#2f8a55"/></svg>IMG_2213.JPG</span><span>2.4 MB</span><span>JPEG picture</span></div>
+          <div class="file"><span><svg class="ico" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" fill="#9fc0f2" stroke="#394150"/><path d="M2 12l4-4 3 3 2-2 3 3z" fill="#2f8a55"/></svg>IMG_2214.JPG</span><span>2.6 MB</span><span>JPEG picture</span></div>
+          <div class="file"><span><svg class="ico" viewBox="0 0 16 16"><path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555"/></svg>Itinerary.txt</span><span>3 KB</span><span>Text</span></div>
+          <div class="file" style="color:var(--k-dim)"><span><svg class="ico" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" fill="#9fc0f2" stroke="#394150"/><path d="M2 12l4-4 3 3 2-2 3 3z" fill="#2f8a55"/></svg>IMG_2215.JPG</span><span>copying</span><span>JPEG picture</span></div>
+        </div>
+      </div>
+      <div class="progress"><span>Copying 14 pictures to TRAVEL - 6 of 14, 18 MB of 41</span><span class="bar"><i style="width:44%"></i></span><span class="btn">Stop</span></div>
+      <div class="foot">57.6 GB free on TRAVEL</div>
+    </div>
+  </div>
+  <p class="note">Stop finishes the picture it is on, so nothing is left half written; the ones already copied stay.</p>
+
+  <h2>Eject</h2>
+  <p>The button beside the stick, the same in the Drives window, and <b>Eject</b> in a right click on it. Every write is finished first, the volume is marked clean, and the stick leaves the sidebar. A notice says it can come out.</p>
+  <div class="desk">
+    <div class="banner">
+      <svg viewBox="0 0 26 26" width="26" height="26"><path d="M13 3 23 15H3z" fill="#2f8a55"/><rect x="3" y="18" width="20" height="4" fill="#2f8a55"/></svg>
+      <div><b>TRAVEL can be removed</b><span>Everything copied onto it is there.</span></div>
+    </div>
+    <div class="banner" style="margin-top:14px">
+      <svg viewBox="0 0 26 26" width="26" height="26"><path d="M13 3 23 15H3z" fill="#c08a10"/><rect x="3" y="18" width="20" height="4" fill="#c08a10"/></svg>
+      <div><b>Finishing TRAVEL first</b><span>12 MB left to write - about 2 seconds. It will say when it can come out.</span></div>
+    </div>
+  </div>
+
+  <h2>Deleting on a stick, and a stick pulled out</h2>
+  <div class="two">
+    <div class="desk">
+      <div class="sheet">
+        <p><b>Delete IMG_2213.JPG from TRAVEL?</b></p>
+        <p>It does not go to the Trash: a stick is carried to other computers, and the Trash is this one's.</p>
+        <div class="actions"><span class="btn">Cancel</span><span class="btn def">Delete</span></div>
+      </div>
+    </div>
+    <div class="desk">
+      <div class="banner" style="margin:0 auto">
+        <svg viewBox="0 0 26 26" width="26" height="26"><circle cx="13" cy="13" r="11" fill="#c08a10"/><rect x="11.5" y="6" width="3" height="9" fill="#fff"/><rect x="11.5" y="17" width="3" height="3" fill="#fff"/></svg>
+        <div><b>TRAVEL was removed without Eject</b><span>The last file being copied onto it may be incomplete. Everything else is as it was.</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The second is shown once, the next time the stick is plugged in - on this machine, or on any other that reads the volume's dirty mark, as Windows and macOS do.</p>
+
+  <h2>The three decisions</h2>
+  <ol class="decide">
+    <li><b>Who may write a stick.</b><span><b style="display:inline">A</b>, every program that has <code>/Drives</code>, as every program may write <code>/Home</code> - an application's Save window is the application. <span class="rec">Recommended</span> Or B, only programs that declare <code>kosmos: needs drives</code>.</span></li>
+    <li><b>What deleting does.</b><span><b style="display:inline">A</b>, asks and deletes, as drawn above. <span class="rec">Recommended</span> Or B, into a hidden <code>.Trashes</code> folder on the stick, as the Mac does.</span></li>
+    <li><b>A stick pulled out while writing.</b><span><b style="display:inline">A</b>, said once and opened as it is, as drawn. <span class="rec">Recommended</span> Or B, opened read only until Kosmos can repair a volume.</span></li>
+  </ol>
+
+  <h2>What is built, in order</h2>
+  <ul class="checks">
+    <li>FAT32 and FAT16 written, by a pure writer beside the reader, checked on the Mac by <code>fsck_msdos</code> and by mounting what Kosmos wrote <span>- the drive server handed the USB driver's write endpoint</span></li>
+    <li>exFAT written the same way, checked by <code>fsck_exfat</code></li>
+    <li>Eject, in Tracker's sidebar, the Drives window and the right click</li>
+    <li>Copying onto a stick in Tracker, with its progress and Stop</li>
+    <li>The notice for a stick pulled out</li>
+  </ul>
+</main>
+</body>
+</html>

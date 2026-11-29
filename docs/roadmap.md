@@ -12796,7 +12796,14 @@ test, **then (8)** USB drives - exFAT, writing, NTFS read - **then (3)**
 JetSki's remaining basics - print, session restore, History's list,
 suggestions (find on the page is built, `testing.md` 18.866). Each
 designed first where it changes a window. **(5) done** (0.12.127-128);
-**(8)'s exFAT done** (USB 6f, `testing.md` 18.1046), writing and NTFS next. The rest of the list keeps its
+**(8)'s exFAT done** (USB 6f, `testing.md` 18.1046), writing and NTFS next.
+**(8)'s writing designed on 28 November, for Diego to agree**
+(`docs/drivewrite.md`, `.html`, `-architecture.png`): FAT and exFAT
+written by pure writers beside the readers, the drive server handed the
+USB write endpoint, Eject in Tracker, the Drives window and the right
+click, and three decisions - who may write (A: every program with
+`/Drives`), what delete does (A: asks, no Trash), a stick pulled out (A:
+said once, opened as it is). NTFS read is built meanwhile, as agreed. The rest of the list keeps its
 order after them.
 
 **The order proposed before**, superseded by the one above: JetSki finished, Wi-Fi, sleep
