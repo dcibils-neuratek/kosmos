@@ -20,11 +20,11 @@
 
 <p>Everything an application does with a PDF goes through one library, <code>/Kosmos/Libraries/pdf.lua</code>, so no application builds its own way to read one. The document viewer, Kosmos Write (which exports its documents as PDF), Tracker's previews, Shortcuts and the <code>pdfinfo</code> and <code>pdfbench</code> programs all use it.</p>
 
-<p>What <code>/Kosmos/Kits/pdf</code> holds is the one part of that which is a loop over bytes: <b>the scanner of a page's content stream</b>, which says where one token ends and the next begins. Everything that decides - what <code>Tj</code> means, that a text matrix exists, how a page is laid out - is Lua above it, in <code>pdf.lua</code> and <code>pdfpage.lua</code>, because that code makes decisions and is where support for more of PDF gets added. The other loops are other kits': glyphs are <a href="gfx.html">gfx</a>'s and inflating a stream is the <a href="compress.html">Compression Kit</a>'s.</p>
+<p>What <code>/Kosmos/Kits/pdf</code> holds is the one part of that which is a loop over bytes: <b>the scanner of a page's content stream</b>, which says where one token ends and the next begins. Everything that decides - what <code>Tj</code> means, that a text matrix exists, how a page is laid out - is Lua above it, in <code>pdf.lua</code> and <code>pdfpage.lua</code>, because that code makes decisions and is where support for more of PDF gets added. The other loops are other kits': glyphs are <a href="gfx.html">gfx</a>'s and inflating a stream is the <a href="compress.html">Compress Kit</a>'s.</p>
 
 <h2>An example</h2>
 
-<p>A PDF's first page in a window, drawn by the kit at 600 pixels wide, with the document's version, its number of pages and the start of the page's text printed at the prompt. Look at the window for the page - its text in the document's own fonts, its JPEG pictures in place. Save it as <code>/Home/page.lua</code>, name a PDF of yours in <code>path</code>, and type <code>cd /Home</code> and <code>./page.lua</code> in a Terminal on the desktop:</p>
+<p>A PDF's first page in a window, drawn by the kit at 600 pixels wide, with the document's version, its number of pages and the start of the page's text printed at the prompt. Look at the window for the page - its text in the document's own fonts, its JPEG pictures in place. Save it as <code>/Home/firstpage.lua</code>, name a PDF of yours in <code>path</code>, and type <code>cd /Home</code> and <code>./firstpage.lua</code> in a Terminal on the desktop:</p>
 
 <pre class="code">local pdf     = use("/Kosmos/Libraries/pdf.lua")
 local ui      = use("/Kosmos/Libraries/ui.lua")
@@ -58,6 +58,8 @@ while win.running do
   end
 end</pre>
 
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
 <p>A PDF 1.5 file packed with object streams fails at <code>pdf.open</code> with a sentence saying so; see below. The scanner itself answers at a plain prompt, under <a href="#scanner">The scanner at a prompt</a>.</p>
 
 <h2>The library: <code>pdf.lua</code></h2>
@@ -65,8 +67,8 @@ end</pre>
 <pre class="code">local pdf = use("/Kosmos/Libraries/pdf.lua")</pre>
 
 <dl>
-<dt>pdf.open(path or source) &rarr; document | nil, why</dt>
-<dd>A document with its structure read: the cross-reference table, the page tree, each page's media box and resources. The file is never held whole, because a process's heap is 2 MB. It is read a window at a time through a <i>source</i>.</dd>
+<dt>pdf.open(path or source) &rarr; document</dt>
+<dd>A document with its structure read, or an error raised with the reason when the file cannot be read as a PDF: the cross-reference table, the page tree, each page's media box and resources. The file is never held whole, because a process's heap is 2 MB. It is read a window at a time through a <i>source</i>.</dd>
 <dt>pdf.file(path) &rarr; source</dt>
 <dd>A source over a file, read a window at a time with <code>fs.read_into</code>.</dd>
 <dt>pdf.render(doc, page, surface, scale, colour)</dt>
@@ -84,6 +86,10 @@ end</pre>
 <p>Two things are not read yet. One is cross-reference streams and object streams, which is how PDF 1.5 and later pack objects; such a file fails at <code>open</code> with a clear message and never half works. The other is encrypted files, which are refused so they never come out as noise.</p>
 
 <h2>The kit: <code>/Kosmos/Kits/pdf</code></h2>
+
+<p>On this page the kit is called <code>pdfkit</code>, to keep it apart from the library, which is <code>pdf</code>:</p>
+
+<pre class="code">local pdfkit = use("/Kosmos/Kits/pdf")</pre>
 
 <pre class="try" data-expect="/Kosmos/Kits/pdf|ARRAY_OPEN|OPERATOR|scan"><kbd>kosmos&gt; kits pdf</kbd>
 /Kosmos/Kits/pdf

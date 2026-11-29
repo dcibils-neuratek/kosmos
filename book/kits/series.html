@@ -81,6 +81,8 @@ while win.running do
   end
 end</pre>
 
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
 <p>And at a plain prompt: two series, two samples, the second with a gap.</p>
 
 <pre class="try" data-expect="series 2 capacity 600 written 2|mean 20.0 gap nil|most 30.0"><kbd>kosmos&gt; fs.write("/Temporary/hist.lua", [[local series = use("/Kosmos/Kits/series") local h = series.new{ series = 2 } h:push({ 10, 30 }) h:push({ 20, nil }) print("series " .. h:series() .. " capacity " .. h:capacity(0) .. " written " .. h:written(0)) local m = h:column(0, 1) print("mean " .. tostring(m[1]) .. " gap " .. tostring(m[2])) print("most " .. h:most(0))]])</kbd>

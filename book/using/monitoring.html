@@ -16,7 +16,7 @@
 <h1>Watching the machine</h1>
 <p class="lead">How busy the processors are, how much memory is used, what is running, what the disks and the network are doing, and what hardware the machine has: in System Monitor on the desktop, and with programs at the prompt.</p>
 
-<p>Every number on this page comes from whoever owns it. Processor time, memory and process pools come from Nebula, the kernel. Disk counts come from the disk servers, network counts from the network stack, and GPU counts from the GPU's driver. The windows and programs that show them count nothing themselves. They ask, and draw or print the answer. So System Monitor, the Deskbar's meters and <code>htop</code> at the prompt always agree, because they read the same answers.</p>
+<p>Every number on this page comes from whoever owns it. Processor time, memory and process pools come from Nebula, the kernel. Disk counts come from the disk <a href="../appendix/glossary.html#server">servers</a>, network counts from the network stack, and GPU counts from the GPU's driver. The windows and programs that show them count nothing themselves. They ask, and draw or print the answer. So System Monitor, the Deskbar's meters and <code>htop</code> at the prompt always agree, because they read the same answers.</p>
 
 <h2>System Monitor</h2>
 
@@ -61,7 +61,7 @@
 
 <h2>At the prompt</h2>
 
-<p>The machine's shell answers four commands itself, from <code>/Devices</code> and the kernel. <code>cpu</code> describes the processor:</p>
+<p>The machine's shell answers a few commands itself (<a href="shell.html">The shell</a> lists them), and four of them describe the machine, from <code>/Devices</code> and the kernel: <code>cpu</code>, <code>mem</code>, <code>ps</code> and <code>devices</code>. <code>cpu</code> describes the processor:</p>
 
 <pre class="try" data-expect="architecture  x86-64|running at    EL"><kbd>kosmos&gt; cpu</kbd>
 GenuineIntel f6m.. s.
@@ -73,7 +73,7 @@ GenuineIntel f6m.. s.
   counter       .. MHz  (not the core clock: a calibrated TSC)
   features      fp simd ...</pre>
 
-<p><code>mem</code> reports the memory, <code>ps</code> lists the processes with their priority band, their share of the processor and how many capabilities each holds, and then the kernel's pools, and <code>devices</code> lists the nodes in <code>/Devices</code>:</p>
+<p><code>mem</code> reports the memory, <code>ps</code> lists the processes with their priority band, their share of the processor and how many <a href="../appendix/glossary.html#capability">capabilities</a> each holds, and then the kernel's pools, and <code>devices</code> lists the nodes in <code>/Devices</code>:</p>
 
 <pre class="try" data-expect="MB of RAM at|used,|band|threads|/Devices/cpu|/Devices/memory"><kbd>kosmos&gt; mem</kbd>
 ... MB of RAM at 0x..., in ... pages of 4 KB
@@ -153,7 +153,7 @@ jitter: worst gap ... us   over 1 ms: ..   over 10 ms: ..</pre>
 <tr><td><code>jitter [s]</code>, <code>latency</code></td><td>The machine's noise floor; what a yield and a message round trip cost</td></tr>
 <tr><td><code>frames [s|on|read|off]</code></td><td>Where a window manager pass goes, stage by stage, and what each stage allocates</td></tr>
 <tr><td><code>monitor [s]</code></td><td>A status bar along the bottom of the screen, kept up to date while you use the prompt</td></tr>
-<tr><td><code>profile [s] [name]</code></td><td>Which process and which address every processor was at on every tick, written to <code>/Home/profiles</code> for the Mac to read</td></tr>
+<tr><td><code>profile [s] [name]</code></td><td>Which process and which address every processor was at on every tick, written to <code>/Home/profiles</code> to be read on the development host</td></tr>
 <tr><td><code>log [n|all|word|save]</code></td><td>Everything the machine has printed: the last forty lines, the last <code>n</code>, every line with a word, or all of it saved to <code>/Home/log.txt</code></td></tr>
 <tr><td><code>diagnose [name]</code></td><td>Everything a diagnosis needs, in one file in <code>/Home</code>, to send instead of a photograph of the screen</td></tr>
 <tr><td><code>score</code>, <code>benchmark [n]</code>, <code>spin [s]</code>, <code>stress [n]</code></td><td>The benchmark, printed; <code>n</code> busy processes for ten seconds; one busy core; the machine used hard and then asked whether it gave everything back</td></tr>

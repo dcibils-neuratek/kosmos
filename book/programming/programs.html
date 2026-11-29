@@ -95,7 +95,7 @@ status-1</pre>
 
 <h2>Lua at the prompt, and <code>def</code></h2>
 
-<p>The prompt runs Lua as well as commands. A line that is Lua runs as Lua, and its value is printed. <code>fs</code>, <code>sys</code>, <code>gfx</code>, <code>print</code>, <code>write</code> and <code>help</code> are there. <code>use</code> is missing, because the prompt's own process is init, which loads its libraries its own way, so anything that needs a library goes in a file, as on this page. <code>=</code> before a line forces it to be Lua.</p>
+<p>The prompt runs Lua as well as commands. A line that is Lua runs as Lua, and its value is printed. <code>fs</code>, <code>sys</code>, <code>gfx</code>, <code>print</code>, <code>write</code>, <code>help</code> and <code>use</code> are there, so a line can reach a kit or a library as a program does: <code>print(use("/Kosmos/Kits/crypto").sha256("abc"))</code>. Anything longer than a line goes in a file, as on this page. <code>=</code> before a line forces it to be Lua.</p>
 
 <pre class="try" data-expect="ok"><kbd>kosmos&gt; write("ok\n", "good")</kbd>
 ok</pre>
@@ -109,7 +109,7 @@ hello, world</pre>
 
 <h2 id="scripts">Scripts</h2>
 
-<p>A program is a script, and a script can use the whole system. <b>Every kit, server and device an application uses can be reached from a twenty-line file with no window at all</b>, with the same <code>use</code> and the same paths. The command line has no separate, smaller interface. The camera recording below uses the same Record Kit and <code>camera.lua</code> as the Camera application, and the notification is the same one Mail posts. Kosmos draws no line between writing an application and changing the system (<code>docs/design.md</code> §9.1). The window manager, the Camera and your script are the same kind of thing, in the same language.</p>
+<p>A program is a script, and a script can use the whole system. <b>Every kit, server and device an application uses can be reached from a twenty-line file with no window at all</b>, with the same <code>use</code> and the same paths. The command line has no separate, smaller interface. The camera recording below uses the same Record Kit and <code>camera.lua</code> as the Camera application, and the notification is the same one Mail posts. Kosmos draws no line between writing an application and changing the system. The window manager, the Camera and your script are the same kind of thing, in the same language.</p>
 
 <p>So a script is the quickest way to try a kit before an application is built on it, to automate something, or to do a job that never needed a window. Each example below is a whole file. Save it in <code>/Home</code>, for example as <code>/Home/devices.lua</code>, and run it with <code>./devices.lua</code> from <code>/Home</code>. The ones that run on any machine are given here as lines to type, writing the file into <code>/Temporary</code>.</p>
 
@@ -193,14 +193,16 @@ print(status, #body .. " bytes", how.secure and "checked" or "")</pre>
 local synth = use("/Kosmos/Kits/synth")
 local audio = use("/Kosmos/Libraries/audio.lua")
 
+local hz = sys.info().tick_hz       -- scheduler ticks a second
+
 local stream = assert(audio.open("my note", 8))
 synth.start(stream.ring, stream.rate)
 synth.song{ bpm = 120, tracks = { { type = "synth", vol = 0.8,
             params = { w1 = 1, cut = 4000, res = 0.2, aA = 0.001, aR = 0.05 } } } }
 synth.note_on(1, 57, 0.8)       -- track 1, A above middle C, velocity 0.8
-sys.sleep(125)                  -- 125 scheduler ticks: half a second
+sys.sleep(hz // 2)              -- sys.sleep counts scheduler ticks: half a second
 synth.note_off(1, 57)
-sys.sleep(25)
+sys.sleep(hz // 10)
 synth.close()</pre>
 
 <p>A whole sound file, a WAV or an MP3, is played by the Playback Kit (<a href="../kits/playback.html">The Playback Kit</a>), and the <code>play</code> program does the same at the prompt.</p>
@@ -274,7 +276,6 @@ cd /Home
 
 <p>When a program wants a window after all, it becomes an application by adding <code>-- kosmos: application</code> to its header and a <code>ui.window</code> to its code. Nothing else changes.</p>
 
-<p class="note">No pictures are needed on this page; a Terminal showing a script in a pipe would do if one is wanted.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="first-app.html">Previous: Your first application</a>

@@ -131,9 +131,9 @@ s:close()</pre>
 
 <p><b>Control by message, data by shared memory.</b> The client makes the ring and hands the server a capability to it with <code>open</code>; the server maps it and can reach that ring and nothing else in the process. After that no samples are ever sent: the program writes periods into the ring and advances its <code>write</code> index, the server reads them and advances <code>read</code>. It is a single-producer, single-consumer ring with no lock (<code>user/include/audioring.h</code>), and the only ordering it needs is that the samples are written before the index that publishes them. That is a <code>dmb ish</code> on AArch64, and on x86-64 a compiler barrier and nothing else, since the processor already keeps stores in order.</p>
 
-<p>It is built this way because audio once sent each period as a message payload. That meant a Lua string made on each side of every period, 172 times a second, inside a 5.8 ms deadline. The sound played but it jittered, and no change to scheduling could fix it, because the garbage collector was in the audio path by design. The control messages (open, close, the fader) are the declared shapes in <code>user/include/audioproto.h</code>.</p>
+<p>It is built this way because audio once sent each period as a message payload, and the sound jittered (<a href="../design/principles.html#regions">The principles</a> tells that story). The control messages (open, close, the fader) are the declared shapes in <code>user/include/audioproto.h</code>.</p>
 
-<p>The kit is <code>user/kits/audio/audioclient.c</code>; the ring's layout is <code>audioring.h</code>, held on the Mac by <code>tools/test_audioring</code>.</p>
+<p>The kit is <code>user/kits/audio/audioclient.c</code>; the ring's layout is <code>audioring.h</code>, held on the development host by <code>tools/test_audioring</code>.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="3d.html">Previous: The 3D Kit</a>

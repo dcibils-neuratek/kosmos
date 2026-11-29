@@ -10,7 +10,7 @@
 <body>
 <nav class="trail"><a href="../index.html">The Kosmos Book</a>
   <span>Programming Kosmos</span>
-  <a class="next" href="drivers.html">Next: Drivers</a></nav>
+  <a class="next" href="servers.html">Next: Writing a server</a></nav>
 
 <p class="part">Programming Kosmos</p>
 <h1>C in an application</h1>
@@ -31,7 +31,7 @@
 
 <p>If the answer to both is no, leave it in Lua. Code shaped like structure (tables, names, decisions) costs about 2% more in Lua than in C, measured, and 2% of a piece of code that is not the bottleneck is nothing. <b>Do not move anything to C without a measurement that says where the time goes.</b> A Lua module cannot overflow a buffer; C can, and an evening with a debugger is a poor price for 2%.</p>
 
-<p class="note">Before asking which language a slow loop is in, ask what it allocates. The window manager once made 4.2 KB of garbage on every pass, nearly all of it in marshalling one call. Fixing that allocation took the worst collecting pass from 5.75 ms to 1.40 ms. That was four times more than rewriting it in C could have gained.</p>
+<p class="note">Before asking which language a slow loop is in, ask what it allocates. In the window manager, fixing one call's allocation did more for its worst pause than rewriting it in C could have (<a href="../design/lua-and-c.html#allocation">Lua and C</a>).</p>
 
 <p>Two kinds of work are always C, whatever a measurement says:</p>
 
@@ -59,7 +59,7 @@ gfx_pack_row_scalar(src + i, out + i * 4u, width - i, f);   /* the tail */</pre>
 <p>Three habits go with it:</p>
 
 <ul>
-<li><b>Keep the scalar loop.</b> It does the tail of a row, and it is the reference: a host test holds the vector path to it, bit for bit. <code>tools/test_pack.c</code> does that for <code>pack.c</code>, built for this Mac's processor and again for x86-64, run through Rosetta.</li>
+<li><b>Keep the scalar loop.</b> It does the tail of a row, and it is the reference: a host test holds the vector path to it, bit for bit. <code>tools/test_pack.c</code> does that for <code>pack.c</code>, built for both AArch64 and x86-64 and run on the development host.</li>
 <li><b>Load and store lanes with <code>__builtin_memcpy</code></b>, not <code>memcpy</code>. Code here is built <code>-ffreestanding</code>, so the compiler may not assume <code>memcpy</code> is the C library's and calls it, which means a function call for every sixteen bytes.</li>
 <li><b>Measure on real processors, never under QEMU.</b> QEMU's translator says nothing about how fast a vector loop is. <code>pack.c</code>'s note says what it bought: a 1920x1080 frame in 0.39 ms against 5.8 ms a pixel at a time.</li>
 </ul>
@@ -235,6 +235,6 @@ fractal.fill(win:surface(), ITERATIONS)</pre>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="../kits/wireguard.html">Previous: The WireGuard Kit</a>
-  <a class="next" href="drivers.html">Next: Drivers</a></nav>
+  <a class="next" href="servers.html">Next: Writing a server</a></nav>
 </body>
 </html>

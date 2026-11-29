@@ -22,7 +22,7 @@
 
 <p><b>Frames are timed by the clock.</b> Each frame is stamped with the counter at the moment it was taken, and shown until the next one's time. A machine that encodes more slowly than the camera sends makes a recording with fewer frames that still plays at the speed things happened. A recording is never mirrored. The kit takes the camera's own bytes, and the mirrored picture a person sees is drawn by the window.</p>
 
-<p>H.264 was chosen because every player reads it. The recording has pictures only; sound joins it as a later step of the media graph (<code>docs/mediagraph.md</code>, G5), which is not built yet.</p>
+<p>H.264 was chosen because every player reads it. The recording has pictures only. Sound is to join it through the audio server's media graph, which is planned and not built yet.</p>
 
 <h2>Reaching it</h2>
 
@@ -105,7 +105,7 @@ nil	a recording is an even width and height, 4096 at most
 <h2>How it is built</h2>
 
 <ul>
-<li><b>C with no Lua in it</b>, <code>user/kits/record/record_core.c</code>, so <code>tools/test_record.c</code> runs the same code on the Mac; <code>record_kosmos.c</code> is its Lua face.</li>
+<li><b>C with no Lua in it</b>, <code>user/kits/record/record_core.c</code>, so <code>tools/test_record.c</code> runs the same code on the development host; <code>record_kosmos.c</code> is its Lua face.</li>
 <li><b>lieff's <code>minih264e</code> encodes and his <code>minimp4</code> writes the file</b>, both CC0 and vendored unchanged in <code>runtime/upstream/</code>; <code>record_config.h</code> says how they are built (one thread, plain H.264, little-endian).</li>
 <li><b>Regions for everything large</b>: the camera's frames are read where the driver wrote them in its ring, the encoder works in the caller's region, and the finished file goes from a region to the disk. No frame becomes a Lua string.</li>
 </ul>

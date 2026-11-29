@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos at a glance - The Kosmos Book</title>
+<link rel="stylesheet" href="book.css">
+</head>
+<body>
+<nav class="trail"><a href="index.html">The Kosmos Book</a>
+  <span>Kosmos at a glance</span>
+  <a class="next" href="using/running.html">Next: Running Kosmos</a></nav>
+
+<p class="part">Kosmos at a glance</p>
+<h1>Kosmos at a glance</h1>
+<p class="lead">The few names and words the rest of the book uses from its first page: what Kosmos, Nebula and Astra are, how the system is layered, and six words that come up everywhere. Each one is told in full somewhere else, and the link says where.</p>
+
+<h2>Three names</h2>
+
+<p><b>Kosmos</b> is the operating system, everything a person uses. <b>Nebula</b> is the microkernel underneath it, which knows threads, address spaces, messages and capabilities and nothing else. <b>Astra</b> is the desktop: the window manager and its compositor, the Deskbar and the dock, and the UI kit every application is drawn with. Tracker, the IDE and the other applications run on Astra and belong to Kosmos. <a href="system/architecture.html">The architecture</a> has the rest.</p>
+
+<figure>
+<img src="images/desktop-gallery.jpg" alt="The Kosmos desktop in the Night look at 1920 by 1080, twelve applications tiled: Maps, the Kosmos IDE, Cafesa3D, Groove, Kosmos Write, This Machine, Tracker, a Terminal, System Monitor, the Calculator, Gears and Music, under the Deskbar.">
+<figcaption><b>Astra with twelve applications open</b>, in the Night look, under the Deskbar. November 2026.</figcaption>
+</figure>
+
+<h2>Four layers</h2>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 352" role="img" aria-labelledby="glance-title glance-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="glance-title">Kosmos in four layers</title>
+<desc id="glance-desc">Four layers, from the top. Applications and programs, in Lua. Kits in C and libraries in Lua, which run inside the application's own process; a bracket marks those two rows as one process. Servers and drivers, in C, each a process of its own. Then a red line, the system calls, and below it Nebula, the microkernel, drawn heavy, and under that the machine, AArch64 or x86-64. A red path marked 1 goes from an application down through Nebula and up to a server: asking a server is a message through the kernel. Using a kit needs no message.</desc>
+<defs>
+<marker id="glance-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<pattern id="glance-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<rect class="box" x="0" y="10" width="470" height="62"/>
+<text class="t" x="12" y="28">Applications and programs</text>
+<text class="tag" x="462" y="27" text-anchor="end">Lua</text>
+<text x="12" y="46">Tracker  Write  Mail  JetSki  Music  the IDE</text>
+<text class="n" x="12" y="63">a window each; or a program that prints at the prompt: ls cat ps</text>
+<rect class="box" x="0" y="80" width="470" height="62"/>
+<text class="t" x="12" y="98">Kits and libraries</text>
+<text class="tag" x="462" y="97" text-anchor="end">C and Lua</text>
+<text x="12" y="116">gfx pdf crypto media network   ui.lua files.lua</text>
+<text class="n" x="12" y="133">code you run, loaded into the program's own process</text>
+<path class="dim" d="M 478 10 H 484 V 142 H 478"/>
+<text class="h" transform="translate(496 76) rotate(-90)" text-anchor="middle">one process</text>
+<rect class="box" x="0" y="160" width="470" height="62"/>
+<text class="t" x="12" y="178">Servers and drivers</text>
+<text class="tag" x="462" y="177" text-anchor="end">C</text>
+<text x="12" y="196">diskfs  audio  net  windowserver   xhci  e1000</text>
+<text class="n" x="12" y="213">someone you ask; each a process of its own</text>
+<line class="cut" x1="0" y1="240" x2="680" y2="240"/>
+<text class="n r" x="0" y="234">system calls</text>
+<rect class="box k tint" x="0" y="252" width="470" height="50"/>
+<text class="t" x="12" y="270">Nebula</text>
+<text class="tag" x="462" y="269" text-anchor="end">C</text>
+<text x="70" y="270">threads · address spaces · IPC · capabilities</text>
+<text class="n" x="12" y="292">no files, no network, no pixels</text>
+<rect class="ground" x="0" y="314" width="470" height="8" fill="url(#glance-x)"/>
+<line class="ln k" x1="0" y1="314" x2="470" y2="314"/>
+<text class="h" x="0" y="340">The machine</text>
+<text class="n" x="96" y="340">AArch64 or x86-64</text>
+<path class="wire-r" d="M 470 30 H 520 V 278 H 420 V 225" marker-end="url(#glance-r)"/>
+<circle class="co" cx="520" cy="190" r="7.5"/>
+<text class="co-n" x="520" y="193.6" text-anchor="middle">1</text>
+<text class="n" x="536" y="180">asking a server:</text>
+<text class="n" x="536" y="194">a message, through</text>
+<text class="n" x="536" y="208">Nebula and back</text>
+<text class="n" x="536" y="96">using a kit:</text>
+<text class="n" x="536" y="110">a function call</text>
+</svg>
+</div>
+<figcaption><b>Kosmos in four layers.</b> The top two rows are one process: a program and the kits and libraries it loads. Each server and driver is a process of its own, and a program reaches one only by a message through Nebula, the path marked 1. Everything above the red line runs as an ordinary process. <a href="system/architecture.html">The architecture</a> draws the same layers in more detail.</figcaption>
+</figure>
+
+<h2>Six words</h2>
+
+<dl>
+<dt>server</dt>
+<dd>A process that owns something, such as the disk, the sound device or the network, and answers other processes' requests about it. The disk server is the only process that can read a sector, so nothing else can corrupt the disk. <a href="system/servers.html">Servers and protocols</a>.</dd>
+<dt>kit</dt>
+<dd>Code you run inside your own process, mostly C, reached the way a Lua library is: <code>use("/Kosmos/Kits/pdf")</code>. A kit is code you run; a server is someone you ask. <a href="kits/index.html">The kits</a>.</dd>
+<dt>namespace</dt>
+<dd>The names a process can see, such as <code>/Home</code>, <code>/Devices</code> or <code>/Network</code>, each mounted on whoever answers for it. Every process has its own, there is no global file tree, and a name a process was not handed does not exist for it. <a href="system/namespace.html">The namespace</a>.</dd>
+<dt>capability</dt>
+<dd>A door a process holds: an index into its own table, which Nebula maps to an endpoint, a region or an interrupt. A process cannot name what it was not handed, so it cannot reach it either. <a href="system/nebula.html#capabilities">Nebula, the kernel</a>.</dd>
+<dt>region</dt>
+<dd>Memory two processes share. A message says what to do; a region holds what to do it to, such as sound, a window's pictures or a disk's blocks. <a href="system/servers.html#regions">Servers and protocols</a>.</dd>
+<dt>pulse</dt>
+<dd>A short message sent without waiting for an answer, used to tell a process that something happened, such as a folder that changed, so it does not have to keep asking. <a href="system/servers.html#pulses">Servers and protocols</a>.</dd>
+</dl>
+
+<p>The <a href="appendix/glossary.html">glossary</a> has the rest of the words. To try Kosmos for yourself, <a href="using/running.html">Running Kosmos</a> is next.</p>
+
+<nav class="trail foot"><a href="index.html">Contents</a>
+  <a class="next" href="using/running.html">Next: Running Kosmos</a></nav>
+</body>
+</html>

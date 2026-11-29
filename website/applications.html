@@ -1,0 +1,368 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Applications - Kosmos</title>
+<meta name="description" content="Every Kosmos application, from JetSki and Kosmos Write to Groove, Flight and the System Monitor, with a picture of each.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Applications - Kosmos">
+<meta property="og:description" content="Every Kosmos application, from JetSki and Kosmos Write to Groove, Flight and the System Monitor, with a picture of each.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="features.html">Features</a></li>
+        <li><a href="applications.html" aria-current="page">Applications</a></li>
+        <li><a href="philosophy.html">Philosophy</a></li>
+        <li><a href="book.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a class="get" href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <svg class="mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <g class="guide">
+        <line x1="0" y1="12" x2="100" y2="12"/>
+        <line x1="0" y1="50" x2="100" y2="50"/>
+        <line x1="0" y1="88" x2="100" y2="88"/>
+        <circle cx="50" cy="50" r="38"/>
+        <line x1="2" y1="100" x2="98" y2="0"/>
+      </g>
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#2e5cb8"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#d2553b"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#d2553b"/>
+      </g>
+    </svg>
+    <div class="text">
+      <p class="label">Applications</p>
+      <h1>The applications</h1>
+      <p class="lede">An application in Kosmos is a window written in Lua, standing on kits that do the heavy work in C. Each one is kept thin: reading a format, decoding a film or playing a sound is a kit's job, so the next application gets it too.</p>
+    </div>
+  </div>
+</div>
+<div class="section" style="padding-top:28px">
+  <div class="wrap">
+    <nav aria-label="Groups"><ul class="toc" style="margin:0 0 8px">
+      <li><a href="#web">The web</a></li>
+      <li><a href="#work">Everyday work</a></li>
+      <li><a href="#media">Sound and film</a></li>
+      <li><a href="#3d">3D</a></li>
+      <li><a href="#system">The system</a></li>
+      <li><a href="#prefs">Preferences</a></li>
+      <li><a href="#dev">Development</a></li>
+      <li><a href="#demos">Demos</a></li>
+    </ul></nav>
+
+    <section class="group" id="web" aria-labelledby="web-h">
+      <h2 id="web-h">The web</h2>
+      <p>JetSki is WebKit with JavaScriptCore's JIT, in WebKit2's processes: a web process per page, a network process, and the window. It has tabs, favourites, history, downloads, blocking of adverts and trackers, and private windows that keep nothing. It is built for x86-64 today.</p>
+      <div class="shots">
+        <figure class="scene">
+          <img src="images/scenes/browser-wiki.jpg" alt="JetSki showing a Wikipedia article." loading="lazy">
+          <figcaption><b>Wikipedia.</b></figcaption>
+        </figure>
+        <figure class="scene">
+          <img src="images/scenes/browser-github.jpg" alt="JetSki showing a repository on GitHub." loading="lazy">
+          <figcaption><b>GitHub.</b></figcaption>
+        </figure>
+        <figure class="scene">
+          <img src="images/scenes/browser-lua.jpg" alt="JetSki showing lua.org, the home of the Lua language." loading="lazy">
+          <figcaption><b>lua.org.</b></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="group" id="work" aria-labelledby="work-h">
+      <h2 id="work-h">Everyday work</h2>
+      <figure class="scene">
+        <img src="images/scenes/work.jpg" alt="Kosmos Write with a page of text, a table and a chart, beside the Kosmos IDE editing a Lua library." loading="lazy">
+        <figcaption><b>Kosmos Write and the IDE</b> side by side.</figcaption>
+      </figure>
+      <div class="apps">
+        <figure class="app wide">
+          <div class="frame"><img src="images/apps/writer.jpg" alt="Kosmos Write with a formatted page." width="1256" height="864" loading="lazy"></div>
+          <figcaption><b>Kosmos Write</b>A word processor that shows pages as they will print. Saved as <code>.write</code>, exported to PDF. The document, its file format, pages and PDF are four kits, so Sheets and Present can stand on them later.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/tracker.jpg" alt="Tracker showing a folder, with the sidebar of places and drives." width="1116" height="584" loading="lazy"></div>
+          <figcaption><b>Tracker</b>The file manager, after BeOS's: places, drives, the Trash, right-click menus, and queries over files' attributes.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/mail.jpg" alt="Mail with mailboxes, a list of messages and one message open." width="1276" height="804" loading="lazy"></div>
+          <figcaption><b>Mail</b>Each message is a file in <code>/Home/Mail</code> with its sender and subject as attributes. Passwords go in the keyring.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/maps.jpg" alt="Maps showing streets and parks drawn from OpenStreetMap." width="1156" height="764" loading="lazy"></div>
+          <figcaption><b>Maps</b>OpenStreetMap's world as shapes Kosmos draws itself, at any zoom, with places looked up by name. No browser underneath.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/xavier.jpg" alt="Xavier answering a question in a conversation window." width="1136" height="744" loading="lazy"></div>
+          <figcaption><b>Xavier</b>An assistant that answers in a window, on a language model run on this machine. Each conversation is a file in <code>/Home/Xavier</code>; Super X asks from anywhere.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/terminal.jpg" alt="Terminal with a Kosmos prompt." width="696" height="682" loading="lazy"></div>
+          <figcaption><b>Terminal</b>The prompt in a window, with tabs. A program typed here runs inside it.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/pdfview.jpg" alt="PDF Viewer showing a typeset page." width="1156" height="1010" loading="lazy"></div>
+          <figcaption><b>PDF Viewer</b>A PDF as it was typeset, one column of pages, with zoom, Go to page and Copy. Its scanner is C, 110 times faster than it was in Lua.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/automations.jpg" alt="Automations with a task and its steps." width="1176" height="784" loading="lazy"></div>
+          <figcaption><b>Automations</b>Tasks strung together and run on a trigger. Applications are driven by their controls' names, with no scripting code of their own.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/texteditor.jpg" alt="Text Editor with a note." width="816" height="624" loading="lazy"></div>
+          <figcaption><b>Text Editor</b>Letters, notes and lists, in plain text or Markdown.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/reader.jpg" alt="Reader showing a Markdown manual." width="676" height="524" loading="lazy"></div>
+          <figcaption><b>Reader</b>Markdown manuals and tutorials, read inside the system they describe.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/shortcuts.jpg" alt="Shortcuts listing system-wide keys in groups." width="956" height="664" loading="lazy"></div>
+          <figcaption><b>Shortcuts</b>Every key that works everywhere, grouped and searchable, and where shortcuts are changed.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/calc.jpg" alt="Calculator." width="356" height="478" loading="lazy"></div>
+          <figcaption><b>Calculator</b>What its name says.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="group" id="media" aria-labelledby="media-h">
+      <h2 id="media-h">Sound and film</h2>
+      <p>Music, the Video Player and JetSki all play through the Playback Kit, which decodes and feeds the sound on a thread of its own in the audio band. None of them carries a decoder of its own.</p>
+      <div class="shots">
+        <figure class="scene">
+          <img src="images/scenes/video.jpg" alt="The Video Player playing Big Buck Bunny." loading="lazy">
+          <figcaption><b>The Video Player</b>, playing Big Buck Bunny.</figcaption>
+        </figure>
+        <figure class="scene">
+          <img src="images/scenes/media.jpg" alt="Groove, the drum machine, playing a session: clips, a mixer per track and the drum kit." loading="lazy">
+          <figcaption><b>Groove</b>, a drum machine and session sequencer.</figcaption>
+        </figure>
+      </div>
+      <div class="apps">
+        <figure class="app wide">
+          <div class="frame"><img src="images/apps/groove.jpg" alt="Groove with eight tracks of clips and a mixer." width="1400" height="784" loading="lazy"></div>
+          <figcaption><b>Groove</b>Making music: eight tracks of drums and synthesisers, clips launched in scenes, a song arranged from them, played from a MIDI keyboard, and a WAV at the end.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/music.jpg" alt="Music showing a library of albums." width="1136" height="724" loading="lazy"></div>
+          <figcaption><b>Music</b>A library player for <code>/Home/Music</code>: songs, albums and artists, each played at its file's own resolution.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/video.jpg" alt="The Video Player with its controls below the picture." width="596" height="344" loading="lazy"></div>
+          <figcaption><b>Video Player</b>MP4, WebM and Matroska, with H.264, VP9, VP8 and AV1 decoded through the Media Kit.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/mixer.jpg" alt="Sound Mixer with a fader and meter per program." width="516" height="604" loading="lazy"></div>
+          <figcaption><b>Sound Mixer</b>A fader and a meter for every program making a sound, a master, and which streams reach the device bit for bit.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/photo.jpg" alt="Photo Viewer showing a picture." width="616" height="484" loading="lazy"></div>
+          <figcaption><b>Photo Viewer</b>A picture in a window, decoded by a kit without passing through Lua.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/camera.jpg" alt="Camera showing a live picture." width="736" height="660" loading="lazy"></div>
+          <figcaption><b>Camera</b>A USB camera's live picture, and recordings into <code>/Home/Captures</code>.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/paint.jpg" alt="Paint with a drawing." width="672" height="514" loading="lazy"></div>
+          <figcaption><b>Paint</b>Drawing with the pointer. The application owns its pixels and the compositor reads them.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="group" id="3d" aria-labelledby="3d-h">
+      <h2 id="3d-h">3D</h2>
+      <p>Vulkan through Mesa, on Intel's own driver where there is Intel graphics and on the processor everywhere else.</p>
+      <div class="shots">
+        <figure class="scene">
+          <img src="images/scenes/render.jpg" alt="A ray-traced scene in Cafesa3D." loading="lazy">
+          <figcaption><b>Cafesa3D</b>, a ray-traced render.</figcaption>
+        </figure>
+        <figure class="scene">
+          <img src="images/scenes/flight.jpg" alt="Flight over a real city, its ground from satellite imagery." loading="lazy">
+          <figcaption><b>Flight</b>, over a real city.</figcaption>
+        </figure>
+      </div>
+      <div class="apps">
+        <figure class="app wide">
+          <div class="frame"><img src="images/apps/cafesa3d.jpg" alt="Cafesa3D with a scene, its outliner and properties." width="1400" height="784" loading="lazy"></div>
+          <figcaption><b>Cafesa3D</b>Scenes of spheres, cubes and cylinders arranged in a 3D view, after Blender, and rendered by ray tracing. It has a tutorial of its own.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/flight.jpg" alt="Flight in the air over hills and streets." width="696" height="530" loading="lazy"></div>
+          <figcaption><b>Flight</b>A light trainer flown over a real city, its hills from elevation tiles and its ground from satellite imagery, drawn by Vulkan.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/fractal.jpg" alt="GPU Fractal, the Mandelbrot set on the GPU and on the processor." width="1176" height="740" loading="lazy"></div>
+          <figcaption><b>GPU Fractal</b>The Mandelbrot set computed by the GPU beside the same picture on the processor.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="group" id="system" aria-labelledby="system-h">
+      <h2 id="system-h">The system</h2>
+      <figure class="scene">
+        <img src="images/scenes/system.jpg" alt="System Monitor, About This Machine and Packages open together." loading="lazy">
+        <figcaption><b>System Monitor, This Machine and Packages.</b></figcaption>
+      </figure>
+      <div class="apps">
+        <figure class="app">
+          <div class="frame"><img src="images/apps/sysmon.jpg" alt="System Monitor with processor and memory graphs." width="936" height="803" loading="lazy"></div>
+          <figcaption><b>System Monitor</b>Processors, processes, memory, heat and power, the GPU, the disks and the network, one page each in one window.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/machine.jpg" alt="About This Machine, a card for each device." width="1036" height="944" loading="lazy"></div>
+          <figcaption><b>About This Machine</b>Every device the machine has, as a card saying whether Kosmos drives it and with what.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/packages.jpg" alt="Packages listing installed and available packages." width="1136" height="704" loading="lazy"></div>
+          <figcaption><b>Packages</b>What is installed, what has a newer version, and what can be installed, with dependencies, the way APT does it.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/sandboxes.jpg" alt="Sandboxes listing small operating systems." width="1236" height="824" loading="lazy"></div>
+          <figcaption><b>Sandboxes</b>Small operating systems in a virtual machine, given only what was chosen for them. Linux shows Alpine's screen in a Kosmos window, with a browser in it.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/servers.jpg" alt="Servers, with the web server, Telnet, VNC and sharing." width="816" height="664" loading="lazy"></div>
+          <figcaption><b>Servers</b>A web server, a command line over Telnet, the screen over VNC and file sharing over SMB, each switched on here.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/passwords.jpg" alt="Passwords listing saved accounts." width="996" height="664" loading="lazy"></div>
+          <figcaption><b>Passwords</b>The keyring: what this machine remembers so nothing is typed twice.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/drives.jpg" alt="Drives showing partitions." width="696" height="616" loading="lazy"></div>
+          <figcaption><b>Drives</b>The drives themselves: their partitions, and FAT, exFAT, NTFS or Kosmos's own format on each.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/llmmon.jpg" alt="LLM Monitor showing the model and its speed." width="1196" height="706" loading="lazy"></div>
+          <figcaption><b>LLM Monitor</b>What the language model behind Xavier is doing, down to one token at a time.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/logview.jpg" alt="Log Viewer in a console look." width="676" height="530" loading="lazy"></div>
+          <figcaption><b>Log Viewer</b>Everything the machine has printed, from Nebula and every process, in one window.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/about.jpg" alt="About Kosmos." width="676" height="530" loading="lazy"></div>
+          <figcaption><b>About Kosmos</b>The version, the machine in brief, and whose work is in the system under what terms.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="group" id="prefs" aria-labelledby="prefs-h">
+      <h2 id="prefs-h">Preferences</h2>
+      <div class="apps">
+        <figure class="app">
+          <div class="frame"><img src="images/apps/preferences.jpg" alt="Preferences, divided by part of the system." width="1016" height="924" loading="lazy"></div>
+          <figcaption><b>Preferences</b>One place to configure Kosmos, divided by part: the look among fourteen, the Deskbar, how the desktop is drawn.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/scheduler.jpg" alt="Scheduler showing the priority bands." width="1016" height="676" loading="lazy"></div>
+          <figcaption><b>Scheduler</b>How Kosmos shares its processors, shown so it can be changed, and game mode.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/network.jpg" alt="Network settings with the VPN." width="816" height="624" loading="lazy"></div>
+          <figcaption><b>Network</b>Addresses, set by hand or not, and the WireGuard VPN, imported from a provider's <code>.conf</code>.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="group" id="dev" aria-labelledby="dev-h">
+      <h2 id="dev-h">Development</h2>
+      <div class="apps">
+        <figure class="app wide">
+          <div class="frame"><img src="images/apps/ide.jpg" alt="The Kosmos IDE editing a Lua program." width="1236" height="824" loading="lazy"></div>
+          <figcaption><b>Kosmos IDE</b>Where Lua for Kosmos is written and run: projects, Run and Stop, problems marked as you type, and lessons from a button to 3D.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/gallery.jpg" alt="Widget Gallery." width="516" height="722" loading="lazy"></div>
+          <figcaption><b>Widget Gallery</b>Every control the UI kit has, in one window.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/sysbench.jpg" alt="System Benchmark with a score and its parts." width="676" height="810" loading="lazy"></div>
+          <figcaption><b>System Benchmark</b>What this machine can do, as one number and its parts.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/hello-win.jpg" alt="Hello Window." width="416" height="264" loading="lazy"></div>
+          <figcaption><b>Hello Window</b>The smallest application with a window.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="group" id="demos" aria-labelledby="demos-h">
+      <h2 id="demos-h">Demos</h2>
+      <div class="apps">
+        <figure class="app">
+          <div class="frame"><img src="images/apps/solar.jpg" alt="Solar System simulator." width="1016" height="650" loading="lazy"></div>
+          <figcaption><b>Solar System</b>A simulator that runs unchanged under plain Lua and here.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/glgears.jpg" alt="Gears." width="416" height="440" loading="lazy"></div>
+          <figcaption><b>Gears</b>The classic OpenGL example, unmodified, drawn in software by TinyGL.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/cube3d.jpg" alt="A solid cube." width="456" height="430" loading="lazy"></div>
+          <figcaption><b>Cube</b>A solid cube rendered in software, the vertices in Lua and the triangles in C.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/plasma.jpg" alt="Plasma." width="476" height="410" loading="lazy"></div>
+          <figcaption><b>Plasma</b>Pixels drawn by the application itself thirty times a second.</figcaption>
+        </figure>
+        <figure class="app">
+          <div class="frame"><img src="images/apps/launchpad.jpg" alt="The launcher pad." width="516" height="410" loading="lazy"></div>
+          <figcaption><b>The launcher pad</b>Every application, a key press away (Super Space). Part of the desktop.</figcaption>
+        </figure>
+      </div>
+    </section>
+    <p class="note" style="margin-top:40px">The per-application pictures are from Kosmos 0.12.152 in the Night look, taken by the system's own tools. JetSki, Music and the Video Player are too big for the system image and live on the disk, so a machine started without one doesn't have them. <a href="book/using/applications.html">The applications</a> in the book says more about each.</p>
+  </div>
+</div>
+
+</main>
+<footer class="site-foot">
+  <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
+        <p>Written for Kosmos 0.12.152. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+      </div>
+      <ul aria-label="Elsewhere">
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+        <li><a href="book/index.html">The Kosmos Book</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

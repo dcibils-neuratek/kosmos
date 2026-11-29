@@ -21,7 +21,7 @@
 
 <p>A mail message is RFC 5322 text: a header of fields, folded across lines, with words in other character sets encoded inside them (<code>=?UTF-8?Q?...?=</code>), and a body that MIME may split into parts - a text, an HTML version of it, a picture - each in base64 or quoted-printable, each in a character set of its own. All of that is loops over bytes, so it is C. It is a kit of its own, outside Mail, because other things are handed messages too: a <code>.eml</code> opened in Tracker, or a message attached to another message.</p>
 
-<p>Its users are Mail (<code>user/bin/apps/mail.lua</code>), its composer (<code>user/lib/mailcompose.lua</code>), the sending side (<code>user/lib/mailout.lua</code>) and <code>maild</code>, which fetches in the background. The plan it was built to is <code>docs/mail.md</code>: reading was M1, writing M6, attachments M7.</p>
+<p>Its users are Mail (<code>user/bin/apps/mail.lua</code>), its composer (<code>user/lib/mailcompose.lua</code>), the sending side (<code>user/lib/mailout.lua</code>) and <code>maild</code>, which fetches in the background.</p>
 
 <h2>Reaching it</h2>
 
@@ -124,7 +124,7 @@ subject Hola mundo	from ada@example.org
 
 <h2>How it is built</h2>
 
-<p>C, in <code>user/kits/mail/</code>: <code>mime.c</code> reads a message - the header, the MIME tree, the encodings - and finds each part where it lies, without copying the message; <code>charset.c</code> turns the character sets mail is written in into UTF-8; <code>mailbuild.c</code> writes a message; <code>mail_kosmos.c</code> is only the door. <code>tools/test_mail</code> holds it on the Mac, and <code>tools/run_mail.py</code> holds Mail against <code>tools/mailpeer.py</code>, and never against a real mailbox.</p>
+<p>C, in <code>user/kits/mail/</code>: <code>mime.c</code> reads a message - the header, the MIME tree, the encodings - and finds each part where it lies, without copying the message; <code>charset.c</code> turns the character sets mail is written in into UTF-8; <code>mailbuild.c</code> writes a message; <code>mail_kosmos.c</code> is only the door. <code>tools/test_mail</code> holds it on the development host, and Mail's own suite runs it against a mail server made for the test, and never against a real mailbox.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="llm.html">Previous: The LLM Kit</a>

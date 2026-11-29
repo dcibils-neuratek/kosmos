@@ -81,6 +81,8 @@ end
 
 print("turning: " .. scene:triangles() .. " triangles")</pre>
 
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
 <p>Save it as <code>/Home/turning.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./turning.lua</kbd>. The program decides where things are and where the eye is; the triangles are transformed, lit and filled in C, into the window's own buffer, with no copy. Cafesa3D uses the same calls, with a lot more code around them.</p>
 
 <h2>Scenes</h2>
@@ -198,7 +200,7 @@ drew true
 
 <h2>How it is built</h2>
 
-<p>C throughout, in <code>user/kits/3d/</code>: the scene and its shapes in <code>k3d_mesh.c</code>, the rasteriser in <code>k3d_raster.c</code>, the tracer in <code>k3d_trace.c</code>, textures in <code>k3d_texture.c</code>, the formats in <code>k3d_formats.c</code>, <code>k3d_fbx.c</code> and <code>k3d_glb.c</code>, the GPU layout in <code>k3d_gpu.c</code>, and the Lua door in <code>k3d_kosmos.c</code>. <code>k3d.h</code> knows nothing of Lua; <code>tools/test_k3d.c</code> compiles the kit on the Mac and holds it there.</p>
+<p>C throughout, in <code>user/kits/3d/</code>: the scene and its shapes in <code>k3d_mesh.c</code>, the rasteriser in <code>k3d_raster.c</code>, the tracer in <code>k3d_trace.c</code>, textures in <code>k3d_texture.c</code>, the formats in <code>k3d_formats.c</code>, <code>k3d_fbx.c</code> and <code>k3d_glb.c</code>, the GPU layout in <code>k3d_gpu.c</code>, and the Lua door in <code>k3d_kosmos.c</code>. <code>k3d.h</code> knows nothing of Lua; <code>tools/test_k3d.c</code> compiles the kit on the development host and holds it there.</p>
 
 <p><b>An object is its id.</b> Lua keeps numbers, never anything that points into the scene: removing an object moves the ones after it in memory, and a pointer kept across that would point at a different object. The kit's own test caught exactly that the first time it kept one. Pixels are written into a surface through gfx's one door into surfaces, <code>kosmos_surface_pixels</code>, so no pixel offset is ever computed in Lua.</p>
 

@@ -50,11 +50,9 @@ else.</p>
 
 <p>A timeout sent to the stack is in scheduler ticks, and its name says so
 (<code>wait_ticks</code>). The stack turns it into its own counter in one
-function, <code>in_counter</code>. That rule came from two silent bugs, one of them here: name
-lookups once added a timeout in ticks to the counter raw, so a five-second
-lookup became twenty microseconds, and the resolver timed out every query
-that did not win a race. It had never worked twice in one boot, and nothing
-caught it, because it had only one caller.</p>
+function, <code>in_counter</code>. That rule came partly from a silent bug
+in this stack's name lookups (<a href="../design/principles.html#clocks">The
+principles</a>).</p>
 
 <h2>Trying it</h2>
 
@@ -117,7 +115,7 @@ nothing out except through the tunnel. The keys are kept in the keyring.
 If <code>wgd</code> dies it comes back by itself, and turns the tunnel on
 again if it was on.</p>
 
-<p>Since 0.12.141 the stack itself comes back too. Every connection is
+<p>Since November 2026 the stack itself comes back too. Every connection is
 reported lost, but the address, the ports the system's own servers listen on and
 the VPN's hold are kept by init and given to the new stack.</p>
 

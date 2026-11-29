@@ -13,42 +13,42 @@
 
 <p class="part">Programming Kosmos</p>
 <h1>Testing</h1>
-<p class="lead">How Kosmos is tested: three layers of tests, a gate that runs only what a change reaches and finishes in under ten minutes, tests that read the screen from outside the machine, and benchmarks that detect regressions without claiming to measure speed.</p>
+<p class="lead">How Kosmos is tested: three layers of tests, a run that picks the suites a change reaches, tests that read the screen from outside the machine, and benchmarks that detect regressions without claiming to measure speed.</p>
 
 <h2>The rule</h2>
 
 <p><b>Everything that is finished leaves a permanent test.</b> Whatever proved a thing worked becomes a test that is never deleted, and it passes before the next thing starts. A fault that was found leaves a test that would have found it. So every fault the system has ever had is still being looked for, and that is how a system this size, with one person and no users, keeps working while it changes every day.</p>
 
-<p><code>docs/testing.md</code> records each one: what was built, what was checked and what it found. It is over a thousand numbered sections long, and most of what this page says was learned in one of them.</p>
-
 <h2>Three layers</h2>
+
+<p id="host">Kosmos is built and tested from another computer, which this book calls <dfn>the development host</dfn>. It runs the compilers, QEMU and the scripts that drive the tests. Today it is a Mac with Apple silicon, but nothing in the method depends on that.</p>
 
 <table>
 <tr><th>Layer</th><th>Where it is</th><th>What it can see</th></tr>
 <tr><td>C self-tests in the guest</td><td><code>tests/tests.c</code>, built into an image of their own</td><td>the kernel from the inside: page tables, faults that must happen, IPC, capabilities, the scheduler, every system call's arguments</td></tr>
 <tr><td>Lua tests in the guest</td><td><code>user/tests/</code>, on <code>luatest.lua</code></td><td>the userland: libraries, the namespace, servers through their protocols</td></tr>
-<tr><td>Integration, driven from the Mac</td><td>about 150 <code>tools/run_*.py</code></td><td>the machine as a person would use it: a QEMU booted from the shipping image, typed at over the serial line or through real input devices, and its screen read back</td></tr>
+<tr><td>Integration, driven from the development host</td><td>about 150 scripts in <code>tools/</code></td><td>the machine as a person would use it: a QEMU booted from the shipping image, typed at over the serial line or through real input devices, and its screen read back</td></tr>
 </table>
 
-<p>The guest reports in TAP over the serial port (<code>ok 3 - ipc: reply wakes the receiver</code>), and a script on the Mac reads it and exits 0 or 1. The guest ends QEMU itself: by semihosting on AArch64, and on x86-64 through QEMU's <code>isa-debug-exit</code> port or an ACPI power-off. A fault the test expects is declared before it is provoked (<code>FAULT_EXPECT</code>), so a page fault on purpose is a pass and one by accident is a failure with its address.</p>
+<p>The guest reports in TAP over the serial port (<code>ok 3 - ipc: reply wakes the receiver</code>), and a script on the development host reads it and exits 0 or 1. The guest ends QEMU itself: by semihosting on AArch64, and on x86-64 through QEMU's <code>isa-debug-exit</code> port or an ACPI power-off. A fault the test expects is declared before it is provoked (<code>FAULT_EXPECT</code>), so a page fault on purpose is a pass and one by accident is a failure with its address.</p>
 
-<h3>Tests on the Mac</h3>
+<h3>Tests on the development host</h3>
 
-<p>Anything that is pure computation is compiled for the Mac and tested there, without booting anything: about ninety <code>tools/test_*.c</code>, run by <code>make host-check</code>. Every driver's decoder is one (<a href="drivers.html">Drivers</a>); so are the Crypto Kit against its specifications' vectors, the codecs, the filesystem format with its journal's power-loss window, and every SIMD loop against the scalar loop it replaces. Where the code has a vector path, its test is also built for x86-64 and run through Rosetta, so both instruction sets' vectors are held to the same reference.</p>
+<p>Anything that is pure computation is compiled for the development host and tested there, without booting anything: about ninety <code>tools/test_*.c</code>, run by <code>make host-check</code>. Every driver's decoder is one (<a href="drivers.html">Drivers</a>); so are the Crypto Kit against its specifications' vectors, the codecs, the filesystem format with its journal's power-loss window, and every SIMD loop against the scalar loop it replaces. Where the code has a vector path, its test is built for both AArch64 and x86-64, so both instruction sets' vectors are held to the same reference.</p>
 
-<p>A power cut is the reason to test a filesystem on the host. A journal exists for the moment between two writes. A test on the Mac reaches that moment every time, and a SIGKILL aimed at a running QEMU reaches it only by luck.</p>
+<p>A power cut is the reason to test a filesystem on the host. A journal exists for the moment between two writes. A test on the host reaches that moment every time, and a SIGKILL aimed at a running QEMU reaches it only by luck.</p>
 
 <h2><code>make test</code></h2>
 
-<p><code>make test</code> is <code>tools/gate.py</code>. It runs the suites side by side, prints each one's time, names the slowest at the end, and exits 0 or 1. It follows two rules:</p>
+<p><code>make test</code> runs the suites side by side, prints each one's time, names the slowest at the end, and exits 0 or 1. Two ideas shape it.</p>
 
-<p class="why"><b>Five to ten minutes, never more.</b> The rule was set in September 2026, after a full run had taken forty minutes, which is long enough that tests stop being run. The checks stay the same and take less time: parallel builds, suites run side by side, and waits for the thing itself instead of for a number of seconds. Checks are never dropped to make the number. A suite that pushes the whole past ten minutes is the thing to fix before anything else lands. A suite that hangs is stopped at three times what it took last time, and never sooner than three minutes.</p>
+<p class="why"><b>Short enough to run every time.</b> A run that takes forty minutes stops being run, so the suites are kept to a few minutes for an ordinary change. The checks stay the same and take less time: parallel builds, suites run side by side, and waits for the thing itself instead of for a number of seconds. A check is never dropped to save time; a suite that has grown too long is split into halves that run side by side. A suite that hangs is stopped at three times what it took last time, and never sooner than three minutes.</p>
 
 <p class="why"><b>Test what changed.</b> A change to one application is proved by that application's suites. Only a change to something every suite stands on runs them all.</p>
 
 <h3>Suites by subject</h3>
 
-<p>The gate holds more than two hundred suites. Each one either names what it stands on (a <code>watch</code>, for a ported library's suite: ICU, JavaScriptCore, the W5 libraries) or names its <b>subjects</b> in <code>tools/suite_subjects.py</code>:</p>
+<p>There are more than two hundred suites. Each one either names what it stands on (a <code>watch</code>, for a ported library's suite such as ICU's or JavaScriptCore's) or names its <b>subjects</b>:</p>
 
 <dl>
 <dt>app:NAME, program:NAME</dt>
@@ -63,35 +63,29 @@
 <dd>the system as a whole: the kernel, the boot, the scheduler, memory, the whole desktop</dd>
 </dl>
 
-<p>From those names <code>tools/suitedeps.py</code> works out the files, from the build's dependency files for C and from the <code>use()</code> chains for Lua, so nobody writes a list of files by hand that then goes out of date. Then, for a change:</p>
+<p>From those names the build works out the files, from its dependency files for C and from the <code>use()</code> chains for Lua, so nobody writes a list of files by hand that then goes out of date. Then, for a change:</p>
 
 <ul>
 <li>A file in the <b>shared</b> pieces runs every suite. Those are the kernel, <code>arch/</code>, <code>hal/</code>, <code>boot/</code>, Lua, the runtime, the Makefile, the UI kit and the window manager, <code>gfx</code>, the console server, <code>files.lua</code> and <code>filetypes.lua</code>.</li>
 <li>A file some suite's subjects reach runs that suite.</li>
 <li>An application's file that no suite reaches, a script under <code>tools/</code>, or <code>VERSION</code> runs only the <b>smoke</b> tier. That is five suites and about a minute: the desktop, a boot without a screen, a disk, the network and a 3D scene.</li>
-<li>A change to the writing (<code>docs/</code>, <code>book/</code>, the README, <code>CLAUDE.md</code>) runs nothing, except for the pages the image carries.</li>
+<li>A change to the writing (<code>docs/</code>, <code>book/</code>, the README) runs nothing, except for the pages the image carries.</li>
 <li>A change nothing claims runs everything, which is the safe way round.</li>
 </ul>
 
 <p>A library's suite keeps a fingerprint of what it stands on from its last pass, and an unchanged one is skipped with its name printed.</p>
 
 <pre class="code">make test                     the suites what changed reaches; 0 or 1
-python3 tools/gate.py --plan  which those would be, and why
 make test ONLY=x86-jetski,host    only these
-make test ALL=1               every suite, whatever changed
-make prepush                  ALL=1, a full link and a screenshot - before every push</pre>
+make test ALL=1               every suite, whatever changed</pre>
 
 <p><code>make test</code> prints why each suite ran. A <code>NOTE</code> line names a file that no suite tests, and <b>a new application gets a suite</b>, which names its subjects.</p>
 
-<p class="note">For now the gate runs x86-64's suites and the Mac's, and leaves AArch64's out (<code>make test ARM=1</code> puts them back); the AArch64 build still has to compile. The exception is the Sandboxes suites, which use ARM's virtualisation in QEMU and run every time.</p>
-
 <h2>Tests from outside the machine</h2>
 
-<p>Some faults cannot be seen from inside the guest at all. When the pitch of a surface was replaced by <code>width * 4</code>, 103 of 103 tests in the guest passed, because every read and every write agreed with each other. Only something looking at the framebuffer from the other side could tell. So <code>tools/run_screenshot.py</code> and the display harness boot QEMU, ask its monitor for the picture it is scanning out, and inspect the pixels. They check the boot screen's geometry and its progress bar, bars drawn from Lua, and the channel order (a wrong format turns a green bar blue). They open windows, move them and type into them with real key events through QEMU's input devices, a path that shares nothing with the serial line.</p>
+<p>Some faults cannot be seen from inside the guest at all. When the pitch of a surface was replaced by <code>width * 4</code>, 103 of 103 tests in the guest passed, because every read and every write agreed with each other. Only something looking at the framebuffer from the other side could tell. So the screenshot suites and the display harness boot QEMU, ask its monitor for the picture it is scanning out, and inspect the pixels. They check the boot screen's geometry and its progress bar, bars drawn from Lua, and the channel order (a wrong format turns a green bar blue). They open windows, move them and type into them with real key events through QEMU's input devices, a path that shares nothing with the serial line.</p>
 
 <p class="note"><b>A sampling trap.</b> One check took two pictures three seconds apart and reported a still screen, on a system whose cursor was blinking. The cursor blinks twice a second, so any whole number of seconds catches it in the same phase. When the sampling interval lines up with something the system does, a test can pass about a screen it never really saw.</p>
-
-<p><code>make prepush</code> ends with <code>make shot</code>: a 1920x1080 screenshot of the x86-64 desktop, every application that draws something of its own tiled on it, saved in <code>docs/screenshots/</code> under the date, the hour and the commit. The commit message says what changed, and the picture shows what the desktop looks like after it. A new application joins the picture when it lands.</p>
 
 <h2>Controls</h2>
 
@@ -103,19 +97,19 @@ make prepush                  ALL=1, a full link and a screenshot - before every
 
 <p><b>QEMU numbers are not performance numbers.</b> Under QEMU's emulation (TCG) the Lua interpreter is fourteen times slower than on real cores while a fill is four times slower, so the proportions are wrong, and the PMU is not faithfully emulated. QEMU's numbers are good for detecting a regression. They cannot tell you whether something is fast.</p>
 
-<p><code>make bench</code> runs the benchmarks in an image of their own under <code>-icount</code>, which makes QEMU count instructions instead of time: the same spin loop measures 88187, 88687 and 89062 ticks in three ordinary runs, and 75001, 75000 and 75001 under <code>-icount</code>. Against those numbers <code>tools/run_bench.py</code> compares six baselines in <code>bench/baselines.json</code> (<code>alloc_table</code>, <code>context_switch</code>, <code>exception</code>, <code>gc_pause_max</code>, <code>ipc_roundtrip</code>, <code>serialize</code>) with a tolerance of 2%. <code>make bench-record</code> writes new baselines, and only by hand, because a baseline that moved by itself would hide the very regression it is there to catch. <code>make bench</code> is not part of the gate; it is run after work on the kernel.</p>
+<p><code>make bench</code> runs the benchmarks in an image of their own under <code>-icount</code>, which makes QEMU count instructions instead of time: the same spin loop measures 88187, 88687 and 89062 ticks in three ordinary runs, and 75001, 75000 and 75001 under <code>-icount</code>. Against those numbers the benchmark run compares six baselines in <code>bench/baselines.json</code> (<code>alloc_table</code>, <code>context_switch</code>, <code>exception</code>, <code>gc_pause_max</code>, <code>ipc_roundtrip</code>, <code>serialize</code>) with a tolerance of 2%. <code>make bench-record</code> writes new baselines, and only by hand, because a baseline that moved by itself would hide the very regression it is there to catch. <code>make bench</code> is not part of <code>make test</code>; it is run after work on the kernel.</p>
 
 <p>Three more lessons from benchmarking:</p>
 
 <ul>
 <li><b>Averages hide the worst case.</b> Responsiveness is a promise about the worst case, so a test asserts on the maximum and the 99th percentile. <code>gc_pause_max</code> is a baseline because a collector pause arriving in a frame is what a person feels.</li>
 <li><b>A benchmark of an operation says nothing about the machine it runs in.</b> The idle loop once slept with a runnable thread in the queue. Every yield cost a timer period and every round trip two, and the whole system was about a thousand times slower than it should have been. Every benchmark was green, because they measured threads that were always runnable.</li>
-<li><b>Real cores for feel, TCG for counting.</b> <code>make fast</code> runs the same system natively on the Mac's cores under <code>hvf</code>. It is for feeling the desktop at something like its real speed, and never for a figure. <code>make stress</code> uses the machine hard and then asks whether it gave everything back, and runs before any binary leaves this machine.</li>
+<li><b>Real cores for feel, TCG for counting.</b> <code>make fast</code> runs the same system natively on the development host's cores under <code>hvf</code>. It is for feeling the desktop at something like its real speed, and never for a figure. <code>make stress</code> uses the machine hard and then asks whether it gave everything back, and runs before a build is handed to anyone else.</li>
 </ul>
 
 <h3>Try it: <code>latency</code></h3>
 
-<p><code>latency</code> is the measurement that replaced the test that could not fail. It times a yield, a round trip that does nothing but ask <code>/Temporary</code> for its attributes, and a query, in counter ticks and in timer periods. It does not claim these are fast. It checks that none of them waits for the clock: a yield must cost under a tenth of a timer period and a round trip under half.</p>
+<p><code>latency</code> is the measurement that replaced the test that could not fail. It times a yield, a round trip that does nothing but ask <code>/Temporary</code> for its attributes, and a query, in counter ticks and in timer periods. It does not claim these are fast. It checks that none of them waits for the clock: a yield must cost under a tenth of a timer period and a round trip under half. The figures change from one boot to the next, so they are shown here as dots.</p>
 
 <pre class="try" data-expect="timer at|an IPC round trip|Neither is paced by the clock"><kbd>kosmos&gt; latency</kbd>
 timer at 250 Hz, so a period is ... counter ticks
@@ -130,12 +124,12 @@ PASS: a yield is 0.0.. of a timer period and a round trip 0.0... Neither is pace
 <h2>Writing a test</h2>
 
 <ol>
-<li>Decide where it can see the fault. Pure computation belongs on the Mac; the kernel's inner workings in <code>tests/tests.c</code>; anything a person would notice in a suite driven from the Mac, looking at the screen when the screen is what matters.</li>
+<li>Decide where it can see the fault. Pure computation belongs on the development host; the kernel's inner workings in <code>tests/tests.c</code>; anything a person would notice in a suite driven from the development host, looking at the screen when the screen is what matters.</li>
 <li>Write it to wait for the thing itself, such as a line in the log or a window on the screen, and never for a number of seconds.</li>
 <li>Break the thing on purpose and watch the test fail. Put it back and watch it pass.</li>
-<li>Add the suite to <code>tools/gate.py</code> and name its subjects in <code>tools/suite_subjects.py</code>, then see it in <code>tools/gate.py --plan</code>.</li>
-<li>Keep it inside the budget: a long suite is split into halves that run side by side.</li>
-<li>Record in <code>docs/testing.md</code> what it checks and what its control showed.</li>
+<li>Add the suite to <code>make test</code> and name its subjects, so a change to what it tests runs it.</li>
+<li>Keep it short: a long suite is split into halves that run side by side.</li>
+<li>Write down what it checks and what its control showed, beside the measurement it came from.</li>
 </ol>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

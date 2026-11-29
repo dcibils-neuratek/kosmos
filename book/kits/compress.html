@@ -135,7 +135,7 @@ deflated to 15	back 700	kosmos
 
 <p>The working state is kept in the process's own pages, off the Lua heap: about 43 KB for the inflater and 320 KB for the deflater, mapped the first time they are wanted and kept. A PDF inflates a stream for every page and font it draws, and 43 KB of garbage each time would give the collector something to walk for nothing. The string form of <code>inflate</code> decodes twice on purpose, once to learn the exact size and once into pages of exactly that size, so nothing past its limit is ever mapped.</p>
 
-<p>C programs reach the same code through <code>gzip.h</code> (<code>kosmos_gunzip</code>, <code>kosmos_inflate</code>, <code>kosmos_inflated_size</code>, <code>kosmos_inflater</code>): the Map Kit inflates its tiles that way. On the Mac, <code>tools/test_gunzip</code> and <code>tools/test_zsync</code> test the kit.</p>
+<p>C programs reach the same code through <code>gzip.h</code> (<code>kosmos_gunzip</code>, <code>kosmos_inflate</code>, <code>kosmos_inflated_size</code>, <code>kosmos_inflater</code>): the Map Kit inflates its tiles that way. On the development host, <code>tools/test_gunzip</code> and <code>tools/test_zsync</code> test the kit.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="audio.html">Previous: The Audio Kit</a>

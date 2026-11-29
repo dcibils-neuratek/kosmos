@@ -20,6 +20,9 @@ The image carries this folder as `/Kosmos/Documentation/book/`
 
 ```
 book/index.html            the contents
+book/glance.html           Kosmos at a glance: one page at the root, with a
+                           contents section of its own between the Prologue
+                           and Using
 book/book.css              the one stylesheet; no page has a style of its own
 book/using/                Using Kosmos
 book/programming/          Programming Kosmos
@@ -54,10 +57,13 @@ the place to cut, not to copy.
 | Diego's story, why Kosmos exists, no users and no deadline, what Kosmos aims at (the four goals, media) | `prologue/why-my-own.html` |
 | The history of other systems (Unix, Mach, QNX, NT, OS/2, BeOS, Plan 9, IRIX) | the Prologue's pages |
 | Who the book is for, what Kosmos is not, the checkable goal | `index.html`'s front text |
+| Running Kosmos: QEMU on both architectures, a USB stick for a PC, network boot, the first boot, installed applications | `using/running.html`, the first page of Using; other pages say a sentence and link there |
 | What you see on the screen | `using/desktop.html` |
 | The three names, what a microkernel is here and what it costs | `system/architecture.html` |
 | One protocol for every resource, what a process can see (`hello`) | `system/namespace.html` |
-| Every server, the protocol (call/receive/reply, declared shapes, regions, pulses), restarting, writing a server | `system/servers.html`, *Servers and protocols*; Programming's contents link to its `#writing` |
+| Every server, the protocol (call/receive/reply, declared shapes, regions, pulses), restarting | `system/servers.html`, *Servers and protocols* |
+| Writing a server, step by step | `programming/servers.html`, between *C* and *Drivers*; `system/servers.html#writing` keeps a paragraph and a link |
+| The three names, the four layers and six words, told in a sentence each | `glance.html`, *Kosmos at a glance*: a summary only, every entry links to its home |
 | Each principle, with the measurement or failed attempt behind it; the two clocks (`#clocks`), declared shapes and the tables thesis (`#shapes`), control by message (`#regions`), not waiting (`#waiting`) | `design/principles.html` |
 | Why Lua and where C, collector pauses, hot reload, the namespace as a kit, LuaJIT, Rust | `design/lua-and-c.html` |
 | What Kosmos took from each system and what it left out | `design/lineage.html`, *Where the ideas came from* |

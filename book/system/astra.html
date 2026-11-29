@@ -47,25 +47,21 @@ kit</a>, <a href="../programming/drawing.html">Drawing</a>).</dd>
 
 <p class="why">The split is there because what every frame waits on is in C,
 and what a person decides is in Lua. The window manager's Lua was measured
-before anyone rewrote it. On two windows going from idle to animating,
-composing (already C, 42 ns a pixel) was 84.7% of a busy pass, the applications'
-requests 10.2%, answering polls 3.5%, and keys, the pointer and reaping
-about 1.3%. Rewriting the window manager in C would have saved a fraction
-of a ninth. The same profile found what was worth fixing. The desktop was
-making 4.2 KB of garbage a pass, nearly all of it from marshalling one call.
-With that call done in C into a reused table, it fell to 0.6 KB, and the worst
-pass with a collection in it went from 5.75 ms to 1.40 ms, against a 16 ms
-frame.</p>
+before anyone rewrote it: on a busy pass, composing, already in C, took
+84.7% of the time and the Lua about a ninth, so rewriting it in C would have
+saved little. The same profile found the garbage that was worth fixing
+(<a href="../design/lua-and-c.html#allocation">Lua and C</a>).</p>
 
 <h2>How a frame reaches the screen</h2>
 
 <ol>
 <li><b>The window draws itself.</b> An application's UI kit draws into a
 shared surface that belongs to its window, with the pixels in a region and
-never in a Lua table, and says "buffer 2 is ready". Since 9 October every
+never in a Lua table, and says "buffer 2 is ready". Since October 2026 every
 ordinary window draws itself this way instead of sending drawing commands to
-the window manager. The window manager's own time on a frame fell from 25
-ticks to 14.</li>
+the window manager. Measured under QEMU over sixty frames, the window
+manager's own processor time fell from about 100 ms to 56 ms, and a frame
+took 1.74 ms instead of 2.24.</li>
 <li><b>The desktop is described.</b> The window manager says, in one
 message, which surfaces are where, in what order, with which shadows and
 which parts changed.</li>
@@ -86,10 +82,11 @@ waiting on it.</p>
 
 <p>Measured on a 6th-generation Core i7 with Intel HD Graphics 530, 98.9% of
 the desktop's passes take under a millisecond, and a
-key reaches the screen in 3.8 ms. Composing costs 3.4 ns a pixel, and
-dragging a window 1.37 ms a frame.</p>
+key reaches the screen in 3.8 ms. Composing costs 3.4 ns a pixel there,
+against 42 ns under QEMU's emulated processor, and dragging a window 1.37 ms
+a frame.</p>
 
-<p>Two things are designed and not built yet: the window server answering
+<p>Two things are planned and not built yet: the window server answering
 windows' frame requests itself instead of passing them through the window
 manager, and input routed to windows in C. Today both still go through the
 window manager.</p>
@@ -125,8 +122,8 @@ scheduler tick late, so its frames arrive late by a varying amount. A mode a
 machine cannot have is shown with the reason.</p>
 
 <figure>
-<img src="../images/astra-composing.png" alt="A table of six stages - a window draws, the desktop is described, the frame is composed, it is copied to the screen, it is shown, the pointer - in three columns: without the GPU, with the display engine and the blitter of an Intel Gen9 GPU at 0.11.270, and with the render engine, still to be built. Measured costs a frame are written in the boxes.">
-<figcaption><b>How a frame is composed, without the GPU and with it</b>, drawn on 17 October 2026 at 0.11.270. The first column is Framebuffer mode; the middle one is Page flips with the cursor plane and the Blitter copy; the third, the GPU composing, is not built. The six stages are the same in every column, and only who does each one changes. From <code>docs/composing.html</code>.</figcaption>
+<img src="../images/astra-composing.png" alt="A table of six stages - a window draws, the desktop is described, the frame is composed, it is copied to the screen, it is shown, the pointer - in three columns: without the GPU, with the display engine and the blitter of an Intel Gen9 GPU, and with the render engine, still to be built. Measured costs a frame are written in the boxes.">
+<figcaption><b>How a frame is composed, without the GPU and with it</b>, drawn in October 2026. The first column is Framebuffer mode; the middle one is Page flips with the cursor plane and the Blitter copy; the third, the GPU composing, is not built. The six stages are the same in every column, and only who does each one changes.</figcaption>
 </figure>
 
 <h2>What a person sees</h2>

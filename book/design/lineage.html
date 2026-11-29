@@ -18,7 +18,7 @@
 
 <p>The project sums it up in one sentence: <b>the bet is BeOS's, updated - a desktop that feels instant on hardware that exists now, with QNX's answers where BeOS did not have them.</b> BeOS sets how the system should feel, and Kosmos is measured against it. QNX is the model for how it is built underneath. Plan 9, seL4 and a few others each gave one idea. Nothing here was invented; nearly every piece worked somewhere first, usually in a system that had commercial reasons not to take it further, and what is new is having them in one place. The history is in <a href="../prologue/kernels.html">Kernels and microkernels</a> (Unix, Mach, QNX, L4, NT), <a href="../prologue/3d.html">Silicon Graphics and 3D</a> (IRIX) and <a href="../prologue/ones-that-got-away.html">The ones that got away</a> (OS/2, BeOS, NeXT, Plan 9).</p>
 
-<p>The source for most of what is said about BeOS here is <i>The BeOS Bible</i> (Scot Hacker, Peachpit Press, 1999), and <code>docs/beos.md</code> in the tree cites it chapter by chapter.</p>
+<p>The source for most of what is said about BeOS here is <i>The BeOS Bible</i> (Scot Hacker, Peachpit Press, 1999).</p>
 
 <h2>From BeOS</h2>
 
@@ -68,7 +68,7 @@
 
 <p>BeOS called itself the Media OS. Its media server connected nodes and then stepped out. Once two nodes were connected, buffers lived in a shared buffer group, and what passed between them was a buffer's number and a timestamp. Kosmos took that rule long before it took the media ambition: <b>control by message, data by shared memory</b>. It learned it the hard way, from an audio server that put each period in a message.</p>
 
-<p>The ambition came later. In August 2026 <code>docs/beos.md</code> said that Kosmos did not share BeOS's media focus. In September that changed, and Kosmos became a media system too: low-latency sound, 3D and kits pleasant enough that an audio editor is a weekend's work. So there is an audio band above every program, a Playback Kit that plays a song's or a film's sound on a thread of its own, and a Media Kit of demuxers and decoders. On 29 November 2026 Kosmos's answer to BeOS's Media Kit was designed: recording, one media clock, and a graph of nodes in the audio server. The clock (G1) is built. The graph and recording are not yet (<a href="../system/media.html">Sound and pictures</a>).</p>
+<p>The ambition came later. In August 2026 Kosmos's own design notes said that it did not share BeOS's media focus. In September that changed, and Kosmos became a media system too: low-latency sound, 3D and kits pleasant enough that an audio editor is a weekend's work. So there is an audio band above every program, a Playback Kit that plays a song's or a film's sound on a thread of its own, and a Media Kit of demuxers and decoders. On 29 November 2026 Kosmos's answer to BeOS's Media Kit was designed: recording, one media clock, and a graph of nodes in the audio server. The clock is built. The graph and recording are planned and not built yet (<a href="../system/media.html">Sound and pictures</a>).</p>
 
 <h2>From QNX</h2>
 
@@ -76,7 +76,7 @@
 
 <p>QNX shipped a microkernel for decades in cars and medical equipment, and it is how the author knew the complaint that microkernels are slow was a complaint about Mach (<a href="../prologue/kernels.html">Kernels and microkernels</a>). It was fast because its IPC was a <b>synchronous rendezvous</b>: the sender blocks, the kernel switches straight to the receiver, and nothing is queued. Nebula's calls work the same way for the same reason. A driver is a process, the filesystem is a process, the network stack is a process, and a server that dies can be started again on a running machine (<a href="../system/nebula.html">Nebula</a>).</p>
 
-<p>The rest of QNX's IPC arrived in October 2026: <b>pulses</b>. A pulse is a code and a value, sixteen bytes, sent without waiting and queued on an endpoint in a ring of thirty-two. With only call and reply, a publisher had to wait on its subscribers, so everything that should have been told about a change polled for it instead. QNX's answer to priority inversion came at the same time. A server runs at the band of whoever is waiting on it, and drops back when it has answered.</p>
+<p>The rest of QNX's IPC arrived in October 2026: <b>pulses</b>, one-way messages sent without waiting (<a href="../system/servers.html#pulses">Servers and protocols</a>). With only call and reply, a publisher had to wait on its subscribers, so everything that should have been told about a change polled for it instead. QNX's answer to priority inversion came at the same time. A server runs at the band of whoever is waiting on it, and drops back when it has answered.</p>
 
 <h3>Priority bands and preemption</h3>
 
@@ -106,7 +106,7 @@
 
 <h2>From Windows NT</h2>
 
-<p>NT 4 moved the window manager and the graphics system into the kernel because the crossings cost too much, and for years that code was a large source of crashes and privilege escalations (<a href="../prologue/kernels.html">Kernels and microkernels</a>). It is the precedent that matters most here, because Kosmos keeps its window manager out of the kernel. It is two processes: a window server in C that composes the windows' surfaces and routes input, and Astra's shell in Lua that keeps placement, focus, menus and the look, while every window draws itself in its own process (<a href="../system/astra.html">Astra</a>). If the compositor ever turns out too slow, nobody should be surprised, and the answer is to measure it on the machines Kosmos runs on.</p>
+<p>NT 4 moved the window manager and the graphics system into the kernel because the crossings cost too much, and for years that code was a large source of crashes and privilege escalations (<a href="../prologue/kernels.html">Kernels and microkernels</a>). It is the precedent that matters most here, because Kosmos keeps its window manager out of the kernel. It is two processes: a window server in C that composes the windows' surfaces and routes input, and the window manager in Lua that keeps placement, focus, menus and the look, while every window draws itself in its own process (<a href="../system/astra.html">Astra</a>). If the compositor ever turns out too slow, nobody should be surprised, and the answer is to measure it on the machines Kosmos runs on.</p>
 
 <h2>From elsewhere</h2>
 
@@ -124,7 +124,7 @@
 
 <dl>
 <dt>BeOS's monolithic kernel</dt>
-<dd>Drivers, BFS and networking lived in the kernel, and none of BeOS's servers could be restarted. Kosmos is a microkernel because the hardware should contain a failure. Trusting that it will not happen is not enough.</dd>
+<dd>Drivers, BFS and networking lived in the kernel, and none of BeOS's servers could be restarted. Kosmos is a microkernel so that the hardware contains a failure, and a driver that crashes takes only its own process with it.</dd>
 
 <dt>BeOS's POSIX</dt>
 <dd>BeOS shipped with hundreds of Unix tools, and porting more was a recompile. It could do that because its resource model was the same global tree. Kosmos has per-process namespaces and capabilities, and a POSIX personality would make both pointless, which is what happened to Haiku. POSIX names live inside a process, in <code>runtime/posix/</code>, for ported code only.</dd>
@@ -133,7 +133,7 @@
 <dd>BeOS put threads and shared memory all the way into applications, and paid for it with a locking API and a whole kind of bug. A Kosmos application is one Lua state that shares nothing. Threads are for the C code that needs them.</dd>
 
 <dt>The C++ class hierarchy</dt>
-<dd>The UI kit copies BeOS's structure: views that draw themselves, and follow modes for layout, which take fifty lines where a constraint solver takes thousands. It does not copy the classes or the look. Behaviour was copied from BeOS, and the shading was designed again.</dd>
+<dd>The UI kit copies BeOS's structure: views that draw themselves, and follow modes for layout, which take fifty lines where a constraint solver takes thousands. It does not copy the classes or the look. The behaviour comes from BeOS, and the shading is Kosmos's own.</dd>
 
 <dt>A desktop that cannot start without a GUI</dt>
 <dd>BeOS could not boot to a console, and some settings could only be reached through a panel. Kosmos can be used fully from the prompt before the desktop starts, and a setting is a file a person can read.</dd>

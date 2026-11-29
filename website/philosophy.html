@@ -1,0 +1,203 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Philosophy - Kosmos</title>
+<meta name="description" content="Why Kosmos is built the way it is: four goals in order, the principles and what each costs, the ones that were wrong and changed, and the systems the ideas came from.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Philosophy - Kosmos">
+<meta property="og:description" content="Why Kosmos is built the way it is: four goals in order, the principles and what each costs, the ones that were wrong and changed, and the systems the ideas came from.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="features.html">Features</a></li>
+        <li><a href="applications.html">Applications</a></li>
+        <li><a href="philosophy.html" aria-current="page">Philosophy</a></li>
+        <li><a href="book.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a class="get" href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <svg class="mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <g class="guide">
+        <line x1="0" y1="12" x2="100" y2="12"/>
+        <line x1="0" y1="50" x2="100" y2="50"/>
+        <line x1="0" y1="88" x2="100" y2="88"/>
+        <circle cx="50" cy="50" r="38"/>
+        <line x1="2" y1="100" x2="98" y2="0"/>
+      </g>
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#2e5cb8"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#d2553b"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#d2553b"/>
+      </g>
+    </svg>
+    <div class="text">
+      <p class="label">Philosophy</p>
+      <h1>Why it is built this way</h1>
+      <p class="lede">Nothing in Kosmos was invented here. Nearly every piece of it worked somewhere first, usually in a system that had commercial reasons not to take it further. What may be new is having all of them in one place, where they have to work together.</p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="wrap split">
+    <header>
+      <p class="label">The aim</p>
+      <h2>Four goals, in order</h2>
+      <p>When two of them disagree, the one higher in the list wins.</p>
+    </header>
+    <div class="prose">
+      <p>The bet is the one BeOS made in the nineties: a desktop that feels instant on hardware you can buy. Kosmos makes it again for today's machines, and where BeOS had no answer to a problem it uses QNX's.</p>
+      <ol>
+        <li><b>Fast.</b> A small kernel, fast servers, and a desktop with no slow paths in it. When something is slow it gets measured, and the loop over bytes moves to C. When it is fast enough, it stays in Lua.</li>
+        <li><b>Responsive.</b> Bounded, and quick on average isn't enough. A key press reaches whatever draws on the screen however busy the rest of the machine is.</li>
+        <li><b>Secure.</b> Capabilities, no global names, no ambient authority. A program reaches only what it was handed.</li>
+        <li><b>Scalable.</b> All of that still has to hold when the machine is busy, which is what the stress tests are for.</li>
+      </ol>
+      <p>And what it is for is media. BeOS called itself the Media OS, and the goal here is sound that answers a key before the ear can tell, pictures and 3D that keep their frame, and kits pleasant enough that an audio editor or a planet simulation is a weekend's work.</p>
+    </div>
+  </div>
+</div>
+
+<div class="section tint">
+  <div class="wrap split">
+    <header>
+      <p class="label">The positions</p>
+      <h2>Principles</h2>
+      <p>Each says what it protects and what it costs.</p>
+    </header>
+    <div class="prose">
+      <p>Most of what makes Kosmos interesting follows from a short list of positions. They're principles and they can be departed from, but a departure has to be argued: you say which principle is in the way and what it's costing, and you decide on purpose. What isn't allowed is drift, quietly working around one.</p>
+      <section class="feature" style="padding-top:20px">
+        <h3>Kits supply, applications orchestrate</h3>
+        <p>This is the premise the rest leans on. An application is the thinnest layer there is: what a person does, put together from what the system supplies. Before an application is designed, every piece of it is asked whether another application would want it, and if so it's a kit from the start, with one door. Before code is written the question goes the other way: does something already supply this? A second copy of anything is a defect to remove. The rule was written down the day it was broken, when Kosmos Write's PDF writer copied another library's helpers instead of sharing them.</p>
+        <h3>The kernel doesn't know what a file is</h3>
+        <p>Nebula knows threads, address spaces, IPC and capabilities. A bug in a filesystem, a network stack or a driver is a bug in one process, and the hardware stops it there. The cost is that every service is a message away, and a message is a context switch out and back. That is why the switch was made 29.9% cheaper.</p>
+        <h3>Capabilities by index, never global names</h3>
+        <p>A system call takes an index into the process's own table. What you weren't handed, you can't name. The cost is that somebody has to decide what every program gets, and there's no "give it everything" to fall back on.</p>
+        <h3>Control by message, data by shared memory</h3>
+        <p>A message says what to do; a shared region holds what to do it to. A stream that recurs because the hardware says so always goes through a region. This was learned from an audio server that sent each period of sound as a message because it happened to fit, made 340 KB of garbage a second inside a 5.8 ms deadline, and jittered.</p>
+        <h3>A server receives exactly what it expects</h3>
+        <p>Inside a program a Lua table is the right thing. Crossing into a server, what travels is a declared shape, fixed fields in a header both sides compile against. It's the same argument as capabilities one layer up: a capability means you can't name what you weren't handed, and a struct means you can't say what the protocol has no field for.</p>
+        <h3>C runs on behalf of another process; Lua runs for a person</h3>
+        <p>If something else's correctness or timing depends on you, you don't get a garbage collector, because its worst pause, about 1.25 ms, arrives when it chooses. So the kernel, servers, drivers and kits are C, and applications are Lua. Moving something to C needs a profile that says it pays. Structure-shaped code costs about 2% in Lua, and 2% of nothing is nothing.</p>
+        <h3>Nothing waits on hardware</h3>
+        <p>A call blocks until it is answered, so a server that waits stops everyone behind it. A driver hands the device its work and collects the result when the device says so, a server that must wait holds the caller's reply and keeps answering others, and a window draws what it already heard.</p>
+        <h3>Compatibility inside a process, never at system level</h3>
+        <p>A libc and a POSIX layer inside a ported program's own process are fine; that is how WebKit, SQLite and curl run here. A POSIX personality with <code>fork</code>, signals, a global file tree or authority nobody handed you is refused, because it would turn the namespaces into decoration. Kosmos's own code never includes the layer, so it can't become the easy path, which is what happened to Haiku.</p>
+        <p class="more"><a href="book/design/principles.html">The principles</a>, in full, in the book</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="wrap split">
+    <header>
+      <p class="label">Changed in the open</p>
+      <h2>When a principle was wrong</h2>
+      <p>A principle that stops being true gets rewritten, with the reason kept.</p>
+    </header>
+    <div class="prose">
+      <p>The rule is that nothing written down may stay written down once it's false. Several have been changed, and the stories are the most useful part of the record.</p>
+      <h3>"No dynamic allocator in the kernel"</h3>
+      <p>That was never quite true. The same design document listed a page allocator among the kernel's jobs five lines later. The principle now says what it meant: no heap for kernel objects, which live in pools.</p>
+      <h3>Pools carved once at boot</h3>
+      <p>The pool sizes were compiled in for a 512 MB virtual machine, and they bit, one after another: spawning failed at twenty-six processes, a PDF viewer ran out of capabilities at sixteen. Now the pools grow by slabs, as Linux's and Haiku's do, up to a ceiling worked out from the machine's memory, and never shrink. Every property the old rule protected still holds.</p>
+      <h3>"Written SMP-ready"</h3>
+      <p>A paragraph claimed for months that the kernel had no loose globals, a per-processor structure and a per-processor run queue. None of it was true. It was an intention written in the present tense before there was a kernel, and nothing ever went back to it, because code has tests and prose has nobody. It became true later because somebody built it, with a document and a test suite behind it, and now new threads spread across every processor by default.</p>
+      <h3>Hot reload</h3>
+      <p>Replacing a server's code while a client was talking to it worked, and it was one of the early demos. For a while it counted against moving servers to C, since a C server can't be reloaded. Then the servers ran out: the last one that could be reloaded moved to C knowing what it would cost, and hot reload went with it. What survives is a supervisor restarting a server that died.</p>
+    </div>
+  </div>
+</div>
+
+<div class="section tint">
+  <div class="wrap split">
+    <header>
+      <p class="label">Lineage</p>
+      <h2>BeOS, QNX and the rest</h2>
+      <p>BeOS sets how the system should feel. QNX is the model for how it is built underneath.</p>
+    </header>
+    <div class="prose">
+      <p>BeOS R5 did things on a Pentium that Windows could barely keep up with, and it is still the system Kosmos goes back to for ideas. Kosmos takes its servers and kits, Tracker and the Deskbar, replicants, typed attributes and queries, scripting by named controls, and its sense of what a desktop should feel like. It leaves its monolithic kernel, its global POSIX tree and its threads and locks everywhere.</p>
+      <p>QNX shipped a fast microkernel for decades. Kosmos takes its synchronous send, receive and reply, its pulses, its priority bands, and the rule that sound travels in shared memory with only control in messages.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">From</th><th scope="col">What Kosmos takes</th></tr></thead>
+          <tbody>
+            <tr><td>BeOS</td><td>Servers and kits, Tracker, the Deskbar, replicants, attributes and queries, a desktop that responds at once</td></tr>
+            <tr><td>QNX</td><td>The microkernel and its IPC, pulses, priority bands with immediate preemption</td></tr>
+            <tr><td>Plan 9</td><td>A namespace per process, and one protocol for every resource</td></tr>
+            <tr><td>seL4</td><td>Capabilities: an index into your own table, with no global name to guess</td></tr>
+            <tr><td>IRIX</td><td>Latency is a goal of its own, and a system has to choose it</td></tr>
+            <tr><td>Linux</td><td>Pools that grow up to a ceiling derived from memory, and its drivers as the best description of most hardware</td></tr>
+            <tr><td>Wayland, macOS</td><td>Every window draws itself, and the window server only composes</td></tr>
+            <tr><td>The phones</td><td>An application gets what it was granted and nothing more</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="more"><a href="book/design/lineage.html">Where the ideas came from</a> and <a href="book/prologue/why-my-own.html">Why I built my own</a></p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="wrap split">
+    <header>
+      <p class="label">The trade-offs</p>
+      <h2>What it costs</h2>
+    </header>
+    <div class="prose">
+      <p>Refusing a POSIX personality means refusing almost every program that already exists, and there is no shortcut back. Capabilities are stronger than file permissions and more work to set up. A microkernel pays for isolation in messages.</p>
+      <p>What Kosmos gets in return is freedom from the things that made other good systems compromise. No company to run out of money, no customers whose software must keep running, no deadline. When something turns out wrong it gets changed, because there's nobody to break. When something is slow it gets measured, because nothing ships on Friday. Correctness and simplicity win over speed of delivery, every time, because the understanding is the point.</p>
+      <p>Writing a new operating system in 2026 is an odd hobby, and its author knows it. The world already has three that work. He'd rather have a small system where these ideas actually work together.</p>
+    </div>
+  </div>
+</div>
+
+</main>
+<footer class="site-foot">
+  <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
+        <p>Written for Kosmos 0.12.152. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+      </div>
+      <ul aria-label="Elsewhere">
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+        <li><a href="book/index.html">The Kosmos Book</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

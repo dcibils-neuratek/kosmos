@@ -73,6 +73,8 @@ end
 
 gl.close(ctx)</pre>
 
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
 <p>Save it as <code>/Home/gears.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./gears.lua</kbd>. Change <code>"gears"</code> to any other name <code>gl.demos()</code> lists, such as <code>"teapot"</code> or <code>"mech"</code>, to see that one. Keep the window small. A context costs about ten bytes a pixel of the process's heap, and one much past 400 by 400 is refused with a sentence saying how many pixels would fit.</p>
 
 <p>Without a window, the kit lists its demos at the prompt:</p>

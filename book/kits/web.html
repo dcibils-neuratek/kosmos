@@ -18,7 +18,7 @@
 
 <h2>What it is for</h2>
 
-<p><b>Mail is its only user.</b> Mail parses an HTML message with this kit, lays it out at the width of the paper and paints it there like a page, handing in its pictures as they arrive. The kit runs no scripts and is no browser; the browser is <a href="webkit.html">WebKit</a>, in JetSki. This kit is also on its way out. <code>docs/mailweb.md</code> moves Mail's HTML to WebKit as well, and after that the kit has no reason to exist and will be removed. Until then, it is what a Lua program uses to draw a page of HTML of its own.</p>
+<p><b>Mail is its only user.</b> Mail parses an HTML message with this kit, lays it out at the width of the paper and paints it there like a page, handing in its pictures as they arrive. The kit runs no scripts and is no browser; the browser is <a href="webkit.html">WebKit</a>, in JetSki. This kit is also on its way out. Moving Mail's HTML to WebKit as well is planned, and after that the kit has no reason to exist and will be removed. Until then, it is what a Lua program uses to draw a page of HTML of its own.</p>
 
 <h2>Reaching it</h2>
 
@@ -30,7 +30,7 @@
 
 <h2>An example</h2>
 
-<p>This program has a page of HTML of its own, with a heading, a paragraph with bold in it, a list and a table. It lays the page out at the window's width and paints it into the window. In the window you'll see that the heading's size and the table's borders come from NetSurf's default stylesheet. Save it as <code>/Home/page.lua</code> and type <code>cd /Home</code> and <code>./page.lua</code> in a Terminal on the desktop:</p>
+<p>This program has a page of HTML of its own, with a heading, a paragraph with bold in it, a list and a table. It lays the page out at the window's width and paints it into the window. In the window you'll see that the heading's size and the table's borders come from NetSurf's default stylesheet. Save it as <code>/Home/htmlpage.lua</code> and type <code>cd /Home</code> and <code>./htmlpage.lua</code> in a Terminal on the desktop:</p>
 
 <pre class="code">local web     = use("/Kosmos/Kits/web")
 local ui      = use("/Kosmos/Libraries/ui.lua")
@@ -67,6 +67,8 @@ while win.running do
   end
 end
 doc:close()</pre>
+
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
 
 <p>At a plain prompt of the full image, this sets the kit up and parses and lays out a line of HTML:</p>
 
@@ -109,7 +111,7 @@ laid out true
 <ul>
 <li><b>NetSurf's libraries, vendored</b>: libhubbub (the HTML parser), libdom, libcss, libsvgtiny, libwapcaplet and libparserutils, with expat for XML. <code>user/kits/web/web_kosmos.c</code> is the door, <code>web_netsurf.c</code> holds NetSurf's layout and its drawing onto a Kosmos surface, and <code>web_svg.c</code> the SVGs.</li>
 <li><b>All in the caller's process</b>, because a kit is code you run. Zoom is NetSurf's own, through the device's DPI.</li>
-<li>Kosmos's own HTML layout, its probe <code>make web</code>, and every question only the old browser asked were removed in the review before 0.12.0 (<code>docs/cleanup.md</code>). The NetSurf path is all that is left.</li>
+<li>Kosmos's own HTML layout, its probe <code>make web</code>, and every question only the old browser asked were removed in a review of the whole tree in November 2026. The NetSurf path is all that is left.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

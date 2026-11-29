@@ -1,0 +1,353 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Features - Kosmos</title>
+<meta name="description" content="What Kosmos has, from the Nebula microkernel to the applications, with the measurements that shaped each part.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Features - Kosmos">
+<meta property="og:description" content="What Kosmos has, from the Nebula microkernel to the applications, with the measurements that shaped each part.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="features.html" aria-current="page">Features</a></li>
+        <li><a href="applications.html">Applications</a></li>
+        <li><a href="philosophy.html">Philosophy</a></li>
+        <li><a href="book.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a class="get" href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <svg class="mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <g class="guide">
+        <line x1="0" y1="12" x2="100" y2="12"/>
+        <line x1="0" y1="50" x2="100" y2="50"/>
+        <line x1="0" y1="88" x2="100" y2="88"/>
+        <circle cx="50" cy="50" r="38"/>
+        <line x1="2" y1="100" x2="98" y2="0"/>
+      </g>
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#2e5cb8"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#d2553b"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#d2553b"/>
+      </g>
+    </svg>
+    <div class="text">
+      <p class="label">Features</p>
+      <h1>What is in Kosmos</h1>
+      <p class="lede">From the kernel at the bottom to the applications at the top, with the numbers that shaped each part and the ideas that were tried and dropped. Everything here is built and running in Kosmos 0.12.152, except the short list at the end marked planned.</p>
+    </div>
+  </div>
+</div>
+<div class="section">
+  <div class="wrap split">
+    <header>
+      <nav aria-label="On this page">
+        <ul class="toc side">
+          <li><a href="#speed">Speed</a></li>
+          <li><a href="#design">Nebula, the kernel</a></li>
+          <li><a href="#servers">Servers and drivers</a></li>
+          <li><a href="#capabilities">Capabilities</a></li>
+          <li><a href="#messages">Messages and memory</a></li>
+          <li><a href="#scheduler">The scheduler</a></li>
+          <li><a href="#astra">Astra</a></li>
+          <li><a href="#kits">Kits</a></li>
+          <li><a href="#lua-c">Lua and C</a></li>
+          <li><a href="#media">Sound and film</a></li>
+          <li><a href="#3d">3D</a></li>
+          <li><a href="#web">The browser</a></li>
+          <li><a href="#network">The network</a></li>
+          <li><a href="#storage">Files and storage</a></li>
+          <li><a href="#everyday">Packages, automations, Xavier</a></li>
+          <li><a href="#sandboxes">Sandboxes</a></li>
+          <li><a href="#machines">Where it runs</a></li>
+          <li><a href="#planned">Planned</a></li>
+        </ul>
+      </nav>
+    </header>
+    <div class="prose">
+
+      <section class="feature" id="speed">
+        <p class="label">Speed</p>
+        <h2>What was measured</h2>
+        <p>The goal is a desktop that feels instant, and the way to get there is to measure before changing anything. Every number below is written up in the project's test log with its method and a control that shows the test can fail. Most were taken under QEMU with <code>-icount</code>, which is deterministic and so exact for one question: did this change make it faster or slower? It says nothing about how fast a real computer is. The numbers from real hardware say so.</p>
+        <ul class="figures">
+          <li><span class="n">29.9%</span><p>Lazy floating-point save. <code>context_switch</code> went from 9.812 to 6.875 counter ticks and <code>ipc_roundtrip</code> from 36.251 to 30.376.</p><p class="src">make bench, QEMU AArch64</p></li>
+          <li><span class="n">538 &rarr; 4.7<small> ms</small></span><p>A PDF page's content stream scanned in Lua, then in C, with identical output.</p><p class="src">a page of a real PDF</p></li>
+          <li><span class="n">8<small>&times;</small></span><p>Opaque window pixels blended on the vector unit: 1,200 to 9,865 million a second.</p><p class="src">natively, on the build Mac</p></li>
+        </ul>
+        <h3>Not saving what nobody used</h3>
+        <p>The kernel is compiled so that it cannot touch a floating-point or vector register at all; the compiler refuses. That promise is what lets the context switch skip the registers entirely. It switches them off, and the first floating-point instruction afterwards traps and swaps them in. A thread that never uses them, which includes every kernel thread, never pays. A message round trip is two switches, so it had been paying for the whole register file twice.</p>
+        <h3>The audio server that jittered</h3>
+        <p>The first audio server was written in Lua and took each 1,024-byte period of sound as a message, 172 times a second. A message can hold 2,048 bytes, so it fit. That meant a Lua string on each side for every period, 340 KB of garbage a second inside a 5.8 ms deadline, with the collector pausing up to 1.25 ms when it chose to. It played, and it jittered, and no change to the scheduler helped, because the collector was in the audio path by construction. Two rules came out of it: a stream of data travels in shared memory, and anything another process's timing depends on is written in C.</p>
+        <h3>The window manager stayed in Lua</h3>
+        <p>Moving the window manager to C looked obvious, so it was profiled first. With two windows going from idle to animating, composing took 84.7% of a busy pass, and that was already C at about 42 ns a pixel. Application requests were 10.2%, answering polls 3.5%, keys and the pointer about 1.3%. The Lua half was a ninth of the work, and the rewrite was turned down.</p>
+        <p>The same profile found the thing worth fixing. The desktop made 4.2 KB of garbage every pass, 3.63 KB of it in the one call it makes whether or not anything happened. With that call done in C into a reused table, a pass makes 0.6 KB, and the worst pass with a garbage collection in it fell from 5.75 ms to 1.40 ms, against a frame of 16 ms. The lesson that stuck: when a Lua process is on a deadline, ask what it allocates before asking what language it is in.</p>
+        <h3>Vectors, and the short cuts</h3>
+        <p>Pixel loops in C are written with GCC's vector types, one source that becomes NEON on ARM and SSE2 on a PC, with the plain loop kept as the reference a test holds it to. Blending went from 1,200 to 9,865 million opaque pixels a second, and from 525 to 1,293 for text and shadows. Vectorising without the short cuts for fully opaque and fully transparent pixels was slower for transparent ones, 1,546 against 2,564, so the short cuts stayed. The result was checked against the scalar path over 33.5 million pixels.</p>
+        <h3>The disk server, in C</h3>
+        <p>A random read was taken apart before anything moved: about 45% was the request's round trip and 38% the path walked twice in Lua. Then the filesystem server was rewritten in C, held block for block to the Lua version by the same 87 checks.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">On the same disk</th><th scope="col">Lua server</th><th scope="col">C server</th></tr></thead>
+            <tbody>
+              <tr><td>A 4 KB read</td><td class="num">406 to 413 &micro;s</td><td class="num">275 to 277 &micro;s</td></tr>
+              <tr><td>setattr</td><td class="num">1,912 &micro;s</td><td class="num">548 &micro;s</td></tr>
+              <tr><td>Random 4 KB reads</td><td class="num">1,796 a second</td><td class="num">3,824 a second</td></tr>
+              <tr><td>Sequential read / write</td><td class="num">437 / 202 MB/s</td><td class="num">514 / 301 MB/s</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="fig-note">QEMU AArch64, a 256 MB disk with 2,000 small files in 20 folders, 29 September 2026.</p>
+        <h3>Waking another processor</h3>
+        <p>A thread woken on another core with an inter-processor interrupt starts in 11,688 counter ticks, about 0.19 ms. Without one, the other core noticed at its next tick: 293,688, about 4.7 ms, 25 times as long. Getting work to spread across every core took two more fixes, neither of which was where anybody first looked: only core zero preempted at the end of a time slice, and a wake on another core never preempted its target.</p>
+        <h3>On real hardware</h3>
+        <ul>
+          <li>The network: 100 MB from a Mac to Kosmos in 1.92 s, 52 MB/s, and back at 49 MB/s, over a gigabit Intel I219.</li>
+          <li>Xavier's language model, phi-2, on the eight threads of a Core i7-6700: 5.3 tokens a second writing an answer.</li>
+          <li>JavaScript with the JIT: 3.4 times faster than the interpreter alone on the same image, 65 ms against 220.</li>
+        </ul>
+        <h3>23 seconds of nothing</h3>
+        <p>On a PC whose network card never answered, its driver waited for it, the network stack waited on the driver, and the Deskbar, which asked the stack on every repaint, drew nothing for 23 seconds. Since then nothing waits on hardware and nothing on the desktop waits on a server: a driver hands the device its work and collects the result when the device says so, and a window draws what it already knows.</p>
+        <p class="more"><a href="book/appendix/numbers.html">The numbers</a>, in the book</p>
+      </section>
+
+      <section class="feature" id="design">
+        <p class="label"><span class="layer-dot" style="background:var(--s-nebula)"></span>The kernel</p>
+        <h2>Nebula, a microkernel</h2>
+        <p>Nebula knows threads, address spaces, IPC and capabilities, and nothing else. It has no filesystem, no network, no graphics and no Lua inside it. It is 14,198 lines of code. The project keeps a smoke alarm at 10,000, and when it goes off the question is whether something crept in that doesn't belong. Nothing is moved out just to get under the number.</p>
+        <p>A call to a server is a synchronous rendezvous, as in QNX: the sender blocks and the kernel switches straight to the receiver. A message is 2,048 bytes at most. Pulses, sixteen-byte messages sent without waiting, carry the news that something changed.</p>
+        <ul>
+          <li>SMP on both architectures. Every processor runs its own queue, and new threads are placed on the least busy one.</li>
+          <li>No heap for kernel objects. Threads, processes and endpoints live in pools that grow by a slab when full and never shrink, up to a ceiling worked out from the machine's memory. Taking a slot is bounded, nothing fragments, and running out is a clean refusal at the system call.</li>
+          <li>No limit on processes or threads per program, and none compiled in.</li>
+        </ul>
+        <p class="more"><a href="book/system/nebula.html">Nebula, the kernel</a> in the book</p>
+      </section>
+
+      <section class="feature" id="servers">
+        <p class="label"><span class="layer-dot" style="background:var(--s-servers)"></span>Servers and drivers</p>
+        <h2>Everything else is a process</h2>
+        <p>The disk filesystem, the network stack, the audio server, the window server, the USB host controller and the GPU drivers each run in an address space of their own. A bug in one stops that process and nothing else, and init can start a server again after it dies.</p>
+        <p>They are written in C, and each speaks a declared shape: a fixed struct in a header both sides compile against. A Lua table would let a caller send any shape at all, and the server would have to think about every one. A 48-byte struct means most wrong messages can't be expressed in the first place.</p>
+        <ul>
+          <li>Drivers for xHCI USB (keyboards, mice, sticks, cameras, sound, MIDI, game pads), SATA disks, Intel Ethernet, HD Audio, Intel graphics, and the virtio devices of a virtual machine.</li>
+          <li>Drivers live outside the kernel too. A board tells the kernel where a device is, and the driver is handed that as a value.</li>
+        </ul>
+        <p class="more"><a href="book/system/servers.html">The servers</a> and <a href="book/system/devices.html">Devices and drivers</a></p>
+      </section>
+
+      <section class="feature" id="capabilities">
+        <p class="label">Security</p>
+        <h2>Capabilities and namespaces</h2>
+        <p>Every process has a namespace, a short list of what it can reach. If <code>/Home</code> was not put into it, then for that process <code>/Home</code> does not exist. Underneath, a system call takes an index into the process's own table of capabilities, never a global name, so there is nothing to guess. The ideas come from Plan 9 and seL4.</p>
+        <p>An application declares the powers it needs in the comment its file opens with, such as <code>-- kosmos: needs audio</code>. Passwords live in a keyring, shown in the Passwords application.</p>
+        <p class="more"><a href="book/system/namespace.html">The namespace</a> and <a href="book/using/security.html">Security</a></p>
+      </section>
+
+      <section class="feature" id="messages">
+        <p class="label">Data</p>
+        <h2>Control by message, data by shared memory</h2>
+        <p>A message says what to do, and a shared region holds what to do it to. The test is the rate: anything that recurs because the hardware says so, a frame, a period of sound, a packet, a disk block, lives in a region, and the message carries only where and how much.</p>
+        <p>A region is two processes looking at the same bytes, so it comes with a discipline: rings with one writer and one reader, no locks, and the two indices as the only thing both sides touch. The window manager takes a shared surface from each application and the message says "buffer 2 is live". The audio server's rings hold eight periods of samples, about 46 ms.</p>
+      </section>
+
+      <section class="feature" id="scheduler">
+        <p class="label">Responsiveness</p>
+        <h2>The scheduler</h2>
+        <p>Strict priority bands with immediate preemption, borrowed from QNX. Seven bands say everything this system needs: IDLE, LOW, NORMAL, GAME, DISPLAY, AUDIO and INPUT. A thread that becomes ready and outranks the running one takes the processor at the next exception, without waiting for a time slice to end. Real-time here means bounded, which is different from fast.</p>
+        <ul>
+          <li>Sound is above every program. A thread enters the AUDIO band only if its process was granted it, and one that runs longer than a full ring takes to play without sleeping drops back until it sleeps again.</li>
+          <li>Under spinners holding every core, the sound thread was never away longer than 14 ms, inside the 23 ms the device holds. Out of the band it was away 428 ms.</li>
+          <li>Game mode (Super G): the application in front gets its work done before every other program, below only the screen, the sound and the keys.</li>
+          <li>The Scheduler application shows how the processors are shared, and lets you change it.</li>
+        </ul>
+        <p class="more"><a href="book/system/scheduler.html">The scheduler</a> in the book</p>
+      </section>
+
+      <section class="feature" id="astra">
+        <p class="label"><span class="layer-dot" style="background:var(--s-astra)"></span>The desktop</p>
+        <h2>Astra</h2>
+        <p>Astra is the window server and its compositor, the Deskbar, the dock, the launcher pad, notification banners, the looks, and the UI kit every application is drawn with. Every window draws itself into a shared surface in its own process, and the compositor puts the surfaces together. A window that hangs doesn't take the desktop with it.</p>
+        <ul>
+          <li>Fourteen looks, chosen in Appearance, among them Night and Liquid Glass.</li>
+          <li>Replicants, from BeOS: a clock dragged out of one window keeps running inside another, given only what it asked for.</li>
+          <li>The pointer is drawn by the display's own cursor plane where there is one, so moving it composes no frame.</li>
+          <li>Every system-wide key in one searchable list, the Shortcuts window.</li>
+        </ul>
+        <p class="more"><a href="book/system/astra.html">Astra</a> and <a href="book/using/desktop.html">The desktop</a></p>
+      </section>
+
+      <section class="feature" id="kits">
+        <p class="label"><span class="layer-dot" style="background:var(--s-kits)"></span>Kits</p>
+        <h2>Kits supply, applications orchestrate</h2>
+        <p>A kit is code that runs inside your own process, reached through the namespace like any library: <code>use("/Kosmos/Kits/pdf")</code>. The name and the idea come from BeOS. Anything an application needs that isn't about that one application, such as reading a format, decoding a film or playing a sound, belongs in a kit, so the next application gets it for free. The caller writes the same line whether the kit is C or Lua.</p>
+        <p>There are kits for drawing, 3D, OpenGL and Vulkan, GPU compute, sound, synthesis, recording and playback, media, MP3, PDF, compression, crypto, TLS, the network, mail, maps, SMB, WireGuard, WebKit, a C compiler (TCC) and a language model.</p>
+        <p class="more"><a href="book/kits/index.html">Every kit, one page each</a></p>
+      </section>
+
+      <section class="feature" id="lua-c">
+        <p class="label">Languages</p>
+        <h2>Lua for people, C for everything else</h2>
+        <p>The rule fits in one sentence. C is what runs on behalf of another process; Lua is what runs for a person. The kernel, drivers, servers and kits are C. Applications, programs and the libraries they use are Lua, so a mistake in an application ends as a stack trace in that one process.</p>
+        <p>Pixels never go into a Lua table, and nothing in Lua computes a pixel's address. A surface is flat bytes behind a userdata; Lua decides what gets drawn and where, and the loop runs in C. Encryption is all C too, in the Crypto Kit, held to each specification's test vectors.</p>
+        <p class="more"><a href="book/design/lua-and-c.html">Why Lua, and where C</a> and <a href="book/programming/first-app.html">Your first application</a></p>
+      </section>
+
+      <section class="feature" id="media">
+        <p class="label">Media</p>
+        <h2>Sound and film</h2>
+        <figure class="scene">
+          <img src="images/scenes/media.jpg" alt="Groove, the drum machine, playing a session: clips, a mixer per track and the drum kit." loading="lazy">
+          <figcaption><b>Groove</b>, a drum machine and session sequencer.</figcaption>
+        </figure>
+        <ul>
+          <li>The audio server owns every output, mixes every program's stream with a fader each and a master, and takes rates from 8,000 to 192,000 frames a second at 16, 24 or 32 bits. It says when a stream reaches the device bit for bit, and when it had to resample, mix or change the volume.</li>
+          <li>One media clock, kept by the audio server in a page every process can map read only, so a film's picture can follow the sound you hear.</li>
+          <li>The Playback Kit decodes WAV, MP3 and AAC on a thread of its own in the audio band. The MP3 decoder runs at 61 times real time under emulation, 0.095 ms for a period with a 5.8 ms deadline.</li>
+          <li>The Media Kit has demuxers for WebM and MP4, dav1d for AV1, and FFmpeg's decoders for VP9, H.264, AAC and Opus.</li>
+          <li>Groove, a music studio: eight tracks of drums and synthesisers, clips in scenes, a song arranged from them, a MIDI keyboard, and a WAV at the end.</li>
+        </ul>
+        <p class="more"><a href="book/system/media.html">Sound and pictures</a> in the book</p>
+      </section>
+
+      <section class="feature" id="3d">
+        <p class="label">3D</p>
+        <h2>Vulkan, a ray tracer and a flight simulator</h2>
+        <figure class="scene">
+          <img src="images/scenes/render.jpg" alt="A scene of spheres, cubes and cylinders rendered by ray tracing in Cafesa3D." loading="lazy">
+          <figcaption><b>Cafesa3D</b>, rendering by ray tracing.</figcaption>
+        </figure>
+        <ul>
+          <li>Vulkan through Mesa: anv, Intel's own driver, on Gen9 graphics, over Kosmos's driver that gives each program its own hardware context and page table; and lavapipe on the processor on any machine of either architecture.</li>
+          <li>Khronos's conformance tests on Intel HD Graphics 530: 1,441 passed, none failed, the rest not supported. A frame's fence comes back in 0.22 ms.</li>
+          <li>Flight, a light trainer over a real city, its hills from elevation tiles and its ground from satellite imagery, drawn by Vulkan.</li>
+          <li>Cafesa3D, scenes of spheres, cubes and cylinders arranged after Blender and rendered by ray tracing.</li>
+          <li>On the processor, TinyGL runs the classic OpenGL demos unchanged.</li>
+        </ul>
+      </section>
+
+      <section class="feature" id="web">
+        <p class="label">The web</p>
+        <h2>JetSki, on WebKit</h2>
+        <figure class="scene">
+          <img src="images/scenes/browser-wiki.jpg" alt="JetSki showing a Wikipedia article." loading="lazy">
+          <figcaption><b>JetSki on Wikipedia.</b></figcaption>
+        </figure>
+        <p>JetSki is WebKit, the engine Safari uses, ported to a system that isn't POSIX. It runs WebKit2's processes, a UI process, a web process for each page and a network process, all talking over Nebula's endpoints and shared regions: two rings in one region, a pulse when there is more to read, and capabilities sent ahead of the message that names them.</p>
+        <p>WebKit and its libraries call <code>open</code>, <code>mmap</code>, <code>socket</code> and <code>pthread_create</code>, and they get those names from a POSIX layer that lives inside the ported program's own process and nowhere else. <code>fork</code>, signals and a global file tree stay out. Kosmos's own code never includes the layer, so POSIX can't become the easy path.</p>
+        <ul>
+          <li>JavaScriptCore with its Baseline and DFG compilers, its code pool mapped twice so no page is writable and executable at once. Held to test262, the ECMAScript conformance suite.</li>
+          <li>The libraries under WebCore, ported and each held to its own tests: zlib, libpng, libjpeg-turbo, libwebp, libavif and dav1d, FreeType and HarfBuzz, SQLite, libxml2, Skia, curl and OpenSSL.</li>
+          <li>Video from the Media Kit, so YouTube plays.</li>
+          <li>Blocking: WebKit's own content blocker, fed EasyList, EasyPrivacy and the cookie-banner list, converted by a Lua library. Third-party cookies refused.</li>
+          <li>Private windows: a process of their own with a data store in memory, whose network process is not handed <code>/Home</code>.</li>
+        </ul>
+        <p>Every site should load within five seconds. When the JIT made scripts 3.4 times faster and pages loaded no faster, the time turned out to be the disk under the browser's cache. Fixing that took the 23 test sites from 15 within five seconds to 22. JetSki is built for x86-64 today.</p>
+        <p class="more"><a href="book/system/web.html">The web</a> in the book</p>
+      </section>
+
+      <section class="feature" id="network">
+        <p class="label">The network</p>
+        <h2>TCP/IP, TLS, sharing and a VPN</h2>
+        <ul>
+          <li>A TCP/IP stack in its own process, DNS, and TLS for HTTPS, with certificates checked against the roots the system carries.</li>
+          <li>SMB 2 and 3 in both directions: a folder shared by a Mac or a Windows machine appears under <code>/Network</code>, and Kosmos can share its own.</li>
+          <li>WireGuard in <code>wgd</code>, a process the network stack routes through as a second interface. You import the <code>.conf</code> your provider gives you and switch it on in Network; a shield in the Deskbar says it's on.</li>
+          <li>The Servers application turns on a web server, a command line over Telnet and the screen over VNC.</li>
+        </ul>
+        <p class="more"><a href="book/system/network.html">The network stack</a></p>
+      </section>
+
+      <section class="feature" id="storage">
+        <p class="label">Files</p>
+        <h2>Files and storage</h2>
+        <p>Kosmos has its own disk format with a journal, checked against power loss by stopping the machine at an exact instant and reading what was left. Files carry typed attributes, as in BeOS, and much of the desktop is built on them: a launcher is an empty file whose attributes say what to start. A query by name over 2,000 files takes 6 ms. USB drives formatted as FAT16, FAT32, exFAT or NTFS can be read.</p>
+        <p class="more"><a href="book/system/storage.html">Storage</a> and <a href="book/using/files.html">Files</a></p>
+      </section>
+
+      <section class="feature" id="everyday">
+        <p class="label">Around the system</p>
+        <h2>Packages, automations and Xavier</h2>
+        <ul>
+          <li><b>Packages.</b> Install, update and remove packages with their dependencies, the way APT does, from the Packages window or <code>pkg</code> at the prompt.</li>
+          <li><b>Automations.</b> Steps that run when something happens. Any application can be driven by the names of its controls, with no scripting code of its own, which is BeOS's scripting idea.</li>
+          <li><b>Xavier.</b> An assistant that answers in a window, on a language model that runs on the machine itself, on the processor or on the GPU through Vulkan. Super X asks it from anywhere.</li>
+        </ul>
+      </section>
+
+      <section class="feature" id="sandboxes">
+        <p class="label">Other systems</p>
+        <h2>Sandboxes</h2>
+        <p>A sandbox is a small operating system in a virtual machine of its own, given only what was chosen for it: a folder, the network, a disk. Alpine Linux runs there, and the Linux application shows its screen in a Kosmos window, with a browser inside.</p>
+        <p class="more"><a href="book/system/sandboxes.html">Sandboxes</a></p>
+      </section>
+
+      <section class="feature" id="machines">
+        <p class="label">Hardware</p>
+        <h2>Where it runs</h2>
+        <p>Kosmos is 64-bit and only 64-bit. It has two architectures, AArch64 and x86-64, and no 32-bit path. On ARM, processes live above 256 GB in a 39-bit address space; on x86-64 they start at 1 GB. On x86-64 it boots UEFI PCs through its own loader, from a USB stick or over the network by PXE, and drives the hardware it knows by chip and by class: xHCI USB, SATA, Intel Ethernet, HD Audio, and Intel Gen9 graphics for the display and Vulkan. Both architectures run in QEMU.</p>
+        <p>On the ARM side the target board is the Raspberry Pi 5, chosen because a fast desktop there would be a real result. Its support isn't written yet, and the code keeps the line between <code>arch/</code> (which processor) and <code>hal/</code> (which board) so that it can be.</p>
+        <p class="more"><a href="book/system/boot.html">The boot</a> and <a href="book/system/devices.html">Devices and drivers</a></p>
+      </section>
+
+      <section class="feature" id="planned">
+        <p class="label">Not built yet</p>
+        <h2>Planned</h2>
+        <p>Designed and agreed, and not built yet.</p>
+        <ul class="planned">
+          <li><b>Recording and a media graph</b> <span class="tag">Planned</span><br>Inputs as well as outputs, effects and routing in the audio server, and a recorder, on the media clock that is already there. Kosmos's answer to BeOS's Media Kit.</li>
+          <li><b>Kosmos Sheets and Kosmos Present</b> <span class="tag">Planned</span><br>A spreadsheet and a presentation application, after Kosmos Write and on the same kits.</li>
+          <li><b>Remote Screen</b> <span class="tag">Planned</span><br>A VNC client: another computer's screen in a Kosmos window, on one RFB kit shared with the VNC server.</li>
+          <li><b>The Raspberry Pi 5</b> <span class="tag">Planned</span><br>The ARM board Kosmos is aimed at, once it is on the desk.</li>
+        </ul>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+</main>
+<footer class="site-foot">
+  <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
+        <p>Written for Kosmos 0.12.152. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+      </div>
+      <ul aria-label="Elsewhere">
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+        <li><a href="book/index.html">The Kosmos Book</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

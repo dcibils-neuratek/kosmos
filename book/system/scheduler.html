@@ -167,14 +167,15 @@ below it, the desktop included.</p>
 <p>So the band has a budget. A thread may enter it only if its process was
 granted it at birth (<code>SPAWN_AUDIO_BAND</code>, which a program's
 <code>kosmos: needs audio</code> asks for). A thread that runs without
-sleeping for longer than a whole sound ring takes to play (13 ticks, about
-52 ms) drops back to the band it came from until it next sleeps. A sound
+sleeping for longer than a whole sound ring takes to play (about 52 ms,
+against a ring's 46 ms; <a href="media.html#buffers">Media</a> explains the
+sizes) drops back to the band it came from until it next sleeps. A sound
 thread that behaves never notices the budget, and one that misbehaves cannot
 take over the machine.</p>
 
 <p>Measured with spinners holding every processor in the display band, the
 music player's sound thread was never away longer than 14 ms, inside the
-23 ms the device holds. Out of the band it was away 428 ms.</p>
+23 ms of sound the device itself holds. Out of the band it was away 428 ms.</p>
 
 <h2>Game mode</h2>
 
@@ -245,7 +246,8 @@ and each band's longest wait from waking to running
 
 <p class="why">One thing Kosmos did not take from QNX is hard real-time
 guarantees, which would mean bounding every operation in the kernel. Kosmos
-wants a desktop that feels alive, "not an airbag that fires in time".</p>
+wants a desktop that feels alive, and the bands' bounded wait is enough
+for that.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="nebula.html">Previous: Nebula, the kernel</a>

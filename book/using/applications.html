@@ -16,12 +16,14 @@
 <h1>The applications</h1>
 <p class="lead">The applications of Kosmos, grouped by what they are for, with a line or two on each and where in this book each is covered in more detail.</p>
 
-<p>An <b>application</b> in Kosmos is a program with a window. (A <b>program</b> prints, and is run by name at a prompt; <a href="shell.html">The shell</a> covers those.) Applications are written in Lua, on kits that do the heavy work in C, and they are kept thin on purpose. Reading a format, decoding a film, drawing a page or playing a sound is done by a kit or a server that any application can use. The application puts those pieces together into something a person does.</p>
+<p>An <b>application</b> in Kosmos is a program with a window. (A <b>program</b> prints, and is run by name at a prompt; <a href="shell.html">The shell</a> covers those.) Applications are written in Lua, on kits that do the heavy work in C, and they are kept thin on purpose. Reading a format, decoding a film, drawing a page or playing a sound is done by a <a href="../appendix/glossary.html#kit">kit</a> or a <a href="../appendix/glossary.html#server">server</a> that any application can use. The application puts those pieces together into something a person does.</p>
 
 <figure>
 <img src="../images/desktop-gallery.jpg" alt="The Kosmos desktop in the Night look at 1920 by 1080, twelve applications tiled: Maps, the Kosmos IDE, Cafesa3D, Groove, Kosmos Write, This Machine, Tracker, a Terminal, System Monitor, the Calculator, Gears and Music, under the Deskbar.">
-<figcaption><b>Twelve of the applications on this page, open together.</b> In the Night look, tiled on a 1920 by 1080 screen, Kosmos 0.12.152, 29 November 2026. Each is cut to its corner of the screen, so the picture shows them together; each has a picture of its own below.</figcaption>
+<figcaption><b>Twelve of the applications on this page, open together.</b> In the Night look, tiled on a 1920 by 1080 screen, November 2026. Each is cut to its corner of the screen, so the picture shows them together; each has a picture of its own below.</figcaption>
 </figure>
+
+<p>Every picture on this page shows the Night look, one of Astra's looks (<a href="preferences.html">Preferences</a>).</p>
 
 <h2>Where they come from</h2>
 
@@ -31,7 +33,7 @@
 <li><b>Installed</b>, in <code>/Home/Apps</code>, one folder each holding everything the application is: its Lua, its own C linked into an image of its own, and its data. Doom's folder holds <code>doom.lua</code>, <code>doom.elf</code> and the WAD you brought for it. Deleting the folder removes the application and everything it brought; what you saved through it stays.</li>
 </ul>
 
-<p>The <b>Packages</b> application, and <code>pkg</code> at the prompt, list what a package server offers, and install, update and remove packages with what they depend on, the way APT does. Today the server is a program on the development Mac (<code>tools/packages.py</code>).</p>
+<p>The <b>Packages</b> application, and <code>pkg</code> at the prompt, list what a package server offers, and install, update and remove packages with what they depend on, the way APT does. Today the package server is a program that runs on another computer, the one Kosmos is built on (<a href="../programming/testing.html#host">the development host</a>).</p>
 
 <p>Start an application from the Kosmos menu, the dock, the launcher pad (<kbd>Super</kbd> <kbd>Space</kbd>), a launcher on the desktop, by opening a file it opens in Tracker, or by name: <code>wm tracker</code> starts the desktop with it, and <code>open tracker</code> asks a running desktop to start it, from a Terminal or over the network. An application that cannot start says why in a window of its own, <b>Did Not Start</b>, so a failure is never silent.</p>
 
@@ -52,7 +54,7 @@
 <table>
 <tr><th>Application</th><th>What it is for</th></tr>
 <tr><td><b>Tracker</b></td><td>The file manager: places, drives, the Trash, right-click menus, queries. <a href="files.html">Files</a>.</td></tr>
-<tr><td><b>Terminal</b></td><td>The prompt in a window: a program typed here runs inside it, its output in the window. Tabs with <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>T</kbd>. <a href="shell.html">The shell</a>.</td></tr>
+<tr><td><b>Terminal</b></td><td>The prompt in a window: a program typed here runs inside it, its output in the window. It still runs an older shell than the machine's own prompt. Tabs with <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>T</kbd>. <a href="shell.html">The shell</a>.</td></tr>
 <tr><td><b>Text Editor</b></td><td>Letters, notes and lists, in plain text or Markdown, in a column about seventy characters wide. A <code>.lua</code> file opens in the IDE instead.</td></tr>
 <tr><td><b>Kosmos Write</b></td><td>A word processor: a document's pages as they will print, typed into and formatted, saved as <code>.write</code> and exported to PDF.</td></tr>
 <tr><td><b>PDF Viewer</b></td><td>A PDF as it was typeset, the whole document as one column of pages, with zoom, Go to page, Back and Copy.</td></tr>
@@ -62,7 +64,7 @@
 <tr><td><b>Maps</b></td><td>OpenStreetMap's world as shapes Kosmos draws itself, a region carried in the image and the rest fetched and cached, with places looked up by name.</td></tr>
 <tr><td><b>Xavier</b></td><td>An assistant that answers in a window, on a language model run on this machine. Each conversation is a file in <code>/Home/Xavier</code>. <kbd>Super</kbd> <kbd>X</kbd> asks it from anywhere.</td></tr>
 <tr><td><b>Automations</b></td><td>Tasks strung together and run on a trigger, applications driven by their controls' names. <a href="automations.html">Automations</a>.</td></tr>
-<tr><td><b>Calculator</b>, <b>Clock</b></td><td>What their names say. The clock is a replicant: it can be given away to another window, which then runs it.</td></tr>
+<tr><td><b>Calculator</b>, <b>Clock</b></td><td>What their names say. The clock is a <a href="../appendix/glossary.html#replicant">replicant</a>: it can be given away to another window, which then runs it.</td></tr>
 <tr><td><b>Shortcuts</b></td><td>Every key that works everywhere, searchable, and where shortcuts are made and changed. <a href="desktop.html">The desktop</a>.</td></tr>
 </table>
 <!-- shots:Everyday work -->
@@ -94,7 +96,6 @@
 <figure class="shot"><img src="../images/apps/shortcuts.jpg" alt="Shortcuts, in the Night look." width="956" height="664" loading="lazy">
 <figcaption>Shortcuts</figcaption></figure>
 </div>
-<p class="shots-note">In the Night look, Kosmos 0.12.152.</p>
 <!-- /shots -->
 
 
@@ -130,7 +131,6 @@
 <figure class="shot"><img src="../images/apps/mixer.jpg" alt="Sound Mixer, in the Night look." width="516" height="604" loading="lazy">
 <figcaption>Sound Mixer</figcaption></figure>
 </div>
-<p class="shots-note">In the Night look, Kosmos 0.12.152.</p>
 <!-- /shots -->
 
 
@@ -140,21 +140,20 @@
 
 <p>The games are installed in <code>/Home/Apps</code>, from packages or a stick, each with its engine in an image of its own. Each starts in game mode (<a href="desktop.html">The desktop</a>).</p>
 
-<p>Kosmos has the engines and an emulator, and the games' data is yours to bring. Doom, Quake and Quake III are ports of id Software's engines, whose code id released as free software. Their artwork, levels and sounds still belong to their owners, so each engine plays the data you bring: your own WAD or pak files, or the shareware episode its owner lets people share. The build copies that data into the application's folder from your own home folder (<code>tools/installed.py</code>). The Super Nintendo is an emulator, and the games are your own.</p>
+<p>Kosmos has the engines and an emulator, and the games' data is yours to bring. Doom, Quake and Quake III are ports of id Software's engines, whose code id released as free software. Their artwork, levels and sounds still belong to their owners, so each engine plays the data you bring: your own WAD or pak files, or the shareware episode its owner lets people share. Each engine looks for its data in its own folder: Doom for <code>doom1.wad</code> in <code>/Home/Apps/Doom</code>, Quake for <code>id1/pak0.pak</code> in <code>/Home/Apps/Quake</code>, and Quake III for its paks under <code>/Home/Apps/Quake3/baseq3</code>. The Super Nintendo is an emulator, and the games are your own.</p>
 
 <table>
 <tr><th>Application</th><th>What it is</th></tr>
 <tr><td><b>Doom</b>, <b>Quake</b></td><td>id's engines, their C unmodified, playing the WAD or pak you put in the application's folder.</td></tr>
 <tr><td><b>Quake III Arena</b></td><td>Quake3e, a port of id's engine, and its Vulkan renderer, playing your own game's paks; x86-64 only.</td></tr>
 <tr><td><b>Super Nintendo</b></td><td>An emulator, with no games of its own; yours go in <code>/Home/roms/snes</code>.</td></tr>
-<tr><td><b>Flight</b></td><td>A light trainer flown over a real city, its hills from elevation tiles and its streets from satellite imagery, drawn by Vulkan.</td></tr>
+<tr><td><b>Flight</b></td><td>A light trainer flown over a real city, its hills from elevation tiles and its streets from satellite imagery, drawn by Vulkan. It is still being built: its sound, weather and shadows are to come.</td></tr>
 </table>
 <!-- shots:Games -->
 <div class="shots">
 <figure class="shot"><img src="../images/apps/flight.jpg" alt="Flight, in the Night look." width="696" height="530" loading="lazy">
 <figcaption>Flight</figcaption></figure>
 </div>
-<p class="shots-note">In the Night look, Kosmos 0.12.152.</p>
 <!-- /shots -->
 
 
@@ -196,7 +195,6 @@
 <figure class="shot"><img src="../images/apps/llmmon.jpg" alt="LLM Monitor, in the Night look." width="1196" height="706" loading="lazy">
 <figcaption>LLM Monitor</figcaption></figure>
 </div>
-<p class="shots-note">In the Night look, Kosmos 0.12.152.</p>
 <!-- /shots -->
 
 
@@ -218,7 +216,6 @@
 <figure class="shot"><img src="../images/apps/scheduler.jpg" alt="Scheduler, in the Night look." width="1016" height="676" loading="lazy">
 <figcaption>Scheduler</figcaption></figure>
 </div>
-<p class="shots-note">In the Night look, Kosmos 0.12.152.</p>
 <!-- /shots -->
 
 
@@ -245,7 +242,6 @@
 <figure class="shot"><img src="../images/apps/sysbench.jpg" alt="System Benchmark, in the Night look." width="676" height="810" loading="lazy">
 <figcaption>System Benchmark</figcaption></figure>
 </div>
-<p class="shots-note">In the Night look, Kosmos 0.12.152.</p>
 <!-- /shots -->
 
 
@@ -268,7 +264,6 @@
 <figure class="shot"><img src="../images/apps/blocks.jpg" alt="Falling Blocks, in the Night look." width="426" height="626" loading="lazy">
 <figcaption>Falling Blocks</figcaption></figure>
 </div>
-<p class="shots-note">In the Night look, Kosmos 0.12.152.</p>
 <!-- /shots -->
 
 <h2>Parts of the desktop</h2>
@@ -297,6 +292,5 @@
 <figure class="shot"><img src="../images/apps/launchpad.jpg" alt="The launcher pad, in the Night look." width="516" height="410" loading="lazy">
 <figcaption>The launcher pad</figcaption></figure>
 </div>
-<p class="shots-note">In the Night look, Kosmos 0.12.152.</p>
 <!-- /shots -->
 >

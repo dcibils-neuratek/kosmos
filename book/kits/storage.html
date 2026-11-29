@@ -28,7 +28,7 @@
 
 <p><b>Only the mount table its runner handed over</b>, once, before the program started. Each entry is a prefix, the capability this process holds for it, its root on the server and its protocol. A path that matches no mount is <code>STORAGE_ERR_NO_MOUNT</code>. This is the namespace's rule, applied from C: what you were not handed, you cannot reach. The runner is <code>init.lua</code>, which calls <code>sys.storage_start(ns.storage_mounts(), cwd)</code> for every program it starts; a second call is refused, so a program cannot hand itself another table.</p>
 
-<p>The kit speaks three protocols. Where they differ, it is because the servers differ:</p>
+<p>The kit speaks three protocols, one for each kind of server behind a mount:</p>
 
 <table>
 <tr><th>Mount</th><th>Protocol</th><th>What it is like</th></tr>

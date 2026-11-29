@@ -69,7 +69,6 @@ def size(path):
 
 
 def main():
-    version = open(os.path.join(ROOT, "VERSION")).read().strip()
     os.makedirs(IMAGES, exist_ok=True)
     page = open(PAGE, encoding="utf-8").read()
     page = re.sub(r"\n<!-- shots:[^>]*-->.*?<!-- /shots -->\n", "\n", page, flags=re.S)
@@ -97,9 +96,9 @@ def main():
         if not figures:
             continue
 
-        block = ('\n<!-- shots:%s -->\n<div class="shots">\n%s\n</div>\n'
-                 '<p class="shots-note">In the Night look, Kosmos %s.</p>\n<!-- /shots -->\n'
-                 % (section, "\n".join(figures), version))
+        # The look is said once, above the first section, by the page itself.
+        block = ('\n<!-- shots:%s -->\n<div class="shots">\n%s\n</div>\n<!-- /shots -->\n'
+                 % (section, "\n".join(figures)))
         heading = "<h2>%s</h2>" % section
         at = page.find(heading)
 

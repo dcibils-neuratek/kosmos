@@ -14,7 +14,7 @@
 
 <p class="part">Programming Kosmos</p>
 <h1>Lua</h1>
-<p class="lead">Every application on Kosmos is written in Lua. This page teaches the language to somebody who already programs in another one, says where it came from and what its authors were after, and what Kosmos leaves out of it. It ends with a small application that uses all of it.</p>
+<p class="lead">Applications on Kosmos are written in Lua, with C for the loops that need it (<a href="c.html">C in an application</a>). This page teaches the language to somebody who already programs in another one, says where it came from and what its authors were after, and what Kosmos leaves out of it. It ends with a small application that uses all of it.</p>
 
 <p>Kosmos runs Lua 5.4.8, exactly as its authors released it. The source is in <code>lua/upstream/</code>, and <code>lua.h</code> there says <code>LUA_RELEASE</code> is <code>"Lua 5.4.8"</code>. Everything on this page is true of that version. Lua 5.5 has since come out; Kosmos has not moved to it yet.</p>
 
@@ -210,7 +210,7 @@ end</pre>
 
 <h2>What Kosmos leaves out</h2>
 
-<p>A Kosmos process opens six of Lua's standard libraries: the base functions, <code>coroutine</code>, <code>table</code>, <code>string</code>, <code>math</code> and <code>utf8</code>. It does not open <code>io</code> or <code>os</code>, because there is no global file tree and no ambient clock to reach. <code>package</code> and <code>require</code> are missing too, since they search global paths and load C with <code>dlopen</code>, and Kosmos has neither. And there is no <code>debug</code>, which can read and change any function's private variables and would break every boundary a library draws. <code>dofile</code> and <code>loadfile</code> are removed because they take a path from nowhere. The list is in <code>user/init/lua_glue.c</code>, and <code>docs/design.md</code> §5.3 explains it: the libraries a process has are part of the security model.</p>
+<p>A Kosmos process opens six of Lua's standard libraries: the base functions, <code>coroutine</code>, <code>table</code>, <code>string</code>, <code>math</code> and <code>utf8</code>. It does not open <code>io</code> or <code>os</code>, because there is no global file tree and no ambient clock to reach. <code>package</code> and <code>require</code> are missing too, since they search global paths and load C with <code>dlopen</code>, and Kosmos has neither. And there is no <code>debug</code>, which can read and change any function's private variables and would break every boundary a library draws. <code>dofile</code> and <code>loadfile</code> are removed because they take a path from nowhere. The list is in <code>user/init/lua_glue.c</code>. The libraries a process has are part of the security model.</p>
 
 <p>What replaces them comes through the namespace. Files are <code>fs.read</code> and <code>fs.write</code>, the time is the processor's counter through <code>sys.ticks()</code>, and code is <code>use</code>.</p>
 

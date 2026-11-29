@@ -30,9 +30,7 @@
 
 <h2>Under QEMU</h2>
 
-<pre class="code">make x86       qemu-system-x86_64 -M q35 -m 512M ... -kernel build/x86_64/kosmos.bin
-make qemu      the same system for AArch64, on QEMU's virt board
-make x86 BOOT=wm    the same, going on to the desktop</pre>
+<p>The commands that build and start Kosmos under QEMU, and the switches they take, are in <a href="../using/running.html">Running Kosmos</a>. This section is what happens underneath them.</p>
 
 <p>The x86-64 image carries two headers. A Multiboot 1 header with the "a.out kludge" (magic <code>0x1BADB002</code>, flags <code>0x00010006</code>) says where the flat image goes and asks for a framebuffer, which is what QEMU's <code>-kernel</code> reads. A Multiboot 2 header beside it is what Kosmos's own loader reads, and through it the kernel is handed ACPI's root pointer.</p>
 
@@ -69,28 +67,19 @@ kosmos-boot: the screen: 1280x800, 5120 bytes a row, at 0x0000000080000000, mode
 kosmos-boot: both copies of the kernel are the file, page for page
 kosmos-boot: handing over: entry 0x01001000, information at 0x7be38000, trampoline at 0x7e3cd000</pre>
 
-<p><code>tools/test_efiboot.c</code> tests the header parser, the map conversion and the sums on the Mac, and <code>tools/run_uefi.py</code> boots a real stick image under OVMF on a USB controller in every gate. That includes a stick whose kernel is zeros, which must be refused, and one with a single byte changed, which must be refused with the page named.</p>
+<p>The header parser, the map conversion and the sums are tested on the development host, and a test boots a real stick image under OVMF on a USB controller. That includes a stick whose kernel is zeros, which must be refused, and one with a single byte changed, which must be refused with the page named.</p>
 
 <h2>The stick</h2>
 
-<pre class="code">make MEGA=1 x86-usb-image          build/x86_64/kosmos-usb-&lt;version&gt;-development.img
-bash tools/mkusb.sh &lt;image&gt;        written to a stick, and read back</pre>
+<p>How a stick is built and written, and what its two partitions hold, is in <a href="../using/running.html">Running Kosmos</a>. The loader reads the kernel, its sums and its command line from the first partition, which is FAT32. The second, <code>/Home</code>, is of Kosmos's own partition type, <code>8A9DC8A8-83CF-4F7F-962B-43157A68F14A</code>. The loader never reads it: the command line names it by its unique GUID, and Kosmos opens it through its own USB driver once the kernel is up.</p>
 
-<p>The image is a GPT disk with two partitions:</p>
+<p>Writing the stick reads it back afterwards and compares it with the image sector by sector. Nothing had checked that before, and for days a stick that gave the machine bytes the build never wrote was being booted before anyone understood it. A stick that does not hold its image is not booted.</p>
 
-<table>
-<tr><th>Partition</th><th>What it holds</th></tr>
-<tr><td>an EFI System Partition, FAT32, 192 MB</td><td><code>\EFI\BOOT\BOOTX64.EFI</code>, the loader; <code>\boot\kosmos.bin</code>, the kernel; <code>\boot\kosmos.sums</code>; and <code>\boot\kosmos.cmdline</code>, which carries <code>opt/kosmos/boot=wm</code> so a stick goes to the desktop</td></tr>
-<tr><td><code>/Home</code>, of Kosmos's own partition type <code>8A9DC8A8-83CF-4F7F-962B-43157A68F14A</code>, 2048 MB</td><td>the person's files, in Kosmos's journalled format, made fresh from a folder on the Mac. The command line names the partition by its unique GUID, and Kosmos opens it through its own USB driver</td></tr>
-</table>
-
-<p><code>tools/mkusb.sh</code> reads the stick back after writing it and compares it with the image sector by sector. Nothing had checked that before, and for days a stick that gave the machine bytes the build never wrote was being booted before anyone understood it. A stick that does not hold its image is not booted.</p>
-
-<p class="note">Real machines are less forgiving than OVMF. A layout that boots under QEMU's firmware is necessary and not sufficient, so <code>docs/boot.md</code> keeps a table of every layout and what each machine did with it, and a stick for a machine carries only a layout that has booted there. On a boot that works, the first thing photographed is <code>log loader</code>, the loader's lines as the kernel kept them.</p>
+<p class="note">Real machines are less forgiving than OVMF. A layout that boots under QEMU's firmware is necessary and not sufficient. Once a new machine has booted, <code>log loader</code> at the prompt shows the loader's lines as the kernel kept them, and they are the first thing to read there.</p>
 
 <h2>The hardware it boots on</h2>
 
-<p>On x86-64, Kosmos boots a PC whose firmware is UEFI, from a stick or over the network. Over the network the firmware's PXE fetches the loader by TFTP, and the loader fetches the kernel and its command line the same way (<code>make netboot</code>, served by <code>tools/netboot-serve.sh</code>). From there Nebula finds the machine through its standards: ACPI for the processors and power, the local APIC for interrupts and the timer, PCI for the devices. On AArch64 a board has a <code>hal/</code> of its own, and the one written so far is QEMU's <code>virt</code>.</p>
+<p>On x86-64, Kosmos boots a PC whose firmware is UEFI, from a stick or over the network. Over the network the firmware's PXE fetches the loader by TFTP, and the loader fetches the kernel and its command line the same way (<code>make netboot</code> builds what a boot server hands out). From there Nebula finds the machine through its standards: ACPI for the processors and power, the local APIC for interrupts and the timer, PCI for the devices. On AArch64 a board has a <code>hal/</code> of its own, and the one written so far is QEMU's <code>virt</code>.</p>
 
 <p>Under QEMU it runs on <code>virt</code> for AArch64 (four Cortex-A72s) and <code>q35</code> for x86-64, with or without OVMF. Every suite runs there.</p>
 
@@ -148,6 +137,135 @@ Welcome to Kosmos</pre>
 <li>the window server, the power button, the backlight and the GPU drivers, then the drive server, the notification server and the LLM server;</li>
 <li>and last the shell, with the capabilities a person at the prompt has.</li>
 </ol>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 446" role="img" aria-labelledby="init-title init-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="init-title">What init starts, in order</title>
+<desc id="init-desc">At the top, Nebula's stage 12 makes four endpoints and one process, init, drawn heavy, with role 7 and capabilities 0 to 3: the console, ramfs, the devices server and binfs. Below it, seven numbered rows, started in order, each once the row above is up. 1, the stores: console, ramfs, devices, binfs, libfs and appfs. 2, the disk: diskfs, and the sandboxes and models drives when the command line names them. 3, sound: audio. 4, drivers that may find nothing, dashed because their failure is only a line in the log: ahci, e1000, xhci and bluetooth. 5, the network: net, keyring, smbfs, tiles, mdnsd, wgd and smbd. 6, the screen and the rest: windowserver, powerbutton, backlight and intelgpu, dashed, then drives, notify and llm, and the NTFS server when the disk has it. 7, the shell, which starts wm, drawn in red, when the command line says boot=wm. A key at the foot: a solid box is started with start, and init stops if it fails; a dashed one is spawned, and may find no device.</desc>
+<defs>
+<marker id="init-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="init-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+</defs>
+<rect class="box" x="0" y="10" width="180" height="44"/>
+<text class="t" x="10" y="27">Nebula, stage 12</text>
+<text class="f" x="10" y="44">four endpoints, one process</text>
+<line class="wire" x1="180" y1="32" x2="216" y2="32" marker-end="url(#init-h)"/>
+<rect class="box k tint" x="220" y="10" width="270" height="44"/>
+<text class="t" x="230" y="27">init</text>
+<text class="tag" x="484" y="25" text-anchor="end">role 7</text>
+<text class="f" x="230" y="44">caps 0-3: console ramfs devices binfs</text>
+<circle class="co" cx="10" cy="86" r="7.5"/>
+<text class="co-n" x="10" y="89.6" text-anchor="middle">1</text>
+<text class="n" x="24" y="90">the stores</text>
+<line class="ln" x1="150" y1="86" x2="160" y2="86" marker-end="url(#init-h)"/>
+<rect class="box" x="164" y="77" width="58.2" height="18"/>
+<text class="m" x="170" y="90">console</text>
+<rect class="box" x="228.2" y="77" width="45" height="18"/>
+<text class="m" x="234.2" y="90">ramfs</text>
+<rect class="box" x="279.2" y="77" width="58.2" height="18"/>
+<text class="m" x="285.2" y="90">devices</text>
+<rect class="box" x="343.4" y="77" width="45" height="18"/>
+<text class="m" x="349.4" y="90">binfs</text>
+<rect class="box" x="394.4" y="77" width="45" height="18"/>
+<text class="m" x="400.4" y="90">libfs</text>
+<rect class="box" x="445.4" y="77" width="45" height="18"/>
+<text class="m" x="451.4" y="90">appfs</text>
+<circle class="co" cx="10" cy="130" r="7.5"/>
+<text class="co-n" x="10" y="133.6" text-anchor="middle">2</text>
+<text class="n" x="24" y="134">the disk</text>
+<line class="ln" x1="150" y1="130" x2="160" y2="130" marker-end="url(#init-h)"/>
+<rect class="box" x="164" y="121" width="51.6" height="18"/>
+<text class="m" x="170" y="134">diskfs</text>
+<rect class="box" x="221.6" y="121" width="71.4" height="18"/>
+<text class="m" x="227.6" y="134">sandboxfs</text>
+<text class="f" x="257.3" y="152" text-anchor="middle">if named</text>
+<rect class="box" x="299" y="121" width="64.8" height="18"/>
+<text class="m" x="305" y="134">modelsfs</text>
+<text class="f" x="331.4" y="152" text-anchor="middle">if named</text>
+<circle class="co" cx="10" cy="174" r="7.5"/>
+<text class="co-n" x="10" y="177.6" text-anchor="middle">3</text>
+<text class="n" x="24" y="178">sound</text>
+<line class="ln" x1="150" y1="174" x2="160" y2="174" marker-end="url(#init-h)"/>
+<rect class="box" x="164" y="165" width="45" height="18"/>
+<text class="m" x="170" y="178">audio</text>
+<circle class="co" cx="10" cy="218" r="7.5"/>
+<text class="co-n" x="10" y="221.6" text-anchor="middle">4</text>
+<text class="n" x="24" y="222">drivers that may</text>
+<text class="n" x="24" y="236">find nothing</text>
+<line class="ln" x1="150" y1="218" x2="160" y2="218" marker-end="url(#init-h)"/>
+<rect class="box open" x="164" y="209" width="38.4" height="18"/>
+<text class="m" x="170" y="222">ahci</text>
+<rect class="box open" x="208.4" y="209" width="45" height="18"/>
+<text class="m" x="214.4" y="222">e1000</text>
+<rect class="box open" x="259.4" y="209" width="38.4" height="18"/>
+<text class="m" x="265.4" y="222">xhci</text>
+<rect class="box open" x="303.8" y="209" width="71.4" height="18"/>
+<text class="m" x="309.8" y="222">bluetooth</text>
+<circle class="co" cx="10" cy="262" r="7.5"/>
+<text class="co-n" x="10" y="265.6" text-anchor="middle">5</text>
+<text class="n" x="24" y="266">the network</text>
+<line class="ln" x1="150" y1="262" x2="160" y2="262" marker-end="url(#init-h)"/>
+<rect class="box" x="164" y="253" width="31.8" height="18"/>
+<text class="m" x="170" y="266">net</text>
+<rect class="box" x="201.8" y="253" width="58.2" height="18"/>
+<text class="m" x="207.8" y="266">keyring</text>
+<rect class="box" x="266" y="253" width="45" height="18"/>
+<text class="m" x="272" y="266">smbfs</text>
+<rect class="box" x="317" y="253" width="45" height="18"/>
+<text class="m" x="323" y="266">tiles</text>
+<rect class="box" x="368" y="253" width="45" height="18"/>
+<text class="m" x="374" y="266">mdnsd</text>
+<rect class="box" x="419" y="253" width="31.8" height="18"/>
+<text class="m" x="425" y="266">wgd</text>
+<rect class="box" x="456.8" y="253" width="38.4" height="18"/>
+<text class="m" x="462.8" y="266">smbd</text>
+<circle class="co" cx="10" cy="306" r="7.5"/>
+<text class="co-n" x="10" y="309.6" text-anchor="middle">6</text>
+<text class="n" x="24" y="310">the screen,</text>
+<text class="n" x="24" y="324">and the rest</text>
+<line class="ln" x1="150" y1="306" x2="160" y2="306" marker-end="url(#init-h)"/>
+<rect class="box open" x="164" y="297" width="91.2" height="18"/>
+<text class="m" x="170" y="310">windowserver</text>
+<rect class="box open" x="261.2" y="297" width="84.6" height="18"/>
+<text class="m" x="267.2" y="310">powerbutton</text>
+<rect class="box open" x="351.8" y="297" width="71.4" height="18"/>
+<text class="m" x="357.8" y="310">backlight</text>
+<rect class="box open" x="429.2" y="297" width="64.8" height="18"/>
+<text class="m" x="435.2" y="310">intelgpu</text>
+<rect class="box" x="164" y="321" width="51.6" height="18"/>
+<text class="m" x="170" y="334">drives</text>
+<rect class="box" x="221.6" y="321" width="51.6" height="18"/>
+<text class="m" x="227.6" y="334">notify</text>
+<rect class="box" x="279.2" y="321" width="31.8" height="18"/>
+<text class="m" x="285.2" y="334">llm</text>
+<rect class="box open" x="317" y="321" width="38.4" height="18"/>
+<text class="m" x="323" y="334">ntfs</text>
+<text class="f" x="359.4" y="334">if on the disk</text>
+<circle class="co" cx="10" cy="374" r="7.5"/>
+<text class="co-n" x="10" y="377.6" text-anchor="middle">7</text>
+<text class="n" x="24" y="378">the person at</text>
+<text class="n" x="24" y="392">the prompt</text>
+<line class="ln" x1="150" y1="374" x2="160" y2="374" marker-end="url(#init-h)"/>
+<rect class="box" x="164" y="365" width="45" height="18"/>
+<text class="m" x="170" y="378">shell</text>
+<path class="ln" d="M 260 54 V 66 H 150 V 374"/>
+<line class="wire-r" x1="209" y1="374" x2="267" y2="374" marker-end="url(#init-r)"/>
+<text class="f r" x="217" y="369">boot=wm</text>
+<rect class="box red" x="271" y="365" width="25.2" height="18"/>
+<text class="m" x="277" y="378">wm</text>
+<text class="n" x="307" y="378">Astra; without it, the prompt</text>
+<rect class="box" x="164" y="398" width="34" height="14"/>
+<text class="f" x="204" y="409">start: init stops if it fails</text>
+<rect class="box open" x="400" y="398" width="34" height="14"/>
+<text class="f" x="440" y="409">spawned: may find no device</text>
+<line class="ln" x1="0" y1="422" x2="680" y2="422"/>
+<text class="h" x="0" y="436">What init starts, in order</text>
+<text class="f" x="680" y="436" text-anchor="end">from user/init/init.lua</text>
+</svg>
+</div>
+<figcaption><b>What init starts, in order.</b> Nebula makes one process, init, and hands it four endpoints. init starts the rest in seven steps, each once what it depends on is up: the stores first, then the disk, sound, the drivers, the network, the screen and the servers that need all of those, and last the shell. A solid box is started with <code>start</code>, and init stops if it fails. A dashed one is <code>spawned</code>, because it may find no hardware to drive, and its failure is a line in the log. Each box is a process, by the name it gives itself, and every one is the same userland image started with a different role. Drawn from <code>user/init/init.lua</code>, November 2026.</figcaption>
+</figure>
 
 <p>Each is started in one of two ways. <code>start</code> is for what the system cannot do without, and init stops if it fails. <code>spawned</code> is for a driver that may have no hardware to drive, whose failure is a line in the log. Either way init keeps how each was started, so one that dies can be started again and <code>service</code> can list them:</p>
 

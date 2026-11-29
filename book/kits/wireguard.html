@@ -187,9 +187,8 @@ print(use("wgpair.elf").main())</pre>
 <h2>How it is built</h2>
 
 <ul>
-<li><b>One C file with no device in it</b>, <code>user/kits/wireguard/wireguard.c</code>, on the <a href="crypto.html">Crypto Kit</a>'s X25519, ChaCha20-Poly1305 and BLAKE2s. Because the kit only exchanges bytes through <code>struct wg_io</code>, <code>wgd</code> runs it on Kosmos with a tunnel ring and a UDP port, and <code>tools/test_wireguard.c</code> runs the same code on the Mac against <code>wireguard-go</code> (<code>tools/wgpeer</code>) over a socket.</li>
+<li><b>One C file with no device in it</b>, <code>user/kits/wireguard/wireguard.c</code>, on the <a href="crypto.html">Crypto Kit</a>'s X25519, ChaCha20-Poly1305 and BLAKE2s. Because the kit only exchanges bytes through <code>struct wg_io</code>, <code>wgd</code> runs it on Kosmos with a tunnel ring and a UDP port, and <code>tools/test_wireguard.c</code> runs the same code on the development host against <code>wireguard-go</code> (<code>tools/wgpeer</code>) over a socket.</li>
 <li><b>Packets travel in rings</b>: <code>wgd</code> takes them from the Network Kit's tunnel ring and sends datagrams through a UDP port's (<code>net.tun</code>, <code>net.udp</code>).</li>
-<li>The VPN's design, windows and steps are <code>docs/vpn.md</code>.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

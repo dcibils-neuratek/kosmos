@@ -47,39 +47,40 @@ FILM = "/Home/Videos/film.mp4"
 # "screen", or the title of one window.
 SCENES = [
     {"name": "desktop", "settle": 150, "keep": "screen", "windows": [
-        ("JetSki:https://en.wikipedia.org/wiki/BeOS", 60, 70),
-        ("Video:" + FILM, 1040, 90),
-        ("tracker", 1120, 610),
+        ("JetSki:https://en.wikipedia.org/wiki/BeOS", 40, 56, 1040, 760),
+        ("Video:" + FILM, 600, 236, None, None),
     ]},
     {"name": "browser-wiki", "settle": 150, "keep": "window", "windows": [
-        ("JetSki:https://en.wikipedia.org/wiki/Operating_system", 120, 70)]},
+        ("JetSki:https://en.wikipedia.org/wiki/Operating_system", 120, 70, 1280, 860)]},
     {"name": "browser-github", "settle": 150, "keep": "window", "windows": [
-        ("JetSki:https://github.com/torvalds/linux", 120, 70)]},
-    {"name": "browser-news", "settle": 150, "keep": "window", "windows": [
-        ("JetSki:https://news.ycombinator.com/", 120, 70)]},
+        ("JetSki:https://github.com/torvalds/linux", 120, 70, 1280, 860)]},
+    {"name": "browser-lua", "settle": 150, "keep": "window", "windows": [
+        ("JetSki:https://www.lua.org/", 120, 70, 1280, 860)]},
     {"name": "video", "settle": 8, "keep": "window", "windows": [
-        ("Video:" + FILM, 200, 90)]},
-    {"name": "media", "settle": 40, "keep": "screen", "windows": [
-        ("groove:--play", 60, 80), ("mixer", 1200, 80), ("Music", 900, 560)]},
-    {"name": "maps", "settle": 90, "keep": "window", "windows": [("maps", 120, 70)]},
-    {"name": "render", "settle": 60, "keep": "window", "windows": [
-        ("cafesa3d:--rendered", 120, 70)]},
-    {"name": "flight", "settle": 90, "keep": "window", "windows": [("flight", 120, 70)]},
+        ("Video:" + FILM, 200, 90, None, None)]},
+    {"name": "media", "settle": 40, "keep": "window", "windows": [
+        ("groove:--play", 40, 60, None, None)]},
+    {"name": "render", "settle": 240, "keep": "screen", "windows": [
+        ("cafesa3d:--rendered", 120, 70, None, None)]},
+    {"name": "flight", "settle": 90, "keep": "window", "windows": [("flight", 120, 70, None, None)]},
     {"name": "work", "settle": 30, "keep": "screen", "windows": [
-        ("writer:/Temporary/Gallery.write", 60, 70),
-        ("ide:/Kosmos/Libraries/files.lua", 900, 120),
-        ("terminal", 1180, 640)]},
+        ("writer:/Temporary/Gallery.write", 30, 56, 930, 990),
+        ("ide:/Kosmos/Libraries/files.lua", 985, 56, 905, 990)]},
     {"name": "system", "settle": 25, "keep": "screen", "windows": [
-        ("sysmon", 60, 70), ("machine", 1000, 70), ("packages", 700, 560)]},
+        ("sysmon", 60, 70, None, None), ("machine", 1000, 70, None, None),
+        ("packages", 700, 560, None, None)]},
 ]
 
 
-def place(title, x, y):
-    """A Lua line moving and raising the window called `title`."""
+def place(title, x, y, w=None, h=None):
+    """A Lua line moving, sizing and raising the window called `title`;
+    it prints SIZED when the window took the size asked."""
+    size = ('local r = fs.send("/Running/wm", {type="resize", window=w.handle, w=%d, h=%d}) '
+            'if r and r.ok then print("SIZED") end ' % (w, h)) if w else ""
     return ('for _, w in ipairs((use("/Kosmos/Libraries/wmproto.lua").windows() or {}).windows or {}) do '
-            'if w.title == %s then fs.send("/Running/wm", {type="move", window=w.handle, x=%d, y=%d}) '
+            'if w.title == %s then %sfs.send("/Running/wm", {type="move", window=w.handle, x=%d, y=%d}) '
             'fs.send("/Running/wm", {type="raise", window=w.handle}) end end print("placed") '
-            % (lua_string(title), x, y))
+            % (lua_string(title), size, x, y))
 
 
 def lua_string(s):
@@ -142,7 +143,8 @@ def main():
 
         for scene in todo:
             titles = []
-            for program, x, y in scene["windows"]:
+            sized = {}
+            for program, x, y, ww, wh in scene["windows"]:
                 mark = len(guest.seen)
                 said = B.start(session, program)
                 if said:
@@ -157,10 +159,15 @@ def main():
                 if title is None:
                     print("no window for %s" % program, file=sys.stderr, flush=True)
                     continue
+                pump(3)
+                # The title it has now: JetSki's becomes its page's.
+                for m in B.WINDOW.finditer(guest.seen[mark:]):
+                    if m.group(1) not in B.IGNORE and not m.group(1).startswith("menu"):
+                        title = m.group(1)
                 titles.append((title, x, y))
-                if x is not None:
-                    session.put(place(title, x, y).encode(), "/Temporary/place.lua")
-                    session.run("/Temporary/place.lua")
+                session.put(place(title, x, y, ww, wh).encode(), "/Temporary/place.lua")
+                if "SIZED" in session.run("/Temporary/place.lua").decode(errors="replace"):
+                    sized[title] = (x, y, ww, wh)
 
             if not titles:
                 missed.append(scene["name"])
@@ -170,21 +177,22 @@ def main():
             pump(scene["settle"])
             # Raised again in the scene's order, the first on top, and the
             # pointer put out of the way.
+            # The windows' titles again, now the pages have loaded.
             for title, x, y in reversed(titles):
-                if x is not None:
-                    session.put(place(title, x, y).encode(), "/Temporary/place.lua")
-                    session.run("/Temporary/place.lua")
+                session.put(place(title, x, y).encode(), "/Temporary/place.lua")
+                session.run("/Temporary/place.lua")
             guest.mouse_to((width - 30) * G.ABS // width, (height - 30) * G.ABS // height)
             pump(3)
             w_, h_, rgb = parse_ppm(guest.screendump())
 
             if scene["keep"] == "window":
-                box = None
-                for m in B.WINDOW.finditer(guest.seen):
-                    if m.group(1) == titles[0][0]:
-                        box = tuple(int(v) for v in m.groups()[1:])
+                box = sized.get(titles[0][0])
+                if box is None:
+                    for m in B.WINDOW.finditer(guest.seen):
+                        if m.group(1) == titles[0][0]:
+                            box = tuple(int(v) for v in m.groups()[1:])
                 x, y, w, h = box
-                w_, h_, rgb = B.crop(rgb, w_, h_, (x - 28, y - 28, x + w + 28, y + h + 36))
+                w_, h_, rgb = B.crop(rgb, w_, h_, (x - 24, max(36, y - 24), x + w + 24, y + h + 32))
 
             with open(os.path.join(args.out, scene["name"] + ".png"), "wb") as f:
                 f.write(G.png(w_, h_, rgb))

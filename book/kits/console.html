@@ -111,7 +111,7 @@ the console already has a reader
 
 <p>One file, <code>user/kits/console/con_kosmos.c</code>, against <code>user/include/conproto.h</code>. A request and a reply are each one message, under the 2048 bytes a message holds, which the header asserts at compile time. Colour has its own field beside the text. The header gives two reasons it is not an escape code inside the text. A server should not have to parse its payload to learn what it means. And the console has more than one writer, so setting a colour and then writing would be two operations, and another process could get in between them.</p>
 
-<p><code>con.wait</code> exists because of a measurement. The window manager's profile said it made 4.2 KB of garbage a pass, and 3.63 KB of that was the marshalling of this one call: a Lua string for the request, one for the reply, and five tables, sixty times a second. Doing the exchange in C into reused tables brought it down to 0.6 KB a pass, one collection instead of four, and the worst collecting pass from 5.75 ms to 1.40 ms, against a 16 ms frame. Since then, the first question about a Lua process on a deadline is what it allocates. What language it is written in comes after.</p>
+<p><code>con.wait</code> exists because of a measurement: marshalling this one call was most of the garbage the window manager made on every pass, and doing the exchange in C into reused tables made its worst collecting pause four times shorter (<a href="../design/lua-and-c.html#allocation">Lua and C</a> has the profile).</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="compute.html">Previous: The Compute Kit</a>

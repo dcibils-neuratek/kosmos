@@ -31,7 +31,7 @@
 <tr><td><code>/Temporary</code></td><td>Memory, gone at the next start</td></tr>
 </table>
 
-<p>A few more are there for programs to use: <code>/Notifications</code>, what applications have said; <code>/Services</code>, where init is asked to start again a server that died; <code>/Discovery</code>, other machines found on the network; and, on a machine with a disk, <code>/Sandboxes</code> and <code>/Models</code>, the sandboxes' disks and the language models.</p>
+<p>A few more are there for programs to use: <code>/Notifications</code>, what applications have said; <code>/Services</code>, where init is asked to start again a <a href="../appendix/glossary.html#server">server</a> that died; <code>/Discovery</code>, other machines found on the network; and, on a machine with a disk, <code>/Sandboxes</code> and <code>/Models</code>, the sandboxes' disks and the language models.</p>
 
 <p>Inside them:</p>
 
@@ -76,7 +76,7 @@ made /Temporary/Notes.txt
 
 <h3>No global file tree</h3>
 
-<p>The layout above is a convention. It is not a disk. There is no global filesystem that every program walks from <code>/</code>. Each program has a short list of what was handed to it, and a path outside that list does not exist for it. The program does not get "permission denied"; it gets no such path. Today almost every program is handed all of the layout, and <a href="security.html">Security</a> says what that means and what is planned.</p>
+<p>The layout above is a convention, and no disk holds it. There is no global filesystem that every program walks from <code>/</code>. Each program has a short list of what was handed to it, and a path outside that list does not exist for it. The program does not get "permission denied"; it gets no such path. Today almost every program is handed all of the layout, and <a href="security.html">Security</a> says what that means and what is planned.</p>
 
 <h2>Tracker</h2>
 
@@ -147,7 +147,7 @@ made /Temporary/Notes.txt
 
 <h2>Attributes and queries</h2>
 
-<p>A file in Kosmos can carry <b>attributes</b>: named facts kept beside its bytes by the filesystem itself. They are not inside the file, and not in a second file next to it. A song can carry its artist, a message its sender, a person's card an address. A file may even be nothing but attributes, with no bytes at all, as BeOS's People files were. And because the filesystem keeps them, it can answer a <b>query</b>: which files have <code>kind</code> set to <code>note</code>, wherever they are. What a query costs depends on the size of the answer, and the size of the disk does not matter.</p>
+<p>A file in Kosmos can carry <b>attributes</b>: named facts kept beside its bytes by the filesystem itself. A song can carry its artist, a message its sender, a person's card an address. A file may even be nothing but attributes, with no bytes at all, as BeOS's People files were. And because the filesystem keeps them, it can answer a <b>query</b>: which files have <code>kind</code> set to <code>note</code>, wherever they are. What a query costs depends on the size of the answer, and the size of the disk does not matter.</p>
 
 <p>Kosmos uses this itself. A launcher is an empty file whose attributes say what to start. A desktop icon's position is two attributes of the file. A place you pinned is an attribute naming its drive. Mail keeps each message as a file with its sender, subject and date as attributes.</p>
 

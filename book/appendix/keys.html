@@ -64,13 +64,13 @@
 
 <h3>Snapping a window</h3>
 
-<p>These keys put the window in front where dragging it to an edge or a corner would put it, and in a few more places (Magnet's keys):</p>
+<p>These keys put the window in front where dragging it to an edge or a corner would put it, and in a few more places, as the macOS utility Magnet does:</p>
 
 <table>
 <tr><th>Keys</th><th>Where the window in front goes</th></tr>
 <tr><td><kbd>Super</kbd>+<kbd>Left</kbd></td><td>The left half</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>Right</kbd></td><td>The right half</td></tr>
-<tr><td><kbd>Super</kbd>+<kbd>Up</kbd></td><td>The whole room</td></tr>
+<tr><td><kbd>Super</kbd>+<kbd>Up</kbd></td><td>The whole screen below the Deskbar</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>Down</kbd></td><td>Back as it was</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>Up</kbd></td><td>The top half</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>Down</kbd></td><td>The bottom half</td></tr>
@@ -113,9 +113,9 @@
 
 <p><b>In the desktop's Terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> is Copy</b>, as it is in every window, because the window manager takes it before the Terminal sees it. A literal Control-C, the interrupt a program at a prompt expects, is <kbd>Ctrl</kbd>+<kbd>W</kbd> then <kbd>C</kbd>. Today's Terminal does not yet pass a Control-C on to the program running in it. When that program asks "was Control-C pressed?", the Terminal answers no (<code>user/bin/apps/terminal.lua</code>). The key is there for when it does.</p>
 
-<p>At the machine's own prompt, with no desktop (the console on the screen or the serial line), there is no window manager, and <kbd>Ctrl</kbd>+<kbd>C</kbd> reaches the program that is reading the keyboard, which notices it by asking the console. Its line editor's keys are on <a href="../using/shell.html">The shell</a>.</p>
+<p>At the machine's own prompt, with no desktop (the console on the screen or the serial line), there is no window manager, and <kbd>Ctrl</kbd>+<kbd>C</kbd> reaches the program that is reading the keyboard, which notices it by asking the console. The keys it has there are on <a href="../using/shell.html">The shell</a>.</p>
 
-<p class="note"><code>docs/shortcuts.md</code> says that in the Terminal "Control C stops it and Control D ends input", and that the Terminal's own keys are <kbd>Ctrl</kbd>+<kbd>Shift</kbd>. That is the design, and the code above is what is built. A clipboard that every application answers is designed and not built. It would hold text, a list's selection, a picture or files in Tracker, with no size cap, and the Terminal would select and paste: <code>docs/roadmap.md</code>, <i>the clipboard, made universal</i>.</p>
+<p class="note">Planned, and not built: a clipboard that every application answers. It will hold text, a list's selection, a picture or files in Tracker, with no size cap, and the Terminal will select and paste with it.</p>
 
 <h2>Making and changing shortcuts</h2>
 

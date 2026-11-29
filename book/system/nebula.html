@@ -105,8 +105,8 @@ that made it receives on it. A message is small and fixed:</p>
 
 <pre class="code">struct message {
     uint64_t tag;            /* what kind of request */
-    uint64_t cap_plus_one;   /* a capability travelling with it; 0 = none */
-    uint64_t length;
+    uint32_t cap_plus_one;   /* a capability travelling with it; 0 = none */
+    uint32_t length;
     uint8_t  data[MSG_BYTES];   /* 2048 bytes */
 };</pre>
 
@@ -236,30 +236,15 @@ that, the server slept waiting on one of the two while the other went unanswered
 
 <h3>Pulses</h3>
 
-<p>Some news needs no answer: a file changed, a child died, mail arrived. A
-<dfn>pulse</dfn> is a one-way message with a code and a value, sixteen bytes,
-that never blocks the sender (<code>SYS_PULSE</code>). Each endpoint keeps a
-ring of 32. If a pulse with the same code is already waiting, the new one is
-merged into it: the count goes up and the newest value is kept. A
-folder that changes a thousand times while nobody looks costs one slot. Only a new code arriving at a full ring is refused, and the sender
-is told. Pulses are QNX's idea. Kosmos's arrived in 0.11.227 to 0.11.230, and
-they keep Tracker's windows up to date without Tracker having to ask.</p>
+<p>Some news needs no answer: a file changed, a child died, mail arrived.
+For that Nebula has the <dfn>pulse</dfn>, QNX's idea: a one-way message of
+a code and a value, sixteen bytes, that never blocks the sender
+(<code>SYS_PULSE</code>). A parent can also ask to be pulsed when any child
+ends (<code>SYS_CHILD_PULSE</code>), which is how init knows a server has
+died. <a href="servers.html#pulses">Servers and protocols</a> describes how
+they are queued and used.</p>
 
-<p>Two pulses of the same code, sent before anybody receives, arrive as one
-that says it happened twice:</p>
-
-<pre class="try" data-expect="code 7, 2 times, value 2"><kbd>kosmos&gt; ep = sys.endpoint()</kbd>
-<kbd>kosmos&gt; print(sys.pulse(ep, 7, 1), sys.pulse(ep, 7, 2))</kbd>
-true	true
-<kbd>kosmos&gt; m = sys.receive(ep)</kbd>
-<kbd>kosmos&gt; print(("code %d, %d times, value %d"):format(m.code, m.count, m.value))</kbd>
-code 7, 2 times, value 2</pre>
-
-<p>A parent can ask to be pulsed when any child ends
-(<code>SYS_CHILD_PULSE</code>, QNX's death pulse), which is how init knows
-a server has died and should be started again.</p>
-
-<h2>Capabilities</h2>
+<h2 id="capabilities">Capabilities</h2>
 
 <p>A <dfn>capability</dfn> is the right to use one kernel object: an
 endpoint, a region of memory, an interrupt, a guest machine or one of its

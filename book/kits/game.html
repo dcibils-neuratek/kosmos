@@ -88,6 +88,8 @@ while win.running do
   end
 end</pre>
 
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
 <p>Save it as <code>/Home/orrery.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./orrery.lua</kbd>. Colours here are the rasteriser's, red, green and blue from 0 to 255 and an alpha from 0 to 1, as <code>soft.lua</code> takes them, so a program written for that can move to this kit unchanged. Solar System, <code>user/bin/apps/solar.lua</code>, is the full version, with lit planets from <code>g:sphere</code>.</p>
 
 <h2>The top level</h2>
@@ -99,7 +101,7 @@ end</pre>
 <dd>Every pixel to <code>colour</code>, <code>0xRRGGBB</code>. At 960 by 540 this is half a million stores, and in the interpreter it was 11% of a frame.</dd>
 
 <dt>game.line(target, w, h, x0, y0, x1, y1, r, g, b, a)</dt>
-<dd>An anti-aliased line: clipped to the edges by Liang-Barsky, then Xiaolin Wu's two covered pixels a step. <code>r</code>, <code>g</code>, <code>b</code> are 0 to 255 and <code>a</code> 0 to 1. Ported from <code>soft.lua</code>'s <code>S:line</code> with the same clipping, major axis and coverage. If an orbit bent differently under the fast path, nobody could trust the fast path.</dd>
+<dd>An anti-aliased line: clipped to the edges by Liang-Barsky, then Xiaolin Wu's two covered pixels a step. <code>r</code>, <code>g</code>, <code>b</code> are 0 to 255 and <code>a</code> 0 to 1. Ported from <code>soft.lua</code>'s <code>S:line</code> with the same clipping, major axis and coverage. An orbit drawn by the kit and by <code>soft.lua</code> comes out the same.</dd>
 </dl>
 
 <pre class="try" data-expect="pixel ff336699"><kbd>kosmos&gt; local game = use("/Kosmos/Kits/game") local s = gfx.surface{ w = 64, h = 64 } game.clear(s, 64, 64, 0x336699) print(string.format("pixel %08x", s:get(10, 10)))</kbd>

@@ -26,9 +26,9 @@
 
 <pre class="code">#include "kosmos_window.h"          /* user/kits/window/; in the developer files too */</pre>
 
-<p>The kit is for C. From Lua, <code>/Kosmos/Kits/window</code> only describes itself, with the header's name and the kit's step, because Lua reaches the same windows through <code>ui.window</code>:</p>
+<p>The kit is for C. From Lua, <code>/Kosmos/Kits/window</code> only describes itself, with the name of its C header and a number for its own development, because Lua reaches the same windows through <code>ui.window</code>:</p>
 
-<pre class="try" data-expect="/Kosmos/Kits/window|header|step"><kbd>kosmos&gt; kits window</kbd>
+<pre class="try" data-expect="/Kosmos/Kits/window|header"><kbd>kosmos&gt; kits window</kbd>
 /Kosmos/Kits/window
   header           string
   step             number
@@ -145,7 +145,7 @@ print(use("squares.elf").main())</pre>
 <li><b>What happens once is done by <code>ui.lua</code>, and what happens every frame is done in C.</b> Opening, the two buffers and a resize's new region come from <code>ui.window</code>, called on the process's own Lua state so the code is not written twice. <code>kw_commit</code> and <code>kw_poll</code> run sixty times a second, and they send <code>wmproto.h</code>'s structs straight to the window manager's endpoint. Sent as tables, they made 1,216 bytes of garbage a frame in an application that otherwise makes none.</li>
 <li><b>Errors from Lua never reach the application's C.</b> They become a NULL, a 0 or a <code>KW_CLOSE</code>, and the message goes to <code>kw_why</code>.</li>
 <li><b>Data by shared memory.</b> The pixels are a region the window manager maps, and a commit says only which buffer and what changed.</li>
-<li>One C file, <code>user/kits/window/window.c</code>. The design and its steps are <code>docs/windowkit.md</code>.</li>
+<li>One C file, <code>user/kits/window/window.c</code>.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

@@ -23,6 +23,73 @@
 <pre class="try" data-expect="nil	no such path: /Nowhere/x"><kbd>kosmos&gt; fs.read("/Nowhere/x")</kbd>
 nil	no such path: /Nowhere/x</pre>
 
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 312" role="img" aria-labelledby="mt-title mt-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="mt-title">A namespace is a table of mounts</title>
+<desc id="mt-desc">A program's process, holding the namespace kit: a table of mounts, each a prefix and a capability, kept longest prefix first: /Devices/audio, /Kosmos/Apps, /Temporary, /Devices, /Network and /Home. The program calls fs.read on /Home/notes.txt. The first prefix that matches is /Home, drawn in red and marked 1, and its capability is the index the message is sent on. Between two red lines, Nebula turns each index into an endpoint, and each endpoint leads to the server that answers it: audio, binfs, ramfs, devices, net and diskfs. diskfs, marked 2, receives a read of /Home/notes.txt.</desc>
+<defs>
+<marker id="mt-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="mt-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+</defs>
+<rect class="box" x="0" y="14" width="400" height="262"/>
+<text class="t" x="10" y="31">a program's process</text>
+<text class="tag" x="394" y="29" text-anchor="end">Lua</text>
+<text class="m" x="10" y="54">fs.read("/Home/notes.txt")</text>
+<rect class="box k" x="10" y="70" width="380" height="198"/>
+<text class="h" x="90" y="86">the namespace kit: mounts, longest first</text>
+<path class="wire-r" d="M 40 60 V 248 H 84" marker-end="url(#mt-r)"/>
+<text class="h" x="90" y="106">prefix</text>
+<text class="h" x="250" y="106">capability</text>
+<line class="ln" x1="90" y1="112" x2="380" y2="112"/>
+<text class="m" x="90" y="132">/Devices/audio</text>
+<text class="m" x="250" y="132">cap 9</text>
+<line class="lead" x1="300" y1="128" x2="496" y2="128"/>
+<rect class="box" x="500" y="118" width="47" height="18"/>
+<text class="m" x="507" y="131">audio</text>
+<text class="m" x="90" y="156">/Kosmos/Apps</text>
+<text class="m" x="250" y="156">cap 3</text>
+<line class="lead" x1="300" y1="152" x2="496" y2="152"/>
+<rect class="box" x="500" y="142" width="47" height="18"/>
+<text class="m" x="507" y="155">binfs</text>
+<text class="m" x="90" y="180">/Temporary</text>
+<text class="m" x="250" y="180">cap 1</text>
+<line class="lead" x1="300" y1="176" x2="496" y2="176"/>
+<rect class="box" x="500" y="166" width="47" height="18"/>
+<text class="m" x="507" y="179">ramfs</text>
+<text class="m" x="90" y="204">/Devices</text>
+<text class="m" x="250" y="204">cap 2</text>
+<line class="lead" x1="300" y1="200" x2="496" y2="200"/>
+<rect class="box" x="500" y="190" width="60.2" height="18"/>
+<text class="m" x="507" y="203">devices</text>
+<text class="m" x="90" y="228">/Network</text>
+<text class="m" x="250" y="228">cap 11</text>
+<line class="lead" x1="300" y1="224" x2="496" y2="224"/>
+<rect class="box" x="500" y="214" width="33.8" height="18"/>
+<text class="m" x="507" y="227">net</text>
+<text class="m r" x="90" y="252">/Home</text>
+<text class="m r" x="250" y="252">cap 6</text>
+<line class="wire-r" x1="300" y1="248" x2="496" y2="248" marker-end="url(#mt-r)"/>
+<rect class="box red" x="500" y="238" width="53.6" height="18"/>
+<text class="m" x="507" y="251">diskfs</text>
+<circle class="co" cx="40" cy="226" r="7.5"/>
+<text class="co-n" x="40" y="229.6" text-anchor="middle">1</text>
+<line class="cut" x1="420" y1="14" x2="420" y2="276"/>
+<line class="cut" x1="470" y1="14" x2="470" y2="276"/>
+<text class="h" transform="translate(449 145) rotate(-90)" text-anchor="middle">Nebula: index to endpoint</text>
+<text class="h" x="500" y="31">who answers</text>
+<circle class="co" cx="580" cy="248" r="7.5"/>
+<text class="co-n" x="580" y="251.6" text-anchor="middle">2</text>
+<text class="n" x="596" y="252">receives</text>
+<text class="f" x="500" y="272">read "/Home/notes.txt"</text>
+<line class="ln" x1="0" y1="290" x2="680" y2="290"/>
+<text class="h" x="0" y="304">A namespace and the endpoints behind it</text>
+<text class="f" x="680" y="304" text-anchor="end">from new_namespace, user/init/init.lua</text>
+</svg>
+</div>
+<figcaption><b>A namespace is a table of mounts.</b> The namespace kit runs inside the program and keeps each mount as a prefix and a capability, sorted longest first. A call on <code>/Home/notes.txt</code> is matched against the table, the first prefix that matches wins (1), and the request goes out as a message on that capability. Nebula turns the index into the endpoint it names, and the server behind it, here the disk server, receives the path (2). The capability numbers are an example; each process has its own. A prefix that is not in the table has no server behind it, so the path does not exist. Drawn from <code>new_namespace</code> in <code>user/init/init.lua</code>, November 2026.</figcaption>
+</figure>
+
 <h2>Reading and writing</h2>
 
 <p>Every call takes a path and returns its answer, or <code>nil</code> and a sentence saying why. Paths are case-insensitive and keep the case they were written with.</p>
@@ -183,7 +250,6 @@ selfattr directory nil</pre>
 
 <p>The environment a program starts with (<code>fs</code>, <code>use</code>, <code>args</code>, <code>cwd</code>, <code>print</code>, <code>write</code>, <code>piped</code>, <code>interrupted</code>, <code>run</code>) is built by the runner role in <code>user/init/init.lua</code>, the same file that is the prompt and the first process. <code>sys</code> and <code>gfx</code> are the C bindings in <code>user/init/sys_user.c</code> and <code>user/kits/gfx/</code>. Any program can read both, and you are meant to.</p>
 
-<p class="note">No pictures are needed on this page.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="programs.html">Previous: Programs</a>

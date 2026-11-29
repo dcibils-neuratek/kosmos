@@ -34,7 +34,7 @@ display/Result    anything else a window chooses to publish</pre>
 
 <p>The application's author writes nothing to make this happen. The kit publishes every control that has a label, and leaves out the ones that are hidden (<code>window:control_reply</code> in <code>user/lib/ui.lua</code>). A window that draws its own controls, without the kit's widgets, says what they are with <code>win:publish_controls</code>. Mail, its message composer, Tracker, the PDF viewer and Automations itself do this today. Groove, Paint, Cafesa3D and Maps do not yet, so only their kit-made controls can be driven.</p>
 
-<p>This is the idea BeOS had. Its applications were all built from the same kits, the kits named their parts, and so every application could be scripted the day it was written. In Kosmos the names live in the namespace, so anything that can read a file can find them.</p>
+<p>This is the idea BeOS had. Its applications were all built from the same kits, the kits named their parts, and so every application could be scripted the day it was written. In Kosmos the names live in the <a href="../appendix/glossary.html#namespace">namespace</a>, so anything that can read a file can find them.</p>
 
 <h2>The automate program</h2>
 
@@ -69,7 +69,7 @@ ran hello
 <kbd>kosmos&gt; automate press Calculator 7</kbd>
 automate: Calculator is not open</pre>
 
-<p>With the desktop running, this is how to drive Calculator from the prompt. The suite <code>tools/run_automate.py</code> runs these lines and checks the results:</p>
+<p>With the desktop running, this is how to drive Calculator from the prompt:</p>
 
 <pre>kosmos&gt; automate open Calculator
 open as Calculator
@@ -152,7 +152,7 @@ display/Result                           read</pre>
 
 <h2>Automation files</h2>
 
-<p>Each automation is one file, <code>/Home/Automations/<i>name</i>.automation</code>. It holds a Lua table written as text, and nothing in it runs as code: it is read as data and checked before anything is done. The Automations window writes these files, but you can write one yourself. Here is one that the system's own suite (<code>tools/run_autod.py</code>) runs:</p>
+<p>Each automation is one file, <code>/Home/Automations/<i>name</i>.automation</code>. It holds a Lua table written as text, and nothing in it runs as code: it is read as data and checked before anything is done. The Automations window writes these files, but you can write one yourself. Here is one:</p>
 
 <pre class="code">{ name = "Answer", when = { kind = "hand" },
   steps = {
@@ -173,7 +173,7 @@ display/Result                           read</pre>
   steps = {
     { verb = "open", app = "Mail" },
     { verb = "press", app = "Mail", control = "Get Mail" },
-    { verb = "check", url = "https://kosmos-os.org/builds", has = "-stable" },
+    { verb = "check", url = "https://example.com/builds", has = "-stable" },
     { verb = "notify", title = "Good morning - {page title}" },
   } }</pre>
 
@@ -199,7 +199,7 @@ display/Result                           read</pre>
 
 <ul>
 <li><b>Times</b>: it sleeps until the next automation is due, but never longer than five seconds, and reads the folder again each time it wakes.</li>
-<li><b>Folders</b>: a folder whose server can report changes tells <code>autod</code> when a name appears, by a pulse (<a href="../system/servers.html">Servers and protocols</a>). Any other folder, and <code>/Drives</code>, is looked at every five seconds.</li>
+<li><b>Folders</b>: a folder whose server can report changes tells <code>autod</code> when a name appears, by a <a href="../appendix/glossary.html#pulse">pulse</a> (<a href="../system/servers.html">Servers and protocols</a>). Any other folder, and <code>/Drives</code>, is looked at every five seconds.</li>
 <li><b>Mail</b>: Mail's background program, <code>maild</code>, tells <code>autod</code> by a pulse when a message arrives.</li>
 </ul>
 
@@ -236,10 +236,10 @@ auto.notify("Done", "Calculator says " .. calc:read("Result"))</pre>
 <h2>Not built yet</h2>
 
 <ul>
-<li><b>Consent (A5).</b> Any program can press any control in any window today. There is no question asked, such as "Let Automations use Mail?", and nothing to grant or refuse. Until this is built, an automation, or any program, can do anything that clicking could do.</li>
-<li><b>Scripts (A6).</b> An automation is a list of steps. It cannot yet be a Lua script with its own logic, and there is no "Copy as script". A program can already do this with <code>automate.lua</code>, as shown above.</li>
+<li><b>Consent.</b> Any program can press any control in any window today. There is no question asked, such as "Let Automations use Mail?", and nothing to grant or refuse. Until this is built, an automation, or any program, can do anything that clicking could do.</li>
+<li><b>Scripts.</b> An automation is a list of steps. It cannot yet be a Lua script with its own logic, and there is no "Copy as script". A program can already do this with <code>automate.lua</code>, as shown above.</li>
 <li><b>Lists.</b> Rows in a list cannot be chosen or read as records yet, so an automation cannot pick "the message from Ana" in Mail's list.</li>
-<li><b>Smaller things.</b> There is no recording of steps by doing them, no "every so many hours", no Automations entry in the Deskbar and no key for it.</li>
+<li><b>Smaller things.</b> There is no recording of steps by doing them, no "every so many hours", and no Automations menu in the Deskbar or key in Shortcuts to run one by hand.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

@@ -1,0 +1,345 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos, a microkernel operating system with its own desktop</title>
+<meta name="description" content="Kosmos is a microkernel operating system for 64-bit ARM and x86-64 computers, with its own desktop, a WebKit browser, video, music and 3D, built from the kernel up by Diego Cibils. MIT licensed.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Kosmos, a microkernel operating system with its own desktop">
+<meta property="og:description" content="A microkernel, a desktop in the spirit of BeOS, a WebKit browser, video, music and 3D. Built from the kernel up, and measured all the way.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html" aria-current="page">Home</a></li>
+        <li><a href="features.html">Features</a></li>
+        <li><a href="applications.html">Applications</a></li>
+        <li><a href="philosophy.html">Philosophy</a></li>
+        <li><a href="book.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a class="get" href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+
+<div class="page-head hero">
+  <div class="wrap">
+    <svg class="mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <g class="guide">
+        <line x1="0" y1="12" x2="100" y2="12"/>
+        <line x1="0" y1="50" x2="100" y2="50"/>
+        <line x1="0" y1="88" x2="100" y2="88"/>
+        <circle cx="50" cy="50" r="38"/>
+        <line x1="2" y1="100" x2="98" y2="0"/>
+      </g>
+      <g transform="skewX(-10) translate(9 0)">
+        <rect x="14" y="12" width="20" height="76" rx="2" fill="#2e5cb8"/>
+        <polygon points="86,12 62,12 36,50 60,50" fill="#d2553b"/>
+        <polygon points="36,50 60,50 88,88 64,88" fill="#d2553b"/>
+      </g>
+    </svg>
+    <div class="text">
+      <p class="label">The Kosmos operating system</p>
+      <h1>A desktop operating system, written from the kernel up.</h1>
+      <p class="lede">Kosmos is a microkernel operating system for 64-bit ARM and x86-64 computers, with its own desktop, its own applications and a real web browser. One person designed it, and the numbers on this page are what was measured while building it.</p>
+      <div class="actions">
+        <a class="btn" href="install.html">Download and install</a>
+        <a class="btn ghost" href="features.html">What is in it</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="hero-shot">
+  <figure class="scene">
+    <img src="images/scenes/desktop.jpg" width="1920" height="1080"
+         alt="The Kosmos desktop at 1920 by 1080: JetSki showing the Wikipedia article on BeOS, and the Video Player in front of it playing Big Buck Bunny, under the Deskbar.">
+    <figcaption>The Astra desktop at 1920 by 1080, with JetSki on Wikipedia and the Video Player playing a film. Every window draws itself in its own process; the compositor only puts them together.</figcaption>
+  </figure>
+</div>
+
+<div class="band" aria-label="Four measurements">
+  <div class="wrap">
+    <ul class="figures">
+      <li><span class="n">29.9%</span><p>faster context switch, from not saving floating-point registers that a thread never used.</p></li>
+      <li><span class="n">110<small>&times;</small></span><p>a PDF page scanned in C instead of Lua: 538 ms down to 4.7 ms, the same output.</p></li>
+      <li><span class="n">14<small> ms</small></span><p>the longest the sound was left alone with every core busy, inside the 23 ms the device holds.</p></li>
+      <li><span class="n">8<small>&times;</small></span><p>faster blending of window pixels on the vector unit: 1,200 to 9,865 million a second.</p></li>
+    </ul>
+  </div>
+</div>
+
+<section class="section" aria-labelledby="web-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <p class="label">A real browser</p>
+      <h2 id="web-h">JetSki is WebKit, running on Kosmos</h2>
+      <p>The engine inside Safari, ported to a system that has no POSIX and never will. It loads the web as it is: Wikipedia, GitHub, the news, YouTube.</p>
+    </div>
+    <div class="row">
+      <figure class="scene">
+        <img src="images/scenes/browser-wiki.jpg" alt="JetSki, the Kosmos web browser, showing a Wikipedia article with its pictures and its contents sidebar." loading="lazy">
+        <figcaption><b>Wikipedia in JetSki.</b> WebKit lays the page out and Skia paints it, inside a web process of its own.</figcaption>
+      </figure>
+      <div class="body">
+        <p>JetSki runs WebKit's own architecture: a process for the window, one for each page, and one that fetches. Each is a Kosmos process holding only the capabilities it was handed, so a page that crashes takes down its own process and the browser carries on.</p>
+        <p>JavaScriptCore runs with its Baseline and DFG compilers. A compiler like that has to write code and then run it, and Nebula never maps memory writable and executable at once, so the code pool is mapped twice: written through one address, run from the other.</p>
+        <p>Adverts and trackers are kept out by WebKit's own content blocker, fed from the public filter lists, and third-party cookies are refused. A private window is a process of its own whose network side is never given <code>/Home</code>, so it can't write your browsing down even by mistake.</p>
+      </div>
+    </div>
+    <div class="shots">
+      <figure class="scene">
+        <img src="images/scenes/browser-github.jpg" alt="JetSki showing a repository page on GitHub." loading="lazy">
+        <figcaption><b>GitHub.</b> A script-heavy page, with the JIT doing the work.</figcaption>
+      </figure>
+      <figure class="scene">
+        <img src="images/scenes/browser-lua.jpg" alt="JetSki showing lua.org, the home of the Lua language." loading="lazy">
+        <figcaption><b>lua.org.</b> Cookies are kept by SQLite, certificates checked against Mozilla's roots.</figcaption>
+      </figure>
+    </div>
+    <div class="row" style="margin-top:48px">
+      <div class="body" style="grid-column:1 / -1;max-width:46rem">
+        <h3>The rule is five seconds</h3>
+        <p>Any site JetSki loads should load within five seconds, and one that takes longer is a fault to find. Turning on the JIT made scripts run 3.4 times faster, and the 23 sites in the test loaded no faster at all. So the load was taken apart, stage by stage, and the time turned out to be the disk: every request asked the browser's cache, which went through the disk server to a SATA driver that polled. With the disk answered by interrupt and a large folder kept in memory, the count within five seconds went from 15 of the 23 to 22 in two revisions. Measured on a desktop PC with a Core i7-6700.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" aria-labelledby="media-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <p class="label">Multimedia</p>
+      <h2 id="media-h">Sound, film and 3D</h2>
+      <p>BeOS called itself the Media OS, and Kosmos makes the same bet: sound that answers a key before the ear can tell, pictures that keep their frame, and kits easy enough that an audio editor is a weekend's work.</p>
+    </div>
+
+    <div class="row">
+      <figure class="scene">
+        <img src="images/scenes/video.jpg" alt="The Kosmos Video Player playing Big Buck Bunny, with its controls in a bar below the picture." loading="lazy">
+        <figcaption><b>Video Player</b>, playing Big Buck Bunny.</figcaption>
+      </figure>
+      <div class="body">
+        <h3>Video</h3>
+        <p>The Media Kit reads WebM and MP4, decodes AV1 with dav1d and VP9, H.264, AAC and Opus with FFmpeg's decoders. The Playback Kit feeds the sound on a thread of its own, in C, in the audio priority band, so there is no Lua between a decoded sample and the speaker. The Video Player, Music and JetSki all play through it, which is how YouTube works in the browser. There is no decoding in hardware yet.</p>
+      </div>
+    </div>
+
+    <div class="row flip">
+      <figure class="scene">
+        <img src="images/scenes/media.jpg" alt="Groove, the drum machine, playing a session: clips, a mixer per track and the drum kit." loading="lazy">
+        <figcaption><b>Groove</b>, a drum machine and session sequencer.</figcaption>
+      </figure>
+      <div class="body">
+        <h3>Sound</h3>
+        <p>Sound has its own scheduling band, above every program and below only the keyboard and mouse. A program hands the audio server a ring of shared memory and writes samples into it; no message is sent per period. With four programs spinning on every core, the sound thread was never away longer than 14 ms. Taken out of its band, it was away 428 ms.</p>
+        <p>Groove makes music: eight tracks of drums and synthesisers, scenes, a song, a MIDI keyboard and a WAV at the end. Music plays a library at each file's own resolution, and the Sound Mixer gives every program a fader and a meter.</p>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="shotcol">
+        <figure class="scene">
+          <img src="images/scenes/render.jpg" alt="A scene of spheres, cubes and cylinders rendered by ray tracing in Cafesa3D." loading="lazy">
+          <figcaption><b>Cafesa3D</b>, a scene editor after Blender, rendering by ray tracing.</figcaption>
+        </figure>
+        <figure class="scene">
+          <img src="images/scenes/flight.jpg" alt="Flight, a light trainer flying over a real city whose hills and streets come from map and satellite tiles." loading="lazy">
+          <figcaption><b>Flight</b>, over a real city, drawn by Vulkan.</figcaption>
+        </figure>
+      </div>
+      <div class="body">
+        <h3>3D</h3>
+        <p>3D on the GPU is Vulkan, through Mesa: Intel's own driver, anv, on Intel's Gen9 graphics, and lavapipe on the processor everywhere else, including inside a virtual machine. On Intel graphics, Khronos's conformance tests passed 1,441 cases and failed none, and a frame's fence comes back in 0.22 ms.</p>
+        <p>Flight flies a light trainer over a real city: its hills from elevation tiles, its ground from satellite imagery. Cafesa3D arranges spheres, cubes and cylinders and renders them by ray tracing. GPU Fractal draws the Mandelbrot set on the GPU next to the same picture on the processor, so you can see the difference.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="speed-h">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="label">Speed</p>
+      <h2 id="speed-h">Measured, and written down</h2>
+      <p>Each of these is a measurement from the project's test log, with its method and a control. Most were taken under QEMU with a deterministic clock, which tells you whether a change made something faster and nothing about a real machine's speed.</p>
+    </div>
+    <ul class="figures">
+      <li><span class="n">29.9%</span><p>The context switch stopped saving floating-point registers and lets the first FP instruction trap instead. A thread that never touches them never pays. The IPC round trip, two switches, got 16.2% faster.</p><p class="src">make bench, QEMU AArch64 with -icount</p></li>
+      <li><span class="n">110<small>&times;</small></span><p>A PDF content-stream scanner: 538 ms in Lua, 4.7 ms in C, identical output. Code shaped like structures costs about 2% in Lua, so only loops over bytes move to C.</p><p class="src">a page of a real PDF</p></li>
+      <li><span class="n">1.40<small> ms</small></span><p>The desktop's worst pass with a garbage collection in it, down from 5.75 ms, against a 16 ms frame. The desktop made 4.2 KB of garbage a pass and now makes 0.6 KB.</p><p class="src">the window manager's own profile</p></li>
+      <li><span class="n">84.7%</span><p>of a busy window manager's time is composing, already in C. The Lua half is about a ninth, so rewriting it in C was measured and turned down.</p><p class="src">two windows going from idle to animating</p></li>
+      <li><span class="n">25<small>&times;</small></span><p>A thread woken on another processor by an interrupt runs in about 0.19 ms; left to notice at its next tick, 4.7 ms.</p><p class="src">QEMU AArch64</p></li>
+      <li><span class="n">2.1<small>&times;</small></span><p>random 4 KB reads a second when the disk server moved from Lua to C: 1,796 to 3,824. Sequential reads went from 437 to 514 MB/s.</p><p class="src">QEMU AArch64, a 256 MB disk</p></li>
+    </ul>
+    <p class="more"><a href="features.html#speed">More numbers, and the stories behind them</a></p>
+  </div>
+</section>
+
+<section class="section tint" aria-labelledby="design-h">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="label">Design</p>
+      <h2 id="design-h">Five layers, and a kernel that doesn't know what a file is</h2>
+      <p>Nebula, the kernel, does threads, address spaces, messages and capabilities. The disk, the network, sound, USB and the window server are ordinary processes, and a bug in one of them stops that process alone.</p>
+    </div>
+    <ol class="strata" reversed>
+      <li class="apps"><b>Applications</b><span>Lua, kept thin: what a person does, put together from what the system supplies.</span></li>
+      <li class="astra"><b>Astra</b><span>The desktop: window server and compositor, the Deskbar, the dock, the looks and the UI kit.</span></li>
+      <li class="kits"><b>Kits</b><span>Code you run inside your own process, in C: drawing, 3D, sound, media, PDF, crypto, the web.</span></li>
+      <li class="servers"><b>Servers &amp; drivers</b><span>Someone you ask. Each a process in C, each speaking a fixed struct both sides compile against.</span></li>
+      <li class="nebula"><b>Nebula</b><span>The microkernel, 14,198 lines of code. No filesystem, no network, no graphics, no Lua.</span></li>
+    </ol>
+    <ul class="points" style="margin-top:44px">
+      <li><b>Capabilities, no global names</b><span>A system call takes an index into the process's own table. What you weren't handed, you can't even name, so there's no "permission denied" to get.</span></li>
+      <li><b>A namespace per process</b><span>If <code>/Home</code> wasn't put into a program's namespace, the path doesn't exist for that program.</span></li>
+      <li><b>Control by message, data by shared memory</b><span>A message says what to do. Frames, sound periods, packets and disk blocks travel in shared regions, and the message carries where and how much.</span></li>
+      <li><b>Seven priority bands</b><span>IDLE, LOW, NORMAL, GAME, DISPLAY, AUDIO and INPUT, from QNX. A thread that outranks the running one takes the processor at the next exception.</span></li>
+      <li><b>Nothing waits on hardware</b><span>A driver hands the device its work and collects the result when the device says so. A window draws what it already knows and never waits on a server to repaint.</span></li>
+      <li><b>No heap for kernel objects</b><span>Threads, processes and endpoints live in pools that grow by slabs up to a ceiling worked out from memory. There is no fixed limit on processes or threads.</span></li>
+    </ul>
+    <p class="more" style="margin-top:28px"><a href="features.html#design">How the design works</a></p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="apps-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <p class="label">Applications</p>
+      <h2 id="apps-h">Things to do with it</h2>
+      <p>Dozens of applications, each written in Lua on kits that do the heavy lifting in C. Before one is written it gets a feature list, a drawing of its windows and an architecture, and every piece is asked whether another application would want it too.</p>
+    </div>
+    <div class="row">
+      <figure class="scene">
+        <img src="images/scenes/work.jpg" alt="Kosmos Write with a page of text, a table and a chart, beside the Kosmos IDE editing a Lua library." loading="lazy">
+        <figcaption><b>Kosmos Write and the IDE.</b></figcaption>
+      </figure>
+      <div class="body">
+        <h3>Work</h3>
+        <p><b>Kosmos Write</b> shows a document's pages as they will print, saves them as <code>.write</code> and exports PDF. <b>Mail</b> keeps each message as a file with its sender and subject as attributes. The <b>IDE</b> is where Lua for Kosmos is written and run, with problems marked as you type and lessons that start at a button and end in 3D. <b>Tracker</b> and the <b>Terminal</b> are where they belong.</p>
+      </div>
+    </div>
+    <div class="row flip">
+      <figure class="scene">
+        <img src="images/apps/xavier.jpg" alt="Xavier, the assistant, answering in its window." loading="lazy">
+        <figcaption><b>Xavier</b>, answering on a language model run on the machine itself.</figcaption>
+      </figure>
+      <div class="body">
+        <h3>Maps, and an assistant</h3>
+        <p><b>Maps</b> draws OpenStreetMap's world as shapes at any zoom, sharp on any screen, with no browser underneath, and looks places up by name. <b>Xavier</b> answers questions in a window on a language model that runs on the machine itself.</p>
+      </div>
+    </div>
+    <div class="row">
+      <figure class="scene">
+        <img src="images/scenes/system.jpg" alt="System Monitor, About This Machine and Packages open on the Kosmos desktop." loading="lazy">
+        <figcaption><b>System Monitor, This Machine and Packages.</b></figcaption>
+      </figure>
+      <div class="body">
+        <h3>The machine</h3>
+        <p><b>System Monitor</b> shows processors, processes, memory, the GPU, the disks and the network in one window. <b>This Machine</b> gives every device a card that says whether Kosmos drives it and with what. <b>Packages</b> installs, updates and removes software with its dependencies, the way APT does. <b>Network</b> sets up a WireGuard VPN from your provider's <code>.conf</code> file. <b>Sandboxes</b> runs small operating systems given only what you chose for them, Alpine Linux among them, with its screen in a Kosmos window.</p>
+      </div>
+    </div>
+    <p class="more" style="margin-top:36px"><a href="applications.html">Every application, with a picture of each</a></p>
+  </div>
+</section>
+
+<section class="section tint" aria-labelledby="phil-h">
+  <div class="wrap split">
+    <header>
+      <p class="label">Philosophy</p>
+      <h2 id="phil-h">BeOS's bet, with QNX's answers</h2>
+    </header>
+    <div>
+      <p class="quote">A desktop that feels instant, on hardware that <em>exists now.</em></p>
+      <div class="prose">
+        <p>BeOS showed in the nineties that a desktop could answer at once on an ordinary PC. Kosmos takes that feel, and its servers and kits, Tracker, the Deskbar and replicants, and builds it on the kind of microkernel QNX shipped for decades: synchronous messages, priority bands and sound in shared memory.</p>
+        <p>Two rules decide most of the rest. Kits, servers and drivers supply, and applications orchestrate, so a second copy of anything is a defect to remove. And correctness and simplicity win over getting something out the door. It's a personal learning project with no users to keep happy and no deadline, so a principle that turns out wrong gets changed in the open, with the reasoning written down.</p>
+        <p class="more"><a href="philosophy.html">The principles, the lineage and what they cost</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="get-h">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="label">Download and install</p>
+      <h2 id="get-h">Three ways to try it</h2>
+      <p>Kosmos is developed on a Mac, and the scripts below are written for macOS with Homebrew.</p>
+    </div>
+    <div class="ways">
+      <div class="way">
+        <h3>A release, in QEMU</h3>
+        <p>One command fetches the latest published release, checks it against its sums and starts it. You only need QEMU.</p>
+<pre><code>brew install qemu
+sh -c "$(curl -fsSL https://raw.githubusercontent.com/dcibils-neuratek/kosmos/main/get-and-run-kosmos.sh)" -- -b "wm"</code></pre>
+        <p class="more"><a href="install.html#release">Step by step</a></p>
+      </div>
+      <div class="way">
+        <h3>From the source</h3>
+        <p>The whole system as it is today, browser included, for AArch64 or x86-64.</p>
+<pre><code>git clone https://github.com/dcibils-neuratek/kosmos.git
+cd kosmos
+make x86        <span class="c"># or: make qemu</span></code></pre>
+        <p class="more"><a href="install.html#source">The toolchain</a></p>
+      </div>
+      <div class="way">
+        <h3>A USB stick for a PC</h3>
+        <p>A stick that boots a UEFI PC through Kosmos's own loader, with a <code>/Home</code> of its own.</p>
+<pre><code>make MEGA=1 x86-usb-image
+bash tools/mkusb.sh build/x86_64/kosmos-usb-&lt;version&gt;-development.img</code></pre>
+        <p class="more"><a href="install.html#stick">Writing the stick</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section tint" aria-labelledby="more-h">
+  <div class="wrap">
+    <h2 id="more-h">The book and its author</h2>
+    <ul class="rows">
+      <li><a href="book.html"><b>The Kosmos Book</b><span>How to use it, how to write for it and how it works, written alongside the system.</span></a></li>
+      <li><a href="author.html"><b>Diego Cibils</b><span>Who has wanted to build an operating system since he was writing BASIC in 1990.</span></a></li>
+      <li><a href="https://github.com/dcibils-neuratek/kosmos"><b>The source</b><span>All of it on GitHub, under the MIT licence.</span></a></li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
+        <p>Written for Kosmos 0.12.152. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+      </div>
+      <ul aria-label="Elsewhere">
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+        <li><a href="book/index.html">The Kosmos Book</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

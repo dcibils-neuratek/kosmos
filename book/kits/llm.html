@@ -15,11 +15,11 @@
 
 <p class="part">Programming Kosmos - the kits</p>
 <h1>The LLM Kit</h1>
-<p class="lead">A language model that runs on the machine itself. The kit reads a GGUF file in place, tokenizes text, steps the model a token or a batch at a time, and takes or draws the next word. It is C that compiles on the Mac and on Kosmos alike, and it is tested against llama.cpp itself.</p>
+<p class="lead">A language model that runs on the machine itself. The kit reads a GGUF file in place, tokenizes text, steps the model a token or a batch at a time, and takes or draws the next word. It is C that compiles on the development host and on Kosmos alike, and it is tested against llama.cpp itself.</p>
 
 <h2>What it is for</h2>
 
-<p>Xavier, Kosmos's assistant (<code>docs/xavier.md</code>), answers in a window and aloud from a model that runs on the same machine. The kit does that model's arithmetic. It reads the files llama.cpp writes, <b>GGUF</b> versions 2 and 3, with tensors in F32, F16, Q4_0, Q8_0 and Q6_K. It runs two architectures, <b>phi-2</b> (<code>phi2</code>) and <b>Qwen2</b> (<code>qwen2</code>, Qwen2.5's), and the code handles the few places they differ where each one comes up: LayerNorm or RMSNorm, attention and the MLP side by side or one after the other, GELU or SwiGLU, as many key heads as query heads or fewer.</p>
+<p>Xavier, Kosmos's assistant, answers in a window and aloud from a model that runs on the same machine. The kit does that model's arithmetic. It reads the files llama.cpp writes, <b>GGUF</b> versions 2 and 3, with tensors in F32, F16, Q4_0, Q8_0 and Q6_K. It runs two architectures, <b>phi-2</b> (<code>phi2</code>) and <b>Qwen2</b> (<code>qwen2</code>, Qwen2.5's), and the code handles the few places they differ where each one comes up: LayerNorm or RMSNorm, attention and the MLP side by side or one after the other, GELU or SwiGLU, as many key heads as query heads or fewer.</p>
 
 <p>A model is a gigabyte or more, and one copy of it is enough, so <b>the kit runs in one process</b>. That process is the LLM server, <code>/Running/llm</code>, which holds the model and answers every application that asks. Programs never link the kit. They ask the server, through <code>/Kosmos/Libraries/llm.lua</code>. Xavier was the first to do so, and <code>llm</code> and <code>xavier</code> at the prompt are the others.</p>
 
@@ -72,7 +72,7 @@ end</pre>
 
 <p>Save it as <code>/Home/ask.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./ask.lua What is a microkernel?</kbd>. The first question waits while the model is read, and the next ones don't. A window never calls <code>all</code> or <code>wait</code>. It calls <code>answer:poll()</code> on its own clock, which costs two loads from the answer's region and no message, and draws whatever has arrived.</p>
 
-<p>There is no <code>pre.try</code> on this page, because with no disk there is no LLM server to answer one.</p>
+<p>The model files live on the disk, so a machine started with no disk has no LLM server to ask.</p>
 
 <h2>From Lua: <code>llm.lua</code></h2>
 
@@ -124,7 +124,7 @@ end</pre>
 <dd>Forget the conversation.</dd>
 
 <dt>int32_t llm_greedy(m)<br>int32_t llm_sample(m, recent, n_recent, const struct llm_sampling *s, uint64_t *rng)<br>uint64_t llm_seed(uint32_t seed)</dt>
-<dd>The next token, either the likeliest or a drawn one. Drawing applies a repeat penalty over the last <code>penalty_last</code> tokens, keeps the <code>top_k</code> likeliest (at most 64), then the fewest of those that reach <code>top_p</code>, and draws over <code>temperature</code>. <code>llm_sampling_default</code> is Qwen2.5's own (1.05, 20, 0.8, 0.7). The state is splitmix64 and the same on every machine, so an answer drawn here can be drawn again on the Mac.</dd>
+<dd>The next token, either the likeliest or a drawn one. Drawing applies a repeat penalty over the last <code>penalty_last</code> tokens, keeps the <code>top_k</code> likeliest (at most 64), then the fewest of those that reach <code>top_p</code>, and draws over <code>temperature</code>. <code>llm_sampling_default</code> is Qwen2.5's own (1.05, 20, 0.8, 0.7). The state is splitmix64 and the same on every machine, so an answer drawn here can be drawn again on the development host.</dd>
 
 <dt>int llm_prompt(m, struct llm_held *h, text, n, out, room, uint32_t *kept)<br>int llm_feed(m, h, token), llm_feed_batch(m, h, tokens, n)</dt>
 <dd>When a conversation is asked again, what the cache already holds is kept. If the new text begins with the held text, only the rest is tokenized. Otherwise the cache is rewound to where the tokens first differ. <code>feed</code> steps and holds.</dd>
@@ -143,9 +143,9 @@ end</pre>
 
 <h2>How it is built</h2>
 
-<p><b>It takes no memory of its own.</b> The file is a buffer the caller holds (a region on Kosmos, a <code>malloc</code> on the Mac), and it is read in place, so the weights are used where they lie and never copied. Everything else, the tokenizer's tables, the attention cache and the working vectors, comes from <code>alloc</code> once, at <code>llm_open</code>. A running model allocates nothing.</p>
+<p><b>It takes no memory of its own.</b> The file is a buffer the caller holds (a region on Kosmos, a <code>malloc</code> on the development host), and it is read in place, so the weights are used where they lie and never copied. Everything else, the tokenizer's tables, the attention cache and the working vectors, comes from <code>alloc</code> once, at <code>llm_open</code>. A running model allocates nothing.</p>
 
-<p><b>The loops are vector code.</b> Every token reads every weight, so nearly all the time goes into the dot products. <code>llm_dot.c</code> is written with GCC's vector types for SSE2 and NEON, and <code>llm_dot_avx2.c</code> for AVX2. <code>tools/test_llmdot.c</code> checks each one against the plain loop, bit for bit, and <code>tools/test_llm.c</code> checks the whole kit against llama.cpp's own answers, token for token, on the Mac.</p>
+<p><b>The loops are vector code.</b> Every token reads every weight, so nearly all the time goes into the dot products. <code>llm_dot.c</code> is written with GCC's vector types for SSE2 and NEON, and <code>llm_dot_avx2.c</code> for AVX2. <code>tools/test_llmdot.c</code> checks each one against the plain loop, bit for bit, and <code>tools/test_llm.c</code> checks the whole kit against llama.cpp's own answers, token for token, on the development host.</p>
 
 <p><b>Control by message, data by shared memory.</b> A question is a message, or a region when it is long. The server writes the answer into a region the asker maps (<code>user/include/llmring.h</code>), and the asker reads what has arrived with two loads. The requests are the declared shapes in <code>user/include/llmproto.h</code>. The server is <code>user/servers/llm.c</code>, built as <code>llm-vk.elf</code>, and <code>llm-anv.elf</code> on a machine with an Intel GPU, which is where the GPU halves run through <a href="gpu.html">the GPU Kit</a>.</p>
 

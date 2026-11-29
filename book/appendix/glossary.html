@@ -34,11 +34,11 @@
 <p>The most useful distinction in this list: <b>a kit is code you run; a server is someone you ask.</b></p>
 
 <dl>
-<dt>server</dt>
+<dt id="server">server</dt>
 <dd>A process that owns something and lets other processes use it through a message protocol. The disk server is the only process that can read a raw sector, so it is the only thing that can corrupt the disk; nothing else can even name it. Every system server is C and speaks a declared shape. See <a href="../system/servers.html">Servers and protocols</a>.</dd>
 <dt>driver</dt>
 <dd>Code that drives hardware. That one line is the whole test. What Nebula itself needs before there is a userland (a UART, a timer, an interrupt controller) is in <code>hal/</code>; every other driver is a process in <code>user/drivers/</code>, which maps its own registers and claims its own interrupt, so one that crashes takes nothing with it. <code>/Drives</code> reads FAT off blocks someone else fetched, so it is a server. See <a href="../programming/drivers.html">Drivers</a>.</dd>
-<dt>kit</dt>
+<dt id="kit">kit</dt>
 <dd>C that runs inside your own process. <code>use("/Kosmos/Kits/compress")</code> hands back a table of C functions: calling it is an ordinary function call, with no process, message or ownership involved. A kit is never also a global. See <a href="../kits/index.html">The kits</a>.</dd>
 <dt>library</dt>
 <dd>The same position as a kit, in Lua. <code>use("/Kosmos/Libraries/ui.lua")</code> loads Lua source into the caller's own environment. See <a href="../programming/libraries.html">The libraries</a>.</dd>
@@ -65,18 +65,18 @@
 <dd>What the scheduler runs. A process may have as many as the machine can hold; a Lua program still has one Lua state, so threads are for C that needs them.</dd>
 <dt>address space</dt>
 <dd>A process's memory map. Two processes with different address spaces cannot see each other's memory. That is where isolation comes from: the hardware enforces it, and the language a program is written in plays no part.</dd>
-<dt>capability</dt>
+<dt id="capability">capability</dt>
 <dd>A permission that is also the only way to name something. A process holds a table of them and a system call takes an index into it; if you were not handed one, you cannot even name the resource. A capability names an endpoint, a region or an interrupt line, and carries the generation of what it names, so a capability whose object was destroyed and replaced is refused, and never reaches the new object. See <a href="../using/security.html">Security</a>.</dd>
-<dt>endpoint</dt>
+<dt id="endpoint">endpoint</dt>
 <dd>Where a server receives messages. A capability points at one. An endpoint ends with the process that made it.</dd>
 <dt>message</dt>
 <dd>What a call carries: at most 2048 bytes (<code>MSG_BYTES</code>), copied from one process to another. A call is a synchronous rendezvous: the caller blocks until it is answered, and nothing is buffered in the kernel. Messages are for control. A stream of data goes in a region.</dd>
-<dt>pulse</dt>
-<dd>A one-way message sent without waiting, in QNX's shape: a code and a value, sixteen bytes, queued on an endpoint in a ring of thirty-two, merged by code when the ring is full. Used when a process should be <i>told</i> about something, such as a folder that changed or a notification, so it does not have to poll. See <code>docs/pulses.md</code>.</dd>
-<dt>region</dt>
+<dt id="pulse">pulse</dt>
+<dd>A one-way message sent without waiting, in QNX's shape: a code and a value, sixteen bytes, queued on an endpoint in a ring of thirty-two, and merged with one of the same code already waiting. Used when a process should be <i>told</i> about something, such as a folder that changed or a notification, so it does not have to poll. See <a href="../system/servers.html#pulses">Servers and protocols</a>.</dd>
+<dt id="region">region</dt>
 <dd>Shared memory: pages two processes both map, named by a capability. This is where data lives: a window's pictures, a sound ring, a connection's bytes, a file read in. The message says only where and how much.</dd>
 <dt>ring</dt>
-<dd>The discipline a region comes with: single producer, single consumer, two indices, no lock. One side only writes, the other only reads.</dd>
+<dd>The discipline a region comes with: single producer, single consumer, two indices, no lock. One side only writes, the other only reads. See <a href="../system/servers.html#rings">Servers and protocols</a>.</dd>
 <dt>band</dt>
 <dd>A scheduling priority level. There are seven: IDLE, LOW, NORMAL, GAME, DISPLAY, AUDIO, INPUT (<code>kernel/sched.h</code>). The highest ready thread runs, and a wake that outranks the running thread takes the processor at the next exception. AUDIO is entered only by a process granted it, with a budget. See <a href="../system/scheduler.html">The scheduler</a>.</dd>
 <dt>quantum</dt>
@@ -123,9 +123,9 @@
 <h2>Names and files</h2>
 
 <dl>
-<dt>namespace</dt>
+<dt id="namespace">namespace</dt>
 <dd>The paths a process can reach, built for it alone. A path that is not in it does not exist for that process: asking for it gives "no such path", and the question never gets as far as "permission denied". The code that resolves it is a kit that runs in each process. There is no namespace server. See <a href="../system/namespace.html">The namespace</a>.</dd>
-<dt>mount</dt>
+<dt id="mount">mount</dt>
 <dd>A server placed at a path in a namespace. <code>/Devices</code>, <code>/Home</code> and <code>/Running</code> are different servers in the same tree.</dd>
 <dt><code>/Kosmos</code></dt>
 <dd>What ships: <code>/Kosmos/Apps</code>, <code>/Kosmos/Programs</code>, <code>/Kosmos/Libraries</code>, <code>/Kosmos/Kits</code>, <code>/Kosmos/Documentation</code>. Read-only, served from the image.</dd>
@@ -149,7 +149,7 @@
 <dt>window server</dt>
 <dd>The C process that composes every window's surface onto the screen and routes input to the window it belongs to, at <code>/Running/windowserver</code>. Applications draw their own pixels; the window server only composes them.</dd>
 <dt>window manager</dt>
-<dd>Astra's shell, in Lua: placement, focus, menus, the keys, the look.</dd>
+<dd>The Lua process that runs Astra: placement, focus, menus, the keys, the look.</dd>
 <dt>surface</dt>
 <dd>A handle to pixel memory: a userdata over flat bytes, drawn into by C. Pixels never go in a Lua table. Every window draws itself into one. See <a href="../programming/drawing.html">Drawing</a>.</dd>
 <dt>damage</dt>
@@ -162,7 +162,7 @@
 <dd>Astra's own file, <code>/Kosmos/Desktops/Astra.desktop</code>: the programs the desktop is made of, in the order the window manager starts them, and its style.</dd>
 <dt>look</dt>
 <dd>Colours and faces, kept as a file; chosen in Preferences.</dd>
-<dt>replicant</dt>
+<dt id="replicant">replicant</dt>
 <dd>After BeOS: a working piece of one application handed to another. In Kosmos it is Lua source, its state, and a list of what it needs, loaded into an environment built from that list.</dd>
 <dt>Tracker</dt>
 <dd>The file manager, named for BeOS's.</dd>
@@ -184,12 +184,12 @@
 <h2>Testing and measuring</h2>
 
 <dl>
+<dt>the development host</dt>
+<dd>The computer Kosmos is built and tested from, which runs the compilers, QEMU and the scripts that drive the tests. See <a href="../programming/testing.html#host">Testing</a>.</dd>
 <dt>suite, check, control</dt>
-<dd>A suite is a test program run on the build machine against a booted Kosmos; a check is one thing it holds the system to; a control is the same suite run with the bug put back, which must fail. If the control passes, the check is not testing anything. See <a href="../programming/testing.html">Testing</a>.</dd>
-<dt>the gate</dt>
-<dd><code>make test</code>: the suites what changed reaches, side by side, within ten minutes. <code>make prepush</code> runs every suite before a push.</dd>
+<dd>A suite is a test program run on the development host against a booted Kosmos; a check is one thing it holds the system to; a control is the same suite run with the bug put back, which must fail. If the control passes, the check is not testing anything. See <a href="../programming/testing.html">Testing</a>.</dd>
 <dt>TCG, <code>-icount</code>, hvf</dt>
-<dd>QEMU translating instructions in software; doing so deterministically, so a regression shows exactly; and running on the Mac's own cores. Only the second is for comparing numbers, and none of them is a performance number. See <a href="numbers.html">The numbers</a>.</dd>
+<dd>QEMU translating instructions in software; doing so deterministically, so a regression shows exactly; and running on the development host's own cores. Only the second is for comparing numbers, and none of them is a performance number. See <a href="numbers.html">The numbers</a>.</dd>
 <dt><code>gc_pause_max</code></dt>
 <dd>The longest pause Lua's garbage collector took: about 1.25 ms, arriving when the collector chooses. The number that decides whether something may be Lua.</dd>
 </dl>

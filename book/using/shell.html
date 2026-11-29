@@ -20,7 +20,7 @@
 
 <p>It takes ideas from three shells. From the Bourne shell and bash come quoting, variables, <code>if</code>, <code>for</code>, <code>while</code>, functions, pipes and redirections. From csh come history events (<code>!!</code>, <code>!$</code>, <code>^old^new</code>) and the directory stack. From zsh come <code>**</code> and the prompt's <code>%</code> escapes. If you know bash, nearly everything on this page will be familiar. The differences come from Kosmos itself: there is no <code>fork</code>, no signals, no file descriptors shared between processes and no environment. Each of these is explained where it matters, and all of them together in <a href="#missing">What is not here</a>.</p>
 
-<p class="note">The <b>Terminal</b> application still runs its own, older shell. It moves onto this library in a later step (<code>docs/shell.md</code>, step 6). Until then, what this page describes is the machine's prompt.</p>
+<p class="note">The <b>Terminal</b> application still runs its own, older shell. It is planned to move onto this library. Until then, what this page describes is the machine's prompt.</p>
 
 <p>Every example below starts in <code>/Temporary</code>, which lives in memory and is there on every machine, with or without a disk. Nothing you make there survives a restart.</p>
 
@@ -58,7 +58,7 @@
 <kbd>kosmos&gt; popd</kbd>
 /Temporary</pre>
 
-<p><code>ls</code> lists one level, with each entry's size and kind. <code>tree</code> lists every level below. <code>ls /</code> shows the mounts this shell was handed. <code>/</code> is not a filesystem: it is a list of mounts, and each one is answered by a different server (<a href="files.html">Files</a> explains them). The places worth knowing:</p>
+<p><code>ls</code> lists one level, with each entry's size and kind. <code>tree</code> lists every level below. <code>ls /</code> shows the mounts this shell was handed. <code>/</code> is not a filesystem: it is a list of mounts, and each one is answered by a different <a href="../appendix/glossary.html#server">server</a> (<a href="files.html">Files</a> explains them). The places worth knowing:</p>
 
 <table>
 <tr><th>Path</th><th>What is there</th></tr>
@@ -73,7 +73,7 @@
 
 <h2>Running programs</h2>
 
-<p>You run a program by typing its name. The shell asks the namespace whether <code>/Kosmos/Apps</code> or <code>/Kosmos/Programs</code> has it, and if so starts it in a process of its own, with the rest of the line as its arguments. <code>which</code> says where a program is. <code>type</code> says what a word would be if you typed it: a builtin, a function, an alias, a command of the machine's shell, or a program.</p>
+<p>You run a program by typing its name. The shell asks the <a href="../appendix/glossary.html#namespace">namespace</a> whether <code>/Kosmos/Apps</code> or <code>/Kosmos/Programs</code> has it, and if so starts it in a process of its own, with the rest of the line as its arguments. <code>which</code> says where a program is. <code>type</code> says what a word would be if you typed it: a builtin, a function, an alias, a command of the machine's shell, or a program.</p>
 
 <pre class="try" data-expect="/Kosmos/Programs/grep.lua|cd is a builtin|grep is a program|Hello from a process of my own"><kbd>kosmos&gt; which grep</kbd>
 /Kosmos/Programs/grep.lua
@@ -152,7 +152,7 @@ none set
 
 <p>An unquoted expansion splits into words, and a quoted one does not. An unquoted empty expansion is no word at all. <code>set</code> on its own lists the shell's variables. <code>unset name</code> removes one, and <code>unset -f name</code> removes a function.</p>
 
-<p><code>export</code> is accepted, but it changes nothing a program sees. Kosmos has no environment: a program starts with what it was handed (its capabilities, its arguments, its folder) and inherits nothing else. So <code>x=1 cmd</code> holds for a function or a builtin, but not for a program.</p>
+<p><code>export</code> is accepted, but it changes nothing a program sees. Kosmos has no environment: a program starts with what it was handed (its <a href="../appendix/glossary.html#capability">capabilities</a>, its arguments, its folder) and inherits nothing else. So <code>x=1 cmd</code> holds for a function or a builtin, but not for a program.</p>
 
 <h2>Pipes and redirections</h2>
 
@@ -214,7 +214,7 @@ kosmos: nosuchprogram: no such command or program
 
 <p>In Unix, <code>a | b</code> starts both programs at once and joins them with a file descriptor. Kosmos has no descriptors to hand from one process to another, and is designed without them: what passes between processes here is messages and shared memory. So the shell carries the bytes itself. It runs <code>a</code> with its console <em>captured</em>, so that what <code>a</code> prints comes back to the shell instead of the screen. Then it runs <code>b</code> and serves that text as <code>b</code>'s console. Each line <code>b</code> reads is the next line of the text, and the end of the text is the end of the input. This works because a process's <code>/Devices/console</code> is whatever its parent mounted there, and the shell mounts itself. <code>&gt; file</code> captures the output the same way and writes the file when the command ends.</p>
 
-<p>The stages run one after another, as MS-DOS's pipes did. That has two costs. A producer that never ends, like <code>log -f | grep x</code>, never hands anything on. And a large output is held whole in the shell's memory. Running the stages side by side is the next step (<code>docs/shell.md</code>, decided on 29 November 2026).</p>
+<p>The stages run one after another, as MS-DOS's pipes did. That has two costs. A producer that never ends, like <code>log -f | grep x</code>, never hands anything on. And a large output is held whole in the shell's memory. Running the stages side by side is planned next.</p>
 
 <h2>Globbing</h2>
 
@@ -439,7 +439,6 @@ four
 
 <p>Today you have Backspace, Control-C to abandon the line, and the up and down arrows to walk back through the lines typed since the machine started. Those keys belong to the console server, which edits the line before the shell sees it.</p>
 
-<p class="note"><b>Not hooked up yet.</b> The shell has its own line editor (<code>user/lib/shell/lineedit.lua</code>), and it is built and tested. It has readline's keys: Control-A and Control-E, word moves, Control-W, Control-U, Control-K and Control-Y. It has Tab completion of commands, paths and <code>$names</code>, Control-R to search the history backwards, and up and down limited to lines starting with what you have typed. It needs the console to hand it the keys as they are typed, an operation the console server does not have yet (<code>docs/shell.md</code>, step 3). Until then none of these keys work at the machine's prompt.</p>
 
 <h2>The rc file and the prompt</h2>
 
@@ -548,7 +547,7 @@ sq defined; run it as /sq
 <tr><td><code>run</code>, <code>type</code>, <code>lua</code></td><td>Start a program; say what a word is; run the rest of the line as Lua</td></tr>
 </table>
 
-<p>For a programmer: the library is <code>user/lib/shell/</code> (<code>lexer</code>, <code>parse</code>, <code>expand</code>, <code>glob</code>, <code>arith</code>, <code>history</code>, <code>complete</code>, <code>prompt</code>, <code>lineedit</code> and <code>shell</code>, which joins them). It is pure Lua with no <code>sys</code> and no <code>fs</code> of its own: whatever hosts it hands it a namespace, a console and a way to start programs. That is why its 646 checks run on the Mac in under a second (<code>tools/test_shell.lua</code>), and why a Terminal can use the same shell. <code>tools/run_shell.py</code> holds the machine's prompt to the same behaviour.</p>
+<p>For a programmer: the library is <code>user/lib/shell/</code> (<code>lexer</code>, <code>parse</code>, <code>expand</code>, <code>glob</code>, <code>arith</code>, <code>history</code>, <code>complete</code>, <code>prompt</code>, <code>lineedit</code> and <code>shell</code>, which joins them). It is pure Lua with no <code>sys</code> and no <code>fs</code> of its own: whatever hosts it hands it a namespace, a console and a way to start programs. That is why its tests run on the development host without booting anything, and why a Terminal can use the same shell.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="applications.html">Previous: The applications</a>

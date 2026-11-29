@@ -18,7 +18,7 @@
 
 <h2>What it is for</h2>
 
-<p>Vulkan is wordy. Before the first triangle you need an instance, a physical device, a logical device, a queue, a pool, a command buffer, memory types and barriers. The kit does that work once for the C that needs it: the <a href="3d.html">3D Kit</a> on Vulkan, which Flight draws with; the LLM Kit's tensors, which Xavier's model runs on; Quake III's renderer; and <code>vulkantest</code>, which holds the driver to its pictures. The code belonged to <code>vulkantest.c</code> until the 3D Kit needed the same thing, and avoiding a second copy is what a kit is for.</p>
+<p>Vulkan is wordy. Before the first triangle you need an instance, a physical device, a logical device, a queue, a pool, a command buffer, memory types and barriers. The kit does that work once for the C that needs it: the <a href="3d.html">3D Kit</a> on Vulkan, which Flight draws with; the LLM Kit's tensors, which Xavier's model runs on; Quake III's renderer; and <code>vulkantest</code>, which holds the driver to its pictures. The code belonged to <code>vulkantest.c</code> until the 3D Kit needed the same thing, and then it moved here so that there is one copy.</p>
 
 <p><b>There is no Vulkan loader.</b> Nothing in Kosmos is loaded at run time, so the driver is linked into the image. The kit looks up every function through the driver's <code>vk_icdGetInstanceProcAddr</code>, as a loader would. On a machine without a GPU Kosmos drives, a virtual machine among them, the driver is <b>lavapipe</b>, Mesa's Vulkan on llvmpipe, which runs on the processor. On an Intel Gen9 GPU it is <b>anv</b>, Intel's driver, on the GPU. A window is a surface through Kosmos's own <code>VK_KOSMOS_surface</code>.</p>
 
@@ -36,7 +36,7 @@ kits: there is no kit called vulkan
 
 <h2>An example</h2>
 
-<p>This is the smallest complete use of the kit. It opens the device for compute, makes a buffer the processor maps, records a fill of it on the device, submits that and waits, and reads the buffer back. It is written as a kit function in an image linked with <code>KVK_OBJS</code> and lavapipe, as <code>vulkantest.c</code> is, and it returns the device's name, how long the device took, and whether every word came back as written:</p>
+<p>This is the smallest complete use of the kit. It opens the device for compute, makes a buffer the processor maps, records a fill of it on the device, submits that and waits, and reads the buffer back. It returns the device's name, how long the device took, and whether every word came back as written. It cannot be typed in and run inside Kosmos, because no build there links a Vulkan driver. It is a kit function, built in the tree on the development host into an image of its own linked with <code>KVK_OBJS</code> and lavapipe, the way <code>user/kits/vulkantest/vulkantest.c</code> is built, whose <code>compute</code> is the same thing with a shader:</p>
 
 <pre class="code">#include &lt;stdint.h&gt;
 
@@ -165,7 +165,6 @@ done:
 <li><b>One C file and its header</b>, <code>user/kits/vulkan/kvk.c</code> and <code>kvk.h</code>, which prints nothing. A failure is a word in <code>why</code> for the caller to report.</li>
 <li><b>Regions</b>: a window's swapchain images are the window's shared pictures, as every Kosmos window's are, and a compute buffer is memory the process maps.</li>
 <li><b>One driver per image</b>: two of Mesa's drivers cannot share an image, each carrying its own copy of Mesa's Vulkan runtime, so a program names one image per driver: <code>-- kosmos: image k3dvk.elf</code>, and <code>-- kosmos: image on intel-gpu k3dvk-anv.elf</code> for a machine with an Intel display controller.</li>
-<li>The design is <code>docs/gpu3d.md</code> §5.1.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

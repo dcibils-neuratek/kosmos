@@ -137,7 +137,7 @@ gpustat: no GPU this driver knows
 
 <p><b>Nothing waits on the hardware.</b> <code>kg_exec</code> answers as soon as the batch is queued; a program that has nothing else to do asks for a pulse with <code>kg_fence_wait</code> and blocks on its own endpoint. It never blocks inside the driver, which goes on answering others.</p>
 
-<p>The kit is one file, <code>user/kits/gpu/gpu.c</code>. Its requests are built on the caller's stack. A static buffer would not do, because <code>anv</code> asks from more than one thread, its submitting thread among them. The design, and the choice of Mesa with a Kosmos backend over the alternatives, is <code>docs/gpu3d.md</code> (G7a for this kit); the driver's side is <code>user/drivers/display/intelgpu_ctx.c</code>, the stand-in at its end.</p>
+<p>The kit is one file, <code>user/kits/gpu/gpu.c</code>. Its requests are built on the caller's stack. A static buffer would not do, because <code>anv</code> asks from more than one thread, its submitting thread among them. The driver's side is <code>user/drivers/display/intelgpu_ctx.c</code>, the stand-in at its end.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="gl.html">Previous: The GL and EGL Kits</a>

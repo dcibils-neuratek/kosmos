@@ -16,15 +16,15 @@
 <h1>The network</h1>
 <p class="lead">How Kosmos gets an address, how to see and change it, the programs that reach other machines, folders shared from and to other computers, the servers this machine can run, and the VPN.</p>
 
-<p>The network is a server, the network stack, which runs as an ordinary process beside the card's driver. Programs reach it through <code>/Network</code> in their namespace. A program that was not handed <code>/Network</code> has no network at all: there is no socket it could open anyway. An application says it wants the network in its opening comment (<code>-- kosmos: needs network</code>), and Kosmos hands it the mount when it starts. <a href="../system/network.html">The network stack</a> describes how it works, from the card to TLS. This page is about using it.</p>
+<p>The network is a <a href="../appendix/glossary.html#server">server</a>, the network stack, which runs as an ordinary process beside the card's driver. Programs reach it through <code>/Network</code> in their <a href="../appendix/glossary.html#namespace">namespace</a>. A program that was not handed <code>/Network</code> has no network at all: there is no socket it could open anyway. An application says it wants the network in its opening comment (<code>-- kosmos: needs network</code>), and Kosmos hands it the mount when it starts. <a href="../system/network.html">The network stack</a> describes how it works, from the card to TLS. This page is about using it.</p>
 
 <h2>An address</h2>
 
 <p>At boot, Kosmos reads <code>/Home/Preferences/network</code>. If that file names an address, the address is set by hand from it (with a netmask of 255.255.255.0 unless one is given). If not, the stack asks the network by DHCP, and renews the lease halfway through. When DHCP answers, the console says so:</p>
 
-<pre>net: an address from DHCP: 10.0.2.15 mask 255.255.255.0, router 10.0.2.2, from 10.0.2.2 for 86400 s</pre>
+<pre>net: an address from DHCP: 192.168.1.23 mask 255.255.255.0, router 192.168.1.1, from 192.168.1.1 for 86400 s</pre>
 
-<p>Under QEMU's user network, which <code>make qemu</code> and <code>make x86</code> use, the machine is always 10.0.2.15, the router is 10.0.2.2 (the Mac, as the guest sees it) and the name server is 10.0.2.3.</p>
+<p>That is a machine on an ordinary home network, where the router hands out the addresses. The examples on the rest of this page are typed under QEMU, whose user network (<a href="running.html">Running Kosmos</a>) is a small network of its own: there the machine is always 10.0.2.15, the router is 10.0.2.2 (the computer running QEMU, as the guest sees it) and the name server is 10.0.2.3.</p>
 
 <p><code>neofetch</code>'s Network line shows the card and the address. From Lua, <code>fs.net_info("/Network")</code> returns the card's name, MAC, MTU, address, netmask, gateway and DNS server. The addresses come back as raw bytes, so turn them into dotted form yourself, as below. Its <code>addressed_by</code> field says where the address came from: <code>dhcp</code>, <code>given</code>, <code>asking</code> or <code>none</code>.</p>
 
@@ -45,7 +45,7 @@ dhcp</pre>
 <li><b>Test gateway</b> pings the gateway once and says how long it took.</li>
 </ul>
 
-<p class="note">There is no switch back to DHCP in the window. Saving writes a fixed address, and a fixed address wins over DHCP at the next boot. To go back to DHCP, delete <code>/Home/Preferences/network</code> and restart. The <b>DNS</b> field shows the saved value, or 10.0.2.3 when nothing is saved. That may differ from the server the stack is using now.</p>
+<p class="note">There is no switch back to DHCP in the window. Saving writes a fixed address, and a fixed address wins over DHCP at the next boot. To go back to DHCP, delete <code>/Home/Preferences/network</code> and restart. The <b>DNS</b> field shows the saved value, or QEMU's name server, 10.0.2.3, when nothing is saved. That may differ from the server the stack is using now.</p>
 
 <h2>Network programs at the prompt</h2>
 
@@ -79,7 +79,7 @@ round trip min/avg/max = .../.../... ms</pre>
 <tr><td><code>udp send address port text</code>, <code>udp listen port</code>, <code>udp echo port</code></td><td>Single datagrams, sent or received</td></tr>
 <tr><td><code>mdns browse type [seconds]</code>, <code>mdns resolve name.local</code></td><td>Services on the local network, and <code>.local</code> names, by multicast DNS</td></tr>
 <tr><td><code>netframe [n]</code></td><td>The card's own test: one frame sent, and what arrives</td></tr>
-<tr><td><code>netspeed get|send address port ...</code></td><td>Throughput against <code>tools/netspeed_peer.py</code> on the Mac</td></tr>
+<tr><td><code>netspeed get|send address port ...</code></td><td>Throughput against a matching peer program on another computer</td></tr>
 </table>
 
 <p>The <b>Network</b> page of System Monitor shows the same counts as <code>netstat</code>, as rates and graphs (<a href="monitoring.html">Watching the machine</a>).</p>
@@ -96,7 +96,7 @@ round trip min/avg/max = .../.../... ms</pre>
 
 <p>A connected share is a folder, <code>/Network/<i>server</i>/<i>share</i></code>, and Tracker, the Open and Save windows and every program read it like any other folder. <code>ls /Network</code> lists the servers you have connected to. If the server stops answering, a listing is shown from memory and says so: <i>as last heard: the server has not answered for 4.0 s</i>.</p>
 
-<p class="note">Shares on other computers are <b>read only</b> for now. A write, a delete or a new folder there is refused with <i>... is open read only</i>. Writing is a later step (N10 in <code>docs/sharing.md</code>).</p>
+<p class="note">Shares on other computers are <b>read only</b> for now. A write, a delete or a new folder there is refused with <i>... is open read only</i>. Writing to them is planned.</p>
 
 <p>At the prompt, <code>share</code> does the same:</p>
 
@@ -137,7 +137,7 @@ sharing: stopped; 0 folders, 0 connected</pre>
 
 <p>Each one is also a program you can run at the prompt: <code>httpd 8080 /Home/site</code>, <code>telnetd 2323</code>, <code>vncd 5901</code>. Each says where it is listening (<code>telnetd: on port 23, at 10.0.2.15</code>) and runs until Control-C. A server started before the machine has an address waits for one and says so. On a machine with no card, it says that instead.</p>
 
-<p class="note">A server starts with the machine only once <code>/Home/Preferences/servers</code> exists and says it should. On a fresh disk, nothing is listening until you turn it on. To reach a server inside QEMU from the Mac, forward its port when you start the machine: <code>make HTTP=8080 TELNET=2323 VNC=5901 qemu</code>. <code>TELNET=</code> also starts <code>telnetd</code> at boot.</p>
+<p class="note">A server starts with the machine only once <code>/Home/Preferences/servers</code> exists and says it should. On a fresh disk, nothing is listening until you turn it on. To reach a server inside QEMU from the computer running it, forward its port when you start the machine (<a href="running.html">Running Kosmos</a>). A stick starts <code>telnetd</code> at boot unless it was built without it.</p>
 
 <h2>The VPN</h2>
 
@@ -172,9 +172,9 @@ OnAtStart = true</pre>
 
 <h2>Names on the local network</h2>
 
-<p>Multicast DNS is a server of its own, reached at <code>/Discovery</code>. It is what lets the Mac find this machine by name and lets Kosmos find <code>.local</code> names. The machine announces a name only when something publishes a service. Today that is file sharing, whose name, <code>KOSMOS</code> unless you change it, becomes <code>kosmos.local</code>. The Web, Command line and Screen servers are not announced. To look for services yourself, use <code>mdns browse _smb._tcp</code>, or <code>mdns resolve name.local</code> for one name.</p>
+<p>Multicast DNS is a server of its own, reached at <code>/Discovery</code>. It is what lets another computer find this machine by name and lets Kosmos find <code>.local</code> names. The machine announces a name only when something publishes a service. Today that is file sharing, whose name, <code>KOSMOS</code> unless you change it, becomes <code>kosmos.local</code>. The Web, Command line and Screen servers are not announced. To look for services yourself, use <code>mdns browse _smb._tcp</code>, or <code>mdns resolve name.local</code> for one name.</p>
 
-<p class="note">QEMU's user network carries no multicast, so under QEMU <code>mdns browse</code> finds nothing. It needs a real network, or the test suites' own networks.</p>
+<p class="note">QEMU's user network carries no multicast, so under QEMU <code>mdns browse</code> finds nothing. It needs a real network.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="monitoring.html">Previous: Watching the machine</a>

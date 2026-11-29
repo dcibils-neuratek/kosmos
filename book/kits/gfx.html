@@ -86,6 +86,8 @@ while win.running do
   end
 end</pre>
 
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
 <p>Save it as <code>/Home/drawing.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./drawing.lua</kbd>. The window is opened with <code>direct = true</code>, which hands the program two buffers in a region it shares with the window manager. The program does not send a list of things to draw. Every pixel in the buffers is written by the calls above, which are C, and Lua only says where. <code>user/bin/apps/plasma.lua</code> is the same loop animating.</p>
 
 <p>The same picture, decoded at the prompt:</p>
@@ -209,7 +211,7 @@ png 16x8 ff336699
 
 <p>C, in <code>user/kits/gfx/</code>: the surface and its Lua door in <code>gfx.c</code>; the primitives in <code>draw.c</code>, <code>raster.c</code> and <code>path.c</code> (polygons and strokes); the row loops in <code>rows.c</code>; <code>blur.c</code>, <code>shadow.c</code> and <code>lens.c</code> for the glass; <code>pack.c</code> and <code>zrle.c</code> for VNC; <code>yuv.c</code> for a film's planes; the decoders in <code>picture_decode.c</code>, which is stb_image's and needs no Lua state, so a thread of Flight's decodes a tile with the same code; <code>face.c</code> and <code>docfont.c</code> for fonts; <code>scene.c</code> and <code>scene_core.c</code> for the desktop.</p>
 
-<p><b>The loops are written for the vector unit</b>, with GCC's own vector types, which one source turns into NEON and SSE2, and the scalar loop kept as the tail and as the reference a host test holds the vector one to (<code>tools/test_rows.c</code>, <code>test_pack.c</code>, <code>test_yuv.c</code>, <code>test_blur.c</code>, natively and through Rosetta). A blend of four pixels at once keeps its fast paths for opaque and transparent pixels: at 1920 by 1080 opaque went from 1200 to 9865 million pixels a second, because removing a branch that almost always wins would have cost more than the lanes save. Lanes load and store through <code>__builtin_memcpy</code>, which GCC makes one instruction; plain <code>memcpy</code> under <code>-ffreestanding</code> was a call.</p>
+<p><b>The loops are written for the vector unit</b>, with GCC's own vector types, which one source turns into NEON and SSE2, and the scalar loop kept as the tail and as the reference a host test holds the vector one to (<code>tools/test_rows.c</code>, <code>test_pack.c</code>, <code>test_yuv.c</code>, <code>test_blur.c</code>, on both architectures). A blend of four pixels at once keeps its fast paths for opaque and transparent pixels: at 1920 by 1080 opaque went from 1200 to 9865 million pixels a second, because removing a branch that almost always wins would have cost more than the lanes save. Lanes load and store through <code>__builtin_memcpy</code>, which GCC makes one instruction; plain <code>memcpy</code> under <code>-ffreestanding</code> was a call.</p>
 
 <p>Other kits reach a surface's pixels through <code>gfx_draw.h</code>: <code>kosmos_surface_pixels</code>, which refuses a freed surface and hands back the pitch with the pixels, and drawing calls (a fill, text in a face, a film's 4:2:0 planes) that reuse gfx's faces and glyph cache, so nothing is rasterised twice. That header is the one door into a surface from outside <code>gfx.c</code>.</p>
 

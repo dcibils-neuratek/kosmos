@@ -22,18 +22,16 @@
 
 <figure>
 <img src="../images/desktop-gallery.jpg" alt="The Kosmos desktop in the Night look at 1920 by 1080, twelve applications tiled: Maps, the Kosmos IDE, Cafesa3D, Groove, Kosmos Write, This Machine, Tracker, a Terminal, System Monitor, the Calculator, Gears and Music, under the Deskbar.">
-<figcaption><b>Astra with twelve applications open.</b> In the Night look, tiled across a 1920 by 1080 screen under the Deskbar: the Kosmos menu at the left, a button for each window, the indicators and the clock at the right. Kosmos 0.12.152, 29 November 2026, taken by <code>make book-shots</code>.</figcaption>
+<figcaption><b>Astra with twelve applications open.</b> In the Night look, tiled across a 1920 by 1080 screen under the Deskbar: the Kosmos menu at the left, a button for each window, the indicators and the clock at the right. November 2026.</figcaption>
 </figure>
 
 <h2>Starting it</h2>
 
-<p>A machine booted from a stick starts straight into the desktop. A machine started under QEMU with <code>make qemu</code> stops at the prompt, and the desktop is one word away:</p>
+<p>A machine booted from a stick starts straight into the desktop. One that stops at the prompt, as QEMU does unless told otherwise, is one word away from it (<a href="running.html">Running Kosmos</a> has both):</p>
 
 <pre>kosmos&gt; wm</pre>
 
 <p><code>wm</code> is the window manager. Given nothing else it starts Astra. It also takes names after it: <code>wm tracker</code> starts the desktop with Tracker open, and <code>wm tracker:/Home/Music</code> passes the words after the colon to the application. <kbd>Control-W</kbd> then <kbd>Q</kbd> ends the desktop and gives the prompt back. It takes two presses on purpose, because it is the most destructive thing the keyboard can do.</p>
-
-<p>The boot command line decides whether a machine starts into the desktop, with the option <code>opt/kosmos/boot=wm</code>. A stick is built with it, and <code>USB_BOOT=</code> makes one that stops at the prompt instead.</p>
 
 <h2>Windows</h2>
 
@@ -63,7 +61,7 @@
 
 <p>At the right of the strip are the indicators: the processor and memory, the network, the VPN, the volume, the battery, devices on the USB ports, and the date and clock. Each opens the application that owns it. An indicator for something this machine does not have is not drawn. On a machine without a sound card there is no speaker, because the Deskbar was never handed a sound device to ask. The battery is the one exception. Where it cannot be read it is drawn with a question mark, so it is never mistaken for a battery that works.</p>
 
-<p>Two more appear only while a server is running: a screen while the VNC server is sharing the screen, and a terminal while the Telnet server is offering a command line. Each is dim while nobody is connected and lit while somebody is. Clicking either opens Servers. <a href="security.html">Security</a> says what those two expose.</p>
+<p>Two more appear only while a <a href="../appendix/glossary.html#server">server</a> is running: a screen while the VNC server is sharing the screen, and a terminal while the Telnet server is offering a command line. Each is dim while nobody is connected and lit while somebody is. Clicking either opens Servers. <a href="security.html">Security</a> says what those two expose.</p>
 
 <p>The bar never waits on anything it shows. It asks each server once a second on its own clock and draws what it last heard. A server that is slow to answer leaves a gap in the bar, and the rest of the bar keeps working.</p>
 
@@ -165,6 +163,7 @@ shell      = notifications, desktop, deskbar
 <p class="note">The keys are listed in <code>user/lib/wm/keys.lua</code> (<code>SUPER_BINDINGS</code> and <code>PREFIX_BINDINGS</code>) and the four editing keys in <code>user/bin/programs/wm.lua</code> (<code>EDIT_BINDINGS</code>). Shortcuts reads both from the window manager and keeps no copy of its own.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="running.html">Previous: Running Kosmos</a>
   <a class="next" href="files.html">Next: Files</a></nav>
 </body>
 </html>

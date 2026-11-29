@@ -99,6 +99,8 @@ end
 print(("%d pictures from %s"):format(shown, path))
 src:close()</pre>
 
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
 <p>A picture larger than the window shows its top left corner: <code>dec:picture</code> draws at the film's own size and the surface clips it.</p>
 
 <h2>Functions</h2>
@@ -169,7 +171,7 @@ src:close()</pre>
 <li><b>Time is microseconds everywhere</b>, whatever the container counts in, so a number that leaves the kit says what it is.</li>
 <li><b>A picture goes onto the surface in one call</b>, <code>gfx_draw_i420</code>, the YUV-to-pixel conversion written in vector lanes in <code>user/kits/gfx/yuv.c</code>. Lua never touches a pixel.</li>
 <li><b>A sound goes to the Playback Kit as PCM</b>, which plays it on a thread in the audio band; the Media Kit never plays anything itself.</li>
-<li>Not built yet: hardware decoding, pictures other than 4:2:0, and a film's own colour matrix. The design and its steps are <code>docs/media.md</code>.</li>
+<li>Not built yet: hardware decoding, pictures other than 4:2:0, and a film's own colour matrix.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

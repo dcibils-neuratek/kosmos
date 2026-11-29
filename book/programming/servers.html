@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing a server - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="drivers.html">Next: Drivers</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>Writing a server</h1>
+<p class="lead">A system server in C, step by step, with the notification server as the example: how it is started, where its memory comes from, its loop, how it reads a request it cannot trust, and how it comes back after it dies. The whole server is under four hundred lines.</p>
+
+<p>This page is the practice. What a server is, how a call, a receive and a reply work, why every system server speaks a <a href="../system/servers.html#shapes">declared shape</a>, when data goes in a <a href="../system/servers.html#regions">region</a> and when a <a href="../system/servers.html#pulses">pulse</a> is enough, and what happens <a href="../system/servers.html#dies">when a server dies</a> are all in <a href="../system/servers.html">Servers and protocols</a>, in the part on how Kosmos works.</p>
+
+<p>The notification server, <code>user/servers/notify.c</code>, behind <code>/Notifications</code>, is a complete system server and a good one to copy. It keeps a numbered list. An application posts a title, a line and what a press should open, and the server keeps it under the next number with the time and who sent it. Whatever shows notifications asks for what came after the last number it saw.</p>
+
+<h2>1. Starting it</h2>
+
+<p><code>main.c</code> dispatches the role before Lua is opened, and names the process so <code>service</code> and <code>kill</code> can tell it apart:</p>
+
+<pre class="code">if (arg == ROLE_NOTIFY) {
+    named("notify");
+    notify_server(0, 1, kosmos_cap_check(2) == 0 ? 2 : -1);
+    kosmos_exit(1);
+}</pre>
+
+<p><code>init.lua</code> makes its endpoint and starts it with three capabilities, and nothing more: its own endpoint, the console's to report through, and the page its numbering survives in:</p>
+
+<pre class="code">start("the notification server", ROLE_NOTIFY, { NOTIFY_EP, CONSOLE_EP, NOTIFY_KEPT }, ...)</pre>
+
+<p>It holds no console of its own. It reports by sending the console server a write, as any client does (<code>say_send</code>, from <code>user/init/say.h</code>).</p>
+
+<h2>2. Memory</h2>
+
+<p>There are no compiled-in limits on what a server holds. The history grows by a chunk of sixteen pages at a time, up to a ceiling set by the machine: a 4096th of its memory, read from <code>kosmos_sysinfo</code>:</p>
+
+<pre class="code">capacity = (unsigned)(info.pages_total / sizeof(struct notify_entry));
+...
+got = kosmos_map(CHUNK_PAGES);      /* a chunk, mapped when it is first needed */</pre>
+
+<p>That is about 3,400 notifications on an 8 GB machine and 200 on a 512 MB one. Past that the oldest goes. Everything is mapped with <code>kosmos_map</code> when it is needed. Nothing is declared <code>static</code>, because every process shares the image and all of them would carry a static array.</p>
+
+<h2>3. The loop</h2>
+
+<pre class="code">for (;;) {
+    struct message msg;
+    uint64_t sender = 0;
+
+    if (kosmos_receive(endpoint, &amp;msg, &amp;sender, 0, 0) != 0) {
+        return;
+    }
+
+    answer(&amp;msg, sender);
+}</pre>
+
+<p>Nothing here waits on anything but the next request, so every request is answered at once.</p>
+
+<h2>4. Reading a request</h2>
+
+<pre class="code">if (in-&gt;length &lt; sizeof(req)) {
+    rep-&gt;error = NOTIFY_ERR_BAD_OP;
+    (void)kosmos_reply(sender, &amp;out);
+    return;
+}
+
+memcpy(&amp;req, in-&gt;data, sizeof(req));
+
+switch (req.op) {
+case NOTIFY_OP_POST: ...
+default:
+    rep-&gt;error = NOTIFY_ERR_BAD_OP;
+}</pre>
+
+<p>The server does not trust the request. A message that is too short is refused, the request is copied out of the message before it is read, and an operation the server does not know gets an error number. Texts from the caller go through <code>take_text</code>, which cuts them at the field's size, always terminates them and turns control characters into spaces. A line feed in a title would otherwise make a banner two lines tall, which nobody designed.</p>
+
+<h2>5. Who posted</h2>
+
+<pre class="code">/* Asked before anything else is done with the post: the message just
+ * received is the one this describes. */
+if (kosmos_sender(&amp;who) != 0) {
+    rep-&gt;error = NOTIFY_ERR_NO_SENDER;
+    return;
+}
+...
+e-&gt;sender = who.id;
+take_text(e-&gt;name, who.name, sizeof(e-&gt;name));
+take_text(e-&gt;from, who.from, sizeof(e-&gt;from));</pre>
+
+<h2>6. Replies</h2>
+
+<p>Every request gets a reply, error or not, with an error number, the newest number given and how many are kept. A caller left unanswered would wait for ever. The server also writes what it did to the log: <code>notify: 1 "Book example" from /Kosmos/Programs/notify.lua</code>, so a test can wait for that line and a person can read what was said after the banner has gone.</p>
+
+<h2>7. Restarting</h2>
+
+<p>Before it answers a post, the server writes its next number into the page init holds (<code>keep_numbers</code>). A server started again reads the page once, holds the number to what a number can be, and numbers on from there:</p>
+
+<pre class="code">if (__atomic_load_n(&amp;kept_page-&gt;magic, __ATOMIC_ACQUIRE) == NOTIFY_KEPT_MAGIC
+    &amp;&amp; kept_page-&gt;next_id &gt; 1u &amp;&amp; kept_page-&gt;next_id &lt; 0xffff0000u) {
+    first_id = next_id = kept_page-&gt;next_id;
+    ...
+}</pre>
+
+<p>The history itself is lost on a restart, and the server says so: <code>notify: started again; numbering from 12, what was said before it lost</code>.</p>
+
+<h2 id="steps">The steps</h2>
+
+<p>A system server is part of Kosmos's image, so adding one is a change to the system. A program cannot do it at run time. These are the steps, in order, following <code>notify.c</code>:</p>
+
+<ol>
+<li><b>Ask whether it is a server at all.</b> If it computes something and owns nothing, it is a kit. If it drives hardware, it is a driver, and goes in <code>user/drivers/</code> (<a href="drivers.html">Drivers</a>).</li>
+<li><b>Write the shape first</b>: <code>user/include/<i>name</i>proto.h</code>, operations as numbers, a request and a reply struct, errors as numbers, and a <code>_Static_assert</code> that the reply fits in 2048 bytes. Anything that recurs on a clock goes in a region, with the ring in a header of its own.</li>
+<li><b>Write the server</b> in <code>user/servers/<i>name</i>.c</code>: a function taking its capabilities as indices, its endpoint first; memory mapped as it is needed and limits derived from the machine; a loop of receive, answer, reply; every reply sent.</li>
+<li><b>Give it a role</b>: the same number in <code>user/init/main.c</code>, where it is dispatched before Lua, and in <code>user/init/init.lua</code>.</li>
+<li><b>Have init start it</b>: make its endpoint, start it with exactly the capabilities it needs, and keep it so it can be restarted. Mark it <code>back</code> only once its clients survive a fresh one.</li>
+<li><b>Mount it</b> in the namespace the shell hands its children, and write the Lua door to it: a library in <code>user/lib/</code> that packs the shape and asserts its size, as <code>notify.lua</code> does.</li>
+<li><b>Give it a suite</b>, which names the server as its subject (<a href="testing.html">Testing</a>).</li>
+</ol>
+
+<p class="note">Without any of this, an application can offer a name in <code>/Running</code>. A running program may register itself there and answer other programs' messages. It is still a program, and it speaks Lua tables, with no declared shape.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="c.html">Previous: C in an application</a>
+  <a class="next" href="drivers.html">Next: Drivers</a></nav>
+</body>
+</html>

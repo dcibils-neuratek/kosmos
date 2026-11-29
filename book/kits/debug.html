@@ -83,7 +83,7 @@ nil	...
 
 <h2>From C</h2>
 
-<p><code>user/kits/debug/debug.h</code> is the door. The kit never opens a file itself: the caller hands it a function that reads <code>length</code> bytes at <code>offset</code> of the image, however that caller reads files: JetSki's POSIX layer, the Storage Kit in a Lua program's runtime, or <code>stdio</code> on the Mac in the host test.</p>
+<p><code>user/kits/debug/debug.h</code> is the door. The kit never opens a file itself: the caller hands it a function that reads <code>length</code> bytes at <code>offset</code> of the image, however that caller reads files: JetSki's POSIX layer, the Storage Kit in a Lua program's runtime, or <code>stdio</code> on the development host in the host test.</p>
 
 <pre class="code">typedef long (*debug_read_fn)(void *ctx, uint64_t offset, void *into, size_t length);
 
@@ -97,7 +97,7 @@ void   debug_close(struct debug_image *image);</pre>
 
 <p>C, because it is a loop over a few hundred thousand records and the bytes of a file. <b>Opening reads only what it must</b>: the ELF header, the section headers, and <code>.symtab</code> whole, which is 7.1 MB for JetSki. From that it keeps each function as an address, a size and where its name is, sorted by address. For JetSki that is 252,000 functions and about 4 MB. It does not read <code>.strtab</code>, 28 MB for JetSki; a name is read from the file at its offset when it is asked for. A lookup is a binary search and one small read. When two functions share an address, as an alias or identical code folded together does, the one with a size wins.</p>
 
-<p>Nothing is kept between crashes: on a desktop where nothing has stopped, nothing is read. The files are <code>debug.c</code> and <code>debug_kosmos.c</code>, the Lua door; <code>tools/test_debug</code> holds the kit on the Mac.</p>
+<p>Nothing is kept between crashes: on a desktop where nothing has stopped, nothing is read. The files are <code>debug.c</code> and <code>debug_kosmos.c</code>, the Lua door; <code>tools/test_debug</code> holds the kit on the development host.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="crypto.html">Previous: The Crypto Kit</a>

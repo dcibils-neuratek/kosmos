@@ -136,7 +136,7 @@
 <text class="f" x="680" y="502" text-anchor="end">checked against the tree, 29.11.2026</text>
 </svg>
 </div>
-<figcaption><b>The layers.</b> Everything above the red line is an ordinary process at EL0, and reaches another process only through Nebula, below the line at EL1. The top three rows are one process: a program, the Lua libraries it uses and the C kits it loads. The small tag in each box's corner says what that part is written in. Astra, the column on the right, has a piece in three of the layers. Drawn from <code>docs/architecture.md</code>, <code>docs/layout.md</code> and the tree.</figcaption>
+<figcaption><b>The layers.</b> Everything above the red line is an ordinary process at EL0, and reaches another process only through Nebula, below the line at EL1. The top three rows are one process: a program, the Lua libraries it uses and the C kits it loads. The small tag in each box's corner says what that part is written in. Astra, the column on the right, has a piece in three of the layers. Drawn from the tree, November 2026.</figcaption>
 </figure>
 
 <table>
@@ -149,8 +149,8 @@
 <tr><td colspan="4"><i>The system-call boundary: a call and its reply, a region mapped or shared, a capability always by index, an interrupt claimed. 85 calls (<code>kernel/syscall.h</code>).</i></td></tr>
 <tr><td>Nebula</td><td>Threads and their scheduler (seven strict priority bands, a runqueue per processor), physical pages and pools of kernel objects, processes and their capability tables, IPC, interrupt lines, entropy, the profile - in <code>kernel/</code></td><td>C</td><td>EL1</td></tr>
 <tr><td><code>arch/</code> and <code>boot/</code></td><td>"Which processor": page tables, the exception vector, the context switch, lazy floating point - written once for AArch64 and once for x86-64. <code>boot/efi/</code> is Kosmos's own UEFI loader for PCs</td><td>C and assembly</td><td>EL1</td></tr>
-<tr><td><code>hal/</code></td><td>"Which board": one interface, <code>hal/hal.h</code>, and an implementation for QEMU's <code>virt</code> (GIC, PL011, ramfb), for PCs (ACPI, the APIC, PCI, HDA sound, NVMe, the i8042 keyboard) and for virtio, which both use in a virtual machine</td><td>C</td><td>EL1</td></tr>
-<tr><td>Hardware</td><td>64-bit machines of two architectures, AArch64 and x86-64: on x86-64 a PC that boots by UEFI and describes itself through ACPI and PCI, real or under QEMU; on ARM, boards such as the Raspberry Pi 5</td><td></td><td></td></tr>
+<tr><td><code>hal/</code></td><td>"Which board": one interface, <code>hal/hal.h</code>, and an implementation for QEMU's <code>virt</code> (GIC, PL011, ramfb), for PCs (ACPI, the APIC, PCI, HDA sound, NVMe, a PS/2 keyboard) and for virtio, which both use in a virtual machine</td><td>C</td><td>EL1</td></tr>
+<tr><td>Hardware</td><td>64-bit machines of two architectures, AArch64 and x86-64: on x86-64 a PC that boots by UEFI and describes itself through ACPI and PCI, real or under QEMU; on AArch64, QEMU's <code>virt</code> board today, and boards such as the Raspberry Pi 5 to come</td><td></td><td></td></tr>
 </table>
 
 <h2>What makes it a microkernel</h2>
@@ -165,7 +165,7 @@
 
 <h3>What it costs</h3>
 
-<p>On a system with one large kernel, the filesystem asking the disk driver for a block is a function call. Here it is a message: a switch into Nebula, a switch to the server, and the same again on the way back. Isolation is paid for in communication, and the cost never goes to zero. Before the disk server moved to C, a random read of a cached file was taken apart: about 45% of its time was the request's round trip, the namespace, the IPC and a table packed on both sides. That is why every server now speaks a declared shape packed in C, and why streams travel in shared regions (<a href="servers.html">Servers and protocols</a>). How the argument over that cost went between Mach, QNX and L4 is in the Prologue, <a href="../prologue/kernels.html">Kernels and microkernels</a>.</p>
+<p>On a system with one large kernel, the filesystem asking the disk driver for a block is a function call. Here it is a message: a switch into Nebula, a switch to the server, and the same again on the way back. Isolation is paid for in communication, and the cost never goes to zero. When a random read from the disk server was taken apart, almost half its time was the request's round trip (<a href="storage.html">Storage</a>). That is why every server now speaks a declared shape packed in C, and why streams travel in shared regions (<a href="servers.html">Servers and protocols</a>). How the argument over that cost went between Mach, QNX and L4 is in the Prologue, <a href="../prologue/kernels.html">Kernels and microkernels</a>.</p>
 
 <h3>Where the lines are drawn</h3>
 
@@ -185,7 +185,7 @@
 
 <h3>1. The key</h3>
 
-<p>A key is pressed. On a PC the i8042 controller raises an interrupt; under QEMU's <code>virt</code> it is virtio-input, and over the serial line it is the PL011 or the PC's UART. Nebula's handler in <code>hal/</code> turns the scancode into a character and puts it on the kernel's input ring. That is all the kernel does with it.</p>
+<p>A key is pressed. On a PC the PS/2 keyboard controller raises an interrupt; under QEMU's <code>virt</code> it is virtio-input, and over the serial line it is the PL011 or the PC's UART. Nebula's handler in <code>hal/</code> turns the scancode into a character and puts it on the kernel's input ring. That is all the kernel does with it.</p>
 
 <h3>2. The console server</h3>
 
@@ -197,7 +197,7 @@
 
 <h3>4. A process for the program</h3>
 
-<p>The shell makes an endpoint for one exchange and spawns a <b>runner</b> - init's role 12 - in a new address space, handing it exactly the capabilities it chose: the console, <code>/Kosmos</code>, <code>/Temporary</code>, <code>/Home</code> and the rest of what a program at the prompt has. Then it calls the runner with the program's path, its arguments and the working directory. The runner builds a namespace from those capabilities and nothing else, fetches <code>cat.lua</code> through it from <code>binfs</code>, and runs it.</p>
+<p>The shell makes an endpoint for one exchange and spawns a <b>runner</b> in a new address space (every process starts as a copy of one image, given a role, as <a href="boot.html">The boot</a> explains), handing it exactly the capabilities it chose: the console, <code>/Kosmos</code>, <code>/Temporary</code>, <code>/Home</code> and the rest of what a program at the prompt has. Then it calls the runner with the program's path, its arguments and the working directory. The runner builds a namespace from those capabilities and nothing else, fetches <code>cat.lua</code> through it from <code>binfs</code>, and runs it.</p>
 
 <p class="why">The shell never sent the source. It handed over a <i>name</i>, so the bytes crossed a boundary once, and only into the process that runs them. And nothing in this chain has ambient authority: <code>cat</code> can read <code>/Home</code> because the shell handed it that capability. Had it not, the path would not exist for <code>cat</code>.</p>
 
@@ -221,7 +221,7 @@
 
 <p><code>diskfs</code> replies; <code>cat</code>'s <code>fs.read</code> returns the bytes as a Lua string; <code>cat</code> writes them. Writing is a <code>CON_OP_WRITE</code> message to the console server, which calls <code>SYS_WRITE</code>, and Nebula's console puts each byte on the serial line and draws its glyph into the framebuffer. When <code>cat</code> ends, the runner replies to the shell, the shell prints its prompt, and asks the console for the next line.</p>
 
-<p>Seven processes take part: the shell, the console server, <code>binfs</code>, the runner that became <code>cat</code>, <code>diskfs</code>, and the driver if the disk is a stick. None of them could reach anything it was not handed. Under the desktop the path is the same except at its two ends: the key arrives through the window manager, and the program's console is a Terminal window.</p>
+<p>Six processes take part: the shell, the console server, <code>binfs</code>, the runner that became <code>cat</code>, <code>diskfs</code>, and the driver if the disk is a stick or a SATA drive. None of them could reach anything it was not handed. Under the desktop the path is the same except at its two ends: the key arrives through the window manager, and the program's console is a Terminal window.</p>
 
 <h3>Try it</h3>
 
@@ -254,7 +254,7 @@ hello from the book</pre>
 <h2>What is not done yet</h2>
 
 <ul>
-<li><b>Some drivers are still in Nebula</b>: the PC's keyboard and TrackPoint, HDA sound, NVMe, PCI and the virtio devices, linked into the kernel in <code>hal/</code>. Every new driver is a process, and an old one moves when it is being worked on.</li>
+<li><b>Some drivers are still in Nebula</b>: a PC's PS/2 keyboard and pointing stick, HDA sound, NVMe, PCI and the virtio devices, linked into the kernel in <code>hal/</code>. Every new driver is a process, and an old one moves when it is being worked on.</li>
 <li><b>The Raspberry Pi 5</b>, the ARM board the system is aimed at, has no <code>hal/</code> yet.</li>
 <li><b>Interrupt lines are a fixed table of sixteen</b> in the kernel, one of the few limits still compiled in.</li>
 </ul>

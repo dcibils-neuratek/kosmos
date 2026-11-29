@@ -37,7 +37,7 @@ laptops and desktops, booted from a stick or over the network.</p>
 <p>On ARM, Kosmos is aimed at boards such as the Raspberry Pi 5, chosen
 because a fast desktop on one is a real result; its <code>hal/</code> is
 still to be written. Kosmos is 64-bit only, and a 32-bit machine is out of scope. That is a limit
-on word size and says nothing about architecture: x86-64 is a second
+on word size, and both architectures meet it: x86-64 is a second
 instruction set, a different interrupt controller and a different boot, and
 none of it disturbs the 64-bit assumptions.</p>
 
@@ -66,19 +66,19 @@ ramfb, which does not.</p>
 <p>Some of what the HAL reports is deliberately raw. A pointer reports in
 the device's own units with its range beside them, because only the window
 manager knows how big the screen is. And when a machine has several relative
-pointing devices (a laptop's TrackPoint and a USB mouse), the board adds
+pointing devices (a laptop's pointing stick and a USB mouse), the board adds
 them into one position, since two "moved this far"s are only more movement.</p>
 
 <h2>Drivers that are processes</h2>
 
 <p>A driver in the kernel can bring down the machine; a driver in a process
 crashes and is started again. So Kosmos moves drivers out of the kernel, and
-writes new ones outside it from the start. Nebula gives a driver three
-things (<a href="nebula.html">Nebula, the kernel</a>): its device's
+writes new ones outside it from the start. Nebula gives a driver four
+kinds of help (<a href="nebula.html">Nebula, the kernel</a>): its device's
 registers mapped uncached, memory the device can reach by physical address,
-and its interrupt, claimed and waited for. The device's address comes from
-the board through the kernel (<code>SYS_DEV_FIND</code>), so a driver never
-carries one of its own. Everything else a driver needs, such as threads, a heap
+its interrupt, claimed and waited for, and a way to find its device. The
+device's address comes from the board through the kernel
+(<code>SYS_DEV_FIND</code>), so a driver never carries one of its own. Everything else a driver needs, such as threads, a heap
 and locks that sleep, it has because it is a process.</p>
 
 <p>Haiku runs FreeBSD's drivers inside its kernel under a compatibility
@@ -95,7 +95,7 @@ description most hardware has, and they are read and adapted freely.</p>
 <dd>The first, for a power key wired to an ARM PL061 GPIO controller, as
 QEMU's <code>virt</code> board has it. It does almost nothing on purpose:
 it finds the power key's controller, maps it, claims its interrupt and says
-when the key is pressed, which proved the three primitives with a device too
+when the key is pressed, which proved those primitives with a device too
 simple to hide a fault.</dd>
 <dt><code>usb/xhci.c</code></dt>
 <dd>The USB host controller, and on top of it keyboards, mice, sticks
@@ -103,7 +103,7 @@ simple to hide a fault.</dd>
 Bluetooth adapters. Each class is decoded in a file of its own beside it.</dd>
 <dt><code>net/e1000.c</code></dt>
 <dd>Intel's Ethernet controllers, the 82540EM, the 82574L and the I219 among them. Restarted without
-losing connections since 0.12.140.</dd>
+losing connections since November 2026.</dd>
 <dt><code>net/tg3.c</code></dt>
 <dd>Broadcom's Ethernet controllers of the BCM57762's family, read from
 Linux's <code>tg3</code>: written and checked against its decoder's tests,
@@ -129,9 +129,9 @@ PCI enumeration, NVMe, and the virtio devices a virtual machine such as QEMU off
 sound, input, GPU and random numbers. Those still reach userland through
 syscalls (<code>SYS_DISK_*</code>, <code>SYS_NET_*</code>). That is a
 monolithic design inside a microkernel, so they are on the list to
-move. The NVMe driver is written and has never been tried on a machine.
-WiFi is not built; the plan is to adapt OpenBSD's <code>iwx</code> driver,
-which names Intel's AX201 and AX211.</p>
+move. The NVMe driver runs under QEMU's NVMe device, which the test suites
+boot with, and has not yet been tried on real hardware. WiFi is not
+built.</p>
 
 <h2><code>/Devices</code></h2>
 

@@ -19,7 +19,7 @@
 
 <h2>What it is for</h2>
 
-<p>All encryption in Kosmos is in C. A cipher is a loop over bits and bytes, which belongs in C anyway, and it is <b>the one kind of code whose mistakes are silent</b>. A network stack that gets a sequence number wrong stops working, and somebody notices. A cipher that gets a counter wrong goes on working perfectly and is no longer secure. So every primitive lives in one place, <code>user/kits/crypto/</code>, and each is held to its specification's published vectors by <code>tools/test_crypto.c</code>, on the Mac natively and through Rosetta.</p>
+<p>All encryption in Kosmos is in C. A cipher is a loop over bits and bytes, which belongs in C anyway, and it is <b>the one kind of code whose mistakes are silent</b>. A network stack that gets a sequence number wrong stops working, and somebody notices. A cipher that gets a counter wrong goes on working perfectly and is no longer secure. So every primitive lives in one place, <code>user/kits/crypto/</code>, and each is held to its specification's published vectors by <code>tools/test_crypto.c</code>, on the development host, built for both AArch64 and x86-64.</p>
 
 <p>The kit has two doors. <b>Lua</b> sees four functions, each one there because a program asked for it: DES for the VNC server's password check, random bytes for whatever needs them, and SHA-256 whole or in pieces. <b>C</b> sees everything, through <code>user/include/crypto.h</code>, and the WireGuard Kit, the SMB Kit and TLS's helpers use it. A primitive is added to the Lua table only once a Lua program needs it.</p>
 
@@ -75,7 +75,7 @@ if words[2] then
   print(words[2]:lower() == hex and "sum: the one expected" or "sum: NOT the one expected")
 end</pre>
 
-<p>Save it as <code>/Home/sum.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./sum.lua /Home/sum.lua</kbd> for its own sum; on the Mac, <kbd>shasum -a 256 sum.lua</kbd> gives the same. Add a sum after the name to have it compared.</p>
+<p>Save it as <code>/Home/sum.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./sum.lua /Home/sum.lua</kbd> for its own sum; on another computer, <kbd>shasum -a 256 sum.lua</kbd> gives the same. Add a sum after the name to have it compared.</p>
 
 <h2>From Lua</h2>
 
@@ -87,7 +87,7 @@ end</pre>
 <dd>A SHA-256 over many pieces. <code>h:update(text)</code> or <code>h:update(at, bytes)</code> adds bytes and answers <code>h</code>; <code>h:hex()</code> answers the sum of everything added so far, from a copy, so it may be asked more than once while the running sum goes on. A 1.6 GB language model is checked this way against its published sum as it downloads, a region at a time.</dd>
 
 <dt>crypto.random(n) &rarr; bytes</dt>
-<dd><code>n</code> random bytes, 1 to 65536, from this process's generator: ChaCha20 with fast key erasure, seeded from the hardware the first time it is asked and mixed with fresh hardware bytes after every megabyte. On a machine with no source of randomness it is an error, and it never falls back to weaker bytes. Randomness that is quietly not random is the one failure that looks exactly like success.</dd>
+<dd><code>n</code> random bytes, 1 to 65536, from this process's generator: ChaCha20 with fast key erasure, seeded from the hardware the first time it is asked and mixed with fresh hardware bytes after every megabyte. On a machine with no source of randomness it is an error, and it never falls back to weaker bytes. Randomness that is quietly not random would look like it worked, and nothing would ever say otherwise.</dd>
 
 <dt>crypto.des(key, data) &rarr; bytes</dt>
 <dd><code>data</code> under DES, each eight-byte block alone (ECB), which is what VNC Authentication asks: sixteen bytes of challenge under an eight-byte key. The key must be exactly eight bytes and the data whole blocks, up to 4096 bytes. Anything else is an error, and nothing is padded silently. DES is here for VNC only. Do not use it to protect anything new.</dd>

@@ -101,7 +101,7 @@ win:run()</pre>
 <tr><td><code>kosmos: needs <i>words</i></code></td><td>Authorities it asks to be handed when it starts, such as <code>needs audio</code> or <code>needs camera</code>. A request, never a grant. <a href="namespace.html">Names and files</a> lists every word and who honours it.</td></tr>
 <tr><td><code>kosmos: image <i>file</i></code></td><td>The application's own C, linked into an image of its own (<code>image doom.elf</code>), which the program then reaches as <code>use("doom.elf")</code>. <a href="c.html">C in an application</a> is about this.</td></tr>
 <tr><td><code>kosmos: kind game</code></td><td><code>game</code> or <code>emulator</code>: the window manager gives it game mode while its window is open (<code>user/lib/wm/gamemode.lua</code>).</td></tr>
-<tr><td><code>kosmos: about</code>, <code>kosmos: depends</code></td><td>For a packaged application: a line saying what it is, and the packages it stands on (<code>tools/packages.py</code> reads them).</td></tr>
+<tr><td><code>kosmos: about</code>, <code>kosmos: depends</code></td><td>For a packaged application: a line saying what it is, and the packages it stands on, which the package server reads.</td></tr>
 </table>
 
 <p>You can ask the system what a header said. These are Kosmos's own Clock and Hello Window:</p>
@@ -214,7 +214,7 @@ win:run()</pre>
 
 <h3>In the IDE</h3>
 
-<p>The IDE (<b>Kosmos IDE</b> in the Deskbar's Development menu) is where an application is written. <b>New</b>, then <b>New Project</b>, copies a template into <code>/Home/Projects/<i>Name</i></code> and opens it; <b>Hello Window</b> is the one to start from. <b>Run</b>, or <kbd>F5</kbd>, saves the file and starts it as its own process. The window opens on the desktop, and what the program prints with <code>print</code> appears in the IDE's Output panel below the code. Pressing <kbd>F5</kbd> again closes the old window and opens the new one, and <kbd>Shift</kbd>+<kbd>F5</kbd> stops it. An error is shown in Output with its line marked, and clicking it takes you there. The IDE checks the file as it is typed and suggests a library's names after <code>ui.</code> or <code>win:</code>.</p>
+<p>The IDE (<b>Kosmos IDE</b> in the Deskbar's Development menu) is where an application is written. <b>New</b>, then <b>New Project</b>, copies a template into <code>/Home/Projects/<i>Name</i></code> and opens it; <b>Hello Window</b> is the one to start from, and a project made from it keeps its code in <code>hello.lua</code>, so Tally's project is <code>/Home/Projects/Tally/hello.lua</code>. <b>Run</b>, or <kbd>F5</kbd>, saves the file and starts it as its own process. The window opens on the desktop, and what the program prints with <code>print</code> appears in the IDE's Output panel below the code. Pressing <kbd>F5</kbd> again closes the old window and opens the new one, and <kbd>Shift</kbd>+<kbd>F5</kbd> stops it. An error is shown in Output with its line marked, and clicking it takes you there. The IDE checks the file as it is typed and suggests a library's names after <code>ui.</code> or <code>win:</code>.</p>
 
 <p>The <a href="../../ide/index.html">IDE tutorial</a> goes through all of this with pictures, lesson by lesson. You can open it from the IDE at any time with <kbd>F1</kbd>.</p>
 
@@ -224,7 +224,7 @@ win:run()</pre>
 
 <pre>kosmos&gt; open tally
 open: started /Home/Apps/Tally/tally.lua
-kosmos&gt; open /Home/Projects/Tally/tally.lua</pre>
+kosmos&gt; open /Home/Projects/Tally/hello.lua</pre>
 
 <p>A bare name is looked for in <code>/Kosmos/Apps</code>, <code>/Kosmos/Programs</code> and then <code>/Home/Apps/<i>name</i>/<i>name</i>.lua</code>; anything with a slash or ending in <code>.lua</code> is a path from where you are. <code>open</code> passes anything after the name to the application as its arguments. At a machine's own prompt with no desktop yet, <code>wm</code> starts the desktop, and <code>wm clock</code> the desktop with one of Kosmos's applications already open.</p>
 
@@ -239,7 +239,7 @@ tally: no window: ...</pre>
 
 <h3>Installing it</h3>
 
-<p>An application is <em>installed</em> when it is a folder in <code>/Home/Apps</code> holding a Lua file named after the folder, in lower case: <code>/Home/Apps/Tally/tally.lua</code>. The Deskbar's menu, the launcher (<kbd>Super</kbd>+<kbd>Space</kbd>) and Tracker's <b>Open with</b> all list the folders there, filed by each one's <code>section</code> and named by its <code>name</code>. Deleting the folder takes it out of every menu again, and there is nothing to register or unregister. Its other files, such as pictures, data and more Lua, go in the same folder. In a Terminal:</p>
+<p>An application is <em>installed</em> when it is a folder in <code>/Home/Apps</code> holding a Lua file named after the folder, in lower case: <code>/Home/Apps/Tally/tally.lua</code>. The Deskbar's menu, the launcher (<kbd>Super</kbd>+<kbd>Space</kbd>) and Tracker's <b>Open with</b> all list the folders there, filed by each one's <code>section</code> and named by its <code>name</code>. Deleting the folder takes it out of every menu again, and there is nothing to register or unregister. Its other files, such as pictures, data and more Lua, go in the same folder. In a Terminal, Tally's project file is copied in under the folder's name:</p>
 
 <pre>kosmos&gt; mkdir /Home/Apps/Tally
 kosmos&gt; cp /Home/Projects/Tally/hello.lua /Home/Apps/Tally/tally.lua</pre>
@@ -261,9 +261,8 @@ if path then open_document(files.abs(path, cwd)) end</pre>
 
 <p>When Tally starts, the shell or the window manager asks the program store whether the file exists and what its header declares, makes a new process, and hands that process a set of capabilities: the console, <code>/Temporary</code>, the libraries, <code>/Home</code>, <code>/Running</code>, and whatever its <code>needs</code> line asked for and its starter could give. The process reads its own file and runs it. Nothing else is reachable. A path that was not mounted in this process simply does not exist for it (<a href="namespace.html">Names and files</a>).</p>
 
-<p><code>ui.window</code> makes a region of memory holding two pictures of the window, and hands it to the window manager with the request to open. From then on the kit draws every widget into the picture that is not being shown, with the C drawing primitives, in this process, and then says <code>commit</code>. The window manager shows that picture and hands the other one back. It never waits for the application. A Tally that stops answering leaves its last picture on the screen, and the window can still be moved and closed. <a href="drawing.html">Drawing</a> is about those pictures.</p>
+<p>The window itself is two pictures in a region this process made, which the kit draws into here and the window manager shows. The window manager never waits for the application, so a Tally that stops answering leaves its last picture on the screen, and the window can still be moved and closed. <a href="drawing.html#protocol">Drawing</a> describes the pictures and the messages that swap them.</p>
 
-<p class="note">The pictures this page wants: Tally's window with a count and a word in its field, and its right-click menu open.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="lua.html">Previous: Lua</a>

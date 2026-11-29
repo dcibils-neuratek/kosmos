@@ -130,7 +130,6 @@ print("now: cd " .. folder .. " and ./hello.lua")</pre>
 <li><b>TinyCC, vendored</b>, with Kosmos's own around it in <code>user/kits/tcc/</code>: <code>tcc_kosmos.c</code> the Lua door, <code>shim.c</code> the file reader TinyCC calls, <code>stamp.c</code> the sixteen bytes of Kosmos's header written into the base of the image once the link has said how much is code, and <code>head.c</code> the object linked first, since TinyCC reads no linker script.</li>
 <li><b>Files arrive in regions, and the image leaves in one</b>: nothing large is ever a Lua string.</li>
 <li><b>The runtime it links against is the system's own userland</b>, packed into one object by <code>ld -r</code>, so a C application has the same libc, Lua and kits as everything else. It must be built again when the system's protocols change, and the stamp catches that.</li>
-<li>The plan and its steps are <code>docs/tinycc.md</code>.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
