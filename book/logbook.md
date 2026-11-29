@@ -6957,3 +6957,35 @@ openable, like a FAT stick.
 exFAT, so the reader is checked against someone else's copy of the
 format. A 4 MB film reads back with every byte right, and the free space
 matches what macOS counts, to the byte.
+
+## 28 November 2026 - NTFS sticks
+
+**In short.** A stick formatted by Windows is usually NTFS, and Kosmos
+could show one but not open it. Now it opens at `/Drives`, read only,
+through ntfs-3g - the library Linux reads NTFS with - unchanged.
+
+**What.**
+- **ntfs-3g brought into the tree as released**, and run in a server of
+  its own. Kosmos supplies the one thing the library asks of a system: how
+  to read sectors, here from the USB driver. The library is 30 MB with
+  what it needs, so it lives on the disk as a package, not in the system's
+  image; without it an NTFS stick is still listed, just not opened.
+- **Names as Windows has them**: spelled as the stick spells them, found
+  in any case, and without the short `HOLIDA~1.TXT` names Windows keeps
+  beside long ones.
+- **BitLocker** - Windows' encryption - is listed so the drive does not
+  look broken, and never opened.
+- **A bug that was not NTFS's**: a folder of more than twelve files on any
+  stick never finished listing. The test's folder of forty found it.
+
+**Why.** Diego asked for NTFS three times, the last on 15 November with
+ntfs-3g as the way; it is daily driver item 8's third part.
+
+**Visible impact.** A Windows stick appears in Tracker and the Drives
+window under its name, with its folders and files, how full it is, and
+any BitLocker partition beside it marked as such.
+
+**Measurements.** The first version kept one megabyte of the stick at a
+time and read the test stick in 288 transfers; keeping 2 MB in small
+blocks, and sending big files straight through, made it 13. The free
+space matches what macOS's own NTFS counts, to the byte.

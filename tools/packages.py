@@ -172,6 +172,15 @@ def media_facts():
             "into": I.MEDIA, "icon": "", "needs": "", "depends": ""}
 
 
+def ntfs_facts():
+    """The NTFS server's image's facts (`installed.NTFS`): no program, so no
+    header to read them from (`ntfsproto.h`)."""
+    return {"version": version(), "build": build_name(), "protocols": stamp(),
+            "name": "ntfs", "title": "NTFS", "kind": "system",
+            "about": "Windows' NTFS volumes read at /Drives, through libntfs-3g",
+            "into": I.NTFS, "icon": "", "needs": "", "depends": ""}
+
+
 def llm_facts():
     """The LLM server on Vulkan's facts (`installed.LLM`): images only, no
     program, so no header to read them from."""
@@ -237,6 +246,7 @@ def main():
     webkit = []
     llm = []
     media = []
+    ntfs = []
 
     for pair in I.pairs("x86_64", home):
         here, guest = pair.split(":", 1)
@@ -253,6 +263,13 @@ def main():
 
             if inside != "package.txt":
                 media.append((here, inside))
+            continue
+
+        if guest.startswith(I.NTFS + "/"):
+            inside = guest[len(I.NTFS) + 1:]
+
+            if inside != "package.txt":
+                ntfs.append((here, inside))
             continue
 
         # Kosmos's WebKit: its folder is the package's, with no folder above.
@@ -280,6 +297,9 @@ def main():
 
     if media:
         made.append(make(media_facts(), "Media", media))
+
+    if ntfs:
+        made.append(make(ntfs_facts(), "NTFS", ntfs))
 
     if llm:
         made.append(make(llm_facts(), "LLM", llm))

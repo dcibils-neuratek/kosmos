@@ -118,6 +118,7 @@ def suite(names, tier, subjects, why):
 # ---------------------------------------------------------------------------
 
 suite("host", "core", ["core", "files:tools/test_audiobands.c", "files:tools/test_crypto.c",
+                       "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
                        "files:tools/test_wireguard.c", "files:tools/wgpeer/*",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
       "make host-check: every decoder, kfs.lua, the crypto, WireGuard against wireguard-go, "
@@ -413,6 +414,14 @@ suite("x86-bluetooth", "core", ["driver:bluetooth", "driver:usb/btusb_decode", "
 
 suite("arm-film", "app", [FILM, "program:listen", AUDIO_ARM],
       "run_film.py: listen plays MJPEG+AAC through video.lua, held sample for sample; Video opens it")
+suite("x86-ntfs", "core",
+      [USB, "driver:usb/storage_decode", "server:drives", "server:ntfs",
+       "files:user/servers/drives_decode*", "files:user/include/ntfsproto.h",
+       "files:user/include/drivesproto.h", "files:runtime/ports/ntfs-3g/*",
+       "files:runtime/upstream/ntfs-3g/*", "files:runtime/posix/*", "files:tools/ntfsimage.py",
+       "files:tools/ntfsput.c", "files:tools/installed.py"],
+      "run_ntfs.py: an NTFS stick at /Drives read by ntfs.elf (libntfs-3g), BitLocker listed, "
+      "and the volume listed without the server")
 suite("x86-film", "app", [FILM, "program:listen", AUDIO_X86],
       "run_film.py: listen plays MJPEG+AAC through video.lua, held sample for sample; Video opens it")
 suite("x86-film-load", "app", [FILM, "program:listen", "program:spin", AUDIO_X86],

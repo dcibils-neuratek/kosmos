@@ -630,6 +630,53 @@ by the seed. A first run that seeds `/Home/Favorites` will find the
 favorites in the gate's and the sticks' `/Home` too: a suite that counts
 them makes the folder first.
 
+## A day's browsing, finished: suggestions, the session, History, Print
+
+Daily driver (3) (Diego, 28 November 2026: "After vpn let's do 5 and 8 and
+3"): JetSki's remaining basics. Each was drawn in `webkit.html` and agreed
+with the rest of the browser; what follows is what each is made of, and the
+one place a drawing and the tree disagree.
+
+**Suggestions under the address** (*Typing in the address field*, agreed
+11 November). A search first, then history's pages, then favorites, as
+letters are typed; the arrows choose, Return goes, Esc closes. **One list in
+the kit**: `ui.suggestions`, a view under any field that is handed rows -
+a mark, a line, a dimmer line, and a heading between groups - and says
+which one was taken. It draws nothing about where the rows come from.
+JetSki asks `history.search` and `favorites.lua`; Mail's composer
+(`mailcompose.lua`, `draw_suggestions`) and the IDE (`ide.lua`, step 5) move
+onto it after, each in its own revision with its own suite, and their two
+lists go. History's search is the one door to the files under
+`/Home/Settings/JetSki/History`; nothing reads them another way.
+
+**The session, after any stop.** What is built: Settings' *When JetSki
+opens: the tabs it had*, and the addresses written as tabs change, so a
+JetSki that dies still has them. What is not: each tab's back and forward,
+and where it was on the page. WebKit keeps both in a tab's session state,
+which its C API hands out as bytes (`WKPageCopySessionState`,
+`WKSessionStateCopyData`) and takes back (`WKSessionStateCreateFromData`,
+`WKPageRestoreFromSessionState`) - the state Safari reopens windows from.
+So the WebKit Kit gains `web.session(id)` and `web.restore(id, bytes)`, and
+`browserprefs.save_tabs` keeps each tab's state beside its address, in the
+same file, written as a tab's list changes rather than on a clock. A private
+window keeps none of it, as it keeps no tabs. No window changes.
+
+**History's list** (*History*, drawn 18 November and marked there for Diego
+to look at). Built last of the four, once he has.
+
+**Print, as a PDF** (*Print, as a PDF*, agreed 17 November: "Yes, build
+them"). Control-P lays the page out for paper as WebKit does for printing
+(`WebPage::beginPrinting`, `computePagesForPrinting`) and shows the first
+sheet; Save opens the Save window. The drawing says the PDF is written
+through the PDF Kit, as Write's is. **What the tree says**: WebCore paints
+through Skia, and every WebKit port that prints to a PDF hands that painting
+to Skia's own PDF writer (`SkPDF`, in `WebPrintOperationGtk.cpp`), which
+keeps words as words and pictures as pictures. Through the PDF Kit instead
+would be a second painter - WebCore's drawing replayed as PDF Kit calls -
+written for this alone. **For Diego**: Skia's writer, inside the WebKit
+image, the PDF Kit staying the door for every PDF Kosmos's own code writes
+(recommended); or the PDF Kit, as drawn, and the painter written.
+
 ## Decided by Diego, 11 November 2026
 
 1. **The design agreed**: "yes go ahead".

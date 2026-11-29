@@ -167,6 +167,16 @@ void vmm_server(long running, long ram, long setup, long more1, long more2, long
 #define ROLE_LLM      36UL    /* /Running/llm: a language model held (`xavier.md` X3) */
 #define ROLE_MODELSFS 37UL    /* serves /Models: language models (`xavier.md`) */
 #define ROLE_WGD      38UL    /* /Network/VPN: WireGuard (`docs/vpn.md` V4) */
+#define ROLE_NTFS     39UL    /* NTFS volumes, for /Drives (`ntfsproto.h`) */
+
+/*
+ * **The NTFS server is in `ntfs.elf` alone** (`user/servers/ntfs.c`): it
+ * stands on `libntfs-3g` and the POSIX layer, which the system's image does
+ * not carry. Weak, as `kosmos_project_role` is - the system's image has no
+ * such function, and init starts the role only from that image.
+ */
+extern void ntfs_server(long endpoint, long blocks_cap, long console_cap)
+    __attribute__((weak));
 
 /*
  * **An image's own roles** (`docs/w7.md` W7a): 500 to 515 are the image's
@@ -1995,6 +2005,18 @@ int main(unsigned long arg)
     if (arg == ROLE_MDNSD) {
         named("mdnsd");
         mdnsd_server(0, 1, 2);
+    }
+
+    if (arg == ROLE_NTFS) {
+        named("ntfs");
+
+        if (ntfs_server) {
+            ntfs_server(0, 1, 2);
+        } else {
+            say("ntfs: this image has no NTFS server\n");
+        }
+
+        kosmos_exit(0);
     }
 
     if (arg == ROLE_WGD) {

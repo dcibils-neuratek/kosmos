@@ -130,6 +130,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Packages - every package from a server, installed, updated and removed with dependencies, APT's shape - P1 to P3 built, the window among them; P4, powers asked for, to be: `docs/packages.md`, `docs/packages.html`, `docs/packages-architecture.png`
 - Bluetooth - keyboards and mice, the host stack, and the Bluetooth app - its feature set and architecture, the window, the diagram - B1, B2 and B4 built, B3 waiting on the T14, the rest to be: `docs/bluetooth.md`, `docs/bluetooth.html`, `docs/bluetooth-architecture.png`
 - Mail's HTML on WebKit - one WebKit image JetSki and Mail share, the WebKit Kit as one door, held pictures - agreed, W1 and W2 built, and W4's first half: `docs/mailweb.md`, `docs/mailweb.html`, `docs/mailweb-architecture.png`
+- Drives - what `/Drives` reads with, and NTFS by `libntfs-3g` in a server of its own - NTFS read built 28 November: `docs/drives.md`
 - Writing to a stick - FAT and exFAT written, Eject, deleting there - designed 28 November for Diego to agree, not built: `docs/drivewrite.md`, `docs/drivewrite.html`, `docs/drivewrite-architecture.png`
 - Kosmos Write as drawn: `docs/write.html`; its kits - the document, its file, pages, PDF - written before they were built, and built by 5 October: `docs/write.md`
 - What a target is, and what a new machine costs: `docs/targets.md`

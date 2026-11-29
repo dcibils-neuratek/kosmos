@@ -33,6 +33,9 @@
  * `/Drives/PHOTOS 2024/Italy` to it with the rest of the path intact,
  * exactly as `/Home` is routed today.
  *
+ * **NTFS is asked of another server** (`ntfsproto.h`): the same requests,
+ * passed on, and the same replies handed back.
+ *
  * **Nothing here writes.** There is no write, no delete, no rename, and the
  * server is given the USB driver's *read* endpoint and never the write one -
  * so read-only is what this process can do rather than what it agrees to do.
@@ -49,6 +52,8 @@
                                  * a `struct disk_device` in `u.data` */
 #define DRIVES_OP_PROGRAMS  6u  /* which programs read a volume, `.programs`:
                                  * `struct disk_program` rows from `offset` */
+#define DRIVES_OP_ATTACH    7u  /* init's alone: the NTFS server's endpoint,
+                                 * travelling with the message (`drives.c`) */
 
 #define DRIVES_OK              0u
 #define DRIVES_ERR_NO_PATH     1u  /* no such volume, directory or file */
@@ -56,7 +61,8 @@
 #define DRIVES_ERR_BAD_OP      3u  /* no such operation, or the wrong size */
 #define DRIVES_ERR_DEVICE      4u  /* the drive would not read */
 #define DRIVES_ERR_UNREADABLE  5u  /* a volume whose filesystem this cannot
-                                    * read: NTFS and ext4 - and
+                                    * read: ext4, BitLocker, NTFS where there is
+                                    * no NTFS server - and
                                     * kfs, which this lists and leaves to
                                     * `/Home` */
 #define DRIVES_ERR_DAMAGED     6u  /* a chain that leads nowhere, or a
@@ -107,6 +113,8 @@
 #define DRIVES_FS_KFS      3u
 #define DRIVES_FS_OTHER    4u
 #define DRIVES_FS_EXFAT    5u     /* after OTHER, so no number already sent moves */
+#define DRIVES_FS_NTFS     6u     /* through the NTFS server, `ntfsproto.h` */
+#define DRIVES_FS_BITLOCKER 7u    /* listed, never opened */
 
 /*
  * One volume, as the Drives list shows it (`drives.html`).
@@ -138,6 +146,7 @@
 #define DRIVES_ID_NONE   0u
 #define DRIVES_ID_FAT    1u     /* id[0..3]: BS_VolID, little-endian */
 #define DRIVES_ID_GPT    2u     /* id[0..15]: UniquePartitionGUID, as on disk */
+#define DRIVES_ID_NTFS   3u     /* id[0..7]: the NTFS serial, little-endian */
 
 struct drives_volume {
     char     name[DRIVES_NAME_BYTES];   /* `PHOTOS 2024`, `Untitled 2` */

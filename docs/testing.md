@@ -44605,3 +44605,65 @@ passing - x86-usb-2's 131 checks, `usb_exfat` among them.
 
 **Not done**: names are compared without regard to ASCII case, as FAT's
 are, and exFAT's up-case table is not read, nor NameHash checked against it.
+
+## 18.1047 NTFS read at /Drives, by libntfs-3g - daily driver 8, piece 3
+
+**What was built.** An NTFS stick opens at `/Drives`, read only, as FAT and
+exFAT ones do - read by `libntfs-3g`, vendored untouched
+(`runtime/upstream/ntfs-3g/`, the 2022.10.3 release), in a server of its
+own: `ntfs.elf`, a `system` package in `/Home/System/NTFS`, which init starts
+after `/Home` can be read and then hands to the drive server
+(`DRIVES_OP_ATTACH`, taken from init alone). The drive server relays an NTFS
+volume's requests to it with the rest of the path; the NTFS server reads the
+volume through `runtime/ports/ntfs-3g/kosmos_volume.c`, the library's device
+table over the USB driver's READ, and answers in `drivesproto.h`'s shape.
+BitLocker's partition is listed and never opened. `docs/drives.md` has the
+whole account.
+
+**What is checked.**
+
+- `test_ntfs.py` (host, in `host-check`), 65 checks: a stick `mkntfs` and
+  `tools/ntfsput.c` made on this Mac, read by `tools/ntfsls.c` through
+  `kosmos_volume.c` - the label, the size, every file's size and FNV-1a, no
+  file of NTFS's own and no short name, the three directories, a path found
+  in capitals, the Unicode name, the short name `HOLIDA~1.TXT` reaching its
+  file, a missing name and a directory, forty names paged twelve at a time,
+  a file refused as a directory, BitLocker refused, **the free space macOS's
+  own NTFS counts**, and the walk of the whole volume, every file read, in
+  fewer than 120 transfers: it is 13.
+- `x86-ntfs`, `tools/run_ntfs.py`, 21 checks: that stick over xHCI and
+  `ntfs.elf` on `/Home`; at `/Drives` the label, NTFS and readable, the
+  free space macOS counts, the 64-bit serial as the id, the top's nine names
+  as the volume spells them, `ITALY/ROMA.TXT`, a path two down, the short
+  name, a name that is not there, a folder and a file asked as Tracker
+  asks, forty names, the Unicode name read by the name the listing gave,
+  the film whole and into a region by SHA-256, the file in two runs and the
+  sparse file; BitLocker as `Untitled`, BitLocker, not readable, and its
+  listing refused. And **a second boot with no NTFS server on `/Home`**:
+  the volume listed as NTFS and unreadable, nothing dead.
+
+**Controls.** The case switch left on, so the library lowers every name:
+`test_ntfs.py` fails 45. Short names not skipped: fails one,
+`HOLIDA~1.TXT` in the walk - which needed a short name on the stick, since
+`libntfs-3g` writes none unless asked (`ntfsput`'s `dosname`). The blocks
+not kept: the walk takes 339 transfers and fails one. The single held
+transfer of a megabyte it replaced took 288.
+
+**And a bug of `/Drives`'s own.** `x86-ntfs`'s first run stopped at
+`Many`: the drive client in init answered a listing with `more` and no
+`offset`, so `ns.list` asked for every page after the first at offset 0,
+got the first page again with `more` set, and never finished. Any FAT or
+exFAT directory of more than twelve names would have done the same; no
+stick in a suite had one. The reply says where the next page starts now.
+
+**The gate**: 171 suites in 799 s, two failing - `host`, on
+`ntfsimage.py` making temporary folders without `scratch.py`, and then on
+LICENSE's entry running its heading over two lines, both fixed; and
+`x86-player`, which heard its tone at 993.31 Hz once and 997.00 on the
+rerun, nothing of this revision on its path. `host`, `x86-player` and
+`x86-ntfs` again: 3 in 166 s, passing.
+
+**Not done**: the drive server walks USB units only, so the M700's SATA
+Windows partition is not reached yet; names past a `/Drives` entry's 63
+bytes are cut and do not open; compressed files, EFS and reparse points
+are untried.

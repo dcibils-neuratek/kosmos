@@ -3075,6 +3075,52 @@ $(HOSTDIR)/test_exfatdecode: tools/test_exfatdecode.c user/servers/exfat_decode.
 	        tools/test_exfatdecode.c user/servers/exfat_decode.c user/servers/fat_decode.c
 
 #
+# **NTFS, read through `libntfs-3g`** (`docs/drives.md`, *NTFS*; daily
+# driver 8, piece 3). The library is vendored untouched in
+# `runtime/upstream/ntfs-3g/` and built here for this Mac, with the
+# configuration `runtime/ports/ntfs-3g/host/config.h` writes down in place of
+# a configure script, into three tools: `mkntfs`, which makes the volumes
+# the suite reads (Homebrew's ntfs-3g needs macFUSE, which needs a
+# password); `ntfsput`, which puts a folder, a fragmented file and a sparse
+# one in them; and `ntfsls`, which reads them back through the same seam
+# the NTFS server reads a stick through (`kosmos_volume.c`). `unix_io.c` is
+# the library's device for the first two and not in the third, whose device
+# is the seam's own.
+#
+NTFS_UP       := runtime/upstream/ntfs-3g
+NTFS_LIB_SRCS := $(filter-out $(NTFS_UP)/libntfs-3g/win32_io.c $(NTFS_UP)/libntfs-3g/ioctl.c \
+                     $(NTFS_UP)/libntfs-3g/unix_io.c, $(wildcard $(NTFS_UP)/libntfs-3g/*.c))
+NTFS_HOST_CFLAGS := -std=gnu99 -w -O1 -DHAVE_CONFIG_H -Iruntime/ports/ntfs-3g/host \
+                    -I$(NTFS_UP)/include/ntfs-3g
+NTFS_HOST_OBJS := $(patsubst $(NTFS_UP)/libntfs-3g/%.c,$(HOSTDIR)/ntfs/%.o,$(NTFS_LIB_SRCS))
+NTFS_HOST_HDRS := $(wildcard $(NTFS_UP)/include/ntfs-3g/*.h) runtime/ports/ntfs-3g/host/config.h
+
+$(HOSTDIR)/ntfs/%.o: $(NTFS_UP)/libntfs-3g/%.c $(NTFS_HOST_HDRS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(NTFS_HOST_CFLAGS) -c $< -o $@
+
+$(HOSTDIR)/ntfs/progs/%.o: $(NTFS_UP)/ntfsprogs/%.c $(NTFS_HOST_HDRS) $(wildcard $(NTFS_UP)/ntfsprogs/*.h)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(NTFS_HOST_CFLAGS) -I$(NTFS_UP)/ntfsprogs -c $< -o $@
+
+$(HOSTDIR)/mkntfs: $(addprefix $(HOSTDIR)/ntfs/progs/,attrdef.o boot.o sd.o mkntfs.o utils.o) \
+	        $(NTFS_HOST_OBJS) $(HOSTDIR)/ntfs/unix_io.o
+	$(HOST_CC) -o $@ $^
+
+$(HOSTDIR)/ntfsput: tools/ntfsput.c $(NTFS_HOST_OBJS) $(HOSTDIR)/ntfs/unix_io.o $(NTFS_HOST_HDRS)
+	$(HOST_CC) $(NTFS_HOST_CFLAGS) -o $@ tools/ntfsput.c $(NTFS_HOST_OBJS) $(HOSTDIR)/ntfs/unix_io.o
+
+$(HOSTDIR)/ntfs/kosmos_volume.o: runtime/ports/ntfs-3g/kosmos_volume.c \
+	        runtime/ports/ntfs-3g/kosmos_volume.h $(NTFS_HOST_HDRS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) $(NTFS_HOST_CFLAGS) -c $< -o $@
+
+$(HOSTDIR)/ntfsls: tools/ntfsls.c runtime/ports/ntfs-3g/kosmos_volume.h \
+	        $(HOSTDIR)/ntfs/kosmos_volume.o $(NTFS_HOST_OBJS)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -o $@ tools/ntfsls.c \
+	        $(HOSTDIR)/ntfs/kosmos_volume.o $(NTFS_HOST_OBJS)
+
+#
 # And where the volumes on a drive are, and what they are called (USB step
 # 6b): the two partition tables, kfs's superblock, FAT32's free-cluster hint,
 # and the naming Diego settled on 16 September - `Untitled` for a volume with
@@ -4115,6 +4161,41 @@ $(UBUILD)/apps/media.elf: $(USER_OBJS) $(MEDIAKIT_OBJS) $(POSIX_OBJS) $(FFMPEG_W
 	    || { echo "apps: media.elf does not have its kit"; rm -f $@; exit 1; }
 	@! $(NM) $(UBUILD)/init.elf | grep -qE ' T (kosmos_media_kit|avformat_open_input)$$' \
 	    || { echo "apps: the system's image has the Media Kit in it"; rm -f $@; exit 1; }
+
+#
+# **`ntfs.elf`, the NTFS server's image** (`ntfsproto.h`, `docs/drives.md`
+# *NTFS*): `libntfs-3g`, vendored untouched, built against the POSIX layer
+# as ported code - its configuration `runtime/ports/ntfs-3g/kosmos/config.h`
+# and what a Unix would have and Kosmos does not in `kosmos_ntfs.h`, forced
+# in front of each file - with its device over the USB driver
+# (`kosmos_volume.c`) and the server that answers the drive server
+# (`user/servers/ntfs.c`), which includes neither. Kept in /Home/System/NTFS
+# and started by init when it is there (`tools/installed.py`).
+#
+NTFS_K_CFLAGS := $(POSIX_CFLAGS) -isystem runtime/posix/refused -std=gnu11 -w -Wno-error \
+                 -DHAVE_CONFIG_H -Iruntime/ports/ntfs-3g/kosmos -Iruntime/ports/ntfs-3g/include \
+                 -I$(NTFS_UP)/include/ntfs-3g -include runtime/ports/ntfs-3g/kosmos_ntfs.h
+NTFS_K_LIB_OBJS := $(patsubst %.c,$(UBUILD)/%.c.o,$(NTFS_LIB_SRCS))
+NTFS_K_OBJS := $(NTFS_K_LIB_OBJS) $(UBUILD)/runtime/ports/ntfs-3g/kosmos_volume.c.o \
+               $(UBUILD)/user/servers/ntfs.c.o
+
+$(NTFS_K_LIB_OBJS) $(UBUILD)/runtime/ports/ntfs-3g/kosmos_volume.c.o: $(UBUILD)/%.c.o: %.c \
+	        $(UFLAGS_FILE) runtime/ports/ntfs-3g/kosmos/config.h runtime/ports/ntfs-3g/kosmos_ntfs.h
+	@mkdir -p $(dir $@)
+	$(CC) $(NTFS_K_CFLAGS) $(UCFLAGS) -std=gnu11 -w -Wno-error -MMD -MP -c $< -o $@
+
+$(UBUILD)/user/servers/ntfs.c.o: user/servers/ntfs.c $(UFLAGS_FILE)
+	@mkdir -p $(dir $@)
+	$(CC) $(UCFLAGS) -MMD -MP -c $< -o $@
+
+$(UBUILD)/apps/ntfs.elf: $(USER_OBJS) $(NTFS_K_OBJS) $(POSIX_OBJS) $(UBUILD)/init.elf user/user.ld
+	@mkdir -p $(dir $@)
+	$(CC) $(UCFLAGS) $(ULDFLAGS) $(USER_OBJS) $(NTFS_K_OBJS) $(POSIX_OBJS) \
+	    -Wl,-z,noexecstack -o $@ $(LIBS)
+	@$(NM) $@ | grep -q ' T ntfs_server$$' \
+	    || { echo "apps: ntfs.elf does not have its server"; rm -f $@; exit 1; }
+	@! $(NM) $(UBUILD)/init.elf | grep -qE ' T (ntfs_server|ntfs_device_mount)$$' \
+	    || { echo "apps: the system's image has the NTFS server in it"; rm -f $@; exit 1; }
 
 #
 # **W5e's Skia test** (`tools/run_skia.py`): `skiatest.cpp` and its door,
@@ -5357,7 +5438,7 @@ app-images: $(UBUILD)/apps/apptest.elf $(UBUILD)/apps/cxxtest.elf $(UBUILD)/apps
             $(UBUILD)/apps/picturetest.elf $(UBUILD)/apps/texttest.elf $(UBUILD)/apps/sqltest.elf \
             $(UBUILD)/apps/xmltest.elf $(UBUILD)/apps/ssltest.elf $(UBUILD)/apps/curltest.elf \
             $(UBUILD)/apps/skiatest.elf $(UBUILD)/apps/formattest.elf $(UBUILD)/apps/mediatest.elf \
-            $(UBUILD)/apps/media.elf \
+            $(UBUILD)/apps/media.elf $(UBUILD)/apps/ntfs.elf \
             $(UBUILD)/apps/llvmtest.elf $(UBUILD)/apps/mesatest.elf $(UBUILD)/apps/vulkantest.elf \
             $(UBUILD)/apps/k3dvk.elf $(K3DVK_ANV_IMAGE) $(Q3E_IMAGES) $(LLMVK_IMAGES) \
             $(WEBCORE_IMAGE) $(VKCTS_IMAGE) $(ANVTEST_IMAGE) \
@@ -6502,7 +6583,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
+host-check: build/airports/airports.tsv $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -6847,6 +6928,10 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/te
 	@# A DNS message's names and records, as the stack and mdnsd read them.
 	$(HOSTDIR)/test_dnsmsg
 	python3 tools/test_fat.py $(HOSTDIR)/fatls
+	@# And NTFS's: the NTFS server's half that reads a volume through
+	@# libntfs-3g, over an image libntfs-3g made here, held to the files put
+	@# on it and to macOS's own NTFS for its free space.
+	python3 tools/test_ntfs.py $(HOSTDIR)/ntfsls
 	@# And where a drive's volumes are, which is the step above reading one:
 	@# both partition tables, kfs's superblock read from a volume mkfs wrote,
 	@# FAT32's free-cluster hint, and what an unlabelled or repeated name is

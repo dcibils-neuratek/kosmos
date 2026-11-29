@@ -12803,8 +12803,11 @@ written by pure writers beside the readers, the drive server handed the
 USB write endpoint, Eject in Tracker, the Drives window and the right
 click, and three decisions - who may write (A: every program with
 `/Drives`), what delete does (A: asks, no Trash), a stick pulled out (A:
-said once, opened as it is). NTFS read is built meanwhile, as agreed. The rest of the list keeps its
-order after them.
+said once, opened as it is). **NTFS read built on 28 November**
+(`docs/drives.md`, `testing.md` 18.1047): `libntfs-3g` in `ntfs.elf`,
+USB sticks read only, BitLocker listed and not opened; the M700's SATA
+Windows partition waits for the drive server to walk internal disks. The
+rest of the list keeps its order after them.
 
 **The order proposed before**, superseded by the one above: JetSki finished, Wi-Fi, sleep
 and wake, M6, updates with a way back, then login and encryption. And the
@@ -13052,7 +13055,11 @@ a roadmap question; nothing decided. What it would take, honestly:
   the reader is wrong. Writing is a decision for later. A partition BitLocker
   holds is listed as such and not opened. Its suite: an image made by
   `mkntfs` on the host (Homebrew's ntfs-3g), files of known sums read back
-  through `/Drives`.
+  through `/Drives`. **Built on 28 November for USB sticks** (`docs/drives.md`,
+  `testing.md` 18.1047), with `mkntfs` built from the vendored library
+  rather than Homebrew's, which needs macFUSE and a password. **Left**: the
+  drive server walking internal disks, so the M700's SATA partition and the
+  ThinkPad's NVMe one are reached.
 - **SMP.** Moved up to *Being built now* — see there, and `docs/smp.md` for
   the map. **This entry used to claim the kernel was "written SMP-ready: no
   loose mutable globals, a per-CPU pointer, a per-CPU runqueue with one CPU

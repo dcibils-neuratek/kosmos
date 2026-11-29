@@ -76,6 +76,12 @@ WEBKIT = "/Home/System/WebKit"
 MEDIA = "/Home/System/Media"
 SYSTEM_IMAGES = {"webkit": "webkit.elf", "media": "media.elf"}
 
+# **The NTFS server** (`ntfsproto.h`, `docs/drives.md` *NTFS*): `ntfs.elf`,
+# `libntfs-3g` and the server that reads Windows' volumes for `/Drives`, in
+# a folder of its own, which init reads when it starts: a machine without it
+# lists an NTFS volume and opens nothing. A `system` package.
+NTFS = "/Home/System/NTFS"
+
 # **The LLM server on Vulkan** (`docs/xavier.md` X12, V4): the server's two
 # images with a Vulkan driver linked in - lavapipe's and Intel's - in a
 # folder of their own, which init reads when it starts the server: Intel's on
@@ -193,6 +199,34 @@ def media(arch, apps, staged, objcopy):
 
     mine.append((manifest, "package.txt"))
     return ["%s:%s/%s" % (here, MEDIA, inside) for here, inside in mine]
+
+
+def ntfs(arch, apps, staged, objcopy):
+    """/Home/System/NTFS's pairs: the image and the folder's `package.txt`.
+    Left out where `make apps` did not link it."""
+    import packages
+
+    if not os.path.exists(os.path.join(apps, "ntfs.elf")):
+        return []
+
+    mine = [(stripped("ntfs.elf", apps, staged, objcopy), "ntfs.elf")]
+    manifest = os.path.join(staged, "NTFS.package.txt")
+
+    with open(manifest, "w") as f:
+        f.write(packages.manifest(packages.ntfs_facts(), mine))
+
+    mine.append((manifest, "package.txt"))
+    return ["%s:%s/%s" % (here, NTFS, inside) for here, inside in mine]
+
+
+def ntfs_pairs(arch, apps):
+    """What a suite that reads an NTFS stick puts on its disk: the NTFS
+    server's folder, as the install would. Empty where `make apps` did not
+    link the image, which the suite names."""
+    staged = os.path.join(ROOT, "build", "installed", arch)
+    objcopy = ("x86_64-elf-" if arch == "x86_64" else "aarch64-elf-") + "objcopy"
+    os.makedirs(staged, exist_ok=True)
+    return ntfs(arch, apps, staged, objcopy)
 
 
 def film_pairs(arch, apps):
@@ -321,7 +355,7 @@ def pairs(arch, home, apps=None):
         out.extend("%s:%s/%s" % (here, guest, inside) for here, inside in mine)
 
     return (out + webkit(arch, apps, staged, objcopy) + media(arch, apps, staged, objcopy)
-            + llm(arch, apps, staged, objcopy))
+            + ntfs(arch, apps, staged, objcopy) + llm(arch, apps, staged, objcopy))
 
 
 def fonts():

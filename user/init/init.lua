@@ -56,6 +56,7 @@ local ROLE_MDNSD      = 28 -- /Discovery: multicast DNS (`sharing.md` N11c)
 local ROLE_SMBD       = 29 -- this machine's folders, shared over SMB (`sharing.md` N12)
 local ROLE_VMM        = 30 -- a sandbox's monitor (`docs/virtualization.md` V3)
 local ROLE_WGD        = 38 -- /Network/VPN: WireGuard (`docs/vpn.md` V4)
+local ROLE_NTFS       = 39 -- NTFS volumes for /Drives, from ntfs.elf (`ntfsproto.h`)
 
 --
 -- **Most of these roles never reach this file.** Every server and driver
@@ -1151,7 +1152,8 @@ local function new_namespace()
   local DRIVES_PATH_MAX, DRIVES_DATA_MAX = 256, 1024
   local DRIVES_ENTRIES_MAX, DRIVES_VOLUMES_MAX = 12, 8
 
-  local DRIVES_FS_NAMES = { [0] = "none", "FAT16", "FAT32", "kfs", "unknown", "exFAT" }
+  local DRIVES_FS_NAMES = { [0] = "none", "FAT16", "FAT32", "kfs", "unknown", "exFAT",
+                            "NTFS", "BitLocker" }
 
   local DRIVES_ERRORS = {
     [1] = "no such path",
@@ -1198,6 +1200,10 @@ local function new_namespace()
       return ("gpt:%08X-%04X-%04X-%s-%s"):format(a, b, c,
                                                  hex(raw:sub(9, 10)),
                                                  hex(raw:sub(11, 16)))
+    elseif kind == 3 then
+      -- NTFS's serial is 64 bits; Windows' `vol` prints its low half as
+      -- XXXX-XXXX, and the whole is written here, high half first.
+      return "ntfs:" .. hex(raw:sub(1, 8):reverse())
     end
 
     return nil
@@ -1385,8 +1391,16 @@ local function new_namespace()
     -- died in `table.concat` on a table of tables - which Tracker would have
     -- done too. The sizes and kinds keep their own key, for a column that
     -- wants them without a second request per row.
+    --
+    -- **And where the next page starts**, which `ns.list` asks with: the
+    -- entries skipped so far. Without it every page after the first was
+    -- asked for at offset 0, the first page came back with `more` still
+    -- set, and a directory of more than twelve names on a stick never
+    -- finished listing - which no FAT or exFAT stick in a suite had, and the
+    -- forty names on the NTFS one did (`tools/run_ntfs.py`).
     return { ok = true, value = names, entries = names, rows = entries,
-             more = more ~= 0 }
+             more = more ~= 0,
+             offset = (tonumber(extra.offset) or 0) + math.min(count, DRIVES_ENTRIES_MAX) }
   end
 
 
@@ -6533,6 +6547,7 @@ if role == ROLE_INIT then
   --
   local PCI_FRAMES_EP = sys.endpoint()
   local DRIVES_EP = sys.endpoint()
+  local NTFS_EP = sys.endpoint()            -- the NTFS server's, given to /Drives once it runs
   local BACKLIGHT_EP = sys.endpoint()
   local GPU_EP = sys.endpoint()             -- /Devices/gpu: the GPU's driver
   local USB_EP = sys.endpoint()             -- /Devices/usb: the USB driver's list of devices
@@ -7173,6 +7188,54 @@ if role == ROLE_INIT then
   end
 
   if not llm_id then start("the LLM server", ROLE_LLM, llm_caps) end
+
+  --
+  -- **The NTFS server** (`ntfsproto.h`, `docs/drives.md` *NTFS*): NTFS
+  -- volumes read for `/Drives` by `libntfs-3g`, in an image of its own,
+  -- `ntfs.elf` - a `system` package in `/Home/System/NTFS`, as the LLM's
+  -- images are in theirs, and started here for the LLM server's reason:
+  -- after `/Home` can be read. It is handed its endpoint, the USB driver's
+  -- *read* endpoint and the console's, and nothing else.
+  --
+  -- **And then the drive server is told**, in a message carrying the other
+  -- side of that endpoint: the drive server takes it from this process
+  -- alone, and asks nothing of a server until one is there to answer -
+  -- a call blocks until somebody receives, so an endpoint given at birth
+  -- and never served would have stopped every program that looked at an
+  -- NTFS stick. Without the image an NTFS volume is listed and not opened.
+  --
+  if DISKFS_EP then
+    local mine = new_namespace()
+
+    mine.mount("/Home", DISKFS_EP, "/Home", "disk")
+
+    local file = "/Home/System/NTFS/ntfs.elf"
+
+    if mine.getattr(file) then
+      local region, length = IMAGES.load(mine, file)
+      local id, why = nil, length
+
+      if region then
+        id, why = sys.spawn_image(region, length, ROLE_NTFS,
+                                  { NTFS_EP, BLOCKS_EP, CONSOLE_EP }, 0)
+      end
+
+      if id then
+        names[id] = "the NTFS server"
+
+        -- `DRIVES_OP_ATTACH` (7): a request whose path is empty, and the
+        -- endpoint travelling with it (`drivesproto.h`).
+        local reply, err = sys.call_raw(DRIVES_EP,
+            string.pack("<I4I4I8I4I4", 7, 0, 0, 0, 0) .. string.rep("\0", 256), NTFS_EP)
+        local answered = reply and string.unpack("<I4", reply) == 0
+
+        line(answered and ("init: the NTFS server from " .. file)
+             or ("init: the drive server would not take the NTFS server: " .. tostring(err)))
+      else
+        line("init: no NTFS server: " .. tostring(why))
+      end
+    end
+  end
 
   local _ = audio
   local _net = net

@@ -36,6 +36,7 @@
 #include "drives_decode.h"
 #include "fat_decode.h"
 #include "exfat_decode.h"
+#include "ntfsproto.h"
 #include "kfs.h"
 #include "progcount.h"
 #include "drivers/usb/storage_decode.h"
@@ -60,7 +61,9 @@ _Static_assert((unsigned)DRIVES_FS_NONE  == (unsigned)FS_KIND_NONE
                && (unsigned)DRIVES_FS_FAT32 == (unsigned)FS_KIND_FAT32
                && (unsigned)DRIVES_FS_KFS   == (unsigned)FS_KIND_KFS
                && (unsigned)DRIVES_FS_OTHER == (unsigned)FS_KIND_OTHER
-               && (unsigned)DRIVES_FS_EXFAT == (unsigned)FS_KIND_EXFAT,
+               && (unsigned)DRIVES_FS_EXFAT == (unsigned)FS_KIND_EXFAT
+               && (unsigned)DRIVES_FS_NTFS  == (unsigned)FS_KIND_NTFS
+               && (unsigned)DRIVES_FS_BITLOCKER == (unsigned)FS_KIND_BITLOCKER,
                "drivesproto.h and drives_decode.h disagree about a "
                "filesystem's number");
 
@@ -101,6 +104,22 @@ struct volume {
 
 static long blocks = -1;        /* the USB driver's read endpoint */
 static long console = -1;
+
+/*
+ * **The NTFS server, once init has said it is there** (`ntfsproto.h`).
+ *
+ * Its endpoint arrives in a message rather than at birth, because the
+ * server is started from `/Home/System/NTFS/ntfs.elf`, which can be read
+ * only once `/Home` is - long after this server is answering. A call blocks
+ * until somebody receives, so an endpoint nobody served would stop every
+ * program that asked about an NTFS volume; holding none until the server is
+ * running is what keeps that from happening. **Taken only from init** -
+ * this process's parent, by the kernel's word (`SYS_SENDER`) - because the
+ * one who holds this endpoint is the one whose answers every program reads
+ * as the stick's.
+ */
+static long ntfs = -1;
+static uint32_t parent_id;      /* init's id, from the process table */
 static long region_cap = -1;
 static uint8_t *region;         /* where the driver's bytes arrive */
 static uint32_t handle;         /* what BLOCK_OP_OPEN answered */
@@ -239,6 +258,68 @@ static bool read_sectors(uint32_t unit, uint64_t lba, uint32_t count)
 }
 
 /*
+ * **A question for the NTFS server** (`ntfsproto.h`): `req` about the
+ * volume `v`, its path already the volume's own, with `pass` - a caller's
+ * region, or -1 - granted along with it. The reply is the server's, whole,
+ * into `out`. False when there is no server or it has gone, which forgets
+ * it: an NTFS volume is then listed and not opened, as with no server at
+ * all, until init attaches another.
+ */
+static bool ntfs_ask(const struct volume *v, const struct drives_request *req,
+                     long pass, struct message *out)
+{
+    struct message msg;
+    struct ntfs_request *r = (struct ntfs_request *)msg.data;
+
+    if (ntfs < 0) {
+        return false;
+    }
+
+    zero(&msg, sizeof(msg));
+    msg.length = sizeof(*r);
+    msg.cap_plus_one = (pass >= 0) ? (uint32_t)(pass + 1) : 0u;
+    r->unit = v->unit;
+    r->first = v->first;
+    r->sectors = v->sectors;
+    copy(&r->req, req, sizeof(*req));
+
+    if (kosmos_call(ntfs, &msg, out) != 0 || out->length < sizeof(struct drives_reply)) {
+        say(console, "drives: the NTFS server has gone; NTFS volumes are listed and not opened\n");
+        (void)kosmos_cap_drop(ntfs);
+        ntfs = -1;
+        scanned_at = 0u;
+        return false;
+    }
+
+    return true;
+}
+
+/* An NTFS volume's label and free space, which only the filesystem knows:
+ * true when the NTFS server could open it. */
+static bool ntfs_facts(struct volume *v)
+{
+    struct drives_request req;
+    struct message rep;
+    struct drives_reply *r = (struct drives_reply *)rep.data;
+    struct ntfs_facts facts;
+
+    zero(&req, sizeof(req));
+    req.op = NTFS_OP_FACTS;
+
+    if (!ntfs_ask(v, &req, -1, &rep) || r->error != DRIVES_OK
+        || r->length < sizeof(facts)) {
+        return false;
+    }
+
+    copy(&facts, r->u.data, sizeof(facts));
+    facts.label[DRIVES_NAME_BYTES - 1u] = '\0';
+    drives_label_name(v->name, sizeof(v->name), facts.label);
+    v->free_bytes = facts.free_bytes;
+    v->free_exact = true;
+    return true;
+}
+
+/*
  * The partitions on one drive, from whichever table it has.
  *
  * GPT first, because a GPT drive also carries an MBR - the protective one -
@@ -346,6 +427,12 @@ static bool exfat_used(struct volume *v, uint32_t *out);
 /* What a volume's free space is, by whichever route its filesystem allows. */
 static void measure_free(struct volume *v)
 {
+    /* NTFS's was counted by the NTFS server, from $Bitmap, when it was
+     * asked the volume's facts (`ntfs_facts`). */
+    if (v->fs == FS_KIND_NTFS) {
+        return;
+    }
+
     v->free_bytes = 0;
     v->free_exact = false;
 
@@ -424,6 +511,7 @@ static void measure_free(struct volume *v)
 }
 
 static bool exfat_root_facts(struct volume *v, char *label);
+static bool ntfs_facts(struct volume *v);
 
 /* What filesystem a partition holds, and its label if it has one. */
 static bool identify(struct volume *v)
@@ -516,6 +604,43 @@ static bool identify(struct volume *v)
         return true;
     }
 
+    /*
+     * **NTFS** (`ntfsproto.h`): its boot sector says so at byte 3, and its
+     * 64-bit serial is at 0x48. Everything else - its label, how full it is
+     * - is in the filesystem's own files, so the NTFS server is asked, if
+     * there is one. Without it the volume is listed as NTFS and not opened,
+     * as it was before there was a server to ask.
+     *
+     * **BitLocker** writes "-FVE-FS-" where NTFS writes its name, over a
+     * volume whose contents are ciphertext: listed, so the drive does not
+     * look like it is missing a partition, and never opened.
+     */
+    if (memcmp(region + 3, "NTFS    ", 8) == 0) {
+        unsigned b;
+
+        v->fs = FS_KIND_NTFS;
+        v->id_kind = DRIVES_ID_NTFS;
+
+        for (b = 0; b < 16u; b++) {
+            v->id[b] = b < 8u ? region[0x48 + b] : 0u;
+        }
+
+        v->readable = ntfs_facts(v);
+
+        if (!v->readable) {
+            drives_label_name(v->name, sizeof(v->name), "");
+        }
+
+        return true;
+    }
+
+    if (memcmp(region + 3, "-FVE-FS-", 8) == 0) {
+        v->fs = FS_KIND_BITLOCKER;
+        v->readable = false;
+        drives_label_name(v->name, sizeof(v->name), "");
+        return true;
+    }
+
     /* kfs keeps its superblock in block 0, which is eight sectors. */
     if (read_sectors(v->unit, v->first, KFS_BLOCK / SECTOR)
         && kfs_super_decode(region, KFS_BLOCK, &sb) == KFS_OK) {
@@ -532,7 +657,7 @@ static bool identify(struct volume *v)
         return true;
     }
 
-    /* Something is there and this cannot read it: NTFS, ext4. Shown rather
+    /* Something is there and this cannot read it: ext4, HFS+. Shown rather
      * than hidden - a drive with a partition missing looks
      * broken, and "unknown" is a fact about this system rather than the
      * drive. */
@@ -1673,7 +1798,7 @@ static void answer_read(uint64_t sender, const struct volume *v,
     reply_with(sender, &rep);
 }
 
-static void answer(const struct message *msg, uint64_t sender, long cap)
+static void answer(const struct message *msg, uint64_t sender, long cap, bool *kept)
 {
     struct drives_request req;
     struct drives_reply rep;
@@ -1697,6 +1822,34 @@ static void answer(const struct message *msg, uint64_t sender, long cap)
     if (!(req.op == DRIVES_OP_READ && (req.flags & DRIVES_REGION))
         && req.length > DRIVES_DATA_MAX) {
         req.length = DRIVES_DATA_MAX;
+    }
+
+    /*
+     * **The NTFS server's endpoint, from init** (`ntfs` above says why it
+     * comes this way and from whom). Kept, which the loop below is told by
+     * `cap` coming back as -1, and a scan made at the next request, so the
+     * NTFS volumes already listed are opened.
+     */
+    if (req.op == DRIVES_OP_ATTACH) {
+        struct sender_info who;
+
+        if (cap < 0 || kosmos_sender(&who) != 0 || parent_id == 0u
+            || who.id != parent_id) {
+            fail(sender, DRIVES_ERR_BAD_OP);
+            return;
+        }
+
+        if (ntfs >= 0) {
+            (void)kosmos_cap_drop(ntfs);
+        }
+
+        ntfs = cap;
+        *kept = true;
+        scanned_at = 0u;
+        say(console, "drives: NTFS volumes are read by the NTFS server\n");
+        zero(&rep, sizeof(rep));
+        reply_with(sender, &rep);
+        return;
     }
 
     fresh();
@@ -1772,6 +1925,49 @@ static void answer(const struct message *msg, uint64_t sender, long cap)
          * which, so a person is told "kfs, and its reader is elsewhere"
          * rather than "no such path". */
         fail(sender, DRIVES_ERR_UNREADABLE);
+        return;
+    }
+
+    /*
+     * **An NTFS volume's question goes to the NTFS server**, with the path
+     * made the volume's own and the caller's region granted along, and the
+     * answer comes back to the caller as it came. Counted here as FAT's
+     * reads are, so `.device` and `.programs` say the same for both.
+     */
+    if (v->fs == FS_KIND_NTFS) {
+        struct message out;
+        const struct drives_reply *r = (const struct drives_reply *)out.data;
+        unsigned long started = kosmos_ticks();
+        unsigned i;
+
+        for (i = 0; rest[i] != '\0' && i + 1u < DRIVES_PATH_MAX; i++) {
+            req.path[i] = rest[i];
+        }
+
+        req.path[i] = '\0';
+
+        if (!ntfs_ask(v, &req, (req.op == DRIVES_OP_READ) ? cap : -1, &out)) {
+            fail(sender, DRIVES_ERR_UNREADABLE);
+            return;
+        }
+
+        if (req.op == DRIVES_OP_READ && r->error == DRIVES_OK && r->length > 0u) {
+            struct disk_device *d = counts_for(v);
+            struct progcount *p = programs_for(v);
+            struct sender_info who;
+
+            if (d != NULL) {
+                d->reads++;
+                d->read_bytes += r->length;
+                d->read_counter_ticks += kosmos_ticks() - started;
+            }
+
+            if (p != NULL && kosmos_sender(&who) == 0) {
+                progcount_note(p, who.id, false, r->length, rest);
+            }
+        }
+
+        (void)kosmos_reply(sender, &out);
         return;
     }
 
@@ -1895,12 +2091,32 @@ void drives_server(long endpoint, long blocks_cap, long console_cap)
      * and returns them *successfully*. One line at startup settles that from
      * outside, the way every other server here says what it is.
      */
+    /*
+     * **Who init is**, read once while the process table is short: the
+     * one process whose `DRIVES_OP_ATTACH` is taken. A table that does not
+     * hold this process leaves it 0, and no attach is ever taken - NTFS
+     * listed and not opened, rather than opened on anyone's say.
+     */
+    {
+        static struct proc_info table[256];
+        long n = kosmos_proctable(table, sizeof(table) / sizeof(table[0]));
+        long self = kosmos_self();
+        long i;
+
+        for (i = 0; i < n; i++) {
+            if ((long)table[i].id == self) {
+                parent_id = table[i].parent;
+                break;
+            }
+        }
+    }
+
     say(console, "drives: serving /Drives\n");
 
     for (;;) {
         struct message msg;
         uint64_t sender = 0;
-
+        bool kept;
         long cap;
 
         if (kosmos_receive(endpoint, &msg, &sender, 0, 0) != 0) {
@@ -1911,9 +2127,10 @@ void drives_server(long endpoint, long blocks_cap, long console_cap)
          * lets it go - a region with a read, or anything a caller sent with
          * anything else - so every one is dropped once answered. */
         cap = msg.cap_plus_one ? (long)msg.cap_plus_one - 1 : -1;
-        answer(&msg, sender, cap);
+        kept = false;
+        answer(&msg, sender, cap, &kept);
 
-        if (cap >= 0) {
+        if (cap >= 0 && !kept) {
             (void)kosmos_cap_drop(cap);
         }
     }

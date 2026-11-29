@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-28, at 0.12.121. Pushed to 0.12.0; 0.12.1 to
-0.12.121 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-11-28, at 0.12.130. Pushed to 0.12.0; 0.12.1 to
+0.12.130 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -403,6 +403,15 @@ restarted when it dies (level 2).
 (8) USB drives - exFAT, writing, NTFS read - and (3) JetSki's remaining
 basics - print, session restore, History's list, suggestions
 (`roadmap.md`, *A daily driver*).
+**(5) done** in 0.12.127-128 (18.1044-1045). **(8)**: exFAT read in
+0.12.129 (18.1046); writing designed (`docs/drivewrite.md`), waiting on
+Diego's three decisions; **NTFS read built** (18.1047, `docs/drives.md`):
+`libntfs-3g` vendored in `ntfs.elf`, a USB stick's NTFS read at `/Drives`,
+BitLocker listed and not opened - and a `/Drives` paging bug fixed on the
+way (a directory over twelve names never finished listing). Left for NTFS:
+internal disks (the M700's SATA Windows partition). **Next: (3)**, JetSki's
+print, session restore, History's list and suggestions, each designed
+first where it changes a window.
 
 
 **Paused V7 and designed three things, 22 November 2026** (Diego: "ok then

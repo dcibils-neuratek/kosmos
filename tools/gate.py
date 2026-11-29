@@ -1255,6 +1255,14 @@ SUITES = [
     Suite("arm-film", ["python3", "tools/run_film.py", ARM, "build/user-test/apps"]),
     Suite("x86-film", ["python3", "tools/run_film.py", X86,
                          "build/user-x86_64-test/apps"], x86=True),
+    # **An NTFS stick at `/Drives`** (`docs/drives.md`, *NTFS*): the NTFS
+    # server, `libntfs-3g` in `ntfs.elf` from the disk, reading a volume
+    # made on this Mac - names as the volume spells them and found without
+    # regard to case, no short names, the film into a region, a sparse
+    # file's hole, forty names paged, BitLocker listed and not opened - and
+    # a boot without the server, where the volume is listed and not read.
+    Suite("x86-ntfs", ["python3", "tools/run_ntfs.py", X86,
+                       "build/user-x86_64-test/apps"], x86=True),
     # The new Music (`docs/player.md` P5), in media.elf from its disk: an
     # album of FLACs played and heard, its badges, the library's words, the
     # master muted - and its control, the queue never fed.

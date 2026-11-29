@@ -292,8 +292,8 @@ Vendored third-party code keeps its own licence, which travels beside it:
 None of those are modified in place. Changes to them are build steps, so
 what is in this tree is what their authors released.
 
-Seven more are copyleft: three under the GPL, and FFmpeg's decoder,
-libsmb2, TinyCC and WebKit's JavaScriptCore under the LGPL. Nothing here is linked dynamically - whatever is compiled into an
+Eight more are copyleft: three under the GPL, and FFmpeg's decoder,
+libsmb2, libntfs-3g, TinyCC and WebKit's JavaScriptCore under the LGPL. Nothing here is linked dynamically - whatever is compiled into an
 image is linked into it - so an image carrying any GPL one is a combined
 work under the GPL as a whole. Kosmos's own sources stay MIT either way.
 
@@ -322,6 +322,14 @@ work under the GPL as a whole. Kosmos's own sources stay MIT either way.
       network file sharing (docs/sharing.md), unmodified. In no image yet -
       built only on the Mac, for its tests against Samba - and when it is,
       as FFmpeg is: every source public, so the image can be relinked.
+
+  ntfs-3g, by the authors in its AUTHORS, LGPL 2 or later and GPL 2 or later
+      runtime/upstream/ntfs-3g/, in COPYING.LIB and COPYING, with the
+      vendoring recorded in README.kosmos.md beside it: libntfs-3g under
+      the LGPL, mkntfs (ntfsprogs) under the GPL; the 2022.10.3
+      release's library and mkntfs, unmodified. libntfs-3g is in ntfs.elf,
+      the NTFS server's image in /Home/System/NTFS (docs/drives.md); mkntfs
+      is built only on the Mac, to make the suites' stick.
 
   TinyCC, by Fabrice Bellard and its contributors, LGPL 2.1
       runtime/upstream/tinycc/, in COPYING, with the vendoring recorded
