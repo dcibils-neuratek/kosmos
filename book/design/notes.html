@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thirty years of taking notes - The Kosmos Book</title>
+<title>Notes on other operating systems - The Kosmos Book</title>
 <link rel="stylesheet" href="../book.css">
 </head>
 <body>
@@ -13,22 +13,22 @@
   <a class="next" href="principles.html">Next: The principles</a></nav>
 
 <p class="part">Design</p>
-<h1>Thirty years of taking notes</h1>
-<p class="lead">The operating systems behind Kosmos - what each was right about, what it paid for being right, and what was looked at and left out.</p>
+<h1>Notes on other operating systems</h1>
+<p class="lead">The operating systems behind Kosmos: what each was right about, what it paid for it, and what was looked at and left out.</p>
 
 <p class="note">Written by the author early in the project and kept as written. Where the system has since made a sentence untrue it has been corrected, and a note marked <i>Since this was written</i> says what changed.</p>
 
-<h2>It started with a question I could not answer</h2>
+<h2>The question</h2>
 
-<p>In 1990 I was writing BASIC, and at some point I asked what I think everybody asks eventually: what is <i>underneath</i> this? Something is deciding when my program runs. Something is deciding what happens when I ask for a file. Something turned my keypress into a character. What is that thing, and who wrote it?</p>
+<p>In 1990 I was writing BASIC, and at some point I asked what I think everybody asks eventually: what is <i>underneath</i> this? Something decides when my program runs. Something decides what happens when I ask for a file. Something turned my keypress into a character. What is that thing, and who wrote it?</p>
 
-<p>The honest answer took me about thirty years, and it turned out not to be one answer. It is a long argument that has been running since the 1960s, where every side is partly right, and where most of the famous decisions were made for reasons that had nothing to do with computer science.</p>
+<p>It took me about thirty years to answer that, and there is more than one answer. People have been arguing about it since the 1960s, every side is partly right, and most of the famous decisions were made for reasons that had nothing to do with computer science.</p>
 
-<p>This page is the notes. Which systems I used, what each one was right about, and - the part that matters more - what each one paid for being right about it.</p>
+<p>This page is my notes. Which systems I used, what each one was right about, and what each one paid for being right about it. The last part is the one I care about most.</p>
 
-<p>Because that is the shape of the whole subject. <b>There is no operating system design that only wins.</b> Every one of these bought something with something else, and the interesting question is never "was this good" but "what did it cost, and did they know".</p>
+<p><b>There is no operating system design that only wins.</b> Every one of these bought something with something else. So the question I ask about each is what it cost, and whether its designers knew.</p>
 
-<h2>The argument, in one picture</h2>
+<h2>Monolithic, microkernel and hybrid</h2>
 
 <p>Almost everything on this page is a position on one question: <b>how much of the system runs with complete power over the machine?</b></p>
 
@@ -53,53 +53,53 @@
                                                           for speed
 </pre>
 
-<p>The monolithic side says: crossing between address spaces is expensive, so put everything on one side of the boundary and make the calls cheap.</p>
+<p>The monolithic side says that crossing between address spaces is expensive, so you put everything on one side of the boundary and make the calls cheap.</p>
 
-<p>The microkernel side says: a bug in the graphics driver should not be able to overwrite the filesystem's memory, so put a hardware boundary between them and pay for the crossings.</p>
+<p>The microkernel side says that a bug in the graphics driver should not be able to overwrite the filesystem's memory, so you put a hardware boundary between them and pay for the crossings.</p>
 
-<p>Both of those are true statements. That is why the argument lasted.</p>
+<p>Both are true, which is why the argument has lasted so long.</p>
 
-<h2>The Unixes: Linux, the BSDs, Solaris, IRIX</h2>
+<h2>Unix: Linux, the BSDs, Solaris and IRIX</h2>
 
-<p>I spent most of my working life around these, and it is worth being clear about what they got right, because it is easy to spend a book describing an alternative and forget to say why the mainstream won.</p>
+<p>I spent most of my working life around these. It's easy to write a whole book about an alternative and forget to say why the mainstream won, so I want to be clear about what they got right.</p>
 
-<p><b>What Unix got right is the idea that a small number of general mechanisms beats a large number of specific ones.</b> A file descriptor is the same thing whether it is a file, a pipe or a socket. A process is a process. You can compose programs you did not write into a pipeline nobody planned. That is a genuinely deep idea, and every system in this book is downstream of it, including this one.</p>
+<p><b>Unix got right that a small number of general mechanisms beats a large number of specific ones.</b> A file descriptor is the same thing whether it is a file, a pipe or a socket. A process is a process. You can put programs you did not write into a pipeline nobody planned. It's a deep idea, and every system in this book comes after it, this one included.</p>
 
-<p>Kosmos's "one protocol for every resource" is that idea taken further than Unix took it - which I will come back to, because Unix stopped halfway and the place where it stopped is instructive.</p>
+<p>Kosmos's "one protocol for every resource" takes that idea further than Unix did. I'll come back to it, because Unix stopped halfway, and where it stopped tells you a lot.</p>
 
-<h3>Solaris: what it looks like when a company can afford to be serious</h3>
+<h3>Solaris</h3>
 
-<p>Solaris is where I learned what a mature system looks like when there is money and twenty years behind it. Symmetric multiprocessing done properly rather than bolted on. DTrace, which let you ask a running production machine questions nobody had planned for you to ask. ZFS, which took the position that the filesystem should not trust the disk - checksums on everything, because disks lie and RAID controllers lie differently. Zones, which were containers before the word.</p>
+<p>Solaris is where I learned what a mature system looks like when there is money and twenty years behind it. Symmetric multiprocessing done properly from the inside. DTrace, which let you ask a running production machine questions nobody had planned for you to ask. ZFS, which assumed the filesystem should not trust the disk and put checksums on everything, because disks lie and RAID controllers lie differently. Zones, which were containers before the word existed.</p>
 
-<p><b>What it cost:</b> all of that lives in one kernel. DTrace is powerful precisely because it can instrument anything in that one address space, and that is also the reason it needs total privilege to exist. The design and the risk are the same property seen from two sides.</p>
+<p><b>What it cost:</b> all of that lives in one kernel. DTrace is powerful because it can instrument anything in that one address space, and for the same reason it needs total privilege to exist. The design and the risk are the same property.</p>
 
-<h3>IRIX: a Unix bent for one job</h3>
+<h3>IRIX</h3>
 
-<p>IRIX I remember as feeling <i>different</i> in a way that took me a long time to be able to name. It was Unix with SGI's real-time work in it, and it was built around getting graphics and audio out on time rather than getting the most total work done. Those are not the same goal, and the second one is what a general-purpose scheduler optimises for.</p>
+<p>IRIX felt <i>different</i> to me, and it took me a long time to say why. It was Unix with SGI's real-time work in it, and it was built around getting graphics and audio out on time more than around getting the most total work done. Those are two different goals, and the second is the one a general-purpose scheduler optimises for.</p>
 
-<p>XFS came from there too, and it was ahead of its time - extents, allocation groups, built for large files when large meant something different.</p>
+<p>XFS came from there too, and it was ahead of its time: extents and allocation groups, built for large files when large meant something different.</p>
 
-<p><b>What it taught me</b> is the thing this project cares most about: <b>throughput and latency are different, and a system usually has to choose.</b> A machine that finishes the most work per hour and a machine that always responds within sixteen milliseconds are tuned differently, and if you do not decide which one you are building, you get the first one by default - because the first one is what benchmarks measure.</p>
+<p><b>What it taught me</b> is the thing this project cares about most. <b>Throughput and latency are different, and a system usually has to choose.</b> A machine that finishes the most work per hour and a machine that always responds within sixteen milliseconds are tuned differently. If you do not decide which one you are building, you get the first one by default, because the first one is what benchmarks measure.</p>
 
-<p>BeOS made the same choice as IRIX, from a completely different direction.</p>
+<p>BeOS made the same choice as IRIX, coming from a completely different place.</p>
 
 <h3>Linux and the BSDs</h3>
 
-<p>Linux is the monolithic argument's strongest case: it won, comprehensively, and it won partly <i>because</i> of its structure. Loadable modules gave it enough of the modularity benefit to take the pressure off, everything in one address space made it fast, and the licence and the community did the rest.</p>
+<p>Linux is the best case for the monolithic design. It won, comprehensively, and it won partly <i>because</i> of its structure. Loadable modules gave it enough modularity to take the pressure off, having everything in one address space made it fast, and the licence and the community did the rest.</p>
 
-<p>The BSDs are the same shape with a different temperament - a whole system developed together rather than a kernel plus a distribution, which shows in how coherent they feel.</p>
+<p>The BSDs have the same shape and a different temperament. Each one is a whole system developed together, kernel and userland, where Linux is a kernel plus a distribution, and you can feel how coherent they are.</p>
 
-<p><b>What the monolithic design costs is not a secret and not a scandal:</b> the attack surface and the crash surface are the same size as the kernel, and the kernel is enormous. A driver bug is a system bug. That has been managed extremely well for thirty years with review, testing, and eventually with things like eBPF's verifier - but it is managed, not eliminated.</p>
+<p><b>What the monolithic design costs is well known.</b> The attack surface and the crash surface are the same size as the kernel, and the kernel is very large. A driver bug is a system bug. That has been managed extremely well for thirty years, with review and testing and eventually things like eBPF's verifier, but it has been managed and never eliminated.</p>
 
-<h2>OS/2 Warp: the most important lesson in this book</h2>
+<h2>OS/2 Warp</h2>
 
-<p>OS/2 is where I learned the thing that decided the single most restrictive rule in Kosmos, so this section is longer than its size in my life justifies.</p>
+<p>OS/2 is where I learned the lesson behind the most restrictive rule in Kosmos, so this section is longer than OS/2's place in my life would justify.</p>
 
-<p>The Workplace Shell was genuinely ahead of everything. Not "icons on a desktop" - <i>objects</i>, with real inheritance, that you could subclass; a folder was an object, a printer was an object, and dragging one onto another was a message between them. People who used it seriously still miss it, and I understand why.</p>
+<p>The Workplace Shell was ahead of everything else. It had <i>objects</i>, with real inheritance, that you could subclass. A folder was an object, a printer was an object, and dragging one onto another was a message between them. That is a lot more than icons on a desktop. People who used it seriously still miss it, and I understand why.</p>
 
-<p>And IBM made a decision that seemed obviously correct: <b>OS/2 would run Windows applications.</b> There was a whole Windows environment inside it. It was marketed, fairly, as a better way to run Windows software than Windows was.</p>
+<p>And IBM made a decision that seemed obviously correct: <b>OS/2 would run Windows applications.</b> There was a whole Windows environment inside it, and it was marketed, fairly, as a better way to run Windows software than Windows itself.</p>
 
-<p>Here is what happened.</p>
+<p>This is what happened.</p>
 
 <pre>
    A developer in 1994, deciding what to write for:
@@ -114,23 +114,23 @@
    including by people whose software runs on OS/2 every day.
 </pre>
 
-<p>The compatibility layer did not fail. It worked, and that was the problem. It removed the only reason anybody had to learn what was distinctive about the system. OS/2 ended up as a very good place to run other people's software, and the ideas that made it worth having became a thing enthusiasts described to each other.</p>
+<p>The compatibility layer worked, and that was the problem. It took away the only reason anybody had to learn what was distinctive about the system. OS/2 ended up as a very good place to run other people's software, and the ideas that made it worth having became something enthusiasts described to each other.</p>
 
-<p><b>The lesson is not "compatibility is bad".</b> It is sharper than that:</p>
+<p><b>So the lesson I took is narrower than "compatibility is bad":</b></p>
 
 <blockquote><p>A compatibility layer competes with the native design for the same developers. If the layer is good, it wins, and then the native design is decoration.</p></blockquote>
 
-<p>That is why <code>fork</code>, signals and a global <code>/</code> are refused in Kosmos, and it is the hardest cost in the whole project - it means refusing almost every program that already exists. <a href="why.html">The first page</a> put the trade honestly and I will not soften it here. But this is where the conviction came from. It is not theory. I watched it happen to a better system than mine.</p>
+<p>That is why <code>fork</code>, signals and a global <code>/</code> are refused in Kosmos. It is the hardest cost in the whole project, because it means refusing almost every program that already exists. <a href="why.html">The first page</a> laid out that trade and I won't soften it here. But this is where the conviction came from. I watched it happen to a better system than mine.</p>
 
-<p class="note"><i>Since this was written.</i> This sentence named sockets among the refused. Since November 2026 the POSIX <i>names</i> are allowed inside a process, for ported code - a <code>socket()</code> private to one process on the Network Kit, a descriptor table private to one process - because a name was never the problem. What stays refused is what OS/2's lesson is about: a personality, the assumptions that let a program ignore the native design. And the guard against it is where the layer lives: <code>runtime/posix/</code>, linked by ported code and never included by Kosmos's own kits, servers and applications.</p>
+<p class="note"><i>Since this was written.</i> This sentence named sockets among the refused. Since November 2026 the POSIX <i>names</i> are allowed inside a process, for ported code: a <code>socket()</code> private to one process on the Network Kit, a descriptor table private to one process. The names were never the problem. What stays refused is what OS/2's lesson is about: a personality, the assumptions that let a program ignore the native design. The guard against it is where the layer lives, in <code>runtime/posix/</code>, which ported code links and Kosmos's own kits, servers and applications never include.</p>
 
-<p>Haiku, later, is the same story with a happier tone and the same ending.</p>
+<p>Haiku, later, is the same story in a happier tone, and it ends the same way.</p>
 
-<h2>QNX: the microkernel that was not slow</h2>
+<h2>QNX</h2>
 
-<p>The standard story about microkernels goes like this: they were tried, in Mach, and they were slow, and the argument was settled in the 1990s.</p>
+<p>The usual story about microkernels is that they were tried, in Mach, they were slow, and the argument was settled in the 1990s.</p>
 
-<p>That story is wrong, and QNX is the reason I know it is wrong. QNX shipped a microkernel commercially for decades, in cars and medical equipment and industrial control - places where "the system paused for 40 milliseconds" is not a complaint, it is an incident. It was fast, and it was fast in the way that mattered: predictably.</p>
+<p>QNX is how I know that story is wrong. QNX shipped a microkernel commercially for decades, in cars, medical equipment and industrial control, where "the system paused for 40 milliseconds" is an incident and not a complaint. It was fast in the way that mattered there, which is predictably.</p>
 
 <p>The whole system is built on three operations:</p>
 
@@ -145,21 +145,21 @@
     returns  &lt;-------------------------   MsgReply
 </pre>
 
-<p>Send, receive, reply. A driver is a process. The filesystem is a process. The network stack is a process. You can kill the network stack and start it again, on a running machine, and the machine keeps running.</p>
+<p>Send, receive, reply. A driver is a process. The filesystem is a process. The network stack is a process. You can kill the network stack and start it again on a running machine, and the machine keeps running.</p>
 
-<p><b>Why it was fast where Mach was slow</b> is worth understanding, because it is the difference between "microkernels are slow" and "that microkernel was slow". Mach's IPC was asynchronous and buffered: messages were queued, copied, managed. QNX's is a synchronous rendezvous - the sender blocks, the kernel switches straight to the receiver, and nothing is queued because nothing needs to be. Later, L4 showed the same thing in a research setting by cutting IPC cost by more than an order of magnitude, and seL4 went further and <i>proved</i> its kernel correct.</p>
+<p><b>Why it was fast where Mach was slow</b> is the difference between "microkernels are slow" and "that microkernel was slow". Mach's IPC was asynchronous and buffered, so messages were queued, copied and managed. QNX's is a synchronous rendezvous. The sender blocks, the kernel switches straight to the receiver, and nothing is queued because nothing needs to be. Later L4 showed the same thing in research, cutting IPC cost by more than an order of magnitude, and seL4 went further and <i>proved</i> its kernel correct.</p>
 
-<p>Kosmos's IPC is QNX's shape, for QNX's reasons. A call in Nebula is a synchronous rendezvous with nothing buffered in the kernel - and, since October 2026, so is QNX's other half: a <b>pulse</b>, sixteen bytes of news sent without waiting, queued on an endpoint in a ring of thirty-two (<a href="../system/nebula.html">Nebula</a>).</p>
+<p>Kosmos's IPC has QNX's shape, for QNX's reasons. A call in Nebula is a synchronous rendezvous with nothing buffered in the kernel. Since October 2026 it also has QNX's other half, the <b>pulse</b>: sixteen bytes of news sent without waiting, queued on an endpoint in a ring of thirty-two (<a href="../system/nebula.html">Nebula</a>).</p>
 
-<p><b>What it costs</b>, and the first page already named the number: every one of those arrows is a boundary crossing. On this system a Lua-to-C crossing costs about nine microseconds, which is roughly the time to write two thousand pixels. That is not a rounding error, and there is a whole rule that follows from it (<a href="../programming/drawing.html">Drawing</a>). Asynchrony, when it is genuinely needed, gets built on top - which is also QNX's answer.</p>
+<p><b>What it costs</b> is the number the first page already gave: every one of those arrows is a boundary crossing. On this system a Lua-to-C crossing costs about nine microseconds, roughly the time to write two thousand pixels. That is a real cost, and a whole rule follows from it (<a href="../programming/drawing.html">Drawing</a>). When asynchrony is really needed, it is built on top, which is also what QNX does.</p>
 
-<h2>BeOS: the one I still miss</h2>
+<h2>BeOS</h2>
 
-<p>BeOS is the system this one owes its personality to.</p>
+<p>BeOS is the system Kosmos owes its personality to, and the one I still miss.</p>
 
-<p>It was built, from the start, around the machine feeling <i>immediate</i>. Everything was threaded - every window had its own thread, so a program busy doing something could not stop its own window from redrawing, let alone anybody else's. Input ran at high priority because input is what the person is doing. The whole system was tuned for latency in the way IRIX was, but for a desktop rather than a graphics workstation.</p>
+<p>It was built from the start so that the machine felt <i>immediate</i>. Everything was threaded. Every window had its own thread, so a program busy doing something could not stop its own window from redrawing, let alone anybody else's. Input ran at high priority because input is what the person is doing. The whole system was tuned for latency the way IRIX was, for a desktop instead of a graphics workstation.</p>
 
-<p>And then there was the filesystem, which is the part I have never really got over.</p>
+<p>And then there was the filesystem, which I have never really got over.</p>
 
 <pre>
    The ordinary way                      The BeOS way
@@ -175,61 +175,61 @@
    two things that can disagree          one thing
 </pre>
 
-<p>A file in BFS had typed attributes - not a magic number guessed from the contents, actual typed fields. Attributes could be indexed. Queries against those indices were a filesystem operation, live, and fast regardless of how many files there were.</p>
+<p>A file in BFS had typed attributes. These were actual typed fields, where other systems guessed a type from a magic number in the contents. Attributes could be indexed, and queries against those indices were a filesystem operation, live, and fast however many files there were.</p>
 
-<p>The consequence people remember is the email client: every message was a <i>file</i>, with <code>From</code> and <code>Subject</code> and <code>When</code> as attributes, and your inbox was a query. There was no mail database. The filesystem was the database, and any program could participate without asking anyone's permission.</p>
+<p>What people remember is the email client. Every message was a <i>file</i>, with <code>From</code>, <code>Subject</code> and <code>When</code> as attributes, and your inbox was a query. There was no mail database. The filesystem was the database, and any program could use it without asking anyone's permission.</p>
 
-<p><b>What it cost.</b> Two things, and both are honest.</p>
+<p><b>What it cost.</b> Two things.</p>
 
-<p>First, BeOS was monolithic. Drivers and the filesystem lived in the kernel, and nothing could be replaced while the system ran. The responsiveness came from good engineering inside one address space, not from isolation.</p>
+<p>First, BeOS was monolithic. Drivers and the filesystem lived in the kernel, and nothing could be replaced while the system ran. The responsiveness came from good engineering inside one address space. Isolation had nothing to do with it.</p>
 
-<p>Second - and this is the more interesting one - <b>they tried the ambitious version first and pulled it.</b> Early BeOS had a real relational database underneath the filesystem. It was pulled before release because it was hideously complex to maintain and cost too much performance, and it was replaced with a filesystem <i>shaped like</i> a database: attributes and indices, no general query engine. They lost very little that anybody missed.</p>
+<p>Second, and this one is more interesting, <b>they tried the ambitious version first and pulled it.</b> Early BeOS had a real relational database underneath the filesystem. It was pulled before release because it was hideously complex to maintain and cost too much performance. In its place came a filesystem <i>shaped like</i> a database, with attributes and indices and no general query engine. They lost very little that anybody missed.</p>
 
-<p>That is the most useful warning in this book, and Kosmos takes it directly: build the specific thing that solves the actual case, not the general machine that could solve cases nobody has.</p>
+<p>That is the most useful warning in this book, and Kosmos takes it directly: build the specific thing that solves the actual case, and leave the general machine for cases nobody has yet.</p>
 
-<h2>Haiku: what happens when you keep the ideas and add POSIX</h2>
+<h2>Haiku</h2>
 
-<p>Haiku is a remarkable piece of work - an open-source reimplementation of BeOS that actually runs, with the queries and the attributes and the message-passing API intact.</p>
+<p>Haiku is an impressive piece of work. It is an open-source reimplementation of BeOS that actually runs, with the queries, the attributes and the message-passing API intact.</p>
 
 <p>It also has a POSIX layer, because otherwise there would be almost no software for it.</p>
 
-<p>And so most software on Haiku is POSIX software, and it ignores the attributes, ignores the queries, and ignores the message system. The good ideas are still in there. They are just not what anything is built on.</p>
+<p>So most software on Haiku is POSIX software, and it ignores the attributes, the queries and the message system. The good ideas are still in there. Hardly anything is built on them.</p>
 
 <p>It is OS/2's lesson again, on a system I like a great deal, and it is the second reason the first page's refusal is written the way it is.</p>
 
-<p>The other thing Haiku taught me is about scope. Twenty years, dozens of contributors, and the hardest single problem is the web browser - because a modern browser is thirty million lines that assume a POSIX system, threads, a JIT, a GPU and a full network stack. <b>Any project that wants to be somebody's daily machine has signed up to that.</b></p>
+<p>Haiku also taught me something about scope. Twenty years, dozens of contributors, and the hardest single problem is the web browser, because a modern browser is thirty million lines that assume a POSIX system, threads, a JIT, a GPU and a full network stack. <b>Any project that wants to be somebody's daily machine has signed up for that.</b></p>
 
 <p class="note"><i>Since this was written.</i> This paragraph ended "and this one has not". In November 2026 this one did: WebKit runs on Kosmos as JetSki, with its JIT, its threads and a POSIX layer inside its own processes and nowhere else (<a href="../system/web.html">The web</a>), and a list of what a daily machine still needs was agreed the same month.</p>
 
-<h2>Windows NT and macOS: two hybrids, and what "hybrid" really means</h2>
+<h2>Windows NT and macOS</h2>
 
-<p>Both of these are microkernel-influenced designs that moved things back into the kernel for speed. That sounds like an accusation. It is not - it is the trade-off being made deliberately, and it is worth studying because of how it turned out.</p>
+<p>Both are designs influenced by microkernels that moved things back into the kernel for speed. That can sound like an accusation. It was a trade-off made on purpose, and how it turned out is worth studying.</p>
 
-<p><b>Windows NT</b> was designed with a small executive and subsystems around it, and the graphics and windowing system lived in userspace. In NT 4, it was moved into the kernel, because the crossings cost too much and the UI felt slow.</p>
+<p><b>Windows NT</b> was designed with a small executive and subsystems around it, and the graphics and windowing system lived in userspace. In NT 4 it was moved into the kernel, because the crossings cost too much and the UI felt slow.</p>
 
-<p>It worked. It was also, for years afterwards, one of the largest sources of crashes and of privilege-escalation bugs in the system, because a font parser and a window manager were now running with full power over the machine.</p>
+<p>It worked. For years afterwards it was also one of the largest sources of crashes and privilege-escalation bugs in the system, because a font parser and a window manager were now running with full power over the machine.</p>
 
-<p><b>That is the single most relevant precedent for this project</b>, because Kosmos has put its window manager in userspace and declared that it will stay there. It is two processes now: a window server in C that composes the windows' surfaces and routes input, and Astra's shell in Lua that keeps placement, focus, menus and the look - and every window draws itself, in its own process. NT tried userspace and retreated, on hardware where the crossing was more expensive than it is now and with a workload that had no other choice. If Kosmos's compositor is too slow, that is not a surprising outcome. It is the outcome the most heavily-resourced attempt at this got.</p>
+<p><b>That is the precedent that matters most for this project</b>, because Kosmos has put its window manager in userspace and says it will stay there. It is two processes now. A window server in C composes the windows' surfaces and routes input, and Astra's shell in Lua keeps placement, focus, menus and the look. Every window draws itself, in its own process. NT tried userspace and retreated, on hardware where the crossing cost more than it does now and with a workload that had no other choice. If Kosmos's compositor turns out too slow, nobody should be surprised. It is what happened to the attempt with the most money behind it.</p>
 
-<p><b>macOS's XNU</b> is Mach and BSD in one address space. The Mach parts give it the structure; the BSD parts give it the Unix system; putting them in one address space avoids paying for the boundary between them. Apple made the pragmatic choice and shipped the most successful desktop Unix there has ever been.</p>
+<p><b>macOS's XNU</b> is Mach and BSD in one address space. The Mach parts give it the structure, the BSD parts give it the Unix system, and having both in one address space means nobody pays for the boundary between them. Apple made the practical choice and shipped the most successful desktop Unix there has ever been.</p>
 
-<p>Neither of these is a failure of nerve. They are engineers looking at a measured cost and deciding it was too high. The right response to that is not to ignore them; it is to measure, on your own hardware, and to be willing to find out they were right.</p>
+<p>Neither of these was cowardice. Engineers looked at a measured cost and decided it was too high. The right answer to that is to measure on your own hardware, and be willing to find out they were right.</p>
 
-<h2>The ones I read about rather than ran</h2>
+<h2>Plan 9, the Lisp Machines and Oberon</h2>
 
-<p>Three systems shaped Kosmos that I never used in anger, and honesty demands that distinction.</p>
+<p>Three systems shaped Kosmos that I never used for real work, and I should say so.</p>
 
-<p><b>Plan 9</b> asked what Unix would look like if it actually finished the job. Unix says everything is a file and then makes exceptions - <code>ioctl</code> is the admission that some things are not. Plan 9 removed the exceptions, and added the idea Kosmos leans on hardest: <b>the namespace is per-process.</b> Not one tree with permissions on the branches; a private view assembled for each process out of what it was given. That is where the first page's "what you did not mount does not exist" comes from.</p>
+<p><b>Plan 9</b> asked what Unix would look like if it actually finished the job. Unix says everything is a file and then makes exceptions; <code>ioctl</code> is the admission that some things are not. Plan 9 removed the exceptions and added the idea Kosmos relies on most: <b>the namespace is per-process.</b> Each process gets a private view assembled from what it was given, where Unix has one tree with permissions on the branches. That is where the first page's "what you did not mount does not exist" comes from.</p>
 
-<p><b>The Lisp Machines</b> were systems where the running image was the system, inspectable and changeable while it ran, with no distinction between the thing you were building and the thing you were using. Kosmos's userland was made a dynamic language for that reason. They also died, and they died because they needed custom hardware to be fast - which is why this runs on machines you can buy.</p>
+<p><b>The Lisp Machines</b> were systems where the running image was the system. You could inspect it and change it while it ran, and there was no difference between the thing you were building and the thing you were using. Kosmos's userland was given a dynamic language for that reason. The Lisp Machines also died, because they needed custom hardware to be fast, which is why this one runs on machines you can buy.</p>
 
-<p class="note"><i>Since this was written.</i> The Lisp Machine idea is the one Kosmos tried hardest and gave up. A server's code was once replaced while a client was mid-conversation with it; then the servers moved to C, there is no dynamic linking, and hot reload was removed in September 2026. What remains of the idea is the prompt, where Lua is typed and run at once, and the IDE.</p>
+<p class="note"><i>Since this was written.</i> The Lisp Machine idea is the one Kosmos tried hardest and gave up. A server's code was once replaced while a client was mid-conversation with it. Then the servers moved to C, there is no dynamic linking, and hot reload was removed in September 2026. What remains of the idea is the prompt, where Lua is typed and run at once, and the IDE.</p>
 
-<p><b>Oberon</b> treated the <i>total complexity of the system</i> as a hard design constraint, on the grounds that a system should fit in one person's head. That constraint is the reason this project keeps an eye on its own size, and the reason the kernel refuses to learn what a file is.</p>
+<p><b>Oberon</b> treated the <i>total complexity of the system</i> as a hard design constraint, on the grounds that a system should fit in one person's head. That is why this project keeps an eye on its own size, and why the kernel refuses to learn what a file is.</p>
 
-<h2>The notes, collected</h2>
+<h2>What Kosmos takes from each</h2>
 
-<p>Everything above, as a table. Left column is what I took; right column is what taking it costs, because a list of features without its bill is a brochure.</p>
+<p>Everything above, as a table. One column is what I took and the next is what taking it costs. A list of features without the bill would be a brochure.</p>
 
 <table>
 <tr><th>From</th><th>What Kosmos takes</th><th>What it costs</th></tr>
@@ -247,31 +247,31 @@
 
 <h2>What I looked at and left out</h2>
 
-<p>Four, with reasons, because the rejections say as much as the choices.</p>
+<p>Four things, with reasons, because what I rejected says as much as what I chose.</p>
 
-<p><b>A single-level store, as the AS/400 had it</b> - one address space for everything, with persistence as a property of memory rather than a thing you do to files. It is beautiful and it needs tagged memory in hardware to be safe. The AS/400 had that. A Raspberry Pi does not.</p>
+<p><b>A single-level store, as the AS/400 had it.</b> One address space for everything, with persistence as a property of memory instead of something you do to files. It is beautiful, and it needs tagged memory in hardware to be safe. The AS/400 had that. A Raspberry Pi does not.</p>
 
-<p><b>SOM, OS/2's object model.</b> Interface definitions, generated stubs, two descriptions of every interface to keep in agreement. The work it creates is never in the interesting part of the problem. Kosmos's answer was that both ends of every conversation speak the same language, so there is nothing to describe twice.</p>
+<p><b>SOM, OS/2's object model.</b> Interface definitions, generated stubs, and two descriptions of every interface to keep in agreement. The work it creates is never in the interesting part of the problem. Kosmos's answer was that both ends of every conversation speak the same language, so there is nothing to describe twice.</p>
 
-<p class="note"><i>Since this was written.</i> At the boundary of a system server there is now one description: a header in <code>user/include/</code> that both sides compile against. That is an interface definition, but there is one copy of it and no generated stub, and the two sides cannot drift because a change to it is a compile of both. Above the servers - inside a program, and between a program and the window manager - the answer is still a Lua table.</p>
+<p class="note"><i>Since this was written.</i> At the boundary of a system server there is now one description: a header in <code>user/include/</code> that both sides compile against. That is an interface definition, but there is one copy of it and no generated stub, and the two sides cannot drift apart because a change to it means compiling both. Above the servers, inside a program and between a program and the window manager, the answer is still a Lua table.</p>
 
-<p><b>Custom hardware.</b> It is what killed the Lisp Machines and it is what killed most of the interesting systems of that era. Whatever this is, it runs on machines anybody can buy.</p>
+<p><b>Custom hardware.</b> It killed the Lisp Machines and most of the interesting systems of that era. Whatever Kosmos is, it runs on machines anybody can buy.</p>
 
-<p><b>Plan 9's purity about starting over.</b> Plan 9 was right about nearly everything and asked you to throw away everything you had. Kosmos uses the firmware that is already on the machine, boots the way the machine boots, and takes the hardware as it finds it.</p>
+<p><b>Plan 9's insistence on starting over.</b> Plan 9 was right about nearly everything and asked you to throw away everything you had. Kosmos uses the firmware that is already on the machine, boots the way the machine boots, and takes the hardware as it finds it.</p>
 
-<h2>Why this is one system and not a list</h2>
+<h2>How the pieces fit together</h2>
 
-<p>Reading back over that table, the obvious objection is that it is a shopping list - the good bits of eight systems, which is what everybody thinks they are building right up until the parts refuse to fit.</p>
+<p>Reading back over that table, the obvious objection is that it is a shopping list: the good bits of eight systems. Everybody thinks they are building that, right up until the parts refuse to fit.</p>
 
-<p>The thing that was to make it one system rather than a collage is the sentence from the first page:</p>
+<p>What was meant to make it one system is the sentence from the first page:</p>
 
 <blockquote><p>The protocol between servers is the data model of the userland language.</p></blockquote>
 
-<p>Look at what that single decision does to the list. QNX's message passing needs a message format, and the format is a Lua table, so there is nothing to marshal. Plan 9's one-protocol-for-everything needs a universal representation of a resource, and a Lua table is one. BeOS's typed attributes need somewhere to put types, and a table has them. The Lisp Machine's live image needs code that can be replaced at runtime, which is what a dynamic language does.</p>
+<p>Look at what that one decision does to the list. QNX's message passing needs a message format, and the format is a Lua table, so there is nothing to marshal. Plan 9's one protocol for everything needs a universal way to represent a resource, and a Lua table is one. BeOS's typed attributes need somewhere to put types, and a table has them. The Lisp Machine's live image needs code that can be replaced at runtime, which a dynamic language can do.</p>
 
-<p>They fit because they are all the same decision seen from different sides. That was the bet the project made.</p>
+<p>They fit because they are the same decision from different sides. That was the bet the project made.</p>
 
-<p class="note"><i>Since this was written.</i> Half of the bet came off. Inside programs and up to the window manager, the table is still what makes Kosmos one mentality from the prompt upward. At the door of the system it was replaced by a declared struct - <i>the language's data model where the shape is the caller's to choose, a declared struct where the shape is agreed</i> - and the live image went with hot reload. What holds the list together now is less one sentence than two rules: what you were not handed you cannot name, and what the protocol has no field for you cannot say. <a href="principles.html">The principles</a> is the account of both.</p>
+<p class="note"><i>Since this was written.</i> Half of the bet came off. Inside programs and up to the window manager, the table is still what makes Kosmos work the same way from the prompt upward. At the door of the system it was replaced by a declared struct (<i>the language's data model where the shape is the caller's to choose, a declared struct where the shape is agreed</i>), and the live image went with hot reload. What holds the list together now is two rules: what you were not handed you cannot name, and what the protocol has no field for you cannot say. <a href="principles.html">The principles</a> covers both.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="why.html">Previous: What Kosmos is, and who it is for</a>

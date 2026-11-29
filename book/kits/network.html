@@ -14,21 +14,21 @@
 
 <p class="part">Programming Kosmos - The kits</p>
 <h1>The Network Kit</h1>
-<p class="lead">The network stack's protocol, written once: this machine's address, names, pings, TCP connections, listeners, datagrams, the tunnel, and downloads that go straight to a region.</p>
+<p class="lead">The network stack's protocol, written once. It covers this machine's address, names, pings, TCP connections, listeners, datagrams, the tunnel, and downloads that go straight into a region.</p>
 
 <h2>What it is for</h2>
 
-<p>The network stack is a server, <code>net</code>, mounted at <code>/Network</code>. It speaks a declared shape, <code>user/include/netproto.h</code>: fixed requests and replies, with no tables and no text. The Network Kit is the side that builds those requests, so a program says <code>ping(where, 1)</code> and never writes a byte offset. It is in C for the reason the console kit is - one layout on the wire, not two implementations in two languages that could disagree about padding - and not for speed: a ping happens when somebody types.</p>
+<p>The network stack is a server, <code>net</code>, mounted at <code>/Network</code>. It speaks a declared shape, <code>user/include/netproto.h</code>: fixed requests and replies, with no tables and no text. The Network Kit builds those requests, so a program says <code>ping(where, 1)</code> and never writes a byte offset. It is in C for the same reason the console kit is. There is one layout on the wire, and no second implementation in another language that could disagree with it about padding. Speed has nothing to do with it, since a ping happens when somebody types.</p>
 
-<p><b>A connection's bytes never travel as messages.</b> When a connection opens, the stack hands back a region holding two rings, one each way (<code>tcpring.h</code>). Writing is a copy into one ring and a short message saying "there is more"; reading is a copy out of the other. Nothing is built per byte.</p>
+<p><b>A connection's bytes never travel as messages.</b> When a connection opens, the stack hands back a region holding two rings, one each way (<code>tcpring.h</code>). Writing is a copy into one ring and a short message saying "there is more". Reading is a copy out of the other ring. Nothing is built per byte.</p>
 
-<p>Every program that touches the network stands on it: <code>ping</code>, <code>fetch</code>, <code>telnet</code>, <code>httpd</code>, Mail, Maps' tiles, Xavier's model downloads, Network Monitor's page in System Monitor, and <code>wgd</code>, the VPN's process. The libraries <code>/Kosmos/Libraries/http.lua</code> and <code>netstream.lua</code> are written on it, and so is the <a href="tls.html">TLS Kit</a>.</p>
+<p>Every program that uses the network goes through it: <code>ping</code>, <code>fetch</code>, <code>telnet</code>, <code>httpd</code>, Mail, Maps' tiles, Xavier's model downloads, Network Monitor's page in System Monitor, and <code>wgd</code>, the VPN's process. The libraries <code>/Kosmos/Libraries/http.lua</code> and <code>netstream.lua</code> are built on it, and so is the <a href="tls.html">TLS Kit</a>.</p>
 
 <h2>Reaching it</h2>
 
 <p>There are two doors, and most programs want the first.</p>
 
-<p><b>Through the namespace.</b> The functions below are also on <code>fs</code>, each taking a path in place of a capability - usually <code>"/Network"</code>. The namespace resolves the path, checks that what is mounted there really is a network stack, and hands the kit the capability. A program that was not given <code>/Network</code> has no network:</p>
+<p><b>Through the namespace.</b> The functions below are also on <code>fs</code>, each taking a path in place of a capability, usually <code>"/Network"</code>. The namespace resolves the path, checks that what is mounted there really is a network stack, and hands the kit the capability. A program that was not given <code>/Network</code> has no network.</p>
 
 <table>
 <tr><th>On <code>fs</code></th><th>The kit's</th></tr>
@@ -52,7 +52,7 @@
 local cap = fs.capability("/Network")     -- the index this process holds for it
 local info = net.info(cap)</pre>
 
-<p>The capability is a parameter rather than something the kit finds for itself on purpose: a kit that resolved <code>/Network</code> on its own would be a way around whoever decided not to mount it.</p>
+<p>The capability is a parameter on purpose. If the kit resolved <code>/Network</code> by itself, it would be a way around whoever decided not to mount it.</p>
 
 <pre class="try" data-expect="/Kosmos/Kits/network|connect|download|resolve|tun"><kbd>kosmos&gt; kits network</kbd>
 /Kosmos/Kits/network
@@ -73,7 +73,7 @@ local info = net.info(cap)</pre>
 
 <h2>An example</h2>
 
-<p>A web page fetched by hand: a name looked up, a connection opened, a request written into its ring and the answer read back until the far end hangs up - then the answer's first line printed and its body saved as <code>/Home/example.html</code>. Save the program as <code>/Home/fetch.lua</code> and type <code>cd /Home</code> and <code>./fetch.lua</code>; it works under QEMU's own network:</p>
+<p>This program fetches a web page by hand. It looks up a name, opens a connection, writes a request into its ring and reads the answer back until the far end hangs up. Then it prints the answer's first line and saves the body as <code>/Home/example.html</code>. Save the program as <code>/Home/fetch.lua</code> and type <code>cd /Home</code> and <code>./fetch.lua</code>; it works under QEMU's own network:</p>
 
 <pre class="code">local net = use("/Kosmos/Kits/network")
 local cap = fs.capability("/Network")
@@ -105,7 +105,7 @@ print(reply:match("^[^\r\n]*"))                   -- HTTP/1.0 200 OK, or why not
 fs.write("/Home/example.html", reply:match("\r\n\r\n(.*)$") or "")
 print(#reply .. " bytes; the page is in /Home/example.html")</pre>
 
-<p><code>http.lua</code> does the same with more care, HTTPS among it through the <a href="tls.html">TLS Kit</a>. And at a plain prompt, the stack asked what it is, through the namespace and through the kit:</p>
+<p><code>http.lua</code> does the same more carefully, and does HTTPS too through the <a href="tls.html">TLS Kit</a>. At a plain prompt you can ask the stack what it is, once through the namespace and once through the kit:</p>
 
 <pre class="try" data-expect="card true|kit card true"><kbd>kosmos&gt; fs.write("/Temporary/net.lua", [[local info = fs.net_info("/Network") print("card " .. tostring(info.card) .. ", by " .. info.addressed_by) local net = use("/Kosmos/Kits/network") print("kit card " .. tostring(net.info(fs.capability("/Network")).card))]])</kbd>
 <kbd>kosmos&gt; /Temporary/net.lua</kbd>
@@ -116,7 +116,7 @@ kit card true
 <h2>Addresses, times and failures</h2>
 
 <ul>
-<li><b>An address is a string of four bytes</b>, not <code>"10.0.2.15"</code>. Text is a presentation and belongs to the program that shows it: <code>("%d.%d.%d.%d"):format(a:byte(1, 4))</code>. Anything other than four bytes is an error, <i>an address is four bytes</i>.</li>
+<li><b>An address is a string of four bytes</b>. Text such as <code>"10.0.2.15"</code> is for showing to a person, and the program that shows it makes it: <code>("%d.%d.%d.%d"):format(a:byte(1, 4))</code>. Anything other than four bytes is an error, <i>an address is four bytes</i>.</li>
 <li><b>Waits are in scheduler ticks</b> (<code>ticks</code> arguments), and a ping's round trip comes back in <b>counter ticks</b>, undivided: divide by <code>counter_hz</code> from <code>fs.read("/Devices/cpu")</code>. The two clocks differ by a different factor on every machine.</li>
 <li><b>A failure is three values</b>: nil, the stack's number, and a sentence to show a person. The numbers are <code>netproto.h</code>'s:</li>
 </ul>
@@ -144,7 +144,7 @@ kit card true
 
 <dl>
 <dt>net.info(cap) &rarr; table | nil, why</dt>
-<dd>What this stack is: <code>card</code> (false is not an error - a machine with no network is still a machine), <code>mac</code> (six bytes), <code>mtu</code>, <code>address</code>, <code>netmask</code>, <code>gateway</code>, <code>dns</code>, and <code>addressed_by</code>: <code>"given"</code>, <code>"asking"</code> (DHCP under way), <code>"dhcp"</code> or <code>"none"</code>.</dd>
+<dd>What this stack is: <code>card</code> (false is not an error, since a machine with no network is still a machine), <code>mac</code> (six bytes), <code>mtu</code>, <code>address</code>, <code>netmask</code>, <code>gateway</code>, <code>dns</code>, and <code>addressed_by</code>: <code>"given"</code>, <code>"asking"</code> (DHCP under way), <code>"dhcp"</code> or <code>"none"</code>.</dd>
 
 <dt>net.configure(cap, address, netmask, gateway [, dns]) &rarr; true | failure</dt>
 <dd>Gives the machine an address by hand.</dd>
@@ -159,22 +159,22 @@ kit card true
 <dd>One ICMP echo. Blocks until the reply or the stack gives up. The table has <code>seq</code>, <code>ttl</code>, <code>ticks</code> (the round trip in counter ticks), <code>bytes</code> and <code>from</code>.</dd>
 
 <dt>net.connect(cap, address, port [, at_once [, ring_bytes]]) &rarr; conn | failure</dt>
-<dd>A TCP connection. Blocks until the far end answers or the stack gives up - unless <code>at_once</code>, which hands the connection back while it is still opening, so a program can open several and write into the ring during the handshake. <code>ring_bytes</code> asks for rings of at least that size each way: the ring is the window a round trip can carry, so a download from far away wants a large one.</dd>
+<dd>A TCP connection. Blocks until the far end answers or the stack gives up. With <code>at_once</code> it hands the connection back while it is still opening, so a program can open several and write into the ring during the handshake. <code>ring_bytes</code> asks for rings of at least that size each way. The ring is the window a round trip can carry, so a download from far away wants a large one.</dd>
 
 <dt>net.listen(cap, port) &rarr; listener | failure</dt>
-<dd>Answers on a port. The listener is a plain number: it has no ring and holds nothing.</dd>
+<dd>Answers on a port. The listener is a plain number. It has no ring and holds nothing.</dd>
 
 <dt>net.accept(cap, listener [, ticks]) &rarr; conn | failure</dt>
-<dd>Waits for somebody to connect - for ever without <code>ticks</code>, which is right for a program with one thing to do and wrong for an event loop.</dd>
+<dd>Waits for somebody to connect, for ever if there is no <code>ticks</code>. That suits a program with one thing to do and is wrong for an event loop.</dd>
 
 <dt>net.poll(cap, reading, writing, listener, ticks) &rarr; ready, arrived, over</dt>
-<dd>Waits on several at once. <code>reading</code> and <code>writing</code> are lists of connections - two lists, because they are two questions - and <code>listener</code> may be nil. Returns one list of the connections that are ready (or over), in the order they were asked about; whether somebody is waiting on the listener; and whether the listener is gone, as it is after the stack has restarted. This is what lets <code>httpd</code> run a coroutine per connection and resume whichever is ready.</dd>
+<dd>Waits on several at once. <code>reading</code> and <code>writing</code> are lists of connections. They are two lists because they ask two different questions. <code>listener</code> may be nil. Returns one list of the connections that are ready (or over), in the order they were asked about; whether somebody is waiting on the listener; and whether the listener is gone, as it is after the stack has restarted. This is what lets <code>httpd</code> run a coroutine per connection and resume whichever is ready.</dd>
 
 <dt>net.udp(cap, port [, group]) &rarr; port | failure</dt>
 <dd>A port for datagrams, 0 for any free one, joining a multicast group when one is named (four bytes, 224.0.0.0 to 239.255.255.255). The handle is a connection's, with <code>send</code> and <code>receive</code> in place of <code>write</code> and <code>read</code>.</dd>
 
 <dt>net.stats(cap) &rarr; table</dt>
-<dd>What has gone in and out since the stack started: <code>bytes_in</code>, <code>bytes_out</code>, <code>frames_in</code>, <code>frames_out</code>, <code>dropped_in</code>, <code>dropped_out</code>, and <code>connections</code>, a list of <code>{ handle, process, kind, state, remote, local_port, remote_port, bytes_in, bytes_out }</code> where <code>kind</code> is <code>"tcp"</code>, <code>"listener"</code> or <code>"udp"</code> and <code>state</code> <code>"opening"</code>, <code>"open"</code> or <code>"closed"</code>. Running totals, never rates: a rate is two readings' difference, and only the caller knows how far apart it wants them.</dd>
+<dd>What has gone in and out since the stack started: <code>bytes_in</code>, <code>bytes_out</code>, <code>frames_in</code>, <code>frames_out</code>, <code>dropped_in</code>, <code>dropped_out</code>, and <code>connections</code>, a list of <code>{ handle, process, kind, state, remote, local_port, remote_port, bytes_in, bytes_out }</code> where <code>kind</code> is <code>"tcp"</code>, <code>"listener"</code> or <code>"udp"</code> and <code>state</code> <code>"opening"</code>, <code>"open"</code> or <code>"closed"</code>. These are running totals. A rate is the difference between two readings, and only the caller knows how far apart it wants them.</dd>
 
 <dt>net.tun(cap, spec) &rarr; tun | failure</dt>
 <dd>Opens <code>tun0</code>, the VPN's interface: a handle whose ring carries whole IP packets each way. <code>spec</code> is <code>{ address, server, dns, mtu, up, kill_switch, routes = { { address, prefix }, ... } }</code>. One tunnel at a time. Only a program that declares <code>kosmos: needs tunnel</code> is handed the stack's tunnel door; <code>/Network</code>, which every program has, cannot open one. For <code>wgd</code>, the <a href="wireguard.html">WireGuard</a> process.</dd>
@@ -187,11 +187,11 @@ kit card true
 
 <dl>
 <dt>conn:write(bytes) &rarr; taken</dt>
-<dd>Copies into the outgoing ring and tells the stack. Returns how many bytes were taken, which may be fewer than offered when the ring is full: a caller faster than the network has to find that out.</dd>
+<dd>Copies into the outgoing ring and tells the stack. Returns how many bytes were taken, which may be fewer than offered when the ring is full. A caller writing faster than the network can send finds out that way.</dd>
 <dt>conn:read([most]) &rarr; bytes | nil</dt>
-<dd>Whatever has arrived, or at most <code>most</code> of it. Nil means nothing is waiting - not an error and not the end. Bytes that arrived before the far end hung up are still readable after.</dd>
+<dd>Whatever has arrived, or at most <code>most</code> of it. Nil means nothing is waiting. It is neither an error nor the end. Bytes that arrived before the far end hung up are still readable after.</dd>
 <dt>conn:wait([ticks]) &rarr; boolean</dt>
-<dd>Blocks until something arrives or the connection closes, rather than spinning on <code>read</code>.</dd>
+<dd>Blocks until something arrives or the connection closes, so a program does not have to spin on <code>read</code>.</dd>
 <dt>conn:closed() &rarr; boolean</dt>
 <dd>Whether the far end has finished.</dd>
 <dt>conn:close()</dt>
@@ -201,7 +201,7 @@ kit card true
 <dt>port:receive() &rarr; bytes, address, port | nil</dt>
 <dd>The next datagram and who sent it; nil when none is waiting. On a tunnel, the next packet routed into it.</dd>
 <dt>port:port() &rarr; number</dt>
-<dd>Which port it is bound to - the one asked for, or the one given.</dd>
+<dd>Which port it is bound to: the one asked for, or the one given.</dd>
 <dt>tun:state(up, kill_switch) &rarr; dropped</dt>
 <dd>Tells the stack how the tunnel's session stands; answers how many packets the kill switch has dropped.</dd>
 </dl>
@@ -210,12 +210,12 @@ kit card true
 
 <ul>
 <li><b>The Lua door</b> is <code>user/kits/network/net_kosmos.c</code>; requests and replies are structs on the C stack, never Lua strings.</li>
-<li><b>The door for C</b> is <code>netclient.h</code> - the same conversation for a server or a kit with no Lua: Maps' tile server, the SMB Kit, the sandboxes' network, and the POSIX layer's sockets that ported code such as JetSki's network process calls (<code>runtime/posix/socket.c</code>). <code>httpc.h</code> is a stepped HTTP client on top of it, which can stream a body into a sink, and <code>download.c</code> is that client, the TLS core and a region put together.</li>
-<li><b>Regions, not messages, for data</b>: every connection is two single-producer, single-consumer rings in a region the stack and the program both map; the indices are the only thing both touch. The poll set and the statistics come back in regions the program keeps and reuses, so a server's loop makes no garbage.</li>
-<li><b>Nothing here waits on the network</b> except the calls documented as blocking - <code>resolve</code>, <code>ping</code>, <code>connect</code>, <code>accept</code>, <code>wait</code>, <code>poll</code> - and in each the stack parks the caller and goes on serving others.</li>
+<li><b>The door for C</b> is <code>netclient.h</code>, the same conversation for a server or a kit with no Lua: Maps' tile server, the SMB Kit, the sandboxes' network, and the POSIX layer's sockets that ported code such as JetSki's network process calls (<code>runtime/posix/socket.c</code>). <code>httpc.h</code> is a stepped HTTP client on top of it, which can stream a body into a sink, and <code>download.c</code> is that client, the TLS core and a region put together.</li>
+<li><b>Data travels in regions</b>: every connection is two single-producer, single-consumer rings in a region the stack and the program both map; the indices are the only thing both touch. The poll set and the statistics come back in regions the program keeps and reuses, so a server's loop makes no garbage.</li>
+<li><b>Nothing here waits on the network</b> except the calls documented as blocking: <code>resolve</code>, <code>ping</code>, <code>connect</code>, <code>accept</code>, <code>wait</code> and <code>poll</code>. In each of them the stack parks the caller and goes on serving others.</li>
 </ul>
 
-<p>How the stack itself works - the card, ARP, IP, TCP, DHCP, the routing table - is <a href="../system/network.html">The network stack</a>.</p>
+<p>How the stack itself works (the card, ARP, IP, TCP, DHCP, the routing table) is described in <a href="../system/network.html">The network stack</a>.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="mp3.html">Previous: The MP3 Kit</a>

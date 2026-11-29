@@ -18,9 +18,9 @@
 <p class="lead">Astra is the desktop: the window manager and the window
 server that composes the screen, the Deskbar, the dock and the launcher pad,
 notification banners, the looks, and the UI kit every application is drawn
-with. The applications that run on it - Tracker, the IDE, JetSki - are
-Kosmos's, not Astra. This page is about how a window gets from a program
-to the screen, and why it gets there quickly.</p>
+with. The applications that run on it, such as Tracker, the IDE and JetSki,
+belong to Kosmos and are not part of Astra. This page is about how a window
+gets from a program to the screen, and why it gets there quickly.</p>
 
 <h2>Three parts</h2>
 
@@ -34,10 +34,10 @@ leaving it frozen. It treats the window manager as untrusted, like any
 other client.</dd>
 <dt>The window manager, Lua</dt>
 <dd><code>user/bin/programs/wm.lua</code> and the parts in
-<code>user/lib/wm/</code>: what a person does - focus, moving and resizing,
-the Deskbar, the dock, <kbd>Super</kbd>+<kbd>Tab</kbd>, game mode,
-shortcuts - and the description of the desktop it hands the window server
-each frame.</dd>
+<code>user/lib/wm/</code>. It handles what a person does: focus, moving and
+resizing, the Deskbar, the dock, <kbd>Super</kbd>+<kbd>Tab</kbd>, game mode
+and shortcuts. Each frame it hands the window server a description of the
+desktop.</dd>
 <dt>The UI kit, Lua over C</dt>
 <dd><code>user/lib/ui.lua</code>, in each application's own process. It lays
 out the controls and draws them into the window's own surface. Every pixel
@@ -45,26 +45,27 @@ loop is C, in the graphics kit (<a href="../programming/ui-kit.html">The UI
 kit</a>, <a href="../programming/drawing.html">Drawing</a>).</dd>
 </dl>
 
-<p class="why">Why the split falls there: C for what every frame waits on,
-Lua for what a person decides. The window manager's Lua was measured before
-anyone rewrote it. On two windows going from idle to animating, composing -
-already C, 42 ns a pixel - was 84.7% of a busy pass, the applications'
+<p class="why">The split is there because what every frame waits on is in C,
+and what a person decides is in Lua. The window manager's Lua was measured
+before anyone rewrote it. On two windows going from idle to animating,
+composing (already C, 42 ns a pixel) was 84.7% of a busy pass, the applications'
 requests 10.2%, answering polls 3.5%, and keys, the pointer and reaping
-about 1.3%. Rewriting the window manager in C would have bought a fraction
-of a ninth. The same profile found what was worth fixing: the desktop was
-making 4.2 KB of garbage a pass, nearly all of it marshalling one call. Done
-in C into a reused table, it fell to 0.6 KB, and the worst pass with a
-collection in it from 5.75 ms to 1.40 ms, against a 16 ms frame.</p>
+about 1.3%. Rewriting the window manager in C would have saved a fraction
+of a ninth. The same profile found what was worth fixing. The desktop was
+making 4.2 KB of garbage a pass, nearly all of it from marshalling one call.
+With that call done in C into a reused table, it fell to 0.6 KB, and the worst
+pass with a collection in it went from 5.75 ms to 1.40 ms, against a 16 ms
+frame.</p>
 
-<h2>A frame, from a program to the glass</h2>
+<h2>How a frame reaches the screen</h2>
 
 <ol>
 <li><b>The window draws itself.</b> An application's UI kit draws into a
-shared surface that belongs to its window - pixels in a region, never in a
-Lua table - and says "buffer 2 is ready". Since 9 October every ordinary
-window draws itself this way rather than sending drawing commands to the
-window manager; the window manager's own time on a frame fell from 25 ticks
-to 14.</li>
+shared surface that belongs to its window, with the pixels in a region and
+never in a Lua table, and says "buffer 2 is ready". Since 9 October every
+ordinary window draws itself this way instead of sending drawing commands to
+the window manager. The window manager's own time on a frame fell from 25
+ticks to 14.</li>
 <li><b>The desktop is described.</b> The window manager says, in one
 message, which surfaces are where, in what order, with which shadows and
 which parts changed.</li>
@@ -72,31 +73,31 @@ which parts changed.</li>
 (<code>gfx.scene</code>, <code>scene.c</code>), copying only what was
 damaged, with the vector unit doing the blending. Four windows took 3.53 ms
 in the old composing and 1.59 ms in this one.</li>
-<li><b>It is copied and shown</b> - how depends on the rendering mode,
-below.</li>
+<li><b>It is copied and shown.</b> How that happens depends on the
+rendering mode, below.</li>
 <li><b>The pointer</b> is drawn by the display itself where the display can,
-a 64 by 64 picture laid over the screen, so moving the mouse composes
+as a 64 by 64 picture laid over the screen. Moving the mouse then composes
 nothing at all.</li>
 </ol>
 
 <p>Because a window's pixels are its own surface, a window whose program has
-hung keeps its last picture on the screen and can still be moved; nothing is
+hung keeps its last picture on the screen and can still be moved. Nothing is
 waiting on it.</p>
 
-<p>Measured on the M700: 98.9% of the desktop's passes take under a
-millisecond; a key reaches the screen in 3.8 ms; composing costs 3.4 ns a
-pixel, and dragging a window 1.37 ms a frame.</p>
+<p>On the M700, 98.9% of the desktop's passes take under a millisecond, and a
+key reaches the screen in 3.8 ms. Composing costs 3.4 ns a pixel, and
+dragging a window 1.37 ms a frame.</p>
 
-<p>Not built yet: the window server answering windows' frame requests itself
-instead of passing them through the window manager, and input routed to
-windows in C. Both are designed; today they still go through the window
-manager.</p>
+<p>Two things are designed and not built yet: the window server answering
+windows' frame requests itself instead of passing them through the window
+manager, and input routed to windows in C. Today both still go through the
+window manager.</p>
 
 <h2>Rendering modes</h2>
 
-<p>How a composed frame reaches the screen is a choice, made in Preferences
-or with <code>rendering</code> at the prompt, and each mode adds to the one
-before (<code>WS_OP_RENDERING</code>):</p>
+<p>How a composed frame reaches the screen can be chosen in Preferences or
+with <code>rendering</code> at the prompt. Each mode adds to the one before
+(<code>WS_OP_RENDERING</code>):</p>
 
 <table>
 <tr><th>Mode</th><th>What it does</th><th>Measured, a dragged window, M700</th></tr>
@@ -117,29 +118,39 @@ up</td></tr>
 <tr><td>GPU composing</td><td>Not built.</td><td></td></tr>
 </table>
 
-<p>Page flips is the default because it was the smoothest to use, not the
-cheapest: Blitter copy uses less processor, but the window server sees the
-blitter finish a scheduler tick late, so its frames arrive late by a varying
-amount. A mode a machine cannot have is shown with the reason.</p>
+<p>Page flips is the default because it was the smoothest to use. Blitter
+copy uses less processor, but the window server sees the blitter finish a
+scheduler tick late, so its frames arrive late by a varying amount. A mode a
+machine cannot have is shown with the reason.</p>
+
+<figure>
+<img src="../images/astra-composing.png" alt="A table of six stages - a window draws, the desktop is described, the frame is composed, it is copied to the screen, it is shown, the pointer - in three columns: without the GPU, with the display engine and the blitter as on the M700 at 0.11.270, and with the render engine, still to be built. Measured costs a frame are written in the boxes.">
+<figcaption><b>How a frame is composed, without the GPU and with it</b>, drawn on 17 October 2026 at 0.11.270. The first column is Framebuffer mode; the middle one is Page flips with the cursor plane and the Blitter copy; the third, the GPU composing, is not built. The six stages are the same in every column, and only who does each one changes. From <code>docs/composing.html</code>.</figcaption>
+</figure>
 
 <h2>What a person sees</h2>
 
-<p>The desktop is a file: <code>user/desktops/</code> carries
-<b>Astra</b>, <b>Pewter</b> - a desktop in Mac OS 9's manner with a menu bar,
-reimagined - and <b>Starlight</b>, and the one to use is chosen at boot. A
+<figure>
+<img src="../images/desktop-liquidglass.jpg" alt="The same thirty tiled windows as the desktop picture, in the Liquid Glass look: translucent sidebars and window backgrounds over a bright pink, blue and orange wallpaper.">
+<figcaption><b>The same desktop in Liquid Glass</b>, one of the fourteen looks. The layout is the same in every look. The colours, the fonts and the glass change. <code>make shot</code> takes this one beside the default, 20 November 2026.</figcaption>
+</figure>
+
+<p>The desktop is a file. <code>user/desktops/</code> carries
+<b>Astra</b>, <b>Pewter</b> (a desktop in Mac OS 9's manner with a menu bar,
+reimagined) and <b>Starlight</b>, and the one to use is chosen at boot. A
 look is a file too: fourteen themes in <code>user/themes/</code>, from
 Classic and Night to Liquid Glass, chosen in Appearance and applied to every
 window at once. The desktop scales from 100% to 200%.</p>
 
-<p>Around the windows: the Deskbar, which lists running applications and
-holds indicators; the dock; the launcher pad on <kbd>Super</kbd>;
-<kbd>Super</kbd>+<kbd>Tab</kbd> to switch; edges a window snaps to;
+<p>Around the windows are the Deskbar, which lists running applications and
+holds indicators, the dock, the launcher pad on <kbd>Super</kbd>,
+<kbd>Super</kbd>+<kbd>Tab</kbd> to switch, edges a window snaps to, and
 notification banners. <a href="../using/desktop.html">The desktop</a> is
-how to use them, and <a href="../appendix/keys.html">Every key</a> lists the
+how to use them, and <a href="../appendix/keys.html">Keyboard shortcuts</a> lists the
 shortcuts.</p>
 
 <p>Nothing on this page can be tried at the text prompt, because the
-desktop needs a screen; <code>wm</code> starts it.</p>
+desktop needs a screen. <code>wm</code> starts it.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="devices.html">Previous: Devices and drivers</a>

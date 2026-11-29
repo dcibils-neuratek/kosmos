@@ -14,15 +14,15 @@
 
 <p class="part">Programming Kosmos</p>
 <h1>Drivers</h1>
-<p class="lead">A driver in Kosmos is an ordinary process that happens to drive a piece of hardware: how it finds its device, reaches its registers, is told of its interrupts, and never makes anybody wait - read from the power button's driver, the first one outside the kernel.</p>
+<p class="lead">A driver in Kosmos is an ordinary process that happens to drive a piece of hardware. This page covers how it finds its device, reaches its registers, is told of its interrupts and avoids making anybody wait, with the power button's driver, the first one outside the kernel, as the worked example.</p>
 
-<h2>A driver drives hardware</h2>
+<h2>What counts as a driver</h2>
 
-<p>The test for what is a driver is one line: <b>a driver drives hardware.</b> The Intel Ethernet driver owns a card, so it is a driver. <code>/Drives</code> reads FAT off blocks something else fetched from a stick, so it owns a namespace rather than a device, and it is a server. The tree keeps the line mechanically: <code>tools/test_layout.py</code> fails the gate if anything in <code>user/servers/</code> asks where a device is, maps a device's registers or claims an interrupt, or if a directory under <code>user/drivers/</code> holds nothing that does.</p>
+<p>The test for what is a driver is one line: <b>a driver drives hardware.</b> The Intel Ethernet driver owns a card, so it is a driver. <code>/Drives</code> reads FAT off blocks something else fetched from a stick, so what it owns is a namespace, and it is a server. The tree enforces the line: <code>tools/test_layout.py</code> fails the gate if anything in <code>user/servers/</code> asks where a device is, maps a device's registers or claims an interrupt, or if a directory under <code>user/drivers/</code> holds nothing that does.</p>
 
-<p>Otherwise a driver is built and started exactly as a server is: C, an EL0 process with its own address space, a role number in the one userland image, started by init with the capabilities it needs. What makes it worth the boundary is what a microkernel can do and a monolithic one cannot: <b>a driver's bug is a dead process and a restart, not a dead machine.</b> A process may have an allocator, threads and sleeping locks, so a driver written as one is spared every rule the kernel lives under.</p>
+<p>Otherwise a driver is built and started exactly as a server is: C, an EL0 process with its own address space, a role number in the one userland image, started by init with the capabilities it needs. The reason for the boundary is something a microkernel can do and a monolithic kernel cannot: <b>a bug in a driver kills one process, which can be restarted, and the machine keeps running.</b> A process may have an allocator, threads and sleeping locks, so a driver written as one does not have to follow any of the rules the kernel runs under.</p>
 
-<h3>Two kinds of driver, for now</h3>
+<h3>Where drivers live</h3>
 
 <table>
 <tr><th>Where</th><th>What is there</th><th>Why</th></tr>
@@ -30,11 +30,11 @@
 <tr><td><code>user/drivers/</code>, processes</td><td>by kind: <code>usb/xhci.c</code>, <code>net/e1000.c</code> and <code>net/tg3.c</code>, <code>storage/ahci.c</code>, <code>display/</code> (backlight, Intel and AMD GPUs), <code>bluetooth/</code>, <code>power/powerbutton.c</code></td><td>every new driver goes here</td></tr>
 </table>
 
-<p>Two models in one tree is a real cost, and it is named rather than hidden. New drivers go to userland; an old one moves only when it is being worked on anyway. The disk under QEMU and on the ThinkPad is still read by the kernel on behalf of <code>/Home</code>, through <code>SYS_DISK_READ</code> - which is the monolithic shape in a microkernel's clothes, and is there because it came first.</p>
+<p>Having two models in one tree is a real cost. New drivers go to userland; an old one moves only when it is being worked on anyway. The disk under QEMU and on the ThinkPad is still read by the kernel on behalf of <code>/Home</code>, through <code>SYS_DISK_READ</code>. That is a monolithic kernel's design inside a microkernel, and it is there because it came first.</p>
 
 <h2>The calls a driver makes</h2>
 
-<p>Everything a driver in a process needs - reach the device, give it memory, be told when it has something to say - is five groups of system calls, wrapped in <code>user/include/kosmos.h</code>:</p>
+<p>A driver in a process needs to reach the device, give it memory, and be told when it has something to say. All of that is five groups of system calls, wrapped in <code>user/include/kosmos.h</code>:</p>
 
 <table>
 <tr><th>Call</th><th>What it does</th></tr>
@@ -45,9 +45,9 @@
 <tr><td><code>kosmos_dev_config(kind, index, offset)</code>, and <code>SYS_DEV_CONFIG_SET</code></td><td>one word of a PCI device's configuration space, read - and written, for the few words a driver has business with</td></tr>
 </table>
 
-<p>The calls that create something - finding, mapping, contiguous memory, claiming - are refused to a process that was not started with <b>device authority</b> (<code>SPAWN_DEVICES</code>), and init gives that to drivers alone. The calls that take a capability need none: holding the capability is the authority.</p>
+<p>The calls that create something (finding, mapping, contiguous memory, claiming) are refused to a process that was not started with <b>device authority</b> (<code>SPAWN_DEVICES</code>), and init gives that to drivers alone. The calls that take a capability need none: holding the capability is the authority.</p>
 
-<h3>Where a device is: the board says</h3>
+<h3>Finding a device</h3>
 
 <p><b>There are no hardware addresses outside <code>hal/</code>. Not one.</b> init is userland too, so it cannot know them either. The board knows, the kernel passes the board's answer on, and the address exists in a driver only as a value it was handed. A driver asks by <i>kind</i>, which names a programming model and a job at once:</p>
 
@@ -76,13 +76,13 @@
     uint32_t reserved;
 };</pre>
 
-<p>Behind the call is the board's <code>hal_device_find</code>, the HAL entry that arrived with the first driver outside the kernel. A device the machine does not have is <code>SYS_ERR_NO_DEVICE</code>, and a driver that is told so exits with 0 - not an error, just a machine without one.</p>
+<p>Behind the call is the board's <code>hal_device_find</code>, the HAL entry that arrived with the first driver outside the kernel. A device the machine does not have is <code>SYS_ERR_NO_DEVICE</code>, and a driver that is told so exits with 0. That is not an error; the machine simply has no such device.</p>
 
-<h3>Registers: mapped as device memory, read through <code>mmio_read32</code></h3>
+<h3>Registers</h3>
 
 <p><code>kosmos_dev_map</code> maps a physical window with the memory type that makes a register a register: Device-nGnRnE on ARM, uncached on x86-64, both never executable. Mapped as ordinary memory, a write to a doorbell register could sit in a cache line while the device waited for ever. <b>RAM is refused</b>: physical memory mapped uncached into a process would be an alias for somebody else's pages. A driver's buffers come from contiguous regions instead, mapped normally, because rings are read and written constantly and want the cache.</p>
 
-<p>A register is read and written <b>only through <code>mmio_read32</code> and <code>mmio_write32</code></b> (and the 8-bit pair), from <code>arch/<i>arch</i>/mmio.h</code> - never through a loose <code>volatile</code> pointer. They carry the barriers inside them. On AArch64:</p>
+<p>A register is read and written <b>only through <code>mmio_read32</code> and <code>mmio_write32</code></b> (and the 8-bit pair), from <code>arch/<i>arch</i>/mmio.h</code>, and never through a loose <code>volatile</code> pointer. They carry the barriers inside them. On AArch64:</p>
 
 <pre class="code">static inline void mmio_write32(uintptr_t addr, uint32_t value)
 {
@@ -101,19 +101,19 @@ static inline uint32_t mmio_read32(uintptr_t addr)
 
 <p>On x86-64 the same two are a plain <code>movl</code> with a compiler barrier, because the processor keeps those accesses in order already. Every access is a single instruction of a fixed width, so a device or a hypervisor that decodes the access sees what was meant.</p>
 
-<p class="note">Take register offsets from the datasheet - or from Linux's driver, which is the best description most hardware has - never from memory. A wrong offset looks exactly like a right one until it runs. Every driver here names the source of its offsets beside them: the power button's are QEMU's PL061 model's, the Intel card's Intel's manuals, the Broadcom card's Linux's <code>tg3.c</code>.</p>
+<p class="note">Take register offsets from the datasheet, or from Linux's driver, which is the best description most hardware has. Never take them from memory. A wrong offset looks exactly like a right one until it runs. Every driver here names the source of its offsets beside them: the power button's are QEMU's PL061 model's, the Intel card's Intel's manuals, the Broadcom card's Linux's <code>tg3.c</code>.</p>
 
-<h3>Interrupts: a wake, not a message</h3>
+<h3>Interrupts</h3>
 
-<p>An interrupt carries no data - the data is in registers the driver already has mapped - so it is delivered as a wake. The kernel's handler counts it on the line and wakes the thread waiting there, and that is all. A driver claims a line with <code>kosmos_irq_claim(info.intid)</code> and holds it as a capability, an index into its own table, so it cannot name a line it was not given. The claim is refused for a number the board spends on itself - <code>hal_irq_available</code> keeps the timer and the processors' own interrupt for the kernel, since a process that could claim the timer could stop the machine scheduling - and for a line somebody already holds.</p>
+<p>An interrupt carries no data, since the data is in registers the driver already has mapped, so it is delivered as a wake. The kernel's handler counts it on the line and wakes the thread waiting there, and that is all. A driver claims a line with <code>kosmos_irq_claim(info.intid)</code> and holds it as a capability, an index into its own table, so it cannot name a line it was not given. The claim is refused for a line somebody already holds, and for a number the board spends on itself. <code>hal_irq_available</code> keeps the timer and the processors' own interrupt for the kernel, since a process that could claim the timer could stop the machine scheduling.</p>
 
 <p><b>A line is masked as it is delivered.</b> A level-triggered source is still asserted when the handler returns and would arrive again before the driver, a process, could run. So the driver quietens the device first and then unmasks with <code>kosmos_irq_ack</code>. On an MSI there is no line, and both directions do nothing.</p>
 
 <dl>
 <dt>kosmos_irq_wait(cap)</dt>
-<dd>Until an interrupt arrives, or at once if one arrived while the driver was busy - the count remembers.</dd>
+<dd>Until an interrupt arrives, or at once if one arrived while the driver was busy, because the line keeps a count.</dd>
 <dt>kosmos_irq_wait_for(cap, ticks)</dt>
-<dd>The same, for at most <code>ticks</code> scheduler ticks, answering <code>SYS_NO_INTERRUPT</code> when none came. On real hardware a device that never interrupts has to be reported rather than waited on for ever.</dd>
+<dd>The same, for at most <code>ticks</code> scheduler ticks, answering <code>SYS_NO_INTERRUPT</code> when none came. On real hardware a device that never interrupts has to be reported, because waiting for it would never end.</dd>
 <dt>kosmos_irq_wait_any(caps, count, ticks, endpoints, ends)</dt>
 <dd>One wait on several lines and several endpoints at once. It answers which line had an interrupt, by its place in the array; <code>IRQ_WAIT_CALLER + n</code> when a client is waiting on <code>endpoints[n]</code>; or <code>SYS_NO_INTERRUPT</code> when the time ran out. This is how a driver with several devices and clients of its own waits with one thread.</dd>
 </dl>
@@ -124,13 +124,13 @@ static inline uint32_t mmio_read32(uintptr_t addr)
 
 <h2>Nothing waits on hardware</h2>
 
-<p>A call blocks until it is answered, so a driver that waits on its device inside a request stops its client - and everything behind it. On the M700 the Ethernet driver waited for a card that never sent, the network stack waited on the driver, and the Deskbar drew nothing for 23 seconds. So <b>a driver hands its hardware work and collects the result when the hardware says</b>, never inside a request.</p>
+<p>A call blocks until it is answered, so a driver that waits on its device inside a request stops its client and everything behind it. On the M700 the Ethernet driver waited for a card that never sent, the network stack waited on the driver, and the Deskbar drew nothing for 23 seconds. So <b>a driver hands its hardware work and collects the result when the hardware says</b>, never inside a request.</p>
 
-<p>The Intel Ethernet driver is the shape. The network stack talks to it through a control endpoint, and the frames themselves travel in a ring in a shared region (<code>ethring.h</code>), never in messages. Its loop is one <code>kosmos_irq_wait_any</code> on the card's interrupt and the stack's endpoint, with a deadline: an interrupt means the card has finished something, a waiting caller is answered at once, and the deadline lets it notice a card that has gone quiet. A frame to send is put on the card's ring and the caller answered; the card says later that it went.</p>
+<p>The Intel Ethernet driver shows how this is done. The network stack talks to it through a control endpoint, and the frames themselves travel in a ring in a shared region (<code>ethring.h</code>), never in messages. Its loop is one <code>kosmos_irq_wait_any</code> on the card's interrupt and the stack's endpoint, with a deadline: an interrupt means the card has finished something, a waiting caller is answered at once, and the deadline lets it notice a card that has gone quiet. A frame to send is put on the card's ring and the caller answered; the card says later that it went.</p>
 
-<h2>The decode half, held on the Mac</h2>
+<h2>Decoders, tested on the Mac</h2>
 
-<p>A register is a number the device chose and a descriptor is bytes it wrote, and reading either wrongly is a fault that looks like something else - a network problem, a missing mouse. A device cannot be asked to produce a malformed descriptor on demand. So every driver here splits <b>what the device's bytes mean</b> into a file of its own with no hardware and no system calls in it, and that file is compiled on the Mac and tested there with every case a device could send:</p>
+<p>A register is a number the device chose and a descriptor is bytes it wrote, and reading either wrongly is a fault that looks like something else, such as a network problem or a missing mouse. A device cannot be asked to produce a malformed descriptor on demand. So every driver here splits <b>what the device's bytes mean</b> into a file of its own with no hardware and no system calls in it, and that file is compiled on the Mac and tested there with every case a device could send:</p>
 
 <table>
 <tr><th>Decoder</th><th>Its test, in <code>make test</code>'s host suite</th></tr>
@@ -142,11 +142,11 @@ static inline uint32_t mmio_read32(uintptr_t addr)
 <tr><td><code>user/drivers/bluetooth/hci_decode.c</code>, <code>gap_decode.c</code></td><td><code>tools/test_btdecode.c</code></td></tr>
 </table>
 
-<p>The driver itself is then the part that touches the device - mapping, ringing doorbells, waiting - and the part that is hard to get right is proved before the device is ever powered on. The Broadcom driver for the Mac Pro was written this way: read from Linux's driver, decoded, tested on the Mac, and then taken to the machine.</p>
+<p>The driver itself is then the part that touches the device: mapping, ringing doorbells, waiting. The part that is hard to get right is proved before the device is ever powered on. The Broadcom driver for the Mac Pro was written this way: read from Linux's driver, decoded, tested on the Mac, and then taken to the machine.</p>
 
-<h2>A driver, read from the inside: the power button</h2>
+<h2>Example: the power button driver</h2>
 
-<p><code>user/drivers/power/powerbutton.c</code> is the first driver that is not in the kernel, and it does almost nothing on purpose: it exists to prove the calls above with a device simple enough that a failure points at <i>them</i>. QEMU's <code>virt</code> board has an ARM PL061 GPIO controller with the power key wired to one input, and a test can press that key whenever it likes. Its whole life is five steps:</p>
+<p><code>user/drivers/power/powerbutton.c</code> is the first driver that is not in the kernel, and it does almost nothing on purpose: it exists to prove the calls above with a device simple enough that a failure points at <i>them</i>. QEMU's <code>virt</code> board has an ARM PL061 GPIO controller with the power key wired to one input, and a test can press that key whenever it likes. The driver does five things:</p>
 
 <pre class="code">find     the board says where the controller is      SYS_DEV_FIND
 map      its registers, uncached, into this process  SYS_DEV_MAP
@@ -154,13 +154,13 @@ claim    its interrupt, as a capability               SYS_IRQ_CLAIM
 wait     until the key is pressed                     SYS_IRQ_WAIT
 ack      once the controller has been quietened       SYS_IRQ_ACK</pre>
 
-<h3>Started with the console's endpoint, not the console</h3>
+<h3>How it is started</h3>
 
 <p>init starts it with device authority and one capability, the console server's endpoint:</p>
 
 <pre class="code">spawned("the power button driver", ROLE_POWERBUTTON, { CONSOLE_EP }, SPAWN_DEVICES)</pre>
 
-<p>The process that owns the console may read every key and pointer event on the machine, and a power button's driver has no business with either. So it reports as any client does, by sending the console server a write. It is started on every machine, and not through init's <code>start</code>, which would end init if the spawn failed: an optional driver that cannot start is a line in the log.</p>
+<p>The process that owns the console may read every key and pointer event on the machine, and a power button's driver has no business with either. So it reports as any client does, by sending the console server a write. It is started on every machine, and not through init's <code>start</code>, which would end init if the spawn failed: an optional driver that cannot start only leaves a line in the log.</p>
 
 <h3>Find, map, and check before writing</h3>
 
@@ -177,7 +177,7 @@ if ((mmio_read32(base + PL061_PERIPH_ID0) &amp; 0xffu) != 0x61u) {
     kosmos_exit(1);
 }</pre>
 
-<p>Asked of the device before anything is written to it: a window mapped at a wrong address reads back <i>something</i>, and writing an interrupt configuration into a stranger is how a wrong address stops being harmless. On a PC there is no PL061 - the button is an ACPI event there - and the driver exits quietly having found nothing.</p>
+<p>Asked of the device before anything is written to it: a window mapped at a wrong address reads back <i>something</i>, and writing an interrupt configuration into some other device is how a wrong address does real harm. On a PC there is no PL061 (the button is an ACPI event there), and the driver exits quietly having found nothing.</p>
 
 <h3>Configure, then unmask, then claim</h3>
 
@@ -192,9 +192,9 @@ mmio_write32(base + PL061_IE,  (mmio_read32(base + PL061_IE) | bit) &amp; 0xffu)
 
 irq = kosmos_irq_claim(dev.intid);</pre>
 
-<p>QEMU holds the key's line high for 100 ms and then drops it: a pulse, not a level. So the input is edge-sensitive on the rising edge only - one interrupt a press, where level-sensitive would raise it again for as long as the key was down and both edges would count every press twice. Latched state from before the driver existed is cleared before the input is unmasked, so it is not reported as a press.</p>
+<p>QEMU holds the key's line high for 100 ms and then drops it, so the key sends a pulse. The input is therefore edge-sensitive on the rising edge only. That gives one interrupt a press, where level-sensitive would raise it again for as long as the key was down and both edges would count every press twice. Latched state from before the driver existed is cleared before the input is unmasked, so it is not reported as a press.</p>
 
-<h3>The loop: clear the device, then ack</h3>
+<h3>The loop</h3>
 
 <pre class="code">for (;;) {
     if (kosmos_irq_wait(irq) != 0) {
@@ -210,9 +210,9 @@ irq = kosmos_irq_claim(dev.intid);</pre>
     (void)kosmos_irq_ack(irq);
 }</pre>
 
-<p><b>Clear the controller, then ack - never the other way round.</b> The PL061 holds its output high until its latched bit is cleared, and the kernel masked the line when it delivered. Unmasking first would find the line still asserted and deliver the same press again at once; clearing first means the line has dropped by the time it is unmasked, and the next interrupt is a new press. The test for it presses the key twice, and the second press is the real test: with the ack taken out, the first is reported and the second never arrives.</p>
+<p><b>Clear the controller first, then ack.</b> The PL061 holds its output high until its latched bit is cleared, and the kernel masked the line when it delivered. Unmasking first would find the line still asserted and deliver the same press again at once; clearing first means the line has dropped by the time it is unmasked, and the next interrupt is a new press. The test for it presses the key twice, and the second press is the real test: with the ack taken out, the first is reported and the second never arrives.</p>
 
-<p>And the function never returns. A driver's role ends with <code>kosmos_exit</code>, because <code>main.c</code> falls through to opening Lua when a role function comes back - a driver that returned would run init's Lua a second time.</p>
+<p>The function never returns. A driver's role ends with <code>kosmos_exit</code>, because <code>main.c</code> falls through to opening Lua when a role function comes back, and a driver that returned would run init's Lua a second time.</p>
 
 <h2>What is running</h2>
 
@@ -230,10 +230,10 @@ backlight      running      19     12 s  0       the backlight driver  (does not
 <ol>
 <li><b>Find the reference first</b>: the datasheet, or Linux's driver for the device. A licence is never a reason to pick a worse one; the code it came from is named beside the offsets.</li>
 <li><b>Write the decoder and its host test</b>: <code>user/drivers/<i>kind</i>/<i>name</i>_decode.c</code>, no hardware, no system calls, and <code>tools/test_<i>name</i>decode.c</code> with every case, malformed ones included.</li>
-<li><b>Add a device kind</b> to <code>kernel/syscall.h</code> and teach the board's <code>hal_device_find</code> to answer it - the only place the address may be.</li>
+<li><b>Add a device kind</b> to <code>kernel/syscall.h</code> and teach the board's <code>hal_device_find</code> to answer it. That is the only place the address may appear.</li>
 <li><b>Write the driver</b>: find, map, check the identity before writing, give the device contiguous memory, claim the interrupt, and wait with a deadline. Report through the console's endpoint. Serve clients from the same wait, and put anything that recurs in a region.</li>
 <li><b>Give it a role</b> in <code>user/init/main.c</code> and <code>init.lua</code>, and have init start it with <code>SPAWN_DEVICES</code> and the endpoints it serves.</li>
-<li><b>Exercise it under QEMU</b> where QEMU has the device or something of its family - the Intel driver's test runs on QEMU's 82540EM and 82574L - before it goes to a machine.</li>
+<li><b>Exercise it under QEMU</b> where QEMU has the device or something of its family (the Intel driver's test runs on QEMU's 82540EM and 82574L), before it goes to a machine.</li>
 </ol>
 
 <p><a href="../system/devices.html">Devices and drivers</a> describes the HAL and the machines Kosmos runs on.</p>

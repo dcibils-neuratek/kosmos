@@ -14,17 +14,17 @@
 
 <p class="part">Programming Kosmos - The kits</p>
 <h1>The Series Kit</h1>
-<p class="lead">A history of numbers - a core's load, a disk's reads, the GPU's clock - kept in one flat block of memory and drawn as a graph, both in C.</p>
+<p class="lead">A history of numbers, such as a core's load, a disk's reads or the GPU's clock, kept in one flat block of memory and drawn as a graph. Both parts are in C.</p>
 
 <h2>What it is for</h2>
 
-<p>A monitor keeps a few dozen series, each a number every pace, and draws the last minute, the last hour or the last day of them. Kept as Lua tables, an hour of samples is a hundred thousand small tables for the collector to walk; kept here, it is one block the collector holds as a single object and never looks into. The graph is drawn by the kit too: what was sixty <code>fill</code>s a graph in Lua is one call.</p>
+<p>A monitor keeps a few dozen series, each with one number every pace, and draws the last minute, hour or day of them. Kept as Lua tables, an hour of samples is a hundred thousand small tables for the collector to walk. Kept here, it is one block that the collector holds as a single object and never looks into. The kit draws the graph too, so what took sixty <code>fill</code>s per graph in Lua is one call.</p>
 
-<p>Who uses it: <code>ui.history</code> in the UI kit (<code>/Kosmos/Libraries/ui.lua</code>), which System Monitor's pages and the other history graphs are drawn with. A program rarely needs the kit directly; <code>ui.history</code> is the door most will use.</p>
+<p>It is used by <code>ui.history</code> in the UI kit (<code>/Kosmos/Libraries/ui.lua</code>), which draws System Monitor's pages and the other history graphs. A program rarely needs the kit directly. Most will go through <code>ui.history</code>.</p>
 
-<h2>The shape of a history</h2>
+<h2>Steps and columns</h2>
 
-<p>A history keeps <b>three steps</b>, each a ring of columns:</p>
+<p>A history keeps <b>three steps</b>, and each one is a ring of columns:</p>
 
 <table>
 <tr><th>Step</th><th>A column</th><th>Columns, by default</th><th>Holds</th></tr>
@@ -33,7 +33,7 @@
 <tr><td>2</td><td>every 60 seconds</td><td>1,440</td><td>a day</td></tr>
 </table>
 
-<p>A column holds, for every series, <b>the mean and the highest</b> of the samples that fell in it - at the pace the two are the sample itself - so a spike of one second still shows in a day's graph. <b>A missing sample is a gap, not a zero</b>: a zero would draw as an idle machine, a gap draws as nothing, which is what was known. The coarser steps exist only when the history is told the counter's rate, since they are measured in time.</p>
+<p>For every series, a column holds <b>the mean and the highest</b> of the samples that fell in it. At the pace both are the sample itself. This is why a spike of one second still shows in a day's graph. <b>A missing sample is kept as a gap.</b> A zero would draw as an idle machine, while a gap draws as nothing, which matches what was known. The coarser steps exist only when the history is told the counter's rate, since they are measured in time.</p>
 
 <h2>Reaching it</h2>
 
@@ -46,7 +46,7 @@
 
 <h2>An example</h2>
 
-<p>A window with a live graph of two series, a sine wave and a noisy one, pushed ten times a second and drawn by the kit as lines. Look for the second line breaking off every few seconds: those are the samples pushed as nil, which the kit keeps as gaps rather than drawing as zeros. Save it as <code>/Home/graph.lua</code> and type <code>cd /Home</code> and <code>./graph.lua</code> in a Terminal on the desktop:</p>
+<p>A window with a live graph of two series, a sine wave and a noisy one, pushed ten times a second and drawn by the kit as lines. Look for the second line breaking off every few seconds: those are the samples pushed as nil, which the kit keeps as gaps and does not draw as zeros. Save it as <code>/Home/graph.lua</code> and type <code>cd /Home</code> and <code>./graph.lua</code> in a Terminal on the desktop:</p>
 
 <pre class="code">local series  = use("/Kosmos/Kits/series")
 local ui      = use("/Kosmos/Libraries/ui.lua")
@@ -101,9 +101,9 @@ most 30.0
 
 <dl>
 <dt>h:push(values [, now])</dt>
-<dd>A sample: a list of one number per series, where a nil is a gap. <code>now</code> is the counter (<code>sys.ticks()</code>), required when the history has coarser steps.</dd>
+<dd>A sample: a list of one number per series, where nil is a gap. <code>now</code> is the counter (<code>sys.ticks()</code>), required when the history has coarser steps.</dd>
 <dt>h:tick(now)</dt>
-<dd>Brings the coarser steps up to <code>now</code> when no sample came - a source that stopped answering still moves the hour on.</dd>
+<dd>Brings the coarser steps up to <code>now</code> when no sample came, so a source that stopped answering still moves the hour on.</dd>
 <dt>h:clear()</dt>
 <dd>Every step emptied.</dd>
 <dt>h:series() &rarr; n</dt>
@@ -113,16 +113,16 @@ most 30.0
 <dt>h:column(step, index) &rarr; means, highests, at | nil</dt>
 <dd>Column <code>index</code>, counted from 0 since the history began, while it is still held: two lists of numbers (a gap is a nil in both) and the counter when it began. Nil for a column no longer held or not yet written.</dd>
 <dt>h:most(step [, upto [, count]]) &rarr; number</dt>
-<dd>The largest highest of those columns: what a graph scales to.</dd>
+<dd>The largest highest of those columns, which is what a graph scales to.</dd>
 <dt>h:draw(surface, x, y, w, h [, spec]) &rarr; most</dt>
 <dd>The columns drawn into a rectangle of a surface. <code>spec</code>: <code>mode</code> (<code>"stacked"</code>, the default, <code>"mirrored"</code> or <code>"line"</code>), <code>step</code>, <code>columns</code> to fill the width (60), <code>count</code> and <code>upto</code> (which columns), <code>most</code> (the scale: 100 for a line, the busiest drawn for mirrored), <code>peaks</code> (mark each column's highest over its mean), <code>colours</code> (one 0xAARRGGBB a series), a clip as <code>cx</code>, <code>cy</code>, <code>cw</code>, <code>ch</code>, and <code>pct</code>. Returns the scale it drew at. The ground and the centre line are not drawn here; <code>ui.history.draw</code> draws them.</dd>
 <dt>h:paint(surface, op)</dt>
 <dd>The same as one drawing command for <code>paint.lua</code>, with <code>x</code>, <code>y</code>, <code>w</code>, <code>h</code> among the command's fields.</dd>
 </dl>
 
-<h2>A history with its hour and its day</h2>
+<h2>The hour and the day</h2>
 
-<p>Told the counter's rate, a history keeps the coarser steps too; this one is pushed once a second and its hour drawn as a line:</p>
+<p>When a history is told the counter's rate, it keeps the coarser steps too. This one is pushed once a second, and its hour is drawn as a line:</p>
 
 <pre class="code">local hz = fs.read("/Devices/cpu").counter_hz
 local h = series.new{ series = 1, hz = hz, pace = hz, names = { "busy" }, units = { "%" } }
@@ -133,10 +133,10 @@ h:draw(surface, 10, 10, 300, 80, { mode = "line", step = 1, colours = { 0xff3b82
 <h2>How it is built</h2>
 
 <ul>
-<li><b>C</b>: the keeper and the drawing are <code>user/kits/series/series_core.c</code>; <code>series_kosmos.c</code> is the Lua door, and its memory is the userdata's own - the keeper and its ring in one block.</li>
-<li><b>A declared shape</b>: the block's layout is <code>user/include/seriesring.h</code>, a header with fixed fields, because it is meant to cross a boundary later. Today the ring lives in the window that keeps it; a recorder keeping the same rings from the machine's start in a region the Deskbar and System Monitor map read-only is a later step, and would use this header unchanged.</li>
-<li><b>One producer, any number of readers, and no lock</b>: the producer publishes each step's <code>written</code> after the column is complete, and a reader copies a column and checks <code>written</code> again, refusing a copy the producer may have torn.</li>
-<li><b>Doubles, not floats</b>, because a float holds a byte count exactly only to 16 MB and a disk's rate is past that.</li>
+<li><b>C</b>: the keeper and the drawing are <code>user/kits/series/series_core.c</code>; <code>series_kosmos.c</code> is the Lua door. Its memory belongs to the userdata, with the keeper and its ring in one block.</li>
+<li><b>A declared shape</b>: the block's layout is <code>user/include/seriesring.h</code>, a header with fixed fields, because it is meant to cross a boundary later. Today the ring lives in the window that keeps it. A recorder keeping the same rings from the machine's start in a region the Deskbar and System Monitor map read-only is a later step, and would use this header unchanged.</li>
+<li><b>One producer, any number of readers, and no lock</b>: the producer publishes each step's <code>written</code> after the column is complete. A reader copies a column, checks <code>written</code> again, and refuses a copy the producer may have torn.</li>
+<li><b>Doubles</b>, because a float holds a byte count exactly only to 16 MB and a disk's rate is past that.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

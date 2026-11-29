@@ -14,11 +14,11 @@
 
 <p class="part">Programming Kosmos - The kits</p>
 <h1>The Playback Kit</h1>
-<p class="lead">A song's or a film's sound, played on a thread of its own in the audio band, so a busy window or a garbage collection is never between a frame and the speaker.</p>
+<p class="lead">A song's or a film's sound, played on a thread of its own in the audio band, so a busy window or a garbage collection cannot delay a frame on its way to the speaker.</p>
 
 <h2>What it is for</h2>
 
-<p>A program used to feed sound from its own loop, in Lua, which made the sound exactly as punctual as the window: held away longer than its ring by a picture's decode, a collection or a busy machine, it left the device nothing to play. The Playback Kit moves that work to a thread in the <b>audio band</b> - the scheduler's band above every program on the desktop - which decodes, converts to the device's format and writes straight into the stream's ring. The window only reads the file, which a thread in the audio band may not do since it waits on no server, and hands over seconds of frames at once.</p>
+<p>A program used to feed sound from its own loop, in Lua, so the sound was only as punctual as the window. If decoding a picture, a collection or a busy machine kept the loop away longer than its ring lasted, the device had nothing to play. The Playback Kit moves that work to a thread in the <b>audio band</b>, the scheduler's band above every program on the desktop. The thread decodes, converts to the device's format and writes straight into the stream's ring. The window only reads the file and hands over seconds of frames at once. Reading the file is something a thread in the audio band may not do, since it waits on no server.</p>
 
 <p>Who uses it: <code>/Kosmos/Libraries/media.lua</code> (songs, for Music and <code>play</code>), <code>video.lua</code> (a film's sound, for Video and <code>listen</code>), <code>radio.lua</code>, and JetSki's WebCore player, which calls the same player from C. A program that plays declares <code>-- kosmos: needs audio</code> in its opening comment, or its thread runs in the normal band and <code>state().audio_band</code> says so.</p>
 
@@ -35,7 +35,7 @@ local audio = use("/Kosmos/Libraries/audio.lua")   -- the stream it plays into</
 
 <h2>An example</h2>
 
-<p>An MP3 played to its end, then how the thread did: how many periods it wrote and the longest it was ever away. The program reads the file into a region and hands it over a piece at a time; the kit's thread decodes it and keeps the speaker fed while this program only sleeps. Listen for the song. Save it as <code>/Home/play.lua</code>, name a song of yours in <code>path</code>, and type <code>cd /Home</code> and <code>./play.lua</code>:</p>
+<p>This plays an MP3 to its end and then reports how the thread did: how many periods it wrote and the longest it was ever away. The program reads the file into a region and hands it over a piece at a time. The kit's thread decodes it and keeps the speaker fed while the program only sleeps. You should hear the song. Save it as <code>/Home/play.lua</code>, name a song of yours in <code>path</code>, and type <code>cd /Home</code> and <code>./play.lua</code>:</p>
 
 <pre class="code">-- kosmos: needs audio
 local playback = use("/Kosmos/Kits/playback")
@@ -67,7 +67,7 @@ p:close()
 stream:close()
 regions.free(r)</pre>
 
-<p><code>sys.sleep</code> counts scheduler ticks. A program run from <code>/Home</code> is not given the audio band for its <code>needs audio</code> - only a program the system carries is - so this one says <i>in the normal band</i>, and plays all the same. At a plain prompt, with no sound device needed, the kit refuses what it does not play before it starts a thread:</p>
+<p><code>sys.sleep</code> counts scheduler ticks. A program run from <code>/Home</code> does not get the audio band for its <code>needs audio</code>. Only a program the system carries does. So this one says <i>in the normal band</i>, and it plays anyway. At a plain prompt, with no sound device needed, you can see the kit refuse a kind of sound it does not play, before it starts a thread:</p>
 
 <pre class="try" data-expect="a kind of sound is"><kbd>kosmos&gt; fs.write("/Temporary/pb.lua", [[local playback = use("/Kosmos/Kits/playback") print(pcall(playback.open, { kind = "ogg" }))]])</kbd>
 <kbd>kosmos&gt; /Temporary/pb.lua</kbd>
@@ -78,7 +78,7 @@ false	a kind of sound is "wav", "mp3" or "pcm", not "ogg"
 
 <p><b>Compressed or raw frames</b> (<code>kind = "mp3"</code> or <code>"wav"</code>): the kit decodes MP3 itself, with the <a href="mp3.html">MP3 Kit</a>'s decoder, and takes a WAV's bytes as samples. A film's sound of any codec - AAC, Opus - arrives here as a WAV's PCM from the <a href="media.html">Media Kit</a>'s <code>dec:sound()</code>.</p>
 
-<p><b>Decoded songs in a queue</b> (<code>kind = "pcm"</code>): for Music, which decodes through the Media Kit at the file's own resolution and hands the kit whole songs one after another, each announced with <code>p:song{...}</code>, so one song runs into the next without a gap and a change of format is said exactly where it happens.</p>
+<p><b>Decoded songs in a queue</b> (<code>kind = "pcm"</code>): this is for Music. It decodes through the Media Kit at the file's own resolution and hands the kit whole songs one after another, announcing each with <code>p:song{...}</code>. One song runs into the next without a gap, and a change of format is marked exactly where it happens.</p>
 
 <h2>Functions</h2>
 
@@ -90,26 +90,26 @@ false	a kind of sound is "wav", "mp3" or "pcm", not "ogg"
 <dd>A player of decoded songs. <code>format</code> is <code>"s16"</code>, <code>"s32"</code> or <code>"f32"</code>; the input ring holds <code>seconds</code> of the largest format the queue will play (the kit's default when 0).</dd>
 
 <dt>playback.stream_bits(format [, source_bits]) &rarr; bits</dt>
-<dd>The bits a song's stream is opened at, for a song of that format and source - so the stream asked of the audio server matches what the kit will write.</dd>
+<dd>The bits a song's stream is opened at, for a song of that format and source, so the stream asked of the audio server matches what the kit will write.</dd>
 </dl>
 
 <h3>A player</h3>
 
 <dl>
 <dt>p:seek(ring [, rate, bits, channels]) &rarr; true</dt>
-<dd>Plays into this stream's ring from now, everything before forgotten: the first start and every seek. <code>ring</code> is the address <code>audio.open</code>'s stream gives as <code>stream.ring</code>. It <b>waits</b> - a tick or two, bounded at a second - until the thread has let go of the old ring, because the caller closes the old stream next. An error when the ring is not a stream's, or not of the player's format.</dd>
+<dd>Plays into this stream's ring from now on and forgets everything before. It is used for the first start and for every seek. <code>ring</code> is the address <code>audio.open</code>'s stream gives as <code>stream.ring</code>. It <b>waits</b>, a tick or two and never more than a second, until the thread has let go of the old ring, because the caller closes the old stream next. An error when the ring is not a stream's, or not of the player's format.</dd>
 <dt>p:room() &rarr; bytes</dt>
 <dd>How big one frame may be and still go in now.</dd>
 <dt>p:frame(at, bytes) &rarr; true | false</dt>
-<dd>A frame from an address in this process - a region, or the buffer <code>dec:sound()</code> returned - in pieces of 16 KB at most. False when the input ring is full; try again after the thread has played some. An error names the size it refused and the most it takes.</dd>
+<dd>A frame from an address in this process (a region, or the buffer <code>dec:sound()</code> returned), in pieces of 16 KB at most. False when the input ring is full; try again after the thread has played some. An error names the size it refused and the most it takes.</dd>
 <dt>p:ended() &rarr; boolean</dt>
 <dd>Says no frame will come after these, so the thread plays to the end and reports <code>finished</code>. False while the ring is full.</dd>
 <dt>p:song{ song, format, rate, channels, bits, delay, length, first, from } &rarr; true | false</dt>
-<dd>A <code>"pcm"</code> player's next song, before its frames: a number to know it by, its format, and counts of frames - its encoder's <code>delay</code>, its <code>length</code>, the <code>first</code> frame to play and where it plays <code>from</code>. False when there is no room to queue it yet.</dd>
+<dd>A <code>"pcm"</code> player's next song, given before its frames: a number to know it by, its format, and counts of frames. The counts are its encoder's <code>delay</code>, its <code>length</code>, the <code>first</code> frame to play and where it plays <code>from</code>. False when there is no room to queue it yet.</dd>
 <dt>p:continue(ring, rate, bits, channels) &rarr; true</dt>
 <dd>After <code>state().change</code>: a stream opened at the next song's format, and on from there.</dd>
 <dt>p:play(), p:pause() &rarr; boolean</dt>
-<dd>As they say. Volume is not the kit's: it is the stream's, set at the audio server with <code>audio.set</code>.</dd>
+<dd>Play and pause. The kit has no volume. Volume belongs to the stream and is set at the audio server with <code>audio.set</code>.</dd>
 <dt>p:state([t]) &rarr; t</dt>
 <dd>What is heard, into <code>t</code> (made when not given, so a window drawing it every frame can reuse one): <code>periods</code> written, <code>frames_in</code> (decoded, at the source's rate), <code>frames_out</code> (converted, at the device's), <code>dry</code> (passes that wanted a frame and had none), <code>refused</code> (frames that would not decode), <code>finished</code>, <code>playing</code>, <code>worst_pass</code> (the longest the thread was away, in counter ticks), <code>audio_band</code> and <code>why</code>. A <code>"pcm"</code> player adds <code>ring</code>, <code>ring_frames</code>, <code>marks</code>, the newest song as <code>song</code>, <code>song_ring</code>, <code>song_at</code>, <code>song_from</code> and the one before as <code>previous</code>, <code>previous_ring</code>, <code>previous_at</code>, <code>previous_from</code>; <code>change</code> with <code>change_rate</code>, <code>change_bits</code> and <code>change_channels</code>; and <code>untrusted</code>, the songs whose stated length was not believed.</dd>
 <dt>p:close()</dt>
@@ -119,11 +119,11 @@ false	a kind of sound is "wav", "mp3" or "pcm", not "ogg"
 <h2>How it is built</h2>
 
 <ul>
-<li><b>C, on a thread.</b> The player is <code>user/kits/playback/playback_player.c</code> with its door for C in <code>playback.h</code>; <code>playback_kosmos.c</code> is its Lua face and nothing else, so a Lua program and JetSki's web process play through the same code.</li>
-<li><b>Two rings, each with one writer and one reader.</b> The <b>input ring</b> is a region the kit makes, of frames each in a small record; the window writes and the thread reads. The <b>audio ring</b> is the stream's, from <code>audio.open</code>; the thread writes periods into its slots in place and the audio server reads them. Commands - play, pause, seek - go in a third ring of fixed records. A seek is a <i>generation</i>: records of the old one still in the input ring are skipped.</li>
-<li><b>Converting to the device</b> is <code>pcmconvert.h</code>, the same resampler <code>sys.pcm</code> uses - one copy, included by both.</li>
-<li><b>Everything is allocated at <code>open</code> and freed at <code>close</code></b>; the thread's pass allocates nothing, so it never waits on the heap.</li>
-<li>The thread enters the audio band only if its program was granted it (<code>kosmos: needs audio</code>), and a thread there that runs longer than its ring takes to play drops back until it next sleeps - which is what makes a band above the desktop safe. See <a href="../system/media.html">Sound and pictures</a>.</li>
+<li><b>C, on a thread.</b> The player is <code>user/kits/playback/playback_player.c</code>, with its door for C in <code>playback.h</code>. <code>playback_kosmos.c</code> only gives it a Lua interface, so a Lua program and JetSki's web process play through the same code.</li>
+<li><b>Two rings, each with one writer and one reader.</b> The <b>input ring</b> is a region the kit makes, holding frames, each in a small record. The window writes and the thread reads. The <b>audio ring</b> is the stream's, from <code>audio.open</code>. The thread writes periods into its slots in place and the audio server reads them. Commands (play, pause, seek) go in a third ring of fixed records. A seek starts a new <i>generation</i>, and records of the old one still in the input ring are skipped.</li>
+<li><b>Converting to the device</b> is <code>pcmconvert.h</code>, the same resampler <code>sys.pcm</code> uses. There is one copy, and both include it.</li>
+<li><b>Everything is allocated at <code>open</code> and freed at <code>close</code></b>. The thread's pass allocates nothing, so it never waits on the heap.</li>
+<li>The thread enters the audio band only if its program was granted it (<code>kosmos: needs audio</code>). A thread there that runs longer than its ring takes to play drops back until it next sleeps. That limit is why it is safe to have a band above the desktop. See <a href="../system/media.html">Sound and pictures</a>.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

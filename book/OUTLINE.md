@@ -27,7 +27,10 @@ book/kits/                 one page per kit, and index.html listing them
 book/system/               How Kosmos works
 book/design/               Design
 book/appendix/             glossary, keys, numbers
-book/images/               pictures, PNG, each named for its page
+book/images/               pictures, named for the page or subject: PNG for
+                           diagrams, JPEG for pictures of the screen; the
+                           whole folder under about 12 MB, since the image
+                           carries it
 ```
 
 `01-what-kosmos-is.md` and `02-thirty-years-of-notes.md` are the sources
@@ -38,7 +41,11 @@ it is the running record the pages draw on, not a page.
 
 **Written as a person writes** (Diego, 29 November, on the Prologue: "i dont like phrases like \"One subject, not two\" that say something and then \"not\" something else", "the wriging needs to be more personal and less AI"). No "X, not Y", "X rather than Y" or "not X but Y"; no aphorism to close a paragraph, no triplet for rhythm, no sentence that repeats the one before as a moral. Say what a thing is, plainly; in Diego's own pages, in the first person, and never with a memory he has not told.
 
+**Plain headings, plain expressions, and the humanizer** (Diego, the same day: "i dont really say things like 'The machine with its lid off'", "i am worried those titles and expressions sound very AI", "nobody wants to read AI text"). A heading names its subject - "Unix", "Scheduling" - with no metaphor and no tagline after a colon; an expression is one a person would say out loud. Every page is written or revised through `.claude/skills/humanizer/SKILL.md`.
+
 **A little humour, never much** (Diego, 29 November: "i love to read books that add some jokes or funny anecdotes or realizations", "I use irony myself a lot", "do not abuse with them"). Dry irony aimed at history, the industry or the author, one or two on a page at most and many pages with none; never at a person, never an anecdote nobody told, never a joke that bends a fact.
+
+**Games and other people's work are never said to come with Kosmos** (Diego, 29 November: "i dont think we can say doom or snes or quake are bundled in kosmos as they have copyrights from their owners!"). Kosmos has ports of Doom's and Quake's engines, which id released as free software, and a Super Nintendo emulator; the games' data - a WAD, a pak, a ROM - is the reader's own copy, or a shareware episode its owner let people share.
 
 **The book is light, always** (Diego, 29 November: "its a book", "should be light themed"). `book.css` has no dark theme and sets `color-scheme: light`; a page never adds one, and code sits in pale panels rather than dark ones.
 
@@ -84,6 +91,19 @@ it is the running record the pages draw on, not a page.
   describes what was intended rather than what is built has failed; what is
   not built yet is said to be not built yet.
 - **Plain English**, active voice, short paragraphs. No marketing.
+
+## Figures
+
+**Every picture is a `<figure>` with alt text and a `<figcaption>`** saying
+what it shows and when, and its path is relative (`../images/...`). A
+diagram of Kosmos's own is drawn in the page as inline SVG inside
+`<figure class="diagram"><div class="frame">`, with a `<title>` and a
+`<desc>`, using `book.css`'s diagram classes (`.app`, `.lib`, `.kit`,
+`.srv`, `.neb`, `.low` for the layers; `.t`, `.m`, `.f`, `.h` for text) and
+never a colour of its own. Every box in one is checked against the code. A
+diagram copied from `docs/` is checked against its `.md` first and dated in
+its caption; one that has stopped being true is left out. A screenshot is
+taken from the newest `docs/screenshots/` or made fresh.
 
 ## Examples
 

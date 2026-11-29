@@ -14,23 +14,28 @@
 
 <p class="part">Using Kosmos</p>
 <h1>The applications</h1>
-<p class="lead">Every application Kosmos comes with, grouped by what it is for, with a line or two on each and where in this book it is covered more.</p>
+<p class="lead">The applications of Kosmos, grouped by what they are for, with a line or two on each and where in this book each is covered in more detail.</p>
 
-<p>An <b>application</b> in Kosmos is a program with a window. (A <b>program</b> prints, and is run by name at a prompt; <a href="shell.html">The shell</a> covers those.) Applications are written in Lua, on kits that do the heavy work in C, and they are deliberately thin: reading a format, decoding a film, drawing a page or playing a sound is done by a kit or a server that any application can use, and the application puts those together into something a person does.</p>
+<p>An <b>application</b> in Kosmos is a program with a window. (A <b>program</b> prints, and is run by name at a prompt; <a href="shell.html">The shell</a> covers those.) Applications are written in Lua, on kits that do the heavy work in C, and they are kept thin on purpose. Reading a format, decoding a film, drawing a page or playing a sound is done by a kit or a server that any application can use. The application puts those pieces together into something a person does.</p>
+
+<figure>
+<img src="../images/desktop-gallery.jpg" alt="About thirty Kosmos applications open at once and tiled edge to edge on a 1920 by 1080 screen, among them Kosmos Write, Maps, Files, a Terminal, Preferences, the IDE, Cafesa3D, Groove, Servers, Passwords, Sandboxes, Automations, Flight, Music and Calculator.">
+<figcaption><b>Most of the applications on this page, open together.</b> Every application that draws something of its own, tiled, on 20 November 2026. Each is cut to its corner of the screen, so the picture shows what they look like together more than what any one of them does. Network, Disk and GPU Monitor were windows of their own then, and are pages of System Monitor now. <a href="desktop.html">The desktop</a> has the same picture larger.</figcaption>
+</figure>
 
 <h2>Where they come from</h2>
 
 <ul>
 <li><b>In the system's image</b>, served as <code>/Kosmos/Apps</code>: most of what is on this page. They are there on every machine, with or without a disk.</li>
-<li><b>Kosmos's own, on the disk</b>: JetSki, Music and the Video Player are too big for the image and live in <code>/Home/System/Apps</code>, seen read only as <code>/Kosmos/Apps/JetSki</code> and so on. A machine without a disk - QEMU started with none - does not have them.</li>
-<li><b>Installed</b>, in <code>/Home/Apps</code>, one folder each holding everything the application is: its Lua, its own C linked into an image of its own, and its data. Doom's folder holds <code>doom.lua</code>, <code>doom.elf</code> and its WAD. Deleting the folder removes the application and everything it brought; what you saved through it stays.</li>
+<li><b>Kosmos's own, on the disk</b>: JetSki, Music and the Video Player are too big for the image and live in <code>/Home/System/Apps</code>, seen read only as <code>/Kosmos/Apps/JetSki</code> and so on. A machine without a disk, such as QEMU started with none, does not have them.</li>
+<li><b>Installed</b>, in <code>/Home/Apps</code>, one folder each holding everything the application is: its Lua, its own C linked into an image of its own, and its data. Doom's folder holds <code>doom.lua</code>, <code>doom.elf</code> and the WAD you brought for it. Deleting the folder removes the application and everything it brought; what you saved through it stays.</li>
 </ul>
 
-<p>The <b>Packages</b> application, and <code>pkg</code> at the prompt, list what a package server offers, and install, update and remove packages with what they depend on - in the manner of APT. Today the server is a program on the development Mac (<code>tools/packages.py</code>).</p>
+<p>The <b>Packages</b> application, and <code>pkg</code> at the prompt, list what a package server offers, and install, update and remove packages with what they depend on, the way APT does. Today the server is a program on the development Mac (<code>tools/packages.py</code>).</p>
 
-<p>Start an application from the Kosmos menu, the dock, the launcher pad (<kbd>Super</kbd> <kbd>Space</kbd>), a launcher on the desktop, by opening a file it opens in Tracker, or by name: <code>wm tracker</code> starts the desktop with it, and <code>open tracker</code> asks a running desktop to start it, from a Terminal or over the network. An application that cannot start says why in a window of its own, <b>Did Not Start</b>, rather than failing silently.</p>
+<p>Start an application from the Kosmos menu, the dock, the launcher pad (<kbd>Super</kbd> <kbd>Space</kbd>), a launcher on the desktop, by opening a file it opens in Tracker, or by name: <code>wm tracker</code> starts the desktop with it, and <code>open tracker</code> asks a running desktop to start it, from a Terminal or over the network. An application that cannot start says why in a window of its own, <b>Did Not Start</b>, so a failure is never silent.</p>
 
-<p>What an application is - its name, its picture, its section of the menu, the kinds of file it opens and the powers it needs - is written in the comment its file opens with, and the system reads it from there:</p>
+<p>What an application is (its name, its picture, its section of the menu, the kinds of file it opens and the powers it needs) is written in the comment its file opens with, and the system reads it from there:</p>
 
 <pre class="try" data-expect="/Kosmos/Apps/calc.lua|section = applications|title = Calculator"><kbd>kosmos&gt; stat /Kosmos/Apps/calc.lua</kbd>
 /Kosmos/Apps/calc.lua
@@ -68,7 +73,7 @@
 <tr><td><b>Photo Viewer</b></td><td>A picture in a window; the picture is decoded by a kit and never passes through Lua.</td></tr>
 <tr><td><b>Camera</b></td><td>A USB camera's live picture, mirrored or not, at a size you choose, and recordings into <code>/Home/Captures</code>.</td></tr>
 <tr><td><b>Music</b></td><td>A library player for <code>/Home/Music</code>: songs, albums and artists, at each file's own resolution. On the disk.</td></tr>
-<tr><td><b>Video Player</b></td><td>A film in a window, its controls under the picture rather than over it. On the disk.</td></tr>
+<tr><td><b>Video Player</b></td><td>A film in a window, with its controls in a bar below the picture. On the disk.</td></tr>
 <tr><td><b>Groove</b></td><td>Making music: eight tracks of drums and synthesisers, clips launched in scenes, a song arranged from them, played from a MIDI keyboard, and a WAV at the end.</td></tr>
 <tr><td><b>Cafesa3D</b></td><td>Scenes of spheres, cubes and cylinders arranged in a 3D view, after Blender, and rendered by ray tracing. It has a tutorial of its own.</td></tr>
 <tr><td><b>Paint</b></td><td>Drawing with the pointer, the application owning its pixels and the compositor reading them.</td></tr>
@@ -79,13 +84,15 @@
 
 <h2>Games</h2>
 
-<p>All installed in <code>/Home/Apps</code>, from packages or a stick, each with its engine in an image of its own. Each starts in game mode (<a href="desktop.html">The desktop</a>).</p>
+<p>The games are installed in <code>/Home/Apps</code>, from packages or a stick, each with its engine in an image of its own. Each starts in game mode (<a href="desktop.html">The desktop</a>).</p>
+
+<p>Kosmos has the engines and an emulator, and the games' data is yours to bring. Doom, Quake and Quake III are ports of id Software's engines, whose code id released as free software. Their artwork, levels and sounds still belong to their owners, so each engine plays the data you bring: your own WAD or pak files, or the shareware episode its owner lets people share. The build copies that data into the application's folder from your own home folder (<code>tools/installed.py</code>). The Super Nintendo is an emulator, and the games are your own.</p>
 
 <table>
 <tr><th>Application</th><th>What it is</th></tr>
-<tr><td><b>Doom</b>, <b>Quake</b></td><td>The originals, their C unmodified, their data kept in the application's folder.</td></tr>
-<tr><td><b>Quake III Arena</b></td><td>Quake3e and its Vulkan renderer; x86-64 only.</td></tr>
-<tr><td><b>Super Nintendo</b></td><td>An emulator; the games are your own, in <code>/Home/roms/snes</code>.</td></tr>
+<tr><td><b>Doom</b>, <b>Quake</b></td><td>id's engines, their C unmodified, playing the WAD or pak you put in the application's folder.</td></tr>
+<tr><td><b>Quake III Arena</b></td><td>Quake3e, a port of id's engine, and its Vulkan renderer, playing your own game's paks; x86-64 only.</td></tr>
+<tr><td><b>Super Nintendo</b></td><td>An emulator, with no games of its own; yours go in <code>/Home/roms/snes</code>.</td></tr>
 <tr><td><b>Flight</b></td><td>A light trainer flown over a real city, its hills from elevation tiles and its streets from satellite imagery, drawn by Vulkan.</td></tr>
 </table>
 
@@ -96,7 +103,7 @@
 <tr><td><b>System Monitor</b></td><td>Every monitor in one window: an overview, then the processors, processes, memory, heat and power, the GPU, the disks and the network. <a href="monitoring.html">Watching the machine</a>.</td></tr>
 <tr><td><b>About This Machine</b></td><td>Every device the machine has, driven or not, as a card saying whether Kosmos drives it and with what; or as a tree by how they are connected.</td></tr>
 <tr><td><b>About Kosmos</b></td><td>The version, the machine in brief, what the system is, and whose work is in it under what terms.</td></tr>
-<tr><td><b>Log Viewer</b></td><td>Everything the machine has printed - Nebula and every process together - in one window that looks like the console.</td></tr>
+<tr><td><b>Log Viewer</b></td><td>Everything the machine has printed, from Nebula and every process together, in one window that looks like the console.</td></tr>
 <tr><td><b>Drives</b></td><td>The drives themselves: their partitions and what is on each. <a href="files.html">Files</a>.</td></tr>
 <tr><td><b>Packages</b></td><td>What is installed, what has another version, what can be installed. Above.</td></tr>
 <tr><td><b>Passwords</b></td><td>What this machine remembers so nothing is typed twice. <a href="security.html">Security</a>.</td></tr>
@@ -130,7 +137,7 @@
 
 <h2>Demos</h2>
 
-<p><b>3D Cube</b>, a solid cube rendered in software, the vertices in Lua and the triangles in C; <b>Plasma</b>, pixels drawn by the application itself thirty times a second; <b>Falling Blocks</b>; <b>Solar System</b>, a simulator that runs unchanged under plain Lua and here; <b>GPU Fractal</b>, the Mandelbrot set computed by the GPU's execution units beside the same picture on the processor, the GPU half saying so where there is no Intel GPU; and the <b>GL Demos</b> - Gears, Teapot, Mech, Morph 3D, Spin, Cube, Bounce and Textures - the classic OpenGL examples, unmodified, rasterised in software by TinyGL.</p>
+<p><b>3D Cube</b>, a solid cube rendered in software, the vertices in Lua and the triangles in C; <b>Plasma</b>, pixels drawn by the application itself thirty times a second; <b>Falling Blocks</b>; <b>Solar System</b>, a simulator that runs unchanged under plain Lua and here; <b>GPU Fractal</b>, the Mandelbrot set computed by the GPU's execution units beside the same picture on the processor, the GPU half saying so where there is no Intel GPU; and the <b>GL Demos</b>: Gears, Teapot, Mech, Morph 3D, Spin, Cube, Bounce and Textures, the classic OpenGL examples, unmodified, rasterised in software by TinyGL.</p>
 
 <h2>Parts of the desktop</h2>
 

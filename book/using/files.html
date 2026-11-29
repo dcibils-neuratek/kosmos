@@ -14,24 +14,24 @@
 
 <p class="part">Using Kosmos</p>
 <h1>Files</h1>
-<p class="lead">Where things are kept, how to find and move them in Tracker, what other people's drives look like here, and attributes and queries - facts kept on a file and searched for across the disk.</p>
+<p class="lead">Where things are kept, how to find and move them in Tracker, what other people's drives look like here, and attributes and queries: facts kept on a file, and searches for them across the disk.</p>
 
 <h2>What is where</h2>
 
-<p>Kosmos draws a hard line between what the system ships and what is yours. The first is <code>/Kosmos</code>, the same on every machine of a version and never written to. The second is <code>/Home</code>, and it travels: copy it to another Kosmos machine and you arrive there with everything that is yours. The top of the tree is seven names a person meets, each a plain word with a capital:</p>
+<p>Kosmos keeps what the system ships apart from what is yours. The first is <code>/Kosmos</code>, which is the same on every machine running a version and is never written to. The second is <code>/Home</code>, and you can take it with you: copy it to another Kosmos machine and everything that is yours is there. The top of the tree has seven names a person meets, each a plain word with a capital:</p>
 
 <table>
 <tr><th>Name</th><th>What it is</th></tr>
 <tr><td><code>/Kosmos</code></td><td>What the system ships: its applications, programs, libraries, kits, looks, desktops and documentation</td></tr>
 <tr><td><code>/Home</code></td><td>What you have and take with you</td></tr>
 <tr><td><code>/Devices</code></td><td>The hardware, as Kosmos presents it: the console, sound, the camera, the processors, a drive's blocks, the backlight</td></tr>
-<tr><td><code>/Drives</code></td><td>Other drives, by their names - a USB stick, an SD card</td></tr>
+<tr><td><code>/Drives</code></td><td>Other drives, by their names, such as a USB stick or an SD card</td></tr>
 <tr><td><code>/Network</code></td><td>The network: addresses, names, connections, and shared folders on other machines</td></tr>
 <tr><td><code>/Running</code></td><td>What is running now, by name</td></tr>
 <tr><td><code>/Temporary</code></td><td>Memory, gone at the next start</td></tr>
 </table>
 
-<p>A few more are there for programs rather than people: <code>/Notifications</code>, what applications have said; <code>/Services</code>, where init is asked to start again a server that died; <code>/Discovery</code>, other machines found on the network; and, on a machine with a disk, <code>/Sandboxes</code> and <code>/Models</code>, the sandboxes' disks and the language models.</p>
+<p>A few more are there for programs to use: <code>/Notifications</code>, what applications have said; <code>/Services</code>, where init is asked to start again a server that died; <code>/Discovery</code>, other machines found on the network; and, on a machine with a disk, <code>/Sandboxes</code> and <code>/Models</code>, the sandboxes' disks and the language models.</p>
 
 <p>Inside them:</p>
 
@@ -57,12 +57,12 @@
   System/        Kosmos's own applications too big for its image: JetSki,
                  Music and Video, seen read only as /Kosmos/Apps/&lt;name&gt;</pre>
 
-<p><code>/Home</code> is the disk Kosmos started from. On a machine with no disk - QEMU without one, for example - it is kept in memory instead, and the boot log, <code>df</code> and About This Machine all say so: it is there, so the desktop has somewhere to live, and it will not survive a restart.</p>
+<p><code>/Home</code> is the disk Kosmos started from. On a machine with no disk, such as QEMU without one, it is kept in memory instead, and the boot log, <code>df</code> and About This Machine all say so. It exists so the desktop has somewhere to keep things, and it will not survive a restart.</p>
 
 <h3>Names</h3>
 
 <ul>
-<li><b>A name is found whatever its case, and keeps the case it was given.</b> <code>/home</code> finds <code>/Home</code>; <code>notes.txt</code> finds <code>Notes.txt</code>; a folder cannot hold both. Renaming a file to a different case is how its spelling changes.</li>
+<li><b>A name is found whatever its case, and keeps the case it was given.</b> <code>/home</code> finds <code>/Home</code>; <code>notes.txt</code> finds <code>Notes.txt</code>; a folder cannot hold both. To change the case of a name, rename the file.</li>
 <li><b>A name may have spaces in it.</b> At the prompt, a word with a space in it is put in double quotes: <code>cat "/Home/My Pictures/notes.txt"</code>.</li>
 <li><b>Settings are text.</b> Everything in <code>/Home/Preferences</code> is a Lua table written out as text, readable and editable in the Text Editor.</li>
 </ul>
@@ -74,31 +74,31 @@ made /Temporary/Notes.txt
 <kbd>kosmos&gt; ls /Temporary</kbd>
   Notes.txt                 0  ...</pre>
 
-<h3>Not one tree for everybody</h3>
+<h3>No global file tree</h3>
 
-<p>The layout above is a convention, not a disk. There is no global filesystem that every program walks from <code>/</code>: each program has a short list of what was handed to it, and a path outside that list does not exist for it. Not "permission denied" - no such path. Today almost every program is handed all of the layout, and <a href="security.html">Security</a> says what that means and where it is going.</p>
+<p>The layout above is a convention. It is not a disk. There is no global filesystem that every program walks from <code>/</code>. Each program has a short list of what was handed to it, and a path outside that list does not exist for it. The program does not get "permission denied"; it gets no such path. Today almost every program is handed all of the layout, and <a href="security.html">Security</a> says what that means and what is planned.</p>
 
 <h2>Tracker</h2>
 
-<p><b>Tracker</b> is the file manager, BeOS's name for the job. It opens at <code>/Home</code> (or wherever you start it: <code>wm tracker:/Home/Music</code>). Down its side are your places; across the top, back and forward, where you are as a trail of folders you can click, and at the right search, a new folder, the view, and a menu. It knows nothing about disks: it asks the same questions of <code>/Home</code> on the disk, <code>/Temporary</code> in memory, a USB stick under <code>/Drives</code> and a share on another machine under <code>/Network</code>.</p>
+<p><b>Tracker</b> is the file manager, BeOS's name for the job. It opens at <code>/Home</code> (or wherever you start it: <code>wm tracker:/Home/Music</code>). Down its side are your places. Across the top are back and forward, where you are as a trail of folders you can click, and at the right search, a new folder, the view and a menu. It knows nothing about disks. It asks the same questions of <code>/Home</code> on the disk, <code>/Temporary</code> in memory, a USB stick under <code>/Drives</code> and a share on another machine under <code>/Network</code>.</p>
 
 <h3>Using it</h3>
 
 <ul>
 <li><b>Click</b> a row to select it; <b>click it again</b> (or double-click, or <kbd>Return</kbd>) to open it. A folder is entered, a file opens in the application that opens its kind, and a Lua file runs.</li>
 <li><b>Drag across empty space</b> for a rubber band that selects what it touches. <b>Drag a selection</b> onto a folder, onto a place in the sidebar, or into another Tracker window to move it there.</li>
-<li><b>Keys</b>: the arrows move the selection and <kbd>Return</kbd> opens it; <kbd>Backspace</kbd> goes up one folder; <kbd>Space</kbd> is <b>Quick Look</b>, a look at the chosen file without opening it, the arrows going on through the folder; <kbd>Control</kbd> <kbd>A</kbd> selects everything and <kbd>Escape</kbd> nothing; <kbd>Control</kbd> <kbd>R</kbd> renames.</li>
-<li><b>Cut, Copy and Paste</b> of files are in the right click and the window's menu. They are Tracker's own for now: making cut, copy and paste one clipboard for every application, files included, is the next piece of work on the clipboard.</li>
+<li><b>Keys</b>: the arrows move the selection and <kbd>Return</kbd> opens it; <kbd>Backspace</kbd> goes up one folder; <kbd>Space</kbd> is <b>Quick Look</b>, which shows the chosen file without opening it, and the arrows then go on through the folder; <kbd>Control</kbd> <kbd>A</kbd> selects everything and <kbd>Escape</kbd> nothing; <kbd>Control</kbd> <kbd>R</kbd> renames.</li>
+<li><b>Cut, Copy and Paste</b> of files are in the right click and the window's menu. They are Tracker's own for now. The next piece of work on the clipboard is one clipboard for cut, copy and paste in every application, files included.</li>
 <li><b>View</b>: as a list, with columns you can sort by clicking their headings (again to reverse), or as icons, small, normal or large. A folder can keep its own view or follow the one every folder uses.</li>
 </ul>
 
 <h3>The sidebar</h3>
 
-<p>From the top: <b>Home</b> and <b>Desktop</b>; the places you keep - Documents, Downloads, Photos, Wallpapers, Movies, Captures and Music; places you pinned; and the <b>Trash</b> last. Under a rule, every drive this machine found, then the network: other machines sharing folders, and <b>Connect to Server...</b>, which signs into one. A place you pinned that lives on a drive which is not plugged in stays in the list, dimmed, and works again when the drive comes back.</p>
+<p>From the top: <b>Home</b> and <b>Desktop</b>; the places you keep (Documents, Downloads, Photos, Wallpapers, Movies, Captures and Music); places you pinned; and the <b>Trash</b> last. Under a rule, every drive this machine found, then the network: other machines sharing folders, and <b>Connect to Server...</b>, which signs into one. A place you pinned that lives on a drive which is not plugged in stays in the list, dimmed, and works again when the drive comes back.</p>
 
 <h3>What a right click offers</h3>
 
-<p>Only what applies to what was clicked, so there is never an Edit on a folder or a Paste on a file:</p>
+<p>The menu offers only what applies to what was clicked, so there is never an Edit on a folder or a Paste on a file:</p>
 
 <table>
 <tr><th>On</th><th>The menu</th></tr>
@@ -110,10 +110,10 @@ made /Temporary/Notes.txt
 <tr><td>Several things</td><td>Compress, Cut, Copy, Delete and Info, for all of them at once</td></tr>
 <tr><td>Empty space</td><td>New folder, Paste, Select all, the icon sizes, Refresh, Info on the folder</td></tr>
 <tr><td>A drive or a place in the sidebar</td><td>Open, Pin or Unpin, Info</td></tr>
-<tr><td>The Trash</td><td>Open, <b>Empty Trash</b> - the one delete that cannot be undone - and Info</td></tr>
+<tr><td>The Trash</td><td>Open, <b>Empty Trash</b> (the one delete that cannot be undone) and Info</td></tr>
 </table>
 
-<p><b>Compress</b> makes a zip beside what you chose, named after it, or <code>Archive.zip</code> for several. Opening a zip extracts it into a new folder beside it. <b>Info</b> opens a window with what a file or folder is, where, how big, when it was modified where the disk kept a date, and, for a folder, how many files it holds - counted while you watch, so the window opens at once. Info is also where you change which application opens a file's kind, as is Preferences' <b>File types</b> page.</p>
+<p><b>Compress</b> makes a zip beside what you chose, named after it, or <code>Archive.zip</code> for several. Opening a zip extracts it into a new folder beside it. <b>Info</b> opens a window with what a file or folder is, where, how big, when it was modified where the disk kept a date, and, for a folder, how many files it holds. The count goes up while you watch, so the window opens at once. Info is also where you change which application opens a file's kind, as is Preferences' <b>File types</b> page.</p>
 
 <h3>The Trash</h3>
 
@@ -121,15 +121,15 @@ made /Temporary/Notes.txt
 
 <h3>Searching</h3>
 
-<p>The search field at the top does two things. <b>A plain word</b> filters what is in the folder, by name, as you type. <b>A word with a colon in it</b> - <code>kind:note</code> - is a query, run when you press <kbd>Return</kbd>: it asks the filesystem which files carry that attribute, anywhere under the folder you are in, and shows them as one folder, each file still at its real place, so opening, copying or deleting one acts on the file where it is. The answer is asked for again twice a second while it is showing, so a file that gains the attribute appears. A query matches a value exactly; there is no <code>and</code>, <code>or</code> or wildcard, and no query over names yet.</p>
+<p>The search field at the top does two things. <b>A plain word</b> filters what is in the folder, by name, as you type. <b>A word with a colon in it</b>, such as <code>kind:note</code>, is a query, run when you press <kbd>Return</kbd>. It asks the filesystem which files carry that attribute anywhere under the folder you are in, and shows them as one folder. Each file is still at its real place, so opening, copying or deleting one acts on the file where it is. Tracker asks again twice a second while the answer is showing, so a file that gains the attribute appears. A query matches a value exactly; there is no <code>and</code>, <code>or</code> or wildcard, and no query over names yet.</p>
 
 <h2>Opening and saving</h2>
 
-<p>Every application opens and saves through one window, with Tracker's sidebar and a trail of where you are. It runs inside the application that opened it, so it shows exactly what that application can reach, and hands back the file at its real place. One click selects; a second click, <kbd>Return</kbd> or <b>Open</b> opens.</p>
+<p>Every application opens and saves through one window, with Tracker's sidebar and a trail of where you are. It runs inside the application that opened it, so it shows exactly what that application can reach, and hands back the file at its real place. One click selects, and a second click, <kbd>Return</kbd> or <b>Open</b> opens.</p>
 
 <h2>Other drives</h2>
 
-<p>A USB stick appears under <code>/Drives</code> by its volume's name - <code>/Drives/TRAVEL</code> - with a number added when two share a name (<code>PHOTOS 2</code>), and in Tracker's sidebar. What can be read:</p>
+<p>A USB stick appears under <code>/Drives</code> by its volume's name, such as <code>/Drives/TRAVEL</code>, with a number added when two share a name (<code>PHOTOS 2</code>), and in Tracker's sidebar. What can be read:</p>
 
 <table>
 <tr><th>Filesystem</th><th>Today</th></tr>
@@ -139,19 +139,19 @@ made /Temporary/Notes.txt
 <tr><td>Kosmos's own disk format</td><td>Listed, not opened</td></tr>
 </table>
 
-<p><b>Every drive is read only.</b> Writing to FAT and exFAT sticks, deleting there and <b>Eject</b> are designed and not built. A name longer than 63 bytes is listed shortened and does not open. Only USB drives are read: a second internal disk, such as a Windows partition beside Kosmos's own, is not walked yet.</p>
+<p><b>Every drive is read only.</b> Writing to FAT and exFAT sticks, deleting there and <b>Eject</b> are designed and not built. A name longer than 63 bytes is listed shortened and does not open. Only USB drives are read. A second internal disk, such as a Windows partition beside Kosmos's own, is not walked yet.</p>
 
-<p>The <b>Drives</b> application, in the System section, is for the drives themselves rather than your files: every drive the machine found, how it is divided into partitions, drawn as a bar, and what is on each, with the one you choose a click from Tracker. <b>Format...</b> and <b>New partition...</b> are drawn and greyed out on purpose: they are what can erase a drive, and they come later. At the prompt, <code>disks</code>, <code>sticks</code> and <code>df</code> answer the same questions.</p>
+<p>The <b>Drives</b> application, in the System section, is about the drives themselves. It shows every drive the machine found, how each is divided into partitions, drawn as a bar, and what is on each, and the one you choose is a click away from Tracker. <b>Format...</b> and <b>New partition...</b> are drawn and greyed out on purpose. They are what can erase a drive, and they come later. At the prompt, <code>disks</code>, <code>sticks</code> and <code>df</code> answer the same questions.</p>
 
-<p>Folders shared by other computers - a Mac's, a Windows PC's - appear under <code>/Network</code> once you connect to them; <a href="network.html">The network</a> covers that, and sharing Kosmos's own folders.</p>
+<p>Folders shared by other computers, such as a Mac or a Windows PC, appear under <code>/Network</code> once you connect to them. <a href="network.html">The network</a> covers that, and how to share Kosmos's own folders.</p>
 
 <h2>Attributes and queries</h2>
 
-<p>A file in Kosmos can carry <b>attributes</b>: named facts kept beside its bytes by the filesystem itself - not inside the file, and not in a second file next to it. A song can carry its artist, a message its sender, a person's card an address. A file may even be nothing but attributes, with no bytes at all, as BeOS's People files were. And because the filesystem keeps them, it can answer a <b>query</b>: which files have <code>kind</code> set to <code>note</code>, wherever they are. The cost is the size of the answer, not the size of the disk.</p>
+<p>A file in Kosmos can carry <b>attributes</b>: named facts kept beside its bytes by the filesystem itself. They are not inside the file, and not in a second file next to it. A song can carry its artist, a message its sender, a person's card an address. A file may even be nothing but attributes, with no bytes at all, as BeOS's People files were. And because the filesystem keeps them, it can answer a <b>query</b>: which files have <code>kind</code> set to <code>note</code>, wherever they are. What a query costs depends on the size of the answer, and the size of the disk does not matter.</p>
 
 <p>Kosmos uses this itself. A launcher is an empty file whose attributes say what to start. A desktop icon's position is two attributes of the file. A place you pinned is an attribute naming its drive. Mail keeps each message as a file with its sender, subject and date as attributes.</p>
 
-<p>At the prompt, <code>attr</code> shows a file's attributes or sets some, <code>find</code> runs a query - over one folder, or with no folder over everything that can answer - and <code>stat</code> shows what the filesystem knows on its own, such as the size:</p>
+<p>At the prompt, <code>attr</code> shows a file's attributes or sets some, <code>find</code> runs a query over one folder, or over everything that can answer when no folder is given, and <code>stat</code> shows what the filesystem knows on its own, such as the size:</p>
 
 <pre class="try" data-expect="made /Temporary/ada|Montevideo|/Temporary/ada|nothing matches"><kbd>kosmos&gt; touch /Temporary/ada</kbd>
 made /Temporary/ada
@@ -163,7 +163,7 @@ made /Temporary/ada
 <kbd>kosmos&gt; find /Temporary kind=planet</kbd>
 nothing matches</pre>
 
-<p>A launcher is made the same way, and is the same thing whether it ends up on the desktop, in the Deskbar's menu or anywhere else. <code>launcher</code> takes where to put it, what to start, and the arguments to start it with; the program is stored by its whole path, and its picture is the one the program declares unless <code>--icon</code> names another:</p>
+<p>A launcher is made the same way, and is the same thing whether it ends up on the desktop, in the Deskbar's menu or anywhere else. <code>launcher</code> takes where to put it, what to start, and the arguments to start it with. The program is stored by its whole path, and its picture is the one the program declares unless <code>--icon</code> names another:</p>
 
 <pre class="try" data-expect="starts /Kosmos/Apps/texteditor.lua /Temporary/list.txt|launcher"><kbd>kosmos&gt; launcher /Temporary/Shopping texteditor /Temporary/list.txt</kbd>
 /Temporary/Shopping starts /Kosmos/Apps/texteditor.lua /Temporary/list.txt
@@ -175,7 +175,7 @@ nothing matches</pre>
   type         launcher
   ...</pre>
 
-<p>Made in <code>/Home/Desktop</code> it would be an icon on the desktop; made in <code>/Home/Deskbar/Applications</code>, an item in the Kosmos menu. Opening it - from Tracker, the desktop or the menu - asks the window manager to start that program with those words, which is exactly what choosing it from the menu does.</p>
+<p>Made in <code>/Home/Desktop</code> it would be an icon on the desktop, and made in <code>/Home/Deskbar/Applications</code> an item in the Kosmos menu. Opening it from Tracker, the desktop or the menu asks the window manager to start that program with those words. Choosing it from the menu does exactly the same.</p>
 
 <p class="note">The places are <code>user/lib/places.lua</code>, Tracker is <code>user/bin/apps/tracker.lua</code>, its right click <code>user/lib/filemenu.lua</code>, and the drives <code>user/servers/drives.c</code>. <a href="../system/storage.html">Storage</a> explains the disk format, the journal and how a query is answered.</p>
 

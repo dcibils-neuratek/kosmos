@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why Lua, and where C - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Design</span>
+  <a class="next" href="lineage.html">Next: BeOS, QNX and the rest</a></nav>
+
+<p class="part">Design</p>
+<h1>Why Lua, and where C</h1>
+<p class="lead">Kosmos is written in two languages, and one rule decides which language each part gets. This page explains why the part a person uses is Lua, why the part everything else depends on is C, what was measured along the way, and what was tried and left out.</p>
+
+<h2>Why Lua</h2>
+
+<p>Applications, programs and the libraries they use are written in Lua: the shell, Astra's shell, Tracker, the editor, the IDE, Mail, and the window manager's placement, focus and menus. They are what a person uses, reads and changes, and Lua was chosen with that in mind.</p>
+
+<p><b>It is small enough to read.</b> The whole interpreter, Lua 5.4.8 as Kosmos vendors it in <code>lua/upstream/</code>, is about thirty thousand lines of clean C. A browser's JavaScript engine is millions. The point of this project is to understand a whole system, and an interpreter you can read from start to finish matters more here than any feature a bigger one would bring.</p>
+
+<p><b>It is built to be embedded with nothing underneath.</b> The program that embeds Lua supplies its allocator, error handling assumes no operating system underneath, and each <code>lua_State</code> is a heap of its own. Kosmos gives every process one, which keeps each heap small and each collection short.</p>
+
+<p><b>It has two things the design depends on.</b> Coroutines are part of the language. They make a synchronous message - send, and wait for the answer - easy to write, and they let every other window keep drawing while one is busy. And a table is Lua's only structured type, so it was the obvious shape for anything that crosses between a program and the parts of the system above the servers.</p>
+
+<p><b>You can change the system while you use it.</b> A line typed at the prompt runs at once, and a program is a source file you can open, read and edit.</p>
+
+<p>The choice of Lua was Diego's, made at the very start of the project, before any of the measurements on this page existed. His reasons are short: "I picked Lua because it's small and fast to embed" - and he loves its syntax, which he finds elegant, and its simplicity.</p>
+
+<h2>Which parts are C</h2>
+
+<p>The rule is one sentence:</p>
+
+<blockquote><p><b>C is what runs on behalf of another process. Lua is what runs for a person.</b></p></blockquote>
+
+<p>So the kernel, <code>arch/</code>, <code>hal/</code>, the drivers, the servers and the kits are C, and so are the Lua interpreter, the system-call bindings, the small libc and the serialiser. Everything a person runs, and the libraries it is made from, is Lua. The reason is part of the rule: <b>if something else's correctness or timing depends on you, you do not get a garbage collector.</b></p>
+
+<p>It used to be a judgement call. The rule once named "any server on the frame or the packet path", and somebody has to remember to make that judgement again every time a new subsystem arrives. The audio server sits on the period path - the frame path with another clock - and the rule had named two paths, so the third went unnoticed. Written in Lua, it produced in one day:</p>
+
+<ul>
+<li>a spin, because a <code>return true</code> was wrong in a way nothing could catch;</li>
+<li>two Lua strings allocated for every period, inside a 5.8 ms deadline;</li>
+<li>no way to print a diagnostic, because a server is started with a single capability;</li>
+<li>and no way to read the counter's frequency, because it had no namespace to read <code>/Devices/cpu</code> from.</li>
+</ul>
+
+<p>None of those had anything to do with sound. Each came from being a Lua process. A rule that asks you to recognise a third case will miss the fourth, so now the layer decides. The servers then moved to C one at a time: audio first, then the small ones, then the program and library stores, the console, the RAM filesystem, and the disk filesystem last, on 29 September 2026. Each one was used for a while before the next was started, and that is how the bugs were found.</p>
+
+<p class="note"><b>The namespace stayed Lua.</b> It was once listed among "the policy servers", and an argument for converting four thousand lines to C was built on that label. The namespace is run inside the caller's own process, with no endpoint and no thread; nobody asks it anything. That makes it a kit, and a kit for a person's program is Lua. <a href="../system/namespace.html">The namespace</a> has the rest.</p>
+
+<h2>Collector pauses</h2>
+
+<p>Speed alone would not have moved the servers. Structure-shaped code - decisions, dispatch, protocol, state, layout - costs about 2% more in Lua than in C, measured, and 2% of nothing is nothing.</p>
+
+<p>What decides is the collector's worst pause, read as <code>gc_pause_max</code>: about 1.25 ms, arriving whenever the collector chooses, against a frame of 16 ms. Optimising the Lua does not remove it, and responsiveness is measured by the worst case. The audio server is the example. It carried each 1024-byte period as a message, 172 times a second, which meant a Lua string on each side of every one - 340 KB a second of garbage made inside a 5.8 ms deadline. It played, but it jittered, and no change to the scheduling fixed it, because the collector was built into the audio path. Now the samples live in a shared ring and the message says only where and how much.</p>
+
+<p>So every piece of code gets the same question:</p>
+
+<blockquote><p><b>Is it a loop over bytes, or does it sit where a collector pause would be felt?</b></p></blockquote>
+
+<p>If neither, it stays in Lua. Nothing is pushed down to C "because it is faster" without a profile that says so; without a number there is no way to know whether it helped.</p>
+
+<h2>Allocation in the window manager</h2>
+
+<p>Nobody had settled whether the window manager should be C, so it was measured. Its frame profile, two windows going from idle to animating:</p>
+
+<table>
+<tr><th>Stage</th><th>Share of a busy pass</th></tr>
+<tr><td>composing</td><td>84.7% - already C, 42 ns a pixel</td></tr>
+<tr><td>application requests</td><td>10.2%</td></tr>
+<tr><td>answering polls</td><td>3.5%</td></tr>
+<tr><td>keys, pointer, reaping</td><td>about 1.3%</td></tr>
+</table>
+
+<p>About a ninth of a busy pass was Lua, against seven eighths in pixels that were already C. Rewriting it would have been thousands of lines for a fraction of that ninth.</p>
+
+<p>The same profile found what was worth fixing. It also reports what each stage allocates, and the desktop was making 4.2 KB of garbage a pass - 254 KB a second - of which 3.63 KB came from <code>wait_input</code>, the call it makes on every pass whether anything happened or not. Composing allocated 0.02 KB. The cause was marshalling: a console request is 1036 bytes and a reply about 1400, and each went through a Lua string and five tables, sixty times a second. <code>con.wait</code> now does the whole exchange in C into a table it reuses: <b>0.6 KB a pass, one collection where there had been four, and the worst collecting pass down from 5.75 ms to 1.40 ms</b> against a 16 ms frame.</p>
+
+<p>Rewriting it in C could have saved at most about a ninth of the pass. Fixing the allocation made the worst pause four times shorter. So when a Lua process is on a deadline, the first thing to ask is what it allocates.</p>
+
+<h2>Where C is faster</h2>
+
+<p>For a loop over bytes, C is much faster. Measured on a page of a real PDF, the scanner took 538 ms in Lua and takes 4.7 ms in C, for identical output. That is 110 times faster, and nothing was given up for it. The same was found in the filesystem's journal, written first in Lua: its transactions, ordering and recovery cost about 2%, and one checksum computed a byte at a time through the interpreter cost about thirty.</p>
+
+<h3>Pixels</h3>
+
+<p>Pixels never go into a Lua table. A surface is a userdata over flat bytes, because a Lua array of two million pixels would have the collector walk two million slots every cycle. And nothing in Lua computes a pixel offset: the length of a row in bytes is almost never <code>width * 4</code>, so every address is worked out inside the C primitives. Lua decides what is drawn and where, and the loop runs in C. <a href="../programming/drawing.html">Drawing</a> shows how a program does it.</p>
+
+<h3>The vector unit</h3>
+
+<p>In C, a loop over pixels, samples or bytes is written for the processor's vector unit where it can be. Kosmos uses GCC's own vector types, so one source becomes NEON on ARM and SSE2 on x86-64, and keeps the plain scalar loop as the tail and as the reference a host test holds the vector version to, natively and through Rosetta. The speed is measured on real cores. The kernel is the one exception: it is built so that it cannot touch a floating-point or vector register at all, which is what lets the processor's FP state be saved only for threads that use it (<a href="../system/nebula.html">Nebula</a>).</p>
+
+<h3>Encryption</h3>
+
+<p>Every cipher, hash and key exchange is C, in the Crypto Kit, each held to its specification's test vectors on the host. A Lua program calls the operation and does none of the arithmetic. A cipher is a loop over bits, and a mistake in one is silent. <a href="../kits/crypto.html">The Crypto Kit</a> lists what it has.</p>
+
+<h2>Reaching a kit</h2>
+
+<p>The C that applications use is reached the same way as the Lua. <code>use("/Kosmos/Kits/pdf")</code> returns a table built by the runtime in C; <code>use("/Kosmos/Libraries/ui.lua")</code> returns one a Lua file built. The caller writes the same line either way. Whoever uses a library should not need to know what language it is in, and when a library's hot loop moves into C later, no call site has to change. A kit is reached only through the namespace: a program that does not ask for one does not have it. <code>kits</code> at the prompt lists them, and <a href="../programming/c.html">C in an application</a> shows how to write one.</p>
+
+<h2>Why the rest stays in Lua</h2>
+
+<p>Everything could have been moved to C. What it would cost is the kind of bug you get. A Lua program cannot overflow a buffer. A C server and a Lua program are both processes at the unprivileged level, behind their own address spaces, so either can only break itself; but a mistake in Lua is a stack trace, and a mistake in C is an evening with a debugger. So C is kept for code whose hot loop is small and bounded, such as a scanner, a blitter or a packet path. Four thousand lines of paths and table lookups stay in Lua, where C would buy nothing and bring the overflows with it.</p>
+
+<p>Lua is not a secure language, and Kosmos does not ask it to be. Isolation is in the hardware: each process runs unprivileged with its own page tables and reaches only the capabilities it was handed, so a program that broke out of Lua entirely would find itself in its own address space with nothing else in reach.</p>
+
+<h2>Upstream Lua</h2>
+
+<p><b>Upstream Lua is not modified.</b> <code>lua/upstream/</code> holds Lua as its authors released it. What a freestanding build needs is one header, <code>lua/kosmos/kosmos_lua.h</code>, forced in front of every Lua file with <code>-include</code>; every hook upstream is guarded by <code>#if !defined</code>, so arriving first is enough.</p>
+
+<p><b>No precompiled bytecode.</b> Lua's bytecode loader verifies nothing, so loading bytecode is arbitrary execution. Kosmos loads source only.</p>
+
+<p class="note"><b>Hot reload.</b> The userland was first made a dynamic language partly for the Lisp Machine's idea: a running server given new code without losing its clients. It was built, and it worked. Then the servers moved to C, there is no dynamic linking, and in September 2026 hot reload was removed. What remains of the idea is the prompt and the IDE. <a href="principles.html">The principles</a> keep the record.</p>
+
+<h2>LuaJIT</h2>
+
+<p>Anyone looking at a system written in Lua asks about LuaJIT, and it was studied in detail (<code>docs/luajit.md</code>). On Kosmos's own libraries, measured on a Mac, its compiler ran them two to four times faster than Lua 5.4: 2.3 times on the IDE's lexer, 2.45 on the editor's buffer, 4.3 on the planet simulation, and about the same on Markdown, whose time is in the string library, which is C either way. Its interpreter alone was 1.1 to 1.5 times.</p>
+
+<p>Three things count against it. LuaJIT is Lua 5.1, and more than half of Kosmos's Lua files - 189 of 332, counted in November 2026 - use something 5.1 lacks, above all the 64-bit integers that the protocols, the filesystem's dates and the counter depend on. Its compiler writes machine code as it runs; since November 2026 Nebula has the calls a JIT needs, for JavaScriptCore, but LuaJIT's code must also land within a fixed distance of its interpreter, and no reservation Nebula hands out does. And most of the time goes elsewhere: composing is C, the window manager's Lua is about a tenth of a millisecond a frame on the M700, and what is felt is the collector's worst pause, where LuaJIT's collector is older than 5.4's.</p>
+
+<p><b>Decided, on 17 November 2026: not now.</b> Kosmos keeps Lua 5.4, and a measured loop still moves to C. LuaJIT comes back if an application that must stay in Lua is profiled and found bound by the interpreter, on a loop no kit can take. The cheaper steps come first: 5.4's generational collector measured on the frame path, then Lua 5.5.</p>
+
+<h2>C and Rust</h2>
+
+<p>The interpreter at the centre of the system is thirty thousand lines of C, so C is there whatever else is chosen. A Rust kernel would hold that C behind unsafe calls, with raw pointers and a raw allocator, paying Rust's costs with none of its guarantees at the one interface that matters most. And Lua's error handling uses <code>longjmp</code>, which leaves the stack without unwinding it, so Rust's destructors would not run. That would happen on the hot path, and it is the one thing Rust promises never happens. The reference material a system like this is built from - 9P, Haiku, seL4 - is in C as well. Rust has a place later, above the message boundary: a server in Rust speaking the protocol would fit a microkernel well.</p>
+
+<p>In return, the C follows strict rules: C11, freestanding, every warning an error, hardware registers reached only through two functions with the barriers inside, and host tests that hold its loops to reference answers.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="principles.html">Previous: The principles</a>
+  <a class="next" href="lineage.html">Next: BeOS, QNX and the rest</a></nav>
+</body>
+</html>

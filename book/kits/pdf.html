@@ -16,11 +16,11 @@
 <h1>The PDF Kit</h1>
 <p class="lead">PDF read and written: its objects found, its pages drawn, its text taken out, and pages written as a new file. One door, <code>pdf.lua</code>, with a scanner in C under it.</p>
 
-<h2>What it is for, and where its door is</h2>
+<h2>What it is for</h2>
 
 <p>Everything an application does with a PDF goes through one library, <code>/Kosmos/Libraries/pdf.lua</code>, so no application builds its own way to read one. The document viewer, Kosmos Write (which exports its documents as PDF), Tracker's previews, Shortcuts and the <code>pdfinfo</code> and <code>pdfbench</code> programs all use it.</p>
 
-<p>What <code>/Kosmos/Kits/pdf</code> holds is the one part of that which is a loop over bytes: <b>the scanner of a page's content stream</b>, which says where one token ends and the next begins. Everything that decides - what <code>Tj</code> means, that a text matrix exists, how a page is laid out - is Lua above it, in <code>pdf.lua</code> and <code>pdfpage.lua</code>, because that is where the decisions live and where PDF support grows. The other loops are other kits': glyphs are <a href="gfx.html">gfx</a>'s and inflating a stream is the <a href="compress.html">Compression Kit</a>'s.</p>
+<p>What <code>/Kosmos/Kits/pdf</code> holds is the one part of that which is a loop over bytes: <b>the scanner of a page's content stream</b>, which says where one token ends and the next begins. Everything that decides - what <code>Tj</code> means, that a text matrix exists, how a page is laid out - is Lua above it, in <code>pdf.lua</code> and <code>pdfpage.lua</code>, because that code makes decisions and is where support for more of PDF gets added. The other loops are other kits': glyphs are <a href="gfx.html">gfx</a>'s and inflating a stream is the <a href="compress.html">Compression Kit</a>'s.</p>
 
 <h2>An example</h2>
 
@@ -60,13 +60,13 @@ end</pre>
 
 <p>A PDF 1.5 file packed with object streams fails at <code>pdf.open</code> with a sentence saying so; see below. The scanner itself answers at a plain prompt, under <a href="#scanner">The scanner at a prompt</a>.</p>
 
-<h2>The door: <code>pdf.lua</code></h2>
+<h2>The library: <code>pdf.lua</code></h2>
 
 <pre class="code">local pdf = use("/Kosmos/Libraries/pdf.lua")</pre>
 
 <dl>
 <dt>pdf.open(path or source) &rarr; document | nil, why</dt>
-<dd>A document with its structure read: the cross-reference table, the page tree, each page's media box and resources. The file is never held whole - a process's heap is 2 MB - but read a window at a time through a <i>source</i>.</dd>
+<dd>A document with its structure read: the cross-reference table, the page tree, each page's media box and resources. The file is never held whole, because a process's heap is 2 MB. It is read a window at a time through a <i>source</i>.</dd>
 <dt>pdf.file(path) &rarr; source</dt>
 <dd>A source over a file, read a window at a time with <code>fs.read_into</code>.</dd>
 <dt>pdf.render(doc, page, surface, scale, colour)</dt>
@@ -81,7 +81,7 @@ end</pre>
 <dd>Pages written as a PDF (<code>pdfwrite.lua</code>), as Kosmos Write exports.</dd>
 </dl>
 
-<p>Not read yet: cross-reference streams and object streams, which is how PDF 1.5 and later pack objects - such a file fails at <code>open</code> with a clear message rather than half-working - and encrypted files, which are refused rather than decoded into noise.</p>
+<p>Two things are not read yet. One is cross-reference streams and object streams, which is how PDF 1.5 and later pack objects; such a file fails at <code>open</code> with a clear message and never half works. The other is encrypted files, which are refused so they never come out as noise.</p>
 
 <h2>The kit: <code>/Kosmos/Kits/pdf</code></h2>
 
@@ -130,7 +130,7 @@ end</pre>
 
 <ul>
 <li><b>One C file</b>, <code>user/kits/pdf/pdftok.c</code>. Everything else is Lua: <code>pdf.lua</code> (objects), <code>pdfpage.lua</code> (the content interpreter), <code>pdfwrite.lua</code> (writing).</li>
-<li><b>Why the scanner is C, with the number that put it there</b>: a page of 3,657 tokens took 527 ms to scan in Lua - <code>string.sub</code> once per byte, each a string for the collector - and takes under 5 ms in C, for identical output. <code>pdfbench</code> prints where a page's time goes, phase by phase.</li>
+<li><b>Why the scanner is C</b>: a page of 3,657 tokens took 527 ms to scan in Lua - <code>string.sub</code> once per byte, each a string for the collector - and takes under 5 ms in C, for identical output. <code>pdfbench</code> prints where a page's time goes, phase by phase.</li>
 <li><b>Batched</b>, because a crossing between Lua and C is the other cost: one call scans hundreds of tokens and returns two arrays, and no table is made per token.</li>
 <li><b>Numbers are converted exactly</b>: every digit into an integer, then one division by a power of ten, which is correctly rounded - the same answer <code>tonumber</code> gives, so <code>-2.25</code> compares equal to itself.</li>
 </ul>

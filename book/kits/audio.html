@@ -19,15 +19,15 @@
 
 <h2>What it is for</h2>
 
-<p>Only one process in Kosmos owns the sound device: the audio server, <code>/Devices/audio</code>. Every program that makes a sound opens a <i>stream</i> on it, under a name the Mixer shows, and writes periods of samples into a ring; the server mixes every stream into the device. That is what makes a volume for each application possible - if every program wrote to the device, the last would win and there would be nothing for a volume control to be the volume of.</p>
+<p>Only one process in Kosmos owns the sound device: the audio server, <code>/Devices/audio</code>. Every program that makes a sound opens a <i>stream</i> on it, under a name the Mixer shows, and writes periods of samples into a ring; the server mixes every stream into the device. That is how each application gets a volume of its own. If every program wrote to the device directly, the last one would win, and a volume control would have nothing to act on.</p>
 
-<p>A Lua program does all of this through the library <code>/Kosmos/Libraries/audio.lua</code>. The Audio Kit, <code>user/kits/audio/audioclient.h</code>, is the same thing for code that has no Lua state: JetSki's web process playing a film's sound is its first user. <b>One door, two callers</b>: <code>sys.ring_create</code>, which <code>audio.lua</code> calls, is this kit's <code>audio_ring_create</code> underneath, so a ring is built one way only.</p>
+<p>A Lua program does all of this through the library <code>/Kosmos/Libraries/audio.lua</code>. The Audio Kit, <code>user/kits/audio/audioclient.h</code>, is the same thing for code that has no Lua state: JetSki's web process playing a film's sound is its first user. <b>Both callers use the same code</b>: <code>sys.ring_create</code>, which <code>audio.lua</code> calls, is this kit's <code>audio_ring_create</code> underneath, so a ring is built one way only.</p>
 
 <p>The kit has no <code>/Kosmos/Kits</code> door. A Lua program uses the library; a C program includes the header and is linked with the runtime.</p>
 
 <h2>An example</h2>
 
-<p>A scale, played: eight notes from middle C up, each a third of a second, made as samples by the program and handed to the audio server a period at a time through the ring this kit makes. A Lua program reaches the kit through <code>/Kosmos/Libraries/audio.lua</code>, which is the same ring and the same messages; the stream appears in the Mixer as <i>Scale</i> while it plays.</p>
+<p>This example plays a scale: eight notes from middle C up, each a third of a second, made as samples by the program and handed to the audio server a period at a time through the ring this kit makes. A Lua program reaches the kit through <code>/Kosmos/Libraries/audio.lua</code>, which is the same ring and the same messages; the stream appears in the Mixer as <i>Scale</i> while it plays.</p>
 
 <pre class="code">-- scale.lua: eight notes through the audio server.
 
@@ -74,9 +74,9 @@ while out:queued() &gt; 0 do sys.sleep(1) end   -- until the ring has played out
 out:close()
 print("scale: played")</pre>
 
-<p>Save it as <code>/Home/scale.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./scale.lua</kbd>. The samples are made in Lua here because it is an example and they are made once, before anything plays; a program that makes sound continuously - a synthesiser - does it in C, as <a href="synth.html">the Synth Kit</a> does, because a collection in the middle of a period is a click.</p>
+<p>Save it as <code>/Home/scale.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./scale.lua</kbd>. The samples are made in Lua here because it is an example and they are made once, before anything plays; a program that makes sound continuously - a synthesiser - does it in C, as <a href="synth.html">the Synth Kit</a> does, because a garbage collection in the middle of a period is heard as a click.</p>
 
-<p>The program <code>beep</code> is the same thing as a one-liner: a tone, its pitch and length given, and what it measured.</p>
+<p>The program <code>beep</code> does the same in one line. You give it a pitch and a length, it plays the tone and prints what it measured.</p>
 
 <pre class="try" data-expect="beep: "><kbd>kosmos&gt; beep 440 200</kbd>
 beep: 440 Hz, 200 ms of sound in ... ms, ... periods
@@ -100,7 +100,7 @@ if (audio_stream_open(&amp;s, "My program", 0) == 0) {
 <dd>A ring of <code>periods</code> periods of <code>period_bytes</code>, made and mapped in this process: its address, and its capability in <code>*cap</code>; or 0, and the system call's error in <code>*cap</code>. A <code>periods</code> of 0, or above 64, is the default.</dd>
 
 <dt>void audio_client_start(long audio_cap)<br>long audio_client_cap(void)</dt>
-<dd>The <code>/Devices/audio</code> capability to open streams on, or -1 for none. It is handed over once - by the runner, or by the process that started this one - and without one there is no sound.</dd>
+<dd>The <code>/Devices/audio</code> capability to open streams on, or -1 for none. It is handed over once, by the runner or by the process that started this one. Without it there is no sound.</dd>
 
 <dt>long audio_stream_open(struct audio_stream *out, const char *name, unsigned periods)</dt>
 <dd>A stream named <code>name</code> for the Mixer, its ring <code>periods</code> deep, in the machine's format. 0, an <code>AUDIO_ERR_</code> number, or a negative system-call error. <code>out</code> holds the stream's id, the ring's capability, the ring and the format.</dd>
@@ -114,12 +114,12 @@ if (audio_stream_open(&amp;s, "My program", 0) == 0) {
 <dd>The stream's fader at the server: <code>gain</code> 0 to 256 (256 is unity) and <code>muted</code> 0 or 1; -1 leaves either as it is.</dd>
 
 <dt>void audio_stream_tend(long cap, struct audio_ring *ring, uint32_t id, const char *name, uint32_t rate, uint32_t bits, uint32_t channels)<br>uint32_t audio_stream_untend(long cap)</dt>
-<dd>A stream that outlives its server. A thread of this process looks at every tended ring four times a second; one whose periods have waited half a second untaken is asked after, and a server that does not know it - one that init started again after it died - is given the same ring again, so whoever writes into it hears its sound come back. <code>audio_stream_open</code> tends its own streams; these are for a stream opened another way, as <code>audio.lua</code> opens one.</dd>
+<dd>A stream that outlives its server. A thread of this process looks at every tended ring four times a second; one whose periods have waited half a second untaken is asked after, and if the server does not know it (because init started the server again after it died), the server is given the same ring again. Whoever writes into the ring then hears the sound come back. <code>audio_stream_open</code> tends its own streams; these are for a stream opened another way, as <code>audio.lua</code> opens one.</dd>
 </dl>
 
 <h2>From Lua</h2>
 
-<p>For reference, the library's shape - the <a href="../programming/libraries.html">libraries</a> page covers it fully:</p>
+<p>For reference, this is the library's shape. The <a href="../programming/libraries.html">libraries</a> page covers it fully.</p>
 
 <pre class="code">local audio = use("/Kosmos/Libraries/audio.lua")
 local f = audio.format()                -- rate, channels, period; zeroes: no sound
@@ -129,9 +129,9 @@ s:close()</pre>
 
 <h2>How it is built</h2>
 
-<p><b>Control by message, data by shared memory.</b> The client makes the ring and hands the server a capability to it with <code>open</code>; the server maps it and can reach that ring and nothing else in the process. After that no samples are ever sent: the program writes periods into the ring and advances its <code>write</code> index, the server reads them and advances <code>read</code>. It is a single-producer, single-consumer ring with no lock (<code>user/include/audioring.h</code>), and the only ordering it needs is that the samples land before the index that publishes them - a <code>dmb ish</code> on AArch64, and on x86-64 a compiler barrier and nothing else, since the processor already keeps stores in order.</p>
+<p><b>Control by message, data by shared memory.</b> The client makes the ring and hands the server a capability to it with <code>open</code>; the server maps it and can reach that ring and nothing else in the process. After that no samples are ever sent: the program writes periods into the ring and advances its <code>write</code> index, the server reads them and advances <code>read</code>. It is a single-producer, single-consumer ring with no lock (<code>user/include/audioring.h</code>), and the only ordering it needs is that the samples are written before the index that publishes them. That is a <code>dmb ish</code> on AArch64, and on x86-64 a compiler barrier and nothing else, since the processor already keeps stores in order.</p>
 
-<p>This exists because audio was the subsystem that once sent each period as a message payload: a Lua string made on each side of every one, 172 times a second, inside a 5.8 ms deadline. It played, and it jittered, and no scheduling could fix it, because the collector was in the audio path by construction. The control messages - open, close, the fader - are <code>user/include/audioproto.h</code>'s declared shapes.</p>
+<p>It is built this way because audio once sent each period as a message payload. That meant a Lua string made on each side of every period, 172 times a second, inside a 5.8 ms deadline. The sound played but it jittered, and no change to scheduling could fix it, because the garbage collector was in the audio path by design. The control messages (open, close, the fader) are the declared shapes in <code>user/include/audioproto.h</code>.</p>
 
 <p>The kit is <code>user/kits/audio/audioclient.c</code>; the ring's layout is <code>audioring.h</code>, held on the Mac by <code>tools/test_audioring</code>.</p>
 

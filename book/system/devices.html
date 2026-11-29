@@ -19,7 +19,7 @@
 Two things in its tree keep them apart: <code>arch/</code>, which is "which
 processor are you", and <code>hal/</code>, which is "which board, which
 devices". Above those, a device is driven either by a small piece of the
-kernel or - more and more - by a driver that is an ordinary process.</p>
+kernel or, more and more often, by a driver that is an ordinary process.</p>
 
 <h2>The machines</h2>
 
@@ -39,10 +39,10 @@ driver is written and not yet run</td></tr>
 
 <p>The target Kosmos is aimed at is a Raspberry Pi 5, chosen because a fast
 desktop on it is a real result. It is not here yet, and there is no Pi code.
-Kosmos is 64-bit only: a 32-bit machine is out of scope, which is a limit on
-word size, not on architecture - x86-64 is a second instruction set, a
-different interrupt controller and a different boot, and none of it
-disturbs the 64-bit assumptions.</p>
+Kosmos is 64-bit only, and a 32-bit machine is out of scope. That is a limit
+on word size and says nothing about architecture: x86-64 is a second
+instruction set, a different interrupt controller and a different boot, and
+none of it disturbs the 64-bit assumptions.</p>
 
 <h2><code>arch/</code> and <code>hal/</code></h2>
 
@@ -51,25 +51,25 @@ the exception vector, the context switch, barriers. They are not abstracted
 behind a common interface; each is written again for its processor.</p>
 
 <p><code>hal/</code> is the other way round: one interface,
-<code>hal/hal.h</code>, and one implementation per board -
-<code>hal/qemu-virt/</code> and <code>hal/pc/</code>, with what both share in
-<code>hal/virtio/</code> and <code>hal/fwcfg/</code>. Its families: the
+<code>hal/hal.h</code>, and one implementation per board
+(<code>hal/qemu-virt/</code> and <code>hal/pc/</code>, with what both share in
+<code>hal/virtio/</code> and <code>hal/fwcfg/</code>). Its families: the
 screen (<code>hal_fb_*</code>, <code>hal_cursor_*</code>), keys and the
 pointer, disks (<code>hal_blk_*</code>), the network (<code>hal_net_*</code>),
 sound (<code>hal_snd_*</code>), the clock, entropy, power and the battery,
 interrupts, starting processors, and finding devices for drivers. No
 hardware address appears anywhere outside <code>hal/</code>.</p>
 
-<p class="why">Why the HAL is no bigger than it is: an interface written with
-one board in front of you comes out as that board's shape with generic names.
-So every entry arrived with the thing that needed it. <code>hal_fb_flush</code>
+<p class="why">The HAL is kept small because an interface written with only
+one board in front of you ends up shaped like that board, with generic names.
+So each entry was added together with the thing that needed it. <code>hal_fb_flush</code>
 arrived only when virtio-gpu, which needs to be told what was drawn, joined
 ramfb, which does not.</p>
 
 <p>Some of what the HAL reports is deliberately raw. A pointer reports in
 the device's own units with its range beside them, because only the window
 manager knows how big the screen is. And when a machine has several relative
-pointing devices - the ThinkPad's TrackPoint and a USB mouse - the board adds
+pointing devices (the ThinkPad's TrackPoint and a USB mouse), the board adds
 them into one position, since two "moved this far"s are only more movement.</p>
 
 <h2>Drivers that are processes</h2>
@@ -81,8 +81,8 @@ things (<a href="nebula.html">Nebula, the kernel</a>): its device's
 registers mapped uncached, memory the device can reach by physical address,
 and its interrupt, claimed and waited for. The device's address comes from
 the board through the kernel (<code>SYS_DEV_FIND</code>), so a driver never
-carries one of its own. Everything else a driver needs - threads, a heap,
-locks that sleep - it has because it is a process.</p>
+carries one of its own. Everything else a driver needs, such as threads, a heap
+and locks that sleep, it has because it is a process.</p>
 
 <p>Haiku runs FreeBSD's drivers inside its kernel under a compatibility
 layer. Kosmos cannot: those drivers allocate constantly and sleep on locks,
@@ -102,32 +102,32 @@ simple to hide a fault.</dd>
 <dt><code>usb/xhci.c</code></dt>
 <dd>The USB host controller, and on top of it keyboards, mice, sticks
 (<code>/Devices/blocks</code>), USB sound, cameras, MIDI, game pads and
-Bluetooth adapters - each class decoded in a file of its own beside it.</dd>
+Bluetooth adapters. Each class is decoded in a file of its own beside it.</dd>
 <dt><code>net/e1000.c</code></dt>
 <dd>Intel's network cards, the M700's I219 among them. Restarted without
 losing connections since 0.12.140.</dd>
 <dt><code>net/tg3.c</code></dt>
 <dd>Broadcom's, for the Mac Pro: written and checked against its decoder's
-tests, not yet run on the machine.</dd>
+tests, but not yet run on the machine.</dd>
 <dt><code>storage/ahci.c</code></dt>
 <dd>SATA disks, the M700's drive.</dd>
 <dt><code>display/intelgpu.c</code>, <code>amdgpu.c</code>, <code>backlight.c</code></dt>
-<dd>The M700's Intel GPU - its display, its blitter and its 3D engine for
-Vulkan - the Mac Pro's AMD GPU, and a laptop's screen brightness.</dd>
+<dd>The M700's Intel GPU (its display, its blitter and its 3D engine for
+Vulkan), the Mac Pro's AMD GPU, and a laptop's screen brightness.</dd>
 <dt><code>bluetooth/bluetooth.c</code></dt>
 <dd>The Bluetooth host stack, for keyboards and mice.</dd>
 </dl>
 
-<p>Each driver's hardware decoding - turning a register's or a descriptor's
-bytes into facts - is in a <code>_decode.c</code> file that compiles on the
+<p>Each driver's hardware decoding, which turns a register's or a descriptor's
+bytes into facts, is in a <code>_decode.c</code> file that compiles on the
 host too, so it is tested without the hardware.</p>
 
 <p>Still in the kernel, in <code>hal/</code>: the PC's keyboard controller,
 its HD Audio (the sound itself is mixed by the audio server, a process),
-PCI enumeration, NVMe, and the virtio devices QEMU offers - disk, network,
+PCI enumeration, NVMe, and the virtio devices QEMU offers: disk, network,
 sound, input, GPU and random numbers. Those still reach userland through
-syscalls (<code>SYS_DISK_*</code>, <code>SYS_NET_*</code>), which is the
-monolithic shape inside a microkernel, and is why they are on the list to
+syscalls (<code>SYS_DISK_*</code>, <code>SYS_NET_*</code>). That is a
+monolithic design inside a microkernel, so they are on the list to
 move. The NVMe driver is written and has never been tried on a machine.
 WiFi is not built; the plan is to adapt OpenBSD's driver for the ThinkPad's
 card.</p>
@@ -148,7 +148,7 @@ filesystem answers, sent to a different server.
   /Devices/console    served by the console server, not by /Devices: a
 ...</pre>
 
-<p>A node reads as a table, not as text to be parsed:</p>
+<p>A node reads as a table, so there is no text to parse:</p>
 
 <pre class="try" data-expect="x86-64|250"><kbd>kosmos&gt; print(fs.read("/Devices/cpu").arch)</kbd>
 x86-64

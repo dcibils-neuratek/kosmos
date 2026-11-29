@@ -19,7 +19,7 @@
 
 <h2>What it is for</h2>
 
-<p>The Compute Kit puts the GPU's arithmetic in a Lua program's hands. A program writes a kernel as text - Intel's generation 9 instructions, the syntax Mesa's tools print - and the kit assembles it in the program's own process, says which line a mistake is on, and hands it to the GPU's driver, which checks it before it may run. The program makes buffers - numbers to read, pixels to write - runs the kernel over a grid of thread groups with up to 256 bytes of constants, and asks whether it is done or waits for it. It can read the GPU's own time for the run from its clock.</p>
+<p>The Compute Kit puts the GPU's arithmetic in a Lua program's hands. A program writes a kernel as text, in Intel's generation 9 instructions and the syntax Mesa's tools print. The kit assembles it in the program's own process, says which line a mistake is on, and hands it to the GPU's driver, which checks it before it may run. The program makes buffers of numbers to read or pixels to write, runs the kernel over a grid of thread groups with up to 256 bytes of constants, and asks whether it is done or waits for it. It can read the GPU's own time for the run from its clock.</p>
 
 <p>Its users are GPU Fractal (<code>user/bin/apps/fractal/</code>), which draws the Mandelbrot set on the GPU beside the same picture on the processor, and Cafesa3D's ray tracer on the GPU, which lays its scene out through <a href="3d.html">the 3D Kit</a>'s <code>gpu_scene</code>. It runs on the Intel HD 530 of the ThinkCentre M700, through <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>. Under QEMU there is no such GPU, and the kit says so.</p>
 
@@ -35,7 +35,7 @@ nil	no GPU's driver here	4294967295
 
 <h2>An example</h2>
 
-<p>A picture computed on the GPU and saved: every one of its 640 by 400 pixels coloured by a kernel - a thread for sixteen pixels of a row, a lane a pixel - and the result written out as a PNG. The kernel is the one lesson 15 of the IDE's tutorial builds, <code>user/tutorial/15-GPU/pattern.lua</code>, which shows the same picture moving in a window. Open the PNG in Tracker and look for red rising across and green rising down, each starting again every 256 pixels, with the blue of <code>x xor y</code> laid over both.</p>
+<p>A picture computed on the GPU and saved: every one of its 640 by 400 pixels is coloured by a kernel, with a thread for sixteen pixels of a row and a lane for each pixel, and the result is written out as a PNG. The kernel is the one lesson 15 of the IDE's tutorial builds, <code>user/tutorial/15-GPU/pattern.lua</code>, which shows the same picture moving in a window. Open the PNG in Tracker and look for red rising across and green rising down, each starting again every 256 pixels, with the blue of <code>x xor y</code> laid over both.</p>
 
 <pre class="code">-- gpupicture.lua: one picture computed on the GPU, saved as a PNG.
 
@@ -150,7 +150,7 @@ loop:
 (f0.0.any16h) jmpi (1)  loop
 send.ts (16|M0)  null  r112  0x00000000  0x02000010  {EOT}</pre>
 
-<p>A label is a name and a colon on a line of its own; <code>//</code> begins a comment. The assembler, <code>user/lib/eu.lua</code>, takes the subset a compute kernel needs - moves and conversions, add, mul, mad, the logic and shifts, cmp and predication, sel, <code>math</code> (inv, sqt, rsq, sin, cos, log, exp, fdiv, pow), jmpi, the structured branches and send - and every form of it is held bit for bit to Mesa's own assembler by <code>tools/test_eu.lua</code>. A line outside the subset is refused with its number, never guessed at:</p>
+<p>A label is a name and a colon on a line of its own; <code>//</code> begins a comment. The assembler, <code>user/lib/eu.lua</code>, takes the subset a compute kernel needs: moves and conversions, add, mul, mad, the logic and shifts, cmp and predication, sel, <code>math</code> (inv, sqt, rsq, sin, cos, log, exp, fdiv, pow), jmpi, the structured branches and send. <code>tools/test_eu.lua</code> holds every form of it bit for bit to Mesa's own assembler. A line outside the subset is refused with its number, and the assembler does not try to guess what it meant:</p>
 
 <pre class="try" data-expect="line 1"><kbd>kosmos&gt; print(use("/Kosmos/Kits/compute").kernel("frobnicate (16|M0) r1.0&lt;1&gt;:f r2.0&lt;8;8,1&gt;:f"))</kbd>
 nil	line 1: ...	0
@@ -160,11 +160,11 @@ nil	line 1: ...	0
 
 <h2>How it is built</h2>
 
-<p><b>Control by message, data by shared memory.</b> A buffer is a region the kit makes and maps write-combining - so what the processor wrote is in memory before a run, and what the GPU wrote is read from memory after - and enters in the GPU's table. A run is one message, built by <code>compute_core.c</code>, and the bytes never travel in it. A run answers at once with a ticket, so nothing waits on the hardware.</p>
+<p><b>Control by message, data by shared memory.</b> A buffer is a region the kit makes, maps write-combining and enters in the GPU's table. Write-combining means what the processor wrote is in memory before a run, and what the GPU wrote is read from memory after it. A run is one message, built by <code>compute_core.c</code>, and the bytes never travel in it. A run answers at once with a ticket, so nothing waits on the hardware.</p>
 
-<p>The Lua door is <code>user/kits/compute/compute_kosmos.c</code>; the message layout is <code>compute_core.c</code> against <code>user/include/gpuproto.h</code>; <code>compute_door.h</code> lets another kit's C reach a buffer's bytes directly, which is how the 3D Kit copies a scene into one without passing through Lua. The assembler is Lua because it turns text into numbers once, when a program starts, and its bug is a stack trace; nothing per pixel is Lua. The kernels are checked on the Mac by an emulator of the execution units (<code>tools/test_eu_emu</code>) - though an emulator agreeing is not the GPU agreeing, and the M700 has the last word.</p>
+<p>The Lua door is <code>user/kits/compute/compute_kosmos.c</code>; the message layout is <code>compute_core.c</code> against <code>user/include/gpuproto.h</code>; <code>compute_door.h</code> lets another kit's C reach a buffer's bytes directly, which is how the 3D Kit copies a scene into one without passing through Lua. The assembler is Lua because it turns text into numbers once, when a program starts, and its bug is a stack trace; nothing per pixel is Lua. The kernels are checked on the Mac by an emulator of the execution units (<code>tools/test_eu_emu</code>). The emulator can agree with a kernel the GPU still gets wrong, so the M700 has the last word.</p>
 
-<p>The C programs that want the GPU at a lower level - Mesa's Vulkan driver, the LLM server - use <a href="gpu.html">the GPU Kit</a> instead.</p>
+<p>C programs that want the GPU at a lower level, such as Mesa's Vulkan driver and the LLM server, use <a href="gpu.html">the GPU Kit</a> instead.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="compress.html">Previous: The Compress Kit</a>

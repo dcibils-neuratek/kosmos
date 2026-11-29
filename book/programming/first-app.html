@@ -14,15 +14,15 @@
 
 <p class="part">Programming Kosmos</p>
 <h1>Your first application</h1>
-<p class="lead">A whole application in Lua - a window, a few widgets, keys and a menu - read line by line, then run from the IDE and from the prompt, and installed where the Deskbar finds it.</p>
+<p class="lead">A whole application in Lua, with a window, a few widgets, keys and a menu. This page reads it line by line, runs it from the IDE and from the prompt, and installs it where the Deskbar finds it.</p>
 
-<p>An <em>application</em> in Kosmos is a Lua file that opens a window. There is nothing to compile and nothing to link: the system reads the file, runs it as a process of its own, and the window it asks for appears on Astra, the desktop. Everything the application draws with - the window, the buttons, the fonts, the colours of the look a person chose - comes from the UI kit, <code>/Kosmos/Libraries/ui.lua</code>, which the application reaches with one line.</p>
+<p>An <em>application</em> in Kosmos is a Lua file that opens a window. There is nothing to compile and nothing to link. The system reads the file and runs it as a process of its own, and the window it asks for appears on Astra, the desktop. Everything the application draws with comes from the UI kit, <code>/Kosmos/Libraries/ui.lua</code>: the window, the buttons, the fonts and the colours of the look the person chose. The application reaches the kit with one line.</p>
 
-<p class="note">If you do not need a window, you do not need an application. A plain Lua file run at the prompt - a script - reaches every kit, server and device an application does: it can record the camera, play a note, fetch a page or post a notification without drawing anything. <a href="programs.html#scripts">Programs</a> shows how.</p>
+<p class="note">If you do not need a window, you do not need an application. A plain Lua file run at the prompt, a script, reaches every kit, server and device an application does. It can record the camera, play a note, fetch a page or post a notification without drawing anything. <a href="programs.html#scripts">Programs</a> shows how.</p>
 
-<p>This page builds one application, <b>Tally</b>, which counts things. It is small enough to read in a minute and has every part a real application has. The <a href="../../ide/index.html">IDE tutorial</a> builds five more, step by step, inside the IDE; this page is the reference those lessons stand on.</p>
+<p>This page builds one application, <b>Tally</b>, which counts things. It is small enough to read in a minute and has every part a real application has. The <a href="../../ide/index.html">IDE tutorial</a> builds five more, step by step, inside the IDE, and this page is the reference those lessons build on.</p>
 
-<h2>The whole of it</h2>
+<h2>The whole program</h2>
 
 <pre class="code">-- kosmos: application
 -- kosmos: name Tally
@@ -78,28 +78,28 @@ win:add(more)
 win:add(reset)
 win:run()</pre>
 
-<p>Forty-odd lines, and the rest of this page reads them in order.</p>
+<p>That is about forty lines. The rest of this page goes through them in order.</p>
 
-<h2>The header: what the file says it is</h2>
+<h2>The header</h2>
 
 <pre class="code">-- kosmos: application
 -- kosmos: name Tally
 -- kosmos: icon App_Generic
 -- kosmos: section applications</pre>
 
-<p>A Kosmos program describes itself in its <b>opening comment block</b>: every line from the top that begins with <code>--</code> or is empty, up to the first line that is neither. Within that block, a line of the form <code>kosmos: <i>word</i> <i>the rest</i></code> is a declaration. Nothing below the block counts, so the same words in a string or a later comment declare nothing - the server that serves programs, <code>user/servers/binfs.c</code>, reads only the header, and <code>filetypes.declared</code> in <code>user/lib/filetypes.lua</code> reads a file on a disk by the same rule.</p>
+<p>A Kosmos program describes itself in its <b>opening comment block</b>. That is every line from the top that begins with <code>--</code> or is empty, up to the first line that is neither. Inside the block, a line of the form <code>kosmos: <i>word</i> <i>the rest</i></code> is a declaration. Nothing below the block counts, so the same words in a string or a later comment declare nothing. The server that serves programs, <code>user/servers/binfs.c</code>, reads only the header, and <code>filetypes.declared</code> in <code>user/lib/filetypes.lua</code> reads a file on a disk by the same rule.</p>
 
-<p>Nobody guesses what a program is by reading its code. <code>kosmos: application</code> is the only thing that makes a file an application rather than a program; it may be on any line of the block, not only the first.</p>
+<p>Nothing guesses what a program is by reading its code. <code>kosmos: application</code> is the only thing that makes a file an application instead of a program, and it can be on any line of the block.</p>
 
 <table>
 <tr><th>Line</th><th>What it does</th></tr>
-<tr><td><code>kosmos: application</code></td><td>This file opens a window. It is listed in <code>/Kosmos/Apps</code> rather than <code>/Kosmos/Programs</code>, it gets a place in the Deskbar's menu and the launcher, and <code>fs.getattr</code> reports its <code>kind</code> as <code>application</code>.</td></tr>
-<tr><td><code>kosmos: name <i>words</i></code></td><td>Its name for a person - <code>Hello Window</code> rather than <code>hello-win</code>. The menu and the Deskbar show it; <code>fs.getattr</code> reports it as <code>title</code>.</td></tr>
-<tr><td><code>kosmos: icon <i>picture</i></code></td><td>The picture beside it in the menu and on its Deskbar button: one of the icons in <code>assets/icons/</code>, named without <code>.png</code> - <code>App_Clock</code>, <code>App_Calculator</code>, <code>App_Generic</code>. Blank means a generic one.</td></tr>
-<tr><td><code>kosmos: section <i>name</i></code></td><td>Where in the menu it goes: <code>applications</code> (the default), <code>system</code>, <code>development</code>, <code>preferences</code>, <code>demos</code>, or a group under one after a slash - <code>demos/GL Demos</code> is a submenu. <code>section none</code> keeps it out of the menu, for a window that only something else opens with a file in it.</td></tr>
-<tr><td><code>kosmos: opens <i>extensions</i></code></td><td>The kinds of file it opens - <code>opens txt md conf log</code>. Tracker then offers it for those files and starts it with the file's path as its argument (below, <i>Arguments</i>).</td></tr>
-<tr><td><code>kosmos: needs <i>words</i></code></td><td>Authorities it asks to be handed when it starts - <code>needs audio</code>, <code>needs camera</code>. A request, never a grant. <a href="namespace.html">Names and files</a> lists every word and who honours it.</td></tr>
-<tr><td><code>kosmos: image <i>file</i></code></td><td>The application's own C, linked into an image of its own - <code>image doom.elf</code> - which the program then reaches as <code>use("doom.elf")</code>. <a href="c.html">C in an application</a> is about this.</td></tr>
+<tr><td><code>kosmos: application</code></td><td>This file opens a window. It is listed in <code>/Kosmos/Apps</code> instead of <code>/Kosmos/Programs</code>, it gets a place in the Deskbar's menu and the launcher, and <code>fs.getattr</code> reports its <code>kind</code> as <code>application</code>.</td></tr>
+<tr><td><code>kosmos: name <i>words</i></code></td><td>Its name for a person, such as <code>Hello Window</code> for <code>hello-win</code>. The menu and the Deskbar show it; <code>fs.getattr</code> reports it as <code>title</code>.</td></tr>
+<tr><td><code>kosmos: icon <i>picture</i></code></td><td>The picture beside it in the menu and on its Deskbar button: one of the icons in <code>assets/icons/</code>, named without <code>.png</code>: <code>App_Clock</code>, <code>App_Calculator</code>, <code>App_Generic</code>. Blank means a generic one.</td></tr>
+<tr><td><code>kosmos: section <i>name</i></code></td><td>Where in the menu it goes: <code>applications</code> (the default), <code>system</code>, <code>development</code>, <code>preferences</code>, <code>demos</code>, or a group under one after a slash, so <code>demos/GL Demos</code> is a submenu. <code>section none</code> keeps it out of the menu, for a window that only something else opens with a file in it.</td></tr>
+<tr><td><code>kosmos: opens <i>extensions</i></code></td><td>The kinds of file it opens, as in <code>opens txt md conf log</code>. Tracker then offers it for those files and starts it with the file's path as its argument (below, <i>Arguments</i>).</td></tr>
+<tr><td><code>kosmos: needs <i>words</i></code></td><td>Authorities it asks to be handed when it starts, such as <code>needs audio</code> or <code>needs camera</code>. A request, never a grant. <a href="namespace.html">Names and files</a> lists every word and who honours it.</td></tr>
+<tr><td><code>kosmos: image <i>file</i></code></td><td>The application's own C, linked into an image of its own (<code>image doom.elf</code>), which the program then reaches as <code>use("doom.elf")</code>. <a href="c.html">C in an application</a> is about this.</td></tr>
 <tr><td><code>kosmos: kind game</code></td><td><code>game</code> or <code>emulator</code>: the window manager gives it game mode while its window is open (<code>user/lib/wm/gamemode.lua</code>).</td></tr>
 <tr><td><code>kosmos: about</code>, <code>kosmos: depends</code></td><td>For a packaged application: a line saying what it is, and the packages it stands on (<code>tools/packages.py</code> reads them).</td></tr>
 </table>
@@ -117,14 +117,14 @@ Hello Window
 <kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/hello-win.lua").section</kbd>
 development</pre>
 
-<p>A file of your own carries no copyright line unless you want one; Kosmos's own files open with <code>-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.</code> above the declarations, which is why they may sit anywhere in the block.</p>
+<p>A file of your own needs no copyright line unless you want one. Kosmos's own files open with <code>-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.</code> above the declarations, which is why they may sit anywhere in the block.</p>
 
-<h2>Reaching the kit: <code>use</code></h2>
+<h2>Loading the kit with <code>use</code></h2>
 
 <pre class="code">local ui = use("/Kosmos/Libraries/ui.lua")
 local keys = use("/Kosmos/Libraries/keys.lua")</pre>
 
-<p><code>use</code> is how a Kosmos program reaches anything the system supplies. It is not Lua's <code>require</code>: there is no search path and no global table of modules. A library is a file in this process's namespace, read and run with this program's own environment, so it can reach exactly what the program can and nothing more. <code>use</code> remembers what it loaded, so a second <code>use</code> of the same file is the same table. A kit written in C is reached the same way - <code>use("/Kosmos/Kits/pdf")</code> - and the caller does not need to know which language it is in. <a href="namespace.html">Names and files</a> has the details; <a href="libraries.html">The libraries</a> lists them all.</p>
+<p><code>use</code> is how a Kosmos program reaches anything the system supplies. It is different from Lua's <code>require</code>: there is no search path and no global table of modules. A library is a file in this process's namespace, read and run with this program's own environment, so it can reach exactly what the program can and nothing more. <code>use</code> remembers what it loaded, and a second <code>use</code> of the same file gives the same table. A kit written in C is reached the same way, with <code>use("/Kosmos/Kits/pdf")</code>, and the caller does not need to know which language it is written in. <a href="namespace.html">Names and files</a> has the details; <a href="libraries.html">The libraries</a> lists them all.</p>
 
 <p><code>keys.lua</code> is here for its names for the keys that are not characters: <code>keys.UP</code>, <code>keys.DOWN</code>, <code>keys.F[5]</code>.</p>
 
@@ -137,11 +137,11 @@ if not win then
   return
 end</pre>
 
-<p><code>ui.window</code> asks the window manager, <code>/Running/wm</code>, for a window: a message saying how big and what it is called, with a region of memory this process made to draw into. The window manager answers with the window, its real size (it may clamp what was asked for), the look in force and its fonts. <code>w</code> and <code>h</code> are the size of the inside; the kit adds the title bar above them itself.</p>
+<p><code>ui.window</code> asks the window manager, <code>/Running/wm</code>, for a window. It sends a message with the size and the title, along with a region of memory this process made to draw into. The window manager answers with the window, its real size (it may clamp what was asked for), the look in force and its fonts. <code>w</code> and <code>h</code> are the size of the inside; the kit adds the title bar above them itself.</p>
 
-<p>It returns the window, or <code>nil</code> and why. There is no desktop to ask when the machine is at a bare prompt, so always check: an application is an ordinary process, and starting one where no window manager runs is not an error the system hides from it.</p>
+<p>It returns the window, or <code>nil</code> and why. When the machine is at a bare prompt there is no desktop to ask, so always check. An application is an ordinary process, and the system does not hide it from the error of starting where no window manager runs.</p>
 
-<p><code>centre = true</code> puts it in the middle of the screen, which only the window manager can work out; without it give <code>x</code> and <code>y</code>, or leave them out and the window manager cascades it. <a href="ui-kit.html">The UI kit</a> lists every option.</p>
+<p><code>centre = true</code> puts the window in the middle of the screen, which only the window manager can work out. Without it, give <code>x</code> and <code>y</code>, or leave them out and the window manager cascades the window. <a href="ui-kit.html">The UI kit</a> lists every option.</p>
 
 <h2>Widgets</h2>
 
@@ -150,15 +150,15 @@ local what  = ui.field{ x = 24, y = 60, w = 272, hint = "What are you counting?"
 local more  = ui.button{ x = 24, y = 110, text = "Add one", go = true }
 local reset = ui.button{ x = 140, y = 110, text = "Start again" }</pre>
 
-<p>A widget is a <em>view</em>: a rectangle with a draw handler and, if it takes input, a key handler. Each constructor takes one table, and the table <em>becomes</em> the widget - every field you give is a field of the widget afterwards, so <code>shown.text = "5"</code> changes what the label says. Positions are in pixels from the top left of the window's inside.</p>
+<p>A widget is a <em>view</em>: a rectangle with a draw handler and, if it takes input, a key handler. Each constructor takes one table, and the table <em>becomes</em> the widget. Every field you give is a field of the widget afterwards, so <code>shown.text = "5"</code> changes what the label says. Positions are in pixels from the top left of the window's inside.</p>
 
 <ul>
 <li><code>ui.label</code> is words. <code>role = "heading"</code> draws them in the look's heading face; without <code>w</code> a label is as wide as its words.</li>
 <li><code>ui.field</code> is one line to type into. <code>hint</code> is shown in grey while it is empty; its words are in <code>what.text</code>.</li>
-<li><code>ui.button</code> is pressed and released. <code>go = true</code> fills it with the look's accent: the one button that says what this window is for. One a window, at most.</li>
+<li><code>ui.button</code> is pressed and released. <code>go = true</code> fills it with the look's accent, for the one button that says what this window is for. A window has one at most.</li>
 </ul>
 
-<p>Heights come from the look - a button and a field are 31 pixels, a row 32 (<code>ui.metrics</code>) - so a widget given only <code>x</code>, <code>y</code> and <code>w</code> is the right height in every look.</p>
+<p>Heights come from the look (a button and a field are 31 pixels, a row 32, in <code>ui.metrics</code>), so a widget given only <code>x</code>, <code>y</code> and <code>w</code> is the right height in every look.</p>
 
 <h2>Events</h2>
 
@@ -171,9 +171,9 @@ more.on_click  = function() count = count + 1 show() end
 reset.on_click = function() count = 0 show() end
 what.on_change = function() show() end</pre>
 
-<p>A widget calls a function you put in one of its <code>on_</code> fields. <code>on_click(button)</code> runs when a button is pressed <em>and released over it</em> - slide off before letting go and nothing happens, as on every desktop. A field calls <code>on_change(field, text)</code> on every edit and <code>on_enter(field, text)</code> on Return.</p>
+<p>A widget calls a function you put in one of its <code>on_</code> fields. <code>on_click(button)</code> runs when a button is pressed <em>and released over it</em>. If you slide off before letting go, nothing happens, as on every desktop. A field calls <code>on_change(field, text)</code> on every edit and <code>on_enter(field, text)</code> on Return.</p>
 
-<p><b><code>win.dirty = true</code> asks for the window to be drawn again.</b> Changing a widget's fields changes nothing on the screen by itself; the window repaints at the end of the pass in which something said it changed. A widget that handled a press or a key says so itself, so <code>dirty</code> matters most for changes your own code makes - from a timer, from <code>on_frame</code>, from another widget's handler, as here.</p>
+<p><b><code>win.dirty = true</code> asks for the window to be drawn again.</b> Changing a widget's fields changes nothing on the screen by itself. The window repaints at the end of the pass in which something said it changed. A widget that handled a press or a key says so itself, so <code>dirty</code> matters most for changes your own code makes, from a timer, from <code>on_frame</code>, or from another widget's handler as here.</p>
 
 <h3>Keys</h3>
 
@@ -183,11 +183,11 @@ what.on_change = function() show() end</pre>
   return false
 end</pre>
 
-<p>A key goes first to the widget that has the focus - here the field, since a label takes none - and only if that widget does not want it, to the window's <code>on_key</code>. A key is one number: a character is itself (32 to 126 for the printable ones, 10 for Return, 8 for Backspace, 27 for Escape), and a key that is not a character is a small negative number, <code>keys.UP</code> is -1. Held with Shift, Control or Alt it is lower still; <code>keys.parts(c)</code> takes it apart into the key and the modifiers. Return <code>true</code> when you used the key.</p>
+<p>A key goes first to the widget that has the focus, which here is the field, since a label takes none. Only if that widget does not want it does it go to the window's <code>on_key</code>. A key is one number. A character is itself (32 to 126 for the printable ones, 10 for Return, 8 for Backspace, 27 for Escape), and a key that is not a character is a small negative number: <code>keys.UP</code> is -1. Held with Shift, Control or Alt it is lower still, and <code>keys.parts(c)</code> takes it apart into the key and the modifiers. Return <code>true</code> when you used the key.</p>
 
-<p>Tab is the window's, not yours: it moves the focus from one widget to the next in the order they were added, and Shift+Tab back. Cut, copy, paste and select-all do not arrive as keys at all - the window manager decides which keys mean them, and they arrive as an <em>edit</em> the focused widget answers (<a href="ui-kit.html">The UI kit</a>, <i>Focus and editing</i>).</p>
+<p>Tab belongs to the window. It moves the focus from one widget to the next in the order they were added, and Shift+Tab moves it back. Cut, copy, paste and select-all do not arrive as keys at all. The window manager decides which keys mean them, and they arrive as an <em>edit</em> that the focused widget answers (<a href="ui-kit.html">The UI kit</a>, <i>Focus and editing</i>).</p>
 
-<h3>A menu on a right click</h3>
+<h3>A right-click menu</h3>
 
 <pre class="code">win.on_context = function(self, x, y)
   self:open_menu(self.origin_x + x, self.origin_y + y, {
@@ -198,7 +198,7 @@ end</pre>
   return true
 end</pre>
 
-<p>The right button is a different question from a click - "what can I do with this?" - and a window hears it only through <code>on_context(win, x, y)</code>, or a widget through its own. A menu is a window of its own placed on the <em>screen</em>, so its position is the window's origin plus the point: <code>win.origin_x</code> and <code>win.origin_y</code> are where the window is. Each item has <code>text</code> and <code>on_choose</code>; <code>separator</code>, <code>disabled</code>, <code>hint</code> (a key shown on the right) and <code>submenu</code> are the others.</p>
+<p>The right button asks something different from a click: "what can I do with this?". A window hears it only through <code>on_context(win, x, y)</code>, and a widget through its own. A menu is a window of its own placed on the <em>screen</em>, so its position is the window's origin plus the point, and <code>win.origin_x</code> and <code>win.origin_y</code> are where the window is. Each item has <code>text</code> and <code>on_choose</code>; <code>separator</code>, <code>disabled</code>, <code>hint</code> (a key shown on the right) and <code>submenu</code> are the others.</p>
 
 <h2>Running it</h2>
 
@@ -208,19 +208,19 @@ win:add(more)
 win:add(reset)
 win:run()</pre>
 
-<p><code>win:add</code> puts a widget in the window. <code>win:run()</code> draws the window and then answers its events until it is closed: it asks the window manager for what happened, waits - blocked, costing nothing - until something does, hands each event to the right widget, and repaints if anything changed. When the window is closed, <code>run</code> returns, the file ends, and so does the process. Nothing after <code>win:run()</code> happens while the window is open.</p>
+<p><code>win:add</code> puts a widget in the window. <code>win:run()</code> draws the window and then answers its events until it is closed. It asks the window manager what happened and waits until something does (blocked, so the wait costs nothing). Then it hands each event to the right widget and repaints if anything changed. When the window is closed, <code>run</code> returns, the file ends, and so does the process. Nothing after <code>win:run()</code> happens while the window is open.</p>
 
-<h2>Where it lives, and how it starts</h2>
+<h2>Starting and installing it</h2>
 
 <h3>In the IDE</h3>
 
-<p>The IDE (<b>Kosmos IDE</b> in the Deskbar's Development menu) is where an application is written. <b>New</b>, then <b>New Project</b>, copies a template - <b>Hello Window</b> is the one to start from - into <code>/Home/Projects/<i>Name</i></code> and opens it. <b>Run</b>, or <kbd>F5</kbd>, saves and starts the file as its own process: the window opens on the desktop, and what the program prints with <code>print</code> appears in the IDE's Output panel below the code. <kbd>F5</kbd> again closes the old window and opens the new one; <kbd>Shift</kbd>+<kbd>F5</kbd> stops it. An error is shown in Output with its line marked, a click away. The IDE checks the file as it is typed and suggests a library's names after <code>ui.</code> or <code>win:</code>.</p>
+<p>The IDE (<b>Kosmos IDE</b> in the Deskbar's Development menu) is where an application is written. <b>New</b>, then <b>New Project</b>, copies a template into <code>/Home/Projects/<i>Name</i></code> and opens it; <b>Hello Window</b> is the one to start from. <b>Run</b>, or <kbd>F5</kbd>, saves the file and starts it as its own process. The window opens on the desktop, and what the program prints with <code>print</code> appears in the IDE's Output panel below the code. Pressing <kbd>F5</kbd> again closes the old window and opens the new one, and <kbd>Shift</kbd>+<kbd>F5</kbd> stops it. An error is shown in Output with its line marked, and clicking it takes you there. The IDE checks the file as it is typed and suggests a library's names after <code>ui.</code> or <code>win:</code>.</p>
 
-<p>The <a href="../../ide/index.html">IDE tutorial</a> walks through all of this with pictures, lesson by lesson; open it from the IDE at any time with <kbd>F1</kbd>.</p>
+<p>The <a href="../../ide/index.html">IDE tutorial</a> goes through all of this with pictures, lesson by lesson. You can open it from the IDE at any time with <kbd>F1</kbd>.</p>
 
 <h3>From the prompt</h3>
 
-<p>With the desktop running - in a Terminal, or at a prompt reached over Telnet - <code>open</code> asks the window manager to start an application, exactly as a press in the Deskbar does:</p>
+<p>With the desktop running, in a Terminal or at a prompt reached over Telnet, <code>open</code> asks the window manager to start an application, the same way a press in the Deskbar does:</p>
 
 <pre>kosmos&gt; open tally
 open: started /Home/Apps/Tally/tally.lua
@@ -228,7 +228,7 @@ kosmos&gt; open /Home/Projects/Tally/tally.lua</pre>
 
 <p>A bare name is looked for in <code>/Kosmos/Apps</code>, <code>/Kosmos/Programs</code> and then <code>/Home/Apps/<i>name</i>/<i>name</i>.lua</code>; anything with a slash or ending in <code>.lua</code> is a path from where you are. <code>open</code> passes anything after the name to the application as its arguments. At a machine's own prompt with no desktop yet, <code>wm</code> starts the desktop, and <code>wm clock</code> the desktop with one of Kosmos's applications already open.</p>
 
-<p>An application typed at a prompt <em>without</em> a desktop runs like any program - and finds nobody to give it a window. This writes Tally's first lines into <code>/Temporary</code> and runs them, at a prompt where no desktop is running:</p>
+<p>An application typed at a prompt <em>without</em> a desktop runs like any program, and there is nothing there to give it a window. This writes Tally's first lines into <code>/Temporary</code> and runs them, at a prompt where no desktop is running:</p>
 
 <pre class="try" data-expect="tally: no window"><kbd>kosmos&gt; fs.write("/Temporary/tally.lua", '-- kosmos: application\nlocal ui = use("/Kosmos/Libraries/ui.lua")\nlocal win, why = ui.window{ title = "Tally", w = 320, h = 170 }\nif not win then print("tally: no window: " .. tostring(why)) return end\nwin:run()\n')</kbd>
 true	nil
@@ -237,14 +237,14 @@ tally: no window: ...</pre>
 
 <p>That is what <code>if not win</code> is for.</p>
 
-<h3>Installed, in the Deskbar</h3>
+<h3>Installing it</h3>
 
-<p>An application is <em>installed</em> when it is a folder in <code>/Home/Apps</code> holding a Lua file named after the folder, in lower case: <code>/Home/Apps/Tally/tally.lua</code>. The Deskbar's menu, the launcher (<kbd>Super</kbd>+<kbd>Space</kbd>) and Tracker's <b>Open with</b> all list the folders there, filed by each one's <code>section</code> and named by its <code>name</code>; deleting the folder takes it out of every menu again, and there is nothing to register or unregister. Its other files - pictures, data, more Lua - go in the same folder. In a Terminal:</p>
+<p>An application is <em>installed</em> when it is a folder in <code>/Home/Apps</code> holding a Lua file named after the folder, in lower case: <code>/Home/Apps/Tally/tally.lua</code>. The Deskbar's menu, the launcher (<kbd>Super</kbd>+<kbd>Space</kbd>) and Tracker's <b>Open with</b> all list the folders there, filed by each one's <code>section</code> and named by its <code>name</code>. Deleting the folder takes it out of every menu again, and there is nothing to register or unregister. Its other files, such as pictures, data and more Lua, go in the same folder. In a Terminal:</p>
 
 <pre>kosmos&gt; mkdir /Home/Apps/Tally
 kosmos&gt; cp /Home/Projects/Tally/hello.lua /Home/Apps/Tally/tally.lua</pre>
 
-<p>Kosmos's own applications are in <code>/Kosmos/Apps</code>, which is part of the system's image and read only; the source of each is in the tree in <code>user/bin/apps/</code>, and the IDE shows them under the project to be read. The few too large for the image - JetSki, Video, Music - live on the disk in <code>/Home/System/Apps</code> and appear, read only, at <code>/Kosmos/Apps/<i>Name</i></code>.</p>
+<p>Kosmos's own applications are in <code>/Kosmos/Apps</code>, which is part of the system's image and read only. The source of each is in the tree in <code>user/bin/apps/</code>, and the IDE shows them under the project for reading. The few that are too large for the image (JetSki, Video, Music) live on the disk in <code>/Home/System/Apps</code> and appear, read only, at <code>/Kosmos/Apps/<i>Name</i></code>.</p>
 
 <h2>Arguments</h2>
 
@@ -257,11 +257,11 @@ if path then open_document(files.abs(path, cwd)) end</pre>
 
 <p><a href="programs.html">Programs</a> has everything a process is born with: <code>args</code>, <code>cwd</code>, <code>print</code> and the rest.</p>
 
-<h2>What happens underneath</h2>
+<h2>What happens when it starts</h2>
 
-<p>When Tally starts, the shell or the window manager asks the program store whether the file exists and what its header declares, makes a new process, and hands that process a set of capabilities: the console, <code>/Temporary</code>, the libraries, <code>/Home</code>, <code>/Running</code>, and whatever its <code>needs</code> line asked for and its starter could give. The process reads its own file and runs it. Nothing else is reachable: a path that was not mounted in this process is not forbidden, it does not exist (<a href="namespace.html">Names and files</a>).</p>
+<p>When Tally starts, the shell or the window manager asks the program store whether the file exists and what its header declares, makes a new process, and hands that process a set of capabilities: the console, <code>/Temporary</code>, the libraries, <code>/Home</code>, <code>/Running</code>, and whatever its <code>needs</code> line asked for and its starter could give. The process reads its own file and runs it. Nothing else is reachable. A path that was not mounted in this process simply does not exist for it (<a href="namespace.html">Names and files</a>).</p>
 
-<p><code>ui.window</code> makes a region of memory holding two pictures of the window, and hands it to the window manager with the request to open. From then on the kit draws every widget into the picture that is not being shown, with the C drawing primitives, in this process, and says <code>commit</code>; the window manager shows that picture and hands the other back. It never waits for the application. A Tally that stops answering leaves its last picture on the screen, and the window can still be moved and closed. <a href="drawing.html">Drawing</a> is about those pictures.</p>
+<p><code>ui.window</code> makes a region of memory holding two pictures of the window, and hands it to the window manager with the request to open. From then on the kit draws every widget into the picture that is not being shown, with the C drawing primitives, in this process, and then says <code>commit</code>. The window manager shows that picture and hands the other one back. It never waits for the application. A Tally that stops answering leaves its last picture on the screen, and the window can still be moved and closed. <a href="drawing.html">Drawing</a> is about those pictures.</p>
 
 <p class="note">The pictures this page wants: Tally's window with a count and a word in its field, and its right-click menu open.</p>
 

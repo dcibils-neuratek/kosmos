@@ -15,13 +15,13 @@
 
 <p class="part">Programming Kosmos - the kits</p>
 <h1>The Crypto Kit</h1>
-<p class="lead">Hashes, ciphers and random bytes, in C and nowhere else: a Lua program is handed the operation and never the arithmetic.</p>
+<p class="lead">Hashes, ciphers and random bytes, all of them in C. A Lua program asks for the operation and never does the arithmetic itself.</p>
 
 <h2>What it is for</h2>
 
-<p>Encryption in Kosmos is C, all of it. A cipher is a loop over bits and bytes, which is the shape that belongs in C anyway, and it is <b>the one kind of code whose mistakes are silent</b>: a network stack that gets a sequence number wrong stops working and somebody notices; a cipher that gets a counter wrong goes on working perfectly and is not secure. So every primitive lives in one place, <code>user/kits/crypto/</code>, and each is held to its specification's published vectors by <code>tools/test_crypto.c</code>, on the Mac natively and through Rosetta.</p>
+<p>All encryption in Kosmos is in C. A cipher is a loop over bits and bytes, which belongs in C anyway, and it is <b>the one kind of code whose mistakes are silent</b>. A network stack that gets a sequence number wrong stops working, and somebody notices. A cipher that gets a counter wrong goes on working perfectly and is no longer secure. So every primitive lives in one place, <code>user/kits/crypto/</code>, and each is held to its specification's published vectors by <code>tools/test_crypto.c</code>, on the Mac natively and through Rosetta.</p>
 
-<p>The kit has two doors. <b>Lua</b> sees four functions, each there because a program asked for it: DES for the VNC server's password check, random bytes for whatever needs them, and SHA-256 whole or in pieces. <b>C</b> sees everything, through <code>user/include/crypto.h</code>: the WireGuard Kit, the SMB Kit and TLS's helpers use it. A primitive joins the Lua table when a Lua program needs it, not before.</p>
+<p>The kit has two doors. <b>Lua</b> sees four functions, each one there because a program asked for it: DES for the VNC server's password check, random bytes for whatever needs them, and SHA-256 whole or in pieces. <b>C</b> sees everything, through <code>user/include/crypto.h</code>, and the WireGuard Kit, the SMB Kit and TLS's helpers use it. A primitive is added to the Lua table only once a Lua program needs it.</p>
 
 <h2>Reaching it</h2>
 
@@ -29,7 +29,7 @@
 
 <h2>An example</h2>
 
-<p>A file's SHA-256, the way a downloaded model or package is checked against the sum its publisher gave: read a megabyte at a time into one region and each piece added to a running sum where it lies, so a file of gigabytes is hashed in a megabyte of memory and never passes through the Lua heap.</p>
+<p>This program computes a file's SHA-256, the way a downloaded model or package is checked against the sum its publisher gave. It reads a megabyte at a time into one region and adds each piece to a running sum where it lies. A file of gigabytes is hashed in a megabyte of memory and never passes through the Lua heap.</p>
 
 <pre class="code">-- sum.lua file [expected]: a file's SHA-256, and whether it is the one expected.
 
@@ -81,16 +81,16 @@ end</pre>
 
 <dl>
 <dt>crypto.sha256(data) &rarr; hex<br>crypto.sha256(at, bytes) &rarr; hex</dt>
-<dd>SHA-256 (FIPS 180-4) as 64 hexadecimal digits: of a string, or of <code>bytes</code> bytes at address <code>at</code> in a region this process has mapped (<code>regions.make</code>'s <code>at</code>). The second is the one that matters: a file read into a region is checked where it lies, and a file of megabytes never passes through the Lua heap to be hashed.</dd>
+<dd>SHA-256 (FIPS 180-4) as 64 hexadecimal digits: of a string, or of <code>bytes</code> bytes at address <code>at</code> in a region this process has mapped (<code>regions.make</code>'s <code>at</code>). The second form is the useful one. A file read into a region is checked where it lies, and a file of megabytes never has to pass through the Lua heap to be hashed.</dd>
 
 <dt>crypto.sha256_begin() &rarr; h</dt>
 <dd>A SHA-256 over many pieces. <code>h:update(text)</code> or <code>h:update(at, bytes)</code> adds bytes and answers <code>h</code>; <code>h:hex()</code> answers the sum of everything added so far, from a copy, so it may be asked more than once while the running sum goes on. A 1.6 GB language model is checked this way against its published sum as it downloads, a region at a time.</dd>
 
 <dt>crypto.random(n) &rarr; bytes</dt>
-<dd><code>n</code> random bytes, 1 to 65536, from this process's generator: ChaCha20 with fast key erasure, seeded from the hardware the first time it is asked and mixed with fresh hardware bytes after every megabyte. On a machine with no source of randomness it is an error, never weaker bytes - randomness that is quietly not random is the one failure that looks like success.</dd>
+<dd><code>n</code> random bytes, 1 to 65536, from this process's generator: ChaCha20 with fast key erasure, seeded from the hardware the first time it is asked and mixed with fresh hardware bytes after every megabyte. On a machine with no source of randomness it is an error, and it never falls back to weaker bytes. Randomness that is quietly not random is the one failure that looks exactly like success.</dd>
 
 <dt>crypto.des(key, data) &rarr; bytes</dt>
-<dd><code>data</code> under DES, each eight-byte block alone (ECB), which is what VNC Authentication asks: sixteen bytes of challenge under an eight-byte key. The key is exactly eight bytes and the data whole blocks, up to 4096 bytes, or it is an error rather than padded silently. DES is here for VNC and is not a cipher to protect anything new with.</dd>
+<dd><code>data</code> under DES, each eight-byte block alone (ECB), which is what VNC Authentication asks: sixteen bytes of challenge under an eight-byte key. The key must be exactly eight bytes and the data whole blocks, up to 4096 bytes. Anything else is an error, and nothing is padded silently. DES is here for VNC only. Do not use it to protect anything new.</dd>
 </dl>
 
 <pre class="try" data-expect="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"><kbd>kosmos&gt; local crypto = use("/Kosmos/Kits/crypto") print(crypto.sha256("abc"))</kbd>
@@ -106,7 +106,7 @@ random 16
 
 <h2>From C</h2>
 
-<p><code>#include "crypto.h"</code>. Everything here is written in the kit and held to its vectors; what BearSSL already does well - MD5, HMAC over any of its hashes, SHA-512, AES-GCM - is called from BearSSL directly (<code>runtime/upstream/bearssl/</code>, in every image for TLS) rather than wrapped, because a wrapper would only rename it.</p>
+<p><code>#include "crypto.h"</code>. Everything in this table is written in the kit and held to its vectors. What BearSSL already does well (MD5, HMAC over any of its hashes, SHA-512, AES-GCM) is called from BearSSL directly, from <code>runtime/upstream/bearssl/</code>, which every image carries for TLS. The kit does not wrap those, because a wrapper would only rename them.</p>
 
 <table>
 <tr><th>Family</th><th>Functions</th><th>Used by</th></tr>
@@ -121,11 +121,11 @@ random 16
 <tr><td>Key derivation</td><td><code>crypto_kdf_ctr_hmac_sha256</code></td><td>SMB 3's keys</td></tr>
 </table>
 
-<p>AES is BearSSL's, chosen in exactly one place: AES-NI where the processor has it, the constant-time <code>aes_ct64</code> everywhere else, and never the table-driven implementations, whose timing depends on the key.</p>
+<p>AES is BearSSL's, and the implementation is chosen in exactly one place. It is AES-NI where the processor has it and the constant-time <code>aes_ct64</code> everywhere else. The table-driven implementations are never used, because their timing depends on the key.</p>
 
 <h2>How it is built</h2>
 
-<p>The files are <code>crypto.c</code> (SHA-256, HMAC, ChaCha20, Poly1305, X25519, DES, the generator), <code>blake2s.c</code>, <code>md4.c</code>, <code>cmac.c</code>, <code>ccm.c</code> and <code>kdf.c</code>, and <code>crypto_kosmos.c</code>, the Lua door. The generator's seed comes from the kernel's <code>SYS_ENTROPY</code>, which hands out bytes from the machine's source - RDRAND on a PC that has it, virtio-rng under QEMU - only after <code>kernel/entropy.c</code> has held them to a repetition test, since a broken source still answers.</p>
+<p>The files are <code>crypto.c</code> (SHA-256, HMAC, ChaCha20, Poly1305, X25519, DES, the generator), <code>blake2s.c</code>, <code>md4.c</code>, <code>cmac.c</code>, <code>ccm.c</code> and <code>kdf.c</code>, and <code>crypto_kosmos.c</code>, the Lua door. The generator's seed comes from the kernel's <code>SYS_ENTROPY</code>, which hands out bytes from the machine's source (RDRAND on a PC that has it, virtio-rng under QEMU) only after <code>kernel/entropy.c</code> has held them to a repetition test, since a broken source still answers.</p>
 
 <p>The primitives were first written for an SSH server that has not been built, and became a kit of their own on 29 September 2026, when DES joined them for VNC and Diego asked for all encryption to be in C.</p>
 

@@ -17,14 +17,16 @@
 <p class="lead">A <dfn>sandbox</dfn> is a small operating system running in a
 virtual machine of its own, for a task: Alpine Linux to run a command
 Kosmos has no program for, or to run a Linux browser in a Kosmos window. The
-guest sees only what it was handed - a folder, the network, a disk, a
-screen - which is the capability rule applied to a whole other system.</p>
+guest sees only what it was handed: a folder, the network, a disk, a
+screen. It is the same capability rule every Kosmos process lives by,
+applied to a whole operating system.</p>
 
-<h2>How a virtual machine is made of Nebula's parts</h2>
+<h2>How a virtual machine is built on Nebula</h2>
 
-<p>The processor does the hard part: running the guest's instructions
-directly until something needs the host - a device register touched, an
-interrupt to deliver. Nebula's part is small and fits its four concepts. It
+<p>The processor does most of the work. It runs the guest's instructions
+directly until something needs the host, such as a device register being
+touched or an interrupt to deliver. Nebula's part is small and fits inside
+its four concepts. It
 hands out a guest's memory and each of its virtual processors as
 capabilities (<code>SYS_GUEST_CREATE</code>, <code>SYS_GUEST_MAP</code>,
 <code>SYS_VCPU_CREATE</code>), and runs a virtual processor until it exits
@@ -54,18 +56,18 @@ installs is kept (<code>vmmblk.c</code>).</dd>
 (<code>vmminput.c</code>).</dd>
 </dl>
 
-<p class="why">Why not port QEMU: it is written against POSIX - threads,
-signals, <code>mmap</code>, descriptors, <code>select</code> - and glib,
+<p class="why">Why not port QEMU: it is written against POSIX (threads,
+signals, <code>mmap</code>, descriptors, <code>select</code>) and glib,
 which Kosmos refuses at the system level, and without hardware help it is
 an emulator, running the guest at a small fraction of the machine's speed.
-The shape that fits is the hardware's own virtualisation, split as Kosmos
-splits everything: the mechanism in Nebula, the policy in a process - as KVM
-and QEMU are on Linux, and as seL4 and QNX do it.</p>
+Kosmos uses the hardware's own virtualisation instead, split the way it
+splits everything else: the mechanism in Nebula and the policy in a process.
+KVM and QEMU divide the work the same way on Linux, and so do seL4 and QNX.</p>
 
 <h2>Two architectures</h2>
 
 <p>On ARM the hardware help is EL2, the processor's virtualisation level; QEMU emulates EL2, so sandboxes
-were built and are tested under QEMU on AArch64 first - their suites run in
+were built and are tested under QEMU on AArch64 first. Their suites run in
 every gate, even while the other ARM suites wait. There, a guest's exit
 costs about 1,300 counter ticks under emulation, and Alpine reaches its
 prompt in about 14 seconds. On a PC, Intel's VT-x runs the guest, which QEMU
@@ -78,8 +80,8 @@ of memory, and the Linux sandbox is given 2 GB. Guests have no sound and no
 
 <h2>Using one</h2>
 
-<p>From the prompt, <code>sandbox</code> (<code>user/bin/programs/sandbox.lua</code>);
-the Sandboxes window uses the same library, <code>sandboxes.lua</code>:</p>
+<p>At the prompt the program is <code>sandbox</code> (<code>user/bin/programs/sandbox.lua</code>).
+The Sandboxes window uses the same library, <code>sandboxes.lua</code>.</p>
 
 <pre>sandbox run alpine -- uname -a          a task: run once, said, thrown away
 sandbox run alpine --share /Home/Projects/site:/work -- make
@@ -92,7 +94,7 @@ sandbox start web | stop web | console web | delete web
 sandbox list
 sandbox images</pre>
 
-<p>What follows <code>--</code> is the guest's own shell line, and Kosmos's prompt is a shell too: a line with <code>;</code>, <code>|</code>, <code>$</code> or <code>&gt;</code> in it would be split by Kosmos before Linux ever saw it. So quote it as one word, as you would after <code>ssh</code>:</p>
+<p>What follows <code>--</code> is the guest's own shell line. Kosmos's prompt is a shell too, so a line with <code>;</code>, <code>|</code>, <code>$</code> or <code>&gt;</code> in it would be split by Kosmos before Linux ever saw it. So quote it as one word, as you would after <code>ssh</code>:</p>
 
 <pre>sandbox run alpine -- 'echo $((6*7)); uname -m; exit 3'
 sandbox new web --image alpine --service -- 'while true; do echo tick; sleep 1; done'</pre>
@@ -109,23 +111,28 @@ files. These need a disk and an image, so they are not tried here.</p>
 
 <p>The Linux application is a sandbox of its own, with a screen. Alpine
 boots from its disk into <code>cage</code>, a Wayland compositor that shows
-one program full screen, and the program is Epiphany - GNOME's browser,
-chosen over Chromium. wlroots draws with the processor onto the virtio-gpu
+one program full screen. The program is Epiphany, GNOME's browser,
+which was chosen over Chromium. wlroots draws with the processor onto the virtio-gpu
 screen, which the Kosmos window shows; keys and the pointer go back through
 virtio-input. The first run sets the disk up and installs Alpine's packages
 through Kosmos's network, and every run after boots straight into it.</p>
 
-<p>Built: the disk that keeps, the screen, the keyboard and pointer, and
-Epiphany running in a Kosmos window. Not built yet: the window's size
-followed by the guest, copy and paste between the two, and more than one
+<p>Built so far: the disk that keeps what is installed, the screen, the
+keyboard and pointer, and Epiphany running in a Kosmos window. Not built
+yet: the guest following the window's size, copy and paste between the two, and more than one
 processor for the guest.</p>
+
+<figure>
+<img src="../images/sandboxes-linux-architecture.png" alt="Linux on Kosmos in layers: the Linux and Sandboxes applications; the Sandboxes library, ui.lua and prefs.lua; the Alpine guest with Epiphany in cage, linux-virt's virtio drivers and its disk; the sandbox monitor vmm with a virtio screen, input and disk, diskfs at /Sandboxes and the window manager; and Nebula's VT-x, pulses and regions. Numbered steps follow one frame of Epiphany to the screen.">
+<figcaption><b>Linux in a window, and what it stands on</b>, designed on 14 October 2026. A frame Epiphany draws in the guest is copied by the monitor into a region the Linux window shares, and a pulse says it is there; keys go back the other way through a ring. No frame is ever a message. From <code>docs/linux.md</code>.</figcaption>
+</figure>
 
 <h2>Android</h2>
 
 <p>Android applications on Kosmos have been analysed and not built, and the
 route is not agreed. The recommendation is Waydroid, which runs Android in
-containers on Linux, inside the Linux sandbox; the hard part is graphics,
-then several processors, then sound.</p>
+containers on Linux, inside the Linux sandbox. The hardest part is
+graphics, then several processors, then sound.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="web.html">Previous: The web</a></nav>

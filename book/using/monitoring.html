@@ -30,7 +30,7 @@
 <tr><td><b>CPU</b></td><td>The processor in a card: its model, how many cores, its rated clock and features, and how fast it is running now. A graph for each core over the last minute, with the kernel's time in red under programs' time in green, and each core's speed and temperature where the processor reports them. Under the graphs, the package's temperature against its limit and its power against its limits (PL1 and PL2). <b>Who ran</b>: the Scheduler's lanes, a strip for each core coloured by priority band. "Show each core's bar" in the dots menu adds a bar per core.</td></tr>
 <tr><td><b>Memory</b></td><td>Used, free and Nebula's own part, over time. The kernel's four pools (threads, processes, endpoints, address spaces), each against its ceiling. Who holds the most. What the GPU's buffers and the drives' caches hold.</td></tr>
 <tr><td><b>Processes</b></td><td>Every process, with its kind (driver, server, application or program), its band, its share of the processor and its memory. Sort by any column, and show, hide or move columns. Under the table, the chosen process's last minute, and the drives, connections and GPU buffers it holds. <b>End</b> ends the chosen process.</td></tr>
-<tr><td><b>GPU</b></td><td>The GPU's clock and range, how much of the time it slept, the display's flips and frames (so its refresh rate is measured, not assumed), its power and temperature, and every buffer the driver made, with the process that holds it.</td></tr>
+<tr><td><b>GPU</b></td><td>The GPU's clock and range, how much of the time it slept, the display's flips and frames (so its refresh rate is measured), its power and temperature, and every buffer the driver made, with the process that holds it.</td></tr>
 <tr><td><b>Disks</b></td><td>Each drive: what it is reading and writing now, its last minute, how long a request takes, its cache, its totals since start, and the programs using it.</td></tr>
 <tr><td><b>Network</b></td><td>The card, the rate in and out now, the last minute, totals since the machine started, and every connection with the program that opened it, busiest first.</td></tr>
 <tr><td><b>Heat and power</b></td><td>Every temperature and every watt the machine measures, on one page, with the processor's limits named.</td></tr>
@@ -40,7 +40,7 @@
 
 <p class="note">System Monitor replaced five windows. Monitor became the CPU page, and Process Viewer, GPU Monitor, Disk Monitor and Network Monitor became pages too. Their old names still open the matching page: <code>procs</code>, <code>gpumon</code>, <code>diskmon</code>, <code>netmon</code>.</p>
 
-<p class="note">QEMU's processor reports no temperature, speed or power. Under QEMU those graphs show the share and nothing that looks like a reading, rather than an invented number.</p>
+<p class="note">QEMU's processor reports no temperature, speed or power. Under QEMU those graphs show the share and nothing that looks like a reading. No number is made up to fill the gap.</p>
 
 <h2>The other windows</h2>
 
@@ -48,9 +48,9 @@
 <dt>About This Machine</dt>
 <dd>Every device the machine has, whether Kosmos drives it or not, each shown as a card in its group, with a pill for its driver or "no driver". <b>By connection</b> shows the same devices as a tree from the processor down. A filter shows only the devices with no driver, and <b>Full report</b> shows the whole text, which is what a bug report wants. It asks again every two seconds, so a stick you plug in appears. <code>wm machine</code>, <code>machine tree</code>, <code>machine usb</code>.</dd>
 <dt>Scheduler</dt>
-<dd>How Kosmos shares its processors, made visible. The modes are cards: <b>Balanced</b> (strict priority bands), <b>Fair</b> (round robin) and <b>Game mode</b>, each saying what it buys and what it costs. Lanes show who ran on each core over the last two seconds, and the bands are drawn as a ladder with what lives in each. This is where the mode is changed. System Monitor's CPU page only shows it. <code>wm scheduler</code>. <a href="../system/scheduler.html">The scheduler</a> explains the bands.</dd>
+<dd>Shows how Kosmos shares its processors. The modes are cards: <b>Balanced</b> (strict priority bands), <b>Fair</b> (round robin) and <b>Game mode</b>, each saying what it buys and what it costs. Lanes show who ran on each core over the last two seconds, and the bands are drawn as a ladder with what lives in each. This is where the mode is changed. System Monitor's CPU page only shows it. <code>wm scheduler</code>. <a href="../system/scheduler.html">The scheduler</a> explains the bands.</dd>
 <dt>LLM Monitor</dt>
-<dd>What the LLM server is doing: which model is loaded and where it runs, how fast it writes and reads, how long a person waits for the first word, five minutes of writing as a graph, and every application that has asked. <b>Inside</b> shows the model at work a token at a time, and <b>Story</b> tells one token's passage through it. The LLM is a program, not hardware, so it is not in System Monitor. <code>wm llmmon</code>, <code>wm llmmon:--inside</code>.</dd>
+<dd>What the LLM server is doing: which model is loaded and where it runs, how fast it writes and reads, how long a person waits for the first word, five minutes of writing as a graph, and every application that has asked. <b>Inside</b> shows the model at work a token at a time, and <b>Story</b> tells one token's passage through it. The LLM is a program, so it is not in System Monitor, which shows hardware. <code>wm llmmon</code>, <code>wm llmmon:--inside</code>.</dd>
 <dt>Window Latency</dt>
 <dd>How long the window manager takes to answer when it has nothing to do. It asks two hundred times and judges the average against a scheduler tick. <code>wm wmlatency</code>.</dd>
 <dt>System Benchmark</dt>
@@ -93,9 +93,9 @@ Devices found on this machine. ...
   /Devices/memory     ... MB, ... MB free
   ...</pre>
 
-<p>The pools are the kernel's tables of threads, processes, endpoints and address spaces. Nebula keeps its objects in pools rather than in a heap. A pool grows a slab at a time, up to a ceiling worked out from the machine's memory, so running out is a refusal at a known limit (<a href="../system/nebula.html">Nebula, the kernel</a>). The first <code>ps</code> after boot cannot show the processor's busy share yet, because a share is the difference between two readings.</p>
+<p>The pools are the kernel's tables of threads, processes, endpoints and address spaces. Nebula keeps its objects in pools, and has no heap for them. A pool grows a slab at a time, up to a ceiling worked out from the machine's memory, so running out is a refusal at a known limit (<a href="../system/nebula.html">Nebula, the kernel</a>). The first <code>ps</code> after boot cannot show the processor's busy share yet, because a share is the difference between two readings.</p>
 
-<p><code>htop</code> takes two readings a moment apart, so its percentages are for that moment rather than since boot. It shows the processor and memory as bars, the pools, and a row per process with its kind, its band and its capabilities. <code>htop 5</code> repeats five times. <code>spin</code> burns a core for a while (ten seconds, or <code>spin 3</code> for three), which gives the meters something to show:</p>
+<p><code>htop</code> takes two readings a moment apart, so its percentages are for that moment. They do not average over the time since boot. It shows the processor and memory as bars, the pools, and a row per process with its kind, its band and its capabilities. <code>htop 5</code> repeats five times. <code>spin</code> burns a core for a while (ten seconds, or <code>spin 3</code> for three), which gives the meters something to show:</p>
 
 <pre class="try" data-expect="KOSMOS|CPU|MEM|POOLS"><kbd>kosmos&gt; spin 5 &amp;</kbd>
 [1] ..
@@ -130,7 +130,7 @@ mount           entries      bytes
 <kbd>kosmos&gt; du /Kosmos/Programs</kbd>
     ... KB  /Kosmos/Programs</pre>
 
-<p><code>jitter</code> measures how long the machine can take the processor away from a program without being asked. It runs a tight loop for a second (or <code>jitter 5</code>) and reports the biggest gap. It is the number any claim about sound or responsiveness has to be read against:</p>
+<p><code>jitter</code> measures how long the machine can take the processor away from a program without being asked. It runs a tight loop for a second (or <code>jitter 5</code>) and reports the biggest gap. Any claim about sound or responsiveness has to be read against this number:</p>
 
 <pre class="try" data-expect="jitter: |worst gap"><kbd>kosmos&gt; jitter</kbd>
 jitter: ... samples over 1 s
@@ -155,7 +155,7 @@ jitter: worst gap ... us   over 1 ms: ..   over 10 ms: ..</pre>
 <tr><td><code>monitor [s]</code></td><td>A status bar along the bottom of the screen, kept up to date while you use the prompt</td></tr>
 <tr><td><code>profile [s] [name]</code></td><td>Which process and which address every processor was at on every tick, written to <code>/Home/profiles</code> for the Mac to read</td></tr>
 <tr><td><code>log [n|all|word|save]</code></td><td>Everything the machine has printed: the last forty lines, the last <code>n</code>, every line with a word, or all of it saved to <code>/Home/log.txt</code></td></tr>
-<tr><td><code>diagnose [name]</code></td><td>Everything a diagnosis needs, in one file in <code>/Home</code>, to send rather than photograph a screen</td></tr>
+<tr><td><code>diagnose [name]</code></td><td>Everything a diagnosis needs, in one file in <code>/Home</code>, to send instead of a photograph of the screen</td></tr>
 <tr><td><code>score</code>, <code>benchmark [n]</code>, <code>spin [s]</code>, <code>stress [n]</code></td><td>The benchmark, printed; <code>n</code> busy processes for ten seconds; one busy core; the machine used hard and then asked whether it gave everything back</td></tr>
 </table>
 

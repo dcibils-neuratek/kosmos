@@ -10,141 +10,141 @@
 <body>
 <nav class="trail"><a href="../index.html">The Kosmos Book</a>
   <span>Prologue</span>
-  <a class="next" href="3d.html">Next: Machines that drew in three dimensions</a></nav>
+  <a class="next" href="3d.html">Next: Silicon Graphics and 3D</a></nav>
 
 <p class="part">Prologue</p>
 <h1>Kernels and microkernels</h1>
-<p class="lead">Underneath every desktop on the last page, one argument has been going since the 1980s: how much of the system should run with complete power over the machine. Here is that argument for somebody who has never had to think about it, and how I ended up on the side I did.</p>
+<p class="lead">Every desktop on the last page sits on a kernel, and since the 1980s people have argued about how much of the system should run with complete power over the machine. This page explains that argument for somebody who has never had to think about it, and how I ended up on the side I did.</p>
 
-<h2>The one question</h2>
+<h2>What a kernel decides</h2>
 
-<p>Any processor of real sophistication has at least two levels of privilege. At the privileged level, code can do anything at all: change the page tables that decide what memory each program sees, talk to any device, switch interrupts off, read or write any byte. At the unprivileged level, code can do only what the privileged level has arranged for it. The part of an operating system that runs at the privileged level is the <b>kernel</b>.</p>
+<p>Any serious processor has at least two levels of privilege. At the privileged level, code can do anything at all: change the page tables that decide what memory each program sees, talk to any device, switch interrupts off, read or write any byte. At the unprivileged level, code can only do what the privileged level has set up for it. The part of an operating system that runs at the privileged level is the <b>kernel</b>.</p>
 
-<p>The whole argument comes down to what you put in it.</p>
+<p>The argument is about what goes in it.</p>
 
-<p>Put a lot in - the filesystem, the drivers, the network stack, sometimes the graphics - and you have a <b>monolithic</b> kernel. All of it shares one address space, a call from the filesystem to the disk driver is an ordinary function call, and it is fast. A bug anywhere in that code also has power over the whole machine.</p>
+<p>If you put a lot in, like the filesystem, the drivers, the network stack and sometimes the graphics, you have a <b>monolithic</b> kernel. All of it shares one address space, so a call from the filesystem to the disk driver is an ordinary function call, and that is fast. The downside is that a bug anywhere in that code also has power over the whole machine.</p>
 
-<p>Put in as little as you can, only what genuinely needs the privileged level, and you have a <b>microkernel</b>. The filesystem, the drivers and the network stack become ordinary programs, each in its own address space, and they ask each other for things by sending messages through the kernel. A bug in the network driver crashes the network driver, and the machine keeps going. Every request that used to be a function call becomes a trip through the kernel and back.</p>
+<p>If you put in as little as you can, only what really needs the privileged level, you have a <b>microkernel</b>. The filesystem, the drivers and the network stack become ordinary programs, each in its own address space, and they ask each other for things by sending messages through the kernel. A bug in the network driver crashes the network driver, and the machine keeps going. The cost is that every request that used to be a function call is now a trip through the kernel and back.</p>
 
-<p>Both of those descriptions are true, which is why people argued about it for forty years. I drew it out properly, with a picture, in <a href="../design/notes.html">Thirty years of taking notes</a>. This page is the story of how it went.</p>
+<p>Both descriptions are true, and that is why people argued about it for forty years. I drew it out properly, with a picture, in <a href="../design/notes.html">Notes on other operating systems</a>. Here I want to tell how it went.</p>
 
-<h2>Three words worth having</h2>
+<h2>Monolithic, micro and hybrid</h2>
 
-<p>Three pieces of vocabulary carry the whole argument, and it helps to have them straight before the history.</p>
+<p>Three terms come up again and again in this argument, so here they are before the history.</p>
 
 <h3>A context switch</h3>
 
-<p>A processor core runs one thread at a time. To run a different one, the kernel saves every register of the current thread - the program counter, the stack pointer, the general registers - and loads every register of the next. If the next thread belongs to another program, it also switches page tables, so the same addresses now mean that program's memory. That is a context switch. The instructions themselves are cheap, a few hundred perhaps. The hidden cost is in the processor's caches and its table of recent address translations, which are full of the last program's data, so the new one starts cold.</p>
+<p>A processor core runs one thread at a time. To run a different one, the kernel saves every register of the current thread (the program counter, the stack pointer, the general registers) and loads every register of the next. If the next thread belongs to another program, it also switches page tables, so the same addresses now mean that program's memory. That is a context switch. The instructions themselves are cheap, maybe a few hundred. What costs more is that the processor's caches and its table of recent address translations are still full of the last program's data, so the new one starts cold.</p>
 
 <h3>IPC</h3>
 
-<p>Inter-process communication is how one program asks another for something when neither can reach into the other's memory. In a microkernel it usually means a message. The client puts a request in a small buffer and asks the kernel to deliver it; the kernel switches to the server; the server does the work and replies; the kernel switches back. On a microkernel, reading a file takes at least two context switches and two copies of a message. On a monolithic kernel it takes a system call and a function call. Multiply that difference by every request a busy system makes and you have the whole performance argument.</p>
+<p>Inter-process communication is how one program asks another for something when neither can reach into the other's memory. In a microkernel it usually means a message. The client puts a request in a small buffer and asks the kernel to deliver it; the kernel switches to the server; the server does the work and replies; the kernel switches back. On a microkernel, reading a file takes at least two context switches and two copies of a message. On a monolithic kernel it takes a system call and a function call. Multiply that difference by every request a busy system makes and you get the performance argument.</p>
 
 <h3>A driver in its own process</h3>
 
-<p>Most of the code in any kernel is drivers, and most kernel bugs are in drivers, because each one is written against hardware whose documentation is incomplete, by somebody who had one of the devices on their desk. In a monolithic kernel, a driver with a bad pointer can scribble over the filesystem's memory, and the corruption that follows is almost impossible to trace. In a microkernel the same driver is a process. Its bad pointer is a fault in its own address space, the kernel ends it, and something can start it again while the machine stays up.</p>
+<p>Most of the code in any kernel is drivers, and most kernel bugs are in drivers, because each one is written against hardware whose documentation is incomplete, by somebody who had one of the devices on their desk. In a monolithic kernel, a driver with a bad pointer can scribble over the filesystem's memory, and the corruption that follows is almost impossible to trace. In a microkernel the same driver is a process. Its bad pointer is a fault in its own address space, so the kernel ends it, and something can start it again while the machine stays up.</p>
 
 <p>Anybody who spent the nineties installing drivers knows the difference between the sound stopping for a moment and the whole machine going down with your work in it.</p>
 
-<h2>Unix: everything in one place</h2>
+<h2>Unix</h2>
 
-<p>Unix's kernel was monolithic from the start, for good reasons. The PDP-11 was small and slow, a function call was the cheapest way to get anything done, and a kernel of a few thousand lines written by a handful of people at Bell Labs didn't need protecting from itself. Through the eighties the BSDs, from Berkeley, grew that kernel - virtual memory, the TCP/IP stack that became the internet's, the fast filesystem - and every commercial Unix, Sun's SunOS and Solaris, SGI's IRIX, HP-UX, AIX, kept the same shape.</p>
+<p>Unix's kernel was monolithic from the start, for good reasons. The PDP-11 was small and slow, a function call was the cheapest way to get anything done, and a kernel of a few thousand lines written by a handful of people at Bell Labs didn't need protecting from itself. Through the eighties the BSDs, from Berkeley, grew that kernel with virtual memory, the fast filesystem and the TCP/IP stack that became the internet's. Every commercial Unix kept the same shape: Sun's SunOS and Solaris, SGI's IRIX, HP-UX, AIX.</p>
 
-<p>It worked, and it kept working as the kernels grew from thousands of lines to millions. Every one of those lines runs with power over everything, and that is the price of the design.</p>
+<p>It worked, and it kept working as the kernels grew from thousands of lines to millions. The catch is that every one of those lines runs with power over everything.</p>
 
-<h2>Mach, and a reputation</h2>
+<h2>Mach</h2>
 
-<p>The microkernel idea's first big outing was Mach, from Carnegie Mellon University, started in 1985 under Richard Rashid. Mach set out to take Unix apart: a small kernel for tasks, threads, memory and messages sent between ports, with the Unix system rebuilt as servers on top. It was enormously influential. NeXTSTEP was built on it, and so was OSF/1, and the GNU project chose it for its own kernel, the Hurd.</p>
+<p>The first big attempt at a microkernel was Mach, from Carnegie Mellon University, started in 1985 under Richard Rashid. The plan was to split Unix up. A small kernel would handle tasks, threads, memory and messages sent between ports, and the Unix system would be rebuilt as servers on top. It had a lot of influence. NeXTSTEP was built on it, and so was OSF/1, and the GNU project chose it for its own kernel, the Hurd.</p>
 
-<p>It was also slow. Mach's messages were general and asynchronous - queued, buffered, checked against a rich system of port rights - and getting one from a client to a server took a great deal of work. Early versions put much of BSD back inside the kernel to get acceptable speed. When Mach 3.0 took it out properly, around 1990, everybody could measure the cost of all those crossings, and a lot of people concluded that microkernels are slow. Many still say so.</p>
+<p>It was also slow. Mach's messages were general and asynchronous. They were queued, buffered and checked against a rich system of port rights, and getting one from a client to a server took a lot of work. Early versions put much of BSD back inside the kernel to get acceptable speed. When Mach 3.0 took it out properly, around 1990, everybody could measure the cost of all those crossings, and a lot of people concluded that microkernels are slow. Plenty of people still think so.</p>
 
-<p class="note"><b>Still coming: the Hurd.</b> GNU's kernel, servers running on Mach, has been in development since 1990. It boots, it runs software, and it has never been anybody's everyday system. It is the patient, honourable end of the microkernel's reputation problem: a design so committed to generality that speed and completion kept slipping away from it. By now it has been nearly ready for longer than Linux has existed.</p>
+<p class="note"><b>The Hurd.</b> GNU's kernel, servers running on Mach, has been in development since 1990. It boots, it runs software, and it has never been anybody's everyday system. It shows the other side of the microkernel's reputation problem. The design aimed so hard at generality that it never got fast and never got finished. By now it has been nearly ready for longer than Linux has existed.</p>
 
 <h2>"LINUX is obsolete"</h2>
 
-<p>In August 1991 a student in Helsinki called Linus Torvalds posted to the <code>comp.os.minix</code> newsgroup that he was writing a free operating system for 386 PCs, as a hobby. The newsgroup was about MINIX, Andrew Tanenbaum's teaching system from 1987: a small Unix-like system with a microkernel, written to go with his textbook. Torvalds had learned on it. His own kernel was monolithic.</p>
+<p>In August 1991 a student in Helsinki called Linus Torvalds posted to the <code>comp.os.minix</code> newsgroup that he was writing a free operating system for 386 PCs, as a hobby. The newsgroup was about MINIX, Andrew Tanenbaum's teaching system from 1987, a small Unix-like system with a microkernel that he wrote to go with his textbook. Torvalds had learned on it. His own kernel was monolithic.</p>
 
 <p>On 29 January 1992 Tanenbaum posted to the same group under the subject "LINUX is obsolete". He argued that monolithic kernels belonged to the past, that the research world had moved to microkernels, and that tying a kernel to the 386 was a mistake when the industry would soon move to other processors. Torvalds replied, at length and with some heat, and the thread became the most famous argument in operating systems. It's still worth reading.</p>
 
-<p>Reading it now, I think each of them was right about the thing he cared about. Tanenbaum was right about structure. Isolation is the better way to build something reliable, and he went on to show it with MINIX 3, from 2005, a version built to repair itself. Torvalds was right about the moment. In 1992, on a 386, against the microkernels anybody could measure, a monolithic kernel was faster and simpler and could be finished. Linux got finished, near enough to use, and became the most widely deployed kernel in history. What neither of them settled is the real question, which is what a crossing costs on a given piece of hardware with a given design. That depends entirely on the design.</p>
+<p>Reading it now, I think each of them was right about the thing he cared about. Tanenbaum was right about structure. Isolation is the better way to build something reliable, and he went on to show it with MINIX 3, from 2005, a version built to repair itself. Torvalds was right about the moment. In 1992, on a 386, against the microkernels anybody could measure, a monolithic kernel was faster and simpler and could be finished. Linux got finished, near enough to use, and became the most widely deployed kernel in history. What neither of them settled is how much a crossing really costs on a given piece of hardware, and that depends entirely on the design.</p>
 
 <p>My own Linux was Slackware, from a CD that came with a magazine, and it was surreal. I didn't know about GNU or any of that yet. That I could change the operating system to my liking and rebuild it was unbelievable! It is also where hardware and software finally became one subject for me, which is on <a href="index.html">the first page</a>.</p>
 
-<p class="note"><b>The most widely used microkernel nobody sees.</b> In 2017 it came out that Intel's Management Engine - a small processor inside the chipset of most Intel PCs, running below the operating system - had for several years been running MINIX 3. Tanenbaum wrote an open letter about finding this out from the news. So the teaching kernel from the 1992 argument was by then running on a huge number of machines whose main processors ran Windows or Linux. Nobody in the thread saw it coming. In a way the microkernel won the argument after all, from inside the chipset, on machines whose owners never knew it was there.</p>
+<p class="note"><b>MINIX in Intel's chipsets.</b> In 2017 it came out that Intel's Management Engine, a small processor inside the chipset of most Intel PCs that runs below the operating system, had been running MINIX 3 for several years. Tanenbaum wrote an open letter saying he had found out from the news. By then the teaching kernel from the 1992 argument was running on a huge number of machines, with Windows or Linux on the main processor. Nobody in that thread saw it coming. In a way the microkernel won the argument, inside the chipset of machines whose owners never knew it was there.</p>
 
-<h2>QNX: fast every time</h2>
+<h2>QNX</h2>
 
-<p>The whole time the argument was going on, there was a counter-example on sale. QNX, from a small company in Ottawa founded in 1980 by Gordon Bell and Dan Dodge, shipped a microkernel commercially from the early eighties on, and it was fast. Its speed was also predictable, which is what counts in the places QNX went: factory control, medical equipment, and later the computers in a great many cars.</p>
+<p>All through that argument you could buy a counter-example. QNX, from a small company in Ottawa founded in 1980 by Gordon Bell and Dan Dodge, shipped a microkernel commercially from the early eighties on, and it was fast. It was also predictable, and that is what matters where QNX was used: factory control, medical equipment, and later the computers in a great many cars.</p>
 
-<p>Why QNX was fast and Mach was slow is the most important technical point on this page. QNX's messages are a synchronous rendezvous. The client sends and blocks; the kernel copies the message straight to the waiting server and switches to it; the server replies; the kernel copies the reply back and switches straight back to the client. The kernel queues nothing, because there is nothing to queue. There is very little bookkeeping, and the path from client to server is short and always the same. Send, receive, reply.</p>
+<p>Why QNX was fast and Mach was slow is the most important technical point on this page. QNX's messages are a synchronous rendezvous. The client sends and blocks; the kernel copies the message straight to the waiting server and switches to it; the server replies; the kernel copies the reply back and switches straight back to the client. The kernel queues nothing, because there is nothing to queue. There is very little bookkeeping, and the path from client to server is short and always the same. It comes down to three calls, send, receive and reply.</p>
 
-<p>And because every driver was a process, QNX could do things a monolithic system couldn't. You could stop the network stack on a running machine and start a fresh one. You could restart a crashed driver and the rest of the system would notice a pause at most. You repaired that system while it ran.</p>
+<p>And because every driver was a process, QNX could do things a monolithic system couldn't. You could stop the network stack on a running machine and start a fresh one. You could restart a crashed driver and the rest of the system would notice a pause at most.</p>
 
-<p class="note"><b>A whole operating system on a floppy.</b> Around 1999 QNX handed out a demo disk: one 1.44 MB floppy that booted a PC into a graphical desktop, with a web browser, networking and a file manager. All of it on one floppy. It was the best advertisement a small kernel ever had, because you could hold the argument in your hand.</p>
+<p class="note"><b>QNX's demo floppy.</b> Around 1999 QNX handed out a demo disk, one 1.44 MB floppy that booted a PC into a graphical desktop with a web browser, networking and a file manager. It was the best advertisement a small kernel ever had, because you could hold the whole thing in your hand.</p>
 
 <p>I met QNX through reading. I was always on OSnews, and on Ars Technica, Phoronix and other sites that wrote about other operating systems, and QNX kept coming up. It had an x86 image you could download, so I did. It was amazing, and I loved how it looked and felt.</p>
 
-<p>QNX is why I wrote, in <a href="../design/notes.html">my notes</a>, that the performance argument against microkernels was an argument about one microkernel. It is also the system whose shape Nebula's messages take.</p>
+<p>QNX is why I wrote, in <a href="../design/notes.html">my notes</a>, that the performance argument against microkernels was an argument about one microkernel. Nebula's messages are modelled on QNX's as well.</p>
 
-<h2>L4: Liedtke's answer</h2>
+<h2>L4</h2>
 
-<p>The research world got its own proof from Jochen Liedtke, at the German national research centre GMD, in the early nineties. Liedtke believed Mach's slowness belonged to Mach, and he set out to show it with a kernel that did only what had to be in a kernel and made IPC as fast as the hardware allowed. His L4, in 1993, did a message round trip something like twenty times faster than Mach. His 1995 paper, <i>On µ-Kernel Construction</i>, set out the principle: something belongs in the kernel only if moving it out would stop the system from working.</p>
+<p>In research, the proof came from Jochen Liedtke, at the German national research centre GMD, in the early nineties. Liedtke thought Mach was slow because of how Mach was built, and he set out to show it with a kernel that did only what had to be in a kernel and made IPC as fast as the hardware allowed. His L4, in 1993, did a message round trip something like twenty times faster than Mach. His 1995 paper, <i>On µ-Kernel Construction</i>, set out the principle: something belongs in the kernel only if moving it out would stop the system from working.</p>
 
-<p>Liedtke died in 2001, and L4 became a family of kernels, from Dresden, Karlsruhe, Sydney and elsewhere. One of them, OKL4, went on to run inside a great many mobile phones. The most remarkable of them is seL4.</p>
+<p>Liedtke died in 2001, and L4 became a family of kernels, from Dresden, Karlsruhe, Sydney and elsewhere. One of them, OKL4, went on to run inside a great many mobile phones. The one I find most remarkable is seL4.</p>
 
-<h2>seL4: a kernel with a proof</h2>
+<h2>seL4</h2>
 
-<p>In 2009 a group at NICTA in Sydney published a machine-checked proof that their L4 kernel, seL4, does exactly what its specification says: it cannot crash, overflow a buffer or hit undefined behaviour, for any input at all, across fewer than ten thousand lines of C. It was the first general-purpose kernel with a proof like that, and it was possible because the kernel was small. A kernel of twenty million lines is far beyond any proof. One that fits in a careful head can be proved.</p>
+<p>In 2009 a group at NICTA in Sydney published a machine-checked proof that their L4 kernel, seL4, does exactly what its specification says. It cannot crash, overflow a buffer or hit undefined behaviour, for any input at all, across fewer than ten thousand lines of C. It was the first general-purpose kernel with a proof like that, and they could only do it because the kernel was small. Nobody can prove a kernel of twenty million lines. One that a careful person can hold in their head can be proved.</p>
 
 <p>seL4 also made capabilities its whole security model. A program reaches a kernel object only through a handle it was explicitly given, named by an index into its own table. There are no global names to guess. Nebula works the same way, and <a href="../system/nebula.html">Nebula's page</a> shows how.</p>
 
-<h2>The hybrids: NT and XNU</h2>
+<h2>NT and XNU</h2>
 
-<p>The two most successful desktop systems in the world both run what people call hybrid kernels. Each is a microkernel design that moved things back in for speed, and both are worth understanding.</p>
+<p>The two most successful desktop systems in the world both run what people call hybrid kernels. Each one started from a microkernel design and moved things back into the kernel for speed.</p>
 
 <h3>Windows NT</h3>
 
-<p>Microsoft hired Dave Cutler from Digital Equipment, where he had led VMS, in 1988, and his team built NT, which shipped as Windows NT 3.1 in 1993. The design was clean and layered: a small kernel, an executive above it, a hardware abstraction layer underneath so it could run on several kinds of processor, and "environment subsystems" in user space that gave it several personalities - Win32, OS/2 and POSIX. The window system ran in a user-space process.</p>
+<p>Microsoft hired Dave Cutler from Digital Equipment, where he had led VMS, in 1988, and his team built NT, which shipped as Windows NT 3.1 in 1993. The design was clean and layered. It had a small kernel, an executive above it, a hardware abstraction layer underneath so it could run on several kinds of processor, and "environment subsystems" in user space that gave it several personalities (Win32, OS/2 and POSIX). The window system ran in a user-space process.</p>
 
-<p>In NT 4.0, in 1996, the window manager and the graphics system moved into the kernel, because the crossings cost too much and the desktop felt slow. The desktop got faster, and for years afterwards that code was the source of a great many crashes and security holes. That precedent matters more to Kosmos than any other, because Astra's window server is a process and is going to stay one. <a href="../design/notes.html">My notes</a> say what I make of it.</p>
+<p>In NT 4.0, in 1996, the window manager and the graphics system moved into the kernel, because the crossings cost too much and the desktop felt slow. The desktop got faster, and for years afterwards that code was the source of a great many crashes and security holes. For Kosmos this is the precedent that matters most, because Astra's window server is a process and is going to stay one. <a href="../design/notes.html">My notes</a> say what I make of it.</p>
 
 <h3>XNU</h3>
 
-<p>NeXTSTEP's kernel, and so the Mac's and the iPhone's, is Mach and BSD in one address space: Mach for tasks, threads, memory and messages, BSD for processes, files and the network, all together. Apple calls it XNU, for "X is Not Unix", and publishes it as part of Darwin. It has Mach's structure with a monolithic kernel's speed and a monolithic kernel's risks, and by the number of devices it runs on, it is one of the most successful kernels ever made.</p>
+<p>NeXTSTEP's kernel, and so the Mac's and the iPhone's, is Mach and BSD in one address space. Mach handles tasks, threads, memory and messages, and BSD handles processes, files and the network. Apple calls it XNU, for "X is Not Unix", and publishes it as part of Darwin. It has Mach's structure with a monolithic kernel's speed and a monolithic kernel's risks, and by the number of devices it runs on, it is one of the most successful kernels ever made.</p>
 
-<p>I respect both of those decisions. In each case engineers measured a cost on their own hardware and decided it was too high. What I take from them is to measure my own, on mine, and Kosmos does.</p>
+<p>I respect both of those decisions. In each case engineers measured a cost on their own hardware and decided it was too high. What I take from them is that I have to measure the cost on my own hardware, and Kosmos does.</p>
 
-<h2>Zircon, the newest attempt</h2>
+<h2>Zircon</h2>
 
-<p>The most recent serious microkernel from a big company is Google's Fuchsia, whose kernel, Zircon, grew from Travis Geiselbrecht's small LK kernel. Geiselbrecht's earlier NewOS is also the kernel Haiku is built on. Fuchsia uses capabilities, which it calls handles, runs its drivers as processes, and gives each component its own view of the filesystem. It shipped on Google's Nest Hub in 2021. Whatever happens to it, it tells me that people who build operating systems for a living still think the idea is worth choosing.</p>
+<p>The most recent serious microkernel from a big company is Google's Fuchsia, whose kernel, Zircon, grew from Travis Geiselbrecht's small LK kernel. Geiselbrecht's earlier NewOS is also the kernel Haiku is built on. Fuchsia uses capabilities, which it calls handles, runs its drivers as processes, and gives each component its own view of the filesystem. It shipped on Google's Nest Hub in 2021. Whatever happens to Fuchsia, it tells me that people who build operating systems for a living still think this design is worth choosing.</p>
 
-<h2>The scheduler, which I keep studying</h2>
+<h2>Scheduling</h2>
 
-<p>One part of the kernel has had more of my attention than any other over the years: the scheduler, the code that decides which thread runs next and for how long. I have been studying process scheduling for a long time, and how it shapes two things at once - how much work a machine gets done, and how it feels to use. Game mode, and giving the processor first to whatever needs an instant response, are the questions I keep coming back to.</p>
+<p>One part of the kernel has had more of my attention than any other over the years: the scheduler, the code that decides which thread runs next and for how long. I have been studying process scheduling for a long time, and how it affects both how much work a machine gets done and how it feels to use. I keep coming back to game mode, and to giving the processor first to whatever needs an instant response.</p>
 
-<p>That is why Kosmos comes with a Scheduler, an application in Preferences that changes the scheduling policy in one click: Balanced, which is the strict priority bands; Fair, which is plain round robin; and Game mode, which gives one game a band of its own and a processor to itself while it is in front. It draws who ran on each processor over the last two seconds, so I can try a scenario or an idea, watch what it does, and switch back. <a href="../system/scheduler.html">The scheduler</a> has how the policies work underneath.</p>
+<p>That is why Kosmos comes with a Scheduler, an application in Preferences that changes the scheduling policy in one click. Balanced is the strict priority bands, Fair is plain round robin, and Game mode gives one game a band of its own and a processor to itself while it is in front. It draws who ran on each processor over the last two seconds, so I can try a scenario or an idea, watch what it does, and switch back. <a href="../system/scheduler.html">The scheduler</a> has how the policies work underneath.</p>
 
-<h2>Where I stand</h2>
+<h2>Why I picked a microkernel</h2>
 
 <table>
 <tr><th>Kernel</th><th>Shape</th><th>What it showed</th></tr>
 <tr><td>Unix, BSD, Linux</td><td>Monolithic</td><td>One address space is fast, and can be made to work for decades</td></tr>
-<tr><td>Mach</td><td>Microkernel, asynchronous</td><td>General IPC is expensive, and a reputation outlives its cause</td></tr>
+<tr><td>Mach</td><td>Microkernel, asynchronous</td><td>General IPC is expensive, and microkernels still carry Mach's reputation</td></tr>
 <tr><td>MINIX</td><td>Microkernel, for teaching</td><td>Isolation makes a system reliable; it ended up everywhere, unseen</td></tr>
 <tr><td>QNX</td><td>Microkernel, synchronous</td><td>A microkernel can be fast and predictable, commercially, for decades</td></tr>
 <tr><td>L4</td><td>Microkernel, minimal</td><td>IPC can cost an order of magnitude less than Mach's</td></tr>
 <tr><td>seL4</td><td>Microkernel, proven</td><td>A small enough kernel can be proved correct</td></tr>
 <tr><td>NT</td><td>Hybrid</td><td>Moving the window system in buys speed and costs crashes</td></tr>
-<tr><td>XNU</td><td>Hybrid</td><td>Mach's structure with BSD inside, enormously successful</td></tr>
+<tr><td>XNU</td><td>Hybrid</td><td>Mach's structure with BSD inside, and very successful</td></tr>
 <tr><td>Zircon</td><td>Microkernel, capabilities</td><td>The idea is still being chosen today</td></tr>
 </table>
 
-<p>I have spent most of my working life on monolithic kernels and I think they won fairly. But when I add up what I care about - a failed driver being a process that ended, the sound playing on while something else breaks, a kernel small enough to understand completely - it all points to a microkernel. And the one argument against it, speed, turned out on inspection to be about Mach.</p>
+<p>I have spent most of my working life on monolithic kernels and I think they won fairly. But the things I care about all point to a microkernel. I want a failed driver to be a process that ended, the sound to keep playing while something else breaks, and a kernel small enough to understand completely. The one argument against it was speed, and when I looked closely, that argument was about Mach.</p>
 
-<p>So Nebula is a microkernel in QNX's shape and L4's spirit: threads, address spaces, synchronous messages and capabilities, and that is the whole list. It has never heard of a file. Its drivers and servers are processes, and since 0.12.133 a growing number of them come back when they die - the network driver, the network stack and the audio server among them, each handing what its clients depended on to the next copy. <a href="../system/nebula.html">Nebula</a> and <a href="../system/servers.html">the servers</a> carry on from here. The bill is the one this page has been describing: every request is a crossing, and the whole of Kosmos is built to make as few of them as it can.</p>
+<p>So Nebula is a microkernel shaped like QNX and as minimal as L4: threads, address spaces, synchronous messages and capabilities, and that is the whole list. It has never heard of a file. Its drivers and servers are processes, and since 0.12.133 a growing number of them come back when they die, among them the network driver, the network stack and the audio server. Each one hands what its clients depended on to the next copy. <a href="../system/nebula.html">Nebula</a> and <a href="../system/servers.html">the servers</a> carry on from here. The price is the one described on this page. Every request is a crossing, and Kosmos is built to make as few of them as it can.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="terminal-to-gui.html">Previous: From the terminal to the GUI</a>
-  <a class="next" href="3d.html">Next: Machines that drew in three dimensions</a></nav>
+  <a class="next" href="3d.html">Next: Silicon Graphics and 3D</a></nav>
 </body>
 </html>

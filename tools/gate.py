@@ -157,7 +157,10 @@ def library(*own):
 # `make test ALL=1` (or `LIBS=1`, its older name) runs every suite whatever
 # changed, naming one in `ONLY=` runs it, and `make prepush` runs them all.
 #
-WRITING = ["docs", "book", "README.md", "CLAUDE.md"]
+# `.claude/` holds the skills the sessions that build Kosmos follow - the
+# humanizer, 29 November 2026 - which no image carries and no suite runs.
+#
+WRITING = ["docs", "book", "README.md", "CLAUDE.md", ".claude"]
 
 
 def image_docs():

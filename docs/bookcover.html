@@ -196,7 +196,7 @@ body {
 
 .back .text {
   position: absolute; left: calc(62 * var(--u)); right: calc(62 * var(--u));
-  top: calc(78 * var(--u));
+  top: calc(64 * var(--u));
 }
 .back .quote {
   font-family: var(--title); font-weight: 600;
@@ -204,12 +204,16 @@ body {
   margin: 0 0 calc(26 * var(--u));
 }
 .back .quote em { font-style: normal; color: var(--coral); }
+.back .said {
+  font-family: var(--sans); font-size: calc(11 * var(--u)); line-height: 1.4;
+  letter-spacing: .02em; color: var(--ink-faint); margin: calc(-16 * var(--u)) 0 calc(24 * var(--u));
+}
 .back p {
-  font-family: var(--serif); font-size: calc(14.5 * var(--u)); line-height: 1.62;
-  color: var(--ink-soft); margin: 0 0 calc(14 * var(--u));
+  font-family: var(--serif); font-size: calc(13.5 * var(--u)); line-height: 1.55;
+  color: var(--ink-soft); margin: 0 0 calc(12 * var(--u));
 }
 .back .inside {
-  margin-top: calc(22 * var(--u));
+  margin-top: calc(16 * var(--u));
   display: grid; grid-template-columns: 1fr 1fr; gap: calc(8 * var(--u)) calc(26 * var(--u));
   font-family: var(--sans); font-size: calc(12 * var(--u)); color: var(--ink);
 }
@@ -335,13 +339,16 @@ h2.which.second { margin-top: 56px; }
   <!-- ===== the back ===== -->
   <section class="back" aria-label="Back cover">
     <div class="text">
-      <p class="quote">An operating system is a <em>trade-off game.</em> There is no design that only wins.</p>
-      <p>Kosmos is a microkernel operating system for 64-bit machines, built from the best ideas of thirty years of other systems: QNX's kernel and its priorities, BeOS's kits and its feel of a machine that answers at once, Plan 9's private namespaces, and capabilities in place of permissions.</p>
-      <p>This book is how to use it, how to write for it, and how it works underneath - every server, kit, device and application - and, for each decision, what it bought and what it cost.</p>
+      <p class="quote">What you were not handed, <em>you cannot reach.</em></p>
+      <p>Kosmos is an operating system for 64-bit machines, built to feel instant. Its kernel, Nebula, knows threads, address spaces, messages and capabilities, and nothing else. The drivers, the filesystem, the network, sound and the window server all run as ordinary programs, so a driver that crashes is just a process that ended, and the machine keeps going.</p>
+      <p>Its ideas come from systems that were better than what beat them: QNX's kernel and priorities, BeOS's kits and its feel for media, Plan 9's private namespaces. Applications are written in Lua and the fast parts in C. It runs a WebKit browser, a word processor, mail, music, maps and 3D, on QEMU and on real PCs.</p>
+      <p>This book shows how to use Kosmos, how to write applications, kits, servers and drivers for it, and how every part works, with what each decision bought and what it cost.</p>
       <div class="inside">
+        <div><b>Prologue</b>Where the ideas came from, from DOS to BeOS</div>
         <div><b>Using</b>The desktop, files, the shell, automations</div>
-        <div><b>Programming</b>Applications in Lua, kits, servers in C</div>
-        <div><b>How it works</b>Nebula, the scheduler, storage, sound, the web</div>
+        <div><b>Programming</b>Applications in Lua, servers and drivers in C</div>
+        <div><b>The kits</b>Drawing, 3D, sound, the web, PDF, crypto</div>
+        <div><b>How it works</b>Nebula, the scheduler, storage, the network</div>
         <div><b>Design</b>The principles, and where each idea came from</div>
       </div>
     </div>
@@ -420,13 +427,16 @@ h2.which.second { margin-top: 56px; }
   <!-- ===== the back ===== -->
   <section class="back" aria-label="Back cover">
     <div class="text">
-      <p class="quote">An operating system is a <em>trade-off game.</em> There is no design that only wins.</p>
-      <p>Kosmos is a microkernel operating system for 64-bit machines, built from the best ideas of thirty years of other systems: QNX's kernel and its priorities, BeOS's kits and its feel of a machine that answers at once, Plan 9's private namespaces, and capabilities in place of permissions.</p>
-      <p>This book is how to use it, how to write for it, and how it works underneath - every server, kit, device and application - and, for each decision, what it bought and what it cost.</p>
+      <p class="quote">What you were not handed, <em>you cannot reach.</em></p>
+      <p>Kosmos is an operating system for 64-bit machines, built to feel instant. Its kernel, Nebula, knows threads, address spaces, messages and capabilities, and nothing else. The drivers, the filesystem, the network, sound and the window server all run as ordinary programs, so a driver that crashes is just a process that ended, and the machine keeps going.</p>
+      <p>Its ideas come from systems that were better than what beat them: QNX's kernel and priorities, BeOS's kits and its feel for media, Plan 9's private namespaces. Applications are written in Lua and the fast parts in C. It runs a WebKit browser, a word processor, mail, music, maps and 3D, on QEMU and on real PCs.</p>
+      <p>This book shows how to use Kosmos, how to write applications, kits, servers and drivers for it, and how every part works, with what each decision bought and what it cost.</p>
       <div class="inside">
+        <div><b>Prologue</b>Where the ideas came from, from DOS to BeOS</div>
         <div><b>Using</b>The desktop, files, the shell, automations</div>
-        <div><b>Programming</b>Applications in Lua, kits, servers in C</div>
-        <div><b>How it works</b>Nebula, the scheduler, storage, sound, the web</div>
+        <div><b>Programming</b>Applications in Lua, servers and drivers in C</div>
+        <div><b>The kits</b>Drawing, 3D, sound, the web, PDF, crypto</div>
+        <div><b>How it works</b>Nebula, the scheduler, storage, the network</div>
         <div><b>Design</b>The principles, and where each idea came from</div>
       </div>
     </div>

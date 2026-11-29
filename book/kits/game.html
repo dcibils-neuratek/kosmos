@@ -15,7 +15,7 @@
 
 <p class="part">Programming Kosmos - the kits</p>
 <h1>The Game Kit</h1>
-<p class="lead">Fast drawing for games and simulations, run at full speed in C while Lua orchestrates: a clear and an anti-aliased line that take either a surface or a Lua array, and a whole software rasteriser - shapes, text, lit planets, rings and a sun - over a surface.</p>
+<p class="lead">Fast drawing for games and simulations, run at full speed in C while Lua orchestrates. It has a clear and an anti-aliased line that take either a surface or a Lua array, and a whole software rasteriser over a surface, with shapes, text, lit planets, rings and a sun.</p>
 
 <h2>What it is for</h2>
 
@@ -23,7 +23,7 @@
 
 <p>It has two layers, for two kinds of program:</p>
 <ul>
-<li><b>The top level</b> - <code>game.clear</code> and <code>game.line</code> - draws into whatever a caller already has, including a Lua array of <code>0xRRGGBB</code> numbers, which is what a portable renderer produces. It is the cheap way to make an existing program faster without changing what its framebuffer is.</li>
+<li><b>The top level</b>, <code>game.clear</code> and <code>game.line</code>, draws into whatever a caller already has, including a Lua array of <code>0xRRGGBB</code> numbers, which is what a portable renderer produces. It is the cheap way to make an existing program faster without changing what its framebuffer is.</li>
 <li><b><code>game.soft</code></b> is the whole rasteriser over a Kosmos surface, eighteen times quicker, and is what a program written for Kosmos should reach for.</li>
 </ul>
 
@@ -88,7 +88,7 @@ while win.running do
   end
 end</pre>
 
-<p>Save it as <code>/Home/orrery.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./orrery.lua</kbd>. Colours here are the rasteriser's - red, green and blue from 0 to 255 and an alpha from 0 to 1 - as <code>soft.lua</code> takes them, so a program written for that can move to this kit unchanged. Solar System, <code>user/bin/apps/solar.lua</code>, is the full version, with lit planets from <code>g:sphere</code>.</p>
+<p>Save it as <code>/Home/orrery.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./orrery.lua</kbd>. Colours here are the rasteriser's, red, green and blue from 0 to 255 and an alpha from 0 to 1, as <code>soft.lua</code> takes them, so a program written for that can move to this kit unchanged. Solar System, <code>user/bin/apps/solar.lua</code>, is the full version, with lit planets from <code>g:sphere</code>.</p>
 
 <h2>The top level</h2>
 
@@ -99,7 +99,7 @@ end</pre>
 <dd>Every pixel to <code>colour</code>, <code>0xRRGGBB</code>. At 960 by 540 this is half a million stores, and in the interpreter it was 11% of a frame.</dd>
 
 <dt>game.line(target, w, h, x0, y0, x1, y1, r, g, b, a)</dt>
-<dd>An anti-aliased line: clipped to the edges by Liang-Barsky, then Xiaolin Wu's two covered pixels a step. <code>r</code>, <code>g</code>, <code>b</code> are 0 to 255 and <code>a</code> 0 to 1. Ported from <code>soft.lua</code>'s <code>S:line</code> with the same clipping, major axis and coverage, because an orbit that bends differently under the fast path is a fast path nobody can trust.</dd>
+<dd>An anti-aliased line: clipped to the edges by Liang-Barsky, then Xiaolin Wu's two covered pixels a step. <code>r</code>, <code>g</code>, <code>b</code> are 0 to 255 and <code>a</code> 0 to 1. Ported from <code>soft.lua</code>'s <code>S:line</code> with the same clipping, major axis and coverage. If an orbit bent differently under the fast path, nobody could trust the fast path.</dd>
 </dl>
 
 <pre class="try" data-expect="pixel ff336699"><kbd>kosmos&gt; local game = use("/Kosmos/Kits/game") local s = gfx.surface{ w = 64, h = 64 } game.clear(s, 64, 64, 0x336699) print(string.format("pixel %08x", s:get(10, 10)))</kbd>
@@ -112,7 +112,7 @@ pixel ff336699
 
 <dl>
 <dt>game.soft.new(w, h, surface) &rarr; g</dt>
-<dd>A rasteriser over <code>surface</code>, which must be that size and is required: the kit cannot make one, because gfx owns that. It clears to black. <code>g.w</code>, <code>g.h</code> and <code>g.fb</code> - the surface - read as the Lua table's did.</dd>
+<dd>A rasteriser over <code>surface</code>, which must be that size and is required: the kit cannot make one, because gfx owns that. It clears to black. <code>g.w</code>, <code>g.h</code> and <code>g.fb</code> (the surface) read as the Lua table's did.</dd>
 
 <dt>g:clear([colour])</dt>
 <dt>g:blend(x, y, r, g, b, a)</dt><dd>One pixel blended.</dd>
@@ -122,9 +122,9 @@ pixel ff336699
 <dt>g:line(x0, y0, x1, y1, r, g, b [, a])</dt><dd>Anti-aliased.</dd>
 <dt>g:lineFast(...)</dt><dd>The same rejection test, one pixel a step and no coverage: about half the cost, for orbits at a low graphics level.</dd>
 <dt>g:circle(cx, cy, radius, r, g, b, a)</dt>
-<dt>g:text(font, string, x, y, r, g, b, a)</dt><dd>Monospace bitmap text. The font stays a Lua table - a cell size and a glyph a byte - because it is read once a character rather than once a pixel.</dd>
-<dt>g:sphere{...}, g:ring{...}, g:sun{...}</dt><dd>A lit, textured planet drawn as an orthographic impostor, one <code>atan2</code> and one <code>acos</code> a pixel for its map; its rings as a ray-plane intersection a pixel, shadowed by the planet; and a sun with its glow, which reaches <code>game.soft.SUN_PAD</code> radii out. These are the single most expensive loops in the simulation - a planet that fills the screen is half a million of them.</dd>
-<dt>game.soft.parsePPM(bytes) &rarr; { w, h, data }</dt><dd>A binary PPM (P6, maxval 255), for textures. A truncated file is refused rather than returned.</dd>
+<dt>g:text(font, string, x, y, r, g, b, a)</dt><dd>Monospace bitmap text. The font stays a Lua table, a cell size and a glyph a byte, because it is read once a character, which costs far less than once a pixel.</dd>
+<dt>g:sphere{...}, g:ring{...}, g:sun{...}</dt><dd>A lit, textured planet drawn as an orthographic impostor, one <code>atan2</code> and one <code>acos</code> a pixel for its map; its rings as a ray-plane intersection a pixel, shadowed by the planet; and a sun with its glow, which reaches <code>game.soft.SUN_PAD</code> radii out. These are the most expensive loops in the simulation. A planet that fills the screen is half a million of them.</dd>
+<dt>game.soft.parsePPM(bytes) &rarr; { w, h, data }</dt><dd>A binary PPM (P6, maxval 255), for textures. A truncated file is refused.</dd>
 <dt>game.soft.SUN_PAD, game.soft.RING_OUT</dt><dd>How far a sun's glow reaches, and a ring's outer edge, in the body's radii (5 and 2.29): what a host needs to know what a planet or a sun covers.</dd>
 </dl>
 
@@ -136,11 +136,11 @@ g:line(0, 0, 959, 539, 255, 255, 255, 0.8)</pre>
 
 <h2>How it is built</h2>
 
-<p><code>user/kits/game/game.c</code> is the top level and the table; <code>gamesoft.c</code> is the rasteriser. Both reach a surface's pixels through gfx's one door into surfaces, <code>kosmos_surface_pixels</code>, which hands back the pitch with them - a surface's rows are never <code>width * 4</code> apart.</p>
+<p><code>user/kits/game/game.c</code> is the top level and the table; <code>gamesoft.c</code> is the rasteriser. Both reach a surface's pixels through gfx's one door into surfaces, <code>kosmos_surface_pixels</code>, which hands back the pitch with them, because a surface's rows are never <code>width * 4</code> apart.</p>
 
-<p><b>Why all of it and not a few primitives</b> is a measurement. Clearing 960 by 540 ten times: Lua into a table, 24.81 ms; C into that same table, 43.81 ms - slower than the interpreter; C into a surface, 1.32 ms. A store into a table from C is the whole table API, its boxing and its write barrier, about 85 ns a pixel however clever the loop; a surface is two and a half. So moving a loop to C buys nothing while the pixels are a table, and moving the pixels is the whole of the win - and since <code>sphere</code>, <code>ring</code> and <code>sun</code> index the framebuffer directly, once it is not a table they have to come too.</p>
+<p><b>Why the whole rasteriser moved to C, and not a few primitives</b>, comes from a measurement. Clearing 960 by 540 ten times took 24.81 ms in Lua into a table, 43.81 ms in C into that same table (slower than the interpreter), and 1.32 ms in C into a surface. A store into a table from C goes through the whole table API, its boxing and its write barrier, about 85 ns a pixel however clever the loop; a store into a surface is two and a half. So moving a loop to C buys nothing while the pixels are a table, and the win comes from moving the pixels. Since <code>sphere</code>, <code>ring</code> and <code>sun</code> index the framebuffer directly, once it stopped being a table they had to move too.</p>
 
-<p>It draws the same picture as <code>soft.lua</code>, function for function and rounding for rounding; a picture that differs is a bug in the C. Three places knowingly differ, each in the safe direction - a texture read is bounds-checked, a truncated PPM refused, a short glyph read as blank - where the Lua would fault or throw.</p>
+<p>It draws the same picture as <code>soft.lua</code>, function for function and rounding for rounding; a picture that differs is a bug in the C. Three places differ on purpose, each in the safe direction: a texture read is bounds-checked, a truncated PPM is refused, and a short glyph is read as blank, where the Lua would fault or throw.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="display.html">Previous: The Display Kit</a>

@@ -14,37 +14,37 @@
 
 <p class="part">Using Kosmos</p>
 <h1>Preferences</h1>
-<p class="lead">One window to configure Kosmos: its looks and desktops, how the screen is drawn, sound, the keyboard and mouse, what starts with the desktop, what opens what - and where every choice is kept, as text you can read.</p>
+<p class="lead">Preferences is one window for configuring Kosmos: its looks and desktops, how the screen is drawn, sound, the keyboard and mouse, what starts with the desktop and which application opens which file. This page also covers where every choice is kept, as text you can read.</p>
 
 <h2>The window</h2>
 
-<p><b>Preferences</b> is in the Kosmos menu's Preferences section and in the dock. Down its side are the parts of the system; on the right, the chosen part as cards of rows, each with a name, a line saying what it does, and its control. A change takes effect the moment it is made - the look changes, the dock moves, the window manager is told - with no Apply button and no restart. <code>wm preferences:sound</code> opens it on one part.</p>
+<p><b>Preferences</b> is in the Kosmos menu's Preferences section and in the dock. The parts of the system are listed down its side. On the right is the chosen part, as cards of rows, each with a name, a line saying what it does, and its control. A change takes effect the moment it is made: the look changes, the dock moves, the window manager is told. There is no Apply button and no restart. <code>wm preferences:sound</code> opens it on one part.</p>
 
-<p>A setting that belongs to one window is not here. A Terminal's text size is that Terminal's, in its own View menu; Preferences says what a new one starts with.</p>
+<p>A setting that belongs to one window is kept in that window. A Terminal's text size is set in its own View menu, and Preferences only says what a new Terminal starts with.</p>
 
 <h2>The parts</h2>
 
 <h3>Appearance</h3>
 
 <ul>
-<li><b>Theme</b>: the look - the colours and faces every window uses. Fourteen ship: Endeavour (the default), Plex, Plex Night, Classic, Studio, Night, Aurora, Amethyst, Ember, Sakura, Meadow, Starlight, Liquid Glass and Liquid Glass Night. Choosing one changes every window at once, without moving a single control, because every look keeps the same layout.</li>
-<li><b>The bar</b>: a dock at the foot of the screen (the default) or one bar across the top; and for the dock, whether it is the whole width or floats, its size (Small, Medium, Large, Larger), how much shows through it, and how much its icons grow under the pointer.</li>
-<li><b>Wallpaper</b>: one of the pictures Kosmos carries, or one of yours in <code>/Home/Wallpapers</code>; filling the screen or centred.</li>
-<li><b>Scale</b>: 100, 125, 150 or 200 per cent, everything larger together, for a small screen at a high resolution.</li>
+<li><b>Theme</b>: the look, meaning the colours and faces every window uses. Fourteen come with Kosmos: Endeavour (the default), Plex, Plex Night, Classic, Studio, Night, Aurora, Amethyst, Ember, Sakura, Meadow, Starlight, Liquid Glass and Liquid Glass Night. Choosing one changes every window at once without moving any control, because every look keeps the same layout.</li>
+<li><b>The bar</b>: a dock at the bottom of the screen (the default) or one bar across the top. For the dock, whether it is the whole width or floats, its size (Small, Medium, Large, Larger), how much shows through it, and how much its icons grow under the pointer.</li>
+<li><b>Wallpaper</b>: one of the pictures Kosmos carries, or one of yours in <code>/Home/Wallpapers</code>, filling the screen or centred.</li>
+<li><b>Scale</b>: 100, 125, 150 or 200 per cent, making everything larger together, for a small screen at a high resolution.</li>
 <li><b>Desktop</b>: Astra, Starlight or Pewter, started now and at every boot from then on (<a href="desktop.html">The desktop</a>).</li>
-<li><b>Windows</b>: rounded corners; drop shadows (off unless turned on, because they cost on a slow machine); <b>Glass shows what is behind</b>, which under a glass look makes the dock and menus blur the windows under them rather than the wallpaper alone (also off by default, for the same reason); and <b>Focus follows the pointer</b>, with how long the pointer must rest - from nothing to two seconds.</li>
+<li><b>Windows</b>: rounded corners; drop shadows (off by default, because they are expensive on a slow machine); <b>Glass shows what is behind</b>, which under a glass look makes the dock and menus blur the windows under them as well as the wallpaper (also off by default, for the same reason); and <b>Focus follows the pointer</b>, with how long the pointer must rest, from no time at all to two seconds.</li>
 <li><b>Icons</b>: small, normal or large, on the desktop and in Tracker's windows.</li>
 </ul>
 
 <h3>Magnet</h3>
 
-<p>Window snapping: on or off; snapping when a window is dragged to an edge or corner; the outline showing where it will land; going back to its size when dragged out; the space between snapped windows; and the keys - <kbd>Super</kbd> with the arrows, and <kbd>Super</kbd> <kbd>Alt</kbd> for quarters and thirds.</p>
+<p>Window snapping. It can be on or off, and the settings are snapping when a window is dragged to an edge or corner, the outline showing where it will land, going back to its old size when dragged out, the space between snapped windows, and the keys: <kbd>Super</kbd> with the arrows, and <kbd>Super</kbd> <kbd>Alt</kbd> for quarters and thirds.</p>
 
 <h3>Displays</h3>
 
-<p>The resolution - the largest the firmware offers, or what <code>video=WxH</code> on the boot line asks for, shown as a fact because it is decided at boot; the scale again; the brightness, where the machine has a backlight Kosmos can drive; and <b>Rendering</b>, how the desktop is drawn.</p>
+<p>The resolution is shown but can't be changed here, because it is decided at boot: it is the largest the firmware offers, or what <code>video=WxH</code> on the boot line asks for. Then the scale again, the brightness where the machine has a backlight Kosmos can drive, and <b>Rendering</b>, which is how the desktop is drawn.</p>
 
-<p><b>Rendering modes</b> exist because there is more than one way to put a frame on the screen, and on a machine with an Intel GPU each step of using it is a choice. Each mode adds to the one before:</p>
+<p><b>Rendering modes</b> exist because there is more than one way to put a frame on the screen, and on a machine with an Intel GPU each step of using the GPU is a choice. Each mode adds to the one before it:</p>
 
 <table>
 <tr><th>Mode</th><th>What it does</th></tr>
@@ -56,7 +56,7 @@
 <tr><td><b>GPU composing</b></td><td>The whole frame composed by the GPU's 3D engine. Not built yet.</td></tr>
 </table>
 
-<p>Each row shows what the mode needs, a strip of the six stages a frame goes through coloured by who does each - the processor, a GPU engine or the display - and what it costs in GPU memory. A mode the machine cannot have says why. Choose one and the desktop switches at once, with a bar saying <b>Keep it</b> or <b>Go back</b>; nothing answered in fifteen seconds goes back by itself, so a mode that breaks the screen undoes itself. Under the list, the chosen mode's numbers, a second at a time: frames a second, the processor's time a frame, the GPU's memory. At the prompt, <code>rendering</code> lists the modes, and <code>rendering 2</code> asks a running desktop for one until it next starts:</p>
+<p>Each row shows what the mode needs, a strip of the six stages a frame goes through coloured by who does each one (the processor, a GPU engine or the display), and what it costs in GPU memory. A mode the machine can't use says why. When you choose one, the desktop switches at once and shows a bar with <b>Keep it</b> and <b>Go back</b>. If nobody answers within fifteen seconds it goes back by itself, so a mode that breaks the screen undoes itself. Under the list are the chosen mode's numbers, updated every second: frames a second, the processor's time per frame, and the GPU's memory. At the prompt, <code>rendering</code> lists the modes, and <code>rendering 2</code> asks a running desktop for one until it next starts:</p>
 
 <pre class="try" data-expect="Framebuffer|Cursor plane|Page flips|Blitter copy|not yet"><kbd>kosmos&gt; rendering</kbd>
 0  Framebuffer        The processor composes each frame ...
@@ -68,11 +68,11 @@
 
 <h3>Notifications</h3>
 
-<p><b>Do Not Disturb</b>, which holds every banner and alert back while the history still keeps them; how long a banner stays (3, 5 or 10 seconds); how many are kept in the history; and a switch for every application that has said something, which appears here by itself the first time it does.</p>
+<p><b>Do Not Disturb</b> holds back every banner and alert, while the history still keeps them. The other settings are how long a banner stays (3, 5 or 10 seconds), how many are kept in the history, and a switch for every application that has posted a notification. An application's switch appears here by itself the first time it posts one.</p>
 
 <h3>Sound</h3>
 
-<p>The output device, the volume and mute for everything. The <b>Sound Mixer</b> application has a fader and a meter for every program making a sound; a muted stream still shows its meter moving, which is how you find the one making the noise.</p>
+<p>The output device, the volume and mute for everything. The <b>Sound Mixer</b> application has a fader and a meter for every program making a sound; a muted stream still shows its meter moving, so you can find the one making the noise.</p>
 
 <h3>Power</h3>
 
@@ -80,7 +80,7 @@
 
 <h3>Network</h3>
 
-<p>The card, the address and the gateway this machine has, as facts. Addresses set by hand, and the VPN, are in the <b>Network</b> application (<a href="network.html">The network</a>).</p>
+<p>The card, the address and the gateway this machine has, shown for reading. Addresses set by hand, and the VPN, are in the <b>Network</b> application (<a href="network.html">The network</a>).</p>
 
 <h3>Keyboard</h3>
 
@@ -88,7 +88,7 @@
 
 <h3>Mouse</h3>
 
-<p>How far the pointer goes for a move of a mouse, a TrackPoint or a touchpad; and how soon a second click has to come to count as a double click, with a folder to try it on.</p>
+<p>How far the pointer goes when a mouse, a TrackPoint or a touchpad moves, and how soon a second click has to come to count as a double click, with a folder to try it on.</p>
 
 <h3>Startup</h3>
 
@@ -96,11 +96,11 @@
 
 <h3>File types</h3>
 
-<p>What opens what. Every kind of file some application says it opens is listed, with the applications that can, and the one chosen. The rows come from the applications themselves - each declares in its header what it opens - so a new application brings its own. A search field finds a type: <code>wm preferences:filetypes --find mp4</code> opens it already searched. Tracker's <b>Open with</b> uses another application just once; this changes it for good, as Info on a file does.</p>
+<p>Which application opens which kind of file. Every kind of file that some application says it opens is listed, with the applications that can open it and the one chosen. The rows come from the applications themselves, since each declares in its header what it opens, so a new application adds its own. A search field finds a type, and <code>wm preferences:filetypes --find mp4</code> opens the part with the search already done. Tracker's <b>Open with</b> uses another application just once. This setting changes it for good, as Info on a file does.</p>
 
 <h3>Date &amp; Time</h3>
 
-<p>The time now, and the time zone. The machine's clock keeps universal time; the zone is an offset from it.</p>
+<p>The time now, and the time zone. The machine's clock keeps universal time, and the zone is an offset from it.</p>
 
 <h3>System</h3>
 
@@ -108,7 +108,7 @@
 
 <h2>Looks of your own</h2>
 
-<p>A look is a text file. Those Kosmos ships are in <code>/Kosmos/Themes</code>, which nobody edits; yours go in <code>/Home/Preferences/Themes</code>, in the same format, read by the same parser. A file there named like one that ships - <code>Night.theme</code> - replaces that look in its place and under its name, so copying <code>/Kosmos/Themes/Night.theme</code> there and changing a colour changes Night, and deleting the copy gives Night back. A file of any other name is one more look in the list. A look names colours by what they are for - the desktop, a window, what is raised on it, text, the accent - and the faces for each role of text:</p>
+<p>A look is a text file. The ones that come with Kosmos are in <code>/Kosmos/Themes</code>, which nobody edits. Yours go in <code>/Home/Preferences/Themes</code>, in the same format, read by the same parser. A file there with the same name as one of Kosmos's, such as <code>Night.theme</code>, replaces that look in its place and under its name. So copying <code>/Kosmos/Themes/Night.theme</code> there and changing a colour changes Night, and deleting the copy gives Night back. A file with any other name adds one more look to the list. A look names colours by what they are for (the desktop, a window, what is raised on it, text, the accent) and gives the faces for each role of text:</p>
 
 <pre class="try" data-expect="Night.theme|LiquidGlass.theme|Endeavour.theme|#a8c7fa|font.mono"><kbd>kosmos&gt; ls /Kosmos/Themes</kbd>
   Amethyst.theme  ...
@@ -131,13 +131,13 @@ accent     = #a8c7fa
 font.mono    = ibmplexmono 16
 ...</pre>
 
-<p>A desktop - Astra, Starlight, Pewter - is a different thing from a look: it says which programs make up the desktop and how windows are dressed, and it may name a look it wears, as Starlight does. A look only changes colours and faces.</p>
+<p>A desktop, such as Astra, Starlight or Pewter, is a different thing from a look. It says which programs make up the desktop and how windows are decorated, and it can name a look to use, as Starlight does. A look only changes colours and faces.</p>
 
 <h2>Where choices are kept</h2>
 
-<p>Every choice is a file in <code>/Home/Preferences</code>, one for each part or application: <code>appearance</code>, <code>keyboard</code>, <code>mouse</code>, <code>magnet</code>, <code>startup</code>, <code>notifications</code>, <code>dock</code>, <code>shortcuts</code>, <code>servers</code>, and each application's own. Preferences is a window over those files, not their owner: an application reads and writes its own file exactly as it would without Preferences, through one settings kit (<code>/Kosmos/Libraries/prefs.lua</code>), which writes a change into the file while keeping every other key in it, so Preferences and the application never lose each other's.</p>
+<p>Every choice is a file in <code>/Home/Preferences</code>, one for each part or application: <code>appearance</code>, <code>keyboard</code>, <code>mouse</code>, <code>magnet</code>, <code>startup</code>, <code>notifications</code>, <code>dock</code>, <code>shortcuts</code>, <code>servers</code>, and each application's own. Preferences only shows and edits those files, and the applications own them. An application reads and writes its own file exactly as it would without Preferences, through one settings kit (<code>/Kosmos/Libraries/prefs.lua</code>). The kit writes a change into the file and keeps every other key in it, so Preferences and the application never lose each other's changes.</p>
 
-<p>Every file is text: a Lua table, under a first line that says it is one. Only values are read back - strings, numbers, true and false, and tables of them, never a call - so a settings file cannot carry a program, and one broken by hand is refused with the line it stopped at rather than taking down what read it. A setting nobody changed is not written at all, so the file holds only what you chose, and a default that changes in a later version still arrives. An <code>appearance</code> file might read:</p>
+<p>Every file is text, a Lua table under a first line that says it is one. Only values are read back (strings, numbers, true and false, and tables of them, never a call), so a settings file cannot carry a program. A file broken by hand is refused with the line where reading stopped, and whatever was reading it carries on. A setting nobody changed is not written at all, so the file holds only what you chose, and if a default changes in a later version you still get the new one. An <code>appearance</code> file might read:</p>
 
 <pre class="code">-- kosmos: table
 {
@@ -146,9 +146,9 @@ font.mono    = ibmplexmono 16
   scale = 125,
 }</pre>
 
-<p>Because the files are in <code>/Home</code>, they travel with it: copy your home to another Kosmos machine and it looks and behaves as yours did.</p>
+<p>Because the files are in <code>/Home</code>, they go wherever it goes. Copy your home to another Kosmos machine and that machine looks and behaves as yours did.</p>
 
-<p class="note">Every row in the window comes from one list, <code>user/lib/settings.lua</code>, which says what there is, which file and key it lives in, and what control it wants; <code>user/bin/apps/preferences.lua</code> only draws it. Adding a setting to the system is a line in that list. The looks are <code>user/themes/</code>, listed by <code>user/lib/themes.lua</code>, and the rendering modes <code>user/lib/rendering.lua</code>.</p>
+<p class="note">Every row in the window comes from one list, <code>user/lib/settings.lua</code>, which says what settings there are, which file and key each lives in, and what control it wants. <code>user/bin/apps/preferences.lua</code> only draws it. Adding a setting to the system is a line in that list. The looks are <code>user/themes/</code>, listed by <code>user/lib/themes.lua</code>, and the rendering modes <code>user/lib/rendering.lua</code>.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="network.html">Previous: The network</a>

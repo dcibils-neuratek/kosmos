@@ -19,10 +19,10 @@
 its own journalled format, served by one process that is the only thing
 allowed to write the disk. Files in <code>/Temporary</code> live in memory.
 Sticks and other computers' disks appear under <code>/Drives</code>, read
-only. This page is how each works, and what it promises when the power goes
-out.</p>
+only. This page explains how each one works, and what survives when the power
+goes out.</p>
 
-<h2>The places, and who answers</h2>
+<h2>Where files are kept</h2>
 
 <table>
 <tr><th>Path</th><th>Where the bytes are</th><th>Served by</th></tr>
@@ -33,9 +33,8 @@ out.</p>
 <tr><td><code>/Kosmos</code></td><td>the system image</td><td><code>binfs</code>, <code>libfs</code></td></tr>
 </table>
 
-<p>A machine with no disk is a supported way to run - it is how every
-display test runs - and then <code>/Home</code> is in memory. Nothing pretends
-otherwise:</p>
+<p>Running with no disk is supported, and every display test runs that way.
+Then <code>/Home</code> is in memory, and the system says so:</p>
 
 <pre class="try" data-expect="mount|/Temporary|will not survive"><kbd>kosmos&gt; df</kbd>
 mount           entries      bytes
@@ -48,14 +47,14 @@ disk: none formatted; /Home is in memory and will not survive</pre>
 
 <h2>The disk's format</h2>
 
-<p>The format is Kosmos's own, called kfs, and it is small on purpose
+<p>The format is Kosmos's own. It is called kfs, and it is kept small on purpose
 (<code>user/servers/kfs.h</code>, <code>kfs.c</code>):</p>
 
 <ul>
 <li>4096-byte blocks, and a superblock that starts with the magic
 <code>KFOS</code> and a version (2: files have a creation time).</li>
-<li>Files are 128-byte inodes. Each holds twelve extents - runs of
-consecutive blocks - and a file with more runs than that has an overflow
+<li>Files are 128-byte inodes. Each holds twelve extents (runs of
+consecutive blocks), and a file with more runs than that has an overflow
 block of 511 more.</li>
 <li>A directory is a file whose contents are its entries. Names may be 255
 bytes.</li>
@@ -65,80 +64,80 @@ namespace</a>).</li>
 <li>A journal of 256 blocks, each transaction checked by a checksum.</li>
 </ul>
 
-<h3>What the journal promises</h3>
+<h3>The journal</h3>
 
 <p>The journal holds <em>metadata</em>: inodes, directories, the map of free
-blocks. A file's data is written first, to blocks nothing points at yet;
-then the change that makes something point at them is written to the
-journal and committed; then it is written in its place. If the power goes at
-any instant, the next start replays a committed transaction or ignores an
-uncommitted one, and the filesystem is whole: you have either the old file or
-the new, never a directory that names blocks full of rubbish. Data that was
-written without being committed may be lost; the structure never is.</p>
+blocks. A file's data is written first, to blocks nothing points at yet.
+Then the change that makes something point at them is written to the journal
+and committed, and after that it is written in its place. If the power goes
+at any moment, the next start replays a committed transaction or ignores an
+uncommitted one, and the filesystem is whole. You have either the old file or
+the new one, and never a directory that names blocks full of rubbish. Data
+written without being committed may be lost. The structure of the filesystem
+never is.</p>
 
-<p>Each operation used to be its own transaction, committed before it was
-answered, and the stick told to write out everything it held each time.
-JetSki, writing cookies, cache entries and SQLite pages one at a time,
-spent 66.8 seconds of a 75-second page load writing: 15,338 device writes,
-89 MB. Since 15 November an operation is a step in an open group, answered as
-soon as its blocks are held, and the group is committed as one transaction
-when the first of these comes:</p>
+<p>Each operation used to be its own transaction. It was committed before
+it was answered, and the stick was told to write out everything it held each
+time. JetSki writes cookies, cache entries and SQLite pages one at a time, and
+it spent 66.8 seconds of a 75-second page load writing: 15,338 device writes,
+89 MB. Since 15 November an operation is a step in an open group, and it is
+answered as soon as its blocks are held. The group is committed as one
+transaction when the first of these happens:</p>
 
 <ul>
 <li>the program asks for its writes to be on the disk (<code>fsync</code>,
 <code>DISK_OP_FLUSH</code>);</li>
 <li>half the journal is used;</li>
 <li>a second has passed since the group's first step;</li>
-<li>a whole file is replaced - which is how a Kosmos program saves
+<li>a whole file is replaced. That is how a Kosmos program saves
 (<code>fs.write</code>), so a save is on the disk when it is answered.</li>
 </ul>
 
-<p>Writing forty small files at an offset, as ported code writes, took 81
-device writes grouped, against 286 committed one at a time.</p>
+<p>Writing forty small files at an offset, the way ported code writes, took
+81 device writes grouped, and 286 when each was committed on its own.</p>
 
-<h3>Why it is C, and how it is tested</h3>
+<h3>Why the disk server is C, and how it is tested</h3>
 
-<p>The disk server was the last to leave Lua, on 29 September 2026. Every
-block it read had been a Lua string, and measured, 45% of a random read was
-the round trip and 38% walking the path twice in Lua. Its format was in
-<code>kfs.lua</code>, which ran on the Mac as well as in Kosmos, so the
-filesystem and the journal's power-loss window could be tested without
-booting a machine - at an exact instant, which killing a running emulator
-hits only by luck. The C that replaced it compiles on the Mac too, and the
-same 87 checks hold it (<code>tools/test_kfs.lua</code>), so nothing was
-given up. Sequential reads measure 375 to 780 MB/s.</p>
+<p>The disk server was the last server to leave Lua, on 29 September 2026.
+Every block it read had been a Lua string. When it was measured, 45% of a
+random read was the round trip and 38% was walking the path twice in Lua. Its
+format was in <code>kfs.lua</code>, which ran on the Mac as well as in Kosmos,
+so the filesystem and the journal's power-loss window could be tested without
+booting a machine. The test can cut the power at an exact instant, which
+killing a running emulator only hits by luck. The C that replaced it compiles
+on the Mac too, and the same 87 checks test it (<code>tools/test_kfs.lua</code>),
+so none of that was lost. Sequential reads measure 375 to 780 MB/s.</p>
 
-<p>Ported programs - SQLite, WebKit - write files the POSIX way, a few bytes
-at an offset. <code>diskfs</code> answers those too, and when a ported
+<p>Ported programs such as SQLite and WebKit write files the POSIX way, a
+few bytes at an offset. <code>diskfs</code> answers those too, and when a ported
 program ends, the POSIX layer asks once for everything it changed to be kept
 (<a href="web.html">The web</a>).</p>
 
-<h2>Disks underneath</h2>
+<h2>The disks</h2>
 
 <p><code>diskfs</code> reads blocks from whatever holds <code>/Home</code>:
 QEMU's virtio disk and NVMe through the kernel, a USB stick through the USB
 driver, a SATA disk through the AHCI driver. On a stick, <code>/Home</code>
 is a partition of its own, 2 GB. The disk server is the only process given
-the write endpoint, so <code>/Home</code> is its to write and nobody
-else's.</p>
+the write endpoint, so nothing else can write <code>/Home</code>.</p>
 
 <h2><code>/Drives</code></h2>
 
 <p>A stick from another computer shows up in <code>/Drives</code> under its
 own name, with its filesystem's type beside it, read only. The
 <code>drives</code> server reads FAT16, FAT32 and exFAT itself
-(<code>fat_decode.c</code>, <code>exfat_decode.c</code>); NTFS goes to a
-server of its own built round <code>libntfs-3g</code>, since 28 November. A
+(<code>fat_decode.c</code>, <code>exfat_decode.c</code>). Since 28 November,
+NTFS goes to a server of its own built around <code>libntfs-3g</code>. A
 BitLocker volume is listed and never opened, and a Kosmos disk is listed but
-not opened there. Read only is by construction: the server is handed only
-the USB driver's read endpoint, so it has no way to write even if it had a
-bug that tried.</p>
+not opened there. The server cannot write at all: it is handed only the USB
+driver's read endpoint, so even a bug that tried to write would have no way
+to.</p>
 
-<p>Not built yet: writing to a stick - FAT and exFAT, Eject, deleting there
-- is designed and waiting to be agreed; and the machine's own internal disks
-are not walked into <code>/Drives</code> yet.</p>
+<p>Some of this is not built yet. Writing to a stick (FAT and exFAT, Eject,
+deleting there) is designed and waiting to be agreed. And the machine's own
+internal disks are not walked into <code>/Drives</code> yet.</p>
 
-<p><a href="../using/files.html">Files</a> is how to use all this from
+<p><a href="../using/files.html">Files</a> explains how to use all this from
 Tracker and the prompt.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

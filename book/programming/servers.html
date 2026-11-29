@@ -14,19 +14,19 @@
 
 <p class="part">Programming Kosmos</p>
 <h1>Servers and protocols</h1>
-<p class="lead">How a server is asked, what may cross between it and its client, and how one is written - read from the notification server, a whole server in under four hundred lines of C.</p>
+<p class="lead">How you ask a server, what may pass between it and its client, and how to write one, using the notification server as the example. It is a whole server in under four hundred lines of C.</p>
 
-<h2>A server is someone you ask</h2>
+<h2>What a server is</h2>
 
-<p>The one distinction that does most of the work in Kosmos is between something you <i>run</i> and someone you <i>ask</i>. A kit or a library is code you run, inside your own process. A <b>server</b> is a process of its own that owns something - the disk, the network card, the screen, the notifications - and rents it out through messages. Nothing else holds the thing it owns, so nothing else can touch it: only the disk server can corrupt the disk, because nothing else can name the disk.</p>
+<p>The most useful distinction in Kosmos is between something you <i>run</i> and someone you <i>ask</i>. A kit or a library is code you run, inside your own process. A <b>server</b> is a process of its own that owns something, such as the disk, the network card, the screen or the notifications, and lets others use it through messages. Nothing else holds what it owns, so nothing else can touch it. Only the disk server can corrupt the disk, because nothing else can name the disk.</p>
 
-<p>Every server is C, because something else's correctness and timing depend on it, and a server must not have a garbage collector in it. Servers do not even open a Lua interpreter: the one userland image every process runs looks at its role number first, and a server's role starts serving before Lua exists in that process (<code>user/init/main.c</code>). <a href="../system/servers.html">The servers</a> lists each one and what it owns.</p>
+<p>Every server is written in C. Other programs depend on it being correct and on time, and a server must not have a garbage collector in it. Servers do not even open a Lua interpreter. Every process runs the same userland image, which looks at its role number first, and a server's role starts serving before Lua exists in that process (<code>user/init/main.c</code>). <a href="../system/servers.html">The servers</a> lists each one and what it owns.</p>
 
-<p>A client reaches a server through a name its namespace mounts - <code>/Home</code>, <code>/Network</code>, <code>/Notifications</code> - and behind each name is a capability to the server's <b>endpoint</b>. Kosmos programs usually never see the message: <code>fs.read("/Home/notes.txt")</code> or <code>notify.post{...}</code> packs it, sends it and unpacks the reply.</p>
+<p>A client reaches a server through a name its namespace mounts, like <code>/Home</code>, <code>/Network</code> or <code>/Notifications</code>. Behind each name is a capability to the server's <b>endpoint</b>. Kosmos programs usually never see the message itself. <code>fs.read("/Home/notes.txt")</code> or <code>notify.post{...}</code> packs it, sends it and unpacks the reply.</p>
 
 <h2>Call, receive, reply</h2>
 
-<p>Nebula's IPC is synchronous. A client <b>calls</b> an endpoint and is descheduled until the answer comes; the server <b>receives</b> the call, does the work, and <b>replies</b> to the sender it was told about. There is no buffering in the kernel and no queue to overflow. The message is one fixed structure, the same for every server, in <code>user/include/kosmos.h</code>:</p>
+<p>Nebula's IPC is synchronous. A client <b>calls</b> an endpoint and is descheduled until the answer comes. The server <b>receives</b> the call, does the work, and <b>replies</b> to the sender it was told about. There is no buffering in the kernel and no queue to overflow. The message is one fixed structure, the same for every server, in <code>user/include/kosmos.h</code>:</p>
 
 <pre class="code">#define MSG_BYTES   2048
 
@@ -42,13 +42,13 @@ long kosmos_receive(long cap, struct message *msg, uint64_t *sender,
                     int nonblocking, unsigned long timeout);
 long kosmos_reply(uint64_t sender, const struct message *msg);</pre>
 
-<p><code>kosmos_receive</code>'s <code>timeout</code> is in scheduler ticks, 0 for ever, and it answers -7 (<code>IPC_NO_MESSAGE</code>) when nothing came in time - or at once, with <code>nonblocking</code>. That pair is what a server loop wants: answer whoever calls, and still be back by its next deadline. A message may carry one capability with it; the kernel translates it into the receiver's own table, so what arrives is the receiver's own name for the same endpoint or region.</p>
+<p><code>kosmos_receive</code>'s <code>timeout</code> is in scheduler ticks, with 0 meaning for ever. It returns -7 (<code>IPC_NO_MESSAGE</code>) when nothing came in time, or at once with <code>nonblocking</code>. A server loop needs both: it answers whoever calls and is still back by its next deadline. A message may carry one capability. The kernel translates it into the receiver's own table, so what arrives is the receiver's own name for the same endpoint or region.</p>
 
-<p>When a server dies, every call it had taken and not answered is woken with <code>IPC_ERR_GONE</code>, and calls still queued wait for the server that takes its place. An endpoint belongs to the process that <i>made</i> it - init, for every server - so it outlives the server that receives on it.</p>
+<p>When a server dies, every call it had taken and not answered is woken with <code>IPC_ERR_GONE</code>. Calls still queued wait for the server that takes its place. An endpoint belongs to the process that <i>made</i> it, which is init for every server, so it outlives the server that receives on it.</p>
 
-<h2>A declared shape</h2>
+<h2>Declared shapes</h2>
 
-<p><b>A server receives exactly what it expects</b>, not whatever somebody put in a table. Its client may be wrong, out of date or hostile, and the server has to stay correct anyway. So every system server speaks a <i>declared shape</i>: fixed fields of fixed sizes, in a header that both sides compile against, in <code>user/include/</code>. <code>audioproto.h</code> was the first; <code>diskproto.h</code>, <code>/Home</code>'s, the last, on 29 September 2026. A few of them:</p>
+<p><b>A server receives exactly what it expects.</b> Its client may be wrong, out of date or hostile, and the server has to stay correct anyway. So every system server speaks a <i>declared shape</i>: fixed fields of fixed sizes, in a header in <code>user/include/</code> that both sides compile against. A Lua table could hold anything, and a struct cannot. <code>audioproto.h</code> was the first, and <code>diskproto.h</code>, for <code>/Home</code>, was the last, on 29 September 2026. A few of them:</p>
 
 <table>
 <tr><th>Header</th><th>Who answers it</th></tr>
@@ -61,9 +61,9 @@ long kosmos_reply(uint64_t sender, const struct message *msg);</pre>
 <tr><td><code>serviceproto.h</code></td><td><code>/Services</code>, init's own door</td></tr>
 </table>
 
-<p>This is the same argument as capabilities, one layer up. A capability means you cannot <i>name</i> what you were not handed; a struct means you cannot <i>say</i> what the protocol has no field for. A 464-byte request cannot carry an extra key, a nested table or a megabyte of string, so the server never has to think about one.</p>
+<p>It is the same argument as capabilities, one layer up. With capabilities you cannot <i>name</i> what you were not handed. With a struct you cannot <i>say</i> what the protocol has no field for. A 464-byte request cannot carry an extra key, a nested table or a megabyte of string, so the server never has to deal with one.</p>
 
-<p>The notification server's request is the whole idea in eight lines:</p>
+<p>Here is the notification server's request:</p>
 
 <pre class="code">#define NOTIFY_OP_POST     1u   /* title, body, open, flags -&gt; id */
 #define NOTIFY_OP_NEXT     2u   /* the oldest kept with an id after `id` */
@@ -88,14 +88,14 @@ _Static_assert(sizeof(struct notify_request) == 464,
 <p>Conventions every header keeps:</p>
 
 <ul>
-<li><b>Every field naturally aligned</b>, nothing packed, so both sides agree without a pragma one of them might forget, and a <code>_Static_assert</code> on each size so a change that breaks the agreement does not compile.</li>
+<li><b>Every field is naturally aligned</b> and nothing is packed, so both sides agree without a pragma one of them might forget. A <code>_Static_assert</code> on each size means a change that breaks the agreement does not compile.</li>
 <li><b>Errors are numbers.</b> The words belong to whoever shows them to a person. <code>notify.lua</code> turns <code>NOTIFY_ERR_NO_TITLE</code> into "a notification needs a title".</li>
-<li><b>The Lua side packs the same layout</b> with <code>string.pack</code> and asserts its size against the header's, so the two copies cannot drift apart silently. <code>user/lib/notify.lua</code> opens with <code>assert(#string.pack(REQUEST, ...) == 464)</code>.</li>
+<li><b>The Lua side packs the same layout</b> with <code>string.pack</code> and asserts its size against the header's, so the two copies cannot quietly get out of step. <code>user/lib/notify.lua</code> opens with <code>assert(#string.pack(REQUEST, ...) == 464)</code>.</li>
 </ul>
 
-<p class="why">What it costs is real: adding a field means editing a header and rebuilding both sides. That is also why an installed application, which carries its own copy of the runtime, has to be built again when a protocol changes.</p>
+<p class="why">This has a cost. Adding a field means editing a header and rebuilding both sides. It is also why an installed application, which carries its own copy of the runtime, has to be built again when a protocol changes.</p>
 
-<p>From Lua, a client asks a server in a declared shape with <code>fs.raw</code>: the path of the mount, the packed bytes, and the protocol's name, answering the reply's bytes. <code>notify.lua</code>'s whole request is:</p>
+<p>From Lua, a client sends a declared shape with <code>fs.raw</code>. It takes the path of the mount, the packed bytes and the protocol's name, and returns the reply's bytes. This is all of <code>notify.lua</code>'s request:</p>
 
 <pre class="code">local REQUEST = "&lt;I4I4I4I4c64c256c128"
 
@@ -103,7 +103,7 @@ local packed = string.pack(REQUEST, op, flags or 0, id or 0, count or 0,
                            fit(title, 64), fit(body, 256), fit(open, 128))
 local reply, why = fs.raw("/Notifications", packed, nil, "notify")</pre>
 
-<p>Try it. <code>notify</code> at the prompt posts through exactly that, and lists what the server keeps:</p>
+<p>You can try it. <code>notify</code> at the prompt posts through exactly that code, and lists what the server keeps:</p>
 
 <pre class="try" data-expect="notify: said, as|Book example|kept"><kbd>kosmos&gt; notify Book example</kbd>
 notify: said, as 1
@@ -113,13 +113,13 @@ notify: 1 kept</pre>
 
 <p>The number and the sender's name depend on what else has posted since the machine started.</p>
 
-<h2>Control by message, data by region</h2>
+<h2>Messages and regions</h2>
 
-<p><b>A message says what to do; a region holds what to do it to.</b> A stream of data never travels as a message payload - not audio periods, not video frames, not packets, not disk blocks. The test is the rate: if it recurs because the hardware says so - a frame, a period, a packet, a block - the bytes live in shared memory, and the message carries only where and how much. One-shot payloads are fine: a reply to <code>getattr</code>, a keystroke, a notification's title.</p>
+<p><b>A message says what to do, and a region holds what to do it to.</b> A stream of data never travels as a message payload. That covers audio periods, video frames, packets and disk blocks. The test is the rate. If the data comes again and again because the hardware says so (a frame, a period, a packet, a block), the bytes live in shared memory and the message carries only where and how much. One-shot payloads are fine: a reply to <code>getattr</code>, a keystroke, a notification's title.</p>
 
-<p>The rule exists because a period of sound fits in a message, and fitting was the trap. The audio server once took a 1024-byte period as a message payload 172 times a second, which made a Lua string on each side of every one: 340 KB of garbage a second inside a 5.8 ms deadline. It played, and it jittered, and no scheduling could fix it.</p>
+<p>The rule exists because a period of sound fits in a message, and that is how the mistake happened. The audio server once took a 1024-byte period as a message payload 172 times a second, which made a Lua string on each side of every one: 340 KB of garbage a second inside a 5.8 ms deadline. It played, it jittered, and no scheduling could fix it.</p>
 
-<p>A region is made with <code>kosmos_mem_create(pages)</code> (or <code>sys.memory</code> from Lua), its capability sent in a message, and mapped by the other side with <code>kosmos_mem_map</code>. Two processes then look at the same bytes, which is harder to reason about than a copied message, so it comes with a discipline: <b>a single producer and a single consumer, with indices, and no lock.</b> One side only writes data and advances <code>write</code>; the other only reads and advances <code>read</code>; the indices are the only thing both touch. <code>user/include/audioring.h</code> is the model:</p>
+<p>A region is made with <code>kosmos_mem_create(pages)</code> (or <code>sys.memory</code> from Lua). Its capability is sent in a message, and the other side maps it with <code>kosmos_mem_map</code>. Two processes then look at the same bytes, which is harder to reason about than a copied message, so there is a rule for it: <b>a single producer and a single consumer, with indices, and no lock.</b> One side only writes data and advances <code>write</code>. The other only reads and advances <code>read</code>. The indices are the only thing both touch. <code>user/include/audioring.h</code> is the model:</p>
 
 <pre class="code">#if defined(__x86_64__)
 #define RING_BARRIER()  __asm__ volatile("" ::: "memory")
@@ -127,35 +127,35 @@ notify: 1 kept</pre>
 #define RING_BARRIER()  __asm__ volatile("dmb ish" ::: "memory")
 #endif</pre>
 
-<p>The barrier makes an index mean the data behind it: the writes land before the index that publishes them, and the index is read before the data. On AArch64 that is a real instruction; on x86-64 the processor already keeps that order, so it only stops the compiler from reordering. The indices are unsigned and only ever grow, so <code>write - read</code> is right across a wrap. Anything that wants more than one writer wants a message instead.</p>
+<p>The barrier makes sure the data is there when the index says it is. The writes land before the index that publishes them, and the index is read before the data. On AArch64 that is a real instruction. On x86-64 the processor already keeps that order, so the barrier only stops the compiler from reordering. The indices are unsigned and only ever grow, so <code>write - read</code> is correct across a wrap. Anything that needs more than one writer should use messages.</p>
 
-<p>The same shape is everywhere a stream is: a window's pixels in a shared surface the compositor reads, the network's frames (<code>ethring.h</code>), a large file read straight into a region a caller handed <code>/Home</code>.</p>
+<p>The same pattern is used wherever there is a stream: a window's pixels in a shared surface the compositor reads, the network's frames (<code>ethring.h</code>), a large file read straight into a region a caller handed <code>/Home</code>.</p>
 
-<h2>Two clocks, and which one a number is</h2>
+<h2>The two clocks</h2>
 
-<p>Kosmos has a counter for <i>measuring</i> - <code>sys.ticks()</code>, <code>kosmos_ticks()</code>, the processor's free-running counter - and scheduler ticks, at 250 a second, for <i>waiting</i>. Every timeout in the system is scheduler ticks; every timestamp and measured duration is the counter. The ratio between them is not a constant: about 250,000 on QEMU's ARM board, about four million on a PC. Inside one function the unit is visible, but <b>a number mailed to another process arrives naked</b>.</p>
+<p>Kosmos has a counter for <i>measuring</i>, which is <code>sys.ticks()</code>, <code>kosmos_ticks()</code>, the processor's free-running counter. It has scheduler ticks, at 250 a second, for <i>waiting</i>. Every timeout in the system is in scheduler ticks, and every timestamp and measured duration is on the counter. The ratio between them changes from machine to machine: about 250,000 on QEMU's ARM board, about four million on a PC. Inside one function you can see which unit a number is in, but <b>a number sent to another process arrives without its unit</b>.</p>
 
-<p>So a field that crosses a boundary says which clock it is in its name: a wait is <code>wait_ticks</code>, never <code>ticks</code>, and a timestamp says it is the counter - the notification server's entries carry <code>at_counter</code>. A client turns a counter value into time with <code>counter_hz</code> from <code>/Devices/cpu</code>, in one function. Getting this wrong cost the window manager and the name resolver a working day each, both silently: too large is no timeout at all and looks perfect, too small looks as if the network is broken.</p>
+<p>So a field that crosses a boundary names its clock. A wait is <code>wait_ticks</code>, never <code>ticks</code>, and a timestamp says it is on the counter, as the notification server's <code>at_counter</code> does. A client turns a counter value into time with <code>counter_hz</code> from <code>/Devices/cpu</code>, in one function. Getting this wrong cost a working day each in the window manager and in the name resolver, and in both cases nothing reported it. A value too large means no timeout at all and everything looks fine. A value too small makes it look as if the network is broken.</p>
 
 <h2>Capabilities by index</h2>
 
-<p>Every system call that names something takes an <b>index into the calling process's own table</b> - a capability. There is no global identifier for any endpoint, region or interrupt, anywhere. A server holds its own endpoint at index 0, by the convention every spawn follows, and whatever else init handed it at the next indices, in the order it was given them: the notification server is <code>notify_server(endpoint, console, kept)</code>, three numbers that mean something only inside its own table.</p>
+<p>Every system call that names something takes an <b>index into the calling process's own table</b>, which is a capability. No endpoint, region or interrupt has a global identifier. By the convention every spawn follows, a server holds its own endpoint at index 0, and whatever else init handed it at the next indices, in the order it was given them. The notification server is <code>notify_server(endpoint, console, kept)</code>, three numbers that mean something only inside its own table.</p>
 
-<p>Each capability carries the generation of what it names, so one to an endpoint that was destroyed and whose slot was reused refuses rather than reaching a stranger. <code>kosmos_cap_check(cap)</code> asks whether it is still good without using it.</p>
+<p>Each capability carries the generation of what it names. If an endpoint was destroyed and its slot reused, an old capability to it is refused and cannot reach the new one. <code>kosmos_cap_check(cap)</code> asks whether it is still good without using it.</p>
 
-<p>A server that must know who is asking does not take the caller's word for it. <code>kosmos_sender</code> (<code>SYS_SENDER</code>) asks the kernel which process the message just received came from - its id, its name, and the file it runs, which a process can say only once. The notification server uses it so a program cannot post as another.</p>
+<p>A server that must know who is asking does not take the caller's word for it. <code>kosmos_sender</code> (<code>SYS_SENDER</code>) asks the kernel which process the message just received came from: its id, its name, and the file it runs, which a process can set only once. The notification server uses it so a program cannot post as another.</p>
 
-<h2>Nothing waits</h2>
+<h2>Not waiting</h2>
 
-<p><b>A server answers; it does not wait on its hardware, and a window does not wait on a server to draw.</b> A call blocks until it is answered, so a server that waits stops everyone behind it, and everyone behind them. On the M700 the Ethernet driver waited for a card that never sent, the network stack waited on the driver, and the Deskbar, asking the stack on every repaint, drew nothing for 23 seconds. So:</p>
+<p><b>A server answers. It does not wait on its hardware, and a window does not wait on a server before it draws.</b> A call blocks until it is answered, so a server that waits stops everyone behind it, and everyone behind them. On the M700 the Ethernet driver waited for a card that never sent, the network stack waited on the driver, and the Deskbar, asking the stack on every repaint, drew nothing for 23 seconds. So:</p>
 
 <ul>
 <li>A driver hands its hardware work and collects the result when the hardware says, never inside a request (<a href="drivers.html">Drivers</a>).</li>
 <li><b>A server that must wait holds the caller's reply and goes on answering others.</b></li>
-<li>A window draws what it has already heard, and asks on its own clock - never in a repaint or a click.</li>
+<li>A window draws what it has already heard, and asks on its own clock. It never asks in a repaint or a click.</li>
 </ul>
 
-<p>The console server is the clearest example of the second. A <code>read</code> takes as long as a person takes to type a line, so the console does not answer it when it is asked. It records who asked and returns to its loop; the loop polls the keyboard and answers every other message in the same pass, and when the line is finished it replies to whoever has been waiting:</p>
+<p>The console server is the clearest example of the second. A <code>read</code> takes as long as a person takes to type a line, so the console does not answer it when it is asked. It records who asked and goes back to its loop. The loop polls the keyboard and answers every other message in the same pass, and when the line is finished it replies to whoever has been waiting:</p>
 
 <pre class="code">/* The line being edited, and who is waiting for it. */
 static char     line[CON_TEXT_MAX];
@@ -163,11 +163,11 @@ static unsigned line_len;
 static bool     reading;
 static uint64_t reader;      /* the sender to reply to, later */</pre>
 
-<p>Holding a reply costs nothing: <code>kosmos_reply</code> may be called with that <code>sender</code> any time later. Nothing re-enters, and the wait costs a receive with a deadline rather than a spin.</p>
+<p>Holding a reply costs nothing, because <code>kosmos_reply</code> may be called with that <code>sender</code> at any time later. Nothing re-enters, and the wait is a receive with a deadline. Nothing spins.</p>
 
-<h2>Pulses: being told without waiting</h2>
+<h2>Pulses</h2>
 
-<p>Call and reply cannot express "tell me when something happens" without somebody waiting: a publisher that calls its subscribers waits on each, and a subscriber that holds a call cannot answer anything else. A <b>pulse</b> is the answer, in QNX's shape: a one-way message of a <code>code</code> and a <code>value</code>, sent to an endpoint without waiting.</p>
+<p>With call and reply, "tell me when something happens" always leaves somebody waiting. A publisher that calls its subscribers waits on each one, and a subscriber that holds a call cannot answer anything else. A <b>pulse</b> solves this the way QNX does. It is a one-way message of a <code>code</code> and a <code>value</code>, sent to an endpoint without waiting.</p>
 
 <pre class="code">sys.pulse(cap, code, value)          -- queued; returns at once
 local msg, who = sys.receive(ep)
@@ -175,28 +175,28 @@ if msg.pulse then
   -- msg.code, msg.value, msg.count; `who` is nil: nobody to answer
 end</pre>
 
-<p>In C it is <code>kosmos_pulse(cap, code, value)</code>. A pulse arrives through the same receive as a request, so a server's loop keeps its shape. Each endpoint keeps a ring of 32. When the ring is full, a pulse of a code already queued adds to that one's <code>count</code> - "a folder changed, seven times" - and a pulse of a new code is refused with <code>IPC_ERR_FULL</code>, which the sender sees. A pulse never blocks and is never silently lost.</p>
+<p>In C it is <code>kosmos_pulse(cap, code, value)</code>. A pulse arrives through the same receive as a request, so a server's loop keeps its shape. Each endpoint keeps a ring of 32. When the ring is full, a pulse with a code already queued adds to that one's <code>count</code> ("a folder changed, seven times"), and a pulse with a new code is refused with <code>IPC_ERR_FULL</code>, which the sender sees. A pulse never blocks and is never silently lost.</p>
 
-<p>A pulse carries <i>that</i> something happened; the subscriber asks <i>what</i> with an ordinary call when it is ready. Whoever holds a capability to an endpoint may pulse it, so subscribing is handing the publisher a capability to your endpoint. Tracker uses this to show a folder's change at once: the disk server and <code>/Temporary</code> pulse a watcher when a name is added, removed or renamed, and the window manager turns that into a <code>changed</code> event in the window's next poll.</p>
+<p>A pulse says <i>that</i> something happened. The subscriber asks <i>what</i> with an ordinary call when it is ready. Whoever holds a capability to an endpoint may pulse it, so to subscribe you hand the publisher a capability to your endpoint. Tracker uses this to show a folder's change at once: the disk server and <code>/Temporary</code> pulse a watcher when a name is added, removed or renamed, and the window manager turns that into a <code>changed</code> event in the window's next poll.</p>
 
-<p>The kernel sends one pulse of its own: with <code>SYS_CHILD_PULSE(cap, code)</code>, a parent is pulsed whenever one of its children ends - QNX's death pulse. init uses it to hear its servers' deaths and its <code>/Services</code> requests in one receive.</p>
+<p>The kernel sends one pulse of its own. With <code>SYS_CHILD_PULSE(cap, code)</code>, a parent is pulsed whenever one of its children ends, like QNX's death pulse. init uses it to hear its servers' deaths and its <code>/Services</code> requests in one receive.</p>
 
-<h2>Restarting what dies</h2>
+<h2>Restarting servers</h2>
 
-<p>A server is a process, so a server that dies can be started again while everything else keeps running. That is the architectural property of a microkernel, and init provides it. It keeps every server and driver it started - its role, the capabilities it was handed, its authority - and when one dies (a fault, a nonzero exit, a <code>kill</code>) it starts it again on the same endpoints, so every client's capability still works. A clean exit stays ended: a driver that finds no device exits with 0.</p>
+<p>A server is a process, so a server that dies can be started again while everything else keeps running. That is what a microkernel makes possible, and init does it. It keeps a record of every server and driver it started (its role, the capabilities it was handed, its authority). When one dies from a fault, a nonzero exit or a <code>kill</code>, init starts it again on the same endpoints, so every client's capability still works. A clean exit stays ended. A driver that finds no device exits with 0.</p>
 
-<p>Two limits keep this honest:</p>
+<p>There are two limits:</p>
 
 <ul>
-<li><b>Three times a minute.</b> A server that dies a fourth time within sixty seconds is given up on, and the log says so, rather than looping for ever.</li>
-<li><b>Only a server made to come back is restarted.</b> Restarting one whose clients cannot survive it is worse than leaving it dead. A fresh notification server numbering from 1 again would leave the Deskbar, which asks for what came after the last number it saw, never showing another banner. So each server is marked <code>back = true</code> in <code>init.lua</code> in the step that makes it safe, with a check in the gate.</li>
+<li><b>Three times a minute.</b> If a server dies a fourth time within sixty seconds, init gives up on it and the log says so. Otherwise it would loop for ever.</li>
+<li><b>Only a server made to come back is restarted.</b> Restarting one whose clients cannot survive it is worse than leaving it dead. For example, a fresh notification server numbering from 1 again would mean the Deskbar, which asks for what came after the last number it saw, never showed another banner. So each server is marked <code>back = true</code> in <code>init.lua</code> in the step that makes it safe, with a check in the gate.</li>
 </ul>
 
-<p>What a server must keep across its own death goes in <b>a page that outlives it</b>: init makes the page, hands it over as a capability and holds it while the server comes and goes. The server writes it in a declared shape and reads it back through the same checks a request gets. The notification server keeps its next number there.</p>
+<p>Whatever a server must keep across its own death goes in <b>a page that outlives it</b>. init makes the page, hands it over as a capability, and holds it while the server comes and goes. The server writes it in a declared shape and reads it back through the same checks a request gets. The notification server keeps its next number there.</p>
 
-<p>Marked to come back so far: the program and library stores, the VPN, discovery, the Intel Ethernet driver, the network stack, the audio server and the notification server. The rest - <code>/Home</code>, <code>/Temporary</code>, the device and app registries, USB, the console and the window server - are not yet, and a death of one is said and left. The shell is not supervised yet.</p>
+<p>So far these are marked to come back: the program and library stores, the VPN, discovery, the Intel Ethernet driver, the network stack, the audio server and the notification server. The rest are not yet: <code>/Home</code>, <code>/Temporary</code>, the device and app registries, USB, the console and the window server. When one of them dies, the log says so and it stays dead. The shell is not supervised yet.</p>
 
-<p><code>service</code> lists everything init started and can stop, start and restart one. It asks init on <code>/Services</code>, which is handed only to what holds process control - the shell, a Telnet session, and a program that declares <code>kosmos: needs services</code>:</p>
+<p><code>service</code> lists everything init started, and can stop, start and restart one of them. It asks init on <code>/Services</code>, which is handed only to what holds process control: the shell, a Telnet session, and a program that declares <code>kosmos: needs services</code>:</p>
 
 <pre class="try" data-expect="NAME|STATE|the program store|the notification server|service: binfs restarted"><kbd>kosmos&gt; service</kbd>
 NAME           STATE       PID       UP  DEATHS  WHAT
@@ -209,11 +209,11 @@ notify         running      26      9 s  0       the notification server
 <kbd>kosmos&gt; service restart binfs</kbd>
 service: binfs restarted, process 41</pre>
 
-<h2>A server, read from the inside: <code>/Notifications</code></h2>
+<h2>The notification server, <code>/Notifications</code></h2>
 
-<p><code>user/servers/notify.c</code> is a complete system server and a good one to copy the shape of. It is a ledger: an application posts a title, a line and what a press should open, and the server keeps it under the next number with the time and who sent it. Whatever shows notifications asks for what came after the last number it saw.</p>
+<p><code>user/servers/notify.c</code> is a complete system server and a good one to copy. It keeps a numbered list. An application posts a title, a line and what a press should open, and the server keeps it under the next number with the time and who sent it. Whatever shows notifications asks for what came after the last number it saw.</p>
 
-<h3>1. It is started with what it needs, and nothing more</h3>
+<h3>1. Starting it</h3>
 
 <p><code>main.c</code> dispatches the role before Lua is opened, and names the process so <code>service</code> and <code>kill</code> can tell it apart:</p>
 
@@ -223,23 +223,23 @@ service: binfs restarted, process 41</pre>
     kosmos_exit(1);
 }</pre>
 
-<p>and <code>init.lua</code> makes its endpoint and starts it with three capabilities - its own endpoint, the console's to report through, and the page its numbering survives in:</p>
+<p><code>init.lua</code> makes its endpoint and starts it with three capabilities, and nothing more: its own endpoint, the console's to report through, and the page its numbering survives in:</p>
 
 <pre class="code">start("the notification server", ROLE_NOTIFY, { NOTIFY_EP, CONSOLE_EP, NOTIFY_KEPT }, ...)</pre>
 
-<p>It holds no console of its own: it reports by sending the console server a write, as any client does (<code>say_send</code>, from <code>user/init/say.h</code>).</p>
+<p>It holds no console of its own. It reports by sending the console server a write, as any client does (<code>say_send</code>, from <code>user/init/say.h</code>).</p>
 
-<h3>2. Its memory comes from the machine, not from a constant</h3>
+<h3>2. Memory</h3>
 
-<p>There are no compiled-in limits on what a server holds. The history grows a chunk of sixteen pages at a time, up to a ceiling the machine decides - a 4096th of its memory, read from <code>kosmos_sysinfo</code>:</p>
+<p>There are no compiled-in limits on what a server holds. The history grows by a chunk of sixteen pages at a time, up to a ceiling set by the machine: a 4096th of its memory, read from <code>kosmos_sysinfo</code>:</p>
 
 <pre class="code">capacity = (unsigned)(info.pages_total / sizeof(struct notify_entry));
 ...
 got = kosmos_map(CHUNK_PAGES);      /* a chunk, mapped when it is first needed */</pre>
 
-<p>That is about 3,400 notifications on an 8 GB machine and 200 on a 512 MB QEMU guest. Past it the oldest goes. Everything is mapped with <code>kosmos_map</code> when needed rather than declared <code>static</code>, because the image is shared by every process and a static array would be carried by all of them.</p>
+<p>That is about 3,400 notifications on an 8 GB machine and 200 on a 512 MB QEMU guest. Past that the oldest goes. Everything is mapped with <code>kosmos_map</code> when it is needed. Nothing is declared <code>static</code>, because every process shares the image and all of them would carry a static array.</p>
 
-<h3>3. The loop: receive, answer, reply</h3>
+<h3>3. The loop</h3>
 
 <pre class="code">for (;;) {
     struct message msg;
@@ -254,7 +254,7 @@ got = kosmos_map(CHUNK_PAGES);      /* a chunk, mapped when it is first needed *
 
 <p>Nothing here waits on anything but the next request, so every request is answered at once.</p>
 
-<h3>4. Reading a request without trusting it</h3>
+<h3>4. Reading a request</h3>
 
 <pre class="code">if (in-&gt;length &lt; sizeof(req)) {
     rep-&gt;error = NOTIFY_ERR_BAD_OP;
@@ -270,9 +270,9 @@ default:
     rep-&gt;error = NOTIFY_ERR_BAD_OP;
 }</pre>
 
-<p>A message too short is refused, the request is copied out of the message before it is read, and an operation the server does not know is an error number. Texts from the caller are taken with <code>take_text</code>: cut at the field's size and always ended, with control characters made spaces - a line feed in a title would be a banner two lines tall that nobody drew.</p>
+<p>The server does not trust the request. A message that is too short is refused, the request is copied out of the message before it is read, and an operation the server does not know gets an error number. Texts from the caller go through <code>take_text</code>, which cuts them at the field's size, always terminates them and turns control characters into spaces. A line feed in a title would otherwise make a banner two lines tall, which nobody designed.</p>
 
-<h3>5. Who posted is the kernel's to say</h3>
+<h3>5. Who posted</h3>
 
 <pre class="code">/* Asked before anything else is done with the post: the message just
  * received is the one this describes. */
@@ -285,11 +285,11 @@ e-&gt;sender = who.id;
 take_text(e-&gt;name, who.name, sizeof(e-&gt;name));
 take_text(e-&gt;from, who.from, sizeof(e-&gt;from));</pre>
 
-<h3>6. Every request is answered, error or not</h3>
+<h3>6. Replies</h3>
 
-<p>The reply is always sent, with an error number, the newest number given and how many are kept. A server that left a caller unanswered would leave it waiting for ever. And it says what it did on the log: <code>notify: 1 "Book example" from /Kosmos/Programs/notify.lua</code>, so a test can wait for that line and a person can read what was said after the banner has gone.</p>
+<p>Every request gets a reply, error or not, with an error number, the newest number given and how many are kept. A caller left unanswered would wait for ever. The server also writes what it did to the log: <code>notify: 1 "Book example" from /Kosmos/Programs/notify.lua</code>, so a test can wait for that line and a person can read what was said after the banner has gone.</p>
 
-<h3>7. It survives its own restart</h3>
+<h3>7. Restarting</h3>
 
 <p>Before it answers a post, the server writes its next number into the page init holds (<code>keep_numbers</code>). A server started again reads the page once, holds the number to what a number can be, and numbers on from there:</p>
 
@@ -303,19 +303,19 @@ take_text(e-&gt;from, who.from, sizeof(e-&gt;from));</pre>
 
 <h2>Writing a server of your own</h2>
 
-<p>A system server is part of Kosmos's image, so adding one is a change to the system rather than something a program does at run time. What it takes, in order, following <code>notify.c</code>:</p>
+<p>A system server is part of Kosmos's image, so adding one is a change to the system. A program cannot do it at run time. These are the steps, in order, following <code>notify.c</code>:</p>
 
 <ol>
-<li><b>Ask whether it is a server at all.</b> If it computes rather than owns, it is a kit. If it drives hardware, it is a driver, and goes in <code>user/drivers/</code> (<a href="drivers.html">Drivers</a>).</li>
+<li><b>Ask whether it is a server at all.</b> If it computes something and owns nothing, it is a kit. If it drives hardware, it is a driver, and goes in <code>user/drivers/</code> (<a href="drivers.html">Drivers</a>).</li>
 <li><b>Write the shape first</b>: <code>user/include/<i>name</i>proto.h</code>, operations as numbers, a request and a reply struct, errors as numbers, and a <code>_Static_assert</code> that the reply fits in 2048 bytes. Anything that recurs on a clock goes in a region, with the ring in a header of its own.</li>
 <li><b>Write the server</b> in <code>user/servers/<i>name</i>.c</code>: a function taking its capabilities as indices, its endpoint first; memory mapped as it is needed and limits derived from the machine; a loop of receive, answer, reply; every reply sent.</li>
 <li><b>Give it a role</b>: the same number in <code>user/init/main.c</code>, where it is dispatched before Lua, and in <code>user/init/init.lua</code>.</li>
-<li><b>Have init start it</b>: make its endpoint, start it with exactly the capabilities it needs, and keep it so it can be restarted - with <code>back</code> only once its clients survive a fresh one.</li>
-<li><b>Mount it</b> in the namespace the shell hands its children, and write the Lua door to it - a library in <code>user/lib/</code> that packs the shape and asserts its size, as <code>notify.lua</code> does.</li>
+<li><b>Have init start it</b>: make its endpoint, start it with exactly the capabilities it needs, and keep it so it can be restarted. Mark it <code>back</code> only once its clients survive a fresh one.</li>
+<li><b>Mount it</b> in the namespace the shell hands its children, and write the Lua door to it: a library in <code>user/lib/</code> that packs the shape and asserts its size, as <code>notify.lua</code> does.</li>
 <li><b>Give it a suite</b>, named in <code>tools/suite_subjects.py</code> (<a href="testing.html">Testing</a>).</li>
 </ol>
 
-<p class="note">What an application can offer without any of this is a name in <code>/Running</code>: a running program may register itself there and answer other programs' messages. That is a program rather than a server, and it still speaks Lua tables rather than a declared shape.</p>
+<p class="note">Without any of this, an application can offer a name in <code>/Running</code>. A running program may register itself there and answer other programs' messages. It is still a program, and it speaks Lua tables, with no declared shape.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="c.html">Previous: C in an application</a>

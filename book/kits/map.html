@@ -15,13 +15,13 @@
 
 <p class="part">Programming Kosmos - the kits</p>
 <h1>The Map Kit</h1>
-<p class="lead">Maps, drawn: a region's archive of vector tiles opened, a tile decoded and drawn in a style, the names to write over it, the arithmetic of Web Mercator, and the heights in an elevation tile.</p>
+<p class="lead">The kit that draws maps. It opens a region's archive of vector tiles, decodes a tile and draws it in a style, gives the names to write over it, does the arithmetic of Web Mercator, and reads the heights in an elevation tile.</p>
 
 <h2>What it is for</h2>
 
-<p>A map on a screen is drawn from <i>tiles</i>: the world at each zoom level cut into squares, 2<sup>z</sup> by 2<sup>z</sup> of them, each holding the roads, water, buildings and names inside it as shapes rather than pixels - OpenMapTiles' layers, in Mapbox's vector tile format. A region's tiles come in one file, a <b>PMTiles</b> archive; the world's come from the network, one at a time. Decoding a tile and drawing a few thousand points of it every frame of a drag is the kind of work that belongs in C, so it is here, and Lua decides which tiles and where.</p>
+<p>A map on a screen is drawn from <i>tiles</i>: the world at each zoom level cut into squares, 2<sup>z</sup> by 2<sup>z</sup> of them, each holding the roads, water, buildings and names inside it as shapes. These are OpenMapTiles' layers, in Mapbox's vector tile format. A region's tiles come in one file, a <b>PMTiles</b> archive, and the world's come from the network, one at a time. Decoding a tile and drawing a few thousand points of it on every frame of a drag is work for C, so that part is in this kit, and Lua decides which tiles to draw and where.</p>
 
-<p>Its users are Maps (<code>user/bin/apps/maps.lua</code>, <code>docs/maps.md</code>), Flight's minimap and terrain (<code>docs/flight.md</code>), and anything else that wants a map: a photo's place, a run's track. The style a map is drawn in is shared too, in <code>/Kosmos/Libraries/mapstyle.lua</code>, so Maps and Flight draw the same map.</p>
+<p>Its users are Maps (<code>user/bin/apps/maps.lua</code>, <code>docs/maps.md</code>), Flight's minimap and terrain (<code>docs/flight.md</code>), and anything else that wants a map, such as the place a photo was taken or the track of a run. The style a map is drawn in is shared too, in <code>/Kosmos/Libraries/mapstyle.lua</code>, so Maps and Flight draw the same map.</p>
 
 <p>Every image carries a region to try it on: <b>Port Alder</b>, a made-up city on Null Island (longitude 0, latitude 0), 138 tiles at zooms 11 to 16 and 110 KB, written by <code>tools/mapcity.py</code> and reached as <code>sys.asset("maps/port-alder.pmtiles")</code>.</p>
 
@@ -31,7 +31,7 @@
 
 <h2>An example</h2>
 
-<p>Port Alder in a window: the four tiles at zoom 15 that meet at its centre, drawn in the light map's style, and the names of its streets, parks and places written over them where the tiles say they go. Look for the river and the parks in the system's colours, and for the street names, which <code>labels</code> places along the middle of each street.</p>
+<p>This draws Port Alder in a window. It takes the four tiles at zoom 15 that meet at the centre, draws them in the light map's style, and writes the names of the streets, parks and places over them where the tiles say they go. You should see the river and the parks in the system's colours, and the street names, which <code>labels</code> puts along the middle of each street.</p>
 
 <pre class="code">-- kosmos: application
 -- kosmos: name Port Alder
@@ -102,7 +102,7 @@ while win.running do
   end
 end</pre>
 
-<p>Save it as <code>/Home/portalder.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./portalder.lua</kbd>. The tiles are decoded once, when they are read, and drawn again from C for each frame; Maps does the same with however many tiles the window covers, at a zoom between two levels while a pinch or the wheel is moving it, and keeps its names from colliding, which this does not try to.</p>
+<p>Save it as <code>/Home/portalder.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./portalder.lua</kbd>. The tiles are decoded once, when they are read, and drawn again from C on each frame. Maps does the same with however many tiles its window covers. It also draws at a zoom between two levels while a pinch or the wheel is moving the map, and it keeps its names from colliding, which this example does not try to do.</p>
 
 <p>At the prompt, the region and one of its tiles:</p>
 
@@ -186,9 +186,9 @@ world 0.5 0.5
 
 <h2>How it is built</h2>
 
-<p><b>Lua decides, C draws.</b> Which tiles, at what zoom and where on the window is the caller's; the rest is C in <code>user/kits/map/</code>: <code>pmtiles.c</code> reads the archive and its directories, <code>mvt.c</code> decodes a tile's protocol buffers into features, parts and points, <code>mapdraw.c</code> matches each rule to its features once and draws them through gfx's paths - the same polygons and anti-aliased strokes as every other picture in the system - <code>mercator.c</code> is the arithmetic and <code>elevation.c</code> the heights. A gzipped tile is inflated by <a href="compress.html">the Compress Kit</a>'s one inflater.</p>
+<p>The caller, in Lua, chooses which tiles, at what zoom and where on the window. The rest is C in <code>user/kits/map/</code>. <code>pmtiles.c</code> reads the archive and its directories. <code>mvt.c</code> decodes a tile's protocol buffers into features, parts and points. <code>mapdraw.c</code> matches each rule to its features once and draws them through gfx's paths, with the same polygons and anti-aliased strokes as every other picture in the system. <code>mercator.c</code> does the arithmetic and <code>elevation.c</code> the heights. A gzipped tile is inflated by <a href="compress.html">the Compress Kit</a>'s one inflater.</p>
 
-<p>The map is held three ways: <code>tools/test_map</code> on the Mac, against Port Alder, which <code>tools/mapcity.py</code> writes for the purpose; Maps' own suite, <code>tools/run_maps.py</code>, in the running system; and the M700, which is where it was found that a clip can fall between pixels.</p>
+<p>The kit is tested in three places: <code>tools/test_map</code> on the Mac, against Port Alder, which <code>tools/mapcity.py</code> writes for the purpose; Maps' own suite, <code>tools/run_maps.py</code>, in the running system; and the M700, where it turned out that a clip can fall between pixels.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="mail.html">Previous: The Mail Kit</a>

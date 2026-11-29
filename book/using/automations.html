@@ -16,7 +16,7 @@
 <h1>Automations</h1>
 <p class="lead">An automation is a list of steps that runs when something happens: open an application, press one of its buttons, send a mail, look at a web page, copy a file. Every application can be driven this way, because every control it shows has a name.</p>
 
-<h2>Every application can be driven by name</h2>
+<h2>Controls and their names</h2>
 
 <p>This is what makes automations possible. Every window built with the UI kit publishes itself under <code>/Running</code>, by the name in its title: Calculator's window is <code>/Running/Calculator</code>, and a second Calculator window is <code>/Running/Calculator2</code>. Inside that, <code>controls</code> lists every control the window is showing, by what kind it is and what it says:</p>
 
@@ -32,11 +32,11 @@ display/Result    anything else a window chooses to publish</pre>
 
 <p>You can read a control (what it shows now), write it (type into a field, turn a switch on), or press it. Pressing a control runs the same code a click on it runs. If two controls have the same address, the second is <code>button/OK#2</code>.</p>
 
-<p>The application's author writes nothing to make this happen. The kit publishes every control that has a label, and leaves out the ones that are hidden (<code>window:control_reply</code> in <code>user/lib/ui.lua</code>). A window that draws its own controls rather than using the kit's widgets says what they are with <code>win:publish_controls</code>. Mail, its message composer, Tracker, the PDF viewer and Automations itself do this today. Groove, Paint, Cafesa3D and Maps do not yet, so only their kit-made controls can be driven.</p>
+<p>The application's author writes nothing to make this happen. The kit publishes every control that has a label, and leaves out the ones that are hidden (<code>window:control_reply</code> in <code>user/lib/ui.lua</code>). A window that draws its own controls, without the kit's widgets, says what they are with <code>win:publish_controls</code>. Mail, its message composer, Tracker, the PDF viewer and Automations itself do this today. Groove, Paint, Cafesa3D and Maps do not yet, so only their kit-made controls can be driven.</p>
 
 <p>This is the idea BeOS had. Its applications were all built from the same kits, the kits named their parts, and so every application could be scripted the day it was written. In Kosmos the names live in the namespace, so anything that can read a file can find them.</p>
 
-<h2>One step at a time: automate</h2>
+<h2>The automate program</h2>
 
 <p>The <code>automate</code> program runs one step at the prompt, exactly as an automation would run it. It is the best way to learn what a step does, and to find a control's name before you put it in an automation. On its own, it lists its verbs:</p>
 
@@ -150,7 +150,7 @@ display/Result                           read</pre>
 
 <p>Opening an automation's file, from Tracker for example, runs it.</p>
 
-<h2>An automation is a file</h2>
+<h2>Automation files</h2>
 
 <p>Each automation is one file, <code>/Home/Automations/<i>name</i>.automation</code>. It holds a Lua table written as text, and nothing in it runs as code: it is read as data and checked before anything is done. The Automations window writes these files, but you can write one yourself. Here is one that the system's own suite (<code>tools/run_autod.py</code>) runs:</p>
 
@@ -193,7 +193,12 @@ display/Result                           read</pre>
 
 <p>A file that is wrong is not run, and the reason is said in words. <code>step 1 does nothing Automations knows</code> means a verb that does not exist. <code>step 2, press, needs its control</code> means a missing field. <code>the time is not hours:minutes</code> is a bad time. The window shows the reason on the automation's row.</p>
 
-<h2>Who runs them: autod</h2>
+<h2>autod</h2>
+
+<figure>
+<img src="../images/automations-architecture.png" alt="Automations in layers: the Automations window, autod and any application; automate.lua, ui.lua's controls by name and mailout.lua, with http.lua, files.lua and notify.lua; the window manager, maild and the file servers; and Nebula's IPC and the scheduler's clock. Two numbered paths: a trigger firing, and a step pressing a button.">
+<figcaption><b>Automations and the parts it uses</b>, as designed on 12 October 2026. <code>autod</code> waits on the triggers and runs each step through <code>automate.lua</code>; a step that presses a button is one message to the application's name in <code>/Running</code>. The drawing also has a Script tab in the editor and a script run as a process of its own; scripts are not built yet (below). From <code>docs/automations.md</code>.</figcaption>
+</figure>
 
 <p><code>autod</code> is the program that watches the triggers and runs the steps. When you log in, the window manager starts it if <code>/Home/Automations</code> holds any automation. <b>Run now</b> starts it if it is not running. It registers itself as <code>/Running/autod</code> and answers three requests: run an automation, report the status of each one, and read the folder again.</p>
 

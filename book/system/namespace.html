@@ -16,20 +16,20 @@
 <h1>The namespace</h1>
 
 <p class="lead">In Kosmos there is no single tree of files that every
-program sees. Each process has a <dfn>namespace</dfn> of its own: a table of
-mounts, each a path prefix and the capability of the server that answers for
-it. A path the table does not reach does not exist for that process - not
-forbidden, simply not there. This is how capabilities, which the kernel
-deals in, become names a person can type.</p>
+program sees. Each process has a <dfn>namespace</dfn> of its own. It is a
+table of mounts, and each mount is a path prefix and the capability of the
+server that answers for it. A path the table does not reach does not exist
+for that process at all. This is how the capabilities the kernel deals in
+become names a person can type.</p>
 
-<h2>A mount table in your own process</h2>
+<h2>The mount table</h2>
 
-<p>The namespace is a <dfn>kit</dfn>, not a server: code you run, not
-someone you ask. It is <code>new_namespace</code> in
+<p>The namespace is a <dfn>kit</dfn>, which is code you run, where a server
+is someone you ask. It is <code>new_namespace</code> in
 <code>user/init/init.lua</code>, and every process that uses files runs its
 own copy, in its own address space, with no endpoint and no thread. When a
 program reads <code>/Home/Notes.txt</code>, its namespace finds the longest
-mount prefix that matches - <code>/Home</code> - and sends the request
+mount prefix that matches, <code>/Home</code>, and sends the request
 straight to the capability mounted there. Nothing sits in between.</p>
 
 <p>The table a process has right now:</p>
@@ -50,28 +50,28 @@ simply absent:</p>
 <pre class="try" data-expect="nil"><kbd>kosmos&gt; print(fs.read("/Nowhere/at/all"))</kbd>
 nil	...</pre>
 
-<p class="why">Why each process has its own: a global tree is ambient
-authority - every program can name every file, and the system has to check,
-on every access, whether it may. A per-process table turns the question
-around. What a program can reach is exactly what was mounted for it, so
-there is nothing to check and nothing to get wrong. This is Plan 9's idea,
-and capabilities are what make it hold: a mount is a capability, and a
+<p class="why">Each process has its own table because a global tree is
+ambient authority. Every program can name every file, and the system has to
+check on every access whether it is allowed. With a table per process, what
+a program can reach is exactly what was mounted for it, so there is nothing
+to check and nothing to get wrong. The idea comes from Plan 9, and
+capabilities are what make it safe: a mount is a capability, and a
 capability cannot be forged.</p>
 
 <h2>What a request looks like</h2>
 
-<p>The namespace has one shape of call for every server - <code>read</code>,
+<p>The namespace has one set of calls for every server (<code>read</code>,
 <code>write</code>, <code>list</code>, <code>getattr</code>,
-<code>setattr</code>, <code>query</code>, <code>watch</code> - and turns each
-into the declared struct that server speaks: a disk request for
+<code>setattr</code>, <code>query</code>, <code>watch</code>), and turns each
+one into the declared struct that server speaks: a disk request for
 <code>/Home</code>, a RAM one for <code>/Temporary</code>, a device one for
 <code>/Devices</code>. Every mount records its protocol for that purpose.
 The server is always told a whole path, and never where the caller thinks it
-is; the working directory lives in the shell, so <code>fs.read</code> is the
+is. The working directory lives in the shell, so <code>fs.read</code> is the
 same operation for everybody.</p>
 
 <p>A read larger than one message comes in pieces, which the namespace
-joins; a large file can instead be read straight into a shared region
+joins. A large file can also be read straight into a shared region
 (<code>read_into</code>) and written from one (<code>write_from</code>), so
 the bytes never cross Lua at all.</p>
 
@@ -79,21 +79,159 @@ the bytes never cross Lua at all.</p>
 <kbd>kosmos&gt; print(fs.read("/Temporary/Notes.txt"))</kbd>
 hello</pre>
 
-<h2>Spelling</h2>
+<h2>Upper and lower case</h2>
 
-<p>The mount part of a path is matched whatever its case, and answered in
-the mount's own spelling: <code>/temporary/x</code> is
-<code>/Temporary/x</code>. What comes after the mount is the server's, and
-keeps the case it was typed in.</p>
+<p>The mount part of a path is matched in any case, and given back in the
+mount's own spelling, so <code>/temporary/x</code> is
+<code>/Temporary/x</code>. What comes after the mount belongs to the server,
+and keeps the case it was typed in.</p>
 
 <pre class="try" data-expect="/Temporary/x|hello"><kbd>kosmos&gt; print(fs.canonical("/temporary/x"))</kbd>
 /Temporary/x
 <kbd>kosmos&gt; print(fs.read("/TEMPORARY/Notes.txt"))</kbd>
 hello</pre>
 
-<h2>The places</h2>
+<h2>The mounts</h2>
 
 <p>What a fully started desktop mounts, and who answers for each:</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 1000 830" role="img" aria-labelledby="ns-title ns-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="ns-title">What lives where, and who answers</title>
+<desc id="ns-desc">The names a fully started program sees, and the process that answers each: /Kosmos from the program store, binfs, and the library store, libfs, with /Kosmos/Kits answered inside the program's own process; /Home by diskfs, or ramfs when there is no disk; /Temporary by ramfs; /Devices by the devices server, with the console, audio and each driver mounted over parts of it; /Drives by drives; /Network by the network stack, with the VPN by wgd; /Running by appfs; and /Notifications, /Discovery, /Services, /Sandboxes, /Models, /Tiles and /Windowserver by a server each.</desc>
+<text class="h c-low" x="16" y="26">The path a program uses</text>
+<text class="h c-low" x="560" y="26">Who answers</text>
+<text class="h c-app" x="16" y="68">/Kosmos - what the system ships, the same on every machine</text>
+<path class="line" d="M 26 76 v 12 h 7"/>
+<text class="m" x="38" y="92">/Kosmos/Apps · Programs · Themes · Fonts · ...</text>
+<line class="dash" x1="382" y1="88" x2="556" y2="88"/>
+<rect class="box srv" x="560" y="75" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="91">binfs</text>
+<text class="f" x="652" y="91">the program store, from the image, read only</text>
+<path class="line" d="M 26 103 v 12 h 7"/>
+<text class="m" x="38" y="119">/Kosmos/Libraries</text>
+<line class="dash" x1="170" y1="115" x2="556" y2="115"/>
+<rect class="box srv" x="560" y="102" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="118">libfs</text>
+<text class="f" x="652" y="118">the Lua libraries, from the image</text>
+<path class="line" d="M 26 130 v 12 h 7"/>
+<text class="m" x="38" y="146">/Kosmos/Kits</text>
+<line class="dash" x1="134" y1="142" x2="556" y2="142"/>
+<rect class="box kit" x="560" y="129" width="109" height="22" rx="5"/>
+<text class="m" x="570" y="145">your process</text>
+<text class="f" x="681" y="145">the kits are linked in; answered without a message</text>
+<path class="line" d="M 26 157 v 12 h 7"/>
+<text class="m" x="38" y="173">/Kosmos/Apps/JetSki · /Kosmos/WebKit · /Kosmos/Media</text>
+<line class="dash" x1="426" y1="169" x2="556" y2="169"/>
+<rect class="box srv" x="560" y="156" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="172">diskfs</text>
+<text class="f" x="652" y="172">read only, from /Home/System on the disk</text>
+<text class="h c-app" x="16" y="212">/Home and /Temporary - files</text>
+<text class="m" x="16" y="236">/Home</text>
+<line class="dash" x1="60" y1="232" x2="556" y2="232"/>
+<rect class="box srv" x="560" y="219" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="235">diskfs</text>
+<text class="f" x="652" y="235">the disk; ramfs, in memory, when there is none</text>
+<text class="m" x="16" y="263">/Temporary</text>
+<line class="dash" x1="97" y1="259" x2="556" y2="259"/>
+<rect class="box srv" x="560" y="246" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="262">ramfs</text>
+<text class="f" x="652" y="262">memory, gone at the next start</text>
+<text class="h c-app" x="16" y="302">/Devices - the machine</text>
+<text class="m" x="16" y="326">/Devices</text>
+<line class="dash" x1="82" y1="322" x2="556" y2="322"/>
+<rect class="box srv" x="560" y="309" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="325">devices</text>
+<text class="f" x="652" y="325">cpu, memory, timer, screen, kernel, battery</text>
+<path class="line" d="M 26 337 v 12 h 7"/>
+<text class="m" x="38" y="353">/Devices/console</text>
+<line class="dash" x1="163" y1="349" x2="556" y2="349"/>
+<rect class="box srv" x="560" y="336" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="352">console</text>
+<text class="f" x="652" y="352">the prompt&#x27;s text in and out</text>
+<path class="line" d="M 26 364 v 12 h 7"/>
+<text class="m" x="38" y="380">/Devices/audio</text>
+<line class="dash" x1="148" y1="376" x2="556" y2="376"/>
+<rect class="box srv" x="560" y="363" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="379">audio</text>
+<text class="f" x="652" y="379">sound, mixed</text>
+<path class="line" d="M 26 391 v 12 h 7"/>
+<text class="m" x="38" y="407">/Devices/usb · blocks · camera · midi</text>
+<line class="dash" x1="316" y1="403" x2="556" y2="403"/>
+<rect class="box srv" x="560" y="390" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="406">xhci</text>
+<text class="f" x="652" y="406">the USB driver</text>
+<path class="line" d="M 26 418 v 12 h 7"/>
+<text class="m" x="38" y="434">/Devices/disks</text>
+<line class="dash" x1="148" y1="430" x2="556" y2="430"/>
+<rect class="box srv" x="560" y="417" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="433">ahci</text>
+<text class="f" x="652" y="433">the SATA driver</text>
+<path class="line" d="M 26 445 v 12 h 7"/>
+<text class="m" x="38" y="461">/Devices/gpu</text>
+<line class="dash" x1="134" y1="457" x2="556" y2="457"/>
+<rect class="box srv" x="560" y="444" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="460">intelgpu</text>
+<text class="f" x="652" y="460">or AMD&#x27;s driver where the GPU is AMD&#x27;s</text>
+<path class="line" d="M 26 472 v 12 h 7"/>
+<text class="m" x="38" y="488">/Devices/backlight · /Devices/bluetooth</text>
+<line class="dash" x1="331" y1="484" x2="556" y2="484"/>
+<rect class="box srv" x="560" y="471" width="175" height="22" rx="5"/>
+<text class="m" x="570" y="487">backlight · bluetooth</text>
+<text class="f" x="747" y="487">a driver each</text>
+<text class="h c-app" x="16" y="527">Other drives, the network, what is running</text>
+<text class="m" x="16" y="551">/Drives</text>
+<line class="dash" x1="75" y1="547" x2="556" y2="547"/>
+<rect class="box srv" x="560" y="534" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="550">drives</text>
+<text class="f" x="652" y="550">sticks and other disks; ntfs beside it</text>
+<text class="m" x="16" y="578">/Network</text>
+<line class="dash" x1="82" y1="574" x2="556" y2="574"/>
+<rect class="box srv" x="560" y="561" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="577">net</text>
+<text class="f" x="652" y="577">the stack; smbfs for shared folders under it</text>
+<path class="line" d="M 26 589 v 12 h 7"/>
+<text class="m" x="38" y="605">/Network/VPN</text>
+<line class="dash" x1="134" y1="601" x2="556" y2="601"/>
+<rect class="box srv" x="560" y="588" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="604">wgd</text>
+<text class="f" x="652" y="604">WireGuard, handed only to who may switch it</text>
+<text class="m" x="16" y="632">/Running</text>
+<line class="dash" x1="82" y1="628" x2="556" y2="628"/>
+<rect class="box srv" x="560" y="615" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="631">appfs</text>
+<text class="f" x="652" y="631">programs that registered a name</text>
+<text class="h c-app" x="16" y="671">And the rest</text>
+<text class="m" x="16" y="695">/Notifications</text>
+<line class="dash" x1="126" y1="691" x2="556" y2="691"/>
+<rect class="box srv" x="560" y="678" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="694">notify</text>
+<text class="f" x="652" y="694">what applications have said</text>
+<text class="m" x="16" y="722">/Discovery</text>
+<line class="dash" x1="97" y1="718" x2="556" y2="718"/>
+<rect class="box srv" x="560" y="705" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="721">mdnsd</text>
+<text class="f" x="652" y="721">who is on the network, by name</text>
+<text class="m" x="16" y="749">/Services</text>
+<line class="dash" x1="90" y1="745" x2="556" y2="745"/>
+<rect class="box srv" x="560" y="732" width="80" height="22" rx="5"/>
+<text class="m" x="570" y="748">init</text>
+<text class="f" x="652" y="748">what init started; only to a program granted it</text>
+<text class="m" x="16" y="776">/Sandboxes · /Models</text>
+<line class="dash" x1="170" y1="772" x2="556" y2="772"/>
+<rect class="box srv" x="560" y="759" width="168" height="22" rx="5"/>
+<text class="m" x="570" y="775">sandboxfs · modelsfs</text>
+<text class="f" x="740" y="775">a drive each, on a machine started with one</text>
+<text class="m" x="16" y="803">/Tiles · /Windowserver</text>
+<line class="dash" x1="185" y1="799" x2="556" y2="799"/>
+<rect class="box srv" x="560" y="786" width="168" height="22" rx="5"/>
+<text class="m" x="570" y="802">tiles · windowserver</text>
+<text class="f" x="740" y="802">only to a program that declares or is granted it</text>
+</svg>
+</div>
+<figcaption><b>What lives where.</b> Every name on the left is a mount in the program's own table, and the longest one that matches a path wins. That is how <code>/Devices/audio</code> reaches the audio server while the rest of <code>/Devices</code> reaches the devices server. A program sees only the names it was handed, and this is what a program started from the desktop has. From <code>user/init/init.lua</code>'s mounts and <code>docs/layout.md</code>.</figcaption>
+</figure>
 
 <dl>
 <dt><code>/Home</code></dt>
@@ -108,10 +246,10 @@ is no disk, and then it says so (<a href="storage.html">Storage</a>).</dd>
 <code>Documentation</code> and the rest (<code>binfs</code> and
 <code>libfs</code>). Applications installed on the disk, such as JetSki,
 are shown under <code>/Kosmos/Apps</code> too. <code>/Kosmos/Kits</code> is
-answered inside your own process: a kit is code loaded into it.</dd>
+answered inside your own process, because a kit is code loaded into it.</dd>
 <dt><code>/Devices</code></dt>
 <dd>The machine: <code>cpu</code>, <code>memory</code>,
-<code>timer</code>, <code>screen</code>, and each driver's own mount -
+<code>timer</code>, <code>screen</code>, and each driver's own mount:
 <code>audio</code>, <code>console</code>, <code>usb</code>,
 <code>gpu</code>, <code>disks</code> (<a href="devices.html">Devices and
 drivers</a>).</dd>
@@ -129,10 +267,10 @@ network), <code>/Sandboxes</code>, <code>/Tiles</code> (map tiles),
 <code>/Services</code>, <code>/Windowserver</code>.</dd>
 </dl>
 
-<p>A mount can be <dfn>rooted</dfn>: the server sees only a subtree of what
-it holds. The disk server is reached that way at <code>/Home</code>, and by
-a second <dfn>door</dfn> - a separate endpoint that reaches only one folder -
-for the keyring and the model store, so a process handed that door cannot
+<p>A mount can be <dfn>rooted</dfn>, so that the server sees only a subtree
+of what it holds. The disk server is reached that way at <code>/Home</code>.
+For the keyring and the model store it is reached through a second
+<dfn>door</dfn>, a separate endpoint that reaches only one folder, so a process handed that door cannot
 reach the rest of <code>/Home</code> through it. A mount can be read only, as
 <code>/Kosmos/Media</code> is.</p>
 
@@ -146,23 +284,24 @@ program says what it needs in its opening comment:</p>
 <pre class="code">-- kosmos: application
 -- kosmos: needs network, audio</pre>
 
-<p>Some mounts every program gets (the disk, the devices, the GPU, USB, the
-sandboxes); some only a program that declares them (the camera, MIDI,
-Bluetooth, map tiles); and some only a program the image itself serves - the
-keyring, file sharing, the VPN, the window server, service control - because
-a file on a disk could say anything in its header. A console program is not
+<p>Some mounts every program gets: the disk, the devices, the GPU, USB and
+the sandboxes. Some only go to a program that declares them: the camera,
+MIDI, Bluetooth and map tiles. And some only go to a program the image
+itself serves, because a file on a disk could say anything in its header.
+Those are the keyring, file sharing, the VPN, the window server and service
+control. A console program is not
 handed the screen while the desktop is composing it.</p>
 
-<p class="why">What you were not handed, you cannot reach. A program that
-did not ask for the network has no <code>/Network</code> mount, so there is
-nothing for it to misuse - not a refusal it could find a way around, but
-the absence of a name.</p>
+<p class="why">A program cannot reach what it was not handed. A program
+that did not ask for the network has no <code>/Network</code> mount, so
+there is nothing for it to misuse. There is no refusal for it to find a way
+around, because the name is simply missing.</p>
 
 <h2>Attributes and queries</h2>
 
-<p>A file can carry attributes - small named values beside its contents, as
-BeOS's files did - and a folder can be asked which of its files have a given
-value:</p>
+<p>A file can carry attributes, small named values stored beside its
+contents, as BeOS's files did. A folder can be asked which of its files have
+a given value:</p>
 
 <pre class="try" data-expect="a.txt"><kbd>kosmos&gt; fs.write("/Temporary/a.txt", "one")</kbd>
 <kbd>kosmos&gt; fs.write("/Temporary/b.txt", "two")</kbd>

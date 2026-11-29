@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The ideas underneath - The Kosmos Book</title>
+<title>The ideas behind Kosmos - The Kosmos Book</title>
 <link rel="stylesheet" href="../book.css">
 </head>
 <body>
@@ -13,61 +13,61 @@
   <a class="next" href="../using/desktop.html">Next: The desktop</a></nav>
 
 <p class="part">Prologue</p>
-<h1>The ideas underneath</h1>
+<h1>The ideas behind Kosmos</h1>
 <p class="lead">What Kosmos is aiming at, the handful of ideas the rest of the book follows from, and where each one came from.</p>
 
-<h2>What it is aiming at</h2>
+<h2>What Kosmos is for</h2>
 
-<p>A blazing fast, responsive graphical operating system. The bet is BeOS's, brought up to date: a desktop that feels instant on hardware that exists now, with QNX's answers wherever BeOS had none. When two of these goals disagree, this is the order they win in:</p>
+<p>A blazing fast, responsive graphical operating system. It is the same bet BeOS made, updated for today. I want a desktop that feels instant on hardware you can buy now, and where BeOS had no answer to a problem, I use QNX's. There are four goals, and when two of them disagree, the first one in this list wins:</p>
 
 <ul>
 <li><b>Fast.</b> A small kernel, fast servers, and a desktop with no slow paths in it. When something is slow I measure it, and the loop over bytes moves to C. When it is fast enough, it stays in Lua.</li>
-<li><b>Responsive.</b> Every wait has a worst case I can count on. A key reaches the thing that draws, however busy the rest of the machine is.</li>
-<li><b>Secure.</b> Capabilities, no global names, no ambient authority. A program can reach what it was handed, and that is all it can reach.</li>
-<li><b>Scalable.</b> All of the above still true when the machine is busy.</li>
+<li><b>Responsive.</b> Every wait has a worst case I can count on. A key press gets to whatever draws on the screen, no matter how busy the rest of the machine is.</li>
+<li><b>Secure.</b> Capabilities, no global names, no ambient authority. A program can only reach what it was handed.</li>
+<li><b>Scalable.</b> All of the above has to hold when the machine is busy too.</li>
 </ul>
 
-<p>And what it is for is media. BeOS called itself the Media OS; I want Kosmos to be "a multimedia monster": sound that answers a key before the ear can tell, pictures and 3D that keep their frame, and kits pleasant enough that an audio editor or a planet simulation takes a weekend to write.</p>
+<p>What I want to use it for is media. BeOS called itself the Media OS, and I want Kosmos to be "a multimedia monster". That means sound that plays the moment you press a key, so fast you can't hear the delay. It means pictures and 3D that never drop a frame. And it means kits that are nice enough to use that you can write an audio editor or a planet simulation in a weekend.</p>
 
-<h2>The ideas, one by one</h2>
+<h2>The ideas</h2>
 
-<p>Each of these worked somewhere first. Here is what Kosmos took, and where in the book it carries on.</p>
+<p>Each of these ideas worked in some other system first. For each one I say what Kosmos took and which part of the book covers it.</p>
 
 <h3>A small microkernel</h3>
 
-<p>Nebula, the kernel, knows threads, address spaces, messages and capabilities, and that is the complete list. It has never heard of a file. Drivers, the disk, the network, the window server and the sound all run as ordinary processes that talk by message. That is QNX's lesson, and L4's: a driver that fails is a process that ended, and the machine carries on. QNX also taught me that the old argument about microkernels being slow was an argument about Mach. <a href="../system/nebula.html">Nebula</a> is how it is done here.</p>
+<p>Nebula, the kernel, knows threads, address spaces, messages and capabilities, and nothing else. It does not know what a file is. Drivers, the disk, the network, the window server and sound all run as ordinary processes, and they talk to each other with messages. I got this from QNX and L4. When a driver fails, its process ends and the rest of the machine keeps running. QNX also showed me that the old complaint about microkernels being slow was really a complaint about Mach. <a href="../system/nebula.html">Nebula</a> is how it is done here.</p>
 
 <h3>Kits and servers supply, applications orchestrate</h3>
 
-<p>This is the premise I care about most. Kosmos works like a set of services: kits, servers and drivers supply what the system can do, and applications put it together into something a person can use. <b>A kit is code you run; a server is someone you ask.</b> A kit - the name and the idea are BeOS's, from its Interface Kit and Media Kit - is a library that runs inside your own process: decoding a picture, compressing a file, drawing a page. A server is another process that owns something and rents it out: the disk, the network, the sound card, the screen.</p>
+<p>This is the premise I care about most. Kosmos works like a set of services: kits, servers and drivers supply what the system can do, and applications put it together into something a person can use. <b>A kit is code you run; a server is someone you ask.</b> The name and the idea both come from BeOS, which had an Interface Kit and a Media Kit. A kit is a library that runs inside your own process, for things like decoding a picture, compressing a file or drawing a page. A server is another process that owns something and rents it out to other processes, such as the disk, the network, the sound card or the screen.</p>
 
-<p>That makes an application the thinnest layer there is. Before one is designed, every piece of it gets one question: <i>would another application want this?</i> If it could, it is a kit from the start, with one door to it, and the application is its first user. And before anything is written, the question goes the other way: <i>does something already supply this?</i> A second copy of a format's reader or a widget is a defect, and it gets removed. It is also why a script at the prompt reaches the camera, the synthesiser or the network exactly the way an application does - <a href="../programming/programs.html#scripts">it uses the same kits</a>.</p>
+<p>So an application is the thinnest layer in the system. Before I design one, I ask the same question about every piece of it: <i>would another application want this?</i> If it could, it is a kit from the start, with one door to it, and the application is its first user. Before any code is written, I ask the opposite question: <i>does something already supply this?</i> A second copy of a format's reader or a widget is a defect, and it gets removed. This is also why a script at the prompt reaches the camera, the synthesiser or the network the same way an application does. <a href="../programming/programs.html#scripts">It uses the same kits</a>.</p>
 
 <h3>Namespaces and capabilities</h3>
 
-<p>From Plan 9, every process has a namespace of its own: <code>/Home</code>, <code>/Devices</code> and <code>/Network</code> are whatever <i>that</i> process was given. From capability systems like seL4, the right to talk to a server is a handle you were handed, named by an index into your own table. Together they give isolation and uniformity from one mechanism. <a href="../system/namespace.html">The namespace</a> explains it.</p>
+<p>From Plan 9 I took the idea that every process has its own namespace. <code>/Home</code>, <code>/Devices</code> and <code>/Network</code> are whatever <i>that</i> process was given. From capability systems like seL4 I took the idea that the right to talk to a server is a handle someone gave you, named by an index into your own table. Put together, one mechanism gives you both isolation and a uniform way to reach everything. <a href="../system/namespace.html">The namespace</a> explains how.</p>
 
 <h3>Control by message, data by shared memory</h3>
 
-<p>A message says <i>what to do</i>; a shared region holds <i>what to do it to</i>. A frame, a period of sound, a packet or a disk block sits in memory both sides can see, and the message carries only where and how much. BeOS's media server and QNX's audio both arrived at this, and Kosmos learned it the expensive way, with sound that stuttered until the samples moved into a ring.</p>
+<p>A message says <i>what to do</i>; a shared region holds <i>what to do it to</i>. A frame, a period of sound, a packet or a disk block sits in memory that both sides can see, and the message only says where it is and how much there is. BeOS's media server and QNX's audio both ended up doing this. Kosmos learned it the hard way: the sound stuttered until the samples were moved into a ring.</p>
 
 <h3>Lua for people, C for what others depend on</h3>
 
-<p>Applications, programs and the libraries they use are written in Lua, because a system you can read and change while it runs is a pleasure to use and to learn from. Anything that runs on behalf of another process - the kernel, drivers, servers, the kits' hot loops - is C, because if something else's timing depends on you, you don't get a garbage collector. Pixels stay in C from start to finish.</p>
+<p>Applications, programs and the libraries they use are written in Lua, because a system you can read and change while it runs is a pleasure to use and to learn from. Anything that runs on behalf of another process is written in C. That covers the kernel, the drivers, the servers and the kits' hot loops, because if something else's timing depends on you, you don't get a garbage collector. Pixels are handled in C from start to finish. <a href="../design/lua-and-c.html">Why Lua, and where C</a> explains it in full.</p>
 
 <h3>Responsive by design</h3>
 
-<p>The scheduler borrows QNX's strict priority bands and immediate preemption: a thread that becomes ready and outranks the one running takes the processor straight away. Input outranks the desktop, and sound outranks every program, so the music keeps playing when the machine is busy. Hardware never makes anything wait, and the desktop never waits on a server. It is BeOS's feeling of a machine that answers, with a real-time system's guarantees under it. And because scheduling is the thing I have studied most, the policy is something you can change from the Scheduler in Preferences, in one click, to try a different idea. <a href="../system/scheduler.html">The scheduler</a> has the details.</p>
+<p>The scheduler borrows QNX's strict priority bands and immediate preemption: when a thread becomes ready and has a higher priority than the one running, it gets the processor straight away. Input has a higher priority than the desktop, and sound is above every program, so the music keeps playing when the machine is busy. Nothing waits on hardware, and the desktop never waits on a server. I want it to feel as quick as BeOS did, and to have the guarantees of a real-time system as well. Scheduling is what I have studied most, so you can change the policy in one click from the Scheduler in Preferences and try a different idea. <a href="../system/scheduler.html">The scheduler</a> has the details.</p>
 
 <h3>POSIX inside a process, and only there</h3>
 
-<p>OS/2 and Haiku taught me the same lesson from opposite sides: once a foreign personality becomes the easy path, it becomes the system. Kosmos lets ported code - WebKit, FFmpeg, Doom - have a POSIX-shaped library inside its own process. <code>fork</code>, signals, a global path tree and ambient authority stay out of the system itself.</p>
+<p>OS/2 and Haiku taught me the same lesson from opposite sides. Once a foreign personality is the easiest way to write a program, it ends up being the whole system. Kosmos lets ported code like WebKit, FFmpeg and Doom use a POSIX-style library inside its own process. <code>fork</code>, signals, a global path tree and ambient authority stay out of the system itself.</p>
 
-<h2>Principles I can change</h2>
+<h2>Changing a principle</h2>
 
-<p>These are positions with reasons behind them. Most of what makes Kosmos interesting follows from them, and when I'm tempted to break one, it is usually just before I learn why it was there. When one turns out to be wrong, I change it and write down the reasoning, and several already have been changed. The book says so wherever it happened, and shows the old version beside the new.</p>
+<p>These are positions I took for reasons. Most of what makes Kosmos interesting comes from them, and when I'm tempted to break one, it's usually right before I find out why it was there. When one turns out to be wrong, I change it and write down why. Several have been changed already. Wherever that happened, the book says so and shows the old version next to the new one.</p>
 
-<p>The long version is all here: <a href="../design/why.html">What Kosmos is, and who it is for</a>, <a href="../design/notes.html">Thirty years of taking notes</a> on every system I learned from, <a href="../design/principles.html">the principles</a> one by one, and <a href="../design/lineage.html">what I took from BeOS and QNX, and what I left</a>.</p>
+<p>The longer version is in these chapters: <a href="../design/why.html">What Kosmos is, and who it is for</a>, <a href="../design/notes.html">Notes on other operating systems</a> on every system I learned from, <a href="../design/principles.html">the principles</a> one by one, and <a href="../design/lineage.html">what I took from BeOS and QNX, and what I left</a>.</p>
 
 <p>Thank you for reading it. I hope it is as much fun to read as it was to build.</p>
 

@@ -14,78 +14,80 @@
 
 <p class="part">Prologue</p>
 <h1>How I found out what an operating system was</h1>
-<p class="lead">Before there was a Kosmos there was a hobby: opening the machine up to see what the software was doing to it. This is where that started, and a map of the road the rest of the Prologue walks.</p>
+<p class="lead">Before Kosmos there was a hobby: opening up computers to see what the software was doing inside them. This page is about where that started, and what the rest of the Prologue covers.</p>
 
-<h2>Something underneath</h2>
+<h2>Where it started</h2>
 
-<p>In 1990 I was writing BASIC. It was GW-BASIC, on a home PC with an 8086 in it, and later QBasic on a 386. BASIC is a good way to start, because it hides almost everything from you, and sooner or later you start to wonder what it is hiding.</p>
+<p>It started with my dad. He brought the PCs into our home, and he was my main source of inspiration for my love of computers and engineering. He taught me what a variable was and the basics of programming before anybody handed me the GW-BASIC book, and that book is where everything in this one begins.</p>
 
-<p>Once that question arrived, it stayed. I typed <code>RUN</code> and something gave my program the processor. I asked for a file and something knew where on the disk it was. I pressed a key and something turned a change of voltage on a wire into the letter <code>A</code> on the screen. My program did none of that. So who did, and how?</p>
+<p>In 1990 I was writing BASIC. First GW-BASIC, on a home PC with an 8086 in it, and later QBasic on a 386. BASIC is a good way to start because it hides almost everything from you. Sooner or later you start to wonder what it's hiding.</p>
 
-<p>The answer is an operating system, and it took me years to see that the phrase covers three jobs at once. One part shares the machine out between programs. One part talks to the hardware so the programs don't have to. And one part is what a person actually sees and touches. Each of those can be built in very different ways, by people with very different ideas about what matters, and most of this Prologue is about those ideas.</p>
+<p>Once I started wondering, I couldn't stop. I typed <code>RUN</code> and something gave my program the processor. I asked for a file and something knew where on the disk it was. I pressed a key and something turned a change of voltage on a wire into the letter <code>A</code> on the screen. My program did none of that. So who did, and how?</p>
 
-<h2>The machine with its lid off</h2>
+<p>The answer is an operating system. It took me years to see that the name covers three jobs. One part shares the machine between programs. Another talks to the hardware so the programs don't have to. The third is what a person actually sees and touches. Each of them can be built in very different ways, by people with very different ideas about what matters, and most of this Prologue is about those ideas.</p>
 
-<p>What made the question stick was hardware. My first PC of my own was an IBM PC XT, with an 8088, an amber monitor, and IBM DOS. The PCs I grew up with were machines you opened. You bought a part, took the cover off, pushed a card into a slot, and very often it didn't work. Finding out why was the best education I could have asked for.</p>
+<h2>Opening up the PC</h2>
+
+<p>What kept me asking was the hardware. My first PC of my own was an IBM PC XT, with an 8088, an amber monitor and IBM DOS. Back then you opened your PC. You bought a part, took the cover off and pushed a card into a slot, and very often it didn't work. Finding out why was the best education I could have had.</p>
 
 <h3>Processors</h3>
 
-<p>Intel's processors of that era were a history lesson stacked inside one chip. The 8086 and 8088 could address one megabyte. The 286 added a protected mode that hardly any software used, because DOS was written for the old one. The 386 was the big one: 32 bits, paging, and a protected mode good enough to build a proper operating system on a PC - and OS/2, Windows NT and Linux all went and did exactly that. The 486DX brought the floating-point unit inside the processor, where before it had sat in a socket of its own beside it. The Pentium arrived in 1993 and could run two instructions at once.</p>
+<p>Every Intel processor of that era kept what the earlier ones had and added something on top. The 8086 and 8088 could address one megabyte. The 286 added a protected mode that hardly any software used, because DOS was written for the old one. The 386 was the big one. It had 32 bits, paging, and a protected mode good enough to build a proper operating system on a PC, and OS/2, Windows NT and Linux all did exactly that. The 486DX put the floating-point unit inside the processor; before that it was a separate chip in its own socket next to it. The Pentium arrived in 1993 and could run two instructions at once.</p>
 
-<p>Anybody tinkering could see every one of those steps. A program that ran on one processor crashed on another. A game ran far too fast on a new machine because it timed itself by how quickly the processor could count. There was a coprocessor socket on the motherboard, empty or full. A processor was a part with a number printed on it, and the number decided what you could run.</p>
+<p>If you tinkered, you saw every one of those steps. A program that ran on one processor crashed on another. A game ran far too fast on a new machine because it timed itself by how quickly the processor could count. The coprocessor socket on the motherboard was either empty or full. A processor was a part with a number printed on it, and the number decided what you could run.</p>
 
 <h3>Memory, and the 640 kilobytes</h3>
 
-<p>Memory was where software and hardware first argued with each other in plain sight. DOS ran programs in the first 640 KB of the address space, because the IBM PC's design in 1981 drew the line there. Above it, up to one megabyte, lived the video memory, the BIOS and the cards' own memory. Memory you had paid for beyond that had to be reached the hard way: through expanded memory, which swapped pages of it into a window below the line, or through extended memory, which needed a driver and a processor that could get there.</p>
+<p>Memory was where the PC's hardware design got in the way of software the most. DOS ran programs in the first 640 KB of the address space, because the IBM PC's design in 1981 drew the line there. Between that and one megabyte sat the video memory, the BIOS and the cards' own memory. Any memory you had paid for beyond that was hard to reach. You could use expanded memory, which swapped pages of it into a window below the line, or extended memory, which needed a driver and a processor that could get there.</p>
 
-<p>So anybody who tinkered with a PC then learned <code>CONFIG.SYS</code> and <code>AUTOEXEC.BAT</code>. <code>HIMEM.SYS</code>, <code>EMM386.EXE</code>, <code>DEVICEHIGH</code>, <code>LOADHIGH</code>. You moved drivers about one at a time, rebooting after every change, until a game that wanted 590 KB free had 590 KB free. So there you were, with megabytes of memory in the machine, spending an evening negotiating over the first 640 KB of it. It was absurd. It was also the best lesson in how a machine's address space is laid out that I know of. Years later, when a textbook explained physical and virtual addresses, the tinkering had already taught me why they mattered.</p>
+<p>So if you tinkered with a PC then, you learned <code>CONFIG.SYS</code> and <code>AUTOEXEC.BAT</code>, and <code>HIMEM.SYS</code>, <code>EMM386.EXE</code>, <code>DEVICEHIGH</code> and <code>LOADHIGH</code>. You moved drivers around one at a time and rebooted after every change, until a game that wanted 590 KB free had 590 KB free. You could have megabytes of memory in the machine and still spend an evening fighting over the first 640 KB of it. It was absurd. It was also the best lesson I know of in how a machine's address space is laid out. Years later, when a textbook explained physical and virtual addresses, I already knew from all that tinkering why they mattered.</p>
 
-<p class="note"><b>A megabyte is a lot of address space.</b> The 640 KB line is often blamed on a remark about it being enough for anybody, and nobody has ever shown that the remark was made. The real story is duller and more useful. The IBM PC's designers had to fit the screen, the BIOS and the expansion cards somewhere in the 8088's one megabyte, and they put them at the top. A decision about where hardware sits in the address space became, for a decade, the shape of every program on the most popular computer in the world.</p>
+<p class="note"><b>A megabyte is a lot of address space.</b> The 640 KB line is often blamed on a remark about it being enough for anybody, and nobody has ever shown that the remark was made. The real story is duller and more useful. The IBM PC's designers had to fit the screen, the BIOS and the expansion cards somewhere in the 8088's one megabyte, and they put them at the top. That one decision about where the hardware sits in the address space shaped every program on the most popular computer in the world for a decade.</p>
 
 <h3>The Sound Blaster, and three numbers</h3>
 
-<p>Then came sound cards, and Creative's Sound Blaster above all of them. Mine was a Sound Blaster 16, and it is where I found out what an IRQ and DMA were! A Sound Blaster of that era wanted you to know three things about it: its I/O port, usually 220; its interrupt line, its IRQ, often 5 or 7; and its DMA channel, often 1. Every game's setup program asked you the same three questions, and a wrong answer got you silence, a crash, or one sound effect followed by nothing at all.</p>
+<p>Then came sound cards, and the big name was Creative's Sound Blaster. Mine was a Sound Blaster 16, and it is where I found out what an IRQ and DMA were! You had to know three things about a Sound Blaster back then. Its I/O port, usually 220. Its interrupt line, the IRQ, often 5 or 7. And its DMA channel, often 1. Every game's setup program asked you the same three questions, and a wrong answer got you silence, a crash, or one sound effect followed by nothing at all.</p>
 
-<p>Those three numbers turn out to be a complete introduction to how a device talks to a processor. The port is where the processor writes commands and reads status. The interrupt is how the card asks for attention when it needs it, so the processor doesn't have to keep checking. DMA is how the card moves a whole buffer of samples in or out of memory by itself while the processor gets on with something else, and says so when it's done. Commands, a signal, and bulk data moving on its own. A driver today has the same shape, and so do Kosmos's drivers: a message says what to do, a shared region holds the data, and an interrupt says when.</p>
+<p>Those three numbers are actually a complete introduction to how a device talks to a processor. The port is where the processor writes commands and reads status. The interrupt is how the card asks for attention when it needs it, so the processor doesn't have to keep checking. DMA is how the card moves a whole buffer of samples in or out of memory by itself while the processor does something else, and then tells it when it's done. Drivers today still work this way, and Kosmos's drivers do too. A message says what to do, a shared region holds the data, and an interrupt says when.</p>
 
-<p>Two cards that wanted the same interrupt would break each other, and nothing told you why. A network card and a sound card both on IRQ 5 meant one of them simply stopped working. Plug and Play, later, was the PC finally getting somebody in charge of handing those lines out, and that somebody was the operating system.</p>
+<p>Two cards that wanted the same interrupt would break each other, and nothing told you why. If a network card and a sound card were both on IRQ 5, one of them simply stopped working. Plug and Play came later, and with it the operating system became the one in charge of handing out those lines.</p>
 
 <h3>3D cards</h3>
 
-<p>The 3D card came last, and it was the most exciting of all. In the second half of the nineties you could buy a card whose only job was drawing textured triangles. You plugged it in beside the card that drew your desktop, joined the two with a short cable round the back, and a game you already owned turned into a different game: smooth where it had been blocky, and fast. Mine was a Voodoo 2, and the day I ran Quake on it is one I always remember. I have never had a clearer demonstration that what a computer can do is decided by its hardware and its software together. That story has its own page, <a href="3d.html">Machines that drew in three dimensions</a>.</p>
+<p>The 3D card came last, and it was the most exciting of all. In the second half of the nineties you could buy a card whose only job was drawing textured triangles. You plugged it in next to the card that drew your desktop and connected the two with a short cable at the back. A game you already owned became smooth where it had been blocky, and fast. Mine was a Voodoo 2, and I always remember the day I ran Quake on it. Nothing has ever shown me more clearly that what a computer can do depends on its hardware and its software together. That story has its own page, <a href="3d.html">Silicon Graphics and 3D</a>.</p>
 
-<h2>A collector, by definition</h2>
+<h2>Collecting old computers</h2>
 
-<p>The hobby never stopped. I am a collector of old computers, more or less by definition. On my shelves there is an iMac G4, the one shaped like a desk lamp; a Mac mini G4; a Power Mac G3; a 2013 Mac Pro with its Xeon; IBM ThinkPads; and nearly every Mac Apple has made on its own chips. Next to them are game consoles - a Super Nintendo, a Nintendo 64, a Dreamcast, a PlayStation, an Xbox and a PSP - and I keep those mostly for the hardware: what is inside each one, and how its makers got so much out of it.</p>
+<p>The hobby never stopped. I am a collector of old computers by definition. On my shelves there is an iMac G4, the one shaped like a desk lamp; a Mac mini G4; a Power Mac G3; a 2013 Mac Pro with its Xeon; IBM ThinkPads; and nearly every Mac Apple has made on its own chips. Next to them are game consoles: a Super Nintendo, a Nintendo 64, a Dreamcast, a PlayStation, an Xbox and a PSP. I keep those mostly for the hardware, to see what is inside each one and how its makers got so much out of it.</p>
 
-<p>Two of the machines Kosmos boots on today come from the same instinct. The 2013 Mac Pro is one of them, and a ThinkPad - a newer one, a T14 - was the first real machine Kosmos ever ran on. <a href="../system/boot.html">The boot</a> has how.</p>
+<p>Two of the machines Kosmos boots on today come from the same hobby. One is the 2013 Mac Pro. The other is a ThinkPad, a newer one, a T14, and it was the first real machine Kosmos ever ran on. <a href="../system/boot.html">The boot</a> explains how.</p>
 
-<h2>Hardware and software, together</h2>
+<h2>Hardware and software</h2>
 
-<p>The moment it all came together for me was Linux. When I started working with it, I remember booting Slackware on my 486 and realising that it was all files - and that the devices were files too, sitting in <code>/dev</code>! Then I learned to compile kernels and to optimise the images, and spent all-nighters watching <code>gcc</code> work - which is exactly as thrilling as it sounds to anybody who has never done it, and somehow I loved it.</p>
+<p>It all came together for me with Linux. I remember booting Slackware on my 486 when I started working with it, and realising that everything was a file. Even the devices were files, sitting in <code>/dev</code>! Then I learned to compile kernels and optimise the images, and I spent all-nighters watching <code>gcc</code> work. That is exactly as thrilling as it sounds to anybody who has never done it, and somehow I loved it.</p>
 
-<p>That was when I understood that hardware and software are one subject. What I find most interesting is the seam between them, where a program's idea of the world meets the machine's real one and somebody has to translate.</p>
+<p>That was when I understood that hardware and software are one subject. The part I find most interesting is where they meet. A program has its own idea of what the machine is like, the real machine is something else, and somebody has to translate between the two.</p>
 
-<p>That seam is the operating system. It decides how a timer interrupt becomes a fair share of the processor, how a page of physical memory becomes part of a program's world, and how a card's buffer of samples becomes a sound that arrives on time. The jumpers, the drivers and the 640 KB line all lived there. Once I saw it like that I never stopped finding it interesting, and I spent a career in IT around the systems that do that translation - running them, reading about them, arguing about them, and taking notes.</p>
+<p>That translation is the operating system's job. It decides how a timer interrupt becomes a fair share of the processor, how a page of physical memory becomes part of a program's address space, and how a card's buffer of samples becomes a sound that arrives on time. The jumpers, the drivers and the 640 KB line were all part of it. Once I saw it that way it never stopped interesting me. I spent a career in IT around the systems that do that work, running them, reading about them, arguing about them and taking notes.</p>
 
-<p>One of those systems changed what I thought an operating system could be. BeOS R5, on a Pentium where Windows could barely keep up with what I asked of it, did amazing things. It showed me the path to alternative operating systems, and I have leaned on it for inspiration ever since. It has a section of its own, <a href="ones-that-got-away.html#beos">BeOS: the Media OS</a>.</p>
+<p>One of those systems changed what I thought an operating system could be. BeOS R5 did amazing things on a Pentium where Windows could barely keep up with what I asked of it. It got me into alternative operating systems, and I have taken inspiration from it ever since. It has a section of its own, <a href="ones-that-got-away.html#beos">BeOS: the Media OS</a>.</p>
 
-<p>At twenty, in college, I called building one a life goal. It took a long time to get to, and this book is what happened when I did. But first, the road.</p>
+<p>At twenty, in college, I said that building one was a life goal. It took me a long time to get to it, and this book is about what happened when I did. First, though, the history.</p>
 
-<h2>The road from here</h2>
+<h2>What the rest of the Prologue covers</h2>
 
-<p>The Prologue walks it roughly in the order it unfolded. Some of it I lived through. Some of it happened before I was paying attention, and I learned it afterwards.</p>
+<p>The rest of the Prologue goes through that history roughly in the order it happened. I lived through some of it. Some of it happened before I was paying attention, and I learned about it later.</p>
 
 <ul>
 <li><a href="terminal-to-gui.html">From the terminal to the GUI</a> - time-sharing and Unix, CP/M and DOS, Xerox's Alto, the Macintosh, the Amiga, Windows, the X desktops and NeXT. How people came to talk to computers, and what each way got right.</li>
-<li><a href="kernels.html">Kernels and microkernels</a> - the argument underneath all of it, about how much code should run with total power over the machine. Mach, a famous flame war, QNX, L4, and the hybrids.</li>
-<li><a href="3d.html">Machines that drew in three dimensions</a> - Silicon Graphics and IRIX, OpenGL, the Voodoo, the GPU, and why a graphics workstation felt like no other computer.</li>
-<li><a href="ones-that-got-away.html">The ones that got away</a> - OS/2, NeXT, Plan 9, the Amiga, and BeOS, the one that showed me the way. Good systems that lost, and the parts of them that survived.</li>
+<li><a href="kernels.html">Kernels and microkernels</a> - the long argument about how much code should run with full control of the machine. Mach, a famous flame war, QNX, L4, and the hybrids.</li>
+<li><a href="3d.html">Silicon Graphics and 3D</a> - Silicon Graphics and IRIX, OpenGL, the Voodoo, the GPU, and why a graphics workstation felt like no other computer.</li>
+<li><a href="ones-that-got-away.html">The ones that got away</a> - OS/2, NeXT, Plan 9, the Amiga, and BeOS, the one that showed me the way. Good systems that lost, and the parts of them that are still around.</li>
 <li><a href="today.html">Where operating systems are now</a> - Linux everywhere, Windows, the Mac on Apple's own chips, the phone, the browser as a platform, and a desktop that somehow feels slower on a machine a thousand times faster.</li>
-<li><a href="why-my-own.html">Why I built my own</a> - all of it gathered into one decision.</li>
+<li><a href="why-my-own.html">Why I built my own</a> - how all of this led to one decision.</li>
 </ul>
 
-<p>It is a selective history, seen from the seam between hardware and software by somebody who has wanted to work there since 1990. What I want it to explain is why Kosmos is shaped the way it is: why its kernel is small, why the desktop and the sound sit above every program, and why it refuses to pretend to be Unix. I made every one of those decisions long before I wrote a line of it, by watching other people's systems get something right and then lose it.</p>
+<p>It is a selective history, told by somebody who has wanted to work where hardware meets software since 1990. What I want it to explain is why Kosmos is built the way it is: why its kernel is small, why the desktop and the sound sit above every program, and why it doesn't try to be Unix. I made every one of those decisions long before I wrote a line of it, by watching other people's systems get something right and then lose it.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a class="next" href="terminal-to-gui.html">Next: From the terminal to the GUI</a></nav>

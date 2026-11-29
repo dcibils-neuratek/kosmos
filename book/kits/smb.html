@@ -14,13 +14,13 @@
 
 <p class="part">Programming Kosmos - The kits</p>
 <h1>The SMB Kit</h1>
-<p class="lead">SMB 2 and 3, the protocol Windows and macOS share folders with, for the two processes in Kosmos that speak it. An application never reaches this kit: it reaches a share as a folder.</p>
+<p class="lead">SMB 2 and 3, the protocol Windows and macOS share folders with, for the two processes in Kosmos that speak it. An application never uses this kit directly. To an application, a share is a folder.</p>
 
 <h2>What it is for</h2>
 
-<p>A folder shared by a Mac or a Windows machine appears in Kosmos under <code>/Network</code> - <code>/Network/diego-mac/Projects</code> - and every program reads it as it reads <code>/Home</code>, by path: <code>ls</code>, <code>cat</code>, Tracker, Music. What makes that possible is <b><code>smbfs</code></b>, a server that speaks SMB to the other machine on one side and Kosmos's own disk protocol (<code>diskproto.h</code>) on the other. Going the other way, <b><code>smbd</code></b> shares folders of this machine's <code>/Home</code> with the Mac's Finder and with Windows. Both are C servers, and the SMB Kit is the SMB they are written on.</p>
+<p>A folder shared by a Mac or a Windows machine appears in Kosmos under <code>/Network</code>, as <code>/Network/diego-mac/Projects</code> for example, and every program reads it as it reads <code>/Home</code>, by path: <code>ls</code>, <code>cat</code>, Tracker, Music. What makes that possible is <b><code>smbfs</code></b>, a server that speaks SMB to the other machine on one side and Kosmos's own disk protocol (<code>diskproto.h</code>) on the other. Going the other way, <b><code>smbd</code></b> shares folders of this machine's <code>/Home</code> with the Mac's Finder and with Windows. Both are C servers, and both are built on the SMB Kit.</p>
 
-<p>So the kit has <b>no Lua door</b>, by design: a program that wants a share asks the namespace for a path, and never sees a dialect, a credit or a signature. How sharing looks to a person is <a href="../using/network.html">The network</a>.</p>
+<p>So the kit has <b>no Lua door</b>, and that is deliberate. A program that wants a share asks the namespace for a path, and never sees a dialect, a credit or a signature. How sharing looks to a person is <a href="../using/network.html">The network</a>.</p>
 
 <h2>An example</h2>
 
@@ -54,7 +54,7 @@ end</pre>
 <li><b>Dialects</b> 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1. No SMB 1.</li>
 <li><b>Sign-in</b> by NTLMv2, in SPNEGO. No guests and no Kerberos.</li>
 <li><b>Signing</b> when the server asks: HMAC-SHA256 for SMB 2, AES-CMAC for SMB 3. <b>Sealing</b> (encryption) when it insists: SMB 3's transform with AES-128-CCM.</li>
-<li>Reading only, both ways, for now: <code>smbfs</code> refuses a write under <code>/Network</code> with a sentence - <i>diego-mac's Projects is open read only</i> - and <code>smbd</code> answers anything that would change a byte with "access denied".</li>
+<li>Reading only, both ways, for now: <code>smbfs</code> refuses a write under <code>/Network</code> with a sentence (<i>diego-mac's Projects is open read only</i>), and <code>smbd</code> answers anything that would change a byte with "access denied".</li>
 </ul>
 
 <h2>Reaching it, from C</h2>
@@ -69,7 +69,7 @@ smb_kit_start(net_cap);      /* the network stack's capability, before any conne
 <dt>void smb_kit_start(long net_cap)</dt>
 <dd>The network stack every connection is opened through: a capability to <code>/Network</code>'s server that the process was handed. Called once, before any connection.</dd>
 <dt>bool smb_kit_link(int fd, struct smb_link *out)</dt>
-<dd>What is known of one connection, for the process that owns it to say why it ended and to wait on it: the stack's <code>handle</code> for it (for <code>NET_OP_POLL</code>), whether the far end <code>taken</code> any of our bytes - a connection that closed with nothing taken was refused or never answered, one that closed after is a server that hung up - <code>closed</code>, bytes <code>received</code>, and <code>room</code> in the outgoing ring.</dd>
+<dd>What is known of one connection, for the process that owns it to say why it ended and to wait on it: the stack's <code>handle</code> for it (for <code>NET_OP_POLL</code>), whether the far end has <code>taken</code> any of our bytes (a connection that closed with nothing taken was refused or never answered; one that closed after that is a server that hung up), <code>closed</code>, bytes <code>received</code>, and <code>room</code> in the outgoing ring.</dd>
 <dt>uint32_t smb_kit_last_refusal(void)</dt>
 <dd>What the stack told the last connection asked for, a <code>NET_ERR_*</code> number, or <code>NET_OK</code>.</dd>
 <dt>bool smb_kit_server_name(int fd, char *out, size_t room)</dt>
@@ -82,12 +82,12 @@ smb_kit_start(net_cap);      /* the network stack's capability, before any conne
 
 <h2>How it is built</h2>
 
-<p><b>libsmb2</b>, Ronnie Sahlberg's, is vendored as released and not edited. What is Kosmos's is what is under it and what replaces parts of it, each a file in <code>user/kits/smb/</code>, each swapped in by the Makefile leaving the original file out of the build by name:</p>
+<p><b>libsmb2</b>, Ronnie Sahlberg's, is vendored as released and not edited. Kosmos's own code sits under it or replaces parts of it. Each piece is a file in <code>user/kits/smb/</code>, and the Makefile swaps it in by leaving the original file out of the build by name:</p>
 
 <ul>
 <li><b>The socket</b>, <code>smb_transport.c</code>. libsmb2's <code>socket</code>, <code>connect</code>, <code>readv</code>, <code>writev</code>, <code>poll</code> and the rest become a connection on the network stack's rings, renamed by <code>port/smb_port.h</code> so nothing outside the kit sees either name. A connect is the stack's <code>NET_CONNECT_AT_ONCE</code>, answered while the handshake goes on; a READ's data is copied out of the ring straight into the caller's buffer. It has a server's half too - <code>bind</code>, <code>listen</code>, <code>accept</code> - for <code>smbd</code>.</li>
-<li><b>The cryptography</b>, <code>smb_crypto.c</code>. libsmb2 carries its own AES, MD4, MD5, HMAC and SHA family; none of those files is built. These names are given to the <a href="crypto.html">Crypto Kit</a>'s primitives and BearSSL's instead - the ones held to their specifications' vectors - because a second AES in the tree would be a defect, and libsmb2's table-driven AES has timing that depends on the key.</li>
-<li><b>The signatures</b>, <code>smb_signing.c</code>, in place of libsmb2's: the Crypto Kit's AES-CMAC keyed once a message and run over the message's pieces where they lie, rather than keyed again every sixteen bytes over a copy. Signing a megabyte read fell from about 330 ms to 140 under emulation on x86-64. Where a signature is <i>checked</i> is still libsmb2's.</li>
+<li><b>The cryptography</b>, <code>smb_crypto.c</code>. libsmb2 carries its own AES, MD4, MD5, HMAC and SHA family; none of those files is built. Those names are given instead to the <a href="crypto.html">Crypto Kit</a>'s primitives and BearSSL's, which are held to their specifications' vectors. A second AES in the tree would be a defect, and libsmb2's table-driven AES has timing that depends on the key.</li>
+<li><b>The signatures</b>, <code>smb_signing.c</code>, in place of libsmb2's: the Crypto Kit's AES-CMAC, keyed once per message and run over the message's pieces where they lie. libsmb2's keyed it again every sixteen bytes, over a copy. Signing a megabyte read fell from about 330 ms to 140 under emulation on x86-64. Where a signature is <i>checked</i> is still libsmb2's.</li>
 <li><b>The server's name</b>, <code>ntlm_name.c</code>: pure arithmetic over the challenge's bytes, held on the Mac by <code>tools/test_ntlmname.c</code>.</li>
 </ul>
 

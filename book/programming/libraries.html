@@ -16,9 +16,9 @@
 <h1>The libraries</h1>
 <p class="lead">Every Lua library in <code>/Kosmos/Libraries</code>, grouped by what it is for, with a short reference to the ones nearly every program uses.</p>
 
-<p>A library is a Lua file that returns a table, reached with <code>use("/Kosmos/Libraries/<i>name</i>.lua")</code>. It runs in the program's own process and with the program's own namespace, so it can do exactly what the program can. The source of each is in the tree in <code>user/lib/</code>, and its opening comment is the best account of it; the IDE shows a library's names and those comments as you type, from the same source (<code>libdoc.lua</code>).</p>
+<p>A library is a Lua file that returns a table, reached with <code>use("/Kosmos/Libraries/<i>name</i>.lua")</code>. It runs in the program's own process and with the program's own namespace, so it can do exactly what the program can. The source of each is in the tree in <code>user/lib/</code>, and its opening comment is the best description of it. The IDE shows a library's names and those comments as you type, from the same source (<code>libdoc.lua</code>).</p>
 
-<p>Libraries are where a thing goes the moment a second application wants it. Before writing something that is not about your application - reading a format, a settings file, a size in words - look here: if it exists, use it; a second copy of anything is a defect. Work that is a loop over bytes is not here but in a C kit (<a href="../kits/index.html">The kits</a>), and some of these libraries are the Lua half of one.</p>
+<p>Code goes into a library as soon as a second application wants it. Before you write something that is not about your application, like reading a format, a settings file or a size in words, look here. If it exists, use it, because a second copy of anything is a defect. Work that is a loop over bytes lives in a C kit instead (<a href="../kits/index.html">The kits</a>), and some of these libraries are the Lua half of one.</p>
 
 <h2>The ones every program uses</h2>
 
@@ -59,19 +59,19 @@ print(music.volume)            -- 80 until somebody changes it
 music:set("volume", 70)        -- written at once; every other key kept
 music:set{ shuffle = true }
 music:reset("volume")          -- back to the application's default</pre>
-<p>A file is one application's, named by a word - or a word under a word, <code>browser/settings</code> - and kept as text in <code>/Home/Preferences</code>, where a person can read and change it. A setting nobody changed is not written, so it follows the application's default when that changes. Every <code>set</code> reads, changes and writes, so Preferences and the application can share one file. No program but this library names that folder.</p>
+<p>Each file belongs to one application and is named by a word, or a word under a word such as <code>browser/settings</code>. It is kept as text in <code>/Home/Preferences</code>, where a person can read and change it. A setting nobody changed is not written, so if the application's default changes, the setting changes with it. Every <code>set</code> reads, changes and writes, so Preferences and the application can share one file. No program but this library names that folder.</p>
 
-<h3>regions.lua - memory a file goes through</h3>
-<p><code>regions.make(bytes)</code> is <code>{ cap, at, size }</code>: pages this process owns, mapped at <code>at</code>, and the capability to hand them to a server. <code>regions.read_whole(path)</code> reads a file into one its size; <code>regions.read_file</code>, <code>regions.write_file</code> and <code>regions.write_string</code> move a file in and out; <code>regions.free(r, ...)</code> gives them back. Anything large - a picture, a song, an archive - goes through a region, so its bytes never become a Lua string.</p>
+<h3>regions.lua - regions of memory</h3>
+<p><code>regions.make(bytes)</code> is <code>{ cap, at, size }</code>: pages this process owns, mapped at <code>at</code>, and the capability to hand them to a server. <code>regions.read_whole(path)</code> reads a file into one its size; <code>regions.read_file</code>, <code>regions.write_file</code> and <code>regions.write_string</code> move a file in and out; <code>regions.free(r, ...)</code> gives them back. Anything large, such as a picture, a song or an archive, goes through a region, so its bytes never become a Lua string.</p>
 
 <h3>keys.lua - key numbers</h3>
-<p>A character is its own number; the rest are named: <code>keys.UP</code>, <code>keys.DOWN</code>, <code>keys.LEFT</code>, <code>keys.RIGHT</code>, <code>keys.HOME</code>, <code>keys.END</code>, <code>keys.PAGEUP</code>, <code>keys.PAGEDOWN</code>, <code>keys.INSERT</code>, <code>keys.DELETE</code>, <code>keys.F[1]</code> to <code>keys.F[12]</code>. <code>keys.parts(c)</code> answers the key and the modifiers held, a sum of <code>keys.SHIFT</code>, <code>keys.ALT</code>, <code>keys.CTRL</code> and <code>keys.SUPER</code>; <code>keys.with(key, mods)</code> is the other way.</p>
+<p>A character is its own number, and the other keys have names: <code>keys.UP</code>, <code>keys.DOWN</code>, <code>keys.LEFT</code>, <code>keys.RIGHT</code>, <code>keys.HOME</code>, <code>keys.END</code>, <code>keys.PAGEUP</code>, <code>keys.PAGEDOWN</code>, <code>keys.INSERT</code>, <code>keys.DELETE</code>, <code>keys.F[1]</code> to <code>keys.F[12]</code>. <code>keys.parts(c)</code> answers the key and the modifiers held, a sum of <code>keys.SHIFT</code>, <code>keys.ALT</code>, <code>keys.CTRL</code> and <code>keys.SUPER</code>; <code>keys.with(key, mods)</code> is the other way.</p>
 
 <h3>json.lua, clock.lua, notify.lua</h3>
 <p><code>json.decode(text)</code> and <code>json.encode(value [, indent])</code>, RFC 8259 and nothing looser. <code>clock.now()</code> is the time on the wall here, by the offset the person set; <code>clock.time_string</code>, <code>clock.date_string</code>, <code>clock.relative(epoch)</code> ("Today, 11:20", "Yesterday, 23:51") and <code>clock.duration(seconds)</code> put it in words. <code>notify.post{ title, body, alert, open }</code> says something as a notification (<a href="programs.html#scripts">Programs</a> has a whole script).</p>
 
-<h3>The look and the window manager</h3>
-<p><code>theme.lua</code> is the palette in force - its colours are fields, <code>theme.accent</code>, <code>theme.text</code>, and <code>theme.current()</code> is a copy of them all - with <code>theme.mix(a, b, t)</code> and <code>theme.lift(c, amount)</code> for a colour between two. <code>themes.lua</code> lists the looks that ship and their order. <code>wmproto.lua</code> is the window manager's protocol written once: <code>wmproto.poll(handle, wait_ticks)</code> for a window's events, <code>wmproto.copy(text)</code> and <code>wmproto.paste()</code> for the clipboard, <code>wmproto.windows()</code> for every window open.</p>
+<h3>Themes and the window manager</h3>
+<p><code>theme.lua</code> is the palette in use. Its colours are fields, such as <code>theme.accent</code> and <code>theme.text</code>, and <code>theme.current()</code> is a copy of them all. It has <code>theme.mix(a, b, t)</code> and <code>theme.lift(c, amount)</code> for a colour between two. <code>themes.lua</code> lists the looks that ship and their order. <code>wmproto.lua</code> is the window manager's protocol written once: <code>wmproto.poll(handle, wait_ticks)</code> for a window's events, <code>wmproto.copy(text)</code> and <code>wmproto.paste()</code> for the clipboard, <code>wmproto.windows()</code> for every window open.</p>
 
 <h3>filetypes.lua - what opens what</h3>
 <p><code>filetypes.kind_of(path)</code> and <code>filetypes.describe(path)</code> say what a file is; <code>filetypes.opener(path)</code> which application opens it, as the person chose or as an application's <code>kosmos: opens</code> offered; <code>filetypes.openers(ext)</code> every one that could. <code>filetypes.declared(source, word)</code> reads a word from a program's header, and <code>filetypes.installed()</code> lists the applications in <code>/Home/Apps</code>.</p>
@@ -178,7 +178,7 @@ music:reset("volume")          -- back to the application's default</pre>
 <tr><td><code>shell/</code></td><td>The shell: its lexer, parser, expansion, globbing, history, completion, line editing and prompt.</td></tr>
 </table>
 
-<p>The tree is the authority: <code>ls /Kosmos/Libraries</code> lists what this machine has, and a library added since this page was written is there and not here.</p>
+<p>The tree is the authority. <code>ls /Kosmos/Libraries</code> lists what this machine has, including any library added after this page was written.</p>
 
 <p class="note">No pictures are needed on this page.</p>
 

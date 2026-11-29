@@ -315,13 +315,13 @@ A process cannot name what you did not hand it. There is no global table to enum
 
 ### 4.4 Namespaces and the protocol
 
-The namespace server is the root of the system. It maintains, per process, the mapping of paths to server capabilities.
+The namespace is the root of the system. It is a kit, run inside each process by `new_namespace`, with no endpoint and no thread of its own, and it keeps that process's mapping of paths to server capabilities. This said "the namespace server" for a long time, and it never was one (`CLAUDE.md`, *Language split*).
 
 When a process resolves `/Devices/temp`, the namespace returns the capability to the server that serves that node. From then on it talks to the server directly.
 
 **The client never holds a direct, permanent capability to the server.** It holds a namespace node. That is what lets a server die, come back as a new process with a new endpoint, and have clients reconnect without knowing anything happened.
 
-The protocol is typed records, not byte streams. The basic operations:
+The protocol is typed records, not byte streams. It began as Lua tables, as below; every system server now speaks a declared shape instead, fixed fields in a header both sides compile against (`user/include/*proto.h`, `CLAUDE.md` *Principles*), and what still takes tables is an application's own name in `/Running`. The basic operations, as they were first written:
 
 ```
 list(path)              -> array of names
@@ -463,19 +463,40 @@ A free consequence: two processes can see different versions of the same library
 
 ## 6. Language split
 
-The rule that settles 90% of decisions: **C is what touches hardware or defines the isolation boundary. Lua is everything else.**
-
-If a bug there can corrupt another process, it goes in C. If it can only kill its own process, it goes in Lua.
+**C is what runs on behalf of another process. Lua is what runs for a
+person.** The line is a layer: if something else's correctness or timing
+depends on you, you do not get a garbage collector.
 
 ### C
 
-The whole kernel (section 4.1). Plus the userland runtime: the interpreter, the `lua_State` allocator, syscall bindings, the minimal freestanding libc, and the table serializer for IPC.
-
-And three things **only when measurement justifies it**: the alpha-blending blitter, the font rasterizer (`stb_truetype`, 2000 lines with no dependencies), and framebuffer drivers.
+The whole kernel (section 4.1), the drivers, and **every server**: the
+audio server first, then `devices`, `appfs`, `binfs`, `libfs`, `console`,
+`ramfs`, and `diskfs` last, on 29 September 2026 (`docs/diskfs.md`). The
+kits, which are C a process runs inside itself: `gfx`, the PDF Kit, the
+Crypto Kit and the rest, reached through `/Kosmos/Kits`. And the userland
+runtime: the interpreter, the `lua_State` allocator, the syscall bindings,
+the minimal freestanding libc, and the table serialiser.
 
 ### Lua
 
-The namespace server. The filesystem servers. The entire app server, including compositing. The shell and the REPL. Init and supervision. Every application.
+Applications, programs, and the libraries they use - the UI kit, the
+namespace (a kit run in the caller's own process, never a server), the
+shell, and the window manager's layout, focus, damage and event routing,
+whose pixel work is C in `gfx`. `CLAUDE.md`, *Language split*, has the
+measurement that kept the window manager here: about a ninth of a busy pass
+is Lua, against seven eighths in pixels that are already C.
+
+### How this section used to read
+
+It said "C is what touches hardware or defines the isolation boundary. Lua
+is everything else", and put the namespace server, the filesystem servers,
+"the entire app server, including compositing", init and supervision in
+Lua. That was the system's first shape, and the audio server is what broke
+it: a server on the period path, in Lua, with a collector inside a 5.8 ms
+deadline. The rule was a judgement about which paths are hot, and a
+judgement missed the third path; a layer does not need anybody to remember
+it. Every server has moved since, one at a time, and the namespace was
+never a server at all.
 
 ### Where that C actually runs, which is not where people assume
 

@@ -14,95 +14,95 @@
 
 <p class="part">Prologue</p>
 <h1>The ones that got away</h1>
-<p class="lead">OS/2, BeOS, NeXTSTEP, Plan 9 and the Amiga: five systems that were better at something that mattered than whatever beat them. Business decided most of their fates, and pieces of every one of them turned up in surprising places afterwards. One of them, BeOS, is the reason I went looking for other operating systems at all.</p>
+<p class="lead">OS/2, BeOS, NeXTSTEP, Plan 9 and the Amiga were each better at something important than whatever beat them. Most of them lost for business reasons, and pieces of every one of them turned up later in places you wouldn't expect. One of them, BeOS, is the reason I started looking at other operating systems at all.</p>
 
-<p>All five lost, and I want to be careful with that word. It is tempting to tell these stories as good engineering beaten by bad business, and that is half of it. Each of them also made a choice - about compatibility, about hardware, about who it was for - that made losing more likely, and those choices teach as much as the engineering does. What each one taught me as engineering is in <a href="../design/notes.html">Thirty years of taking notes</a>. This page is the stories.</p>
+<p>All five lost, but I want to be careful with that word. The easy way to tell these stories is good engineering beaten by bad business, and that is only half of it. Each of them also made choices about compatibility, about hardware or about who it was for that made losing more likely, and I learned as much from those choices as from the engineering. What each one taught me about engineering is in <a href="../design/notes.html">Notes on other operating systems</a>. Here I just tell the stories.</p>
 
-<h2>OS/2: a better Windows than Windows</h2>
+<h2>OS/2</h2>
 
-<p>OS/2 first shipped in 1987, a joint project of IBM and Microsoft, and both companies expected it to follow DOS onto every PC. Then Windows 3.0 came out in 1990 and sold in enormous numbers, Microsoft lost interest in sharing its future, and the partnership broke up. IBM kept OS/2. Microsoft kept the other half of the work, which became Windows NT.</p>
+<p>OS/2 first shipped in 1987. IBM and Microsoft built it together, and both companies expected it to follow DOS onto every PC. Then Windows 3.0 came out in 1990 and was a huge success, Microsoft stopped wanting to share its future with IBM, and the partnership broke up. IBM kept OS/2. Microsoft kept the other half of the work, which became Windows NT.</p>
 
-<p>IBM's OS/2 2.0, in 1992, was a real 32-bit operating system for the 386, with preemptive multitasking and memory protection, years before Windows had both on a home PC. It also had the Workplace Shell, the best desktop of its time. Every folder, printer and file on it was a real object, with real inheritance, so dragging one onto another sent a message between them, and a program could subclass the desktop's own objects. OS/2 Warp, in 1994, was the version IBM finally marketed to people at home, and Warp 4 in 1996 added voice dictation to the desktop.</p>
+<p>IBM's OS/2 2.0, in 1992, was a real 32-bit operating system for the 386, with preemptive multitasking and memory protection, years before Windows had both on a home PC. It also had the Workplace Shell, the best desktop of its time. Every folder, printer and file on it was a real object with real inheritance. If you dragged one onto another, a message went between them, and a program could subclass the desktop's own objects. OS/2 Warp, in 1994, was the version IBM finally marketed to people at home, and Warp 4 in 1996 added voice dictation to the desktop.</p>
 
-<p>And it ran Windows programs. IBM sold OS/2 as "a better DOS than DOS, and a better Windows than Windows", and that was true: Windows 3.1 programs ran inside it, each protected from the others, more reliably than on Windows itself. So a developer who wrote for Windows reached OS/2's users for free, and a developer who wrote for OS/2 reached OS/2's users and nobody else. Everybody wrote for Windows, and the Workplace Shell, the best reason to have OS/2, ended up as something its fans described to each other.</p>
+<p>It also ran Windows programs. IBM sold OS/2 as "a better DOS than DOS, and a better Windows than Windows", and it was true. Windows 3.1 programs ran inside it, each protected from the others, and they ran more reliably than on Windows itself. The trouble was what that meant for developers. If you wrote for Windows you reached OS/2's users for free, and if you wrote for OS/2 you reached OS/2's users and nobody else. So everybody wrote for Windows, and the Workplace Shell, the best reason to have OS/2, ended up as something only its fans talked about.</p>
 
-<p>I call that the most important lesson in this book, and I tell it properly in <a href="../design/notes.html">my notes</a>: a compatibility layer competes with the native design for the same developers, and if the layer is good, it wins. It is why Kosmos gives ported code a POSIX library inside its own process and keeps that personality out of the system itself.</p>
+<p>I think that is the most important lesson in this book, and I go through it properly in <a href="../design/notes.html">my notes</a>. A compatibility layer competes with the native design for the same developers, and if the layer is good, the layer wins. That is why Kosmos gives ported code a POSIX library inside its own process and keeps that personality out of the system itself.</p>
 
 <p>I tried OS/2 Warp many times, in several versions, to see what it was like. A ThinkPad notebook we had came with the installation disks, so I installed it, and it worked really nicely. I remember that at the time it was much more secure and much less prone to crashes than Windows, because it had memory protection, real multitasking and the rest.</p>
 
-<p class="note"><b>Still for sale.</b> IBM stopped selling OS/2 in the middle of the 2000s, and it kept going anyway. A company licensed it and sold it on as eComStation, and another sells it today as ArcaOS, to the banks, factories and enthusiasts who never found a reason to leave. Somewhere a cash machine is probably still running it.</p>
+<p class="note"><b>OS/2 today.</b> IBM stopped selling OS/2 in the middle of the 2000s, and it kept going anyway. A company licensed it and sold it as eComStation, and another one sells it today as ArcaOS, to the banks, factories and enthusiasts who never found a reason to leave. Somewhere a cash machine is probably still running it.</p>
 
-<h2 id="beos">BeOS: the Media OS</h2>
+<h2 id="beos">BeOS</h2>
 
 <h3>Where it started for me</h3>
 
-<p>BeOS gets the longest section on this page because it is the system that changed my mind about what was possible. I ran BeOS R5 on a Pentium, on the same PC where Windows could barely keep up with what I asked of it. I downloaded the R5 Personal Edition, which installed inside Windows as a file, and booted it. I was in awe. How could the computer be so fast!? It was the first time I saw, on my own hardware, that an alternative operating system could make a computer feel like a different and much better computer.</p>
+<p>BeOS gets the longest section on this page because it changed my mind about what was possible. I downloaded the BeOS R5 Personal Edition, which installed inside Windows as a file, and booted it on a Pentium. It was the same PC where Windows could barely keep up with what I asked of it. I was in awe. How come the computer was so fast!!!! It was the first time I saw, on my own hardware, that an alternative operating system could make a computer feel like a different and much better computer.</p>
 
-<p>BeOS showed me the path to alternative operating systems. It showed me that the system that came with the PC was only one possible answer, and that another one could do far more with the same machine. I have leaned on BeOS for inspiration ever since. This book is laid out the way the Be Book was, and its manner comes from the BeOS Bible.</p>
+<p>BeOS showed me the path to alternative operating systems. It showed me that the system that came with the PC was only one possible answer, and that another one could do far more with the same machine. I have leaned on BeOS for inspiration ever since. This book is laid out the way the Be Book was, and the way it is written comes from the BeOS Bible.</p>
 
 <h3>The exit from Apple</h3>
 
-<p>Jean-Louis Gassée ran product development at Apple in the late eighties and left in 1990. That year he founded Be, Inc., with Steve Sakoman, another Apple veteran, to build what they felt Apple could no longer build: a new personal computer with a new operating system, designed from scratch for the machines that were coming.</p>
+<p>Jean-Louis Gassée ran product development at Apple in the late eighties and left in 1990. That year he founded Be, Inc. with Steve Sakoman, another Apple veteran. They wanted to build what they felt Apple could no longer build, a new personal computer with a new operating system, designed from scratch for the machines that were coming.</p>
 
 <h3>Two processors are better than one: the BeBox</h3>
 
-<p>The first design used AT&amp;T's Hobbit processor and a set of signal processors. When AT&amp;T gave up on the Hobbit, Be moved to IBM and Motorola's PowerPC. The BeBox, launched in 1995, had two PowerPC 603 processors, when a personal computer with two processors was an exotic thing. On the front were two columns of lights, one for each processor, showing how busy it was. On the back was the GeekPort, for anybody who wanted to wire their own hardware straight into the machine. It was built for exactly the kind of person this book is about.</p>
+<p>The first design used AT&amp;T's Hobbit processor and a set of signal processors. When AT&amp;T gave up on the Hobbit, Be moved to IBM and Motorola's PowerPC. The BeBox came out in 1995 with two PowerPC 603 processors, at a time when a personal computer with two processors was a rare thing. On the front it had two columns of lights, one for each processor, showing how busy it was. On the back it had the GeekPort, for anybody who wanted to wire their own hardware straight into the machine. It was built for exactly the kind of person this book is about.</p>
 
-<p class="note"><b>The lights.</b> The BeBox's load lights did nothing a meter on the screen couldn't do. What they did was make the two processors something you could watch working, and when a demo threw several videos at the machine you could see both columns climb. I like a computer that shows you what it is doing. It invites you to understand it.</p>
+<p class="note"><b>The BeBox's load lights.</b> The BeBox's load lights did nothing a meter on the screen couldn't do. But with them you could watch the two processors work, and when a demo threw several videos at the machine you saw both columns climb. I like a computer that shows you what it is doing, because it makes you want to understand it.</p>
 
 <h3>The demo</h3>
 
-<p>Everybody who saw BeOS in those years remembers the demonstration: several video clips playing at once, in windows you could drag around while they played, with sound, on hardware where any other system struggled with one. The pointer kept moving. The machine seemed to be waiting for you to ask for more.</p>
+<p>Everybody who saw BeOS in those years remembers the demonstration. Several video clips played at once, with sound, in windows you could drag around while they played, on hardware where any other system struggled with one. The pointer kept moving, and the machine still had room for more.</p>
 
-<p>It was all honest engineering. BeOS was threaded all the way through. Every window had its own thread, so a busy program could never stop its own window drawing, let alone anybody else's. The servers that drew the screen and played the sound were processes of their own. Input ran at high priority, because input is what the person is doing. And the whole design came after machines with several processors existed, so it was built for them from the first line. Be called it the Media OS, and the slogan was an accurate description.</p>
+<p>There was no trick to it. BeOS was threaded all the way through. Every window had its own thread, so a busy program could never stop its own window from drawing, let alone anybody else's. The servers that drew the screen and played the sound were separate processes. Input ran at high priority, because input is what the person is doing. And BeOS was designed when machines with several processors already existed, so it was written for them from the start. Be called it the Media OS, and that was simply true.</p>
 
-<p>Then there was BFS, the filesystem, with typed attributes on every file and queries answered from indices the filesystem kept for itself, so that a mailbox was a folder of files and an inbox was a query. I wrote about it at more length in <a href="../design/notes.html">my notes</a>. I have never got over it.</p>
+<p>Then there was BFS, the filesystem. Every file had typed attributes, and queries were answered from indices the filesystem kept for itself, so a mailbox was a folder of files and an inbox was a query. I wrote more about it in <a href="../design/notes.html">my notes</a>. I have never got over it.</p>
 
 <h3>The near-sale to Apple</h3>
 
-<p>By 1996 Apple was in trouble. Its own next-generation operating system, Copland, had failed after years of work. Apple needed a modern system from outside, and BeOS, by then running on Power Macintosh hardware, was the obvious candidate. Gassée knew Apple, and Apple knew BeOS. The talks went on through the autumn of 1996, and the two companies couldn't agree on a price.</p>
+<p>By 1996 Apple was in trouble. Copland, its own next-generation operating system, had failed after years of work. Apple needed a modern system from outside, and BeOS, which by then ran on Power Macintosh hardware, was the obvious candidate. Gassée knew Apple, and Apple knew BeOS. The talks went on through the autumn of 1996, and the two companies couldn't agree on a price.</p>
 
-<p>In December 1996 Apple announced it was buying NeXT instead, for about four hundred million dollars, and Steve Jobs came back with it. Within a year he was running the company. Apple had bought NeXT, and before long NeXT was running Apple. NeXTSTEP became Mac OS X, and Mac OS X became the system on every Mac and, in time, every iPhone. A great deal of the next twenty-five years of personal computing turned on that one decision.</p>
+<p>In December 1996 Apple announced it was buying NeXT instead, for about four hundred million dollars, and Steve Jobs came back with it. Within a year he was running the company. Apple had bought NeXT, and before long NeXT was running Apple. NeXTSTEP became Mac OS X, and Mac OS X became the system on every Mac and later on every iPhone. That one decision shaped a lot of the next twenty-five years of personal computing.</p>
 
-<p class="note"><b>The one that never arrived.</b> Copland was meant to give the Mac what BeOS and NeXTSTEP already had: protected memory, preemptive multitasking, a modern kernel. It was announced, demonstrated, handed to developers in early form, and cancelled in 1996. Its failure is why Apple went shopping, and so why there is a Mac OS X at all.</p>
+<p class="note"><b>Copland.</b> Copland was meant to give the Mac what BeOS and NeXTSTEP already had: protected memory, preemptive multitasking and a modern kernel. It was announced, demonstrated, handed to developers in early form, and cancelled in 1996. Because it failed, Apple went shopping, and that is why there is a Mac OS X at all.</p>
 
 <h3>After Apple</h3>
 
-<p>Be carried on alone. BeOS came to Intel PCs in 1998, and in 2000 release 5 - the one I ran - came with a Personal Edition anybody could download for free. A new system on a PC still had to be installed by somebody, though, and PC makers shipped their machines with Windows under licences from Microsoft that made offering a second system close to impossible. Be turned to "internet appliances", sold almost none, and in 2001 sold what was left to Palm. In 2002 Be sued Microsoft over those licences, and the case was settled in 2003.</p>
+<p>Be carried on alone. BeOS came to Intel PCs in 1998, and in 2000 release 5 (the one I ran) came with a Personal Edition anybody could download for free. But somebody still had to install a new system on a PC, and PC makers shipped their machines with Windows under licences from Microsoft that made offering a second system close to impossible. Be turned to "internet appliances", sold almost none, and in 2001 sold what was left to Palm. In 2002 Be sued Microsoft over those licences, and the case was settled in 2003.</p>
 
-<p>BeOS is the one I still miss. It had the right idea about how a personal computer should feel, and it arrived just when nobody could get a new operating system onto a PC.</p>
+<p>BeOS is the one I still miss. It had the right idea about how a personal computer should feel, and it arrived at exactly the time when nobody could get a new operating system onto a PC.</p>
 
 <h3>What survived of it</h3>
 
-<p>More than you'd think. Haiku began in 2001, as OpenBeOS, to rebuild BeOS from scratch as open source, and it is still going, with the attributes, the queries and the message-passing interface intact and a POSIX layer beside them; <a href="../design/notes.html">my notes</a> say what that layer did to it. Dominic Giampaolo, who wrote BFS, went to Apple, where a filesystem that knows what is in its files turned up again as Spotlight, and he later worked on Apple's filesystem, APFS. And Binder, the mechanism every Android application uses to talk to the system and to other applications, comes from OpenBinder, which was started at Be and carried on at PalmSource. Billions of phones carry a piece of Be's thinking at their centre.</p>
+<p>More than you'd think. Haiku began in 2001, as OpenBeOS, to rebuild BeOS from scratch as open source. It is still going, with the attributes, the queries and the message-passing interface intact and a POSIX layer beside them; <a href="../design/notes.html">my notes</a> say what that layer did to it. Dominic Giampaolo, who wrote BFS, went to Apple. There the idea of a filesystem that knows what is in its files came back as Spotlight, and he later worked on Apple's filesystem, APFS. And Binder, the mechanism every Android application uses to talk to the system and to other applications, comes from OpenBinder, which was started at Be and continued at PalmSource. So there is a piece of Be's work at the centre of billions of phones.</p>
 
-<p>Kosmos carries the rest: its Deskbar, its Tracker, its kits named after Be's, its servers for the screen and the sound, and above all the bet that a desktop should feel instant. <a href="../design/lineage.html">BeOS, QNX and the rest</a> lists exactly what I took and what I left.</p>
+<p>Kosmos takes a lot from it too: its Deskbar, its Tracker, its kits named after Be's, its servers for the screen and the sound, and above all the bet that a desktop should feel instant. <a href="../design/lineage.html">BeOS, QNX and the rest</a> lists exactly what I took and what I left.</p>
 
-<h2>NeXTSTEP: lost, then won everything</h2>
+<h2>NeXTSTEP</h2>
 
-<p>NeXT is the odd one on this page, because it lost and then won everything. Its computers - the Cube in 1988, the slab after it - sold in small numbers to universities and banks, and in 1993 NeXT stopped making hardware and sold its system for other people's machines, as OPENSTEP. It looked like one more beautiful failure.</p>
+<p>NeXT is the odd one on this page, because it lost and then won everything. Its computers (the Cube in 1988, then the slab) sold in small numbers to universities and banks. In 1993 NeXT stopped making hardware and sold its system for other people's machines, as OPENSTEP. It looked like one more great system that had failed.</p>
 
-<p>Then Apple bought it. Rhapsody, the first attempt to turn it into a Mac system, became Mac OS X Server in 1999 and Mac OS X 10.0 in March 2001. NeXTSTEP's frameworks became Cocoa, Interface Builder became part of Apple's tools, Objective-C was the language of every Mac and iPhone application until Swift arrived in 2014, and the Mach and BSD kernel became XNU. The iPhone, in 2007, ran a version of the same system.</p>
+<p>Then Apple bought it. Rhapsody, the first attempt to turn it into a Mac system, became Mac OS X Server in 1999 and Mac OS X 10.0 in March 2001. NeXTSTEP's frameworks became Cocoa and Interface Builder became part of Apple's tools. Objective-C was the language of every Mac and iPhone application until Swift arrived in 2014, and the Mach and BSD kernel became XNU. The iPhone, in 2007, ran a version of the same system.</p>
 
-<p>What died with NeXT was the hardware, and the ideas went on to run most of the computers people carry. It shows how much a system's ideas can be worth when somebody with the means to use them comes along at the right moment. BeOS needed the same luck and didn't get it.</p>
+<p>Only the hardware died with NeXT. Its software ended up running most of the computers people carry around. A system's ideas can be worth a lot when somebody with the means to use them comes along at the right moment. BeOS needed the same luck and didn't get it.</p>
 
-<h2>Plan 9: Unix, finished</h2>
+<h2>Plan 9</h2>
 
-<p>At Bell Labs, from the late eighties, many of the people who had made Unix - Rob Pike, Ken Thompson, Dave Presotto, Phil Winterbottom and others - built its successor, Plan 9 from Bell Labs, named after a famously bad science-fiction film. It went out to universities in 1992 and more widely in 1995.</p>
+<p>At Bell Labs, from the late eighties, many of the people who had made Unix built its successor. Among them were Rob Pike, Ken Thompson, Dave Presotto and Phil Winterbottom. They called it Plan 9 from Bell Labs, after a famously bad science-fiction film. It went out to universities in 1992 and more widely in 1995.</p>
 
-<p>Plan 9 took "everything is a file" all the way. Unix had always had exceptions - devices you configured with <code>ioctl</code>, a network you reached through sockets - and Plan 9 removed them. The network, the window system, processes and devices all appeared as files, served over one protocol, 9P, locally or across the network. And it gave every process its own namespace: each program saw a tree assembled from what it had been given. That is the idea Kosmos leans on hardest, and I tell it in <a href="../design/notes.html">my notes</a>, among the systems I read about and never ran.</p>
+<p>Plan 9 took "everything is a file" all the way. Unix always had exceptions, like devices you configured with <code>ioctl</code> and a network you reached through sockets, and Plan 9 removed them. The network, the window system, processes and devices all appeared as files, served over one protocol, 9P, either locally or across the network. It also gave every process its own namespace, so each program saw a tree built from what it had been given. That is the idea Kosmos leans on hardest, and I tell it in <a href="../design/notes.html">my notes</a>, among the systems I read about and never ran.</p>
 
-<p>Plan 9 asked people to throw away everything they had, and almost nobody did. But its pieces escaped. Thompson and Pike invented UTF-8 for it in 1992, and UTF-8 is now how nearly all the text in the world is stored. Linux's mount namespaces, the base that containers stand on, were inspired by Plan 9's. Its 9P protocol is how QEMU shares a folder with a guest and how Windows reaches the files inside its Linux subsystem. And Pike and Thompson went on to design the Go language at Google.</p>
+<p>Plan 9 asked people to throw away everything they had, and almost nobody did. Its pieces got out anyway. Thompson and Pike invented UTF-8 for it in 1992, and today nearly all the text in the world is stored in UTF-8. Linux's mount namespaces, which containers are built on, were inspired by Plan 9's. QEMU uses its 9P protocol to share a folder with a guest, and Windows uses it to reach the files inside its Linux subsystem. And Pike and Thompson went on to design the Go language at Google.</p>
 
 <h2>The Amiga, after Commodore</h2>
 
-<p>The Amiga came up on <a href="terminal-to-gui.html">the terminal to the GUI</a> as the machine already doing preemptive multitasking and real media in 1985. Through the late eighties and early nineties it had a loyal following: in video, where NewTek's Video Toaster turned it into a television studio and LightWave 3D began; in games; and in the demoscene, where programmers competed to make the hardware do things its designers never imagined.</p>
+<p>I mentioned the Amiga in <a href="terminal-to-gui.html">the terminal to the GUI</a> as the machine that was already doing preemptive multitasking and real media in 1985. Through the late eighties and early nineties it had a loyal following. In video, NewTek's Video Toaster turned it into a television studio, and LightWave 3D began there. It was big in games too, and in the demoscene, where programmers competed to make the hardware do things its designers never imagined.</p>
 
-<p>Commodore didn't keep up. Its later machines improved on the original far less than PCs improved on theirs, and in 1994 the company went bankrupt. The Amiga passed through a series of owners - a German PC maker, which went bankrupt in turn, then Gateway, then smaller companies - and its system carried on in AmigaOS 4 on PowerPC hardware, and in the independent MorphOS and AROS. It lives on the way OS/2 does, for the people who loved it.</p>
+<p>Commodore didn't keep up. Its later machines improved on the original far less than PCs improved on theirs, and in 1994 the company went bankrupt. The Amiga passed through a series of owners: a German PC maker, which went bankrupt in turn, then Gateway, then smaller companies. Its system carried on in AmigaOS 4 on PowerPC hardware, and in the independent MorphOS and AROS. Like OS/2, it is still around for the people who loved it.</p>
 
-<p>What went with Commodore was the habit of designing a personal computer's hardware and operating system together, as one machine, for media. That came back much later - it is what Apple's own chips are - after skipping a generation.</p>
+<p>When Commodore went, so did the habit of designing a personal computer's hardware and operating system together, as one machine, for media. It came back much later, after skipping a generation, and Apple's own chips are that idea again.</p>
 
-<h2>What died, and what survived</h2>
+<h2>What survived</h2>
 
 <table>
 <tr><th>System</th><th>What killed it</th><th>What survived, and where</th></tr>
@@ -113,12 +113,12 @@
 <tr><td>Amiga</td><td>Commodore</td><td>The demoscene, LightWave, the idea of a media machine</td></tr>
 </table>
 
-<p>Read down the middle column and you'll find almost nothing about engineering: a partner's competing product, a buyer's choice, a monopoly's licences, a company's management, a demand too big to meet. In every case the engineering was at least as good as what replaced it.</p>
+<p>If you read down the middle column, there is almost nothing about engineering in it. There is a partner's competing product, a buyer's choice, a monopoly's licences, a company's management and a demand too big to meet. In every case the engineering was at least as good as what replaced it.</p>
 
-<p>I wrote on the first page of <a href="../design/why.html">what Kosmos is</a> that good systems rarely fail for technical reasons, and I believe it more every year. Kosmos has no investors, no customers and nobody it has to stay compatible with, so none of those things can kill it. If it fails, it will fail on its engineering, and that is a test I'm happy to be judged by.</p>
+<p>I wrote on the first page of <a href="../design/why.html">what Kosmos is</a> that good systems rarely fail for technical reasons, and I believe it more every year. Kosmos has no investors, no customers and nobody it has to stay compatible with, so none of those things can kill it. If it fails, it will be because of its engineering, and I'm happy to be judged on that.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
-  <a href="3d.html">Previous: Machines that drew in three dimensions</a>
+  <a href="3d.html">Previous: Silicon Graphics and 3D</a>
   <a class="next" href="today.html">Next: Where operating systems are now</a></nav>
 </body>
 </html>

@@ -19,13 +19,13 @@
 
 <h2>What it is for</h2>
 
-<p>Every monitor carries a small block of bytes, its EDID, that a computer reads over the display cable: who made it, what it is called, how large it is, and which resolutions and refresh rates it takes. Choosing a mode for the screen starts there. The Display Kit is the decoder for those bytes, so that whatever reads a monitor's EDID - a GPU's driver over DisplayPort's AUX channel or HDMI's GMBUS, or the HAL under virtio-gpu - hands the same bytes to the same code.</p>
+<p>Every monitor carries a small block of bytes, its EDID, that a computer reads over the display cable: who made it, what it is called, how large it is, and which resolutions and refresh rates it takes. Choosing a mode for the screen starts there. The Display Kit is the decoder for those bytes, Whatever reads a monitor's EDID (a GPU's driver over DisplayPort's AUX channel or HDMI's GMBUS, or the HAL under virtio-gpu) hands the bytes to this one piece of code.</p>
 
 <p class="note"><b>What is built and what is not.</b> The decoder is built and tested (step D2 of <code>docs/displaymodes.md</code>), and it is linked into the system's image. Nothing calls it yet: reading the M700's monitor's EDID (D3), the list of modes in the Displays page (D4), and setting a mode (D5 onward) are still to be built. There is no Lua door, and the <code>display.lua</code> that the header names as Lua's way to it does not exist yet.</p>
 
 <h2>An example</h2>
 
-<p>A monitor described from its EDID file: who made it, what it calls itself, how large it is, its preferred mode and every other mode it lists. Since nothing on Kosmos hands the kit a monitor's bytes yet, this one runs on the Mac, as the kit's own test does, over an EDID read from a file - Linux keeps every connected monitor's in <code>/sys/class/drm/*/edid</code>, and a QEMU guest's comes from its display device.</p>
+<p>This program describes a monitor from its EDID file: who made it, what it calls itself, how large it is, its preferred mode and every other mode it lists. Nothing on Kosmos hands the kit a monitor's bytes yet, so it runs on the Mac, as the kit's own test does, over an EDID read from a file. Linux keeps every connected monitor's EDID in <code>/sys/class/drm/*/edid</code>, and a QEMU guest's comes from its display device.</p>
 
 <pre class="code">/* edidinfo.c: a monitor, from its EDID, through the Display Kit. */
 
@@ -71,7 +71,7 @@ int main(int argc, char **argv)
     return 0;
 }</pre>
 
-<p>Save it at the top of the tree as <code>edidinfo.c</code> and, on the Mac, build it with the kit beside it - <kbd>cc -std=c11 -I. -o edidinfo edidinfo.c user/kits/display/edid.c</kbd> - then <kbd>./edidinfo</kbd> and an EDID file. The preferred mode is marked with a star. There is no <code>pre.try</code> on this page: at a Kosmos prompt nothing reaches the kit until <code>display.lua</code>, or a driver that calls it, is built.</p>
+<p>Save it at the top of the tree as <code>edidinfo.c</code> and, on the Mac, build it with the kit beside it, <kbd>cc -std=c11 -I. -o edidinfo edidinfo.c user/kits/display/edid.c</kbd>, then run <kbd>./edidinfo</kbd> with an EDID file. The preferred mode is marked with a star. There is no <code>pre.try</code> on this page, because at a Kosmos prompt nothing reaches the kit until <code>display.lua</code>, or a driver that calls it, is built.</p>
 
 <h2>The C interface</h2>
 
@@ -107,13 +107,13 @@ int main(int argc, char **argv)
 <tr><td><code>nmodes</code>, <code>modes</code></td><td>Up to 64 modes</td></tr>
 </table>
 
-<p>Each <code>edid_mode</code> has its <code>width</code> and <code>height</code>, the sync and total timings, <code>clock_khz</code>, <code>refresh_mhz</code> (thousandths of a hertz), its <code>source</code> - a detailed timing, a DisplayID timing, a CTA-861 detailed timing or video code, a standard timing, the established timings - and <code>flags</code> (preferred, interlaced, native, sync polarities, computed by CVT or GTF rather than taken from a table). Modes are taken in that order of sources, and of two modes of one size at one refresh, to the hertz, the first is kept.</p>
+<p>Each <code>edid_mode</code> has its <code>width</code> and <code>height</code>, the sync and total timings, <code>clock_khz</code>, <code>refresh_mhz</code> (thousandths of a hertz), its <code>source</code> (a detailed timing, a DisplayID timing, a CTA-861 detailed timing or video code, a standard timing, the established timings) and <code>flags</code> (preferred, interlaced, native, sync polarities, computed by CVT or GTF rather than taken from a table). Modes are taken in that order of sources, and of two modes of one size at one refresh, to the hertz, the first is kept.</p>
 
 <h2>How it is built</h2>
 
-<p>One file, <code>user/kits/display/edid.c</code>. <b>The layout is Linux's, v6.12</b> - <code>drm_edid.h</code> for the block's fields and descriptors, <code>drm_edid.c</code> for how each kind of timing becomes a mode and for the DMT, established and CTA mode tables, which <code>edid.c</code> carries converted, <code>drm_displayid.c</code> for DisplayID, and <code>drm_modes.c</code> for the CVT and GTF formulas. Where the decoder departs from DRM it says so beside the code.</p>
+<p>The kit is one file, <code>user/kits/display/edid.c</code>. <b>The layout follows Linux v6.12</b>: <code>drm_edid.h</code> for the block's fields and descriptors, <code>drm_edid.c</code> for how each kind of timing becomes a mode and for the DMT, established and CTA mode tables, which <code>edid.c</code> carries converted, <code>drm_displayid.c</code> for DisplayID, and <code>drm_modes.c</code> for the CVT and GTF formulas. Where the decoder departs from DRM it says so beside the code.</p>
 
-<p><code>tools/test_edid.c</code> holds it on the Mac to fixtures: QEMU's own EDIDs at 1920 by 1080, 3440 by 1440 and 5120 by 2160 - the last wider than a detailed timing can say, so it is in a DisplayID extension - with every expectation read off the bytes by hand rather than off the decoder; then blocks built for each path QEMU does not take, and each way an EDID can be wrong. Its control moves one byte in each fixture, keeping the block's sum right, and the run must fail.</p>
+<p><code>tools/test_edid.c</code> tests it on the Mac against fixtures. The first are QEMU's own EDIDs at 1920 by 1080, 3440 by 1440 and 5120 by 2160 (the last is wider than a detailed timing can express, so it is in a DisplayID extension), and every expectation for them was read off the bytes by hand, independently of the decoder. Then there are blocks built for each path QEMU does not take, and for each way an EDID can be wrong. Its control moves one byte in each fixture, keeping the block's sum right, and the run must fail.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="debug.html">Previous: The Debug Kit</a>

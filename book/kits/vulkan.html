@@ -14,17 +14,17 @@
 
 <p class="part">Programming Kosmos - The kits</p>
 <h1>The Vulkan Kit</h1>
-<p class="lead">What every C program drawing or computing with Vulkan on Kosmos starts from: the device, memory, a recording, a pipeline and a window's swapchain, written once.</p>
+<p class="lead">The code every C program that draws or computes with Vulkan on Kosmos starts from: the device, memory, a recording, a pipeline and a window's swapchain, written once.</p>
 
 <h2>What it is for</h2>
 
-<p>Vulkan is wordy: an instance, a physical device, a logical device, a queue, a pool, a command buffer, memory types, barriers - before the first triangle. The kit is that work done once, for the C that needs it: the <a href="3d.html">3D Kit</a> on Vulkan, which Flight draws with; the LLM Kit's tensors, which Xavier's model runs on; Quake III's renderer; and <code>vulkantest</code>, which holds the driver to its pictures. It was <code>vulkantest.c</code>'s own until the 3D Kit needed the same, and a second copy is what a kit exists to prevent.</p>
+<p>Vulkan is wordy. Before the first triangle you need an instance, a physical device, a logical device, a queue, a pool, a command buffer, memory types and barriers. The kit does that work once for the C that needs it: the <a href="3d.html">3D Kit</a> on Vulkan, which Flight draws with; the LLM Kit's tensors, which Xavier's model runs on; Quake III's renderer; and <code>vulkantest</code>, which holds the driver to its pictures. The code belonged to <code>vulkantest.c</code> until the 3D Kit needed the same thing, and avoiding a second copy is what a kit is for.</p>
 
-<p><b>There is no Vulkan loader.</b> Nothing in Kosmos is loaded at run time, so the driver is linked into the image, and its <code>vk_icdGetInstanceProcAddr</code> is the one door the kit looks every function up through, as a loader would. Under QEMU the driver is <b>lavapipe</b> - Mesa's Vulkan on llvmpipe, which runs on the processor; on the ThinkCentre M700 it is <b>anv</b>, Intel's, on the GPU. A window is a surface through Kosmos's own <code>VK_KOSMOS_surface</code>.</p>
+<p><b>There is no Vulkan loader.</b> Nothing in Kosmos is loaded at run time, so the driver is linked into the image. The kit looks up every function through the driver's <code>vk_icdGetInstanceProcAddr</code>, as a loader would. Under QEMU the driver is <b>lavapipe</b>, Mesa's Vulkan on llvmpipe, which runs on the processor. On the ThinkCentre M700 it is <b>anv</b>, Intel's driver, on the GPU. A window is a surface through Kosmos's own <code>VK_KOSMOS_surface</code>.</p>
 
 <h2>Reaching it</h2>
 
-<p><b>From C only.</b> Lua's doors to the same machinery are the <a href="gl.html">GL Kit</a>, the <a href="3d.html">3D Kit</a> and the <a href="game.html">Game Kit</a>, each written on this one, and there is no kit by this name at the prompt:</p>
+<p><b>From C only.</b> From Lua, the same machinery is reached through the <a href="gl.html">GL Kit</a>, the <a href="3d.html">3D Kit</a> and the <a href="game.html">Game Kit</a>, which are each written on this one. There is no kit by this name at the prompt:</p>
 
 <pre class="try" data-expect="there is no kit called vulkan"><kbd>kosmos&gt; kits vulkan</kbd>
 kits: there is no kit called vulkan
@@ -32,11 +32,11 @@ kits: there is no kit called vulkan
 
 <pre class="code">#include "kits/vulkan/kvk.h"        /* user/kits/vulkan/: kvk.h and kvk.c */</pre>
 
-<p>An image that uses it links <code>kvk.c</code> and a driver - the Makefile's <code>KVK_OBJS</code> beside Mesa's - so it is an image of its own, as <code>vulkantest.elf</code> and <code>k3dvk.elf</code> are, named in a program's header. A Vulkan image cannot be built by the <a href="tcc.html">C Kit</a>: the driver is not in the developer files.</p>
+<p>An image that uses it links <code>kvk.c</code> and a driver (the Makefile's <code>KVK_OBJS</code> beside Mesa's), so it is an image of its own, like <code>vulkantest.elf</code> and <code>k3dvk.elf</code>, named in a program's header. The <a href="tcc.html">C Kit</a> cannot build a Vulkan image, because the driver is not in the developer files.</p>
 
 <h2>An example</h2>
 
-<p>The smallest whole use of the kit: the device opened for compute, a buffer the processor maps, a recording that fills it on the device, submitted and waited for, and the buffer read back. Written as a kit function in an image linked with <code>KVK_OBJS</code> and lavapipe, as <code>vulkantest.c</code> is, it answers the device's name, how long the device took, and whether every word came back as written:</p>
+<p>This is the smallest complete use of the kit. It opens the device for compute, makes a buffer the processor maps, records a fill of it on the device, submits that and waits, and reads the buffer back. It is written as a kit function in an image linked with <code>KVK_OBJS</code> and lavapipe, as <code>vulkantest.c</code> is, and it returns the device's name, how long the device took, and whether every word came back as written:</p>
 
 <pre class="code">#include &lt;stdint.h&gt;
 
@@ -85,17 +85,17 @@ done:
     return 1;
 }</pre>
 
-<p>Under QEMU it says <i>llvmpipe</i> as the device; a failure says which step and which <code>VkResult</code> - <i>device/-3</i> - because every call of the kit leaves that in <code>v.why</code> rather than printing. A real shader is the same with <code>kvk_compute_make</code> and <code>kvk_compute_dispatch</code> in place of the fill; <code>vulkantest.c</code>'s <code>compute</code> is one, its SPIR-V compiled at build time by <code>glslangValidator</code> into a header.</p>
+<p>Under QEMU it names <i>llvmpipe</i> as the device. A failure says which step and which <code>VkResult</code>, for example <i>device/-3</i>, because every call of the kit leaves that in <code>v.why</code> and prints nothing. A real shader works the same way with <code>kvk_compute_make</code> and <code>kvk_compute_dispatch</code> in place of the fill. <code>vulkantest.c</code>'s <code>compute</code> is one, with its SPIR-V compiled into a header at build time by <code>glslangValidator</code>.</p>
 
 <h2>Functions</h2>
 
-<p>Every call that can fail answers 1, or 0 with the step and the <code>VkResult</code> in <code>v-&gt;why</code>. <code>KVK_STEP(v, call, what)</code> is the same for a Vulkan call of one's own: on failure it fills <code>why</code> and goes to the caller's <code>done:</code>.</p>
+<p>Every call that can fail answers 1, or 0 with the step and the <code>VkResult</code> in <code>v-&gt;why</code>. <code>KVK_STEP(v, call, what)</code> does the same for a Vulkan call of your own. On failure it fills <code>why</code> and jumps to the caller's <code>done:</code>.</p>
 
 <h3>The device</h3>
 
 <dl>
 <dt>int kvk_open(struct kvk *v, const char *program, int flags)</dt>
-<dd>The instance, the device, its queue, a command pool and a command buffer. <code>KVK_WINDOWED</code> adds surfaces and swapchains; <code>KVK_COMPUTE</code> asks for what tensor shaders use that the device can give - set in <code>v-&gt;tensors</code> as <code>KVK_HAS_STORAGE16</code>, <code>_STORAGE8</code>, <code>_FLOAT16</code>, <code>_INT8</code>, <code>_INT16</code>, <code>_SUBGROUP_SIZE</code> - and push descriptors, which it must have. <code>v-&gt;device_name</code> is set as soon as the device is found, so a failure after it still says which device. The struct holds every Vulkan function the kit's users call, looked up through the door: <code>v.vkCmdFillBuffer</code>, <code>v.vkCreateBuffer</code> and the rest.</dd>
+<dd>The instance, the device, its queue, a command pool and a command buffer. <code>KVK_WINDOWED</code> adds surfaces and swapchains; <code>KVK_COMPUTE</code> asks for whatever tensor shaders use that the device can give (set in <code>v-&gt;tensors</code> as <code>KVK_HAS_STORAGE16</code>, <code>_STORAGE8</code>, <code>_FLOAT16</code>, <code>_INT8</code>, <code>_INT16</code>, <code>_SUBGROUP_SIZE</code>), and for push descriptors, which it must have. <code>v-&gt;device_name</code> is set as soon as the device is found, so a failure after it still says which device. The struct holds every Vulkan function the kit's users call, looked up through the driver: <code>v.vkCmdFillBuffer</code>, <code>v.vkCreateBuffer</code> and the rest.</dd>
 <dt>void kvk_close(struct kvk *v)</dt>
 <dd>Everything <code>kvk_open</code> made, destroyed.</dd>
 <dt>uint32_t kvk_memory_type(const struct kvk *v, uint32_t bits, VkMemoryPropertyFlags want)</dt>
@@ -108,7 +108,7 @@ done:
 <dt>int kvk_buffer_make(v, struct kvk_buffer *b, VkDeviceSize size, VkBufferUsageFlags usage, const char *what)</dt>
 <dt>int kvk_buffer_make_storage(v, b, size, what)</dt>
 <dt>void kvk_buffer_free(v, b)</dt>
-<dd>A buffer the processor maps - <code>b-&gt;bytes</code> - for any usage; or, for compute, a storage buffer in memory that is mapped, coherent, and the device's own and cached where it has such memory, so results and weights read back at the processor's speed.</dd>
+<dd>A buffer the processor maps (<code>b-&gt;bytes</code>) for any usage. Or, for compute, a storage buffer in memory that is mapped, coherent, and the device's own and cached where it has such memory, so results and weights read back at the processor's speed.</dd>
 <dt>int kvk_image_make(v, struct kvk_image *i, VkFormat format, uint32_t width, uint32_t height, VkImageUsageFlags usage, VkImageAspectFlags aspect, const char *what)</dt>
 <dt>void kvk_image_free(v, i)</dt>
 <dd>An image in the device's own memory, and a view of all of it.</dd>
@@ -127,17 +127,17 @@ done:
 <dt>int kvk_time_start(v), void kvk_time_end(v), double kvk_time_ms(v)</dt>
 <dd>The device's own time between the two, read after the submit: milliseconds, or -1 where the queue keeps no time. Start always answers 1, so it can sit in a chain of steps.</dd>
 <dt>void kvk_marks_start(v), void kvk_mark(v), uint32_t kvk_marks_read(v, double *ms, uint32_t room)</dt>
-<dd>The device's time at up to <code>KVK_MARKS</code> (512) points of one recording - a mark after each barrier says how long the work before it took. Read after the submit, as the milliseconds between each mark and the one before.</dd>
+<dd>The device's time at up to <code>KVK_MARKS</code> (512) points of one recording. A mark after each barrier says how long the work before it took. Read after the submit, as the milliseconds between each mark and the one before.</dd>
 </dl>
 
 <h3>Drawing</h3>
 
 <dl>
 <dt>int kvk_pipeline(v, VkPipeline *out, VkPipelineLayout layout, const struct kvk_pipeline_shape *shape)</dt>
-<dd>A pipeline drawing triangles into one colour image. The shape: <code>vert</code> and <code>frag</code> SPIR-V with their sizes, the vertex <code>input</code>, <code>width</code> and <code>height</code>, the colour <code>format</code> and a <code>depth</code> format (<code>VK_FORMAT_UNDEFINED</code> for none), <code>cull</code>, <code>depth_off</code> (drawn without testing or writing depth - a sky drawn first), <code>blend</code> (laid over what is there by its alpha), and <code>bias_constant</code> and <code>bias_slope</code> for a shadow map.</dd>
+<dd>A pipeline drawing triangles into one colour image. The shape: <code>vert</code> and <code>frag</code> SPIR-V with their sizes, the vertex <code>input</code>, <code>width</code> and <code>height</code>, the colour <code>format</code> and a <code>depth</code> format (<code>VK_FORMAT_UNDEFINED</code> for none), <code>cull</code>, <code>depth_off</code> (drawn without testing or writing depth, as for a sky drawn first), <code>blend</code> (laid over what is there by its alpha), and <code>bias_constant</code> and <code>bias_slope</code> for a shadow map.</dd>
 <dt>int kvk_sampled_layout(v, VkDescriptorSetLayout *out)</dt>
 <dt>int kvk_sampled_set(v, layout, VkSampler sampler, VkImageView view, VkDescriptorPool *pool, VkDescriptorSet *set)</dt>
-<dd>The layout of one combined image and sampler at binding 0, for fragment shaders, and one set of it in a pool of its own, which goes when the pool does - the shape a texture takes.</dd>
+<dd>The layout of one combined image and sampler at binding 0, for fragment shaders, and one set of it in a pool of its own, which goes when the pool does. This is the shape a texture takes.</dd>
 <dt>int kvk_swapchain_open(v, struct kvk_swapchain *s, struct kw_window *window), void kvk_swapchain_close(v, s)</dt>
 <dd>A <a href="window.html">Window Kit</a> window as a surface and its swapchain: FIFO, <code>B8G8R8A8_UNORM</code>, opaque. Its extent is in <code>s-&gt;extent</code> once known, failure or not.</dd>
 <dt>int kvk_acquire(v, s) &rarr; index | -1</dt>
@@ -150,21 +150,21 @@ done:
 <dl>
 <dt>int kvk_compute_make(v, struct kvk_compute *c, const uint32_t *spirv, size_t spirv_bytes, uint32_t buffers, uint32_t push_bytes, const uint32_t *spec, uint32_t nspec, const char *what)</dt>
 <dt>void kvk_compute_free(v, c)</dt>
-<dd>A compute pipeline over <code>buffers</code> storage buffers (at most <code>KVK_COMPUTE_BUFFERS</code>, 8), given when each dispatch is recorded, with <code>push_bytes</code> of push constants and <code>nspec</code> four-byte specialisation constants, ids from 0 - which is how llama.cpp's shaders take their block sizes.</dd>
+<dd>A compute pipeline over <code>buffers</code> storage buffers (at most <code>KVK_COMPUTE_BUFFERS</code>, 8), given when each dispatch is recorded, with <code>push_bytes</code> of push constants and <code>nspec</code> four-byte specialisation constants, ids from 0. That is how llama.cpp's shaders take their block sizes.</dd>
 <dt>void kvk_compute_dispatch(v, c, const struct kvk_span *spans, const void *push, uint32_t x, uint32_t y, uint32_t z)</dt>
-<dd>Recorded: <code>c</code> bound, its buffers given as spans - <code>{ buffer, offset, range }</code>, a range of 0 being to the end - its push constants, and <code>x</code> by <code>y</code> by <code>z</code> workgroups.</dd>
+<dd>Recorded: <code>c</code> bound, its buffers given as spans (<code>{ buffer, offset, range }</code>, where a range of 0 means to the end), its push constants, and <code>x</code> by <code>y</code> by <code>z</code> workgroups.</dd>
 <dt>void kvk_compute_barrier(v)</dt>
-<dd>Recorded: what the dispatches and transfers before it wrote is what the dispatches after it read - and, at the end of a recording, what the processor reads.</dd>
+<dd>Recorded: what the dispatches and transfers before it wrote is what the dispatches after it read, and at the end of a recording, what the processor reads.</dd>
 </dl>
 
-<p><code>user/kits/vulkan/kvk.h</code> is the authority; where this list and it disagree, it is right.</p>
+<p><code>user/kits/vulkan/kvk.h</code> is the authority. Where this list and the header disagree, the header is right.</p>
 
 <h2>How it is built</h2>
 
 <ul>
-<li><b>One C file and its header</b>, <code>user/kits/vulkan/kvk.c</code> and <code>kvk.h</code>, which prints nothing: a failure is a word in <code>why</code> for the caller to say.</li>
-<li><b>Regions, not messages</b>: a window's swapchain images are the window's shared pictures, as every Kosmos window's are, and a compute buffer is memory the process maps.</li>
-<li><b>One driver an image</b>: two of Mesa's drivers cannot share an image, each carrying its own copy of Mesa's Vulkan runtime, so a program names one image a driver - <code>-- kosmos: image k3dvk.elf</code>, and <code>-- kosmos: image on intel-gpu k3dvk-anv.elf</code> for a machine with an Intel display controller.</li>
+<li><b>One C file and its header</b>, <code>user/kits/vulkan/kvk.c</code> and <code>kvk.h</code>, which prints nothing. A failure is a word in <code>why</code> for the caller to report.</li>
+<li><b>Regions</b>: a window's swapchain images are the window's shared pictures, as every Kosmos window's are, and a compute buffer is memory the process maps.</li>
+<li><b>One driver per image</b>: two of Mesa's drivers cannot share an image, each carrying its own copy of Mesa's Vulkan runtime, so a program names one image per driver: <code>-- kosmos: image k3dvk.elf</code>, and <code>-- kosmos: image on intel-gpu k3dvk-anv.elf</code> for a machine with an Intel display controller.</li>
 <li>The design is <code>docs/gpu3d.md</code> §5.1.</li>
 </ul>
 

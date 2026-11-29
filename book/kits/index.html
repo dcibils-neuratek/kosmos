@@ -18,14 +18,14 @@
 
 <h2>What a kit is</h2>
 
-<p>Kosmos draws one distinction more often than any other: <b>a kit is code you run; a server is someone you ask.</b> A server is another process, reached by a message. A kit is a library that runs inside the program that uses it, on that program's own threads, with nothing between them. It is written in C when what it does is a loop - an inflater, a cipher, a rasteriser, a decoder - because that is the one kind of code where C buys a large factor and Lua does not. A program decides what to do; the kit does the byte work.</p>
+<p>The distinction Kosmos uses most is this one: <b>a kit is code you run; a server is someone you ask.</b> A server is another process, and you reach it with a message. A kit is a library that runs inside the program that uses it, on that program's own threads, with nothing in between. It is written in C when what it does is a loop, like an inflater, a cipher, a rasteriser or a decoder, because that is the kind of code where C is many times faster than Lua. The program decides what to do, and the kit does the work on the bytes.</p>
 
 <p>A Lua program reaches most kits the same way it reaches a Lua library:</p>
 
 <pre class="code">local compress = use("/Kosmos/Kits/compress")   -- a kit, in C
 local ui = use("/Kosmos/Libraries/ui.lua")      -- a library, in Lua</pre>
 
-<p>The two lines look alike on purpose. Which language a library is written in is not something its caller should have to know, and a library whose hot loop moves into C later changes no call site. <code>use</code> on a path under <code>/Kosmos/Kits</code> asks the runtime for the table that kit builds (<code>sys.kit</code>, in <code>user/init/sys_user.c</code>); a kit that this image does not carry is an error that names it. Kits come through the namespace rather than as globals so the rule the rest of the system runs on still holds: a program that was not given <code>use</code> has no kits.</p>
+<p>The two lines look alike on purpose. The caller should not have to know which language a library is written in, and if a library's hot loop moves into C later, no call site changes. <code>use</code> on a path under <code>/Kosmos/Kits</code> asks the runtime for the table that kit builds (<code>sys.kit</code>, in <code>user/init/sys_user.c</code>). Asking for a kit this image does not carry gives an error that names it. Kits come through the namespace and are not globals, so the rule the rest of the system follows still holds: a program that was not given <code>use</code> has no kits.</p>
 
 <p>Not every kit has a Lua door. Some are reached in other ways, and each page says which:</p>
 
@@ -55,7 +55,7 @@ kits &lt;name&gt; to see one.  use("/Kosmos/Kits/&lt;name&gt;") to use it.
   sha256_begin     function
 </pre>
 
-<p>The source of each kit is in <code>user/kits/<i>name</i>/</code>, one directory a kit. The file that ends in <code>_kosmos.c</code> is usually the Lua door; the header beside it is the door for C. Pixels never become a Lua table and bytes that go from one C stage to the next never become a Lua string: when the data is large, a kit takes the address of a <i>region</i> - pages the program owns, made with <code>use("/Kosmos/Libraries/regions.lua")</code> - and works on the bytes where they lie.</p>
+<p>The source of each kit is in <code>user/kits/<i>name</i>/</code>, one directory a kit. The file that ends in <code>_kosmos.c</code> is usually the Lua door, and the header beside it is the door for C. Pixels never become a Lua table, and bytes that go from one C stage to the next never become a Lua string. When the data is large, a kit takes the address of a <i>region</i> (pages the program owns, made with <code>use("/Kosmos/Libraries/regions.lua")</code>) and works on the bytes where they are.</p>
 
 <h2>Every kit</h2>
 
@@ -117,7 +117,7 @@ kits &lt;name&gt; to see one.  use("/Kosmos/Kits/&lt;name&gt;") to use it.
 
 <h2>What has no page</h2>
 
-<p>The directories in <code>user/kits/</code> whose names end in <code>test</code> - <code>anvtest</code>, <code>apptest</code>, <code>curltest</code>, <code>icutest</code> and the rest - are test kits: each is linked into one suite's own image to hold a ported library to its tests, and no program uses them, so they get no page; <code>vkcts</code>, Khronos's Vulkan conformance suite, is one too although its name does not say so. <code>user/kits/kitenv.c</code> is not a kit but what several kits share to find a capability or a library in the program they run in. And <code>/Kosmos/Kits/fractal</code>, which <code>kits</code> lists, is GPU Fractal's own processor half; its source is the application's, in <code>user/bin/apps/fractal/</code>.</p>
+<p>The directories in <code>user/kits/</code> whose names end in <code>test</code> (<code>anvtest</code>, <code>apptest</code>, <code>curltest</code>, <code>icutest</code> and the rest) are test kits. Each is linked into one suite's own image to hold a ported library to its tests. No program uses them, so they get no page. <code>vkcts</code>, Khronos's Vulkan conformance suite, is one too, although its name does not say so. <code>user/kits/kitenv.c</code> is code several kits share to find a capability or a library in the program they run in, and it is not a kit itself. And <code>/Kosmos/Kits/fractal</code>, which <code>kits</code> lists, is GPU Fractal's own processor half. Its source belongs to the application, in <code>user/bin/apps/fractal/</code>.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="../programming/libraries.html">Previous: The libraries</a>

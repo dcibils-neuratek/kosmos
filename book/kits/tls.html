@@ -14,13 +14,13 @@
 
 <p class="part">Programming Kosmos - The kits</p>
 <h1>The TLS Kit</h1>
-<p class="lead">A TCP connection made secure: HTTPS's encryption and its certificates, checked against the roots the system carries, on BearSSL.</p>
+<p class="lead">TLS over a TCP connection, on BearSSL: the encryption HTTPS uses, and certificates checked against the roots the system carries.</p>
 
 <h2>What it is for</h2>
 
-<p>Anything in Kosmos that speaks to a server over TLS goes through it. From Lua, <code>http.lua</code> and <code>netstream.lua</code> wrap a <a href="network.html">Network Kit</a> connection in it for HTTPS, and Mail's <code>imap.lua</code>, <code>smtp.lua</code> and <code>pop3.lua</code>, <code>download.lua</code> and <code>radio.lua</code> use it too. From C, the same core, <code>tls_core.h</code>, is used by the tile server and the Network Kit's downloads, so whom to trust, the clock and the randomness are decided once.</p>
+<p>Anything in Kosmos that speaks to a server over TLS goes through it. From Lua, <code>http.lua</code> and <code>netstream.lua</code> wrap a <a href="network.html">Network Kit</a> connection in it for HTTPS, and Mail's <code>imap.lua</code>, <code>smtp.lua</code> and <code>pop3.lua</code>, <code>download.lua</code> and <code>radio.lua</code> use it too. From C, the tile server and the Network Kit's downloads use the same core, <code>tls_core.h</code>. So whom to trust, which clock and which randomness are decided in one place.</p>
 
-<p><b>Nothing here blocks.</b> Each call moves what can move - records out to the connection, records in from it - and returns. A caller waits on the connection itself (<code>conn:wait</code>, <code>net.poll</code>) and asks again, as it would for plain TCP.</p>
+<p><b>Nothing here blocks.</b> Each call moves whatever records can move, out to the connection or in from it, and returns. A caller waits on the connection itself (<code>conn:wait</code>, <code>net.poll</code>) and asks again, as it would for plain TCP.</p>
 
 <h2>Reaching it</h2>
 
@@ -34,7 +34,7 @@
 
 <h2>An example</h2>
 
-<p>A page fetched over HTTPS by hand: the name looked up and a TCP connection opened with the Network Kit, made secure with <code>tls.client</code>, a request written once the handshake lets it, and the answer read until the server closes. Then the answer's first line, whether the certificate checked out, and the counts are printed. Save it as <code>/Home/https.lua</code> and type <code>cd /Home</code> and <code>./https.lua</code>; it works under QEMU's own network:</p>
+<p>This program fetches a page over HTTPS by hand. It looks up the name and opens a TCP connection with the Network Kit, then starts TLS on it with <code>tls.client</code>. It writes the request once the handshake allows it and reads the answer until the server closes. Then it prints the answer's first line, whether the certificate checked out, and the counts. Save it as <code>/Home/https.lua</code> and type <code>cd /Home</code> and <code>./https.lua</code>; it works under QEMU's own network:</p>
 
 <pre class="code">local net = use("/Kosmos/Kits/network")
 local tls = use("/Kosmos/Kits/tls")
@@ -78,13 +78,13 @@ print(("%d bytes, %s"):format(#reply, t:resumed() and "a session resumed" or "a 
 t:close()
 conn:close()</pre>
 
-<p>Run it twice: the second time the kit offers back the session the first one made, and the server may take it, skipping the key exchange.</p>
+<p>Run it twice. The second time, the kit offers back the session the first run made, and if the server takes it, the key exchange is skipped.</p>
 
 <h2>Functions</h2>
 
 <dl>
 <dt>tls.client(conn, name [, options]) &rarr; t</dt>
-<dd>A client over <code>conn</code>, anything with <code>write(bytes)</code> answering how many it took and <code>read(most)</code> answering bytes or nil - a Network Kit connection. <code>name</code> is the server's name, sent as SNI and held to its certificate. <code>options</code>: <code>anchors</code>, a list of up to four extra trusted certificates in DER, for a server of one's own; and <code>insecure = true</code>, which lets a connection whose certificate did not check out open anyway - Open anyway, which <code>t:trusted()</code> then reports. An error, <i>tls.client: </i> and why, when it cannot start: no randomness on this machine, or more than four anchors.</dd>
+<dd>A client over <code>conn</code>, which can be anything with <code>write(bytes)</code> answering how many it took and <code>read(most)</code> answering bytes or nil. In practice it is a Network Kit connection. <code>name</code> is the server's name, sent as SNI and held to its certificate. <code>options</code>: <code>anchors</code>, a list of up to four extra trusted certificates in DER, for a server of one's own; and <code>insecure = true</code>, which lets a connection open even though its certificate did not check out (the Open anyway choice). <code>t:trusted()</code> then reports it. An error, <i>tls.client: </i> and why, when it cannot start: no randomness on this machine, or more than four anchors.</dd>
 <dt>tls.anchors</dt>
 <dd>How many trusted roots the image carries.</dd>
 </dl>
@@ -93,9 +93,9 @@ conn:close()</pre>
 
 <dl>
 <dt>t:write(bytes) &rarr; taken</dt>
-<dd>Plaintext into the engine; how many bytes it took - 0 until the handshake is done.</dd>
+<dd>Plaintext into the engine. Answers how many bytes it took, which is 0 until the handshake is done.</dd>
 <dt>t:flush()</dt>
-<dd>What was written sent now, rather than when a record fills.</dd>
+<dd>Sends what was written now, without waiting for a record to fill.</dd>
 <dt>t:read() &rarr; bytes | nil</dt>
 <dd>The plaintext that has arrived, or nil when none has.</dd>
 <dt>t:state() &rarr; "handshake" | "open" | "closed", why, number, certificate</dt>
@@ -111,18 +111,18 @@ conn:close()</pre>
 <h2>What it decides</h2>
 
 <ul>
-<li><b>Whom to trust</b>: Mozilla's roots, from <code>assets/ca/cacert.pem</code> (curl's copy), turned into BearSSL's anchors at build time by <code>brssl ta</code> into <code>build/host/tls_anchors.c</code> - plus a caller's own anchors.</li>
+<li><b>Whom to trust</b>: Mozilla's roots, from <code>assets/ca/cacert.pem</code> (curl's copy), turned into BearSSL's anchors at build time by <code>brssl ta</code> into <code>build/host/tls_anchors.c</code>, plus any anchors a caller adds.</li>
 <li><b>The clock</b>: a certificate's dates are held to the machine's own clock, so a machine whose clock is wrong refuses certificates that are good.</li>
 <li><b>The randomness</b>: <code>SYS_ENTROPY</code>, the kernel's tested source (RDRAND, or virtio-rng under QEMU). A machine with none cannot make a client.</li>
-<li><b>Sessions</b> are kept a name at a time and offered back only to a connection whose certificate checked out - never to one opened anyway.</li>
+<li><b>Sessions</b> are kept one per name and offered back only to a connection whose certificate checked out. A connection opened anyway never gets one.</li>
 </ul>
 
 <h2>How it is built</h2>
 
 <ul>
 <li><b>BearSSL 0.6</b>, vendored unchanged; the decisions are <code>user/kits/tls/tls_core.c</code>'s, and <code>tls_kosmos.c</code> is the Lua door, moving a connection's bytes through its own <code>read</code> and <code>write</code>.</li>
-<li><b>C, all of it</b>, as every cipher in Kosmos is (the <a href="crypto.html">Crypto Kit</a>): Lua is handed the operation and never the arithmetic.</li>
-<li>Records cross between the engine and the connection's rings as Lua strings - a TLS connection from Lua is a message-sized path, not a stream path. A large download goes through <code>net.download</code> instead, where TLS runs in C between the ring and the caller's region.</li>
+<li><b>All of it is C</b>, as every cipher in Kosmos is (the <a href="crypto.html">Crypto Kit</a>). Lua asks for the operation and never does the arithmetic.</li>
+<li>Records cross between the engine and the connection's rings as Lua strings, so a TLS connection from Lua is meant for message-sized traffic. A large download goes through <code>net.download</code> instead, where TLS runs in C between the ring and the caller's region.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

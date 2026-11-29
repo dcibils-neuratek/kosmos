@@ -20,7 +20,7 @@
 
 <p>The Camera application records with it, through <code>/Kosmos/Libraries/camera.lua</code>'s <code>record_start</code>, <code>record_take</code> and <code>record_stop</code>. The kit takes each frame straight from the camera driver's ring, encodes it, and adds it to a file it is putting together in memory; when the recording stops, the whole file is written to the disk in one write.</p>
 
-<p><b>Timed by the clock, not by a frame count.</b> Each frame is stamped with the counter at the moment it was taken, and shown until the next one's time. A machine that encodes more slowly than the camera sends makes a recording with fewer frames that still plays at the speed things happened. A recording is never mirrored: the kit takes the camera's own bytes, and the mirror a person sees is the window's.</p>
+<p><b>Frames are timed by the clock.</b> Each frame is stamped with the counter at the moment it was taken, and shown until the next one's time. A machine that encodes more slowly than the camera sends makes a recording with fewer frames that still plays at the speed things happened. A recording is never mirrored. The kit takes the camera's own bytes, and the mirrored picture a person sees is drawn by the window.</p>
 
 <p>H.264 was chosen because every player reads it. The recording has pictures only; sound joins it as a later step of the media graph (<code>docs/mediagraph.md</code>, G5), which is not built yet.</p>
 
@@ -88,7 +88,7 @@ nil	a recording is an even width and height, 4096 at most
 <dd>How much working memory a recording of that size needs. Nil and <i>a recording is an even width and height, 4096 at most</i> when it cannot be recorded.</dd>
 
 <dt>record.open{ work, work_bytes, out, out_bytes, width, height, fps } &rarr; recording | nil, why</dt>
-<dd>Begins a recording. <b>Both memories are the caller's regions</b>, mapped, by address and size: <code>work</code> for the encoder's frames and the file's tables, at least <code>work_bytes(width, height)</code>; and <code>out</code>, where the file is put together. A process's heap is 2 MB and the encoder alone wants more than that at 640 by 480, which is why they are regions. <code>fps</code> is 30 unless said. Nil and <i>a recording wants its two regions and a size</i> when one is missing.</dd>
+<dd>Begins a recording. <b>Both pieces of memory are the caller's regions</b>, mapped, by address and size: <code>work</code> for the encoder's frames and the file's tables, at least <code>work_bytes(width, height)</code>; and <code>out</code>, where the file is put together. A process's heap is 2 MB and the encoder alone wants more than that at 640 by 480, which is why they are regions. <code>fps</code> is 30 unless said. Nil and <i>a recording wants its two regions and a size</i> when one is missing.</dd>
 </dl>
 
 <h3>A recording</h3>

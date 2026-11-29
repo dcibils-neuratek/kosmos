@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Every key - The Kosmos Book</title>
+<title>Keyboard shortcuts - The Kosmos Book</title>
 <link rel="stylesheet" href="../book.css">
 </head>
 <body>
@@ -13,23 +13,23 @@
   <a class="next" href="numbers.html">Next: The numbers</a></nav>
 
 <p class="part">Appendices</p>
-<h1>Every key</h1>
-<p class="lead">Every key that does the same thing whichever window is in front, grouped as the Shortcuts application groups them - and how to change them.</p>
+<h1>Keyboard shortcuts</h1>
+<p class="lead">Every key that does the same thing whichever window is in front, grouped as the Shortcuts application groups them, and how to change them.</p>
 
-<h2>Two layers of keys</h2>
+<h2>Global and local keys</h2>
 
 <p>Kosmos has two kinds of keyboard shortcut, and each has a modifier of its own, so the two cannot collide:</p>
 
 <ul>
-<li><b>Global keys are <kbd>Super</kbd>'s</b> - the Windows key on a PC keyboard, Command on an Apple one. They do the same thing whichever window is in front, and the window manager answers them before any application sees them. They are the keys on this page, and the ones you can change.</li>
-<li><b>Local keys are <kbd>Ctrl</kbd>'s</b> - an application's own, such as the IDE running a program on <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. They work only while that application has the keyboard, and they are not listed here; each application's page says what it answers.</li>
+<li><b>Global keys are <kbd>Super</kbd>'s.</b> That is the Windows key on a PC keyboard and Command on an Apple one. They do the same thing whichever window is in front, and the window manager answers them before any application sees them. They are the keys on this page, and the ones you can change.</li>
+<li><b>Local keys are <kbd>Ctrl</kbd>'s.</b> These are an application's own, such as the IDE running a program on <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. They work only while that application has the keyboard, and they are not listed here. Each application's page says which keys it answers.</li>
 </ul>
 
-<p>Two families of <kbd>Ctrl</kbd> keys are the system's, not an application's: <kbd>Ctrl</kbd>+<kbd>W</kbd>, the window manager's <b>prefix</b>, which introduces a command; and the four editing keys, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>C</kbd>, <kbd>X</kbd> and <kbd>V</kbd>.</p>
+<p>Two groups of <kbd>Ctrl</kbd> keys belong to the system: <kbd>Ctrl</kbd>+<kbd>W</kbd>, the window manager's <b>prefix</b>, which introduces a command; and the four editing keys, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>C</kbd>, <kbd>X</kbd> and <kbd>V</kbd>.</p>
 
-<p>The list below is the list the system itself holds. The Shortcuts application keeps no list of its own: it asks the window manager, which reads its rows from the same tables it dispatches keys from - <code>SUPER_BINDINGS</code> and <code>PREFIX_BINDINGS</code> in <code>user/lib/wm/keys.lua</code>, and <code>EDIT_BINDINGS</code> in <code>user/bin/programs/wm.lua</code>. A key added there appears in Shortcuts without anybody touching it. These are the defaults; a person's changes are described at the end.</p>
+<p>The list below is the list the system itself holds. The Shortcuts application keeps no list of its own. It asks the window manager, which reads its rows from the same tables it dispatches keys from: <code>SUPER_BINDINGS</code> and <code>PREFIX_BINDINGS</code> in <code>user/lib/wm/keys.lua</code>, and <code>EDIT_BINDINGS</code> in <code>user/bin/programs/wm.lua</code>. A key added there appears in Shortcuts without anybody touching Shortcuts. These are the defaults. How to change them is described at the end.</p>
 
-<p class="note">The keyboard map Kosmos has is US (<code>hal/keys.c</code>), so a key is named for where it sits on a US keyboard. <kbd>Super</kbd>+<kbd>º</kbd> is the key left of <kbd>1</kbd> - <kbd>`</kbd> on a US keyboard, <kbd>º</kbd> on a Spanish one.</p>
+<p class="note">The keyboard map Kosmos has is US (<code>hal/keys.c</code>), so a key is named for where it sits on a US keyboard. <kbd>Super</kbd>+<kbd>º</kbd> is the key left of <kbd>1</kbd>, which is <kbd>`</kbd> on a US keyboard and <kbd>º</kbd> on a Spanish one.</p>
 
 <h2>The desktop</h2>
 
@@ -37,17 +37,17 @@
 <tr><th>Keys</th><th>What they do</th></tr>
 <tr><td><kbd>Super</kbd>, pressed alone</td><td>Open the Kosmos menu. Preferences' Keyboard page can make it do nothing instead.</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>Space</kbd></td><td>The launcher pad: start something by typing part of its name</td></tr>
-<tr><td><kbd>Super</kbd>+<kbd>Tab</kbd></td><td>Show the running applications - the app switcher, while <kbd>Super</kbd> is held</td></tr>
+<tr><td><kbd>Super</kbd>+<kbd>Tab</kbd></td><td>Show the running applications in the app switcher, while <kbd>Super</kbd> is held</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>Q</kbd></td><td>Close the window in front</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>H</kbd></td><td>Get the window in front out of the way</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>G</kbd></td><td>Game mode for the application in front, or off again</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>X</kbd></td><td>Ask Xavier, in a box over whatever is in front</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>/</kbd></td><td>Open Shortcuts</td></tr>
 <tr><td><kbd>Super</kbd>+<kbd>º</kbd></td><td>Every shortcut, over everything, until <kbd>Esc</kbd></td></tr>
-<tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd>, then <kbd>Q</kbd></td><td>End the desktop. Behind the prefix because it is the most destructive thing the keyboard can do, and should take two deliberate presses.</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd>, then <kbd>Q</kbd></td><td>End the desktop. It is behind the prefix because it is the most destructive thing the keyboard can do, so it takes two deliberate presses.</td></tr>
 </table>
 
-<p><kbd>Super</kbd> alone and <kbd>Super</kbd>+<kbd>Tab</kbd> cannot be moved to other keys: the menu and the switcher read them as held keys rather than as chords. A letter chord also answers with <kbd>Shift</kbd> held, unless that chord belongs to something else.</p>
+<p><kbd>Super</kbd> alone and <kbd>Super</kbd>+<kbd>Tab</kbd> cannot be moved to other keys, because the menu and the switcher watch for them being held down. A letter chord also answers with <kbd>Shift</kbd> held, unless that chord belongs to something else.</p>
 
 <h2>Windows</h2>
 
@@ -62,9 +62,9 @@
 <tr><td><kbd>Super</kbd>+<kbd>Ctrl</kbd> and drag</td><td>Move a window from anywhere inside it</td></tr>
 </table>
 
-<h3>Putting a window in its place</h3>
+<h3>Snapping a window</h3>
 
-<p>The window in front, put where dragging it to an edge or a corner would put it, and more (Magnet's keys):</p>
+<p>These keys put the window in front where dragging it to an edge or a corner would put it, and in a few more places (Magnet's keys):</p>
 
 <table>
 <tr><th>Keys</th><th>Where the window in front goes</th></tr>
@@ -86,7 +86,7 @@
 <tr><td><kbd>Super</kbd>+<kbd>C</kbd></td><td>The middle, its size kept</td></tr>
 </table>
 
-<p>Thirds are <kbd>Super</kbd>+<kbd>Alt</kbd> with a number, not <kbd>Super</kbd> with a number, because <kbd>Super</kbd> with a number is JetSki's for its tabs.</p>
+<p>Thirds are <kbd>Super</kbd>+<kbd>Alt</kbd> with a number, because <kbd>Super</kbd> with a number is taken by JetSki for its tabs.</p>
 
 <h2>The screen</h2>
 
@@ -107,34 +107,34 @@
 <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Paste</td></tr>
 </table>
 
-<p>What crosses from the window manager to the window is the <i>intent</i>, not the key: the window manager does not know what a selection is, so it sends the window in front "copy", and the window decides what that means. An editor's own keys - undo, a word at a time - are an editor's, and are not here.</p>
+<p>The window manager sends the window the <i>intent</i>, and the key itself stays behind. The window manager does not know what a selection is, so it sends the window in front "copy", and the window decides what that means. An editor's own keys, such as undo or moving a word at a time, belong to the editor and are not listed here.</p>
 
 <h3>Control-C in the Terminal</h3>
 
-<p><b>In the desktop's Terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> is Copy</b>, as it is in every window: the window manager takes it before the Terminal sees it. A literal Control-C, the interrupt a program at a prompt expects, is <kbd>Ctrl</kbd>+<kbd>W</kbd> then <kbd>C</kbd>. Today's Terminal does not yet pass a Control-C on to the program running in it - it answers that program's question "was Control-C pressed?" with no (<code>user/bin/apps/terminal.lua</code>) - so the key is there for the day it does.</p>
+<p><b>In the desktop's Terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> is Copy</b>, as it is in every window, because the window manager takes it before the Terminal sees it. A literal Control-C, the interrupt a program at a prompt expects, is <kbd>Ctrl</kbd>+<kbd>W</kbd> then <kbd>C</kbd>. Today's Terminal does not yet pass a Control-C on to the program running in it. When that program asks "was Control-C pressed?", the Terminal answers no (<code>user/bin/apps/terminal.lua</code>). The key is there for when it does.</p>
 
-<p>At the machine's own prompt, with no desktop - the console on the screen or the serial line - there is no window manager, and <kbd>Ctrl</kbd>+<kbd>C</kbd> reaches the program that is reading the keyboard, which notices it by asking the console. Its line editor's keys are on <a href="../using/shell.html">The shell</a>.</p>
+<p>At the machine's own prompt, with no desktop (the console on the screen or the serial line), there is no window manager, and <kbd>Ctrl</kbd>+<kbd>C</kbd> reaches the program that is reading the keyboard, which notices it by asking the console. Its line editor's keys are on <a href="../using/shell.html">The shell</a>.</p>
 
-<p class="note"><code>docs/shortcuts.md</code> says that in the Terminal "Control C stops it and Control D ends input", and that the Terminal's own keys are <kbd>Ctrl</kbd>+<kbd>Shift</kbd>. That is the design; the code above is what is built. A clipboard that every application answers - text, a list's selection, a picture, files in Tracker, with no size cap and the Terminal selecting and pasting - is designed and not built: <code>docs/roadmap.md</code>, <i>the clipboard, made universal</i>.</p>
+<p class="note"><code>docs/shortcuts.md</code> says that in the Terminal "Control C stops it and Control D ends input", and that the Terminal's own keys are <kbd>Ctrl</kbd>+<kbd>Shift</kbd>. That is the design, and the code above is what is built. A clipboard that every application answers is designed and not built. It would hold text, a list's selection, a picture or files in Tracker, with no size cap, and the Terminal would select and paste: <code>docs/roadmap.md</code>, <i>the clipboard, made universal</i>.</p>
 
-<h2>Yours: making and changing shortcuts</h2>
+<h2>Making and changing shortcuts</h2>
 
 <p>Shortcuts (<kbd>Super</kbd>+<kbd>/</kbd>, or in the dock and the Kosmos menu) is where every key on this page is listed and where global keys are made and changed:</p>
 
 <ul>
 <li><b>Search</b> across what a key does and the keys themselves: "ctrl w" finds the prefix's rows, "screen" the captures. <kbd>Esc</kbd> clears it.</li>
-<li><b>Add a shortcut</b>: press the keys - a <kbd>Super</kbd> chord only, since <kbd>Ctrl</kbd> is the applications' - and choose what they do: open an application or program, or one of the system keys' actions (close, hide, the switcher, a capture, Magnet's places). The sheet says at once whether the keys are free. What you make is listed under <b>Yours</b>.</li>
+<li><b>Add a shortcut</b>: press the keys (a <kbd>Super</kbd> chord only, since <kbd>Ctrl</kbd> belongs to the applications) and choose what they do: open an application or program, or one of the system keys' actions (close, hide, the switcher, a capture, Magnet's places). The sheet says at once whether the keys are free. What you make is listed under <b>Yours</b>.</li>
 <li><b>Change</b> a system key: the row listens for new keys, and says in words if they belong to another shortcut. <b>Default</b> puts it back. The prefix's keys and the editing keys are shown but cannot be changed, since changing them would change every application.</li>
 <li><b>Print</b>: the whole list as a PDF cheat sheet, <code>/Home/Documents/Shortcuts.pdf</code>.</li>
 </ul>
 
-<p>What is made or changed is a setting, <code>/Home/Preferences/shortcuts</code>, holding only what differs from the defaults - one entry each, saying in full what it does:</p>
+<p>What you make or change is kept as a setting, <code>/Home/Preferences/shortcuts</code>. It holds only what differs from the defaults, one entry each, and each entry says in full what it does:</p>
 
 <pre class="code">{ keys = "Super+T", action = "open", program = "/Kosmos/Apps/terminal.lua" }
 { keys = "Super+M", action = "hide" }          -- a system key moved
 { keys = "",        action = "close" }         -- one left without keys</pre>
 
-<p>It works at once and on every start after.</p>
+<p>A change works at once, and on every start after that.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="glossary.html">Previous: Glossary</a>

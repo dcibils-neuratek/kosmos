@@ -15,13 +15,13 @@
 
 <p class="part">Programming Kosmos - the kits</p>
 <h1>The Graphics Kit</h1>
-<p class="lead"><code>gfx</code>: surfaces, and everything drawn on them - fills, shapes, pictures, text and the desktop's own scene - with every loop over pixels in C and the only pixel offsets in the system computed here.</p>
+<p class="lead"><code>gfx</code>: surfaces, and everything drawn on them, such as fills, shapes, pictures, text and the desktop's own scene. Every loop over pixels is in C, and this is the only place in the system that computes pixel offsets.</p>
 
 <h2>What it is for</h2>
 
-<p>Everything Kosmos shows is drawn into a <b>surface</b>: a block of pixels as flat bytes, with a width, a height and a pitch. A window's contents, the wallpaper, an icon, a decoded photograph and the screen itself are all surfaces. <code>gfx</code> makes them and draws on them. It is the kit behind the UI kit, the window manager, Tracker, JetSki's chrome and every application with a window, and the other drawing kits - <a href="3d.html">3d</a>, <a href="gl.html">gl</a>, <a href="game.html">game</a>, <a href="map.html">map</a> - draw into its surfaces through one door.</p>
+<p>Everything Kosmos shows is drawn into a <b>surface</b>: a block of pixels as flat bytes, with a width, a height and a pitch. A window's contents, the wallpaper, an icon, a decoded photograph and the screen itself are all surfaces. <code>gfx</code> makes them and draws on them. It is the kit behind the UI kit, the window manager, Tracker, JetSki's chrome and every application with a window, and the other drawing kits (<a href="3d.html">3d</a>, <a href="gl.html">gl</a>, <a href="game.html">game</a>, <a href="map.html">map</a>) draw into its surfaces through one door.</p>
 
-<p>Two rules make it what it is, and both are about Lua. <b>Pixels never go inside a Lua table</b>: a surface is a userdata over flat bytes, because a Lua array of two million pixels is two million slots the collector walks every cycle. And <b>nothing in Lua computes a pixel offset</b>: the pitch is almost never <code>width * 4</code> - a surface's rows are padded, and the screen's pitch is whatever the board chose - so all address arithmetic happens inside the C primitives. Lua decides what to draw and where; the loop happens here.</p>
+<p>Two rules shape it, and both are about Lua. <b>Pixels never go inside a Lua table</b>: a surface is a userdata over flat bytes, because a Lua array of two million pixels is two million slots the collector walks every cycle. And <b>nothing in Lua computes a pixel offset</b>: the pitch is almost never <code>width * 4</code>, because a surface's rows are padded and the screen's pitch is whatever the board chose, so all address arithmetic happens inside the C primitives. Lua decides what to draw and where; the loop happens here.</p>
 
 <p>The <a href="../programming/drawing.html">Drawing</a> page teaches it; this page is the reference.</p>
 
@@ -31,7 +31,7 @@
 
 <h2>An example</h2>
 
-<p>A window that draws itself with the Graphics Kit: a rounded panel with a line of text on it, a stroke, a triangle and a disc, and a picture - the test pattern every image carries - decoded from its PNG, blitted as it is and then stretched to half its size. Look for the pattern twice at the bottom, the second copy smaller and smoothed.</p>
+<p>A window that draws itself with the Graphics Kit: a rounded panel with a line of text on it, a stroke, a triangle and a disc, and a picture (the test pattern every image carries) decoded from its PNG, blitted as it is and then stretched to half its size. Look for the pattern twice at the bottom, the second copy smaller and smoothed.</p>
 
 <pre class="code">-- kosmos: application
 -- kosmos: name Drawing
@@ -86,7 +86,7 @@ while win.running do
   end
 end</pre>
 
-<p>Save it as <code>/Home/drawing.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./drawing.lua</kbd>. The window is opened with <code>direct = true</code>, which hands the program two buffers in a region it shares with the window manager instead of a list of things to draw: every pixel in it is written by the calls above, which are C, and Lua only says where. <code>user/bin/apps/plasma.lua</code> is the same loop animating.</p>
+<p>Save it as <code>/Home/drawing.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./drawing.lua</kbd>. The window is opened with <code>direct = true</code>, which hands the program two buffers in a region it shares with the window manager. The program does not send a list of things to draw. Every pixel in the buffers is written by the calls above, which are C, and Lua only says where. <code>user/bin/apps/plasma.lua</code> is the same loop animating.</p>
 
 <p>The same picture, decoded at the prompt:</p>
 
@@ -96,13 +96,13 @@ pattern 240x160
 
 <h2>Colours</h2>
 
-<p>A colour is a number <code>0xAARRGGBB</code>: <code>0xff1f6feb</code> is an opaque blue. Every surface is that one format, which on today's displays is the identity of the hardware's XRGB8888. Everything clips rather than complains, so drawing off the edge is fine.</p>
+<p>A colour is a number <code>0xAARRGGBB</code>: <code>0xff1f6feb</code> is an opaque blue. Every surface is that one format, which on today's displays is the identity of the hardware's XRGB8888. Everything clips silently, so drawing off the edge is fine.</p>
 
 <h2>Making surfaces</h2>
 
 <dl>
 <dt>gfx.surface{ w = , h = [, shared = true] } &rarr; surface</dt>
-<dd>An offscreen surface. Its pages come from the kernel, not from the process's small Lua heap: a full-screen surface is several megabytes, and the heap is small on purpose so collections stay short. <code>shared = true</code> makes it in a region another process can be handed - how a window's pixels reach the window server. <code>ps</code> counts surfaces under <code>mapped</code>.</dd>
+<dd>An offscreen surface. Its pages come from the kernel. The process's Lua heap is small on purpose so collections stay short, and a full-screen surface is several megabytes. <code>shared = true</code> makes it in a region another process can be handed, which is how a window's pixels reach the window server. <code>ps</code> counts surfaces under <code>mapped</code>.</dd>
 
 <dt>gfx.screen() &rarr; surface, or nil and why</dt>
 <dd>The framebuffer, as a surface, in the one process that was handed the screen; every other process gets nil and <code>"this process was not given the screen"</code>. Its pitch is the board's. It is never freed: those are the display's pages.</dd>
@@ -114,7 +114,7 @@ pattern 240x160
 <dd>How many bytes a surface of that size needs, pitch padding included, so a caller can ask the kernel for the right number of pages without doing pitch arithmetic itself.</dd>
 
 <dt>gfx.png(bytes) or gfx.png(at, length) &rarr; surface, or nil and why<br>gfx.jpeg(bytes) or gfx.jpeg(at, length) &rarr; surface, or nil and why</dt>
-<dd>A picture decoded into a new surface. The second form takes the address of a region the file was read into with <code>fs.read_into</code>, so a megabyte of wallpaper never becomes a Lua string. They are functions on <code>gfx</code> rather than kits of their own because whoever opens a picture should find both decoders in one place.</dd>
+<dd>A picture decoded into a new surface. The second form takes the address of a region the file was read into with <code>fs.read_into</code>, so a megabyte of wallpaper never becomes a Lua string. They are functions on <code>gfx</code> so that whoever opens a picture finds both decoders in one place.</dd>
 
 <dt>gfx.encode_png(surface) &rarr; bytes</dt>
 <dd>A PNG of the surface, red, green and blue at eight bits each, as <code>gfx.png</code> reads them back: for a render saved, or the screen kept as a picture.</dd>
@@ -126,10 +126,10 @@ pattern 240x160
 <dl>
 <dt>s:size() &rarr; w, h</dt>
 <dt>s:pitch() &rarr; bytes</dt><dd>Exposed only so a test can assert it is not <code>width * 4</code>. Nothing that draws should want it.</dd>
-<dt>s:view(x, y, w, h) &rarr; surface, or nil</dt><dd>That rectangle as a surface of its own over the same pixels: whatever is drawn into it stays inside it. A clip that costs nothing per primitive, for a window that redraws only what changed. The view keeps its parent alive.</dd>
-<dt>s:region() &rarr; capability, offset, pitch; or nil</dt><dd>For handing the pixels to another process by the region's capability and a place in it, never by an address. Nil for a private surface.</dd>
+<dt>s:view(x, y, w, h) &rarr; surface, or nil</dt><dd>That rectangle as a surface of its own over the same pixels: whatever is drawn into it stays inside it. It works as a clip that costs nothing per primitive, for a window that redraws only what changed. The view keeps its parent alive.</dd>
+<dt>s:region() &rarr; capability, offset, pitch; or nil</dt><dd>For handing the pixels to another process by the region's capability and a place in it. An address is never handed over. Nil for a private surface.</dd>
 <dt>s:alive() &rarr; boolean</dt><dd>False once freed, where every other method would raise.</dd>
-<dt>s:free()</dt><dd>Gives its pages back now rather than when it is collected.</dd>
+<dt>s:free()</dt><dd>Gives its pages back now, without waiting for the collector.</dd>
 </dl>
 
 <h3>Filling and shapes</h3>
@@ -165,9 +165,9 @@ pattern 240x160
 <dt>s:set(x, y, colour)</dt><dd>Clipped silently, as every write is.</dd>
 <dt>a:differs(b [, levels]) &rarr; count, worst; or nil</dt><dd>How many pixels differ by more than <code>levels</code> in any channel, and the largest difference; nil when the sizes differ. For a test that a partial redraw holds what a whole one would.</dd>
 <dt>a:likeness(b [, block]) &rarr; worst, whole; or nil</dt><dd>How alike two pictures are where no pixel need agree: the worst block's light apart, and the whole's, as a share of the first. For two renders whose random numbers differ.</dd>
-<dt>s:pack(x, y, w, h, format) &rarr; bytes</dt><dd>A rectangle in a pixel format somebody else chose - <code>{ bpp, big, rmax, gmax, bmax, rshift, gshift, bshift }</code>, as a VNC viewer describes one.</dd>
+<dt>s:pack(x, y, w, h, format) &rarr; bytes</dt><dd>A rectangle in a pixel format somebody else chose, <code>{ bpp, big, rmax, gmax, bmax, rshift, gshift, bshift }</code>, as a VNC viewer describes one.</dd>
 <dt>s:zrle(x, y, w, h, format, dst, cap) &rarr; bytes, or nil and why</dt><dd>The rectangle as VNC's ZRLE tiles, before zlib, written into a region; <code>gfx.zrle_bound(w, h)</code> is the room it may need. Bytes go from here to <a href="compress.html">the Compress Kit</a>'s <code>zstream</code> without passing through Lua.</dd>
-<dt>s:flush([x, y, w, h])</dt><dd>On the screen, tells a display that keeps its own copy of the pixels - virtio-gpu does - what was drawn there. It costs nothing on a display that scans the pixels themselves, and nothing on any other surface.</dd>
+<dt>s:flush([x, y, w, h])</dt><dd>On the screen, tells a display that keeps its own copy of the pixels, as virtio-gpu does, what was drawn there. It costs nothing on a display that scans the pixels themselves, and nothing on any other surface.</dd>
 </dl>
 
 <pre class="try" data-expect="64x32 ff1f6feb"><kbd>kosmos&gt; local s = gfx.surface{ w = 64, h = 32 } s:fill(0, 0, 64, 32, 0xff1f6feb) local w, h = s:size() print(string.format("%dx%d %08x", w, h, s:get(5, 5)))</kbd>
@@ -182,7 +182,7 @@ png 16x8 ff336699
 
 <h2>Text</h2>
 
-<p>The built-in face is an 8 by 16 bitmap, Spleen; the TrueType faces the image carries - IBM Plex among them - are drawn from outlines, with a glyph cache. A process chooses faces for <i>roles</i> - the interface font, the terminal's - and a page set at sizes of its own asks for a face by name and size.</p>
+<p>The built-in face is an 8 by 16 bitmap, Spleen; the TrueType faces the image carries, IBM Plex among them, are drawn from outlines, with a glyph cache. A process chooses faces for <i>roles</i>, such as the interface font and the terminal's, and a page set at sizes of its own asks for a face by name and size.</p>
 
 <dl>
 <dt>s:text(x, y, string, colour [, background]) &rarr; x</dt><dd>UTF-8 text in the interface font; answers the x where the next character would start. Without a background only the set pixels are written.</dd>
@@ -193,16 +193,16 @@ png 16x8 ff336699
 <dt>gfx.face(name, px) &rarr; number or nil</dt><dd>A face at a size, usable anywhere a role is: what layout asks for.</dd>
 <dt>gfx.release_faces()</dt><dd>Every face asked for by size, given back.</dd>
 <dt>gfx.fonts() &rarr; list</dt><dd>The names to choose from.</dd>
-<dt>gfx.font_loader([fn]), gfx.font_fallback(file, at, size), gfx.fallbacks(), gfx.font_prefer(lang)</dt><dd>Faces off the disk, in <code>/Home/Fonts</code>, drawn from for whatever the faces in force have no glyph for - the CJK and the rest. <code>font_prefer</code> chooses which face draws Han ideographs from a page's language (<code>ja</code>, <code>ko</code>, <code>zh</code>).</dd>
-<dt>gfx.typefaces() &rarr; { { file, family, weight, italic }, ... }<br>gfx.typeface(file) &rarr; face</dt><dd>The TrueType faces measured as a page is set, for Kosmos Write and its PDF: <code>face:metrics()</code>, <code>face:advance(text)</code>, <code>face:glyphs(text)</code>, <code>face:glyph_advance(glyph)</code>, <code>face:place(...)</code>, <code>face:descriptor()</code>, <code>face:program()</code> and <code>face:subset(glyphs, dst, cap)</code> - in the font's units, for a PDF to embed.</dd>
-<dt>gfx.docfont(at, length, capacity, px) &rarr; font</dt><dd>A font out of a document - a PDF's embedded face - with <code>draw</code>, <code>metrics</code> and <code>free</code>.</dd>
+<dt>gfx.font_loader([fn]), gfx.font_fallback(file, at, size), gfx.fallbacks(), gfx.font_prefer(lang)</dt><dd>Faces off the disk, in <code>/Home/Fonts</code>, used for whatever the faces in force have no glyph for, such as CJK. <code>font_prefer</code> chooses which face draws Han ideographs from a page's language (<code>ja</code>, <code>ko</code>, <code>zh</code>).</dd>
+<dt>gfx.typefaces() &rarr; { { file, family, weight, italic }, ... }<br>gfx.typeface(file) &rarr; face</dt><dd>The TrueType faces measured as a page is set, for Kosmos Write and its PDF: <code>face:metrics()</code>, <code>face:advance(text)</code>, <code>face:glyphs(text)</code>, <code>face:glyph_advance(glyph)</code>, <code>face:place(...)</code>, <code>face:descriptor()</code>, <code>face:program()</code> and <code>face:subset(glyphs, dst, cap)</code>, in the font's units, for a PDF to embed.</dd>
+<dt>gfx.docfont(at, length, capacity, px) &rarr; font</dt><dd>A font out of a document, such as a PDF's embedded face, with <code>draw</code>, <code>metrics</code> and <code>free</code>.</dd>
 </dl>
 
 <h2>The pointer and the scene</h2>
 
 <dl>
-<dt>gfx.cursor(surface, hot_x, hot_y, x, y) &rarr; boolean<br>gfx.cursor_move(x, y)<br>gfx.cursor_hide()</dt><dd>The pointer drawn by the display itself, a 64 by 64 picture with its alpha, so moving it composes no frame. False on a display with no cursor plane - ramfb, a firmware screen - where the compositor draws the arrow. For the process that holds the screen.</dd>
-<dt>gfx.scene(back) &rarr; sc</dt><dd>The desktop composed in C: Astra describes the windows, menus, glass and pointer - <code>sc:look</code>, <code>sc:desktop</code>, <code>sc:rim</code>, <code>sc:windows(n)</code>, <code>sc:window(k, ...)</code>, <code>sc:inset</code>, <code>sc:plate</code>, <code>sc:shape</code>, <code>sc:menus</code>, <code>sc:menu</code>, <code>sc:above</code> - and <code>sc:compose(x, y, w, h)</code> draws one damaged rectangle, or <code>sc:wire(at, bytes, damage)</code> writes the description into the region the window server composes from. It is the window manager's, not a program's.</dd>
+<dt>gfx.cursor(surface, hot_x, hot_y, x, y) &rarr; boolean<br>gfx.cursor_move(x, y)<br>gfx.cursor_hide()</dt><dd>The pointer drawn by the display itself, a 64 by 64 picture with its alpha, so moving it composes no frame. False on a display with no cursor plane, such as ramfb or a firmware screen, where the compositor draws the arrow. For the process that holds the screen.</dd>
+<dt>gfx.scene(back) &rarr; sc</dt><dd>The desktop composed in C: Astra describes the windows, menus, glass and pointer with <code>sc:look</code>, <code>sc:desktop</code>, <code>sc:rim</code>, <code>sc:windows(n)</code>, <code>sc:window(k, ...)</code>, <code>sc:inset</code>, <code>sc:plate</code>, <code>sc:shape</code>, <code>sc:menus</code>, <code>sc:menu</code> and <code>sc:above</code>. Then <code>sc:compose(x, y, w, h)</code> draws one damaged rectangle, or <code>sc:wire(at, bytes, damage)</code> writes the description into the region the window server composes from. Only the window manager uses it.</dd>
 </dl>
 
 <h2>How it is built</h2>
@@ -211,7 +211,7 @@ png 16x8 ff336699
 
 <p><b>The loops are written for the vector unit</b>, with GCC's own vector types, which one source turns into NEON and SSE2, and the scalar loop kept as the tail and as the reference a host test holds the vector one to (<code>tools/test_rows.c</code>, <code>test_pack.c</code>, <code>test_yuv.c</code>, <code>test_blur.c</code>, natively and through Rosetta). A blend of four pixels at once keeps its fast paths for opaque and transparent pixels: at 1920 by 1080 opaque went from 1200 to 9865 million pixels a second, because removing a branch that almost always wins would have cost more than the lanes save. Lanes load and store through <code>__builtin_memcpy</code>, which GCC makes one instruction; plain <code>memcpy</code> under <code>-ffreestanding</code> was a call.</p>
 
-<p>Other kits reach a surface's pixels through <code>gfx_draw.h</code>: <code>kosmos_surface_pixels</code>, which refuses a freed surface and hands back the pitch with the pixels, and drawing calls - a fill, text in a face, a film's 4:2:0 planes - that reuse gfx's faces and glyph cache rather than rasterise a second time. That header is the one door into a surface from outside <code>gfx.c</code>.</p>
+<p>Other kits reach a surface's pixels through <code>gfx_draw.h</code>: <code>kosmos_surface_pixels</code>, which refuses a freed surface and hands back the pitch with the pixels, and drawing calls (a fill, text in a face, a film's 4:2:0 planes) that reuse gfx's faces and glyph cache, so nothing is rasterised twice. That header is the one door into a surface from outside <code>gfx.c</code>.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="game.html">Previous: The Game Kit</a>

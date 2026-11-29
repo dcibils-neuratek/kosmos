@@ -14,21 +14,21 @@
 
 <p class="part">Programming Kosmos</p>
 <h1>Drawing</h1>
-<p class="lead">Pixels live in surfaces - flat memory that Lua holds by a handle and never looks inside. Lua says what to draw and where; C draws it, a rectangle or a line of text at a time.</p>
+<p class="lead">Pixels live in surfaces, which are flat memory that Lua holds by a handle and never reads directly. Lua says what to draw and where, and C draws it, a rectangle or a line of text at a time.</p>
 
-<p>Every picture in Kosmos is a <em>surface</em>: a block of 32-bit pixels, <code>0xAARRGGBB</code>, held in memory that belongs to C. A window's two pictures are surfaces, a decoded photograph is one, the screen is one. Lua holds a surface as a userdata and calls its methods - <code>fill</code> a rectangle, <code>blit</code> a picture, draw <code>text</code> - and each method runs its loop over pixels in C, in <code>user/kits/gfx/</code>. The <code>gfx</code> table is in every process from the start; no <code>use</code> is needed.</p>
+<p>Every picture in Kosmos is a <em>surface</em>: a block of 32-bit pixels, <code>0xAARRGGBB</code>, held in memory that belongs to C. A window's two pictures are surfaces, and so are a decoded photograph and the screen. Lua holds a surface as a userdata and calls its methods: <code>fill</code> a rectangle, <code>blit</code> a picture, draw <code>text</code>. Each method runs its loop over pixels in C, in <code>user/kits/gfx/</code>. The <code>gfx</code> table is in every process from the start, so no <code>use</code> is needed.</p>
 
-<p>Most applications never touch a surface: the UI kit's views draw with a context, <code>g</code>, whose calls turn into the same primitives (<a href="ui-kit.html">The UI kit</a>). This page is for a window that draws its own pixels - a game, a paint program, a chart - and for pictures made and saved without a window at all.</p>
+<p>Most applications never touch a surface. The UI kit's views draw with a context, <code>g</code>, whose calls turn into the same primitives (<a href="ui-kit.html">The UI kit</a>). This page is for a window that draws its own pixels, such as a game, a paint program or a chart, and for pictures made and saved without a window at all.</p>
 
 <h2>Four rules</h2>
 
-<p><code>docs/gfx.md</code> §19 is the reasoning; these are the rules it arrives at, and the drawing kit is built so that keeping them is the easy way.</p>
+<p><code>docs/gfx.md</code> §19 has the reasoning. These are the rules it arrives at, and the drawing kit is built so that following them is the easy way to work.</p>
 
 <ul>
 <li><b>Pixels never go in a Lua table.</b> A table of two million pixels is two million slots the collector walks every cycle. A surface is a userdata over flat bytes, which the collector does not see.</li>
-<li><b>Lua decides what to draw; C does it per pixel.</b> A loop over pixels in Lua is the wrong shape at any speed. If a call that does what you need does not exist, the answer is a primitive, not a loop.</li>
-<li><b>Nothing in Lua computes a pixel offset.</b> A surface's pitch - the bytes from one row to the next - is rounded up to 64, so it is almost never <code>width * 4</code>. Every address is worked out in C.</li>
-<li><b>A call should be worth crossing for.</b> Going from Lua into C costs about as much as filling two thousand pixels. A rectangle, a disc, a whole line of text is one call; a span per row is a thousand.</li>
+<li><b>Lua decides what to draw; C does it per pixel.</b> A loop over pixels in Lua is the wrong approach at any speed. If no call does what you need, the answer is a new primitive in C.</li>
+<li><b>Nothing in Lua computes a pixel offset.</b> A surface's pitch, the bytes from one row to the next, is rounded up to 64, so it is almost never <code>width * 4</code>. Every address is worked out in C.</li>
+<li><b>Each call should do enough work.</b> Going from Lua into C costs about as much as filling two thousand pixels. A rectangle, a disc or a whole line of text is one call. Drawing the same shape a span per row is a thousand calls.</li>
 </ul>
 
 <pre class="try" data-expect="64|128"><kbd>kosmos&gt; gfx.surface{ w = 10, h = 1 }:pitch()</kbd>
@@ -44,9 +44,9 @@
 <dt>gfx.surface{ w =, h = } &rarr; surface</dt>
 <dd>A new surface with memory of its own, given back when the surface is collected or <code>free</code>d.</dd>
 <dt>gfx.wrap{ at =, w =, h = } &rarr; surface</dt>
-<dd>A surface over memory somebody else owns - a region at address <code>at</code>, such as a window's shared pictures. Freeing it does not free the memory.</dd>
+<dd>A surface over memory somebody else owns: a region at address <code>at</code>, such as a window's shared pictures. Freeing it does not free the memory.</dd>
 <dt>gfx.bytes(w, h) &rarr; bytes</dt>
-<dd>How many bytes a surface of that size takes, pitch and all: what to make a region with.</dd>
+<dd>How many bytes a surface of that size takes, pitch included. This is the size to make a region with.</dd>
 <dt>gfx.png(bytes), gfx.jpeg(bytes) &rarr; surface</dt>
 <dd>A picture decoded from a file's bytes, or from <code>(address, length)</code> in a region. An error is raised for bytes that are not one.</dd>
 <dt>gfx.encode_png(surface) &rarr; bytes</dt>
@@ -70,25 +70,25 @@ ff336699</pre>
 <tr><td><code>s:wash(x, y, w, h, colour)</code></td><td>A rectangle laid over what was there, by its alpha.</td></tr>
 <tr><td><code>s:fill_round(x, y, w, h, colour [, r])</code>, <code>s:frame_round(...)</code></td><td>A rounded rectangle, filled or outlined.</td></tr>
 <tr><td><code>s:disc(cx, cy, r, colour)</code></td><td>A filled circle.</td></tr>
-<tr><td><code>s:arc(cx, cy, r, width, ax, ay, bx, by, wide, colour)</code></td><td>Part of a ring, from one direction to another - a meter's dial.</td></tr>
+<tr><td><code>s:arc(cx, cy, r, width, ax, ay, bx, by, wide, colour)</code></td><td>Part of a ring, from one direction to another, such as a meter's dial.</td></tr>
 <tr><td><code>s:line(x0, y0, x1, y1, width, colour)</code></td><td>A line, with width.</td></tr>
 <tr><td><code>s:triangle(x1, y1, x2, y2, x3, y3, colour)</code></td><td>A filled triangle.</td></tr>
 <tr><td><code>s:polygon(xy, colour)</code>, <code>s:polyline(xy, width, colour)</code></td><td>A shape from a list of points <code>{ x1, y1, x2, y2, ... }</code>, filled or stroked. A polygon also takes a list of rings, for holes.</td></tr>
 <tr><td><code>s:span(x, y, length, colour)</code></td><td>One row of pixels.</td></tr>
 <tr><td><code>s:blit(src, sx, sy, w, h, dx, dy)</code></td><td>Part of another surface, copied.</td></tr>
 <tr><td><code>s:blend(src, sx, sy, w, h, dx, dy [, alpha])</code></td><td>The same, laid over by each pixel's alpha, and an overall one.</td></tr>
-<tr><td><code>s:tint(src, sx, sy, w, h, dx, dy, colour)</code></td><td>A picture's shape in one colour - an icon in the accent.</td></tr>
+<tr><td><code>s:tint(src, sx, sy, w, h, dx, dy, colour)</code></td><td>A picture's shape in one colour, such as an icon in the accent colour.</td></tr>
 <tr><td><code>s:stretch(src, sx, sy, sw, sh, dx, dy, dw, dh [, alpha [, smooth]])</code></td><td>Part of a picture scaled to another size.</td></tr>
 <tr><td><code>s:shadow(...)</code>, <code>s:blur(src, radius)</code></td><td>A soft shadow under a rectangle; a picture blurred.</td></tr>
 <tr><td><code>s:text(x, y, text, colour [, background [, role]])</code></td><td>A line of text in a face, returning the x where it ended.</td></tr>
-<tr><td><code>s:get(x, y)</code>, <code>s:set(x, y, colour)</code></td><td>One pixel - for a test, or a pick. <code>get</code> outside the surface is <code>nil</code>.</td></tr>
+<tr><td><code>s:get(x, y)</code>, <code>s:set(x, y, colour)</code></td><td>One pixel, for a test or a pick. <code>get</code> outside the surface is <code>nil</code>.</td></tr>
 <tr><td><code>s:view(x, y, w, h)</code></td><td>A surface that is a rectangle of this one, sharing its pixels: draw into it, and its coordinates start at its corner.</td></tr>
 <tr><td><code>s:pixels(t, w, h [, scale])</code></td><td>A table of pixels made into the surface. The one exception to the first rule, for a ported rasterizer that only knows how to produce a table.</td></tr>
 </table>
 
 <h2>Text</h2>
 
-<p><code>s:text</code> draws in a face chosen by <em>role</em>: <code>ui</code>, <code>text</code>, <code>mono</code>, <code>label</code>, <code>heading</code>, <code>title</code>. Which face each role is comes from the look the person chose, and arrives with the window; before there is a window, every role is the 8 by 16 bitmap font, <code>gfx.font</code>. <code>gfx.measure(text, role)</code> is how wide a line will be and <code>gfx.height(role)</code> how tall, so text is centred and cut by arithmetic rather than by trying.</p>
+<p><code>s:text</code> draws in a face chosen by <em>role</em>: <code>ui</code>, <code>text</code>, <code>mono</code>, <code>label</code>, <code>heading</code>, <code>title</code>. Which face each role uses comes from the look the person chose, and arrives with the window. Before there is a window, every role is the 8 by 16 bitmap font, <code>gfx.font</code>. <code>gfx.measure(text, role)</code> says how wide a line will be and <code>gfx.height(role)</code> how tall, so you can centre or cut text by arithmetic, without drawing it to find out.</p>
 
 <pre class="try" data-expect="8	16"><kbd>kosmos&gt; gfx.font.w, gfx.font.h</kbd>
 8	16</pre>
@@ -97,7 +97,7 @@ ff336699</pre>
 
 <h2>A picture without a window</h2>
 
-<p>A program can draw and save a picture with no desktop at all - a chart, a thumbnail, a test's expected result. This one draws a bar chart and writes it as a PNG; it needs nothing but <code>/Temporary</code>:</p>
+<p>A program can draw and save a picture with no desktop at all, for a chart, a thumbnail or a test's expected result. This one draws a bar chart and writes it as a PNG. It needs nothing but <code>/Temporary</code>:</p>
 
 <pre class="code">local W, H = 320, 160
 local s = gfx.surface{ w = W, h = H }
@@ -118,7 +118,7 @@ png 320 160</pre>
 
 <h2>A window of your own pixels</h2>
 
-<p>A window opened with <code>direct = true</code> hands its pictures to the application instead of drawing views into them. <code>win:surface()</code> is the picture to draw now - never the one on the screen - and <code>win:commit(damage)</code> shows it and swaps: the next <code>win:surface()</code> is the other one. <code>damage</code> is the rectangle that changed, <code>{ x, y, w, h }</code>; left out it means all of it, which is right for the first frame and wasteful for every other, because the window manager copies only what was damaged onto the screen.</p>
+<p>A window opened with <code>direct = true</code> hands its pictures to the application instead of drawing views into them. <code>win:surface()</code> is the picture to draw now, which is never the one on the screen. <code>win:commit(damage)</code> shows it and swaps, so the next <code>win:surface()</code> is the other one. <code>damage</code> is the rectangle that changed, <code>{ x, y, w, h }</code>. Left out, it means the whole window. That is right for the first frame and wasteful for every other, because the window manager copies only what was damaged onto the screen.</p>
 
 <pre class="code">-- kosmos: application
 -- kosmos: name Bounce
@@ -148,19 +148,19 @@ while win.running do
   end
 end</pre>
 
-<p>Both pictures need every change, because the one drawn into now was last drawn two frames ago. A program that redraws everything, as this one does, need not care; one that draws only what changed - Paint, which keeps its strokes - repairs the same rectangle in the second picture on the next frame (<code>user/bin/apps/paint.lua</code>). <code>wmproto.poll</code> waits for events, in scheduler ticks; a direct window reads its own events: <code>key</code> with <code>code</code>, <code>mouse</code> with <code>action</code>, <code>x</code> and <code>y</code>, <code>close</code>.</p>
+<p>Both pictures need every change, because the one drawn into now was last drawn two frames ago. A program that redraws everything, as this one does, need not care. One that draws only what changed, like Paint, which keeps its strokes, repairs the same rectangle in the second picture on the next frame (<code>user/bin/apps/paint.lua</code>). <code>wmproto.poll</code> waits for events, in scheduler ticks. A direct window reads its own events: <code>key</code> with <code>code</code>, <code>mouse</code> with <code>action</code>, <code>x</code> and <code>y</code>, <code>close</code>.</p>
 
-<p>Underneath, a window is a region of memory holding its two pictures, made by the application and handed to the window manager when it opens. <code>user/bin/apps/hello-win.lua</code> does it without the UI kit, in forty lines: <code>regions.make(gfx.bytes(W, H) * 2)</code>, two <code>gfx.wrap</code>s over it, an <code>open</code> message to <code>/Running/wm</code> carrying the region, and a <code>commit</code> message after each frame whose reply says which picture to draw into next. That is the whole protocol; the kit adds nothing a program could not do itself.</p>
+<p>Underneath, a window is a region of memory holding its two pictures, made by the application and handed to the window manager when it opens. <code>user/bin/apps/hello-win.lua</code> does it without the UI kit, in forty lines: <code>regions.make(gfx.bytes(W, H) * 2)</code>, two <code>gfx.wrap</code>s over it, an <code>open</code> message to <code>/Running/wm</code> carrying the region, and a <code>commit</code> message after each frame whose reply says which picture to draw into next. That is the whole protocol, and the kit adds nothing a program could not do itself.</p>
 
 <h2>The GPU, and three dimensions</h2>
 
-<p>Everything above is drawn by the processor, with the vector unit where a loop allows. A program that wants a third dimension, or the GPU, uses a kit made for it, and what it shows still reaches the window as a surface:</p>
+<p>Everything above is drawn by the processor, using the vector unit where a loop allows it. A program that wants 3D, or the GPU, uses a kit made for it, and what it draws still reaches the window as a surface:</p>
 
 <ul>
-<li><a href="../kits/3d.html">The 3D Kit</a> - a scene of shapes and meshes held in C, drawn into a surface while it is arranged and ray traced when it is judged. Cafesa3D is built on it.</li>
-<li><a href="../kits/gl.html">The GL Kit</a> - TinyGL, OpenGL 1.x drawn on the processor into a surface, for code ported from elsewhere.</li>
-<li><a href="../kits/compute.html">The Compute Kit</a> - programs of your own on the GPU's execution units, from Lua.</li>
-<li><a href="../kits/display.html">The Display Kit</a> - what a monitor says about itself: its name, size and modes.</li>
+<li><a href="../kits/3d.html">The 3D Kit</a>: a scene of shapes and meshes held in C, drawn into a surface while you arrange it and ray traced when you want to see the result. Cafesa3D is built on it.</li>
+<li><a href="../kits/gl.html">The GL Kit</a>: TinyGL, OpenGL 1.x drawn on the processor into a surface, for code ported from elsewhere.</li>
+<li><a href="../kits/compute.html">The Compute Kit</a>: programs of your own on the GPU's execution units, from Lua.</li>
+<li><a href="../kits/display.html">The Display Kit</a>: what a monitor says about itself: its name, size and modes.</li>
 </ul>
 
 <p class="note">The pictures this page wants: the bar chart above as it comes out of <code>/Temporary/chart.png</code>, and Hello Window (<code>wm hello-win</code>) on the desktop.</p>

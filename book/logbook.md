@@ -1,17 +1,17 @@
 # The logbook
 
 Every major decision and development, as it happens. Each entry opens with
-**In short** - what happened, for anyone, without the technical words - and
-then the technical account: what was done, why, what a person using Kosmos
-notices, and how it was measured.
+**In short**, which says what happened for anyone, without the technical
+words. Then comes the technical account: what was done, why, what a person
+using Kosmos notices, and how it was measured.
 
 Diego, 2 October 2026: "explain in simple terms then conclusions and
 measurements made for every major decision and development", "so we will
 use all that for our book", and "technical explanation is good but we need
 to have a high level explanation for all major points".
 
-This is the book's source material, not a chapter. `docs/testing.md` has
-the full account of every measurement, under the number given here.
+This is the book's source material. It is not a chapter. `docs/testing.md`
+has the full account of every measurement, under the number given here.
 
 ---
 
@@ -20,44 +20,43 @@ the full account of every measurement, under the number given here.
 **In short:** web pages now appear sooner, the browser keeps responding
 while a page loads, and a load can be stopped.
 
-**Memory copied a word at a time.** Every program copies and clears memory
-constantly, and Kosmos's own C library did it one byte at a time. A
+**Copying memory eight bytes at a time.** Every program copies and clears
+memory constantly, and Kosmos's own C library did it one byte at a time. A
 profile of the browser laying out a long Wikipedia article found 9% of its
 time in those byte loops. Now they move eight bytes at a time. *Measured*
 by counting instructions under QEMU: the article's layout took 12% fewer,
-its parse 5% fewer. *Noticeable*: a little, on big pages; and every program
-gets it, not only the browser. (`testing.md` 18.329)
+its parse 5% fewer. *Noticeable*: a little, on big pages. Every program
+gets it, the browser included. (`testing.md` 18.329)
 
-**A page is read while it downloads.** The browser used to wait for the
+**Reading a page while it downloads.** The browser used to wait for the
 last byte, then unzip the page, then read it. Now it unzips and reads each
 piece as it arrives. *Measured*: Wikipedia's "Dam" article spent 300 ms
 being read; now that happens during the download, and 0.1 ms is left after
 the last byte. *Noticeable*: a large page appears sooner after it finishes
 arriving. One exception: under QEMU's x86 emulation the load got slightly
-slower, because QEMU runs an emulated PC's processors one at a time on this
-Mac, so reading and downloading cannot overlap there. (18.330)
+slower. QEMU runs an emulated PC's processors one at a time on this Mac, so
+reading and downloading cannot overlap there. (18.330)
 
-**Pictures arrive in the background.** Once a page is shown, the pictures
+**Pictures fetched in the background.** Once a page is shown, the pictures
 further down are fetched while you read, so scrolling to them no longer
 stops to wait. (18.331)
 
-**A page load you can walk away from.** The window used to freeze until a
-page finished. Now it keeps drawing and answering while a page loads, and
-Escape, a new address, Back or switching tabs stops the load. Building
-this found three old faults, all fixed: closing a page could crash the
-browser; a lone Escape did nothing until the next key; and the network on
-the x86 machine took nine seconds for a page it should fetch at once.
-(18.332)
+**Stopping a page load.** The window used to freeze until a page finished.
+Now it keeps drawing and answering while a page loads, and Escape, a new
+address, Back or switching tabs stops the load. Building this found three
+old faults, all fixed: closing a page could crash the browser; a lone
+Escape did nothing until the next key; and the network on the x86 machine
+took nine seconds for a page it should fetch at once. (18.332)
 
-## 1 October - the browser's smaller pieces
+## 1 October - smaller browser changes
 
 **In short:** drop-down menus work, favorites can be rearranged by
 dragging, serif text looks serif, and more page styles load.
 
-- **Drop-down menus** - a page's `<select>` opens the system's own menu,
+- **Drop-down menus**: a page's `<select>` opens the system's own menu,
   and a list taller than the screen is split into submenus.
 - **Favorites dragged** along the bar, and the star dragged onto it.
-- **Serif text** - pages that ask for a serif face get IBM Plex Serif.
+- **Serif text**: pages that ask for a serif face get IBM Plex Serif.
 - **Stylesheets that import other stylesheets** are fetched, chains of
   them included, and a circle of imports ends.
 
@@ -76,39 +75,39 @@ a second to 3,824 (2.1x); looking up a file 350 to 235 µs; reading 4 KB 410
 to 276 µs; changing a file's attributes 1,912 to 548 µs (3.5x); sequential
 read and write 437 and 202 MB/s to 514 and 301. The same measurement found
 the Lua server failing outright on a search with 200 answers, which did not
-fit in one message; the C server sends long answers in pages. (18.283)
+fit in one message. The C server sends long answers in pages. (18.283)
 
-**Why delete, 1 October.** Once the C server ran, the Lua one never did: it
-starts before Lua is even loaded. The 4,910 Lua lines had been kept as a
-reference - tests held the new C to the old Lua block for block - and after
-a few days in use the duplicate had become a cost: a second copy of the
-disk's format to keep in step, and code nobody runs, which is where stale
-assumptions hide. The tests now check the C directly. *Noticeable*:
-nothing, since the deleted code was not running; the speed came with the
-first step. (18.337)
+**Why delete, 1 October.** Once the C server ran, the Lua one never did,
+because the C one starts before Lua is even loaded. The 4,910 Lua lines had
+been kept as a reference, and tests held the new C to the old Lua block for
+block. After a few days in use the duplicate had become a cost. It was a
+second copy of the disk's format to keep in step, and it was code nobody
+ran, which is where stale assumptions hide. The tests now check the C
+directly. *Noticeable*: nothing, since the deleted code was not running;
+the speed came with the first step. (18.337)
 
 ## 1 October - the pointer drawn by the display, under QEMU
 
 **In short:** in the emulator, moving the mouse no longer makes the desktop
-redraw; the graphics card draws the pointer itself.
+redraw. The graphics card draws the pointer itself.
 
 When QEMU's virtual graphics card is in use (`make GPU=virtio qemu`), the
 display draws the mouse pointer, so a move costs no frame. *Measured*: with
 the pointer moved, 0 of 160 pixels of the composed frame changed, against
-77 when the desktop draws it. *Noticeable*: only with that virtual card;
-the M700 needs a driver for its own GPU to get the same. (18.338)
+77 when the desktop draws it. *Noticeable*: only with that virtual card.
+The M700 needs a driver for its own GPU to get the same. (18.338)
 
 ## 1 October - every file in /Home read as empty
 
-**In short:** for a while every file looked empty. Nothing was lost - the
+**In short:** for a while every file looked empty. Nothing was lost. The
 system had lost track of the disk when the Mac got very busy. It now waits
-patiently for a slow disk and never gets confused that way again.
+for a slow disk as long as it takes and can't get confused that way again.
 
 **What happened.** In the middle of a session Tracker showed every file at
 0 bytes and every folder as a file, and a film closed as soon as it opened.
 
 **Why.** The kernel's disk driver waited for each disk request by counting
-- about a second's worth - and then gave up. The push's test run was
+to about a second's worth and then gave up. The push's test run was
 filling this Mac with emulators, so one disk read took longer than that.
 The driver gave up while the disk was still working on the request, and
 from then on it was one request behind: every answer it read belonged to
@@ -116,9 +115,9 @@ the request before. What the disk server already had in memory still
 worked, which is why folders still listed.
 
 **The fix.** All five such drivers (disk, screen, randomness, sound) wait
-by the clock now, thirty seconds, and a device that truly never answers is
-reset rather than left half-way, so it can never write into memory now
-used for something else.
+by the clock now, thirty seconds. A device that truly never answers is
+reset instead of left half-way, so it can never write into memory that is
+now used for something else.
 
 **Impact.** The files were never damaged: all 400 on that disk read back
 whole, and 39 matched the originals byte for byte. *Measured* with a disk
@@ -128,14 +127,15 @@ correctly. That test runs in every gate now. (18.339)
 
 ## 1 October - a thread interrupted by mistake
 
-**In short:** a rare scheduling mix-up was fixed; it showed up only as an
+**In short:** a rare scheduling mix-up was fixed. It showed up only as an
 occasional false failure in testing.
 
 A "switch threads soon" signal in the scheduler was cleared in one place
 only, so it could linger and interrupt a thread that had just started,
 putting it behind others. It made one test fail about 3 times in 100 under
-load. *Fixed* by clearing the signal whenever the scheduler chooses; a new
-test catches it every time instead of 3% of the time. (18.340)
+load. *Fixed* by clearing the signal whenever the scheduler chooses. A new
+test catches it every time, where the old one caught it 3% of the time.
+(18.340)
 
 ## 1 October - Japanese, Korean and Chinese text
 
@@ -144,17 +144,17 @@ for them are large, so they are kept on the disk and loaded only the first
 time a page or a file name needs them.
 
 **What.** Kosmos's font covered Latin, Greek and Cyrillic, so these
-languages showed as `????`. The four IBM Plex faces for them are 22 MB -
-the whole system is 35 - so, by Diego's choice, they live in `/Home/Fonts`
-and a program reads one only when it first needs a character from it.
-Chinese characters follow the page's language (Japanese, Korean,
+languages showed as `????`. The four IBM Plex faces for them are 22 MB,
+and the whole system is 35. So, by Diego's choice, they live in
+`/Home/Fonts` and a program reads one only when it first needs a character
+from it. Chinese characters follow the page's language (Japanese, Korean,
 Simplified or Traditional Chinese).
 
 **Measured** in the browser: eight Japanese characters drew 239 pixels
-wide and eight Korean 214, against 115 for eight `?`; the faces were read
+wide and eight Korean 214, against 115 for eight `?`. The faces were read
 only when the page needed them, and no Chinese face was read for a page
 that said it was Japanese. A program's memory of drawn characters also
-stopped at 128 - one paragraph of Japanese - and now grows.
+stopped at 128, which is one paragraph of Japanese, and now grows.
 
 **Not yet.** Each program that draws these characters keeps its own copy of
 the face. One shared copy needs a font server, planned for when a person
@@ -163,7 +163,7 @@ can install fonts of their own. (18.341)
 ## 2 October - a test that could start too early
 
 **In short:** a test was fixed that occasionally failed for a reason of its
-own, not because anything in Kosmos was wrong.
+own. Nothing in Kosmos was wrong.
 
 A kernel test made a helper thread and gave it permission one line later,
 assuming it could not run in between. It could, if the clock ticked there.
@@ -173,52 +173,52 @@ already did. (18.342)
 ## 2 October - 3D under QEMU, paused
 
 **In short:** the plan to use this Mac's graphics card for 3D inside the
-emulator hit a wall in the tools; the recommendation is to spend the effort
-on the M700's real graphics instead.
+emulator ran into a problem with the tools. The recommendation is to spend
+the effort on the M700's real graphics instead.
 
 QEMU will only pass 3D to the Mac's GPU (virgl) through a graphics library
 built a particular way that Homebrew does not provide. The ways around it
-are a version that draws on the processor instead of the GPU - which
-defeats the purpose - or building Google's ANGLE, a very large build. The
+are a version that draws on the processor instead of the GPU, which
+defeats the purpose, or building Google's ANGLE, a very large build. The
 M700 needs its own driver anyway. Diego's to decide. (`roadmap.md` 4h d)
 
 ## 2 October - the M700's graphics, planned
 
 **In short:** the M700's graphics chip can make the desktop faster mainly
-in two ways - drawing the mouse pointer itself, and showing a finished
-frame without copying it - so those come first.
+in two ways: drawing the mouse pointer itself, and showing a finished
+frame without copying it. Those come first.
 
 The part of that GPU that copies and fills rectangles cannot blend
 transparency, and blending is most of what the desktop does. So the first
-wins come from the part that shows the picture on the screen:
+gains come from the part that shows the picture on the screen:
 
 1. **the pointer drawn by the display**, so moving the mouse redraws
    nothing;
-2. **page flipping** - the desktop draws into a second screen buffer and
-   the display switches to it - which removes copying 19.8 MB to the screen
+2. **page flipping**: the desktop draws into a second screen buffer and
+   the display switches to it. That removes copying 19.8 MB to the screen
    for every frame at the M700's 3440x1440.
 
 Then the copy engine for solid areas, then the 3D engine for blending. The
 first step is to measure the desktop on the M700 (`frames 30` in a
-Terminal). Nothing of this runs under QEMU, so each step is a stick.
+Terminal). None of this runs under QEMU, so each step is a stick.
 (`docs/m700-2d.md`)
 
 ## 2 October - messages between programs, cheaper
 
 **In short:** programs in Kosmos talk to each other constantly, and each
 conversation had become slower when Kosmos learned to use four processors.
-The slow parts were found and removed: each conversation now does about
-13% less work.
+The slow parts were found and removed, and each conversation now does
+about 13% less work.
 
-**Why.** In Kosmos almost everything is a message between programs -
+**Why.** In Kosmos almost everything is a message between programs:
 reading a file, updating a window, asking for a name. A message and its
 answer (a "round trip") had become 70% more expensive in September, and
 nobody had found exactly why.
 
 **How it was measured.** A small QEMU plugin counted every instruction the
 processor ran during 100,000 round trips and added them up by kernel
-function - for today's kernel and for the kernel of 5 September. Exact,
-not sampled: 603 instructions a round trip then, 1,091 now.
+function, for today's kernel and for the kernel of 5 September. The count
+is exact, with no sampling: 603 instructions a round trip then, 1,091 now.
 
 **What was found.** The seven locks a round trip takes are needed for four
 processors to be safe. What had grown was around each lock: a function call
@@ -229,22 +229,22 @@ when the lock was free, and copying messages that were empty.
 **The fix.** Those checks are now single instructions, the slow path runs
 only when a lock is actually busy, and empty messages copy nothing.
 *Measured*: a round trip from 68.1 to 59.4 units (−12.8%), a thread switch
-from 13.4 to 12.8 (−5.1%). *Noticeable*: on its own, probably not - a round
-trip is about a microsecond on real hardware - but every program pays it
+from 13.4 to 12.8 (−5.1%). *Noticeable*: on its own, probably not. A round
+trip is about a microsecond on real hardware, but every program pays it
 thousands of times a second. (18.343)
 
 ## 2 October - should the window manager be written in C?
 
 **In short:** the window manager is already part C (all the drawing) and
-part Lua (the decisions). Measured: Lua is most of the window manager's own
-work, but that work is small - about a third of a millisecond per frame on
-the M700 - so rewriting it all in C would not be visible. What people feel
-are occasional long pauses, and those have other causes that can be fixed
+part Lua (the decisions). Measured, Lua is most of the window manager's own
+work, but that work is small: about a third of a millisecond per frame on
+the M700. Rewriting it all in C would not be visible. What people feel are
+occasional long pauses, and those have other causes that can be fixed
 directly.
 
 **Starting up.** Lua programs are compiled from source each time they
 start. The window manager's files are about 23 million instructions to
-compile - 3 to 5 ms on the M700, once. Every application also compiles the
+compile, 3 to 5 ms on the M700, once. Every application also compiles the
 UI kit, about 19 million instructions, once per launch. Never per frame.
 
 **While working.** A new version of the instruction-counting tool charges
@@ -253,26 +253,27 @@ manager's own extra work was 52% the Lua interpreter, 25% drawing in C, 9%
 copying memory. About 1.2 million instructions a frame: 0.3 to 0.4 ms of
 the 16.7 ms a frame has at 60 a second.
 
-**What is actually felt.** The worst moments are long single passes - a
-garbage collection landing at the same time as a program asking for
-something - and the window manager re-checking everything every time it is
-woken, which with one animated window was 3,000 times a second. And another
-program, not the window manager, did a lot of text matching while a window
-was dragged. Those are the things to fix. (`testing.md` 18.344)
+**What is actually felt.** The worst moments are long single passes. One
+is a garbage collection landing at the same time as a program asking for
+something. Another is the window manager re-checking everything every time
+it is woken, which with one animated window was 3,000 times a second. And
+another program, outside the window manager, did a lot of text matching
+while a window was dragged. Those are the things to fix. (`testing.md`
+18.344)
 
-## 2 October - the M700 that would not answer
+## 2 October - the M700 not responding
 
 **In short:** on the M700 the Deskbar took 23 seconds to appear, its menu
 ignored clicks, and one processor ran flat out doing nothing. Two mistakes
 were feeding each other. The network card's driver waited for the card to
 confirm every message it sent, and the M700's card never confirms, so
-everything that asked about the network waited too - the Deskbar on every
+everything that asked about the network waited too, the Deskbar on every
 redraw. And the window manager, asked by a window to check back "very
 soon", rounded "very soon" down to "now" and looped. Now the driver never
 waits for its card, the Deskbar draws what it last heard and asks again in
 the background, and the window manager rounds up. The network on the M700
-still doesn't work - its card still sends nothing - but the desktop no
-longer cares, and the log now says what the card is doing.
+still doesn't work, because its card still sends nothing. The desktop no
+longer depends on it, though, and the log now says what the card is doing.
 
 **What it looked like.** Diego, on 0.10.203: "non responsive", "the menu
 does not work", "like 60 seconds per window", then "something consuming
@@ -284,11 +285,11 @@ on its stick. A sixty-second profile said one processor was at 98%, all of
 it the window manager and the console, asking each other "anything happen?"
 68,000 times a second. A diagnosis of the next boot gave the timeline: every
 application opened within milliseconds, but the Deskbar's first picture came
-23 seconds after it started, and the moment it finally drew was the moment
-the network stack had answered whether there was a card. `neofetch`, run by
-a Terminal, was still waiting on the same question 19 seconds later - and a
-Terminal running a program asks the window manager to check back every
-tick, which is what set the window manager looping.
+23 seconds after it started, and it finally drew at the moment the network
+stack answered whether there was a card. `neofetch`, run by a Terminal, was
+still waiting on the same question 19 seconds later. A Terminal running a
+program asks the window manager to check back every tick, and that is what
+set the window manager looping.
 
 **Why the network stalled.** Sending a frame, the driver handed it to the
 card and then slept a tick at a time, up to a thousand times, until the
@@ -299,10 +300,10 @@ network stack was asking the router for an address every few seconds, each
 time a new frame, so it was stuck almost all the time.
 
 **The fixes.** The driver now gives the card a frame and moves on, and
-collects the card's confirmations later; a card that keeps a frame a second
+collects the card's confirmations later. A card that keeps a frame a second
 is reported once in the log, with the registers that say why. The Deskbar
-asks its questions - time, sound, network, battery, processor, memory -
-once a second on its own, and a redraw or a click only paints what it last
+asks its questions (time, sound, network, battery, processor, memory) once
+a second on its own, and a redraw or a click only paints what it last
 heard. The window manager sleeps to the next tick instead of not at all.
 Diego's rule from this: "all that needs to be programmed async so it does
 not wait or hang waiting for network or anything".
@@ -316,46 +317,46 @@ should be far less). Both are tests in every gate now, and each was shown
 to fail on the old code.
 
 **Noticeable:** the Deskbar appears with the desktop and its menu opens
-when clicked, on the M700 with or without a working network; no processor
+when clicked, on the M700 with or without a working network. No processor
 sits at 100% while a Terminal runs something. Not yet: the M700 has no
-network address, because its card still sends nothing - the next stick's
+network address, because its card still sends nothing. The next stick's
 log says what the card thinks it is doing. And the USB driver has the same
 waiting habit, which is next. (`testing.md` 18.345)
 
 **Confirmed on the machine.** The same evening, on the 0.10.204 stick: "now
 it works great".
 
-## 2 October, night - the M700's network card, read and approached again
+## 2 October, night - the M700's network card, started the way Linux does
 
 **In short:** the M700's network card was switched on but had never once
 looked at the messages it was given. Linux's driver for the same chip says
-why that can happen: this chip needs to be started more carefully than the
-one in the emulator - quietened first, left alone for a moment after a
+why that can happen. This chip needs to be started more carefully than the
+one in the emulator: quietened first, left alone for a moment after a
 reset, and given some settings the older chip does without. Kosmos now
 starts it the way Linux does, first gently without any reset, and checks
 that it works by sending a message to itself. Whether this fixes it is for
 the M700 to say.
 
 **What the log said.** The previous fix made the driver report a card that
-holds its messages, and on the M700 it did: the transmitter switched on,
-the cable connected at a gigabit, and the card's own counter showing it had
+holds its messages, and on the M700 it did. The transmitter switched on,
+the cable connected at a gigabit, and the card's own counter showed it had
 read nothing it was given.
 
-**Why this chip and not the emulator's.** The emulator's card is an older
-Intel model of the same family; the M700's is an I219, built into the
-chipset. Linux's driver for both was fetched and read - Intel's own engineers
+**How this chip differs from the emulator's.** The emulator's card is an
+older Intel model of the same family; the M700's is an I219, built into the
+chipset. Linux's driver for both was fetched and read. Intel's own engineers
 wrote most of it, and it is the best description of the hardware there is.
-It does several things for the I219 that Kosmos did not: it stops the card
+It does several things for the I219 that Kosmos did not. It stops the card
 using the memory bus before resetting it, waits for anything in flight to
 finish, and then does not touch the card at all for 20 milliseconds after
-the reset, because - its comment says - doing so "hangs the hardware".
+the reset, because, its comment says, doing so "hangs the hardware".
 Kosmos's driver checked the card immediately after resetting it. Linux also
 sets several transmit settings this chip needs, in a particular order, and
 tells the chip's firmware that a driver is now in charge.
 
-**What the driver does now.** For the I219 only: it writes down what the
-computer's firmware left in the card, then tries without any reset - the
-firmware has already brought the card up for its own network boot - and
+**What the driver does now.** For the I219 only, it writes down what the
+computer's firmware left in the card, then tries without any reset, since
+the firmware has already brought the card up for its own network boot. It
 checks by sending a message addressed to itself, which the network switch
 quietly drops. If that message doesn't go out within 50 milliseconds, it
 resets the card exactly as Linux does and checks again. Either way, the log
@@ -364,7 +365,7 @@ says what happened.
 **Measured** under the emulator, made to take the I219's path: the
 message to itself went out in 126 microseconds without a reset and 140
 after Linux's reset, and the network worked after both. With the
-emulator's transmitter held off, both attempts are reported as failed - and
+emulator's transmitter held off, both attempts are reported as failed, and
 a version that pretends the test passed is caught by the test. What the
 emulator cannot say is whether this is what the I219 needed. (`testing.md`
 18.346)
@@ -380,9 +381,9 @@ person's files.
 **Why.** Diego, after three sticks spent chasing the network card: "is
 there any way we can simulate the e1000 driver in qemu so i dont have to
 build sticks all the time?" The emulator has no model of that card, so its
-fault can't be reproduced there. But the M700's own firmware - the
-software that runs before any operating system - already knows how to use
-that card, and knows how to start an operating system from the network.
+fault can't be reproduced there. But the M700's own firmware, the software
+that runs before any operating system, already knows how to use that card
+and how to start an operating system from the network.
 
 **How it works.** At power-on, the M700 asks the network for something to
 boot. A small server on the Mac (dnsmasq, set to answer only that question
@@ -391,128 +392,129 @@ The loader then fetches the rest of Kosmos from the same server, checks it
 page by page against what the build wrote, and starts it. The person's
 files stay on the stick, which is never rewritten.
 
-**Measured** under the emulator, set up the same way - network first, the
-files' stick on USB: 12 seconds from power-on to a working Kosmos, the
-33 MB system fetched and checked. Two surprises on the way: the emulator's
-firmware would not start its network at all until it was given a source
-of random numbers, which modern firmware insists on; and a test of the
-loader made to lose track of its server proves the test notices.
+**Measured** under the emulator, set up the same way, with the network
+first and the files' stick on USB: 12 seconds from power-on to a working
+Kosmos, the 33 MB system fetched and checked. Two surprises on the way. The
+emulator's firmware would not start its network at all until it was given
+a source of random numbers, which modern firmware insists on. And a test of
+the loader made to lose track of its server proves the test notices.
 (`testing.md` 18.348)
 
 **Confirmed on the machine.** The same night, the M700 started 0.10.206
 from the Mac: "it booted over network!"
 
-## 3 October - Restart that restarts, and the M700 on the network
+## 3 October - Restart works, and the M700 on the network
 
-**In short:** choosing Restart on the M700 did nothing; now it restarts
+**In short:** choosing Restart on the M700 did nothing. Now it restarts
 the machine, from the menu or by typing `restart`. And the M700's network
-card, which last night could only send, now receives too: the M700 gets an
-address from the router and answers from across the network - slowly at
-first, because the card was holding incoming messages back in batches,
-which the next build stops.
+card, which last night could only send, now receives too. The M700 gets an
+address from the router and answers from across the network, slowly at
+first, because the card was holding incoming messages back in batches.
+The next build stops that.
 
 **Restart.** Kosmos restarted a PC the way PCs have been restarted since
-1984: through the keyboard chip. The M700 has no such chip - its firmware
+1984: through the keyboard chip. The M700 has no such chip. Its firmware
 pretends to have one, and stops pretending once Kosmos takes over the USB
 ports. Modern PCs describe their own restart switch in their firmware
 tables, and Kosmos now uses that first, then three older ways in turn,
 saying each one as it tries it. In the emulator, the first way restarts the
-machine; a test checks that it is the first way that does it.
+machine, and a test checks that it is the first way that does it.
 
 **The network, step by step.** After the power cut, 0.10.207 got an
-address - so the card receives - but nothing could reach the internet.
+address, so the card receives, but nothing could reach the internet.
 Pinging the M700 from the Mac showed why: it heard messages sent to
 everyone, but not ones sent to it alone. 0.10.208 counted what the card
 received and, finding nothing addressed to itself, switched off the card's
-address filter; from then on the M700 answered the Mac - but each answer
+address filter. From then on the M700 answered the Mac, but each answer
 came 7 to 19 seconds late. The card was keeping received messages until
 several had piled up, a setting the M700's firmware leaves behind. The next
 build has the card hand over each message as it arrives.
 
-**And the remote program** (`telnetd`) used to give up if it started before
+**The remote program** (`telnetd`) used to give up if it started before
 the M700 had an address, which on every network boot it did. It now waits
 for one.
 
-## 3 October, evening - the M700 on the network for real, and driven from the Mac
+## 3 October, evening - the M700's network working, and the M700 driven from the Mac
 
-**In short:** the M700's network now works properly - an address from the
-router, answers in half a millisecond, Wikipedia in the browser. The fault
-was not any of the settings blamed for it over six builds, this morning's
-entry included: the card was still following the list of memory slots the
+**In short:** the M700's network now works properly: an address from the
+router, answers in half a millisecond, Wikipedia in the browser. None of
+the settings blamed for it over six builds was the fault, this morning's
+entry included. The card was still following the list of memory slots the
 M700's firmware had given it for its own network boot. Resetting the card
 before Kosmos uses it, as Linux always does, cleared it. And the M700 can
-now be rebuilt, restarted, looked at and used entirely from the Mac: a new
+now be rebuilt, restarted, looked at and used entirely from the Mac. A new
 build reaches it and answers in about a minute, and a window on the Mac
 shows its screen and passes on the keyboard and mouse.
 
 **What was wrong.** A network card is handed a ring of empty slots in
 memory and puts each arriving message into the next one. When the M700
 boots from the network, its firmware drives the card first and gives it a
-ring of its own. Kosmos then gave the card a new ring - but without a
-reset, the card kept working from slots it had already taken from the
+ring of its own. Kosmos then gave the card a new ring, but without a
+reset the card kept working from slots it had already taken from the
 firmware's. Messages arrived, the card counted them as received, and they
-went into memory Kosmos no longer expected anything in; now and then one
+went into memory Kosmos no longer expected anything in. Now and then one
 landed in Kosmos's ring, seconds late. That is why pings came back after 5
-to 29 seconds, why the router's answer to "who has this address" got lost,
-and why the morning's explanation - the card holding messages back in
-batches - looked right for a day: the delays fitted it, and the fix for it
-changed nothing.
+to 29 seconds and why the router's answer to "who has this address" got
+lost. It is also why the morning's explanation, the card holding messages
+back in batches, looked right for a day: the delays fitted it, and the fix
+for it changed nothing.
 
 **How it was found.** Each build added numbers to the log: how many
 messages the card counted, how many it dropped, how many reached Kosmos,
-and where in the ring the card was. The telling build had the card count
-2,460 messages, drop none, lack no slot - and put none in Kosmos's ring,
-its position never leaving the first slot. A card that receives everything
-and delivers nothing somewhere else is a card using somebody else's ring.
-The reset was tried by changing one line the Mac serves to the M700 at
-boot, with nothing rebuilt: 686 messages counted, 686 delivered.
+and where in the ring the card was. The build that settled it had the card
+count 2,460 messages, drop none and lack no slot, and put none in Kosmos's
+ring, its position never leaving the first slot. A card that receives
+everything and delivers nothing has to be using a different ring. The reset
+was tried by changing one line the Mac serves to the M700 at boot, with
+nothing rebuilt: 686 messages counted, 686 delivered.
 
 **Visible impact.** The M700 answers the Mac in 0.5 ms instead of not at
 all, reaches the internet in 15 ms, looks names up, and loads Wikipedia.
-Nothing in the emulator could ever have shown this: its cards keep no
-leftovers from a firmware.
+Nothing in the emulator could ever have shown this, because its cards keep
+no leftovers from a firmware.
 
-**The loop.** Diego asked for a cycle where the M700 is rebuilt, restarted,
-tested and looked at without anyone touching it. It now runs: the Mac
-builds and serves the new Kosmos, one command restarts the M700 over the
-network and waits - "0.10.213, answering again after 59 s" - and others
-open an application on it, click and type on its screen, and take a
-picture of it. A click sent from the Mac opened the Kosmos menu on the
-M700. The keyboard and mouse are lent to a remote viewer only because the
-boot line the Mac serves says so; a machine started from its own stick
-does not lend them.
+**Rebuilding and testing from the Mac.** Diego asked for a cycle where the
+M700 is rebuilt, restarted, tested and looked at without anyone touching
+it. It now runs. The Mac builds and serves the new Kosmos, one command
+restarts the M700 over the network and waits ("0.10.213, answering again
+after 59 s"), and others open an application on it, click and type on its
+screen, and take a picture of it. A click sent from the Mac opened the
+Kosmos menu on the M700. The keyboard and mouse are lent to a remote viewer
+only because the boot line the Mac serves says so. A machine started from
+its own stick does not lend them.
 
-**And a window for Diego.** `tools/kosmos_view.py` shows the M700's screen
-on the Mac and sends the keyboard and mouse back, finding the machine by
+**A viewer for Diego.** `tools/kosmos_view.py` shows the M700's screen on
+the Mac and sends the keyboard and mouse back, finding the machine by
 itself and reconnecting after each restart. It is built on the same code
 the tests use. The first picture takes about 7 seconds, because the M700
-sends at only 1.4 MB a second - the next thing to measure. A viewer the
-other way round, inside Kosmos, is agreed and will be drawn first.
+sends at only 1.4 MB a second, which is the next thing to measure. A viewer
+the other way round, inside Kosmos, is agreed and will be drawn first.
 
 ## 3 October, night - a dock at the bottom, in a look called Night
 
-**In short:** Kosmos can now put its taskbar where Googlebook puts it - a
+**In short:** Kosmos can now put its taskbar where Googlebook puts it: a
 floating dock at the bottom centre, with the time and the indicators in a
-thin strip across the top - in a new dark-blue look called Night, as Diego
-asked, drew and agreed the same day. The BeOS-style bar at the top is still
-the default and one setting away. Trying it under the emulator found six
-faults before any test was written; each is fixed, and a new 31-second
-test checks the dock every time the system is tested.
+thin strip across the top. It comes in a new dark-blue look called Night,
+which Diego asked for, drew and agreed the same day. The BeOS-style bar at
+the top is still the default and one setting away. Trying it under the
+emulator found six faults before any test was written. Each is fixed, and a
+new 31-second test checks the dock every time the system is tested.
 
 **What.** Appearance in Preferences has two new choices: *The bar* (Top,
-or Bottom, centred) and *The dock* (Floating, or Whole width). Chosen, the
-Deskbar restarts itself in its new place. As a dock it shows the Kosmos
-button, eight pinned applications, a separator and whatever else is
-running - each application once, however many windows it has, with a small
-mark under it while it runs. A press opens an application, brings it to the
-front, or puts it away if it is already in front. The Kosmos menu opens
-upwards. A window maximised fills the room between the strip and the dock.
+or Bottom, centred) and *The dock* (Floating, or Whole width). When one is
+chosen, the Deskbar restarts itself in its new place. As a dock it shows the
+Kosmos button, eight pinned applications, a separator and whatever else is
+running. Each application appears once, however many windows it has, with
+a small mark under it while it runs. A press opens an application, brings
+it to the front, or puts it away if it is already in front. The Kosmos menu
+opens upwards. A window maximised fills the room between the strip and the
+dock.
 
 **Why this shape.** Diego wanted the design language of Googlebook beside
-BeOS's, not instead of it, and drew both into one page before any code
+BeOS's, with both kept, and drew both into one page before any code
 (`docs/dock.html`). The Deskbar stays one program that draws either way, so
-everything it knows - what runs, what is starting, the menu - is shared
-rather than written twice.
+everything it knows (what runs, what is starting, the menu) is shared and
+written once.
 
 **What the first look found.** A maximised window slid under the dock,
 because the window manager counted the dock's space before the dock was on
@@ -520,53 +522,53 @@ its list. The strip at the top stayed blank, because a second piece of the
 Deskbar replaced the hook that redraws it. Moving the bar reopened the four
 login windows. The command that moved it got an error back, because the old
 Deskbar left before answering. The Kosmos button stayed lit after its menu
-was dismissed - the window manager closed the menu without telling its
+was dismissed: the window manager closed the menu without telling its
 owner, and the bar at the top reads the same list. And the version line in
 the corner sat under the dock. All six are fixed, and each of the four
 that a test could undo was undone once to prove its check notices.
 
 **Visible impact.** On a 1440 by 900 screen the dock sits twelve pixels
 above the edge with a faint light outline that separates it from a dark
-window behind it; Groove opened maximised now ends above it. Switching
+window behind it. Groove opened maximised now ends above it. Switching
 between the dock, the whole-width dock and the bar at the top takes about a
 second each way. Still to come, in the agreed order: the launcher as a grid
 of applications above the Kosmos button, quick settings under the strip,
 and Night's own title bars and desktop icons.
 
-**And an older fault the gate turned up.** Cafesa3D's test drags across
-a rotation field and expects 20 degrees; now and then it got 16. The window
+**An older fault the gate turned up.** Cafesa3D's test drags across a
+rotation field and expects 20 degrees; now and then it got 16. The window
 manager tells a window about a drag move by move, but only while the button
-is held - so when the last bit of movement and the letting go reached it at
+is held. So when the last bit of movement and the letting go reached it at
 the same moment, it reported only the letting go, and the last movement was
 lost to any program that counts moves. It now reports the movement first,
 then the release, and a new 3-second test sends both at once to prove it,
 every time.
 
-## 3 October, late - the dock lived with, on the M700
+## 3 October, late - the dock in use on the M700
 
 **In short:** Diego used the new dock on the M700 all evening and every
-thing he noticed was fixed the same night: the wallpaper now fills the
-screen, the launcher opens as a grid of applications over the Kosmos
-button with its five folders as pills, applications go by their real
-names, a held key repeats, the dock names an icon when the pointer rests
-on it, a screenshot is one key away, the Windows key opens the launcher,
-and the dock can be arranged by hand. Ten revisions, 0.10.217 to 0.10.226,
-each with its own test.
+thing he noticed was fixed the same night. The wallpaper now fills the
+screen. The launcher opens as a grid of applications over the Kosmos
+button with its five folders as pills. Applications go by their real
+names, a held key repeats, and the dock names an icon when the pointer
+rests on it. A screenshot is one key away, the Windows key opens the
+launcher, and the dock can be arranged by hand. Ten revisions, 0.10.217 to
+0.10.226, each with its own test.
 
 **What.** In the order he asked:
 
 - *The wallpaper* was centred and never scaled, so a 5120-pixel picture
   showed its middle. It now fills the screen by default, resampled once
   when it is chosen, and Appearance's *Wallpaper size* offers *Centred*.
-- *The menu* opened far from the Kosmos button; the launcher now opens as
+- *The menu* opened far from the Kosmos button. The launcher now opens as
   a grid above it, like Googlebook's, with a search line, six columns, and
-  pills for All, Applications, System, Development, Demos and Preferences -
-  Diego's five folders, in his order. Tab goes from pill to pill.
+  pills for All, Applications, System, Development, Demos and Preferences,
+  which are Diego's five folders in his order. Tab goes from pill to pill.
 - *Names*: `procs` is Process Viewer, `ide` Kosmos IDE, `machine` About
   This Machine. Each application declares its name beside its icon, and the
   file's name stays its key.
 - *A held Backspace* deleted one letter. Key repeat had never existed on a
-  USB keyboard - the M700's only kind - and it does now: half a second, then
+  USB keyboard, the M700's only kind, and it does now: half a second, then
   thirty a second.
 - *A name over each dock icon*, as macOS draws it: a dark pill with a
   small arrow down to the icon.
@@ -578,18 +580,18 @@ each with its own test.
   off the dock to take it out, right-click it for Keep in Dock, Remove from
   Dock and Quit, and right-click a tile in the launcher for Add to Dock.
 
-**Why these are small and one at a time.** Each was something a person
-using the machine ran into within a minute, and each is the kind of thing
-that decides whether a desktop feels finished. Done one per revision, a
-build that misbehaves on the M700 points at one change.
+**Why one change per revision.** Each was something a person using the
+machine ran into within a minute, and each is the kind of thing that
+decides whether a desktop feels finished. Done one per revision, a build
+that misbehaves on the M700 points at one change.
 
-**What it found underneath.** Switching between the floating and the
-whole-width dock worked once and never again: the program that looks up
-names kept a handle to the Deskbar it had first found, and after the
-Deskbar restarted that handle pointed at nothing. A name looked up on its
-own now drops a dead handle and tries again. And a click in the dock now
-acts when the button is let go rather than pressed, because only then is
-it known whether the press was a click or the start of a drag.
+**Two deeper faults.** Switching between the floating and the whole-width
+dock worked once and never again. The program that looks up names kept a
+handle to the Deskbar it had first found, and after the Deskbar restarted
+that handle pointed at nothing. A name looked up on its own now drops a
+dead handle and tries again. And a click in the dock now acts when the
+button is let go. Only then is it known whether the press was a click or
+the start of a drag.
 
 **Visible impact.** The dock test now checks 44 things on a 1720 by 1440
 screen, the M700's, with a USB keyboard so every key goes the M700's way.
@@ -598,21 +600,22 @@ Still to come: the dock's numbers in a file Diego can edit, a Spotlight
 look for Super Space, quick settings, notifications, and every older
 application moved onto the new window chrome.
 
-## 4 October - notifications, and the kernel saying who asked
+## 4 October - notifications, and the kernel says who sent a message
 
-**In short:** Kosmos can tell you things now. An application posts - a
-render finished, a stick arrived - and a card slides in at the top right
+**In short:** Kosmos can show notifications now. An application posts one
+(a render finished, a stick arrived) and a card slides in at the top right
 for five seconds, or stays until closed when it is an alert. A press on the
-clock opens the history of everything said, with Do Not Disturb and Clear
-all, as Diego drew and agreed it the night before. To make it honest, the
-kernel learned something it never knew: who sent a message.
+clock opens the history of everything posted, with Do Not Disturb and Clear
+all, as Diego drew and agreed it the night before. For the names on those
+cards to be trustworthy, the kernel learned something it never knew: who
+sent a message.
 
-**What.** A server, `/Notifications`, keeps what is said, numbered. A
+**What.** A server, `/Notifications`, keeps what is posted, numbered. A
 program, `notifications`, starts with the desktop, asks the server four
-times a second what is new, and shows it in a new kind of window - a
-*banner*, which can be pressed but never takes the keyboard, so a
-notification arriving while you type takes nothing from you. `notify` at
-the prompt posts one, for testing and for scripts.
+times a second what is new, and shows it in a new kind of window, a
+*banner*. A banner can be pressed but never takes the keyboard, so a
+notification that arrives while you type leaves your typing alone.
+`notify` at the prompt posts one, for testing and for scripts.
 
 **Why the kernel had to change.** The history groups notifications by the
 application that sent them, and Preferences will let a person turn one
@@ -624,7 +627,7 @@ before its first line runs. Under the emulator, a program that tried to
 call itself Cafesa3D was refused, and its post was filed under its own file.
 
 **What it fixed on the way.** The window manager tied each new window to
-whichever program it had started last - its own comment called that "good
+whichever program it had started last. Its own comment called that "good
 enough, and honestly not more". A banner opening at the wrong moment would
 have taken another application's identity, so closing one could have ended
 the other. It now asks the kernel too.
@@ -632,25 +635,24 @@ the other. It now asks the kernel too.
 **Visible impact.** Banners in the Night look match the drawing: a rounded
 card, the application's picture, its name and "now", the title and a line,
 a cross at the corner, an alert edged in red. The history is a tall panel
-under the strip, grouped by application. Next: Preferences' Notifications
-page - Do Not Disturb, how long a banner stays, how many are kept, and a
-switch for each application - and then the first real senders: Cafesa3D's
+under the strip, grouped by application. Next is Preferences' Notifications
+page (Do Not Disturb, how long a banner stays, how many are kept, and a
+switch for each application), and then the first real senders: Cafesa3D's
 renders, downloads, sticks arriving, a program that stopped, Clock's timers.
 
 **Later the same day: the settings, and the first real senders.**
-Preferences has a Notifications page now - Do Not Disturb, how long a banner
-stays, how many are kept, and a switch for each application that has said
-something. And four things say something on their own: Cafesa3D when a
-render finishes, any application that stops on an error, one the window
-manager had to end because it would not close, and any USB device plugged
-in or pulled out. The very first of those caught a fault at once: pressing
-a banner that named a folder had been failing quietly, and the error
-became a notification of its own, "Open stopped". A press now opens a
-folder in Tracker and a file with whatever opens it. Still to come, with
-the features they belong to: downloads (the browser has none yet) and
-Clock's timers.
+Preferences has a Notifications page now: Do Not Disturb, how long a banner
+stays, how many are kept, and a switch for each application that has posted
+something. And four things post on their own: Cafesa3D when a render
+finishes, any application that stops on an error, one the window manager
+had to end because it would not close, and any USB device plugged in or
+pulled out. The very first of those caught a fault at once. Pressing a
+banner that named a folder had been failing quietly, and the error became a
+notification of its own, "Open stopped". A press now opens a folder in
+Tracker and a file with whatever opens it. Still to come, with the features
+they belong to: downloads (the browser has none yet) and Clock's timers.
 
-## 4 October, later - a faster stick, settings you can read, and a mouse that comes back
+## 4 October, later - a faster stick, settings as text, and mouse recovery
 
 **In short:** six revisions in one afternoon, each small and each something
 Diego had run into. The USB stick on the M700 reads twice as fast. The
@@ -675,33 +677,33 @@ on it are never faded.
 **Settings as text (0.10.233 and 0.10.234).** Diego: "I don't like binary
 files for settings for anything in the system". A table saved to `/Home`
 used to be the serialiser's binary bytes. Now it is Lua's own table syntax
-under a first line that says `-- kosmos: table`. It is read as values only,
-never run, so a settings file cannot carry a program, and one broken by hand
-is refused with the line it broke on. Then the settings kit: an application
-opens its settings by name, reads a setting (its default until someone
-chooses otherwise), and sets one, which is written at once. Every
+under a first line that says `-- kosmos: table`. It is read as values only
+and never run, so a settings file cannot carry a program, and one broken by
+hand is refused with the line it broke on. Then the settings kit: an
+application opens its settings by name, reads a setting (its default until
+someone chooses otherwise), and sets one, which is written at once. Every
 application was moved onto it. The build now fails if anything but the kit
 names the preferences folder, so the next application cannot drift back to
 doing it by hand.
 
-**A stale game says so (0.10.235).** Doom, Quake and the Super Nintendo each
-carry their own copy of the system's runtime, so after the system's
-protocols change they must be built again. On the M700, Doom built for an
-older revision failed with "ui.lua:1: unexpected symbol", from deep inside
-the interface kit, which said nothing about the real cause. Every image now
-carries a stamp of the protocols it speaks, and a program whose stamp
-differs is refused with a sentence: built for another Kosmos, build it
-again.
+**A stale game says so (0.10.235).** The Doom and Quake ports and the Super
+Nintendo emulator each carry their own copy of the system's runtime, so
+after the system's protocols change they must be built again. On the M700,
+Doom built for an older revision failed with "ui.lua:1: unexpected symbol",
+from deep inside the interface kit, which said nothing about the real
+cause. Every image now carries a stamp of the protocols it speaks, and a
+program whose stamp differs is refused with a sentence: built for another
+Kosmos, build it again.
 
 **The mouse (0.10.236).** Measured: on the M700 the mouse stopped after
 2,998 seconds and 48,726 good reports, because one report failed with a USB
-Transaction Error. That is a glitch on the bus, not a fault in the mouse,
-and the driver had given up on the device for good. Now a failed report is
-asked for again: the controller's side of the connection is reset and the
-request sent once more. The device is given up only after five failures in
-a row, which means it is really going. Under QEMU the test pretends one
-report failed and watches the mouse carry on, and with the recovery switched
-off the same test fails.
+Transaction Error. That is a glitch on the bus, and the mouse itself was
+fine, but the driver had given up on the device for good. Now a failed
+report is asked for again: the controller's side of the connection is
+reset and the request sent once more. The device is given up only after
+five failures in a row, which means it is really going. Under QEMU the test
+pretends one report failed and watches the mouse carry on, and with the
+recovery switched off the same test fails.
 
 ## 4 October, evening - Kosmos Write's first step: a document and its file
 
@@ -711,9 +713,9 @@ header and footer, styles, and styled paragraphs) and a `.write` file to
 keep it in. That file is an ordinary zip that any computer can open. Inside
 it, the document is text a person can read, and pictures sit beside it.
 
-**What.** Three small kits rather than code inside an application, because
-Diego wants Kosmos Present and Kosmos Sheets built on the same technology:
-one for styled text, one for Write's page around that text, and one for a
+**What.** Three small kits, kept outside any application, because Diego
+wants Kosmos Present and Kosmos Sheets built on the same technology: one
+for styled text, one for Write's page around that text, and one for a
 document's file. The zip library learned to make an archive from things in
 memory and to read a single entry back out.
 
@@ -727,7 +729,7 @@ millimetres, type in points, and Word in twentieths of a point. This
 project has already been bitten twice by a number that didn't say which
 unit it was in.
 
-**Measured.** A hundred-page document - a thousand paragraphs - takes about
+**Measured.** A hundred-page document, a thousand paragraphs, takes about
 870 KB of memory as Lua tables and 500 KB as text. Python on the Mac opened a
 `.write` file made inside Kosmos and found every byte where it should be.
 
@@ -749,14 +751,14 @@ indents and tabs. It never leaves one line of a paragraph stranded at the
 bottom of a page or alone at the top of the next. It keeps a heading on the
 same page as what it heads, and numbers the pages.
 
-**Why one setting matters.** If the screen measured text one way and the
-PDF another, a line could break after "the" on screen and after "page" in
-the PDF, and the printout would not be what you saw. So both use the same
-numbers: each letter's width exactly as the font file states it, not
-rounded to screen pixels. Inside the machine those widths come from a small
-new piece of C that reads them from the fonts Kosmos carries. Each font
-also says its own family name and weight, which is how the Font menu will
-list them.
+**Why the screen and the PDF share one layout.** If the screen measured
+text one way and the PDF another, a line could break after "the" on screen
+and after "page" in the PDF, and the printout would not be what you saw. So
+both use the same numbers: each letter's width exactly as the font file
+states it, with no rounding to screen pixels. Inside the machine those
+widths come from a small new piece of C that reads them from the fonts
+Kosmos carries. Each font also says its own family name and weight, which
+is how the Font menu will list them.
 
 **How it was checked.** On the Mac, the setting was run against a pretend
 font where every letter is half an em wide, so every line's position could
@@ -765,14 +767,13 @@ lay out a real paragraph in IBM Plex Serif, while the Mac lays out the same
 paragraph by itself, using its own reading of the same font file. The lines
 broke in exactly the same places, word for word.
 
-**A bug it found that was not Write's.** The paragraph came back from the
-machine with "Café" garbled and "résumé" intact. The test harness had
-decoded the machine's output in chunks, and an accented letter split across
-two chunks became two error marks. It had never been noticed because
-nothing had printed an accent through it before. Fixed in both places that
-had it.
+**A bug in the test harness.** The paragraph came back from the machine
+with "Café" garbled and "résumé" intact. The test harness had decoded the
+machine's output in chunks, and an accented letter split across two chunks
+became two error marks. Nobody had noticed because nothing had printed an
+accent through it before. Fixed in both places that had it.
 
-**Next:** W3, the PDF - the part Diego called key.
+**Next:** W3, the PDF, the part Diego called key.
 
 ## 4 October, night - Kosmos writes its first PDF
 
@@ -785,12 +786,12 @@ the same on a computer that has never heard of IBM Plex. Each letter goes
 exactly where the page layout put it, using the same widths. The text stays
 real text: it can be searched and copied out of the PDF.
 
-**A wrong turn worth recording.** The first version wrote its fonts the
-old, simple way, which can only say about two hundred different characters.
+**The first font format.** The first version wrote its fonts the old,
+simple way, which can only say about two hundred different characters.
 Kosmos's own PDF viewer refused to draw a single letter of it, because it
-only reads the modern way of embedding fonts. That was the viewer being
-right. The writer was changed to the modern form, and gained every
-character a font has along the way.
+only reads the modern way of embedding fonts. The viewer was right. The
+writer was changed to the modern form, and gained every character a font
+has along the way.
 
 **How it was checked.** Three readers, none of them the writer. Inside the
 machine, Kosmos's own PDF viewer draws every glyph of every page. On the
@@ -811,32 +812,32 @@ only the letters the document actually uses, the way every serious PDF
 producer does it. The same three pages went from 664 KB to 56 KB and look
 identical. The test checks that every letter shown kept its exact shape,
 that nothing else was kept, and that the font's internal checksums are
-right. Kosmos's own reader was the first to notice when, as a deliberate
-experiment, one letter was left out.
+right. In a deliberate experiment one letter was left out, and Kosmos's own
+reader was the first to notice.
 
-## 4 October, late - Kosmos Write gets a window, and a premise
+## 4 October, late - Kosmos Write gets a window, and a rule for apps
 
 **In short:** Kosmos Write opens a window now. It shows a document's pages
 exactly as they will print, lets you zoom, and exports the PDF with one key.
 Diego also set down a rule for the whole system: apps are built out of
-shared parts, never out of private copies.
+shared parts and never keep private copies of them.
 
 **What.** Pages sit on a dark desk. Zoom goes from 50% to 300%, and Export
 PDF writes the file next to the document. You can't type yet; that's the
 next step, followed by the panels for formatting and page setup.
 
-**The claim it is tested against.** What you see on the screen is what
-prints. The test opens a document in the window and takes a picture of the
-screen. It then exports the PDF, has macOS draw that PDF at the same size,
-and compares the two line by line. Every line of text starts, ends and sits
-within three pixels of where the other puts it, and they are two different
-drawing engines.
+**How it is tested.** What you see on the screen is what prints. The test
+opens a document in the window and takes a picture of the screen. It then
+exports the PDF, has macOS draw that PDF at the same size, and compares the
+two line by line. Every line of text starts, ends and sits within three
+pixels of where the other puts it, and they are two different drawing
+engines.
 
-**A bug found on the way, years old in spirit.** Kosmos's PDF viewer had
-always drawn letters too small: about 90% of their size in the book it was
-first written for, and 77% in IBM Plex. It measured fonts by their total
-height instead of by the "em" that PDF sizes refer to. Nothing had ever
-checked the size of a drawn letter. Now a test does.
+**A bug in the PDF viewer.** Kosmos's PDF viewer had always drawn letters
+too small: about 90% of their size in the book it was first written for,
+and 77% in IBM Plex. It measured fonts by their total height instead of by
+the "em" that PDF sizes refer to. Nothing had ever checked the size of a
+drawn letter. Now a test does.
 
 **The premise.** Diego: "Kosmos os works as a micro services operating
 systems where kits, services, drivers and servers work to supply with
@@ -848,10 +849,10 @@ twice: the PDF writer copied a helper from the zip library, and reading and
 writing PDF ended up in three places. Both are now first on the roadmap to
 put right, followed by a review of every app for the same thing.
 
-**Then the premise, applied.** The two places it had been broken that day
-were fixed first. Everything to do with PDF now goes through one library
-that any app can use to open, draw or write a PDF. Four separate copies of
-the same "read a PDF file a piece at a time" code went, from the viewer, two
+**Applying the premise.** The two places it had been broken that day were
+fixed first. Everything to do with PDF now goes through one library that
+any app can use to open, draw or write a PDF. Four separate copies of the
+same "read a PDF file a piece at a time" code went, from the viewer, two
 tools and a test. The memory helpers the PDF writer had copied from the zip
 library are shared by both now. A list of eight more places that each wrote
 the same few lines is on the roadmap, to be gone through next. Kosmos's own
@@ -871,7 +872,7 @@ paragraph splits, and where the caret is on the page are all in the shared
 kits, ready for Kosmos Present's text boxes and Kosmos Sheets' cells. The
 app decides what each key means.
 
-**Checked the way a person would do it.** A test types into a new document
+**Checked by typing, as a person would.** A test types into a new document
 through the emulator's keyboard: a mistake, Backspace, Return, Home, undo,
 redo, a selection typed over, a click in the margin. It saves, and the Mac
 reads the file to confirm it says exactly what the keys meant.
@@ -898,7 +899,7 @@ as well as PDF, and now it takes pictures, each with a caption under it.
   unchanged. It finds that "computer" breaks as com-puter and "computadora"
   as compu-tado-ra.
 - **Word.** The `.docx` export writes the same paragraphs, styles, lists and
-  page setup. Word opens it as a document, not as a picture of one.
+  page setup. Word opens it as an editable document.
 - **Pictures.** The Media button opens the system's file panel at
   Pictures. A chosen PNG or JPEG goes in centred, at its own size or the
   column's width if that is smaller, with a caption ready for typing. The
@@ -908,18 +909,18 @@ as well as PDF, and now it takes pictures, each with a caption under it.
   gets the picture's own file.
 
 **Why it is built this way.** This follows the premise from earlier in the
-evening. Kosmos Write adds no new C code for pictures. Reading them, scaling
-them and compressing them are things the system already had, and the app
-only connects them.
+evening. Kosmos Write adds no new C code for pictures. The system already
+knew how to read, scale and compress them, and the app only connects those
+pieces.
 
-**Checked the way a person would do it.** One test makes a picture of sky
+**Checked as a person would use it.** One test makes a picture of sky
 over sea inside the machine, puts it in a document and exports it. Then the
 Mac decodes the PDF's picture and checks that the top is sky and the bottom
 is sea. Another test uses the window itself: it clicks Media, chooses a
 picture in the file panel, types a caption, saves, and checks that the saved
 file holds the picture byte for byte. That test also found a small fault in
-the file panel, in every app, not only this one. Return does not open the
-first file until the list has been clicked. It is on the roadmap.
+the file panel, which every app shares: Return does not open the first file
+until the list has been clicked. It is on the roadmap.
 
 ## 4 October, later still - tables in Kosmos Write
 
@@ -931,12 +932,12 @@ or delete the table. A table that runs past the foot of a page continues
 on the next one, with its header row repeated at the top, and it exports to
 PDF and to Word as a real table.
 
-**How it is built.** The interesting decision is that every cell is an
-ordinary paragraph. Everything Kosmos Write already knew how to do with a
-paragraph works in a cell for free: typing, bold, fonts, colours, undo,
-and the panel showing what the caret is in. Each table row is placed on
-the page as if it were one line of text, so the rules that already decide
-where a page breaks decide where a table breaks too.
+**How it is built.** Every cell is an ordinary paragraph. So everything
+Kosmos Write already knew how to do with a paragraph works in a cell for
+free: typing, bold, fonts, colours, undo, and the panel showing what the
+caret is in. Each table row is placed on the page as if it were one line of
+text, so the rules that already decide where a page breaks decide where a
+table breaks too.
 
 **Found on the way.** The Tab key had never reached Kosmos Write at all,
 because a window keeps Tab for moving between its controls unless the
@@ -954,8 +955,8 @@ the panel sets its width, a pale fill and whether it has a border. Shift
 and Return now start a new line inside any paragraph, as in Pages.
 
 **How it is built.** A text box is a table with a single cell that is drawn
-as a box. Everything tables learned an hour earlier - typing, the caret,
-the PDF, Word - came with it, and all that is new is where the box stands
+as a box. Everything tables learned an hour earlier (typing, the caret,
+the PDF, Word) came with it, and all that is new is where the box stands
 and how it looks. In Word it arrives as a one-cell table, so it is still a
 box someone can edit there.
 
@@ -976,8 +977,8 @@ arrow, so someone can still edit them there.
 
 **Found on the way.** Kosmos's own PDF viewer draws only text and
 pictures, so table lines and shapes in an exported PDF show in macOS's
-Preview but not in Kosmos itself. That is a job for the PDF viewer, and
-it is on the list.
+Preview and are missing in Kosmos itself. That is a job for the PDF viewer,
+and it is on the list.
 
 ## 4 October, later still - charts
 
@@ -986,11 +987,11 @@ with a year's seasons as numbers to start from. Edit Data in the panel
 shows the chart's numbers as a table right above it. Type over a number
 and the chart changes as you type.
 
-**How it is built.** A chart is a table whose numbers are drawn instead of
-shown. The first row names the series and the first column the categories.
-So editing a chart's data needed nothing new: it is the table editing
-built earlier in the evening. Word receives a real chart with the numbers
-written inside it, so it is still a chart, and editable, there.
+**How it is built.** A chart is a table whose numbers are drawn as a chart.
+The first row names the series and the first column the categories. So
+editing a chart's data needed nothing new: it is the table editing built
+earlier in the evening. Word receives a real chart with the numbers written
+inside it, so it is still a chart, and editable, there.
 
 **Found on the way.** In the test the chart sat on the right-hand page of
 a two-page spread. The view scrolled only far enough to show the caret at
@@ -1005,9 +1006,9 @@ travel with the document. In the PDF each one is a note that any PDF
 reader shows as a comment. In Word it is Word's own comment, attached to
 the same words.
 
-**How it is built.** A comment is a mark on the words it is about, not
-part of how they look, so it never changes their font or style. Typing
-inside commented words keeps them commented, but typing just after them
+**How it is built.** A comment is a mark on the words it is about. It is
+kept apart from how they look, so it never changes their font or style.
+Typing inside commented words keeps them commented. Typing just after them
 does not, because the next words are not what the comment was about. A
 saved file keeps only the comments whose words still exist.
 
@@ -1020,11 +1021,11 @@ saved file keeps only the comments whose words still exist.
 Each was built as a reusable kit with a test that does what a person would
 do, and with a deliberate break to prove that the test would notice.
 
-## 4 October, night - the review before 0.11 finds a hole in the kernel
+## 4 October, night - a security hole found in the kernel, in the review before 0.11
 
 **In short:** before Kosmos goes to version 0.11, its own rules say the code
-is read again as it now is. That reading found a real security hole in the
-microkernel, and it is fixed and tested.
+is read again as it now stands. That reading found a real security hole in
+the microkernel, and it is fixed and tested.
 
 **What it was.** When a server answers a program's request, the kernel has
 to know which waiting program the answer is for. It used to give the server
@@ -1042,7 +1043,7 @@ waiting, and checks the answer comes from the program that received it.
 Anything else is refused without being touched. A test now tries four kinds
 of forgery, and a version of the kernel with one check removed fails it.
 
-**And a second one, smaller.** Drivers may map hardware into their memory,
+**A second, smaller hole.** Drivers may map hardware into their memory,
 but never ordinary RAM. The check knew only one stretch of RAM, from when
 the kernel used only one. A PC has several, so that check now covers all of
 them.
@@ -1054,11 +1055,11 @@ things: Kosmos Write, a full word processor built over one long day, and
 a careful re-reading of the whole system before the version number moved.
 
 **Why a re-reading.** Kosmos's own rules say that before a new minor
-version, the code is read again as it now is, not as it was meant to be.
-Software gathers leftovers: code for ideas that were replaced, and comments
-that were true once and are not any more. Since 0.10.0 about 215,000 lines
-had changed. Six reviewers read them in parallel, each one required to
-prove every finding with a search of the whole tree.
+version, the code is read again as it now stands. Software gathers
+leftovers: code for ideas that were replaced, and comments that were true
+once and are wrong now. Since 0.10.0 about 215,000 lines had changed. Six
+reviewers read them in parallel, each one required to prove every finding
+with a search of the whole tree.
 
 **What it found.** About 150 things.
 - **A security hole in the microkernel**, now closed and tested: a program
@@ -1108,7 +1109,7 @@ used to keep the old colours until you next typed or clicked.
 Plex and checked that each one's buttons land in its own strip. Write is now
 one of them, with a check that its tools moved under the strip.
 
-## 5 October - /Temporary stops running out of room
+## 5 October - /Temporary no longer runs out of room
 
 **In short:** the place Kosmos keeps files in memory, `/Temporary`, could
 hold only 128 files of 16 KB each. It now holds as many as fit in half of
@@ -1120,12 +1121,12 @@ fixed numbers chosen for the first, small test machine: 128 files, none
 larger than 16 KB. A PDF with five fonts did not fit, nor a song, nor a
 21 KB program the code editor wanted to run from there.
 
-**Why it was like that, and what replaced it.** A fixed size has one good
-property: when it is full, it says so cleanly, at a known moment. That
-property is kept. The store now grows as files arrive, but everything it
-holds is counted against one limit, half of the machine's memory, decided
-once when it starts. Past the limit a write is refused and nothing is left
-half done. When a file is deleted its memory goes back.
+**The old limit and the new one.** A fixed size has one good property:
+when it is full, it says so cleanly, at a known moment. That property is
+kept. The store now grows as files arrive, but everything it holds is
+counted against one limit, half of the machine's memory, decided once when
+it starts. Past the limit a write is refused and nothing is left half done.
+When a file is deleted its memory goes back.
 
 **What you see.** Bigger files work in `/Temporary`, and in `/Home` on a
 machine with no disk. When memory really is full, the message names the
@@ -1138,7 +1139,7 @@ can be tested on the Mac without booting Kosmos: five hundred files, a
 waiting on it at once. 33 checks, and each of three deliberately broken
 versions fails them.
 
-## 5 October - the Open window listens to the keyboard
+## 5 October - the keyboard in the Open window
 
 **In short:** when an Open or Save window appears, the keyboard now works
 in it straight away. Before, Return did nothing until something was
@@ -1149,7 +1150,7 @@ everywhere. Now the arrow keys and Return choose a file the moment Open
 appears, and in Save you can type the name and press Return. The display
 test opens both and answers them with the keyboard alone.
 
-## 5 October - one copy of each thing, the first half
+## 5 October - duplicate code removed, the first half
 
 **In short:** Kosmos's rule is that a piece of work is done in one place
 and everything that needs it uses that place. A review found dozens of
@@ -1158,9 +1159,9 @@ pieces written twice or more. The first half of them are now one.
 **What.** Three groups:
 - **Shared memory.** Many programs set up a block of shared memory by hand,
   the same four lines each time. They all use one library now. Three of the
-  hand-written copies, in Doom, Quake and the Super Nintendo, were the same
-  file loader, and two others had a bug waiting: they would have written a
-  file's second piece over its first.
+  hand-written copies, in the Doom and Quake ports and the Super Nintendo
+  emulator, were the same file loader, and two others had a bug waiting:
+  they would have written a file's second piece over its first.
 - **The C kits.** Pictures had their layout copied into four kits. There
   were two decompressors where one does the job, so one left. Base64, the
   encoding that sends a file as text, was written once in C for 3D files
@@ -1170,21 +1171,21 @@ pieces written twice or more. The first half of them are now one.
   addresses (which got `..` wrong), and its own copies of other helpers.
   It uses the shared ones now.
 
-**What it found on the way.** A leak. When a program was done with a block
-of shared memory and gave it back, the memory was not actually freed until
-the program quit. The window manager never quits, and every picture,
+**A leak found on the way.** When a program was done with a block of
+shared memory and gave it back, the memory was not actually freed until
+the program quit. The window manager never quits, so every picture,
 wallpaper and window it was ever shown stayed in memory. Fixed: giving a
 block back now frees it.
 
 **Why it matters.** Two copies drift apart, and a bug fixed in one stays in
-the other. Each copy removed is one less place for that to happen, and the
-leak only came to light because the copies were being merged.
+the other. Each copy removed is one less place for that to happen. The leak
+was found only because the copies were being merged.
 
 **How it is checked.** The whole test run, all 90 suites, passed. A new
 test holds the shared-memory library to putting every piece of a file in
 its right place, and fails against the old loops' mistake.
 
-## 5 October - one copy of each thing, the second half
+## 5 October - duplicate code removed, the second half
 
 **In short:** the rest of the duplicated pieces the review found are now
 one each. Two small applications went away because Preferences already
@@ -1195,21 +1196,22 @@ themselves: cutting a name to fit with "...", wrapping words, stepping
 through letters that take more than one byte, writing a file size, a
 number with thousands commas, a time as 3:07, a date in a file's name, a
 network address. Each lives in one place now and everything uses it. The
-three network programs - the web server, the remote command line and the
-remote screen - shared a page of start-up code each had copied; it is one
+three network programs (the web server, the remote command line and the
+remote screen) shared a page of start-up code each had copied; it is one
 library. Groove now saves songs as readable text like every other file of
-settings, instead of as a small program it had to run to read back.
+settings. Before, it saved them as a small program it had to run to read
+them back.
 
 **What you see.** Names that did not fit used to be cut off in the middle,
 sometimes in the middle of a letter; they now end in "...". The separate
-Startup Apps and Date & Time windows are gone: Preferences has the same
+Startup Apps and Date & Time windows are gone. Preferences has the same
 pages, and those two windows were second copies of them.
 
 **Why it matters.** The cutting helpers were the clearest case: most of the
 dozen copies could cut a letter like "é" in half and print a broken
 character. Fixed once, it is fixed everywhere.
 
-## 13 October - memory a program has used, not memory it might use
+## 13 October - memory given to a program as it uses it
 
 **In short:** every program used to take about 5.7 MB the moment it
 started, whether it needed it or not. Now it takes memory a page at a time,
@@ -1225,11 +1227,12 @@ the kernel gives that one page, and the program carries on without knowing
 anything happened. The edges stay forbidden, so a program that runs off
 the end of its stack or heap is still caught at once.
 
-**The surprise.** The first try saved only the heap and the stack. Every
-program still took 3.4 MB of variable space, because its first few
-instructions cleared that whole area to zero, page by page, "to be sure".
-The area already holds zeros, so clearing it again bought nothing and made
-every program use every page of it. That clearing is gone.
+**Clearing memory that was already zero.** The first try saved only the
+heap and the stack. Every program still took 3.4 MB of variable space,
+because its first few instructions cleared that whole area to zero, page by
+page, "to be sure". The area already holds zeros, so clearing it again
+bought nothing and made every program use every page of it. That clearing
+is gone.
 
 **Why it matters.** Most of the 3.4 MB is decoding tables for films and
 music, sitting in every program because every program is built from the
@@ -1248,16 +1251,15 @@ edges are refused, and that every page comes back when the program ends.
 It was deliberately broken twice to be sure it notices: once by copying
 nothing, once by not giving the heap back.
 
-## 8 November - Pewter's desktop, and folders that stay where they were left
+## 8 November - Pewter's desktop, and folders that remember their windows
 
 **In short:** Pewter's desktop is now arranged as Mac OS's was: the
 Drive at the top right, the Trash at the bottom right. Open a folder there
-and it opens in a window of its own, named for it. Move that window,
-make it bigger, switch it to a list, close it - and the next time you
-open that folder it comes back exactly so. Open it while it is already
-open and the window you have is brought forward, rather than a second
-one. Astra's desktop is unchanged, and its icons stay where you put them
-there.
+and it opens in a window of its own, named for it. Move that window, make
+it bigger, switch it to a list or close it, and the next time you open that
+folder it comes back exactly so. Open it while it is already open and the
+window you have is brought forward; no second one opens. Astra's desktop is
+unchanged, and its icons stay where you put them there.
 
 **What.** There is no new program. Pewter's desktop is Tracker's desktop
 told one more word, `pewter`. The rule for where an icon goes gained two
@@ -1268,19 +1270,19 @@ arrangements and dragging on one desktop does not move anything on the
 other.
 
 A folder opened from it is a *spatial* Tracker: no sidebar, and a folder
-inside opens another window rather than this one going there. What the
-window keeps - where it is, its size and how it shows the files - is
-written onto the folder itself, as attributes, whenever one of them
-changes and when it closes.
+inside opens another window while this one stays where it is. What the
+window keeps (where it is, its size and how it shows the files) is written
+onto the folder itself, as attributes, whenever one of them changes and
+when it closes.
 
 **One window a folder.** Before a spatial window opens, it asks the
 window manager whether a window already is that folder, and if so brings
 it forward and ends. A title could not answer that, because two folders
-can have the same name; so a window can now say which document it is, a
+can have the same name. So a window can now say which document it is, a
 path, and the window manager keeps it and lists it.
 
-**A detail that mattered.** Tracker's main file had exactly as many local
-variables as Lua allows, two hundred, and the first build refused it.
+**Lua's limit on local variables.** Tracker's main file had exactly as many
+local variables as Lua allows, two hundred, and the first build refused it.
 Pewter's flags went into one small table, with one of the old ones.
 
 **How it is checked.** A new test of 9 checks, two machines at once. On
@@ -1324,12 +1326,11 @@ front. A press on one is passed back to that window, which opens its own
 menu under it. So what the menu does still happens inside the
 application that wrote it.
 
-**Moved, not copied.** The Deskbar already read the battery, the sound
-and the network, and built the Kosmos menu. Pewter's bar wanted the
-same, so both now live in two small libraries that both bars use, rather
-than in two copies.
+**Code shared by both bars.** The Deskbar already read the battery, the
+sound and the network, and built the Kosmos menu. Pewter's bar wanted the
+same, so that code moved into two small libraries that both bars use.
 
-**A detail that mattered.** The first picture showed the PDF viewer
+**The menu bar and the focus.** The first picture showed the PDF viewer
 losing its title bar's boxes when its menu was opened from the bar.
 Pressing the bar had given the bar the focus, so the keys would have
 gone there too. The bar is now pressed without taking the focus from the
@@ -1366,31 +1367,30 @@ Kosmos menu has no search yet.
 
 ## 8 November - Pewter's windows get Mac OS's title bar
 
-**In short:** On Pewter, every window now wears a title bar in the manner
-of Mac OS 9's Platinum: fine horizontal stripes, the window's name in the
+**In short:** On Pewter, every window now has a title bar in the style of
+Mac OS 9's Platinum: fine horizontal stripes, the window's name in the
 middle, the close box alone at the left, and the zoom and collapse boxes
-together at the right. Collapse - the box, or a double click on the bar -
-folds the window up to just its title bar, and does it again to open it
+together at the right. Collapse, with the box or a double click on the
+bar, folds the window up to just its title bar, and doing it again opens it
 out. Astra's windows are unchanged.
 
 **What.** A desktop's file now says which kind of title bar its windows
-wear, and Pewter's says Platinum. The window manager tells each window
+have, and Pewter's says Platinum. The window manager tells each window
 which one when it opens, so it draws the right bar from its first frame.
 The bar itself is drawn by the window, like every title bar since October.
 
-**A choice worth knowing.** The three boxes are drawn and pressed by the
-window manager, not by the application, which is how Astra's coloured
-circles already work. The reason is a window that has stopped answering:
-it can still be closed, because the thing under the close box is the
-window manager rather than the application. The cost was teaching the
-compositor a second layout - one box at the left and two at the right
-instead of three together - which fitted in a spare field the message
-already carried, so no message grew.
+**Who draws the boxes.** The window manager draws the three boxes and
+handles presses on them, the same way Astra's coloured circles already
+work. The reason is a window that has stopped answering. It can still be
+closed, because the close box belongs to the window manager. The cost was
+teaching the compositor a second layout, one box at the left and two at
+the right where Astra has three together. That fitted in a spare field the
+message already carried, so no message grew.
 
-**Collapse costs the application nothing.** The window manager just shows
-the window as tall as its title bar, and everything below is the desktop
-again. The application keeps its size and is not even told, so opening
-it out shows whatever it drew in the meantime.
+**How collapse works.** The window manager just shows the window as tall
+as its title bar, and everything below is the desktop again. The
+application keeps its size and is not even told, so opening it out shows
+whatever it drew in the meantime. It costs the application nothing.
 
 **How it is checked.** A new test of 9 checks, two machines at once, in
 about fifteen seconds. One opens all 25 applications of the gallery under
@@ -1398,17 +1398,17 @@ Pewter and checks that each placed its boxes Platinum's way. The other
 opens Calculator and presses it: the close box's colour on the screen,
 collapse by its box, open again by a double click, close by the close
 box. To show the test notices, it was run against a window manager that
-treated the whole title bar as boxes - the way Astra's run of three is
-measured - and it failed, because the double click on the bar never
-reached the window.
+treated the whole title bar as boxes, the way Astra's run of three is
+measured. It failed, because the double click on the bar never reached the
+window.
 
-**Left for later.** In Platinum a window behind loses its stripes; here
+**Left for later.** In Platinum a window behind loses its stripes. Here
 it keeps them, because an application is not yet told when its window
 stops being in front. And Tracker's and Preferences' title bars are their
-right-hand pane, so their close box sits at that pane's left rather than
-at the window's.
+right-hand pane, so their close box sits at that pane's left edge instead
+of the window's.
 
-## 8 November - a desktop is a file, and the machine asks which one
+## 8 November - desktops as files, and a chooser at start-up
 
 **In short:** Kosmos now asks which desktop you want each time it starts.
 It shows a card for each one, Astra and Pewter, with the one you used last
@@ -1425,17 +1425,19 @@ the same three for now, until Pewter's own menu bar and Control Strip are
 built. There is still one window manager. A third desktop would be a third
 file.
 
-**The part that moved.** The applications that open when the desktop does
-(Tracker, the monitor, the log), plus Mail's and Automations' background
-helpers, used to be started by the Deskbar. Pewter will have no Deskbar,
-so it would have opened none of them, and the loader could not have listed
-them. The window manager starts them now. A name on the Startup page that
-is no longer a program used to be skipped silently. Now it is tried, and
-the loader says it did not start, so a stale tick is visible.
+**Startup applications move to the window manager.** The applications that
+open when the desktop does (Tracker, the monitor, the log), plus Mail's and
+Automations' background helpers, used to be started by the Deskbar. Pewter
+will have no Deskbar, so it would have opened none of them, and the loader
+could not have listed them. The window manager starts them now. A name on
+the Startup page that is no longer a program used to be skipped silently.
+Now it is tried, and the loader says it did not start, so a stale tick is
+visible.
 
-**The surprise.** The window manager's main file had reached the limit
-of 200 local names the Lua language allows in one chunk. Adding the new
-code failed to compile until its pieces were gathered into one table.
+**Lua's limit on local names.** The window manager's main file had reached
+the limit of 200 local names the Lua language allows in one chunk. Adding
+the new code failed to compile until its pieces were gathered into one
+table.
 
 **How it is checked.** A new test of 13 checks, in about twenty seconds.
 It boots to the chooser, starts Astra, and checks that the loader heard
@@ -1448,13 +1450,13 @@ failed.
 ## 8 November - Xavier's engine answers its first question, on the Mac
 
 **In short:** Xavier, the assistant planned this morning, needs an engine
-that runs a language model. We wrote our own in C rather than port one,
-and it now runs Microsoft's phi-2 on the Mac. Asked "What is the capital
-of France?", it answers "The capital of France is Paris." It is checked
-against llama.cpp, the best-known engine. Both cut the text into the same
-pieces every time, and at every word of an answer they agree on what
-comes next, or both find two words almost equally likely. Nothing of
-this runs on Kosmos yet; that is the next steps.
+that runs a language model. We wrote our own in C, and it now runs
+Microsoft's phi-2 on the Mac. Asked "What is the capital of France?", it
+answers "The capital of France is Paris." It is checked against llama.cpp,
+the best-known engine. Both cut the text into the same pieces every time,
+and at every word of an answer they agree on what comes next, or both find
+two words almost equally likely. Nothing of this runs on Kosmos yet; that
+is the next steps.
 
 **What.** The LLM Kit's core, `user/kits/llm/llm_core.c`. It reads a GGUF
 file, the format llama.cpp writes, in place. It turns text into tokens as
@@ -1465,21 +1467,20 @@ twice, at 8 bits a weight (2.96 GB) and at 4 (1.57 GB), and checked
 against Hugging Face's checksums before the originals were deleted.
 
 **Why our own.** Kosmos has no POSIX, no threads library and no GPU API,
-so any engine would have been rewritten around its edges. One we wrote
-can be read from end to end, and the GPU part was always going to be
+so any engine we ported would have been rewritten around its edges. One we
+wrote can be read from end to end, and the GPU part was always going to be
 ours whichever engine we used (`docs/xavier.md`, E1 to E3).
 
-**The finding: llama.cpp does not agree with itself.** The first test
-asked for llama.cpp's numbers exactly and failed. A trace showed the
-first two layers identical to the last bit and the difference growing
-from about the tenth. So llama.cpp was built a second way, plain C instead
-of the Mac's vector instructions, and compared with itself. Its two builds
-differ by up to 0.62 on a score of about 20 and choose different words
-where two are nearly tied. Adding numbers in a different order changes
-how they round, and 32 layers make that grow. Our engine is a third
-order of adding, and it lands as far from either build as they land from
-each other. So the test asks what llama.cpp can promise about itself,
-about twice over.
+**llama.cpp's two builds disagree.** The first test asked for llama.cpp's
+numbers exactly and failed. A trace showed the first two layers identical
+to the last bit and the difference growing from about the tenth. So
+llama.cpp was built a second way, plain C instead of the Mac's vector
+instructions, and compared with itself. Its two builds differ by up to 0.62
+on a score of about 20 and choose different words where two are nearly
+tied. Adding numbers in a different order changes how they round, and 32
+layers make that grow. Our engine adds in a third order, and it lands as
+far from either build as they land from each other. So the test allows
+about twice the difference llama.cpp shows against itself.
 
 **How it is checked.** 62 checks a model, in the host suite, about 20
 seconds for both. Each check of llama.cpp's answers runs against a file
@@ -1497,7 +1498,7 @@ instructions. Vector instructions are step X2.
 
 ## 8 November - Xavier's engine answers inside Kosmos
 
-**In short:** The language model now runs inside Kosmos, not only on the
+**In short:** The language model now runs inside Kosmos, as well as on the
 Mac. One server holds it, `/Running/llm`, and anything may ask it a
 question. `xavier "question"` at the prompt is the first thing that does.
 Under QEMU it answers with the tiny test model, and every answer is
@@ -1514,27 +1515,28 @@ own in the disk server. `llm.lua` is how a program asks.
 
 **Why one server.** A model and its memory of the conversation are
 hundreds of megabytes. One copy, held by one process, is what every
-application asks, rather than a copy in each. That is the rule Kosmos
-keeps for everything: kits and servers supply, applications orchestrate.
+application asks, and no application keeps its own. That is the rule
+Kosmos keeps for everything: kits and servers supply, applications
+orchestrate.
 
 **How it is checked.** The tiny model (two layers, random weights, phi-2's
 own shape and words) goes onto a test disk in all three of its forms. Fifteen
 answers come back from the server, and each must be exactly, byte for
-byte, what the same engine answers on the Mac. Not llama.cpp's answer:
-the tiny model's two best words are often a hundredth apart, closer than
-our engine's own difference from llama.cpp, so the test would decide
-nothing. The chain is the host test holding the engine to llama.cpp, and
-this one holding the server to the engine. It also checks the refusals,
-that a mistyped model name keeps the loaded model, that a stopped answer
-ends, and that thirty answers give all their memory back. Breaking the
-server on purpose, skipping one word of the question and keeping the
-memory, fails fourteen checks. 33 seconds.
+byte, what the same engine answers on the Mac. This test does not compare
+with llama.cpp. The tiny model's two best words are often a hundredth
+apart, closer than our engine's own difference from llama.cpp, so that
+comparison would decide nothing. The chain is the host test holding the
+engine to llama.cpp, and this one holding the server to the engine. It also
+checks the refusals, that a mistyped model name keeps the loaded model,
+that a stopped answer ends, and that thirty answers give all their memory
+back. Breaking the server on purpose, skipping one word of the question and
+keeping the memory, fails fourteen checks. 33 seconds.
 
 **Found on the way.** On QEMU with no source of randomness the disk
 server keeps its extra doors shut, and whoever asks through one waits
 for ever. The LLM server did, the first time it ran. It now asks the disk
-nothing until somebody wants a model, and the shut door is on the
-roadmap to answer "no" instead of nothing.
+nothing until somebody wants a model. Making the shut door answer "no",
+where now it answers nothing, is on the roadmap.
 
 **Measured.** Under QEMU, which is not a real speed: the tiny model loads
 in 37 ms and answers 86 words a second. phi-2 itself is next, on the M700
@@ -1544,28 +1546,28 @@ when it is on.
 
 **In short.** Xavier asked the real phi-2 a question inside Kosmos for the
 first time, and it answered: "The capital of France is Paris." The first
-try crashed the whole machine instead, and finding out why fixed a fault
-any PC with more than about three gigabytes would have met: the kernel
-could not reach memory above four gigabytes, although it handed it out.
+try crashed the whole machine. Finding out why fixed a fault any PC with
+more than about three gigabytes would have met: the kernel could not reach
+memory above four gigabytes, although it handed it out.
 
 **What happened.** The model is 1.5 GB, held in one region. A PC's memory
-is not one block - devices take a hole below four gigabytes and the rest
-of the RAM sits above it - and the page allocator managed both pieces. But
-the kernel's window onto physical memory, the one it writes pages through,
-was drawn only over the first piece. The first page anyone asked for above
-the hole was a page the kernel could not touch, and clearing it was a
-crash. Nothing had asked for that much memory at once before.
+is not one block. Devices take a hole below four gigabytes and the rest of
+the RAM sits above it, and the page allocator managed both pieces. But the
+kernel's window onto physical memory, the one it writes pages through, was
+drawn only over the first piece. The first page anyone asked for above the
+hole was a page the kernel could not touch, and clearing it was a crash.
+Nothing had asked for that much memory at once before.
 
 **Why no test caught it.** There was a test for exactly this, and it was
-right; every test machine had 512 MB, which is one piece. The kernel's
+right, but every test machine had 512 MB, which is one piece. The kernel's
 suite now boots with 5 GB, so the hole and the memory above it are there
-every run - and with the old window that suite crashes on the same line.
+every run. With the old window that suite crashes on the same line.
 
 **What a person notices.** Nothing, until an application wants a lot of
-memory - a model, a large picture, a game - on a machine with a lot of it.
-Then it works rather than stopping the computer.
+memory (a model, a large picture, a game) on a machine with a lot of it.
+Then it works. Before, it stopped the computer.
 
-**Measured.** Under QEMU's emulated cores: the model in in 1.8 s, the
+**Measured.** Under QEMU's emulated cores: the model loaded in 1.8 s, the
 12-token question read in 109 s, the answer written at 0.11 tokens a
 second. Those are an emulator's numbers; a real core is the next question
 (`docs/xavier.md`).
@@ -1581,8 +1583,8 @@ too large for the stick's `/Home`, models get a drive of their own,
 
 **What happened.** The window was built to the drawing Diego agreed. Each
 conversation is a plain file in `/Home/Xavier`. When a question would not
-fit in what the model holds, the oldest turn is forgotten rather than the
-question refused. The test asks four questions through the window, as a
+fit in what the model holds, the oldest turn is forgotten so the question
+can still be asked. The test asks four questions through the window, as a
 person would, and holds every answer to the engine's own on the Mac, byte
 for byte.
 
@@ -1594,20 +1596,20 @@ come back after a reboot, because each one started only when told to.
 Diego chose to have them all start with the machine.
 
 **Why a drive for models.** `/Home` on the stick is a 2 GB partition, and
-with phi-2 in it 295 MB were left - on a 128 GB stick whose other 88 GB
+with phi-2 in it 295 MB were left, on a 128 GB stick whose other 88 GB
 nobody uses. Making `/Home` larger means rewriting it, files and all.
 A partition of its own, as virtual machines' disks already have in
 `/Sandboxes`, leaves `/Home` alone. It also gives the next model room.
 
-**What a person notices.** Xavier is an application rather than a command.
-A Mac mounts Kosmos's writable folders as writable. Sharing comes back on
-its own after a reboot. Once the stick has the new partition, models
-live in `/Models`, and `/Home` has its space back.
+**What a person notices.** Xavier is an application with a window now,
+where it was a command. A Mac mounts Kosmos's writable folders as writable.
+Sharing comes back on its own after a reboot. Once the stick has the new
+partition, models live in `/Models`, and `/Home` has its space back.
 
 **Measured.** The copy: 1,568,676,736 bytes in 301 s, about 5.2 MB a
 second over the M700's wired network, and the Mac's SHA-256 at the end.
 
-## 9 November - watching the model think
+## 9 November - the LLM Monitor's Inside page
 
 **In short.** The LLM Monitor has a second page, Inside, that shows the
 model at work on each token: which earlier word each attention head looks
@@ -1653,34 +1655,35 @@ last 256 tokens.
 
 ## 9 November - models from Hugging Face, from Xavier's window
 
-**In short.** Xavier's window has a Models page now: the models on this
-machine, a search of Hugging Face, and a model brought here, paused,
-picked up again and loaded - all from the window, without it ever waiting
-on the network.
+**In short.** Xavier's window has a Models page now. It shows the models on
+this machine and a search of Hugging Face, and from it a model can be
+brought here, paused, picked up again and loaded. The window never waits on
+the network while it does this.
 
 **What.** The model menu in Xavier's header ends with "Get more in
 Models...". The page lists what is in `/Models`, with Load and Remove, and
-underneath, what Hugging Face has that matches the words searched for: for
-each repository, the one file the LLM Kit would take from it - the smallest
-it can read - its size, and Get. A download shows its bar and a Pause
-button; Go on picks it up from where it stopped, and the file is checked
-against the fingerprint Hugging Face publishes before it can be loaded.
+underneath, what Hugging Face has that matches the words searched for. For
+each repository it shows the one file the LLM Kit would take from it (the
+smallest it can read), its size, and Get. A download shows its bar and a
+Pause button; Go on picks it up from where it stopped, and the file is
+checked against the fingerprint Hugging Face publishes before it can be
+loaded.
 
 **Why it is built the way it is.** The rule here is that a window never
 waits on the network, because a window that waits stops drawing. The
 first plan was to fetch the search a little at a time between the
 window's frames. But Hugging Face is a secure site, and setting up a
 secure connection is a conversation the connection has to wait through.
-So the search and each download run as `models` - the same program as at
-the prompt - in a process of their own, writing how far they have got to a
+So the search and each download run as `models`, the same program as at
+the prompt, in a process of their own. It writes how far it has got to a
 small file the window reads four times a second.
 
-**And which models it offers.** Tried on the M700 against the real Hugging
-Face, the search for "phi" offered Phi-4, Phi-3.5 and a Qwen - and the
-engine can run none of them: it has phi-2's arithmetic and no other. Hugging
-Face says which architecture each repository holds, so the page now asks,
-and a model the engine cannot run is listed with that reason instead of a
-Get button.
+**Which models it offers.** Tried on the M700 against the real Hugging
+Face, the search for "phi" offered Phi-4, Phi-3.5 and a Qwen, and the
+engine can run none of them: it has phi-2's arithmetic and no other.
+Hugging Face says which architecture each repository holds, so the page now
+asks, and a model the engine cannot run is listed with that reason instead
+of a Get button.
 
 **Visible.** In Xavier's window, the model menu's last line; and `models
 search` at the prompt now says each repository's architecture.
@@ -1697,19 +1700,19 @@ half, and finished whole and checked.
 answers the same questions llama.cpp's answers, word for word.
 
 **Why.** Diego asked whether Xavier could ever write 20 or 30 words a
-second on the M700. Not with phi-2: writing one token means reading every
+second on the M700. Not with phi-2. Writing one token means reading every
 one of the model's numbers from memory once, and phi-2's are 1.6 GB. The
 memory can only go so fast, which puts phi-2 at about 12 to 15 tokens a
 second however good the arithmetic gets. Qwen2.5 0.5B is 0.43 GB, so the
 same memory reads it three or four times as often.
 
-**What.** A new model is not just a new file. Each family does its
+**What.** A new model needs more than a new file. Each family does its
 arithmetic in its own order, and Qwen's differs from phi-2's in seven
 places. It normalises its numbers a simpler way. Several of its question
 heads share one memory head, so it remembers a conversation in a seventh
 of the room. It thinks about what it has read and then what to say, one
 after the other, where phi-2 does both at once. It squashes its numbers
-with a gate rather than a curve. And it cuts words up a little
+with a gate where phi-2 uses a curve. And it cuts words up a little
 differently: "2026" is four pieces, and "(x" is one. The engine has each
 of those now, said where it differs, so phi-2's path is untouched. Xavier
 asks Qwen in the format it was trained on, ChatML, where each turn says
@@ -1717,15 +1720,15 @@ whose it is.
 
 **How we know it is right.** The same way phi-2 was checked: llama.cpp,
 the reference engine, ran the model on the Mac and wrote down every
-answer, and ours is held to it - 105 checks, every one passing. Asked
+answer, and ours is held to it. 105 checks, every one passing. Asked
 "What is the capital of France?", both say "The capital of France is
 Paris." And four deliberately broken copies of the engine, each with one
-of the new pieces wrong, all fail: the check is not passing by accident.
-Writing that check turned up a bug in the test itself, which had been
-reading past the end of a buffer and getting away with it.
+of the new pieces wrong, all fail, so the check is not passing by
+accident. Writing that check turned up a bug in the test itself, which had
+been reading past the end of a buffer and getting away with it.
 
 **Measured.** On the Mac, on one plain core, Qwen writes 26 tokens a
-second, and 37 on four. On the M700 it is still to be measured - Diego is
+second, and 37 on four. On the M700 it is still to be measured. Diego is
 using Xavier there, and it needs a restart first.
 
 ## 9 November - selecting a field's text with the mouse
@@ -1733,8 +1736,8 @@ using Xavier there, and it needs a restart first.
 **In short.** Diego asked why he could not select text with the mouse in
 a text field. The answer was a decision written down months ago: a field
 was one line, and the one selection anybody makes in one line is all of
-it. It was the wrong decision - a hand expects what every other system
-does - and now a field selects the way the editor does.
+it. That decision was wrong. People expect a field to select the way every
+other system does, and now a field selects the way the editor does.
 
 **What.** Dragging across a field selects what it passes over. A double
 click takes a word. Shift with the arrow keys, Home and End stretches the
@@ -1742,18 +1745,18 @@ selection, and Control with the arrows goes a word at a time. Typing,
 Backspace, Delete, cut and paste act on what is selected. The editor got
 the double click too.
 
-**Why it was small.** The editor already knew all of this, in `textbuf`,
-the piece that holds its lines, caret and selection. The field now lends
-its one line to `textbuf` for every move and takes the caret back, so the
-rules for what a word is, and for a letter that takes several bytes, are
-written once - exactly the premise about not keeping a second copy of
-anything.
+**Why it took little code.** The editor already knew all of this, in
+`textbuf`, the piece that holds its lines, caret and selection. The field
+now lends its one line to `textbuf` for every move and takes the caret
+back, so the rules for what a word is, and for a letter that takes several
+bytes, are written once. That is the premise about not keeping a second
+copy of anything.
 
 **Visible impact.** Every field in every application: the browser's
 address bar, Tracker's search, Xavier's question, the Settings fields.
 
 **How we know.** A new test opens a window with one field and drives it
-with QEMU's own mouse and keyboard - a double click, a drag, the keys -
+with QEMU's own mouse and keyboard (a double click, a drag, the keys),
 reading back after each what the field says is selected: seven of seven.
 Run against the field as it was this morning, all six selection checks
 fail.
@@ -1771,7 +1774,7 @@ it is ready to take before the sender must stop and wait for a reply.
 Kosmos said 16 KB. Across the room a reply takes a thousandth of a
 second, so that was plenty; to a server across an ocean it takes a tenth,
 and 16 KB a tenth of a second is 160 KB a second. It was 16 KB because
-Kosmos threw away anything that arrived out of order - after one lost
+Kosmos threw away anything that arrived out of order. After one lost
 piece, everything behind it had to be sent again, and with a bigger
 allowance that became a flood of resending that once stalled a large copy
 from the Mac. Now a piece that arrives early is kept, in the place it
@@ -1791,9 +1794,9 @@ is a quarter the size and the machine's memory is what sets the pace.
 ## 9 November, evening - the allowance past 64 KB, and why Xavier talked nonsense
 
 **In short.** Downloads from far away are now eleven times faster on the
-M700. And Xavier's strange answers were not a bug: the model was too
-small for them, and the next size up answers properly once Xavier tells
-it what it is for.
+M700. Xavier's strange answers came from a model too small for the
+questions. The next size up answers properly once Xavier tells it what it
+is for.
 
 **What.** The allowance a receiver offers is written in sixteen bits, so
 it cannot say more than 64 KB - unless both ends agree, when they first
@@ -1818,8 +1821,8 @@ numbers does not know enough. Qwen2.5 1.5B answers it properly - but told
 only "you are the assistant in Kosmos" it refused anything not about
 computers. Agreed next: the kit reads the 1.5B (its output matrix is in a
 format the kit did not read, Q6_K), the preamble says Xavier answers
-anything, and words are drawn rather than always the likeliest, so an
-answer does not go round in circles.
+anything, and words are drawn by their odds instead of always taking the
+likeliest, so an answer does not go round in circles.
 
 **Built the same night.** The kit now reads the 1.5B model - its last
 table of numbers is packed in a format called Q6_K, six bits a number,
@@ -1833,7 +1836,7 @@ for word against the kit run on the Mac.
 ## 9 November, late - the 1.5B on the M700, and its last table in AVX2
 
 **In short.** The bigger model now answers properly on the M700, and with
-one loop rewritten it writes 13 words a second there - more than twice
+one loop rewritten it writes 13 words a second there, more than twice
 the 5.6 it managed when it first arrived.
 
 **What.** A model's last step turns its numbers into a score for each of
@@ -1856,11 +1859,11 @@ on four processors with the GPU off** - 13 words a second. The GPU's help
 and the second processor on each core now cost the 1.5B more than they
 give; which settings to keep is Diego's choice.
 
-## 9 November, late - the Story page: watching an answer arrive
+## 9 November, late - the Story page in the LLM Monitor
 
 **In short.** The LLM Monitor has a third page, Story, which takes one
 word the model wrote and shows, layer by layer, what the model would have
-said had it stopped there - so a person can see the answer form. On
+said had it stopped there, so a person can see the answer form. On
 Qwen2.5 1.5B asked for France's capital, the middle layers say
 " located" and from layer 24 of 28 every layer says " Paris".
 
@@ -1875,14 +1878,14 @@ back at, leaving out the first token, which almost every head stares at
 and which says nothing.
 
 **Why.** Diego asked where the neural network was in the Inside page and
-how to see the words being made; a grid of numbers did not say. The
-Story page says it in words.
+how to see the words being made. A grid of numbers did not show that, and
+the Story page shows it in words.
 
 **Visible impact.** Overview, Inside, Story. Left and Right step through
 the words, a click on a layer tells of it. Watching costs the answer
 nothing; asking costs about one word's last step.
 
-## 9 November, night - a film from a USB stick, at speed
+## 9 November, night - reading files from a USB stick
 
 **In short.** Reading a file from a USB stick went from about 22 KB a
 second to well over 100 MB a second under QEMU: 4 MB now takes 38 ms,
@@ -1894,8 +1897,8 @@ it walked past, one USB transfer each - so the further into a file, the
 more it read again, and a whole file cost the square of its size. Now it
 finds its place from the table of clusters alone, remembers where the last
 read stopped, reads clusters that sit side by side in one transfer of up
-to a megabyte, and writes into memory the program shares with it rather
-than a kilobyte a message.
+to a megabyte, and writes into memory the program shares with it. Before,
+it sent a kilobyte a message.
 
 **Why.** Diego asked for everything capped for speed to be fixed; this
 was the second on the list, and reading it found it far worse than the
@@ -1905,7 +1908,7 @@ cap.
 as one on the disk. On the way the system's image grew one page past the
 room it has below the heap, and the heap was moved two megabytes up.
 
-## 9 November, night - memory as fast as it should be
+## 9 November, night - `/Temporary` without a round trip per kilobyte
 
 **In short.** Saving a 4 MB file to `/Temporary`, the part of the system
 kept in memory, took a third of a second and reading it back over half a
@@ -1921,7 +1924,7 @@ rest of the file through a region the same way.
 `/Temporary` - a replicant's state, a picture between two applications -
 no longer pay a round trip per kilobyte.
 
-## 11 November, night - ICU: the first of WebKit's foundations
+## 11 November, night - ICU runs on Kosmos
 
 **In short.** ICU, the library every browser uses to understand text in
 the world's languages, runs on Kosmos, and gives exactly the answers it
@@ -1939,12 +1942,12 @@ character for character.
 **Why.** JavaScriptCore and WTF, the next pieces of the browser, use ICU
 from their very first file. Nothing of WebKit could be compiled before it.
 
-**Visible impact.** None yet on the screen; it is a foundation. The test
+**Visible impact.** None yet on the screen. The test
 image carries all of ICU's languages and is 64 MB, and reads and runs in
 under half a second. Making it smaller - keeping only the languages
 wanted - is a later step, once there is a browser to measure it against.
 
-## 11 November, late night - WTF: WebKit's own foundation runs
+## 11 November, late night - WTF and bmalloc run on Kosmos
 
 **In short.** WTF and bmalloc run on Kosmos. WTF is the library that
 WebKit, and so the browser, is written on, and bmalloc is its memory
@@ -1967,7 +1970,7 @@ program asks of it:
 
 Several things are refused on purpose, and each says why. Kosmos has no
 file links. A file's times belong to the server that keeps it. A thread's
-stack is the slot it was born in.
+stack is the slot it was given when it was created.
 
 **Why.** JavaScriptCore, the JavaScript engine that comes next, is written
 on WTF from its first line. Two things it needs most are here now. First,
@@ -1984,7 +1987,7 @@ itself was wrong twice before it was right. Dividing 1 by 3, or 2 by 3,
 gives the same answer whether you round down or to the nearest number,
 so neither could tell whether the mode had changed; 1 divided by 10 can.
 
-## 12 November, morning - JavaScript held to its standard
+## 12 November, morning - test262, JavaScript's own test suite
 
 **In short.** test262, the official test suite of the JavaScript language,
 now runs on Kosmos. 22,408 of its 23,015 language tests pass, and
@@ -2001,16 +2004,16 @@ global world or a way to detach an array buffer, and the driver now
 provides them.
 
 **Why.** W4d showed one script working. This shows the engine working
-across the whole language, on Kosmos, and that matters because Kosmos is
-underneath every one of those tests: its memory, its threads, its files.
-And it found three things wrong with Kosmos rather than with JavaScript:
+across the whole language, on Kosmos. That matters because every one of
+those tests also uses Kosmos: its memory, its threads, its files. It found
+three problems, and all three were in Kosmos:
 
 - **Asking to protect zero bytes was refused.** Linux says yes and Kosmos
   said "invalid argument", and JavaScriptCore stops the program when it
   hears no. Resizable buffers, which WebAssembly is built on, hit it
   every time. Fixed, and now tested.
 - **Garbage piled up between tests.** The engine was told there was
-  garbage, not to collect it, and about one test in 800 ran the machine
+  garbage but never told to collect it, and about one test in 800 ran the machine
   out of memory. It is now collected every 20 tests.
 - **Three tests need more than 512 MB.** Each compiles 65,536 regular
   expressions. The test machines now have a gigabyte. Real machines have
@@ -2046,7 +2049,7 @@ file. WebKit's own test shell was not used: it is mostly WebKit's test
 harness. Instead about two hundred lines of Kosmos's drive the engine the way any
 program embedding it would, and give the script one function, `print`.
 
-**Why.** This is the step where the browser stops being a plan. Every web
+**Why.** Every web
 page that does anything runs JavaScript, and this is the engine that will
 run it in JetSki. It is also the largest program yet run on Kosmos's
 POSIX layer, and it found what that layer still lacked. Two dozen maths
@@ -2071,7 +2074,7 @@ everyone write, and a throwaway `abort` that printed the stack it was
 called from. That pointed at the random device in one go, and fixing how
 a dying program is heard is now near the top of the follow-ups.
 
-## 12 November, afternoon - the libraries pictures are made of
+## 12 November, afternoon - zlib, libpng, libjpeg-turbo and libwebp
 
 **In short.** The four libraries every browser uses for pictures now run on
 Kosmos: zlib for compression, libpng, libjpeg-turbo and libwebp. Given the
@@ -2103,12 +2106,12 @@ part is switched off; WebKit doesn't use it. libwebp's own reference
 picture is from 2010 and is now off by one in places from its own decoder,
 the same on every machine, so it is held to "within one".
 
-**Visible impact.** Nothing on the screen yet. It is the ground WebCore
-stands on. It also clears the way to replace Kosmos's own picture decoder
+**Visible impact.** Nothing on the screen yet. WebCore will be built on
+these libraries. It also clears the way to replace Kosmos's own picture decoder
 and deflate with these libraries later, which the roadmap has as steps of
 their own. `testing.md` 18.781 has the measurements.
 
-## 12 November, evening - the libraries text is made of
+## 12 November, evening - HarfBuzz and FreeType
 
 **In short.** The two libraries every browser uses for text now run on
 Kosmos: HarfBuzz, which decides which glyphs a line of text becomes and
@@ -2144,10 +2147,10 @@ And HarfBuzz's own list of test files has a second list of disabled ones
 next to it, which the first runner read by mistake.
 
 **Visible impact.** Nothing on the screen yet. This is what will lay out
-every line of text in the browser, and later what Astra's own text could
-stand on. `testing.md` 18.783 has the numbers.
+every line of text in the browser, and Astra's own text could use it
+later. `testing.md` 18.783 has the numbers.
 
-## 12 November, night - the database a browser keeps
+## 12 November, night - SQLite
 
 **In short.** SQLite now runs on Kosmos. It is the small database inside
 nearly every browser, holding history, cookies, bookmarks and what web
@@ -2205,7 +2208,7 @@ history, cookies and site storage will live. One question goes to Diego
 before WebCore arrives: whether Nebula should start reusing addresses a
 program has given back, because a browser runs for days.
 
-## 12 November, late - the XML a browser reads, and the cookies it may keep
+## 12 November, late - libxml2 and libpsl
 
 **In short.** Two more of the browser's libraries now run on Kosmos.
 libxml2 reads XML, which the web uses for feeds, SVG pictures and XSLT.
@@ -2230,7 +2233,7 @@ count is compared, section by section. Then the tests are broken on
 purpose, once each way, and must fail: one expected answer changed by one
 byte, and half of libpsl's test list taken away.
 
-**What it found.** Not in the libraries. Four things in Kosmos:
+**What it found.** Four things, all of them in Kosmos:
 
 - Kosmos had no `glob`, the function that lists the files matching a
   pattern like `test/*.xml`. Without it, `runtest` found no test files
@@ -2303,7 +2306,7 @@ on, and that the machine's Broadcom network card has no driver here.
 **Measurements.** None. QEMU cannot show this, because its firmware never
 leaves a breakpoint set, so the Mac Pro is the test.
 
-## 12 November, night - the lock on a browser's connections
+## 12 November, night - OpenSSL
 
 **In short.** OpenSSL, the library that makes a connection secure - the
 padlock in a browser's address bar - now runs on Kosmos. Its own test
@@ -2339,15 +2342,15 @@ tests fail.
   processor.
 - The control had to be aimed twice. The first broke a certificate the
   tests never open. The second broke a byte of the server's key that
-  signing never reads, and even the Mac passed with it. A control that
-  passes is a question, not a result.
+  signing never reads, and even the Mac passed with it. When a control
+  passes, the control has to be checked.
 - OpenSSL asked Kosmos for a handful of ordinary functions: waiting on
   several connections at once (`select`), two old ways of looking up names,
-  and on ARM a way of asking which instructions the processor has, which
-  Kosmos answers from what it already knows rather than by trying each one.
+  and on ARM a way of asking which instructions the processor has. Kosmos
+  answers that from what it already knows, without trying each instruction.
 
-**Visible impact.** None on screen yet. The browser's secure connections
-have their engine.
+**Visible impact.** None on screen yet. The browser now has the library
+its secure connections will use.
 
 **Measurements.** The cipher checks take 29 seconds in the emulator; two
 post-quantum signature files take 98 seconds by themselves; the TLS tests
@@ -2369,12 +2372,13 @@ its sound among them.
 
 **What it does not have yet.** A network: its Broadcom card has no driver,
 so it cannot be worked on over the network as the M700 is. And its two
-FirePro cards are shown the firmware's framebuffer, not driven.
+FirePro cards are not driven; Kosmos draws on the framebuffer the
+firmware set up.
 
 **Visible impact.** A photograph of the desktop on a Mac, with Log,
 Monitor and This Machine open on it.
 
-## 12 November, night - a page fetched the way a browser fetches it
+## 12 November, night - curl
 
 **In short.** curl, the program and library that fetches things from the
 web - and what WebKit will fetch every page through - now runs on Kosmos.
@@ -2399,7 +2403,7 @@ in all of them. Now each trial is linked against a list of everything
 Kosmos really defines, read from its own compiled code, so a yes means
 yes. Two smaller things: a header had to bring in another, as Linux's and
 the Mac's do; and the system's empty "you may not have this" headers went
-onto every ported library's path, not only OpenSSL's.
+onto every ported library's path as well as OpenSSL's.
 
 **And the gate.** The test run had grown to 17 minutes. Seven of them were
 building ARM programs no test was reading, since ARM testing is paused;
@@ -2480,8 +2484,8 @@ seconds inside the emulator.
 
 ## 13 November 2026 - WebKit becomes a Kosmos port
 
-**In short.** WebKit is now built as a port of its own, named Kosmos,
-rather than borrowing the port meant for building JavaScript alone. The
+**In short.** WebKit is now built as a port of its own, named Kosmos.
+Until now it borrowed the port meant for building JavaScript alone. The
 browser's next step, drawing a web page, needs parts of WebKit that the
 borrowed port turns off. The missing source files now come from WebKit's
 own history, at exactly the version Kosmos already uses.
@@ -2544,8 +2548,8 @@ it is the fairest test there is. A picture of a page depends on the
 fonts and on how they are drawn. A tree of boxes depends only on whether
 the engine did its job.
 
-**How it was built.** Most of the Kosmos port is borrowed rather than
-written. Each other port handles the same needs, and their files were
+**How it was built.** Most of the Kosmos port is borrowed from the other
+ports. Each other port handles the same needs, and their files were
 used as they are: network and encryption as PlayStation's port does
 them, drawing and text as WPE's, form controls from GTK's own theme, and
 the screen, fonts and file types from PlayStation's port. What Kosmos
@@ -2607,8 +2611,8 @@ window (W7).
 
 ## 13 November 2026 - WebCore lays out text on Kosmos
 
-**In short.** The browser engine now lays out pages with words in them,
-not only boxes. Twenty-five more of WebKit's tests, with text, are laid
+**In short.** The browser engine now lays out pages with words in them
+as well as boxes. Twenty-five more of WebKit's tests, with text, are laid
 out on Kosmos exactly as WebKit expects. Getting there found a bug that
 made some pages lose all their text depending on what was opened before
 them.
@@ -2639,7 +2643,7 @@ on the web, has no font on Kosmos yet. That is the next step.
 **Measurements.** 39 of 39 layouts and 14 of 14 pictures match; the
 suite runs in about 22 seconds in the guest.
 
-## 13 November 2026 - The first words WebKit drew on Kosmos
+## 13 November 2026 - Default fonts, and WebKit's first text on Kosmos
 
 **In short.** A web page that does not choose a font, which is most of
 the web, now gets one on Kosmos, and WebKit has drawn its first sentence
@@ -2733,7 +2737,7 @@ picture. That copy is handed to WebKit on Kosmos, which lays it out and
 paints it in 4 to 7 seconds. Chrome's own picture of each page is kept
 beside it, so the two can be compared.
 
-**Why recorded and not live.** Kosmos's WebKit cannot fetch from the
+**Why the sites are recorded.** Kosmos's WebKit cannot fetch from the
 internet yet; that is the next step (W7). YouTube's page is built
 entirely by its JavaScript, which needs the network, so for now the page
 is saved as it looked after the scripts ran.
@@ -2776,8 +2780,8 @@ these hoours running tests all the time for every compile". The
 libraries' suites already worked this way (since 13 November). This
 extends the same idea to every suite.
 
-**Visible impact.** Committing a document or a test now takes seconds, not
-twenty minutes. `make test ALL=1` still runs everything, and so does
+**Visible impact.** Committing a document or a test now takes seconds. It
+used to take twenty minutes. `make test ALL=1` still runs everything, and so does
 `make prepush`, before every push.
 
 **Measurements.** Computing a fingerprint of the whole tree takes 0.2 s.
@@ -2803,7 +2807,7 @@ now has 2 GB, still less than any real computer Kosmos runs on.
 **Visible impact.** A YouTube search for BeOS, drawn on Kosmos, with every
 thumbnail. Video is next.
 
-## 14 November 2026 - Films taken apart and decoded, as FFmpeg would
+## 14 November 2026 - The Media Kit, built on FFmpeg
 
 **In short.** Kosmos has a Media Kit: one piece of the system that opens
 a film or a song and turns it into pictures and sound. It is the whole of
@@ -2820,7 +2824,7 @@ application uses the same way: give it bytes, and get back pictures and
 sound with times in microseconds.
 
 **Why.** Diego decided video comes first, and that every application
-which plays something stands on one kit: the browser, the Video app and
+which plays something uses one kit: the browser, the Video app and
 Music.
 
 **How it is checked.** On this Mac, Homebrew's FFmpeg makes fourteen small
@@ -2896,7 +2900,7 @@ sockets at once, because a wait on sockets is held in the network stack.
 So a write to a pipe also asks the stack to look again.
 
 **Why.** W7b is the browser using the network. Everything after it, such
-as HTTPS, cookies and YouTube, stands on pages arriving this way.
+as HTTPS, cookies and YouTube, needs pages to arrive this way.
 
 **Visible impact.** Still headless: the window is W7c. Eight test pages
 are now fetched from a server and painted exactly as their references.
@@ -2953,7 +2957,7 @@ fails.
 **Measurements.** Mozilla's list is 225 KB inside a 160 MB program. One
 page in the run is refused, as it should be.
 
-## 14 November 2026 - Fonts as files, and a page with its words
+## 14 November 2026 - Fonts as files, and Wikipedia with its text
 
 **In short:** Kosmos's fonts are now files in `/Kosmos/Fonts`, where
 WebKit looks for them by default, so a real page loaded from the internet -
@@ -3010,7 +3014,7 @@ failing when the page is missing.
 
 ## 14 November 2026 - Clicking, scrolling and typing in the browser
 
-**In short:** JetSki's page can now be used, not only looked at. A link
+**In short:** JetSki's page now answers the mouse and the keyboard. A link
 can be clicked, the wheel scrolls the page, and text can be typed into a
 page's fields.
 
@@ -3033,7 +3037,7 @@ page is handed none of these, or only no wheel, or only no keys, exactly
 that check fails. The test also found that elements fixed to the window
 (`position: fixed`) are not drawn yet, which is next.
 
-## 14 November 2026 - Everything on a page, painted
+## 14 November 2026 - Fixed, transformed and transparent elements drawn
 
 **In short:** Parts of web pages that never showed up in JetSki now do:
 headers and bars that stay put while the page scrolls, anything rotated or
@@ -3110,7 +3114,7 @@ the spot, and checks that it ran for over a second, is the right size, and
 shows its colour in the window: 17 checks. With the film missing, exactly
 the two film checks fail.
 
-## 14 November 2026 - A film handed over in pieces
+## 14 November 2026 - Media Source Extensions
 
 **In short:** JetSki now plays video the way YouTube delivers it: the
 page fetches the film in chunks and gives them to the browser one at a
@@ -3233,7 +3237,7 @@ and others warm for five minutes in case he returns. He wants it fast and
 kept, as long as memory goes back when it isn't needed and nothing leaks,
 so the next memory work is making sure it does.
 
-## 14 November 2026 - A click on a link shows at once
+## 14 November 2026 - Feedback when a link is clicked
 
 **In short:** clicking a link in JetSki now shows straight away that
 something is happening: a blue bar under the toolbar, "Opening
@@ -3279,7 +3283,7 @@ into it, switches back with Super-1, closes the first tab with its close
 button, and clicks a "new window" link and checks it opens in a tab. With
 Control-T switched off, exactly that check fails.
 
-## 15 November 2026 - The Verge opens, and a page that stops says why
+## 15 November 2026 - The Verge's crash, and crash reports in the tab
 
 **In short:** The Verge and Mercado Libre stopped JetSki's page process
 the moment they opened. The cause was in Nebula: a thread was told it had
@@ -3317,10 +3321,10 @@ record not written, it fails. And the browser test kills a tab's page
 process and checks the tab says so, names the process and how it ended;
 with the explanation switched off, it fails there.
 
-## 15 November 2026 - A crash says which function
+## 15 November 2026 - Function names in crash reports
 
 **In short:** when a page in JetSki stops, *What happened* now names the
-function the fault was in, not only its address. It comes from a new
+function the fault was in as well as its address. It comes from a new
 Debug Kit, which any program can use.
 
 **Why it was needed.** For The Verge, the address was `0x43131296`. Turning
@@ -3332,7 +3336,7 @@ machine does it itself.
 starts. JetSki's has 252,000. The kit reads that table once, sorts it, and
 finds an address by halving the search. The names themselves are 28 MB, so
 it reads only the one it needs. C++ names come out in their written form
-(`WebKit::WebPageProxy::changeFont(...)`), not the linker's coded spelling.
+(`WebKit::WebPageProxy::changeFont(...)`) instead of the linker's coded spelling.
 
 **How it is tested.** On the Mac, the kit is held to the toolchain's own
 list of functions, in the system's image and JetSki's, and with its sort
@@ -3366,8 +3370,8 @@ check fail.
 **In short:** JetSki has Safari's Web Inspector. Press Control-Alt-I, or
 the bug button at the right of the address bar, and the inspector opens
 beside the page: Elements, Console, Sources, Network and the rest, exactly
-as Safari has them. It is not a copy. It is WebKit's own inspector, a
-web page that comes with WebKit, shown in a second panel of the window.
+as Safari has them. It is WebKit's own inspector, a web page that comes
+with WebKit, shown in a second panel of the window.
 
 **What it took.** Very little of the inspector is Kosmos's: a file that
 gives WebKit somewhere to put the inspector's view, which JetSki then draws
@@ -3393,16 +3397,16 @@ then, the features are always on.
 
 ## 15 November 2026 - JetSki, part of Kosmos
 
-**In short:** JetSki is now part of Kosmos rather than an application you
-install. It is too big to go inside the file Kosmos boots from (208 MB,
+**In short:** JetSki is now part of Kosmos. Until now it was an
+application you installed. It is too big to go inside the file Kosmos boots from (208 MB,
 against 43 MB for the whole rest of the system), so it lives on the disk,
 in `/Home/System/Apps/JetSki`. Every program sees it as
 `/Kosmos/Apps/JetSki`, beside the applications built into Kosmos, and
 nothing can change it there.
 
 **Why this way.** Diego decided that JetSki replaces the old browser, and
-a browser has to be on every machine, not only on the ones somebody
-installed it on. Putting it inside the boot file would have made every
+a browser has to be on every machine, whether or not somebody installed
+it. Putting it inside the boot file would have made every
 boot and every test machine five times larger and kept 170 MB of memory
 taken all the time. On the disk, it costs nothing until it is opened.
 
@@ -3417,8 +3421,8 @@ can tell.
 
 **A fix on the way.** Installing a package used to read the whole download
 into the program's memory, and then every file again to check it. That
-was fine for Doom; it is not fine for a 72 MB download that unpacks to
-208 MB. Packages now go straight to the disk as they arrive, and are
+was fine for Doom's package and too much for a 72 MB download that
+unpacks to 208 MB. Packages now go straight to the disk as they arrive, and are
 checked a few megabytes at a time, using the same code that downloads
 Xavier's AI models.
 
@@ -3433,13 +3437,14 @@ that a download leaves nothing behind.
 **In short.** The big program JetSki runs in is now Kosmos's WebKit,
 `webkit.elf`, in a folder of its own, `/Kosmos/WebKit`, read only like
 the rest of Kosmos. JetSki names it, and Mail will name it too, so there
-is one copy of the web engine on the machine, not one per application.
+is one copy of the web engine on the machine and no application carries
+its own.
 
 **What.** `jetski.elf` was renamed `webkit.elf` and moved, with Web
 Inspector's pages, from JetSki's folder into `/Home/System/WebKit`,
 which every program sees as `/Kosmos/WebKit`. JetSki's folder now holds
 only JetSki's own Lua. A program's first lines say which image it runs
-in; JetSki's now say `image webkit`, a name rather than a file. Only
+in; JetSki's now say `image webkit`, a name Kosmos looks up. Only
 names Kosmos itself lists can be used that way, so a program cannot
 point at a file somebody put somewhere else. WebKit is a package of its
 own, and a network boot brings it the way it brings JetSki.
@@ -3454,7 +3459,7 @@ opens JetSki, and checks that both folders refuse writes. Its control
 puts the image back beside JetSki, where it used to be found, and JetSki
 must not start: it says `/Kosmos/WebKit/webkit.elf: not there`.
 
-## 15 November 2026 - A text field that outlived its text
+## 15 November 2026 - A text field's cursor past the end of its text
 
 **In short.** JetSki stopped on the M700 a few seconds after switching to
 a new, empty tab. The address field still had its cursor at the end of
@@ -3474,14 +3479,14 @@ so it scrolls, then empties it underneath the cursor and types one
 letter. With the old code the window ends with the same error the M700
 showed; with the fix the field holds the letter.
 
-## 15 November 2026 - WebKit's door, made of views
+## 15 November 2026 - The WebKit Kit and its views
 
 **In short.** The code JetSki used to drive WebKit was JetSki's own: one
 page, with tabs inside it. It is now the WebKit Kit, Kosmos's one door to
 the web engine, and it deals in *views* - a page each, of a size, with
 rules fixed when it is made. JetSki's tabs are views. Mail's message pane
-will be one too, with scripts off and links handed on rather than
-followed.
+will be one too, with scripts off and links reported to Mail to
+handle.
 
 **What.** `user/kits/webkit/` holds the kit, in C++ because WebKit is. A
 view is made with two options: whether its pages may run scripts, and
@@ -3492,9 +3497,9 @@ What a person sees in JetSki did not change: its window code speaks to a
 small table that turns tabs into views.
 
 **Why.** Mail and JetSki must stand on the same door, or there would be
-two copies of the hardest piece of the system. A door shaped like JetSki
-- tabs, one page - fits nothing else; a door shaped like a page fits
-both.
+two copies of the hardest piece of the system. A door built around
+JetSki's tabs and its one page would suit no other application. A door
+built around a single page suits both.
 
 **What it found.** One of the browser test's deliberately broken builds
 had stopped breaking anything five revisions ago: the line it removed had
@@ -3506,10 +3511,10 @@ and the command prompt - the system's own image - is told there is no
 kit called `webkit`, so the kit lives in WebKit's image alone. Five
 broken builds each fail only their own checks.
 
-## 15 November 2026 - The browser was waiting on the disk
+## 15 November 2026 - JetSki waiting on the disk, and grouped commits
 
-**In short.** JetSki felt slow because the USB stick was slow to write,
-not because the browser was. Kosmos used to write every small change to
+**In short.** JetSki felt slow because the USB stick was slow to
+write. Kosmos used to write every small change to
 the disk and wait for it to land. Now it groups changes and writes them
 together, about once a second or whenever a program asks for its data to
 be safe. Forty small files now take 81 writes to the stick instead of 286.
@@ -3532,7 +3537,7 @@ because a group is written whole or not at all.
 pages load on the M700 is not measured yet: that needs the machine
 booted with this build.
 
-## 15 November 2026 - The M700's own disk, seen
+## 15 November 2026 - Reading the M700's internal disk
 
 **In short.** Kosmos can now read the M700's internal drive, the SATA disk
 Windows is on, and the Drives window lists it. It cannot write to it yet:
@@ -3596,16 +3601,16 @@ back at the next step.
 has freed many blocks changed nothing, so it is something else, and the
 next step is logging where each block of the database goes.
 
-## 15 November 2026 - SQLite's other half: writing over the page
+## 15 November 2026 - SQLite writes its pages in place
 
 **In short.** SQLite on Kosmos is now faster than it was before writes
 were grouped: its speed test takes 34 s, where it took 49 s before
 grouping and 258 s just after. A program ported from elsewhere, like
 SQLite, now writes over a file's existing blocks when it rewrites bytes
-inside the file, instead of putting every rewrite somewhere new.
+inside the file. Before, every rewrite went somewhere new.
 
 **What was wrong.** kfs writes every change into new blocks and frees the
-old ones. That is what keeps a file whole if the power goes. SQLite
+old ones, so a file stays whole if the power goes. SQLite
 rewrites small 1 KB pages inside 4 KB blocks, over and over. Without
 groups, the freed block was free at once, so the next rewrite went
 straight back into it. With groups, the old block is held until the group
@@ -3622,11 +3627,10 @@ blocks.
 **What it changes.** The database stays in a few dozen pieces, and a
 rewritten page is one block written, with nothing allocated or recorded.
 
-## 15 November 2026 - Cookies a second at a time
+## 15 November 2026 - JetSki saves cookies once a second
 
-**In short.** The Verge now loads in 13 seconds on the M700, where it
-took 32. Most of the time was spent on the disk, saving cookies one at a
-time.
+**In short.** The Verge now loads in 13 seconds on the M700. It took 32,
+and most of that was the disk, saving cookies one at a time.
 
 **What was wrong.** Diego asked why one website wrote so much. The POSIX
 layer, where ported programs like WebKit meet Kosmos's files, can now
@@ -3641,7 +3645,7 @@ have, so it fell back to the expensive way.
 **The fix.** A small patch to WebKit. The first cookie opens a
 transaction, and it is committed a second later, or when the browser
 closes. Chromium keeps its cookies the same way. A crash can lose the
-last second's cookies, never the database.
+last second's cookies. It cannot lose the database.
 
 **What it changes.**
 
@@ -3652,10 +3656,10 @@ last second's cookies, never the database.
 | time writing | 15.7 s | 2.1 s |
 
 **Still open.** Each commit of the filesystem writes about 250 KB, for a
-database of 90 KB. That is kfs's own cost, every program that saves pays
-it, and it is next.
+database of 90 KB. That cost is kfs's own and every program that saves
+pays it. It is next.
 
-## 16 November 2026 - Privacy and Ad Blocking, the engine on
+## 16 November 2026 - Ad blocking in JetSki: the engine
 
 **In short.** JetSki can now stop a page's adverts and trackers before
 they are fetched. Nothing is blocked yet on real sites, because the lists
@@ -3665,8 +3669,8 @@ What exists now is the machinery, proved on a test page.
 **What it is.** Safari blocks adverts with a feature of WebKit called
 content blockers: a list of rules in JSON ("block any address ending in
 `ad.js`") that WebKit compiles into a fast matcher once and then checks
-every request against. Kosmos's browser is built on WebKit, so rather than
-write a blocker of our own we switched that feature on. Adblock Plus did
+every request against. Kosmos's browser is built on WebKit, so we
+switched that feature on and did not write a blocker of our own. Adblock Plus did
 the same on Safari: it converts its filter lists into these rules.
 
 **What was needed.**
@@ -3689,7 +3693,7 @@ page must still work as before. The list compiled in 72 ms.
 **Next.** The converter: EasyList, EasyPrivacy and EasyList Cookie
 turned into WebKit's rules, so the system blocks from its first boot.
 
-## 16 November 2026 - Privacy and Ad Blocking, the lists
+## 16 November 2026 - Ad blocking in JetSki: the filter lists
 
 **In short.** JetSki now blocks with the same lists Adblock Plus starts
 from: EasyList for adverts, EasyPrivacy for trackers, and EasyList Cookie
@@ -3706,12 +3710,12 @@ compiles them into its fast matcher and keeps the result on the disk. The
 next time, it recognises the lists by their bytes and uses what it kept.
 
 **The bug.** With the real lists, every page crashed before it loaded.
-The compiled files turned out to be perfect: same sizes, and a copy of
-WebKit's matcher written in Python ran them happily. The browser's main
-process saw them perfectly too. The page's process did not. When a
+The compiled files were correct: same sizes, and a copy of WebKit's
+matcher written in Python ran them without trouble. The browser's main
+process read them correctly too. The page's process did not. When a
 message carried two shared pieces of memory, ours handed them over in the
-wrong order, so each list was read under the other's name - and the
-matcher found itself reading JSON text as if it were its own code. WebKit
+wrong order, so each list was read under the other's name, and the
+matcher ended up reading JSON text as if it were its own code. WebKit
 on Linux puts them in the order its decoder expects; ours now does the
 same.
 
@@ -3725,18 +3729,18 @@ takes is the next measurement.
 **In short.** JetSki has a Settings page now: Control and comma, or the
 menu beside the address. It has the home page, whether JetSki opens on it
 or on the tabs it had, zoom, pictures, JavaScript and the search engine,
-and it remembers them. Building it found three small faults that every
-user had been living with.
+and it remembers them. Building it found three small faults that had
+been there for everyone.
 
 **What it is.** Settings is a tab like any other, but JetSki draws it
-itself rather than WebKit, with the same cards the system's other
+itself instead of WebKit, with the same cards the system's other
 settings windows use. A change is written to a file in
 `/Home/Settings/JetSki` the moment it is made and handed to WebKit at
 once: switch JavaScript off and the next page loads without running its
 scripts.
 
 **What it found.** Control-L put the cursor in the address but did not
-select what was there, so typing an address added it to the old one -
+select what was there, so typing an address added it to the old one:
 the test asked for `about:settingshttp://...`. The page kept keys it
 should have passed to the window, which is why Control-comma did nothing
 at first. And the cards cut a long description off mid-word, in every
@@ -3751,39 +3755,39 @@ switch, and the test failed.
 compile the first time JetSki starts there, in the background, and 3.6 s
 to be found every time after.
 
-## 16 November 2026 - Five seconds
+## 16 November 2026 - A five-second standard for websites
 
 **In short.** Diego set a standard: a website loads in JetSki within five
 seconds, on any computer, or the browser is at fault. The build from this
-morning broke it on most of the top 20, and the reason was that every
-program's files on `/Home` were being read a kilobyte at a time. They are
+morning missed it on most of the top 20, because every program's files on
+`/Home` were being read a kilobyte at a time. They are
 read a megabyte at a time now.
 
 **What happened.** Every time JetSki starts, it reads back its compiled
-blocking lists - 67 MB - and holds the first page until they are in. That
+blocking lists, 67 MB, and holds the first page until they are in. That
 took 3.8 seconds on the M700, so even Google took five.
 
 **Why it was slow.** Programs ported to Kosmos, WebKit among them, reach
 their files through the Storage Kit, and for `/Home` it asked the disk
 server for one kilobyte per message. The disk server could always fill a
-shared piece of memory of any size in one request; this path had simply
+shared piece of memory of any size in one request, and this path had
 never used it. Now a large read or write gets a region of its own, a
 megabyte a request.
 
 **What you see.** The lists are in after a third of a second instead of
 four, and 16 of the 20 sites load within five seconds. The New York
 Times, eBay, Canvas and Reddit still do not, and they are next. Every
-program on Kosmos that was ported from elsewhere reads and writes large
-files faster too, not only JetSki.
+other program ported to Kosmos from elsewhere reads and writes large
+files faster too.
 
 
-## 16 November 2026 - A cache that had no room
+## 16 November 2026 - Room for JetSki's disk cache
 
 **In short.** JetSki fetched every file of every page on every visit,
 because WebKit had given its disk cache no space. It asks the system how
 much room the disk has, and Kosmos used to answer "I can't say", which WebKit
 read as none. Now `/Home` says how big it is and how much is free. Giving the
-cache room then found a bug in WebKit that had been waiting for it.
+cache room then found a bug in WebKit.
 
 **What happened.** WebKit sizes its disk cache from the free space where
 the cache lives. Kosmos's `statvfs`, the call that answers that, said "not
@@ -3796,22 +3800,22 @@ with the disk's size and its free bytes. The Storage Kit asks it, and
 space fell by at least that much. Its control, a disk server that says
 nothing is free, fails both checks.
 
-**What it woke.** The first full gate with the cache on failed JetSki twice:
+**What it found.** The first full gate with the cache on failed JetSki twice:
 WebKit's network process died the moment it touched a cached page. One of
 WebKit's functions, which reads a cache file's dates, has a branch for
 macOS, Linux's GNOME and Windows, and none for anything else. On Kosmos it
 ran off its end without returning. The compiler is allowed to assume that
 never happens, so it left out every path through the function, and the
 machine ran straight into the function next to it in memory. A WebKit
-patch now gives Kosmos its branch. Turning that kind of mistake into a
-build error, so the rest of them are named instead of found by a crash, is
-on the roadmap for the next full WebKit build.
+patch now gives Kosmos its branch. The next full WebKit build is to make
+that kind of mistake a build error, so any others are named by the
+compiler before a crash finds them. It is on the roadmap.
 
 **Visible impact.** A page seen before can come from the disk instead of
 the network. How much faster that makes the top 23 is measured on the
 M700 next.
 
-## 16 November 2026 - The padlock
+## 16 November 2026 - JetSki's padlock and certificates
 
 **In short.** JetSki now says how each page came, at the start of its
 address: a green padlock for a secure page, and words for anything less.
@@ -3848,11 +3852,12 @@ defined one. So the call found a general-purpose one, which turns any
 pointer into the word "true". Every port of WebKit that uses curl has this.
 A small WebKit patch adds the missing function.
 
-**Visible impact.** Every page says how it came, and a refused certificate
-is a clear page rather than a status line saying "error 60". A new suite,
+**Visible impact.** Every page says how it came. A refused certificate
+gets a page that explains it, where before there was a status line saying
+"error 60". A new suite,
 `x86-padlock`, checks each case against servers on the Mac in 22 seconds.
 
-## 16 November 2026 - The shield
+## 16 November 2026 - JetSki's ad-blocking shield
 
 **In short.** JetSki now shows what its ad blocking did: a shield beside
 the address with the number of requests kept out of this page, a panel
@@ -3877,7 +3882,7 @@ month's as they grow and writes them to a small file in
 one Safari uses: when a page from that site is about to load, WebKit is
 told to load it with its blockers off. The first design, a list of allowed
 sites compiled as another rule list, could not have worked, because WebKit
-judges each list alone - that was found and corrected before any of it was
+judges each list alone. That was found and corrected before any of it was
 built.
 
 **Visible impact.** The shield and its panel; the padlock suite gains a
@@ -3885,18 +3890,18 @@ step that checks the count, the month's total and the switch against a
 server on the Mac, and a control that proves the switch is what lets the
 blocked file through.
 
-## 16 November 2026 - The JIT
+## 16 November 2026 - JavaScriptCore's JIT
 
-**In short.** JavaScript on Kosmos is no longer only interpreted. A
-function that runs often is now turned into machine code by JavaScriptCore's
-two first compilers, Baseline and DFG, and runs as that - without Nebula
-ever letting a page be writable and runnable at the same address.
+**In short.** JavaScript on Kosmos used to be only interpreted. Now a
+function that runs often is turned into machine code by JavaScriptCore's
+first two compilers, Baseline and DFG, and runs as that. Nebula still
+never lets a page be writable and runnable at the same address.
 
 **What.** JavaScriptCore keeps the code it compiles in one pool of 64 MB.
 On Kosmos that pool is a region mapped twice into the process: once read
 and execute, where the code runs, and once read and write, where it is
-written. Every write JavaScriptCore makes into its code - a new function,
-or a jump patched later - goes through a small writer that copies into the
+written. Every write JavaScriptCore makes into its code, a new function
+or a jump patched later, goes through a small writer that copies into the
 second mapping.
 
 **Why.** Most of what keeps the New York Times, Reddit and CNN slow on the
@@ -3909,8 +3914,8 @@ its *separated heap*. iOS makes the second mapping with a Mach call;
 here it is a region mapped twice, which Nebula could already do. Three
 things needed changing in WebKit: telling it Kosmos uses the separated
 heap, handing it a pool already mapped, and making ten of the Intel code
-writer's patching writes go through the writer - on Intel they were
-stores in place, which iOS, being ARM, never hit. The Baseline compiler
+writer's patching writes go through the writer. On Intel they were
+stores in place, and iOS, being ARM, never hit them. The Baseline compiler
 could not be built without DFG, so both came on together.
 
 **Visible impact.** Nothing to see yet; the numbers come from the M700.
@@ -3919,27 +3924,28 @@ gives the interpreter's answer, and a control that writes the wrong
 mapping crashes, as it must. test262 passes one more test than before.
 
 Along the way the gate turned out to have been testing the wrong image
-after any `make test262`: both builds share a directory and make compares
-times, not variants. The image now records what it was built as.
+after any `make test262`: both builds share a directory, and make compares
+times and ignores which variant was built. The image now records what it
+was built as.
 
-## 16 November 2026 - What the JIT changed
+## 16 November 2026 - The JIT measured on the M700
 
 **In short.** On the M700 the JIT runs JavaScript 3.4 times faster, and
-pages load no faster at all. So the slow sites are not slow because of
-their scripts, and the next step is to find what they do wait on.
+pages load no faster at all. So their scripts are not what makes the slow
+sites slow, and the next step is to find what they do wait on.
 
 **What.** `jsc` gained a `--no-jit` switch, so one engine can run the
 same script both ways: 65 ms with the JIT, 220 ms without. Then the 23
 sites twice: 15 of them within five seconds, exactly as before.
 
 **Why it matters.** It rules a cause out. Reddit, CNN, the New York Times
-and the Uruguayan papers spend their seconds somewhere other than
-running script - the network, building the page, painting it, or the
-messages between JetSki's processes. Measuring those stage by stage comes
+and the Uruguayan papers spend their seconds on something else: the
+network, building the page, painting it, or the messages between JetSki's
+processes. Measuring those stage by stage comes
 before FTL or WebAssembly, which would only make the fast part faster.
 
 
-## 16 November 2026 - The folder read a thousand times
+## 16 November 2026 - The disk server keeps large folders in memory
 
 **In short.** Every web request JetSki made cost about 70 ms before it
 went anywhere, because of one folder. WebKit keeps its disk cache in a
@@ -3955,12 +3961,12 @@ helped less than expected (43 ms to 36), and counting the disk's commands
 showed why: during one page the disk was 86% busy reading 4 KB pieces, a
 gigabyte in a few seconds. Moving the browser's cache aside cut a
 start's reads from 530 MB to 82. The disk server's cache kept only small
-reads, and a folder of 3,606 names is forty blocks - so it counted as a
+reads, and a folder of 3,606 names is forty blocks, so it counted as a
 large read and was never kept. Looking up any file in that folder read
 all forty blocks from the disk again.
 
 **Why it matters.** The browser asks its cache about every request, so
-this was a tax on all of them, and it grew with every site visited: the
+every request paid this, and the cost grew with every site visited: the
 fuller the cache, the bigger the folder, and the slower everything got.
 It also explains the "22 ms floor" left with the cache off: the same
 large folders, elsewhere on the path.
@@ -3974,7 +3980,7 @@ after; 1 MB 43 + 45 before, 4 + 14 after; eight 10 KB requests at once
 523 ms before, 28 after. Disk read for one JetSki start 530 MB before,
 66 after.
 
-## 17 November 2026 - One connection, made fast
+## 17 November 2026 - A faster single TCP connection
 
 **In short.** HTTP/2 lets the browser send all its requests to a site
 over one connection instead of six. On Kosmos that made the New York
@@ -3993,13 +3999,13 @@ programs 2 MB made things *worse*, which the network driver's new
 counter explained: the sender now sent in big bursts, and the small queue
 between the network card's driver and the network server (32 frames)
 overflowed, so frames were dropped. A bigger queue (256) helped but did
-not stop it. What changed everything was selective acknowledgement: before,
+not stop it. The change that fixed it was selective acknowledgement: before,
 when frames were lost the sender could only learn of one gap per round
 trip, or wait a second for its timer; now each acknowledgement names
 what has arrived past the gaps, and only the missing frames are sent
 again.
 
-**Why it matters.** A web page today pulls most of its weight from a few
+**Why it matters.** A web page today gets most of its bytes from a few
 servers, and with HTTP/2 each of them is one connection, so one
 connection's speed is the browser's speed. Videos, pictures and large
 scripts all arrive faster, and they no longer queue behind each other.
@@ -4015,32 +4021,32 @@ to 3.4 (one 48); with selective acknowledgements, 38.9 to 52.7, six times
 out of six. This Mac reads the same video at 37 MB/s. Details in
 `testing.md` 18.850.
 
-## 17 November 2026 - Two cores, one page table
+## 17 November 2026 - A race in a program's page tables
 
 **In short.** Reddit's page crashed because a brand-new thread found its
 stack missing. The cause was in the kernel's handling of memory maps:
-when two processor cores added memory to the same corner of one program
-at the same instant, each built a new page table for it and the second
-replaced the first, so the first core's memory silently vanished. Now
+when two processor cores added memory to the same part of one program at
+the same instant, each built a new page table for it and the second
+replaced the first, so the first core's memory was lost without an error. Now
 each program's map has a lock, so only one core edits it at a time.
 
 **What.** A program's memory is described by page tables, a tree of
 pages that says where each address lives. A table at the bottom covers
 two megabytes and is made the first time anything is put there. Two
 cores could each see "no table here yet", each make one, and each write
-it into the tree - and the second write erased the first. Whatever the
+it into the tree, and the second write erased the first. Whatever the
 first core had just mapped was in a table nothing pointed at any more.
 
-**Why it hid.** The kernel's own map had the same bug and got a lock
-months ago (18.422). A program's map was written when a program had one
-thread, so one core at a time was guaranteed by construction; when
-programs got threads spread over four cores, nobody went back to it. And
-a table is only missing the first time, so it takes two cores touching a
-fresh two megabytes at the same instant - a browser making threads is
-exactly that, and even then it was seen once.
+**Why it was not seen before.** The kernel's own map had the same bug and
+got a lock months ago (18.422). A program's map was written when a program
+had one thread, so only one core could touch it at a time. When programs
+got threads spread over four cores, nobody went back to it. And a table is
+only missing the first time, so it takes two cores touching a fresh two
+megabytes at the same instant. A browser making threads does exactly
+that, and even then it was seen once.
 
-**Visible impact.** A page whose process made threads quickly - Reddit
-first - could die with a thread that never ran its first instruction.
+**Visible impact.** A page whose process made threads quickly, Reddit
+first, could die with a thread that never ran its first instruction.
 That should no longer happen, anywhere.
 
 **Measurements.** A new kernel test makes every core map a page into the
@@ -4048,12 +4054,12 @@ same fresh two megabytes at the same moment, 256 times: **680 of 1,024
 pages lost before the fix, none after.**
 
 
-## 17 November 2026 - The browser was waiting for a clock
+## 17 November 2026 - JetSki hears from WebKit at once
 
 **In short.** Scrolling a page in JetSki took 14 milliseconds from a turn
-of the wheel to a new picture, and almost half of it was nobody working:
-the picture was ready and waiting for JetSki to look. Now WebKit taps
-JetSki on the shoulder when it has something, and the same scroll is 9.4
+of the wheel to a new picture, and for almost half of it nothing was
+working: the picture was ready and waiting for JetSki to look. Now WebKit
+tells JetSki when it has something, and the same scroll is 9.4
 milliseconds. On the way, it turned out WebKit's "monotonic" clock on
 Kosmos was really the calendar clock, and different in every process.
 
@@ -4063,15 +4069,15 @@ manager for news, waiting up to one scheduler tick, and then give WebKit
 a few milliseconds to handle its messages. A picture that arrived between
 those two moments sat until the tick ran out. Now WebKit's connection
 says "messages arrived", and the WebKit Kit sends the window manager a
-pulse with a code the window manager gave JetSki - the same mechanism
-Tracker uses to hear that a folder changed. The window manager answers
+pulse with a code the window manager gave JetSki. Tracker hears that a
+folder changed the same way. The window manager answers
 JetSki's waiting question at once, and JetSki lets WebKit run.
 
 **Why.** Diego chose to fix the waiting before taking out copies or using
 the GPU, because the measurement said the waiting was the bigger part.
-And a first, cheaper guess - simply giving WebKit longer after each turn
-- was tried and changed nothing, which is how the real cause (the order
-of JetSki's loop) showed itself.
+A first, cheaper guess, giving WebKit longer after each turn, was tried
+and changed nothing. That is how the real cause showed up: the order of
+JetSki's loop.
 
 **Visible.** Scrolling answers about a third faster. When nothing is
 happening, nothing runs: with a page open, the machine was 99.8% idle.
@@ -4079,8 +4085,8 @@ happening, nothing runs: with a page open, the machine was 99.8% idle.
 **Measured** (M700, Wikipedia's BeOS page, 40 notches): wheel to picture
 14.1 ms before, 9.4 after; the picture's wait after arriving 3.9 ms
 before, 0.2 after. What is left is work: 5.6 ms painting the strip that
-scrolled into view and 3.0 ms drawing the page into the window - which is
-what the next two steps, the copies and the GPU, are for.
+scrolled into view and 3.0 ms drawing the page into the window. The next
+two steps, the copies and the GPU, are for that.
 
 ## 17 November 2026 - Drawing only what changed
 
@@ -4094,17 +4100,17 @@ that corner is drawn and handed to the screen.
 in full before being drawn into the window; now it is drawn straight from
 its own pixels. Scrolling moved that store through a spare copy; now the
 rows slide in place. The web process made a fresh shared buffer for every
-update; now it reuses the last one. And JetSki redrew its whole window -
-tabs, address bar, page, status line - for every picture WebKit sent,
+update; now it reuses the last one. And JetSki redrew its whole window
+(tabs, address bar, page, status line) for every picture WebKit sent,
 even a picture where only a little box changed. Now WebKit says which
 rectangle changed, and JetSki draws and sends just that rectangle. The
 catch is that a window has two buffers taking turns on the screen, so each
 buffer keeps its own list of what it has missed; a test checks that a
-change is never lost from one of them. And one more surprise: every turn
+change is never lost from one of them. One more thing turned up: every turn
 of the wheel drew a whole frame of its own before the new picture had even
 arrived, which doubled the frames and made the real one wait.
 
-**Why.** This is the step Diego chose before using the GPU: take out the
+**Why.** Diego chose this step before using the GPU: first take out the
 work that should not be there at all, then give what is left to the
 graphics hardware.
 
@@ -4116,56 +4122,56 @@ twelfth of what it did.
 2.5 and 80 frames to 40; Wikipedia 7.5 ms to 5.0-5.7; a still Wikipedia
 draws 0.08 million pixels a frame instead of 0.96. What remains on
 Wikipedia is WebKit repainting its whole view on every scroll, which needs
-layers and a GL driver - a later step.
+layers and a GL driver. That is a later step.
 
-## 17 November 2026 - The page is never copied
+## 17 November 2026 - The page shown without a copy
 
 **In short.** JetSki no longer copies the web page into its window at
 all. WebKit draws the page into two buffers that the window manager reads
-directly and puts on the screen, so the browser's own copy - about 0.7 ms
-of every scrolled frame on the M700 - is gone.
+directly and puts on the screen, so the browser's own copy, about 0.7 ms
+of every scrolled frame on the M700, is gone.
 
 **What.** Until now WebKit drew the page into its own store, and JetSki
 copied the part that changed into its window, which the window manager
 then put on the screen. Now the window manager can be handed a second
-picture to lay over part of a window - an *inset* - and WebKit's store is
+picture to lay over part of a window, an *inset*, and WebKit's store is
 that picture. It has two buffers, like every window: WebKit draws into one
 while the screen shows the other, then they swap. The buffer that was on
-the screen has missed what changed in the meantime - a scroll, a box
-redrawn - so before WebKit draws into it again it catches up, sliding its
+the screen has missed what changed in the meantime (a scroll, a box
+redrawn), so before WebKit draws into it again it catches up, sliding its
 rows by every scroll it missed in one move and copying across the
 rectangles that changed.
 
-**Why.** Diego chose this over having the graphics chip do the copy: a
-copy nobody makes is cheaper than a copy made faster, and the M700's
-blitter is slow at reading an application's buffers. The second buffer
+**Why.** Diego chose this over having the graphics chip do the copy. No
+copy at all costs less than a faster copy, and the M700's blitter is slow
+at reading an application's buffers. The second buffer
 was his choice too, once it was clear that showing WebKit's single store
 would let the screen catch it half drawn during a scroll.
 
 **Visible.** Scrolling costs a little less; a page that animates costs the
 browser nothing at all for each picture, since it no longer touches the
-pixels. And the inset is a piece any application can use - a film player
-or a 3D view could hand its picture to the screen the same way.
+pixels. Any application can use an inset: a film player or a 3D view
+could hand its picture to the screen the same way.
 
 **Measured** (M700, 40 notches): the page drawn into the window 0 times
 (before, 0.7 ms a scrolled frame); wheel to picture 2.7 ms on a plain page,
 5.3 on Wikipedia; a still Wikipedia's 598 pictures in 24 seconds reached
 the screen without JetSki copying a pixel.
 
-## 17 November 2026 - Why Wikipedia repainted everything
+## 17 November 2026 - Sticky boxes and Wikipedia's repaints
 
 **In short.** Every turn of the wheel on Wikipedia made the browser redraw
-the whole page, not just the strip that scrolled into view. The reason was
-inside WebKit: on each scroll it re-measured the boxes that stick to the
-top of the screen - Wikipedia's contents and tools columns - and that made
-it re-measure and redraw everything around them. Kosmos now just moves
+the whole page, where only the strip that scrolled into view needed it.
+The reason was inside WebKit: on each scroll it re-measured the boxes that
+stick to the top of the screen (Wikipedia's contents and tools columns),
+and that made it re-measure and redraw everything around them. Kosmos now just moves
 those boxes. A scrolled frame costs the page's process 3.1-3.4 ms instead
 of 3.8.
 
 **What.** Some boxes on a page are "sticky": they scroll with the page
 until they reach the top, then stay there. Wikipedia's two side columns
 are. WebKit, after every scroll, asked for these boxes to be laid out
-again - re-measured from scratch - and because a sticky box sits inside
+again, re-measured from scratch, and because a sticky box sits inside
 the page's normal flow, every container around it was re-measured too.
 Wikipedia's page is a grid, and a grid that is re-measured redraws all its
 contents, so the whole view was redrawn every time. But where a sticky box
@@ -4173,10 +4179,10 @@ sits after a scroll doesn't need measuring at all: it is worked out from
 the scroll position when the box is placed on screen. So Kosmos skips the
 re-measuring and just places the boxes again.
 
-**How it was found.** By asking: the page's process was made to say, for
-every scroll, who asked for something big to be redrawn - and the answer
-was the page's main containers, each twice, from top to bottom, which is
-what re-measuring looks like. The first version of the fix forgot that the
+**How it was found.** The page's process was made to say, for every
+scroll, who asked for something big to be redrawn. The answer was the
+page's main containers, each twice, from top to bottom, which is what
+re-measuring looks like. The first version of the fix forgot that the
 boxes are placed before the scroll's new position is known, and left them
 one step behind; a new test page that sticks a header and a column inside
 grids, as Wikipedia does, caught it straight away.
@@ -4188,12 +4194,12 @@ look the same.
 wheel to picture 5.3 ms to 4.7-4.9. What is left is drawing the page,
 2.4-2.7 ms, because half the view really does change.
 
-## 17 November 2026 - Never waiting for a picture
+## 17 November 2026 - The browser stops waiting for a page's picture
 
 **In short.** Every so often the browser's window stopped for half a
 second. When it was asked to show a page whose picture wasn't ready yet,
 the part of WebKit inside the browser asked the page's process for one
-and waited - up to 500 ms - with the whole window frozen meanwhile. Now
+and waited, up to 500 ms, with the whole window frozen meanwhile. Now
 it doesn't wait: it shows nothing new and draws the picture when it
 comes. On the M700 those moments went from 126 ms each, the worst half a
 second, to under a millisecond.
@@ -4207,8 +4213,8 @@ again paid the same wait. On Kosmos the picture always arrives on its own,
 so waiting buys nothing: the browser returns at once, and keeps the
 picture of a page that is on screen.
 
-**How it was found.** The numbers had said it for days - "most 501 ms"
-beside the time taken to draw the page into the window - in the test runs
+**How it was found.** The numbers had shown it for days, as "most 501 ms"
+beside the time taken to draw the page into the window, in the test runs
 and on the M700, and nobody had read that line. Following it led to the
 one function that waits with a half-second timeout.
 
@@ -4219,26 +4225,26 @@ has sat still.
 test now fails any run where a paint waits 400 ms or more: 504.6 without
 the fix, 3.8 with it.
 
-## 17 November 2026 - One browser
+## 17 November 2026 - The old browser removed
 
 **In short.** Kosmos had two web browsers: the old one, built in
 September on the NetSurf engine, and JetSki, on WebKit, which is the one
-anyone would use. The old one is gone. Everything that used to open it -
-a link in an email, the IDE's and Cafesa3D's tutorials, the cheat sheet
-in the menu - now opens JetSki.
+anyone would use. The old one is gone. Everything that used to open it
+(a link in an email, the IDE's and Cafesa3D's tutorials, the cheat sheet
+in the menu) now opens JetSki.
 
-**What.** Removing an application means first finding what leans on it.
+**What.** Removing an application means first finding what depends on it.
 Mail sent its links to it; the IDE and Cafesa3D opened their tutorials in
 it; the menu's Documentation entries started it; the dock had it pinned;
-and favorites - bookmarks kept as files - opened in it. All of those now
+and favorites, bookmarks kept as files, opened in it. All of those now
 go to JetSki through one small library, so there is one way to say "show
-this page", and it opens a new tab in the JetSki already open rather than
-a window each time.
+this page". It opens a new tab in the JetSki already open, where before
+each one got a window.
 
-**The catch was the tutorials.** They are carried inside the system's
-image, and only the old browser knew how to read a page from there. So
-the image now shows them as ordinary files, in a folder called
-`/Kosmos/Documentation`, which JetSki - like any program - can open.
+**The tutorials.** They are carried inside the system's image, and only
+the old browser knew how to read a page from there. So the image now
+shows them as ordinary files, in a folder called `/Kosmos/Documentation`,
+which JetSki can open like any program can.
 
 **What is left of it.** The old engine still draws HTML emails in Mail,
 so its C code stays, as a kit, until Mail draws them with WebKit; then it
@@ -4252,13 +4258,13 @@ JetSki.
 **In short.** Clicking a link to a zip file, an installer or a PDF its
 site wants saved used to do nothing useful in JetSki: the page "failed".
 Now the file is saved into the Downloads folder, a button in the bar
-shows how far it has got, and when it is done a notification says so -
-pressing it opens the file.
+shows how far it has got, and when it is done a notification says so.
+Pressing the notification opens the file.
 
 **What.** WebKit already knows when something is not a page; it needs to
 be told, each time, "download that". The kit now says so for anything
 the page cannot show and anything its server calls an attachment, and
-picks the file's name - the one the server suggested, with `(2)` added
+picks the file's name: the one the server suggested, with `(2)` added
 when there is already one. WebKit's network process, the part that talks
 to servers, writes the bytes into the file itself, so the browser window
 does no copying at all; it only hears how many bytes have arrived.
@@ -4272,10 +4278,10 @@ at the moment it chose.
 
 **Visible.** A downloads button in JetSki's bar with a thin progress line;
 Control-J lists them, with Cancel, Open, Show in Tracker and Retry.
-Pause is not there yet - the networking library WebKit uses here cannot
-pick a download up again from where it stopped.
+Pause is not there yet, because the networking library WebKit uses here
+cannot pick a download up again from where it stopped.
 
-## 17 November 2026 - The right button
+## 17 November 2026 - JetSki's right-click menu
 
 **In short.** Right-clicking a page in JetSki now offers what you
 pointed at: a link can be opened in a new tab or copied, a picture's
@@ -4289,29 +4295,29 @@ menu is built from both at the moment of the press.
 
 **Why it matters.** Opening a link in a tab of its own and copying an
 address are two of the things a browser is used for most, and without
-them every link was a one-way trip.
+them a link could only be followed in the same tab.
 
 **Found on the way.** The downloads panel added a day earlier had never
 appeared: JetSki paints its own panels, and that one had been added to
 the window without being added to the painting. Its test checked what
-JetSki *said*, not what was on the screen.
+JetSki *said* and never looked at the screen.
 
-## 17 November 2026 - Write, taken apart
+## 17 November 2026 - Write's editor split into kits
 
-**In short.** Kosmos Write's editor - the part that takes your typing,
-moves the caret and remembers what to undo - and its page view, its
+**In short.** Kosmos Write's editor (the part that takes your typing,
+moves the caret and remembers what to undo) and its page view, its
 formatting panel, its toolbar and its charts were all inside Write. They
 are now separate pieces any application can use, so Mail's new
 composer, a spreadsheet and a presentation program will share them
 instead of copying them. Write works exactly as before.
 
-**How it was done.** By a second worker beside this one - a "lane" -
+**How it was done.** By a second worker beside this one, a "lane",
 which may only touch its own files and never builds or commits; this
 session built the system and ran Write's tests on it before taking it in.
 
 **What it found.** Typing one letter into the middle of a 100-page
 document takes 1.5 ms here, and nearly all of that is laying out the
-pages again - every page, on every key. That is the next thing to fix for
+pages again: every page, on every key. That is the next thing to fix for
 long documents.
 
 ## 17 November 2026 - Find on the page
@@ -4321,22 +4327,22 @@ match is marked, the bar says which one of how many you are looking at,
 and Return moves to the next. It is the same bar as Write's.
 
 **What.** WebKit already knew how to find and mark words. What it did not
-tell a program like JetSki was *which* match was showing - only how many
-there were. A small piece added to Kosmos's side of WebKit asks for that
+tell a program like JetSki was *which* match was showing. It only said
+how many there were. A small piece added to Kosmos's side of WebKit asks for that
 too, and the bar shows it.
 
 **Why it matters.** Finding a word on a long page is one of the things a
-browser is used for every day, and the bar being one kit for Write and
-JetSki means Mail and Sheets get the same one rather than a third copy.
+browser is used for every day. The bar is one kit for Write and JetSki,
+so Mail and Sheets will get the same one and no third copy is written.
 
-**Found on the way.** Pressing Return in any field on a page - a search
-box - had been opening the downloads panel instead of reaching the page,
-since downloads arrived. The keyboard sends Return and Control-J as the
+**Found on the way.** Since downloads arrived, pressing Return in any
+field on a page, such as a search box, had been opening the downloads
+panel instead of reaching the page. The keyboard sends Return and Control-J as the
 same code, and Control-J was the downloads' key. Downloads moved to
 Control-Shift-J, and the test now types into a page's field and presses
 Return, which would have caught it.
 
-## 17 November 2026 - The dock's magnifying glass
+## 17 November 2026 - Magnification in the dock
 
 **In short.** Moving the pointer along the dock now makes the icon under
 it grow, and the ones beside it a little less, the way the Mac's dock
@@ -4345,44 +4351,42 @@ does; a slider in Appearance sets how much, or turns it off.
 **What.** A window can only draw inside itself, and a grown icon is taller
 than the dock. So while the pointer is over the dock, a second, invisible
 window sits over it and the space above it, and draws the whole row of
-icons grown - and, when the dock floats, the dock's own pill, widened to
-fit them. The dock underneath still takes the clicks, matched against
+icons grown. When the dock floats, it also draws the dock's own pill,
+widened to fit them. The dock underneath still takes the clicks, matched against
 what the grown row shows, so you click what you see.
 
-**Why it matters.** Diego asked for it as a priority. It is the kind of
-small, live thing that makes a desktop feel responsive: the icons follow
+**Why it matters.** Diego asked for it as a priority. The icons follow
 the pointer at sixty frames a second, and only that small window is
 redrawn as they do.
 
 **Found on the way.** The dock's test of its transparency read a pixel at
-the dock's right end - which, with the pointer still resting on the dock,
-was now covered by a grown icon. A saved picture of the screen showed it
-at once, where three runs of guessing had not.
+the dock's right end. With the pointer still resting on the dock, that
+pixel was now covered by a grown icon. Three runs of guessing did not
+find it; a saved picture of the screen showed it at once.
 
-## 17 November 2026 - Starlight's amber plate
+## 17 November 2026 - Starlight's amber title plate
 
 **In short.** Under the new Starlight desktop, the window you are working
 in carries its name on an amber plate at its top-left corner, cut on a
 slant; every other window's plate is a quiet indigo. Click another window
 and the amber moves to it at once.
 
-**What.** It is the first of Starlight's identity cues - Diego wanted the
+**What.** It is the first of Starlight's identity cues. Diego wanted the
 desktop to stop looking like a copy of macOS and have something of its own,
 as BeOS had its yellow tab. The window draws its header and leaves room;
 the window manager, the one process that knows which window is in front,
 draws the plate as a small picture and the compositor lays it on top. So
-the change of focus costs two small pictures, not a redraw of any window.
+a change of focus costs two small pictures, and no window is redrawn.
 
-**Why it matters.** It is the "you are here" of the screen, made in the
-system's own manner rather than borrowed, and it is built so a window
-cannot get it wrong: it does not know whether it is in front, and does not
-need to.
+**Why it matters.** It shows which window you are in, in a way of the
+system's own, and a window cannot get it wrong: it does not know whether
+it is in front, and does not need to.
 
 **Found on the way.** The first picture had the whole top bar amber,
 because every look paints its bar in the same colour as its tabs; a look
 can now give its bar a colour of its own. The second picture had no top
-bar at all - it had crashed on a shape its drawing kit did not offer -
-and the test had passed, because it only looked for processes that died.
+bar at all, because it had crashed on a shape its drawing kit did not
+offer, and the test had passed, because it only looked for processes that died.
 It now looks for a program stopped by an error too, and was shown to fail
 when the shape was taken away again.
 
@@ -4396,78 +4400,76 @@ signatures, after the amber plate.
 
 **What.** Diego asked for "a good mix between geometric look and some
 more pleasant rounded or soften style", so the cut is one corner only, and
-where its slant meets the edges it curves rather than making a point. The
+where its slant meets the edges it curves instead of making a point. The
 compositor, which already rounds every window's corners by putting back
 what was behind them, puts back a slanted piece instead on a menu's
 top-left; the dock draws its own outline.
 
-**Why it matters.** It is a shape no other desktop uses, on the things
-that float, and it costs nothing a frame: the corner is restored once per
+**Why it matters.** No other desktop uses this shape on the things that
+float, and it costs nothing a frame: the corner is restored once per
 repaint, as the rounded one was.
 
 **Found on the way.** The first check of it saw no difference at all
-between a cut and a round corner - because a night-blue menu on a
-night-blue desktop differs by only fourteen levels, and the check was
-looking for thirty. Printing the two corners as characters showed the cut
-was there all along.
+between a cut and a round corner. A night-blue menu on a night-blue
+desktop differs by only fourteen levels, and the check was looking for
+thirty. Printing the two corners as characters showed the cut was there
+all along.
 
-## 18 November 2026 - Kosmos's star
+## 18 November 2026 - Starlight's star
 
 **In short.** Under Starlight, Kosmos's mark is now a four-pointed star:
 on the top bar's amber Kosmos button, before each window's title, and as
-a small "glint" under each running application in the dock - amber for
-the one you are using - where other desktops put a dot.
+a small "glint" under each running application in the dock, amber for
+the one you are using, where other desktops put a dot.
 
 **What.** Astra means stars, and the star was the third of the signatures
 agreed for Starlight. Diego found the first drawing's star too spiky, so
 its sides curve inward, a softer shape. One small function draws it
 everywhere.
 
-**Why it matters.** Together with the amber plate and the cut corner, it
-is what makes a screenshot of Kosmos recognisable as Kosmos rather than a
-copy of something else.
+**Why it matters.** With the amber plate and the cut corner, it makes a
+screenshot of Kosmos recognisable as Kosmos.
 
-## 18 November 2026 - Windows that unroll
+## 18 November 2026 - Starlight's opening animation
 
 **In short.** Under Starlight a new window now appears as its title strip
 first, and the rest of it rolls down beneath it in about a sixth of a
-second - like a blind being lowered.
+second, like a blind being lowered.
 
 **What.** The window manager already knew how to show only the top of a
-window, for collapsing one to its title bar. The unfurl uses the same
-trick for a moment: it shows a little more of the window each frame until
+window, for collapsing one to its title bar. The unroll uses the same
+code for a moment: it shows a little more of the window each frame until
 all of it is there. Nothing is stretched or faded, so it costs less than
 the zoom-and-fade other desktops use.
 
-**Why it matters.** Motion is part of a desktop's personality, and this
-one is Kosmos's own. Under QEMU it ran at about eighty steps a second.
-Closing - the window rolling back up into its title - comes next.
+**Why it matters.** This animation is Kosmos's own. Under QEMU it ran at
+about eighty steps a second. Closing, with the window rolling back up into
+its title, comes next.
 
 ## 18 November 2026 - Liquid Glass
 
 **In short.** Kosmos has a third family of looks, Liquid Glass and Liquid
 Glass Night. The dock, notifications' banners, every menu and the windows
-the kit draws are now made of frosted glass over the wallpaper. Their edges
-bend and catch the light, the window in front has a warm rim, and Kosmos's
-own marks are made of glass too: the amber title plate, round buttons like
+the kit draws are now frosted glass over the wallpaper. Their edges bend
+what is behind them and are lit, the window in front has a warm rim, and
+Kosmos's own marks are glass too: the amber title plate, round buttons like
 drops, a small star of light at the front window's corner. Built
 overnight in fourteen revisions, 0.11.472 to 0.11.486, and pushed.
 
 **What.** A look says what the material is; the window manager and the
 scene draw it. Once, when the wallpaper is chosen, the wallpaper is
-blurred into a picture of its own - "the glass". After that a glass
-surface never blurs anything: it reads the glass where it lies, which is
-why frosting costs a copy rather than a blur at every frame. The edge is a
-small table made once - "the lens" - that says, for each pixel near a
+blurred into a picture of its own, "the glass". After that a glass
+surface never blurs anything: it reads the glass where it lies, so
+frosting costs a copy at every frame and the blur is done once. The edge
+is a small table made once, "the lens", that says, for each pixel near a
 rounded edge, where to read the glass from, so the edge seems to bend what
 is behind it; the light is added on top, toward the upper left. Where the
 bend is strongest the colours part, amber one way and indigo the other.
 
-**Why.** Diego's "Love the Liquid Glass!" on 17 November, and the bet the
-whole desktop makes: a material that looks expensive and costs almost
-nothing, because the expensive part is done once. And the cues are
-Kosmos's - the plate, the star, the warm light on the window in front - so
-it is Kosmos made of glass, not a copy of someone else's.
+**Why.** Diego's "Love the Liquid Glass!" on 17 November. The material
+looks expensive and costs almost nothing, because the expensive part is
+done once. The cues are Kosmos's own: the plate, the star, the warm light
+on the window in front.
 
 **What you see.** Over a wallpaper, the dock and menus show the wallpaper
 softened through them; a window's ground is the same glass, quieter so its
@@ -4477,44 +4479,45 @@ plain. `make shot` now takes the gallery a second time in Liquid Glass.
 
 **Measured.** On the M700, dragging About over the wallpaper: 5.6 ns a
 pixel and 1.35 ms a frame in glass, against 3.6 ns and 1.07 ms in Plex
-Night, the worst pass 2.28 ms against 2.29 - well inside the 8 ms the plan
-allowed. And clicking between two windows used to compose the one going
-back whole; now only its shadow, buttons, plate and rim are composed - ten
-changes of focus 3.48 million pixels where they were 4.93.
+Night, the worst pass 2.28 ms against 2.29, well inside the 8 ms the plan
+allowed. Clicking between two windows used to compose the one going back
+whole. Now only its shadow, buttons, plate and rim are composed: ten
+changes of focus are 3.48 million pixels where they were 4.93.
 
 **Found on the way.** The window in front was taken to be the last in the
-list, which a notification's banner had become - so the window being typed
-into looked like one behind. The star was drawn under the plate, which
+list, and a notification's banner had become the last, so the window being
+typed into looked like one behind. The star was drawn under the plate, which
 covered the corner it sits in. And a change to the gallery's test machine
 gave two machines one network port, which three other suites caught at
 once.
 
-## 18 November 2026 - Glass that shows what is really behind it
+## 18 November 2026 - Live glass in Liquid Glass
 
-**In short.** Liquid Glass's floating pieces - the dock, its tips,
-notifications' banners and menus - can now show what is truly under them,
-blurred, rather than the wallpaper's glass. It is a choice in Appearance,
+**In short.** Liquid Glass's floating pieces (the dock, its tips,
+notifications' banners and menus) can now show what is really under them,
+blurred, where before they showed the wallpaper's glass. It is a choice in Appearance,
 *Glass shows what is behind*, and off until it is measured on the M700.
 The same day the dock's pill and the banners got the bent, lit rim windows
 already had, and a glass window stays glass while it is being resized.
 0.11.487 to 0.11.491.
 
 **What.** Until now every glass surface read one picture made once, the
-wallpaper blurred, which is why glass cost a copy rather than a blur. Live
-glass copies what is on the screen under each floating piece from the
+wallpaper blurred, so glass cost only a copy. Live glass copies what is on the screen under each floating piece from the
 frame being composed and blurs that, so a window passing under the dock
 shows through it. The rims needed each strip to say where its glass is
-inside its picture - a banner's card sits inside a margin for its shadow
-- so the edge is bent at the glass and not at the picture's border.
+inside its picture (a banner's card sits inside a margin for its shadow),
+so the edge is bent at the glass itself and the picture's border is left
+alone.
 
-**Why it matters.** It is the difference between glass and a picture of
-glass. It is also the first effect that costs something every frame, which
+**Why it matters.** A window passing behind the glass now shows through
+it. It is also the first effect that costs something every frame, which
 is why it is off: the bar is under a millisecond a pass more on the M700.
 
 **Measured.** With it on, the dock's row over About moved 61.6 levels; over
-the bare wallpaper, 0.0 - the check that it really reads what is behind.
+the bare wallpaper, 0.0. That is the check that it really reads what is
+behind.
 
-## 18 November 2026 - Starlight's night sky
+## 18 November 2026 - Glass for Starlight
 
 **In short.** Under Starlight the dock, menus and banners are now glass
 too, but a glass of Starlight's own: it shades from a violet dusk at the
@@ -4529,11 +4532,11 @@ horizon is one row of pixels per piece.
 **Measured.** Shading the glass for a 1920 by 1080 screen takes 1.3 ms,
 once.
 
-## 18 November 2026 - Windows that roll up, and a plate that lights from the left
+## 18 November 2026 - Starlight's closing animation and focus sweep
 
 **In short.** A Starlight window closing now rolls back up into its title
-plate in about a tenth of a second, the other half of the unroll it opens
-with; and a window coming to the front no longer turns amber at once - the
+plate in about a tenth of a second, the reverse of the unroll it opens
+with. A window coming to the front no longer turns amber at once: the
 amber sweeps in from the left. With these Starlight's motion, S4, is
 built. 0.11.497 and 0.11.498.
 
@@ -4546,12 +4549,12 @@ redrawn while it runs.
 
 **Measured.** The roll is 120 ms, the sweep 90 ms.
 
-## 18 November 2026 - A look is colours; a desktop is a shape
+## 18 November 2026 - Looks and desktops separated
 
 **In short.** Choosing a look in Appearance now changes colours and
 transparency and nothing else. Whether windows have the star, the amber
 plate, the cut corner, bevels, room for a title bar and how deep their
-shadow is belongs to the desktop - Astra, Starlight or Pewter. 0.11.496
+shadow is belongs to the desktop: Astra, Starlight or Pewter. 0.11.496
 and 0.11.506.
 
 **What.** Diego chose Liquid Glass on Astra and got Starlight's amber plate
@@ -4563,37 +4566,37 @@ is worn over them.
 **Why it matters.** A desktop keeps its character whatever colours a person
 picks, and a look can be added without deciding how windows are built.
 
-## 18 November 2026 - JetSki saves, has a menu, and remembers
+## 18 November 2026 - JetSki's saving, menu, favorites and history
 
 **In short.** JetSki, the browser, can save a page (Control-S: one MHTML
 file with everything in it, or the HTML alone), has a menu behind its three
-dots with every command and its key, and keeps favorites - the star beside
-the address - and a history of every page shown, a file a day. Its one
+dots with every command and its key, and keeps favorites (the star beside
+the address) and a history of every page shown, a file a day. Its one
 file of nearly three thousand lines is now six. 0.11.500 to 0.11.504.
 
 **What.** The Save window is the system's own, opening at Downloads with
 the page's name. Favorites are files in `/Home/Favorites`, which Tracker
 shows as it shows any file; history is a file a day in JetSki's settings
-folder, thirty days kept. Both are the libraries the old browser had, which
-had had nobody using them since it went. The menu's rows and the keys are
+folder, thirty days kept. Both are the libraries the old browser had, and
+nothing had used them since it went. The menu's rows and the keys are
 one function each, so a row can never do something its key does not; Print,
 Page source and History's list are there and greyed until each is built.
 
-**Why.** The browser is most of a working day, and these are the basics a
-person reaches for without thinking. The split was forced: the main file
+**Why.** A browser is open for most of a working day, and these are the
+basics a person uses without thinking. The split was forced: the main file
 had used up all the room Lua gives one chunk, and the star only fitted by
 squeezing names together.
 
 **Measured.** A saved page of the IDE tutorial: 4,793 bytes as MHTML,
 3,974 as HTML. JetSki's main file went from 2,938 lines to 2,164.
 
-## 18 November 2026 - Tests that fail only when the machine is busy
+## 18 November 2026 - Suites that failed only under load
 
 **In short.** A run of the whole test gate kept failing one suite at a time
-- a film's sound, a tone's pitch, a drag, a profiler's count, a program
-dying in `malloc` - each passing when run alone. Most were the tests, not
-Kosmos, and were fixed or explained; one is now instrumented to say exactly
-why the next time. 0.11.493 to 0.11.505.
+(a film's sound, a tone's pitch, a drag, a profiler's count, a program
+dying in `malloc`), each passing when run alone. Most were faults in the
+tests themselves and were fixed or explained; one is now instrumented to
+say exactly why the next time. 0.11.493 to 0.11.505.
 
 **What.** The film test's program was written to a temporary folder, and
 only a program the system image carries may ask for the audio band, so its
@@ -4604,11 +4607,10 @@ sound model slowed by the host, the drag a test reading the first of many
 queued moves. The `malloc` death came and went on identical binaries, so
 the kernel now records which of three reasons it refused a page for.
 
-**Why it matters.** A test that fails for no reason teaches people to ignore
-failures. Each one either fixed at its cause or made to say its cause is
-the only way the gate stays worth reading.
+**Why it matters.** When a test fails for no reason, people learn to ignore
+failures. So each one is fixed at its cause, or made to say its cause.
 
-## 18 November 2026 - A dock button for something that is gone
+## 18 November 2026 - Dock buttons for removed programs
 
 **In short.** Diego could not open the browser on the M700. JetSki was fine;
 he was pressing an old dock button for the browser removed in 0.11.461,
@@ -4636,12 +4638,12 @@ on ARM a key could wait for the next tick; Telnet could split a command
 over two reads. Diego's decisions: Paint moves to Demos until it is
 redesigned, the web kit's own HTML layout goes (Mail draws with NetSurf),
 one release image for every screen size, and the kernel's limit of eight
-processors goes - the Mac Pro has twenty-four, and the kernel now asks the
+processors goes. The Mac Pro has twenty-four, and the kernel now asks the
 machine how many it has and allocates for those. The merging changed two
 outputs on purpose: UTF-8 is read by one rule everywhere, and a PNG is
 written through the Compress Kit.
 
-**Why.** Complexity accumulates by addition; nothing removes code when the
+**Why.** Code gets added piece by piece, and nothing removes it when the
 idea behind it changes. `CLAUDE.md` asks for this review before every
 minor version, and there had not been one since 0.11.0.
 
@@ -4651,8 +4653,8 @@ The gate had grown to 12:41 against a ten-minute budget, because it ran ten
 suites at once on ten cores while each suite mostly waits; twelve at once
 brought it to 9:48 with every suite, and 8:21 on a normal day.
 
-**Next.** Batches 5 to 8 - comments and documents, work nobody reads,
-things to measure before changing, tests nothing runs - then 0.12.0, and
+**Next.** Batches 5 to 8 (comments and documents, work nobody reads,
+things to measure before changing, tests nothing runs), then 0.12.0, and
 then a 3D API, in QEMU first.
 
 ## 19 November 2026 - The review before 0.12.0, second half
@@ -4668,13 +4670,13 @@ thirteen thousand lines of every session since September, and is now a
 hundred, with the rest kept in a file of its own; `CLAUDE.md` and the README
 were brought up to date, and comments in about fifty files. The window
 manager stopped keeping a full-size picture for every window that already
-supplies its own - most of them - and the Deskbar stopped building a string
+supplies its own, which is most of them, and the Deskbar stopped building a string
 twelve times a second only to compare it. The check that the system image
 is intact, run four times every boot, now reads eight bytes at a time.
 Creating a thread in a program that already has thousands no longer slows
 with the square of their number. A layout checker that three documents
-claimed was in the gate, and was not, now is - and on its first run it
-found its own rule too narrow for the Bluetooth driver. Eleven suites that
+claimed was in the gate, and was not, now is. On its first run it found
+its own rule too narrow for the Bluetooth driver. Eleven suites that
 ran only on ARM run on x86 too, and one of them had silently gone stale.
 
 **Why.** `CLAUDE.md` asks for a review before every minor version,
@@ -4710,10 +4712,9 @@ from musl to go with it.
 
 **Why.** Vulkan in QEMU, before any GPU, means `lavapipe`, and `lavapipe`
 is LLVM underneath: without a working LLVM there is no software Vulkan at
-all. It was also the newest kind of program here - one that writes
-processor code and then runs it - and the question was whether Nebula's
-rule, that a page is never writable and executable at once, would get in
-the way. It does not: LLVM writes a function, then flips its pages to
+all. It was also a new kind of program here, one that writes processor
+code and then runs it, and the question was whether Nebula's rule, that a
+page is never writable and executable at once, would get in the way. It does not: LLVM writes a function, then flips its pages to
 executable before running it, which is exactly what the rule allows. The
 design had assumed it would need JavaScriptCore's trick of mapping the same
 memory twice, and that was wrong.
@@ -4738,16 +4739,17 @@ it again unchanged. 0.12.2.
 build system, Meson, told that there is a system called Kosmos. Two patches
 teach Mesa about it: a POSIX-like system with no dynamic loading and no
 signals. Kosmos's C library and POSIX layer gained the dozen ordinary
-functions Mesa uses - sorting with a context, a stream that writes into
-memory, a barrier for threads and the like.
+functions Mesa uses, such as sorting with a context, a stream that writes
+into memory and a barrier for threads.
 
 **Why.** Meson finds out what a system has by compiling and linking tiny
 test programs, and a Kosmos program cannot be linked on its own like that.
 The first attempt told it to ignore what was missing, and every question
-came back yes - which looks like success and is the opposite. So a small
-linker wrapper links the test, then checks itself that everything the
-test calls really exists in Kosmos's libraries, and fails by name when it
-does not. Getting that honest is what made the rest of the port honest.
+came back yes, which looks like success and means nothing worked. So a
+small linker wrapper links the test, then checks itself that everything
+the test calls really exists in Kosmos's libraries, and fails by name when
+it does not. With that in place, the rest of the port could trust Meson's
+answers.
 
 **Measured.** The test program is 38 MB and runs in 0.2 s. Breaking the
 memory stream makes it fail at exactly that step, which is how the test is
@@ -4763,24 +4765,24 @@ test program draws a triangle with Mesa's software Vulkan driver and
 reads the picture back, and every pixel is where it should be. 0.12.3.
 
 **What.** `lavapipe` is a Vulkan driver that draws with the processor
-rather than a graphics card, compiling each shader with LLVM while the
+instead of a graphics card, and compiles each shader with LLVM while the
 program runs. It is now built into a test image. There is no Vulkan
-loader - the piece that normally opens a driver from a file - because
+loader (the piece that normally opens a driver from a file), because
 nothing on Kosmos is loaded from a file at run time; the driver is linked
 in and called directly.
 
-**Why it took the turns it did.** Two failures said something about the
-system. One part of Mesa writes processor code into memory that is
-writable and executable at the same time. Nebula never allows that - a
-page is one or the other - so that path is simply not used on Kosmos, and
-LLVM, which writes first and then switches the page over, does the job.
-And the first crash said nothing at all, because a Lua program's last
-words had nowhere to go; the kit now hands them the console, as the web
-kit already did.
+**Two failures on the way.** Both said something about the system. One
+part of Mesa writes processor code into memory that is writable and
+executable at the same time. Nebula never allows that (a page is one or
+the other), so that path is not used on Kosmos, and LLVM, which writes
+first and then switches the page over, does the job. And the first crash
+printed nothing at all, because a Lua program's last error message had
+nowhere to go; the kit now hands it the console, as the web kit already
+did.
 
 **Measured.** The test image is 109 MB, almost all LLVM, and draws in
 1.5 s inside QEMU. Moving one corner by a pixel makes 7 pixels wrong, and
-refusing executable pages stops the shader compiler - both fail the test,
+refusing executable pages stops the shader compiler. Both fail the test,
 which is how it is known to be looking.
 
 **Next.** A textured cube held to a reference picture, and a
@@ -4809,26 +4811,26 @@ else is.
 two seconds inside QEMU. Turning the depth buffer off makes 182 pixels
 wrong; painting one face's checks backwards makes 282 wrong. A first
 attempt at that second check flipped a face the camera cannot see, and
-the test rightly passed - a reminder that a control has to be aimed at
-something the test is looking at.
+the test rightly passed. A control has to change something the test
+actually looks at.
 
 **Next.** A minute of Khronos's own Vulkan conformance tests.
 
-## 19 November 2026 - C++ learns to print
+## 19 November 2026 - C++ streams
 
 **In short.** Kosmos's C++ library can now format and parse text and read
 and write files the standard C++ way, with "streams". It was left out a
 year ago because nothing needed it; Khronos's Vulkan conformance tests do.
 
-**What.** C++ programs usually build their messages with streams - `out
-<< "found " << n << " errors"` - and those streams are tied to the idea
-of a locale: the language and country whose way of writing numbers and
+**What.** C++ programs usually build their messages with streams, as in
+`out << "found " << n << " errors"`, and those streams are tied to the
+idea of a locale: the language and country whose way of writing numbers and
 dates a program follows. Kosmos has one locale, plain "C", and the C++
 library had been built with the whole locale machinery switched off.
 
 **What it took.** Telling the C++ library that Kosmos is a system with one
-locale, as LLVM's own C library is - a small patch, kept beside the
-untouched original as the other ports' patches are - and filling in the
+locale, as LLVM's own C library is. That is a small patch, kept beside the
+untouched original as the other ports' patches are. Then filling in the
 parts of Kosmos's C library that a locale-aware program expects to exist,
 each giving the "C" answer.
 
@@ -4841,16 +4843,16 @@ not exist makes the test fail, so it is known to be looking.
 ## 19 November 2026 - Khronos's Vulkan tests pass on Kosmos
 
 **In short.** Kosmos now runs the official test suite that every Vulkan
-driver in the world is held to, and a minute of it - 3565 tests - passes
-with none failing, every time the gate runs. The 3D API's second step is
+driver in the world is held to, and a minute of it, 3565 tests, passes
+with none failing every time the gate runs. The 3D API's second step is
 done. 0.12.6.
 
 **What.** Khronos, the group behind Vulkan, publishes a conformance suite:
 tens of thousands of small programs, each asking a driver one precise
 question and judging its answer. A driver that wants to call itself
 Vulkan has to pass it. Kosmos now builds that suite as an application of
-its own and runs two of its groups - what the driver says about itself,
-and the API's rules - inside QEMU.
+its own and runs two of its groups inside QEMU: what the driver says
+about itself, and the API's rules.
 
 **What it found.** On Linux there is a small program between an
 application and the driver, the Vulkan "loader", and it answers some
@@ -4864,12 +4866,12 @@ And three things about Kosmos, written into the roadmap: a program's
 stack has a fixed size, smaller than Linux's, so the suite runs on a
 thread of its own; the software renderer draws wrongly on processors
 older than any Kosmos runs on; and when memory runs out, a program is
-stopped rather than told - so the tests that use memory up on purpose are
-left out for now.
+stopped without being told, so the tests that use memory up on purpose
+are left out for now.
 
 **Measured.** 3565 tests in 41 seconds: 1439 pass, 2126 ask for things the
 software driver does not offer and say so, none fail. Running the same
-minute on an old processor makes two tests fail, and the run names them -
+minute on an old processor makes two tests fail, and the run names them,
 so it is known to be looking.
 
 **Next.** A window and a spinning cube on the screen, by Vulkan.
@@ -4883,21 +4885,21 @@ it on the screen. The 3D API's third step. 0.12.7.
 **What.** Until today Vulkan on Kosmos drew into memory, and a test read
 the memory back. A real program wants a window, and Vulkan reaches a
 window through a "surface", which each operating system supplies for
-itself - Windows has one, Wayland has one, and now Kosmos has
+itself. Windows has one, Wayland has one, and now Kosmos has
 `VK_KOSMOS_surface`. A program opens a window, hands it to Vulkan, and
 gets a short ring of images: it draws into one while the window shows the
 last, and "presents" each when it is done.
 
-**Why it matters.** This is the shape every Vulkan program on Kosmos -
-games, Cafesa3D one day, the flight simulator - will use, and it is the
-same on the software renderer today and on the M700's GPU after G7.
+**Why it matters.** Every Vulkan program on Kosmos will use this: games,
+Cafesa3D one day, the flight simulator. It is the same on the software
+renderer today and on the M700's GPU after G7.
 
 **What went wrong on the way.** Mesa keeps a small table with one slot per
 window system, sized to the last one it knew. Kosmos's came after it, so
 writing Kosmos's slot spilled into the next thing in memory, and the
 program crashed as it closed. It was found by running the old test with
-the new Mesa: it crashed too, so the fault was Mesa's table and not the
-new test.
+the new Mesa: it crashed too, so the fault was in Mesa's table and the new
+test was fine.
 
 **Measured.** 30 frames in 0.6 seconds under emulation, which says nothing
 about speed; and the 3565 conformance tests still pass with none failing.
@@ -4905,7 +4907,7 @@ about speed; and the 3565 conformance tests still pass with none failing.
 **Next.** `intelgpu` for many programs at once (G6), then Vulkan on the
 M700's GPU (G7).
 
-## 19 November 2026 - Two programs' memory on one GPU
+## 19 November 2026 - GPU contexts on the M700
 
 **In short.** The M700's graphics chip can now keep two pieces of work in
 memory of their own: each believes it writes to the same address, and each
@@ -4913,16 +4915,16 @@ lands on its own page. That is what lets many programs share the GPU
 without seeing each other's pictures. 0.12.8.
 
 **What.** Until now the GPU ran Kosmos's work through one queue, with one
-view of memory shared by everything. Modern drivers - Linux's, and the
-Vulkan driver Kosmos will run - give each program a "context": its own
+view of memory shared by everything. Modern drivers, Linux's and the
+Vulkan driver Kosmos will run, give each program a "context": its own
 queue, and its own page table translating the addresses it uses into real
 memory, exactly as the processor does for processes. Today the driver
 built both, the way Intel's Linux driver does, and ran them on the chip.
 
-**How it was made safe.** A wrong bit in this kind of structure does not
-give an error: the engine simply stops. So everything that could be
-checked without the chip was checked on the Mac first - 2185 checks
-against the numbers in Linux's own source. And the first engine moved is
+**How it was made safe.** A wrong bit in this kind of structure gives no
+error. The engine just stops. So everything that could be checked without
+the chip was checked on the Mac first: 2185 checks against the numbers in
+Linux's own source. And the first engine moved is
 the video engine, which the desktop never uses, so if it had stopped,
 nothing anyone was looking at would have stopped with it.
 
@@ -4931,11 +4933,11 @@ contexts at once, the same address in each: every time, each page held
 only its own number. Given one page table between them on purpose, the
 check saw at once that one write had landed on the other's page.
 
-**Next.** The render engine and the blitter - the ones that draw the
-desktop - move onto contexts too, with a timer that notices a stuck engine
+**Next.** The render engine and the blitter, the ones that draw the
+desktop, move onto contexts too, with a timer that notices a stuck engine
 and a reset that frees it.
 
-## 19 November 2026 - The desktop's drawing in contexts, and a stuck GPU freed
+## 19 November 2026 - The render engine and blitter in contexts, and a stuck engine reset
 
 **In short.** The parts of the M700's graphics chip that draw the desktop
 now run their work the way modern drivers do, each in a context with its
@@ -4949,15 +4951,15 @@ which copies pictures. Their memory goes through a page table that mirrors
 the one the driver already kept, entry for entry, so every address it
 hands them still means the same page. Nothing that draws had to change.
 
-**The stuck engine.** A GPU can be given work that never ends - a bug in a
-shader, or a program's mistake - and until now that would have frozen the
-screen until a restart. Now the driver watches: if an engine has work and
+**The stuck engine.** A GPU can be given work that never ends, from a bug
+in a shader or a program's mistake, and until now that would have frozen
+the screen until a restart. Now the driver watches: if an engine has work and
 has finished nothing for three seconds, it is stopped and reset the way
 Intel's Linux driver does it, the unfinished work is dropped, and the
 engine carries on with whatever comes next. It was tried on purpose, on
 both engines, with a command that loops for ever: each was freed after 3.0
 seconds and wrote its next number at once. With the reset itself taken out,
-the engine stayed stuck - which is how we know it was the reset that freed
+the engine stayed stuck, which is how we know it was the reset that freed
 it.
 
 **Measured.** Every GPU check that passed before passes on contexts: the
@@ -4968,21 +4970,22 @@ of a second instead of 3 to 4, because the engine loads a context each
 time. A frame lasts 16 thousandths, so nobody can feel it, and there is a
 known way to take it back if a frame ever needs it.
 
-**Next.** Contexts for programs rather than only the driver's own - the
-protocol that will let a Vulkan program on Kosmos send the GPU its own work.
+**Next.** Contexts for programs as well as the driver's own: the protocol
+that will let a Vulkan program on Kosmos send the GPU its own work.
 
-## 19 November 2026 - Programs given the GPU, each in a room of its own
+## 19 November 2026 - GPU contexts for programs
 
 **In short.** A program on Kosmos can now send the GPU work of its own, in
 a context that is only its own: memory it placed where it chose, commands
 run in order, and a note back when they are done. Two programs at once,
 using the same addresses, never saw each other's memory or registers. A
 program whose work loops for ever is stopped after three seconds and can
-carry on. And on a machine with no Intel GPU - the emulator the tests run
-in - the same requests are answered by a stand-in, so the tests hold all
-of it. 0.12.10.
+carry on. On a machine with no Intel GPU, such as the emulator the tests
+run in, the same requests are answered by a stand-in, so the tests cover
+all of it. 0.12.10.
 
-**What.** This is the door Mesa's Vulkan driver for Intel will use, next.
+**What.** This is the interface Mesa's Vulkan driver for Intel will use
+next.
 A program asks for a context, hands the driver pieces of its memory with
 the address the GPU should see each at, and gives it batches of commands
 to run in that context. Each batch says a number the context's timeline
@@ -4991,14 +4994,14 @@ driver handed it read-only, or asks to be woken when it comes. Nothing
 here waits on the GPU: every request is answered at once.
 
 **Why a stand-in.** The emulator has no Intel GPU, and a protocol only one
-machine can run is a protocol the tests never see. So the bookkeeping -
-whose context, which memory where, what may run - is written without
+machine can run is a protocol the tests never see. So the bookkeeping
+(whose context, which memory where, what may run) is written without
 touching hardware, and an "engine" is something it hands work to. On the
 M700 that is the real engines. In the emulator it is a few hundred lines
-that run the simple commands - store a number, set a register, read it
-back - on the processor, through the same page tables.
+that run the simple commands (store a number, set a register, read it
+back) on the processor, through the same page tables.
 
-**Two things the M700 taught.**
+**Two things found on the M700.**
 - **The cost.** At first every context was saved and restored whole each
   time it ran. On the render engine that cost 88 millionths of a second
   per piece of work, seven times what it had been. Now a context is
@@ -5008,7 +5011,7 @@ back - on the processor, through the same page tables.
   in the engine's registers. The test showed it: the second program read
   the first one's number. Now each engine's empty state is recorded once
   when it starts, and every new context begins from it. With that turned
-  off on purpose, the leak came back - which is how we know it is what
+  off on purpose, the leak came back, which is how we know it is what
   closed it.
 
 **Measured.** Two contexts, one address, each its own page and register,
@@ -5019,9 +5022,9 @@ driver looks at the GPU once a tick. The GPU's own interrupt would make
 that microseconds, and is on the list.
 
 **Next.** G7: Mesa's Intel Vulkan driver, `anv`, speaking this protocol on
-the M700 - `vkcube` on the real GPU.
+the M700, and `vkcube` on the real GPU.
 
-## 19 November 2026 - Intel's Vulkan driver meets the M700
+## 19 November 2026 - Intel's Vulkan driver finds the M700's GPU
 
 **In short.** Mesa's Vulkan driver for Intel graphics, the one Linux
 uses, now builds for Kosmos and finds the M700's GPU: "Intel(R) HD
@@ -5045,7 +5048,7 @@ build, compiled against an `ioctl` that refuses, and is never called.
 What Kosmos changes is 28 of Mesa's files, each change one choice made
 by the new type, plus about 450 lines of its own.
 
-**Something the compiler taught.** It crashed on its first run. All of a
+**The compiler's first crash.** It crashed on its first run. All of a
 compiler's types live in one shared table, and a Vulkan driver builds
 that table when a program starts using it. Calling the compiler directly,
 as the test does, skipped that step, so the table was never made.
@@ -5058,7 +5061,7 @@ a machine without one. The compute shader becomes 20 Gen9 instructions
 instead, the test fails as it should, so the check really looks at which
 GPU it compiled for.
 
-## 20 November 2026 - The M700's GPU does Vulkan's work
+## 20 November 2026 - The M700's GPU runs Vulkan work
 
 **In short.** For the first time a Vulkan program on Kosmos has had real
 work done by the M700's graphics chip. It filled half a buffer with a
@@ -5075,7 +5078,7 @@ commands, run in the program's own "room" on the GPU, made in G6. And it
 has to know when the work is done: a number on a page the GPU writes,
 or a pulse that wakes it.
 
-**Something that hid itself.** The first runs died with no message.
+**A crash in the error report.** The first runs died with no message.
 Getting a message out showed the C library itself had crashed while
 formatting one. Mesa had written `%m`, a Linux shorthand for "the reason
 the last call failed", which Kosmos's formatter did not know. So the
@@ -5126,7 +5129,8 @@ session is still busy with another program. That check fails on the old
 loop and passes on the new one.
 
 **Measured.** 300 frames in 4.5 s, about 66 a second at 64 by 64 pixels.
-At that size the number is the round trip, not the GPU's drawing speed.
+At that size the number measures the round trip. It says little about the
+GPU's drawing speed.
 A full-size window is next on the list for that. Two checks show the
 test can fail: a reference made at a slightly different angle disagrees
 on 640 pixels, and a screen without the cube finds no window.
@@ -5159,7 +5163,7 @@ That is next.
 
 **Next.** G7e: the GPU's interrupt, and the same measurement again.
 
-## 20 November 2026 - The GPU says when it is done
+## 20 November 2026 - The GPU's interrupt
 
 **In short.** Kosmos's GPU driver now listens for the M700's graphics
 chip to say "done", instead of checking every 4 ms. A small piece of GPU
@@ -5173,7 +5177,7 @@ theirs. The GPU's driver never had: the layer that hands drivers their
 devices gave the GPU no interrupt at all. Now it hands one over, and the
 driver switches the GPU's "work done" signals on.
 
-**Something that hid.** With every main switch on, nothing came. Each of
+**The engines' own masks.** With every main switch on, nothing came. Each of
 the GPU's engines has a small mask of its own as well, and it was still
 closed. Linux's driver writes it, and once Kosmos did the same, the
 signals arrived at the first piece of work.
@@ -5186,7 +5190,7 @@ was 13.5. Khronos's tests all still pass, and a little faster.
 M700's GPU (G8), or the flight simulator once Diego has agreed its
 design.
 
-## 20 November 2026 - The GPU was running slow for Vulkan
+## 20 November 2026 - The GPU's clock for Vulkan work
 
 **In short.** The M700's graphics chip was drawing Vulkan's pictures at
 its slowest speed, about a tenth of its fastest. The driver only asked
@@ -5199,8 +5203,8 @@ in a window a thousand pixels across went from 72 frames a second to
 large one, so each frame was timed in three parts: waiting for the chip,
 copying the picture into the window, and handing the window over.
 Waiting for the chip was ten of the fourteen milliseconds, at the same
-cost for every pixel at every size. That pointed at the chip's speed, not
-at memory. The driver's log had no line saying it had asked for its
+cost for every pixel at every size. That pointed at the chip's speed, and
+away from memory. The driver's log had no line saying it had asked for its
 clock, which it says every time it does.
 
 **Visible impact.** Anything drawn with Vulkan on the M700 is about five
@@ -5211,7 +5215,7 @@ nothing to draw.
 now takes almost as long as drawing it. Drawing straight into the window
 removes that copy.
 
-## 20 November 2026 - The tests back under ten minutes
+## 20 November 2026 - The gate under ten minutes again
 
 **In short.** Before running its tests, the gate builds every system image
 they use. That step had grown to over two minutes, mostly by redoing work
@@ -5222,7 +5226,7 @@ Fixing that, and building some images side by side, took the step from
 137 seconds to 43. The whole gate is 9 minutes 8 seconds, inside Diego's
 ten. 0.12.18.
 
-## 20 November 2026 - Flight agreed, and the tile server learns to fetch from several places
+## 20 November 2026 - Flight agreed, and the tile server fetches from several sources
 
 **In short.** Diego agreed the flight simulator's design ("Yes to all")
 and asked for gamepad support too, now step F7. The first step, F1, is
@@ -5245,12 +5249,12 @@ library, so Flight will not need a copy of it. 0.12.19.
   them. The test first tried a program on the disk, which is correctly
   refused.
 
-## 20 November 2026 - The dock that vanished
+## 20 November 2026 - The dock disappearing when the pointer left
 
 **In short.** Diego noticed that moving the pointer off the dock made it
 disappear, and that it came back only when the pointer came close again.
-The magnifying lens over the dock thought it was still on screen after it
-had shrunk away, so the dock drew itself without its icons. The repaint
+The magnifying lens over the dock still counted itself as on screen after
+it had shrunk away, so the dock drew itself without its icons. The repaint
 that should have put them back was asked for by a flag the UI kit never
 looked at. Both are fixed, and the kit now honours that flag, which
 eighteen applications had been setting to no effect. 0.12.19.
@@ -5264,9 +5268,9 @@ eighteen applications had been setting to no effect. 0.12.19.
   passed on the broken code too. The Deskbar repaints once a second when
   something wakes it, the test woke it, and the icons were back before
   the picture was taken. A check that reads what a program says it did
-  cannot be raced that way.
+  cannot lose that race.
 
-## 20 November 2026 - Where a place is, and how high
+## 20 November 2026 - A map kit for tiles, scale and elevation
 
 **In short.** The second step of the flight simulator, F2, is built. A map
 kit now knows which tile of the world covers a place, how many metres a
@@ -5282,15 +5286,15 @@ asks the kit, so Flight will not need its own copy. 0.12.20.
   heights that were written into it, to the metre. Moving the point a
   height is read at by half a pixel makes both fail.
 
-## 20 November 2026 - One door to Vulkan
+## 20 November 2026 - A Vulkan kit for C programs
 
 **In short.** The third step of the flight simulator, F3, draws Flight's
 world with the GPU, and its first part is built. Every C program that
 draws with Vulkan starts with the same few hundred lines: open the
 device, make buffers and images, record and submit work, build a
 pipeline, and put a picture in a window. They were the spinning cube's
-own; they are now a kit of their own, `kvk.c`, which the cube and the
-renderer that comes next both stand on. 0.12.21.
+own; they are now a kit, `kvk.c`, which the cube and the renderer that
+comes next both use. 0.12.21.
 
 - **What a person sees**: nothing new. The cube draws exactly as it did.
 - **How it is proved**: the cube's suites, which compare its picture pixel
@@ -5298,25 +5302,25 @@ renderer that comes next both stand on. 0.12.21.
   round inside the kit makes 1389 of their pixels wrong.
 - **What it took away**: the cube's kit went from 1376 lines to 850.
 
-## 20 November 2026 - A picture checked by a ray
+## 20 November 2026 - Flight's renderer, checked by ray casting
 
 **In short.** The renderer the flight simulator's world will be drawn by
 is built: F3b. It draws a sky, then shapes in front of one another, lit by
 the sun and fading into haze with distance, using Vulkan. 0.12.22.
 
-- **What a person sees**: nothing yet - it draws into memory for its test.
+- **What a person sees**: nothing yet; it draws into memory for its test.
   F3c puts it in a window, and on the M700's own GPU.
-- **How it is proved**: the test chooses a small scene - a ground and two
-  boxes - and works out on the Mac, by casting a ray through every pixel,
+- **How it is proved**: the test chooses a small scene, a ground and two
+  boxes, and works out on the Mac, by casting a ray through every pixel,
   what colour each must be. Kosmos draws it and every pixel is compared;
   all 3977 that are not on an edge match. Leaving out the haze, the
   sunlight, or drawing the sky the wrong way makes between 1059 and 2417
   pixels wrong.
 
-## 20 November 2026 - The picture in a window
+## 20 November 2026 - Flight's renderer in a window
 
 **In short.** The flight simulator's renderer now draws into a window on
-the desktop, not just into memory: the first half of F3c. 0.12.23.
+the desktop as well as into memory: the first half of F3c. 0.12.23.
 
 - **What a person sees**: a small window with a sky, green ground and two
   boxes, the camera turning round them for a second and stopping.
@@ -5326,7 +5330,7 @@ the desktop, not just into memory: the first half of F3c. 0.12.23.
   never showing a frame, makes it fail.
 - **Next**: the same scene on the M700's own Intel GPU.
 
-## 20 November 2026 - The ground in pieces
+## 20 November 2026 - Flight's ground as meshes
 
 **In short.** The flight simulator's ground can now be cut into pieces
 and each piece built as a mesh: F4a. Near the aircraft the pieces are
@@ -5336,34 +5340,34 @@ together with no gap. 0.12.24.
 - **What a person sees**: nothing yet; F4b draws it with satellite images.
 - **How it is proved**: on the Mac, against a flat slope and a round hill
   whose every height is known, and by checking that the chosen pieces
-  cover the ground exactly once - whether there is room for hundreds or
+  cover the ground exactly once, whether there is room for hundreds or
   only twenty-five. Breaking the numbering, the triangles' direction, or
   how an edge is lit each makes it fail.
 
-## 20 November 2026 - Ground you can see
+## 20 November 2026 - Flight's ground drawn with pictures
 
 **In short.** The flight simulator's ground is drawn: F4b. Each piece of
 it is painted with its own picture, blended smoothly between the
 picture's dots, lit by the sun and fading into haze. 0.12.25.
 
-- **What a person sees**: still a test picture - 2.5 km up over Montevideo,
+- **What a person sees**: still a test picture: 2.5 km up over Montevideo,
   looking towards the horizon, the ground made of 262 pieces.
 - **How it is proved**: the pictures are made from a rule the test knows,
-  so for every pixel it works out what must be there - which piece, which
-  spot of its picture, how lit - and checks. All 8320 that are not on an
-  edge match. Painting a piece with its neighbour's picture, not blending,
-  or turning the picture sideways each makes it fail.
+  so for every pixel it works out what must be there (which piece, which
+  spot of its picture, how lit) and checks. All 8320 that are not on an
+  edge match. Painting a piece with its neighbour's picture, leaving out
+  the blending, or turning the picture sideways each makes it fail.
 - **Found on the way**: the first test could not tell blending from not
   blending, because its pictures changed too gently. A pattern was added so
   it can.
 
-## 20 November 2026 - A path over a city
+## 20 November 2026 - Flight's renderer driven from Lua
 
 **In short.** The flight simulator can now be written in Lua: F4c. A
 program opens a window, asks the ground which map tiles it needs, hands
-them over, and draws a frame - the way Flight will, every frame. 0.12.26.
+them over, and draws a frame, the way Flight will every frame. 0.12.26.
 
-- **What a person sees**: still a test - a small window flying north over
+- **What a person sees**: still a test: a small window flying north over
   Montevideo at 2.5 km, sixteen frames, the ground in a colour per detail
   level.
 - **How it is proved**: the test knows what the ground and the pictures
@@ -5376,7 +5380,7 @@ them over, and draws a frame - the way Flight will, every frame. 0.12.26.
   most of it building new pieces as the eye moves. F4d moves that work
   off the frame, which is the next step.
 
-## 20 November 2026 - Building the ground on the side
+## 20 November 2026 - Flight's ground built on a helper thread
 
 **In short.** The pieces of ground are now made on a helper thread, so a
 frame does not wait for them: F4d. While a piece is being made, a coarser
@@ -5384,18 +5388,18 @@ one already made stands in for it. And pieces left behind are thrown
 away. 0.12.27.
 
 - **What a person will feel**: flying over new ground no longer makes the
-  picture stall while it is prepared - it starts a little blurry and
+  picture stall while it is prepared. It starts a little blurry and
   sharpens. Under emulation, frames got 2.4 times quicker.
 - **How it is proved**: the same flight as before, then checking that the
   stand-ins happened, that pieces were given back, and that once all is
   built every pixel is exactly right. Turning off the stand-ins, the
   giving back, or giving a piece its neighbour's picture each makes it fail.
 - **And the aeroplane**: Diego chose a Cessna 172 from Sketchfab, by
-  Viva_1, free with credit. It has moving parts - the flaps, the ailerons,
-  the rudder, the elevator and the propeller - so they can move with the
+  Viva_1, free with credit. It has moving parts (the flaps, the ailerons,
+  the rudder, the elevator and the propeller), so they can move with the
   controls. It is in the tree, with its licence beside it, for F5.
 
-## 20 November 2026 - Flight flies
+## 20 November 2026 - Flight is playable
 
 **In short.** Flight is playable: a Cessna 172 over a real city's tiles,
 flown with the arrow keys. 0.12.28.
@@ -5407,23 +5411,23 @@ flown with the arrow keys. 0.12.28.
   hills, fetched as you fly.
 - **How it is proved**: the test boots the desktop, opens Flight, serves
   it hills and pictures from the Mac, and presses the keys through the
-  virtual machine's own keyboard - and checks that the aircraft rolled,
+  virtual machine's own keyboard. Then it checks that the aircraft rolled,
   turned, rolled back, climbed, and changed view.
 - **Found on the way**: applications installed on the disk were never
   given the permissions their own header asks for; now they are, for the
   ones any program may ask.
 - **How it was built**: four helpers worked beside the main session at
-  once - the renderer's textured models, the aircraft file's reader, the
+  once, on the renderer's textured models, the aircraft file's reader, the
   picture decoders made usable from any thread, and the slowest test split
-  in two - and the main session folded each in.
+  in two. The main session folded each in.
 
 ## 20 November 2026 - A driver for the Mac Pro's graphics cards
 
 **In short.** The Mac Pro's two AMD FirePro cards have a driver of their
 own, written to be tried on the machine tonight. 0.12.29.
 
-- **What it does**: at boot it finds both cards and says which they are -
-  a D300, D500 or D700 - how much memory each has, how many compute units,
+- **What it does**: at boot it finds both cards and says which they are
+  (a D300, D500 or D700), how much memory each has, how many compute units,
   and how the firmware left them. It reads back the screen the firmware lit
   and checks it is the same one Kosmos draws on, and it gives each card's
   copy engines their first work: fill a block of the card's memory, copy
@@ -5431,11 +5435,11 @@ own, written to be tried on the machine tonight. 0.12.29.
   bars for five seconds by switching the screen to a picture of its own,
   and back.
 - **Why it matters**: until now the cards were only a screen the firmware
-  left behind. This is the same first road the M700's Intel GPU took
+  left behind. The M700's Intel GPU went through the same first steps
   before the desktop was composed on it.
 - **What is not known yet**: whether any of it is right on the card. QEMU
-  has no AMD GPU, so what is tested here is the arithmetic - 56 checks
-  against Linux's own register files - and the Mac Pro's boot is the test
+  has no AMD GPU, so what is tested here is the arithmetic (56 checks
+  against Linux's own register files), and the Mac Pro's boot is the test
   of the rest. Every line it prints begins `amdgpu:`, and anything that
   surprises it is said in capitals and stops it touching that card.
 - **How it was built**: a helper wrote the driver beside the Flight work,
@@ -5445,8 +5449,8 @@ own, written to be tried on the machine tonight. 0.12.29.
 ## 20 November 2026 - The Mac Pro gets its network, and its GPUs' engines wake
 
 **In short.** The Mac Pro has an Ethernet driver now, and the AMD driver
-reaches the cards' command processors - the first steps towards full 3D
-and Vulkan on them. 0.12.30.
+reaches the cards' command processors. Those are the first steps towards
+full 3D and Vulkan on them. 0.12.30.
 
 - **Why the network first**: every step of the graphics work has to be
   tried on the Mac Pro itself, and without the network each try was a USB
@@ -5458,10 +5462,10 @@ and Vulkan on them. 0.12.30.
   separate programs, and start the card's command processor with AMD's own
   firmware and give it its first commands. That is the engine that draws 3D.
 - **What comes next**: the 3D engine's setup, programs' work on it, and
-  then Mesa's AMD Vulkan driver on top - the same road the M700's Intel GPU
-  took.
+  then Mesa's AMD Vulkan driver on top. The M700's Intel GPU went through
+  the same steps.
 - **What is known**: the arithmetic of both drivers, checked against
-  Linux's own files on this Mac - 82 checks for the network, 279 for the
+  Linux's own files on this Mac: 82 checks for the network, 279 for the
   graphics engines. **What is not**: anything on the real chips. The Mac
   Pro's boot is the test.
 
@@ -5476,10 +5480,10 @@ its bottom: speed, altitude, heading, climb, throttle and flaps. 0.12.31.
   over the 3D frame by the graphics card, after the scene. Any program
   drawing 3D can use one now: a game's score, a viewer's caption.
 - **Why it costs nothing**: the picture is redrawn and handed to the card
-  only when one of its numbers changes, not every frame.
+  only when one of its numbers changes. It is not redrawn every frame.
 - **How it is checked**: the test reads the words Flight says it drew, and
-  looks for the band on the screen - and with the strip switched off, the
-  test fails, as it should.
+  looks for the band on the screen. With the strip switched off, the test
+  fails, as it should.
 
 ## 20 November 2026 - Flight's cockpit
 
@@ -5509,8 +5513,8 @@ in a panel in its top right corner. 0.12.33.
   is where it is read. On the Mac Pro's and the M700's own GPUs it will
   say how fast each really is.
 - **What it stands on**: the graphics device now times itself (Vulkan's
-  timestamps), and the 3D Kit counts what it asked for - both there for
-  any program that draws 3D.
+  timestamps), and the 3D Kit counts what it asked for. Both are there
+  for any program that draws 3D.
 - **How it is checked**: the device's time must fit inside the frame's,
   since a frame waits for the device; a fault that made it a hundred
   times too large fails the test.
@@ -5520,7 +5524,7 @@ in a panel in its top right corner. 0.12.33.
 
 **In short.** Flight flew on the M700, slowly, and the machine looked
 idle while it did. The graphics library thought the M700 had one
-processor. Told the truth, it draws on all eight: from 7 frames a second
+processor. Given the right number, it draws on all eight: from 7 frames a second
 to 11. 0.12.34.
 
 - **What happened**: Flight runs on the processor for now (its software
@@ -5530,15 +5534,15 @@ to 11. 0.12.34.
 - **Why**: Mesa asks how many processors there are only on systems it
   recognises, and Kosmos is not one of them, so it assumed one. A
   six-line change asks Kosmos.
-- **What is still slow, and why**: part of the work cannot be shared out -
-  preparing two million triangles a frame happens on one processor. The
+- **What is still slow, and why**: part of the work cannot be shared out.
+  Preparing two million triangles a frame happens on one processor. The
   answer is the graphics card, and fewer triangles far away when there is
   none.
 - **Also**: the strip at the bottom once stopped following the flight.
   It has not happened since, and Flight now says in its log what the
   strip shows, so the test holds it to the flight's real speed.
 
-## 20 November 2026 - The M700's own GPU draws Flight
+## 20 November 2026 - Flight on the M700's own GPU
 
 **In short.** Flight now runs on the M700's graphics card instead of its
 processor: a frame every 10 ms where it took 85 to 89. What had been
@@ -5549,23 +5553,23 @@ registers Linux sets up on this kind of card before anything runs. 0.12.35.
   hung the card on Flight's first frame, so Flight was drawn by the
   processor instead, slowly.
 - **Why**: Linux, before a program's work reaches an Intel card of this
-  generation, sets a few dozen registers the hardware needs - workarounds
-  Intel documents - and grants a program's work permission to write five
+  generation, sets a few dozen registers the hardware needs (workarounds
+  Intel documents) and grants a program's work permission to write five
   more. Kosmos's driver did none of it. The permission, the "whitelist",
   is what Flight's frames needed: without it the card stopped after the
   sky when the next thing was drawn.
 - **How it was found**: by elimination, on the machine. The card's own
   registers say where it stopped; the frame was cut down until one change
-  made it stop or not - no buildings, no sky, one setting at a time - and
+  made it stop or not: no buildings, no sky, one setting at a time. Then
   each of Linux's lists was put back and taken out again to see which one
   mattered.
 - **Visible impact**: Flight flies smoothly on the M700, about a hundred
   frames a second, with the same picture.
-- **Also**: the investigation left tools behind - the driver now says
+- **Also**: the investigation left tools behind. The driver now says
   where the card stood and why when it hangs, and a program can have
   Mesa's Intel driver write out every batch it sends.
 
-## 20 November 2026 - Flight says where it is
+## 20 November 2026 - Flight's place box, credits and tower view
 
 **In short:** Flight now shows a small box at the top left saying which
 airfield it is flying from, and a line at the bottom right crediting
@@ -5612,8 +5616,8 @@ from OurAirports, a public list of every runway in the world. "Final
 approach" starts five kilometres out, slowed down and descending toward
 the runway.
 
-**Why it is built the way it is.** Two pieces are shared rather than
-Flight's own. Reading a search's answer was inside Maps, and Flight would
+**Why it is built the way it is.** Two of its pieces are shared with
+other programs. Reading a search's answer was inside Maps, and Flight would
 have copied it, so it moved into the tiles library, which both use. And
 the 3D window can now hand a program what was typed and where it was
 clicked, which any game or tool on it can use.
@@ -5646,7 +5650,7 @@ again above an invented island: green hills, a beach and the sea around
 it.
 
 **Why it is built the way it is.** The island is made by a small piece
-of C in the 3D Kit, not by Flight. Making it means working out a height
+of C in the 3D Kit, outside Flight. Making it means working out a height
 and a colour for every point, which is the kind of loop that belongs in
 C. It is handed to the terrain exactly as downloaded tiles are, so
 nothing else in the terrain had to change. The heights and the colours
@@ -5668,7 +5672,7 @@ includes Flight, flying over its invented island.
 
 **What changed.** The daily picture opens every application that can
 draw something without files of its own. Flight is installed on a disk
-rather than built into the system, so the picture's machine now gets a
+and is not part of the system's image, so the picture's machine now gets a
 small disk with Flight on it. Flight is told to fetch its map tiles from
 an address that never answers, so it always shows the island, and the
 picture looks the same every day.
@@ -5708,7 +5712,7 @@ and all renamed.
 **Measured.** At the test's small window, dusk has sixteen times as many
 orange pixels as noon: 6112 against 376.
 
-## 21 November 2026 - Flight's propeller turns, and its engine is heard
+## 21 November 2026 - Flight's propeller and engine sound
 
 **In short:** the propeller now visibly turns, and Flight has an engine
 note that rises with the throttle, plus wind that grows with the speed.
@@ -5734,7 +5738,7 @@ can start on any of them, take off, and land again.
 
 **What changed.** The pause sheet's search now finds airports by their
 codes, SBRJ or SDU, or by their names, Heathrow. Big airports come first,
-so "paris" offers Charles de Gaulle, Orly and Le Bourget rather than
+so "paris" offers Charles de Gaulle, Orly and Le Bourget before
 Paris, Texas. Choosing one starts the flight on its longest runway, or on
 final approach to it. Any other place you search for is given the nearest
 airfield.
@@ -5755,8 +5759,9 @@ made small into a 1.7 MB file that Flight carries.
 
 ## 21 November 2026 - Flight's runways drawn
 
-**In short:** the runways are now real surfaces in the picture - dark
-asphalt with white markings - rather than a smudge in a satellite photo.
+**In short:** the runways are now real surfaces in the picture, dark
+asphalt with white markings. Before, they were only a blur in the
+satellite photo.
 
 **What changed.** On the M700 at Heathrow the runway under the Cessna was
 just the satellite's picture of one, blurry at a metre a pixel. Every
@@ -5764,30 +5769,31 @@ runway near the flight is now drawn on top: asphalt at its real width,
 edge lines, a dashed centre line, the striped "piano keys" at each end
 and the two big blocks pilots aim for when landing.
 
-**The trick that makes it work.** The runway lies exactly on the ground,
-and a graphics card that has to decide which of two surfaces at the same
-height is in front flickers between them. So the runway is drawn as if a
-fraction of a percent closer to your eye, along the same line of sight -
-the picture is identical, but the card always knows which is on top.
+**Drawing a surface on the ground.** The runway lies exactly on the
+ground, and a graphics card that has to decide which of two surfaces at
+the same height is in front flickers between them. So the runway is drawn
+as if a fraction of a percent closer to your eye, along the same line of
+sight. The picture is identical, and the card always knows which is on
+top.
 
-**Reusable.** The 3D Kit can now build a shape from a list of numbers, not
-only from a model file. The runways are its first user; buildings and the
-invented island's runway can use the same door.
+**Reusable.** The 3D Kit can now build a shape from a list of numbers as
+well as from a model file. The runways are its first user; buildings and
+the invented island's runway can use it too.
 
-## 21 November 2026 - A radio, for the tower and for Music
+## 21 November 2026 - Internet radio, for Flight's tower and for Music
 
-**In short:** Kosmos can now play an internet radio station - any MP3
-stream over HTTP or HTTPS - and keep playing it when the station drops.
+**In short:** Kosmos can now play an internet radio station, any MP3
+stream over HTTP or HTTPS, and keep playing it when the station drops.
 It is meant for Flight's air traffic control and Music's radio.
 
-**What changed.** No new machinery was needed. The network already knew
-how to pour a download into a block of memory without the Lua interpreter
+**What changed.** Nothing new had to be built underneath. The network
+already knew how to put a download into a block of memory without the Lua interpreter
 touching it, for the AI models. The music player already knew how to play
 MP3 taken straight from memory. The new radio library only connects the
 two and keeps them in step: how much has arrived, how much the player has
 had. Type `radio` and an address at the prompt and it plays.
 
-**The catch.** The obvious source of real air traffic control audio,
+**Where the tower's voice comes from.** The obvious source of real air traffic control audio,
 LiveATC, does not allow other programs to use its streams. So Flight has
 a radio but no station yet, and the choice of where its tower's voice
 comes from is Diego's: ask LiveATC, find another source, or have Kosmos
@@ -5798,7 +5804,7 @@ redirected to it, plays it, and the sound card's recording has seven
 seconds of tone in it. The station hangs up partway, and the radio calls
 it back on its own.
 
-## 21 November 2026 - Flight's cities stand up
+## 21 November 2026 - Buildings in Flight's cities
 
 **In short:** Flight now draws every building in a city at its real
 height. Over London that is nearly 47,000 of them, and the M700 still
@@ -5814,7 +5820,7 @@ on the lowest ground under it so that nothing floats on a hill. Each
 tile's buildings go to the graphics card as one piece and are drawn in a
 single call.
 
-**What you see.** Fly over a city and the city is there: streets of
+**What you see.** Fly over a city and you see its buildings: streets of
 houses, office blocks and towers, in a plain light stone colour for now.
 The next step puts the satellite photograph's roofs on top of them.
 
@@ -5824,7 +5830,7 @@ serves tiles of known buildings and counts that all of them, and all
 their triangles, came out. On the M700, Heathrow and the City of London
 were flown and photographed.
 
-## 21 November 2026 - Flight's roofs from above
+## 21 November 2026 - Satellite pictures on Flight's roofs
 
 **In short:** the roofs of Flight's buildings now show the satellite
 photograph of what is really on them, so a city seen from above looks
@@ -5839,10 +5845,10 @@ If the server has no picture for a piece, that piece stays stone too.
 The first try painted it as sea, which is what an empty ground tile is,
 and that would have given London blue roofs.
 
-**What you see.** The rooftops carry the photograph instead of one flat
-colour. London's roofs are mostly grey from above, so from the chase
-view at 1,800 feet the difference is slight; it is a lower, steeper look
-that will show it.
+**What you see.** The rooftops show the photograph where they had one
+flat colour. London's roofs are mostly grey from above, so from the chase
+view at 1,800 feet the difference is slight. A lower, steeper view will
+show it better.
 
 **Checked.** Flight's suite serves the pieces and counts that the roofs
 took them. Its control refuses every piece and has to fail, and it does.
@@ -5911,11 +5917,11 @@ the cheaper of the two.
 over the ground. Each half has a control that turns it off, and each
 control fails the test, as it has to.
 
-## 21 November 2026 - A gamepad flies Flight
+## 21 November 2026 - Flying Flight with a gamepad
 
 **In short:** a game controller's sticks and triggers now reach programs
-as how far they are pushed, not only as key presses, and Flight flies on
-them.
+as how far they are pushed, as well as key presses, and Flight can be
+flown with them.
 
 **What changed.** Until now a gamepad was a keyboard with odd keys. Each
 button was a key, and the stick was the arrow keys, all or nothing. Now
@@ -5935,7 +5941,7 @@ and the aircraft rolled from 19 degrees right to 20 left. Its control
 leaves the stick centred, and the test fails, as it has to. Next is the
 real 8BitDo on the M700.
 
-## 21 November 2026 - Diego's first flight's notes
+## 21 November 2026 - Diego's notes after his first flight
 
 **In short:** after flying it on the M700, Diego sent five notes, and
 all five are fixed: a throttle you can find, a wind that no longer
@@ -5958,7 +5964,7 @@ game.
 - **Detail.** The sharpest pictures of the ground are asked for only
   near it. High up they changed under the aircraft every few seconds,
   and each one is a picture to decode. Pictures are also handed over a
-  few per frame rather than all at once.
+  few per frame now, where before they all went at once.
 - **GPU Monitor.** It was right that the driver was idle, but it wasn't
   counting the game's own drawing, which goes to the graphics chip
   another way. Now the chip stamps the time before and after each piece
@@ -5968,7 +5974,7 @@ game.
 with the sharpest pictures everywhere, and 3.5 ms with them only near
 the ground.
 
-## 21 November 2026 - GPU Monitor sees the game, the second time
+## 21 November 2026 - GPU Monitor measures the game, second attempt
 
 **In short:** the first way of measuring the game's work on the graphics
 chip made the chip stop on the M700 whenever Flight started. The second
@@ -6005,7 +6011,7 @@ flaps and views step through their positions.
 **Measured.** In the landing test, into a 25-knot wind, the aircraft
 would roll about 170 m at idle and about 95 m with the brakes.
 
-## 21 November 2026 - The runways light up
+## 21 November 2026 - Runway lights
 
 **In short:** from dusk to dawn, and under low cloud, Flight's runways
 are lit the way real ones are.
@@ -6020,7 +6026,7 @@ are lit the way real ones are.
 Each light glows its own colour whatever the sun is doing, and only the
 distance's haze dims it. In daylight they're switched off.
 
-## 21 November 2026 - A map in the corner
+## 21 November 2026 - Flight's minimap
 
 **In short:** Flight has a small map in its lower left corner. It shows
 where the aircraft is, which way it's pointing, and where the runways
@@ -6032,24 +6038,22 @@ heading. Under it is a scale bar, so you can judge how far the runway
 is. Below 600 m it zooms in.
 
 **Why it's made this way.** Maps already draws a map from the same
-vector tiles Flight fetches for its buildings. So the minimap doesn't
-copy any of that: it asks the Map Kit to draw the tiles, and Maps'
-colours moved into a small library both applications now use. That's
-the premise at work: the second application to want a map got the
-first one's, not a copy.
+vector tiles Flight fetches for its buildings. So the minimap copies
+none of that. It asks the Map Kit to draw the tiles, and Maps' colours
+moved into a small library both applications now use.
 
 **What it costs.** It's drawn again twice a second, or sooner once the
 aircraft has moved a few points on it. The picture is then laid over
 the frame by the 3D Kit, which now holds eight such overlays instead of
 six.
 
-## 21 November 2026 - Time, faster
+## 21 November 2026 - Faster time in Flight
 
 **In short:** press X in Flight and time runs twice as fast, then three
 times, then four, then back to normal.
 
 **How.** Each frame, the aircraft's physics is worked out two, three or
-four times in a row rather than once. The obvious shortcut would be one
+four times in a row. The obvious shortcut would be one
 step twice as long, but long steps are where a simulation turns
 unstable: the flare and the wheels on the runway start to wobble. Lots
 of short steps keep it flying the same way, only sooner. The engine's
@@ -6059,7 +6063,7 @@ sound, the sky and the frame rate don't change.
 time is faster. The map tiles are fetched further ahead, since the
 ground arrives sooner.
 
-## 21 November 2026 - An aircraft is a file
+## 21 November 2026 - Aircraft as files
 
 **In short:** the Cessna isn't written into Flight any more. It's a
 file of its own, and a new aircraft will be another file beside it.
@@ -6069,10 +6073,10 @@ and drag it makes, its engine, which 3D model it looks like and which
 parts of that model move, and what its engine sounds like.
 
 **Why it matters.** Diego wants to add more aircraft, a 747 among them.
-Now that's a matter of writing a file, not changing Flight. The pause
+Now that means writing a file, and Flight itself stays as it is. The pause
 sheet lists whatever files are in the folder, under Aircraft.
 
-**Careful with what a file can do.** An aircraft file is read as plain
+**What an aircraft file can do.** An aircraft file is read as plain
 numbers: it can't reach the disk, the network or anything else, only
 arithmetic. Flight checks every number it needs before flying on it. A
 file that leaves one out is refused with that number named, so a typo
@@ -6083,14 +6087,14 @@ harder at speed, weakens in thin air, and takes seconds to spool up.
 That goes into the flight model next, and then the 747 can be written
 as its file.
 
-## 21 November 2026 - A jumbo jet
+## 21 November 2026 - The Boeing 747 and jet engines
 
 **In short:** Flight has a second aircraft, a Boeing 747, and it flies
 on jet engines that behave like jets.
 
 **How a jet differs.** A propeller answers the throttle at once. A jet
 takes seconds to spool up, so opening the throttle on the runway
-gives a slow surge, not a kick. Its thrust also weakens as the air
+gives a slow surge. Its thrust also weakens as the air
 thins with height. Flight now models both.
 
 **The 747 itself** is a file like the Cessna's. It weighs 300 tonnes,
@@ -6102,7 +6106,7 @@ point, and how many metres one unit is. Those were worked out from
 the shape: the flattest axis of an airliner is up, and the cockpit's
 glass is at the front.
 
-**A fix found by looking.** The picture of the 747 showed the strip
+**A fix found in the screenshot.** The picture of the 747 showed the strip
 without "TIME 4x": as a seventh box it didn't fit a normal-sized window,
 so it was simply left off. It now sits on the right, where the strip
 says BRAKES or PAUSED.
@@ -6111,7 +6115,7 @@ says BRAKES or PAUSED.
 110 m behind it instead of the Cessna's 28, and the cockpit view is 27 m
 forward on the flight deck.
 
-## 21 November 2026 - The world moves with the aircraft
+## 21 November 2026 - Recentring the world on a long flight
 
 **In short:** on a long flight, Flight now recentres its world under the
 aircraft every 40 km. The next step, flying itself from Carrasco to
@@ -6138,12 +6142,12 @@ about a kilometre, has to come out the same. With one line removed so
 the roll's starting point is left behind, it measured six kilometres and
 the test failed, as it should.
 
-## 21 November 2026 - An autopilot
+## 21 November 2026 - Flight's autopilot
 
 **In short:** Flight has an autopilot. Press Q and the aircraft keeps
-flying the way it is - the same heading, the same height, the same
-speed - with nobody's hands on it. The arrows and A and Z then change
-what it holds rather than flying the aircraft. It is the second of four
+flying the way it is, at the same heading, height and speed, with
+nobody's hands on it. The arrows and A and Z then change what it holds,
+and stop flying the aircraft directly. It is the second of four
 steps towards Flight taking off at Carrasco and landing at Ezeiza by
 itself.
 
@@ -6177,7 +6181,7 @@ slow corrections still; it misses 7 of the 18 checks. In QEMU, the
 right arrow under the autopilot turned the held heading 12 degrees and
 nothing else; with that line removed, nought, and the suite failed.
 
-## 21 November 2026 - A route to Ezeiza
+## 21 November 2026 - A route planner, Carrasco to Ezeiza
 
 **In short:** tell Flight an airport and press Q, and it flies there by
 itself. It picks the runway, climbs to a cruise height for the
@@ -6193,13 +6197,13 @@ frame the plan tells the autopilot what heading, height and speed to
 hold.
 
 **Why the Airports library grew.** The great circles were already
-there - `bearing` and `km` - and the route takes them rather than a
-copy. The one thing missing, a place so many kilometres along a
+there, as `bearing` and `km`, and the route uses those without copying
+them. The one thing missing, a place so many kilometres along a
 heading, went into the same library as `airports.ahead`, where Maps can
 have it too.
 
-**What the measurement found.** Following a height that moves - the
-three-degree path down - the autopilot ran behind it by its descent
+**What the measurement found.** Following a height that moves, as on
+the three-degree path down, the autopilot ran behind it by its descent
 rate over its gain, and the 747 arrived 283 ft high. Telling it the
 path's own rate as well left it only the error to correct: 3 ft.
 
@@ -6209,7 +6213,7 @@ descending 6 nm before the fix. The Cessna takes 64 minutes and the
 3,067 and 3,070, heading 282 for runway 29's 282. With the top of
 descent taken away they arrive at 5,000 ft, and the check fails.
 
-## 21 November 2026 - Runway to runway
+## 21 November 2026 - Automatic take-off and landing
 
 **In short:** Flight now takes off and lands by itself. On Carrasco's
 runway with Ezeiza chosen, Q opens the throttle, lifts off at the
@@ -6217,13 +6221,13 @@ aircraft's own speed, flies the route, comes down a three-degree glide
 path, flares, and brakes to a stop on the centre line.
 
 **What.** The take-off is full power along the runway the aircraft is
-on, the yoke back at the rotate speed - 58 kt for the Cessna, 140 for
-the 747. The landing aims at a point 300 m past the threshold, closes
+on, the yoke back at the rotate speed (58 kt for the Cessna, 140 for
+the 747). The landing aims at a point 300 m past the threshold, closes
 the throttle a few metres up and eases the sink, then brakes.
 
-**What the measurement found.** Two things, both by flying it on the
-Mac rather than reading it. The glide path was flown to 20 cm and was
-aimed 300 m short of the runway: a sign. And the flare, at the gentle
+**What the measurement found.** Two things, both found by flying it on
+the Mac. The glide path was flown to 20 cm and was aimed 300 m short of
+the runway, because of a wrong sign. And the flare, at the gentle
 gains that hold a cruise, let the 747 meet the runway at 530 feet a
 minute, near the 600 that counts as a crash; at three times the gain
 both aircraft land at about 310.
@@ -6235,7 +6239,7 @@ both aircraft land at about 310.
 In QEMU the 747 took itself off Rio's 1,323 m runway at 140 kt after
 1,002 m.
 
-## 21 November 2026 - The engine's lost note
+## 21 November 2026 - A lost first note in the Synth Kit
 
 **In short:** Flight's engine was sometimes silent. In about one test
 run in three the sound was being made, but it was the sound of nothing.
@@ -6250,8 +6254,8 @@ read the note while it had no song, threw it away, and picked up the
 song a moment later. It went on playing that song with no note held:
 silence, for the whole flight.
 
-**Why it matters.** This was not Flight's fault, and it was not rare
-outside Flight either. A small test program that starts the kit thirty
+**Why it matters.** The fault was in the kit, and outside Flight it was
+common. A small test program that starts the kit thirty
 times heard only the very first start. Every later one lost its note,
 because by then the program loaded fast enough to hit the gap every
 time. Flight met it less often only because it starts slowly.
@@ -6264,7 +6268,7 @@ song there too.
 **Measurements.** Thirty starts in a row: 1 heard before the fix, 30
 after.
 
-## 21 November 2026 - The assistant that was right
+## 21 November 2026 - Xavier's test and the Mac's rounding
 
 **In short:** Xavier, the assistant, failed its test now and then, and
 it was never wrong. The answer it was checked against was the one that
@@ -6290,7 +6294,7 @@ Kosmos's does, and a new test holds the Mac's answer and an Intel
 answer to the same byte. A second, smaller failure was a test limit
 that had simply been guessed too low.
 
-## 21 November 2026 - The mouse, kept
+## 21 November 2026 - A game can capture the mouse
 
 **In short:** a game can now have the mouse to itself. While it does,
 the arrow stays where it was and every movement turns the view, with no
@@ -6301,14 +6305,14 @@ next.
 that turns with the mouse could turn only so far. Quake got round it by
 looking around only while a button was held. Now a window can ask the
 window manager for the pointer. The mouse's movement is then counted as
-movement, not as a place, and sent to that window alone, however far it
-goes. Super gives it back, and so do clicking another window, hiding it
+distance moved, with no position on the screen, and sent to that window
+alone, however far it goes. Super gives it back, and so do clicking another window, hiding it
 or closing it.
 
 **Why.** It is the first thing Quake III needs from the desktop.
-Without it, mouse-look does not work. It belongs to the window manager
-and not to the game, because a game that kept the pointer would take it
-from the person using the machine. So the window manager decides when
+Without it, mouse-look does not work. It belongs to the window manager,
+because a game that kept the pointer would take it from the person using
+the machine. So the window manager decides when
 to give it back, whatever the game wants.
 
 **Visible impact.** In Quake, the first click in the window takes the
@@ -6337,7 +6341,7 @@ use, together, what the last weeks built: Vulkan in a window, the GPU
 driver, a mouse a game can keep, and the POSIX layer that lets ported
 code read files.
 
-**The surprise.** The demo carries its own copy of the game's code, and it
+**The demo's own game code.** The demo carries its own copy of the game's code, and it
 is older than the engine. Its menu code speaks version 3 of an interface
 the engine has spoken as version 6 since 2001, so the engine refused it on
 the spot. The answer was to compile the game's code from source instead.
@@ -6350,18 +6354,18 @@ title, then its menu. Starting a map puts you in the arena, with its
 weapon and its health and armour.
 
 **Measurements.** In QEMU, on one emulated processor with software Vulkan,
-a map took about eight seconds to load. That says it works, not how fast
-it is; the M700 will say that.
+a map took about eight seconds to load. That says it works. How fast it
+is, the M700 will say.
 
-## 25 November 2026 - An hour on one graph
+## 25 November 2026 - System Monitor's graphs over ten minutes and an hour
 
 **In short:** System Monitor's graphs can now look back ten minutes or an
-hour, not only a minute. A short spike still shows on the hour's graph as
+hour, as well as a minute. A short spike still shows on the hour's graph as
 a small tick, and pointing at any column says when it was and what the
 numbers were.
 
-**What.** Three buttons in System Monitor's header - 1 min, 10 min, 1
-hour - change every graph on every page at once. The minute is what it
+**What.** Three buttons in System Monitor's header, 1 min, 10 min and 1
+hour, change every graph on every page at once. The minute is what it
 always was, a column a second. Ten minutes is sixty columns of ten
 seconds, and an hour sixty columns of a minute. Each long column is drawn
 as the average over its stretch, with a two-pixel tick where the busiest
@@ -6373,12 +6377,12 @@ not looking: a build, a page that loaded slowly, a game that stuttered.
 The Series Kit, written for System Monitor a few days ago, already kept
 the longer columns; nothing drew them.
 
-**The part that needed thought.** On the CPU graph the kernel's time sits
+**The busiest second on a stacked graph.** On the CPU graph the kernel's time sits
 under the user's. Over ten seconds the busiest kernel second and the
 busiest user second are usually different seconds, so adding their two
 highest values marks a moment that never happened. A ring for a stacked
-graph now keeps the highest of the whole stack instead - the second when
-the core was busiest in total - and that is what the tick marks.
+graph now keeps the highest of the whole stack instead, the second when
+the core was busiest in total, and that is what the tick marks.
 
 **Visible impact.** Choose 10 min or 1 hour, and every graph redraws at
 once from what is already kept. The hour fills in over an hour from when
@@ -6389,15 +6393,15 @@ recorder, a later step.
 including the stack's busiest second at 92 where the two parts' highest
 are 40 and 90, and controls where nothing should be marked.
 
-## 27 November 2026 - Four windows into one
+## 27 November 2026 - Four monitor windows replaced by System Monitor
 
 **In short:** Process Viewer, GPU Monitor, Disk Monitor and Network
 Monitor are gone. Each had become a page of System Monitor, and their
 names now open that page, so nothing a person typed or kept stops working.
 
 **What.** The four applications are removed from the system. Typing
-`procs`, `gpumon`, `diskmon` or `netmon` - at the prompt, with `open`, or
-from a Deskbar launcher made before today - opens System Monitor on
+`procs`, `gpumon`, `diskmon` or `netmon` (at the prompt, with `open`, or
+from a Deskbar launcher made before today) opens System Monitor on
 Processes, the GPU, Disks or Network. Processes is no longer one of the
 windows a fresh machine opens at startup, since System Monitor already is.
 
@@ -6412,12 +6416,12 @@ manager both ask. It already sent `editor` to the Text Editor. Now it
 answers the four old names with System Monitor's file and a second value,
 the page, which both callers put before the rest of the words.
 
-**What was not thrown away.** Each old window's suite held checks the new
-one did not. Process Viewer's - a row's file and threads, how each process
-draws, Nebula's own memory, a column dragged wider and kept, `clocks`, the
-processor's speed setting at boot - moved into System Monitor's suite
+**What was kept and what went.** Each old window's suite held checks the new
+one did not. Process Viewer's checks (a row's file and threads, how each
+process draws, Nebula's own memory, a column dragged wider and kept,
+`clocks`, the processor's speed setting at boot) moved into System Monitor's suite
 before its own was deleted. GPU Monitor's suite was mostly about the GPU's
-programs and the rendering modes, not the window, so it stays, renamed
+programs and the rendering modes, with little on the window, so it stays, renamed
 `x86-gpu`. And code that only those windows used went with them: the
 sampler's mode for showing a single part, and the table's frameless look.
 
@@ -6448,8 +6452,8 @@ and on hearing what that would cost chose this instead: "so i might have
 the jetski icon but its not really installed ... so upon clicking it will
 download from the packages server the first time".
 
-**What else changed with it.** The boot's update now keeps asking the
-server for half an hour rather than once, and `make netboot` starts the
+**What else changed with it.** The boot's update used to ask the server
+once, and now keeps asking for half an hour. And `make netboot` starts the
 package server itself, so the case that started this cannot happen the
 same way twice.
 
@@ -6464,15 +6468,15 @@ and opened.
 ## 27 November 2026 - When an application does not start, a window says why
 
 **In short.** An application you start that cannot open now says why in a
-small window - what went wrong in plain words, the system's own words
-beneath, and a button that fixes it where one can: Update and open, Try
+small window. It gives what went wrong in plain words, the system's own
+words beneath, and a button that fixes it where one can: Update and open, Try
 again, Show in Tracker, Show the log. And two installs of the same package
 no longer step on each other.
 
 **What.** Until now a failed start showed "did not start" on its Deskbar
 button for three seconds, and the reason went only to the log. Now the
-window manager writes down what it knows - the program, its name and
-picture, the system's sentence, the package that would update it - and
+window manager writes down what it knows (the program, its name and
+picture, the system's sentence, the package that would update it) and
 opens a window over it. Four cases: made for another Kosmos (Update and
 open, the download shown in the window, then the application opened; or,
 with no package server, what to do instead); its program gone (Show in
@@ -6481,7 +6485,7 @@ error quoted); and an install on request that failed (Try again). Only for
 starts a person asked for: the desktop's own list, a program at the
 prompt and an automation say their failures where they always did.
 
-**The race.** The boot's update and a click could install the same package
+**Two installs at once.** The boot's update and a click could install the same package
 at the same moment, both writing beside the same folder. Now whoever is
 installing a package leaves a note in `/Temporary`; anyone else waits for
 it, shows its progress as their own, and finds the package already there.
@@ -6495,7 +6499,7 @@ was drawn then and waited for install on request, which it also serves.
 
 **Found on the way.** The first version opened its window from inside
 the loop that steps launches, which stepped the loop again and resumed a
-launch that had already finished - a desktop bug that would have shown as
+launch that had already finished. On the desktop that would have shown as
 a stray "cannot resume dead coroutine". Failures are now queued and opened
 on the next pass.
 
@@ -6508,8 +6512,8 @@ the prompt given none.
 ## 27 November 2026 - A private window
 
 **In short.** JetSki can now open a private window: `wm jetski:--private`.
-Whatever a page does in it - cookies, the storage a site keeps, the
-history, the tabs to reopen - lives in memory and is gone when the window
+Whatever a page does in it (cookies, the storage a site keeps, the
+history, the tabs to reopen) lives in memory and is gone when the window
 closes. And the part of WebKit that talks to the network is not even
 handed `/Home`, so it has nowhere to write those things by mistake.
 
@@ -6517,10 +6521,11 @@ handed `/Home`, so it has nowhere to write those things by mistake.
 browsing", and agreed the whole design (`docs/private.md`). This is its
 first step, P1. A private window is a JetSki process of its own. It tells
 the WebKit Kit, before its first page, that it is private: WebKit then
-keeps its data in memory, the way every browser's private mode does. What
-is Kosmos's own is the next part: WebKit's network process - the one that
-writes cookies, the cache and site data - is started without `/Home` at
-all. Other browsers promise not to write; this one is not given the place.
+keeps its data in memory, the way every browser's private mode does. The
+next part is Kosmos's own. WebKit's network process, the one that writes
+cookies, the cache and site data, is started without `/Home` at all.
+Other browsers promise not to write there. This one is never given the
+place.
 
 Two things it did need from `/Home` are brought another way. The
 certificates a person added are read by JetSki and handed over in a piece
@@ -6532,22 +6537,22 @@ shield's monthly count. The window's tab strip is a deep violet with a
 mask and the word *Private*, and its title ends "- Private".
 
 **Why.** A private window that only promises not to write is as private as
-its code is careful. Not handing the network process `/Home` turns the
-promise into something that could not have happened otherwise, which is
-how Kosmos prefers its guarantees.
+its code is careful. When the network process is never handed `/Home`,
+writing there cannot happen at all, and Kosmos prefers its guarantees
+that way.
 
 **Visible impact.** `wm jetski:--private` opens it; the menu item,
 Control-Shift-N, *Open link in a private window* and a launcher come in P2.
 
 **Measured.** The new suite, `x86-private`, has a private window visit a
 page that leaves a word made for that run every way a page can, turns the
-machine off and on, has an ordinary window do the same with another word -
+machine off and on, has an ordinary window do the same with another word,
 and then reads every byte of `/Home`'s disk. The private word is nowhere;
 the ordinary one is in the cookies file and in the site storage. 31
-seconds. Two deliberate breaks - JetSki never telling WebKit, and JetSki
-writing the history - each put the private word on the disk.
+seconds. Two deliberate breaks, JetSki never telling WebKit and JetSki
+writing the history, each put the private word on the disk.
 
-## 27 November 2026 - The ways into a private window
+## 27 November 2026 - Opening a private window
 
 **In short.** A private window can now be opened the ways people expect:
 *New private window* in JetSki's menu, Control-Shift-N, *Open link in a
@@ -6558,15 +6563,15 @@ you ask, and what it cannot hide. Its Deskbar button wears a small mask.
 **What.** P2 of `docs/private.md`. Every way in goes through the same
 door, `weblink.private`, which starts a JetSki of its own with
 `--private`. The start page is made by JetSki itself and handed to WebKit
-as a `data:` address, so no file on the disk stands between a person and
-the page that tells them what the window does. It also says, in its third
-column, what a private window does not hide - the sites still see your
-address, your network still sees where you go - because a private mode
-that oversells itself is worse than none.
+as a `data:` address, so the page that tells a person what the window
+does depends on no file on the disk. In its third column it also says
+what a private window does not hide: the sites still see your address,
+and your network still sees where you go. A private mode that oversells
+itself is worse than none.
 
 For the mask, the Deskbar needed something new: until now it drew each
 window with its application's picture, so two JetSki windows always looked
-the same. A window can now carry a *badge* - the name of a line icon -
+the same. A window can now carry a *badge*, the name of a line icon,
 which the window manager keeps and passes to the Deskbar, and the Deskbar
 draws it on a violet disc in the picture's corner.
 
@@ -6576,19 +6581,19 @@ them its limits.
 
 **Visible impact.** Control-Shift-N in any JetSki window opens a violet
 one, on its start page. Two small bugs the start page found are fixed for
-every page: a page's title now redraws its tab at once, rather than when
-something else happens to.
+every page: a page's title now redraws its tab at once. Before, the tab
+waited until something else redrew it.
 
 **Measured.** `x86-private` now checks that the private window opens on
 its start page with its title, and that Control-Shift-N in an ordinary
 window opens a second, private JetSki on that page.
 
-## 28 November 2026 - Trackers' cookies refused, and a private window that asks not to be tracked
+## 28 November 2026 - Third-party cookies refused, and do-not-track headers in private windows
 
-**In short.** No JetSki window accepts cookies from third parties any more:
-a cookie belongs to the site whose page you are on, and a tracker's cookie
-embedded in that page is refused - including the ones kept before today,
-which are never sent again. A site that needs them, as some sign-ins do,
+**In short.** No JetSki window accepts cookies from third parties any more.
+A cookie belongs to the site whose page you are on, and a tracker's cookie
+embedded in that page is refused. That includes the ones kept before
+today, which are never sent again. A site that needs them, as some sign-ins do,
 can be allowed them from the shield. A private window allows no site past
 its lists or its cookies, and every request it makes says "do not track
 me, do not sell my data".
@@ -6600,8 +6605,8 @@ on. A patch to WebKit (0047) adds the two things it lacked: a list of
 sites allowed cross-site cookies, read from a file the shield's new switch
 writes, and the `Sec-GPC` and `DNT` headers on a private window's
 requests. A private window's network process cannot reach `/Home` at all,
-so it cannot read that list - nothing allowed by construction, not by a
-check.
+so it cannot read that list. Nothing is allowed there, and no check is
+needed to make sure of it.
 
 **Why.** Third-party cookies are how a tracker recognises the same person
 on a thousand unrelated sites. Refusing them costs ordinary browsing
@@ -6620,23 +6625,23 @@ ordinary window and a private one. Switching the shield's two switches
 brings both back, which proves the checks can see them, and the private
 window's requests carry both headers. 56 seconds.
 
-## 28 November 2026 - What WireGuard is made of
+## 28 November 2026 - WireGuard's cryptography in the Crypto Kit
 
 **In short.** The first step of a VPN for Kosmos is done: the Crypto Kit
 now has every piece of arithmetic WireGuard is built from. Nothing a
-person sees has changed yet; what changed is that the next step, the
-protocol itself, can be written on parts that are already proven.
+person sees has changed yet. The next step, the protocol itself, can now
+be written on parts that are already proven.
 
 **What.** WireGuard uses a small, fixed set of primitives and nothing
-else. Kosmos had most of them for HTTPS - ChaCha20, Poly1305, X25519 - and
+else. Kosmos had most of them for HTTPS (ChaCha20, Poly1305, X25519) and
 lacked four: the two put together as one sealed-box operation (an AEAD),
 the variant of it with a longer nonce, the hash BLAKE2s, and the key
 derivation built on that hash. All four are in the kit, in C, as the rule
 for anything cryptographic says.
 
 **Why.** WireGuard was chosen over OpenVPN and IPsec because it is small
-enough to understand whole, and its cryptography is not negotiable - one
-suite, no options - so there is exactly one way for each piece to be
+enough to understand whole, and its cryptography is fixed (one suite, no
+options), so there is exactly one way for each piece to be
 right. Building the pieces first, alone, means that when the handshake
 fails in the next step, the arithmetic is not one of the suspects.
 
@@ -6645,50 +6650,50 @@ Deskbar and `vpn` at the prompt come in V5.
 
 **Measured.** About four thousand checks, on the Mac's own processor and
 again on an Intel one through Rosetta. The sealed box is held to Google's
-Wycheproof vectors - 502 that must seal to the expected bytes and 120
+Wycheproof vectors: 502 that must seal to the expected bytes, and 120
 forgeries that must be refused, with nothing written when they are. The
 hash is held to Python's copy of BLAKE2's reference code, and to the one
 value every WireGuard implementation carries: the hash of the protocol's
 own name. Five deliberate breaks, one at a time, each made the test fail.
 
-## 28 November 2026 - WireGuard, spoken by Kosmos
+## 28 November 2026 - The WireGuard Kit
 
 **In short.** Kosmos can now speak WireGuard. A piece of the system, the
-WireGuard Kit, carries out the whole protocol - the handshake, sealing
+WireGuard Kit, carries out the whole protocol: the handshake, sealing
 and opening every packet, and all the clocks that decide when to make new
-keys - and it has talked to the real thing, wireguard-go, a thousand
-packets each way, in both directions. It does not reach the network yet:
-that is the next step, when Kosmos's network stack learns to send some
+keys. It has talked to the real thing, wireguard-go, a thousand packets
+each way, in both directions. It does not reach the network yet. That is
+the next step, when Kosmos's network stack learns to send some
 traffic through a tunnel.
 
 **What.** WireGuard is two messages to agree on keys, then every IP
 packet sealed with ChaCha20-Poly1305 and numbered, so a copy replayed by
 an attacker is noticed. Around that is a small set of timers: new keys
 every two minutes, a handshake retried after five seconds of silence and
-given up after ninety, a keepalive so the server does not wonder, and
+given up after ninety, a keepalive so the server keeps hearing from it, and
 every key forgotten after nine minutes alone. The kit does all of that
 without owning a socket or a clock: it is handed bytes and the time and
 hands bytes back. That is what lets the same code run inside Kosmos and,
 today, in a test on the Mac.
 
 **Why.** A protocol is only right if the other side agrees, and two
-copies of the same code always agree with each other. The proof is that
-case exactly: with one byte of a label changed, the kit still talked to
-itself happily, and only wireguard-go refused it. So the reference is
+copies of the same code always agree with each other. That happened
+here: with one byte of a label changed, the kit still talked to itself
+without trouble, and only wireguard-go refused it. So the reference is
 wireguard-go itself, run as a small program on its own private network
-stack - which needs no root, so it ran with nobody at the keyboard.
+stack. That needs no root, so it ran with nobody at the keyboard.
 
 **Visible impact.** None yet; the VPN page and the Deskbar's key come in
 V5.
 
 **Measured.** A handshake in about 25 milliseconds against wireguard-go.
 ChaCha20 now runs four blocks at once on the processor's vector unit, so
-sealing a full packet takes 1.77 microseconds instead of 2.57 - about six
-gigabits a second on one core, far more than any connection it will
-carry. Six deliberate breaks of the kit, one at a time, each failed the
+sealing a full packet takes 1.77 microseconds instead of 2.57. That is
+about six gigabits a second on one core, far more than any connection it
+will carry. Six deliberate breaks of the kit, one at a time, each failed the
 test.
 
-## 28 November 2026 - A second way out: the tunnel interface
+## 28 November 2026 - The tunnel interface
 
 **In short.** Kosmos's network stack can now send traffic two ways: out
 through the network card, as always, or into a tunnel. Which way is
@@ -6712,7 +6717,7 @@ sender. A connection keeps the way it opened on, so switching a VPN on
 does not break one already open. Names are looked up through the
 tunnel's DNS while it is up. And there is a **kill switch**: while the
 tunnel is meant to be up and is not, anything headed into it is dropped
-and counted, rather than quietly sent out in the clear.
+and counted. None of it goes out in the clear.
 
 **Why.** Every one of those is a way a VPN can leak: a name lookup sent
 to the café's DNS, a packet with the wrong sender, traffic in the clear
@@ -6739,7 +6744,7 @@ run.
 **Visible impact.** None yet; the VPN appears in Network and the Deskbar
 in V5.
 
-## 28 November 2026 - The VPN works: `wgd`
+## 28 November 2026 - `wgd`, the VPN server
 
 **In short.** Kosmos can now connect to a WireGuard VPN server and send
 its traffic through it. A small server, `wgd`, holds the connection; the
@@ -6783,8 +6788,8 @@ The router records every packet that leaves the machine. While the VPN is
 on, everything recorded must be WireGuard traffic to the server, and it
 is. Then the server is stopped and the VPN switched on again. It stays
 "connecting", and with the kill switch on, a connection and a datagram
-tried in that state are dropped, not sent in the clear. Fifteen checks,
-in eight seconds. Two controls prove the checks bite: with the door's
+tried in that state are dropped. Neither goes out in the clear. Fifteen
+checks, in eight seconds. Two controls show the checks work: with the door's
 check removed, the tunnel test fails; with the kill switch left off, the
 VPN test catches the leaked packets on the wire.
 
@@ -6802,7 +6807,7 @@ now checks first.
 **Visible impact.** Still none in a window: `vpn` at the prompt says what
 is on. Network's VPN page and the Deskbar's key are the next step, V5.
 
-## 28 November 2026 - The VPN from the desktop
+## 28 November 2026 - The VPN in Network and the Deskbar
 
 **In short.** The VPN can now be used without a prompt. A provider's
 configuration file opens in Network, one button adds it, and a switch
@@ -6829,7 +6834,7 @@ key goes into the keyring and is never written anywhere else.
   above, so the window, the prompt and a file opened from Tracker cannot
   disagree about what a `.conf` says.
 
-**Why.** A VPN people use has to be a switch, not a command. And the file
+**Why.** For people to use a VPN, it has to be a switch. And the file
 a provider hands out contains the private key in plain text, so the step
 that matters most is what happens to it: it goes into the keyring, and the
 copy Kosmos keeps holds everything else.
@@ -6848,7 +6853,7 @@ One thing the test found: the window manager had never been given the
 VPN's door, so nothing it started could reach the VPN at all. It has it
 now.
 
-## 28 November 2026 - A VPN that stays on
+## 28 November 2026 - The kill switch at boot, after a restart and after a crash
 
 **In short.** A VPN with its kill switch on now really keeps everything
 inside it: from the moment it is asked for, through a restart, and even if
@@ -6873,23 +6878,24 @@ reconnecting.
   this machine is now.
 
 **Why.** A kill switch that lets traffic out at boot, or when its own
-server crashes, is one that fails exactly when it matters.
+server crashes, fails at the moments it is there for.
 
 **Visible impact.** A machine that went down with a VPN on comes up with
 it on and the shield in the Deskbar. If `wgd` crashes, the machine stays
-off the network rather than quietly using it, until it is restarted.
+off the network until it is restarted. It does not quietly use the
+network meanwhile.
 
 **Measurements.** With the wire cut for two seconds and the machine coming
 back to the server from a different port, a page came through 9 ms later
 with no new handshake. With `wgd` stopped and a connection and a datagram
 tried, nothing reached the wire.
 
-## 28 November 2026 - Memory given back
+## 28 November 2026 - Returning freed memory
 
 **In short.** Diego's words on 14 November were "i dont want memory
 leaks", and that memory should be "returned to the OS when not needed
-anymore". Three pieces now do that. Freed memory goes back to the machine,
-not only freed blocks. The browser is told when the machine runs short and
+anymore". Three pieces now do that. Freed memory goes back to the machine
+even when the block it sits in is still partly used. The browser is told when the machine runs short and
 empties its caches. And a test opens and closes the browser and checks
 that it leaves nothing behind.
 
@@ -6938,12 +6944,12 @@ folders, its files and its name, at `/Drives`, read only like FAT.
   its files, files bigger than four gigabytes, and files whose clusters
   sit end to end with nothing written in the table about them.
 - **The stick's name and free space.** exFAT keeps its name in the top
-  folder rather than at the start of the volume, and keeps a map of which
-  clusters are used rather than a count. Both are read, so the Drives
+  folder, and the start of the volume does not hold it. For free space it
+  keeps a map of which clusters are used, with no count. Both are read, so the Drives
   window says how full the stick is, exactly.
 - **Bytes never written read as zeros.** exFAT lets a file be longer than
   what was written into it. The rest reads as zeros, as the specification
-  says, rather than whatever was on the stick before.
+  says. Whatever was on the stick before never shows through.
 
 **Why.** Diego asked for his drives to open in Kosmos, and the ones he
 has are FAT32 or exFAT. This is the first part of daily driver item 8;
@@ -6962,20 +6968,20 @@ matches what macOS counts, to the byte.
 
 **In short.** A stick formatted by Windows is usually NTFS, and Kosmos
 could show one but not open it. Now it opens at `/Drives`, read only,
-through ntfs-3g - the library Linux reads NTFS with - unchanged.
+through ntfs-3g, the library Linux reads NTFS with, unchanged.
 
 **What.**
 - **ntfs-3g brought into the tree as released**, and run in a server of
   its own. Kosmos supplies the one thing the library asks of a system: how
   to read sectors, here from the USB driver. The library is 30 MB with
-  what it needs, so it lives on the disk as a package, not in the system's
-  image; without it an NTFS stick is still listed, just not opened.
+  what it needs, so it lives on the disk as a package and is left out of
+  the system's image. Without it an NTFS stick is still listed, just not opened.
 - **Names as Windows has them**: spelled as the stick spells them, found
   in any case, and without the short `HOLIDA~1.TXT` names Windows keeps
   beside long ones.
-- **BitLocker** - Windows' encryption - is listed so the drive does not
+- **BitLocker**, Windows' encryption, is listed so the drive does not
   look broken, and never opened.
-- **A bug that was not NTFS's**: a folder of more than twelve files on any
+- **A bug outside NTFS**: a folder of more than twelve files on any
   stick never finished listing. The test's folder of forty found it.
 
 **Why.** Diego asked for NTFS three times, the last on 15 November with
@@ -6997,16 +7003,16 @@ search those words would make, then pages you have visited whose address or
 title has them, then your favorites. Up and Down choose, Return goes.
 
 **What and why.** It is the first of the four browser basics left (daily
-driver 3). The list itself is a piece of the UI kit, `ui.suggestions`, not
-JetSki's: Mail's address suggestions and the IDE's name suggestions each
-draw their own today, and they are to move onto this one, so there is one
-list of the kind in the system rather than three.
+driver 3). The list itself is a piece of the UI kit, `ui.suggestions`,
+outside JetSki. Mail's address suggestions and the IDE's name suggestions
+each draw their own today, and they are to move onto this one, so the
+system will have one list of the kind where today it has three.
 
 **What you see.** A rounded list under the field, the chosen row in the
 accent colour, each history page with its day ("today", "yesterday").
 
-**Measurements.** History is read once when you start typing - the newest
-400 pages - and searched in memory after, so a key costs no disk messages.
+**Measurements.** History is read once when you start typing (the newest
+400 pages) and searched in memory after, so a key costs no disk messages.
 
 ## 29 November 2026 - JetSki reopens each tab with its Back and Forward
 
@@ -7020,24 +7026,24 @@ history as bytes and take them back, which is what Safari reopens windows
 from; JetSki keeps them in a file a tab beside its list of tabs.
 
 **What the test found.** Saving at the moment an address changed saved a page
-still on its way, and WebKit reloaded it as a new page on reopening - Forward
-lost. Saving again when the page finishes fixed it.
+still on its way, and WebKit reloaded it as a new page on reopening, so
+Forward was lost. Saving again when the page finishes fixed it.
 
 **Not kept.** Where the page you were looking at was scrolled to: WebKit
 records that only when you leave a page.
 
 
-## 29 November 2026 - A server that dies is started again
+## 29 November 2026 - Restarting a server that dies
 
-**In short.** When one of Kosmos's servers dies, `init` - the first process,
-which starts all the others - now starts it again, and everyone who was
+**In short.** When one of Kosmos's servers dies, `init`, the first process,
+which starts all the others, now starts it again, and everyone who was
 using it carries on. The first two to do this are the program store and the
 library store, which serve every program and library in the system.
 
 **What and why.** This is the property a microkernel is for: a server is
 only a process, so a crash in one need not take the machine with it.
 Nebula already kept a dead server's door open, and answered whoever was
-waiting on it. Until now nobody walked back through it. `init` now remembers
+waiting on it. Until now nothing started the server again. `init` now remembers
 how it started each server, with which doors and which rights, and starts
 it again the same way.
 
@@ -7050,18 +7056,18 @@ so it waits for its own step.
 
 **Visible impact.** `kill binfs` at the prompt, and the next command still
 runs. Next: `service restart`, `stop` and `start` at the prompt, then each
-server made to come back in turn - the VPN and the network first.
+server made to come back in turn, the VPN and the network first.
 
 ## 29 November 2026 - `service`, at the prompt
 
-**In short.** `service` lists every server and driver Kosmos runs - whether
-it is running, for how long, how often it has died - and restarts, stops
+**In short.** `service` lists every server and driver Kosmos runs (whether
+it is running, for how long, how often it has died) and restarts, stops
 and starts them by name: `service restart net`.
 
 **What and why.** init started every one of them and knows how, so it is the
 one to ask. But init spent its life waiting for a child to end, and a
 process waiting there hears nothing else. Nebula now tells a parent that a
-child ended with a pulse - QNX's way - on an endpoint the parent chose, so
+child ended with a pulse, as QNX does, on an endpoint the parent chose, so
 init waits in one place for both: a question from `service`, or a death.
 
 **Visible impact.** `service` prints the list; a server stopped with it
@@ -7069,13 +7075,13 @@ stays stopped, and is not mistaken for one that crashed. Most servers say
 "does not come back yet": each is made to survive a fresh copy of itself in
 its own step, the VPN and the network first.
 
-## 29 November 2026 - The VPN survives its own crash
+## 29 November 2026 - The VPN server restarted after a crash
 
 **In short.** If the VPN's server dies, Kosmos starts it again and the VPN
 that was on comes back on by itself. Meanwhile nothing leaks around it.
 
 **What and why.** Until today a dead VPN server left the machine cut off
-from the network until the next boot - safe, but a reboot for a crash. The
+from the network until the next boot. That was safe, but it meant a reboot for a crash. The
 new server has to know which VPN was on, and the one that knew just died.
 So the VPN server now leaves a note with the network stack, which outlives
 it: the VPN's settings, never its key. A fresh copy reads the note, takes
@@ -7084,11 +7090,11 @@ the key from the keyring, and connects.
 **Visible impact.** `kill wgd`: the tunnel goes down, the machine stays
 held, and a moment later the tunnel is back.
 
-## 29 November 2026 - Discovery survives its own crash
+## 29 November 2026 - The discovery server restarted after a crash
 
 **In short.** If the server that tells the network what this machine
 offers dies, Kosmos starts it again, and Macs nearby still see the machine's
-shared folders - nobody else is asked to do anything.
+shared folders. Nothing else has to do anything.
 
 **What and why.** Two things stood in the way. The network stack kept the
 dead server's port for ever, because nobody told it the server had died, so
@@ -7097,7 +7103,7 @@ handed to whoever asks for it next. And the file sharing server announces
 itself once, at start, so a fresh copy knew nothing to announce. Now init
 keeps one page of memory for the discovery server that outlives it, the
 server writes down there what it was asked to announce, and a fresh copy
-reads it back - checking each entry as if it were a new request, in case
+reads it back. It checks each entry as if it were a new request, in case
 the old one died halfway through writing.
 
 **Visible impact.** `kill mdnsd` while sharing: a second later the machine
@@ -7105,13 +7111,13 @@ is announced again on the network, unasked. The same page-that-outlives
 pattern is what the notification server needs next.
 
 **Measured.** The discovery suite does it on a wire of its own: killed,
-started again, the port let go, announced and answered for - 48 s for all
-15 checks.
+started again, the port let go, announced and answered for. All 15 checks
+take 48 s.
 
-## 29 November 2026 - The network survives its own crash
+## 29 November 2026 - The network stack restarted after a crash
 
-**In short.** If the network stack - the server every connection goes
-through - dies, Kosmos starts it again, the machine gets its address back,
+**In short.** If the network stack, the server every connection goes
+through, dies, Kosmos starts it again, the machine gets its address back,
 and you can Telnet or VNC into it again a few seconds later.
 
 **What and why.** A new stack knows nothing of the old one's connections,
@@ -7121,8 +7127,8 @@ from where the last one stopped, kept in a page of memory init holds. The
 address has to come back, so that page also says whether it came from DHCP
 or was typed in. The card's driver was still holding the dead stack's
 connection to it and refused the new one; now a driver lets go once the
-process that held it has ended. And the programs that wait for visitors -
-Telnet, VNC, the web server - used to stop for good; now they notice their
+process that held it has ended. And the programs that wait for visitors
+(Telnet, VNC, the web server) used to stop for good; now they notice their
 listener is gone and listen again.
 
 **Visible impact.** `kill net`, typed even from a Telnet session: that
@@ -7132,18 +7138,18 @@ session ends, and a second one opened a few seconds later works.
 handed over, and pings answered again; Telnet answered again inside a
 minute. Each check fails when the piece it covers is taken out.
 
-## 29 November 2026 - Sound survives its own crash
+## 29 November 2026 - The audio server restarted after a crash
 
 **In short.** If the audio server dies, Kosmos starts it again and the
-music, the game or the film carries on after a gap of about half a second -
+music, the game or the film carries on after a gap of about half a second,
 at the volume it was set to, and without the program doing anything.
 
 **What and why.** A program never talks to the audio server while it plays:
 it writes its sound into a strip of its own memory that the server reads.
 So when the server dies nobody is told, and the many pieces that write
-sound - a synthesizer's thread, a film player's, a game engine - would each
+sound (a synthesizer's thread, a film player's, a game engine) would each
 have had to notice. Instead the one library every program opens sound
-through now keeps an eye on what it opened: when sound stops being taken
+through now watches what it opened: when sound stops being taken
 for half a second, it asks the server, and a fresh server that does not
 know the stream is handed the same memory again under the same number. The
 server writes down each stream's volume, the master volume and the chosen
@@ -7157,23 +7163,24 @@ under its own number, at the volume it had. Each part fails its check when
 taken out.
 
 
-## 29 November 2026 - One clock for every sound
+## 29 November 2026 - One media clock
 
 **In short.** Kosmos now has a single clock for sound and time that every
-program can read for free, the first piece of recording and of a BeOS-style
-media graph.
+program can read for free. It is the first piece of recording and of a
+BeOS-style media graph.
 
 **What and why.** To record over a song, or to start a note exactly where a
-key was pressed, every program has to agree on what time it is - and on the
-time the speaker is actually at, not the time on the wall. The audio server
+key was pressed, every program has to agree on what time it is. That time
+is the one the speaker has actually reached, which is not the time on the
+wall. The audio server
 now writes that time into a page of memory that any program can look at,
 without asking: how far the sound has played, and when. While sound plays,
 it follows the speaker; while it does not, it carries on by the machine's
 counter; it never jumps or goes back, and it keeps going if the audio server
 dies and is started again.
 
-**Visible impact.** None yet on screen. It is what recording (Recorder),
-overdubbing and notes played at their exact sample are going to stand on.
+**Visible impact.** None yet on screen. Recording (Recorder), overdubbing
+and notes played at their exact sample will be built on it.
 
 **Measured.** In QEMU: the clock went at exactly the counter's pace with
 nothing playing, within 0.2% of it with a note playing, and was 3 ms from
@@ -7181,7 +7188,7 @@ where it should have been after the audio server was killed and started
 again.
 
 
-## 29 November 2026 - The prompt becomes a real shell
+## 29 November 2026 - A shell at the prompt
 
 **In short.** The line you type at `kosmos>` is now run by a proper shell:
 programs can be joined with `|`, their output sent to a file with `>`, and
@@ -7221,7 +7228,7 @@ prompt as it does in a program, so a kit can be tried in one line.
 only on ARM, which the gate leaves out for now), and 655 on the library on
 the Mac.
 
-## 29 November 2026 - Windows' files, from Kosmos
+## 29 November 2026 - Windows' files at `/Drives`
 
 **In short.** On a computer where Windows and Kosmos share one disk, as on
 the ThinkCentre M700, Windows' files now appear at `/Drives` and in
@@ -7229,8 +7236,8 @@ Tracker, read only, the same way a USB stick's do.
 
 **What.** The drive server, which finds the filesystems on USB sticks, now
 also looks at the computer's own SATA disks. On those it reads only the
-partitions a person keeps files in - the ones Windows gives a drive letter
-- and hands an NTFS one to the NTFS server, which reads it with
+partitions a person keeps files in, the ones Windows gives a drive letter,
+and hands an NTFS one to the NTFS server, which reads it with
 `libntfs-3g` as it reads a stick.
 
 **Why.** The M700's disk has Windows on it, beside Kosmos's `/Home`, and a

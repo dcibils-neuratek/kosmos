@@ -21,32 +21,32 @@
 <p class="part">The Kosmos Book</p>
 <h1>The Kosmos Operating System</h1>
 </div>
-<p class="lead">How to use Kosmos, how to write for it, and how it works underneath - every server, kit, device and application, and the reasons behind each of them.</p>
+<p class="lead">How to use Kosmos, how to write programs for it, and how it works underneath: every server, kit, device and application, and the reasons behind each of them.</p>
 </header>
 
 <div class="intro">
 <p>Kosmos is an operating system for 64-bit machines: a small kernel, Nebula, that knows threads, address spaces, messages and capabilities and nothing else; servers and drivers that run as ordinary processes; kits that applications are built from; and a desktop, Astra, drawn by all of them together. Applications are written in Lua, and what must be fast is written in C underneath them.</p>
 
-<p>The book is laid out the way the Be Book was: by area rather than as one long tutorial, so each part can be read on its own. Every example marked as one to try is typed at a real Kosmos prompt by the system's own tests, and the page is held to what it prints.</p>
+<p>The book is laid out by area, the way the Be Book was, so each part can be read on its own. Every example marked as one to try is typed at a real Kosmos prompt by the system's own tests, and the tests check that the page shows what the prompt prints.</p>
 </div>
 
-<p class="prologue-link"><a href="prologue/index.html">Prologue: the road here</a>
+<p class="prologue-link"><a href="prologue/index.html">Prologue</a>
 <span>by Diego Cibils - from tinkering with processors, memory and sound cards, through terminals, GUIs, kernels, SGI's 3D and BeOS, to the operating systems of today, why all of it led to building one, and the ideas the rest of the book follows from.</span></p>
 
 <div class="parts">
 
 <section>
-<h2>Prologue: the road here</h2>
-<p>In the designer's own words, before the system itself.</p>
+<h2>Prologue</h2>
+<p>Diego Cibils on how Kosmos came about, in his own words.</p>
 <ul>
 <li><a href="prologue/index.html">How I found out what an operating system was</a> - processors, memory, sound cards</li>
 <li><a href="prologue/terminal-to-gui.html">From the terminal to the GUI</a> - Unix, DOS, the Alto, the Mac, Windows, X</li>
 <li><a href="prologue/kernels.html">Kernels and microkernels</a> - Mach, QNX, L4, seL4, NT, XNU</li>
-<li><a href="prologue/3d.html">Machines that drew in three dimensions</a> - SGI, IRIX, OpenGL, 3dfx, Vulkan</li>
+<li><a href="prologue/3d.html">Silicon Graphics and 3D</a> - SGI, IRIX, OpenGL, 3dfx, Vulkan</li>
 <li><a href="prologue/ones-that-got-away.html">The ones that got away</a> - OS/2, BeOS, NeXT, Plan 9, the Amiga</li>
 <li><a href="prologue/today.html">Where operating systems are now</a> - what got better, and what got slower</li>
 <li><a href="prologue/why-my-own.html">Why I built my own</a> - all of it gathered into one decision</li>
-<li><a href="prologue/ideas.html">The ideas underneath</a> - what Kosmos aims at, and where each idea came from</li>
+<li><a href="prologue/ideas.html">The ideas behind Kosmos</a> - what Kosmos aims at, and where each idea came from</li>
 </ul>
 </section>
 
@@ -59,7 +59,7 @@
 <li><a href="using/applications.html">The applications</a> - what each one is for</li>
 <li><a href="using/shell.html">The shell</a> - the prompt, pipes, scripts, with examples</li>
 <li><a href="using/automations.html">Automations</a> - tasks on a trigger, applications driven by name</li>
-<li><a href="using/monitoring.html">Watching the machine</a> - processors, memory, disks, network, GPU</li>
+<li><a href="using/monitoring.html">Monitoring</a> - processors, memory, disks, network, GPU</li>
 <li><a href="using/network.html">The network</a> - addresses, sharing, servers, the VPN</li>
 <li><a href="using/preferences.html">Preferences</a> - looks, desktops, rendering, sound</li>
 <li><a href="using/security.html">Security</a> - capabilities, the keyring, Passwords, what is exposed</li>
@@ -74,7 +74,7 @@
 <li><a href="programming/programs.html">Programs</a> - the prompt's side: arguments, input, output</li>
 <li><a href="programming/namespace.html">Names and files</a> - <code>fs</code>, <code>use</code>, and what a process was handed</li>
 <li><a href="programming/ui-kit.html">The UI kit</a> - windows, widgets, events, menus</li>
-<li><a href="programming/drawing.html">Drawing</a> - surfaces, <code>gfx</code>, pixels that never touch Lua</li>
+<li><a href="programming/drawing.html">Drawing</a> - surfaces, <code>gfx</code>, and drawing pixels from C</li>
 <li><a href="programming/libraries.html">The libraries</a> - every Lua library, by what it is for</li>
 <li><a href="kits/index.html">The kits</a> - every kit, one page each</li>
 <li><a href="programming/c.html">C in an application</a> - a kit of your own, and when it is worth it</li>
@@ -86,7 +86,7 @@
 
 <section>
 <h2>How Kosmos works</h2>
-<p>The machine, from the first instruction up.</p>
+<p>The system from the boot up.</p>
 <ul>
 <li><a href="system/architecture.html">The architecture</a> - the layers, and how a request crosses them</li>
 <li><a href="system/boot.html">The boot</a> - from the firmware to the desktop</li>
@@ -109,15 +109,16 @@
 <p>Why it is the way it is.</p>
 <ul>
 <li><a href="design/why.html">What Kosmos is, and who it is for</a></li>
-<li><a href="design/notes.html">Thirty years of taking notes</a></li>
-<li><a href="design/principles.html">The principles</a> - and why they are not laws</li>
-<li><a href="design/lineage.html">BeOS, QNX and the rest</a> - what was taken, and what was not</li>
+<li><a href="design/notes.html">Notes on other operating systems</a></li>
+<li><a href="design/principles.html">The principles</a> - what each protects and what it costs</li>
+<li><a href="design/lua-and-c.html">Why Lua, and where C</a> - the language split, and what was measured</li>
+<li><a href="design/lineage.html">BeOS, QNX and the rest</a> - what Kosmos took from each</li>
 <li><a href="design/decisions.html">The decisions</a> - the log, explained</li>
 </ul>
 <h2>Appendices</h2>
 <ul>
 <li><a href="appendix/glossary.html">Glossary</a></li>
-<li><a href="appendix/keys.html">Every key</a></li>
+<li><a href="appendix/keys.html">Keyboard shortcuts</a></li>
 <li><a href="appendix/numbers.html">The numbers</a> - sizes, budgets, measurements</li>
 <li><a href="appendix/author.html">About the author</a> - Diego Cibils</li>
 </ul>

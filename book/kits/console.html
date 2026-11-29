@@ -19,9 +19,9 @@
 
 <h2>What it is for</h2>
 
-<p><code>/Devices/console</code> is the one protocol in Kosmos with <b>two implementations</b>. The console server answers it; so does every Terminal window, which mounts itself as its child's <code>/Devices/console</code>, so a program running in a terminal prints to an application and cannot tell. That is the namespace working as intended, and it means the console's protocol has an application at one end of it.</p>
+<p><code>/Devices/console</code> is the one protocol in Kosmos with <b>two implementations</b>. The console server answers it; so does every Terminal window, which mounts itself as its child's <code>/Devices/console</code>, so a program running in a terminal prints to an application and cannot tell. The namespace is meant to work that way. It also means one end of the console's protocol can be an application.</p>
 
-<p>So the layout - <code>user/include/conproto.h</code> - is compiled once, here, against the header itself. The namespace encodes requests with it, the console server and every terminal decode them with it, and there is one definition rather than a definition and a description of it in a second language. Most programs never use the kit directly: they <code>print</code>, and the namespace does the rest.</p>
+<p>So the layout in <code>user/include/conproto.h</code> is compiled once, here, against the header itself. The namespace encodes requests with it, and the console server and every terminal decode them with it. There is one definition, and nothing describes it a second time in another language. Most programs never use the kit directly. They call <code>print</code>, and the namespace does the rest.</p>
 
 <h2>Reaching it</h2>
 
@@ -29,7 +29,7 @@
 
 <h2>An example</h2>
 
-<p>Both halves of the protocol, from one program: a request built as a writer builds it, read back as a terminal reads it, and a reply built as a terminal answers, read back as the writer would - then every error number in the console's own words. It is what a Terminal window does for its child, without the window.</p>
+<p>This program uses both halves of the protocol. It builds a request the way a writer does and reads it back the way a terminal does. Then it builds a reply the way a terminal answers and reads it back the way the writer would. Last, it prints every error number in the console's own words. A Terminal window does the same for its child, with a window around it.</p>
 
 <pre class="code">-- conproto.lua: the console's protocol, both ends.
 
@@ -63,19 +63,19 @@ end</pre>
 
 <dl>
 <dt>con.encode_request{ op, ticks, colour, text } &rarr; bytes</dt>
-<dd>A request as the bytes of a <code>struct con_request</code>. <code>op</code> is one of the operations below; <code>text</code> is cut to <code>con.TEXT_MAX</code> (1024) bytes, and a caller splits a longer write. It answers exactly one value, on purpose: it once answered a second, and Lua expanding that into <code>sys.call_raw</code>'s next argument handed one of the writer's capabilities away with every short write.</dd>
+<dd>A request as the bytes of a <code>struct con_request</code>. <code>op</code> is one of the operations below; <code>text</code> is cut to <code>con.TEXT_MAX</code> (1024) bytes, and a caller splits a longer write. It answers exactly one value on purpose. It once answered a second, Lua expanded that into <code>sys.call_raw</code>'s next argument, and every short write handed one of the writer's capabilities away.</dd>
 
 <dt>con.decode_reply(bytes) &rarr; { error, pointer = { x, y, min_x, max_x, min_y, max_y, buttons, moved } }, or nil and why</dt>
-<dd>A reply's fields. The pointer comes in its device's own units with the range beside them: only the window manager knows how big the screen is, so only it scales.</dd>
+<dd>A reply's fields. The pointer comes in its device's own units with the range beside them. Only the window manager knows how big the screen is, so only the window manager scales it.</dd>
 </dl>
 
 <h2>The server's half</h2>
 
-<p>This is the side a terminal uses, and it is why this is a kit at all.</p>
+<p>A terminal uses this side, and that is why the console's protocol is a kit at all.</p>
 
 <dl>
 <dt>con.decode_request(bytes) &rarr; { op, ticks, colour, text }, or nil and why</dt>
-<dd>A request read. <code>text</code> is clamped to its field however long the sender claimed it was: <code>length</code> is a number another process chose.</dd>
+<dd>A request read. <code>text</code> is clamped to its field however long the sender said it was, because <code>length</code> is a number another process chose.</dd>
 
 <dt>con.encode_reply{ error, seen, line, keys, events, pointer } &rarr; bytes</dt>
 <dd>A reply: <code>keys</code> the bytes typed (up to 64), <code>events</code> key transitions <code>{ code, down }</code> (up to 32), <code>line</code> a line read, <code>seen</code> whether a Control-C went past, and the pointer as above.</dd>
@@ -85,13 +85,13 @@ end</pre>
 
 <dl>
 <dt>con.wait(cap, ticks, out) &rarr; out, or nil and why</dt>
-<dd>One whole <code>WAIT</code> exchange, allocating nothing: the request is built on the C stack and the reply decoded straight into the tables of <code>out</code>, which the caller keeps and passes again. <code>out.keys</code>, <code>out.events</code> (<code>{ code, down }</code>), <code>out.clicks</code> (<code>{ x, y, buttons }</code>, every button transition since the last call, in order) and <code>out.pointer</code> (<code>x</code>, <code>y</code>, the ranges, <code>buttons</code>, <code>moved</code>, <code>wheel</code>, <code>dx</code>, <code>dy</code>, <code>clicks_lost</code>). Whatever reads <code>out</code> must be finished with it before the next call. An error from the console answers nil and its number.</dd>
+<dd>One whole <code>WAIT</code> exchange, and it allocates nothing. The request is built on the C stack and the reply is decoded straight into the tables of <code>out</code>, which the caller keeps and passes again. <code>out.keys</code>, <code>out.events</code> (<code>{ code, down }</code>), <code>out.clicks</code> (<code>{ x, y, buttons }</code>, every button transition since the last call, in order) and <code>out.pointer</code> (<code>x</code>, <code>y</code>, the ranges, <code>buttons</code>, <code>moved</code>, <code>wheel</code>, <code>dx</code>, <code>dy</code>, <code>clicks_lost</code>). Whatever reads <code>out</code> must be finished with it before the next call. An error from the console answers nil and its number.</dd>
 
 <dt>con.watch(console, endpoint) &rarr; true, or nil and why</dt>
 <dd>Asks the console to end a <code>WAIT</code>'s sleep when a caller arrives on <code>endpoint</code> as well. The capability travels with the message and the kernel copies it, so the caller keeps its own.</dd>
 
 <dt>con.message(code) &rarr; sentence</dt>
-<dd>The words for an error number. The protocol carries the number; whoever shows it to a person composes the sentence, and doing it here means two callers do not word the same failure differently.</dd>
+<dd>The words for an error number. The protocol carries the number, and whoever shows it to a person composes the sentence. Doing that here means two callers never word the same failure differently.</dd>
 </dl>
 
 <h2>Constants</h2>
@@ -109,9 +109,9 @@ the console already has a reader
 
 <h2>How it is built</h2>
 
-<p>One file, <code>user/kits/console/con_kosmos.c</code>, against <code>user/include/conproto.h</code>. A request and a reply are each one message, under the 2048 bytes a message holds, which the header asserts at compile time. Colour is a field beside the text rather than an escape code inside it, for two reasons the header records: a server should not have to parse its payload to learn what it means, and the console has more than one writer, so set-colour-then-write would be two operations another process could get between.</p>
+<p>One file, <code>user/kits/console/con_kosmos.c</code>, against <code>user/include/conproto.h</code>. A request and a reply are each one message, under the 2048 bytes a message holds, which the header asserts at compile time. Colour has its own field beside the text. The header gives two reasons it is not an escape code inside the text. A server should not have to parse its payload to learn what it means. And the console has more than one writer, so setting a colour and then writing would be two operations, and another process could get in between them.</p>
 
-<p><code>con.wait</code> exists because of a measurement. The window manager's profile said it made 4.2 KB of garbage a pass, and 3.63 KB of it was the marshalling of this one call - a Lua string for the request and one for the reply, and five tables, sixty times a second. Doing the exchange in C into reused tables took it to 0.6 KB a pass, one collection instead of four, and the worst collecting pass from 5.75 ms to 1.40 ms against a 16 ms frame. When a Lua process is on a deadline, ask what it allocates before asking what language it is.</p>
+<p><code>con.wait</code> exists because of a measurement. The window manager's profile said it made 4.2 KB of garbage a pass, and 3.63 KB of that was the marshalling of this one call: a Lua string for the request, one for the reply, and five tables, sixty times a second. Doing the exchange in C into reused tables brought it down to 0.6 KB a pass, one collection instead of four, and the worst collecting pass from 5.75 ms to 1.40 ms, against a 16 ms frame. Since then, the first question about a Lua process on a deadline is what it allocates. What language it is written in comes after.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="compute.html">Previous: The Compute Kit</a>

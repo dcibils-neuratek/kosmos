@@ -20,18 +20,18 @@
 
 <p>The IDE's Build and the <code>tcc</code> program at the prompt both build with it, through <code>/Kosmos/Libraries/tccbuild.lua</code>. A C application here is two files: the C, which ends in <code>KOSMOS_KIT(name)</code> and so is a kit of its own, and one line of Lua whose header names the image the C was built into (<code>-- kosmos: image build/primes.elf</code>) and calls it. The IDE's templates Primes, Plasma, Mandelbrot and SumBothWays are built this way.</p>
 
-<p><b>TinyCC writes a file; Kosmos starts it.</b> The kit compiles and links in the caller's process and hands back the image in a region. Nothing is written into memory and run: the image is written to the disk and started as any other program is, in a process of its own, by its header.</p>
+<p><b>TinyCC writes a file; Kosmos starts it.</b> The kit compiles and links in the caller's process and hands back the image in a region. Nothing is written into memory and run there. The image is written to the disk and started like any other program, in a process of its own, by its header.</p>
 
 <h2>Reaching it</h2>
 
 <pre class="code">local tccbuild = use("/Kosmos/Libraries/tccbuild.lua")   -- the door most will use
 local tcc      = use("/Kosmos/Kits/tcc")                 -- the kit itself</pre>
 
-<p><b>It is in the full image only</b> (<code>make qemu</code>, <code>make x86</code>; not <code>FULL=0</code>, whose <code>kits tcc</code> says there is no such kit), and a build needs <b>the developer files</b> in <code>/Home/Developer</code> - this build's runtime, its headers, <code>head.o</code> and <code>libgcc.a</code> - which <code>make install-apps</code> puts on the QEMU disk and a stick carries. They must be this build's: <code>tccbuild</code> holds the runtime's protocol stamp to the system's own and refuses a pack from another build in words.</p>
+<p><b>It is in the full image only</b> (<code>make qemu</code>, <code>make x86</code>; not <code>FULL=0</code>, whose <code>kits tcc</code> says there is no such kit), and a build needs <b>the developer files</b> in <code>/Home/Developer</code> (this build's runtime, its headers, <code>head.o</code> and <code>libgcc.a</code>), which <code>make install-apps</code> puts on the QEMU disk and a stick carries. They must be this build's: <code>tccbuild</code> holds the runtime's protocol stamp to the system's own and refuses a pack from another build in words.</p>
 
 <h2>An example</h2>
 
-<p>A program that builds a C program: it writes a small C application into <code>/Home/Hello</code>, builds it once a semicolon short so the problem TinyCC reports is printed with its line, builds it again whole, and writes the Lua line that starts it. Save it as <code>/Home/makehello.lua</code>, type <code>cd /Home</code> and <code>./makehello.lua</code>, and then do what it says last - <code>cd /Home/Hello</code> and <code>./hello.lua</code>, which prints what the C worked out:</p>
+<p>A program that builds a C program: it writes a small C application into <code>/Home/Hello</code>, builds it once a semicolon short so the problem TinyCC reports is printed with its line, builds it again whole, and writes the Lua line that starts it. Save it as <code>/Home/makehello.lua</code>, type <code>cd /Home</code> and <code>./makehello.lua</code>, and then do what it says last: <code>cd /Home/Hello</code> and <code>./hello.lua</code>, which prints what the C worked out:</p>
 
 <pre class="code">local tccbuild = use("/Kosmos/Libraries/tccbuild.lua")
 local files    = use("/Kosmos/Libraries/files.lua")
@@ -94,7 +94,7 @@ print("now: cd " .. folder .. " and ./hello.lua")</pre>
 
 <dl>
 <dt>tcc.build{ sources, includes, link, prelude, defines, base, reader } &rarr; result</dt>
-<dd>Compiles <code>sources</code> (paths) and links them with <code>link</code> - <code>head.o</code> first, so that the image's entry lands where the kernel starts every image - into one image. <code>includes</code> are the folders <code>#include</code> searches; <code>prelude</code> a header read before every source; <code>defines</code> a list of <code>"name=value"</code> or <code>"name"</code>, as <code>-D</code>; <code>base</code> the address the image is linked at, this machine's when left out. <code>reader(path)</code> answers every file TinyCC opens with the address and size of its bytes mapped in this process, or nil when there is no such file - so a header or the 21 MB runtime reaches TinyCC without passing through Lua. The result: <code>ok</code>; <code>problems</code>, a list of <code>{ file, line, severity, text }</code> in TinyCC's own words, taken from its error callback one at a time rather than parsed back out of printed output; and, when it linked, <code>image = { cap, at, size }</code>, a region holding the image with Kosmos's header stamped in.</dd>
+<dd>Compiles <code>sources</code> (paths) and links them with <code>link</code> into one image, <code>head.o</code> first so that the image's entry lands where the kernel starts every image. <code>includes</code> are the folders <code>#include</code> searches; <code>prelude</code> a header read before every source; <code>defines</code> a list of <code>"name=value"</code> or <code>"name"</code>, as <code>-D</code>; <code>base</code> the address the image is linked at, this machine's when left out. <code>reader(path)</code> answers every file TinyCC opens with the address and size of its bytes mapped in this process, or nil when there is no such file. That way a header or the 21 MB runtime reaches TinyCC without passing through Lua. The result: <code>ok</code>; <code>problems</code>, a list of <code>{ file, line, severity, text }</code> in TinyCC's own words, taken from its error callback one at a time (nothing is parsed back out of printed output); and, when it linked, <code>image = { cap, at, size }</code>, a region holding the image with Kosmos's header stamped in.</dd>
 <dt>tcc.release(image)</dt>
 <dd>The image's region let go, once it has been written.</dd>
 <dt>tcc.protostamp(at, size) &rarr; stamp | nil</dt>
@@ -121,7 +121,7 @@ print("now: cd " .. folder .. " and ./hello.lua")</pre>
 <ul>
 <li>No debugger, and no C++.</li>
 <li>No GCC vector types, so no SIMD loops: those stay in the system's own C, built by GCC.</li>
-<li>Its code is roughly two to three times slower than GCC's at <code>-O2</code> - fast enough for an application's own C, and the reason the system's kits are not built with it.</li>
+<li>Its code is roughly two to three times slower than GCC's at <code>-O2</code>. That is fast enough for an application's own C, and it is why the system's kits are not built with it.</li>
 </ul>
 
 <h2>How it is built</h2>
@@ -129,7 +129,7 @@ print("now: cd " .. folder .. " and ./hello.lua")</pre>
 <ul>
 <li><b>TinyCC, vendored</b>, with Kosmos's own around it in <code>user/kits/tcc/</code>: <code>tcc_kosmos.c</code> the Lua door, <code>shim.c</code> the file reader TinyCC calls, <code>stamp.c</code> the sixteen bytes of Kosmos's header written into the base of the image once the link has said how much is code, and <code>head.c</code> the object linked first, since TinyCC reads no linker script.</li>
 <li><b>Files arrive in regions, and the image leaves in one</b>: nothing large is ever a Lua string.</li>
-<li><b>The runtime it links against is the system's own userland</b>, packed into one object by <code>ld -r</code>, so a C application has the same libc, Lua and kits as everything else - and must be built again when the system's protocols change, which the stamp catches.</li>
+<li><b>The runtime it links against is the system's own userland</b>, packed into one object by <code>ld -r</code>, so a C application has the same libc, Lua and kits as everything else. It must be built again when the system's protocols change, and the stamp catches that.</li>
 <li>The plan and its steps are <code>docs/tinycc.md</code>.</li>
 </ul>
 

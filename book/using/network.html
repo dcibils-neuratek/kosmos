@@ -26,7 +26,7 @@
 
 <p>Under QEMU's user network, which <code>make qemu</code> and <code>make x86</code> use, the machine is always 10.0.2.15, the router is 10.0.2.2 (the Mac, as the guest sees it) and the name server is 10.0.2.3.</p>
 
-<p><code>neofetch</code>'s Network line shows the card and the address. From Lua, <code>fs.net_info("/Network")</code> returns the card's name, MAC, MTU, address, netmask, gateway and DNS server. The addresses are raw bytes rather than text, so turn them into dotted form yourself, as below. Its <code>addressed_by</code> field says where the address came from: <code>dhcp</code>, <code>given</code>, <code>asking</code> or <code>none</code>.</p>
+<p><code>neofetch</code>'s Network line shows the card and the address. From Lua, <code>fs.net_info("/Network")</code> returns the card's name, MAC, MTU, address, netmask, gateway and DNS server. The addresses come back as raw bytes, so turn them into dotted form yourself, as below. Its <code>addressed_by</code> field says where the address came from: <code>dhcp</code>, <code>given</code>, <code>asking</code> or <code>none</code>.</p>
 
 <pre class="try" data-expect="10.0.2.|dhcp"><kbd>kosmos&gt; ("%d.%d.%d.%d"):format(fs.net_info("/Network").address:byte(1, 4))</kbd>
 10.0.2.15
@@ -45,9 +45,9 @@ dhcp</pre>
 <li><b>Test gateway</b> pings the gateway once and says how long it took.</li>
 </ul>
 
-<p class="note">There is no switch back to DHCP in the window. Saving writes a fixed address, and a fixed address wins over DHCP at the next boot. To go back to DHCP, delete <code>/Home/Preferences/network</code> and restart. The <b>DNS</b> field shows the saved value, or 10.0.2.3 when nothing is saved, not the server the stack is using now.</p>
+<p class="note">There is no switch back to DHCP in the window. Saving writes a fixed address, and a fixed address wins over DHCP at the next boot. To go back to DHCP, delete <code>/Home/Preferences/network</code> and restart. The <b>DNS</b> field shows the saved value, or 10.0.2.3 when nothing is saved. That may differ from the server the stack is using now.</p>
 
-<h2>Other machines, from the prompt</h2>
+<h2>Network programs at the prompt</h2>
 
 <p>Every program here takes addresses as four numbers with dots. IPv6 is not built.</p>
 

@@ -199,7 +199,7 @@ pear</pre>
 <kbd>kosmos&gt; devices &gt; /Temporary/dev.txt; grep memory /Temporary/dev.txt</kbd>
   ..  /Devices/memory    ... MB, ... MB free</pre>
 
-<h3>What the shell says, and 2&gt;</h3>
+<h3>The shell's own messages, and 2&gt;</h3>
 
 <p>A Kosmos program has one place to print, the console. There is no second stream to separate errors from output. So <code>2&gt; file</code>, <code>2&gt;&amp;1</code>, <code>&gt;&amp;2</code> and <code>&amp;&gt; file</code> redirect what the <em>shell</em> says, such as "no such command" or <code>test</code>'s complaints, which is usually what a script redirecting them wants. <code>/dev/null</code> is understood by name, and means nowhere. <code>{ a; b; } &gt; file</code> redirects a whole group of commands.</p>
 
@@ -212,7 +212,7 @@ kosmos: nosuchprogram: no such command or program
 
 <h3>Why a pipe runs one stage after another</h3>
 
-<p>In Unix, <code>a | b</code> starts both programs at once and joins them with a file descriptor. Kosmos has no descriptors to hand from one process to another, and does not want them: what passes between processes here is messages and shared memory. So the shell carries the bytes itself. It runs <code>a</code> with its console <em>captured</em>, so that what <code>a</code> prints comes back to the shell instead of the screen. Then it runs <code>b</code> and serves that text as <code>b</code>'s console. Each line <code>b</code> reads is the next line of the text, and the end of the text is the end of the input. This works because a process's <code>/Devices/console</code> is whatever its parent mounted there, and the shell mounts itself. <code>&gt; file</code> captures the output the same way and writes the file when the command ends.</p>
+<p>In Unix, <code>a | b</code> starts both programs at once and joins them with a file descriptor. Kosmos has no descriptors to hand from one process to another, and is designed without them: what passes between processes here is messages and shared memory. So the shell carries the bytes itself. It runs <code>a</code> with its console <em>captured</em>, so that what <code>a</code> prints comes back to the shell instead of the screen. Then it runs <code>b</code> and serves that text as <code>b</code>'s console. Each line <code>b</code> reads is the next line of the text, and the end of the text is the end of the input. This works because a process's <code>/Devices/console</code> is whatever its parent mounted there, and the shell mounts itself. <code>&gt; file</code> captures the output the same way and writes the file when the command ends.</p>
 
 <p>The stages run one after another, as MS-DOS's pipes did. That has two costs. A producer that never ends, like <code>log -f | grep x</code>, never hands anything on. And a large output is held whole in the shell's memory. Running the stages side by side is the next step (<code>docs/shell.md</code>, decided on 29 November 2026).</p>
 
@@ -250,7 +250,7 @@ a.txt b.txt deep/d.txt
 
 <p>The shell expands the pattern before the program runs, so any program can be given one: <code>wc *.txt</code> hands <code>wc</code> every name. Some programs, like <code>ls</code> and <code>wc</code>, read only their first word, so <code>for f in *.txt; do wc $f; done</code> is the way to run one on each.</p>
 
-<h2>How a command ended: $?, &amp;&amp; and ||</h2>
+<h2>Exit status: $?, &amp;&amp; and ||</h2>
 
 <p>Every command ends with a status: 0 for success, anything else for failure. A name that is nothing at all ends with 127. <code>$?</code> holds the last status. <code>a &amp;&amp; b</code> runs <code>b</code> only if <code>a</code> succeeded. <code>a || b</code> runs <code>b</code> only if <code>a</code> failed. <code>! a</code> turns success into failure and failure into success. <code>a ; b</code> runs both, one after the other.</p>
 
@@ -289,7 +289,7 @@ ac bc 1 2 3 10 5 0 a b c d e
 <kbd>kosmos&gt; echo report-{jan,feb}.txt</kbd>
 report-jan.txt report-feb.txt</pre>
 
-<h2>A command's output as words: $( )</h2>
+<h2>Command substitution: $( )</h2>
 
 <p><code>$(command)</code> is replaced by what the command printed, with trailing newlines removed. It can be nested, and it can hold a pipe. When it is not in quotes, the result splits into words, so runs of spaces become one. Backquotes, <code>`command`</code>, are not offered, because <code>$( )</code> nests and is easier to read.</p>
 
@@ -443,7 +443,7 @@ four
 
 <h2>The rc file and the prompt</h2>
 
-<p>When the prompt starts, the shell runs <code>/Home/Preferences/shell/rc</code>, as <code>source</code> would, if it exists. Put your aliases, your functions, your options and your prompt there. If a line in the file is broken, the shell says so and gives you the prompt anyway, because a prompt you cannot reach is a prompt you cannot fix the file from. The file needs a disk to survive a restart.</p>
+<p>When the prompt starts, the shell runs <code>/Home/Preferences/shell/rc</code>, as <code>source</code> would, if it exists. Put your aliases, your functions, your options and your prompt there. If a line in the file is broken, the shell says so and gives you the prompt anyway. Otherwise there would be no prompt to fix the file from. The file needs a disk to survive a restart.</p>
 
 <pre class="code"># /Home/Preferences/shell/rc
 alias ll='ls /Home'
@@ -487,7 +487,7 @@ say 1 soon
 ...
 6: soon</pre>
 
-<p>A job in Kosmos never leaves the console: a program started with <code>&amp;</code> prints to it like any other. So <code>fg</code> does not bring anything to the front. It waits. Only a program can run in the background, because the shell has no second thread to run a list, a function or a builtin. There is no Control-Z and no <code>bg</code>, because there are no signals to stop a program with. Control-C reaches a running program as it always has: the program asks the console whether it was pressed.</p>
+<p>A job in Kosmos never leaves the console, and a program started with <code>&amp;</code> prints to it like any other. So <code>fg</code> has nothing to bring to the front. It only waits. Only a program can run in the background, because the shell has no second thread to run a list, a function or a builtin. There is no Control-Z and no <code>bg</code>, because there are no signals to stop a program with. Control-C reaches a running program as it always has: the program asks the console whether it was pressed.</p>
 
 <h2>Lua at the prompt</h2>
 

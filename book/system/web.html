@@ -15,11 +15,11 @@
 <p class="part">How Kosmos works</p>
 <h1>The web</h1>
 
-<p class="lead">Kosmos's browser is JetSki, and JetSki is WebKit - the same
-engine Safari and GNOME's browser use - ported to a system that is not
-POSIX and never will be. This page is how a browser of several million lines
-runs on Kosmos without Kosmos becoming Unix to hold it, and what it does
-that a browser usually does not.</p>
+<p class="lead">Kosmos's browser is JetSki, and JetSki is WebKit, the same
+engine Safari and GNOME's browser use, ported to a system that is not
+POSIX and never will be. This page explains how a browser of several million
+lines runs on Kosmos without Kosmos turning into Unix, and what it does that
+most browsers do not.</p>
 
 <h2>Where it lives</h2>
 
@@ -29,16 +29,16 @@ as <code>/Home/System/Apps/JetSki</code> and shown as
 own, <code>webkit.elf</code>, in <code>/Home/System/WebKit</code>. On a
 machine that lacks it, JetSki is in the menu with an arrow and its size, and
 a click brings it from the package server and opens it. It is built for
-x86-64 only for now. WebKit's source, WebKitGTK 2.54.2, is fetched for the
-build rather than kept in the tree.</p>
+x86-64 only for now. WebKit's source, WebKitGTK 2.54.2, is fetched when it is
+built and is not kept in the tree.</p>
 
-<h2>A process per job</h2>
+<h2>WebKit2's processes</h2>
 
 <p>JetSki runs WebKit's own architecture, WebKit2: a UI process with the
 window, a web process for each page that runs its scripts and lays it out,
 and a network process that fetches. All three are the same image started for
-different roles. A page that crashes takes its web process with it, not the
-browser.</p>
+different roles. A page that crashes takes down its web process, and the
+browser keeps running.</p>
 
 <p>WebKit's processes talk through <code>IPC::Connection</code>, which sends
 messages of any size in both directions without waiting. Nebula's messages
@@ -75,8 +75,8 @@ built on the Network Kit, threads on Nebula's threads and futexes.</p>
 a namespace, <code>ioctl</code>, descriptors that cross from one process to
 another, authority a process has without being handed it. A port that needs
 one of those is patched. And Kosmos's own kits, servers and applications
-never include the layer, so POSIX cannot become the easy path - which is what
-happened to Haiku.</p>
+never include the layer, so POSIX cannot become the easy path, as it did on
+Haiku.</p>
 
 <p>Files go through the Storage Kit to the disk server, which groups a ported
 program's small writes and commits them once (<a href="storage.html">Storage</a>).</p>
@@ -86,8 +86,8 @@ program's small writes and commits them once (<a href="storage.html">Storage</a>
 <p><b>JavaScriptCore</b>, WebKit's JavaScript engine, runs with two of its
 compilers, Baseline and DFG, since 0.11.449. A JIT has to write code and then
 run it, and Kosmos never maps memory writable and executable at once. So the
-code pool is mapped twice - written through one mapping, run from the
-other, and the writable one is kept apart from the rest of the heap
+code pool is mapped twice. Code is written through one mapping and run from
+the other, and the writable one is kept apart from the rest of the heap
 (<code>MEM_MAP_RX</code>). JavaScriptCore is held to the ECMAScript
 conformance suite, test262, by <code>make test262</code>.</p>
 
@@ -105,17 +105,22 @@ The standard JetSki is held to is that every site loads within five seconds
 on any of Kosmos's computers; a site slower than that is a browser fault to
 find.</p>
 
-<h2>What it keeps out</h2>
+<h2>Blocking and private windows</h2>
 
 <p><b>Blocking.</b> Adverts and trackers are kept out by WebKit's own
 content blocker, which compiles rules into a fast matcher. The public filter
 lists are converted to its rules by a Lua library and carried in
 <code>/Kosmos/Filters</code>. Third-party cookies are refused.</p>
 
+<figure>
+<img src="../images/web-adblock-architecture.png" alt="Blocking in JetSki, in layers: JetSki, Mail and the filters program; filters.lua and ui.lua; the WebKit Kit and WebKit's content extensions, the Network Kit and curl's cookie jar; a web process per tab, WebKit's network process and the disk server; and Nebula's regions. Numbered steps follow a page's request and a list being updated.">
+<figcaption><b>Blocking in JetSki</b>, designed on 16 November 2026 and built. A request is matched inside the web process against a compiled list mapped from a file, before any of it is made; the lists are converted by <code>filters.lua</code>. From <code>docs/adblock.md</code>.</figcaption>
+</figure>
+
 <p><b>Private windows.</b> A private window is a JetSki process of its own
 on a data store in memory, so it writes no cookies, cache, history or tabs to
-the disk, and its network process is not handed <code>/Home</code> at all -
-the private window could not write there if it tried. Downloads are the one
+the disk, and its network process is not handed <code>/Home</code> at all,
+so the private window has no way to write there. Downloads are the one
 thing it keeps, into <code>/Home/Downloads</code>. It does not hide your
 address from the sites you visit.</p>
 
@@ -127,8 +132,8 @@ finished, a system image built with the web parts still carries the older
 NetSurf parsing stack Mail used to draw with. The old browser that was not
 WebKit was removed in 0.11.461.</p>
 
-<p>Not built yet in JetSki: printing, a page's source and the rest of a
-full day's browsing (HTTP/2, a restored session) are still to come; Save page
+<p>Still to come in JetSki: printing, viewing a page's source and the rest
+of what a full day's browsing needs (HTTP/2, a restored session). Save page
 as, favourites and history are built.</p>
 
 <p>JetSki needs a window, a disk and the network, so nothing here is tried at

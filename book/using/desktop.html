@@ -16,7 +16,12 @@
 <h1>The desktop</h1>
 <p class="lead">Astra, the desktop Kosmos draws: windows and how to move them, the Deskbar and the dock, the Kosmos menu, the launcher pad, the switcher, notifications, and the keys that work everywhere.</p>
 
-<p>Kosmos is meant to be used through its desktop, and almost everything in this part of the book happens in a window. The desktop is called <b>Astra</b>. It is not one program but a few that work together: the window manager, which owns the screen, the keyboard and the pointer; the <b>Deskbar</b>, which is the bar and the dock; the desktop itself, which shows your files behind every window; and the banners that notifications appear in. Every application's window is drawn with the same kit, so the same gestures work in all of them.</p>
+<p>Kosmos is meant to be used through its desktop, and almost everything in this part of the book happens in a window. The desktop is called <b>Astra</b>. It is a few programs that work together: the window manager, which owns the screen, the keyboard and the pointer; the <b>Deskbar</b>, which is the bar and the dock; the desktop itself, which shows your files behind every window; and the banners that notifications appear in. Every application's window is drawn with the same kit, so the same gestures work in all of them.</p>
+
+<figure>
+<img src="../images/desktop-gallery.jpg" alt="The Kosmos desktop at 1920 by 1080 with about thirty windows tiled edge to edge: Kosmos Write, Maps, Files, a Terminal, Preferences, Processes, Network Monitor, Disk Monitor, LLM Monitor, This Machine, GPU Monitor, the IDE, Cafesa3D, Groove, Servers, a Markdown file, Passwords, GPU Fractal, Sandboxes, Automations, Flight, Gears, Cube, Music, Calculator, Widgets and Monitor, under the Deskbar as one bar across the top.">
+<figcaption><b>Astra with every application open.</b> Each application that draws something of its own, tiled across a 1920 by 1080 screen with nothing on a disk, under the Deskbar in its one-bar shape: the Kosmos menu at the left, a button for each window, the indicators and the clock at the right. This is the picture <code>make shot</code> takes before every push, here on 20 November 2026, in the default look. Network, Disk and GPU Monitor were still windows of their own then; since 27 November they are pages of System Monitor.</figcaption>
+</figure>
 
 <h2>Starting it</h2>
 
@@ -24,7 +29,7 @@
 
 <pre>kosmos&gt; wm</pre>
 
-<p><code>wm</code> is the window manager. Given nothing else it starts whichever desktop Preferences names (Astra on a machine that never chose one). It takes names after it as well - <code>wm tracker</code> starts the desktop with Tracker open - and <code>wm tracker:/Home/Music</code> passes words to the application after a colon. <kbd>Control-W</kbd> then <kbd>Q</kbd> ends the desktop and gives the prompt back. It takes two presses on purpose, because it is the most destructive thing the keyboard can do.</p>
+<p><code>wm</code> is the window manager. Given nothing else it starts whichever desktop Preferences names (Astra on a machine that never chose one). It also takes names after it: <code>wm tracker</code> starts the desktop with Tracker open, and <code>wm tracker:/Home/Music</code> passes the words after the colon to the application. <kbd>Control-W</kbd> then <kbd>Q</kbd> ends the desktop and gives the prompt back. It takes two presses on purpose, because it is the most destructive thing the keyboard can do.</p>
 
 <p>The boot command line decides whether a machine starts into the desktop, with the option <code>opt/kosmos/boot=wm</code>. A stick is built with it, and <code>USB_BOOT=</code> makes one that stops at the prompt instead.</p>
 
@@ -39,7 +44,7 @@
 <li><b>Close or hide the window in front</b> with <kbd>Super</kbd> <kbd>Q</kbd> or <kbd>Super</kbd> <kbd>H</kbd>.</li>
 </ul>
 
-<p>A new window opens a step down and across from the last one in its corner, so a piece of the title bar of the window underneath always shows. A window you can see a piece of is a window you can pick up.</p>
+<p>A new window opens a step down and across from the last one in its corner, so a piece of the title bar of the window underneath always shows, and you can always grab it.</p>
 
 <h2>The bar and the dock</h2>
 
@@ -47,28 +52,28 @@
 
 <ul>
 <li><b>A dock at the foot of the screen</b>, the default, with a thin strip across the top for the clock and the indicators. The dock holds an application once however many windows it has, with a mark under it while it runs. What you have pinned is always there, in the order you pinned it; what runs and is not pinned comes after a separator. The pins a new machine starts with are Tracker, JetSki, the Terminal, Music, Groove, Cafesa3D, the IDE, Shortcuts and Preferences. The dock can be the whole width of the screen (the default) or float above the edge, and Preferences sets its size, how much shows through it, and how much its icons grow under the pointer.</li>
-<li><b>One bar across the top</b>: the Kosmos menu at the left, a button for every open window across the middle, and the indicators at the right. A second click on the button of the window you are in minimises it. However many windows there are, each keeps a button; they shrink to an icon, then to a sliver, rather than dropping off the bar.</li>
+<li><b>One bar across the top</b>: the Kosmos menu at the left, a button for every open window across the middle, and the indicators at the right. A second click on the button of the window you are in minimises it. However many windows there are, each keeps a button. The buttons shrink to an icon, then to a sliver, and none drops off the bar.</li>
 </ul>
 
 <p>Right-click an application in the dock for <b>Open</b> (or <b>Show</b> while it runs), <b>Keep in Dock</b> or <b>Remove from Dock</b>, and <b>Quit</b>. What is pinned is kept in <code>/Home/Preferences/dock</code>.</p>
 
 <h3>The indicators</h3>
 
-<p>At the right of the strip, the machine says what it is doing: the processor and memory, the network, the VPN, the volume, the battery, devices on the USB ports, and the date and clock. Each opens the application that owns it. An indicator for something this machine does not have is simply not drawn: on a machine without a sound card there is no speaker, because the Deskbar was never handed a sound device to ask. The battery is the one exception. Where it cannot be read it is drawn with a question mark, so it is never mistaken for a battery that works.</p>
+<p>At the right of the strip are the indicators: the processor and memory, the network, the VPN, the volume, the battery, devices on the USB ports, and the date and clock. Each opens the application that owns it. An indicator for something this machine does not have is not drawn. On a machine without a sound card there is no speaker, because the Deskbar was never handed a sound device to ask. The battery is the one exception. Where it cannot be read it is drawn with a question mark, so it is never mistaken for a battery that works.</p>
 
 <p>Two more appear only while a server is running: a screen while the VNC server is sharing the screen, and a terminal while the Telnet server is offering a command line. Each is dim while nobody is connected and lit while somebody is. Clicking either opens Servers. <a href="security.html">Security</a> says what those two expose.</p>
 
-<p>The bar never waits on anything it shows. It asks each server once a second on its own clock and draws what it last heard, so a server that is slow to answer leaves a gap rather than a frozen bar.</p>
+<p>The bar never waits on anything it shows. It asks each server once a second on its own clock and draws what it last heard. A server that is slow to answer leaves a gap in the bar, and the rest of the bar keeps working.</p>
 
 <h2>The Kosmos menu</h2>
 
-<p>The Kosmos button - at the left of the bar, or the first cell of the dock - opens the Kosmos menu. Pressing <kbd>Super</kbd> alone does the same, unless Preferences' Keyboard page says it should do nothing. The menu has a submenu for each section - <b>Applications</b>, <b>System</b>, <b>Development</b>, <b>Demos</b> and <b>Preferences</b> - then <b>Switch Desktop...</b>, <b>Restart</b> and <b>Shut Down</b>, each of which asks first.</p>
+<p>The Kosmos button, at the left of the bar or in the first cell of the dock, opens the Kosmos menu. Pressing <kbd>Super</kbd> alone does the same, unless Preferences' Keyboard page says it should do nothing. The menu has a submenu for each section (<b>Applications</b>, <b>System</b>, <b>Development</b>, <b>Demos</b> and <b>Preferences</b>), then <b>Switch Desktop...</b>, <b>Restart</b> and <b>Shut Down</b>, each of which asks first.</p>
 
-<p><b>The menu is a folder of launchers.</b> A launcher is an empty file whose attributes say what to start and with what arguments. The menu you see is two folders merged: <code>/Kosmos/Deskbar</code>, the menu as Kosmos ships it, laid out from what each application says about itself, and <code>/Home/Deskbar</code>, which holds only what you made. So adding an item is making a launcher in <code>/Home/Deskbar/Applications</code>; moving one between sections is moving the file; giving one arguments is setting an attribute. Right-click an item to open it in the Launcher Editor, which saves a changed item as yours and can hide one that ships. Right-click the Kosmos button on the bar across the top for <b>Reload Menus</b> and <b>Open Deskbar Folder</b>. <a href="files.html">Files</a> shows a launcher being made at the prompt.</p>
+<p><b>The menu is a folder of launchers.</b> A launcher is an empty file whose attributes say what to start and with what arguments. The menu you see is two folders merged: <code>/Kosmos/Deskbar</code>, the menu as Kosmos ships it, laid out from what each application says about itself, and <code>/Home/Deskbar</code>, which holds only what you made. So to add an item you make a launcher in <code>/Home/Deskbar/Applications</code>. To move one between sections you move the file, and to give one arguments you set an attribute. Right-click an item to open it in the Launcher Editor, which saves a changed item as yours and can hide one that ships. Right-click the Kosmos button on the bar across the top for <b>Reload Menus</b> and <b>Open Deskbar Folder</b>. <a href="files.html">Files</a> shows a launcher being made at the prompt.</p>
 
 <h2>The launcher pad</h2>
 
-<p><kbd>Super</kbd> <kbd>Space</kbd>, from anywhere, opens the launcher pad: a field, and everything you can start under it. Type part of a name and press <kbd>Return</kbd>. It searches every section at once, so <code>term</code> finds the Terminal wherever it is filed. Down its side are the sections and <b>Recently used</b>, what you started last, newest first (right-click it to clear it). Along its foot are <b>Restart</b> and <b>Shut Down</b>, and how long the machine has been up. It lists what the menu lists, from the same folders, so a launcher you add appears in both. It finds applications only, not files; a search for files from here is wanted and not built.</p>
+<p><kbd>Super</kbd> <kbd>Space</kbd>, from anywhere, opens the launcher pad: a field, and everything you can start under it. Type part of a name and press <kbd>Return</kbd>. It searches every section at once, so <code>term</code> finds the Terminal wherever it is filed. Down its side are the sections and <b>Recently used</b>, what you started last, newest first (right-click it to clear it). Along its foot are <b>Restart</b> and <b>Shut Down</b>, and how long the machine has been up. It lists what the menu lists, from the same folders, so a launcher you add appears in both. It finds applications only. A search for files from here is wanted and not built.</p>
 
 <h2>Going round the windows</h2>
 
@@ -80,13 +85,13 @@
 
 <h2>The desktop and its icons</h2>
 
-<p>Behind every window is <code>/Home/Desktop</code>, drawn by Tracker with its frame taken off. An icon stays where you drag it, because its place is kept on the file itself, as two attributes, and goes with the file wherever it is copied. Three things are always there and come back if removed: <b>Drive</b>, a launcher that opens Tracker at <code>/</code>; the cheat sheet; and the <b>Trash</b>. Drag something onto the Trash to throw it away. The desktop never takes the keyboard, so dragging is how it is used. Preferences sets the size of its icons, the wallpaper, and how the wallpaper fits.</p>
+<p>Behind every window is <code>/Home/Desktop</code>, drawn by Tracker with its frame taken off. An icon stays where you drag it, because its place is kept on the file itself, as two attributes, and goes with the file wherever it is copied. Three things are always there and come back if removed: <b>Drive</b>, a launcher that opens Tracker at <code>/</code>; the cheat sheet; and the <b>Trash</b>. Drag something onto the Trash to throw it away. The desktop never takes the keyboard, so you use it by dragging. Preferences sets the size of its icons, the wallpaper, and how the wallpaper fits.</p>
 
 <h2>Notifications</h2>
 
 <p>When an application has something to say, a card appears at the top right under the strip: who said it, when, a title and a line. It stays five seconds unless the application or Preferences says otherwise, and an alert stays until it is closed. Up to three stack, newest on top. Click one to open what it is about, or its cross to close it. Clicking the clock opens the <b>history</b>, everything kept so far (up to a number Preferences sets, 200 unless you change it), with <b>Clear all</b> and a <b>Do Not Disturb</b> switch that holds every banner back while still keeping them in the history. Preferences' Notifications page also has a switch for each application that has said something.</p>
 
-<p>The notifications are kept by a server rather than by the desktop, so a program at the prompt can post one and read them back. <code>notify</code> takes a title, and a line after a <code>|</code>; <code>--alert</code> makes one that stays until closed, <code>--open</code> names what a press on it opens, and <code>--list</code> and <code>--clear</code> read and empty the history:</p>
+<p>The notifications are kept by a server, which is separate from the desktop, so a program at the prompt can post one and read them back. <code>notify</code> takes a title, and a line after a <code>|</code>; <code>--alert</code> makes one that stays until closed, <code>--open</code> names what a press on it opens, and <code>--list</code> and <code>--clear</code> read and empty the history:</p>
 
 <pre class="try" data-expect="notify: said, as|Kettle|kept"><kbd>kosmos&gt; notify "Kettle | The water is ready"</kbd>
 notify: said, as 1
@@ -100,20 +105,20 @@ notify: 1 kept</pre>
 
 <h2>Game mode</h2>
 
-<p><kbd>Super</kbd> <kbd>G</kbd> puts the application in front into <b>game mode</b>, or takes it out. While one of its windows is in front, its work comes before every other program's - below only the screen, the sound and the keys - and it gives that back when another window comes forward. Doom, Quake and the Super Nintendo have it from the moment they open, because their headers say they are games. A notification says when it starts and ends. <a href="../system/scheduler.html">The scheduler</a> explains the bands.</p>
+<p><kbd>Super</kbd> <kbd>G</kbd> puts the application in front into <b>game mode</b>, or takes it out. While one of its windows is in front, its work comes before every other program's, below only the screen, the sound and the keys. It gives that back when another window comes forward. The Doom and Quake ports and the Super Nintendo emulator are in game mode from the moment they open, because their headers say they are games. A notification says when it starts and ends. <a href="../system/scheduler.html">The scheduler</a> explains the bands.</p>
 
 <h2>Other desktops</h2>
 
-<p>A desktop is a file in <code>/Kosmos/Desktops</code> that names the programs making it up and how windows are dressed. Three ship:</p>
+<p>A desktop is a file in <code>/Kosmos/Desktops</code> that names the programs it is made of and how windows look. Kosmos has three:</p>
 
 <table>
 <tr><th>Desktop</th><th>What it is</th></tr>
 <tr><td><b>Astra</b></td><td>The Deskbar, the dock and the launcher pad, as described on this page. The default.</td></tr>
 <tr><td><b>Starlight</b></td><td>Astra's programs in night indigo, with the title of the window in front on an amber plate, a small cut corner on what floats, and a four-point star as the Kosmos mark.</td></tr>
-<tr><td><b>Pewter</b></td><td>Astra in Mac OS 9's manner: one menu bar across the top for every application, Platinum's bevelled windows, and spatial folders - each folder one window, which opens where it was left. It is still being built: the Control Strip is not there yet.</td></tr>
+<tr><td><b>Pewter</b></td><td>Astra in Mac OS 9's manner: one menu bar across the top for every application, Platinum's bevelled windows, and spatial folders, where each folder is one window and opens where it was left. It is still being built: the Control Strip is not there yet.</td></tr>
 </table>
 
-<p>Choose one with <b>Switch Desktop...</b> in the Kosmos menu, or in Preferences under Appearance, <b>Desktop</b>. Switch Desktop first asks every application to quit, as Restart does - one with a document unsaved asks its own question - and then the chooser fills the screen with a card for each; the one you pick starts at once, without a restart, and is the one every boot starts from then on. While it starts, the chooser lists each piece and each startup application with its state, and never waits more than a second and a half for one that is slow. You can see the files at the prompt:</p>
+<p>Choose one with <b>Switch Desktop...</b> in the Kosmos menu, or in Preferences under Appearance, <b>Desktop</b>. Switch Desktop first asks every application to quit, as Restart does, and one with an unsaved document asks its own question. Then the chooser fills the screen with a card for each desktop. The one you pick starts at once, without a restart, and every boot starts it from then on. While it starts, the chooser lists each piece and each startup application with its state, and never waits more than a second and a half for one that is slow. You can see the files at the prompt:</p>
 
 <pre class="try" data-expect="Astra.desktop|Pewter.desktop|Starlight.desktop|notifications, desktop, deskbar"><kbd>kosmos&gt; ls /Kosmos/Desktops</kbd>
   Astra.desktop       ...
@@ -126,11 +131,11 @@ says       = The Deskbar, the dock and the launcher pad
 shell      = notifications, desktop, deskbar
 ...</pre>
 
-<p>How Astra looks - its colours, glass and shadows - is <a href="preferences.html">Preferences</a>. How it draws is <a href="../system/astra.html">Astra</a>, in the part on how Kosmos works.</p>
+<p>How Astra looks, its colours, glass and shadows, is set in <a href="preferences.html">Preferences</a>. How it draws is <a href="../system/astra.html">Astra</a>, in the part on how Kosmos works.</p>
 
-<h2>The keys that work everywhere</h2>
+<h2>Global keys</h2>
 
-<p>Kosmos keeps two kinds of key apart. <b>Global keys are <kbd>Super</kbd>'s</b> - the Windows key on a PC keyboard, Command on an Apple one. The window manager answers them before any application sees them, and they do the same thing whichever window is in front. <b>Local keys are <kbd>Control</kbd>'s</b>: an application's own, such as <kbd>Control</kbd> <kbd>N</kbd> for a new message in Mail, working only while that application has the keyboard. Because the two are on different keys, a shortcut you make can never take a key from an application.</p>
+<p>Kosmos keeps two kinds of key apart. <b>Global keys are <kbd>Super</kbd>'s</b>. That is the Windows key on a PC keyboard and Command on an Apple one. The window manager answers them before any application sees them, and they do the same thing whichever window is in front. <b>Local keys are <kbd>Control</kbd>'s</b>: an application's own, such as <kbd>Control</kbd> <kbd>N</kbd> for a new message in Mail, working only while that application has the keyboard. Because the two are on different keys, a shortcut you make can never take a key from an application.</p>
 
 <p>Three things on <kbd>Control</kbd> are not an application's to use freely. <kbd>Control</kbd> with <kbd>A</kbd>, <kbd>C</kbd>, <kbd>X</kbd> and <kbd>V</kbd> are select everything, copy, cut and paste, in every window. <kbd>Control-W</kbd> introduces the desktop's own commands, and <kbd>Control-W</kbd> <kbd>Control-W</kbd> sends a real <kbd>Control-W</kbd> to the application. And in the Terminal, <kbd>Control</kbd> belongs to the program running inside it, so the Terminal's own keys are <kbd>Control</kbd> <kbd>Shift</kbd>.</p>
 
@@ -159,14 +164,14 @@ shell      = notifications, desktop, deskbar
 <tr><td><kbd>Control</kbd> <kbd>A</kbd>, <kbd>C</kbd>, <kbd>X</kbd>, <kbd>V</kbd></td><td>Select everything, copy, cut, paste</td></tr>
 </table>
 
-<p>The <b>Shortcuts</b> application (<kbd>Super</kbd> <kbd>/</kbd>) shows the same list, grouped and searchable and drawn as keycaps, read from the window manager itself so it is never out of date. It is also where shortcuts are made and changed. <b>Add a shortcut</b> listens for a <kbd>Super</kbd> chord and asks what it should do - open an application or program, or one of the system keys' actions - and says at once whether the keys are free. <b>Change</b> on any row moves a system key, warns if the new keys belong to another shortcut, and <b>Default</b> puts it back. Only <kbd>Super</kbd> chords can be made, because <kbd>Control</kbd> is the applications'; <kbd>Super</kbd> alone and <kbd>Super</kbd> <kbd>Tab</kbd> cannot be moved. What you change is kept in <code>/Home/Preferences/shortcuts</code>, holding only the differences, each written out in full:</p>
+<p>The <b>Shortcuts</b> application (<kbd>Super</kbd> <kbd>/</kbd>) shows the same list, grouped and searchable and drawn as keycaps, read from the window manager itself so it is never out of date. It is also where shortcuts are made and changed. <b>Add a shortcut</b> listens for a <kbd>Super</kbd> chord and asks what it should do (open an application or program, or one of the system keys' actions), and says at once whether the keys are free. <b>Change</b> on any row moves a system key, warns if the new keys belong to another shortcut, and <b>Default</b> puts it back. Only <kbd>Super</kbd> chords can be made, because <kbd>Control</kbd> is the applications'; <kbd>Super</kbd> alone and <kbd>Super</kbd> <kbd>Tab</kbd> cannot be moved. What you change is kept in <code>/Home/Preferences/shortcuts</code>, holding only the differences, each written out in full:</p>
 
 <pre class="code">{ keys = "Super+T", action = "open", program = "/Kosmos/Apps/terminal.lua" }
 { keys = "Super+M", action = "hide", was = "Super+H" }</pre>
 
-<p><b>Print</b> writes the whole list as a cheat sheet, <code>/Home/Documents/Shortcuts.pdf</code>, and opens it. <a href="../appendix/keys.html">Every key</a> has the complete list, applications' own keys included.</p>
+<p><b>Print</b> writes the whole list as a cheat sheet, <code>/Home/Documents/Shortcuts.pdf</code>, and opens it. <a href="../appendix/keys.html">Keyboard shortcuts</a> has the complete list, applications' own keys included.</p>
 
-<p class="note">The keys are listed in <code>user/lib/wm/keys.lua</code> (<code>SUPER_BINDINGS</code> and <code>PREFIX_BINDINGS</code>) and the four editing keys in <code>user/bin/programs/wm.lua</code> (<code>EDIT_BINDINGS</code>). Shortcuts reads both from the window manager rather than keeping a copy.</p>
+<p class="note">The keys are listed in <code>user/lib/wm/keys.lua</code> (<code>SUPER_BINDINGS</code> and <code>PREFIX_BINDINGS</code>) and the four editing keys in <code>user/bin/programs/wm.lua</code> (<code>EDIT_BINDINGS</code>). Shortcuts reads both from the window manager and keeps no copy of its own.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a class="next" href="files.html">Next: Files</a></nav>

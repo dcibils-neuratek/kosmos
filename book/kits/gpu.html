@@ -15,23 +15,23 @@
 
 <p class="part">Programming Kosmos - the kits</p>
 <h1>The GPU Kit</h1>
-<p class="lead">The GPU's driver, for a program that runs work of its own on the GPU: contexts with page tables of their own, regions bound at addresses the program chooses, batches of commands, and a timeline each context keeps, read without asking or told by a pulse.</p>
+<p class="lead">The GPU's driver, for a program that runs work of its own on the GPU: contexts with page tables of their own, regions bound at addresses the program chooses, batches of commands, and a timeline each context keeps, which the program reads directly or is told about by a pulse.</p>
 
 <h2>What it is for</h2>
 
-<p>A GPU runs what it is given in <i>contexts</i>: each has its own page table, so two programs can use the same GPU address for different memory, and its own registers, so one program's state never leaks into another's. A program binds its regions into a context at addresses of its choosing, writes a batch of commands into one of them, and hands the batch over with a number. When the GPU has finished, the context's <i>timeline</i> reaches that number. Nothing waits: a batch is answered at once, and the program reads the timeline from a page it was given, or asks for a pulse when the value comes.</p>
+<p>A GPU runs what it is given in <i>contexts</i>: each has its own page table, so two programs can use the same GPU address for different memory, and its own registers, so one program's state never leaks into another's. A program binds its regions into a context at addresses of its choosing, writes a batch of commands into one of them, and hands the batch over with a number. When the GPU has finished, the context's <i>timeline</i> reaches that number. Nothing waits. A batch is answered at once, and the program either reads the timeline from a page it was given or asks for a pulse when the value arrives.</p>
 
-<p>That is the whole of what a Vulkan driver needs of the kernel driver below it, and the kit is exactly that, in <code>gpuproto.h</code>'s declared shapes. Its first user is <b>Mesa's <code>anv</code></b>, whose Kosmos backend is this kit and nothing else - the <code>fd</code> Mesa carries everywhere is <code>kg_device()</code>'s capability - and through it <a href="vulkan.html">the Vulkan Kit</a> and the LLM server's GPU half, <code>llm-anv.elf</code>. Nothing in the kit knows what a Vulkan object is.</p>
+<p>That is everything a Vulkan driver needs from the kernel driver below it, and the kit provides exactly that, in <code>gpuproto.h</code>'s declared shapes. Its first user is <b>Mesa's <code>anv</code></b>, whose Kosmos backend is this kit and nothing else. The <code>fd</code> Mesa passes around everywhere is <code>kg_device()</code>'s capability. Through <code>anv</code>, the kit is also used by <a href="vulkan.html">the Vulkan Kit</a> and by the LLM server's GPU half, <code>llm-anv.elf</code>. Nothing in the kit knows what a Vulkan object is.</p>
 
-<p>It speaks to <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>, on the ThinkCentre M700's HD 530. <b>On a machine with no Intel GPU the driver has a stand-in</b>: it runs a batch's <code>MI_</code> commands - stores, register loads and stores, batch starts and ends - on the processor, through each context's own page table, so the contexts, the bindings and the timeline can be held by a test under QEMU. It does not run shaders.</p>
+<p>It speaks to <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>, on the ThinkCentre M700's HD 530. <b>On a machine with no Intel GPU the driver has a stand-in</b>: it runs a batch's <code>MI_</code> commands - stores, register loads and stores, batch starts and ends - on the processor, through each context's own page table, so the contexts, the bindings and the timeline can be tested under QEMU. It does not run shaders.</p>
 
 <h2>Reaching it</h2>
 
-<p>The GPU Kit is C: <code>#include "kits/gpu/kosmos_gpu.h"</code>, linked into the image that uses it. A Lua program reaches the same driver, in the same shapes, through <code>/Kosmos/Libraries/gpu.lua</code>, which writes <code>gpuproto.h</code>'s layout a second time with <code>string.pack</code> and asserts its size when it loads - the two are the C and the Lua door to one protocol.</p>
+<p>The GPU Kit is C: <code>#include "kits/gpu/kosmos_gpu.h"</code>, linked into the image that uses it. A Lua program reaches the same driver, in the same shapes, through <code>/Kosmos/Libraries/gpu.lua</code>, which writes <code>gpuproto.h</code>'s layout a second time with <code>string.pack</code> and asserts its size when it loads. So one protocol has two doors, one for C and one for Lua.</p>
 
 <h2>An example</h2>
 
-<p>One batch, run in a context of its own: the program binds a page for the answer and a page for the batch, writes four commands - store this word at this address, then end - hands the batch over to reach the value 1 on the timeline, and is told by a pulse when it has. Look at the word it reads back: the GPU, or the stand-in, wrote it there.</p>
+<p>One batch, run in a context of its own: the program binds a page for the answer and a page for the batch, writes four commands (store this word at this address, then end), hands the batch over to reach the value 1 on the timeline, and is told by a pulse when it has. The word it reads back was written there by the GPU, or by the stand-in.</p>
 
 <pre class="code">-- gpuword.lua: a word written by a batch of our own, in a context of our own.
 
@@ -65,13 +65,13 @@ c:forget()</pre>
 
 <p>Save it as <code>/Home/gpuword.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./gpuword.lua</kbd>. It should print <code>4b6f7349</code> and a timeline at 1, on the M700's GPU and on the stand-in alike. <code>c:reached()</code> is two loads from the fence page and no message.</p>
 
-<p>The program <code>gpu</code> holds the same calls harder: two contexts at the same addresses, each keeping its own page and its own register, the pulses, and what a context must refuse.</p>
+<p>The program <code>gpu</code> tests the same calls more thoroughly: two contexts at the same addresses, each keeping its own page and its own register, the pulses, and what a context must refuse.</p>
 
 <pre class="try" data-expect="4 of 4 pulses|2 of 2 refused"><kbd>kosmos&gt; gpu contexts</kbd>
 gpu: contexts right: ... one address, pages 11111111/a0a0a0a0 and 22222222/b0b0b0b0, 4 of 4 pulses, 2 of 2 refused, ... us; ...
 </pre>
 
-<p>And under QEMU the driver says plainly what it is not:</p>
+<p>Under QEMU, which has no Intel GPU, the driver says so:</p>
 
 <pre class="try" data-expect="gpustat: no GPU this driver knows"><kbd>kosmos&gt; gpustat</kbd>
 gpustat: no GPU this driver knows
@@ -79,14 +79,14 @@ gpustat: no GPU this driver knows
 
 <h2>The C interface</h2>
 
-<p>Every verb answers a <code>GPU_ERR_*</code> - <code>GPU_OK</code> is nought - or <code>KG_NO_ANSWER</code> (<code>0xffffffff</code>) when the driver could not be asked: no <code>/Devices/gpu</code> in this process's namespace, or a reply of the wrong size.</p>
+<p>Every verb answers a <code>GPU_ERR_*</code> (<code>GPU_OK</code> is nought) or <code>KG_NO_ANSWER</code> (<code>0xffffffff</code>) when the driver could not be asked: no <code>/Devices/gpu</code> in this process's namespace, or a reply of the wrong size.</p>
 
 <dl>
 <dt>long kg_device(void)</dt>
 <dd><code>/Devices/gpu</code> as this process holds it, or -1. Asked once, of the process's namespace.</dd>
 
 <dt>void kg_device_given(long capability)</dt>
-<dd>The same, handed over by a process with no namespace to ask - a C server given the GPU's endpoint by init, as the LLM server is. Before the first <code>kg_device</code>.</dd>
+<dd>The same, handed over by a process with no namespace to ask, such as a C server given the GPU's endpoint by init, as the LLM server is. Before the first <code>kg_device</code>.</dd>
 
 <dt>uint32_t kg_stats(long gpu, struct gpu_stats *out)</dt>
 <dd>What the GPU is and is doing: its device, clocks, the display's frames and flips, and the buffers it holds.</dd>
@@ -108,10 +108,10 @@ gpustat: no GPU this driver knows
 <dd>A pulse of <code>code</code> to <code>endpoint</code> once the timeline reaches <code>value</code>. The endpoint travels with the message.</dd>
 
 <dt>uint32_t kg_context_state(long gpu, uint32_t context, struct kg_state *out)</dt>
-<dd>What a context has come to: <code>reached</code> and <code>given</code> on its timeline, how many <code>hangs</code> and <code>faults</code> it has had, and the <code>fault_word</code> last refused.</dd>
+<dd>The state of a context: <code>reached</code> and <code>given</code> on its timeline, how many <code>hangs</code> and <code>faults</code> it has had, and the <code>fault_word</code> last refused.</dd>
 
 <dt>void *kg_fence_map(long fence)<br>uint64_t kg_reached(const void *fence_map)</dt>
-<dd>The fence region mapped, and the value reached read from it with an acquire load - so whatever the GPU wrote before it signalled is visible after - without a message.</dd>
+<dd>The fence region mapped, and the value reached read from it with an acquire load, without a message. The acquire load means whatever the GPU wrote before it signalled is visible after.</dd>
 
 <dt>const char *kg_why(uint32_t error)</dt>
 <dd>A sentence for an error.</dd>
@@ -129,15 +129,15 @@ gpustat: no GPU this driver knows
 <tr><td><code>GPU_ERR_OVERLAP</code></td><td>A binding over one already there, or out of range</td></tr>
 </table>
 
-<p>The rest - the display's and the tests' - are in <code>user/include/gpuproto.h</code>.</p>
+<p>The rest, the display's and the tests', are in <code>user/include/gpuproto.h</code>.</p>
 
 <h2>How it is built</h2>
 
-<p><b>Control by message, data by shared memory.</b> A batch, a vertex buffer, a picture: all of them are regions bound into the context, and what crosses to the driver is only where and how much - a request of a hundred-odd bytes in <code>gpuproto.h</code>'s shape. The timeline comes back the same way round: a page the driver writes and the program reads, so asking whether work is done is a load, never a call.</p>
+<p><b>Control by message, data by shared memory.</b> A batch, a vertex buffer, a picture: all of them are regions bound into the context, and what crosses to the driver is only where and how much - a request of a hundred-odd bytes in <code>gpuproto.h</code>'s shape. The timeline comes back the same way, in a page the driver writes and the program reads. Asking whether work is done is a load from memory, with no call.</p>
 
-<p><b>Nothing waits on the hardware.</b> <code>kg_exec</code> answers as soon as the batch is queued; a program that has nothing else to do asks for a pulse with <code>kg_fence_wait</code> and blocks on its own endpoint, never inside the driver, which goes on answering others.</p>
+<p><b>Nothing waits on the hardware.</b> <code>kg_exec</code> answers as soon as the batch is queued; a program that has nothing else to do asks for a pulse with <code>kg_fence_wait</code> and blocks on its own endpoint. It never blocks inside the driver, which goes on answering others.</p>
 
-<p>The kit is one file, <code>user/kits/gpu/gpu.c</code>. Its requests are built on the caller's stack rather than in a static buffer, because <code>anv</code> asks from more than one thread - its submitting thread among them. The design, and the choice of Mesa with a Kosmos backend over the alternatives, is <code>docs/gpu3d.md</code> (G7a for this kit); the driver's side is <code>user/drivers/display/intelgpu_ctx.c</code>, the stand-in at its end.</p>
+<p>The kit is one file, <code>user/kits/gpu/gpu.c</code>. Its requests are built on the caller's stack. A static buffer would not do, because <code>anv</code> asks from more than one thread, its submitting thread among them. The design, and the choice of Mesa with a Kosmos backend over the alternatives, is <code>docs/gpu3d.md</code> (G7a for this kit); the driver's side is <code>user/drivers/display/intelgpu_ctx.c</code>, the stand-in at its end.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="gl.html">Previous: The GL and EGL Kits</a>

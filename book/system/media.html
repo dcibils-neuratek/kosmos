@@ -15,12 +15,12 @@
 <p class="part">How Kosmos works</p>
 <h1>Sound and pictures</h1>
 
-<p class="lead">Kosmos is meant to be a media system, as BeOS called itself
-the Media OS: sound that answers a key before the ear can tell, pictures
-and 3D that keep their frame, and kits pleasant enough that an audio editor
-is a weekend rather than a port. This page is how sound reaches the speaker,
-how every program agrees what time it is, and how video and 3D are
-drawn.</p>
+<p class="lead">Kosmos is meant to be a media system, the way BeOS called itself
+the Media OS. That means sound with a delay too short to hear after a key is
+pressed, pictures and 3D that hold their frame rate, and kits easy enough to
+use that an audio editor takes a weekend to write. This page covers how sound
+reaches the speaker, how every program agrees what time it is, and how video
+and 3D are drawn.</p>
 
 <h2>The audio server</h2>
 
@@ -28,78 +28,87 @@ drawn.</p>
 owns every sound output: the machine's own (HD Audio on a PC, virtio-sound
 under QEMU) and USB speakers and headphones. It mixes every program's stream
 into the chosen output, with a fader for each program and a master volume.
-It was the first server written in C, and it is the reason the rest
-followed.</p>
+It was the first server written in C, and the reason the others were
+moved to C after it.</p>
 
 <p>A program opens a stream (<code>AUDIO_OP_OPEN</code>, in
 <code>user/include/audioproto.h</code>) and hands over, with that message, a
 <dfn>ring</dfn>: a region of shared memory holding eight periods of samples,
 about 46 ms (<code>audioring.h</code>). From then on the program writes
 samples into the ring and moves one index; the server reads them and moves
-the other. One side only writes, the other only reads, nobody takes a lock,
-and the indices are the only thing both touch - with a memory barrier
+the other. One side only writes and the other only reads. Nobody takes a lock,
+and the indices are the only thing both touch. There is a memory barrier
 between writing the samples and publishing the index (<code>dmb ish</code>
 on AArch64), so the reader never sees an index ahead of its data. No message
 is sent per period.</p>
 
-<p class="why">This is the lesson the rule <em>control by message, data by
-shared memory</em> was written from. The first audio server was Lua, and
-took each 1024-byte period as a message payload, 172 times a second: a Lua
-string allocated on each side of every one, 340 KB a second of garbage made
-inside a 5.8 ms deadline, with the collector's worst pause at 1.25 ms. It
-played, and it jittered, and no scheduling fixed it, because the collector
-was in the audio path by construction. It happened because a message holds
-2048 bytes and a period is 1024. It fit. Fitting is not a reason.</p>
+<p class="why">The rule <em>control by message, data by shared memory</em>
+was written after this. The first audio server was written in Lua, and it
+took each 1024-byte period as a message payload, 172 times a second. That
+meant a Lua string allocated on each side for every period, 340 KB a second
+of garbage made inside a 5.8 ms deadline, with the collector's worst pause
+at 1.25 ms. It played, but it jittered, and no scheduling change fixed it,
+because the collector sat in the audio path by design. It was done that way
+only because a message holds 2048 bytes and a period is 1024, so the period
+fit.</p>
 
 <p>Its threads run in the audio band, above every program (<a href="scheduler.html">The
 scheduler</a>), and a program's own sound thread can join them if it was
 granted <code>kosmos: needs audio</code>. Rates from 8,000 to 192,000 frames
-a second, and 16, 24 or 32 bits, are taken as the device can play them.
-Whether a stream reaches the device <em>bit for bit</em> is reported: the
-server says when it had to change the rate, apply a volume, mix with another
+a second, and 16, 24 or 32 bits, are accepted as far as the device can play
+them. The server also reports whether a stream reaches the device <em>bit
+for bit</em>. It says when it had to change the rate, apply a volume, mix with another
 stream or narrow the samples, and the mixer shows a stream that went through
 untouched.</p>
 
-<p>Since 0.12.142 the audio server comes back if it dies: each program's
+<p>Since 0.12.142 the audio server is restarted if it dies. Each program's
 audio client opens its rings again under the numbers they had, with their
-faders, from a page init holds - and whatever was feeding the ring is told
-nothing.</p>
+faders, from a page init holds. Whatever was feeding a ring is not told
+anything happened.</p>
 
-<h2>One clock for the whole machine</h2>
+<h2>The media clock</h2>
 
 <p>A video has to show the frame that matches the sound you are hearing, and
-anything that records or plays together has to agree on <em>now</em>. Since
-0.12.143 the audio server keeps the <dfn>media clock</dfn>: one page, which
-it alone writes and every process may map read only
-(<code>AUDIO_OP_CLOCK</code>, <code>struct audio_clock</code>). It holds a
-pair taken at one instant - media time in frames, and the processor's counter
-when that was true - so media time now is</p>
+programs that record or play together have to agree on what time it is
+<em>now</em>. Since 0.12.143 the audio server keeps the <dfn>media
+clock</dfn>. It is one page, which only the audio server writes and every
+process may map read only (<code>AUDIO_OP_CLOCK</code>, <code>struct
+audio_clock</code>). It holds a pair of values taken at the same instant:
+media time in frames, and the processor's counter at that moment. Media time
+now is then</p>
 
 <pre class="code">frames + (counter_now - at_counter) * rate / counter_hz</pre>
 
-<p>It runs while nothing plays, follows what the output has actually played
-while something does, and never jumps: when the output changes rate or
-starts after a silence, media time carries on from where it stood. It is
-read without a lock or a message: take the page's sequence number, read the
-rest, take the sequence again, and read again if it was odd or changed. Init
+<p>The clock runs while nothing plays, follows what the output has actually
+played while something does, and never jumps. When the output changes rate or
+starts after a silence, media time carries on from where it was. It is
+read without a lock or a message. You take the page's sequence number, read
+the rest, take the sequence number again, and read again if it was odd or
+changed. Init
 holds the page, so media time continues across a restart of the server. In
 Lua, <code>audio.clock()</code> gives frames, seconds, rate and whether
 anything is playing.</p>
 
-<p>This is the first step of the media graph, which answers BeOS's Media
-Kit: inputs as well as outputs, effects and routing in the audio server, a
-recorder. Not built yet: the Video application moving onto the clock, and
-everything after it - the DSP Kit, the graph, inputs and the microphone's
-consent, recording, routing, the latency figures, programs as nodes.</p>
+<p>This is the first step of the media graph, which is Kosmos's answer to
+BeOS's Media Kit: inputs as well as outputs, effects and routing in the
+audio server, and a recorder. What is not built yet is the Video application
+moving onto the clock, and everything after it: the DSP Kit, the graph,
+inputs and the microphone's consent, recording, routing, the latency
+figures, and programs as nodes.</p>
 
 <h2>Playing a song or a film</h2>
 
 <p>The <dfn>Playback Kit</dfn> decodes and feeds a stream on a thread of its
 own, in C, in the audio band: WAV, MP3 and AAC. Music, Video and JetSki all
-play through it, so none of them carries its own decoder and none of them
-puts Lua between a decoded sample and the ring.</p>
+play through it, so none of them carries its own decoder, and in none of
+them is there Lua between a decoded sample and the ring.</p>
 
-<p>The <dfn>Media Kit</dfn> is the rest of a film: demuxers for WebM and MP4,
+<figure>
+<img src="../images/media-playback-architecture.png" alt="The Playback Kit and what it stands on, in layers: Music and Video on top; media.lua and video.lua; the Playback Kit beside the Synth, AAC and MP3 kits and the resampler; the audio server and the sound device; and Nebula's audio band, threads and regions. Two numbered paths, a period of sound and the window, run through them.">
+<figcaption><b>The Playback Kit and what it stands on</b>, as it was designed on 10 November 2026 and then built. The window only reads the file into an input ring; the kit's thread, in the audio band, decodes and writes each period into the stream's ring. A few file names in it changed while it was built; the resampler is <code>pcmconvert.h</code> now. From <code>docs/playback.md</code>.</figcaption>
+</figure>
+
+<p>The <dfn>Media Kit</dfn> handles the rest of a film: demuxers for WebM and MP4,
 dav1d for AV1, FFmpeg's decoders for VP9, H.264, AAC and Opus, built into an
 image of its own. It is what lets JetSki play YouTube. There is no DRM and
 no decoding in hardware yet.</p>
@@ -109,18 +118,18 @@ no decoding in hardware yet.</p>
 <p>Pixels never go in a Lua table. A surface is flat bytes behind a
 userdata, every pixel loop is in C, and nothing in Lua computes a pixel's
 address, because the pitch of a row is almost never its width times four. In
-C, a loop over pixels or samples is written for the vector unit - GCC's
-vector types, one source that becomes NEON on ARM and SSE2 on a PC - with
-the plain loop kept as the reference a host test holds it to
+C, a loop over pixels or samples is written for the vector unit with GCC's
+vector types, one source that becomes NEON on ARM and SSE2 on a PC. The
+plain loop is kept as the reference that a host test checks it against
 (<a href="../programming/drawing.html">Drawing</a>).</p>
 
 <h2>3D</h2>
 
-<p>Kosmos's 3D on the GPU is Vulkan, through Mesa; on the processor it is C of its own - TinyGL in <a href="../kits/gl.html">the GL Kit</a>, and the rasteriser and path tracer of <a href="../kits/3d.html">the 3D Kit</a>. Vulkan comes in two drivers:</p>
+<p>Kosmos's 3D on the GPU is Vulkan, through Mesa. On the processor it is C code: TinyGL in <a href="../kits/gl.html">the GL Kit</a>, and the rasteriser and path tracer of <a href="../kits/3d.html">the 3D Kit</a>. Vulkan comes in two drivers:</p>
 
 <ul>
-<li><b>lavapipe</b>, Vulkan on the processor, everywhere - under QEMU on both
-architectures. A window presents its frames the way every window does, as
+<li><b>lavapipe</b>, Vulkan on the processor, which runs everywhere, including
+under QEMU on both architectures. A window presents its frames the way every window does, as
 shared surfaces.</li>
 <li><b>anv</b>, Intel's own Vulkan driver, on the M700's GPU, over Kosmos's
 <code>intelgpu</code> driver, which gives each program its own hardware
@@ -129,13 +138,13 @@ conformance tests run on the machine: 1,441 passed, 2,124 not supported, none
 failed. A frame's fence comes back in 0.22 ms.</li>
 </ul>
 
-<p>Not built yet: OpenGL through Zink and WebGL in JetSki, which come after
+<p>OpenGL through Zink and WebGL in JetSki are not built yet; they come after
 Flight. The GL Kit that GL demos use today is still TinyGL, on the
 processor.</p>
 
 <p>None of this can be heard or seen at the text prompt under QEMU without a
-sound device and a window; Music, Video, Groove and Sound Mixer are the
-applications to open (<a href="../using/applications.html">The applications</a>).</p>
+sound device and a window. To try it, open Music, Video, Groove or Sound
+Mixer (<a href="../using/applications.html">The applications</a>).</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="network.html">Previous: The network stack</a>

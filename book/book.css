@@ -65,6 +65,11 @@
   --coral: #d2553b;      /* the mark's arms, deepened likewise */
   --coral-soft: #fdeee9;
   --green: #1f7a52;
+  --green-soft: #e6f3ec;
+  --gold: #8a6512;       /* the diagrams' servers and drivers */
+  --gold-soft: #fbf3dc;
+  --violet: #4f45a8;     /* the diagrams' Nebula */
+  --violet-soft: #eeedfa;
   --code-ground: #f4f6fa; /* a light panel: the book is paper, always */
   --code-ink: #1b2230;
   --code-dim: #737d90;
@@ -313,6 +318,59 @@ img {
   box-shadow: var(--shadow);
 }
 p.caption { font-family: var(--sans); font-size: 14px; color: var(--ink-faint); margin-top: 0; }
+
+/*
+ * A figure: a picture of the screen, a diagram from docs/, or a diagram
+ * drawn in the page as inline SVG - and always a caption under it saying
+ * what it shows.
+ */
+figure { margin: 2rem 0 2.2rem; }
+figure img { margin: 0 0 .7rem; }
+figcaption {
+  font-family: var(--sans); font-size: 14.5px; line-height: 1.5;
+  color: var(--ink-soft); max-width: 60rem;
+}
+figcaption b { color: var(--heading); }
+
+/*
+ * A diagram drawn in the page. The SVG's own units are pixels at its
+ * natural width; it scales with the page, and below a phone's width it
+ * keeps a readable size and scrolls sideways inside its frame.
+ */
+figure.diagram > .frame {
+  background: var(--page); border: 1px solid var(--rule); border-radius: 12px;
+  padding: 1rem; margin-bottom: .7rem; overflow-x: auto;
+}
+figure.diagram svg { display: block; width: 100%; height: auto; min-width: 640px; }
+figure.diagram svg text { font-family: var(--sans); font-size: 13px; fill: var(--ink-soft); }
+figure.diagram svg .t  { font-family: var(--title); font-weight: 600; font-size: 15px; fill: var(--heading); }
+figure.diagram svg .h  { font-family: var(--title); font-weight: 600; font-size: 12px;
+                         letter-spacing: .1em; text-transform: uppercase; }
+figure.diagram svg .m  { font-family: var(--mono); font-size: 12px; fill: var(--heading); }
+figure.diagram svg .f  { font-size: 11.5px; fill: var(--ink-faint); }
+figure.diagram svg .box { stroke-width: 1.2; }
+figure.diagram svg .app    { fill: var(--blue-soft);   stroke: var(--blue); }
+figure.diagram svg .lib    { fill: var(--green-soft);  stroke: var(--green); }
+figure.diagram svg .kit    { fill: var(--coral-soft);  stroke: var(--coral); }
+figure.diagram svg .srv    { fill: var(--gold-soft);   stroke: var(--gold); }
+figure.diagram svg .neb    { fill: var(--violet-soft); stroke: var(--violet); }
+figure.diagram svg .low    { fill: var(--wash);        stroke: var(--ink-faint); }
+figure.diagram svg .plain  { fill: var(--page);        stroke: var(--rule); }
+figure.diagram svg .astra  { fill: none; stroke: var(--coral); stroke-width: 1.6; stroke-dasharray: 6 4; }
+figure.diagram svg .c-app  { fill: var(--blue); }
+figure.diagram svg .c-lib  { fill: var(--green); }
+figure.diagram svg .c-kit  { fill: var(--coral); }
+figure.diagram svg .c-srv  { fill: var(--gold); }
+figure.diagram svg .c-neb  { fill: var(--violet); }
+figure.diagram svg .c-low  { fill: var(--ink-faint); }
+figure.diagram svg .line   { stroke: var(--ink-faint); stroke-width: 1.2; fill: none; }
+figure.diagram svg .wire   { stroke: var(--blue); stroke-width: 1.8; fill: none; }
+figure.diagram svg .data   { stroke: var(--coral); stroke-width: 1.8; fill: none; stroke-dasharray: 5 4; }
+figure.diagram svg .rule   { stroke: var(--rule); stroke-width: 1; }
+figure.diagram svg .dash   { stroke: var(--ink-faint); stroke-width: 1.2; stroke-dasharray: 4 4; fill: none; }
+figure.diagram svg .arrow  { fill: var(--blue); }
+figure.diagram svg .arrow-c { fill: var(--coral); }
+figure.diagram svg .arrow-g { fill: var(--ink-faint); }
 
 hr { border: 0; border-top: 1px solid var(--rule); margin: 2.4rem 0; }
 

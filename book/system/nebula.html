@@ -16,15 +16,15 @@
 <h1>Nebula, the kernel</h1>
 
 <p class="lead">Nebula is the part of Kosmos that runs at the processor's
-privileged level. It knows four things - threads, address spaces, messages
-between them, and capabilities that say who may send to whom - and nothing
+privileged level. It knows four things: threads, address spaces, messages
+between them, and capabilities that say who may send to whom. It knows nothing
 else. It does not know what a file is, what a window is, or what the network
 is. Everything you use in Kosmos is a process that Nebula keeps apart from
 every other and lets talk.</p>
 
-<h2>What is in it, and what is not</h2>
+<h2>What is in the kernel</h2>
 
-<p>A microkernel draws its line in one place: what <em>must</em> be
+<p>A microkernel keeps only what <em>must</em> be
 privileged. Switching between threads, building page tables, catching an
 exception and taking an interrupt need the processor's privileged level, so
 Nebula does them. Reading a disk, speaking TCP, composing a desktop or
@@ -37,17 +37,17 @@ processor in <code>arch/aarch64/</code> and <code>arch/x86_64/</code> and
 what depends on the board in <code>hal/</code> (<a href="devices.html">Devices
 and drivers</a>). There is no Lua inside it, no filesystem, no networking
 and no graphics. When the PC's ACPI firmware hands over its tables, Nebula
-passes their bytes up to a process (<code>SYS_FIRMWARE</code>) rather than
-interpreting them.</p>
+does not interpret them. It passes their bytes up to a process
+(<code>SYS_FIRMWARE</code>).</p>
 
-<p class="why">Why so little: a kernel's bug is everybody's bug. A bug in a
-server is a stack trace and a restart; a bug in the kernel is a machine that
+<p class="why"><b>Why so little.</b> A bug in the kernel affects everything. A bug in a
+server is a stack trace and a restart. A bug in the kernel is a machine that
 stops. Keeping the kernel to the four things that need privilege keeps the
 part that can bring the machine down as small as it can be. Kosmos watches
-the size with <code>make size</code>, and treats ten thousand lines of code
-as a smoke alarm rather than a rule: something growing there is worth
-looking at, but nothing is moved out of the kernel to satisfy a number - only
-because it does not belong.</p>
+the size with <code>make size</code> and treats ten thousand lines of code
+as a smoke alarm. Growth there is worth looking at, but nothing is moved out
+of the kernel to bring the number down. Something moves out only when it does
+not belong there.</p>
 
 <h2>Threads and address spaces</h2>
 
@@ -66,10 +66,10 @@ the small code model needs (<code>arch/aarch64/mmu.h</code>,
 <dl>
 <dt>Its image</dt>
 <dd>Every process in the system image runs the same userland image. Its
-read-only half - code and constant data - is mapped once and shared by every
+read-only half, code and constant data, is mapped once and shared by every
 process; only the writable half is copied. A process went from 7,232 KB to
 2,224 KB when that arrived, and the whole desktop from 148 MB to 47 MB. An
-installed application (Doom, JetSki) is an ELF image of its own, started
+installed application (the Doom port, JetSki) is an ELF image of its own, started
 with <code>SYS_SPAWN_IMAGE</code>.</dd>
 <dt>A heap</dt>
 <dd>Two megabytes to start, a gigabyte above the base, and
@@ -90,9 +90,9 @@ process wait on each other with futexes (<code>SYS_FUTEX_WAIT</code> and
 ported code's pthreads stand on. A process can reserve address space and
 change its protection (<code>SYS_RESERVE</code>, <code>SYS_PROTECT</code>,
 <code>SYS_RELEASE</code>), but never writable and executable at once: a
-mapping that asks for both is refused. A JavaScript JIT, which has to write
-code and then run it, gets the same memory mapped twice - once to write and
-once to run - instead (<a href="web.html">The web</a>). A garbage collector
+mapping that asks for both is refused. A JavaScript JIT has to write
+code and then run it, so it gets the same memory mapped twice, once for writing
+and once for running (<a href="web.html">The web</a>). A garbage collector
 that has to stop its own threads can suspend one, read its registers and
 resume it (<code>SYS_THREAD_SUSPEND</code>, <code>_REGS</code>,
 <code>_RESUME</code>).</p>
@@ -112,39 +112,98 @@ that made it receives on it. A message is small and fixed:</p>
 
 <p>A call is a <dfn>rendezvous</dfn>, in the style of L4: the caller blocks
 until a receiver takes the message, and then until the receiver replies.
-Nebula never buffers a message - it copies the bytes from one thread
-straight to the other - so there is no queue inside the kernel to fill up
+Nebula never buffers a message. It copies the bytes from one thread
+straight to the other, so there is no queue inside the kernel to fill up
 and no memory a sender can make the kernel spend. When an endpoint is
 destroyed, every thread waiting on it is woken with an error
-(<code>IPC_ERR_GONE</code>) rather than left waiting forever; and an
+(<code>IPC_ERR_GONE</code>), so none is left waiting forever; and an
 endpoint ends with the process that made it, which is why the endpoints init
 makes for a server outlive that server when it dies (<a href="servers.html">The
 servers</a>).</p>
 
-<p>A capability can travel with a message, and the kernel translates it:
-what the receiver gets is an index into <em>its own</em> table, never the
-sender's number. That is how a process is handed something - a file's
-region, a reply endpoint, a window.</p>
+<p>A capability can travel with a message, and the kernel translates it.
+The receiver gets an index into <em>its own</em> table, never the
+sender's number. That is how a process is handed something, such as a file's
+region, a reply endpoint or a window.</p>
 
 <p>When a thread in a high band calls a server in a lower one, the server's
 thread borrows the caller's band until it replies (<code>thread_inherit</code>
-in <code>kernel/thread.c</code>). Without that a keystroke handled by a
-server could wait behind a background job the server was not even doing.</p>
+in <code>kernel/thread.c</code>). Without that, a keystroke handled by a
+server could wait behind a background job that had nothing to do with it.</p>
 
 <p class="why"><b>Control by message, data by shared memory.</b> A message
 says what to do; a region holds what to do it to. A stream that recurs
-because the hardware says so - a frame, a sound period, a packet, a disk
-block - never travels as a message payload, even when it fits. Kosmos
+because the hardware says so (a frame, a sound period, a packet, a disk
+block) never travels as a message payload, even when it fits. Kosmos
 learned that from its own audio server, which once carried each 1024-byte
 period in a message, 172 times a second, and spent 340 KB a second of
 garbage inside a 5.8 ms deadline. Now the samples live in a shared ring and
 the message says only where and how much (<a href="media.html">Sound and
 pictures</a>).</p>
 
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 1000 400" role="img" aria-labelledby="msg-title msg-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="msg-title">A message, and a region</title>
+<desc id="msg-desc">A program that plays sound calls the audio server once: the message, AUDIO_OP_OPEN, carries a capability to a ring the program made, and Nebula copies the message straight from the caller's thread to the server's and translates the capability into the server's own table. The server replies with the stream's number and the period's size. From then on the samples go through the ring, a region both processes have mapped: the program writes and advances one index, the server reads and advances the other, and no period is ever a message.</desc>
+<defs>
+<marker id="msg-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="arrow" d="M0 0 L10 5 L0 10 z"/></marker>
+</defs>
+
+<!-- the program -->
+<rect class="box app" x="20" y="30" width="270" height="200" rx="10"/>
+<text class="t" x="36" y="56">A program that plays sound</text>
+<text x="36" y="76">Lua, with the C under it,</text>
+<text x="36" y="93">in its own address space</text>
+<rect class="box plain" x="36" y="150" width="238" height="58" rx="6"/>
+<text class="t" x="48" y="172">its sound thread</text>
+<text x="48" y="194">writes each period into the ring</text>
+
+<!-- Nebula -->
+<rect class="box neb" x="365" y="30" width="270" height="200" rx="10"/>
+<text class="t" x="381" y="56">Nebula</text>
+<rect class="box plain" x="381" y="140" width="238" height="40" rx="6"/>
+<text class="m" x="393" y="165">the audio server's endpoint</text>
+<text x="381" y="200">copies the bytes from one thread to</text>
+<text x="381" y="217">the other; buffers nothing</text>
+
+<!-- the server -->
+<rect class="box srv" x="710" y="30" width="270" height="200" rx="10"/>
+<text class="t" x="726" y="56">The audio server</text>
+<text x="726" y="76">C, a process of its own, mixing</text>
+<text x="726" y="93">every stream into the device</text>
+<rect class="box plain" x="726" y="150" width="238" height="58" rx="6"/>
+<text class="t" x="738" y="172">the mix</text>
+<text x="738" y="194">reads every stream's ring</text>
+
+<!-- 1, the call -->
+<line class="wire" x1="290" y1="124" x2="706" y2="124" marker-end="url(#msg-a)"/>
+<text class="m" x="300" y="116">1 · call: AUDIO_OP_OPEN + the ring's capability</text>
+
+<!-- 2, the reply -->
+<line class="wire" x1="710" y1="250" x2="294" y2="250" marker-end="url(#msg-a)"/>
+<text class="m" x="300" y="270">2 · reply: the stream's number, the period's size</text>
+<text class="f" x="300" y="290">each message at most 2048 bytes, in a declared shape</text>
+
+<!-- 3, the region -->
+<rect class="box kit" x="20" y="300" width="960" height="84" rx="10"/>
+<text class="t" x="36" y="324">3 · The ring: a region both processes map</text>
+<text x="36" y="346">The program writes samples and moves the write index; the server reads them and moves the read index.</text>
+<text x="36" y="366">One writer, one reader, no lock. Every period goes this way, and not one of them is a message.</text>
+<line class="data" x1="60" y1="230" x2="60" y2="300"/>
+<line class="data" x1="940" y1="230" x2="940" y2="300"/>
+<text class="f" x="68" y="290">mapped</text>
+<text class="f" x="886" y="290">mapped</text>
+</svg>
+</div>
+<figcaption><b>Control by message, data by shared memory.</b> The call says what to do, once; the ring holds what to do it to, for as long as the sound plays. Nebula carries the first two steps; the third never reaches it. From <code>user/include/audioproto.h</code>, <code>audioring.h</code> and <code>kernel/ipc.h</code>.</figcaption>
+</figure>
+
+
 <p>A server that has nothing to do for a client but also must not miss a key
 or a click waits for both at once: <code>SYS_WAIT_INPUT_OR_CALL</code>.
-When it arrived, a round trip that had been 11.5 ms - the server asleep on
-one while the other waited - fell to 0.31 ms.</p>
+When it arrived, a round trip that had taken 11.5 ms fell to 0.31 ms. Before
+that, the server slept waiting on one of the two while the other went unanswered.</p>
 
 <h3>Pulses</h3>
 
@@ -152,11 +211,10 @@ one while the other waited - fell to 0.31 ms.</p>
 <dfn>pulse</dfn> is a one-way message with a code and a value, sixteen bytes,
 that never blocks the sender (<code>SYS_PULSE</code>). Each endpoint keeps a
 ring of 32. If a pulse with the same code is already waiting, the new one is
-merged into it - the count goes up and the newest value is kept - so a
-folder that changes a thousand times while nobody looks costs one slot, not a
-thousand. Only a new code arriving at a full ring is refused, and the sender
-is told. Pulses are QNX's idea; Kosmos's arrived in 0.11.227 to 0.11.230, and
-they are what keeps Tracker's windows live without asking.</p>
+merged into it: the count goes up and the newest value is kept. A
+folder that changes a thousand times while nobody looks costs one slot. Only a new code arriving at a full ring is refused, and the sender
+is told. Pulses are QNX's idea. Kosmos's arrived in 0.11.227 to 0.11.230, and
+they keep Tracker's windows up to date without Tracker having to ask.</p>
 
 <p>Two pulses of the same code, sent before anybody receives, arrive as one
 that says it happened twice:</p>
@@ -177,18 +235,18 @@ a server has died and should be started again.</p>
 <p>A <dfn>capability</dfn> is the right to use one kernel object: an
 endpoint, a region of memory, an interrupt, a guest machine or one of its
 virtual processors. Every process has a table of them, and every syscall
-that acts on an object takes an index into that table - never a global
-name. There is no call that says "the endpoint of the disk server"; if you
+that acts on an object takes an index into that table. There are no global
+names. No call says "the endpoint of the disk server". If you
 were not handed a capability to it, you cannot reach it, and you cannot even
 say its name.</p>
 
 <p>Each slot carries a generation number, so an index kept after its object
-was destroyed and the slot reused is refused rather than quietly reaching
+was destroyed and the slot reused is refused. It cannot quietly reach
 something new. A memory capability can be marked read-only
 (<code>SYS_MEM_READONLY</code>), and from then on whoever receives it can
 map it only for reading. A process can ask whether an index is still alive
 (<code>SYS_CAP_CHECK</code>), and a server can ask who sent the message it is
-holding - process, parent and name (<code>SYS_SENDER</code>) - which is how
+holding: process, parent and name (<code>SYS_SENDER</code>). That is how
 the notification server knows which program posted a banner.</p>
 
 <p>The table starts with 32 slots inside the process and grows a page at a
@@ -200,21 +258,21 @@ process is born. The flags to <code>SYS_SPAWN</code> say what the child may
 do: draw on the screen, reach the disk, play sound, enter the audio band,
 use the network, see the devices. A parent can give only what it holds, so
 authority only ever narrows down the tree (<code>kernel/syscall.h</code>,
-<code>SPAWN_*</code>). The rest of what a program reaches - files, the
-network's addresses, the window manager - comes from the endpoints it is
+<code>SPAWN_*</code>). The rest of what a program reaches (files, the
+network's addresses, the window manager) comes from the endpoints it is
 handed, which <a href="namespace.html">The namespace</a> explains.</p>
 
 <h2>No heap for kernel objects</h2>
 
-<p>Nebula allocates pages - for processes, regions, page tables, the screen
-- from its physical page allocator. Its own objects, threads, processes,
-endpoints, regions and interrupt claims, live in <dfn>pools</dfn>
+<p>Nebula allocates pages for processes, regions, page tables and the screen
+from its physical page allocator. Its own objects (threads, processes,
+endpoints, regions and interrupt claims) live in <dfn>pools</dfn>
 (<code>kernel/pool.c</code>), never in a <code>kmalloc</code>. Taking a slot
 is bounded time and cannot fragment, and running out is a clean refusal at
-the syscall instead of a failure halfway through with locks held.</p>
+the syscall. It never fails halfway through an operation with locks held.</p>
 
 <p>A pool grows by a slab of slots when it is full and never gives a slab
-back, up to a ceiling worked out from the machine's memory at boot - Linux's
+back, up to a ceiling worked out from the machine's memory at boot. Linux's
 <code>threads-max</code> is the same idea. The last thirty-second of memory
 (between 8 and 256 MB) is kept back so the kernel can always find a page for
 itself. The ceilings, for two machines:</p>
@@ -228,8 +286,8 @@ itself. The ceilings, for two machines:</p>
 </table>
 
 <p>They used to be fixed numbers sized for a 512 MB virtual machine, and
-several bit: spawning failed at the twenty-sixth process, Quake met a 32 MB
-cap on a region, the Super Nintendo a 48 MB cap on what a process maps, and
+several caused failures. Spawning failed at the twenty-sixth process, the Quake port hit a 32 MB
+cap on a region, the Super Nintendo emulator a 48 MB cap on what a process maps, and
 a PDF viewer ran out of capabilities at sixteen. <code>ps</code> shows how
 full each pool is:</p>
 
@@ -246,16 +304,16 @@ slab at a time up to a ceiling set from this machine's memory, and
 running out is an error at a known limit rather than a failure at an
 unknown one.</pre>
 
-<h2>Floating point, saved only when used</h2>
+<h2>Floating point</h2>
 
 <p>The kernel is compiled with <code>-mgeneral-regs-only</code>, so it
-cannot touch a floating-point or vector register: one would be a compile
+cannot touch a floating-point or vector register. Using one would be a compile
 error. That lets Nebula skip saving those registers on a context switch.
 The switch disarms them (<code>CPACR_EL1.FPEN</code> on AArch64); the first
 floating-point instruction a thread runs afterwards traps, and only then
 are the previous owner's registers saved and this thread's loaded
 (<code>arch/aarch64/fp.c</code>). A thread that never uses floating point
-- every kernel thread, and most servers - never pays. The context switch
+(every kernel thread, and most servers) never pays for it. The context switch
 became 29.9% faster for it, and an IPC round trip 16.2%. The only kernel
 code that touches those registers is <code>setjmp</code> and
 <code>longjmp</code>, which must save <code>d8</code>-<code>d15</code>
@@ -264,15 +322,15 @@ served like anything else.</p>
 
 <h2>Drivers and guests</h2>
 
-<p>A driver is a process too. Nebula gives it four kinds of help and no
-more: it can map a device's registers, uncached (<code>SYS_DEV_MAP</code>,
+<p>A driver is a process too. Nebula gives it four kinds of help and nothing
+else: it can map a device's registers, uncached (<code>SYS_DEV_MAP</code>,
 which refuses RAM); it can ask for physically contiguous memory and learn
 its physical address, for the device to read (<code>SYS_MEM_CREATE</code>
 with <code>MEM_CONTIGUOUS</code>, <code>SYS_MEM_PHYS</code>); it can claim
 an interrupt and wait for it (<code>SYS_IRQ_CLAIM</code>,
 <code>SYS_IRQ_WAIT</code>, <code>SYS_IRQ_ACK</code>); and it can find its
-device, whose address comes from the board rather than from the driver's
-own code (<code>SYS_DEV_FIND</code>). <a href="devices.html">Devices and
+device (<code>SYS_DEV_FIND</code>). The device's address comes from the board,
+and never from the driver's own code. <a href="devices.html">Devices and
 drivers</a> has the rest.</p>
 
 <p>For <a href="sandboxes.html">Sandboxes</a>, Nebula hands out a guest

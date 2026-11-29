@@ -17,12 +17,67 @@
 
 <p class="lead">The scheduler decides which thread runs on each processor.
 Kosmos's answer comes from QNX: strict priority bands, and a thread that
-outranks the running one takes the processor at once. The aim is not that
-the machine is fast on average but that it is <em>bounded</em> - a key, a
-sound period, a frame reaches the thing that handles it without waiting
-behind whatever else is running.</p>
+outranks the running one takes the processor at once. The aim is a machine
+that is <em>bounded</em>, which matters more here than being fast on average.
+A key, a sound period or a frame reaches whatever handles it without waiting
+behind everything else that is running.</p>
 
 <h2>Seven bands</h2>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 1000 320" role="img" aria-labelledby="bands-title bands-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="bands-title">The seven bands</title>
+<desc id="bands-desc">Seven priority bands, from input at the top to idle at the bottom: input, audio, display, game, normal, low and idle. A processor runs a thread from the highest band that has one ready, and a thread that wakes in a band above the running one takes the processor at the next exception.</desc>
+<defs>
+<marker id="bands-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow" d="M0 0 L10 5 L0 10 z"/></marker>
+<marker id="bands-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="arrow-g" d="M0 0 L10 5 L0 10 z"/></marker>
+</defs>
+<line class="line" x1="100" y1="24" x2="100" y2="290" marker-end="url(#bands-g)"/>
+<text class="h c-low" x="0" y="16">asked first</text>
+<text class="f" x="0" y="312">asked last</text>
+<text class="f" x="0" y="144">a band runs</text>
+<text class="f" x="0" y="160">only when</text>
+<text class="f" x="0" y="176">every band</text>
+<text class="f" x="0" y="192">above is idle</text>
+<rect class="box low" x="120" y="20" width="560" height="34" rx="6"/>
+<text class="m" x="136" y="42">6</text>
+<text class="t" x="160" y="42">input</text>
+<text x="250" y="42">reserved for the input path; nothing holds it yet</text>
+<rect class="box kit" x="120" y="60" width="560" height="34" rx="6"/>
+<text class="m" x="136" y="82">5</text>
+<text class="t" x="160" y="82">audio</text>
+<text x="250" y="82">threads that feed the sound device - granted, and held to a budget</text>
+<rect class="box app" x="120" y="100" width="560" height="34" rx="6"/>
+<text class="m" x="136" y="122">4</text>
+<text class="t" x="160" y="122">display</text>
+<text x="250" y="122">the compositor and the window server</text>
+<rect class="box lib" x="120" y="140" width="560" height="34" rx="6"/>
+<text class="m" x="136" y="162">3</text>
+<text class="t" x="160" y="162">game</text>
+<text x="250" y="162">the game in front, while game mode is on</text>
+<rect class="box plain" x="120" y="180" width="560" height="34" rx="6"/>
+<text class="m" x="136" y="202">2</text>
+<text class="t" x="160" y="202">normal</text>
+<text x="250" y="202">applications, programs, most servers - where threads are born</text>
+<rect class="box low" x="120" y="220" width="560" height="34" rx="6"/>
+<text class="m" x="136" y="242">1</text>
+<text class="t" x="160" y="242">low</text>
+<text x="250" y="242">work nobody is waiting for</text>
+<rect class="box low" x="120" y="260" width="560" height="34" rx="6"/>
+<text class="m" x="136" y="282">0</text>
+<text class="t" x="160" y="282">idle</text>
+<text x="250" y="282">each processor's idle loop</text>
+<path class="wire" d="M 690 197 C 750 197, 750 117, 690 117" marker-end="url(#bands-a)"/>
+<text class="t" x="772" y="128">Woken above it?</text>
+<text x="772" y="148">A thread that wakes in a band</text>
+<text x="772" y="165">above the running one takes the</text>
+<text x="772" y="182">processor at the next exception,</text>
+<text x="772" y="199">however long its quantum had left.</text>
+</svg>
+</div>
+<figcaption><b>The seven bands</b>, as <code>kernel/sched.h</code> numbers them. Each processor has its own runqueue and asks its bands from the top down. The arrow is QNX's idea, and the reason a key or a sound period does not wait behind a busy program.</figcaption>
+</figure>
 
 <p>Every thread is in one band, and a band runs only when every band above
 it has nothing ready. From the bottom (<code>kernel/sched.h</code>):</p>
@@ -38,8 +93,8 @@ it has nothing ready. From the bottom (<code>kernel/sched.h</code>):</p>
 <tr><td>input</td><td>reserved for the input path</td><td>nothing in the running system holds it yet</td></tr>
 </table>
 
-<p>Seven, rather than QNX's 256, because seven say everything this system
-has to say. The kernel names them itself, so no program keeps a list of its
+<p>QNX has 256 levels. Kosmos has seven because seven cover everything this
+system needs. The kernel names them itself, so no program keeps a list of its
 own:</p>
 
 <pre class="try" data-expect="idle low normal game display audio input"><kbd>kosmos&gt; print(table.concat(sys.scheduler().band_names, " ", 0, 6))</kbd>
@@ -47,18 +102,18 @@ idle low normal game display audio input</pre>
 
 <p><code>ps</code> shows each process's band beside its name.</p>
 
-<h2>Taking the processor at once</h2>
+<h2>Preemption</h2>
 
-<p>When a thread becomes ready - a key arrived, a reply came back - and it
-outranks the thread running on its processor, it runs at the next exception,
-not when the running thread's turn ends. Waking used to only put the thread
-on its queue, so an input event could wait a hundred milliseconds behind a
-compute-bound program. The flag that asks for the switch is acted on at the
+<p>A thread becomes ready when, say, a key arrives or a reply comes back.
+If it outranks the thread running on its processor, it runs at the next
+exception, without waiting for the running thread's turn to end. Waking used
+to only put the thread on its queue, so an input event could wait a hundred
+milliseconds behind a compute-bound program. The flag that asks for the switch is acted on at the
 end of the exception vector, on the way back to the interrupted code.</p>
 
-<p>Inside a band, threads take turns. A turn - the <dfn>quantum</dfn> - is
-25 ticks of the 250-a-second scheduler clock, 100 ms, and it is a variable
-that can be changed and measured rather than a constant compiled in
+<p>Inside a band, threads take turns. A turn, the <dfn>quantum</dfn>, is
+25 ticks of the 250-a-second scheduler clock, 100 ms. It is a variable that
+can be changed and measured, and it is not compiled in
 (<code>SYS_SCHED_SET</code>, up to 100 ticks). Finding the next thread is
 one instruction: each processor keeps a bitmask of the bands that have
 anybody ready, and the highest set bit is the band to run. Before that,
@@ -69,26 +124,26 @@ trip.</p>
 <kbd>kosmos&gt; print(s.policies[s.policy], s.quantum, s.tick_hz)</kbd>
 priority	25	250</pre>
 
-<p>A high band waiting for a low one is the classic way strict priority goes
-wrong. Kosmos answers it where it happens, in IPC: a thread that calls a
-server lends the server its band until the reply (<a href="nebula.html">Nebula,
+<p>Strict priority usually goes wrong when a high band ends up waiting for a
+low one. Kosmos deals with that where it happens, in IPC: a thread that calls
+a server lends the server its band until the reply (<a href="nebula.html">Nebula,
 the kernel</a>).</p>
 
-<h2>The audio band, and what keeps it safe</h2>
+<h2>The audio band</h2>
 
 <p>Sound is above every program. A thread that feeds the sound device must
-never be late, so it runs above the desktop: a sound that stutters is worse
-than a frame that is a little late. A band that high is dangerous, though -
-a thread there that spins would hold its processor against everything
-below, the desktop included.</p>
+never be late, so it runs above the desktop, because a sound that stutters is
+worse than a frame that is a little late. A band that high is dangerous,
+though. A thread there that spins would keep its processor from everything
+below it, the desktop included.</p>
 
 <p>So the band has a budget. A thread may enter it only if its process was
 granted it at birth (<code>SPAWN_AUDIO_BAND</code>, which a program's
-<code>kosmos: needs audio</code> asks for), and a thread that runs for
-longer than a whole sound ring takes to play - 13 ticks, about 52 ms -
-without sleeping drops back to the band it came from until it next sleeps.
-A sound thread that behaves never notices the budget; one that does not
-cannot take the machine.</p>
+<code>kosmos: needs audio</code> asks for). A thread that runs without
+sleeping for longer than a whole sound ring takes to play (13 ticks, about
+52 ms) drops back to the band it came from until it next sleeps. A sound
+thread that behaves never notices the budget, and one that misbehaves cannot
+take over the machine.</p>
 
 <p>Measured with spinners holding every processor in the display band, the
 music player's sound thread was never away longer than 14 ms, inside the
@@ -96,31 +151,32 @@ music player's sound thread was never away longer than 14 ms, inside the
 
 <h2>Game mode</h2>
 
-<p>Game mode belongs to one application at a time, never to the machine.
-An application whose header says <code>kosmos: kind game</code> or
-<code>emulator</code> - Doom, Quake and the Super Nintendo do - has it when
-its window opens; <kbd>Super</kbd>+<kbd>G</kbd> turns it on or off for
-whatever is in front; and the Scheduler window can choose one. While a
-window of the game's is in front, its normal threads run in the game band,
-above every other program and below the screen, the sound and the keys;
-when another window comes forward the band is given back
+<p>Game mode belongs to one application at a time, never to the whole
+machine. An application whose header says <code>kosmos: kind game</code> or
+<code>emulator</code> gets it when its window opens. The Doom and Quake ports
+and the Super Nintendo emulator say so. <kbd>Super</kbd>+<kbd>G</kbd> turns
+it on or off for whatever is in front, and the Scheduler window can choose an
+application for it. While one of the game's windows is in front, its normal
+threads run in the game band, above every other program and below the screen,
+the sound and the keys. When another window comes forward the band is given
+back
 (<code>user/lib/wm/gamemode.lua</code>). A notification says when it starts
 and ends.</p>
 
 <p>Only a process's parent can put it in the game band, and the window
 manager is the parent of what it opens. The band has a budget of one second
-of running without sleeping, so a game that hangs falls back rather than
-holding a processor.</p>
+of running without sleeping, so a game that hangs falls back and does not keep
+a processor.</p>
 
-<p>While a game has the band, it also gets a processor of its own: the least
-busy core other than core zero is kept for its first thread - nothing new is
-placed there, and every other movable thread is asked to leave. Running
-the scheduler clock at 1000 Hz while a game plays was designed and is not
-built; the clock is 250 Hz always.</p>
+<p>While a game has the band, it also gets a processor of its own. The least
+busy core other than core zero is kept for its first thread. Nothing new is
+placed there, and every other thread that can move is asked to leave. Running
+the scheduler clock at 1000 Hz while a game plays was designed but is not
+built, so the clock is always 250 Hz.</p>
 
 <h2>Many processors</h2>
 
-<p>Nebula starts every processor the machine has - four under QEMU, eight
+<p>Nebula starts every processor the machine has: four under QEMU, eight
 on the ThinkPad. Each one installs its own exception vector, starts its own
 timer, and finds its own <code>struct percpu</code> through a register
 (<code>TPIDR_EL1</code> on AArch64, the <code>GS</code> base on x86-64). On
@@ -132,38 +188,39 @@ real-mode trampoline below 1 MB (<code>kernel/smp.c</code>,
 <p>Each processor has its own run queue, and every thread has a
 <dfn>home</dfn>: a new thread is homed on the least busy processor when it is
 created, and moves only when asked, and only as it blocks
-(<code>thread_move</code> in <code>kernel/thread.c</code>). A fixed home is
-what lets IPC release its lock before the context switch instead of handing
-it to the next thread. Waking a thread on another processor sends that
-processor an interrupt, so the wake takes effect at once rather than at its
-next tick. Six compute-bound programs on four processors read 100% on every
+(<code>thread_move</code> in <code>kernel/thread.c</code>). Because the home
+is fixed, IPC can release its lock before the context switch instead of
+handing it to the next thread. Waking a thread on another processor sends
+that processor an interrupt, so the wake takes effect at once and does not
+wait for its next tick. Six compute-bound programs on four processors read 100% on every
 core.</p>
 
-<p>Two rules hold everywhere in the kernel because of it. <b>Every lock
-masks interrupts</b>: the structures worth locking are reached from both a
-syscall and an interrupt handler, and a lock held with interrupts on is a
-deadlock waiting for a tick. And every spin on a lock is bounded, and ends in
-a panic that names the lock rather than a silent hang.</p>
+<p>Because of this, two rules hold everywhere in the kernel. <b>Every lock
+masks interrupts.</b> The structures worth locking are reached from both a
+syscall and an interrupt handler, and a lock held with interrupts on will
+deadlock as soon as a tick arrives. And every spin on a lock is bounded. If
+it runs out, the kernel panics and names the lock, so it never just hangs.</p>
 
 <p><code>opt/kosmos/smp=N</code> on the kernel's command line narrows
-placement to the first N processors; <code>smp=1</code> puts everything on
+placement to the first N processors. <code>smp=1</code> puts everything on
 core zero again, for when something breaks.</p>
 
-<h2>Two policies, changed live</h2>
+<h2>Two policies</h2>
 
-<p>The scheduler is a policy behind a seam, and the machine carries two:
-<b>priority</b>, the default described above, and <b>round-robin</b>, which
-ignores the bands and gives every thread a turn in order. Round-robin is
-there so the difference can be felt. The Scheduler window changes the
-policy while the machine runs - each processor changes over by itself, at
-its next tick - and the choice is kept and put back at every start. The same
+<p>The scheduling policy is separate from the rest of the scheduler, and
+the machine has two: <b>priority</b>, the default described above, and
+<b>round-robin</b>, which ignores the bands and gives every thread a turn in
+order. Round-robin is there so you can feel the difference. The Scheduler
+window changes the policy while the machine runs, and each processor changes
+over by itself at its next tick. The choice is saved and restored at every
+start. The same
 window draws a timeline of which band ran on each processor at every tick,
 and each band's longest wait from waking to running
 (<code>SYS_SCHED_LANE</code>).</p>
 
-<p class="why">Not borrowed from QNX: hard real-time guarantees, which would
-mean bounding every operation in the kernel. Kosmos wants a desktop that
-feels alive, not an airbag that fires in time.</p>
+<p class="why">One thing Kosmos did not take from QNX is hard real-time
+guarantees, which would mean bounding every operation in the kernel. Kosmos
+wants a desktop that feels alive, "not an airbag that fires in time".</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="nebula.html">Previous: Nebula, the kernel</a>

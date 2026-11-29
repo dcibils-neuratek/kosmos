@@ -16,89 +16,89 @@
 <h1>The network stack</h1>
 
 <p class="lead">Kosmos's TCP/IP is one process, <code>net</code>, mounted at
-<code>/Network</code>. A network card's driver hands it frames; programs ask
-it for connections. Everything above - HTTPS, SMB shares, discovery, the VPN,
-the browser - stands on it. The kernel knows nothing about networking at
-all.</p>
+<code>/Network</code>. A network card's driver hands it frames, and programs
+ask it for connections. HTTPS, SMB shares, discovery, the VPN and the browser
+are all built on it. The kernel knows nothing about networking at all.</p>
 
-<h2>One process, from the wire up</h2>
+<h2>One process for every layer</h2>
 
 <p><code>user/servers/net.c</code> holds every layer: Ethernet, ARP, IPv4,
 ICMP, UDP, TCP, DHCP for the machine's address, DNS for names, and IGMP for
 multicast. It is the only process given the right to talk to the card
 (<code>SPAWN_NET</code>). Its TCP opens and accepts connections and slows
-down when the network does (RFC 5681's congestion window); it does not do
-simultaneous opens. Its tables of connections and ports grow as they fill
-rather than stopping at a number compiled in.</p>
+down when the network does (RFC 5681's congestion window). It does not do
+simultaneous opens. Its tables of connections and ports grow as they fill,
+with no compiled-in number to stop at.</p>
 
 <p>The card underneath is QEMU's virtio-net, driven inside the kernel, or an
 Intel card driven by a process (<code>user/drivers/net/e1000.c</code>, the
 M700's I219), which hands frames over through a declared protocol
 (<code>ethproto.h</code>).</p>
 
-<p class="why">Bytes in a region, not in messages. A connection's data
-crosses between a program and the stack in rings in shared memory
-(<code>tcpring.h</code>), one side writing and the other reading, with only
-the indices shared. A message says "there is more" or "send what is there";
-the stream never rides in one. This is the same rule as sound and windows:
-what recurs because the hardware says so lives in a region.</p>
+<p class="why">The bytes travel in a region. A connection's data crosses
+between a program and the stack in rings in shared memory
+(<code>tcpring.h</code>), with one side writing, the other reading, and only
+the indices shared. A message says "there is more" or "send what is there",
+and the stream itself is never put in a message. Sound and windows follow the
+same rule: what recurs because the hardware says so lives in a region.</p>
 
 <p>A program waiting on several connections does not ask each in turn. It
 asks the stack once (<code>NET_OP_POLL</code>), with which connections it
 wants to read and which to write, and the stack holds the reply until one is
-ready - the stack never waits itself, so one slow peer cannot stop anybody
+ready. The stack itself never waits, so one slow peer cannot hold up anybody
 else.</p>
 
-<p>A timeout sent to the stack is in scheduler ticks and is named so
-(<code>wait_ticks</code>); the stack turns it into its own counter in one
+<p>A timeout sent to the stack is in scheduler ticks, and its name says so
+(<code>wait_ticks</code>). The stack turns it into its own counter in one
 function, <code>in_counter</code>. That rule came from two silent bugs, one of them here: name
 lookups once added a timeout in ticks to the counter raw, so a five-second
 lookup became twenty microseconds, and the resolver timed out every query
 that did not win a race. It had never worked twice in one boot, and nothing
-contradicted it, because it had one caller.</p>
+caught it, because it had only one caller.</p>
 
 <h2>Trying it</h2>
 
 <p>QEMU's user network answers at <code>10.0.2.2</code>, the gateway, without
-a packet leaving the computer, so an echo there exercises the whole path -
-ARP, routing, building, checksums, matching the reply to the caller:</p>
+a packet leaving the computer, so an echo there tests the whole path: ARP,
+routing, building the packet, checksums, and matching the reply to the
+caller.</p>
 
 <pre class="try" data-expect="2 sent, 2 received|round trip min/avg/max"><kbd>kosmos&gt; ping 10.0.2.2 2</kbd>
 ...
 2 sent, 2 received, 0% lost
 round trip min/avg/max = ... ms</pre>
 
-<p><code>ping</code> takes an address, not a name: <code>host</code> turns
-one into the other, and keeping them apart is what tells a name that will
-not resolve from a machine that will not answer. <code>netstat</code> says
-what the stack has carried:</p>
+<p><code>ping</code> takes only an address. <code>host</code> turns a name
+into one, and keeping the two apart lets you tell a name that will not
+resolve from a machine that will not answer. <code>netstat</code> says what
+the stack has carried:</p>
 
 <pre class="try" data-expect="netstat: in"><kbd>kosmos&gt; netstat</kbd>
 ...
 netstat: in ... bytes in ... frames, out ... bytes ...</pre>
 
-<h2>What stands on it</h2>
+<h2>What is built on it</h2>
 
 <dl>
 <dt>The Network Kit</dt>
-<dd>What a program uses: connections, HTTP and downloads, in the program's
-own process. Ported code's <code>socket()</code>, <code>connect()</code> and
+<dd>What a program uses for connections, HTTP and downloads, in the
+program's own process. Ported code's <code>socket()</code>, <code>connect()</code> and
 <code>poll()</code> are built on the same kit, private to that one process,
 so a port gets the POSIX names without any POSIX authority
 (<a href="web.html">The web</a>).</dd>
 <dt>TLS</dt>
 <dd>The TLS Kit is BearSSL, non-blocking, with the certificate authorities
 from <code>assets/ca/cacert.pem</code>. JetSki uses curl and OpenSSL, which
-was decided to be the system's one TLS; moving the TLS Kit onto it is
-decided and not done. Every cipher is C, in the Crypto Kit, held to its
+was chosen as the system's one TLS. Moving the TLS Kit onto it is decided
+but not done yet. Every cipher is C, in the Crypto Kit, held to its
 specification's test vectors.</dd>
 <dt>Discovery</dt>
 <dd><code>mdnsd</code> answers and asks multicast DNS (RFC 6762 and 6763),
-so other computers are found by name and this one announces itself;
+so other computers are found by name and this one announces itself.
 <code>/Discovery</code> lists who is there.</dd>
 <dt>Shared folders</dt>
 <dd><code>smbfs</code> reads other computers' shares over SMB 2 and 3 and
-shows them under <code>/Network/&lt;computer&gt;/&lt;share&gt;</code>;
+shows them under <code>/Network/&lt;computer&gt;/&lt;share&gt;</code>.
 <code>smbd</code> shares folders of yours, read only.</dd>
 <dt>Servers of your own</dt>
 <dd>A Web server, a command line by Telnet and the screen by VNC, started
@@ -113,13 +113,18 @@ is a second interface, <code>tun0</code>: a packet routed to it is handed to
 <code>wgd</code>, which encrypts it with ChaCha20 and Poly1305 under keys
 agreed by X25519 and sends it out through the stack again as UDP. Two
 threads keep sending and receiving apart. A kill switch, when on, lets
-nothing out except through the tunnel; the keys are kept in the keyring.
-It comes back by itself if it dies, and turns the tunnel on again if it was
-on.</p>
+nothing out except through the tunnel. The keys are kept in the keyring.
+If <code>wgd</code> dies it comes back by itself, and turns the tunnel on
+again if it was on.</p>
 
-<p>The stack itself comes back too, since 0.12.141: every connection is
-said lost, but the address, the ports the system's own servers listen on and
+<p>Since 0.12.141 the stack itself comes back too. Every connection is
+reported lost, but the address, the ports the system's own servers listen on and
 the VPN's hold are kept by init and given to the new stack.</p>
+
+<figure>
+<img src="../images/network-vpn-architecture.png" alt="The VPN in layers: JetSki, Mail, the Network application, the Deskbar and the vpn program; the libraries wgconf.lua and indicators.lua; the network stack with two interfaces, eth0 and tun0, beside wgd, the card's driver and the keyring; the WireGuard and Crypto kits inside wgd; and Nebula's regions, endpoints and capabilities. Two numbered paths follow a packet out through the tunnel and one coming back.">
+<figcaption><b>The VPN and what it stands on</b>, designed and agreed on 28 November 2026 and built as drawn. A packet for the tunnel goes from the stack to <code>wgd</code> in a ring, is sealed there with the Crypto Kit, and leaves through the stack again as UDP. The private key never leaves the keyring's door that only <code>wgd</code> holds. The tun ring is declared in <code>user/include/wireguard.h</code>. From <code>docs/vpn.md</code>.</figcaption>
+</figure>
 
 <p><a href="../using/network.html">The network</a> is how to use it from the
 desktop.</p>
