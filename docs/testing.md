@@ -44981,3 +44981,45 @@ after a keyboard was plugged into its controller was 50.9 ms against the
 50 ms the check allows, with ten suites beside it. Alone it passed all 131
 checks in 214 s. Load, and nothing this revision touched; noted in case it
 comes back.
+
+## 18.1060 The media clock - recording and the media graph, G1
+
+`docs/mediagraph.md` step G1: one timeline the whole machine shares. The
+audio server writes a page - media time in frames, the counter when that
+was true, the rate and `counter_hz` - by sequence, and every process maps
+it read only (`AUDIO_OP_CLOCK` answers with the capability) and reads it
+with no message (`sys.audio_clock`, `audio.clock()`). A reader carries the
+pair on to now by the counter, so media time runs while nothing plays.
+While something does, the server steers it each turn toward what the
+output has played - a quarter of the way, and never back - so a run that
+starts with the device's latency ahead of it slows media time for a moment
+rather than stepping it. A change of the output's rate carries it over into
+the new rate's frames. init makes the page and holds it, so media time
+carries on across a restart of the server, as its streams do.
+
+`audioclock` (`run_x86.py` part `audio_clock`, in `x86-sound`) reads it
+idle for 0.6 s, with a held note for 1.5 s, and then ends the server
+mid-note and reads it after init starts it again. Under QEMU on HD Audio:
+
+```
+audio_clock: idle 1.000, playing 0.998, -3 ms off after a restart, 1.001 after
+PASS: 10 checks on x86-64 (audio_clock).
+```
+
+Media seconds over counter seconds, idle and playing; where media time
+stood after the restart against where the counter said it should be; and
+no step back in about thirty readings.
+
+**The first control did not bite, and the check that does is worth
+keeping.** With the server given no page from init, it made one of its own;
+the client still held the dead server's page and read it on by the counter,
+which is a perfect clock - 1.000 after, 0 ms off. A page nobody writes is
+indistinguishable from one somebody does, by its readings alone. So
+`sys.audio_clock` also says how long ago the pair was written, and the
+program checks it is fresh while the note plays. Controls:
+
+- the server's own page rather than init's: `the clock's page was last
+  written 1551 ms before` - fails;
+- the clock never fed by the output (`clock_feed` returning at once):
+  `while a note played ... (fed false)` and the page stale after the
+  restart - fails.

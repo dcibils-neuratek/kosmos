@@ -6767,8 +6767,16 @@ if role == ROLE_INIT then
   -- would make this the second.
   --
   local AUDIO_KEPT = USB_AUDIO_REGION and sys.memory(1) or nil
+
+  --
+  -- **And the media clock's page** (`audioproto.h`, `struct audio_clock`;
+  -- `docs/mediagraph.md` G1), held here for the same reason: media time
+  -- carries on across a restart rather than starting again at nought under
+  -- every program reading it. Fourth, and only with the third.
+  --
+  local AUDIO_CLOCK = AUDIO_KEPT and sys.memory(1) or nil
   local audio = start("the audio server", ROLE_AUDIO,
-                      { AUDIO_EP, USB_AUDIO_REGION, AUDIO_KEPT },
+                      { AUDIO_EP, USB_AUDIO_REGION, AUDIO_KEPT, AUDIO_CLOCK },
                       SPAWN_AUDIO_BAND | (may_pass_audio() and SPAWN_AUDIO or 0),
                       true)
 

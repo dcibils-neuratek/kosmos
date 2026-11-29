@@ -271,6 +271,21 @@ A microphone is the most sensitive device a machine has, so:
 
 ---
 
+## As built
+
+**G1, the clock page - 0.12.143, 29 November 2026** (`testing.md`
+18.1060). `struct audio_clock` in `audioproto.h`, `AUDIO_OP_CLOCK`
+answered with a read-only capability; the audio server writes it by
+sequence every turn, from frames handed to the output less what the output
+holds, steered a quarter of the way and never back; init makes and holds
+the page, so media time outlives the server. `sys.audio_clock` reads it in
+C and says how long ago it was written; `audio.clock()` gives a program
+`frames`, `seconds`, `rate` and `playing`. One change from the design:
+the struct has `magic`, `outputs` and `playing` beside the fields drawn
+above. Video does not move to it yet: it keeps its own stream's position,
+which is exact for a film alone, until there is a second thing it has to
+keep time with - a recording's overdub (G7) is the first.
+
 ## Steps
 
 Each is small enough to check by itself:

@@ -93,6 +93,27 @@ static int32_t       master  = 256;
 /* The page that outlives this server (`audioproto.h`, `struct audio_kept`),
  * or NULL when init gave none. */
 static struct audio_kept *kept;
+
+/*
+ * **The media clock** (`audioproto.h`, `struct audio_clock`; G1). Media
+ * time while the output is fed is what it has played: `clock_base`, where
+ * media time stood when this run began, plus the mix frames handed to the
+ * output since (`clock_fed`), less what the output still holds. That
+ * figure is where the clock is steered, a quarter of the way each turn and
+ * never backwards, rather than where it is put: so a run that starts with
+ * the device's latency ahead of it slows media time for a moment instead of
+ * stepping it, and a stall is caught up rather than jumped over. Between
+ * runs it goes on at its rate from the last pair, which every reader works
+ * out for itself.
+ */
+static struct audio_clock *clock_page;
+static long          clock_ro = -1;     /* the capability `AUDIO_OP_CLOCK` hands out */
+static bool          clock_running;
+static uint64_t      clock_base;
+static uint64_t      clock_fed;
+
+static void clock_feed(unsigned frames);
+static void clock_rate(uint32_t from, uint32_t to);
 static void keep(void);
 
 /*
@@ -551,6 +572,7 @@ static bool refill(void)
     }
 
     kosmos_snd_write(out, (unsigned long)period_bytes);
+    clock_feed(mix_frames);
     return true;
 }
 
@@ -610,6 +632,7 @@ static void set_mix_rate(uint32_t rate)
         }
     }
 
+    clock_rate(mix_rate, rate);
     mix_rate = rate;
     mix_frames = audio_period_frames(period_frames, device_rate, rate);
 
@@ -858,6 +881,11 @@ static bool refill_usb(void)
 
     usb_audio_store(&usb->write, write + (uint64_t)i);
     usb_periods++;
+
+    if (fresh) {
+        clock_feed(mix_frames);         /* what went into the converter */
+    }
+
     return true;
 }
 
@@ -877,18 +905,123 @@ static bool refill_usb(void)
  * where the time goes, and a position that is fresh only when somebody asks
  * for it would need somebody to ask.
  */
-static void publish_positions(void)
+/* What the output holds and has not yet played, in the mix's frames. A
+ * USB speaker: what is in its ring and on the controller's, back in the
+ * mix's frames, and what waits to be converted. */
+static unsigned output_held(void)
 {
-    unsigned held = (unsigned)kosmos_snd_queued() * period_frames;
-    unsigned i;
-
-    /* A USB speaker: what is in its ring and on the controller's, back in
-     * the mix's frames, and what waits to be converted. */
     if (usb_active) {
         uint64_t ahead = usb->write - usb_audio_load(&usb->played);
 
-        held = (unsigned)(ahead * mix_rate / usb->rate) + (unsigned)(usb_have / 8u);
+        return (unsigned)(ahead * mix_rate / usb->rate) + (unsigned)(usb_have / 8u);
     }
+
+    return (unsigned)kosmos_snd_queued() * period_frames;
+}
+
+/*
+ * The pair written, by sequence: odd while the fields change, even again
+ * after. The release fence keeps the odd number ahead of the fields and the
+ * releasing store keeps the fields ahead of the even one, which is all a
+ * reader's two loads of `sequence` need - one writer, so no lock.
+ */
+static void clock_write(uint64_t frames, uint64_t at, uint32_t rate)
+{
+    uint32_t seq = clock_page->sequence;
+
+    __atomic_store_n(&clock_page->sequence, seq + 1u, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    clock_page->frames = frames;
+    clock_page->at_counter = at;
+    clock_page->rate = rate;
+    clock_page->counter_hz = counter_hz;
+    clock_page->playing = clock_running ? 1u : 0u;
+    __atomic_store_n(&clock_page->sequence, seq + 2u, __ATOMIC_RELEASE);
+}
+
+/* Media time at `now` by the last pair, as a reader works it out. */
+static uint64_t clock_now(uint64_t now)
+{
+    uint64_t since = now - clock_page->at_counter;
+
+    if (clock_page->rate == 0 || counter_hz == 0) {
+        return clock_page->frames;
+    }
+
+    /* In two halves, so a long silence cannot overflow the product. */
+    return clock_page->frames + (since / counter_hz) * clock_page->rate
+           + (since % counter_hz) * clock_page->rate / counter_hz;
+}
+
+/* A period went to the output: the first of a run starts it where media
+ * time stands. */
+static void clock_feed(unsigned frames)
+{
+    if (clock_page == NULL) {
+        return;
+    }
+
+    if (!clock_running) {
+        clock_base = clock_now(kosmos_ticks());
+        clock_fed = 0;
+        clock_running = true;
+    }
+
+    clock_fed += frames;
+}
+
+/* The output's rate changed: media time is carried over into the new
+ * rate's frames, and so is the run's account of itself. */
+static void clock_rate(uint32_t from, uint32_t to)
+{
+    uint64_t now;
+
+    if (clock_page == NULL || from == 0 || to == 0 || from == to) {
+        return;
+    }
+
+    now = kosmos_ticks();
+    clock_base = clock_base * to / from;
+    clock_fed = clock_fed * to / from;
+    clock_page->epoch_frames = clock_now(now) * to / from;
+    clock_page->outputs++;
+    clock_write(clock_page->epoch_frames, now, to);
+}
+
+/* Every turn: the clock steered toward what the output has played. */
+static void clock_turn(unsigned held)
+{
+    uint64_t now, was, played;
+    int64_t err, step, floor;
+
+    if (clock_page == NULL || !clock_running) {
+        return;
+    }
+
+    now = kosmos_ticks();
+    was = clock_now(now);
+    played = clock_base + (clock_fed > held ? clock_fed - held : 0);
+    err = (int64_t)(played - was);
+    step = err / 4;
+    floor = -(int64_t)(was - clock_page->frames) / 2;
+
+    if (step < floor) {
+        step = floor;                   /* slowed, never sent back */
+    }
+
+    if (held == 0) {
+        clock_running = false;          /* played out: on by the counter */
+    }
+
+    clock_write(was + (uint64_t)step, now, mix_rate);
+}
+
+static void publish_positions(void)
+{
+    unsigned held = output_held();
+    unsigned i;
+
+    clock_turn(held);
 
     for (i = 0; i < STREAM_MAX; i++) {
         struct stream *s = &streams[i];
@@ -1402,6 +1535,13 @@ static void answer(const struct message *in, uint64_t sender, long cap)
     case AUDIO_OP_CHOOSE:  do_choose(req, rep);    break;
     case AUDIO_OP_WATCH:   do_watch(req, cap, rep); break;
     case AUDIO_OP_UNWATCH: do_unwatch(req, rep);   break;
+    case AUDIO_OP_CLOCK:
+        if (clock_ro < 0) {
+            rep->error = AUDIO_ERR_NO_DEVICE;
+        } else {
+            out.cap_plus_one = (uint32_t)clock_ro + 1u;
+        }
+        break;
     default:               rep->error = AUDIO_ERR_BAD_OP; break;
     }
 
@@ -1438,7 +1578,7 @@ static bool anyone_open(void)
  * spoke. Nothing can begin playing without an `open` first, and that *is* a
  * message, so an idle machine still blocks and an idle desktop is idle.
  */
-void audio_server(long endpoint, long usb_ring, long kept_cap)
+void audio_server(long endpoint, long usb_ring, long kept_cap, long clock_cap)
 {
     struct sysinfo info;
     unsigned long last_turn = 0;
@@ -1533,6 +1673,42 @@ void audio_server(long endpoint, long usb_ring, long kept_cap)
         }
     }
 
+
+    /*
+     * **The clock**: init's page, so media time outlives this process; one
+     * of its own when it was started without one. A page from before is
+     * carried on from where it stands, in this mix's frames.
+     */
+    {
+        long cap = clock_cap >= 0 ? clock_cap : kosmos_mem_create(1);
+        long at = cap < 0 ? -1 : kosmos_mem_map(cap);
+
+        clock_page = at < 0 ? NULL : (struct audio_clock *)(uintptr_t)at;
+        clock_ro = clock_page == NULL ? -1 : kosmos_mem_readonly(cap);
+
+        if (clock_page != NULL) {
+            uint64_t now = kosmos_ticks();
+            uint64_t was = 0;
+
+            /* An odd sequence is a server ended in the middle of a write:
+             * the pair is a few stores from whole, and carrying it on is
+             * nearer the truth than media time sent back to nought. */
+            if ((clock_page->sequence & 1u) != 0) {
+                clock_page->sequence++;
+            }
+
+            if (clock_page->magic == AUDIO_CLOCK_MAGIC && clock_page->rate != 0) {
+                was = clock_now(now) * mix_rate / clock_page->rate;
+            } else {
+                memset(clock_page, 0, sizeof(*clock_page));
+                clock_page->magic = AUDIO_CLOCK_MAGIC;
+            }
+
+            clock_page->epoch_frames = was;
+            clock_page->outputs++;
+            clock_write(was, now, mix_rate);
+        }
+    }
 
     for (;;) {
         struct message msg;

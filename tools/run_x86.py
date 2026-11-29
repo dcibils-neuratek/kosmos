@@ -2948,6 +2948,65 @@ def audio_restart(image, check):
               "named a number it no longer had")
 
 
+def audio_clock(image, check):
+    """**The media clock, idle, playing and across a restart**
+    (`docs/mediagraph.md`, G1).
+
+    `audioclock` maps the clock page the audio server writes and reads it
+    with no message, held to the machine's counter. The checks: with nothing
+    playing it goes on at its rate - a reader works that out from the last
+    pair, so it is exact; with a held note playing it follows the output,
+    which QEMU's silent audio device takes at about real time; it never goes
+    back, sampled every tenth of a second throughout; and when the server is
+    ended mid-note and init starts it again, media time carries on from
+    where the counter says it should be, neither reset nor jumped, and goes
+    on at its rate after.
+    """
+    out = boot(image, None, 120.0, typed=["audioclock"], extra=(
+        "-device", "ich9-intel-hda",
+        "-device", "hda-output,audiodev=a0",
+        "-audiodev", "none,id=a0",
+    ))
+
+    if out is None:
+        check(False, "the machine would not boot with an HDA controller")
+        return
+
+    said = re.search(r"audioclock: rate (\d+); idle ([0-9.]+) fed (\w+); playing "
+                     r"([0-9.]+) fed (\w+); restart back (\w+) off (-?\d+) ms, "
+                     r"after ([0-9.]+) written (\d+) ms ago; back steps (\d+)", out)
+    told = "\n    ".join(l for l in out.splitlines()
+                         if "audioclock" in l or l.startswith("init: the audio"))
+
+    check(said is not None, "the clock was not read through:\n    " + told)
+
+    if said is None:
+        return
+
+    print("audio_clock: idle %s, playing %s, %s ms off after a restart, %s after"
+          % (said.group(2), said.group(4), said.group(7), said.group(8)))
+    check(int(said.group(1)) > 0, "the clock has no rate")
+    check(0.97 <= float(said.group(2)) <= 1.03,
+          "with nothing playing media time went at %s of the counter's pace, "
+          "not 1" % said.group(2))
+    check(said.group(3) == "false", "the clock said it was fed with nothing playing")
+    check(0.85 <= float(said.group(4)) <= 1.15 and said.group(5) == "true",
+          "while a note played media time went at %s of the counter's pace "
+          "(fed %s)" % (said.group(4), said.group(5)))
+    check(said.group(6) == "true", "the stream did not come back after the restart")
+    check(abs(int(said.group(7))) <= 250,
+          "after a restart media time was %s ms from where it should have been"
+          % said.group(7))
+    check(0.85 <= float(said.group(8)) <= 1.15,
+          "after the restart media time went at %s of the counter's pace"
+          % said.group(8))
+    check(int(said.group(9)) <= 200,
+          "after the restart the clock's page was last written %s ms before: "
+          "the server that came back is not writing the page programs read"
+          % said.group(9))
+    check(said.group(10) == "0", "media time went back %s times" % said.group(10))
+
+
 def sound_eapd(image, check):
     """**A pin that controls an amplifier's power has it switched on.**
 
@@ -7297,7 +7356,7 @@ def memory(image, check):
           "range is being counted and not adopted: %r" % said)
 
 
-PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
+PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
     'memory', 'memory_home', 'restart', 'notifications', 'settings_text', 'identity', 'firmware', 'machine_report', 'pointer', 'power_button', 'battery']
 
 
@@ -7346,6 +7405,8 @@ def main():
         synth_start(image, check)
     if 'audio_restart' in wanted:
         audio_restart(image, check)
+    if 'audio_clock' in wanted:
+        audio_clock(image, check)
 
     # And the disk, which is the other thing this board does not take from
     # virtio. A ThinkPad's storage is NVMe or nothing - `docs/thinkpad.md`

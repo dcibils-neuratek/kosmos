@@ -3690,6 +3690,15 @@ history (`!!`, `!$`) and Ctrl-R, Tab completion, a prompt with escapes,
 `cd -` and `pushd`, scripting, an rc file. It is held by a host test,
 `tools/test_shell.lua`. A lane writes `docs/shell.md` and the library
 (started 29 November); the main session wires it into `shell_main`.
+The library landed with 641 host checks; Diego agreed its eight decisions
+the same day (`docs/shell.md`, *Decided*): raw keys in the console behind a
+boot word, pipes in sequence then side by side, `CON_ERR_END`, five
+programs reading their input plus `sort` and `uniq`, history on the disk,
+`cd` to `/Home`, bash's integer division, and `case` and here-documents
+next. Order: the hook-up (S1 build, S2 runner and capture, S3 programs'
+input, S4 raw keys, S5 `shell_main`), then S6 integer division, `case` and
+here-documents, then S7 pipes side by side, then the Terminal on the
+library and `book/shell.md`.
 
 **AGREED on 29 November 2026 - a how-to for the shell.** Diego: "also
 when done please write a document on how-to use the kosmos shell with
@@ -3714,7 +3723,8 @@ the loopback first, then a USB microphone, then HD Audio's input, with the
 T14's own microphone read from the machine before it is promised (D5); and
 a microphone is asked for by name, asked of the person the first time,
 and shown in the Deskbar (D6). G1, the clock page, first: everything else
-is stamped on it. After step 4 of *Servers and drivers restarted*, between
+is stamped on it - **built in 0.12.143** (`testing.md` 18.1060). Next G2,
+the DSP Kit. After step 4 of *Servers and drivers restarted*, between
 its servers.
 
 **x86-film-load runs dry once in about half its runs** (`testing.md`

@@ -64,7 +64,7 @@ extern const unsigned long luabench_lua_len;
  * server that merely promises not to allocate is a server somebody adds a
  * `print` to next month.
  */
-void audio_server(long endpoint, long usb_ring, long kept);
+void audio_server(long endpoint, long usb_ring, long kept, long clock);
 void devices_server(long endpoint);
 void binfs_server(long endpoint, int libraries);
 void appfs_server(long endpoint);
@@ -1854,7 +1854,8 @@ int main(unsigned long arg)
 
     if (arg == ROLE_AUDIO) {
         named("audio");
-        audio_server(0, 1, kosmos_cap_check(2) == 0 ? 2 : -1);
+        audio_server(0, 1, kosmos_cap_check(2) == 0 ? 2 : -1,
+                     kosmos_cap_check(3) == 0 ? 3 : -1);
         kosmos_exit(1);
     }
 

@@ -351,8 +351,9 @@ def main():
         press("ctrl-p", "shift-c", "l", "o", "c")
         listed = said("ide: find Cloc: ", mark, 30)
         # Four since `clocks` (11 October), the shorter of the two longer
-        # names and so the third shown.
-        check(listed == "4 files: /Kosmos/Apps/clock.lua application, /Kosmos/Libraries/clock.lua library, "
+        # names and so the third shown; five since `audioclock` (G1, 29
+        # November), which has it inside and comes after.
+        check(listed == "5 files: /Kosmos/Apps/clock.lua application, /Kosmos/Libraries/clock.lua library, "
                         "/Kosmos/Programs/clocks.lua program",
               "Cloc did not find the Clock, then the library, then the longer name, "
               "whatever the case: %r" % listed)

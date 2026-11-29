@@ -26,6 +26,7 @@
 #include "kosmos.h"
 #include "elfimage.h"
 #include "audioring.h"
+#include "audioproto.h"
 #include "kits/audio/audioclient.h"
 #include "pcmconvert.h"
 #include "serialize.h"
@@ -313,6 +314,63 @@ static int l_audio_untend(lua_State *L)
 {
     lua_pushinteger(L, (lua_Integer)audio_stream_untend((long)luaL_checkinteger(L, 1)));
     return 1;
+}
+
+/*
+ * `sys.audio_clock(address)` -> frames, rate, playing, outputs, epoch, age
+ *
+ * Media time now, from the clock page `audio.clock` mapped
+ * (`audioproto.h`, `struct audio_clock`): read by sequence - the number
+ * taken before and after the fields, and the reading done again while it
+ * is odd or has moved - and carried on to this instant by the counter.
+ * `age` is how long ago, in counter ticks, the server wrote the pair: a
+ * page nobody writes any more still reads as a clock, and this is how to
+ * tell.
+ * Nothing at all for an address that is not the page.
+ */
+static int l_audio_clock(lua_State *L)
+{
+    const struct audio_clock *c =
+        (const struct audio_clock *)(uintptr_t)luaL_checkinteger(L, 1);
+    uint64_t frames, at, hz, epoch, now, since;
+    uint32_t rate, playing, outputs, before, after;
+    unsigned tries = 0;
+
+    if (c == NULL || c->magic != AUDIO_CLOCK_MAGIC) {
+        return 0;
+    }
+
+    do {
+        if (tries++ > 1000u) {
+            return 0;                   /* the writer stopped halfway: dead */
+        }
+
+        before = __atomic_load_n(&c->sequence, __ATOMIC_ACQUIRE);
+        frames = c->frames;
+        at = c->at_counter;
+        hz = c->counter_hz;
+        rate = c->rate;
+        playing = c->playing;
+        outputs = c->outputs;
+        epoch = c->epoch_frames;
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        after = __atomic_load_n(&c->sequence, __ATOMIC_RELAXED);
+    } while ((before & 1u) != 0 || before != after);
+
+    now = kosmos_ticks();
+    since = now > at ? now - at : 0;
+
+    if (hz != 0) {
+        frames += (since / hz) * rate + (since % hz) * rate / hz;
+    }
+
+    lua_pushinteger(L, (lua_Integer)frames);
+    lua_pushinteger(L, (lua_Integer)rate);
+    lua_pushboolean(L, playing != 0);
+    lua_pushinteger(L, (lua_Integer)outputs);
+    lua_pushinteger(L, (lua_Integer)epoch);
+    lua_pushinteger(L, (lua_Integer)since);
+    return 6;
 }
 
 /* How many periods are waiting, and how many slots are free. */
@@ -3421,6 +3479,7 @@ static const luaL_Reg sys_functions[] = {
     { "ring_create", l_ring_create },
     { "audio_tend", l_audio_tend },
     { "audio_untend", l_audio_untend },
+    { "audio_clock", l_audio_clock },
     { "ring_ready",  l_ring_ready },
     { "ring_space",  l_ring_space },
     { "ring_position", l_ring_position },

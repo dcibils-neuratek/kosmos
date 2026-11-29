@@ -16,6 +16,7 @@ local audio = {}
 
 local OP_OPEN, OP_CLOSE, OP_SET, OP_STREAMS = 1, 2, 3, 4
 local OP_DEVICES, OP_CHOOSE, OP_WATCH, OP_UNWATCH = 5, 6, 7, 8
+local OP_CLOCK = 9
 
 --
 -- The format, asked rather than assumed.
@@ -623,6 +624,84 @@ function audio.restore()
   end
 
   return false
+end
+
+--
+-- **The media clock** (`docs/mediagraph.md`, G1): one timeline the whole
+-- machine shares, written by the audio server and read here with no message
+-- - a page mapped read only, read by sequence in C (`sys.audio_clock`).
+--
+--   local clock = audio.clock()
+--   clock:frames()     media time now, in frames at clock:rate()
+--   clock:seconds()    the same, in seconds
+--   clock:playing()    whether the output is being fed just now
+--
+-- Media time is what the output has played while it plays, and goes on at
+-- its rate while it does not; it never jumps, and it carries on across a
+-- restart of the audio server. Asked for once a process and kept.
+--
+local the_clock
+local clock = {}
+clock.__index = clock
+
+function clock:read()
+  local frames, rate, playing, outputs, epoch, age = sys.audio_clock(self.at)
+
+  if not frames then return nil end
+
+  return frames, rate, playing, outputs, epoch, age
+end
+
+function clock:frames()
+  return (sys.audio_clock(self.at))
+end
+
+function clock:rate()
+  local _, rate = sys.audio_clock(self.at)
+
+  return rate
+end
+
+function clock:seconds()
+  local frames, rate = sys.audio_clock(self.at)
+
+  if not frames or not rate or rate == 0 then return nil end
+
+  return frames / rate
+end
+
+function clock:playing()
+  local _, _, playing = sys.audio_clock(self.at)
+
+  return playing == true
+end
+
+function audio.clock()
+  if the_clock then return the_clock end
+
+  if not sys.audio_clock then return nil, "this build has no media clock" end
+
+  local bytes = string.pack(REQUEST, OP_CLOCK, 0, -1, -101, -1, -1, -1,
+                            "", "", 0, 0, 0)
+  local reply, cap = fs.raw("/Devices/audio", bytes, nil, "audio")
+
+  if not reply then return nil, tostring(cap) end
+
+  local err = string.unpack("<I4", reply)
+
+  if err ~= 0 then return nil, ERRORS[err] or ("audio error " .. tostring(err)) end
+
+  if type(cap) ~= "number" or cap < 0 then
+    return nil, "the audio server sent no clock"
+  end
+
+  local at = sys.memory_map(cap)
+
+  if not at then return nil, "the clock could not be mapped" end
+
+  the_clock = setmetatable({ at = at, cap = cap }, clock)
+
+  return the_clock
 end
 
 function audio.watch(code, door)

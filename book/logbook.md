@@ -7156,3 +7156,26 @@ about half a second and comes back, at the same place and volume.
 under its own number, at the volume it had. Each part fails its check when
 taken out.
 
+
+## 29 November 2026 - One clock for every sound
+
+**In short.** Kosmos now has a single clock for sound and time that every
+program can read for free, the first piece of recording and of a BeOS-style
+media graph.
+
+**What and why.** To record over a song, or to start a note exactly where a
+key was pressed, every program has to agree on what time it is - and on the
+time the speaker is actually at, not the time on the wall. The audio server
+now writes that time into a page of memory that any program can look at,
+without asking: how far the sound has played, and when. While sound plays,
+it follows the speaker; while it does not, it carries on by the machine's
+counter; it never jumps or goes back, and it keeps going if the audio server
+dies and is started again.
+
+**Visible impact.** None yet on screen. It is what recording (Recorder),
+overdubbing and notes played at their exact sample are going to stand on.
+
+**Measured.** In QEMU: the clock went at exactly the counter's pace with
+nothing playing, within 0.2% of it with a note playing, and was 3 ms from
+where it should have been after the audio server was killed and started
+again.

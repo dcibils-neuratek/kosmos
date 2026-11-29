@@ -54,6 +54,7 @@
 #define AUDIO_OP_CHOOSE   6u
 #define AUDIO_OP_WATCH    7u    /* a capability travels with this one too */
 #define AUDIO_OP_UNWATCH  8u
+#define AUDIO_OP_CLOCK    9u    /* answered with a capability: the clock page, read only */
 
 /* Errors are numbers. The words belong to whoever shows them to a person. */
 #define AUDIO_OK              0u
@@ -259,6 +260,45 @@ struct audio_kept {
 };
 
 _Static_assert(sizeof(struct audio_kept) <= 4096, "the audio server's page is one page");
+
+/*
+ * **The media clock** (`docs/mediagraph.md`, *The clock*, step G1): one
+ * page, written by the audio server alone, which every process may map read
+ * only - `AUDIO_OP_CLOCK` answers with a capability to it. It holds a pair
+ * taken at one instant: media time in `frames`, at `rate` frames a second,
+ * and the counter when that was true. Media time now is
+ *
+ *     frames + (counter_now - at_counter) * rate / counter_hz
+ *
+ * so it runs while nothing plays, and while something does the server sets
+ * the pair from what the output has played, every turn.
+ *
+ * **It never jumps.** When the output changes rate, or starts after a
+ * silence, the server carries media time on from where it stood; only the
+ * rate it advances at changes. `epoch_frames` is where it stood when this
+ * output began, and `outputs` counts the changes.
+ *
+ * Read by sequence: take `sequence`, read the rest, take it again. Odd, or
+ * changed, and the reading is thrown away and done again. No lock, no
+ * message. init makes the page and holds it, so media time carries on
+ * across a restart of the server, as its streams do.
+ */
+#define AUDIO_CLOCK_MAGIC  0x4b4c4341u      /* "ACLK" */
+
+struct audio_clock {
+    uint32_t sequence;          /* odd while being written */
+    uint32_t magic;
+    uint32_t rate;              /* media time's frames a second, now */
+    uint32_t outputs;           /* how many times the output has changed */
+    uint64_t frames;            /* media time, in frames at `rate` */
+    uint64_t at_counter;        /* the counter when `frames` was true */
+    uint64_t counter_hz;
+    uint64_t epoch_frames;      /* media time when this output began */
+    uint32_t playing;           /* 1 while the output is being fed */
+    uint32_t reserved;
+};
+
+_Static_assert(sizeof(struct audio_clock) <= 4096, "the clock is one page");
 
 _Static_assert(sizeof(struct audio_request) <= 2048,
                "an audio request must fit in one message");
