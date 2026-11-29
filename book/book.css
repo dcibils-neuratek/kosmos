@@ -450,3 +450,7 @@ body.cover { padding-top: 0; }
 }
 .prologue-link a { font-family: var(--title); font-weight: 600; font-size: 21px; }
 .prologue-link span { font-family: var(--sans); font-size: 15px; color: var(--ink-soft); }
+
+/* The author's portrait, on his page: a column's width at most, square. */
+figure.portrait { margin: 0 0 1.8rem; }
+figure.portrait img { width: min(100%, 15rem); height: auto; border-radius: 4px; }

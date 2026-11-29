@@ -13,6 +13,10 @@ take: one trim size, mirrored margins with the binding side wider, every
 chapter on a right-hand page, page numbers on the outer corners, the
 chapter's name at the top of each page, and a contents with page numbers.
 
+`node tools/book_pdf.mjs` makes the PDF without a window: it serves the
+repository, has Chrome lay the book out, waits for Paged.js to say it has
+finished (`window.bookPages`), and prints it to build/kosmos-book.pdf.
+
 Paged.js does the layout, in the browser: Chrome alone cannot start a
 chapter on a right-hand page or put page numbers in a contents. It is
 loaded from unpkg, pinned.
@@ -105,22 +109,31 @@ def title_of(rel):
     return re.sub(r"<[^>]+>", "", m.group(1)).strip() if m else rel
 
 
-PARTS = {"prologue": "Prologue", "using": "Using Kosmos", "programming": "Programming",
-         "kits": "The kits", "system": "How the system works", "design": "Design",
-         "appendix": "Appendices"}
+def groups(pages):
+    """The front page's own parts, each with the pages it lists, kits included."""
+    b = read("index.html")
+    out = []
+    for m in re.finditer(r"<h2>(.*?)</h2>(.*?)(?=<h2>|</div>\s*</body>|$)", b, re.S):
+        title = re.sub(r"<[^>]+>", "", m.group(1)).strip()
+        listed = [os.path.normpath(h) for h in re.findall(r'href="([^"#:]+\.html)', m.group(2))]
+        mine = []
+        for p in listed:
+            if p in pages and p not in mine:
+                mine.append(p)
+                if p == "kits/index.html":
+                    mine += [k for k in pages if k.startswith("kits/") and k != p]
+        if mine:
+            out.append((title, mine))
+    return out
 
 
 def contents(pages):
-    out, last = [], None
-    for p in pages:
-        part = p.split("/")[0]
-        if part != last:
-            if last:
-                out.append("</ol>")
-            out.append(f'<h2>{PARTS.get(part, part)}</h2><ol>')
-            last = part
-        out.append(f'<li><a href="#{slug(p)}">{html.escape(title_of(p))}</a></li>')
-    out.append("</ol>")
+    out = []
+    for title, mine in groups(pages):
+        out.append(f"<h2>{html.escape(title)}</h2><ol>")
+        for p in mine:
+            out.append(f'<li><a href="#{slug(p)}">{html.escape(title_of(p))}</a></li>')
+        out.append("</ol>")
     return "\n".join(out)
 
 
@@ -219,6 +232,7 @@ def main():
 <title>The Kosmos Book - for print</title>
 <link rel="stylesheet" href="../book/book.css">
 <style>{css(trim)}</style>
+<script>window.PagedConfig = {{ after: (flow) => {{ window.bookPages = flow.total; }} }};</script>
 <script src="{PAGEDJS}"></script>
 </head>
 <body class="print">
