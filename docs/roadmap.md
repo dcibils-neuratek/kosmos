@@ -1640,8 +1640,9 @@ boot, and the network changing under it carried by WireGuard's roaming.
 Still owed:
 - the rate on the M700, at a gigabit - a netboot, Diego's to start;
 - ~~`vpn` at the prompt's own suite~~ - 0.12.126 (18.1043);
-- `wgd` restarted when it dies (*Servers and drivers restarted*): until
-  then a dead `wgd` holds the machine off the network until it boots again.
+- `wgd` restarted when it dies (*Servers and drivers restarted*): **done
+  in 0.12.135** - init starts it again and it brings back the VPN that was
+  on, held throughout (`docs/restart.md`, step 4).
 
 **JetSki's private mode - ASKED on 27 November 2026** (Diego: "after this
 we need jetski to have a private mode for safe and anonymouse browsing").
@@ -3655,8 +3656,10 @@ started again on the same endpoint is reached by everyone who held it.
    two marked. **Step 3 built in 0.12.134** (18.1051): `service`, `service
    restart`, `stop` and `start` at the prompt - not `restart`, which
    restarts the machine - asked of init on `/Services`, with a child's end
-   told to init as a pulse (`SYS_CHILD_PULSE`). Next, step 4: each server
-   made to come back, `wgd` and the network pair first.
+   told to init as a pulse (`SYS_CHILD_PULSE`). Step 4, each server made
+   to come back: **`wgd` in 0.12.135** (18.1052) - the VPN that was on left
+   with the stack and brought up again by a `wgd` started after a death,
+   held throughout. Next, the network pair.
 
 Order: after the I219's stick (*Nothing waits on hardware* step 5, its
 reset done as Linux's `e1000e` does it), then 1 to 3 with the network pair of step 4, then the

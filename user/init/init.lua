@@ -6992,7 +6992,7 @@ if role == ROLE_INIT then
   -- at the prompt, and the keyring's `vpn` door, which nothing else does.
   -- Idle until it is asked to connect.
   start("the VPN", ROLE_WGD, { VPN_EP, NET_EP, NET_TUN_EP, CONSOLE_EP,
-                               KEYRING_VPN_EP, DEVICES_EP })
+                               KEYRING_VPN_EP, DEVICES_EP }, 0, true)
 
   -- **smbd** (`docs/sharing.md` N12c), at every boot and idle: it opens no
   -- port until its own door, lent to the Servers window and `sharing`

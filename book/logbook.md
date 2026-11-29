@@ -7068,3 +7068,18 @@ init waits in one place for both: a question from `service`, or a death.
 stays stopped, and is not mistaken for one that crashed. Most servers say
 "does not come back yet": each is made to survive a fresh copy of itself in
 its own step, the VPN and the network first.
+
+## 29 November 2026 - The VPN survives its own crash
+
+**In short.** If the VPN's server dies, Kosmos starts it again and the VPN
+that was on comes back on by itself. Meanwhile nothing leaks around it.
+
+**What and why.** Until today a dead VPN server left the machine cut off
+from the network until the next boot - safe, but a reboot for a crash. The
+new server has to know which VPN was on, and the one that knew just died.
+So the VPN server now leaves a note with the network stack, which outlives
+it: the VPN's settings, never its key. A fresh copy reads the note, takes
+the key from the keyring, and connects.
+
+**Visible impact.** `kill wgd`: the tunnel goes down, the machine stays
+held, and a moment later the tunnel is back.

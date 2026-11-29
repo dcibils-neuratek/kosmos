@@ -710,12 +710,51 @@ static void poll_once(unsigned n, uint32_t wait_ticks)
     __atomic_store_n(&wake_pending, 0u, __ATOMIC_SEQ_CST);
 }
 
+static bool recall(struct vpn_config *c);
+
+/*
+ * **Started again after a death: the VPN that was on, on again**
+ * (`docs/restart.md`, step 4). Asked by the data thread, which owns
+ * everything on the network, so the control thread answers `/Network/VPN`
+ * from its first moment and never waits on the stack; and asked of this
+ * process's own door, as the `vpn` library would ask it, so it is the same
+ * `UP` in every way.
+ */
+static void bring_back(void)
+{
+    static struct vpn_request rq;
+    static struct message m, r;
+    struct vpn_reply rp;
+
+    memset(&rq, 0, sizeof(rq));
+
+    if (!recall(&rq.config)) {
+        return;
+    }
+
+    rq.op = VPN_OP_UP;
+    memset(&m, 0, sizeof(m));
+    m.length = sizeof(rq);
+    memcpy(m.data, &rq, sizeof(rq));
+    memset(&rq, 0, sizeof(rq));
+    memset(&rp, 0, sizeof(rp));
+
+    if (kosmos_call(self, &m, &r) == 0 && r.length >= sizeof(rp)) {
+        memcpy(&rp, r.data, sizeof(rp));
+        say_line(rp.error == 0 ? "wgd: started again; the VPN that was on, again"
+                               : "wgd: started again; the VPN that was on could not be", NULL);
+    }
+
+    memset(&m, 0, sizeof(m));
+}
+
 static void data_main(unsigned long unused)
 {
     static struct vpn_config want;
     static uint8_t key[32];
 
     (void)unused;
+    bring_back();
 
     for (;;) {
         bool on;
@@ -868,6 +907,87 @@ static void hold(bool on)
     }
 }
 
+/*
+ * **The VPN that is on, left with the stack** (`docs/restart.md`, step 4;
+ * `NET_OP_TUN_WANTED`): the stack outlives this process, so a `wgd` that
+ * init starts again after a death asks it what was on and brings it up -
+ * the configuration only, the key fetched from the keyring as `UP` does.
+ * Forgotten on `DOWN`. Two halves, since a request carries 128 bytes.
+ */
+static struct message wmsg, wout;       /* the control thread's */
+static struct message rmsg, rout;       /* the data thread's */
+
+static bool wanted_half(struct message *ask, struct message *answer,
+                        unsigned half, bool set, const void *bytes, uint32_t n,
+                        void *out, uint32_t room, uint32_t *got)
+{
+    struct net_request req;
+    struct net_reply rep;
+
+    memset(&req, 0, sizeof(req));
+    req.op = NET_OP_TUN_WANTED;
+    req.handle = half;
+    req.flags = set ? NET_TUN_WANTED_SET : 0u;
+    req.length = n;
+
+    if (n > 0) {
+        memcpy(req.payload, bytes, n);
+    }
+
+    memset(ask, 0, sizeof(*ask));
+    ask->length = sizeof(req);
+    memcpy(ask->data, &req, sizeof(req));
+
+    if (kosmos_call(tun_door, ask, answer) != 0 || answer->length < sizeof(rep)) {
+        return false;
+    }
+
+    memcpy(&rep, answer->data, sizeof(rep));
+
+    if (rep.status != NET_OK) {
+        return false;
+    }
+
+    if (out != NULL) {
+        *got = rep.length > room ? room : rep.length;
+        memcpy(out, rep.payload, *got);
+    }
+
+    return true;
+}
+
+static void remember(const struct vpn_config *c)
+{
+    const uint8_t *b = (const uint8_t *)c;
+    uint32_t first = sizeof(*c) < NET_PAYLOAD_MAX ? sizeof(*c) : NET_PAYLOAD_MAX;
+
+    if (c == NULL) {
+        (void)wanted_half(&wmsg, &wout, 0, true, NULL, 0, NULL, 0, NULL);
+        return;
+    }
+
+    if (!wanted_half(&wmsg, &wout, 0, true, b, first, NULL, 0, NULL)
+        || !wanted_half(&wmsg, &wout, 1, true, b + first, (uint32_t)sizeof(*c) - first, NULL, 0, NULL)) {
+        say_line("wgd: the stack did not keep the VPN that is on", NULL);
+    }
+}
+
+static bool recall(struct vpn_config *c)
+{
+    uint8_t *b = (uint8_t *)c;
+    uint32_t a = 0, z = 0;
+
+    if (!wanted_half(&rmsg, &rout, 0, false, NULL, 0, b, NET_PAYLOAD_MAX, &a) || a == 0
+        || !wanted_half(&rmsg, &rout, 1, false, NULL, 0, b + a, (uint32_t)sizeof(*c) - a, &z)) {
+        return false;
+    }
+
+    return a + z == sizeof(*c);
+}
+
+_Static_assert(sizeof(struct vpn_config) <= NET_TUN_WANTED_HALVES * NET_PAYLOAD_MAX,
+               "the VPN that is on fits the stack's two halves");
+
 static bool name_good(const char *name)
 {
     size_t n = strnlen(name, VPN_NAME_MAX), i;
@@ -945,6 +1065,7 @@ static void serve(const struct vpn_request *rq, struct vpn_reply *rp)
         kosmos_unlock(&lock);
         memset(key, 0, sizeof(key));
         hold((rq->config.flags & VPN_KILL_SWITCH) != 0);
+        remember(&rq->config);
         wake_data();
         say_line("wgd: asked to connect ", rq->config.name);
         break;
@@ -957,6 +1078,7 @@ static void serve(const struct vpn_request *rq, struct vpn_reply *rp)
         memset(shared.key, 0, 32);
         kosmos_unlock(&lock);
         hold(false);
+        remember(NULL);
         wake_data();
         break;
 

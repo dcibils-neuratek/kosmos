@@ -240,6 +240,20 @@
  */
 #define NET_OP_TUN_HOLD   19u
 
+/*
+ * **What the tunnel's server was last asked for** (`docs/restart.md`, step
+ * 4): bytes `wgd` leaves with the stack, which outlives it, so a `wgd`
+ * started again after a death brings up the VPN that was on. The stack
+ * keeps them and never reads them. Two halves of `NET_PAYLOAD_MAX`, the
+ * request's `handle` saying which: `flags` `NET_TUN_WANTED_SET` keeps
+ * `length` bytes as that half (a first half of 0 bytes forgets both), and
+ * without it the half is answered in the reply's payload. Through the
+ * tunnel door alone.
+ */
+#define NET_OP_TUN_WANTED 20u
+#define NET_TUN_WANTED_SET   1u
+#define NET_TUN_WANTED_HALVES 2u
+
 #define NET_TUN_UP           1u
 #define NET_TUN_KILL_SWITCH  2u
 

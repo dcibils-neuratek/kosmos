@@ -44764,3 +44764,34 @@ The gate after it: 169 of 172. `x86-usb-3` (QEMU handing the speaker's
 TDs back 111 ms late, "the host is too busy"), `x86-player` (a tone at
 994.47 Hz for 997) and `x86-writeapp` (`kfs.lua get` reading a disk mid-
 write) - all three passed run again on their own.
+
+## 18.1052 The VPN comes back - daily driver 6, step 4, `wgd`
+
+0.12.135. `wgd` marked as coming back in init. On `UP` it leaves its
+configuration - 244 bytes, never the key - with the stack, which outlives
+it (`NET_OP_TUN_WANTED`, two halves of the 128 a request carries, through
+the tunnel door alone, kept and never read); on `DOWN` it forgets it. A
+`wgd` started again asks for it and brings that VPN up as `UP` would, the
+key fetched from the keyring.
+
+**`x86-vpn`**, 23 checks: after `kill wgd` with the VPN held - `tun0` down
+with it and nothing on the wire after, as before - `init: the VPN started
+again`, `wgd: started again; the VPN that was on, again`, and `tun0` opened
+again, all within 30 s; the hold never let go. `x86-vpnwin` and
+`x86-restart` pass.
+
+Control, by hand: the fresh `wgd` not asking - `wgd, killed, was not
+started again with the VPN that was on`. Its first run hung until the
+gate's limit instead, waiting on the guest's long timeout; the three waits
+are now one 30-second deadline, so it fails as a check.
+
+**The gate found the real problem**: `x86-core`, `x86-usb-2` and `x86-usb-3`
+hung or lost the Deskbar, alone as well. The first `wgd` asked the stack
+for the VPN that was on from its control thread, before answering
+`/Network/VPN` at all, and on those machines the stack's tunnel door did
+not answer it - so `wgd` answered nobody, and the Deskbar, asking it, drew
+nothing. With the ask taken out `x86-core` passed. Now the data thread,
+which owns everything on the network, asks, and brings a VPN back by
+calling `wgd`'s own door as the `vpn` library would; the control thread
+answers from its first moment, as *Nothing waits on hardware* says it
+must. All five pass alone after it.

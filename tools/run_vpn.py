@@ -234,6 +234,7 @@ def main():
     marks = {}
     life = False
     prompt = None
+    back = False
 
     def mark(name):
         with seg.lock:
@@ -271,6 +272,7 @@ def main():
         guest.type("vpn")
         guest.wait_for("vpn: none kept", "vpn listing none", since=at)
         prompt = (kept, listed)
+        back = False
         down_before = guest.seen.count("net: tun0 down")
         mark("held")
         guest.type("kill wgd")
@@ -283,6 +285,19 @@ def main():
         guest.wait_for("HELDTRIED", "a connection tried with wgd gone")
         time.sleep(1)
         mark("tried")
+
+        # **And started again** (`docs/restart.md`, step 4): init brings
+        # `wgd` back, and it brings back the VPN that was on - left with the
+        # stack, which outlived it - with the hold never let go.
+        at = guest.seen.rfind("vpn: held, stop wgd")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            again = guest.seen.find("wgd: started again; the VPN that was on, again", at)
+            if (again >= 0 and "init: the VPN started again" in guest.seen[at:]
+                    and guest.seen.find("net: tun0 at ", again) >= 0):
+                back = True
+                break
+            time.sleep(0.2)
     except Exception as e:                      # noqa: BLE001 - said below
         fails.append("the check did not finish: %s: %s" % (type(e).__name__,
                                                           str(e).splitlines()[0]))
@@ -356,6 +371,9 @@ def main():
         if "net: no longer held" in seen[seen.rfind("vpn: held, stop wgd"):]:
             fails.append("the hold let go when wgd ended")
 
+    if not back:
+        fails.append("wgd, killed, was not started again with the VPN that was on")
+
     if prompt is None:
         fails.append("vpn at the prompt did not import, list and remove a provider's file")
     elif not prompt[0].startswith("everything through 10.9.0.1:51820"):
@@ -386,12 +404,13 @@ def main():
         print("  the machine said: " + " | ".join(tail[-16:]))
         return 1
 
-    print("PASS: 22 checks on the VPN, wgd against wireguard-go (the key kept and its "
+    print("PASS: 23 checks on the VPN, wgd against wireguard-go (the key kept and its "
           "public key told back; %s; a page and a name through the tunnel; %s; "
           "nothing on the wire but WireGuard to its server while on, %d multicast; "
           "the server stopped and nothing around the tunnel; on again to it and the kill "
           "switch dropping what was tried; off, and tun0 down; held, wgd ended, tun0 "
-          "down with it and nothing on the wire after; %s; vpn at the prompt importing, "
+          "down with it and nothing on the wire after, then wgd started again by init and "
+          "the VPN that was on with it; %s; vpn at the prompt importing, "
           "listing and removing a provider's file)"
           % (said.get(LINES[2], "up"), rate[len("vpn: "):] if rate else "a megabyte",
              multicast, said.get(LINES[7], "the network changed")[len("vpn: "):]))

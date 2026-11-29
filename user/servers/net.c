@@ -538,6 +538,10 @@ static struct {
         long     door;
         uint64_t token;
         long     life;
+
+        /* `wgd`'s, kept for a `wgd` started again (`NET_OP_TUN_WANTED`). */
+        uint8_t  wanted[NET_TUN_WANTED_HALVES][NET_PAYLOAD_MAX];
+        uint32_t wanted_len[NET_TUN_WANTED_HALVES];
     } tun;
 } net;
 
@@ -4104,7 +4108,7 @@ static void serve(const struct message *msg, uint64_t sender)
         struct conn *named = (req.op == NET_OP_CLOSE) ? conn_at(req.handle) : NULL;
 
         if (!door && (req.op == NET_OP_TUN || req.op == NET_OP_TUN_STATE
-                      || req.op == NET_OP_TUN_HOLD
+                      || req.op == NET_OP_TUN_HOLD || req.op == NET_OP_TUN_WANTED
                       || (named != NULL && named->state == ST_TUN))) {
             if (cap >= 0) {
                 (void)kosmos_cap_drop(cap);
@@ -4799,6 +4803,32 @@ static void serve(const struct message *msg, uint64_t sender)
 
         reply.status = NET_OK;
         reply.state  = (uint32_t)net.tun.killed;
+        answer(sender, &reply);
+        return;
+    }
+
+    case NET_OP_TUN_WANTED: {
+        uint64_t half = req.handle;
+
+        if (half >= NET_TUN_WANTED_HALVES || req.length > NET_PAYLOAD_MAX) {
+            reply.status = NET_ERR_BAD_OP;
+            answer(sender, &reply);
+            return;
+        }
+
+        if (req.flags & NET_TUN_WANTED_SET) {
+            if (half == 0 && req.length == 0) {
+                memset(net.tun.wanted_len, 0, sizeof(net.tun.wanted_len));
+            } else {
+                memcpy(net.tun.wanted[half], req.payload, req.length);
+                net.tun.wanted_len[half] = req.length;
+            }
+        } else {
+            reply.length = net.tun.wanted_len[half];
+            memcpy(reply.payload, net.tun.wanted[half], reply.length);
+        }
+
+        reply.status = NET_OK;
         answer(sender, &reply);
         return;
     }

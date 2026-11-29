@@ -109,7 +109,7 @@ each one lands.
 |---|---|---|
 | program store (`binfs`) | nothing: it serves the image's own files | 0.12.133 |
 | library store (`libfs`) | nothing: the same server over the libraries | 0.12.133 |
-| VPN (`wgd`) | its tunnel; the stack must forget the old interface | |
+| VPN (`wgd`) | its tunnel, which the stack already takes down with it; the VPN that was on is left with the stack (`NET_OP_TUN_WANTED`) and brought up again, held throughout | 0.12.135 |
 | discovery (`mdnsd`) | the names it announced, announced again | |
 | Intel driver, network stack | the stack attaches again; open connections said lost | |
 | audio | streams opened again by the Synth Kit | |

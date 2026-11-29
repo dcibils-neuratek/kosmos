@@ -329,6 +329,12 @@ own, decision 5 - so nothing waits for hardware.
   M700 - a netboot, Diego's to start. `vpn` at the prompt's suite is
   0.12.126 (18.1043).
 
+  **A dead `wgd` comes back, since 0.12.135** (`docs/restart.md`, step 4;
+  `testing.md` 18.1052): init starts it again, and it asks the stack -
+  which outlived it - for the VPN that was on (`NET_OP_TUN_WANTED`, its
+  configuration and never its key, left there on `UP` and forgotten on
+  `DOWN`), and brings it up. The hold is never let go meanwhile.
+
 ---
 
 ## Decisions, for Diego - a recommendation first in each
