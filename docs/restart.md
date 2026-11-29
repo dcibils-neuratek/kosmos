@@ -65,7 +65,8 @@ service start <name>
 ```
 
 It asks `init` on an endpoint of init's own. Only what holds process control
-is given that endpoint: the shell, and the system application of step 5. A
+is given that endpoint: the shell, a Telnet session (`telnetd` declares it,
+0.12.136), and the system application of step 5. A
 server stopped this way is not a death, and is not started again.
 
 **How init hears both.** init waits in `sys.wait` for a child to end, and a

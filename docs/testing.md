@@ -44795,3 +44795,16 @@ which owns everything on the network, asks, and brings a VPN back by
 calling `wgd`'s own door as the `vpn` library would; the control thread
 answers from its first moment, as *Nothing waits on hardware* says it
 must. All five pass alone after it.
+
+## 18.1053 `service` over Telnet
+
+On the M700, 0.12.135's first boot, `service` at a Telnet prompt said
+`service: no such path: /Services`. A Telnet session already holds process
+control - `kill` works there - but `telnetd` declared `network profile
+processes audio`, and a program is handed `/Services` only when it declares
+`services` (`docs/restart.md`, step 3). So `telnetd` declares it, and
+everything a session runs is handed it the way `run` hands on the rest.
+
+`x86-telnetd` runs `service` through the Mac's own client and wants the
+program store listed as running: 14 checks, 27 s. Control, by hand: the
+declaration taken out, and the check fails with the M700's very words.

@@ -131,6 +131,11 @@ def talk(port):
 
     results["push"] = heard.getvalue()
 
+    # **`service` over Telnet** (`docs/restart.md`, step 3): a session holds
+    # process control, as `kill` there shows, so it is handed `/Services`
+    # too. It was not, and on the M700 `service` said "no such path".
+    results["service"] = session.run("service").decode(errors="replace")
+
     # And `open` with no desktop says so, and fails.
     results["open"] = session.run("open tracker").decode(errors="replace")
     session.close()
@@ -250,6 +255,12 @@ def main():
             or "(exit code" not in results.get("open", "")):
         fails.append("open with no desktop did not say so and fail: %r"
                      % results.get("open"))
+
+    service = results.get("service", "")
+
+    if "binfs" not in service or "running" not in service:
+        fails.append("service over Telnet did not list the program store: %r"
+                     % service)
 
     if ("/Kosmos" not in results.get("split", "")
             or "no such program" in results.get("split", "")):

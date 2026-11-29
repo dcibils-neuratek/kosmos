@@ -1,5 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- kosmos: needs network profile processes audio
+-- kosmos: needs network profile processes audio services
 -- telnetd: this machine's command line, over the network.
 --
 --   telnetd            on port 23
