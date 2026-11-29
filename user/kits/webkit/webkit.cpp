@@ -50,6 +50,7 @@
 #include <WebKit/WKString.h>
 #include <WebKit/WKURL.h>
 #include <WebKit/WKArray.h>
+#include <WebKit/WKBackForwardListRef.h>
 #include <WebKit/WKAuthenticationChallenge.h>
 #include <WebKit/WKAuthenticationDecisionListener.h>
 #include <WebKit/WKCredential.h>
@@ -2053,6 +2054,32 @@ extern "C" long long webkit_saved(int id, char* why, unsigned room)
         snprintf(why, room, "%s", utf8.data());
     }
     return view->saved;
+}
+
+extern "C" unsigned long webkit_session(int id, void* out, unsigned long room)
+{
+    auto page = pageOf(id);
+    if (!page)
+        return 0;
+    // An even context: WebKit hands back its bytes, not an object (WKPage.cpp).
+    auto data = adoptWK(static_cast<WKDataRef>(WKPageCopySessionState(page, nullptr, nullptr)));
+    if (!data)
+        return 0;
+    unsigned long size = WKDataGetSize(data.get());
+    if (out && room)
+        memcpy(out, WKDataGetBytes(data.get()), size < room ? size : room);
+    return size;
+}
+
+extern "C" int webkit_restore(int id, const void* bytes, unsigned long size)
+{
+    auto page = pageOf(id);
+    if (!page || !bytes || !size)
+        return 0;
+    auto data = adoptWK(WKDataCreate(static_cast<const unsigned char*>(bytes), size));
+    WKPageRestoreFromSessionState(page, data.get());
+    // Read or not, WebKit says nothing: a list with a page in it is the answer.
+    return WKBackForwardListGetCurrentItem(WKPageGetBackForwardList(page)) != nullptr;
 }
 
 extern "C" int webkit_found(int id, int* count, int* current)

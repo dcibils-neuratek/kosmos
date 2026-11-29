@@ -44682,3 +44682,28 @@ suggestions.png`) and Return loads it; Escape says `suggests none`; a
 letter taken back offers again, and a press on the row loads it. The suite
 passed in 179 s (140 s its own).
 
+## 18.1049 JetSki's session, after it closes - daily driver 3, piece 2
+
+0.12.132. The WebKit Kit's `v:session()` and `v:restore(bytes)` (`webkit_session`,
+`webkit_restore`, over `WKPageCopySessionState` and
+`WKPageRestoreFromSessionState`); `browserprefs.save_sessions` and
+`prefs.sessions`, a file a tab in `/Home/Settings/JetSki/Sessions`; JetSki
+writing them with the tabs and giving each tab its bytes the first time it
+is shown. Alt-Left and Alt-Right, Back and Forward.
+
+**`x86-jetski-session`** (new, `tools/run_jetski_session.py`, about 30 s):
+JetSki set to open on the tabs it had; A, then B typed, then Alt-Left back
+to A - B ahead. Super-W, and a probe opens JetSki again: `restored a tab's
+session, 572 bytes`, A shown with Back off and Forward on, Alt-Right to B.
+
+**Its first run failed, and found the one real problem**: the session was
+written as the address changed - as the Back load *began* - and WebKit's
+session then holds the page on its way as a provisional URL, which a
+restore loads as a new page: A came back with Back on and nothing ahead.
+The tabs and sessions are now written again when a tab's load ends.
+
+Control: `KOSMOS_JETSKI_SESSION_BREAK=addressonly` - a tab reopened by its
+address alone, as before - fails both checks (no session given back, no
+Forward). `x86-jetski` and `x86-private` pass after the change (149 s);
+a private window still writes nothing.
+

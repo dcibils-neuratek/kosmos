@@ -1176,6 +1176,15 @@ SUITES = [
                         "user/lib", "user/bin/programs/wm.lua", "runtime/libc/malloc.c",
                         "user/servers/net.c", *WEBKIT, *W5)),
 
+    # **JetSki's session** (`docs/webkit.md`, *A day's browsing, finished*):
+    # a tab with a page ahead of it, the window closed, and JetSki opened
+    # again on the tabs it had - its back and forward as they were.
+    Suite("x86-jetski-session", ["python3", "tools/run_jetski_session.py", X86,
+                                 "build/user-x86_64-test/apps"], x86=True,
+          watch=library("tools/run_jetski_session.py", "tools/jetski_session_probe.lua",
+                        "user/installed/JetSki", "user/kits/webkit", "user/lib",
+                        "user/bin/programs/wm.lua", "user/servers/net.c", *WEBKIT, *W5)),
+
     # **JetSki's padlock** (`docs/padlock.html`): pages over HTTPS with a
     # certificate refused, opened anyway, checked, out of its dates, and
     # over plain HTTP, and what JetSki's address field says of each.

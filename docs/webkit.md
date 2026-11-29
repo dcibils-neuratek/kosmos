@@ -674,6 +674,21 @@ So the WebKit Kit gains `web.session(id)` and `web.restore(id, bytes)`, and
 same file, written as a tab's list changes rather than on a clock. A private
 window keeps none of it, as it keeps no tabs. No window changes.
 
+**Built in 0.12.132** (`testing.md` 18.1049), with two changes to the above.
+The bytes are **a file a tab**, `/Home/Settings/JetSki/Sessions/1`, `2`,
+beside the tabs file rather than in it: a table `fs.write` keeps is held to
+64 KB, and ten tabs with long histories are more; they go through a region
+(`browserprefs.save_sessions`, `prefs.sessions`). And they are written
+**again when a tab's load ends**, not only when an address changes: an
+address changes as a load begins, and WebKit's session then carries the page
+still on its way as a *provisional URL*, which `restoreFromSessionState`
+loads afresh - Back to A reopened as a new A with nothing ahead of it. Bytes
+WebKit cannot read (another WebKit's) and a tab with none load its address,
+as before. **Not kept**: where the page shown was scrolled to, which WebKit
+writes into the history only when the page is left; the pages behind and
+ahead keep theirs. Alt-Left and Alt-Right came with it, Back and Forward,
+which JetSki had only as buttons.
+
 **History's list** (*History*, drawn 18 November and marked there for Diego
 to look at). Built last of the four, once he has.
 

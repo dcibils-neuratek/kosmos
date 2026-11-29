@@ -796,6 +796,35 @@ static int v_save(lua_State *L)
     return 0;
 }
 
+/* v:session() - the tab's back, forward and pages kept, as WebKit's bytes. */
+static int v_session(lua_State *L)
+{
+    int id = id_of(L);
+    unsigned long size = webkit_session(id, NULL, 0);
+    luaL_Buffer b;
+    char *at;
+
+    if (size == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    /* Nothing runs WebKit between the two asks, so the size holds. */
+    at = luaL_buffinitsize(L, &b, size);
+    webkit_session(id, at, size);
+    luaL_pushresultsize(&b, size);
+    return 1;
+}
+
+/* v:restore(bytes) - true when WebKit read them and went to their page. */
+static int v_restore(lua_State *L)
+{
+    size_t size;
+    const char *bytes = luaL_checklstring(L, 2, &size);
+
+    lua_pushboolean(L, webkit_restore(id_of(L), bytes, size));
+    return 1;
+}
+
 /* v:saved() - the bytes written, or nil and why not. */
 static int v_saved(lua_State *L)
 {
@@ -832,6 +861,7 @@ void kosmos_webkit_kit(lua_State *L)
         { "security", v_security }, { "anyway", v_anyway }, { "kept", v_kept },
         { "under", v_under }, { "find", v_find }, { "found", v_found },
         { "save", v_save }, { "saved", v_saved },
+        { "session", v_session }, { "restore", v_restore },
         { NULL, NULL },
     };
     static const luaL_Reg fns[] = {

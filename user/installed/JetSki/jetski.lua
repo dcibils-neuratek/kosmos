@@ -20,6 +20,7 @@
 --                Up and Down to choose, Return to go (`suggest.lua`)
 --   Escape       the suggestions away, then the address as it was
 --   Control-T    a new tab           Super-1..9  that tab
+--   Alt-Left     back                Alt-Right   forward
 --   Control-O    an HTML file from the disk, by the Open window;
 --                one dropped on the window opens as well
 --   Control-Alt-I  Web Inspector, docked to the right, and away again
@@ -222,6 +223,9 @@ function web.find(...) if shown then shown:find(...) end end
 function web.found() if shown then return shown:found() end return 0, 0 end
 function web.save(...) if shown then shown:save(...) end end
 function web.saved() if shown then return shown:saved() end return nil, "no page" end
+-- A tab's back, forward and pages kept, as WebKit's bytes; and given back.
+function web.session(id) return views[id] and views[id]:session() end
+function web.restore(id, bytes) return views[id] ~= nil and views[id]:restore(bytes) end
 web.frame, web.developer = webkit.frame, webkit.developer
 web.inspector_files, web.inspector_size = webkit.inspector_files, webkit.inspector_size
 
@@ -235,6 +239,9 @@ local SETTINGS = "/Home/Settings/JetSki/settings"
 local TABS_FILE = "/Home/Settings/JetSki/tabs"
 local setting = prefs.read(SETTINGS)
 local had, had_shown = prefs.tabs(TABS_FILE)
+-- Each one's session, kept beside it (`prefs.sessions`); `bytes` a tab
+-- made for one that waits to be shown, by its id.
+had.sessions, had.bytes = prefs.sessions(#had), {}
 local HOME = setting.home
 
 -- The window's size, which a person changes with its grip: every other
@@ -751,6 +758,7 @@ local function windows_key(c)
   if inspector_key(c) or downloads_key(c) or zoom_key(c) or PRIVATE.key(c) then return true end
   local key, mods = keys.parts(c)
   if key == 44 and mods & (keys.CTRL | keys.SUPER) ~= 0 then return true end
+  if mods == keys.ALT and (key == keys.LEFT or key == keys.RIGHT) then return true end
   return mods & keys.SUPER ~= 0 and key >= 49 and key <= 57
 end
 
@@ -1538,17 +1546,33 @@ end
 -- their addresses and which is shown, written only when that changed.
 local kept_tabs
 local function keep_tabs()
-  local list, at = {}, 1
+  local list, at, loading = {}, 1, {}
   for _, t in ipairs(tabs) do
     if t.address ~= "" and t.address ~= "about:blank" then
       list[#list + 1] = t.address
+      loading[#loading + 1] = t.loading and "loading" or "still"
       if t.shown then at = #list end
     end
   end
-  local now = table.concat(list, "\n") .. "\n" .. at
+  -- Written again when a tab's load ends, not only when an address
+  -- changes: an address changes as a load begins, and WebKit's session
+  -- then holds the page still on its way as a page to load afresh - Back
+  -- to a page reopened as a new page, with nothing ahead of it
+  -- (`x86-jetski-session`'s first run).
+  local now = table.concat(list, "\n") .. "\n" .. at .. "\n" .. table.concat(loading, " ")
   if now == kept_tabs or PRIVATE.on then return end
   kept_tabs = now
   prefs.save_tabs(list, at, TABS_FILE)
+  -- Each tab's session beside it, in the same order: written as the
+  -- addresses change, which is when a tab's back and forward do. One not
+  -- shown yet keeps the bytes it is waiting with.
+  local bytes = {}
+  for _, t in ipairs(tabs) do
+    if t.address ~= "" and t.address ~= "about:blank" then
+      bytes[#bytes + 1] = t.id ~= settings_tab and (had.bytes[t.id] or web.session(t.id)) or ""
+    end
+  end
+  prefs.save_sessions(bytes)
 end
 
 local function tabs_changed()
@@ -1584,7 +1608,17 @@ local function take_pending(id)
   local a = pending[id]
   if not a then return end
   pending[id] = nil
-  if a == prefs.PAGE then settings_tab = id else visit(a) end
+  local bytes = had.bytes[id]
+  had.bytes[id] = nil
+  if a == prefs.PAGE then
+    settings_tab = id
+  elseif bytes and web.restore(id, bytes) then
+    -- Its back and forward as they were, and the page they were on.
+    page.address, field.text = a, a
+    print(("jetski: restored a tab's session, %d bytes, at %s"):format(#bytes, a))
+  else
+    visit(a)
+  end
 end
 
 -- The window's state forgotten, so the next pass takes the tab shown.
@@ -1641,6 +1675,7 @@ function close_tab(id)
   if web.tab_close(id) then
     if id == settings_tab then settings_tab = nil end
     pending[id] = nil
+    had.bytes[id] = nil
     shown_changed()
   end
 end
@@ -2133,6 +2168,10 @@ win.on_frame = function()
   end
 
   page.loading, page.progress, page.going = st.loading, st.progress, st.going
+  if st.can_back ~= page.can_back or st.can_forward ~= page.can_forward then
+    print(("jetski: back %s, forward %s"):format(st.can_back and "yes" or "no",
+                                                 st.can_forward and "yes" or "no"))
+  end
   page.can_back, page.can_forward = st.can_back, st.can_forward
 
   if st.title ~= page.title then
@@ -2206,6 +2245,16 @@ win.on_key = function(_, c)
   end
 
   if c == 20 then new_tab() return true end
+
+  -- Alt with the left or right arrow: Back and Forward, as every browser
+  -- on a PC has them.
+  do
+    local key, mods = keys.parts(c)
+    if mods == keys.ALT and (key == keys.LEFT or key == keys.RIGHT) then
+      if key == keys.LEFT then web.back() else web.forward() end
+      return true
+    end
+  end
 
   -- Super-W or a real Control-W: the tab shown closed, and the window
   -- with the last one (`close_key`).
@@ -2301,7 +2350,7 @@ do
     local ids = { web.shown_id() }
     for i = 2, #had do ids[i] = web.tab_new() end
     for i, a in ipairs(had) do
-      if ids[i] then pending[ids[i]] = a end
+      if ids[i] then pending[ids[i]], had.bytes[ids[i]] = a, had.sessions[i] or nil end
     end
     local first = ids[had_shown] or ids[1]
     web.tab_select(first)

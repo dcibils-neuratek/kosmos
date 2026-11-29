@@ -146,6 +146,67 @@ function prefs.tabs(file)
 end
 
 --
+-- **Each tab's session, beside its address** (`docs/webkit.md`, *A day's
+-- browsing, finished*): its back and forward and what WebKit kept of each
+-- page, as WebKit's own bytes (`v:session()`), a file a tab - `1`, `2` -
+-- in `Sessions` beside the tabs file, in the tabs' order. A file each, not
+-- a field of the tabs file: a table `fs.write` keeps is held to 64 KB, and
+-- ten tabs with long histories are more. The bytes go through a region,
+-- not a message, and a tab with none has an empty file.
+--
+prefs.SESSIONS = "/Home/Settings/JetSki/Sessions"
+
+local function regions() return use("/Kosmos/Libraries/regions.lua") end
+
+function prefs.save_sessions(list, dir)
+  dir = dir or prefs.SESSIONS
+
+  if not files.make_folder(dir) then return false end
+
+  local R = regions()
+
+  for i, bytes in ipairs(list) do
+    bytes = type(bytes) == "string" and bytes or ""
+    if bytes == "" then
+      fs.write(dir .. "/" .. i, "")
+    else
+      R.write_string(dir .. "/" .. i, bytes)
+    end
+  end
+
+  -- Those past the tabs there are now let go.
+  for _, name in ipairs(fs.list(dir) or {}) do
+    local n = tonumber(name)
+    if n and n > #list then fs.send(dir .. "/" .. name, { type = "delete" }) end
+  end
+
+  return true
+end
+
+-- The first `n` tabs' bytes, in order: a string, or false for none.
+function prefs.sessions(n, dir)
+  dir = dir or prefs.SESSIONS
+
+  local out, R = {}, nil
+
+  for i = 1, n do
+    out[i] = false
+    local a = fs.getattr(dir .. "/" .. i)
+    if a and a.kind ~= "directory" and (a.size or 0) > 0 then
+      R = R or regions()
+      local r, size = R.read_whole(dir .. "/" .. i)
+      if r then
+        local ok, bytes = pcall(sys.region_read, r.cap, 0, size)
+        if ok and type(bytes) == "string" then out[i] = bytes end
+        R.free(r)
+      end
+    end
+  end
+
+  return out
+end
+
+--
 -- **Searching from the address field** (`roadmap.md` 6zz d6): the engines'
 -- pages for a search, `%s` the words as a form sends them. DuckDuckGo's is
 -- its page without scripts, which was the only one the browser before

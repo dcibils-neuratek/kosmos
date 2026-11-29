@@ -7008,3 +7008,21 @@ accent colour, each history page with its day ("today", "yesterday").
 **Measurements.** History is read once when you start typing - the newest
 400 pages - and searched in memory after, so a key costs no disk messages.
 
+## 29 November 2026 - JetSki reopens each tab with its Back and Forward
+
+**In short.** When JetSki opens on the tabs it had, each tab now comes back
+with its history: Back and Forward work as they did before it closed. Alt-Left
+and Alt-Right go Back and Forward.
+
+**What and why.** JetSki already reopened the tabs' addresses; a browser you
+use all day also keeps where each tab came from. WebKit can hand out a tab's
+history as bytes and take them back, which is what Safari reopens windows
+from; JetSki keeps them in a file a tab beside its list of tabs.
+
+**What the test found.** Saving at the moment an address changed saved a page
+still on its way, and WebKit reloaded it as a new page on reopening - Forward
+lost. Saving again when the page finishes fixed it.
+
+**Not kept.** Where the page you were looking at was scrolled to: WebKit
+records that only when you leave a page.
+

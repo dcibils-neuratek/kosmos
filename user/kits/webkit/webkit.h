@@ -203,6 +203,19 @@ int webkit_found(int id, int *count, int *current);
 void webkit_save(int id, const char *path, int complete);
 long long webkit_saved(int id, char *why, unsigned room);
 
+/*
+ * **A tab's session** (`docs/webkit.md`, *A day's browsing, finished*): its
+ * back and forward and what WebKit kept of each page - where it was
+ * scrolled to, a form half filled - as WebKit's own bytes, the state Safari
+ * reopens a window from. `webkit_session` copies at most `room` of them
+ * into `out` and says how many there are, so a caller asks with 0 for the
+ * size. `webkit_restore` gives a tab them back and goes to the page they
+ * were on: 1, or 0 when WebKit could not read them - bytes from another
+ * WebKit, or none - and the caller loads the address instead.
+ */
+unsigned long webkit_session(int id, void *out, unsigned long room);
+int webkit_restore(int id, const void *bytes, unsigned long size);
+
 /* Every download since JetSki began, the newest first; how many. */
 unsigned webkit_downloads(struct webkit_download *out, unsigned room);
 /* A running one stopped, and its part-written file removed; 0 if none. */
