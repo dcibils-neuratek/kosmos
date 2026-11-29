@@ -2,7 +2,8 @@
 //
 // The Kosmos Book as a PDF, for print: build/book-print.html, laid out by
 // Paged.js in a Chrome with no window, printed at the page size the book
-// declares (6 x 9 in) to build/kosmos-book.pdf.
+// declares (6 x 9 in) to build/kosmos-book.pdf, with docs/bookcover.html's
+// front as its first page and its back as its last.
 //
 //     python3 tools/book_print.py && node tools/book_pdf.mjs
 //
@@ -73,6 +74,25 @@ try {
     (await send("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
 
   await send("Page.enable");
+
+  // The covers: the light one's front and back, each drawn at 300 dots an
+  // inch of the book's 6 in width, for the first page and the last.
+  await send("Emulation.setDeviceMetricsOverride",
+             { width: 1400, height: 1200, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `http://127.0.0.1:${HTTP}/docs/bookcover.html` });
+  await until("the cover", () => value(
+    "document.readyState === 'complete' && document.fonts.status === 'loaded'"), 30);
+  for (const side of ["front", "back"]) {
+    const box = await value(`(() => { const r = document.querySelector('section.${side}')
+      .getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY,
+      width: r.width, height: r.height }; })()`);
+    const shot = await send("Page.captureScreenshot", { format: "png",
+      captureBeyondViewport: true, clip: { ...box, scale: 1800 / box.width } });
+    writeFileSync(join(ROOT, "build", `cover-${side}.png`), Buffer.from(shot.data, "base64"));
+    console.log(`cover-${side}.png: ${Math.round(box.width)} x ${Math.round(box.height)} css px`);
+  }
+  await send("Emulation.clearDeviceMetricsOverride");
+
   await send("Page.navigate", { url: `http://127.0.0.1:${HTTP}/build/book-print.html` });
   const started = Date.now();
   const pages = await until("Paged.js", () => value("window.bookPages"), 600);

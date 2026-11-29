@@ -14,7 +14,9 @@ chapter on a right-hand page, page numbers on the outer corners, the
 chapter's name at the top of each page, and a contents with page numbers.
 
 `node tools/book_pdf.mjs` makes the PDF without a window: it serves the
-repository, has Chrome lay the book out, waits for Paged.js to say it has
+repository, draws the front and the back of docs/bookcover.html into
+build/cover-front.png and cover-back.png (the first and last pages), has
+Chrome lay the book out, waits for Paged.js to say it has
 finished (`window.bookPages`), and prints it to build/kosmos-book.pdf.
 
 Paged.js does the layout, in the browser: Chrome alone cannot start a
@@ -169,6 +171,12 @@ a {{ color: inherit; background: none; }}
 a[data-outside] {{ color: inherit; }}
 
 .front {{ page: front; break-after: right; }}
+@page cover {{ margin: 0; @bottom-right {{ content: none; }} @top-right {{ content: none; }}
+               @bottom-left {{ content: none; }} @top-left {{ content: none; }} }}
+.cover-page {{ page: cover; width: {w}in; height: {h}in; margin: 0; overflow: hidden; }}
+.cover-page img {{ display: block; width: {w}in; height: {h}in; margin: 0; border-radius: 0; }}
+.front-cover {{ break-after: right; }}
+.back-cover {{ break-before: left; }}
 .title-page {{ height: 8in; display: flex; flex-direction: column; justify-content: center; }}
 .title-page .mark {{ width: 1.1in; height: 1.1in; margin-bottom: .4in; }}
 .title-page h1 {{ font-size: 30pt; line-height: 1.1; margin: .1in 0 .25in; }}
@@ -212,6 +220,7 @@ def main():
     head, intro = cover()
     mark = re.search(r"<svg.*?</svg>", head, re.S).group(0)
     parts = [
+        '<div class="cover-page front-cover"><img src="cover-front.png" alt="The front cover"></div>',
         '<div class="front title-page">', mark,
         '<p class="part">The Kosmos Book</p>',
         "<h1>The Kosmos Operating System</h1>",
@@ -222,6 +231,7 @@ def main():
     ]
     for p in pages:
         parts.append(section(p, known))
+    parts.append('<div class="cover-page back-cover"><img src="cover-back.png" alt="The back cover"></div>')
 
     doc = f"""<!DOCTYPE html>
 <!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
