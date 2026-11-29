@@ -195,11 +195,6 @@ display/Result                           read</pre>
 
 <h2>autod</h2>
 
-<figure>
-<img src="../images/automations-architecture.png" alt="Automations in layers: the Automations window, autod and any application; automate.lua, ui.lua's controls by name and mailout.lua, with http.lua, files.lua and notify.lua; the window manager, maild and the file servers; and Nebula's IPC and the scheduler's clock. Two numbered paths: a trigger firing, and a step pressing a button.">
-<figcaption><b>Automations and the parts it uses</b>, as designed on 12 October 2026. <code>autod</code> waits on the triggers and runs each step through <code>automate.lua</code>; a step that presses a button is one message to the application's name in <code>/Running</code>. The drawing also has a Script tab in the editor and a script run as a process of its own; scripts are not built yet (below). From <code>docs/automations.md</code>.</figcaption>
-</figure>
-
 <p><code>autod</code> is the program that watches the triggers and runs the steps. When you log in, the window manager starts it if <code>/Home/Automations</code> holds any automation. <b>Run now</b> starts it if it is not running. It registers itself as <code>/Running/autod</code> and answers three requests: run an automation, report the status of each one, and read the folder again.</p>
 
 <ul>

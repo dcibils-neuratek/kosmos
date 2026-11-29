@@ -122,11 +122,6 @@ keyboard and pointer, and Epiphany running in a Kosmos window. Not built
 yet: the guest following the window's size, copy and paste between the two, and more than one
 processor for the guest.</p>
 
-<figure>
-<img src="../images/sandboxes-linux-architecture.png" alt="Linux on Kosmos in layers: the Linux and Sandboxes applications; the Sandboxes library, ui.lua and prefs.lua; the Alpine guest with Epiphany in cage, linux-virt's virtio drivers and its disk; the sandbox monitor vmm with a virtio screen, input and disk, diskfs at /Sandboxes and the window manager; and Nebula's VT-x, pulses and regions. Numbered steps follow one frame of Epiphany to the screen.">
-<figcaption><b>Linux in a window, and what it stands on</b>, designed on 14 October 2026. A frame Epiphany draws in the guest is copied by the monitor into a region the Linux window shares, and a pulse says it is there; keys go back the other way through a ring. No frame is ever a message. From <code>docs/linux.md</code>.</figcaption>
-</figure>
-
 <h2>Android</h2>
 
 <p>Android applications on Kosmos have been analysed and not built, and the

@@ -103,11 +103,6 @@ own, in C, in the audio band: WAV, MP3 and AAC. Music, Video and JetSki all
 play through it, so none of them carries its own decoder, and in none of
 them is there Lua between a decoded sample and the ring.</p>
 
-<figure>
-<img src="../images/media-playback-architecture.png" alt="The Playback Kit and what it stands on, in layers: Music and Video on top; media.lua and video.lua; the Playback Kit beside the Synth, AAC and MP3 kits and the resampler; the audio server and the sound device; and Nebula's audio band, threads and regions. Two numbered paths, a period of sound and the window, run through them.">
-<figcaption><b>The Playback Kit and what it stands on</b>, as it was designed on 10 November 2026 and then built. The window only reads the file into an input ring; the kit's thread, in the audio band, decodes and writes each period into the stream's ring. A few file names in it changed while it was built; the resampler is <code>pcmconvert.h</code> now. From <code>docs/playback.md</code>.</figcaption>
-</figure>
-
 <p>The <dfn>Media Kit</dfn> handles the rest of a film: demuxers for WebM and MP4,
 dav1d for AV1, FFmpeg's decoders for VP9, H.264, AAC and Opus, built into an
 image of its own. It is what lets JetSki play YouTube. There is no DRM and

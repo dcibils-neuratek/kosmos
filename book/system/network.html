@@ -121,11 +121,6 @@ again if it was on.</p>
 reported lost, but the address, the ports the system's own servers listen on and
 the VPN's hold are kept by init and given to the new stack.</p>
 
-<figure>
-<img src="../images/network-vpn-architecture.png" alt="The VPN in layers: JetSki, Mail, the Network application, the Deskbar and the vpn program; the libraries wgconf.lua and indicators.lua; the network stack with two interfaces, eth0 and tun0, beside wgd, the card's driver and the keyring; the WireGuard and Crypto kits inside wgd; and Nebula's regions, endpoints and capabilities. Two numbered paths follow a packet out through the tunnel and one coming back.">
-<figcaption><b>The VPN and what it stands on</b>, designed and agreed on 28 November 2026 and built as drawn. A packet for the tunnel goes from the stack to <code>wgd</code> in a ring, is sealed there with the Crypto Kit, and leaves through the stack again as UDP. The private key never leaves the keyring's door that only <code>wgd</code> holds. The tun ring is declared in <code>user/include/wireguard.h</code>. From <code>docs/vpn.md</code>.</figcaption>
-</figure>
-
 <p><a href="../using/network.html">The network</a> is how to use it from the
 desktop.</p>
 

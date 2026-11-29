@@ -112,11 +112,6 @@ content blocker, which compiles rules into a fast matcher. The public filter
 lists are converted to its rules by a Lua library and carried in
 <code>/Kosmos/Filters</code>. Third-party cookies are refused.</p>
 
-<figure>
-<img src="../images/web-adblock-architecture.png" alt="Blocking in JetSki, in layers: JetSki, Mail and the filters program; filters.lua and ui.lua; the WebKit Kit and WebKit's content extensions, the Network Kit and curl's cookie jar; a web process per tab, WebKit's network process and the disk server; and Nebula's regions. Numbered steps follow a page's request and a list being updated.">
-<figcaption><b>Blocking in JetSki</b>, designed on 16 November 2026 and built. A request is matched inside the web process against a compiled list mapped from a file, before any of it is made; the lists are converted by <code>filters.lua</code>. From <code>docs/adblock.md</code>.</figcaption>
-</figure>
-
 <p><b>Private windows.</b> A private window is a JetSki process of its own
 on a data store in memory, so it writes no cookies, cache, history or tabs to
 the disk, and its network process is not handed <code>/Home</code> at all,
