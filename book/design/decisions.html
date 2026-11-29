@@ -104,7 +104,7 @@
 <h2>Devices and machines</h2>
 
 <ul>
-<li><b>August: QEMU first, then the Pi.</b> The Raspberry Pi 5 is still the target and is not here yet. What Kosmos runs on is QEMU and three PCs (<a href="../system/devices.html">Devices and drivers</a>).</li>
+<li><b>August: QEMU first, then the Pi.</b> The Raspberry Pi 5 is still the target and is not here yet. Kosmos targets AArch64 and x86-64, and runs under QEMU and on real PCs (<a href="../system/devices.html">Devices and drivers</a>).</li>
 <li><b>August: a keyboard is no new HAL call.</b> It is another source of characters. Hardware is inventoried at a path reached through the namespace, and there is no shell built-in for it.</li>
 <li><b>September: a card is a device, and a stack is someone you ask.</b> The network stack is a server, and the card's driver is a separate thing (<a href="../system/network.html">The network stack</a>).</li>
 <li><b>September: a driver is a process.</b> It lives outside the kernel. The first one was a power button, chosen because it is the least interesting device on the machine. A driver can be handed a device's registers and never RAM, and an interrupt reaches it as a wake.</li>

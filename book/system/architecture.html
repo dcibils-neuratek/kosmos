@@ -121,7 +121,7 @@
 
 <!-- row 7: the machine -->
 <rect class="box plain" x="170" y="586" width="820" height="40" rx="8"/>
-<text x="184" y="611">QEMU virt (AArch64) and q35 (x86-64) · a ThinkPad T14 · a ThinkCentre M700 · a Mac Pro 2013</text>
+<text x="184" y="611">64-bit ARM (AArch64) and x86-64 · under QEMU and on real PCs</text>
 
 <!-- Astra, across the layers it has a part in -->
 <rect class="astra" x="782" y="10" width="208" height="390" rx="12"/>
@@ -157,7 +157,7 @@
 <tr><td>Nebula</td><td>Threads and their scheduler (seven strict priority bands, a runqueue per processor), physical pages and pools of kernel objects, processes and their capability tables, IPC, interrupt lines, entropy, the profile - in <code>kernel/</code></td><td>C</td><td>EL1</td></tr>
 <tr><td><code>arch/</code> and <code>boot/</code></td><td>"Which processor": page tables, the exception vector, the context switch, lazy floating point - written once for AArch64 and once for x86-64. <code>boot/efi/</code> is Kosmos's own UEFI loader for PCs</td><td>C and assembly</td><td>EL1</td></tr>
 <tr><td><code>hal/</code></td><td>"Which board": one interface, <code>hal/hal.h</code>, and an implementation for QEMU's <code>virt</code> (GIC, PL011, ramfb), for PCs (ACPI, the APIC, PCI, HDA sound, NVMe, the i8042 keyboard) and for virtio, which both use under QEMU</td><td>C</td><td>EL1</td></tr>
-<tr><td>Hardware</td><td>QEMU's <code>virt</code> (AArch64) and <code>q35</code> (x86-64); a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013. The Raspberry Pi 5 is the target, and not here yet</td><td></td><td></td></tr>
+<tr><td>Hardware</td><td>64-bit machines of two architectures, AArch64 and x86-64: QEMU's <code>virt</code> and <code>q35</code>, and real PCs, a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013 among them. On ARM it is aimed at the Raspberry Pi 5</td><td></td><td></td></tr>
 </table>
 
 <h2>What makes it a microkernel</h2>
@@ -258,7 +258,7 @@ hello from the book</pre>
 
 <ul>
 <li><b>Some drivers are still in Nebula</b>: the PC's keyboard and TrackPoint, HDA sound, NVMe, PCI and the virtio devices, linked into the kernel in <code>hal/</code>. Every new driver is a process, and an old one moves when it is being worked on.</li>
-<li><b>The Raspberry Pi 5</b>, the target the system is aimed at, is not here yet. AArch64 runs under QEMU only.</li>
+<li><b>The Raspberry Pi 5</b>, the ARM board the system is aimed at, has no <code>hal/</code> yet.</li>
 <li><b>Interrupt lines are a fixed table of sixteen</b> in the kernel, one of the few limits still compiled in.</li>
 </ul>
 

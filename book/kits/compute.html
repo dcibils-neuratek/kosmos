@@ -97,7 +97,7 @@ print(("gpupicture: %.2f ms on the GPU"):format((ticket:time() or 0) / 1e6))
 local ok2, failed = fs.write("/Home/gpupicture.png", gfx.encode_png(picture:surface()))
 print(ok2 and "gpupicture: /Home/gpupicture.png" or ("gpupicture: " .. tostring(failed)))</pre>
 
-<p>Save it as <code>/Home/gpupicture.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./gpupicture.lua</kbd>. It needs the M700, or another machine with an Intel GPU of that generation: anywhere else it stops at the first question, in the driver's words.</p>
+<p>Save it as <code>/Home/gpupicture.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./gpupicture.lua</kbd>. It needs an Intel GPU of the generation the driver knows, such as the M700's HD 530: anywhere else it stops at the first question, in the driver's words.</p>
 
 <h2>Functions</h2>
 

@@ -23,7 +23,7 @@
 
 <p>That is everything a Vulkan driver needs from the kernel driver below it, and the kit provides exactly that, in <code>gpuproto.h</code>'s declared shapes. Its first user is <b>Mesa's <code>anv</code></b>, whose Kosmos backend is this kit and nothing else. The <code>fd</code> Mesa passes around everywhere is <code>kg_device()</code>'s capability. Through <code>anv</code>, the kit is also used by <a href="vulkan.html">the Vulkan Kit</a> and by the LLM server's GPU half, <code>llm-anv.elf</code>. Nothing in the kit knows what a Vulkan object is.</p>
 
-<p>It speaks to <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>, on the ThinkCentre M700's HD 530. <b>On a machine with no Intel GPU the driver has a stand-in</b>: it runs a batch's <code>MI_</code> commands - stores, register loads and stores, batch starts and ends - on the processor, through each context's own page table, so the contexts, the bindings and the timeline can be tested under QEMU. It does not run shaders.</p>
+<p>It speaks to <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>, on Intel's GPUs of the HD 530's generation, the one in the ThinkCentre M700 it was developed on. <b>On a machine with no Intel GPU the driver has a stand-in</b>: it runs a batch's <code>MI_</code> commands - stores, register loads and stores, batch starts and ends - on the processor, through each context's own page table, so the contexts, the bindings and the timeline can be tested under QEMU. It does not run shaders.</p>
 
 <h2>Reaching it</h2>
 

@@ -22,8 +22,8 @@
 <tr><th>How it boots</th><th>Who loads Nebula</th><th>Used by</th></tr>
 <tr><td>QEMU <code>virt</code>, AArch64</td><td>QEMU loads <code>build/kosmos.elf</code> at <code>0x40080000</code>, the conventional address for an AArch64 kernel, and starts it at EL2 or EL1</td><td><code>make qemu</code></td></tr>
 <tr><td>QEMU <code>q35</code>, x86-64, <code>-kernel</code></td><td>QEMU's own Multiboot loader reads <code>build/x86_64/kosmos.bin</code>, a flat image with a Multiboot header, and jumps into it</td><td><code>make x86</code>, and most of <code>make test</code></td></tr>
-<tr><td>UEFI, from a stick</td><td>the firmware runs <code>\EFI\BOOT\BOOTX64.EFI</code>, Kosmos's own loader, which reads the kernel from the same stick</td><td>the ThinkPad T14, the Mac Pro 2013, <code>make x86-uefi</code></td></tr>
-<tr><td>UEFI, over the network</td><td>the firmware fetches the same loader by PXE and TFTP, and the loader fetches the kernel the same way</td><td>the ThinkCentre M700 (<code>make netboot</code>)</td></tr>
+<tr><td>UEFI, from a stick</td><td>the firmware runs <code>\EFI\BOOT\BOOTX64.EFI</code>, Kosmos's own loader, which reads the kernel from the same stick</td><td>any UEFI PC, the ThinkPad T14 and the Mac Pro 2013 among them; <code>make x86-uefi</code></td></tr>
+<tr><td>UEFI, over the network</td><td>the firmware fetches the same loader by PXE and TFTP, and the loader fetches the kernel the same way</td><td>any PC that boots by PXE, the ThinkCentre M700 among them (<code>make netboot</code>)</td></tr>
 </table>
 
 <p>All the PC paths end in the same place: <code>boot/x86_64/start.S</code> in 32-bit protected mode with paging off, <code>eax</code> the Multiboot magic and <code>ebx</code> the information structure. Nebula does not know which loader it had.</p>
@@ -88,7 +88,7 @@ bash tools/mkusb.sh &lt;image&gt;        written to a stick, and read back</pre>
 
 <p class="note">Real machines are less forgiving than OVMF. A layout that boots under QEMU's firmware is necessary and not sufficient, so <code>docs/boot.md</code> keeps a table of every layout and what each machine did with it, and a stick for a machine carries only a layout that has booted there. On a boot that works, the first thing photographed is <code>log loader</code>, the loader's lines as the kernel kept them.</p>
 
-<h2>The machines</h2>
+<h2>The machines it is developed on</h2>
 
 <dl>
 <dt>The ThinkPad T14</dt>
