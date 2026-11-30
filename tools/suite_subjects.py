@@ -547,7 +547,7 @@ suite("arm-shell x86-shell", "core",
       ["server:ramfs", "program:acpi", "program:attr", "program:df", "program:du", "program:grep",
        "program:head", "program:keys", "program:kill", "program:mkdir", "program:say", "program:stat",
        "program:tail", "program:touch", "program:tree", "program:wc", "program:which",
-       "program:cat", "program:sort", "program:uniq", "lib:shell"],
+       "program:cat", "program:sort", "program:uniq", "lib:shell", "app:terminal"],
       "run_shell.py: the prompt's verbs agree with each other on /Temporary; pipes and redirects on the shell library")
 suite("arm-nogame x86-nogame", "app", ["app:Doom", "app:Quake", "files:runtime/libc/malloc.c",
                                        "files:user/init/elfimage.c"],

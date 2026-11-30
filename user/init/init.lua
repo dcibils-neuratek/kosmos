@@ -1653,7 +1653,7 @@ local function new_namespace()
       if CON then
         CON_OPS = { write = CON.WRITE, read = CON.READ, keys = CON.KEYS,
                     wait = CON.WAIT, pointer = CON.POINTER,
-                    poll = CON.POLL }
+                    poll = CON.POLL, raw = CON.RAW }
       end
     end
 
@@ -1963,6 +1963,7 @@ local function new_namespace()
     if op == "read"    then return { ok = true, value = rep.line } end
     if op == "keys"    then return { ok = true, value = rep.keys } end
     if op == "poll"    then return { ok = true, value = rep.seen } end
+    if op == "raw"     then return { ok = true, value = rep.keys } end
     if op == "pointer" then return { ok = true, value = rep.pointer } end
 
     if op == "wait" then
@@ -4504,6 +4505,24 @@ local function new_namespace()
     return r.value and true or false
   end
 
+  --
+  -- **The keys as typed** (`CON_OP_RAW`, `docs/shell.md` S4): waits until
+  -- at least one is there, and hands back every byte waiting, as a string -
+  -- unechoed, Tab, Control and escape sequences and all - for a line editor
+  -- of the caller's own (`/Kosmos/Libraries/shell/lineedit.lua`). A
+  -- terminal window answers it with the keys typed into the window.
+  --
+  function ns.raw_keys(path)
+    local r, e = request("raw", path)
+    if not r then return nil, e end
+
+    local bytes = {}
+
+    for i, b in ipairs(r.value or {}) do bytes[i] = string.char(b) end
+
+    return table.concat(bytes)
+  end
+
 
   return ns
 end
@@ -5157,8 +5176,10 @@ The prompt, as a place to work.
 THE LINE YOU ARE TYPING
   up / down            the lines typed before; they survive a reboot,
                        in /Home/Preferences/shell/history
-  backspace            the editing there is, until the line editor's
-                       keys arrive
+  backspace            the editing there is by default
+  with opt/kosmos/lineedit, the shell's own editor: left and right,
+  Control-A/E, Control-K/U/W/Y, Control-R to search back, Tab to
+  complete and Tab Tab to list
   Control-C            abandon the line and start a fresh one
   !! !$ !grep ^a^b     the last line, its last word, the last grep,
                        the last line with a changed to b
@@ -5188,6 +5209,11 @@ SCRIPTING
   for f in *.txt; do wc $f; done
   if [ -f a.txt ]; then echo yes; else echo no; fi
   while read line; do echo "$line"; done < a.txt
+  case $f in *.txt) echo text;; *) echo other;; esac
+  cat <<EOF                    the lines up to EOF as the input; $x
+  ...                          expands in them unless it is <<'EOF',
+  EOF                          and <<- takes their tabs off
+  grep x <<< "$line"           a word as the input
   greet() { echo "hello $1"; }  then `greet you`
   ./tidy.sh a b                a file of these lines, $1 and $2 inside
   alias h='ls /Home'           a word that stands for a line
@@ -5678,74 +5704,108 @@ query. `find` and `watch` are built on exactly these two calls.
   -- capabilities named here and can pass on no more than it holds.
   --------------------------------------------------------------------------
   --
-  -- **A program's console served by the shell** (`docs/shell.md`, step S2):
-  -- for a pipe, a `>` or a `<`, the program is handed an endpoint of the
-  -- shell's own as its `/Devices/console`, and this answers it as
-  -- `terminal.lua` answers its child - a WRITE kept rather than shown, a
-  -- READ answered from what the shell is feeding it, line by line, and
-  -- `CON_ERR_END` when that is spent - until the program ends. Control-C
-  -- still reaches it: POLL asks the real console. There is no descriptor to
-  -- hand between processes (`design.md` §17), so the shell holds the bytes.
+  -- **A program's console served by the shell** (`docs/shell.md`, S2 and
+  -- S7): for a pipe, a `>` or a `<`, each program is handed an endpoint of
+  -- the shell's own as its `/Devices/console`, and this answers it as
+  -- `terminal.lua` answers its child - a WRITE kept or passed to the next
+  -- stage, a READ answered a line at a time from what the stage before
+  -- wrote, `CON_ERR_END` when that stage has ended - until every stage has
+  -- ended. **All of a pipeline's stages at once**: the bookkeeping is
+  -- `/Kosmos/Libraries/shell/pipes.lua`, and this loop only carries its
+  -- answers to the endpoints and the processes. Control-C still reaches
+  -- them: POLL asks the real console. There is no descriptor to hand
+  -- between processes (`design.md` §17), so the shell holds the bytes.
   --
   local con_kit
+  local shell_pipes                 -- pipes.lua, once `shell_use` exists
 
-  local function serve_child(cons, id, input, capture)
+  local function serve_stages(stages, input, capture)
     con_kit = con_kit or sys.kit("console")
 
     local con = con_kit
-    local kept, lines, at = {}, {}, 1
+    local p = shell_pipes.new(#stages, {
+      input = input, capture = capture,
+      interrupted = function() return ns.interrupted("/Devices/console") == true end,
+    })
+    local stage_of = {}
 
-    if input then
-      for line in input:gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
-      local last = input:match("([^\n]+)$")
-      if last then lines[#lines + 1] = last end
+    for k, st in ipairs(stages) do stage_of[st.id] = k end
+
+    local ERRORS = con and { ["end"] = con.ERR_END or con.ERR_NO_READER,
+                             busy = con.ERR_BUSY, bad_op = con.ERR_BAD_OP } or {}
+
+    local function carry(acts)
+      for _, act in ipairs(acts) do
+        if act[1] == "reply" then
+          local reply = act[3]
+
+          if reply.error then reply = { error = ERRORS[reply.error] or ERRORS.bad_op } end
+          pcall(sys.reply_raw, act[2], con.encode_reply(reply))
+        elseif act[1] == "show" then
+          write_text(ns, "/Devices/console", act[2], act[3])
+        elseif act[1] == "kill" then
+          pcall(sys.kill, stages[act[2]].id)
+        end
+      end
     end
 
-    while true do
-      local bytes, who = sys.receive_raw(cons, false, 1)
+    local function handle(k, bytes, who)
+      local req = con.decode_request(bytes)
 
-      if bytes and con then
-        local req = con.decode_request(bytes)
-        local reply
+      if not req then
+        pcall(sys.reply_raw, who, con.encode_reply({ error = con.ERR_BAD_OP }))
+      elseif req.op == con.WRITE then
+        carry(p:request(k, "write", who, req.text, (req.colour ~= 0) and req.colour or nil))
+      elseif req.op == con.READ then
+        carry(p:request(k, "read", who))
+      elseif req.op == con.POLL then
+        carry(p:request(k, "poll", who))
+      elseif req.op == con.KEYS then
+        carry(p:request(k, "keys", who))
+      else
+        carry(p:request(k, "other", who))
+      end
+    end
 
-        if not req then
-          reply = { error = con.ERR_BAD_OP }
-        elseif req.op == con.WRITE then
-          -- Kept for the next stage or the file; shown, as it comes, when
-          -- only its input was the shell's.
-          if capture then
-            kept[#kept + 1] = req.text
-          else
-            write_text(ns, "/Devices/console", req.text,
-                       (req.colour ~= 0) and req.colour or nil)
-          end
-          reply = {}
-        elseif req.op == con.READ then
-          if lines[at] then
-            reply = { line = lines[at] }
-            at = at + 1
-          else
-            reply = { error = con.ERR_END or con.ERR_NO_READER }
-          end
-        elseif req.op == con.POLL then
-          reply = { seen = ns.interrupted("/Devices/console") == true and 1 or 0 }
-        elseif req.op == con.KEYS then
-          reply = {}
-        else
-          reply = { error = con.ERR_BAD_OP }
+    while con and not p:finished() do
+      local any = false
+
+      -- Every stage's endpoint, without waiting: whoever has asked - a few
+      -- requests each, then the next stage. A producer that never ends is
+      -- always ready again the moment its write is answered, and drained
+      -- to empty it held the loop until the pipe was full, so the stage
+      -- after it - the one a person is watching - waited 64 KB for its
+      -- first line.
+      for k, st in ipairs(stages) do
+        for _ = 1, 8 do
+          local bytes, who = sys.receive_raw(st.cons, true)
+
+          if not bytes then break end
+          any = true
+          handle(k, bytes, who)
         end
-
-        pcall(sys.reply_raw, who, con.encode_reply(reply))
       end
 
-      -- Whoever ended: this program ends the serving; anything else was a
-      -- job started with `&`, collected as `reap` would have.
+      -- Whoever ended: a stage, told to the bookkeeping; anything else was
+      -- a job started with `&`, collected as `reap` would have.
       local ended, code = sys.wait(true)
 
-      while ended and ended ~= id do ended, code = sys.wait(true) end
+      while ended do
+        if stage_of[ended] then carry(p:ended_with(stage_of[ended], code)) end
+        ended, code = sys.wait(true)
+      end
 
-      if ended == id then return code or 0, table.concat(kept) end
+      -- Nothing asked: a tick's sleep, woken early by the last stage,
+      -- which is the one whose output a person is watching.
+      if not any and not p:finished() then
+        local last = #stages
+        local bytes, who = sys.receive_raw(stages[last].cons, false, 1)
+
+        if bytes then handle(last, bytes, who) end
+      end
     end
+
+    return p:status(), p:output()
   end
 
   local function run_program(name, argument, detach, how)
@@ -5805,7 +5865,7 @@ query. `find` and `watch` are built on exactly these two calls.
     -- refuses it (18.734): raised, it ended the shell that typed it.
     local sent, reply = pcall(sys.call, ep, {
       path = path, args = argument or "", cwd = how and how.cwd or cwd,
-      piped = how and how.input ~= nil or nil,
+      piped = how and (how.input ~= nil or how.piped) or nil,
       detach = detach and true or false,
       console = 1, data = 2, bin = 3, devices = 4, lib = 5, app = 6,
       disk = 7, audio = 8, net = 9, blocks = 10, drives = 11,
@@ -5830,8 +5890,11 @@ query. `find` and `watch` are built on exactly these two calls.
       return false, ("its command line, %d bytes, is too long to hand to it"):format(#(argument or ""))
     end
 
+    -- A pipeline's stage: started, and served with the others.
+    if served and how.spawn_only then return true, nil, nil, nil, id, cons end
+
     if served then
-      local code, output = serve_child(cons, id, how.input, how.capture)
+      local code, output = serve_stages({ { id = id, cons = cons } }, how.input, how.capture)
 
       sys.destroy(cons)
       return code == 0, nil, code, output, id
@@ -6338,6 +6401,49 @@ query. `find` and `watch` are built on exactly these two calls.
     return shell_libs[key]
   end
 
+  shell_pipes = shell_use("/Kosmos/Libraries/shell/pipes.lua")
+
+  --
+  -- **A pipeline of programs, side by side** (S7): every stage started,
+  -- each with an endpoint of this shell's as its console, and all of them
+  -- served at once by `serve_stages`, so `log -f | grep x` shows each line
+  -- as it comes. A stage that cannot start stops the ones already started.
+  --
+  local function run_pipe(stages, how)
+    local started = {}
+
+    local function stop_all()
+      for _, st in ipairs(started) do
+        pcall(sys.kill, st.id)
+      end
+
+      for _ in ipairs(started) do sys.wait() end
+      for _, st in ipairs(started) do sys.destroy(st.cons) end
+    end
+
+    for k, stage in ipairs(stages) do
+      local step = { args = stage.how.args, cwd = stage.how.cwd, capture = true,
+                     input = (k == 1) and how.input or nil,
+                     piped = k > 1 or nil, spawn_only = true }
+      local ok_call, ok, why, _, _, id, cons =
+        pcall(run_program, stage.argv[1], step.args, true, step)
+
+      if not (ok_call and ok and id and cons) then
+        stop_all()
+        out("run: " .. tostring(ok_call and why or ok) .. "\n")
+        return 1
+      end
+
+      started[#started + 1] = { id = id, cons = cons }
+    end
+
+    local status, output = serve_stages(started, how.input, how.capture)
+
+    for _, st in ipairs(started) do sys.destroy(st.cons) end
+
+    return status, how.capture and output or nil
+  end
+
   -- The machine's commands, as the library calls them: argv and a context
   -- whose `write` is where the output goes, so `devices > /Home/d.txt`
   -- works. They print through `out`, so `out` points there for the call.
@@ -6400,6 +6506,7 @@ query. `find` and `watch` are built on exactly these two calls.
 
       return code or (ok and 0 or 1), output, id
     end,
+    run_pipe = run_pipe,
     exists = function(name)
       local path = ns.program(name)
 
@@ -6478,14 +6585,73 @@ query. `find` and `watch` are built on exactly these two calls.
     sh:line(autostart, false)
   end
 
-  while true do
-    local runs = sh:prompt()
-
-    for _, run in ipairs(runs) do
+  local function show_prompt()
+    for _, run in ipairs((sh:prompt())) do
       write_text(ns, "/Devices/console", run.text, run.colour)
     end
+  end
 
-    local input = readline()
+  --
+  -- **The line editor, behind a boot word** (`docs/shell.md`, S4 and
+  -- decision 1). With `opt/kosmos/lineedit` set, the line is the shell's
+  -- own editor's (`lineedit.lua`: the cursor, Control-R, Tab), fed the
+  -- console's raw keys (`CON_OP_RAW`) and drawing with `\b`. Without it the
+  -- console edits the line as it always has, because the suites type over
+  -- the serial line and read the console's echo - and that stays the
+  -- default until a gate has run with the editor.
+  --
+  local lineedit_word = sys.boot and sys.boot("opt/kosmos/lineedit")
+  local editor = lineedit_word and lineedit_word ~= "" and lineedit_word ~= "0"
+                 and lineedit_word ~= "off" and sh:editor() or nil
+
+  local function edited_line()
+    local acts, done = {}, nil
+
+    -- A paste of two lines left the second waiting in the editor.
+    if editor:has_pending() then acts, done = editor:feed("") end
+
+    while true do
+      for _, act in ipairs(acts) do
+        if act[1] == "text" then
+          write_text(ns, "/Devices/console", act[2])
+        elseif act[1] == "prompt" then
+          show_prompt()
+        end
+      end
+
+      -- Control-D on an empty line is the end of input, and the machine's
+      -- prompt has nowhere to end to: it is ignored, as the console's
+      -- editor ignores it.
+      if done and not done.eof then return done.line end
+
+      local bytes, why = ns.raw_keys("/Devices/console")
+
+      if not bytes then return nil, why end
+
+      acts, done = editor:feed(bytes)
+    end
+  end
+
+  local function next_line()
+    if not editor then return readline() end
+
+    local input, why = edited_line()
+
+    if input ~= nil then return input end
+
+    -- A console that does not know RAW - an image whose Console Kit is
+    -- older than this - is said once, and the console's own editing
+    -- carries on: a prompt is never lost to a line editor.
+    out("kosmos: the line editor cannot read the keys (" .. tostring(why)
+        .. "); the console edits the line\n")
+    editor = nil
+    return readline()
+  end
+
+  while true do
+    show_prompt()
+
+    local input = next_line()
 
     if input == nil then return end          -- the console went away
 
@@ -8015,7 +8181,7 @@ if role == ROLE_RUNNER then
   -- off the disk, a window at a time (`IMAGES.load`): the window manager
   -- passes `coroutine.yield`, so it draws while an application starts.
   --
-  local function launch(path, argument, detach, shares, where, pace)
+  local function launch(path, argument, detach, shares, where, pace, opts)
     local ep = sys.endpoint()
     if not ep then return false, "no endpoint" end
 
@@ -8096,6 +8262,9 @@ if role == ROLE_RUNNER then
     local sent, reply = pcall(sys.call, ep, {
       path = path, args = argument or "", cwd = where or req.cwd or "/",
       detach = detach and true or false,
+      -- A stage of a pipe the Terminal runs, which reads what the one
+      -- before it wrote (`terminal.lua`, `files.input`).
+      piped = opts and opts.piped or nil,
       console = 1, data = 2, bin = 3, devices = 4, lib = 5, app = 6,
       disk = 7, audio = 8, net = 9, blocks = 10, drives = 11,
       backlight = 12, notify = 13, share = req.share and 14 or nil,

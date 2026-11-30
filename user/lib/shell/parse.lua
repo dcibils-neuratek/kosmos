@@ -7,7 +7,8 @@
 --   and_or    := pipeline ( ('&&' | '||') newline* pipeline )*
 --   pipeline  := ['!'] command ( '|' newline* command )*
 --   command   := simple | compound redirection* | function
---   compound  := if | for | while | until | '{' list '}' | '(' list ')'
+--   compound  := if | for | while | until | case | '{' list '}' | '(' list ')'
+--   case      := 'case' word 'in' ( ['('] word ('|' word)* ')' list [';;'] )* 'esac'
 --   function  := name '(' ')' compound | 'function' name ['(' ')'] compound
 --
 -- The nodes:
@@ -17,9 +18,12 @@
 --   { k = "pipe", cmds = { command, ... }, bang = bool }
 --   { k = "simple", assigns = { { name =, raw = } }, words = { raw },
 --     redirs = { { v =, fd =, target = raw } } }
+--   (a here-document's redirection has `here = { body =, expand = }` in
+--   place of a `target`: `lexer.lua` read its lines)
 --   { k = "if", clauses = { { cond = list, body = list } }, else_ = list }
 --   { k = "for", var = name, words = { raw } or nil, body = list }
 --   { k = "while", cond = list, body = list, until_ = bool }
+--   { k = "case", word = raw, items = { { patterns = { raw }, body = list } } }
 --   { k = "group", body = list }    { k = "sub", body = list }
 --   { k = "func", name = name, body = command }
 --
@@ -47,7 +51,7 @@ local RESERVED = {
   ["if"] = true, ["then"] = true, ["elif"] = true, ["else"] = true, ["fi"] = true,
   ["for"] = true, ["in"] = true, ["do"] = true, ["done"] = true,
   ["while"] = true, ["until"] = true, ["{"] = true, ["}"] = true,
-  ["!"] = true, ["function"] = true,
+  ["!"] = true, ["function"] = true, ["case"] = true, ["esac"] = true,
 }
 
 -- Words that end a list, when they come where a command would start.
@@ -137,13 +141,18 @@ function M.parse(tokens, aliases)
       local r = peek()
       pos = pos + 1
 
-      local target = peek()
+      if r.here then
+        -- A here-document has no file: the lexer has read its lines.
+        redirs[#redirs + 1] = { v = r.v, fd = r.fd, here = r.here }
+      else
+        local target = peek()
 
-      if target.t == "eof" then need_more() end
-      if target.t ~= "word" then fail("a redirection needs a file") end
+        if target.t == "eof" then need_more() end
+        if target.t ~= "word" then fail("a redirection needs a file") end
 
-      pos = pos + 1
-      redirs[#redirs + 1] = { v = r.v, fd = r.fd, target = target.raw }
+        pos = pos + 1
+        redirs[#redirs + 1] = { v = r.v, fd = r.fd, target = target.raw }
+      end
     end
 
     return redirs
@@ -268,6 +277,76 @@ function M.parse(tokens, aliases)
     return node
   end
 
+  --
+  -- `case word in pattern | pattern) list ;; ... esac`. A pattern is a word
+  -- as typed - quotes and all, so expansion can tell `'*'` from `*` - and
+  -- the last item may leave out its `;;`, as in every shell.
+  --
+  local function parse_case()
+    pos = pos + 1
+
+    local subject = peek()
+
+    if subject.t == "eof" then need_more() end
+    if subject.t ~= "word" then fail("case needs a word") end
+    pos = pos + 1
+
+    expect_word("in")
+
+    local node = { k = "case", word = subject.raw, items = {} }
+
+    while true do
+      skip_newlines()
+
+      local tok = peek()
+
+      if tok.t == "eof" then need_more() end
+
+      if word_is(tok, "esac") then
+        pos = pos + 1
+        return node
+      end
+
+      if tok.t == "op" and tok.v == "(" then pos = pos + 1 end
+
+      local item = { patterns = {} }
+
+      while true do
+        local p = peek()
+
+        if p.t == "eof" then need_more() end
+        if p.t ~= "word" then fail("case needs a pattern") end
+
+        item.patterns[#item.patterns + 1] = p.raw
+        pos = pos + 1
+
+        if peek().t == "op" and peek().v == "|" then
+          pos = pos + 1
+        else
+          break
+        end
+      end
+
+      local close = peek()
+
+      if close.t == "eof" then need_more() end
+      if not (close.t == "op" and close.v == ")") then fail("expected ')' after a pattern") end
+      pos = pos + 1
+
+      item.body = parse_list("case")
+      node.items[#node.items + 1] = item
+
+      local after = peek()
+
+      if after.t == "op" and after.v == ";;" then
+        pos = pos + 1
+      elseif not word_is(after, "esac") then
+        if after.t == "eof" then need_more() end
+        fail("expected ';;' or 'esac'")
+      end
+    end
+  end
+
   local function parse_group()
     pos = pos + 1
 
@@ -289,6 +368,7 @@ function M.parse(tokens, aliases)
     if word_is(tok, "for") then return with_redirs(parse_for()) end
     if word_is(tok, "while") then return with_redirs(parse_while(false)) end
     if word_is(tok, "until") then return with_redirs(parse_while(true)) end
+    if word_is(tok, "case") then return with_redirs(parse_case()) end
     if word_is(tok, "{") then return with_redirs(parse_group()) end
 
     return nil
@@ -413,13 +493,19 @@ function M.parse(tokens, aliases)
     if tok.t == "op" and tok.v == ")" then return true end
     if nested and tok.t == "word" and CLOSERS[tok.raw] then return true end
 
+    -- Inside a `case` item, `;;` and `esac` end its list as well.
+    if nested == "case" and ((tok.t == "op" and tok.v == ";;") or word_is(tok, "esac")) then
+      return true
+    end
+
     return false
   end
 
   --
   -- A list. `nested` is true inside a construct, where reaching the end of
   -- the input means the construct is unfinished, and where `then`, `do`,
-  -- `}` and the rest end the list rather than being commands.
+  -- `}` and the rest end the list rather than being commands. It is "case"
+  -- in a case item's body, where `;;` and `esac` end it too.
   --
   function parse_list(nested)
     local node = { k = "list", items = {} }

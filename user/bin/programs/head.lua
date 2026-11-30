@@ -21,11 +21,25 @@ if not name and not piped then
   return
 end
 
--- A file, or what a pipe gave it (`files.input`).
-local path = name and files.abs(name, cwd) or "(input)"
-local body, err
+-- A file, or what a pipe gave it, a line at a time (`files.input_lines`):
+-- three lines from a producer that never ends are three lines, and then
+-- this ends, which is what stops the producer.
+if not name then
+  local shown = 0
 
-if name then body, err = fs.read(path) else body = files.input() end
+  if n <= 0 then return end
+
+  for line in files.input_lines() do
+    print(line)
+    shown = shown + 1
+    if shown >= n then return end
+  end
+
+  return
+end
+
+local path = files.abs(name, cwd)
+local body, err = fs.read(path)
 
 if body == nil then
   print("head: " .. path .. ": " .. tostring(err))

@@ -218,6 +218,39 @@ lexes("echo $(open", "INCOMPLETE", "an open substitution")
 lexes("echo a\\", "INCOMPLETE", "a backslash at the end")
 lexes("", "", "nothing")
 lexes("echo ''", "w:echo w:''", "an empty quoted word")
+lexes("a ;; b", "w:a ;; w:b", ";; is one operator")
+lexes("cat <<<word", "w:cat 0<<< w:word", "a here-string")
+lexes("cat <<EOF\nhi\nEOF", "w:cat 0<< NL", "a here-document: its lines are not tokens")
+lexes("cat <<EOF\nhi\nEOF\necho after", "w:cat 0<< NL w:echo w:after",
+      "and the lexer goes on after its closing line")
+lexes("cat <<EOF | grep x\nhi\nEOF", "w:cat 0<< | w:grep w:x NL", "the rest of its line is tokens")
+lexes("cat <<EOF", "INCOMPLETE", "a here-document whose lines are still to come")
+lexes("cat <<EOF\nhi", "INCOMPLETE", "or whose closing line is")
+lexes("cat <<", "INCOMPLETE", "a << with no word yet")
+
+do
+  local function here_of(src, n)
+    local t = lexer.tokens(src)
+    local k = 0
+    for _, tok in ipairs(t or {}) do
+      if tok.here then k = k + 1 if k == (n or 1) then return tok.here end end
+    end
+  end
+
+  local h = here_of("cat <<EOF\none $x\n  two\nEOF")
+  same(h and h.body, "one $x\n  two\n", "a here-document's text, line by line")
+  check(h and h.expand, "an unquoted delimiter expands")
+  check(not here_of("cat <<'EOF'\n$x\nEOF").expand, "a quoted one does not")
+  check(not here_of("cat <<\"EOF\"\n$x\nEOF").expand, "nor a double-quoted one")
+  check(not here_of("cat <<\\EOF\n$x\nEOF").expand, "nor a backslashed one")
+  same(here_of("cat <<'EOF'\n$x\nEOF").body, "$x\n", "and its delimiter is the word unquoted")
+  same(here_of("cat <<-EOF\n\t\tindented\n\tEOF").body, "indented\n",
+       "<<- takes the tabs off, and off the closing line")
+  same(here_of("cat <<EOF\nEOFx\n EOF\nEOF").body, "EOFx\n EOF\n",
+       "only a line that is the word, whole, closes it")
+  same(here_of("cat <<A <<B\na\nA\nb\nB", 2).body, "b\n", "two on a line, in order")
+  same(here_of("cat <<EOF\nEOF").body, "", "an empty one")
+end
 
 --------------------------------------------------------------------------
 -- The parser.
@@ -259,7 +292,9 @@ local function shape(node)
 
     for _, a in ipairs(node.assigns) do parts[#parts + 1] = a.name .. "=" .. a.raw end
     for _, w in ipairs(node.words) do parts[#parts + 1] = w end
-    for _, r in ipairs(node.redirs) do parts[#parts + 1] = r.fd .. r.v .. r.target end
+    for _, r in ipairs(node.redirs) do
+      parts[#parts + 1] = r.fd .. r.v .. (r.target or ("[" .. tostring(r.here and r.here.body) .. "]"))
+    end
     return "[" .. table.concat(parts, " ") .. "]"
   elseif k == "if" then
     local s = "if"
@@ -272,6 +307,13 @@ local function shape(node)
            .. "{" .. shape(node.body) .. "}"
   elseif k == "while" then
     return (node.until_ and "until(" or "while(") .. shape(node.cond) .. "){" .. shape(node.body) .. "}"
+  elseif k == "case" then
+    local parts = {}
+
+    for _, item in ipairs(node.items) do
+      parts[#parts + 1] = table.concat(item.patterns, "|") .. ")" .. shape(item.body)
+    end
+    return "case " .. node.word .. "{" .. table.concat(parts, ";;") .. "}"
   elseif k == "group" then
     return "{" .. shape(node.body) .. "}"
   elseif k == "sub" then
@@ -339,6 +381,27 @@ parses("; a", "ERROR unexpected ';'")
 parses("", "", "nothing")
 parses("\n\n", "", "blank lines")
 parses("# just a comment", "", "a comment alone")
+parses("case $x in a) echo a;; b|c) echo bc;; esac", "case $x{a)[echo a];;b|c)[echo bc]}")
+parses("case $x in (a) echo a;; esac", "case $x{a)[echo a]}", "a pattern's opening paren")
+parses("case $x in a) echo a; echo b;; *) ;; esac", "case $x{a)[echo a] ; [echo b];;*)}",
+       "a list in an item, and an empty one")
+parses("case $x in a) echo a esac;; esac", "case $x{a)[echo a esac]}", "esac as an argument is an argument")
+parses("case $x in a) echo a; esac", "case $x{a)[echo a]}", "the last ;; may be left out")
+parses("case x\nin\na)\n  echo a\n  ;;\nesac", "case x{a)[echo a]}", "case over lines")
+parses("case $x in esac", "case $x{}", "a case with no items")
+parses("echo case esac", "[echo case esac]", "case and esac as arguments")
+parses("if true; then case a in a) echo y;; esac; fi", "if([true]){case a{a)[echo y]}}",
+       "a case inside an if")
+parses("case a in a) if b; then c; fi;; esac", "case a{a)if([b]){[c]}}", "an if inside a case")
+parses("case $x in", "INCOMPLETE", "a case with no esac")
+parses("case $x in a)", "INCOMPLETE")
+parses("case $x in a) echo", "INCOMPLETE")
+parses("case $x", "INCOMPLETE", "a case waiting for in")
+parses("case $x in a echo;; esac", "ERROR expected ')' after a pattern")
+parses("case $x in a) b ) esac", "ERROR expected ';;' or 'esac'")
+parses("cat <<EOF\nhi $x\nEOF", "[cat 0<<[hi $x\n]]", "a here-document")
+parses("cat <<EOF | wc\na\nb\nEOF", "[cat 0<<[a\nb\n]] | [wc]", "piped")
+parses("cat <<<'a b'", "[cat 0<<<'a b']", "a here-string")
 
 -- Aliases, as tokens.
 local al = { ll = "ls -l", both = "a; b", p = "cat x |", self = "self -v", one = "two", two = "three" }
@@ -831,6 +894,24 @@ do
   same(second and second.line, "two", "and given next")
 end
 
+-- A Return sent as CR LF is one Return, even split across two feeds.
+do
+  local ed = lineedit.new{}
+  local _, first = ed:feed("one\r")
+
+  same(first and first.line, "one", "CR ends the line")
+
+  local _, none = ed:feed("\n")
+  check(none == nil, "the LF after it is not an empty line")
+
+  local _, second = ed:feed("two\r\nthree\n")
+  same(second and second.line, "two", "CR LF in one burst")
+  local _, third = ed:feed("")
+  same(third and third.line, "three", "and an LF alone still ends a line")
+  local _, blank = ed:feed("\n")
+  same(blank and blank.line, "", "an LF after an LF is an empty line")
+end
+
 -- History in the editor.
 local eh = history.new()
 
@@ -1124,6 +1205,54 @@ runs(sh, "n=$(cat notes.txt | wc); echo $n", "3\n", "into a variable")
 runs(sh, "{ echo a; echo b; } > /Temporary/g", "", "a group redirected")
 same(nodes["/Temporary/g"].text, "a\nb\n")
 
+-- Here-documents and here-strings.
+runs(sh, "cat <<EOF\none\ntwo\nEOF", "one\ntwo\n", "a here-document is what is read")
+same(started[#started].how.input, "one\ntwo\n", "handed to the program as its input")
+runs(sh, "y=sea; cat <<EOF\nthe $y and $((1 + 2)) and $(echo sub)\nEOF",
+     "the sea and 3 and sub\n", "an unquoted one expands")
+runs(sh, "cat <<'EOF'\nthe $y and $(echo sub)\nEOF", "the $y and $(echo sub)\n",
+     "a quoted one does not")
+runs(sh, "cat <<EOF\n'quotes' and \"these\" stay\nEOF", "'quotes' and \"these\" stay\n",
+     "its quotes are characters")
+runs(sh, "cat <<EOF | grep t\none\ntwo\nthree\nEOF", "two\nthree\n", "into a pipe")
+runs(sh, "cat <<EOF > /Temporary/h\nkept\nEOF", "", "and to a file")
+same(nodes["/Temporary/h"] and nodes["/Temporary/h"].text, "kept\n")
+runs(sh, "while read a b; do echo [$b-$a]; done <<EOF\n1 x\n2 y\nEOF", "[x-1]\n[y-2]\n",
+     "a loop reading one")
+runs(sh, "f() { cat <<-EOF\n\t\tindented\n\tEOF\n}; f", "indented\n", "<<- in a function")
+runs(sh, "grep b <<<'a b c'", "a b c\n", "a here-string")
+runs(sh, "read v <<<$y; echo got-$v", "got-sea\n", "a here-string, expanded")
+do
+  -- Typed a line at a time, as at the prompt: it asks for more until the
+  -- closing line.
+  said = {}
+  local _, more1 = sh:line("cat <<END")
+  local _, more2 = sh:line("first line")
+  local _, more3 = sh:line("END")
+
+  check(more1 and more2 and not more3, "a here-document typed line by line asks for more")
+  same(out(), "first line\n", "and runs when its closing line comes")
+end
+
+-- case.
+runs(sh, "case pear in apple) echo a;; pear) echo p;; esac", "p\n", "case")
+runs(sh, "case fig in apple|fig) echo af;; *) echo other;; esac", "af\n", "alternatives")
+runs(sh, "case kiwi in apple) echo a;; *) echo other;; esac", "other\n", "* catches the rest")
+runs(sh, "case kiwi in apple) echo a;; esac; echo $?", "0\n", "no match is nought")
+runs(sh, "case notes.txt in *.md) echo md;; *.txt) echo txt;; esac", "txt\n", "a pattern")
+runs(sh, "case x in [a-z]) echo low;; esac", "low\n", "a bracket")
+runs(sh, "case '*' in '*') echo star;; *) echo any;; esac", "star\n", "a quoted star is a star")
+runs(sh, "case abc in '*') echo star;; *) echo any;; esac", "any\n", "and matches only one")
+runs(sh, "p='a*'; case abc in $p) echo var;; esac", "var\n", "a pattern from a variable")
+runs(sh, "w='two words'; case $w in 'two words') echo whole;; esac", "whole\n",
+     "the word is not split")
+runs(sh, "case a in a) echo one; echo two;; esac", "one\ntwo\n", "a list in an item")
+runs(sh, "case b in a) echo a;; b) false;; esac; echo $?", "1\n", "the item's status")
+runs(sh, "for f in a.lua b.txt; do case $f in *.lua) echo lua $f;; *) echo not $f;; esac; done",
+     "lua a.lua\nnot b.txt\n", "case in a loop")
+runs(sh, "case $nothing in '') echo empty;; esac", "empty\n", "an empty word")
+runs(sh, "case x in x) echo first;; x) echo second;; esac", "first\n", "only the first match runs")
+
 -- Scripting.
 runs(sh, "if true; then echo yes; else echo no; fi", "yes\n", "if")
 runs(sh, "if false; then echo yes; else echo no; fi", "no\n", "else")
@@ -1399,6 +1528,586 @@ do
   local _, result = ed:feed(UP .. "\r")
 
   same(result and result.line, "echo remembered", "the editor reads the shell's history")
+end
+
+--------------------------------------------------------------------------
+-- Pipes side by side (`pipes.lua`, S7): programs played as coroutines,
+-- each yielding a console request and resumed with its reply, round and
+-- round as a machine's cores would - so a producer that never ends really
+-- never ends here either.
+--------------------------------------------------------------------------
+
+local pipes = use("/Kosmos/Libraries/shell/pipes.lua")
+
+local function play(programs, opts, watch)
+  local p = pipes.new(#programs, opts)
+  local co, pending, replies = {}, {}, {}
+  local shown, killed = {}, {}
+  local token = 0
+
+  local function carry(acts)
+    for _, a in ipairs(acts) do
+      if a[1] == "reply" then
+        replies[a[2]] = a[3]
+      elseif a[1] == "show" then
+        shown[#shown + 1] = a[2]
+      elseif a[1] == "kill" then
+        killed[a[2]] = true
+      end
+    end
+  end
+
+  for k, fn in ipairs(programs) do
+    co[k] = coroutine.create(function()
+      local io = {}
+
+      function io.write(t) coroutine.yield({ "write", t }) end
+
+      function io.read()
+        local r = coroutine.yield({ "read" })
+
+        if r.error then return nil, r.error end
+        return r.line
+      end
+
+      function io.poll() return coroutine.yield({ "poll" }).seen == 1 end
+
+      return fn(io)
+    end)
+  end
+
+  local steps = 0
+
+  while not p:finished() and steps < 20000 do
+    steps = steps + 1
+
+    for k = 1, #programs do
+      if p.ended[k] == nil then
+        if killed[k] then
+          carry(p:ended_with(k, 143))
+        elseif pending[k] == nil or replies[pending[k]] then
+          local value = pending[k] and replies[pending[k]]
+
+          pending[k] = nil
+
+          local ok, req = coroutine.resume(co[k], value)
+
+          assert(ok, req)
+
+          if coroutine.status(co[k]) == "dead" then
+            carry(p:ended_with(k, req or 0))
+          else
+            token = token + 1
+            pending[k] = token
+            carry(p:request(k, req[1], token, req[2]))
+          end
+        end
+      end
+    end
+
+    if watch then watch(p) end
+  end
+
+  return p, table.concat(shown), killed, steps
+end
+
+local P = {}
+
+function P.lines(list, code)
+  return function(io)
+    for _, l in ipairs(list) do io.write(l) end
+    return code or 0
+  end
+end
+
+function P.forever()
+  return function(io)
+    local i = 0
+
+    while true do
+      io.write("line " .. i .. "\n")
+      i = i + 1
+    end
+  end
+end
+
+function P.cat()
+  return function(io)
+    while true do
+      local l = io.read()
+      if not l then return 0 end
+      io.write(l .. "\n")
+    end
+  end
+end
+
+function P.grep(pat)
+  return function(io)
+    local found = false
+
+    while true do
+      local l = io.read()
+      if not l then return found and 0 or 1 end
+      if l:find(pat, 1, true) then io.write(l .. "\n") found = true end
+    end
+  end
+end
+
+function P.head(n)
+  return function(io)
+    for _ = 1, n do
+      local l = io.read()
+      if not l then break end
+      io.write(l .. "\n")
+    end
+    return 0
+  end
+end
+
+function P.wc()
+  return function(io)
+    local n = 0
+    while io.read() do n = n + 1 end
+    io.write(n .. "\n")
+    return 0
+  end
+end
+
+do
+  local p, shown = play({ P.lines({ "a\n", "b\n", "c\n" }), P.cat() })
+
+  same(shown, "a\nb\nc\n", "two stages side by side")
+  check(p:finished() and p:status() == 0, "and both ended")
+
+  local p2, shown2, killed2 = play({ P.forever(), P.head(3) })
+
+  same(shown2, "line 0\nline 1\nline 2\n", "a producer that never ends, into head")
+  check(p2:finished(), "ends when head does")
+  check(killed2[1] == true, "the producer is stopped when it writes to a stage that has ended")
+
+  local _, shown3 = play({ P.forever(), P.grep("7"), P.head(2) })
+
+  same(shown3, "line 7\nline 17\n", "three stages, the first never ending")
+
+  local _, shown4 = play({ P.cat() }, { input = "x\ny\n" })
+
+  same(shown4, "x\ny\n", "one stage reading what it was given")
+
+  local p5, shown5 = play({ P.lines({ "kept\n" }), P.cat() }, { capture = true })
+
+  same(shown5, "", "captured, nothing is shown")
+  same(p5:output(), "kept\n", "and it is the output")
+
+  local _, shown6 = play({ P.lines({ "a\nb" }), P.cat() })
+
+  same(shown6, "a\nb\n", "a last line with no newline is still a line")
+
+  local long = string.rep("x", pipes.LINE_MAX + 10)
+  local _, shown7 = play({ P.lines({ long .. "\n" }), P.wc() })
+
+  same(shown7, "2\n", "a line longer than a READ carries is read in pieces")
+
+  local p8 = play({ P.lines({ "a\n" }), P.lines({ "b\n" }, 3) })
+
+  same(p8:status(), 3, "the status is the last stage's")
+
+  local _, shown9 = play({ P.lines({}), P.wc() })
+
+  same(shown9, "0\n", "nothing written is no lines, and the end")
+
+  -- Room: a fast producer waits for a slow reader.
+  local most = 0
+  local _, shown10 = play({ P.lines((function()
+      local t = {}
+      for i = 1, 200 do t[i] = ("%04d\n"):format(i) end
+      return t
+    end)()), P.wc() }, { limit = 20 },
+    function(p) if #p.held[2] > most then most = #p.held[2] end end)
+
+  same(shown10, "200\n", "every line arrives with a small limit")
+  check(most <= 20 + 5, "and no more than the limit and a line is ever held: " .. most)
+
+  -- Control-C: each stage is told once, whichever asked first.
+  local pressed = true
+  local pc = pipes.new(2, { interrupted = function() local was = pressed pressed = false return was end })
+  local a1 = pc:request(1, "poll", "t1")
+  local a2 = pc:request(2, "poll", "t2")
+  local a3 = pc:request(2, "poll", "t3")
+
+  same(a1[1][3].seen, 1, "the stage whose poll saw Control-C is told")
+  same(a2[1][3].seen, 1, "and so is the other")
+  same(a3[1][3].seen, 0, "once")
+
+  -- A held READ, answered by the end of the stage before.
+  local pe = pipes.new(2, {})
+  local held = pe:request(2, "read", "r")
+
+  check(#held == 0, "a READ with nothing to read is held")
+
+  local after = pe:ended_with(1, 0)
+
+  same(after[1] and after[1][3].error, "end", "and answered with the end when its producer ends")
+  same(pe:request(2, "read", "r2")[1][3].error, "end", "as is every READ after")
+
+  local pb = pipes.new(1, {})
+  pb:request(1, "read", "x")
+  same(pb:request(1, "read", "y")[1][3].error, "end", "a stage with no input reads the end at once")
+  same(pipes.new(1, {}):request(1, "raw", "z")[1][3].error, "end", "a stage has no keyboard")
+
+  local pk = pipes.new(2, { console = true })
+  local ask = pk:request(1, "read", "k1")
+
+  same(ask[1] and ask[1][1], "console", "with the console, the first stage's READ is the keyboard's")
+  same(pk:request(1, "raw", "k2")[1][3], "raw", "and its RAW")
+  same(pk:request(2, "read", "k3")[1], nil, "the second stage still reads the first")
+  same(pipes.new(1, { console = true, input = "x" }):request(1, "read", "k4")[1][3].line, "x",
+       "and a stage given input reads that")
+end
+
+-- The shell, handing a pipe of programs over whole.
+do
+  local together = {}
+  local PIPED = {
+    forever = function() return P.forever() end,
+    head = function(argv) return P.head(tonumber(argv[3] or argv[2]) or 10) end,
+    grep = function(argv) return P.grep(argv[2]) end,
+    cat = function() return P.cat() end,
+    wc = function() return P.wc() end,
+  }
+  local s12 = new_shell{
+    exists = function(name) return PIPED[name] ~= nil or PROGRAMS[name] ~= nil end,
+    run_pipe = function(stages, how)
+      together[#together + 1] = stages
+
+      local progs = {}
+
+      for i, st in ipairs(stages) do progs[i] = PIPED[st.argv[1]](st.argv) end
+
+      local p, shown = play(progs, { input = how.input, capture = how.capture })
+
+      if not how.capture then said[#said + 1] = shown end
+      return p:status(), p:output()
+    end,
+  }
+
+  runs(s12, "forever | grep 3 | head -n 2", "line 3\nline 13\n", "a pipe of programs runs side by side")
+  same(#together, 1, "handed over whole")
+  same(together[1] and #together[1], 3, "all three stages")
+  same(together[1][2].argv, { "grep", "3" }, "each stage's words")
+  same(together[1][2].how.cwd, "/Home", "and where it runs")
+
+  runs(s12, "echo a | cat", "a\n", "a builtin in the pipe")
+  same(#together, 1, "keeps it one stage after another")
+
+  runs(s12, "forever | head -n 1 > /Temporary/first", "", "the last stage to a file")
+  same(nodes["/Temporary/first"] and nodes["/Temporary/first"].text, "line 0\n", "written whole")
+
+  runs(s12, "cat < notes.txt | wc", "3\n", "the first stage from a file")
+  runs(s12, "cat <<EOF | grep o\none\ntwo\nthree\nEOF", "one\ntwo\n", "or from a here-document")
+  runs(s12, "x=$(forever | head -n 1); echo got $x", "got line 0\n", "captured in a substitution")
+  runs(s12, "! forever | head -n 1 > /dev/null; echo $?", "1\n", "! on a pipe side by side")
+  runs(s12, "cat < notes.txt | grep nothing; echo $?", "1\n", "its status is the last stage's")
+end
+
+--------------------------------------------------------------------------
+-- The Terminal (`user/bin/apps/terminal.lua`), on the library: run in a
+-- fake window, with a fake Console Kit and fake processes - coroutines
+-- that send console requests to the endpoint they were handed and wait
+-- for the answer, as a program in a Terminal does. What it draws is read
+-- back from the view's `draw`.
+--------------------------------------------------------------------------
+
+do
+  local keys = use("/Kosmos/Libraries/keys.lua")
+  local CON = { WRITE = 1, READ = 2, KEYS = 3, WAIT = 4, POINTER = 5, POLL = 6, RAW = 9,
+                OK = 0, ERR_BUSY = 1, ERR_BAD_OP = 3, ERR_NO_READER = 4, ERR_END = 5 }
+
+  function CON.decode_request(b) return b end
+  function CON.encode_reply(r) return r end
+
+  local queues, replies, procs, ended_list = {}, {}, {}, {}
+  local next_ep, next_id, next_token = 10, 200, 0
+  local launched = {}
+
+  local function step_all()
+    for _, pr in ipairs(procs) do
+      if not pr.dead then
+        local value
+
+        if pr.token then
+          value = replies[pr.token]
+          if value == nil then goto continue end
+          replies[pr.token], pr.token = nil, nil
+        end
+
+        if pr.killed then
+          pr.dead = true
+          ended_list[#ended_list + 1] = { pr.id, 143 }
+          goto continue
+        end
+
+        do
+          local ok, req = coroutine.resume(pr.co, value)
+
+          assert(ok, req)
+
+          if coroutine.status(pr.co) == "dead" then
+            pr.dead = true
+            ended_list[#ended_list + 1] = { pr.id, req or 0 }
+          else
+            next_token = next_token + 1
+            pr.token = next_token
+            local q = queues[pr.cons]
+            q[#q + 1] = { req, next_token }
+          end
+        end
+      end
+      ::continue::
+    end
+  end
+
+  local fsys = {
+    endpoint = function() next_ep = next_ep + 1 queues[next_ep] = {} return next_ep end,
+    destroy = function() end,
+    ticks = function() return 0 end,
+    kill = function(id)
+      for _, pr in ipairs(procs) do if pr.id == id then pr.killed = true end end
+      return true
+    end,
+    reply_raw = function(token, reply) replies[token] = reply return true end,
+    receive_raw = function(cap, nonblocking)
+      if not nonblocking then step_all() end
+
+      local q = queues[cap]
+
+      if q and #q > 0 then
+        local item = table.remove(q, 1)
+        return item[1], item[2]
+      end
+    end,
+    wait = function()
+      local e = table.remove(ended_list, 1)
+      if e then return e[1], e[2] end
+    end,
+  }
+
+  -- The programs, each given an io over its console.
+  local FAKE = {}
+
+  local function program(fn)
+    return function()
+      local io = {}
+
+      function io.write(t) coroutine.yield({ op = CON.WRITE, text = t, colour = 0 }) end
+
+      function io.read()
+        local r = coroutine.yield({ op = CON.READ })
+        if r.error then return nil end
+        return r.line
+      end
+
+      function io.poll() return coroutine.yield({ op = CON.POLL }).seen == 1 end
+
+      function io.raw() return coroutine.yield({ op = CON.RAW }).keys end
+
+      return fn(io)
+    end
+  end
+
+  FAKE.neofetch = program(function(io) io.write("BANNER\n") return 0 end)
+  FAKE.greet = program(function(io) io.write("hello\n") io.write("there\n") return 0 end)
+  FAKE.upper = program(function(io)
+    while true do
+      local l = io.read()
+      if not l then return 0 end
+      io.write(l:upper() .. "\n")
+    end
+  end)
+  FAKE.ask = program(function(io) io.write("got " .. tostring(io.read()) .. "\n") return 0 end)
+  FAKE.fail = program(function() return 3 end)
+  FAKE.spin = program(function(io)
+    while not io.poll() do end
+    io.write("stopped\n")
+    return 0
+  end)
+  FAKE.rawkey = program(function(io)
+    local k = io.raw()
+    io.write("key " .. tostring(k and k[1]) .. "\n")
+    return 0
+  end)
+
+  local tfs = setmetatable({
+    program = function(name)
+      return "/Kosmos/Programs/" .. name .. ".lua"
+    end,
+  }, { __index = fakefs })
+
+  local real_getattr = fakefs.getattr
+
+  tfs.getattr = function(path)
+    local stem = tostring(path):match("^/Kosmos/Programs/(.-)%.lua$")
+    if stem and FAKE[stem] then return { kind = "file", size = 1 } end
+    return real_getattr(path)
+  end
+
+  local function frun(path, rest, detach, shares, cwd, _, opts)
+    local stem = tostring(path):match("([^/]+)%.lua$")
+    local fn = FAKE[stem]
+
+    if not fn then return false, "no such program" end
+
+    next_id = next_id + 1
+    launched[#launched + 1] = { path = path, rest = rest, detach = detach, cwd = cwd,
+                                piped = opts and opts.piped }
+    procs[#procs + 1] = { id = next_id, co = coroutine.create(fn),
+                          cons = shares["/Devices/console"].cap }
+    return true, nil, next_id
+  end
+
+  -- The window, the views and the kit, as far as the Terminal touches them.
+  local twin, tview, theader
+
+  local fui = { layout = { head = 46 } }
+
+  function fui.window()
+    twin = { origin_x = 0, origin_y = 0 }
+    function twin.add() end
+    function twin.open_menu() end
+    function twin.run() end
+    function twin.close(self) self.closed = true end
+    return twin
+  end
+
+  function fui.view(o) tview = o return o end
+  function fui.iconbutton(o) return o end
+  function fui.header(o) theader = o return o end
+
+  local ftextsize = { new = function()
+    return { face = function() return "mono" end, size = function() return 16 end,
+             items = function() return {} end }
+  end }
+
+  local saved_use = use
+
+  local function tuse(path)
+    if path == "/Kosmos/Libraries/ui.lua" then return fui end
+    if path == "/Kosmos/Libraries/textsize.lua" then return ftextsize end
+    if path == "/Kosmos/Kits/console" then return CON end
+    return saved_use(path)
+  end
+
+  local fgfx = { height = function() return 16 end, measure = function(t) return #t * 8 end }
+
+  local env = setmetatable({ use = tuse, fs = tfs, sys = fsys, gfx = fgfx, run = frun,
+                             args = "" }, { __index = _G })
+  local chunk = assert(loadfile("user/bin/apps/terminal.lua", "t", env))
+
+  chunk()
+
+  local function screen()
+    local texts = {}
+    local g = {
+      fill = function() end,
+      text = function(_, x, y, t) texts[#texts + 1] = { x = x, y = y, t = t } end,
+    }
+
+    tview.w, tview.h = 640, 100000          -- every line on screen
+    tview:draw(g)
+
+    -- Rows by their y, each row's runs in order.
+    local rows, order = {}, {}
+
+    for _, t in ipairs(texts) do
+      if not rows[t.y] then rows[t.y] = {} order[#order + 1] = t.y end
+      table.insert(rows[t.y], t.t)
+    end
+
+    table.sort(order)
+
+    local out = {}
+
+    for _, y in ipairs(order) do out[#out + 1] = table.concat(rows[y]) end
+    return table.concat(out, "\n")
+  end
+
+  local function frames(n)
+    for _ = 1, n or 30 do
+      step_all()
+      twin:on_frame()
+    end
+  end
+
+  local function type_keys(text)
+    for i = 1, #text do twin:on_key(text:byte(i)) end
+    frames()
+  end
+
+  local function shows(want, what)
+    local scr = screen()
+    check(scr:find(want, 1, true) ~= nil, what .. ": looked for " .. want .. " in:\n" .. scr)
+  end
+
+  frames()
+  shows("BANNER", "the Terminal opens with neofetch, run through the shell")
+  shows("kosmos> ", "and a prompt after it")
+  same(launched[1] and launched[1].cwd, "/Home", "from /Home")
+
+  type_keys("echo hi there\r")
+  shows("\nhi there\n", "a builtin's output in the window")
+  shows("kosmos> echo hi there", "the line typed stays above it")
+
+  type_keys("cd /Temporary\r")
+  same(theader.sub, "/Temporary", "cd moves the header with the shell")
+
+  type_keys("greet | upper\r")
+  shows("HELLO\nTHERE", "a pipe of two programs, side by side")
+  same(launched[#launched].piped, true, "the second stage is told its input is piped")
+  same(launched[#launched].cwd, "/Temporary", "and runs where the shell is")
+
+  type_keys("ask\r")
+  type_keys("blue\r")
+  shows("got blue", "a program reads the line typed at it")
+
+  type_keys("fail; echo st-$?\r")
+  shows("st-3", "a program's status is $?")
+
+  type_keys("fail && echo no || echo yes-$?\r")
+  shows("yes-3", "&& and || wait for the program")
+
+  type_keys("spin\r")
+  twin:on_key(3)
+  frames()
+  shows("stopped", "Control-C reaches a program's poll")
+
+  type_keys("echo again\r")
+  twin:on_key(keys.UP)
+  type_keys("\r")
+  local _, n = screen():gsub("\nagain", "")
+  same(n, 2, "the up-arrow recalls the line, and it runs again")
+
+  type_keys("ech\9 tabbed\r")
+  shows("\ntabbed\n", "Tab completes a command's name")
+
+  type_keys("spin\r")
+  type_keys("echo queued\r")
+  twin:on_key(3)
+  frames()
+  shows("spin\necho queued\n^C\nstopped\nqueued",
+        "a line typed while a program runs is shown as typed, and runs after it")
+
+  type_keys("rawkey\r")
+  twin:on_key(97)
+  frames()
+  shows("key 97", "a program reading raw keys gets them as typed")
+
+  type_keys("x=$(greet | upper); echo [$x]\r")
+  shows("[HELLO THERE]", "a pipe of programs in a substitution")
+
+  type_keys("upper <<EOF\rsea\rEOF\r")
+  shows("> sea\n> EOF\nSEA", "a here-document typed line by line, PS2 and all, into a program")
+
+  type_keys("exit\r")
+  check(twin.closed == true, "exit closes the window")
 end
 
 print(("%d checks, %d failed"):format(checks, failed))

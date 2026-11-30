@@ -45140,3 +45140,26 @@ underneath anyway.
   server does; an older `ntfs.elf` under this init reads sticks and refuses
   a disk's volume, which is then listed as NTFS and not opened. The M700's
   NTFS package is updated with the netboot.
+
+## 18.1063 Pipes side by side, `case`, here-documents, the Terminal on the library
+
+0.12.156, folding in the shell lane's S4, S7 and the Terminal
+(`docs/shell.md`). `x86-shell` 65 checks, `host` (`test_shell.lua`, 787).
+
+**What the suite found, twice.** `./forever.lua | head -n 3` hung with
+nothing on the screen.
+
+- **First:** `serve_stages` drained each stage's endpoint until it was
+  empty. A producer that never ends is ready again the moment its write is
+  answered, so the loop stayed on stage 1 until the 64 KB between the two
+  stages was full. Now it serves up to eight requests a stage, then moves
+  to the next.
+- **Second, and the real one:** `head` and `grep` read their whole input
+  with `files.input()` before printing anything. That can never finish
+  when the input doesn't end. `files.input_lines()` gives the lines as
+  they come; `head` stops after its count, and that is what stops the
+  producer, on its next write into a stage that has ended.
+
+`grep`'s numbered lines (`   1  in the sea`) also needed `line_alone` in
+`run_shell.py` to allow the number in front.
+

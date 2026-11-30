@@ -25,25 +25,39 @@ if not pattern or not (name or piped) then
   return
 end
 
--- A file, or what a pipe gave it (`files.input`).
-local path = name and files.abs(name, cwd) or "(input)"
-local body, err
+-- A file, or what a pipe gave it a line at a time (`files.input_lines`),
+-- so a match from a producer that never ends is shown as it comes.
+local each
 
-if name then body, err = fs.read(path) else body = files.input() end
+if name then
+  local path = files.abs(name, cwd)
+  local body, err = fs.read(path)
 
-if body == nil then
-  print("grep: " .. path .. ": " .. tostring(err))
-  return
+  if body == nil then
+    print("grep: " .. path .. ": " .. tostring(err))
+    return
+  end
+
+  if type(body) ~= "string" then
+    print("grep: " .. path .. " holds a " .. type(body) .. "; try `cat`")
+    return
+  end
+
+  local lines, at = text.lines(body), 0
+
+  each = function()
+    at = at + 1
+    return lines[at]
+  end
+else
+  each = files.input_lines()
 end
 
-if type(body) ~= "string" then
-  print("grep: " .. path .. " holds a " .. type(body) .. "; try `cat`")
-  return
-end
+local found, i = 0, 0
 
-local found = 0
+for line in each do
+  i = i + 1
 
-for i, line in ipairs(text.lines(body)) do
   -- Guarded, because a pattern is a thing somebody typed: an unfinished
   -- `%` or `[` raises out of `find` rather than returning nothing, and a
   -- program that dies on a typo is worse than one that says what was wrong.

@@ -474,6 +474,35 @@ function M.string(raw, ctx, as_double)
 end
 
 --
+-- A `case` pattern: the word expanded as a string, with what was quoted in
+-- it escaped, so `'*'` matches a star and `*` matches anything
+-- (`glob.match`). Nothing splits, as nothing does in a `case`.
+--
+function M.pattern(raw, ctx)
+  local b = builder()
+
+  walk(raw, ctx, b, false)
+
+  local parts = {}
+
+  for i, f in ipairs(b.fields) do
+    if i > 1 then parts[#parts + 1] = " " end
+    parts[#parts + 1] = table.concat(f.pat)
+  end
+
+  return table.concat(parts)
+end
+
+--
+-- A here-document's text, when its delimiter was not quoted: parameters,
+-- `$( )` and `$(( ))` as inside double quotes, and nothing else - its
+-- quotes are characters (`lexer.lua`).
+--
+function M.here(text, ctx)
+  return M.string(text, ctx, true)
+end
+
+--
 -- An assignment's value: tilde, parameters, commands and arithmetic, but
 -- not splitting and not globbing - `x=*` is a star, as in every shell.
 --

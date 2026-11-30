@@ -68,6 +68,14 @@ static unsigned line_len;
 static bool     reading;
 static uint64_t reader;
 
+/*
+ * Who is waiting for raw keys (`CON_OP_RAW`), held as `reader` is: a caller
+ * with a line editor of its own, answered as soon as one byte is waiting.
+ * `reading` and this are never both true - one keyboard, one reader.
+ */
+static bool     reading_raw;
+static uint64_t raw_reader;
+
 
 /*
  * `colour` is 0xAARRGGBB and zero is the console's own, which is what every
@@ -424,6 +432,28 @@ static void drain_keys(struct con_reply *rep)
 }
 
 /*
+ * Answer a raw reader, if anything is waiting for it.
+ *
+ * Nothing echoed and nothing edited: the bytes go as they came, and the
+ * caller's editor decides what each one means and what to draw. Nothing
+ * waiting means the reader stays held, and the loop looks again next pass.
+ */
+static void give_raw(void)
+{
+    struct con_reply rep;
+
+    memset(&rep, 0, sizeof(rep));
+    drain_keys(&rep);
+
+    if (rep.nkeys == 0) {
+        return;
+    }
+
+    reading_raw = false;
+    reply_with(raw_reader, &rep);
+}
+
+/*
  * Whatever key transitions the device has, up to what the reply holds.
  *
  * Its own function because `wait` calls it twice - once before deciding
@@ -615,7 +645,7 @@ static void answer(const struct message *msg, uint64_t sender)
     }
 
     case CON_OP_READ:
-        if (reading) {
+        if (reading || reading_raw) {
             fail(sender, CON_ERR_BUSY);
             return;
         }
@@ -635,6 +665,23 @@ static void answer(const struct message *msg, uint64_t sender)
         /* Whatever was typed ahead may already be a whole line, in which
          * case this answers immediately and never reaches the loop. */
         edit();
+        return;
+
+    case CON_OP_RAW:
+        if (reading || reading_raw) {
+            fail(sender, CON_ERR_BUSY);
+            return;
+        }
+
+        /*
+         * Held as READ is, and answered by the loop - or here, when
+         * something was typed ahead. No reply on the held path for the
+         * same reason as READ's: an empty one would be a burst of nothing,
+         * and the caller would only ask again.
+         */
+        reading_raw = true;
+        raw_reader  = sender;
+        give_raw();
         return;
 
     case CON_OP_KEYS:
@@ -818,7 +865,7 @@ void console_server(long endpoint)
         long got;
 
         /*
-         * A deadline only while somebody is waiting for a line.
+         * A deadline only while somebody is waiting for a line or for keys.
          *
          * With no reader there is nothing this loop does on its own, so it
          * blocks until a message arrives and the process is off the
@@ -826,7 +873,7 @@ void console_server(long endpoint)
          * keyboard, because no interrupt will tell it.
          */
         got = kosmos_receive(endpoint, &msg, &sender, 0,
-                             reading ? READ_POLL_TICKS : 0);
+                             (reading || reading_raw) ? READ_POLL_TICKS : 0);
 
         if (got == 0) {
             answer(&msg, sender);
@@ -893,6 +940,8 @@ void console_server(long endpoint)
          * A `receive` that timed out is exactly the case this is for. */
         if (reading) {
             edit();
+        } else if (reading_raw) {
+            give_raw();
         }
     }
 }

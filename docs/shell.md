@@ -14,15 +14,18 @@ by the shell itself, csh's history and directory stack, zsh's prompt
 escapes, `**` and history search, and a readline-style line editor - and
 it is still the Lua REPL it was: `2 + 2` and `fs.list("/Home")` are Lua,
 and which language a line is in is decided by which of the two can read
-it. It is a library, `user/lib/shell/`, held by a host test of 641 checks
-(`tools/test_shell.lua`), and runs nothing itself: init's `shell_main` (or
-a Terminal) hands it the namespace, the console and a function that starts
-a program.
+it. It is a library, `user/lib/shell/`, held by a host test of 787 checks
+(`tools/test_shell.lua`), and runs nothing itself: init's `shell_main` and
+the Terminal each hand it the namespace, the console and a function that
+starts a program.
 
-**Where it stands.** The library and its test are built; the hook-up into
-`shell_main`, the console's raw keys and the runner's captured console are
-described under *For the main session* and are not done. Until they are,
-the machine's prompt is the old one.
+**Where it stands.** S1-S3 and S5 are built (0.12.144): the machine's
+prompt is the library, pipes and redirects run, programs read their input.
+S6's integer division is built. **S4, `case` and here-documents, S7's
+pipes side by side and the Terminal on the library are built** (0.12.156,
+`testing.md` 18.1063): `head` and `grep` read a pipe a line at a time
+(`files.input_lines`), so `./forever.lua | head -n 3` prints three lines
+and the prompt comes back.
 
 ---
 
@@ -101,8 +104,9 @@ here but reaching the machine only once *For the main session* is done;
 | `eval`, `source file [args]`, `. file` | built | sh |
 | `./script.sh args` - its own `$0` and arguments, keeping nothing after | built | sh |
 | `set -e` (`errexit`), `set -x` (`xtrace`), `set -o name`, `setopt`/`unsetopt` | built | sh, zsh |
-| `case ... esac` | designed: next, the parser has room for it | sh |
-| here-documents, `<<EOF` | designed: the lexer must read lines past the command's own | sh |
+| `case word in a\|b) ...;; *) ...;; esac`, quoted patterns literal | built | sh |
+| here-documents: `<<EOF` (expanded), `<<'EOF'` (as typed), `<<-EOF` (tabs off) | built | sh |
+| here-strings, `<<< word` | built | bash |
 | arrays | not planned: Lua is the language for data at this prompt | |
 
 ### Aliases
@@ -126,9 +130,9 @@ here but reaching the machine only once *For the main session* is done;
 | `history [n]`, `history -c` | built | csh |
 | a line typed with a leading space is not kept | built | zsh, bash |
 | consecutive duplicates are not kept | built | bash |
-| kept across boots in `/Home/Preferences/shell/history`, a thousand lines | built; needs the hook-up | zsh, bash |
-| Control-R: search back, again for older | built; needs the hook-up | bash, zsh |
-| up and down: with something typed, only lines starting with it | built; needs the hook-up | zsh |
+| kept across boots in `/Home/Preferences/shell/history`, a thousand lines | built | zsh, bash |
+| Control-R: search back, again for older | built; at the prompt behind `opt/kosmos/lineedit`, always in the Terminal | bash, zsh |
+| up and down: with something typed, only lines starting with it | built; the same | zsh |
 
 ### The line editor
 
@@ -136,8 +140,11 @@ readline's emacs keys, which bash, zsh and tcsh share: left/right,
 Control-B/F, Control-left/right and Alt-B/F by word, Home/End and
 Control-A/E, Backspace, Delete, Control-D under the cursor, Control-W and
 Alt-Backspace, Control-U, Control-K, Control-Y, Control-L, Control-C, and
-Control-D on an empty line. Built; **needs the console's raw keys** (*For
-the main session*, step 3). The machine's keyboard sends Alt with a letter
+Control-D on an empty line. Built. At the machine's prompt it reads the
+console's raw keys (`CON_OP_RAW`, step 3) and is **behind the boot word
+`opt/kosmos/lineedit`** until a gate has run with it (decision 1); in the
+Terminal it is always the editor. A Return sent as CR LF is one Return. The
+machine's keyboard sends Alt with a letter
 as the letter alone (`hal/keys.c`), so Alt-B/F work from a serial line or
 telnet and not from the keyboard; Control-left/right work from both.
 
@@ -145,11 +152,11 @@ telnet and not from the keyboard; Control-left/right work from both.
 
 | | | from |
 |---|---|---|
-| Tab: a command's name - builtin, function, alias, host command, program | built; needs the hook-up | bash, zsh |
-| Tab: a path, a folder ending in `/`, `~/` kept | built; needs the hook-up | bash, zsh |
-| Tab: `$name` and `${name` | built; needs the hook-up | bash, zsh |
+| Tab: a command's name - builtin, function, alias, host command, program | built; where the line editor is | bash, zsh |
+| Tab: a path, a folder ending in `/`, `~/` kept | built; where the line editor is | bash, zsh |
+| Tab: `$name` and `${name` | built; where the line editor is | bash, zsh |
 | a name with a space comes back as `My\ Pictures`, or inside the quote you opened | built | bash |
-| a second Tab lists what could follow, in columns | built; needs the hook-up | bash |
+| a second Tab lists what could follow, in columns | built; where the line editor is | bash |
 
 ### The prompt
 
@@ -172,8 +179,8 @@ Built.
 | | | from |
 |---|---|---|
 | `program &` - started, `[1] 42` | built | sh |
-| `jobs` - running or done; a finished one is said once | built; needs the hook-up | csh |
-| `fg [%n]`, `wait [%n]` - wait for it here | built; needs the hook-up | csh |
+| `jobs` - running or done; a finished one is said once | built | csh |
+| `fg [%n]`, `wait [%n]` - wait for it here | built | csh |
 | `kill %n` - the job's process | built | csh |
 | Control-Z, `bg` | **not here**: see *Not here* | |
 
@@ -209,6 +216,7 @@ user/lib/shell/
   complete.lua   what Tab puts in
   prompt.lua     PROMPT -> runs of text and colour
   lineedit.lua   bytes from the keyboard -> a line, and what to write
+  pipes.lua      a pipe's stages served side by side: who reads, who waits
   shell.lua      Lua or command; the tree carried out; builtins; state
 ```
 
@@ -277,13 +285,20 @@ step 2). Builtins and functions never leave the shell, so for them it is a
 buffer and nothing more - `history | grep cd` and `echo x > f` work without
 a process at all.
 
-**One stage after another, not side by side.** A stage's output is all
-there before the next starts, as MS-DOS's pipes were. That costs two things
-and both are written down: a producer that never ends (`log -f | grep x`)
-never hands anything on, and a large output is held whole in the shell's
-memory. Side by side is possible - the shell would serve every stage's
-console at once, passing writes on as reads - and is under *For Diego to
-decide*.
+**Side by side when every stage is a program** (S7, decision 2). The
+library hands the whole pipe to the host's `run_pipe`, which starts every
+stage with an endpoint of its own as its console and serves them all at
+once; `pipes.lua` keeps the books - a READ answered a line at a time from
+what the stage before wrote, and held while there is none; a WRITE held
+while more than 64 KB waits for its reader, so a fast producer cannot fill
+the shell's memory; a stage that writes into one that has ended is
+stopped, as SIGPIPE stops it; one Control-C told to every stage once. So
+`log -f | grep x` shows each line as it comes, and `forever | head -n 3`
+ends. **A pipe with a builtin or a function in it stays one stage after
+another**, as MS-DOS's pipes were: those are the shell, and the shell has
+one thread. So does a redirection anywhere but `<` on the first stage and
+`>` on the last. The choice is made from the words as typed, so a `$( )`
+in a stage runs once either way.
 
 **Control by message, data by shared memory** applies, and is not broken
 here: a console `write` is a line of text sent because a program printed
@@ -511,6 +526,61 @@ this page; `README.md`'s decision log, `docs/design.md` §17 (the shell's
 pipes are the shell holding the bytes), `docs/roadmap.md` (this rework and
 its steps), and `testing.md` for the new suite.
 
+**Ready for the main session (lane, 29 November).** Four pieces, each
+host-checked; none built, gated or committed.
+
+*S4, raw keys.* `CON_OP_RAW` (9) in `user/include/conproto.h`;
+`user/servers/console.c` holds a raw reader (`reading_raw`, `raw_reader`)
+as it holds READ, answers it with `drain_keys` when a byte waits
+(`give_raw`, at the request and on every pass of the loop), polls while
+one is held, and refuses READ and RAW while either is held (`ERR_BUSY`).
+Syntax-checked here with both cross compilers and the mandatory flags; not
+run. `user/init/init.lua`: `raw = CON.RAW` in `CON_OPS`, `op == "raw"` in
+`con_request`, `ns.raw_keys(path)` beside `ns.interrupted`, and in
+`shell_main` the editor fed from it when `opt/kosmos/lineedit` is set
+(anything but empty, `0` or `off`); without the word, or if the console
+refuses RAW, it is `readline()` as before, said once. `lineedit.lua` now
+takes CR LF as one Return. **Needed outside the lane's files**: one line in
+`user/kits/console/con_kosmos.c`, beside `POLL`:
+`set_int(L, "RAW", CON_OP_RAW);` - without it `CON.RAW` is nil and the
+editor falls back to `readline()` with its sentence.
+
+*`case` and here-documents.* `parse.lua` (`case`, `esac` reserved; a case
+item's list ends at `;;` or `esac`), `lexer.lua` (`<<`, `<<-`, `<<<`; a
+here-document's lines read at the end of its line, `incomplete` until its
+closing line), `expand.lua` (`pattern`, `here`), `shell.lua` (the
+redirections and `case` carried out). `help "shell"` in `init.lua` names
+them, and the line editor's boot word.
+
+*S7, pipes side by side.* `user/lib/shell/pipes.lua` (new; the Makefile's
+wildcard serves it), `shell.lua`'s `side_by_side` before `exec_pipe` and a
+`run_pipe` option, and in `init.lua` `serve_child` replaced by
+`serve_stages` (one program served is a pipe of one), `run_program`'s
+`spawn_only` and `piped`, and `run_pipe` handed to `shell.new`.
+
+*The Terminal.* `user/bin/apps/terminal.lua` is a `shell.new{...}`: its
+`cd`, `pwd`, `tidy`, history ring and line editing are gone; each program
+gets an endpoint of its own (a pipe is served side by side with
+`pipes.lua`); a line runs in a coroutine so the window draws while it
+waits; a program can read a typed line, raw keys and Control-C; `exit`
+closes the window; Lua lines run in the window with `print` drawn there.
+Its prompt is the shell's, `kosmos> ` where it was `> ` - **the gallery and
+the book's pictures of the Terminal will show it**. **Needed outside the
+lane's files**: `launch` in `init.lua` (the runner's `run`) takes a seventh
+argument, `{ piped = true }`, which the Terminal already passes, and must
+put `piped = opts and opts.piped or nil` in its message to the child, as
+`run_program` does - without it `grep x` as the second stage of a pipe in
+the Terminal sees no file and no pipe and prints its usage (the last
+Terminal check in `run_shell.py` names this).
+
+*For the gate.* `x86-shell` grows by two boots and a desktop session (the
+Terminal typed at a character at a time); time it against the budget.
+`tools/suite_subjects.py` should name `terminal` among `x86-shell`'s
+subjects, so a change to the Terminal runs it. When a gate has passed with
+`opt/kosmos/lineedit`, decision 1 says it can become the default; the
+suites that read the console's echo would then need the word turned off,
+or to read the editor's.
+
 ---
 
 ## Decided (29 November 2026)
@@ -553,7 +623,7 @@ The questions as they were put:
 
 ## Testing
 
-`build/host/lua tools/test_shell.lua` - 641 checks, all passing, in well
+`build/host/lua tools/test_shell.lua` - 787 checks, all passing, in well
 under a second:
 
 - the lexer: every operator, descriptors before `>`, quotes of each kind
@@ -576,4 +646,22 @@ under a second:
 - whole lines carried out against a fake runner: programs and their
   arguments, pipes, redirections, substitution, scripting, functions,
   subshells, `set -e` and `-x`, aliases, jobs, history, the rc file, scripts
-  against `source`, and that the machine's shell does not `exit`.
+  against `source`, and that the machine's shell does not `exit`;
+- `case` and here-documents: lexed, parsed and run - quoted delimiters,
+  `<<-`, two on a line, typed a line at a time, into pipes and loops;
+- pipes side by side: `pipes.lua` played with programs as coroutines - a
+  producer that never ends into `head`, three stages, a held READ, room for
+  a writer, Control-C told once to each - and the shell handing a pipe of
+  programs over whole and keeping one with a builtin in it sequential;
+- the Terminal itself, `terminal.lua` run against a fake window, Console
+  Kit and processes: its banner, builtins, `cd` moving the header, a pipe
+  of programs, a program reading a typed line, `$?`, Control-C reaching a
+  program, the up-arrow, Tab, a line typed ahead, raw keys, a here-document
+  typed line by line, and `exit` closing it.
+
+`tools/run_shell.py` adds the guest's side for the main session to run:
+the line editor under `opt/kosmos/lineedit` (Home, Control-W, Control-R,
+the left arrow, Tab), `case`, here-documents and a here-string, a pipe from
+a program that never ends into `head` with the prompt coming back and the
+producer gone from `ps`, and the Terminal typed at on the desktop with what
+it wrote read back at the prompt.

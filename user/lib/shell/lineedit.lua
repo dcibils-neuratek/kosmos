@@ -446,12 +446,19 @@ function M:feed(bytes)
 
     self.pending = self.pending:sub(2)
 
-    local ended = self:byte(acts, c)
+    -- A Return sent as CR LF (a serial terminal, telnet) is one Return:
+    -- the LF after a CR that ended a line is not a second, empty line.
+    local after_cr = self.after_cr
+
+    self.after_cr = false
+
+    local ended = not (after_cr and (c == 10 or c == 0)) and self:byte(acts, c)
 
     if ended then
       local line = self.buf
 
       self:reset()
+      self.after_cr = (c == 13)
 
       if ended == "line" then return acts, { line = line } end
       if ended == "eof" then return acts, { eof = true } end

@@ -423,11 +423,32 @@ local function redirect(sh, redirs, io)
   end
 
   for _, r in ipairs(redirs) do
-    local target = string_of(sh, r.target, io)
+    local target = not r.here and string_of(sh, r.target, io)
 
-    if not target then return nil end
+    if not (r.here or target) then return nil end
 
-    if r.v == "<" then
+    if r.here then
+      -- A here-document: its lines, read by the lexer, are what is read -
+      -- expanded unless its delimiter was quoted.
+      local text = r.here.body or ""
+
+      if r.here.expand then
+        local ok, s = pcall(expand.here, text, sh:ctx())
+
+        if not ok then
+          if is_ctl(s) then error(s, 0) end
+          io.err("kosmos: " .. tostring(type(s) == "table" and s.shell_error or s) .. "\n")
+          return nil
+        end
+
+        text = s
+      end
+
+      new.input = reader(text)
+    elseif r.v == "<<<" then
+      -- A here-string, bash's: the word and a newline are what is read.
+      new.input = reader(target .. "\n")
+    elseif r.v == "<" then
       if target == "/dev/null" then
         new.input = reader("")
       else
@@ -700,7 +721,89 @@ end
 -- output is all there before the next starts, the way MS-DOS's pipes were
 -- and Unix's are not (`docs/shell.md`, *Pipes*).
 --
+--
+-- **Side by side, when the host can and every stage is a program**
+-- (`docs/shell.md`, S7): the stages handed to `opts.run_pipe` together,
+-- which starts them all and serves them at once (`pipes.lua`), so a
+-- producer that never ends shows its lines as they come. Only a program
+-- can run beside another - a builtin or a function is this shell, and it
+-- has one thread - so a pipe with one of those in it stays one stage after
+-- another. So does a redirection anywhere but on the ends: `<` on the
+-- first stage, `>` on the last.
+--
+-- Decided from the words as typed, before anything is expanded, so a
+-- `$(...)` in a stage runs once whichever way the pipe goes.
+--
+local INPUT_REDIRS = { ["<"] = true, ["<<"] = true, ["<<<"] = true }
+
+local function side_by_side(sh, node, io)
+  if not sh.opts.run_pipe or #node.cmds < 2 then return nil end
+
+  for i, cmd in ipairs(node.cmds) do
+    if cmd.k ~= "simple" or #cmd.words == 0 then return nil end
+
+    local first = cmd.words[1]
+
+    if not first:match("^[%w_%./%-]+$") then return nil end
+
+    local kind = sh:kind_of(first)
+
+    if not (kind == "program" or (kind == "file" and not first:match("%.sh$"))) then
+      return nil
+    end
+
+    for _, r in ipairs(cmd.redirs) do
+      local input = INPUT_REDIRS[r.v]
+
+      if (input and i ~= 1) or (not input and i ~= #node.cmds) then return nil end
+    end
+  end
+
+  -- The ends' redirections, applied as a simple command applies them.
+  local first_io, finish_first = redirect(sh, node.cmds[1].redirs, io)
+
+  if not first_io then return 1 end
+
+  local last_io, finish_last = redirect(sh, node.cmds[#node.cmds].redirs, io)
+
+  if not last_io then return 1 end
+
+  local stages = {}
+
+  for i, cmd in ipairs(node.cmds) do
+    local argv = words_of(sh, cmd.words, (i == #node.cmds) and last_io or io)
+
+    if not argv or #argv == 0 then return 1 end
+
+    if sh.set.xtrace then sh:say("+ " .. sh.files.line(argv) .. "\n", "dim") end
+
+    local name = argv[1]
+
+    if name:find("/", 1, true) or name:match("%.lua$") then name = sh:path(name) end
+
+    stages[i] = { argv = { name, table.unpack(argv, 2) },
+                  how = { args = sh.files.line({ table.unpack(argv, 2) }), cwd = sh.cwd } }
+  end
+
+  local input = first_io.input and first_io.input.rest() or nil
+  local status, output = sh.opts.run_pipe(stages, { input = input, capture = last_io.capture })
+
+  if last_io.capture and output then last_io.write(output) end
+
+  local ok_first, ok_last = finish_first(), finish_last()
+
+  if not (ok_first and ok_last) then return 1 end
+  return tonumber(status) or 0
+end
+
 local function exec_pipe(sh, node, io)
+  local together = side_by_side(sh, node, io)
+
+  if together ~= nil then
+    if node.bang then together = (together == 0) and 1 or 0 end
+    return together
+  end
+
   local input = io.input
   local status = 0
 
@@ -881,6 +984,32 @@ function exec_node(sh, node, io)
 
       if what == "break" then break end
       status = sh.status
+    end
+  elseif k == "case" then
+    -- The first item with a pattern the word matches, and only it.
+    local subject = string_of(sh, node.word, io2)
+
+    if not subject then return 1 end
+
+    for _, item in ipairs(node.items) do
+      local hit = false
+
+      for _, raw in ipairs(item.patterns) do
+        local ok, pat = pcall(expand.pattern, raw, sh:ctx())
+
+        if not ok then
+          if is_ctl(pat) then error(pat, 0) end
+          io2.err("kosmos: " .. tostring(type(pat) == "table" and pat.shell_error or pat) .. "\n")
+          return 1
+        end
+
+        if glob.match(pat, subject) then hit = true break end
+      end
+
+      if hit then
+        status = exec_list(sh, item.body, io2)
+        break
+      end
     end
   elseif k == "for" then
     local items

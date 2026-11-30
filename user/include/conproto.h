@@ -42,6 +42,21 @@
  */
 #define CON_OP_WATCH    8u
 
+/*
+ * **The keys as typed, for a line editor of the caller's own**
+ * (`docs/shell.md`, S4). Held like `CON_OP_READ` until at least one byte is
+ * waiting, then answered with every byte there is in `keys`/`nkeys` -
+ * unechoed, unedited, Tab, Control and escape sequences included. The
+ * caller draws the line itself, with `\b` for a cursor moved left, which
+ * both of the console's sinks already understand.
+ *
+ * A second way to read rather than a mode of the first, so a program that
+ * reads a line in the middle of it - `read` in a shell script - still gets
+ * the console's own editing, and nothing has to be switched back. It shares
+ * READ's rule: one reader at a time, whichever of the two it is.
+ */
+#define CON_OP_RAW      9u
+
 #define CON_OK              0u
 #define CON_ERR_BUSY        1u   /* the console already has a reader */
 #define CON_ERR_NO_POINTER  2u

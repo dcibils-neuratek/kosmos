@@ -614,6 +614,7 @@ void kosmos_console_kit(lua_State *L)
     set_int(L, "WAIT",    CON_OP_WAIT);
     set_int(L, "POINTER", CON_OP_POINTER);
     set_int(L, "POLL",    CON_OP_POLL);
+    set_int(L, "RAW",     CON_OP_RAW);
 
     set_int(L, "OK",             CON_OK);
     set_int(L, "ERR_BUSY",       CON_ERR_BUSY);

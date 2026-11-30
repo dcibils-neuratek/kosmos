@@ -29,9 +29,54 @@ local BREAKS = "[%s;&|<>()]"
 -- `>>` never as two `>`s. `2>` and its kin are not here: a digit before a
 -- redirection is a word until the `>` is reached, and is taken off then.
 --
-local OPS = { "&&", "||", ";;", ">>", "&>", ">&", ";", "&", "|", "<", ">", "(", ")" }
+local OPS = { "<<<", "<<-", "&&", "||", ";;", "<<", ">>", "&>", ">&", ";", "&", "|", "<", ">",
+              "(", ")" }
 
-local REDIRS = { [">"] = true, [">>"] = true, ["<"] = true, ["&>"] = true, [">&"] = true }
+local REDIRS = { [">"] = true, [">>"] = true, ["<"] = true, ["&>"] = true, [">&"] = true,
+                 ["<<"] = true, ["<<-"] = true, ["<<<"] = true }
+
+--
+-- **A here-document is read by the lexer**, because its lines are not
+-- tokens: `cat <<EOF` takes the word after `<<` as the line that ends it,
+-- and everything from the next newline to that line is text, whatever it
+-- holds - quotes, `;`, `#`. So the `<<` token carries a table, and when the
+-- lexer reaches the end of the line it fills each one in from the lines
+-- that follow, and carries on after the closing line.
+--
+-- A delimiter with a quote in it (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) means the
+-- text is taken as it is; otherwise `$x`, `$( )` and `$(( ))` are expanded
+-- in it, as inside double quotes. `<<-` takes the tabs off the front of
+-- each line and of the closing one, so a script can indent them.
+--
+local function delimiter(raw)
+  local quoted = raw:find("['\"\\]") ~= nil
+
+  return (raw:gsub("\\(.)", "%1"):gsub("['\"]", "")), not quoted
+end
+
+-- The lines from `i` up to the one that is `word`: the text, and where
+-- the lexer goes on from - or nil when the input ends first.
+local function read_here(src, i, word, strip)
+  local lines, len = {}, #src
+
+  while i <= len + 1 do
+    local nl = src:find("\n", i, true)
+    local line = src:sub(i, (nl or (len + 1)) - 1)
+
+    if strip then line = line:gsub("^\t+", "") end
+
+    if line == word then
+      return table.concat(lines), nl and (nl + 1) or (len + 1)
+    end
+
+    if not nl then return nil end
+
+    lines[#lines + 1] = line .. "\n"
+    i = nl + 1
+  end
+
+  return nil
+end
 
 --
 -- The end of a `$( ... )` starting at `i` (just after the `(`), or nil when
@@ -163,7 +208,8 @@ end
 --
 --   { t = "word", raw = "...", at = n }
 --   { t = "op", v = ";" | "&&" | "||" | "&" | "|" | "(" | ")" | ";;" }
---   { t = "redir", v = ">" | ">>" | "<" | "&>" | ">&", fd = n }
+--   { t = "redir", v = ">" | ">>" | "<" | "&>" | ">&" | "<<<", fd = n }
+--   { t = "redir", v = "<<", fd = 0, here = { body =, expand =, word =, strip = } }
 --   { t = "nl" }
 --
 -- and a last `{ t = "eof" }`. Or nil, a reason, and `true` when the reason
@@ -171,6 +217,7 @@ end
 --
 function M.tokens(src)
   local out, i, len = {}, 1, #src
+  local heres = {}                          -- `<<`s whose lines are still to come
 
   while i <= len do
     local c = src:sub(i, i)
@@ -180,6 +227,17 @@ function M.tokens(src)
     elseif c == "\n" then
       out[#out + 1] = { t = "nl" }
       i = i + 1
+
+      -- The here-documents this line opened, in order, from the lines after.
+      for _, here in ipairs(heres) do
+        local body, after = read_here(src, i, here.word, here.strip)
+
+        if not body then return nil, "incomplete", true end
+
+        here.body, i = body, after
+      end
+
+      heres = {}
     elseif c:match("%s") then
       i = i + 1
     elseif c == "#" then
@@ -195,9 +253,28 @@ function M.tokens(src)
         if src:sub(i, i + #o - 1) == o then op = o break end
       end
 
-      if op then
+      if op == "<<" or op == "<<-" then
+        -- The word that ends it, read now: it is not an argument.
+        local from = i + #op
+
+        while src:sub(from, from):match("[ \t]") do from = from + 1 end
+
+        local stop = (from <= len) and scan_word(src, from)
+
+        if not stop or stop < from then
+          if from > len then return nil, "incomplete", true end
+          return nil, "a here-document needs a word to end it"
+        end
+
+        local word, expands = delimiter(src:sub(from, stop))
+        local here = { word = word, strip = (op == "<<-"), expand = expands }
+
+        heres[#heres + 1] = here
+        out[#out + 1] = { t = "redir", v = "<<", fd = 0, here = here }
+        i = stop + 1
+      elseif op then
         if REDIRS[op] then
-          out[#out + 1] = { t = "redir", v = op, fd = (op == "<") and 0 or 1 }
+          out[#out + 1] = { t = "redir", v = op, fd = (op == "<" or op == "<<<") and 0 or 1 }
         else
           out[#out + 1] = { t = "op", v = op }
         end
@@ -228,6 +305,9 @@ function M.tokens(src)
       end
     end
   end
+
+  -- A `<<` on the last line, its lines not typed yet.
+  if #heres > 0 then return nil, "incomplete", true end
 
   out[#out + 1] = { t = "eof" }
   return out

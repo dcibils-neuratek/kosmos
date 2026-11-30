@@ -218,6 +218,26 @@ function files.input()
   return #lines > 0 and (table.concat(lines, "\n") .. "\n") or ""
 end
 
+--
+-- **The same, a line at a time**: an iterator over what the shell feeds
+-- this program, each line as the stage before it prints it. A program
+-- that answers line by line - `grep`, `head` - uses this, so `log -f |
+-- grep error` shows each match as it comes and `head -n 3` ends after its
+-- third line even when what feeds it never ends (`docs/shell.md`, S7).
+-- Nil when nothing was fed.
+--
+--   for line in files.input_lines() do ... end
+--
+function files.input_lines()
+  if not piped then return nil end
+
+  return function()
+    local line = fs.read("/Devices/console")
+
+    if type(line) == "string" then return line end
+  end
+end
+
 function files.make_folder(path)
   if fs.getattr(path) then return true end
 

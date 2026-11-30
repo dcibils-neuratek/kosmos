@@ -14,56 +14,49 @@
 --------------------------------------------------------------------------
 -- How, and why it is barely any code.
 --
--- This is a console server. The real one - the process that owns the serial
--- port and the keyboard - answers `read`, `write` and a couple of other
--- verbs at `/Devices/console`, and every program in this system prints by
--- sending `write` to whatever is mounted there. None of them knows or can
--- ask what is behind it.
+-- **The shell is the machine's.** What is typed here goes to the shell
+-- library, `/Kosmos/Libraries/shell/`, the one the machine's prompt runs:
+-- quoting, variables, pipes, redirection, `case`, here-documents, history
+-- with `!!` and Control-R, Tab completion, the rc file. This window hands
+-- it a way to print, a way to start a program and the keys typed, and
+-- nothing about either shell is a second copy of the other (`docs/shell.md`,
+-- *For the main session*, step 6). It had its own `cd`, `pwd`, `tidy` and a
+-- thirty-two line history, and they are gone.
 --
--- So a terminal is a process that speaks the same three verbs and hands
--- itself to its children as their `/Devices/console`. `run` already takes a
--- `shares` table naming capabilities to pass under a path, and a namespace
--- mount replaces what was at that path - so the child gets exactly one
--- console and it is this window.
+-- **Each program's console is this window.** The real console - the
+-- process that owns the serial port and the keyboard - answers `read`,
+-- `write` and a couple of other verbs at `/Devices/console`, and every
+-- program prints by sending `write` to whatever is mounted there. None of
+-- them knows or can ask what is behind it. So a program started here is
+-- handed an endpoint of this window's under that path - one each, so a pipe
+-- of three programs is three endpoints, served at once (`pipes.lua`) - and
+-- this window answers it: what it writes is drawn, what it reads is what
+-- is typed, and Control-C is what its `poll` hears.
 --
 -- That is the whole trick, and it is the point of the design rather than a
 -- clever use of it: a name resolves to a capability, nothing has a global
 -- meaning, so "the console" is whatever this process was handed. BeOS could
 -- not do this; the Terminal there talked to a device.
 --
+-- **A line runs in a coroutine**, so the window keeps drawing while a
+-- program runs: the shell waits for a program by yielding, and `on_frame`
+-- resumes it when the program has ended. That is what lets `a && b` and
+-- `$?` mean here what they mean at the machine's prompt.
+--
 -- `needs profile` is held to be passed on, as the window manager holds what
 -- it declares: `profile` is typed here, and the kernel refuses a spawn that
 -- hands a child a right its parent does not hold. A program run here gets
 -- it only when its own header asks.
 --
--- What it does not do yet: no scrollback beyond the buffer, no VT100
--- emulation, no job control. The escape sequences are M12's prerequisite
--- and are worth doing properly rather than partly.
+-- What it does not do yet: no scrollback beyond the buffer and no VT100
+-- emulation - a program that moves a cursor about is not drawn as it means.
 --------------------------------------------------------------------------
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local files = use("/Kosmos/Libraries/files.lua")
-
--- Where this window is. A shell's working directory belongs to the shell,
--- never to a server: a server is always told a whole path and knows nothing
--- about where anybody thinks they are.
-local cwd = "/Home"
-
--- A path with its `.` and `..` taken out, so `../hello.lua` names the file a
--- person means rather than a directory called `..` that no server has.
-local function tidy(path)
-  local parts = {}
-
-  for part in path:gmatch("[^/]+") do
-    if part == ".." then
-      parts[#parts] = nil
-    elseif part ~= "." then
-      parts[#parts + 1] = part
-    end
-  end
-
-  return "/" .. table.concat(parts, "/")
-end
+local keys = use("/Kosmos/Libraries/keys.lua")
+local shell = use("/Kosmos/Libraries/shell/shell.lua")
+local pipes = use("/Kosmos/Libraries/shell/pipes.lua")
 
 --
 -- Tall enough for the banner it opens with, and no taller.
@@ -102,17 +95,6 @@ if not win then
   return
 end
 
-local ep = sys.endpoint()
-
-if not ep then
-  print("terminal: no endpoint")
-  return
-end
-
---------------------------------------------------------------------------
--- What is on screen.
---------------------------------------------------------------------------
-
 --------------------------------------------------------------------------
 -- What is on screen, now that a write carries a colour.
 --
@@ -123,9 +105,11 @@ end
 -- ordinary case costs one table more than it did.
 --
 -- The colour is whatever the writer sent: a number, or nil for the console's
--- own. Nothing here maps names; `ns.write` did that before the message left
--- the program, because a name means nothing to the kernel's console and this
--- window has to behave like that one.
+-- own. Nothing here maps names for a program; `ns.write` did that before
+-- the message left it, because a name means nothing to the kernel's console
+-- and this window has to behave like that one. The shell's own words come
+-- with the console's names (`good`, `bad`, `dim`), which are the theme's
+-- but for `dim`.
 --
 -- A trailing empty line, because `emit` appends to the last one. Without it
 -- the first thing typed lands on the end of the banner.
@@ -135,10 +119,12 @@ local lines = {
              .. "./hello.lua; `help` lists the programs." } },
   {},
 }
-local input = ""
-local busy = nil                -- the child that currently owns this console
+
+local THEME_NAME = { dim = "text_dim", text = "console_text" }
 
 local function emit(text, colour)
+  colour = THEME_NAME[colour] or colour
+
   -- Whatever arrives, split on newlines and appended to the last line if it
   -- did not start with one. A `write` is a stream, not a line: `print` sends
   -- one ending in a newline and `write_text` splits long output into pieces
@@ -170,6 +156,43 @@ local function emit(text, colour)
 
   while #lines > SCROLLBACK do
     table.remove(lines, 1)
+  end
+end
+
+--------------------------------------------------------------------------
+-- The line being typed.
+--
+-- `lineedit.lua` is the editor - the machine's prompt uses the same one -
+-- and it says what to draw as a terminal would be told: text, with `\b` to
+-- step back. So the bottom row is kept as a terminal keeps it, a string and
+-- a column the editor writes into, after the prompt; a newline in what it
+-- writes moves the row up into the scrollback, prompt and all.
+--------------------------------------------------------------------------
+local row = { prompt = nil, text = "", col = 0 }
+
+local function commit_row()
+  if row.prompt then
+    for _, run in ipairs(row.prompt) do emit(run.text, run.colour or "good") end
+  end
+
+  emit((row.text:gsub("%s+$", "")) .. "\n")
+  row.prompt, row.text, row.col = nil, "", 0
+end
+
+local function row_write(text)
+  for i = 1, #text do
+    local c = text:sub(i, i)
+
+    if c == "\b" then
+      if row.col > 0 then row.col = row.col - 1 end
+    elseif c == "\n" then
+      commit_row()
+    else
+      local t = row.text .. string.rep(" ", math.max(0, row.col - #row.text))
+
+      row.text = t:sub(1, row.col) .. c .. t:sub(row.col + 2)
+      row.col = row.col + 1
+    end
   end
 end
 
@@ -210,20 +233,9 @@ local size = textsize.new(ui, "terminal")
 -- than any window in the system.
 --
 local more = ui.iconbutton{ icon = "more" }
-local header = ui.header{ x = 0, y = 0, w = W, title = "Terminal", sub = cwd,
+local header = ui.header{ x = 0, y = 0, w = W, title = "Terminal", sub = "/Home",
                           right = { more },
                           title_bar = true }
-
---
--- Every change of directory goes through here, so the header cannot drift
--- from the shell. There are two call sites and there was one a version ago;
--- a third written the obvious way would have set `cwd` and left the label
--- saying where the terminal used to be.
---
-local function go(path)
-  cwd = path
-  header.sub = path
-end
 
 more.on_click = function()
   win:open_menu(win.origin_x + more.x, win.origin_y + L.head, size:items())
@@ -236,6 +248,8 @@ end
 -- around it, which made the terminal a picture of a terminal.
 --
 local PAD_X, PAD_Y = 12, 9
+
+local running_label = nil       -- what is running in the foreground, for the corner
 
 function view:draw(g)
   g:fill(0, 0, self.w, self.h, "console")
@@ -251,9 +265,8 @@ function view:draw(g)
   local MW = math.max(1, gfx.measure("0", face))
 
   local rows = (self.h - 2 * PAD_Y) // MH
-  local columns = (self.w - 2 * PAD_X) // MW
 
-  -- The prompt is the last row, so the visible history is one short.
+  -- The line being typed is the last row, so the visible history is one short.
   local shown = {}
 
   for i = math.max(1, #lines - rows + 2), #lines do
@@ -291,140 +304,371 @@ function view:draw(g)
     end
   end
 
+  -- The line being typed: the prompt, in its colours, then the text.
   local y = PAD_Y + #shown * MH
-  local prompt = "> " .. input
+  local x = PAD_X
 
-  g:text(PAD_X, y, prompt:sub(1, columns), "good", "console", "mono", px)
+  for _, run in ipairs(row.prompt or {}) do
+    local colour = THEME_NAME[run.colour] or run.colour or "good"
 
-  if busy then
-    g:text(self.w - PAD_X - 12 * MW, PAD_Y, "running " .. busy,
+    g:text(x, y, run.text, colour, "console", "mono", px)
+    x = x + gfx.measure(run.text, face)
+  end
+
+  g:text(x, y, row.text, "good", "console", "mono", px)
+
+  if running_label then
+    g:text(self.w - PAD_X - 12 * MW, PAD_Y, "running " .. running_label,
            "text_dim", "console", "mono", px)
   end
 
   if self.focused then
-    local cx = PAD_X + math.min(#prompt, columns) * MW
+    local cx = x + gfx.measure(row.text:sub(1, row.col), face)
     g:fill(cx, y, MW, MH, "ring")
   end
 end
 
 view.focusable = true
 
+-- Tab is the shell's, for completion; Control-Tab still moves the focus.
+view.takes_tab = true
+
 --------------------------------------------------------------------------
--- Running something.
+-- Programs, and the consoles this window serves them.
+--
+-- A *group* is what one command line started that runs as one: a program,
+-- or every program of a pipe. Each stage has an endpoint of its own as its
+-- `/Devices/console`, and `pipes.lua` keeps the books - who is waiting to
+-- read, what is held between two stages, who to stop.
 --------------------------------------------------------------------------
+local con = use("/Kosmos/Kits/console")
 
-local function launch(text)
-  -- The program's name, a word - quoted when its path has a space - and the
-  -- rest handed on to it exactly as typed, for it to read the same way
-  -- (`files.words`).
-  local first, rest = files.words(text, 1)
-  local name = first[1]
+local groups = {}               -- the groups still running
+local ended_ids = {}            -- a process's exit code, once it has ended
+local console_reader = nil      -- { token = } - a program waiting for a line
+local console_raw = nil         -- { token = } - a program waiting for keys
+local interrupt = false         -- Control-C, for the next `poll`
 
-  if not name then return end
+local ERRORS = { ["end"] = con.ERR_END or con.ERR_NO_READER,
+                 busy = con.ERR_BUSY, bad_op = con.ERR_BAD_OP }
 
-  --------------------------------------------------------------------------
-  -- Built in, because they change *this* process.
-  --
-  -- `cd` was the thing that made the Terminal look like a shell and not be
-  -- one: it ran programs out of /bin, and a program cannot change its
-  -- parent's working directory - so `cd` could only ever have been a
-  -- builtin, and its absence gave "cd: no such program", which is true and
-  -- unhelpful.
-  --
-  -- The rest are here for the same reason: they are about where you are,
-  -- which is a fact this window owns.
-  --------------------------------------------------------------------------
-  -- A path typed, from where this window is: `files.abs`, which takes `.`
-  -- and `..` anywhere in it, where this took them only alone.
-  local function resolve(p)
-    return files.abs(p, cwd)
-  end
+local function reply_to(token, reply)
+  if reply.error then reply = { error = ERRORS[reply.error] or con.ERR_BAD_OP } end
+  pcall(sys.reply_raw, token, con.encode_reply(reply))
+end
 
-  if name == "cd" then
-    local target = resolve(files.words(rest)[1])
-
-    -- Asked rather than assumed: a path is a directory exactly when
-    -- whoever serves it will list it, which is the only definition that
-    -- means anything across four different servers.
-    local entries, why = fs.list(target)
-
-    if not entries then
-      emit("cd: " .. target .. ": " .. tostring(why) .. "\n")
-    else
-      -- `cd /home` is `/Home`, as its mount spells it.
-      go(fs.canonical and fs.canonical(target) or target)
-      emit(cwd .. "\n")
-    end
-
-    return
-  end
-
-  if name == "pwd" then
-    emit(cwd .. "\n")
-    return
-  end
-
-  if name == "clear" then
-    lines = { {} }
-    return
-  end
-
-  if name == "help" then
-    local out = {}
-
-    for _, dir in ipairs({ "/Kosmos/Programs", "/Kosmos/Apps" }) do
-      for _, f in ipairs(fs.list(dir) or {}) do
-        out[#out + 1] = f:gsub("%.lua$", "")
+local function carry(group, acts)
+  for _, act in ipairs(acts) do
+    if act[1] == "reply" then
+      reply_to(act[2], act[3])
+    elseif act[1] == "show" then
+      emit(act[2], act[3])
+    elseif act[1] == "kill" then
+      pcall(sys.kill, group.stages[act[2]].id)
+    elseif act[1] == "console" then
+      if act[3] == "raw" then
+        console_raw = { token = act[2], group = group }
+      else
+        console_reader = { token = act[2], group = group }
       end
     end
+  end
+end
 
-    emit(table.concat(out, "  ") .. "\n")
+local function handle(group, k, bytes, who)
+  local req = con.decode_request(bytes)
+  local op
+
+  if not req then
+    reply_to(who, { error = "bad_op" })
     return
   end
 
-  --
-  -- A name is a program in /bin; a file - `./hello.lua`, `notes/x.lua`,
-  -- `/Home/x.lua`, or `hello.lua` - is found from where this window is. The
-  -- current directory is never searched for a bare name, so a file that is
-  -- where you are cannot stand in for the program you meant.
-  --
-  local path
-
-  if name:match("%.lua$") or name:find("/", 1, true) then
-    path = tidy(resolve(name))
-  else
-    local page
-
-    path, page = fs.program(name)
-
-    -- A retired window's name: System Monitor on its page (`ns.program`).
-    if page then rest = page .. ((rest and rest ~= "") and (" " .. rest) or "") end
-  end
-
-  if not fs.getattr(path) then
-    emit(name .. ": no such program\n")
+  if req.op == con.WRITE then
+    carry(group, group.p:request(k, "write", who, req.text,
+                                 (req.colour ~= 0) and req.colour or nil))
     return
   end
 
-  --
-  -- Handed this window as its console. `run` does not return until the
-  -- child is finished, which would freeze this window - so it is started
-  -- detached and `busy` says so, and the child's output arrives as `write`
-  -- messages while it runs.
-  --
-  -- The endpoint *and* what it speaks. This window is a console, and the
-  -- child has to mount it as one: a bare capability would be mounted
-  -- speaking Lua tables, and every `write` would arrive here as a
-  -- serialised table where a `con_request` was expected.
-  local ok, why = run(path, rest, true,
-                      { ["/Devices/console"] = { cap = ep, proto = "console" } },
-                      cwd)
+  if req.op == con.READ then op = "read"
+  elseif con.RAW and req.op == con.RAW then op = "raw"
+  elseif req.op == con.POLL then op = "poll"
+  elseif req.op == con.KEYS then op = "keys"
+  else op = "other" end
 
-  if ok then
-    busy = name
-  else
-    emit(name .. ": " .. tostring(why) .. "\n")
+  carry(group, group.p:request(k, op, who))
+end
+
+--
+-- Start every stage of `stages` (`{ argv =, how = { args, cwd } }`), each
+-- on an endpoint of its own. `opts` are `pipes.new`'s. The group, or nil
+-- and why - with whatever had started stopped again.
+--
+local function start_group(stages, opts, label)
+  local group = { stages = {}, label = label, foreground = opts.console }
+
+  for k, stage in ipairs(stages) do
+    local name = stage.argv[1]
+    local path, rest = name, stage.how.args
+
+    if not (name:match("%.lua$") or name:find("/", 1, true)) then
+      local page
+
+      path, page = fs.program(name)
+
+      -- A retired window's name: System Monitor on its page (`ns.program`).
+      if page then rest = page .. ((rest and rest ~= "") and (" " .. rest) or "") end
+    end
+
+    local cons = sys.endpoint()
+    local ok, why, id
+
+    if cons then
+      --
+      -- Handed an endpoint of this window's as its console. `run` does not
+      -- return until the child is finished, which would freeze this window
+      -- - so it is started detached, and its output arrives as `write`
+      -- messages while it runs.
+      --
+      -- The endpoint *and* what it speaks. This window is a console, and
+      -- the child has to mount it as one: a bare capability would be
+      -- mounted speaking Lua tables, and every `write` would arrive here as
+      -- a serialised table where a `con_request` was expected.
+      --
+      -- `piped` (the seventh) says a stage reads what the one before it
+      -- wrote, as `files.input` asks: `grep x` with no file reads it then.
+      ok, why, id = run(path, rest, true,
+                        { ["/Devices/console"] = { cap = cons, proto = "console" } },
+                        stage.how.cwd, nil,
+                        { piped = (k > 1 or opts.input ~= nil) or nil })
+    else
+      why = "no endpoint for it"
+    end
+
+    if not (ok and id) then
+      if cons then sys.destroy(cons) end
+
+      for _, st in ipairs(group.stages) do
+        pcall(sys.kill, st.id)
+        sys.destroy(st.cons)
+      end
+
+      return nil, name .. ": " .. tostring(why)
+    end
+
+    group.stages[k] = { id = id, cons = cons }
   end
+
+  group.p = pipes.new(#group.stages, {
+    input = opts.input, capture = opts.capture, console = opts.console,
+    interrupted = function()
+      local was = interrupt
+
+      interrupt = false
+      return was
+    end,
+  })
+
+  groups[#groups + 1] = group
+  return group
+end
+
+local function finish_group(group)
+  for i, g in ipairs(groups) do
+    if g == group then table.remove(groups, i) break end
+  end
+
+  for _, st in ipairs(group.stages) do sys.destroy(st.cons) end
+
+  if console_reader and console_reader.group == group then console_reader = nil end
+  if console_raw and console_raw.group == group then console_raw = nil end
+
+  group.done = true
+end
+
+--------------------------------------------------------------------------
+-- A line, run as a coroutine.
+--------------------------------------------------------------------------
+
+local job = nil                 -- the coroutine running a line, or nil
+local job_wait = nil            -- what it waits for: { group = }, { id = }, { line = true }
+local queued = {}               -- lines typed while one was running
+
+-- Inside a job: wait for `what`, and come back with what it gave.
+local function wait_for(what)
+  job_wait = what
+  return coroutine.yield()
+end
+
+-- Lua at this prompt, as at the machine's: in an environment of its own
+-- whose `print` is this window.
+local lua_env = setmetatable({
+  print = function(...)
+    local parts = table.pack(...)
+
+    for i = 1, parts.n do parts[i] = tostring(parts[i]) end
+    emit(table.concat(parts, "\t", 1, parts.n) .. "\n")
+  end,
+}, { __index = _ENV })
+
+local function program_names()
+  local out = {}
+
+  for _, dir in ipairs({ "/Kosmos/Programs", "/Kosmos/Apps" }) do
+    for _, f in ipairs(fs.list(dir) or {}) do
+      local stem = tostring(f):match("^(.-)%.lua$")
+
+      if stem then out[#out + 1] = stem end
+    end
+  end
+
+  return out
+end
+
+local sh = shell.new{
+  fs = fs,
+  files = files,
+  out = emit,
+
+  run = function(argv, how)
+    local group, why = start_group({ { argv = argv, how = how } },
+                                   { input = how.input, capture = how.capture,
+                                     console = not how.detach }, argv[1])
+
+    if not group then
+      emit(why .. "\n", "bad")
+      return 127
+    end
+
+    -- `&`: started, and served while it runs; `jobs` and `fg` ask after it.
+    if how.detach then return 0, nil, group.stages[1].id end
+
+    wait_for({ group = group })
+    return group.p:status(), group.p:output()
+  end,
+
+  run_pipe = function(stages, how)
+    local group, why = start_group(stages, { input = how.input, capture = how.capture,
+                                             console = true }, stages[1].argv[1])
+
+    if not group then
+      emit(why .. "\n", "bad")
+      return 127
+    end
+
+    wait_for({ group = group })
+    return group.p:status(), group.p:output()
+  end,
+
+  exists = function(name)
+    local path = fs.program(name)
+
+    return path ~= nil and fs.getattr(path) ~= nil
+  end,
+
+  programs = program_names,
+
+  commands = {
+    clear = function()
+      lines = { {} }
+      return 0
+    end,
+    help = function(_, ctx)
+      ctx.write(table.concat(program_names(), "  ") .. "\n")
+      return 0
+    end,
+  },
+
+  lua = function(src)
+    -- `2+2` is not a chunk, it is an expression: tried with `return` first.
+    local chunk, why = load("return " .. src, "=terminal", "t", lua_env)
+
+    if not chunk then chunk, why = load(src, "=terminal", "t", lua_env) end
+
+    if not chunk then
+      emit("error: " .. tostring(why) .. "\n", "bad")
+      return 1
+    end
+
+    local results = table.pack(pcall(chunk))
+
+    if not results[1] then
+      emit("error: " .. tostring(results[2]) .. "\n", "bad")
+      return 1
+    end
+
+    for i = 2, results.n do
+      emit(tostring(results[i]) .. (i < results.n and "\t" or "\n"))
+    end
+
+    return 0
+  end,
+  lua_name = function(word) return lua_env[word] ~= nil end,
+  lua_var = function(name) return lua_env[name] end,
+
+  read_line = function() return wait_for({ line = true }) end,
+
+  alive = function(id) return ended_ids[id] == nil end,
+  wait = function(id)
+    if ended_ids[id] ~= nil then return ended_ids[id] end
+    return wait_for({ id = id })
+  end,
+
+  can_exit = true,
+  on_exit = function() win:close() end,
+
+  home = "/Home",
+  cwd = "/Home",
+}
+
+local editor = sh:editor()
+
+local function show_prompt()
+  row.prompt = (sh:prompt())
+end
+
+local function after_job()
+  sh:save_history()
+  header.sub = sh.cwd
+
+  local nexts = table.remove(queued, 1)
+
+  if nexts then
+    -- What was typed ahead: run now, as it would have been.
+    job = coroutine.create(function() sh:line(nexts, true) end)
+    job_wait = nil
+    return true
+  end
+
+  show_prompt()
+  return false
+end
+
+local function resume(...)
+  local ok, why = coroutine.resume(job, ...)
+
+  if not ok then emit("terminal: " .. tostring(why) .. "\n", "bad") end
+
+  if coroutine.status(job) == "dead" then
+    job, job_wait = nil, nil
+
+    -- A queued line starts a job of its own straight away.
+    while after_job() do
+      ok, why = coroutine.resume(job)
+
+      if not ok then emit("terminal: " .. tostring(why) .. "\n", "bad") end
+      if coroutine.status(job) ~= "dead" then break end
+
+      job, job_wait = nil, nil
+    end
+  end
+end
+
+local function start_job(fn)
+  job = coroutine.create(fn)
+  job_wait = nil
+  row.prompt = nil
+  resume()
 end
 
 --------------------------------------------------------------------------
@@ -447,7 +691,6 @@ end
 -- `use("/Kosmos/Libraries/ui.lua")` is; that the layout is defined in C is not something
 -- this file has to know.
 --
-local con = use("/Kosmos/Kits/console")
 
 --------------------------------------------------------------------------
 -- A burst of writes is one repaint, not one repaint each.
@@ -478,7 +721,9 @@ local con = use("/Kosmos/Kits/console")
 -- messages: a window is also a window, and one that stopped answering the
 -- desktop while a chatty program ran would have traded one complaint for a
 -- worse one. One frame is the bound, because one frame is all it could have
--- displayed.
+-- displayed. With several programs running, the wait is on the newest's
+-- last stage - the one whose output a person is watching - and the others
+-- are looked at, without waiting, every round.
 --------------------------------------------------------------------------
 local BURST_WAIT = 1        -- scheduler ticks: how long to wait mid-burst
 
@@ -500,72 +745,76 @@ local BURST_SPAN = ((fs.read("/Devices/cpu") or {}).counter_hz or 62500000) // 6
 -- window manager has an event for the window, so this bounds how long a
 -- *program* waits to be answered and nothing else. An idle window falls back
 -- to the kit's quarter of a second and a keystroke still arrives at once.
---
--- Not `busy` alone, which is only the child this window started: a program
--- can leave something of its own behind, and whatever it left inherited this
--- window as its console. So the rule is "somebody wrote here recently", with
--- `busy` covering the child that has not printed yet.
 --------------------------------------------------------------------------
 local AWAKE_SPAN = BURST_SPAN * 30      -- half a second, in counter units
 local awake_until = 0
 
-local function serve_console()
+local function serve_once()
+  local got = false
+
+  for _, group in ipairs(groups) do
+    for k, st in ipairs(group.stages) do
+      local bytes, who = sys.receive_raw(st.cons, true)
+
+      while bytes do
+        got = true
+        handle(group, k, bytes, who)
+        bytes, who = sys.receive_raw(st.cons, true)
+      end
+    end
+  end
+
+  return got
+end
+
+-- Whoever ended: told to its group, and the group finished when all have.
+local function reap()
+  local changed = false
+  local id, code = sys.wait(true)
+
+  while id do
+    ended_ids[id] = code or 0
+    changed = true
+
+    for _, group in ipairs(groups) do
+      for k, st in ipairs(group.stages) do
+        if st.id == id then carry(group, group.p:ended_with(k, code)) end
+      end
+    end
+
+    id, code = sys.wait(true)
+  end
+
+  for i = #groups, 1, -1 do
+    if groups[i].p:finished() then finish_group(groups[i]) end
+  end
+
+  return changed
+end
+
+local function serve_consoles()
   local changed = false
   local until_ = nil
 
   while true do
-    local bytes, who
+    local got = serve_once()
 
-    if until_ == nil then
-      -- The first of a pass. Nothing waiting means nothing to do, and this
-      -- must not be the thing that makes an idle window cost a tick.
-      bytes, who = sys.receive_raw(ep, true)
-    elseif sys.ticks() < until_ then
-      bytes, who = sys.receive_raw(ep, false, BURST_WAIT)
-    end
-
-    if not bytes then return changed end
-
-    -- Started on the first message rather than at the top, so the span
-    -- measures the burst and not the pass.
-    until_ = until_ or (sys.ticks() + BURST_SPAN)
-
-    local req = con.decode_request(bytes)
-    local reply
-
-    if not req then
-      reply = { error = con.ERR_BAD_OP }
-
-    elseif req.op == con.WRITE then
-      -- Zero is "no opinion", and it has to become nil rather than be
-      -- passed on: `emit` compares colours to decide whether to join two
-      -- runs, and a run drawn in colour 0 would be invisible.
-      emit(req.text, (req.colour ~= 0) and req.colour or nil)
-      awake_until = sys.ticks() + AWAKE_SPAN
+    if got then
       changed = true
-      reply = {}
-
-    elseif req.op == con.READ then
-      -- A program asking this window for a line. Not supported yet, and
-      -- said rather than hung: a child blocked for ever on a reply nobody
-      -- is going to send is the worst failure shape there is.
-      --
-      -- A number now, not a sentence. The words used to be invented here,
-      -- by one of the two things that implement this protocol; whoever puts
-      -- the failure in front of a person composes them.
-      reply = { error = con.ERR_NO_READER }
-
-    elseif req.op == con.POLL or req.op == con.KEYS then
-      -- Nothing typed at this window reaches the program in it yet. `poll`
-      -- answers "no Control-C" and `keys` answers "nothing", which are the
-      -- same two answers as before and are now the protocol's own zeroes.
-      reply = {}
-
-    else
-      reply = { error = con.ERR_BAD_OP }
+      awake_until = sys.ticks() + AWAKE_SPAN
+      until_ = until_ or (sys.ticks() + BURST_SPAN)
     end
 
-    pcall(sys.reply_raw, who, con.encode_reply(reply))
+    if reap() then changed = true end
+
+    if not got or #groups == 0 or sys.ticks() >= until_ then return changed end
+
+    -- Mid-burst: a tick for the next message, on the stage being watched.
+    local group = groups[#groups]
+    local last = #group.stages
+    local bytes, who = sys.receive_raw(group.stages[last].cons, false, BURST_WAIT)
+
+    if bytes then handle(group, last, bytes, who) end
   end
 end
 
@@ -584,78 +833,131 @@ win:add(view)
 win:add(header)
 
 --------------------------------------------------------------------------
--- What was typed into this window before.
+-- Keys.
 --
--- The same shape as the console server's, deliberately: 0 is the line being
--- typed, 1 is the most recent, anything that ends a line puts it back to 0.
--- Two implementations because there are two line editors - a Terminal does
--- its own, since the window is where the keys arrive - and the one thing
--- they must not do is disagree about what up-up-down means.
---
--- Consecutive duplicates are dropped: the arrow is for finding something,
--- and a history of `ls` eleven times is one you walk past rather than use.
---
--- Not shared with the console's, and could not be: that ring lives in
--- another process, and a window asking it for the lines somebody typed
--- somewhere else would be reaching for state it was never handed.
+-- What the kit hands a window is one number a key (`keys.lua`); the editor
+-- reads bytes, as the machine's prompt's reads them from the console. So a
+-- key is put back into the bytes a terminal would have sent - which is
+-- what it was before the kit decoded it.
 --------------------------------------------------------------------------
-local HISTORY = 32
+local SEQUENCE = {
+  [keys.UP] = "A", [keys.DOWN] = "B", [keys.RIGHT] = "C", [keys.LEFT] = "D",
+  [keys.HOME] = "H", [keys.END] = "F",
+}
 
-local past, recall = {}, 0
+local function bytes_of(c)
+  if c >= 0 and c <= 255 then return string.char(c) end
 
-local function remember(text)
-  if text == "" or past[#past] == text then return end
+  local key, mods = keys.parts(c)
 
-  past[#past + 1] = text
+  if key >= 0 and key <= 255 then
+    -- Alt with a character is ESC and the character, as readline reads it.
+    if mods & keys.ALT ~= 0 then return "\27" .. string.char(key) end
+    return string.char(key)
+  end
 
-  if #past > HISTORY then table.remove(past, 1) end
+  if key == keys.DELETE then return "\27[3~" end
+
+  local final = SEQUENCE[key]
+
+  if not final then return nil end
+
+  if mods & keys.CTRL ~= 0 then return "\27[1;5" .. final end
+  return "\27[" .. final
 end
 
-local function walk(to)
-  if to < 0 or to > #past then return end
+-- A line the editor finished: to the program waiting for one, to the
+-- shell's `read`, or run.
+local function line_typed(text)
+  if console_reader then
+    reply_to(console_reader.token, { line = text })
+    console_reader = nil
+    return
+  end
 
-  recall = to
-  input = (to == 0) and "" or past[#past - to + 1]
+  if job and job_wait and job_wait.line then
+    resume(text)
+    return
+  end
+
+  if job then
+    queued[#queued + 1] = text
+    return
+  end
+
+  start_job(function() sh:line(text, true) end)
 end
 
-function win:on_key(c)
-  --
-  -- Typing is never blocked, even while something is running.
-  --
-  -- It was, on the reasoning that the child owns the console - and the
-  -- effect was that one program which had not been noticed as finished
-  -- locked the window for ever. A terminal that can stop accepting input is
-  -- worse than one whose output interleaves, and interleaving is what every
-  -- terminal does until it has job control.
-  --
-  if c == 10 or c == 13 then
-    emit("> " .. input .. "\n")
-    local text = input
-    input = ""
-    remember(text)
-    recall = 0
-    launch(text)
+local function key(c)
+  awake_until = sys.ticks() + AWAKE_SPAN
+
+  -- A program reading keys has them, as they are.
+  if console_raw then
+    local b = bytes_of(c)
+
+    if b then
+      local list = {}
+
+      for i = 1, #b do list[i] = b:byte(i) end
+      reply_to(console_raw.token, { keys = list })
+      console_raw = nil
+    end
+
     return true
   end
 
-  -- `ui.key_decoder` hands arrows back as negative codes, so an up-arrow is
-  -- a key here rather than three bytes to reassemble. The console server
-  -- does that reassembly because it is handed the bytes.
-  if c == -1 then walk(recall + 1) return true end
-  if c == -2 then walk(recall - 1) return true end
+  -- Control-C with something running is for it: its next `poll` hears it,
+  -- and a line it is waiting for comes back empty, as the console's does.
+  if c == 3 and job then
+    interrupt = true
+    emit("^C\n")
 
-  if c == 8 or c == 127 then
-    input = input:sub(1, #input - 1)
+    if console_reader then
+      reply_to(console_reader.token, { line = "" })
+      console_reader = nil
+    elseif job_wait and job_wait.line then
+      resume(nil)                 -- the shell's `read`: the end of input
+    end
+
     return true
   end
 
-  if c >= 32 and c < 127 then
-    input = input .. string.char(c)
+  -- Control-L: the window cleared, the line kept.
+  if c == 12 then
+    lines = { {} }
     return true
   end
 
-  return false
+  local b = bytes_of(c)
+
+  if not b then return false end
+
+  local acts, done = editor:feed(b)
+
+  while true do
+    for _, act in ipairs(acts) do
+      if act[1] == "text" then
+        row_write(act[2])
+      elseif act[1] == "prompt" then
+        if not job then show_prompt() end
+      end
+    end
+
+    if done then
+      if done.line ~= nil and not done.eof then line_typed(done.line) end
+    end
+
+    -- A paste of two lines left the second in the editor.
+    if not editor:has_pending() then break end
+    acts, done = editor:feed("")
+  end
+
+  return true
 end
+
+function view:key(c) return key(c) end
+
+function win:on_key(c) return key(c) end
 
 --------------------------------------------------------------------------
 -- There is no ticking widget in this window, and that is deliberate.
@@ -681,26 +983,41 @@ end
 -- emptied should be deleted, because having the hook is the signal.
 --------------------------------------------------------------------------
 
--- Serving the console cannot wait for the tick: a program that prints a
+-- Serving the consoles cannot wait for the tick: a program that prints a
 -- screenful would arrive one line a second. It happens every pass, which is
--- what `on_frame` is for.
+-- what `on_frame` is for - and so does waking the line that waits for them.
 function win:on_frame()
-  local changed = serve_console()
+  local changed = serve_consoles()
 
-  --
-  -- Collecting the child, which also clears the "..." line.
-  --
-  -- This process is its parent: `run` spawns it from here, so its exit code
-  -- comes back here. Non-blocking, so a terminal with nothing running does
-  -- not stop.
-  --
-  if busy and sys.wait(true) then
-    busy = nil
+  if job and job_wait then
+    if job_wait.group and job_wait.group.done then
+      changed = true
+      resume()
+    elseif job_wait.id and ended_ids[job_wait.id] ~= nil then
+      changed = true
+      resume(ended_ids[job_wait.id])
+    end
+  end
+
+  -- What is running in the foreground, for the corner.
+  local label = nil
+
+  for _, group in ipairs(groups) do
+    if group.foreground then label = group.label end
+  end
+
+  if label ~= running_label then
+    running_label = label
+    changed = true
+  end
+
+  if header.sub ~= sh.cwd then
+    header.sub = sh.cwd
     changed = true
   end
 
   -- Awake while somebody might be blocked on an answer, asleep otherwise.
-  win.poll_wait_ticks = (busy or sys.ticks() < awake_until) and 1 or nil
+  win.poll_wait_ticks = (#groups > 0 or sys.ticks() < awake_until) and 1 or nil
 
   return changed
 end
@@ -713,14 +1030,15 @@ end
 -- console the machine came up on say the same thing, and neither of them
 -- has a copy of how to say it.
 --
--- It goes through `launch` rather than being echoed as a typed line: this
--- window did not type it, and printing `> neofetch` above the output would
--- be the window claiming somebody did. `busy` shows "running neofetch" in
--- the corner for the pass it takes, which is true.
+-- It goes to the shell as a line that is not kept in the history: this
+-- window did not type it, and printing it above the output would be the
+-- window claiming somebody did. The corner shows "running neofetch" while
+-- it runs, which is true.
 --
--- Nothing waits for it. `launch` detaches, the output arrives as `write`
--- messages that `on_frame` is already serving, and a Terminal whose banner
--- failed is a Terminal with a prompt in it.
+-- Nothing waits for it. It runs in a job like any line, the output arrives
+-- as `write` messages that `on_frame` is already serving, and a Terminal
+-- whose banner failed is a Terminal with a prompt in it. The rc file runs
+-- first, as it does at the machine's prompt.
 --------------------------------------------------------------------------
 --
 -- **Or what it was opened to run.** Tracker opens a program that is not an
@@ -729,17 +1047,20 @@ end
 -- folder, and its output has a window to go to.
 --
 local asked = tostring(args or ""):match("^%s*(.-)%s*$")
+local first = asked ~= "" and asked or "neofetch"
 
 if asked ~= "" then
   local folder = tostring(files.words(asked)[1]):match("^(.*)/[^/]+$")
 
   if folder then
-    go(folder == "" and "/" or folder)
+    sh.cwd = (folder == "" and "/" or folder)
+    sh.vars.PWD = sh.cwd
   end
-
-  launch(asked)
-else
-  launch("neofetch")
 end
+
+start_job(function()
+  sh:start()
+  sh:line(first, false)
+end)
 
 win:run()

@@ -20,8 +20,11 @@ it: these verbs worked on the disk and not here until the mount grew
 them is the one that would have noticed.
 """
 
+import os
 import re
+import subprocess
 import sys
+import time
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 
@@ -31,6 +34,118 @@ import scratch                                         # noqa: E402
 
 class Failure(Exception):
     pass
+
+
+def boot_with_words(image, disk, commands, words):
+    """`run_disk.boot`, with boot words given to the guest as fw_cfg files.
+
+    `run_disk` builds QEMU's arguments in `qemu_args`, which `boot` looks
+    up when it runs - so it is wrapped for the one call, and put back.
+    """
+    original = run_disk.qemu_args
+
+    def with_words(d, i):
+        args = original(d, i)
+
+        for name, value in words.items():
+            args += ["-fw_cfg", f"name=opt/kosmos/{name},string={value}"]
+
+        return args
+
+    run_disk.qemu_args = with_words
+
+    try:
+        return run_disk.boot(image, disk, commands)
+    finally:
+        run_disk.qemu_args = original
+
+
+def line_alone(out, text):
+    """Whether `text` is a line of `out` by itself - output, not an echo.
+    `grep` numbers what it prints (`   1  here-one sea`), so a line may
+    start with its number."""
+    return re.search(r"(?m)^(?:\s*\d+\s+)?" + re.escape(text) + r"\s*$", out) is not None
+
+
+#
+# The Terminal, on the shell library (`docs/shell.md`, step 6): opened on
+# the desktop, typed at, and what it did read back at the prompt after the
+# desktop stops. Typed a character at a time, as `run_profile` types at
+# one, and waited for until the window has stopped changing.
+#
+TERMINAL_LINES = [
+    "x=sea; echo term-$x > /Temporary/t1",
+    "case $x in s*) echo case-ok >> /Temporary/t1;; esac",
+    "cd /Temporary; pwd >> t1",
+    "ls /Kosmos | grep Apps > /Temporary/t2",
+]
+
+
+def terminal_session(image):
+    """What the Terminal wrote, read back at the prompt; or a Failure."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(here)
+    work = scratch.directory("shellterm")
+    disk = os.path.join(work, "disk.img")
+
+    subprocess.run([os.path.join(root, "build", "host", "lua"),
+                    os.path.join(here, "kfs.lua"), "create", disk, "32"],
+                   check=True, capture_output=True, cwd=root)
+
+    os.environ["KOSMOS_DISK"] = disk
+    import run_screenshot as R                              # noqa: E402
+
+    guest = R.Guest(image, 120)
+
+    try:
+        guest.wait_for("kosmos>", "a prompt")
+        guest.type("wm terminal")
+        R.started(guest)
+        width, height, _ = R.parse_ppm(guest.screendump())
+
+        # A click in it, so its view has the keys.
+        guest.mouse_to(*R._to_tablet(300, 300, width, height))
+        time.sleep(0.4)
+        guest.mouse_button(True)
+        time.sleep(0.3)
+        guest.mouse_button(False)
+        time.sleep(0.6)
+
+        def window():
+            w, h, px = R.parse_ppm(guest.screendump())
+            return R._strip(px, w, 100, 100, 600, 500)
+
+        for line in TERMINAL_LINES:
+            before = window()
+
+            for ch in line + "\r":
+                guest.proc.stdin.write(ch.encode())
+                guest.proc.stdin.flush()
+                time.sleep(0.08)
+
+            deadline = time.monotonic() + 30
+            last, still_since, changed = before, None, False
+
+            while time.monotonic() < deadline:
+                time.sleep(0.5)
+                now = window()
+
+                if now != last:
+                    changed, last, still_since = True, now, time.monotonic()
+                elif changed and time.monotonic() - still_since > 2:
+                    break
+
+        guest.proc.stdin.write(R.STOP_DESKTOP)
+        guest.proc.stdin.flush()
+        guest.wait_for("kosmos>", "the prompt after the desktop", since=len(guest.seen))
+
+        mark = len(guest.seen)
+        guest.type("cat /Temporary/t1; echo t1-end; cat /Temporary/t2; echo t2-end")
+        guest.wait_for("t2-end", "the files the Terminal wrote", since=mark)
+        time.sleep(0.5)
+        return guest.seen[mark:].replace("\r", "")
+    finally:
+        guest.close()
 
 
 def main():
@@ -424,12 +539,142 @@ def main():
 
         checks += 1
 
+        #
+        # ---- the line editor, on raw keys (S4) ---------------------------
+        #
+        # Behind the boot word `opt/kosmos/lineedit` (decision 1): the
+        # shell's own editor, fed the console's `CON_OP_RAW`. Each check is
+        # a line that *runs* only if the editor did what the key says - the
+        # echo of a line edited in place is the text and its `\b`s, so the
+        # output is looked for as a line by itself.
+        #
+        edited = boot_with_words(image, disk, [
+            # Home, then the e. (Not Control-A, which is QEMU's own escape
+            # on a -nographic serial line and never reaches the guest.)
+            "cho left-ok\x1b[He",
+            "echo abc\x17word-ok",               # Control-W takes abc back
+            "echo hist-one",
+            "\x12hist-on",                       # Control-R finds it; Return runs it
+            "echo kept\x1b[D\x1b[D\x1b[D\x1b[Dx-",  # left four, then typed in the middle
+            "cd /Tempo\t",                       # Tab completes the folder
+            "pwd",
+        ], {"lineedit": "1"})
+        edited = edited.replace("\r", "")
+
+        for text, what in [
+            ("left-ok", "Home did not move to the start of the line, or "
+                        "the line was not the editor's"),
+            ("word-ok", "Control-W did not take the word behind the cursor"),
+            ("x-kept", "the left arrow did not move the cursor back to type "
+                       "in the middle of the line"),
+            ("/Temporary", "Tab did not complete /Tempo to /Temporary"),
+        ]:
+            if not line_alone(edited, text):
+                raise Failure(f"with opt/kosmos/lineedit, {what}.\nLooked for "
+                              f"{text!r} alone on a line in:\n" + edited[-1800:])
+            checks += 1
+
+        if len(re.findall(r"(?m)^hist-one\s*$", edited)) != 2:
+            raise Failure("with opt/kosmos/lineedit, Control-R did not find "
+                          "and run the line again.\n" + edited[-1800:])
+
+        checks += 1
+
+        if "the line editor cannot read the keys" in edited:
+            raise Failure("the console refused raw keys (CON_OP_RAW).\n"
+                          + edited[-1200:])
+
+        checks += 1
+
+        #
+        # ---- case and here-documents, and pipes side by side (S7) --------
+        #
+        # A here-document is sent as one string with its newlines in it:
+        # the shell asks for each line with `> `, which is not the prompt
+        # the harness waits for, so the closing line is what brings it back.
+        #
+        # `forever.lua` prints for ever and never asks to be stopped: one
+        # stage after another, `head` would never have run and the prompt
+        # would never have come back. Side by side, `head` takes three
+        # lines and ends, and the producer is stopped on its next write.
+        #
+        more = run_disk.boot(image, disk, [
+            "cd /Temporary",
+            "x=sea; case $x in s*) echo case-$x;; *) echo case-wrong;; esac",
+            "case 'a*' in 'a*') echo quoted-star;; esac",
+            "cat <<EOF | grep here\nhere-one $x\nnot this\nhere-two\nEOF",
+            "cat <<'EOF'\nraw-$x\nEOF",
+            "grep sea <<< \"in the sea\"",
+            'fs.write("/Temporary/forever.lua", "local i = 0 while true do i = i + 1 '
+            'print(\\"tick \\" .. i) end")',
+            "./forever.lua | head -n 3",
+            "echo after-forever",
+            "ps",
+        ])
+        more = more.replace("\r", "")
+
+        for text, what in [
+            ("case-sea", "case did not match s* against the variable"),
+            ("quoted-star", "case did not match a quoted star as a star"),
+            ("here-one sea", "a here-document did not expand $x, or did not "
+                             "reach grep through the pipe"),
+            ("here-two", "a here-document's last line did not reach the pipe"),
+            ("raw-$x", "a here-document with a quoted delimiter was expanded"),
+            ("in the sea", "a here-string did not reach grep"),
+            ("tick 1", "the first stage of a pipe that never ends showed "
+                       "nothing - one stage after another"),
+            ("tick 3", "head did not take three lines from a producer that "
+                       "never ends"),
+            ("after-forever", "the prompt did not come back after head ended "
+                              "- the producer was not stopped"),
+        ]:
+            if not line_alone(more, text):
+                raise Failure(f"{what}.\nLooked for {text!r} alone on a line "
+                              f"in:\n" + more[-1800:])
+            checks += 1
+
+        for text, what in [
+            ("case-wrong", "case ran an item after the first that matched"),
+            ("not this", "grep let through a line of the here-document it "
+                         "should not have"),
+            ("tick 4", "head printed more than three lines"),
+        ]:
+            if line_alone(more, text):
+                raise Failure(f"{what}.\n" + more[-1800:])
+            checks += 1
+
+        if "forever" in more.split("kosmos> ps")[-1]:
+            raise Failure("the producer of a pipe whose reader had ended was "
+                          "still running.\n" + more[-1500:])
+
+        checks += 1
+
+        #
+        # ---- the Terminal, on the library (step 6) -----------------------
+        #
+        term = terminal_session(image)
+
+        for text, what in [
+            ("term-sea", "the Terminal did not run a builtin with a variable "
+                         "and a redirect"),
+            ("case-ok", "the Terminal did not run a case"),
+            ("/Temporary", "cd in the Terminal did not move the shell, or "
+                           "pwd >> did not append"),
+            ("Apps", "a pipe of two programs in the Terminal did not reach "
+                     "the file - grep must be told it is piped (`launch`'s "
+                     "seventh argument, docs/shell.md)"),
+        ]:
+            if text not in term:
+                raise Failure(f"{what}.\nLooked for {text!r} in:\n" + term[-1500:])
+            checks += 1
+
         print(f"PASS: {checks} checks on the shell as a place to work "
               "(a file made at the prompt, then counted, read from both "
               "ends, searched, walked and measured - each verb agreeing "
               "with the others about it - a program run by its file, and "
               "pipes, redirects, $?, arithmetic and loops on the shell "
-              "library).")
+              "library, the line editor on raw keys, case, here-documents, "
+              "a pipe that never ends, and the Terminal on the library).")
         return 0
     except Failure as e:
         print(f"FAIL: {e}")
