@@ -1478,12 +1478,149 @@ static void check_ccm(void)
     aes_used = crypto_aes_ctrcbc() == ni ? "AES-NI" : "aes_ct64";
 }
 
+/*
+ * Ed25519 (`docs/ssh.md`, S1): RFC 8032's first three vectors, from 7.1,
+ * and a fourth whose 300-byte message spans SHA-512's blocks - signed by
+ * OpenSSL 4.1, a second implementation, which also agreed with the RFC's
+ * three. The public key derived, the signature to the byte (Ed25519 is
+ * deterministic), and the signature verified. Then what must be refused:
+ * a message changed by a bit, a signature changed by a bit in R and in S,
+ * an S with L added - the same point, the form RFC 8032 forbids - and a
+ * public key whose y is the prime itself.
+ */
+static void check_ed25519(void)
+{
+    static const struct { const char *seed, *pub, *msg, *sig; } rfc[] = {
+        { "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+          "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "",
+          "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+          "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b" },
+        { "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+          "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "72",
+          "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+          "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00" },
+        { "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+          "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025", "af82",
+          "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac"
+          "18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a" },
+        { "0b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186",
+          "24c3a494fa2299626644b965a9132da79cfe67151fdc42de600cf09097db8247", NULL,
+          "434878559ddbb3c94fb40e231ec76381fcdc1da27fde83fc72b4902b12c9f304"
+          "90a967df238e4c6e2181b55d7725dfbd826384a6732dd5eed3a30c68b9bb7502" },
+    };
+    /* L, the group's order, little endian. */
+    static const uint8_t L[32] = {
+        0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58,
+        0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10
+    };
+    uint8_t seed[32], pub[32], want_pub[32], msg[300], sig[64], want_sig[64];
+    uint8_t bad[64], badmsg[300], badpub[32];
+    size_t bytes;
+    unsigned i, j, carry;
+    char what[64];
+
+    for (i = 0; i < sizeof(rfc) / sizeof(rfc[0]); i++) {
+        unhex(rfc[i].seed, seed);
+        unhex(rfc[i].pub, want_pub);
+        unhex(rfc[i].sig, want_sig);
+
+        if (rfc[i].msg != NULL) {
+            bytes = strlen(rfc[i].msg) / 2;
+            unhex(rfc[i].msg, msg);
+        } else {
+            bytes = 300;
+            for (j = 0; j < 300; j++) msg[j] = (uint8_t)(j * 7 + 3);
+        }
+
+        ed25519_public(pub, seed);
+        snprintf(what, sizeof(what), "ed25519 vector %u's public key", i + 1);
+        same(what, pub, want_pub, 32);
+
+        ed25519_sign(sig, msg, bytes, seed, pub);
+        snprintf(what, sizeof(what), "ed25519 vector %u's signature", i + 1);
+        same(what, sig, want_sig, 64);
+
+        checks++;
+        if (ed25519_verify(want_sig, msg, bytes, want_pub) != 0) {
+            failures++;
+            printf("FAIL: ed25519 vector %u's signature did not verify\n", i + 1);
+        }
+    }
+
+    /* What must be refused, on the fourth vector. */
+    unhex(rfc[3].seed, seed);
+    unhex(rfc[3].pub, pub);
+    unhex(rfc[3].sig, sig);
+    for (j = 0; j < 300; j++) msg[j] = (uint8_t)(j * 7 + 3);
+
+    memcpy(badmsg, msg, 300);
+    badmsg[150] ^= 1;
+    checks++;
+    if (ed25519_verify(sig, badmsg, 300, pub) == 0) {
+        failures++;
+        printf("FAIL: ed25519 took a message changed by a bit\n");
+    }
+
+    memcpy(bad, sig, 64);
+    bad[5] ^= 0x10;
+    checks++;
+    if (ed25519_verify(bad, msg, 300, pub) == 0) {
+        failures++;
+        printf("FAIL: ed25519 took a signature whose R was changed\n");
+    }
+
+    memcpy(bad, sig, 64);
+    bad[40] ^= 0x01;
+    checks++;
+    if (ed25519_verify(bad, msg, 300, pub) == 0) {
+        failures++;
+        printf("FAIL: ed25519 took a signature whose S was changed\n");
+    }
+
+    /* S + L: the same scalar modulo L, so a lax verifier would take it. */
+    memcpy(bad, sig, 64);
+    carry = 0;
+    for (j = 0; j < 32; j++) {
+        unsigned v = bad[32 + j] + L[j] + carry;
+
+        bad[32 + j] = (uint8_t)v;
+        carry = v >> 8;
+    }
+    checks++;
+    if (carry == 0 && ed25519_verify(bad, msg, 300, pub) == 0) {
+        failures++;
+        printf("FAIL: ed25519 took S + L, which RFC 8032 refuses\n");
+    }
+
+    /* A public key whose y is 2^255 - 19, the prime: not canonical. */
+    memset(badpub, 0xff, 32);
+    badpub[0] = 0xed;
+    badpub[31] = 0x7f;
+    checks++;
+    if (ed25519_verify(sig, msg, 300, badpub) == 0) {
+        failures++;
+        printf("FAIL: ed25519 took a public key at the prime\n");
+    }
+
+    /* And a key of our own: signed, and verified. */
+    for (j = 0; j < 32; j++) seed[j] = (uint8_t)(200 - j);
+    ed25519_public(pub, seed);
+    ed25519_sign(sig, "the exchange hash", 17, seed, pub);
+    checks++;
+    if (ed25519_verify(sig, "the exchange hash", 17, pub) != 0) {
+        failures++;
+        printf("FAIL: ed25519 did not verify a signature of its own\n");
+    }
+}
+
 int main(void)
 {
     check_sha256();
     check_hmac();
     check_chacha_poly();
     check_x25519();
+    check_ed25519();
     check_des();
     check_drbg();
     check_md4();
@@ -1508,7 +1645,7 @@ int main(void)
 
     printf("PASS: %d checks on the Crypto Kit's primitives against their "
            "specifications' vectors (SHA-256, HMAC-SHA-256, ChaCha20, "
-           "Poly1305, X25519, DES, the generator, and SMB's MD4, NTLM, "
+           "Poly1305, X25519, Ed25519 against RFC 8032 and OpenSSL with five forgeries refused, DES, the generator, and SMB's MD4, NTLM, "
            "HMAC-MD5, AES-CMAC, SP 800-108 KDF and AES-CCM; the AES-CCM "
            "door against Wycheproof: %d sealed with 256-bit keys, %d forgeries "
            "refused and zeroed, %d of sizes it does not take refused - AES "

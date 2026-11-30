@@ -2,7 +2,7 @@
 <!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
 <!--
   SSH for Kosmos and what it stands on: sshd and ssh, two Lua programs over
-  one SSH Kit in C; the Crypto Kit's primitives, with SHA-512 and Ed25519
+  one SSH Kit in C; the Crypto Kit's primitives, with Ed25519
   added; the keyring's `login` door and a new `ssh` door. The busiest
   path - a file copied to Kosmos with the Mac's scp - drawn through it (F).
   Drawn on 30 November 2026, before it is built, and changed the same day
@@ -94,7 +94,7 @@
     <div class="layer c"><h2>Kits (C, in the program's own process)</h2>
       <div class="row" style="grid-template-columns:1.35fr 1fr">
         <div class="box new"><span class="tag">NEW KIT</span><b>the SSH Kit - <code>user/kits/ssh/</code></b><p>the version line, the binary packet protocol, <code>curve25519-sha256</code>, <code>chacha20-poly1305@openssh.com</code>, <code>ssh-ed25519</code>, user authentication's messages, channels and their windows, SFTP v3's packets. No I/O, so <code>tools/test_ssh.c</code> runs it on the Mac <span class="f">F3</span></p></div>
-        <div class="box new"><span class="tag">GROWS</span><b>the Crypto Kit</b><p>there: X25519, ChaCha20, Poly1305, SHA-256, put there for WireGuard. New: <b>SHA-512</b> and <b>Ed25519</b>, held to NIST's and RFC 8032's vectors</p></div>
+        <div class="box new"><span class="tag">GROWS</span><b>the Crypto Kit</b><p>there: X25519, ChaCha20, Poly1305, SHA-256, put there for WireGuard. New: <b>Ed25519</b>, on BearSSL's SHA-512, held to RFC 8032's vectors</p></div>
       </div>
       <div class="row" style="grid-template-columns:1.35fr 1fr;margin-top:10px">
         <div class="box new"><span class="tag">NEW KIT</span><b>the VT Kit - <code>user/kits/vt/</code></b><p>xterm's escape sequences into a grid of cells: the cursor, scrolling regions, the alternate screen, SGR's colours. Bytes in, a grid out, held to recorded <code>vi</code>, <code>top</code> and <code>less</code> sessions in <code>tools/test_vt.c</code></p></div>

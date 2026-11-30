@@ -89,6 +89,16 @@ void x25519(uint8_t out[32], const uint8_t scalar[32],
             const uint8_t point[32]);
 void x25519_base(uint8_t out[32], const uint8_t scalar[32]);
 
+/* Ed25519 signatures, RFC 8032 (`ed25519.c`): a 32-byte seed is the private
+ * key, from which the public key is derived. `ed25519_verify` is 0 for a
+ * signature that holds and -1 for anything else. SHA-512 under it is
+ * BearSSL's. */
+void ed25519_public(uint8_t pub[32], const uint8_t seed[32]);
+void ed25519_sign(uint8_t sig[64], const void *msg, size_t bytes,
+                  const uint8_t seed[32], const uint8_t pub[32]);
+int  ed25519_verify(const uint8_t sig[64], const void *msg, size_t bytes,
+                    const uint8_t pub[32]);
+
 /* One block of DES (FIPS 46-3), for VNC Authentication and nothing that has
  * to stay secret. */
 void des_encrypt(const uint8_t key[8], const uint8_t in[8], uint8_t out[8]);

@@ -896,6 +896,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/network/net_kosmos.c \
              user/kits/network/download.c \
              user/kits/crypto/crypto.c \
+             user/kits/crypto/ed25519.c \
              user/kits/crypto/crypto_kosmos.c \
              user/kits/crypto/md4.c \
              user/kits/crypto/cmac.c \
@@ -1532,9 +1533,10 @@ $(UBUILD)/runtime/upstream/bearssl/%.c.o: runtime/upstream/bearssl/%.c $(UFLAGS_
 	$(CC) $(BEARSSL_IFLAGS) $(UCFLAGS) $(BEARSSL_CFLAGS) -MMD -MP -c $< -o $@
 
 # The Crypto Kit's AES-CMAC, AES-CCM and SP 800-108 KDF, on BearSSL's AES,
-# CCM and HMAC.
+# CCM and HMAC; and Ed25519, on its SHA-512.
 $(UBUILD)/user/kits/crypto/cmac.c.o $(UBUILD)/user/kits/crypto/ccm.c.o \
-$(UBUILD)/user/kits/crypto/kdf.c.o: $(UBUILD)/%.c.o: %.c $(UFLAGS_FILE)
+$(UBUILD)/user/kits/crypto/kdf.c.o \
+$(UBUILD)/user/kits/crypto/ed25519.c.o: $(UBUILD)/%.c.o: %.c $(UFLAGS_FILE)
 	@mkdir -p $(dir $@)
 	$(CC) $(BEARSSL_IFLAGS) $(UCFLAGS) -MMD -MP -c $< -o $@
 
@@ -2133,9 +2135,9 @@ TEST_CRYPTO_SRCS := tools/test_crypto.c user/kits/crypto/crypto.c \
                     user/kits/crypto/md4.c user/kits/crypto/cmac.c user/kits/crypto/ccm.c \
                     user/kits/crypto/kdf.c user/kits/crypto/blake2s.c \
                     user/kits/crypto/blake2b.c user/kits/crypto/argon2.c \
-                    user/kits/crypto/secret.c
+                    user/kits/crypto/secret.c user/kits/crypto/ed25519.c
 TEST_CRYPTO_BEARSSL := $(addprefix runtime/upstream/bearssl/src/, \
-                    aead/ccm.c mac/hmac.c hash/md5.c hash/sha2small.c \
+                    aead/ccm.c mac/hmac.c hash/md5.c hash/sha2small.c hash/sha2big.c \
                     symcipher/aes_common.c symcipher/aes_ct64.c \
                     symcipher/aes_ct64_enc.c symcipher/aes_ct64_ctrcbc.c \
                     symcipher/aes_x86ni.c symcipher/aes_x86ni_ctrcbc.c) \

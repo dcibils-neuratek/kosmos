@@ -45479,3 +45479,32 @@ with them fixed: `host`, `x86-lock`, `x86-autologin`, `x86-lockpage` and
 passed. `x86-jetski` failed once, reading its menu's line before the line
 had arrived whole - a race in `run_jetski.py`, on the roadmap - and passed
 alone straight after.
+
+## 18.1075 Ed25519 in the Crypto Kit - SSH S1
+
+0.12.168 (`docs/ssh.md` S1). `ed25519.c`: a public key from a 32-byte
+seed, a signature, and its check, RFC 8032 section 5.1. It stands on two
+things that were here: X25519's field arithmetic, moved from `crypto.c`
+into `fe25519.h` so both curves include one copy, and BearSSL's SHA-512,
+which every image carries and SMB already hashes with - so the SHA-512
+`ssh.md` planned to write was not written. Points are added with the
+complete formula for a = -1, a scalar multiplied by a ladder of conditional
+swaps so signing takes the same time whatever the secret, and `d`, `2d`,
+the root of -1 and the base point are computed from their definitions at
+each call rather than typed in as limbs.
+
+`tools/test_crypto.c` holds it to RFC 8032's three vectors of 7.1 - the
+public key, the signature to the byte, and the check - and to a fourth
+whose 300-byte message spans SHA-512's blocks, signed by OpenSSL 4.1 on
+this Mac, which agreed with the RFC's three before they were typed in. Five
+forgeries are refused: a message changed by a bit, R changed, S changed,
+S + L (the same scalar, the form RFC 8032 forbids) and a public key whose y
+is the prime. And a key of its own signs and verifies. Its two controls:
+with the strict-S check taken out, S + L is taken; with `2d` made `d`,
+every vector fails. Natively and through Rosetta; `test_wireguard` and
+`test_keyfile`, which link `crypto.c` too, pass with the field arithmetic
+moved.
+
+`host` (where `test_crypto` runs), `x86-tun` (WireGuard's X25519 on a
+machine), `x86-tls`, `x86-keyring` and `x86-lock-keyring` passed, in 144 s
+side by side; both images build.

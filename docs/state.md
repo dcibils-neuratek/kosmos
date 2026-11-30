@@ -397,8 +397,11 @@ lock.
   an SSH Kit in C for `sshd` and `ssh`. Diego took 1-3, 7 and 8 as
   recommended and changed three: the host key outside the password's seal,
   Telnet stays, and `vi` must work - a VT Kit and a grid in the Terminal.
-- **Next**: SSH's S1, SHA-512 and Ed25519 in the Crypto Kit; then the
-  clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
+- **0.12.168, Ed25519** (SSH S1): in the Crypto Kit on X25519's field
+  arithmetic, now `fe25519.h`, and BearSSL's SHA-512 - no second SHA-512.
+  RFC 8032's vectors, one of OpenSSL's, five forgeries refused. 18.1075.
+- **Next**: SSH's S2, the SSH Kit's transport, held to a conversation
+  recorded from OpenSSH; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
   when Diego wants to try the login there.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about

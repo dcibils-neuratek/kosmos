@@ -24,7 +24,7 @@ SFTP for files, and a real terminal at the other end, so `vi` works.
 Every protocol choice is what OpenSSH on the Mac picks first,
 so nothing has to be configured on either side. Most of the cryptography
 is already in the Crypto Kit, put there for WireGuard: X25519, ChaCha20
-and Poly1305. What is new is **Ed25519** and **SHA-512**.
+and Poly1305. What is new is **Ed25519**, built on 30 November (S1).
 
 **The hard part is not the protocol. It is being sure it is secure.** A
 cipher that uses the wrong nonce, or a signature checked over the wrong
@@ -80,7 +80,7 @@ What a person can do with it:
   sshd (Lua program) --- SSH Kit (C) ---- ssh (Lua program)
      |    |    |            |
      |    |    |            +-- Crypto Kit (C): X25519, ChaCha20, Poly1305,
-     |    |    |                SHA-256, and new: SHA-512, Ed25519
+     |    |    |                SHA-256, and new: Ed25519 (on BearSSL's SHA-512)
      |    |    +-- the shell's sessions: remoteshell.lua (from telnetd)
      |    +-- SFTP: the namespace, as every program reaches files
      +-- the keyring: `login` (the password, L5), `ssh` (the host key,
@@ -119,18 +119,24 @@ against recorded conversations, which is what makes it testable at all.
   the packets only. What they mean - a path opened, read, listed - is
   `sshd`'s, through the namespace.
 
-### The Crypto Kit - `user/kits/crypto/`, C, two additions
+### The Crypto Kit - `user/kits/crypto/`, C, one addition
 
-- **SHA-512** (FIPS 180-4), which Ed25519 hashes with. BearSSL has one, but
-  BearSSL is the TLS Kit's and is linked only where TLS is; the Crypto Kit
-  is where a primitive any program can use lives, and a SHA-512 written
-  beside its SHA-256 is about a hundred lines held to NIST's vectors.
-  Whether to take BearSSL's instead is a question for when it is written -
-  the premise says the same code twice is a defect, and here it would be
-  twice in the tree but never twice in one image.
-- **Ed25519** (RFC 8032): sign and verify, on the field arithmetic X25519
-  already has. Held to RFC 8032's vectors, in `tools/test_crypto.c` with
-  the others.
+- **Ed25519** (RFC 8032), `ed25519.c`: `ed25519_public`, `ed25519_sign`
+  and `ed25519_verify`. **Built on 30 November (S1)**, on what was there:
+  - **X25519's field arithmetic**, moved out of `crypto.c` into
+    `fe25519.h` so both curves include the one copy;
+  - **BearSSL's SHA-512**, `br_sha512_*`. This said a SHA-512 would be
+    written beside the kit's SHA-256, on the belief that BearSSL is linked
+    only where TLS is. It is in every image - SMB's 3.1.1 already hashes
+    with it, and the kit's own header lists it among what is called
+    directly - so a second one would be the copy the premise calls a
+    defect.
+
+  Strict as RFC 8032 has it: an `S` not below the group's order, and a
+  public key or an `R` not below the prime, are refused. Held in
+  `tools/test_crypto.c` to RFC 8032's three vectors, a fourth signed by
+  OpenSSL 4.1 over 300 bytes, and five forgeries refused; its two
+  controls - the strict-S check taken out, `2d` made `d` - each fail it.
 
 ### `sshd` - `user/bin/programs/sshd.lua`, Lua, new
 
@@ -291,8 +297,8 @@ Diego answered on 30 November: 1, 2, 3, 7 and 8 as recommended; 4, 5 and
 Each leaves a permanent test, and each layer's vectors pass before the
 next is written.
 
-- **S1. SHA-512 and Ed25519** in the Crypto Kit, held to NIST's and RFC
-  8032's vectors in `tools/test_crypto.c`.
+- **S1. Ed25519** in the Crypto Kit, on BearSSL's SHA-512, held to RFC
+  8032's vectors in `tools/test_crypto.c`. **Built on 30 November.**
 - **S2. The SSH Kit's transport**: version exchange, the binary packet
   protocol, `curve25519-sha256`, `chacha20-poly1305@openssh.com`, key
   derivation. A host test replays a conversation recorded from OpenSSH,
