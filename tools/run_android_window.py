@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+"""Android's screen in a Kosmos window: Android's A3 (`docs/android.md`).
+
+The machine of A2 (`run_android_boot.py`, `tools/android_suite.py`), with
+`cage` running `waydroid show-full-ui` - Android's whole screen as one
+Wayland window, drawn by SwiftShader, through `cage` and virtio-gpu into the
+screen region the Linux window shows. Held to:
+
+  * **booted**, as A2 is;
+  * **the launcher's pixels in the window**: QEMU's own screen, read where
+    the window says its picture is, drawn in many colours - Android's home
+    screen, not cage's black or Linux's console;
+  * **a click opens an application**: the launcher's icons and where each
+    is, as Android itself reports them (uiautomator, through the guest's
+    watcher); one of them clicked with QEMU's tablet - through Kosmos's
+    pointer, the window, virtio-input, `cage` and Waydroid - and the
+    activity in front changing from the launcher to another package's;
+  * **the picture following it**: the window's picture changed after.
+
+**Long, and outside the gate**, like A2, and longer: Android draws its
+launcher in software after it boots, and uiautomator and dumpsys each take
+a while on one emulated core - expect an hour or more under TCG.
+
+The screens are kept in `build/gate/arm-android-window*.ppm`, with what it
+said and Waydroid's accounts as `arm-android-window.*`.
+
+Usage: run_android_window.py <image>
+"""
+
+import os
+import re
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import android_suite as A                                     # noqa: E402
+import run_screenshot as R                                    # noqa: E402
+
+APP = "dbus-run-session waydroid show-full-ui"
+SCREEN = "800x600"
+# An icon clicked is one of these where the launcher has one, so a run is
+# like the last; any labelled icon when it has none of them.
+PREFERRED = ("Settings", "Files", "Clock", "Calculator", "Gallery", "Contacts", "Calendar")
+
+
+def main():
+    image = sys.argv[1]
+    disk, repo = A.prepare("android-window", tell=True)
+    httpd = A.serve(repo)
+    guest = A.machine(image, disk)
+    failed, checks = [], 0
+
+    def check(ok, complaint):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failed.append(complaint)
+
+    def colours(px, py, pw, ph):
+        width, height, pixel = R.pixel_reader(guest.screendump())
+        return {pixel(x, y) for y in range(py, py + ph, 8) for x in range(px, px + pw, 8)}
+
+    def fronts(since):
+        return re.findall(r"kosmos-android: front (\S+)", guest.seen[since:].replace("\r", ""))
+
+    try:
+        at = A.open_android(guest, httpd.server_address[1], APP, SCREEN)
+        A.set_up(guest, at, check, APP)
+        took = A.booted(guest, at, check, 7200)
+        shown = A.until(guest, r"linux: picture at (\d+),(\d+), (\d+)x(\d+)", at, 60)
+        check(shown is not None, "the window never said where its picture is: %r" % guest.seen[-800:])
+
+        if took is not None and shown:
+            px, py, pw, ph = (int(v) for v in shown.groups())
+
+            # The launcher, drawn: many colours where cage's black was.
+            many, deadline = 0, time.monotonic() + 1800
+
+            while time.monotonic() < deadline:
+                many = len(colours(px, py, pw, ph))
+
+                if many >= 40:
+                    break
+
+                time.sleep(20)
+
+            check(many >= 40, "Android's launcher was not drawn in the window: %d colours" % many)
+
+            with open(os.path.join(A.logs(), "arm-android-window-launcher.ppm"), "wb") as f:
+                f.write(guest.screendump())
+
+            size = A.until(guest, r"kosmos-android: display Physical size: (\d+)x(\d+)", at, 900)
+            check(size is not None, "Android did not say its display's size: %r" % guest.seen[-800:])
+
+            # The icons, as Android sees them, and the launcher in front.
+            listed = A.until(guest, r"kosmos-android: (no icons[^\n]*|uiautomator said[^\n]*|front \S+)",
+                             at, 1800)
+            icons = re.findall(r"kosmos-android: icon \[(\d+),(\d+)\]\[(\d+),(\d+)\] ([^\n]+)",
+                               guest.seen[at:].replace("\r", ""))
+            check(icons, "Android reported no icons on its launcher: %r"
+                  % (listed.group(0) if listed else guest.seen[-800:]))
+            launcher = A.until(guest, r"kosmos-android: front (\S+)", at, 600)
+            check(launcher is not None, "Android never said what is in front: %r" % guest.seen[-800:])
+
+            if icons and size and launcher:
+                aw, ah = int(size.group(1)), int(size.group(2))
+                home = launcher.group(1).split("/")[0]
+                pick = next((i for i in icons if i[4].strip() in PREFERRED), icons[0])
+                l, t, r, b = (int(v) for v in pick[:4])
+                x, y = px + (l + r) // 2 * pw // aw, py + (t + b) // 2 * ph // ah
+                width, height, _ = R.pixel_reader(guest.screendump())
+                before = colours(px, py, pw, ph)
+                opened = None
+
+                # A press and a release a tenth apart - a tap, not a hold -
+                # and once more after Back if nothing opened.
+                for attempt in range(2):
+                    mark = len(guest.seen)
+                    guest.mouse_to(*R._to_tablet(x, y, width, height))
+                    time.sleep(0.5)
+                    guest.mouse_button(True)
+                    time.sleep(0.1)
+                    guest.mouse_button(False)
+                    end = time.monotonic() + 600
+
+                    while time.monotonic() < end and opened is None:
+                        time.sleep(5)
+                        guest._read_available()
+                        opened = next((f for f in fronts(mark) if f.split("/")[0] != home), None)
+
+                    if opened:
+                        break
+
+                    guest.sendkey("esc")
+                    time.sleep(30)
+
+                check(opened is not None,
+                      "clicking %r at %d,%d did not open an application - in front: %r"
+                      % (pick[4], x, y, fronts(at)[-3:]))
+
+                if opened:
+                    time.sleep(30)
+                    after = colours(px, py, pw, ph)
+                    check(len(before ^ after) >= 10,
+                          "the window's picture did not change when %s opened" % opened)
+
+            with open(os.path.join(A.logs(), "arm-android-window.ppm"), "wb") as f:
+                f.write(guest.screendump())
+
+        check("linux: serial: kosmos-session: ended" not in guest.seen[at:],
+              "the session ended while Android was running: %r" % guest.seen[-1500:])
+    finally:
+        transcript = guest.seen
+        guest.close()
+        httpd.shutdown()
+
+    A.keep(transcript, disk, "arm-android-window")
+
+    if failed:
+        print("FAIL: %d of %d checks on Android's screen in a Kosmos window:" % (len(failed), checks))
+        for f in failed:
+            print("  " + f)
+        lines = [l for l in transcript.replace("\r", "").split("\n") if "kosmos-android:" in l]
+        print("--- what Android's session said ---\n" + "\n".join(lines[-40:]))
+        print("--- the guest said ---\n" + transcript[-4000:])
+        return 1
+
+    print("PASS: %d checks on Android's screen in a Kosmos window (LineageOS 20 by Waydroid in "
+          "cage, drawn by SwiftShader into the Linux window; an icon clicked through Kosmos's "
+          "pointer and virtio-input, and its application in front)" % checks)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

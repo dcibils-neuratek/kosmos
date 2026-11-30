@@ -6,8 +6,14 @@ purpose". He asked it once before, on 10 October ("can we create a virtual
 machine environment to run android apps?"), and `roadmap.md` answered then
 that the only fitting shape is a whole Android, Linux kernel and all, as a
 guest - with no hypervisor yet to put it on. There is one now. This is the
-analysis, for Diego to decide on. **Nothing here is built, and nothing here
-is agreed.**
+analysis, for Diego to decide on. **Agreed the same night** (Diego: "Also
+the android app a support with waydroid per your suggestion"): route (a)
+and D1-D7 as proposed below - Waydroid in a sandbox and disk of its own,
+SwiftShader, F-Droid first and GApps offered at setup, `libndk_translation`
+on the PCs only - on an ARM machine Android's arm64 image runs ARM
+applications as they are, with nothing translated (Diego: "If kosmos is
+running on arm then no need for translation") - one Android screen in one window - and A1-A3 started under QEMU
+by a lane. A1-A3 are written and not yet booted (*A1-A3, written*).
 
 The short answer: **much easier than in October, because the hard half -
 a hypervisor, a Linux guest with a disk, a screen, a keyboard, a pointer
@@ -95,7 +101,14 @@ on the monitor's bare PC (no APIC, no ACPI, no PCI - it is a generic distro
 kernel and should, but `virt` is the one that has been tried), and whether
 `virtio_mmio.device=` on the command line still finds the devices when
 `virtio_mmio` is a module loaded from the initramfs rather than built in.
-Both are a boot away.
+**The second is answered, from the kernels' own configurations, and the
+answer is no** (29 November, A1): x86-64's `lts` is built without
+`CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES` and without `CONFIG_OF`, so it has no
+way to hear where the devices are - the monitor names them on the command
+line (`vmm_x86.c`) because a PC sandbox has no device tree and no ACPI.
+ARM is untouched by this: there the monitor writes a device tree, which
+`lts` reads like `virt` does. What it costs, and the choices, are under
+*A1-A3, written*, below.
 
 ### (b) A whole Android as its own guest - not now
 
@@ -222,10 +235,12 @@ resource already is.
   new. It serves Linux as much as Android.
 - **Network.** Works as Epiphany's does: Waydroid's bridge and NAT inside
   the guest, out through `vmmnet.c` and Kosmos's stack.
-- **Storage.** Waydroid's system and vendor images (roughly a gigabyte
-  together) and Android's userdata live on `/Sandboxes/linux.img`, the
-  32 GB disk decided for Linux. A second disk for Android is a choice, not
-  a need. APKs from Kosmos: `/Home/Downloads` is shared already, so
+- **Storage.** Android's userdata lives on a disk of its own,
+  `/Sandboxes/android.img` (D2). Waydroid's system and vendor images -
+  2.4 GB unpacked, 1.06 GB as the zips Waydroid publishes - travel in the
+  sandbox's image, beside its kernel and modloop, and Waydroid reads them
+  from there through the image's share; they are never copied onto the
+  disk (*A1-A3, written*). APKs from Kosmos: `/Home/Downloads` is shared already, so
   `waydroid app install` on a file there is the first "install from
   Tracker".
 - **Google Play and Google's services.** Waydroid offers images with GApps;
@@ -340,6 +355,196 @@ size of G6-G7 again.
 the M700 (A4 answers it, cheaply); whether venus can be made to run on
 Kosmos's `anv` (A9, expensive to answer); Play Integrity, which cannot be
 answered and should be expected to fail.
+
+## A1-A3, written (29 November 2026)
+
+**A1 runs in the gate since 0.12.161** (`arm-sandbox-androidbinder`,
+`testing.md` 18.1068). A2 and A3 are written and not yet run: each is an
+hour or more under TCG and wants about 10 GB of this Mac's disk, which had
+7.9 GB free that night.
+
+Written by a lane under QEMU's ARM machine, and not booted yet: the main
+session runs them (*For the main session*, below). What each piece is, and
+what was found on the way, read from the files themselves.
+
+**The kernel needed no download.** Alpine's 3.24.2 netboot tarball, which
+`tools/alpine.py` already fetches and holds to its sum, carries
+`vmlinuz-lts`, `initramfs-lts` and `modloop-lts` beside `virt`'s, for both
+architectures. Its `config-6.18.52-0-lts` has `ANDROID_BINDER_IPC=y`,
+`ANDROID_BINDERFS=y` and `ANDROID_BINDER_DEVICES="binder,hwbinder,vndbinder"`;
+`EROFS_FS`, `OVERLAY_FS`, `BRIDGE`, `VETH`, `NF_TABLES` and `NF_NAT` as
+modules, all in `modloop-lts`; and the namespaces, cgroups, seccomp and
+`MEMFD_CREATE` LXC and Android ask for. The arm64 `vmlinuz-lts` is the same
+EFI zboot wrapping as `virt`'s, 40 MB unwrapped.
+
+**Two things `lts` does differently**, and how each is met:
+
+- **Its built-ins.** `lts` builds the framebuffer and the backlight into
+  the kernel on both machines, and DRM and `i2c-core` too on x86-64, where
+  `virt` has them as modules. `alpine.py` reads the initramfs's own
+  `modules.builtin` and leaves a module out when the kernel already has it,
+  so one list of modules serves both kernels. This replaces the x86-64
+  special case for `virtio_mmio`, which is in `virt`'s `modules.builtin`
+  there.
+- **Its devices on a PC.** On ARM the monitor's device tree names them and
+  `lts` finds them. On x86-64 `lts` has no `VIRTIO_MMIO_CMDLINE_DEVICES` and
+  no device tree support, and the monitor offers no ACPI, so the kernel
+  would boot and find no disk, network or screen. `alpine.py --arch x86_64
+  --kernel lts` refuses, saying why. **This is A4's first problem**, before
+  anything is measured on the M700. The ways out, for Diego to choose
+  between when A4 comes: a kernel built here from `virt`'s configuration
+  with binder added - one `make` of Linux, kept in `build/downloads` like
+  the other ported sources; or ACPI in `vmm_x86.c`, a DSDT naming each
+  device as `LNRO0005`, which `virtio_mmio` matches - more work in the
+  monitor, and it would let any distribution kernel boot there.
+
+**Android's images travel in the sandbox's image.** Waydroid would fetch
+them itself, 1.06 GB of zips unpacked to 2.4 GB on the guest's disk; on
+Kosmos that is every block a `diskfs` transaction, and under TCG hours.
+So `tools/android_image.py` fetches the two zips on the Mac, holds each to
+the SHA-256 Waydroid publishes for it (its OTA channel's `id`, which
+Waydroid's own `images.py` checks a download against), unpacks
+`system.img` and `vendor.img`, and they go in the image's `android/`
+folder. The session points Waydroid at them through its *preinstalled
+images* path, `/etc/waydroid-extra/images`, and reads them through the
+image's share where they are. When an image has no `android/system.img`,
+the session lets Waydroid fetch from its servers instead, with a
+`channels.cfg` from `android/` when one is there - that path is written,
+and no suite uses it yet.
+
+The pins, read from `ota.waydro.id` on 29 November:
+
+| | Zip | Bytes | SHA-256 | Image inside |
+|---|---|---|---|---|
+| system | `lineage-20.0-20260927-VANILLA-waydroid_arm64-system.zip` | 912,267,974 | `5fb8179e...dfdd1591619295994ad321217f03bb1dcfc53a7` | `system.img`, 1,994,985,472 |
+| vendor | `lineage-20.0-20261022-MAINLINE-waydroid_arm64-vendor.zip` | 147,676,229 | `89d5fb9a...9524f9d1df052b51c83fb3` | `vendor.img`, 421,629,952 |
+
+The sums are given whole in `tools/android_image.py`. The images' sizes
+came from each zip's central directory, its last 64 KB fetched by range.
+
+**Waydroid's packages**, from Alpine 3.24's index as kept on the Mac:
+`waydroid` 1.6.2-r0 in `community` depends on `dnsmasq gbinder-python
+iptables kmod lxc py3-dbus py3-gobject3 py3-pyclip python3`; with the
+session's own packages and `dbus` that is 129 packages, 113 MB to fetch,
+326 MB installed. `tools/alpine_repo.py` resolves and serves them as it does
+Epiphany's.
+
+**The session** (`tools/alpine.py`, `ANDROID`): on a disk with `waydroid`
+on it, and only there, it mounts `/run` in memory and cgroup2 for LXC, loads
+the modules Waydroid's network and root want, starts the system bus,
+runs `waydroid init` once and sets `ro.hardware.egl=swiftshader` and
+`ro.hardware.gralloc=default` in `waydroid.cfg`'s `[properties]` -
+Waydroid's own documented setting for a machine without 3D - then starts
+the container service and waits for it on the bus before `cage` starts.
+`cage` then runs what the window was given: `waydroid session start` for
+A2, `waydroid show-full-ui` for A3; both make the session themselves. A
+watcher asks Android for `sys.boot_completed` every ten seconds and says
+`kosmos-android: booted` on the console when it is 1, which the Linux
+window passes on. With `.kosmos-android-tell` in Linux's Downloads it also
+says the display's size, the launcher's icons with their bounds (by
+`uiautomator dump`), and the activity in front each time it changes.
+Linux's disks, without Waydroid, run exactly as before.
+
+**Nothing in Lua changed.** The Linux window already takes `--app`,
+`--packages`, `--repo`, `--memory` and `--disk`; it names its image
+`alpine`, so the suites give Android's image that name on their own
+`/Home`.
+
+### What to expect under TCG
+
+- **A1**: two boots of a task, about two to four minutes in all. `lts`
+  is a larger kernel than `virt` and probes more on the way up.
+- **A2**: the first run makes a 2 GB disk (about five to eight minutes, by
+  the browser suite's rate), installs 129 packages (ten to twenty minutes:
+  the browser's 277 took most of its hour), then boots Android. That boot
+  is the unknown: on real hardware Waydroid's LineageOS 20 is up in 20 to
+  40 seconds, and the machine here runs Linux under Kosmos's EL2 on one
+  emulated core with SwiftShader, where 20 to 50 times slower is likely -
+  so ten minutes to an hour. **Half an hour to an hour and a half in
+  all**, which is why it is outside the gate. The suite waits two hours
+  for the boot before it gives up.
+- **A3**: A2 and then SwiftShader drawing the launcher, `uiautomator` and
+  `dumpsys` on the same core: an hour or more.
+- **The first run on a Mac** also fetches the 1.06 GB of zips and unpacks
+  them; after that they are kept in `build/downloads/waydroid`. Each run's
+  `/Home` image is about 5.5 GB in the scratch directory, since
+  `system.img` is in it, so about 10 GB free is wanted.
+
+### The risks, plainly
+
+- **Never booted.** Every piece is read from its source - the kernels'
+  configurations and `modules.builtin`, Waydroid 1.6.2's own Python, the
+  OTA listings - and none of it has run. The likeliest places to fail
+  first are below.
+- **2 GB files through `/Home`.** The host's `kfs.lua` reads each file whole
+  into a string to put it on the disk image, so `system.img` is a 2 GB Lua
+  string on the Mac; and inside, Waydroid loop-mounts it over virtio-fs
+  (`vmmfs.c`), whose reads beyond 2 GB and 4 GB offsets have not been
+  exercised by anything before.
+- **Waydroid's network is not optional.** Its container start runs
+  `waydroid-net.sh` and fails if it fails: a bridge, `dnsmasq`, and NAT by
+  `nft` or `iptables`. The modules are loaded first; whether busybox and
+  `kmod` find every one `nft` asks for is untried.
+- **The system bus** needs the `messagebus` user, which `dbus`'s install
+  script makes - inside `apk add --root`, which has run Epiphany's scripts
+  but never `dbus`'s.
+- **lmkd and PSI.** `lts` has `PSI_DEFAULT_DISABLED=y`, so `/proc/pressure`
+  is missing unless the kernel line says `psi=1`, and the monitor's line
+  takes only `kosmos.*` words. Android's low-memory killer then falls back
+  or complains; whether that stops a boot is not known.
+- **The click.** `uiautomator` is in AOSP's base system and should be in
+  LineageOS's; if it is missing the suite fails saying so, and a fixed
+  position for a launcher icon would be the fallback. A press and release
+  under TCG could arrive far enough apart to be a long press; the suite
+  presses Back and tries once more.
+- **x86-64** (A4) cannot use Alpine's `lts` at all, as above.
+
+## For the main session (A1 folded in, 0.12.161)
+
+**Files**: `tools/alpine.py` changed; new `tools/android_image.py`,
+`tools/android_suite.py`, `tools/run_android_binder.py`,
+`tools/run_android_boot.py`, `tools/run_android_window.py`; this section.
+
+**The suites**, each on the ARM image the `arm-sandbox-*` suites use:
+
+    python3 tools/run_android_binder.py build/kosmos.elf     # A1, minutes
+    python3 tools/run_android_boot.py build/kosmos.elf       # A2, about an hour
+    python3 tools/run_android_window.py build/kosmos.elf     # A3, an hour or more
+
+- `run_android_binder.py` proves the one kernel question: with `lts`,
+  binderfs mounted and `binder`, `hwbinder`, `vndbinder` made, its devices
+  found with `virtio_mmio` a module; with `virt`, the control, no binder.
+  Short enough for the gate - as `arm-sandbox-androidbinder`, beside
+  `arm-sandbox-linux` in `tools/gate.py`, with its subjects in
+  `tools/suite_subjects.py`, if that is wanted.
+- `run_android_boot.py` proves Android boots on Kosmos's devices: Waydroid
+  set up from this Mac, `sys.boot_completed` 1, memfd and SwiftShader as
+  decided, and Android's network reaching Kosmos's gateway.
+- `run_android_window.py` proves the screen and the pointer: the launcher's
+  pixels in the window, an icon clicked and its application in front.
+- Both long ones keep the serial line and Waydroid's own logs in
+  `build/gate/arm-android-*`, and say every `kosmos-android:` line when
+  they fail.
+
+**The ordinary sandbox suites need running too**, since every image's
+initramfs changed: `/init` now carries the image's folder into the root
+when it holds `android/`, and `kosmos/android.sh` is in every initramfs,
+read only on a disk with Waydroid. `arm-sandbox-linux`, `arm-sandboxwin`,
+`arm-sandbox-linuxwin` and `arm-sandbox-linuxsetup` should pass unchanged.
+
+**Changes in Lua the lane did not make**, for when Android is a thing a
+person opens and not only a suite:
+
+- `user/bin/apps/linux.lua`: `--image NAME` (it says `alpine`, in `IMAGE`
+  and `s.image`) and `--name NAME` (its sandbox is always `linux`, and a
+  second window looks for the title `Linux`) - so Android's image and
+  `/Sandboxes/android.img` run as a sandbox of their own beside Linux, as
+  D2 decided. Its setup panel's third step says "Alpine and the browser",
+  which for Android should say Waydroid.
+- `user/lib/sandboxes.lua`: if lmkd turns out to need it, a way to put
+  `psi=1` on the guest's kernel line; today a word must be `kosmos.NAME=`.
+- Installing the image as a package (`pkg install android`) is A8's, with
+  the 2.4 GB of images in it.
 
 ## Recommendation
 

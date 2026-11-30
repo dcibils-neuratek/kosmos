@@ -24,6 +24,16 @@ same but for its console, the 16550's `ttyS0`; and `virtio_mmio` is built
 into that kernel rather than a module. The sums are Alpine's, from its
 `latest-releases.yaml` for x86_64, read 13 October.
 
+**And `--kernel lts`** (`docs/android.md` A1, 29 November): the same
+release's other kernel, `vmlinuz-lts`, with its own `initramfs-lts` and
+`modloop-lts` - all three in the netboot tarball already held to its sum.
+It is Alpine's general kernel, and it has binder and binderfs built in,
+which Android needs and `virt` leaves out. ARM only: on x86-64 it cannot
+be told where its devices are, and says so. `--no-modloop` leaves the
+modloop out, for a suite that never mounts it.
+
+    python3 tools/alpine.py --kernel lts build/sandboxes/android
+
 Fetched into `build/downloads/alpine` once and kept; written to the folder
 given as `Image` and `initramfs` - the minirootfs as a newc archive with an
 `/init` of ours - which is an image folder as `/Home/Sandboxes/Images/<name>`
@@ -58,6 +68,14 @@ RELEASES = {
 }
 
 ARCH = "aarch64"
+# **Which of the release's kernels** (`docs/android.md` A1): `virt`, built for
+# virtual machines and what every sandbox has booted, or `lts`, Alpine's
+# general kernel, which has what `virt` leaves out for Android - binder and
+# binderfs built in, with `binder`, `hwbinder` and `vndbinder` made at mount.
+# Both are in the netboot tarball, held to its one sum; each brings its own
+# initramfs and modloop, whose modules load only into it.
+KERNELS = ("virt", "lts")
+KERNEL = "virt"
 
 
 def mirror():
@@ -92,25 +110,25 @@ def fetched(name, sha):
 
 
 def kernel():
-    """The arm64 Image inside the netboot tarball's zboot `vmlinuz-virt` -
-    or, for x86-64, the bzImage itself."""
+    """The arm64 Image inside the netboot tarball's zboot `vmlinuz-<kernel>`
+    - or, for x86-64, the bzImage itself."""
     with tarfile.open(fetched(*release("netboot"))) as t:
-        zboot = t.extractfile("boot/vmlinuz-virt").read()
+        zboot = t.extractfile("boot/vmlinuz-%s" % KERNEL).read()
 
     if ARCH == "x86_64":
         if zboot[0x202:0x206] != b"HdrS" or not (zboot[0x236] & 1):
-            raise SystemExit("alpine: vmlinuz-virt is not a bzImage with a 64-bit entry")
+            raise SystemExit("alpine: vmlinuz-%s is not a bzImage with a 64-bit entry" % KERNEL)
 
         return zboot
 
     if zboot[0:2] != b"MZ" or zboot[4:8] != b"zimg" or zboot[24:28] != b"gzip":
-        raise SystemExit("alpine: vmlinuz-virt is not a gzip zboot image")
+        raise SystemExit("alpine: vmlinuz-%s is not a gzip zboot image" % KERNEL)
 
     offset, size = struct.unpack_from("<II", zboot, 8)
     image = zlib.decompress(zboot[offset:offset + size], 16 + zlib.MAX_WBITS)
 
     if image[56:60] != b"ARM\x64":
-        raise SystemExit("alpine: what vmlinuz-virt holds is not an arm64 Image")
+        raise SystemExit("alpine: what vmlinuz-%s holds is not an arm64 Image" % KERNEL)
 
     return image
 
@@ -226,9 +244,14 @@ if [ "$(arg kosmos.root)" = 1 ]; then
         share=$(arg kosmos.share$i)
         [ -n "$share" ] || continue
         at=$(unhex "${share%%:*}")
-        [ "$at" = /kosmos/image ] && continue
+        # The image's own folder stays behind - but for an image carrying
+        # Android's system and vendor images (`docs/android.md` A2), which
+        # Waydroid reads from it where it is rather than from a copy on
+        # the disk.
+        [ "$at" = /kosmos/image ] && [ ! -d /kosmos/image/android ] && continue
         mkdir -p "/newroot$at" && mount --move "$at" "/newroot$at"
     done
+    cp /kosmos/android.sh /newroot/kosmos/android.sh
     app=$(unhex "$(arg kosmos.app)")
     cat > /newroot/kosmos/session <<SESSION
 #!/bin/sh
@@ -238,6 +261,14 @@ mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs devtmpfs 
 # and fell over at the first key (the M700, 15 October 2026).
 mkdir -p /dev/shm && mount -t tmpfs -o mode=1777,nosuid,nodev shm /dev/shm
 mkdir -p /dev/pts /run /tmp && mount -t devpts devpts /dev/pts
+# Android (docs/android.md A2): on a disk with Waydroid on it, what it
+# needs before anything else starts - /run in memory and the cgroups LXC
+# mounts into its container - and, once seatd is up, the container itself
+# (/kosmos/android.sh). A disk without Waydroid never reads the file.
+# (No backquotes here either, for the reason given below.)
+if [ -f /kosmos/android.sh ] && command -v waydroid >/dev/null; then
+    ANDROID=1; . /kosmos/android.sh; android_prepare
+fi
 hostname "${name:-linux}"
 ip link set lo up
 if [ -e /sys/class/net/eth0 ]; then
@@ -270,6 +301,7 @@ udevd --daemon && udevadm trigger && udevadm settle
 seatd -g video >/dev/null 2>&1 &
 export XDG_RUNTIME_DIR=/run/xdg HOME=/root WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 mkdir -p \\$XDG_RUNTIME_DIR && chmod 700 \\$XDG_RUNTIME_DIR
+[ -n "\\$ANDROID" ] && android_start
 # The browser is Kosmos's only one here: not asked to be the default.
 if command -v glib-compile-schemas >/dev/null && [ -d /usr/share/glib-2.0/schemas ]; then
     printf '[org.gnome.Epiphany]\\nask-for-default=false\\n' > /usr/share/glib-2.0/schemas/90-kosmos.gschema.override
@@ -318,6 +350,161 @@ exec poweroff -f
 """
 
 
+# **Android in the session** (`docs/android.md` A2, A3): read by the session
+# a Linux disk boots into, and only on a disk with Waydroid installed. In
+# two halves, because /run must be in memory before seatd puts its socket
+# there, and the container must be listening before `cage` starts what
+# talks to it - `waydroid session start`, or `waydroid show-full-ui`.
+#
+#   android_prepare   /run in memory, cgroup2 for LXC
+#   android_start     the modules Waydroid's network and root want, the
+#                     system bus, `waydroid init` once - from the image's
+#                     `android/` folder when it carries system.img and
+#                     vendor.img, from Waydroid's own servers when not -
+#                     SwiftShader set, the container started, and a watcher
+#                     saying on the console when Android has booted.
+#
+# What it says begins `kosmos-android:`, which the Linux window passes on
+# with `--tell`. Waydroid's own accounts are kept beside cage's in Linux's
+# Downloads - Kosmos's own - where a test reads them after.
+#
+# With `.kosmos-android-tell` in those Downloads, the watcher also says the
+# display's size, the launcher's icons and where each is (by uiautomator),
+# and which activity is in front each time it changes - what a test needs
+# to click one and see it open. Without it, nothing is polled after boot.
+ANDROID = rb"""# Android, by Waydroid, in a Kosmos sandbox (docs/android.md). Sourced by
+# /kosmos/session; written by tools/alpine.py.
+android_prepare() {
+    mount -t tmpfs -o mode=755,nosuid,nodev run /run
+    mkdir -p /sys/fs/cgroup && mount -t cgroup2 cgroup2 /sys/fs/cgroup
+}
+
+android_say() { echo "kosmos-android: $*" > /dev/@CONSOLE@; }
+
+android_start() {
+    LOGS=/root/Downloads
+    [ -d "$LOGS" ] || LOGS=/tmp
+    began=$(cut -d. -f1 /proc/uptime)
+    # Its network's bridge and NAT, its root's overlay and loop: modules
+    # from the modloop, loaded before Waydroid asks rather than on demand.
+    for m in loop overlay erofs bridge veth tun nf_tables nft_chain_nat nft_masq nft_compat \
+             nf_nat nf_conntrack iptable_nat iptable_filter iptable_mangle xt_MASQUERADE \
+             xt_CHECKSUM xt_tcpudp xt_conntrack xt_addrtype; do
+        modprobe -q "$m" 2>/dev/null
+    done
+    mkdir -p /run/dbus /var/lib/dbus
+    dbus-uuidgen --ensure
+    dbus-daemon --system --fork || android_say "failed: the system bus would not start"
+    # Its images: carried by the sandbox's image, or fetched by Waydroid.
+    if [ -f /kosmos/image/android/system.img ] && [ -f /kosmos/image/android/vendor.img ]; then
+        mkdir -p /etc/waydroid-extra && ln -sfn /kosmos/image/android /etc/waydroid-extra/images
+        android_say "images: the sandbox image's own"
+    else
+        if [ -f /kosmos/image/android/channels.cfg ]; then
+            mkdir -p /usr/share/waydroid-extra
+            cp /kosmos/image/android/channels.cfg /usr/share/waydroid-extra/channels.cfg
+        fi
+        android_say "images: from Waydroid's servers"
+    fi
+    if [ ! -d /var/lib/waydroid/rootfs ] || [ ! -f /var/lib/waydroid/waydroid.cfg ]; then
+        android_say "setting Android up"
+        if ! waydroid init > "$LOGS/.kosmos-waydroid-init.log" 2>&1; then
+            android_say "failed: waydroid init - $(tail -n 1 "$LOGS/.kosmos-waydroid-init.log")"
+            return 1
+        fi
+        # Drawn in software: the screen is virtio-gpu's 2D, and a render
+        # node, where there is one, has no 3D behind it (docs/android.md, D3).
+        python3 -c '
+import configparser
+p = "/var/lib/waydroid/waydroid.cfg"
+c = configparser.ConfigParser()
+c.read(p)
+if "properties" not in c:
+    c["properties"] = {}
+c["properties"]["ro.hardware.gralloc"] = "default"
+c["properties"]["ro.hardware.egl"] = "swiftshader"
+with open(p, "w") as f:
+    c.write(f)
+'
+        waydroid upgrade --offline >> "$LOGS/.kosmos-waydroid-init.log" 2>&1
+        android_say "set up in $(( $(cut -d. -f1 /proc/uptime) - began )) s"
+    fi
+    rm -f "$LOGS/.kosmos-waydroid.log"
+    waydroid container start > "$LOGS/.kosmos-waydroid.log" 2>&1 &
+    # Listening before anything asks it: `session start` gives up at once
+    # on a container service that is not on the bus yet.
+    waited=0
+    until python3 -c 'import dbus, sys; sys.exit(0 if dbus.SystemBus().name_has_owner("id.waydro.Container") else 1)' 2>/dev/null; do
+        sleep 2; waited=$((waited + 2))
+        if [ "$waited" -ge 900 ]; then
+            android_say "failed: the container service never listened - $(tail -n 1 "$LOGS/.kosmos-waydroid.log")"
+            return 1
+        fi
+    done
+    android_say "container service listening after $waited s"
+    android_watch &
+}
+
+# Android's own word for having booted, asked of it in its container.
+android_prop() { waydroid shell -- getprop "$1" 2>/dev/null | tr -d '\r' | tail -n 1; }
+
+android_watch() {
+    t=0
+    until [ "$(android_prop sys.boot_completed)" = 1 ]; do
+        sleep 10; t=$((t + 10))
+        [ $((t % 60)) = 0 ] && android_say "booting, $t s"
+        if [ "$t" -ge 7200 ]; then
+            android_say "failed: not booted after $t s - $(tail -n 1 /var/lib/waydroid/waydroid.log 2>/dev/null)"
+            return
+        fi
+    done
+    android_say "booted, sys.boot_completed=1 after $(( $(cut -d. -f1 /proc/uptime) - began )) s"
+    android_say "memfd $(android_prop sys.use_memfd), egl $(android_prop ro.hardware.egl), gralloc $(android_prop ro.hardware.gralloc)"
+    # The container's network, through Waydroid's bridge and NAT, to the
+    # sandbox's gateway - Kosmos's.
+    if waydroid shell -- ping -c 1 -W 10 10.0.3.2 >/dev/null 2>&1; then
+        android_say "network: the gateway answered"
+    else
+        android_say "network: the gateway did not answer"
+    fi
+    [ -e "$LOGS/.kosmos-android-tell" ] || return
+    android_say "display $(waydroid shell -- wm size 2>/dev/null | tr -d '\r' | tail -n 1)"
+    # The launcher's icons, and where each is: what uiautomator sees on the
+    # screen, a line an icon - its bounds and its label.
+    sleep 20
+    waydroid shell -- uiautomator dump /data/local/tmp/kosmos-ui.xml > /tmp/kosmos-ui.say 2>&1
+    waydroid shell -- cat /data/local/tmp/kosmos-ui.xml > /tmp/kosmos-ui.xml 2>/dev/null
+    python3 -c '
+import sys, xml.etree.ElementTree as E
+try:
+    nodes = E.parse("/tmp/kosmos-ui.xml").iter("node")
+except Exception as e:
+    print("no icons: %s" % e)
+    sys.exit()
+n = 0
+for x in nodes:
+    label = x.get("text") or x.get("content-desc") or ""
+    if x.get("clickable") == "true" and label and "launcher" in (x.get("package") or ""):
+        print("icon %s %s" % (x.get("bounds"), label))
+        n += 1
+if n == 0:
+    print("no icons: none clickable with a label")
+' 2>&1 | while read -r line; do android_say "$line"; done
+    [ -s /tmp/kosmos-ui.xml ] || android_say "uiautomator said: $(tail -n 1 /tmp/kosmos-ui.say)"
+    # What is in front, each time it changes.
+    front=
+    while sleep 10; do
+        now=$(waydroid shell -- dumpsys activity activities 2>/dev/null | grep -m 1 -E 'topResumedActivity|mResumedActivity' \
+              | grep -o '[A-Za-z][A-Za-z0-9_.]*/[A-Za-z0-9_.$]*' | head -n 1)
+        if [ -n "$now" ] && [ "$now" != "$front" ]; then
+            front=$now
+            android_say "front $front"
+        fi
+    done
+}
+"""
+
+
 # **The modules a sandbox's devices need**, from Alpine's own initramfs for
 # its `virt` kernel - where `virtio_mmio`, `fuse`, `virtiofs` and
 # `virtio_net` are modules rather than built in - and `virtio_blk`, a
@@ -346,21 +533,28 @@ MODULES = ("kernel/drivers/virtio/virtio_mmio.ko", "kernel/fs/fuse/fuse.ko",
            # And its modloop, every other module (L4).
            "kernel/fs/squashfs/squashfs.ko", "kernel/drivers/block/loop.ko")
 # Built in on one architecture and a module on another: taken when there.
+# Beyond these, a module the kernel has built in is left out by name - its
+# own `modules.builtin` says which - so `lts`, with the framebuffer, DRM on
+# x86-64 and `i2c-core` in the kernel, takes the same list as `virt`.
 OPTIONAL = ("backlight.ko",)
-KERNEL_VERSION = "6.18.52-0-virt"
+RELEASE = "6.18.52-0"
+
+
+def kernel_version():
+    return "%s-%s" % (RELEASE, KERNEL)
 
 
 def modules():
-    """{name: bytes} of `MODULES`, out of the netboot's `initramfs-virt` -
-    a gzip of a newc archive."""
+    """{name: bytes} of `MODULES`, out of the netboot's `initramfs-<kernel>`
+    - a gzip of a newc archive."""
     import gzip
 
     with tarfile.open(fetched(*release("netboot"))) as t:
-        archive = gzip.decompress(t.extractfile("boot/initramfs-virt").read())
+        archive = gzip.decompress(t.extractfile("boot/initramfs-%s" % KERNEL).read())
 
-    found, i = {}, 0
-    wanted = {"usr/lib/modules/%s/%s" % (KERNEL_VERSION, m): m.rsplit("/", 1)[1] for m in MODULES
-              if not (ARCH == "x86_64" and m.endswith("virtio_mmio.ko"))}
+    found, entries, i = {}, {}, 0
+    top = "usr/lib/modules/%s/" % kernel_version()
+    wanted = {top + m: m.rsplit("/", 1)[1] for m in MODULES}
 
     while archive[i:i + 6] == b"070701":
         namesize = int(archive[i + 94:i + 102], 16)
@@ -369,8 +563,8 @@ def modules():
         j = i + 110 + namesize
         j += (-j) % 4
 
-        if name in wanted:
-            found[wanted[name]] = archive[j:j + filesize]
+        if name in wanted or name == top + "modules.builtin":
+            entries[name] = archive[j:j + filesize]
 
         if name == "TRAILER!!!":
             break
@@ -378,10 +572,17 @@ def modules():
         i = j + filesize
         i += (-i) % 4
 
-    missing = [m for m in wanted.values() if m not in found and m not in OPTIONAL]
+    builtin = set(entries.get(top + "modules.builtin", b"").decode().split())
+
+    for path, module in wanted.items():
+        if path in entries:
+            found[module] = entries[path]
+
+    missing = [m for path, m in wanted.items()
+               if m not in found and m not in OPTIONAL and path[len(top):] not in builtin]
 
     if missing:
-        raise SystemExit("alpine: initramfs-virt has no %s" % ", ".join(missing))
+        raise SystemExit("alpine: initramfs-%s has no %s" % (KERNEL, ", ".join(missing)))
 
     return found
 
@@ -434,14 +635,17 @@ def initramfs():
 
             ino += 1
 
-    parts.append(newc("init", 0o100755, INIT.replace(b"@CONSOLE@", release("console").encode()),
-                      ino=ino))
+    console = release("console").encode()
+    parts.append(newc("init", 0o100755, INIT.replace(b"@CONSOLE@", console), ino=ino))
 
     # In a folder of their own: Alpine's `/lib` is a link to `usr/lib`,
     # which the kernel's unpacker does not follow - archived under it, they
     # were not there.
     parts.append(newc("kosmos", 0o040755, ino=ino + 8, nlink=2))
     parts.append(newc("kosmos/modules", 0o040755, ino=ino + 9, nlink=2))
+    # What the session runs for Android, on a disk with Waydroid (A2).
+    parts.append(newc("kosmos/android.sh", 0o100755, ANDROID.replace(b"@CONSOLE@", console),
+                      ino=ino + 3))
 
     for k, (module, data) in enumerate(sorted(modules().items())):
         parts.append(newc("kosmos/modules/" + module, 0o100644, data, ino=ino + 10 + k))
@@ -456,18 +660,45 @@ def initramfs():
     return b"".join(parts)
 
 
+def config():
+    """The chosen kernel's own configuration, from the same tarball."""
+    with tarfile.open(fetched(*release("netboot"))) as t:
+        return t.extractfile("boot/config-%s" % kernel_version()).read().decode()
+
+
 def main():
-    global ARCH
+    global ARCH, KERNEL
 
     args = sys.argv[1:]
 
-    if "--arch" in args:
-        at = args.index("--arch")
-        ARCH = args[at + 1] if at + 1 < len(args) else ""
-        del args[at:at + 2]
+    for flag in ("--arch", "--kernel"):
+        if flag in args:
+            at = args.index(flag)
+            value = args[at + 1] if at + 1 < len(args) else ""
+            del args[at:at + 2]
+
+            if flag == "--arch":
+                ARCH = value
+            else:
+                KERNEL = value
 
     if ARCH not in RELEASES:
         raise SystemExit("alpine: --arch is aarch64 or x86_64")
+
+    if KERNEL not in KERNELS:
+        raise SystemExit("alpine: --kernel is %s" % " or ".join(KERNELS))
+
+    # **What the monitor can tell this kernel.** On ARM the devices are in
+    # the device tree; on x86-64 there is none, and no ACPI either, so they
+    # are named on the command line (`vmm_x86.c`, `virtio_mmio.device=`) -
+    # which a kernel built without `VIRTIO_MMIO_CMDLINE_DEVICES` ignores.
+    # Alpine's `lts` for x86-64 is such a kernel: it would boot and find no
+    # disk, no network and no screen (`docs/android.md`, A4).
+    if ARCH == "x86_64" and "CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES=y" not in config():
+        raise SystemExit("alpine: Alpine's %s kernel for x86_64 cannot be told where its "
+                         "virtio devices are - it has no VIRTIO_MMIO_CMDLINE_DEVICES, and a "
+                         "sandbox on a PC has no device tree or ACPI (docs/android.md, A4)"
+                         % KERNEL)
 
     named = [a for a in args if not a.startswith("--")]
     out = named[0] if named else os.path.join(ROOT, "build", "sandboxes", "alpine")
@@ -484,15 +715,20 @@ def main():
 
     # Every module its kernel has (`docs/linux.md` L4), for a sandbox that
     # mounts it - Linux on Kosmos, whose disk wants ext4 and its input evdev.
-    with tarfile.open(fetched(*release("netboot"))) as t:
-        modloop = t.extractfile("boot/modloop-virt").read()
+    # Left out with `--no-modloop`, for a suite that boots only the
+    # initramfs: `lts`'s is 264 MB.
+    modloop = b""
 
-    with open(os.path.join(out, "modloop"), "wb") as f:
-        f.write(modloop)
+    if "--no-modloop" not in args:
+        with tarfile.open(fetched(*release("netboot"))) as t:
+            modloop = t.extractfile("boot/modloop-%s" % KERNEL).read()
+
+        with open(os.path.join(out, "modloop"), "wb") as f:
+            f.write(modloop)
 
     print("alpine: Image, %d bytes, initramfs, %d bytes, and modloop, %d bytes - "
-          "Alpine 3.24.2 for %s, in %s"
-          % (len(image), len(archive), len(modloop), ARCH, out))
+          "Alpine 3.24.2's %s kernel (%s) for %s, in %s"
+          % (len(image), len(archive), len(modloop), KERNEL, kernel_version(), ARCH, out))
 
 
 if __name__ == "__main__":

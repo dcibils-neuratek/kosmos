@@ -45247,3 +45247,19 @@ to two rows; it has four now. And `tools/run_pictures.py` (W5a's suite)
 was overwritten by the new check's first draft and put back from git
 before anything ran on it.
 
+## 18.1068 Binder in the sandbox's kernel - Android A1
+
+0.12.161, the Android lane's A1 folded in (`docs/android.md`).
+`tools/alpine.py` can build an image for Waydroid, and every initramfs's
+`/init` carries the image's folder into the root when it holds
+`android/`. `arm-sandbox-androidbinder` (`run_android_binder.py`), new in
+the gate: with Alpine's `lts` kernel, binderfs mounted and `binder`,
+`hwbinder` and `vndbinder` made, its devices found with `virtio_mmio` a
+module; with `virt`, the control, no binder. 10 checks in 17 s.
+
+Since every initramfs changed, the other sandbox suites ran beside it:
+`arm-sandbox` 222/222, `arm-sandbox-linux`, `arm-sandboxwin`,
+`arm-sandbox-linuxwin` and `arm-sandbox-linuxsetup` all pass unchanged.
+A2 (Android booted) and A3 (its window) are written and not run: an hour
+each, and about 10 GB of disk the Mac did not have free.
+

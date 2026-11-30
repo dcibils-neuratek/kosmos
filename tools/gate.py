@@ -468,6 +468,10 @@ SUITES = [
     # And Alpine Linux in one: the ordinary image at EL2, `sandbox run alpine`
     # with Alpine's kernel and userland on a disk (`docs/virtualization.md` V3).
     Suite("arm-sandbox-linux", ["python3", "tools/run_sandbox.py", ARM]),
+    # **Binder in the guest's kernel** (`docs/android.md` A1): with `lts`,
+    # binderfs mounted and its three devices made; with `virt`, the control,
+    # none. Android's two long suites, A2 and A3, are run by hand.
+    Suite("arm-sandbox-androidbinder", ["python3", "tools/run_android_binder.py", ARM]),
 
     # And the Sandboxes window, by the pointer and the keyboard (S2).
     Suite("arm-sandboxwin", ["python3", "tools/run_sandboxwin.py", ARM]),

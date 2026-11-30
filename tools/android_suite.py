@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+#  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+"""What Android's two long suites share (`docs/android.md` A2, A3): a
+`/Home` with Android's sandbox image on it, this Mac serving Alpine's
+packages, the ARM machine started, and the Linux window opened on Android's
+own disk - set up the first time, then booted from it into `cage`.
+
+**The image** is the one the Linux window starts, `Sandboxes/Images/alpine`,
+made with Alpine's `lts` kernel (`tools/alpine.py --kernel lts`: binder, A1)
+and carrying Android's images in `android/` (`tools/android_image.py`), which
+the session points Waydroid at. The Linux window names that image itself, so
+a suite gives it Android's under that name; Linux and Android side by side,
+on two images and two sandboxes, waits on the window learning `--image` and
+`--name` (`docs/android.md`, *For the main session*).
+
+**The disk** is `/Home/Sandboxes/android.img`, 2 GB - Alpine, Waydroid and
+Android's userdata; the images stay in the image's folder. **The memory** is
+3 GB, D2's figure, in a 4 GB machine.
+
+Not a suite itself: `run_android_boot.py` and `run_android_window.py` are.
+"""
+
+import functools
+import http.server
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import run_screenshot as R                                   # noqa: E402
+import scratch                                               # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+# What the first run installs: Linux's session, a bus, and Waydroid - which
+# brings LXC, Python, dnsmasq, iptables and gbinder with it (`waydroid` in
+# Alpine 3.24's community repository, 1.6.2-r0).
+PACKAGES = "alpine-base eudev seatd cage wlr-randr dbus font-dejavu waydroid"
+DISK = "/Home/Sandboxes/android.img"
+DISK_MB = 2048
+MEMORY = 3072
+
+
+def logs():
+    os.makedirs(os.path.join(ROOT, "build", "gate"), exist_ok=True)
+    return os.path.join(ROOT, "build", "gate")
+
+
+def prepare(name, tell=False):
+    """The /Home folder and its disk image, and this Mac's copy of Alpine's
+    packages. Answers (disk image, repository folder), or exits saying why."""
+    folder = scratch.path(name + "-home")
+    disk = scratch.path(name + "-home.img")
+    image = os.path.join(folder, "Sandboxes", "Images", "alpine")
+
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(image)
+
+    with open(os.path.join(image, "package.txt"), "w") as f:
+        f.write("name        alpine\ntitle       Android, by Waydroid\nkind        sandbox\n"
+                "about       Alpine Linux 3.24.2's lts kernel, with LineageOS 20's images\n")
+
+    # What the guest's watcher reads to say more than "booted" (alpine.py).
+    os.makedirs(os.path.join(folder, "Downloads"))
+
+    if tell:
+        open(os.path.join(folder, "Downloads", ".kosmos-android-tell"), "w").close()
+
+    repo = None
+
+    for step in ([sys.executable, os.path.join(HERE, "alpine.py"), "--kernel", "lts", image],
+                 [sys.executable, os.path.join(HERE, "android_image.py"), os.path.join(image, "android")],
+                 [sys.executable, os.path.join(HERE, "alpine_repo.py"), "aarch64"]
+                 + PACKAGES.split() + ["e2fsprogs"]):
+        made = subprocess.run(step, capture_output=True, text=True)
+
+        if made.returncode != 0:
+            raise SystemExit("FAIL: %s would not run:\n%s%s"
+                             % (os.path.basename(step[1]), made.stdout, made.stderr))
+
+        sys.stderr.write(made.stderr)
+
+        if step[1].endswith("alpine_repo.py"):
+            repo = made.stdout.strip()
+
+    # Room for what is in the folder - Android's images are 2.4 GB of it -
+    # and the disk the window makes, with some to spare.
+    held = sum(os.path.getsize(os.path.join(top, f)) for top, _, files in os.walk(folder) for f in files)
+    home_mb = held * 105 // 100 // (1024 * 1024) + DISK_MB + 768
+    made = subprocess.run([sys.executable, os.path.join(HERE, "homeimage.py"), folder, disk, str(home_mb)],
+                          capture_output=True, text=True)
+
+    if made.returncode != 0:
+        raise SystemExit("FAIL: homeimage.py would not run:\n%s%s" % (made.stdout, made.stderr))
+
+    return disk, repo
+
+
+def serve(folder):
+    """A folder served from this Mac, which QEMU gives the guest at 10.0.2.2."""
+    httpd = http.server.ThreadingHTTPServer(
+        ("0.0.0.0", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=folder))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+
+
+def machine(image, disk):
+    R.virtualize("4G")
+    R.extra_args(image, ["-drive", "file=%s,format=raw,if=none,id=home" % disk,
+                         "-device", R.device(image, "blk") + ",drive=home",
+                         "-netdev", "user,id=net0",
+                         "-device", R.device(image, "net") + ",netdev=net0"])
+    return R.Guest(image, 120)
+
+
+def until(guest, pattern, since, seconds):
+    """A pattern in what the machine said since a point, or None in time."""
+    end = time.monotonic() + seconds
+
+    while time.monotonic() < end:
+        found = re.search(pattern, guest.seen[since:].replace("\r", ""))
+
+        if found:
+            return found
+
+        time.sleep(1)
+        guest._read_available()
+
+    return None
+
+
+def open_android(guest, port, app, screen):
+    """The network up, then the Linux window opened on Android's disk with
+    `app` in `cage`. Answers where in the transcript it began."""
+    guest.wait_for("kosmos> ", "reached a prompt")
+    at = len(guest.seen)
+    guest.type('for _ = 1, 100 do local i = fs.net_info("/Network") if i and i.address '
+               'and i.address ~= "\\0\\0\\0\\0" then break end sys.sleep(25) end print("NET" .. "-UP")')
+    until(guest, r"NET-UP", at, 60)
+
+    at = len(guest.seen)
+    guest.type('wm linux:--tell %s --memory %d --disk %s --disk-mb %d --app "%s" '
+               '--packages "%s" --repo http://10.0.2.2:%d/v3.24'
+               % (screen, MEMORY, DISK, DISK_MB, app, PACKAGES, port))
+    return at
+
+
+def set_up(guest, at, check, app):
+    """The window's first run, said as it goes: its disk made, Alpine and
+    Waydroid installed, and Linux booted from the disk into `cage`."""
+    check(until(guest, r"linux: Making Linux's disk, %d of %d MB" % (DISK_MB, DISK_MB), at, 1200)
+          is not None, "the window did not make Android's disk: %r" % guest.seen[-800:])
+    check(until(guest, r"linux: set up", at, 3600) is not None,
+          "Alpine and Waydroid were not installed onto Android's disk: %r" % guest.seen[-2000:])
+    check(until(guest, r"linux: serial: kosmos-session: cage " + re.escape(app), at, 900) is not None,
+          "Linux did not start from Android's disk into cage: %r" % guest.seen[-2000:])
+
+
+def booted(guest, at, check, seconds):
+    """Android set up, its container listening, and booted - by its own
+    word, `sys.boot_completed`. Answers the seconds it said it took."""
+    said = until(guest, r"kosmos-android: (container service listening|failed: [^\n]*)", at, 1800)
+    check(said is not None and said.group(1).startswith("container"),
+          "Waydroid's container service did not start: %r"
+          % (said.group(0) if said else guest.seen[-2000:]))
+
+    if not said or not said.group(1).startswith("container"):
+        return None
+
+    said = until(guest, r"kosmos-android: (booted, sys\.boot_completed=1 after (\d+) s|failed: [^\n]*)",
+                 at, seconds)
+    check(said is not None and said.group(1).startswith("booted"),
+          "Android did not boot - sys.boot_completed never 1: %r"
+          % (said.group(0) if said else guest.seen[-2000:]))
+
+    if not said or not said.group(2):
+        return None
+
+    return int(said.group(2))
+
+
+def keep(transcript, disk, name):
+    """What the run said, and Waydroid's own accounts off the /Home disk -
+    read on this Mac once the machine has stopped."""
+    with open(os.path.join(logs(), name + ".serial"), "w", errors="replace") as f:
+        f.write(transcript)
+
+    for log in (".kosmos-waydroid-init.log", ".kosmos-waydroid.log", ".kosmos-cage.log"):
+        subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
+                        "get", disk, "/Home/Downloads/" + log,
+                        os.path.join(logs(), name + log.replace(".kosmos-", "."))],
+                       capture_output=True, cwd=ROOT)

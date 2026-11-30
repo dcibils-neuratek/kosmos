@@ -581,6 +581,9 @@ suite("x86-modelspage", "app", ["app:assistant", "lib:models.lua", "lib:download
 # Sandboxes (ARM, at EL2).
 # ---------------------------------------------------------------------------
 
+suite("arm-sandbox-androidbinder", "core", [SANDBOX, "files:tools/alpine.py", "files:tools/android_*.py",
+                                           "files:tools/run_android_binder.py"],
+      "run_android_binder.py: binderfs and its three devices in the lts kernel, none in virt")
 suite("arm-sandbox-linux", "core", [SANDBOX, "files:tools/alpine.py"],
       "run_sandbox.py: Alpine in a VM - sandbox run/images, a shell, exit code, starts with Kosmos")
 suite("arm-sandboxwin", "app", ["app:sandboxes", SANDBOX],
