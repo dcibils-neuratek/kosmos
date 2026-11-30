@@ -306,8 +306,10 @@ kfs journals and which costs the same for a 2 GB home as for an empty one:
 `/System`. Each step looks before it moves (the source there, the
 destination not), so a power cut between two leaves a disk the next boot
 finishes. `/System/.moved` is written last. The first person's short name
-is `opt/kosmos/person` from the boot line when it has one, and otherwise
-`owner`, which People can rename later. A disk whose `/Home` is in memory
+is **the user name typed on the first-password sheet** (`login.md` D16,
+30 November 2026), kept in `/Keyring/people` since 0.12.163; on a disk with
+nobody there, `opt/kosmos/person` from the boot line, and otherwise `owner`,
+which People can rename later. A disk whose `/Home` is in memory
 (`home_in_memory`) has one person, in memory, as today.
 
 **Programs still say `/Home`.** That is why the folder is renamed on the

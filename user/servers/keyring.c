@@ -204,6 +204,38 @@ static struct job job;
 static volatile uint32_t job_posted;
 static bool busy;
 static uint64_t worker_token;
+
+/*
+ * **A token a door thread stamps what it forwards with**, so the main
+ * thread knows a message came from its own thread and not from a holder of
+ * its endpoint. Drawn from the entropy source; on a machine that has none -
+ * no RDRAND and no virtio-rng - made from the counter instead, and said.
+ * That is weaker, and only a server already holding the keyring's main
+ * endpoint could use it; a keyring whose doors never open is worse, since
+ * everybody who calls one waits for ever, the window manager first
+ * (`testing.md` 18.1069).
+ */
+static void tell(const char *a, unsigned long n, bool with_n, const char *b);
+
+static void make_token(uint64_t *t, unsigned which)
+{
+    static bool said;
+
+    if (kosmos_entropy(t, sizeof *t) == (long)sizeof *t && *t != 0) {
+        return;
+    }
+
+    *t = (kosmos_ticks() * 0x9e3779b97f4a7c15ull) ^ ((uint64_t)(which + 1) << 56) ^ (uint64_t)t;
+    if (*t == 0) {
+        *t = 1;
+    }
+
+    if (!said) {
+        said = true;
+        tell("no entropy on this machine; the doors' tokens are made from the counter", 0,
+             false, NULL);
+    }
+}
 static bool worker_open;
 
 /* The endpoint the window manager handed with its last `lock` request, to
@@ -2177,10 +2209,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
 
     /* The worker the hash runs on - only where a door can ask for one. */
     if (doors[4].ep >= 0 || doors[5].ep >= 0) {
-        while (worker_token == 0
-               && kosmos_entropy(&worker_token, sizeof worker_token)
-                  == (long)sizeof worker_token) {
-        }
+        make_token(&worker_token, DOORS);
 
         worker_open = worker_token != 0 && kosmos_thread_start(worker_main, 0) >= 0;
         if (!worker_open) {
@@ -2193,10 +2222,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
             continue;
         }
 
-        while (doors[d].token == 0
-               && kosmos_entropy(&doors[d].token, sizeof doors[d].token)
-                  == (long)sizeof doors[d].token) {
-        }
+        make_token(&doors[d].token, (unsigned)d);
 
         if (doors[d].token != 0 && kosmos_thread_start(door_main, (unsigned long)d) >= 0) {
             doors[d].open = true;

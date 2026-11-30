@@ -297,6 +297,27 @@ static int l_secret_length(lua_State *L)
     return 1;
 }
 
+/*
+ * `s:same(other)` - whether two secrets hold the same bytes: the
+ * first-password sheet's "typed twice" (`docs/login.md` L3), without either
+ * becoming a Lua string. Every byte is looked at whatever the first
+ * difference, so how long it takes says nothing of where they part.
+ */
+static int l_secret_same(lua_State *L)
+{
+    const struct crypto_secret *a = secret_at(L, 1);
+    const struct crypto_secret *b = secret_at(L, 2);
+    uint8_t differ = (uint8_t)(a->bytes != b->bytes);
+    size_t i;
+
+    for (i = 0; i < sizeof a->b; i++) {
+        differ |= (uint8_t)(a->b[i] ^ b->b[i]);
+    }
+
+    lua_pushboolean(L, differ == 0);
+    return 1;
+}
+
 static int l_secret_tostring(lua_State *L)
 {
     lua_pushfstring(L, "secret (%d characters)",
@@ -430,6 +451,7 @@ void kosmos_crypto_kit(lua_State *L)
         { "back",       l_secret_back },
         { "clear",      l_secret_clear },
         { "length",     l_secret_length },
+        { "same",       l_secret_same },
         { "send",       l_secret_send },
         { "__tostring", l_secret_tostring },
         { "__gc",       l_secret_gc },

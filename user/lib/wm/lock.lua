@@ -1,0 +1,790 @@
+-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- The lock screen (`docs/login.md`, step L3): a mode of the window manager,
+-- in a file of its own as `osd.lua` and `switcher.lua` are.
+--
+-- **It cannot be an application.** An application gets keys only when the
+-- window manager hands them over, and a lock that is an application is one
+-- a second application could cover or a key could get past. The window
+-- manager reads every key before any window does, and decides what the
+-- screen shows, so it is the one process that can promise nothing else
+-- hears the password and nothing else is seen.
+--
+-- **While it shows**, `OUT.locked` is true and:
+--   - the scene is this one picture, the blurred wallpaper with the lock
+--     drawn on it, and the pointer over it (`OUT.describe`): no window, no
+--     menu, no Deskbar - and so nothing for a VNC viewer either, which is
+--     shown the same scene;
+--   - every character goes here, before Super, the prefix, the shortcuts and
+--     the window in front (`wm/keys.lua`), and every raw key event but the
+--     volume's and the brightness's is dropped (`capture_key`), from the
+--     keyboard and from `/Running/wm/remote` alike;
+--   - a press reaches Restart and Shut Down and nothing else (`wm/pointer.lua`).
+--
+-- **The password is never a Lua string.** Each character goes into a
+-- `crypto.secret()`, 256 bytes in C that `send` writes into the request and
+-- zeroes; the field draws `length()` dots and nothing more.
+--
+-- **Nothing waits for the hash.** Return asks the keyring's `lock` door to
+-- UNLOCK, which it answers "taken" at once (`lockproto.h`); the keyring
+-- never calls this process, so the call closes no cycle. Argon2id runs on
+-- the keyring's worker thread, about a quarter of a second, and the keyring
+-- pulses `L.ep` when it is done; each pass looks there while a check is out,
+-- and then asks STATE for the verdict, which is answered at once.
+--
+-- What it does not do yet, and says so rather than pretending: the quarter
+-- second's fade (it opens at once), and the corner's battery, network and
+-- notifications' count.
+
+return function(ctx)
+  local OUT, W, H, px = ctx.OUT, ctx.W, ctx.H, ctx.px
+  local crypto = use("/Kosmos/Kits/crypto")
+  local clock = use("/Kosmos/Libraries/clock.lua")
+  local prefs = use("/Kosmos/Libraries/prefs.lua")
+
+  local OP_STATE, OP_UNLOCK, OP_SET = 1, 2, 3
+  local NONE, SEALED = 0, 1
+  local RIGHT, WRONG, FAILED = 2, 3, 4
+  local ERR_WAIT, ERR_NO_DISK = 5, 9
+  local PULSE_DONE = 0x4c4f434b
+  local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+
+  local L = {
+    door = ctx.door,                -- the keyring's `lock` door, or nil
+    ep = nil,                       -- where the keyring pulses
+    active = false,
+    state = NONE,
+    surface = nil,                  -- what the scene shows: back, then the lock
+    back = nil,                     -- the blurred wallpaper alone
+    field = nil,                    -- the password, as a secret
+    checking = false,
+    said = "",                      -- under the field
+    hint = "",
+    wait_until = 0,                 -- the counter when the next try may go
+    shake_until = 0,
+    minute = -1,
+    after = nil,                    -- what runs at the first unlock: the desktop
+    buttons = {},                   -- Restart and Shut Down, where drawn
+    hover = nil,
+    idle_minutes = 10,
+    last_touch = sys.ticks(),
+    holds = {},                     -- windows holding the idle lock off
+    mode = "lock",                  -- or "set": the first-password sheet
+    sheet = nil,                    -- the sheet's fields, while it shows
+  }
+
+  local INK, SOFT = 0xffe6eaf2, 0xb3e6eaf2
+  local STEM, ARMS = 0xff7fb0ff, 0xffff8a73
+
+  -- The time as large as an outline face goes: 64 pixels, the kit's limit
+  -- (`gfx.c`, `outline_load`), where the drawing has it nearer twice that.
+  local face_time = gfx.face("ibmplexsans-semibold", math.min(64, px(112)))
+                    or gfx.face("ibmplexsans", math.min(64, px(112))) or "title"
+  local face_date = gfx.face("ibmplexsans", px(26)) or "ui"
+  local face_name = gfx.face("ibmplexsanscondensed-semibold", px(46)) or face_date
+  local face_ui = gfx.face("ibmplexsans", px(17)) or "ui"
+
+  -- **The keyring asked how the machine stands**: a call it answers at once.
+  local function ask_state()
+    if not L.door then return nil end
+
+    local ok, r = pcall(function() return crypto.secret():send(L.door, OP_STATE) end)
+
+    if not ok or type(r) ~= "table" then return nil end
+
+    L.state = r.state
+    return r
+  end
+
+  --
+  -- **The K of the cover** (`assets/brand/kosmos-lockup-night.svg`): a stem
+  -- and two arms in a box of a hundred, leaning as `skewX(-10)
+  -- translate(9 0)` leans them, `size` pixels tall at `x`, `y`.
+  --
+  local function logo(s, x, y, size)
+    local k = size / 100
+    local lean = math.tan(math.rad(10))
+
+    local function at(px_, py_)
+      return x + (px_ + 9 - lean * py_) * k, y + py_ * k
+    end
+
+    local function shape(points, colour)
+      local xy = {}
+
+      for i = 1, #points, 2 do
+        local a, b = at(points[i], points[i + 1])
+        xy[#xy + 1] = math.floor(a + 0.5)
+        xy[#xy + 1] = math.floor(b + 0.5)
+      end
+
+      s:polygon(xy, colour)
+    end
+
+    shape({ 14, 12, 34, 12, 34, 88, 14, 88 }, STEM)
+    shape({ 86, 12, 62, 12, 36, 50, 60, 50 }, ARMS)
+    shape({ 36, 50, 60, 50, 88, 88, 64, 88 }, ARMS)
+
+    local name_x = math.floor(x + size * 1.05)
+    local name_y = math.floor(y + (size - gfx.height(face_name)) / 2)
+
+    s:text(name_x, name_y, "KOSMOS", INK, nil, face_name)
+  end
+
+  -- The wallpaper, blurred and darkened: what is behind the lock, and
+  -- nothing else, since a window drawn blurred would still show its shape.
+  local function make_back()
+    local back = gfx.surface{ w = W, h = H }
+
+    if not back then return nil end
+
+    back:fill(0, 0, W, H, ctx.desktop_colour())
+
+    local src, x, y, blurred = ctx.wallpaper()
+
+    if src then
+      local sw, sh = src:size()
+
+      if blurred then
+        back:blit(src, 0, 0, sw, sh, x, y)
+      else
+        local tmp = gfx.surface{ w = sw, h = sh }
+
+        if tmp and tmp:blur(src, px(18), 3) then back:blit(tmp, 0, 0, sw, sh, x, y) end
+        if tmp then tmp:free() end
+      end
+    end
+
+    back:wash(0, 0, W, H, 0x66000000)
+    return back
+  end
+
+  local function centred(s, text, y, colour, face)
+    local w = gfx.measure(text, face)
+
+    s:text((W - w) // 2, y, text, colour, nil, face)
+  end
+
+  -- Where the field is, shaken or not.
+  local FIELD_W, FIELD_H = px(320), px(44)
+
+  local function field_box()
+    local x = (W - FIELD_W) // 2
+    local y = H // 2 + px(40)
+    local now = sys.ticks()
+
+    if now < L.shake_until then
+      local left = (L.shake_until - now) * 1000 // HZ
+      x = x + math.floor(math.sin(left / 18) * px(10) * left / 300)
+    end
+
+    return x, y
+  end
+
+  local function seconds_left()
+    local left = L.wait_until - sys.ticks()
+
+    if left <= 0 then return 0 end
+
+    return (left + HZ - 1) // HZ
+  end
+
+  --
+  -- **The first-password sheet** (`docs/login.md`, *Setting the password*,
+  -- D1): *Choose a password for this machine* - the password twice, a hint
+  -- if wanted, *Not now*, and *Don't ask again*. Drawn here, by the window
+  -- manager, so the only processes that see a password typed at this
+  -- keyboard are this one and the keyring. The hint is kept in the clear,
+  -- so it is a Lua string; the two passwords are secrets, compared in C.
+  --
+  local SHEET_W = px(460)
+
+  local function sheet_rows()
+    local x = (W - SHEET_W) // 2
+    local y = H // 2 - px(150)
+    local rows = {}
+
+    for i, label in ipairs({ "Password", "Again", "Hint (optional)" }) do
+      rows[i] = { label = label, x = x, y = y + px(96) + (i - 1) * px(74), w = SHEET_W, h = FIELD_H }
+    end
+
+    return rows, x, y
+  end
+
+  local function draw_set(s)
+    local sh = L.sheet
+    local rows, x, y = sheet_rows()
+
+    centred(s, "Choose a password for this machine", y - px(20), INK, face_date)
+    centred(s, "Asked when Kosmos starts and when the screen is locked. At least eight",
+            y + px(16), SOFT, face_ui)
+    centred(s, "characters is better; a sentence is easier to remember than a word.",
+            y + px(16) + gfx.height(face_ui) + px(2), SOFT, face_ui)
+
+    L.targets = {}
+
+    for i, r in ipairs(rows) do
+      local lit = sh.focus == i
+
+      s:text(r.x + px(4), r.y - gfx.height(face_ui) - px(4), r.label, SOFT, nil, face_ui)
+      s:fill_round(r.x, r.y, r.w, r.h, lit and 0x40ffffff or 0x26ffffff, r.h // 2)
+      s:frame_round(r.x, r.y, r.w, r.h, lit and 0xccffffff or 0x59ffffff, r.h // 2)
+
+      local cy = r.y + r.h // 2
+
+      if i < 3 then
+        local n = sh.fields[i]:length()
+        local step = px(16)
+        local shown = math.min(n, (r.w - px(40)) // step)
+
+        for k = 0, shown - 1 do s:disc(r.x + px(22) + k * step, cy, px(5), INK) end
+      else
+        s:text(r.x + px(18), cy - gfx.height(face_ui) // 2, sh.hint, INK, nil, face_ui)
+      end
+
+      L.targets[#L.targets + 1] = { what = "field", n = i, x = r.x, y = r.y, w = r.w, h = r.h }
+    end
+
+    -- Don't ask again, a box and its words.
+    local last = rows[#rows]
+    local by = last.y + last.h + px(22)
+    local box = px(18)
+
+    s:frame_round(last.x + px(4), by, box, box, 0xccffffff, px(4))
+    if sh.dont_ask then s:fill_round(last.x + px(8), by + px(4), box - px(8), box - px(8), INK, px(2)) end
+    s:text(last.x + px(4) + box + px(10), by + (box - gfx.height(face_ui)) // 2,
+           "Don't ask again", INK, nil, face_ui)
+    L.targets[#L.targets + 1] = { what = "dont_ask", x = last.x, y = by - px(4),
+                                  w = px(200), h = box + px(8) }
+
+    -- What went wrong, or what is happening.
+    if sh.said ~= "" then
+      centred(s, sh.said, by + box + px(20), INK, face_ui)
+    end
+
+    -- Not now, and Set Password.
+    local bw, bh = px(150), px(40)
+    local bx = last.x + last.w - 2 * bw - px(16)
+    local byb = by + box + px(56)
+
+    for _, b in ipairs({ { "not_now", "Not now" }, { "set", "Set Password" } }) do
+      local lit = L.hover == b[1]
+      local fill = b[1] == "set" and (lit and 0xff5b8de8 or 0xff4a7bd6) or (lit and 0x40ffffff or 0x26ffffff)
+      local tw = gfx.measure(b[2], face_ui)
+
+      s:fill_round(bx, byb, bw, bh, fill, bh // 2)
+      s:text(bx + (bw - tw) // 2, byb + (bh - gfx.height(face_ui)) // 2, b[2], INK, nil, face_ui)
+      L.targets[#L.targets + 1] = { what = b[1], x = bx, y = byb, w = bw, h = bh }
+      bx = bx + bw + px(16)
+    end
+  end
+
+  --
+  -- **The whole lock, drawn**: the logo top left, the time and the date,
+  -- the field and what is said under it, and Restart and Shut Down. Drawn
+  -- whole each time it changes - a key, a second of a wait, a minute - over
+  -- the kept background, which is one blit; the blur is made once a lock.
+  --
+  local function draw()
+    local s = L.surface
+
+    if not s then return end
+
+    s:blit(L.back, 0, 0, W, H, 0, 0)
+
+    logo(s, px(48), px(40), px(64))
+
+    if L.mode == "set" then
+      draw_set(s)
+      ctx.add_damage(0, 0, W, H)
+      return
+    end
+
+    local now = clock.now()
+    local th = gfx.height(face_time)
+    local ty = H // 2 - px(40) - th - gfx.height(face_date) - px(8)
+
+    centred(s, clock.time_string(now), ty, INK, face_time)
+    centred(s, clock.date_string(now), ty + th + px(4), SOFT, face_date)
+
+    -- The field: a pane of frosted white, the dots, and a caret.
+    local fx, fy = field_box()
+
+    s:fill_round(fx, fy, FIELD_W, FIELD_H, 0x33ffffff, FIELD_H // 2)
+    s:frame_round(fx, fy, FIELD_W, FIELD_H, 0x66ffffff, FIELD_H // 2)
+
+    local n = L.field and L.field:length() or 0
+    local cy = fy + FIELD_H // 2
+
+    if L.checking then
+      centred(s, "Checking...", cy - gfx.height(face_ui) // 2, INK, face_ui)
+    elseif n == 0 then
+      local prompt = (L.state == NONE) and "Press Return to unlock" or "Password"
+
+      centred(s, prompt, cy - gfx.height(face_ui) // 2, 0x99e6eaf2, face_ui)
+    else
+      local step = px(16)
+      local shown = math.min(n, (FIELD_W - px(40)) // step)
+      local x0 = fx + (FIELD_W - shown * step) // 2 + step // 2
+
+      for i = 0, shown - 1 do s:disc(x0 + i * step, cy, px(5), INK) end
+    end
+
+    -- What is said under it: a wrong password, a wait, the hint.
+    local line = L.said
+    local wait = seconds_left()
+
+    if wait > 0 then
+      line = ("Try again in %d s"):format(wait)
+    end
+
+    local below = fy + FIELD_H + px(14)
+
+    if line ~= "" then centred(s, line, below, INK, face_ui) end
+    if L.hint ~= "" then
+      centred(s, "Hint: " .. L.hint, below + gfx.height(face_ui) + px(6), SOFT, face_ui)
+    end
+
+    -- Restart and Shut Down, as a Mac's lock has them.
+    local labels = { { "restart", "Restart" }, { "off", "Shut Down" } }
+    local gap, bw, bh = px(40), px(120), px(36)
+    local x = (W - (#labels * bw + (#labels - 1) * gap)) // 2
+    local y = H - px(110)
+
+    L.buttons = {}
+
+    for _, b in ipairs(labels) do
+      local lit = L.hover == b[1]
+
+      s:fill_round(x, y, bw, bh, lit and 0x40ffffff or 0x1fffffff, bh // 2)
+      local tw = gfx.measure(b[2], face_ui)
+      s:text(x + (bw - tw) // 2, y + (bh - gfx.height(face_ui)) // 2, b[2], INK, nil, face_ui)
+      L.buttons[#L.buttons + 1] = { what = b[1], x = x, y = y, w = bw, h = bh }
+      x = x + bw + gap
+    end
+
+    ctx.add_damage(0, 0, W, H)
+  end
+
+  --
+  -- **Shown**: `why` is "boot", "key", "menu" or "idle", for the log.
+  -- With no door - a window manager started without the keyring's - there
+  -- is nothing to check a password against, and it does not show.
+  --
+  function L.show(why, mode)
+    if L.active then return true end
+    if not L.door then
+      print("wm: no lock: this window manager was not handed the keyring's lock door")
+      return false
+    end
+
+    ask_state()
+
+    L.surface = gfx.surface{ w = W, h = H, shared = true }
+    L.back = L.surface and make_back()
+
+    if not (L.surface and L.back) then
+      if L.surface then L.surface:free() end
+      L.surface = nil
+      print("wm: no lock: no memory for its picture")
+      return false
+    end
+
+    L.ep = L.ep or sys.endpoint()
+    L.field = crypto.secret()
+    L.mode = mode or "lock"
+    L.sheet = (L.mode == "set")
+              and { fields = { crypto.secret(), crypto.secret() }, hint = "", focus = 1,
+                    dont_ask = false, said = "" } or nil
+    L.active, OUT.locked = true, true
+    L.checking, L.said, L.hint, L.hover = false, "", "", nil
+    L.minute = -1
+    if OUT.release_capture then OUT.release_capture("locked") end
+    draw()
+    if L.mode == "set" then
+      print("wm: the first-password sheet (" .. why .. ")")
+    else
+      print(("wm: locked (%s), %s"):format(why, L.state == NONE and "no password" or "a password"))
+    end
+    return true
+  end
+
+  -- **Open**: everything as it was, and the desktop started if the boot's
+  -- lock held it back.
+  local function open()
+    L.active, OUT.locked = false, false
+    L.checking = false
+    if L.field then L.field:clear() end
+    L.field = nil
+    if L.sheet then
+      L.sheet.fields[1]:clear()
+      L.sheet.fields[2]:clear()
+      L.sheet = nil
+    end
+    L.mode = "lock"
+    if L.surface then L.surface:free() end
+    if L.back then L.back:free() end
+    L.surface, L.back = nil, nil
+    L.last_touch = sys.ticks()
+    ctx.add_damage(0, 0, W, H)
+    print("wm: unlocked")
+
+    local after = L.after
+
+    L.after = nil
+    if after then after() end
+  end
+
+  local function submit()
+    if L.checking or seconds_left() > 0 then return end
+
+    if L.state == NONE then
+      open()
+      return
+    end
+
+    if L.field:length() == 0 then return end
+
+    local field = L.field
+
+    L.field = crypto.secret()
+
+    local ok, r = pcall(function() return field:send(L.door, OP_UNLOCK, { notify = L.ep }) end)
+
+    field:clear()
+
+    if not ok or type(r) ~= "table" then
+      L.said = "The keyring did not answer"
+      print("wm: the lock's UNLOCK went nowhere: " .. tostring(r))
+    elseif r.error == 0 then
+      L.checking, L.said = true, ""
+    elseif r.error == ERR_WAIT then
+      L.wait_until = sys.ticks() + r.wait * HZ
+      L.said = ""
+    else
+      L.said = ("The keyring refused it (%d)"):format(r.error)
+    end
+
+    draw()
+  end
+
+  -- **Set Password**: four characters at least, typed the same twice, then
+  -- SET - taken at once, hashed on the keyring's thread, and pulsed.
+  local function submit_set()
+    local sh = L.sheet
+
+    if L.checking then return end
+
+    local first, again = sh.fields[1], sh.fields[2]
+
+    if first:length() < 4 then
+      sh.said = "At least four characters"
+    elseif not first:same(again) then
+      sh.said = "The two passwords are not the same"
+      again:clear()
+      sh.focus = 2
+    else
+      local ok, r = pcall(function()
+        return crypto.secret():send(L.door, OP_SET, { fresh = first, hint = sh.hint, notify = L.ep })
+      end)
+
+      first:clear()
+      again:clear()
+      sh.focus = 1
+
+      if not ok or type(r) ~= "table" then
+        sh.said = "The keyring did not answer"
+      elseif r.error == 0 then
+        L.checking, sh.said = true, "Setting the password..."
+      elseif r.error == ERR_NO_DISK then
+        sh.said = "This machine has no disk to keep a password on"
+      else
+        sh.said = ("The keyring refused it (%d)"):format(r.error)
+      end
+    end
+
+    draw()
+  end
+
+  -- **Not now**: no lock, as before; asked again at the next boot unless
+  -- *Don't ask again* is ticked, which the Lock page can undo.
+  local function not_now()
+    if L.checking then return end
+
+    if L.sheet.dont_ask then
+      local kept = prefs.read("lock")
+
+      kept = type(kept) == "table" and kept or {}
+      kept.dont_ask = true
+      prefs.write("lock", kept)
+    end
+
+    print("wm: no password for now" .. (L.sheet.dont_ask and ", and not asked again" or ""))
+    open()
+  end
+
+  -- The verdict, once the keyring has pulsed.
+  local function verdict()
+    local r = ask_state()
+
+    L.checking = false
+
+    if L.mode == "set" then
+      if r and r.verdict == RIGHT then
+        print("wm: a password set for this machine")
+        open()
+        return
+      end
+
+      L.sheet.said = "It could not be set; try again"
+      draw()
+      return
+    end
+
+    if not r then
+      L.said = "The keyring did not answer"
+    elseif r.verdict == RIGHT then
+      open()
+      return
+    elseif r.verdict == WRONG then
+      L.said = "Wrong password"
+      L.shake_until = sys.ticks() + HZ * 3 // 10
+      L.hint = r.hint or ""
+      if (r.wait or 0) > 0 then L.wait_until = sys.ticks() + r.wait * HZ end
+      print(("wm: the lock: a wrong password, %d in a row, %d s to wait"):format(r.tries, r.wait))
+    elseif r.verdict == FAILED then
+      L.said = "It could not be checked; try again"
+    end
+
+    draw()
+  end
+
+  --
+  -- **A key, while it shows** - every byte the window manager read, and nil
+  -- at the end of a read (`wm/keys.lua`). An escape sequence - an arrow, a
+  -- Super chord - is read whole and dropped; Escape alone empties the field.
+  --
+  local esc = 0
+
+  function L.key(c)
+    L.last_touch = sys.ticks()
+
+    if c == nil then
+      if esc == 1 and L.mode == "set" then
+        esc = 0
+      elseif esc == 1 then
+        esc = 0
+        L.field:clear()
+        L.said = ""
+        draw()
+      end
+      return
+    end
+
+    if esc == 1 then
+      if c == 91 or c == 79 then esc = 2 return end    -- [ or O
+      esc = 0
+    elseif esc == 2 then
+      if c >= 0x20 and c <= 0x3f then return end         -- a parameter
+      esc = 0
+      if c == 90 and L.sheet then                        -- Shift-Tab: back a field
+        L.sheet.focus = (L.sheet.focus + 1) % 3 + 1
+        draw()
+      end
+      return                                             -- the sequence's end
+    end
+
+    if c == 27 then esc = 1 return end
+
+    if L.checking then return end
+
+    if L.mode == "set" then
+      local sh = L.sheet
+
+      if c == 13 or c == 10 then
+        submit_set()
+      elseif c == 9 then
+        sh.focus = sh.focus % 3 + 1
+        draw()
+      elseif c == 127 or c == 8 then
+        if sh.focus < 3 then
+          sh.fields[sh.focus]:back()
+        else
+          sh.hint = sh.hint:gsub("[\x80-\xbf]*[^\x80-\xbf]$", "")
+        end
+        draw()
+      elseif c >= 0x20 then
+        if sh.focus < 3 then
+          sh.fields[sh.focus]:add(string.char(c))
+        elseif #sh.hint < 120 then
+          sh.hint = sh.hint .. string.char(c)
+        end
+        sh.said = ""
+        draw()
+      end
+      return
+    end
+
+    if c == 13 or c == 10 then
+      submit()
+    elseif c == 127 or c == 8 then
+      L.field:back()
+      draw()
+    elseif c >= 0x20 then
+      if seconds_left() == 0 and L.field:add(string.char(c)) then
+        if L.said ~= "" then L.said = "" end
+        draw()
+      end
+    end
+  end
+
+  -- **The pointer**: Restart and Shut Down lit and pressed, nothing else.
+  local function button_at(x, y)
+    for _, b in ipairs(L.mode == "set" and (L.targets or {}) or L.buttons) do
+      if x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h then return b end
+    end
+  end
+
+  function L.pointer(x, y, pressed, moved)
+    if moved then
+      L.last_touch = sys.ticks()
+
+      local b = button_at(x, y)
+      local over = b and b.what or nil
+
+      if over ~= L.hover then
+        L.hover = over
+        draw()
+      end
+    end
+
+    if pressed then
+      local b = button_at(x, y)
+
+      if b and L.mode == "set" then
+        if b.what == "field" then
+          L.sheet.focus = b.n
+          draw()
+        elseif b.what == "dont_ask" then
+          L.sheet.dont_ask = not L.sheet.dont_ask
+          draw()
+        elseif b.what == "set" then
+          submit_set()
+        elseif b.what == "not_now" then
+          not_now()
+        end
+      elseif b then
+        print("wm: the lock's " .. b.what)
+        ctx.power(b.what)
+      end
+    end
+  end
+
+  -- **Each pass**: the pulse looked for while a check is out, the shake
+  -- and a wait drawn as they run, the time each minute, and - unlocked -
+  -- the idle lock.
+  local said_wait = 0
+
+  function L.tick()
+    if not L.active then
+      L.idle()
+      return
+    end
+
+    if L.checking then
+      local news = sys.receive(L.ep, true)
+
+      if type(news) == "table" and news.pulse and news.code == PULSE_DONE then
+        verdict()
+      end
+    end
+
+    local now = sys.ticks()
+    local wait = seconds_left()
+    local t = clock.now()
+    local minute = t and (t.hour * 60 + t.min) or 0
+
+    if now < L.shake_until + HZ // 20 or wait ~= said_wait or minute ~= L.minute then
+      said_wait, L.minute = wait, minute
+      draw()
+    end
+  end
+
+  -- Whether a pass should wake soon: a check out, or something moving.
+  function L.busy()
+    return L.active and (L.checking or sys.ticks() < L.shake_until or seconds_left() > 0)
+  end
+
+  --
+  -- **Idle**: after `idle_minutes` without a key or the pointer moving, on a
+  -- machine with a password, unless a window holds it off (`hold_idle` - a
+  -- film being watched with no hands on the keyboard). Never, when the Lock
+  -- page says so (0).
+  --
+  function L.touch()
+    L.last_touch = sys.ticks()
+  end
+
+  function L.hold(handle, on)
+    L.holds[handle] = on and true or nil
+  end
+
+  function L.idle()
+    if L.state == NONE or L.idle_minutes <= 0 or not L.door then return end
+
+    for handle in pairs(L.holds) do
+      if ctx.alive(handle) then return end
+      L.holds[handle] = nil
+    end
+
+    if (sys.ticks() - L.last_touch) >= L.idle_minutes * 60 * HZ then
+      L.show("idle")
+    end
+  end
+
+  --
+  -- **At boot**: with a password, the lock first, and the desktop - the
+  -- Deskbar, the dock, the Startup items - after it (D7). `start` is what
+  -- starts them. `opt/kosmos/lock=none` is the harness's word: it changes
+  -- nothing on a machine with a password, which the log says.
+  --
+  function L.boot(start)
+    local kept = prefs.read("lock")
+
+    if type(kept) == "table" and tonumber(kept.idle_minutes) then
+      L.idle_minutes = math.floor(tonumber(kept.idle_minutes))
+    end
+
+    local r = ask_state()
+
+    if sys.boot("opt/kosmos/lock") == "none" and r and r.state ~= NONE then
+      print("wm: lock=none is ignored on a machine with a password")
+    end
+
+    if r and r.state == SEALED then
+      L.after = start
+
+      if L.show("boot") then return end
+
+      L.after = nil
+    end
+
+    -- **No password yet**: the sheet, at a desktop's start, until one is set
+    -- or *Don't ask again* is ticked (D1) - never for `wm` started with
+    -- programs of its own, and never in a boot that says `lock=none`, the
+    -- harness's (D8).
+    local asked_not = type(kept) == "table" and kept.dont_ask == true
+
+    if r and r.state == NONE and ctx.desktop() and not asked_not
+       and sys.boot("opt/kosmos/lock") ~= "none" then
+      L.after = start
+
+      if L.show("boot", "set") then return end
+
+      L.after = nil
+    end
+
+    start()
+  end
+
+  return L
+end

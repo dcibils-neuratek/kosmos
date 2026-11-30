@@ -4675,8 +4675,8 @@ end
 -- The keyring's `lock` and `login` doors (`docs/login.md`, L2), to
 -- `locktest` alone, and only when the boot line asks for the suite's mode:
 -- on a machine in use nobody at the prompt is handed either. The lock
--- screen (`wm.lua`, L3) and Telnet and VNC (L5) get their own grants when
--- they are built.
+-- screen has its own grant, `lock` to `wm.lua` (`windowserver_grant`, L3);
+-- Telnet and VNC (L5) get theirs when they are built.
 local function locktest_grant(path)
   return path == "/Kosmos/Programs/locktest.lua" and sys.boot("opt/kosmos/locktest") == "1"
 end
@@ -4762,6 +4762,9 @@ local SPAWN_GRANTED = {
   vpn = { "vpn", keyring_grant },                          -- /Network/VPN, wgd's (V4)
   services = { "services", keyring_grant },                -- /Services, init's (`restart.md`)
   windowserver = { "windowserver", windowserver_grant },
+  -- The keyring's `lock` door, the lock screen's (`docs/login.md` L3): to
+  -- the window manager alone, which draws the lock and owns every key.
+  lock = { "lock", windowserver_grant },
   pad = { "pad", windowserver_grant },                     -- the desktop's (F7)
   ["pad-test"] = { "padtest", padtest_grant },             -- the suite's (F7)
 }
@@ -5865,7 +5868,7 @@ query. `find` and `watch` are built on exactly these two calls.
       windowserver = window_cap, sharing = sharing_cap, mdns = mdns_cap,
       sandboxes = sandboxes_cap, models = models_cap, gpu = gpu_cap,
       usb = usb_cap, disks = disks_cap, pad = pad_cap, padtest = padtest_cap,
-      locktest = locktest_cap, logintest = logintest_cap,
+      locktest = locktest_cap, logintest = logintest_cap, lock = locktest_cap,
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
     })
 
@@ -5892,7 +5895,7 @@ query. `find` and `watch` are built on exactly these two calls.
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
       gpu = at.gpu, usb = at.usb, disks = at.disks,
       bluetooth = at.bluetooth, pad = at.pad, padtest = at.padtest,
-      locktest = at.locktest, logintest = at.logintest,
+      locktest = at.locktest, logintest = at.logintest, lock = at.lock,
       tunnel = at.tunnel, vpn = at.vpn, services = at.services,
       home_in_memory = home_in_memory or nil,
       protostamp = sys.protostamp,
@@ -6783,12 +6786,14 @@ if role == ROLE_INIT then
   local KEYRING_VPN_EP = sys.endpoint()
   -- The keyring's `lock` and `login` doors (`docs/login.md`, L2): the
   -- password that seals it, and a remote login's check of that password.
-  -- The shell holds them only in the suite's mode, for `locktest`; it is
-  -- handed doors of nobody's otherwise, so its list keeps no gap.
+  -- The shell holds `lock` always, to hand to the window manager for the
+  -- lock screen (L3), and to `locktest` in the suite's mode; `login` only
+  -- in that mode, and a door of nobody's otherwise, so its list keeps no
+  -- gap.
   local KEYRING_LOCK_EP = sys.endpoint()
   local KEYRING_LOGIN_EP = sys.endpoint()
   local LOCKTEST_MODE = sys.boot("opt/kosmos/locktest") == "1"
-  local LOCK_TEST_EP = LOCKTEST_MODE and KEYRING_LOCK_EP or sys.endpoint()
+  local LOCK_TEST_EP = KEYRING_LOCK_EP
   local LOGIN_TEST_EP = LOCKTEST_MODE and KEYRING_LOGIN_EP or sys.endpoint()
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
@@ -8274,7 +8279,7 @@ if role == ROLE_RUNNER then
       windowserver = req.windowserver, sharing = req.sharing, mdns = req.mdns,
       sandboxes = req.sandboxes, models = req.models, gpu = req.gpu,
       usb = req.usb, disks = req.disks, pad = req.pad, padtest = req.padtest,
-      locktest = req.locktest, logintest = req.logintest,
+      locktest = req.locktest, logintest = req.logintest, lock = req.lock,
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
     })
 
@@ -8306,6 +8311,7 @@ if role == ROLE_RUNNER then
       gpu = at.gpu, usb = at.usb, disks = at.disks, bluetooth = at.bluetooth,
       pad = at.pad, padtest = at.padtest, tunnel = at.tunnel, vpn = at.vpn,
       services = at.services, locktest = at.locktest, logintest = at.logintest,
+      lock = at.lock,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others
@@ -8349,9 +8355,11 @@ if role == ROLE_RUNNER then
     pad = req.pad,
     pad_write = padtest_grant(req.path) and req.padtest or nil,
 
-    -- The keyring's `lock` and `login` doors, for `locktest` in the
-    -- suite's mode alone (`locktest_grant`, `docs/login.md`).
-    lock_door = locktest_grant(req.path) and req.locktest or nil,
+    -- The keyring's `lock` and `login` doors: both for `locktest` in the
+    -- suite's mode alone (`locktest_grant`, `docs/login.md`), and `lock`
+    -- for the window manager, whose lock screen it is (L3).
+    lock_door = (locktest_grant(req.path) and req.locktest)
+                or (windowserver_grant(req.path) and req.lock) or nil,
     login_door = locktest_grant(req.path) and req.logintest or nil,
 
     -- Where the caller thought it was. The working directory is the

@@ -7252,3 +7252,29 @@ anybody but the servers that own them. Nothing is written.
 **Measured.** The NTFS suite reads the same Windows-made volume twice now,
 once on a USB stick and once as a SATA disk, and checks every byte of a
 4 MB film both ways.
+
+## 30 November 2026 - A password before the desktop
+
+**In short.** Kosmos now asks for a password. The first time it starts
+with none set, a sheet asks you to choose one. After that, the screen
+locks at every start, on Super+L, from Lock Screen in the Kosmos menu, and
+after ten idle minutes.
+
+**What.** The window manager draws the lock itself, over the wallpaper
+blurred: the time, the date, one password field, and Restart and Shut
+Down. While the lock shows, no window is drawn and no key reaches any
+application. Print Screen does nothing either. The password goes straight
+to the keyring, which holds the only check there is, and the answer comes
+back later, so the desktop never freezes while the slow hash runs. A
+wrong password three times in a row means a few seconds' wait before the
+next try is taken.
+
+**Why.** Anybody at the keyboard had the whole machine, and the keyring's
+secrets were unlocked from the moment it started. Now they open only with
+the password.
+
+**Measured.** A suite boots on a fresh disk, sets the password on the
+sheet by typing it, opens a window, locks, and checks the screen pixel by
+pixel: 76,728 of the window's pixels before the lock, none during it, all
+of them back after the right password. 17 checks. With the lock key never
+pressed, 8 of them fail, as they should.

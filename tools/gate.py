@@ -730,6 +730,9 @@ SUITES = [
     Suite("x86-vpn", ["python3", "tools/run_vpn.py", X86], x86=True),
     Suite("x86-vpnwin", ["python3", "tools/run_vpnwin.py", X86], x86=True),
     Suite("x86-lock-keyring", ["python3", "tools/run_lock_keyring.py", X86], x86=True),
+    # The lock screen (`docs/login.md` L3): Super+L, no window in the scene,
+    # keys kept from the window behind, three wrong tries and a wait.
+    Suite("x86-lock", ["python3", "tools/run_lock.py", X86], x86=True),
     Suite("x86-mdns", ["python3", "tools/run_mdns.py", X86], x86=True),
     Suite("x86-switcher", ["python3", "tools/run_switcher.py", X86], x86=True),
     Suite("x86-shortcuts", ["python3", "tools/run_shortcuts.py", X86], x86=True),

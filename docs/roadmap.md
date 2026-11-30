@@ -13040,7 +13040,15 @@ hook-up lands:
   camera has it, a blink asked where it does not, and the weakness of an
   ordinary webcam said plainly. **AGREED, all fifteen decisions as
   recommended** (Diego, 29 November: "Agreed on both, go with your
-  proposals"). Steps L1-L8, in order.
+  proposals"). Steps L1-L8, in order. **L1 and L2 built** in 0.12.157
+  (`testing.md` 18.1064); **L3, the lock and the first-password sheet,
+  built** in 0.12.162 (18.1069). **And a user name** (Diego, 30
+  November: "it should also ask the user for a user name", "so we already
+  prepare for the multi user mode"): `login.md` D16 - a full name and a
+  user name on the sheet, `/Keyring/people` in `multiuser.md`'s shape, Name
+  and Password at the lock; the user name is the folder `multiuser.md` U2
+  moves `/Home` to ("every home directory lives under its username"). Then
+  L4, Preferences' Lock page, and U1-U2.
 - **(2) the clipboard, made universal** (Diego: "cut copy and paste
   shpuld be universal in kosmos", "every app should support it"). Every
   application answers Cut, Copy, Paste and Select All: text where there is

@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: server
--- kosmos: needs processes screen network audio camera midi bluetooth profile keyring tiles keyring-mail windowserver sharing pad vpn
+-- kosmos: needs processes screen network audio camera midi bluetooth profile keyring tiles keyring-mail windowserver sharing pad vpn lock
 --
 -- `network` is here so the desktop can *pass it on*. The kernel refuses a
 -- spawn that hands over authority the parent does not hold, so without this
@@ -2578,6 +2578,24 @@ function OUT.describe()
              L.minimise.fill, L.minimise.ring, L.minimise.mark, lift(L.minimise.fill, -40),
              L.close.fill, L.close.ring, L.close.mark, lift(L.close.fill, -40))
 
+  -- **Locked** (`wm/lock.lua`): the lock's picture and the pointer, and
+  -- nothing else - no window is named in the scene, so none reaches the
+  -- screen or a viewer, and the volume's bar still shows over it.
+  if OUT.locked and OUT.lock.surface then
+    local alpha = osd.shown and osd.alpha(sys.ticks()) or 0
+
+    scene:desktop(desktop_colour(), OUT.pic(OUT.lock.surface), 0, 0, W, H,
+                  nil, 0, 0, nil)
+    scene:rim(0, 0, 0)
+    scene:live(nil)
+    scene:windows(0)
+    scene:menus(0)
+    scene:above(nil, 0, 0, 0, 0,
+                OUT.pic(alpha > 0 and osd.surface or nil), osd.x, osd.y, alpha,
+                OUT.pic(OUT.cursor_picture), PT.x, PT.y, nil, 0, 0, nil, 0, 0)
+    return
+  end
+
   local stamped, sx, sy = stamp_now()
 
   scene:desktop(desktop_colour(), pic(wallpaper and (wall_filled or wallpaper) or nil),
@@ -4963,6 +4981,26 @@ end
 -- them: a machine you cannot turn off because something will not answer is
 -- the failure mode this whole desktop is built to avoid.
 --
+--
+-- **The lock, asked for** - the Kosmos menu's *Lock Screen* - and **the idle
+-- lock held off** by a window showing something watched with no hands on
+-- the keyboard: `{ type = "hold_idle", window = handle, on = true }`, and
+-- `on = false` when it stops (`docs/login.md`, *The lock*). A window that
+-- closes lets go by closing.
+--
+handlers.lock = function()
+  return { ok = OUT.lock.show("menu") }
+end
+
+handlers.hold_idle = function(req)
+  local win = by_handle[req.window]
+
+  if not win then return { ok = false, error = "no such window" } end
+
+  OUT.lock.hold(win.handle, req.on ~= false)
+  return { ok = true }
+end
+
 handlers.power = function(req)
   local what = (req.action == "restart") and "restart" or "off"
 
@@ -7137,6 +7175,11 @@ local KEY_SYSRQ, KEY_1 = 99, 2
 local function capture_key(code, down)
   local held = OUT.chord.held
 
+  -- Locked, every key is the lock's (`wm/lock.lua`): the volume's and the
+  -- brightness's were taken before this, and nothing else reaches a window
+  -- or starts a capture.
+  if OUT.locked then return true end
+
   -- The switcher's first: a Tab with Super held, and every key while it
   -- shows (`wm/switcher.lua`).
   if OUT.switcher and OUT.switcher.key_event(code, down) then return true end
@@ -7786,6 +7829,29 @@ OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){
   picture_from = picture_from, px = function(n) return scale.px(n) end, W = W, H = H,
 }
 
+--
+-- **The lock screen** (`docs/login.md` L3): a mode of this process, since
+-- only the process that reads every key first can promise that nothing
+-- else hears the password. `lock_door` is the keyring's door, which init
+-- hands this file alone (`windowserver_grant`).
+--
+OUT.lock = use("/Kosmos/Libraries/wm/lock.lua"){
+  OUT = OUT, W = W, H = H, px = function(n) return scale.px(n) end,
+  add_damage = add_damage, desktop_colour = desktop_colour, door = lock_door,
+  wallpaper = function()
+    if OUT.wall_glass then return OUT.wall_glass, wall_x, wall_y, true end
+    return wall_filled or wallpaper, wall_x, wall_y, false
+  end,
+  power = function(what) handlers.power{ action = what } end,
+  alive = function(handle) return by_handle[handle] ~= nil end,
+  -- Whether this is a desktop starting rather than `wm` with programs of
+  -- its own (`wanted`, below): only a desktop offers the first-password sheet.
+  desktop = function()
+    local w = tostring(args or ""):match("^%s*(.-)%s*$")
+    return w == "" or w:match("%.desktop$") ~= nil
+  end,
+}
+
 local key = use("/Kosmos/Libraries/wm/keys.lua"){
   EDIT_KEYS = EDIT_KEYS, EDIT_BINDINGS = EDIT_BINDINGS,
   KEY_CTRL_C = KEY_CTRL_C,
@@ -7993,53 +8059,64 @@ remote.handlers.key = function(req)
   return { ok = true }
 end
 
-for _, entry in entries(wanted) do
-  entry = entry:match("^%s*(.-)%s*$")
+--
+-- **What was asked for, started** - the desktop's programs when nothing
+-- was. At boot on a machine with a password, after the lock rather than
+-- behind it (`wm/lock.lua`, `docs/login.md` D7): the Deskbar, the dock
+-- and the Startup items would mostly wait on a sealed keyring anyway, and
+-- a window or a sound from them behind a lock is wrong.
+--
+function D.start_wanted()
+  for _, entry in entries(wanted) do
+    entry = entry:match("^%s*(.-)%s*$")
 
-  if entry ~= "" then
-    local name, argument = entry:match("^([^:]+):(.*)$")
-    name = name or entry
+    if entry ~= "" then
+      local name, argument = entry:match("^([^:]+):(.*)$")
+      name = name or entry
 
-    local path, page = fs.program(name)
-    local ok, err, id
+      local path, page = fs.program(name)
+      local ok, err, id
 
-    -- A retired window's name, as `launch` takes it (`ns.program`).
-    if page then
-      argument = page .. ((argument and argument ~= "") and (" " .. argument) or "")
-    end
+      -- A retired window's name, as `launch` takes it (`ns.program`).
+      if page then
+        argument = page .. ((argument and argument ~= "") and (" " .. argument) or "")
+      end
 
-    -- Not here, or here for another Kosmos, and offered: brought first,
-    -- as a click brings it (`D.install`, `docs/packages.md` P6).
-    local offer = not name:match("%.desktop$")
-                  and (not (path and fs.getattr(path)) or D.pkgs().stale(path))
-                  and D.pkgs().server()
-                  and (D.pkgs().for_program(path or name) or D.pkgs().for_program(name))
+      -- Not here, or here for another Kosmos, and offered: brought first,
+      -- as a click brings it (`D.install`, `docs/packages.md` P6).
+      local offer = not name:match("%.desktop$")
+                    and (not (path and fs.getattr(path)) or D.pkgs().stale(path))
+                    and D.pkgs().server()
+                    and (D.pkgs().for_program(path or name) or D.pkgs().for_program(name))
 
-    if offer then
-      D.launch_entry(entry)
-      ok, id = true, "brought first"
-    elseif name:match("%.desktop$") and not argument then
-      -- A desktop by its file, started as the loader would start it.
-      ok, err = D.start(name:match("^(.-)%.desktop$"), nil)
-      path, id = name, "a desktop"
-    else
-      ok, err, id = run(path, argument or "", true, { ["/Running/wm"] = ep })
+      if offer then
+        D.launch_entry(entry)
+        ok, id = true, "brought first"
+      elseif name:match("%.desktop$") and not argument then
+        -- A desktop by its file, started as the loader would start it.
+        ok, err = D.start(name:match("^(.-)%.desktop$"), nil)
+        path, id = name, "a desktop"
+      else
+        ok, err, id = run(path, argument or "", true, { ["/Running/wm"] = ep })
 
-      if ok and name == "deskbar" then D.startup_on_deskbar = true end
-    end
+        if ok and name == "deskbar" then D.startup_on_deskbar = true end
+      end
 
-    if not ok then
-      print(("wm: could not start %s: %s"):format(path, tostring(err)))
-    else
-      -- Said even when it worked. "Started" and "drew a window" are two
-      -- events and the gap between them is where a desktop that looks hung
-      -- actually is, so both are in the log and the missing one names the
-      -- program that never arrived.
-      print(("wm: started %s as %s"):format(path, tostring(id)))
-      pending_pid = id
+      if not ok then
+        print(("wm: could not start %s: %s"):format(path, tostring(err)))
+      else
+        -- Said even when it worked. "Started" and "drew a window" are two
+        -- events and the gap between them is where a desktop that looks hung
+        -- actually is, so both are in the log and the missing one names the
+        -- program that never arrived.
+        print(("wm: started %s as %s"):format(path, tostring(id)))
+        pending_pid = id
+      end
     end
   end
 end
+
+OUT.lock.boot(D.start_wanted)
 
 --
 -- **The screen's server, when the Servers window keeps it to start with the
@@ -8215,7 +8292,10 @@ while OUT.running do
     key(c)
   end
 
-  if input.keys and #input.keys > 0 then key(nil) end
+  if input.keys and #input.keys > 0 then
+    key(nil)
+    OUT.lock.touch()
+  end
 
   -- The same presses as transitions, for whoever wants them that way.
   for _, ev in ipairs(input.events or scale.EMPTY) do
@@ -8475,6 +8555,7 @@ while OUT.running do
 
   step("compose")
   osd.tick()
+  OUT.lock.tick()
 
   if watcher and sys.ticks() - watcher.asked > WATCH_LAPSE then
     unwatch("not asked for five seconds")

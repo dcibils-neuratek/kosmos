@@ -384,6 +384,15 @@ return function(ctx)
       what = "Show the running applications", note = "the app switcher",
       run = function() end },
 
+    --
+    -- **The lock** (`docs/login.md` L3, D11): fixed, so Shortcuts cannot
+    -- move it or give it away - a lock a person cannot find the key for is
+    -- one they stop using.
+    --
+    { key = 108, shown = "Super+L", action = "lock", group = "desktop", fixed = true,
+      what = "Lock the screen",
+      run = function() OUT.lock.show("key") end },
+
     { key = 113, shown = "Super+Q", action = "close", group = "desktop",
       what = "Close the window in front",
       run = function() close_focused() end },
@@ -803,6 +812,14 @@ return function(ctx)
   end
 
   local function key(c)
+    -- **The lock first** (`wm/lock.lua`, `docs/login.md` L3): while it
+    -- shows, every byte is the password field's - before Super, before the
+    -- prefix, the shortcuts and the window in front.
+    if OUT.locked then
+      OUT.lock.key(c)
+      return
+    end
+
     -- While the app switcher shows, every character is its - its keys are
     -- the events' - and none reaches the window under it.
     if OUT.switcher and OUT.switcher.showing then return end

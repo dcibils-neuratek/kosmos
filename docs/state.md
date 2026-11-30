@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-30, at 0.12.161. Pushed to 0.12.0; 0.12.1 to
-0.12.161 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-11-30, at 0.12.162. Pushed to 0.12.0; 0.12.1 to
+0.12.162 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -325,7 +325,7 @@ suites, its controls, one revision each.
 - **0.12.157, the login's L1 and L2** (`docs/login.md`): BLAKE2b and
   Argon2id in the Crypto Kit, the keyring sealed under a password behind
   its `lock` and `login` doors. `x86-lock-keyring`, 62 checks, passed on
-  its first run in a guest. 18.1064. **L3, the lock screen, is next.**
+  its first run in a guest. 18.1064. L3, the lock screen, is 0.12.162.
 - **0.12.158, JetSki** (`docs/webkit.md`): the start page of favorites,
   Settings' History and Privacy. `x86-jetski-settings`, its two controls
   failing as they must. 18.1065.
@@ -361,6 +361,21 @@ runs dry*). Not loosened: the cause is still to be found.
 - HEIC: one of the three routes in `docs/pictures.md`.
 - Android A2 and A3 need about 10 GB free to run.
 - Nothing is pushed: `make prepush` before any push, when he says.
+
+**30 November 2026, the morning: the answers, and the lock.** Diego: "Go
+ahead with your recommendations". Every recommendation in multiuser.md,
+search.md and keys.md is agreed, HEIC's first route, and the History list
+as drawn (85c40e61). The key left of 1 is still his to say. Pictures of
+the night's work were sent to him: Photo with WebP and GIF, Tracker's
+pictures, the shell, JetSki's start page and Settings, the sheet and the
+lock.
+
+- **0.12.162, the lock screen** (`docs/login.md` L3): the first-password
+  sheet, the boot lock, Super+L, idle, `lock=none` in every harness boot.
+  `x86-lock`, 17 checks, the control failing 8. 18.1069.
+- **Next**: a netboot for the M700 so Diego can try the login, then G4,
+  `needs microphone`. L4 (Preferences' Lock page) and L5 (Telnet asks)
+  after.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about
 JetSki in the image.** System Monitor's S9 is 0.12.113 (`testing.md`

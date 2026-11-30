@@ -45263,3 +45263,55 @@ Since every initramfs changed, the other sandbox suites ran beside it:
 A2 (Android booted) and A3 (its window) are written and not run: an hour
 each, and about 10 GB of disk the Mac did not have free.
 
+## 18.1069 The lock screen and the first-password sheet - login L3
+
+0.12.162 (`docs/login.md` L3). `user/lib/wm/lock.lua` is the lock, drawn
+by the window manager on the wallpaper blurred and darkened: the time, the
+date, the password field and Restart and Shut Down. While it shows, the
+scene holds nothing but it, the on-screen messages and the pointer; every
+key goes to it, and the capture keys are refused. A password is sent to
+the keyring's `lock` door from a `crypto.secret()`, and the answer comes
+back as a pulse, so the window manager never waits on Argon2id. The same
+module draws the first-password sheet: the password twice, compared in C
+(`secret:same`, a constant-time compare over the whole buffer), a hint,
+*Not now* and *Don't ask again*. init hands the window manager the lock
+door (`windowserver_grant`); the shell always holds it, so `locktest`'s
+grant is unchanged. Super+L, *Lock Screen* in the Kosmos menu, ten idle
+minutes (`/Home/Preferences/lock`, `idle_minutes`) and `hold_idle` for a
+window playing a film.
+
+Every harness boot says `opt/kosmos/lock=none` (`run_screenshot.py`), so a
+suite's fresh disk starts its desktop as before; `R.without_word` takes
+the word out where a suite says otherwise, as `run_lock_keyring.py`'s
+`lock=forgot` boot does.
+
+`x86-lock` (`run_lock.py`), new in the gate, 17 checks: the sheet before
+the desktop and no Deskbar behind it; a password typed on it, the keyring
+open after; a window of a colour nothing else has, 76,728 pixels on the
+screen; Super+L, and none of them; a wrong password, the window sent no
+key, Print Screen and Super+Shift+3 starting no screenshot; the third
+wrong try asking five seconds, a fourth inside them not sent; the right
+password, the window back, and a key reaching it. The control
+(`--no-lock`) fails 8 of 17.
+
+Two things the first pictures showed. The time was small: outline faces
+are capped at 64 px (`outline_load`), and the lock asked for 112, so it
+asks for at most 64 now. And on the sheet the first field's label touched
+the explanation's second line; the fields moved down 26 px.
+
+The whole gate found one more, and it was not the harness. Four suites
+(`x86-core`, `x86-usb-2`, `x86-usb-3`, and `x86-jetski` once under load)
+never saw the Deskbar. `run_x86.py` builds its own command lines, so they
+had no `lock=none` - but with the word added they still hung. Booted by
+hand, the machine said why: `keyring: the lock's worker would not start`
+and `a door would not open` for every door. Those machines have no entropy
+source - no virtio-rng, and an emulated processor without RDRAND - and the
+keyring drew each door's token from entropy, so with none every door
+stayed shut. The window manager's STATE at boot was then a call to an
+endpoint nobody received on, and it waited for ever: the desktop waiting
+on a server, which `design.md` §2 forbids. A machine without RDRAND and
+without virtio-rng would have done the same. The keyring now makes a token
+from the counter when there is no entropy, and says so
+(`make_token`); the token only tells the main thread a message came from
+its own door thread, so the weaker one costs little. The four pass, and
+`run_x86.py` carries `lock=none` on its desktop boots.

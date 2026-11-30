@@ -188,6 +188,22 @@ _WAV = os.environ.get("KOSMOS_AUDIO_WAV")
 # differ: the ARM image is `build/kosmos.elf` and the other is
 # `build/x86_64/kosmos.elf`. Nothing has to be told twice.
 #
+def without_word(args, word):
+    """`args` with the boot word `opt/kosmos/<word>` taken out, so a suite
+    can say it otherwise: QEMU refuses one fw_cfg name given twice."""
+    out, i = [], 0
+
+    while i < len(args):
+        if args[i] == "-fw_cfg" and i + 1 < len(args) \
+           and args[i + 1].startswith("name=opt/kosmos/%s," % word):
+            i += 2
+            continue
+        out.append(args[i])
+        i += 1
+
+    return out
+
+
 def machine(image):
     return "x86_64" if "x86_64" in image else "aarch64"
 
@@ -264,6 +280,10 @@ X86_ARGS = [
     "-fw_cfg", "name=opt/kosmos/camera,string=pattern+silent",   # `QEMU_ARGS` says
     "-fw_cfg", "name=opt/kosmos/midi,string=virtual",            # and MIDI's
     "-fw_cfg", "name=opt/kosmos/bluetooth,string=simulated",     # and Bluetooth's
+    # **No first-password sheet** (`docs/login.md` D8): a suite's desktop
+    # starts as it always did. It changes nothing on a disk with a password,
+    # which `run_lock.py` sets and locks; `without_word` takes it out.
+    "-fw_cfg", "name=opt/kosmos/lock,string=none",
     "-display", "none",
     "-vga", "none",
     "-device", "virtio-gpu-pci" if _VIRTIO_GPU else "ramfb",
@@ -290,6 +310,7 @@ X86_ARGS = [
 QEMU_ARGS = [
     "-M", "virt,gic-version=3",
     "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour",   # as X86_ARGS says
+    "-fw_cfg", "name=opt/kosmos/lock,string=none",               # and the lock's
     "-cpu", "cortex-a72",
     "-m", "512M",
     #

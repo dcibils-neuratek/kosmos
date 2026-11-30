@@ -289,8 +289,8 @@ def main():
     os.remove(disk)
     kfs("create", disk, "32", path("k-sealed") + ":/Keyring/keyring",
         path("lock-first") + ":/Keyring/lock")
-    R.X86_ARGS, R.QEMU_ARGS = plain[0] + ["-fw_cfg", "name=opt/kosmos/lock,string=forgot"], \
-        plain[1] + ["-fw_cfg", "name=opt/kosmos/lock,string=forgot"]
+    R.X86_ARGS = R.without_word(plain[0], "lock") + ["-fw_cfg", "name=opt/kosmos/lock,string=forgot"]
+    R.QEMU_ARGS = R.without_word(plain[1], "lock") + ["-fw_cfg", "name=opt/kosmos/lock,string=forgot"]
     b = Boot(R, image)
     try:
         said = b.run("locktest state")

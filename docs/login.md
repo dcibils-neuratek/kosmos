@@ -11,13 +11,19 @@ diagram `docs/login-architecture.png`, drawn from
 the front*, first entry, and the second half of `state.md`'s daily-driver
 item (10), "Telnet and VNC off in a stable build, then the lock screen".
 
-**Where it stands (0.12.157, 30 November 2026).** L1 and L2 are built:
+**Where it stands (0.12.162, 30 November 2026).** L1 to L3 are built:
 BLAKE2b and Argon2id in the Crypto Kit, the keyring sealed under a password
 behind its `lock` and `login` doors, and `x86-lock-keyring` holding it with
-62 checks (`testing.md` 18.1064). L3, the lock screen, is next.
+62 checks (`testing.md` 18.1064); and the lock in the window manager,
+`user/lib/wm/lock.lua` - the first-password sheet, the boot lock, Super+L,
+*Lock Screen* in the menu, idle after ten minutes, and `lock=none` for the
+harness - held by `x86-lock` with 17 checks (18.1069). L4, Preferences'
+Lock page, is next; until L5, Telnet does not ask for the password.
 
-**In short.** Kosmos gets **one password and no user name**. There is one
-person on the machine, and a name field would have nothing behind it. The
+**In short.** Kosmos asks for **a user name and a password** (D16, which
+replaced "one password and no user name" on 30 November 2026). The name is
+the first person of `docs/multiuser.md`'s people, and the folder their home
+will live in, `/Users/<name>`. The
 password is asked **at boot, before any window**, and again after
 **Super+L** or a few idle minutes. The window manager draws the lock itself
 and takes every key while it shows, so no application hears what is typed.
@@ -554,7 +560,9 @@ Each step leaves the machine working, and a test that is never deleted.
   suite `x86-lock` types at the lock through the harness and checks the
   screendump and the scene: no window named in it while locked, a key not
   delivered to the window that had focus, a capture key refused, and the
-  wait after the fourth wrong try.
+  wait after the third wrong try. **Built in 0.12.162** (18.1069): the
+  suite sets its password on the sheet, by typing, in a boot without
+  `lock=none`.
 - **L4. Preferences' Lock page.** Set, Change, Remove, *Lock after*, the
   hint, and the measured cost shown ("checking a password takes 0.26 s on
   this machine").
@@ -894,9 +902,9 @@ blink does not.
   not handed they could not reach, but it is a design of its own, and
   nothing in this one gets in its way. The lock file is per machine. If
   there are ever several people, there will be several lock files.
-- **A user name field.** It would be a field with nothing behind it.
-  `telnetd` asks only `Password:`, and VNC's type 30 sends a name, which is
-  ignored.
+- **A user name field** was here, as "a field with nothing behind it",
+  until D16 put it on the lock. `telnetd` asks only `Password:` until
+  `multiuser.md` U6 gives it `login:`.
 - **Fingerprint and a security key.** No driver for either. A face is
   designed below (*Face unlock*, L8); a fingerprint would follow the same
   shape: it confirms a person but holds no key, which is why macOS still
@@ -1019,3 +1027,37 @@ blink does not.
 
 Diego: "Agreed on both, go with your proposals" - all fifteen decisions above,
 as recommended.
+
+## D16. A user name, and the first person of `/Users` (30 November 2026)
+
+Diego, the morning L3 was built: "it should also ask the user for a user
+name", "not only the password", "so we already prepare for the multi user
+mode in kosmos", "so every home directory lives under its username for each
+user". This replaces the *In short*'s "one password and no user name", and
+the *Not here* entry that called a name field one with nothing behind it:
+with `multiuser.md` agreed the same day, the name has something behind it.
+
+- **The first-password sheet asks a full name and a user name**, above the
+  password. The user name is made from the full name as it is typed -
+  lower-case letters, digits and `-`, at most 32 bytes - and can be edited
+  until it is saved. It is `multiuser.md`'s *short name*, and the folder
+  U2 moves `/Home` to: `/Users/<user name>`. That replaces U2's
+  `opt/kosmos/person` or `owner`, which stay only for a disk with nobody in
+  `/Keyring/people`.
+- **The keyring keeps the person in `/Keyring/people`**, written in
+  `multiuser.md`'s declared shape (`user/include/peopleproto.h`, magic
+  `KOSPEOP1`), with one person, an administrator. SET carries the names; the
+  lock file stays `/Keyring/lock` until U3 moves it into
+  `/Keyring/<user name>/`.
+- **The lock asks Name and Password.** Either the full name or the user
+  name, in any case, as macOS's login window takes either. The name goes to
+  the keyring with the password in UNLOCK, and the keyring checks it before
+  the hash. **A wrong name is answered exactly as a wrong password**: the
+  same verdict, the same wrong try counted, and the hash run anyway, so
+  neither the answer nor the time it takes says which was wrong.
+- **A machine with a password and nobody in `people`** - set before
+  0.12.163 - asks the password alone, as before, until a name is given in
+  Preferences' Lock page (L4).
+- **Suites**: `x86-lock` types a full name and a user name on the sheet, a
+  wrong name with the right password, and the user name in capitals.
+  `x86-lock-keyring`'s `locktest set` takes a name.

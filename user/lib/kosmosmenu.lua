@@ -148,6 +148,17 @@ function M.items(sections, how)
   --
   items[#items + 1] = { separator = true }
 
+  -- The lock (`docs/login.md` L3), as Super+L: the window manager's to
+  -- show, since only it owns every key.
+  items[#items + 1] = {
+    text = "Lock Screen",
+    icon = "App_Generic",
+    on_choose = function()
+      how.say("locking")
+      fs.send("/Running/wm", { type = "lock" })
+    end,
+  }
+
   items[#items + 1] = {
     text = "Restart",
     icon = "App_Generic",   -- the three cubes (Diego: "like the ones used for demos like snes")

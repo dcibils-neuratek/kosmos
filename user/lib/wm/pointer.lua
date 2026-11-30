@@ -258,6 +258,16 @@ return function(ctx)
       end
     end
 
+    if moved_this_pass then OUT.lock.touch() end
+
+    -- **The lock, while it shows** (`wm/lock.lua`): the arrow moves over
+    -- it, and a press reaches Restart and Shut Down and nothing else.
+    if OUT.locked then
+      OUT.lock.pointer(nx, ny, is_down and not was_down, moved_this_pass)
+      PT.buttons = p.buttons
+      return
+    end
+
     --
     -- **The wheel, to the window under the pointer** (`roadmap.md` 5zv) - not
     -- the one with the focus, as every desktop has it: a list is scrolled by
