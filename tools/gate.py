@@ -1461,6 +1461,10 @@ SUITES = [
     # Deskbar, and `tile` arranging every one from the list in pages (6zp).
     Suite("arm-windows", ["python3", "tools/run_windows.py", ARM]),
     Suite("x86-windows", ["python3", "tools/run_windows.py", X86], x86=True),
+    # **The media graph in the audio server** (`docs/mediagraph.md` G2, G3):
+    # an EQ and a limiter on the mix, a wire taken out, and with no graph
+    # made the machine sounds as it did, bit for bit.
+    Suite("x86-mediagraph", ["python3", "tools/run_mediagraph.py", X86], x86=True),
     # One window polling every tick, as a busy Terminal does: answered at
     # the tick, and the window manager and the console well under one
     # processor - they held all of one on the M700, 2 October (18.345).

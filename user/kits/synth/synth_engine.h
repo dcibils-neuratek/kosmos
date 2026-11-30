@@ -178,8 +178,8 @@ struct synth_engine {
 
     double tbuf[SYNTH_BLOCK], tmp[SYNTH_BLOCK];
     double send_a[SYNTH_BLOCK], send_b[SYNTH_BLOCK], duck_buf[SYNTH_BLOCK];
-    struct synth_delay delay;
-    struct synth_reverb reverb;
+    struct dsp_delay delay;
+    struct dsp_reverb reverb;
 };
 
 void synth_engine_init(struct synth_engine *e, uint64_t seed);

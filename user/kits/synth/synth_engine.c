@@ -745,11 +745,11 @@ static void render_segment(struct synth_engine *e, double *l, double *r, int off
 
     double step_s = SYNTH_RATE * 60.0 / song->bpm / 4;
 
-    synth_delay_process(&e->delay, e->send_a, l, r, off, n,
-                        (int)floor(step_s * (fx[FX_DTIME] + 1)), fx[FX_DFB],
-                        fx[FX_DDAMP], fx[FX_DRET]);
-    synth_reverb_process(&e->reverb, e->send_b, l, r, off, n, fx[FX_RSIZE],
-                         fx[FX_RDAMP], fx[FX_RRET]);
+    dsp_delay_send(&e->delay, e->send_a, l, r, off, n,
+                   (int)floor(step_s * (fx[FX_DTIME] + 1)), fx[FX_DFB],
+                   fx[FX_DDAMP], fx[FX_DRET]);
+    dsp_reverb_send(&e->reverb, e->send_b, l, r, off, n, fx[FX_RSIZE],
+                    fx[FX_RDAMP], fx[FX_RRET]);
 
     double mg = song->master * song->master * 1.5, pl = e->peak_l, pr = e->peak_r;
 
@@ -805,8 +805,8 @@ void synth_engine_init(struct synth_engine *e, uint64_t seed)
 {
     memset(e, 0, sizeof *e);
     synth_random_seed(&e->rnd, seed);
-    synth_delay_clear(&e->delay);
-    synth_reverb_clear(&e->reverb);
+    dsp_delay_clear(&e->delay);
+    dsp_reverb_clear(&e->reverb);
 
     for (int ti = 0; ti < SYNTH_TRACKS; ti++) {
         e->rt[ti].queued = -1;

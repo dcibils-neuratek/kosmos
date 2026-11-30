@@ -45198,3 +45198,27 @@ disk (`History still holds days on the disk`), and `=noseed` shows 0
 tiles, which means no favorite to remove and the allowed site still
 listed.
 
+## 18.1066 The DSP Kit and the graph in the audio server - G2 and G3
+
+0.12.159, the media graph lane folded in (`docs/mediagraph.md`). The
+Synth Kit's delay and reverb moved into the DSP Kit (`user/kits/dsp/`),
+which gains an equalizer, compressor, limiter, gain and meter; the audio
+server walks a graph of them every period (`audiograph.c`), with no graph
+made leaving the machine as it was.
+
+`host` runs `test_dsp` (432 checks) and `test_audiograph` (42), natively
+and through Rosetta, `-ffp-contract=off`. `x86-mediagraph` passes beside
+`x86-sound`, `x86-player`, `x86-film`, `x86-usb-3`, `x86-midi` and
+`x86-quicklook`.
+
+**What the first guest run found was the probe.** Two high-passes at 9 kHz
+took "a 110 Hz note" down by only 10.7 dB. The voice had `ftype = 0`, which
+is the synth filter's *high-pass* output (`x - k*v1 - v2`; 1 is the
+low-pass), so the note was a saw with everything below 4 kHz taken out.
+With a sine through the low-pass, the EQ meters -5.7 dB and the two
+high-passes -56.5 dB, a 50.8 dB cut.
+
+`x86-film-load` failed in this batch as it has since 0.12.21: the kit's
+input runs dry once, the same at 0.12.155 before the lane, and alone it
+passed one run of two. It is the roadmap's item, not this change's.
+

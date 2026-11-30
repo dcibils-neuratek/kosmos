@@ -2,6 +2,7 @@
 #ifndef KOSMOS_AUDIOPROTO_H
 #define KOSMOS_AUDIOPROTO_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /*
@@ -56,6 +57,36 @@
 #define AUDIO_OP_UNWATCH  8u
 #define AUDIO_OP_CLOCK    9u    /* answered with a capability: the clock page, read only */
 
+/*
+ * **The graph** (`docs/mediagraph.md`, G3). Sound passes through nodes:
+ * each program's stream, the mix, the output, and effects the DSP Kit runs
+ * inside this server, on its own thread, a period at a time. A machine
+ * where nobody has touched the graph has every stream wired to the mix and
+ * the mix to the output, and is mixed exactly as before.
+ *
+ *   NODES       the graph, `node_count` nodes from the `node`-th, in
+ *               `graph.nodes`; `node_total` says how many there are
+ *   NODE_ADD    an effect of `params.kind`, set to `params`, wired to
+ *               nothing; answered with its number in `node`
+ *   NODE_SET    `node`'s parameters, from the next period
+ *   NODE_GET    `node`'s parameters, in `graph.params`
+ *   NODE_REMOVE `node` taken out, and its wires with it
+ *   CONNECT     a wire from `node` to `to`: what `node` fed before, and
+ *               what fed `to` before, are let go - a port has one wire
+ *   DISCONNECT  `node`'s outgoing wire. A stream wired to nothing is not
+ *               heard; a mix wired to nothing is silence
+ *
+ * A path is heard when it reaches the mix (from a stream) or the output
+ * (from the mix). A wire that would make a loop is refused.
+ */
+#define AUDIO_OP_NODES        10u
+#define AUDIO_OP_NODE_ADD     11u
+#define AUDIO_OP_NODE_SET     12u
+#define AUDIO_OP_NODE_GET     13u
+#define AUDIO_OP_NODE_REMOVE  14u
+#define AUDIO_OP_CONNECT      15u
+#define AUDIO_OP_DISCONNECT   16u
+
 /* Errors are numbers. The words belong to whoever shows them to a person. */
 #define AUDIO_OK              0u
 #define AUDIO_ERR_NO_DEVICE   1u
@@ -64,6 +95,10 @@
 #define AUDIO_ERR_FULL        4u
 #define AUDIO_ERR_BAD_OP      5u
 #define AUDIO_ERR_FORMAT      6u    /* open: a format, or a ring, it cannot take */
+#define AUDIO_ERR_NO_NODE     7u    /* a node or a stream that is not there */
+#define AUDIO_ERR_WIRE        8u    /* a wire the graph cannot have: a loop, a wrong end */
+#define AUDIO_ERR_PARAMS      9u    /* a kind that is not one, or a node of another kind */
+#define AUDIO_ERR_NO_MEMORY  10u
 
 #define AUDIO_NAME_MAX   24u
 #define AUDIO_LIST_MAX    8u    /* streams one `streams` reply can carry */
@@ -82,6 +117,84 @@
 
 /* The machine's own device, by the name a choice keeps. */
 #define AUDIO_MACHINE_NAME      "Built-in"
+
+
+/*
+ * **A node's number.** The mix and the output have their own; a stream is
+ * its stream number with AUDIO_NODE_STREAM set; an effect's number is
+ * given by NODE_ADD, from AUDIO_NODE_FIRST up, and never used twice.
+ */
+#define AUDIO_NODE_NONE         0u
+#define AUDIO_NODE_MIX          1u
+#define AUDIO_NODE_OUTPUT       2u
+#define AUDIO_NODE_FIRST       16u
+#define AUDIO_NODE_STREAM      0x80000000u
+
+/* What a node is. The effects are the DSP Kit's (`user/kits/dsp/dsp.h`). */
+#define AUDIO_KIND_STREAM       1u
+#define AUDIO_KIND_MIX          2u
+#define AUDIO_KIND_OUTPUT       3u
+#define AUDIO_KIND_EQ          16u
+#define AUDIO_KIND_COMPRESSOR  17u
+#define AUDIO_KIND_LIMITER     18u
+#define AUDIO_KIND_GAIN        19u
+#define AUDIO_KIND_DELAY       20u
+#define AUDIO_KIND_REVERB      21u
+#define AUDIO_KIND_METER       22u
+
+#define AUDIO_EQ_BANDS          8u
+
+/* An equalizer's band: `kind` is the DSP Kit's `enum dsp_band_kind`,
+ * 0 for off, 1 a bell, 2 and 3 the shelves, 4 and 5 low- and high-pass,
+ * 6 a notch, 7 a band-pass. */
+struct audio_band {
+    uint32_t kind;
+    uint32_t reserved;
+    double   freq;              /* Hz */
+    double   gain_db;
+    double   q;
+};
+
+/*
+ * **An effect's settings**: which kind, whether it is bypassed - in the
+ * path and doing nothing, so the wires stay - and the kind's own numbers,
+ * which the server holds to their ranges (`dsp.h` lists them). Doubles,
+ * because the kit's are; a fixed shape, because this crosses into the
+ * system.
+ */
+struct audio_node_params {
+    uint32_t kind;              /* AUDIO_KIND_* */
+    uint32_t bypass;            /* 1: passed through untouched */
+    union {
+        struct { struct audio_band band[AUDIO_EQ_BANDS]; } eq;
+        struct {
+            double threshold_db, ratio, knee_db, attack_ms, release_ms, makeup_db;
+        } compressor;
+        struct { double ceiling_db, release_ms, lookahead_ms; } limiter;
+        struct { double left_db, right_db; } gain;
+        struct { double time_ms, feedback, damp, mix; } delay;
+        struct { double size, damp, mix; } reverb;
+    } u;
+};
+
+/*
+ * **A node, as NODES lists it**: where its wires go, how late it makes the
+ * sound, and what came out of it since the last NODES - its peak and its
+ * RMS on each side, in thousandths of a dB below full scale (-240000 for
+ * silence), so a meter moves without a float in the reply.
+ */
+struct audio_node_info {
+    uint32_t id;
+    uint32_t kind;
+    uint32_t input;             /* what feeds it; the mix's is many, and 0 */
+    uint32_t output;            /* where it goes; 0 for nowhere */
+    uint32_t bypass;
+    uint32_t latency;           /* frames it holds the sound back */
+    int32_t  peak_mdb[2];
+    int32_t  rms_mdb[2];
+};
+
+#define AUDIO_NODES_MAX  12u    /* nodes one `nodes` reply carries */
 
 /*
  * `gain`, `balance` and `muted` are signed so that -1 can mean "leave this
@@ -113,7 +226,20 @@ struct audio_request {
     uint32_t rate;
     uint32_t bits;
     uint32_t channels;
+
+    /*
+     * **The graph's fields, after everything else** (G3): a request that
+     * ends at `channels` is still whole for every operation before
+     * AUDIO_OP_NODES, so a program built before the graph - an installed
+     * application carries its own runtime - goes on being answered.
+     */
+    uint32_t node;              /* nodes: the first; the others: which */
+    uint32_t to;                /* connect: where the wire goes */
+    struct audio_node_params params;
 };
+
+/* How much of a request every operation before the graph's needs. */
+#define AUDIO_REQUEST_BEFORE_GRAPH  offsetof(struct audio_request, node)
 
 struct audio_stream_info {
     uint32_t stream;
@@ -138,7 +264,10 @@ struct audio_stream_info {
  *   VOLUME    its gain, its balance or the master is not unity, or it is
  *             muted;
  *   MIXED     another stream was heard with it in the last period;
- *   NARROWED  it has more bits than the output takes.
+ *   NARROWED  it has more bits than the output takes;
+ *   EFFECTS   its path through the graph, or the mix's, has an effect in
+ *             it (G3) - at rest an effect gives the samples back exactly,
+ *             but the badge says what is in the way rather than guessing.
  *
  * Widening is exact, and so is a mono stream copied to both channels. Read
  * from the last period mixed, so it can say MIXED for a beep that has just
@@ -148,6 +277,7 @@ struct audio_stream_info {
 #define AUDIO_INEXACT_VOLUME    2u
 #define AUDIO_INEXACT_MIXED     4u
 #define AUDIO_INEXACT_NARROWED  8u
+#define AUDIO_INEXACT_EFFECTS  16u     /* its path, or the mix's, has effects in it */
 
 struct audio_device_info {
     uint32_t id;                /* AUDIO_DEVICE_* */
@@ -187,6 +317,17 @@ struct audio_reply {
     uint32_t devices_count;
     char     chosen[AUDIO_DEVICE_NAME_MAX];
     struct audio_device_info devices[AUDIO_DEVICES_MAX];
+
+    /* the graph: add answers the node it made; nodes, how many there are
+     * and how many this page holds; get fills `params` */
+    uint32_t node;
+    uint32_t node_total;
+    uint32_t node_count;
+    uint32_t reserved;
+    union {
+        struct audio_node_info   nodes[AUDIO_NODES_MAX];
+        struct audio_node_params params;
+    } graph;
 };
 
 /*

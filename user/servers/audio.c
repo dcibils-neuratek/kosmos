@@ -31,6 +31,7 @@
 #include "audioring.h"
 #include "audioproto.h"
 #include "audiobands.h"
+#include "audiograph.h"
 #include "pcmconvert.h"
 #include "syscall.h"
 #include "usbaudioring.h"
@@ -443,6 +444,66 @@ static bool mix(int32_t *out)
             right = (g * (100 + s->balance)) / 100;
         }
 
+        /*
+         * **A stream with a path of its own** (`audiograph.c`, G3): its
+         * period at the mix's scale, through its effects, and summed as a
+         * converted one is - which is the same sum, since a 16-bit sample
+         * at the top of 32 bits is what the plain loop below multiplies.
+         * A path that reaches no mix is taken and not heard, as a muted
+         * stream's is.
+         */
+        if (!ag_stream_plain(s->id)) {
+            static int32_t routed[HAL_SND_PERIOD_BYTES_MAX / 2];
+
+            if (s->convert) {
+                if (!converted(s, samples / 2u)) {
+                    s->peak = 0;
+                    continue;
+                }
+
+                memcpy(routed, s->conv->out, samples * sizeof(routed[0]));
+                s->conv->got = 0;
+            } else {
+                in = (const int16_t *)(const void *)audio_ring_slot(s->ring, s->ring->read);
+
+                for (k = 0; k < samples; k++) {
+                    routed[k] = (int32_t)((uint32_t)(int32_t)in[k] << 16);
+                }
+
+                audio_ring_consumed(s->ring, s->ring->read + 1);
+            }
+
+            s->consumed += mix_frames;
+
+            /* Not heard, and still counted as mixed: the device is fed
+             * silence at its own pace, as it is for a muted stream, so the
+             * ring is taken at the rate it plays and the clock goes on. */
+            if (!ag_stream_run(s->id, routed, samples)) {
+                s->peak = 0;
+                mixed++;
+                continue;
+            }
+
+            for (k = 0; k < samples; k++) {
+                int32_t mag = (int32_t)((routed[k] < 0 ? -(int64_t)routed[k]
+                                                       : (int64_t)routed[k]) >> 16);
+                int32_t side = (k & 1u) ? right : left;
+
+                if (mag > peak) {
+                    peak = mag;
+                }
+
+                acc[k] += ((int64_t)routed[k] * side) / 256;
+                bands_in[k] = (float)routed[k] * ((float)side / (256.0f * 2147483648.0f));
+            }
+
+            s->peak = (uint32_t)peak;
+            s->loud = peak > 0 && (left > 0 || right > 0);
+            spectrum_out(i, samples);
+            mixed++;
+            continue;
+        }
+
         if (s->convert) {
             const int32_t *w;
 
@@ -506,6 +567,16 @@ static bool mix(int32_t *out)
 
     if (mixed == 0) {
         return false;
+    }
+
+    /*
+     * **The mix's own path** (G3): a limiter there is handed the sum before
+     * any clip, so it holds the overs rather than meeting them cut.
+     */
+    if (!ag_master_plain()) {
+        ag_master_run(acc, out, samples);
+        mixes++;
+        return true;
     }
 
     /*
@@ -635,6 +706,7 @@ static void set_mix_rate(uint32_t rate)
     clock_rate(mix_rate, rate);
     mix_rate = rate;
     mix_frames = audio_period_frames(period_frames, device_rate, rate);
+    ag_rate(rate);
 
     for (i = 0; i < STREAM_MAX; i++) {
         if (streams[i].open) {
@@ -1205,6 +1277,7 @@ static void do_close(const struct audio_request *req, struct audio_reply *rep)
     }
 
     kosmos_cap_drop(s->cap);
+    ag_stream_closed(s->id);
     memset(s, 0, sizeof(*s));
     keep();
     rep->error = AUDIO_OK;
@@ -1324,6 +1397,10 @@ static uint32_t inexact(const struct stream *s)
 
     if (s->bits > out_bits) {
         why |= AUDIO_INEXACT_NARROWED;
+    }
+
+    if (!ag_stream_plain(s->id) || !ag_master_plain()) {
+        why |= AUDIO_INEXACT_EFFECTS;
     }
 
     return why;
@@ -1502,6 +1579,63 @@ static void tell(void)
     }
 }
 
+/* ---------------------------------------------------------- the graph */
+
+static bool stream_is_open(uint32_t id)
+{
+    return find(id) != NULL;
+}
+
+static void do_nodes(const struct audio_request *req, struct audio_reply *rep)
+{
+    uint32_t open[STREAM_MAX];
+    unsigned i, count = 0;
+
+    for (i = 0; i < STREAM_MAX; i++) {
+        if (streams[i].open) {
+            open[count++] = streams[i].id;
+        }
+    }
+
+    ag_nodes(req->node, open, count, rep);
+    rep->error = AUDIO_OK;
+}
+
+/*
+ * A graph request. Each is a change made between two periods - this is the
+ * thread that mixes - so a knob turned is heard from the next period whole,
+ * never from the middle of one.
+ */
+static void do_graph(const struct audio_request *req, struct audio_reply *rep)
+{
+    switch (req->op) {
+    case AUDIO_OP_NODES:
+        do_nodes(req, rep);
+        break;
+    case AUDIO_OP_NODE_ADD:
+        rep->error = ag_add(&req->params, &rep->node);
+        break;
+    case AUDIO_OP_NODE_SET:
+        rep->error = ag_set(req->node, &req->params);
+        break;
+    case AUDIO_OP_NODE_GET:
+        rep->error = ag_get(req->node, &rep->graph.params);
+        break;
+    case AUDIO_OP_NODE_REMOVE:
+        rep->error = ag_remove(req->node);
+        break;
+    case AUDIO_OP_CONNECT:
+        rep->error = ag_connect(req->node, req->to, stream_is_open);
+        break;
+    case AUDIO_OP_DISCONNECT:
+        rep->error = ag_disconnect(req->node, stream_is_open);
+        break;
+    default:
+        rep->error = AUDIO_ERR_BAD_OP;
+        break;
+    }
+}
+
 static void answer(const struct message *in, uint64_t sender, long cap)
 {
     /* A pulse - the USB driver's "look at the ring", or anybody's - has
@@ -1520,7 +1654,13 @@ static void answer(const struct message *in, uint64_t sender, long cap)
     out.length = (uint32_t)sizeof(*rep);
     out.cap_plus_one = 0;
 
-    if (in->length < sizeof(*req)) {
+    /*
+     * Whole, for what it asks: everything before the graph ends at
+     * `channels`, which is all a program built before G3 sends; the graph's
+     * operations need the rest.
+     */
+    if (in->length < AUDIO_REQUEST_BEFORE_GRAPH
+        || (req->op >= AUDIO_OP_NODES && in->length < sizeof(*req))) {
         rep->error = AUDIO_ERR_BAD_OP;
         (void)kosmos_reply(sender, &out);
         return;
@@ -1535,6 +1675,13 @@ static void answer(const struct message *in, uint64_t sender, long cap)
     case AUDIO_OP_CHOOSE:  do_choose(req, rep);    break;
     case AUDIO_OP_WATCH:   do_watch(req, cap, rep); break;
     case AUDIO_OP_UNWATCH: do_unwatch(req, rep);   break;
+    case AUDIO_OP_NODES:
+    case AUDIO_OP_NODE_ADD:
+    case AUDIO_OP_NODE_SET:
+    case AUDIO_OP_NODE_GET:
+    case AUDIO_OP_NODE_REMOVE:
+    case AUDIO_OP_CONNECT:
+    case AUDIO_OP_DISCONNECT: do_graph(req, rep); break;
     case AUDIO_OP_CLOCK:
         if (clock_ro < 0) {
             rep->error = AUDIO_ERR_NO_DEVICE;
@@ -1618,6 +1765,7 @@ void audio_server(long endpoint, long usb_ring, long kept_cap, long clock_cap)
     device_rate = info.audio_rate ? info.audio_rate : PCM_DEVICE_RATE;
     mix_rate = device_rate;
     mix_frames = period_frames;
+    ag_init(mix_rate);
 
     {
         char option[8] = { 0 };

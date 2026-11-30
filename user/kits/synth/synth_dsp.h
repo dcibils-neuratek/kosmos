@@ -1,7 +1,7 @@
 /* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
 /*
- * The Synth Kit's sound: a synthesiser voice, seven drums, a ping-pong delay
- * and a reverb (`roadmap.md` 6zh, Groove).
+ * The Synth Kit's sound: a synthesiser voice and seven drums (`roadmap.md`
+ * 6zh, Groove). Its delay and reverb are the DSP Kit's, below.
  *
  * Converted from PulseMusic's `dsp.lua`, Diego's LÖVE application, line for
  * line and in doubles, so the sound is the one he made: the same oscillators
@@ -104,42 +104,12 @@ void synth_drum_render(struct synth_drum_voice *v, const struct synth_drum_base 
 #define SYNTH_KITS  4
 extern const struct synth_drum_base synth_kits[SYNTH_KITS][8];
 
-#define SYNTH_DELAY_LEN (SYNTH_RATE * 2)
-
-struct synth_delay {
-    double l[SYNTH_DELAY_LEN], r[SYNTH_DELAY_LEN];
-    int    w;
-    double lpl, lpr;
-};
-
-void synth_delay_clear(struct synth_delay *d);
-void synth_delay_process(struct synth_delay *d, const double *in, double *l,
-                         double *r, int off, int n, int dsamp, double fb,
-                         double damp, double ret);
-
-#define SYNTH_COMBS 8
-#define SYNTH_APS   4
-
-struct synth_comb {
-    double b[1617 + 23];
-    int    len, idx;
-    double st;
-};
-
-struct synth_allpass {
-    double b[556 + 23];
-    int    len, idx;
-};
-
-struct synth_reverb {
-    struct synth_comb    combs[2][SYNTH_COMBS];
-    struct synth_allpass aps[2][SYNTH_APS];
-    double tmp[SYNTH_BLOCK];
-};
-
-void synth_reverb_clear(struct synth_reverb *rv);
-void synth_reverb_process(struct synth_reverb *rv, const double *in, double *l,
-                          double *r, int off, int n, double size, double damp,
-                          double ret);
+/*
+ * The delay and the reverb Groove sends to are the DSP Kit's since
+ * 29 November 2026 (`user/kits/dsp/dsp.h`, `docs/mediagraph.md` G2): one
+ * copy, which the audio server's graph runs too. They moved line for line,
+ * and Groove sounds the same.
+ */
+#include "../dsp/dsp.h"
 
 #endif

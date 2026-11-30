@@ -2,7 +2,7 @@
 
 *Designed on 29 November 2026, and agreed the same day with every
 decision as proposed (Diego: "Agreed on all six, go with your
-proposals"). Not built yet; the steps are G1 to G8. The windows are `docs/mediagraph.html`; what it stands on is
+proposals"). G1 to G3 are built; G4 to G8 are not. The steps are G1 to G8. The windows are `docs/mediagraph.html`; what it stands on is
 `docs/mediagraph-architecture.png`, drawn from
 `docs/mediagraph-architecture.html`.*
 
@@ -285,6 +285,158 @@ the struct has `magic`, `outputs` and `playing` beside the fields drawn
 above. Video does not move to it yet: it keeps its own stream's position,
 which is exact for a film alone, until there is a second thing it has to
 keep time with - a recording's overdub (G7) is the first.
+
+**G2, the DSP Kit - 29 November 2026.** `user/kits/dsp/`, one header,
+`dsp.h`, for every effect: a gain that ramps across a block, a meter
+(peak and RMS a side), an equalizer of up to eight Audio EQ Cookbook
+biquads, a soft-kneed feed-forward compressor, a look-ahead limiter, and
+the Synth Kit's delay and reverb. Every effect works in place on
+interleaved stereo doubles. A double holds every 32-bit sample of the mix
+exactly, so a path of effects at rest gives the mix back bit for bit, and
+one stereo frame is one 128-bit vector on NEON and SSE2. A biquad cannot
+be spread across time, so it is spread across the two channels.
+
+The delay and the reverb moved out of `synth_dsp.c` operation for
+operation (`dsp_delay_send`, `dsp_reverb_send`), and `synth_engine.c` calls
+them there now. Groove sounds the same: a song with both sends up, rendered
+for eight seconds before and after the move, came out byte for byte the
+same, and `tools/test_dsp.c` keeps that as two hashes of what 0.12.154's
+`synth_dsp.c` made. Two small differences from the Synth Kit's copy. The
+delay's line is 96000 frames, two seconds at 48 kHz, where it was 88200:
+the sound only differs for a delay longer than two seconds at 44.1 kHz,
+which used to be held at two. And the reverb's arrays are sized for a room
+scaled up to 96 kHz (`dsp_reverb_init`); `dsp_reverb_clear` is still
+Freeverb's own 44.1 kHz room, which is what Groove gets. A Synth Kit engine
+is about 0.45 MB bigger for it.
+
+`tools/test_dsp.c` holds each effect to its formula and each vector path
+to its `_scalar` twin to the bit, at every length from 0 to past a block,
+natively and through Rosetta: 432 checks. The limiter counts the samples
+its last clamp cut by more than a rounding (`clamped`), because the clamp
+hid a broken look-ahead in the first negative control; the test holds that
+count to nought, and the control now fails as it should. A period of 256
+frames at 48 kHz, which lasts 5333 us, on this Mac: an equalizer of eight
+bells 5.1 us (1.7x the scalar loop), a compressor 1.0, a limiter 0.9, a
+gain 0.07. The compressor and the limiter gain little from the lanes, since
+their middle pass is a recursion with a logarithm in it; clang also
+vectorises the scalar twins of the plain loops by itself, so those read
+1.0x here.
+
+Both the test and the guest build need `-ffp-contract=off`, which GCC gives
+under `-std=c11` by itself. With clang's default, a multiply fused into an
+add changes the delay's and reverb's hashes, and the twins only agree
+because clang fuses both the same way.
+
+**G3, the graph in the server - 29 November 2026.** `user/servers/audiograph.c`,
+with no system call in it, holds the nodes, the wires and the walk;
+`audio.c` asks it three things a period and hands it the graph's requests.
+In this step the graph is paths: a stream's path runs from the stream to
+the mix, the mix's from the mix to the output, every port has one wire,
+and a path never forks. Effects run on the server's own thread, in the
+audio band, on a buffer the server owns. An effect's memory is taken by
+NODE_ADD and given back by NODE_REMOVE, so the period allocates nothing.
+
+- **The messages** are in `audioproto.h`: NODES (a page of twelve),
+  NODE_ADD, NODE_SET, NODE_GET, NODE_REMOVE, CONNECT and DISCONNECT. Two
+  more than the design drew: GET, so Mixer can read back a node's
+  settings, and REMOVE. The settings are `struct audio_node_params`, a
+  kind and a union of each kind's numbers, which the kit holds to their
+  ranges.
+- **Older programs keep working.** The graph's fields come after
+  `channels`, and the server takes a request of 96 bytes for every
+  operation before the graph's. `audio.lua` sends exactly 96, and an
+  installed application carries the runtime it was built with.
+- **Plain costs nothing.** A stream wired to the mix and a mix wired to
+  the output are mixed by the code that was there, untouched. A stream
+  through an effect at rest is the same sum to the bit, because a 16-bit
+  sample at the top of 32 bits is what the plain loop multiplies.
+- **The mix's path gets the sum before its clip**, so a limiter there
+  holds the overs instead of meeting them already cut.
+- **A path that reaches no mix is not heard**, and is counted as mixed
+  silence, as a muted stream is: the device is fed at its own pace and
+  the clock goes on.
+- **Taking an effect out closes the path behind it**: what fed it goes
+  where it went, so a program is heard again as it was.
+- **A loop is refused**, through the mix too, and so are a stream wired
+  past the mix, a wire into a stream and a wire out of the output.
+- **The badge says so.** `AUDIO_INEXACT_EFFECTS` (16) is set for a stream
+  whose path, or the mix's, has an effect in it.
+- **NODES meters every effect** - peak and RMS a side since the last
+  NODES, in thousandths of a dB - and gives the frames each holds back,
+  which today is only the limiter's look-ahead.
+
+`tools/test_audiograph.c` (42 checks, natively and through Rosetta) holds
+the walk and the wiring to their rules: an EQ at rest bit for bit, a 12 dB
+cut at 1 kHz taking a 1 kHz tone down 12 dB at 48 and at 96 kHz, a wire
+removed being silence, a limiter on the mix holding three times full scale
+to its ceiling, the refusals, and NODES. With the loop check taken out, its
+five loop and wiring checks fail. `tools/run_mediagraph.py` does the same
+on a booted x86-64 machine with a note playing, reading the nodes' own
+meters (`user/bin/programs/mediagraph.lua`). It has not been run yet: the
+lane that wrote it does not boot the machine.
+
+What G3 leaves for later:
+
+- A stream's wires are kept by its stream number, which a program gets
+  again each time it opens a stream. A player that opens a new stream for
+  each song loses its equalizer at each song. Keeping a path by the
+  program's name belongs with G6's *Kept*, when the graph is written to
+  `/Home/Settings/Audio`.
+- The graph is not on the page that outlives the server, so a restart
+  comes back plain.
+- When every ring is dry the mix is not run, so a delay's or a reverb's
+  tail is cut when the music stops.
+- `audio.lua` has no door to the graph yet. `mediagraph.lua` packs the
+  messages by hand; they belong in `audio.lua` once, with Mixer's Routing
+  page (G6).
+- A delay is 1.5 MB and a reverb 0.5 MB of the server's heap each.
+
+## For the main session (folded in, 0.12.159)
+
+What the lane that built G2 and G3 could not do itself:
+
+- **`Makefile`, the image.** Add to `USER_SRCS`, beside `user/servers/audio.c`:
+  `user/servers/audiograph.c`, `user/kits/dsp/dsp_core.c`,
+  `user/kits/dsp/dsp_eq.c`, `user/kits/dsp/dsp_dynamics.c` and
+  `user/kits/dsp/dsp_space.c`. They are in one image, so the Synth Kit and
+  the server share them. Without them the link fails: `synth_engine.c`
+  now calls `dsp_delay_send` and `dsp_reverb_send`.
+- **`Makefile`, the Synth Kit's host test.** `SYNTH_PURE` needs the four
+  `dsp_*.c` files.
+- **`Makefile`, two host tests**, each built natively and `-arch x86_64`
+  as `test_pack` is, and added to `host-check`:
+
+  ```
+  DSP_SRCS := user/kits/dsp/dsp_core.c user/kits/dsp/dsp_eq.c \
+              user/kits/dsp/dsp_dynamics.c user/kits/dsp/dsp_space.c
+
+  $(HOSTDIR)/test_dsp: tools/test_dsp.c $(DSP_SRCS) $(wildcard user/kits/dsp/*.h)
+  	@mkdir -p $(dir $@)
+  	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -ffp-contract=off \
+  	        -Iuser/kits/dsp -o $@ tools/test_dsp.c $(DSP_SRCS) -lm
+
+  $(HOSTDIR)/test_audiograph: tools/test_audiograph.c user/servers/audiograph.c \
+                              user/servers/audiograph.h user/include/audioproto.h \
+                              $(DSP_SRCS) $(wildcard user/kits/dsp/*.h)
+  	@mkdir -p $(dir $@)
+  	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -ffp-contract=off \
+  	        -Iuser -Iuser/include -Iuser/servers -o $@ \
+  	        tools/test_audiograph.c user/servers/audiograph.c $(DSP_SRCS) -lm
+  ```
+
+  with `_x86` twins of both, and run all four in `host-check`.
+- **`tools/gate.py` and `tools/suite_subjects.py`**: a suite `x86-mediagraph`,
+  `python3 tools/run_mediagraph.py X86`, whose subjects are the audio
+  server (`AUDIO_X86`), `kit:dsp`, `kit:synth` and `program:mediagraph`;
+  and `kit:dsp` among the subjects of `host` and of the suite that runs
+  `test_synth`.
+- **`testing.md`, `roadmap.md`, `state.md`**: the entries for G2 and G3.
+- **G4 needs a decision made in init before it is built.** An input, the
+  loopback included, may only be opened by a program granted
+  `needs microphone` (D6), and the server has to be able to tell. That is
+  a grant init makes and hands the server, as it hands the audio band, and
+  init is not the lane's to edit. Until it exists G4 would be a recording
+  path with no consent in front of it, so it was not started.
 
 ## Steps
 
