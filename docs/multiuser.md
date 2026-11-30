@@ -3,8 +3,8 @@
 
 Diego, 29 November 2026: "how hard is to make kosmos multiuser so 2 users
 can use it with their own home directories?", then "add multiuser to the
-roadmap after login". Written the same day, before any of it is built, for
-him to agree to. It is `roadmap.md`'s *Several people, each with their own
+roadmap after login". Written the same day; agreed 30 November 2026, every
+decision as recommended; not built. It is `roadmap.md`'s *Several people, each with their own
 `/Home`, after the login's L1-L8*. The screens are `docs/multiuser.html`;
 the diagram is `docs/multiuser-architecture.png`, drawn from
 `docs/multiuser-architecture.html`.
@@ -645,88 +645,74 @@ suite boots straight to that person's desktop, as it does today.
 
 ---
 
-## Decisions for Diego
+## Decided (30 November 2026)
 
-Each with a recommendation first.
+Diego, 30 November 2026: "Go ahead with your recommendations". Every
+question below was decided as recommended.
 
-- **D1. The volume's layout.** **Recommended: `/Users/<short name>` and
-  `/System` at the volume's root**, beside `/Keyring`, with the old `/Home`
-  renamed once. What is on the disk then says what it is. Or: `/Home/Users/<name>`
-  inside the old folder, with no move, at the cost of `/Home` on the disk
-  meaning one thing and `/Home` in a program another.
-- **D2. Where a home's folder is turned into `/Home`.** **Recommended: in
-  the door, in `diskfs`.** One place knows where a person lives, a program
-  never learns the folder's name, and the runner and every program stay as
-  they are. Or: in the namespace kit, as `ns.mount`'s `root` does today,
-  which is one line in the runner and leaves the real path in every
-  program's hands.
-- **D3. Applications a person installs.** **Recommended: in that person's
-  `/Home/Apps`, with their saves**, as `layout.html` agreed: deleting the
-  folder removes it all. Kosmos's own packages (JetSki, WebKit, Media, the
-  LLM and NTFS servers) are the machine's, in `/System`. Or: every package
-  the machine's, installed once for everyone by an administrator, with the
-  saves moved to each person's home - one copy of Quake on the disk, and a
-  change to how every installed application keeps its saves.
-- **D4. Kinds of person.** **Recommended: two, administrator and
-  standard.** An administrator's session gets `/System` writable: it
-  installs Kosmos's packages, changes the machine's settings (network,
-  servers, VPN, time zone, display), manages People and resets a standard
-  person's password. A standard person changes their own home and nothing of
-  the machine's. The first person is an administrator, and there is always
-  at least one. Or: everybody equal, every session writing `/System`.
-- **D5. A session's processes.** **Recommended: a group word in Nebula**,
-  inherited at spawn, ended as one, a few dozen lines in `process.c` and a
-  syscall. Or: init works the session out from `parent_id`s, which misses a
-  process whose parent has been reaped.
-- **D6. Which settings are the machine's.** **Recommended**: the machine's,
-  in `/Kosmos/Settings`: network, VPN, servers (Telnet, the web server, the
-  screen, sharing), date and time zone, the display's mode and rendering,
-  power (the power button, sleep when there is one), the sandboxes, the look
-  of the lock before anybody signs in. **A person's, in `/Home/Preferences`
-  as today**: the look, the keyboard and its shortcuts, the mouse, the dock,
-  Magnet, the Startup items, notifications, every application's own. Or:
-  everything a person's, so each person brings their own network settings
-  to the machine.
-- **D7. Can an administrator read another person's files?** **Recommended:
-  no.** No session is handed another person's door, and People has no
-  *Open their home*. What an administrator can do is remove a person and
-  take their files (D8). The page says plainly that anyone with the disk can
-  read every home, until there is disk encryption. Or: an administrator's
-  Tracker can open `/Users`, as macOS's root can.
-- **D8. Removing a person.** **Recommended: ask, with *Keep the files* the
-  default.** Kept, the folder becomes `/Users/<short> (removed <date>)`,
-  reached by nobody; an administrator can later *Give the files to...*
-  someone, which moves the folder into that person's home. Deleted, the
-  folder goes to nothing at once. Either way the keyring goes, since it
-  cannot be opened without the password. Or: always deleted.
-- **D9. A folder everybody shares.** **Recommended: `/Users/Shared`, seen
-  by every person as `/Home/Shared`**, read and written by all, a place in
-  Tracker's sidebar. Or: nothing shared on the machine, files passed on a
-  stick or by SMB.
-- **D10. Signing in at boot without a password.** **Recommended: only on a
-  machine with one person who has no password**, which is today's machine
-  and the harness's. With two people the row is always shown, so nobody
-  arrives in someone else's desktop. Or: a person may be marked *signed in
-  at boot*, whatever the others.
-- **D11. Log out with unsaved work.** **Recommended: as shutting down
-  does.** Every window is told through `handlers.power`; one with unsaved
-  changes asks, and the log out waits for its answer or for Cancel. Or: a
-  log out that ends everything after the count, unsaved or not.
-- **D12. Sound from a session behind (U8).** **Recommended: muted** while
-  another person is in front, and back when its person returns. Or: kept
-  playing, which lets music play on for someone away and lets their
-  notification sounds reach someone else's desk.
-- **D13. Telnet's question.** **Recommended: `login:` only on a machine
-  with more than one person**; with one, `Password:` alone, as `login.md`
-  L5. Or: always `login:`, which every suite's client would then answer.
-- **D14. A guest.** **Recommended: later, after U8.** With doors it is
-  cheap: a session whose `/Home` is a ramfs folder, emptied at log out,
-  with no keyring. Or: in U4, beside the first people.
+- **D1. The volume's layout: `/Users/<short name>` and `/System` at the
+  volume's root**, beside `/Keyring`, with the old `/Home` renamed once.
+  What is on the disk then says what it is. `/Home/Users/<name>` inside the
+  old folder was the other way, and it left `/Home` meaning one thing on
+  the disk and another in a program.
+- **D2. A home's folder is turned into `/Home` in the door, in `diskfs`.**
+  One place knows where a person lives, a program never learns the
+  folder's name, and the runner and every program stay as they are.
+- **D3. Applications a person installs go in that person's `/Home/Apps`,
+  with their saves**, as `layout.html` agreed: deleting the folder removes
+  it all. Kosmos's own packages (JetSki, WebKit, Media, the LLM and NTFS
+  servers) are the machine's, in `/System`.
+- **D4. Two kinds of person, administrator and standard.** An
+  administrator's session gets `/System` writable: it installs Kosmos's
+  packages, changes the machine's settings (network, servers, VPN, time
+  zone, display), manages People and resets a standard person's password.
+  A standard person changes their own home and nothing of the machine's.
+  The first person is an administrator, and there is always at least one.
+- **D5. A session's processes are held together by a group word in
+  Nebula**, inherited at spawn and ended as one: a few dozen lines in
+  `process.c` and a syscall. Working the session out from `parent_id`s in
+  init would miss a process whose parent has been reaped.
+- **D6. The machine's settings are in `/Kosmos/Settings`**: network, VPN,
+  servers (Telnet, the web server, the screen, sharing), date and time
+  zone, the display's mode and rendering, power (the power button, sleep
+  when there is one), the sandboxes, the look of the lock before anybody
+  signs in. **A person's stay in `/Home/Preferences`**: the look, the
+  keyboard and its shortcuts, the mouse, the dock, Magnet, the Startup
+  items, notifications, every application's own.
+- **D7. An administrator cannot read another person's files.** No session
+  is handed another person's door, and People has no *Open their home*.
+  An administrator can remove a person and take their files (D8). The page
+  says plainly that anyone with the disk can read every home, until there
+  is disk encryption.
+- **D8. Removing a person asks, with *Keep the files* the default.** Kept,
+  the folder becomes `/Users/<short> (removed <date>)`, reached by nobody;
+  an administrator can later *Give the files to...* someone, which moves
+  the folder into that person's home. Deleted, the folder goes at once.
+  Either way the keyring goes, since it cannot be opened without the
+  password.
+- **D9. A folder everybody shares: `/Users/Shared`, seen by every person as
+  `/Home/Shared`**, read and written by all, a place in Tracker's sidebar.
+- **D10. Signing in at boot without a password only on a machine with one
+  person who has no password**, which is today's machine and the
+  harness's. With two people the row is always shown, so nobody arrives in
+  someone else's desktop.
+- **D11. Log out with unsaved work behaves as shutting down does.** Every
+  window is told through `handlers.power`; one with unsaved changes asks,
+  and the log out waits for its answer or for Cancel.
+- **D12. Sound from a session behind (U8) is muted** while another person
+  is in front, and comes back when its person returns, so one person's
+  notification sounds never reach someone else's desk.
+- **D13. Telnet asks `login:` only on a machine with more than one
+  person**; with one, `Password:` alone, as `login.md` L5, so the suites'
+  clients stay as they are.
+- **D14. A guest comes later, after U8.** With doors it is cheap: a
+  session whose `/Home` is a ramfs folder, emptied at log out, with no
+  keyring.
 - **D15. `design.md`'s "Multiuser and Unix-style permissions (capabilities
-  solve it better)".** **Recommended: changed to say that Unix permission
-  bits and a global user table stay out, and that several people are built
-  from capabilities, as `multiuser.md` has it**, the day this is agreed,
-  with the README's decision log. Or: kept until U4 lands.
+  solve it better)" is to be changed** to say that Unix permission bits and
+  a global user table stay out, and that several people are built from
+  capabilities, as this document has it. The README's decision log carries
+  the row from 30 November.
 
 ---
 

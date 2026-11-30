@@ -129,7 +129,13 @@ animation timeline" under *Others*). What each format would need:
   worth its afternoon: LZW, the disposal modes and a frame at a time. Then
   stb's GIF goes out again and that decoder is the one door.
 
-## HEIC: an assessment, not built
+## HEIC: the first route chosen, not built
+
+Diego, 30 November 2026: "Go ahead with your recommendations". The first
+of the three ways below, FFmpeg's `hevc` in the Media Kit, is chosen. It
+is not built yet. Where the decoding runs - a viewer in `media.elf`, or
+`media.elf` decoding for the system image - is not decided by that and
+stays open, as the first way says.
 
 A HEIC is a HEIF file: an ISO media container, the same box structure as
 MP4 (`ftyp heic`, `meta`, `iinf`, `iloc`, `iprp`/`ipco` with `hvcC` and
@@ -337,7 +343,8 @@ These are what wiring it needs:
    the surface to the host's words. The host test proves the decoders; it
    does not prove the image links them.
 6. **Roadmap**: item (9)'s GIF and WebP done when this lands. Animation and
-   HEIC are open, and HEIC is Diego's choice of the three ways above.
+   HEIC are open; HEIC's way is chosen (the first, FFmpeg's `hevc`, 30
+   November 2026) and not built.
    Follow-ups, small: `settings.lua`'s wallpapers take `png jpg jpeg` only;
    `webpictures.lua` and `video.lua` sniff bytes by hand where
    `gfx.picture` now answers.

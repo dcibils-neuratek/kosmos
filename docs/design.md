@@ -1506,7 +1506,10 @@ Out of scope, no discussion:
 - POSIX compatibility at the system level (inside a process it is allowed, §17)
 - WiFi and Bluetooth (firmware blobs, an 802.11 stack)
 - Audio with decent latency
-- Multiuser and Unix-style permissions (capabilities solve it better)
+- Unix-style permissions (capabilities solve it better). Multiuser left
+  this list on 30 November 2026: several people on one machine is agreed
+  and built *from* capabilities - each person's home handed over as
+  `/Home`, nobody able to name another's files (`docs/multiuser.md`)
 - GPU acceleration
 - Single-level store
 

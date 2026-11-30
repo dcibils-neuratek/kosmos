@@ -12976,8 +12976,12 @@ basics - find, print, session restore, History's list, suggestions; (4)
 search on one door; (5) memory returned and a day's leak test; (6)
 restarting what dies; (7) booting from its own disk with two slots; (8) USB
 drives - exFAT, writing, NTFS read; (9) other people's files - DOCX, every
-Media Kit format, GIF, WebP (built, 0.12.160, `docs/pictures.md`), HEIC (Diego's choice of three routes); (10) Telnet and VNC off in a stable
-build, then the lock screen. Write R1, Mail N1 and the web platform after;
+Media Kit format, GIF, WebP (built, 0.12.160, `docs/pictures.md`), HEIC (route 1 chosen 30 November, FFmpeg's `hevc` in the Media Kit); (10) Telnet and VNC off in a stable
+build, then the lock screen. **(1) keys and (4) search AGREED on 30
+November 2026**, every decision as recommended (Diego: "Go ahead with
+your recommendations"; `docs/keys.md`, `docs/search.md`) - but for which
+caps his key left of 1 prints, asked again - and JetSki's History list
+agreed as drawn (`docs/jetskihistory.html`). Write R1, Mail N1 and the web platform after;
 the laptop's Wi-Fi, touchpad and sleep a season of their own.
 **Three of them next, after the VPN** (Diego, 28 November 2026: "After
 vpn let's do 5 and 8 and 3"): **(5)** memory returned and a day's leak
@@ -13071,7 +13075,11 @@ hook-up lands:
   `design.md`'s "Multiuser ... out of scope (capabilities solve it
   better)": capabilities are how it is built, so that line moves when this
   is designed. Designed first, `docs/multiuser.md` with a mockup of the
-  lock's people, agreed before code.
+  lock's people, agreed before code. **AGREED on 30 November 2026, D1-D15
+  as recommended** (Diego: "Go ahead with your recommendations"): homes in
+  `/Users/<name>` and the machine's files in `/System`, administrator and
+  standard, a session a group word in Nebula, `/Users/Shared`; built after
+  the clipboard, before the installer.
 - **Android applications, by Waydroid in a sandbox of its own - AGREED
   on 29 November 2026** (Diego: "Also the android app a support with
   waydroid per your suggestion"; `docs/android.md`, route (a), D1-D7 as

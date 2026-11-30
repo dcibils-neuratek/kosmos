@@ -1,8 +1,8 @@
 # Search on one door
 
 *Daily driver 4 (`roadmap.md`, *A daily driver*, and the order of 18
-November 2026: "(4) search on one door"). Designed on 29 November 2026,
-for Diego to agree before any of it is built. The windows are
+November 2026: "(4) search on one door"). Designed on 29 November 2026;
+agreed 30 November 2026, every decision as recommended; not built. The windows are
 `search.html`; the diagram is `search-architecture.png`, from
 `search-architecture.html`.*
 
@@ -423,68 +423,42 @@ Each ends with a permanent test, and each suite names its subjects in
   left out leaves the answers in `x86-search`; Mail's suite finds a
   message in another mailbox by a word in its text.
 
-## Decisions for Diego
+## Decided (30 November 2026)
 
-**D1. Where the index lives.**
-- **A. A server of its own, `indexd`, fed by `diskfs`.** *Recommended*:
-  the filesystem keeps its scan and its request path as they are, and the
-  index - which reads documents and grows with what a person keeps - is a
-  process that can be restarted without unmounting anything.
-- B. Inside `diskfs`, as BFS kept its indexes. One process fewer, and
-  every change seen without a feed; but the document reading would have to
-  live somewhere else anyway, and the disk server would carry the index's
-  memory and its bugs.
-- C. Keep the scan. No new server; no substring, no contents, and seconds
-  per search past a few tens of thousands of files.
+Diego, 30 November 2026: "Go ahead with your recommendations". Every
+question below was decided as recommended.
 
-**D2. Saving the words.**
-- **A. Names and attributes rebuilt at every boot; the words saved, each
-  document checked by inode, created, modified and size, and every answer
-  checked against the names.** *Recommended*, and a departure from
-  `design.md` 8 to be written there: a stale file can miss a word for a
-  moment, never show a file that is gone.
-- B. Nothing saved: the words read again at every boot, minutes to an hour
-  of IDLE work before a document can be found.
-- C. Everything saved, names included: a faster boot by a second or two,
-  and the index able to disagree with the disk.
+**D1. The index lives in a server of its own, `indexd`, fed by `diskfs`.**
+The filesystem keeps its scan and its request path as they are, and the
+index - which reads documents and grows with what a person keeps - is a
+process that can be restarted without unmounting anything.
 
-**D3. Which files' words are read.**
-- **A. Write, PDF, Mail, plain text, Markdown and source; the first
-  megabyte of text of each.** *Recommended*: the kinds a person writes and
-  keeps, all with readers in the tree.
-- B. A as well as songs' tags (`tags.lua`: title, artist, album), HTML
-  pages, and DOCX once item 9 reads it.
-- C. Names and attributes only, contents later.
+**D2. Names and attributes are rebuilt at every boot; the words are saved,
+each document checked by inode, created, modified and size, and every
+answer checked against the names.** A stale file can miss a word for a
+moment and never shows a file that is gone. This departs from `design.md`
+8, and the departure is to be written there.
 
-**D4. Accents.**
-- **A. Folded: `cancion`, `Canción` and `CANCIÓN` are one word.**
-  *Recommended*, for a Spanish speaker's machine first.
-- B. Case folded, accents kept.
+**D3. The words are read from Write, PDF, Mail, plain text, Markdown and
+source files, the first megabyte of text of each.** These are the kinds a
+person writes and keeps, and all have readers in the tree.
 
-**D5. What can be written in the field.**
-- **A. Words, the last one as a prefix; `kind:`, `in:`, `modified:` and
-  `attribute:value` exact.** *Recommended*: everything in it is something
-  the index answers exactly - the rule Tracker's comment gives for having
-  no grammar.
-- B. A, and `-word` to leave out and `or`.
-- C. A, and phrases in quotes, which needs every word's position stored -
-  about twice the words file.
+**D4. Accents are folded: `cancion`, `Canción` and `CANCIÓN` are one
+word**, for a Spanish speaker's machine first.
 
-**D6. Mail in the search.**
-- **A. Yes: messages under Mail in the Search window and the launcher
-  pad, opened in Mail.** *Recommended*: they are files in `/Home/Mail`.
-- B. Only in Mail's own search.
+**D5. The field takes words, the last one as a prefix, and `kind:`, `in:`,
+`modified:` and `attribute:value` exactly.** Everything in it is something
+the index answers exactly - the rule Tracker's comment gives for having no
+grammar.
 
-**D7. Who may search.**
-- **A. Whoever holds `/Home`, by a door handed with it.** *Recommended*:
-  searching tells a program nothing it could not read.
-- B. Only programs that declare `kosmos: needs search`.
+**D6. Mail is in the search: messages under Mail in the Search window and
+the launcher pad, opened in Mail.** They are files in `/Home/Mail`.
 
-**D8. The keys.**
-- **A. Super+Space stays the launcher pad, which finds files too; Super+F
-  opens the Search window.** *Recommended*: Super+F is free.
-- B. Super+Space opens the Search window, and the launcher pad keeps the
-  applications only.
+**D7. Whoever holds `/Home` may search, by a door handed with it.**
+Searching tells a program nothing it could not read.
+
+**D8. Super+Space stays the launcher pad, which finds files too; Super+F
+opens the Search window.** Super+F is free.
 
 ## Not here
 

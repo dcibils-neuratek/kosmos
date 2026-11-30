@@ -10,7 +10,8 @@ This document is the feature set, what the code does today, the
 architecture, the steps and the decisions. `keys.html` is Preferences'
 Keyboard page and the Super keys as they would look, and
 `keys-architecture.png` is the picture of what it stands on. Written on 29
-November 2026, before any of it is built, for Diego to agree.
+November 2026; agreed 30 November 2026, every decision as recommended but
+the keyboard question (decision 3), asked again; not built.
 
 The review before 0.12.0 named the cause (`review.md`, *Rethink*, *How a
 key reaches an application*): one decision, a key turned into a character
@@ -520,49 +521,48 @@ corrected in the step that makes each untrue: K2 changes *There is
 deliberately no `hal_keyboard_getchar`*, since a keyboard stops being a
 source of characters at all.
 
-## Decisions for Diego
+## Decided (30 November 2026)
 
-1. **Where the layout is applied.** *Recommended: in the console server,
-   with a C Keymap Kit.* It is the one reader of input, it serves the
-   prompt without a desktop, and it is on the key path. The other place is
-   the window manager in Lua, which would leave the prompt in US and put a
-   collector on every key.
-2. **Layouts made from xkeyboard-config.** *Recommended: vendor its
-   `symbols/` files and make `.keys` files from them at build time*, as
-   fonts are made from BDF; a person's own layout in `/Home/Keyboards/`
-   later. The other way is writing each `.keys` file by hand, which is how a
-   wrong key gets in unnoticed.
-3. **Diego's keyboards.** *To be checked: which caps does the key left of 1
-   print, | ° ¬ (Latin American) or º ª \ (Spanish)?* "Latin" chose
-   Latin American, and `Super+º` in the code was written from a Spanish
-   keyboard. Either way both layouts are built; this decides the default
-   on his machines and the cap Shortcuts draws.
-4. **Which Latin American variant.** *Recommended: `latam` basic*, the
-   acute and diaeresis dead and the tilde not, which is all Spanish needs.
-   `latam(deadtilde)` makes AltGr + a dead tilde, for ã and õ.
-5. **Ending the desktop.** *Recommended: Super+Control+Q.* It is three keys
-   on purpose, as the prefix's two presses were. Super+Shift+Q answers as
-   Super+Q today (close the window), and a slipped Shift must not end the
-   desktop.
-6. **Text editing's keys in the kit.** *Recommended: yes.* The window
-   manager stops making `copy` from Control-C, and the Terminal, the Linux
-   sandbox and every game get Control-C as a key. An application written
-   without the kit loses copy and paste by Control until it reads the
-   keys, and none does today.
-7. **Control-W's default.** *Recommended: closes the window* when the
-   application has no use for it, as Control-W closes a document on Windows
-   and Linux and Command-W does on the Mac. The other answer is that it
-   does nothing unless the application binds it.
-8. **A Compose key.** *Recommended: later.* Right Alt stays AltGr, which
-   Latin American needs; a Compose key would take the Menu key, and the dead
-   keys cover Spanish.
-9. **A second layout and a key to switch.** *Recommended: one layout at a
-   time in K, and switching later.* Super+Space, which Linux uses for it,
-   is the launcher pad here.
-10. **The default for a new machine.** *Recommended: US until chosen*, with
-    the installer (`installer.md`) and the first boot asking. A USB
-    keyboard's country code is almost always zero, so the hardware does not
-    say.
+Diego, 30 November 2026: "Go ahead with your recommendations". Every
+question below was decided as recommended, but for the third, which is a
+fact about his keyboard and is asked again.
+
+1. **The layout is applied in the console server, with a C Keymap Kit.**
+   It is the one reader of input, it serves the prompt without a desktop,
+   and it is on the key path. In the window manager, in Lua, the prompt
+   would have stayed in US and a collector would have sat on every key.
+2. **Layouts are made from xkeyboard-config**: its `symbols/` files are
+   vendored and `.keys` files made from them at build time, as fonts are
+   made from BDF; a person's own layout in `/Home/Keyboards/` comes later.
+   Writing each `.keys` file by hand is how a wrong key gets in unnoticed.
+3. **Diego's keyboards. Open: asked again, which his key prints.** Which
+   caps does the key left of 1 print, | ° ¬ (Latin American) or º ª \
+   (Spanish)? "Latin" chose Latin American, and `Super+º` in the code was
+   written from a Spanish keyboard. Both layouts are built either way; the
+   answer decides the default on his machines and the cap Shortcuts draws.
+4. **The Latin American variant is `latam` basic**: the acute and
+   diaeresis dead and the tilde not, which is all Spanish needs.
+   `latam(deadtilde)` stays available for AltGr + a dead tilde, for ã and
+   õ.
+5. **Ending the desktop is Super+Control+Q.** It is three keys on purpose,
+   as the prefix's two presses were. Super+Shift+Q answers as Super+Q today
+   (close the window), and a slipped Shift must not end the desktop.
+6. **Text editing's keys move into the kit.** The window manager stops
+   making `copy` from Control-C, and the Terminal, the Linux sandbox and
+   every game get Control-C as a key. An application written without the
+   kit loses copy and paste by Control until it reads the keys, and none
+   does today.
+7. **Control-W closes the window when the application has no use for
+   it**, as Control-W closes a document on Windows and Linux and Command-W
+   does on the Mac.
+8. **A Compose key comes later.** Right Alt stays AltGr, which Latin
+   American needs; a Compose key would take the Menu key, and the dead keys
+   cover Spanish.
+9. **One layout at a time in K, and switching later.** Super+Space, which
+   Linux uses for it, is the launcher pad here.
+10. **A new machine starts in US until a layout is chosen**, with the
+    installer (`installer.md`) and the first boot asking. A USB keyboard's
+    country code is almost always zero, so the hardware does not say.
 
 ## Not here
 
