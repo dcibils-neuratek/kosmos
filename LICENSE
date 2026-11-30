@@ -194,8 +194,11 @@ Vendored third-party code keeps its own licence, which travels beside it:
       are LICENSE.md and README.ijg in the release. Only picturetest.elf
 
   libwebp 1.6.0, by Google LLC, a BSD-style licence
-      Not in the tree: fetched by git at the release tag's commit (W5a);
-      the terms are COPYING and PATENTS in the release. Only picturetest.elf
+      runtime/upstream/libwebp/COPYING and PATENTS: its 51 decoding files,
+      vendored unmodified at the release's commit, with the vendoring in
+      README.kosmos.md beside them. In the system's image: the gfx kit
+      reads WebP pictures with it (docs/pictures.md); picturetest.elf, W5a's
+      test, links the whole of it from the fetched release
 
   FreeType 2.15.0, by David Turner, Robert Wilhelm, Werner Lemberg and
       the FreeType Project, the FreeType License (FTL), chosen of its two

@@ -1464,6 +1464,9 @@ SUITES = [
     # **The media graph in the audio server** (`docs/mediagraph.md` G2, G3):
     # an EQ and a limiter on the mix, a wire taken out, and with no graph
     # made the machine sounds as it did, bit for bit.
+    # **GIF and WebP in the machine** (`docs/pictures.md`): the image links
+    # the decoders and `gfx.picture` reaches them - pixels to the Mac's.
+    Suite("x86-gifwebp", ["python3", "tools/run_gifwebp.py", X86], x86=True),
     Suite("x86-mediagraph", ["python3", "tools/run_mediagraph.py", X86], x86=True),
     # One window polling every tick, as a busy Terminal does: answered at
     # the tick, and the window manager and the console well under one

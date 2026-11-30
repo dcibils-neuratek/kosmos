@@ -45222,3 +45222,28 @@ high-passes -56.5 dB, a 50.8 dB cut.
 input runs dry once, the same at 0.12.155 before the lane, and alone it
 passed one run of two. It is the roadmap's item, not this change's.
 
+## 18.1067 GIF and WebP pictures
+
+0.12.160, the pictures lane folded in (`docs/pictures.md`). GIF through
+stb (`STBI_ONLY_GIF` beside JPEG), WebP through libwebp 1.6.0, vendored
+in `runtime/upstream/libwebp/`: 51 decoding files and the public headers.
+`gfx.gif`, `gfx.webp`, and `gfx.picture`, which goes by the first bytes;
+Photo opens `.gif` and `.webp`.
+
+- **`host`**: `test_picture_formats`, 203 checks natively and 203 through
+  Rosetta, where libwebp takes its SSE4.1 and AVX2 paths. Nebula keeps
+  AVX's registers with XSAVE, which is what lets the image build those
+  paths too.
+- **`x86-gifwebp`**, new (`tools/run_gifwebp.py`): a GIF and a lossless
+  WebP put on the disk, read in the machine by `gfx.picture`, their kind,
+  size and three pixels held to the pixels the Mac made them from, and a
+  PNG named `.gif` still told as a PNG: 12 checks. Its control, a lossy
+  WebP in the lossless one's place, fails 4 of them.
+
+What the wiring found: the lane's list of headers had never been
+compiled, and `anim_decode.c` and `palette.c` include `mux.h` and
+`encode.h`, so all of `src/webp/` is vendored. `test_filetypes` held Photo
+to two rows; it has four now. And `tools/run_pictures.py` (W5a's suite)
+was overwritten by the new check's first draft and put back from git
+before anything ran on it.
+

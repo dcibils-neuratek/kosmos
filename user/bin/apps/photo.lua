@@ -3,7 +3,7 @@
 -- kosmos: icon App_ShowImage
 -- kosmos: name Photo Viewer
 -- kosmos: section applications
--- kosmos: opens png jpg jpeg
+-- kosmos: opens png jpg jpeg gif webp
 -- A picture, in a window.
 --
 --   wm photo                     the test pattern

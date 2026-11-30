@@ -117,7 +117,7 @@ def suite(names, tier, subjects, why):
 # The machine itself: boots, processors, memory, the tests inside the kernel.
 # ---------------------------------------------------------------------------
 
-suite("host", "core", ["core", "kit:dsp", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
+suite("host", "core", ["core", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
                        "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
                        "files:tools/test_wireguard.c", "files:tools/wgpeer/*",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
@@ -186,6 +186,9 @@ suite("x86-storage", "core",
        "lib:devices.lua", "lib:hardware.lua", "lib:prefs.lua", "program:save", "program:cat"],
       "run_x86.py parts storage (NVMe), memdisk, memory (>768 MB), memory_home, identity "
       "(SMBIOS/neofetch), firmware (acpi save), machine_report, settings_text (prefs as text)")
+suite("x86-gifwebp", "core", ["kit:gfx", "files:runtime/upstream/libwebp/*", "files:runtime/upstream/stb/*",
+                               "files:tools/test_picture_formats.c"],
+      "run_gifwebp.py: a GIF and a lossless WebP read in the machine by gfx.picture, pixels to the Mac's")
 suite("x86-mediagraph", "core", [AUDIO_X86, "kit:dsp", "kit:synth", "program:mediagraph"],
       "run_mediagraph.py: the audio server's graph - an EQ and a limiter on the mix, a wire out, no graph bit for bit")
 suite("x86-sound", "core",

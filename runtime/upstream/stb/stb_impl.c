@@ -29,7 +29,12 @@
 /*
  * And JPEG, for the same reason and with the same bargain.
  *
- * **Only JPEG.** `STBI_ONLY_JPEG` is what keeps this from becoming a second
+ * **JPEG, and GIF since 0.12.160** (`docs/pictures.md`, *Why these
+ * decoders*): a GIF is an LZW stream and a palette, small and settled, and
+ * stb's reader of it is the one a viewer needs for the pictures people
+ * keep. WebP is libwebp's, beside this.
+ *
+ * **Only those.** `STBI_ONLY_JPEG` is what keeps this from becoming a second
  * PNG decoder sitting beside the one in `user/kits/gfx/picture_decode.c`,
  * and a second decoder for a format is worse than none: two answers to one
  * question, one of which is never exercised. PNG is ours, understood line by line, and it
@@ -67,6 +72,7 @@
 #define STBI_NO_THREAD_LOCALS
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
+#define STBI_ONLY_GIF
 #define STBI_NO_STDIO
 #define STBI_NO_LINEAR
 #define STBI_NO_HDR

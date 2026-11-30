@@ -743,6 +743,22 @@ RECORD_CFLAGS := -w -Wno-error
 UFBX_CONFIG := -Iruntime/upstream/ufbx -Iuser/kits/3d '-DUFBX_CONFIG_HEADER="k3d_ufbx.h"'
 UFBX_CFLAGS := -w -Wno-error $(UFBX_CONFIG)
 
+#
+# **libwebp's decoder** (`docs/pictures.md`), vendored in
+# `runtime/upstream/libwebp/` as it was released: what the gfx kit reads a
+# WebP with. Upstream code, so `-w`; on x86-64 its SSE4.1 and AVX2 paths
+# too, each file with its own `-m`, chosen at run time by its CPUID check -
+# Nebula keeps AVX's registers with XSAVE (`arch/x86_64/fp.c`). Never
+# `WEBP_USE_THREAD`, which would bring `pthread_create` into `init.elf`.
+#
+WEBP_DIR := runtime/upstream/libwebp
+WEBP_DEC_SRCS := $(sort $(wildcard $(WEBP_DIR)/src/dec/*.c)) \
+                 $(WEBP_DIR)/src/demux/anim_decode.c $(WEBP_DIR)/src/demux/demux.c \
+                 $(sort $(wildcard $(WEBP_DIR)/src/utils/*.c)) \
+                 $(sort $(wildcard $(WEBP_DIR)/src/dsp/*.c))
+WEBP_CFLAGS := -I$(WEBP_DIR) -I$(WEBP_DIR)/src -DNDEBUG -w \
+               $(if $(filter x86_64,$(ARCH)),-DWEBP_HAVE_SSE41 -DWEBP_HAVE_AVX2)
+
 # BearSSL (`runtime/upstream/bearssl/`), the TLS Kit's protocol, on its own
 # terms: `-w`, as vendored code is, and the parts that would reach an
 # operating system switched off by `-D` rather than by an edit - its
@@ -930,6 +946,9 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/3d/k3d_kosmos.c \
              user/kits/gfx/png.c \
              user/kits/gfx/jpeg.c \
+             user/kits/gfx/webp_decode.c \
+             user/kits/gfx/formats.c \
+             $(WEBP_DEC_SRCS) \
              user/kits/gfx/picture_decode.c \
              user/kits/gfx/docfont.c \
              user/kits/gfx/face.c \
@@ -1405,7 +1424,7 @@ ULDFLAGS := -T user/user.ld -Wl,--defsym=USER_BASE=$(USER_BASE) \
 KFLAGS_NOW := $(CFLAGS)
 KFLAGS_FILE := $(BUILD)/flags-$(ARCH)
 
-UFLAGS_NOW := $(UCFLAGS) | $(LIBSMB2_CFLAGS) | $(DOOM_CFLAGS) | $(TINYGL_CFLAGS) | $(RECORD_CFLAGS) | $(UFBX_CFLAGS) | $(WEB_CFLAGS) $(WEB_NSB_CFLAGS) $(EXPAT_CFLAGS) | $(MUSL_CFLAGS) | $(QUAKE_CFLAGS) | $(SNES_CFLAGS)
+UFLAGS_NOW := $(UCFLAGS) | $(WEBP_CFLAGS) | $(LIBSMB2_CFLAGS) | $(DOOM_CFLAGS) | $(TINYGL_CFLAGS) | $(RECORD_CFLAGS) | $(UFBX_CFLAGS) | $(WEB_CFLAGS) $(WEB_NSB_CFLAGS) $(EXPAT_CFLAGS) | $(MUSL_CFLAGS) | $(QUAKE_CFLAGS) | $(SNES_CFLAGS)
 UFLAGS_FILE := $(UBUILD)/flags
 
 $(shell mkdir -p $(BUILD) $(UBUILD))
@@ -1560,6 +1579,18 @@ $(UBUILD)/user/kits/3d/k3d_fbx.c.o: user/kits/3d/k3d_fbx.c $(UFLAGS_FILE)
 $(UBUILD)/runtime/upstream/tinygl/source/%.c.o: runtime/upstream/tinygl/source/%.c $(UFLAGS_FILE)
 	@mkdir -p $(dir $@)
 	$(CC) $(UCFLAGS) $(TINYGL_CFLAGS) -MMD -MP -c $< -o $@
+
+# libwebp (`WEBP_CFLAGS` above), with no `kosmos_lua.h`: a vendored decoder
+# has no business seeing Lua's redirections, as musl's maths does not.
+$(UBUILD)/$(WEBP_DIR)/%.c.o: $(WEBP_DIR)/%.c $(UFLAGS_FILE)
+	@mkdir -p $(dir $@)
+	$(CC) $(UCFLAGS) $(WEBP_CFLAGS) \
+	    $(if $(filter x86_64,$(ARCH)),$(if $(findstring _sse41,$<),-msse4.1)$(if $(findstring _avx2,$<),-mavx2)) \
+	    -MMD -MP -c $< -o $@
+
+$(UBUILD)/user/kits/gfx/webp_decode.c.o: user/kits/gfx/webp_decode.c $(UFLAGS_FILE)
+	@mkdir -p $(dir $@)
+	$(CC) $(UCFLAGS) -I$(WEBP_DIR)/src -MMD -MP -c $< -o $@
 
 #
 # musl's maths.
@@ -2512,6 +2543,7 @@ $(HOSTDIR)/test_storagedecode: tools/test_storagedecode.c user/drivers/usb/stora
 # written, stb itself and macOS's decoder; refusals; a padded pitch; eight
 # threads at once. Pictures from `tools/picture_fixtures.py`.
 PICTURE_SRCS := tools/test_picture_decode.c user/kits/gfx/picture_decode.c \
+                user/kits/gfx/webp_decode.c \
                 user/kits/compress/gzip.c runtime/upstream/stb/stb_impl.c runtime/upstream/miniz/miniz.c
 PICTURE_FLAGS = -std=c11 -O2 -D_DEFAULT_SOURCE $(MINIZ_FLAGS) -Iuser -Iuser/include \
                 -Iuser/kits/gfx -Iuser/kits/compress -Iruntime/upstream/stb -Iruntime/upstream/miniz
@@ -2522,8 +2554,62 @@ $(HOSTDIR)/test_picture_decode: $(PICTURE_SRCS) user/kits/gfx/picture_decode.h $
 	@mkdir -p $(dir $@)
 	$(HOST_CC) $(PICTURE_FLAGS) -c runtime/upstream/stb/stb_impl.c -w -o $@-stb.o
 	$(HOST_CC) $(PICTURE_FLAGS) -c runtime/upstream/miniz/miniz.c -w -o $@-miniz.o
-	$(HOST_CC) $(PICTURE_FLAGS) -Wall -Wextra -Werror -o $@ tools/test_picture_decode.c \
-	        user/kits/gfx/picture_decode.c user/kits/compress/gzip.c $@-stb.o $@-miniz.o -lpthread
+	@mkdir -p $@-webp
+	@for f in $(WEBP_DEC_SRCS); do \
+	    $(HOST_CC) -std=c11 -O2 -DNDEBUG -I$(WEBP_DIR) -I$(WEBP_DIR)/src -w \
+	        -c $$f -o $@-webp/$$(echo $$f | tr / _).o || exit 1; \
+	done
+	$(HOST_CC) $(PICTURE_FLAGS) -Wall -Wextra -Werror -I$(WEBP_DIR)/src -o $@ tools/test_picture_decode.c \
+	        user/kits/gfx/picture_decode.c user/kits/gfx/webp_decode.c user/kits/compress/gzip.c \
+	        $@-stb.o $@-miniz.o $@-webp/*.o -lpthread
+
+#
+# **GIF and WebP** (`docs/pictures.md`): the maker, against W5a's host
+# libwebp and this Mac's own ImageIO, writes pictures whose every pixel it
+# knows; the test reads them through `gfx_picture_decode_into` - stb's GIF,
+# the vendored libwebp - and holds each to those pixels. The test natively
+# and through Rosetta, where libwebp takes its SSE4.1 and AVX2 paths.
+#
+PFMT := $(HOSTDIR)/picture-formats
+PFMT_WEBP_HOST := $(W5_HOST)/lib/libwebpmux.a $(W5_HOST)/lib/libwebpdemux.a \
+                  $(W5_HOST)/lib/libwebp.a $(W5_HOST)/lib/libsharpyuv.a
+$(PFMT_WEBP_HOST): tools/w5_build.py tools/upstream.py
+	python3 tools/w5_build.py host libwebp
+$(PFMT)/maker: tools/test_picture_formats.c $(PFMT_WEBP_HOST)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -DPICTURE_FORMATS_MAKER -I$(W5_HOST)/include \
+	        tools/test_picture_formats.c $(PFMT_WEBP_HOST) \
+	        -framework ApplicationServices -framework ImageIO -framework CoreFoundation -o $@
+$(PFMT)/pictures/made: $(PFMT)/maker
+	@mkdir -p $(dir $@)
+	$(PFMT)/maker $(dir $@) >/dev/null
+	@touch $@
+
+PFMT_SRCS := tools/test_picture_formats.c user/kits/gfx/picture_decode.c \
+             user/kits/gfx/picture_decode.h user/kits/gfx/webp_decode.c \
+             user/kits/compress/gzip.c runtime/upstream/stb/stb_impl.c \
+             runtime/upstream/miniz/miniz.c $(WEBP_DEC_SRCS)
+
+# $(1): the program; $(2): `-arch x86_64` or nothing; $(3): libwebp's x86 switches.
+define PFMT_RULE
+$(1): $(PFMT_SRCS) $(PFMT)/pictures/made
+	@mkdir -p $(1)-o
+	$(HOST_CC) $(2) $(PICTURE_FLAGS) -DSTBI_ONLY_GIF -c runtime/upstream/stb/stb_impl.c -w -o $(1)-o/stb.o
+	$(HOST_CC) $(2) $(PICTURE_FLAGS) -c runtime/upstream/miniz/miniz.c -w -o $(1)-o/miniz.o
+	@for f in $(WEBP_DEC_SRCS); do \
+	    extra=""; \
+	    if [ -n "$(3)" ]; then \
+	        case $$$$f in *_sse41.c) extra=-msse4.1;; *_avx2.c) extra=-mavx2;; esac; \
+	    fi; \
+	    $(HOST_CC) $(2) -std=c11 -O2 -DNDEBUG $(3) $$$$extra -I$(WEBP_DIR) -I$(WEBP_DIR)/src -w \
+	        -c $$$$f -o $(1)-o/$$$$(echo $$$$f | tr / _).o || exit 1; \
+	done
+	$(HOST_CC) $(2) $(PICTURE_FLAGS) -Wall -Wextra -Werror -I$(WEBP_DIR)/src -o $(1) \
+	        tools/test_picture_formats.c user/kits/gfx/picture_decode.c user/kits/gfx/webp_decode.c \
+	        user/kits/compress/gzip.c $(1)-o/*.o -lpthread
+endef
+$(eval $(call PFMT_RULE,$(HOSTDIR)/test_picture_formats,,))
+$(eval $(call PFMT_RULE,$(HOSTDIR)/test_picture_formats_x86,-arch x86_64,-DWEBP_HAVE_SSE41 -DWEBP_HAVE_AVX2))
 
 # **The 3D Kit's glTF binary reader** (`user/kits/3d/k3d_glb.c`, `docs/flight.md`
 # F5d): the Cessna read whole - its parts, textures and movable surfaces -
@@ -6667,7 +6753,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
+host-check: build/airports/airports.tsv $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -6948,6 +7034,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/te
 	$(HOSTDIR)/test_audiograph_x86
 	@# gfx's PNG and JPEG from plain C, on any thread (docs/flight.md F4d).
 	$(HOSTDIR)/test_picture_decode $(HOSTDIR)/pictures
+	@# GIF and WebP, natively and through Rosetta (docs/pictures.md).
+	$(HOSTDIR)/test_picture_formats $(PFMT)/pictures
+	$(HOSTDIR)/test_picture_formats_x86 $(PFMT)/pictures
 	$(HOSTDIR)/test_glb assets/models/cessna172/cessna_172.glb
 	$(HOSTDIR)/test_blur
 	$(HOSTDIR)/test_blur_x86

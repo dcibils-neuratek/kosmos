@@ -403,8 +403,8 @@ for _, g in ipairs(found) do
   for _, r in ipairs(g.items) do tags[#tags + 1] = r.tag end
 end
 
-check(table.concat(tags, ",") == ".png,.jpg",
-      "finding \"photo\" is not the two rows Photo opens: " .. table.concat(tags, ","))
+check(table.concat(tags, ",") == ".png,.jpg,.gif,.webp",
+      "finding \"photo\" is not the four rows Photo opens: " .. table.concat(tags, ","))
 
 -- What a kind of file is called, for Info (`roadmap.md` 6za): words, and
 -- the extension named by itself where there are none.

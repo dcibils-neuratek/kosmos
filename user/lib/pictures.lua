@@ -26,10 +26,14 @@ local regions = use("/Kosmos/Libraries/regions.lua")
 
 local pictures = {}
 
+-- GIF and WebP since daily-driver item (9) (`docs/pictures.md`): a GIF's
+-- first frame, and a WebP of any kind, an animated one's first frame.
 local DECODERS = {
   png  = function(...) return gfx.png(...) end,
   jpg  = function(...) return gfx.jpeg(...) end,
   jpeg = function(...) return gfx.jpeg(...) end,
+  gif  = function(...) return gfx.gif(...) end,
+  webp = function(...) return gfx.webp(...) end,
 }
 
 --
@@ -40,10 +44,12 @@ local DECODERS = {
 -- `part:<offset>:<bytes>:<kind>:<path>`, so everything that takes a
 -- picture's name takes it - `ui.picture`, a thumbnail (`thumb:WxH:part:...`)
 -- - and the span is read straight into pages, as a file is, never into a
--- Lua string. `kind` is "png" or "jpg", from the tag's MIME type; nil when
--- the tag names neither, since a decoder chosen by guessing is not one.
+-- Lua string. `kind` is "png", "jpg", "gif" or "webp", from the tag's MIME
+-- type; nil when the tag names none of them, since a decoder chosen by
+-- guessing is not one.
 --
-local MIMES = { ["image/png"] = "png", ["image/jpeg"] = "jpg", ["image/jpg"] = "jpg" }
+local MIMES = { ["image/png"] = "png", ["image/jpeg"] = "jpg", ["image/jpg"] = "jpg",
+                ["image/gif"] = "gif", ["image/webp"] = "webp" }
 
 function pictures.part(path, offset, bytes, mime)
   local kind = MIMES[tostring(mime or ""):lower()]
@@ -76,7 +82,7 @@ function pictures.from(name)
   local decode, suffix = pictures.decoder(name)
 
   if not decode then
-    return nil, "this opens PNG and JPEG, and that is neither"
+    return nil, "this opens PNG, JPEG, GIF and WebP, and that is none of them"
   end
 
   local path, offset, span = part_of(name)

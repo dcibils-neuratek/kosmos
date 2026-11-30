@@ -248,6 +248,7 @@ filetypes.names = {
   pdf = "PDF document", html = "Web page", write = "Kosmos Write document",
   mhtml = "Web page, complete", mht = "Web page, complete",
   png = "Picture", jpg = "Photograph", jpeg = "Photograph",
+  gif = "GIF picture", webp = "WebP picture",
   mp3 = "Song", wav = "Sound", mp4 = "Film",
   wad = "Doom level", sfc = "Super Nintendo cartridge",
   smc = "Super Nintendo cartridge", zip = "Archive", theme = "Look",
@@ -291,7 +292,7 @@ end
 --
 filetypes.GROUPS = {
   { "Documents", { "txt", "md", "write", "pdf", "html", "htm", "mhtml", "mht", "lua", "conf", "log" } },
-  { "Pictures", { "png", "jpg", "jpeg" } },
+  { "Pictures", { "png", "jpg", "jpeg", "gif", "webp" } },
   { "Sound and film", { "mp3", "flac", "m4a", "wav", "aif", "aiff", "ogg", "oga", "opus",
                        "mp4", "m4v", "mov", "webm", "mkv" } },
   { "Games", { "wad", "sfc", "smc" } },

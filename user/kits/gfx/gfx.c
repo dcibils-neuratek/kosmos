@@ -55,6 +55,7 @@
 
 void kosmos_png_open(lua_State *L);
 void kosmos_jpeg_open(lua_State *L);
+void kosmos_formats_open(lua_State *L);
 void kosmos_docfont_open(lua_State *L);
 void kosmos_face_open(lua_State *L);
 
@@ -3840,6 +3841,7 @@ int luaopen_gfx(lua_State *L)
      * blitter have nothing to say to each other. */
     kosmos_png_open(L);
     kosmos_jpeg_open(L);
+    kosmos_formats_open(L);    /* gfx.gif, gfx.webp, gfx.picture */
 
     /* Doom, Quake and the Super Nintendo were opened here too, as globals,
      * and hid their own programs from the prompt. Each is an application

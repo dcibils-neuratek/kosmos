@@ -1,8 +1,10 @@
 /* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
 /*
- * PNG and JPEG into 0xAARRGGBB pixels, with no Lua in them
- * (`picture_decode.h` is the argument for the split; `png.c` and `jpeg.c`
- * are the Lua doors, `gfx.png` and `gfx.jpeg`).
+ * PNG, JPEG and GIF into 0xAARRGGBB pixels, with no Lua in them
+ * (`picture_decode.h` is the argument for the split; `png.c`, `jpeg.c` and
+ * `gif.c` are the Lua doors, `gfx.png`, `gfx.jpeg` and `gfx.gif`). WebP is
+ * `webp_decode.c`, over libwebp; what tells the four apart is at the end
+ * of this file.
  *
  *--------------------------------------------------------------------------
  * Why this is C.
@@ -41,6 +43,20 @@
  * checks kills that process and nothing else.
  *
  *--------------------------------------------------------------------------
+ * And GIF is stb_image's too, from the same instance.
+ *
+ * GIF is LZW and a palette, a format small enough to write here as PNG
+ * was. It is not written here because the tree already holds a GIF
+ * decoder: stb_image's, compiled out until `stb_impl.c` asked for
+ * `STBI_ONLY_GIF` beside `STBI_ONLY_JPEG`. A second one written beside it
+ * would be the copy `CLAUDE.md`'s premise calls a defect. stb's gives the
+ * first frame on the whole canvas, interlaced or not, with the frame's
+ * transparency, which is what a viewer and a preview show. What it does
+ * not give is a frame at a time - its animated call decodes every frame
+ * into one allocation - and that is the day a GIF decoder of our own is
+ * worth its afternoon (`docs/pictures.md`).
+ *
+ *--------------------------------------------------------------------------
  * Memory, and threads.
  *
  * Every buffer a decode uses is its own and comes from `malloc`: the PNG's
@@ -71,10 +87,8 @@
 #include "kits/compress/gzip.h"
 #include "stb_image.h"
 
-/* The largest side either decoder takes. A header can claim any size at
- * all, and the multiplications below are where that becomes this
- * process's problem. */
-#define PICTURE_MAX 8192u
+/* The largest side any decoder takes (`picture_decode.h`). */
+#define PICTURE_MAX GFX_PICTURE_MAX
 
 /*
  * The Paeth predictor, from the PNG specification, unchanged.
@@ -615,16 +629,24 @@ done:
 }
 
 /*
- * The JPEG, into whatever memory `room` gives.
+ * stb's picture, into whatever memory `room` gives - JPEG's and GIF's
+ * alike, since stb hands both back the same way.
  *
  * stb decodes into memory of its own, and the copy into the caller's is not
  * waste: stb's rows are RGBA in memory order at `width * 4`, and the
  * caller's are words at a pitch of its own, so there is a pass over every
  * pixel whatever happens.
+ *
+ * **The size is read before anything is decoded.** `stbi_info_from_memory`
+ * reads only the header, so a file that claims 60,000 pixels a side is
+ * refused before stb allocates for it, rather than after - which is what
+ * this did for JPEG until GIF came, and a GIF's canvas is two bytes a side
+ * that anyone can write.
  */
-int gfx_jpeg_decode_into(const uint8_t *data, size_t length,
-                         gfx_picture_room room, void *user,
-                         unsigned *w_out, unsigned *h_out, const char **why_out)
+static int stb_decode_into(const uint8_t *data, size_t length,
+                           gfx_picture_room room, void *user,
+                           unsigned *w_out, unsigned *h_out,
+                           const char **why_out)
 {
     int width = 0, height = 0, channels = 0;
     unsigned char *rgba;
@@ -632,26 +654,25 @@ int gfx_jpeg_decode_into(const uint8_t *data, size_t length,
     unsigned pitch = 0;
     int y, x;
 
-    if (data == NULL || length > (size_t)INT32_MAX) {
+    if (stbi_info_from_memory(data, (int)length, &width, &height,
+                              &channels) == 0) {
+        const char *why = stbi_failure_reason();
+
+        *why_out = why ? why : "malformed";
+        return GFX_PICTURE_BAD;
+    }
+
+    if (width <= 0 || height <= 0
+        || (unsigned)width > PICTURE_MAX || (unsigned)height > PICTURE_MAX) {
         *why_out = "larger than this system will decode";
         return GFX_PICTURE_BAD;
     }
 
     /*
-     * Not a JPEG at all - no start-of-image marker - is said apart from a
-     * JPEG that is broken, so a caller holding bytes of either kind can
-     * ask one decoder and then the other. stb would refuse it too, with
-     * its own sentence; this is the same answer, earlier and as a code.
-     */
-    if (length < 2 || data[0] != 0xff || data[1] != 0xd8) {
-        *why_out = "not a JPEG";
-        return GFX_PICTURE_NOT_MINE;
-    }
-
-    /*
      * Four channels asked for, so a grey JPEG and a colour one arrive in the
      * same layout and the loop below has one case. stb fills alpha with 255
-     * for a format that has none, which JPEG never does.
+     * for a format that has none, which JPEG never does; a GIF's
+     * transparent index arrives as 0 in all four.
      */
     rgba = stbi_load_from_memory(data, (int)length,
                                  &width, &height, &channels, 4);
@@ -663,6 +684,8 @@ int gfx_jpeg_decode_into(const uint8_t *data, size_t length,
         return GFX_PICTURE_BAD;
     }
 
+    /* What the header said and what came back should agree; a decode that
+     * disagrees with its own header is not trusted with a pitch. */
     if (width <= 0 || height <= 0
         || (unsigned)width > PICTURE_MAX || (unsigned)height > PICTURE_MAX) {
         stbi_image_free(rgba);
@@ -704,6 +727,56 @@ int gfx_jpeg_decode_into(const uint8_t *data, size_t length,
     return GFX_PICTURE_OK;
 }
 
+/* The JPEG, into whatever memory `room` gives. */
+int gfx_jpeg_decode_into(const uint8_t *data, size_t length,
+                         gfx_picture_room room, void *user,
+                         unsigned *w_out, unsigned *h_out, const char **why_out)
+{
+    if (data == NULL || length > (size_t)INT32_MAX) {
+        *why_out = "larger than this system will decode";
+        return GFX_PICTURE_BAD;
+    }
+
+    /*
+     * Not a JPEG at all - no start-of-image marker - is said apart from a
+     * JPEG that is broken, so a caller holding bytes of either kind can
+     * ask one decoder and then the other. stb would refuse it too, with
+     * its own sentence; this is the same answer, earlier and as a code.
+     * It is also what keeps `gfx.jpeg` a JPEG decoder now that the stb
+     * behind it reads GIF as well.
+     */
+    if (length < 2 || data[0] != 0xff || data[1] != 0xd8) {
+        *why_out = "not a JPEG";
+        return GFX_PICTURE_NOT_MINE;
+    }
+
+    return stb_decode_into(data, length, room, user, w_out, h_out, why_out);
+}
+
+/*
+ * The GIF's first frame, into whatever memory `room` gives.
+ *
+ * The signature is the format's own six bytes, both of its versions; the
+ * rest is stb's (above).
+ */
+int gfx_gif_decode_into(const uint8_t *data, size_t length,
+                        gfx_picture_room room, void *user,
+                        unsigned *w_out, unsigned *h_out, const char **why_out)
+{
+    if (data == NULL || length > (size_t)INT32_MAX) {
+        *why_out = "larger than this system will decode";
+        return GFX_PICTURE_BAD;
+    }
+
+    if (length < 6 || (memcmp(data, "GIF87a", 6) != 0
+                       && memcmp(data, "GIF89a", 6) != 0)) {
+        *why_out = "not a GIF";
+        return GFX_PICTURE_NOT_MINE;
+    }
+
+    return stb_decode_into(data, length, room, user, w_out, h_out, why_out);
+}
+
 /*
  * The plain form's memory: rows of exactly the width, from `malloc`.
  * `user` is where the pointer goes, so the caller has it to give back.
@@ -729,6 +802,81 @@ int gfx_jpeg_decode(const uint8_t *bytes, size_t n, uint32_t **pixels,
 {
     *pixels = NULL;
     return gfx_jpeg_decode_into(bytes, n, tight_room, pixels, w, h, why);
+}
+
+int gfx_gif_decode(const uint8_t *bytes, size_t n, uint32_t **pixels,
+                   unsigned *w, unsigned *h, const char **why)
+{
+    *pixels = NULL;
+    return gfx_gif_decode_into(bytes, n, tight_room, pixels, w, h, why);
+}
+
+int gfx_webp_decode(const uint8_t *bytes, size_t n, uint32_t **pixels,
+                    unsigned *w, unsigned *h, const char **why)
+{
+    *pixels = NULL;
+    return gfx_webp_decode_into(bytes, n, tight_room, pixels, w, h, why);
+}
+
+/*
+ * **Which format, by the first bytes.** Each decoder checks its own
+ * signature again and says NOT_MINE, so this is a choice of where to
+ * start rather than a second judgement: the signatures are the formats'
+ * own and no two of them overlap.
+ */
+const char *gfx_picture_kind(const uint8_t *data, size_t length)
+{
+    static const unsigned char png[8] = {
+        0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'
+    };
+
+    if (data == NULL) {
+        return NULL;
+    }
+
+    if (length >= 8 && memcmp(data, png, 8) == 0) {
+        return "png";
+    }
+
+    if (length >= 2 && data[0] == 0xff && data[1] == 0xd8) {
+        return "jpeg";
+    }
+
+    if (length >= 6 && (memcmp(data, "GIF87a", 6) == 0
+                        || memcmp(data, "GIF89a", 6) == 0)) {
+        return "gif";
+    }
+
+    if (length >= 12 && memcmp(data, "RIFF", 4) == 0
+        && memcmp(data + 8, "WEBP", 4) == 0) {
+        return "webp";
+    }
+
+    return NULL;
+}
+
+int gfx_picture_decode_into(const uint8_t *data, size_t length,
+                            gfx_picture_room room, void *user,
+                            unsigned *w, unsigned *h, const char **why,
+                            const char **kind_out)
+{
+    const char *kind = gfx_picture_kind(data, length);
+
+    if (kind_out != NULL) {
+        *kind_out = kind;
+    }
+
+    if (kind == NULL) {
+        *why = "not a picture this system reads";
+        return GFX_PICTURE_NOT_MINE;
+    }
+
+    switch (kind[0]) {
+    case 'p': return gfx_png_decode_into(data, length, room, user, w, h, why);
+    case 'j': return gfx_jpeg_decode_into(data, length, room, user, w, h, why);
+    case 'g': return gfx_gif_decode_into(data, length, room, user, w, h, why);
+    default:  return gfx_webp_decode_into(data, length, room, user, w, h, why);
+    }
 }
 
 void gfx_picture_free(uint32_t *pixels)

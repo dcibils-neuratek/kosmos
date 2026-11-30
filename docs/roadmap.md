@@ -12976,7 +12976,7 @@ basics - find, print, session restore, History's list, suggestions; (4)
 search on one door; (5) memory returned and a day's leak test; (6)
 restarting what dies; (7) booting from its own disk with two slots; (8) USB
 drives - exFAT, writing, NTFS read; (9) other people's files - DOCX, every
-Media Kit format, GIF, WebP, HEIC; (10) Telnet and VNC off in a stable
+Media Kit format, GIF, WebP (built, 0.12.160, `docs/pictures.md`), HEIC (Diego's choice of three routes); (10) Telnet and VNC off in a stable
 build, then the lock screen. Write R1, Mail N1 and the web platform after;
 the laptop's Wi-Fi, touchpad and sleep a season of their own.
 **Three of them next, after the VPN** (Diego, 28 November 2026: "After
