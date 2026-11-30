@@ -881,6 +881,9 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/crypto/ccm.c \
              user/kits/crypto/kdf.c \
              user/kits/crypto/blake2s.c \
+             user/kits/crypto/blake2b.c \
+             user/kits/crypto/argon2.c \
+             user/kits/crypto/secret.c \
              user/init/lua_glue.c \
              user/init/sys_user.c \
              user/init/elfimage.c \
@@ -2086,7 +2089,9 @@ $(HOSTDIR)/test_clock: tools/test_clock.c user/init/clock_user.c tools/stubs/clo
 # runs are its two choices.
 TEST_CRYPTO_SRCS := tools/test_crypto.c user/kits/crypto/crypto.c \
                     user/kits/crypto/md4.c user/kits/crypto/cmac.c user/kits/crypto/ccm.c \
-                    user/kits/crypto/kdf.c user/kits/crypto/blake2s.c
+                    user/kits/crypto/kdf.c user/kits/crypto/blake2s.c \
+                    user/kits/crypto/blake2b.c user/kits/crypto/argon2.c \
+                    user/kits/crypto/secret.c
 TEST_CRYPTO_BEARSSL := $(addprefix runtime/upstream/bearssl/src/, \
                     aead/ccm.c mac/hmac.c hash/md5.c hash/sha2small.c \
                     symcipher/aes_common.c symcipher/aes_ct64.c \

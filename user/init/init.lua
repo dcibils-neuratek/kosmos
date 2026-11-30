@@ -2631,7 +2631,8 @@ local function new_namespace()
   local KEY_ERRORS = { "not an operation it has", "not this door's to ask",
                        "nothing is kept for that", "the keyring is full",
                        "it could not be written to the disk",
-                       "the keyring did not open", "a secret that long" }
+                       "the keyring did not open", "a secret that long",
+                       "the keyring is locked until the password is typed" }
   local KEY_FILES = { [0] = "new", "opened", "set aside", "no disk" }
   local KEY_KINDS = { "smb", "wifi", "web", "mail", "sharing", "vpn" }
   local keyring_cap = nil
@@ -4671,6 +4672,15 @@ local function padtest_grant(path)
   return path == "/Kosmos/Programs/padtest.lua" and sys.boot("opt/kosmos/pad") == "test"
 end
 
+-- The keyring's `lock` and `login` doors (`docs/login.md`, L2), to
+-- `locktest` alone, and only when the boot line asks for the suite's mode:
+-- on a machine in use nobody at the prompt is handed either. The lock
+-- screen (`wm.lua`, L3) and Telnet and VNC (L5) get their own grants when
+-- they are built.
+local function locktest_grant(path)
+  return path == "/Kosmos/Programs/locktest.lua" and sys.boot("opt/kosmos/locktest") == "1"
+end
+
 local function keyring_grant(path)
   if type(path) ~= "string" or path:find("//", 1, true)
      or path:find("/%.%.?/") or path:find("/%.%.?$") then
@@ -4777,6 +4787,12 @@ local function spawn_grants(ns, path, caps, held)
   -- `pad_write`. On a machine in use the mode is off and nothing carries it.
   if sys.boot("opt/kosmos/pad") == "test" then give("padtest") end
 
+  -- The keyring's two doors, the same way, for `locktest` (`docs/login.md`).
+  if sys.boot("opt/kosmos/locktest") == "1" then
+    give("locktest")
+    give("logintest")
+  end
+
   -- **A program installed in `/Home` says what it needs in its own
   -- header**, which the disk does not read for it as the image's store
   -- does: read here as its `kosmos: image` is (`IMAGES.named`), and only
@@ -4868,7 +4884,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           mail_keys_cap, window_cap, mdns_cap, sharing_cap,
                           usb_cap, gpu_cap, bluetooth_cap, models_cap, disks_cap,
                           pad_cap, padtest_cap, tunnel_cap, vpn_cap, services_cap,
-                          sandboxes_cap)
+                          locktest_cap, logintest_cap, sandboxes_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -5849,6 +5865,7 @@ query. `find` and `watch` are built on exactly these two calls.
       windowserver = window_cap, sharing = sharing_cap, mdns = mdns_cap,
       sandboxes = sandboxes_cap, models = models_cap, gpu = gpu_cap,
       usb = usb_cap, disks = disks_cap, pad = pad_cap, padtest = padtest_cap,
+      locktest = locktest_cap, logintest = logintest_cap,
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
     })
 
@@ -5875,6 +5892,7 @@ query. `find` and `watch` are built on exactly these two calls.
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
       gpu = at.gpu, usb = at.usb, disks = at.disks,
       bluetooth = at.bluetooth, pad = at.pad, padtest = at.padtest,
+      locktest = at.locktest, logintest = at.logintest,
       tunnel = at.tunnel, vpn = at.vpn, services = at.services,
       home_in_memory = home_in_memory or nil,
       protostamp = sys.protostamp,
@@ -6763,6 +6781,15 @@ if role == ROLE_INIT then
   -- The keyring's `vpn` door, wgd's (`docs/vpn.md` V4): a WireGuard
   -- interface's private key, kept sealed beside every other secret.
   local KEYRING_VPN_EP = sys.endpoint()
+  -- The keyring's `lock` and `login` doors (`docs/login.md`, L2): the
+  -- password that seals it, and a remote login's check of that password.
+  -- The shell holds them only in the suite's mode, for `locktest`; it is
+  -- handed doors of nobody's otherwise, so its list keeps no gap.
+  local KEYRING_LOCK_EP = sys.endpoint()
+  local KEYRING_LOGIN_EP = sys.endpoint()
+  local LOCKTEST_MODE = sys.boot("opt/kosmos/locktest") == "1"
+  local LOCK_TEST_EP = LOCKTEST_MODE and KEYRING_LOCK_EP or sys.endpoint()
+  local LOGIN_TEST_EP = LOCKTEST_MODE and KEYRING_LOGIN_EP or sys.endpoint()
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
 
@@ -7217,7 +7244,8 @@ if role == ROLE_INIT then
   start("the keyring", ROLE_KEYRING, { KEYRING_SMB_EP, KEYRING_MANAGE_EP,
                                        KEYRING_DISK_EP, DEVICES_EP, CONSOLE_EP,
                                        KEYRING_MAIL_EP, KEYRING_SHARING_EP,
-                                       KEYRING_VPN_EP })
+                                       KEYRING_VPN_EP, KEYRING_LOCK_EP,
+                                       KEYRING_LOGIN_EP })
 
   --
   -- And the keyring's `smb` door, the one that answers passwords (K5): a
@@ -7627,6 +7655,9 @@ if role == ROLE_INIT then
                         -- `/Services`, init's own door (`docs/restart.md`
                         -- step 3), to pass on to `service`.
                         SERVICES_EP,
+                        -- The keyring's `lock` and `login` doors for
+                        -- `locktest`, in the suite's mode (`docs/login.md`).
+                        LOCK_TEST_EP, LOGIN_TEST_EP,
                         SANDBOXES_EP },
                       -- The screen, and authority over processes.
                       --
@@ -7910,7 +7941,7 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34)
   return
 end
 
@@ -8243,6 +8274,7 @@ if role == ROLE_RUNNER then
       windowserver = req.windowserver, sharing = req.sharing, mdns = req.mdns,
       sandboxes = req.sandboxes, models = req.models, gpu = req.gpu,
       usb = req.usb, disks = req.disks, pad = req.pad, padtest = req.padtest,
+      locktest = req.locktest, logintest = req.logintest,
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
     })
 
@@ -8273,7 +8305,7 @@ if role == ROLE_RUNNER then
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
       gpu = at.gpu, usb = at.usb, disks = at.disks, bluetooth = at.bluetooth,
       pad = at.pad, padtest = at.padtest, tunnel = at.tunnel, vpn = at.vpn,
-      services = at.services,
+      services = at.services, locktest = at.locktest, logintest = at.logintest,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others
@@ -8316,6 +8348,11 @@ if role == ROLE_RUNNER then
     -- capability, not a door, so it is handed over as a number.
     pad = req.pad,
     pad_write = padtest_grant(req.path) and req.padtest or nil,
+
+    -- The keyring's `lock` and `login` doors, for `locktest` in the
+    -- suite's mode alone (`locktest_grant`, `docs/login.md`).
+    lock_door = locktest_grant(req.path) and req.locktest or nil,
+    login_door = locktest_grant(req.path) and req.logintest or nil,
 
     -- Where the caller thought it was. The working directory is the
     -- shell's idea and servers know nothing about it, so it travels with

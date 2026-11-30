@@ -117,7 +117,8 @@ void llm_server(long running_cap, long models_disk_ep, long console_ep, long mod
  * manager door, and the console's. Given the screen when it is spawned. */
 void windowserver_server(long endpoint, long console_ep, long gpu_ep);
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
-                    long console, long mail_door, long sharing_door, long vpn_door);
+                    long console, long mail_door, long sharing_door, long vpn_door,
+                    long lock_door, long login_door);
 
 /* /Notifications (`roadmap.md`, *Notifications*): its own endpoint, the
  * console's to say what it was told, and the page its numbering is kept in
@@ -1992,7 +1993,9 @@ int main(unsigned long arg)
         named("keyring");
         keyring_server(0, 1, 2, 3, 4, kosmos_cap_check(5) == 0 ? 5 : -1,
                        kosmos_cap_check(6) == 0 ? 6 : -1,
-                       kosmos_cap_check(7) == 0 ? 7 : -1);
+                       kosmos_cap_check(7) == 0 ? 7 : -1,
+                       kosmos_cap_check(8) == 0 ? 8 : -1,
+                       kosmos_cap_check(9) == 0 ? 9 : -1);
     }
 
     if (arg == ROLE_TILES) {

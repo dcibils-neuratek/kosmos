@@ -48,6 +48,22 @@
  *                 decrypted zeroed; and each the door does not take - a
  *                 24-byte key, a nonce outside 7 to 13 bytes, a tag outside
  *                 4 to 16 or odd - refused by seal and open alike
+ *
+ * And the login's slow hash (`docs/login.md`, L1):
+ *
+ *   BLAKE2b       RFC 7693 appendix A ("abc"), and appendix E's self-test -
+ *                 the hash of 48 hashes, keyed and not, of six lengths and
+ *                 four sizes; seven more against Python's `hashlib`, which
+ *                 is the reference implementation's code; each fed a byte at
+ *                 a time as well; and the compression's lanes held to its
+ *                 scalar reference on 2,000 random blocks
+ *   Argon2        RFC 9106 5.1 to 5.3, Argon2d, Argon2i and Argon2id, each
+ *                 tag and its pre-hashing digest, on the lanes and on the
+ *                 scalar G alike; G's lanes held to the scalar G on random
+ *                 blocks, writing and XORing, in place and not; and the
+ *                 login's own shape, one lane, held lanes to scalar
+ *   the secret    `crypto.secret()`'s buffer: UTF-8 characters added,
+ *                 counted, taken back whole and zeroed
  */
 
 #include <stdint.h>
@@ -61,6 +77,8 @@
 #include "chacha20_poly1305_vectors.h"
 #include "xchacha20_poly1305_vectors.h"
 #include "blake2s_vectors.h"
+#include "../user/kits/crypto/argon2.h"
+#include "../user/kits/crypto/secret.h"
 
 static int failures, checks;
 
@@ -1118,6 +1136,336 @@ static void check_blake2s(void)
     same("WireGuard's initial chaining key", out, want, 32);
 }
 
+/*
+ * BLAKE2b (RFC 7693) and Argon2 (RFC 9106), the login's slow hash
+ * (`docs/login.md`, L1).
+ */
+
+/* RFC 7693 appendix E's generator: a Fibonacci sequence's top bytes. */
+static void selftest_seq(uint8_t *out, size_t len, uint32_t seed)
+{
+    uint32_t t, a = 0xDEAD4BADu * seed, b = 1;
+    size_t i;
+
+    for (i = 0; i < len; i++) {
+        t = a + b;
+        a = b;
+        b = t;
+        out[i] = (uint8_t)(t >> 24);
+    }
+}
+
+static uint64_t xorshift = 0x9E3779B97F4A7C15ull;
+
+static uint64_t next64(void)
+{
+    xorshift ^= xorshift << 13;
+    xorshift ^= xorshift >> 7;
+    xorshift ^= xorshift << 17;
+    return xorshift;
+}
+
+/* Python's `hashlib.blake2b` over appendix E's sequence, seeded by the
+ * length plus 7 for the message and plus 3 for the key. */
+static const struct {
+    size_t in, key, out;
+    const char *hex;
+} hashlib_b2b[] = {
+    { 0, 0, 64, "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419"
+                "d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce" },
+    { 1, 0, 1, "e8" },
+    { 127, 0, 64, "75b6b079984e9397b5feae9cd7e1e59fe2c52661a8b8e59619b2c66195234aef"
+                  "5577ee009f4c7cfc75cfe67d4212f6ae94a0a627847ece846b197a060f937abe" },
+    { 128, 64, 64, "139efb9461b01795c2011ea51e0e20a073c57a498815f74e7b2a8e07769e7888"
+                   "04bcf481c6f3e789f6fc49631a6f26c58a24dd00d61e1dee6daee94cd5c194b0" },
+    { 129, 1, 33, "ab5515f57b0dd2a9c93e2603b937de62c6c48c3e8eb4f09cfca162389130005777" },
+    { 1000, 64, 64, "dead290ad02d92a3f65f1984535f8a9b4a02b1c5a156f886fe937cf5f47b2930"
+                    "e9798c1c6a7a66209ad9224e40c4f5604653a49c81b64a425b7e57c7ceb25156" },
+    { 4097, 17, 48, "2103b3a4f6fe5687c0e5bd5a652e477f860f452b11bad8b768ba7139a032983d"
+                    "536c8ac95a7090cfba80820b61872198" },
+};
+
+static void check_blake2b(void)
+{
+    static const size_t md_len[4] = { 20, 32, 48, 64 };
+    static const size_t in_len[6] = { 0, 3, 128, 129, 255, 1024 };
+    static uint8_t in[4097];
+    uint8_t md[64], key[64], want[64], again[64];
+    struct blake2b grand, s;
+    char what[96];
+    size_t i, j, k;
+
+    /* Appendix A: BLAKE2b-512("abc"). */
+    unhex("ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1"
+          "7d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923", want);
+    (void)blake2b(md, 64, NULL, 0, "abc", 3);
+    same("blake2b-512(\"abc\"), RFC 7693 appendix A", md, want, 64);
+
+    /* Appendix E: the grand hash, and each part again a byte at a time. */
+    (void)blake2b_init(&grand, 32, NULL, 0);
+    for (i = 0; i < 4; i++) {
+        size_t outlen = md_len[i];
+
+        for (j = 0; j < 6; j++) {
+            size_t inlen = in_len[j];
+
+            selftest_seq(in, inlen, (uint32_t)inlen);
+            (void)blake2b(md, outlen, NULL, 0, in, inlen);
+            blake2b_update(&grand, md, outlen);
+
+            (void)blake2b_init(&s, outlen, NULL, 0);
+            for (k = 0; k < inlen; k++) blake2b_update(&s, in + k, 1);
+            blake2b_final(&s, again);
+            snprintf(what, sizeof what, "blake2b byte by byte, %zu bytes, out %zu", inlen, outlen);
+            same(what, again, md, outlen);
+
+            selftest_seq(key, outlen, (uint32_t)outlen);
+            (void)blake2b(md, outlen, key, outlen, in, inlen);
+            blake2b_update(&grand, md, outlen);
+        }
+    }
+    blake2b_final(&grand, md);
+    unhex("c23a7800d98123bd10f506c61e29da5603d763b8bbad2e737f5e765a7bccd475", want);
+    same("blake2b, RFC 7693 appendix E's self-test", md, want, 32);
+
+    for (i = 0; i < sizeof hashlib_b2b / sizeof hashlib_b2b[0]; i++) {
+        selftest_seq(in, hashlib_b2b[i].in, (uint32_t)(hashlib_b2b[i].in + 7));
+        selftest_seq(key, hashlib_b2b[i].key, (uint32_t)(hashlib_b2b[i].key + 3));
+        unhex(hashlib_b2b[i].hex, want);
+        (void)blake2b(md, hashlib_b2b[i].out, key, hashlib_b2b[i].key, in, hashlib_b2b[i].in);
+        snprintf(what, sizeof what, "blake2b against hashlib, %zu bytes, key %zu, out %zu",
+                 hashlib_b2b[i].in, hashlib_b2b[i].key, hashlib_b2b[i].out);
+        same(what, md, want, hashlib_b2b[i].out);
+    }
+
+    /* What the door refuses, it refuses whole. */
+    checks++;
+    if (blake2b(md, 0, NULL, 0, "", 0) != -1 || blake2b(md, 65, NULL, 0, "", 0) != -1
+        || blake2b(md, 32, key, 65, "", 0) != -1) {
+        failures++;
+        printf("FAIL: blake2b took an output of 0 or 65 bytes, or a key of 65\n");
+    }
+
+    /* The lanes against the reference, on random states and blocks, with
+     * counters that carry and both values of the last flag. */
+    for (i = 0; i < 2000; i++) {
+        uint64_t h1[8], h2[8], t0 = next64(), t1 = i % 3 ? 0 : next64();
+        uint8_t block[128];
+        int last = (int)(i & 1);
+
+        for (k = 0; k < 8; k++) h1[k] = h2[k] = next64();
+        for (k = 0; k < 128; k++) block[k] = (uint8_t)next64();
+
+        blake2b_compress(h1, block, t0, t1, last);
+        blake2b_compress_scalar(h2, block, t0, t1, last);
+        snprintf(what, sizeof what, "blake2b compression, lanes against scalar, block %zu", i);
+        same(what, (const uint8_t *)h1, (const uint8_t *)h2, sizeof h1);
+    }
+}
+
+/* RFC 9106 5.1 to 5.3: the same inputs under each type. */
+static const struct {
+    uint32_t type;
+    const char *name, *h0, *tag;
+} rfc9106[] = {
+    { ARGON2_D, "Argon2d",
+      "b8819791a0359660bb7709c85fa48f04d5d82c05c5f215ccdb885491717cf757"
+      "082c28b951be381410b5fc2eb7274033b9fdc7ae672bcaac5d179097a4af3109",
+      "512b391b6f1162975371d30919734294f868e3be3984f3c1a13a4db9fabe4acb" },
+    { ARGON2_I, "Argon2i",
+      "c46065815276a0b3e731731c902f1fd80cf776907fbb7b6a5ca72e7b56011fee"
+      "ca446c86dd75b9469a5e6879dec4b72d0863fb939b982e5f397cc7d164fddaa9",
+      "c814d9d1dc7f37aa13f0d77f2494bda1c8de6b016dd388d29952a4c4672b6ce8" },
+    { ARGON2_ID, "Argon2id",
+      "2889de487eb42ae500c0007ed9252f1069eadec40d5765b485de6dc2437a67b8"
+      "546a2f0acc1a0882db8fcf74714b472e94df421a5da1112ffa11434370a1e997",
+      "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659" },
+};
+
+/* H_0 as Figure 1 makes it, here rather than through the kit: a second
+ * reading of the field order, held to the RFC's pre-hashing digests. */
+static void rfc9106_h0(uint32_t type, const uint8_t *pwd, const uint8_t *salt,
+                       const uint8_t *secret, const uint8_t *ad, uint8_t out[64])
+{
+    const uint32_t fields[] = { 4, 32, 32, 3, 0x13, type };
+    struct blake2b s;
+    uint8_t w[4];
+    size_t i;
+
+    (void)blake2b_init(&s, 64, NULL, 0);
+    for (i = 0; i < 6; i++) {
+        w[0] = (uint8_t)fields[i]; w[1] = (uint8_t)(fields[i] >> 8);
+        w[2] = (uint8_t)(fields[i] >> 16); w[3] = (uint8_t)(fields[i] >> 24);
+        blake2b_update(&s, w, 4);
+    }
+    w[1] = w[2] = w[3] = 0;
+    w[0] = 32; blake2b_update(&s, w, 4); blake2b_update(&s, pwd, 32);
+    w[0] = 16; blake2b_update(&s, w, 4); blake2b_update(&s, salt, 16);
+    w[0] = 8;  blake2b_update(&s, w, 4); blake2b_update(&s, secret, 8);
+    w[0] = 12; blake2b_update(&s, w, 4); blake2b_update(&s, ad, 12);
+    blake2b_final(&s, out);
+}
+
+static void check_argon2(void)
+{
+    static uint64_t memory[64 * 1024 / 8];      /* 64 KiB: the vectors want 32 */
+    static uint64_t x[128], y[128], a[128], b[128];
+    uint8_t pwd[32], salt[16], secret[8], ad[12], tag[32], again[32], want[64], h0[64];
+    struct argon2 in;
+    char what[96];
+    size_t i, k;
+
+    memset(pwd, 1, sizeof pwd);
+    memset(salt, 2, sizeof salt);
+    memset(secret, 3, sizeof secret);
+    memset(ad, 4, sizeof ad);
+
+    for (i = 0; i < sizeof rfc9106 / sizeof rfc9106[0]; i++) {
+        unhex(rfc9106[i].h0, want);
+        rfc9106_h0(rfc9106[i].type, pwd, salt, secret, ad, h0);
+        snprintf(what, sizeof what, "%s's pre-hashing digest, RFC 9106 5", rfc9106[i].name);
+        same(what, h0, want, 64);
+
+        memset(&in, 0, sizeof in);
+        in.type = rfc9106[i].type;
+        in.passes = 3;
+        in.memory_kib = 32;
+        in.lanes = 4;
+        in.password = pwd;   in.password_bytes = sizeof pwd;
+        in.salt = salt;      in.salt_bytes = sizeof salt;
+        in.secret = secret;  in.secret_bytes = sizeof secret;
+        in.ad = ad;          in.ad_bytes = sizeof ad;
+
+        unhex(rfc9106[i].tag, want);
+
+        checks++;
+        if (argon2_hash(&in, tag, sizeof tag, memory, sizeof memory) != 0) {
+            failures++;
+            printf("FAIL: %s refused RFC 9106's own shape\n", rfc9106[i].name);
+        }
+        snprintf(what, sizeof what, "%s's tag, RFC 9106 5, on the lanes", rfc9106[i].name);
+        same(what, tag, want, 32);
+
+        memset(again, 0, sizeof again);
+        (void)argon2_hash_scalar(&in, again, sizeof again, memory, sizeof memory);
+        snprintf(what, sizeof what, "%s's tag, RFC 9106 5, on the scalar G", rfc9106[i].name);
+        same(what, again, want, 32);
+
+        checks++;
+        for (k = 0; k < sizeof memory / sizeof memory[0] && memory[k] == 0; k++) {
+        }
+        if (k != sizeof memory / sizeof memory[0]) {
+            failures++;
+            printf("FAIL: %s left its memory unwiped\n", rfc9106[i].name);
+        }
+    }
+
+    /* G, lanes against scalar: writing, XORing into what is there, and in
+     * place over its second input as Argon2i's addresses are made. */
+    for (i = 0; i < 400; i++) {
+        int xor_into = (int)(i & 1);
+
+        for (k = 0; k < 128; k++) {
+            x[k] = next64();
+            y[k] = next64();
+            a[k] = b[k] = next64();
+        }
+
+        argon2_g(x, y, a, xor_into);
+        argon2_g_scalar(x, y, b, xor_into);
+        snprintf(what, sizeof what, "argon2's G, lanes against scalar, %s, block %zu",
+                 xor_into ? "XORed in" : "written", i);
+        same(what, (const uint8_t *)a, (const uint8_t *)b, sizeof a);
+
+        memcpy(a, y, sizeof a);
+        memcpy(b, y, sizeof b);
+        argon2_g(x, a, a, 0);
+        argon2_g_scalar(x, b, b, 0);
+        snprintf(what, sizeof what, "argon2's G in place, lanes against scalar, block %zu", i);
+        same(what, (const uint8_t *)a, (const uint8_t *)b, sizeof a);
+    }
+
+    /* The login's shape (`docs/login.md`, *The parameters*): Argon2id, one
+     * lane, a 16-byte salt and a 32-byte key - smaller memory, which changes
+     * nothing in the paths taken but the count of blocks - lanes to scalar. */
+    for (i = 0; i < 3; i++) {
+        static const uint32_t passes[] = { 1, 2, 4 };
+
+        memset(&in, 0, sizeof in);
+        in.type = ARGON2_ID;
+        in.passes = passes[i];
+        in.memory_kib = 64;
+        in.lanes = 1;
+        in.password = "correct horse battery staple";
+        in.password_bytes = 28;
+        in.salt = salt;
+        in.salt_bytes = sizeof salt;
+
+        (void)argon2_hash(&in, tag, sizeof tag, memory, sizeof memory);
+        (void)argon2_hash_scalar(&in, again, sizeof again, memory, sizeof memory);
+        snprintf(what, sizeof what, "argon2id, one lane, %u passes, lanes against scalar",
+                 (unsigned)passes[i]);
+        same(what, tag, again, sizeof tag);
+    }
+
+    /* A shape RFC 9106 3.1 does not allow is refused, not run. */
+    checks++;
+    in.memory_kib = 7;
+    if (argon2_hash(&in, tag, sizeof tag, memory, sizeof memory) != -1
+        || argon2_memory(7, 1) != 0 || argon2_memory(65536, 1) != 64u * 1024u * 1024u) {
+        failures++;
+        printf("FAIL: argon2 took 7 KiB for a lane, or sized 64 MiB wrong\n");
+    }
+}
+
+/*
+ * `crypto.secret()`'s arithmetic (`secret.c`): characters of one to four
+ * bytes added, counted as one each and taken back whole, the bytes taken
+ * back zeroed; a byte past the room refused with nothing added; and a clear
+ * leaving every byte zero.
+ */
+static void check_secret(void)
+{
+    static const uint8_t zero[LOCK_SECRET_MAX];
+    struct crypto_secret s;
+    size_t i;
+    int ok = 1;
+
+    memset(&s, 0, sizeof s);
+    ok &= crypto_secret_add(&s, "a", 1) == 0;
+    ok &= crypto_secret_add(&s, "\xc3\xb1", 2) == 0;             /* n with a tilde */
+    ok &= crypto_secret_add(&s, "\xe2\x82\xac", 3) == 0;         /* the euro sign */
+    ok &= crypto_secret_add(&s, "\xf0\x9f\x98\x80", 4) == 0;     /* a face */
+    ok &= crypto_secret_length(&s) == 4 && s.bytes == 10;
+
+    crypto_secret_back(&s);
+    ok &= crypto_secret_length(&s) == 3 && s.bytes == 6
+       && memcmp(s.b + 6, zero, 4) == 0;
+    crypto_secret_back(&s);
+    crypto_secret_back(&s);
+    ok &= crypto_secret_length(&s) == 1 && s.bytes == 1 && s.b[0] == 'a';
+    crypto_secret_back(&s);
+    crypto_secret_back(&s);                                       /* nothing left */
+    ok &= s.bytes == 0 && memcmp(s.b, zero, sizeof zero) == 0;
+
+    for (i = 0; i < LOCK_SECRET_MAX; i++) {
+        ok &= crypto_secret_add(&s, "x", 1) == 0;
+    }
+    ok &= crypto_secret_add(&s, "y", 1) == -1 && s.bytes == LOCK_SECRET_MAX;
+    crypto_secret_clear(&s);
+    ok &= s.bytes == 0 && memcmp(s.b, zero, sizeof zero) == 0;
+
+    ok &= crypto_secret_add(&s, "abc", 3) == 0 && crypto_secret_add(&s, zero, LOCK_SECRET_MAX) == -1
+       && s.bytes == 3;
+
+    checks++;
+    if (!ok) {
+        failures++;
+        printf("FAIL: crypto.secret()'s buffer: a character added, counted, taken back or "
+               "cleared wrong\n");
+    }
+}
+
 static const char *aes_used;
 
 static void check_ccm(void)
@@ -1148,6 +1496,9 @@ int main(void)
     check_chacha_lanes();
     check_aead_door();
     check_blake2s();
+    check_blake2b();
+    check_argon2();
+    check_secret();
 
     if (failures) {
         printf("FAIL: %d of %d checks on the Crypto Kit's primitives\n",
@@ -1165,7 +1516,9 @@ int main(void)
            "against Wycheproof, %d sealed and opened, %d forgeries refused "
            "untouched, %d nonces of another length outside the door; "
            "HChaCha20, BLAKE2s, HMAC-BLAKE2s and HKDF-BLAKE2s; ChaCha20 four-wide "
-           "held to its scalar block)\n",
+           "held to its scalar block; and the login's: BLAKE2b, and Argon2d, "
+           "Argon2i and Argon2id against RFC 9106, each lane loop held to its "
+           "scalar one; and crypto.secret()'s buffer)\n",
            checks, ccm_sealed_256, ccm_refused, ccm_outside, aes_used,
            aead_sealed, aead_refused, aead_outside);
     return 0;

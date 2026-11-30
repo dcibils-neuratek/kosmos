@@ -15,6 +15,10 @@
  * without its bytes becoming a Lua string (sharing's step N3 checks a 64 MB
  * file read from a share with it). The rest of `crypto.c` joins this table
  * when a program needs it, not before.
+ *
+ * And `secret`, for the login (`docs/login.md`, L1): a password while it is
+ * typed, in C bytes that are zeroed, handed to the keyring's `lock` or
+ * `login` door without ever being a Lua string.
  */
 
 #include <stddef.h>
@@ -26,6 +30,8 @@
 
 #include "crypto.h"
 #include "kosmos.h"
+#include "lockproto.h"
+#include "secret.h"
 
 /*
  * `crypto.des(key, data)` - `data` under DES, eight bytes at a time, each
@@ -225,6 +231,185 @@ static int l_sha_hex(lua_State *L)
     return 1;
 }
 
+/*
+ * **`crypto.secret()`** (`docs/login.md`, *The mode*): a password while it
+ * is typed. A userdata over `struct crypto_secret` - fixed bytes, zeroed
+ * when it is cleared, sent or collected - with
+ *
+ *   s:add(text)       appends; false, and nothing added, when it is full
+ *   s:back()          takes back the last character
+ *   s:clear()         zeroes it
+ *   s:length()        how many characters: what the field draws as dots
+ *   s:send(door, op, with)
+ *
+ * `send` asks the keyring's `lock` or `login` door (`lockproto.h`): `op` is
+ * a `LOCK_OP_*` number, and `with` an optional table of `fresh` - a second
+ * secret, the new password - `hint`, a string, `from`, an IPv4 address as
+ * a number, and `notify`, a capability to the endpoint the keyring pulses
+ * when the hash is done. The bytes go straight from this buffer into the
+ * request, and both secrets are zeroed whatever the answer. It answers a
+ * table of the reply's fields, or nil and a sentence when the door could not
+ * be asked.
+ *
+ * A secret never says what is in it: `tostring` gives its length alone.
+ */
+#define SECRET_MT "kosmos.secret"
+
+static int l_secret(lua_State *L)
+{
+    struct crypto_secret *s = lua_newuserdatauv(L, sizeof *s, 0);
+
+    memset(s, 0, sizeof *s);
+    luaL_setmetatable(L, SECRET_MT);
+    return 1;
+}
+
+static struct crypto_secret *secret_at(lua_State *L, int at)
+{
+    return luaL_checkudata(L, at, SECRET_MT);
+}
+
+static int l_secret_add(lua_State *L)
+{
+    struct crypto_secret *s = secret_at(L, 1);
+    size_t bytes;
+    const char *text = luaL_checklstring(L, 2, &bytes);
+
+    lua_pushboolean(L, crypto_secret_add(s, text, bytes) == 0);
+    return 1;
+}
+
+static int l_secret_back(lua_State *L)
+{
+    crypto_secret_back(secret_at(L, 1));
+    return 0;
+}
+
+static int l_secret_clear(lua_State *L)
+{
+    crypto_secret_clear(secret_at(L, 1));
+    return 0;
+}
+
+static int l_secret_length(lua_State *L)
+{
+    lua_pushinteger(L, (lua_Integer)crypto_secret_length(secret_at(L, 1)));
+    return 1;
+}
+
+static int l_secret_tostring(lua_State *L)
+{
+    lua_pushfstring(L, "secret (%d characters)",
+                    (int)crypto_secret_length(secret_at(L, 1)));
+    return 1;
+}
+
+/* The request and the reply are this process's, and zeroed after every
+ * send: they are the one other place the password's bytes are. */
+static struct message lock_out, lock_back;
+
+static void field(lua_State *L, const char *name, uint32_t value)
+{
+    lua_pushinteger(L, (lua_Integer)value);
+    lua_setfield(L, -2, name);
+}
+
+static int l_secret_send(lua_State *L)
+{
+    struct crypto_secret *s = secret_at(L, 1);
+    lua_Integer door = luaL_checkinteger(L, 2);
+    lua_Integer op = luaL_checkinteger(L, 3);
+    struct lock_request *rq = (struct lock_request *)lock_out.data;
+    const struct lock_reply *rp = (const struct lock_reply *)lock_back.data;
+    struct crypto_secret *fresh = NULL;
+    const char *hint = NULL;
+    size_t hint_bytes = 0;
+    lua_Integer from = 0, notify = -1;
+    long called;
+
+    if (!lua_isnoneornil(L, 4)) {
+        luaL_checktype(L, 4, LUA_TTABLE);
+
+        lua_getfield(L, 4, "fresh");
+        if (!lua_isnil(L, -1)) fresh = secret_at(L, -1);
+        lua_pop(L, 1);
+
+        lua_getfield(L, 4, "hint");
+        if (!lua_isnil(L, -1)) hint = luaL_checklstring(L, -1, &hint_bytes);
+        lua_pop(L, 1);          /* the string stays alive in the table */
+
+        lua_getfield(L, 4, "from");
+        if (!lua_isnil(L, -1)) from = luaL_checkinteger(L, -1);
+        lua_pop(L, 1);
+
+        lua_getfield(L, 4, "notify");
+        if (!lua_isnil(L, -1)) notify = luaL_checkinteger(L, -1);
+        lua_pop(L, 1);
+    }
+
+    if (hint_bytes > LOCK_HINT_MAX) {
+        crypto_secret_clear(s);
+        if (fresh != NULL) crypto_secret_clear(fresh);
+        return luaL_error(L, "secret:send: a hint is at most %d bytes", (int)LOCK_HINT_MAX);
+    }
+
+    memset(&lock_out, 0, sizeof lock_out);
+    lock_out.length = sizeof *rq;
+    if (notify >= 0) {
+        lock_out.cap_plus_one = (uint32_t)notify + 1u;
+    }
+
+    rq->op = (uint32_t)op;
+    rq->from_ipv4 = (uint32_t)from;
+    rq->secret_bytes = s->bytes;
+    memcpy(rq->secret, s->b, s->bytes);
+    if (fresh != NULL) {
+        rq->fresh_bytes = fresh->bytes;
+        memcpy(rq->fresh, fresh->b, fresh->bytes);
+    }
+    if (hint != NULL) {
+        rq->hint_bytes = (uint32_t)hint_bytes;
+        memcpy(rq->hint, hint, hint_bytes);
+    }
+
+    crypto_secret_clear(s);
+    if (fresh != NULL) crypto_secret_clear(fresh);
+
+    called = kosmos_call((long)door, &lock_out, &lock_back);
+    memset(&lock_out, 0, sizeof lock_out);
+
+    if (called != 0 || lock_back.length < sizeof *rp) {
+        memset(&lock_back, 0, sizeof lock_back);
+        lua_pushnil(L);
+        lua_pushstring(L, "the keyring's door did not answer");
+        return 2;
+    }
+
+    lua_createtable(L, 0, 12);
+    field(L, "error", rp->error);
+    field(L, "state", rp->state);
+    field(L, "verdict", rp->verdict);
+    field(L, "checks", rp->checks);
+    field(L, "wait", rp->wait_seconds);
+    field(L, "tries", rp->tries);
+    field(L, "passes", rp->passes);
+    field(L, "memory_kib", rp->memory_kib);
+    field(L, "check_ms", rp->check_ms);
+    lua_pushboolean(L, rp->forgot != 0);
+    lua_setfield(L, -2, "forgot");
+    lua_pushlstring(L, rp->hint, rp->hint_bytes <= LOCK_HINT_MAX ? rp->hint_bytes : 0);
+    lua_setfield(L, -2, "hint");
+
+    memset(&lock_back, 0, sizeof lock_back);
+    return 1;
+}
+
+static int l_secret_gc(lua_State *L)
+{
+    crypto_secret_clear(secret_at(L, 1));
+    return 0;
+}
+
 void kosmos_crypto_kit(lua_State *L)
 {
     static const luaL_Reg api[] = {
@@ -232,6 +417,7 @@ void kosmos_crypto_kit(lua_State *L)
         { "random", l_random },
         { "sha256", l_sha256 },
         { "sha256_begin", l_sha256_begin },
+        { "secret", l_secret },
         { NULL, NULL }
     };
     static const luaL_Reg methods[] = {
@@ -239,11 +425,28 @@ void kosmos_crypto_kit(lua_State *L)
         { "hex",    l_sha_hex },
         { NULL, NULL }
     };
+    static const luaL_Reg secret_methods[] = {
+        { "add",        l_secret_add },
+        { "back",       l_secret_back },
+        { "clear",      l_secret_clear },
+        { "length",     l_secret_length },
+        { "send",       l_secret_send },
+        { "__tostring", l_secret_tostring },
+        { "__gc",       l_secret_gc },
+        { "__close",    l_secret_gc },
+        { NULL, NULL }
+    };
 
     luaL_newmetatable(L, SHA_MT);
     lua_pushvalue(L, -1);
     lua_setfield(L, -2, "__index");
     luaL_setfuncs(L, methods, 0);
+    lua_pop(L, 1);
+
+    luaL_newmetatable(L, SECRET_MT);
+    lua_pushvalue(L, -1);
+    lua_setfield(L, -2, "__index");
+    luaL_setfuncs(L, secret_methods, 0);
     lua_pop(L, 1);
 
     luaL_newlib(L, api);

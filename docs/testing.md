@@ -45163,3 +45163,23 @@ nothing on the screen.
 `grep`'s numbered lines (`   1  in the sea`) also needed `line_alone` in
 `run_shell.py` to allow the number in front.
 
+## 18.1064 The keyring sealed under a password - login L1 and L2
+
+0.12.157, the login lane folded in (`docs/login.md`). BLAKE2b, Argon2id
+and the secret buffer in the Crypto Kit; the keyring's `lock` and `login`
+doors (caps 8 and 9 of its role); `locktest`, handed both doors only under
+`opt/kosmos/locktest=1` and only as `/Kosmos/Programs/locktest.lua`
+(`locktest_grant`).
+
+The lane wrote the suite against the code and never ran it. In its first
+guest run `x86-lock-keyring` passed all 62 checks in 50 s: set, a sealed
+boot refusing Mail's door, three wrong tries and the wait, `login`'s CHECK,
+change, remove, both power-cut orders, and `lock=forgot`. `host`'s
+`test_crypto` carries RFC 7693's and RFC 9106's vectors on both paths.
+The keyring, Passwords, smbd, share-4, VPN and entropy suites pass beside
+it.
+
+The one thing the image check caught: `lock_door` and `login_door` are
+names a program in `/Kosmos/Programs` can be handed, so
+`tools/luaglobals.py` lists them beside `pad_write`.
+

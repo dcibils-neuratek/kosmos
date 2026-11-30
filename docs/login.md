@@ -11,6 +11,11 @@ diagram `docs/login-architecture.png`, drawn from
 the front*, first entry, and the second half of `state.md`'s daily-driver
 item (10), "Telnet and VNC off in a stable build, then the lock screen".
 
+**Where it stands (0.12.157, 30 November 2026).** L1 and L2 are built:
+BLAKE2b and Argon2id in the Crypto Kit, the keyring sealed under a password
+behind its `lock` and `login` doors, and `x86-lock-keyring` holding it with
+62 checks (`testing.md` 18.1064). L3, the lock screen, is next.
+
 **In short.** Kosmos gets **one password and no user name**. There is one
 person on the machine, and a name field would have nothing behind it. The
 password is asked **at boot, before any window**, and again after
@@ -365,7 +370,13 @@ parameter, salt or hint is refused as surely as a wrong password.
   `lock` and `machine-key` exist at boot, the keyring opens with the machine
   key, and after the next correct password it finishes the removal.
 - **Changing it** reseals the same file key under the new password, with a
-  new salt. The keyring itself is not rewritten.
+  new salt. The keyring itself is not rewritten, and the passes are the
+  lock's own, so a change costs what the set measured.
+- **Removing it** is the same order the other way: the machine key is
+  written, the keyring's header set to place 0, and only then the lock
+  deleted. Both files at boot with place 0 are a set cut short before its
+  commit, or a removal cut short after it, and either way the machine has
+  no password.
 - **At boot with a password** the keyring starts **sealed**. Every kind's
   door answers `KEY_ERR_LOCKED` (new) to a GET until it is unsealed, and
   holds the reply rather than refusing when the caller asked to wait. smbfs's
@@ -409,10 +420,20 @@ Two new doors, granted as the keyring's are, only to files the image serves
   `STATE`. It answers yes, no, or "wait N seconds". **A yes unseals
   nothing**: the network can confirm who someone is, but it cannot open the
   keyring.
-- **The declared shape** is `user/include/lockproto.h`: a 160-byte request,
-  `{ op, from_ipv4, secret_bytes, secret[128], hint_bytes... }`, with a
-  `_Static_assert` on its size as `keyproto.h` has. The secret is zeroed in
-  the keyring's buffer once it has been hashed.
+- **The declared shape** is `user/include/lockproto.h`: a 400-byte request,
+  `{ op, from_ipv4, secret_bytes, fresh_bytes, hint_bytes, reserved,
+  secret[128], fresh[128], hint[120] }`, and a 168-byte reply, each with a
+  `_Static_assert` on its size as `keyproto.h` has. Two secrets, because
+  CHANGE carries the password now and the new one in one request. Both are
+  zeroed in the keyring's buffers once they have been hashed.
+- **What is answered at once and what is held.** UNLOCK, SET, CHANGE,
+  REMOVE, FORGOT and MEASURE are answered "taken" (or why not) at once, the
+  hash runs on the keyring's worker thread, and the keyring then pulses the
+  endpoint that travelled with the request: code `LOCK_PULSE_DONE`, the
+  value the number of checks finished. The caller asks STATE for the
+  verdict. CHECK is held instead, and answered when its hash is done, so
+  only the connection that asked waits. One hash runs at a time; a request
+  that finds one running is answered BUSY.
 
 ### Wrong tries
 
@@ -420,7 +441,10 @@ Two new doors, granted as the keyring's are, only to files the image serves
   reset them. A count kept by the caller is one the caller can forget.
 - **Two counters that never share**: one for the keyboard (`lock`), and one
   per address for the network (`login`), with a cap on the network as a
-  whole. Someone hammering port 23 slows themselves down and never the
+  whole. The per-address counts are a table of 64 held in memory, the
+  least recently tried given up for a new address; the network's own count
+  has ten free tries, where an address and the keyboard have three, so a few
+  people mistyping at once do not hold each other back. Someone hammering port 23 slows themselves down and never the
   person at the keyboard. Without that separation, anyone on the café's
   network could lock the owner out of their own machine.
 - **The schedule** (D10): three tries free, then 5 s, 15 s, 30 s, 1 min, and
@@ -461,7 +485,7 @@ to matter.
 
 ### What crosses in a region, and what in a message
 
-**Everything is a message**, one-shot and small: an UNLOCK of 160 bytes when
+**Everything is a message**, one-shot and small: an UNLOCK of 400 bytes when
 Return is pressed, a CHECK when a connection arrives, a pulse when the hash
 is done. Nothing recurs because a clock came round. The 64 MiB is the
 keyring's own working memory and is never shared. The lock's pictures are
@@ -550,6 +574,236 @@ Each step leaves the machine working, and a test that is never deleted.
 
 - **L8. Face unlock** (*Face unlock*, below): the Vision Kit, enrolment in
   Preferences' Lock page, the lock trying the camera while it shows.
+
+
+### L1 and L2 as built, for the main session (folded in, 0.12.157)
+
+L1 and L2 were written by a lane (29 November 2026), which may touch only the
+Crypto Kit, `tools/test_crypto.c`, `lockproto.h`, the keyring's three files,
+the suite and this document. It never ran `make`. What it wrote, and what it
+needs from the main session before any of it is in an image:
+
+**What is in the tree.**
+
+- `user/kits/crypto/blake2b.c`: BLAKE2b, its compression function on two
+  64-bit lanes (`u64x2`, GCC's vector types), the scalar one kept as the
+  reference, and H' (`blake2b_long`).
+- `user/kits/crypto/argon2.c`: Argon2d, Argon2i and Argon2id, version 0x13,
+  its G on the lanes and in scalar. The caller hands it the memory
+  (`argon2_memory(kib, lanes)` says how much), and it is wiped before the
+  hash returns.
+- `user/kits/crypto/argon2.h`: their declarations, since `crypto.h` was not
+  the lane's to edit.
+- `user/kits/crypto/secret.c` and `secret.h`: the buffer behind
+  `crypto.secret()`, zeroed through a volatile pointer.
+- `crypto_kosmos.c`: `crypto.secret()` - `add`, `back`, `clear`, `length`,
+  and `send(door, op, {fresh=, hint=, from=, notify=})`, which builds a
+  `lock_request`, zeroes both secrets, and returns the reply as a table.
+- `tools/test_crypto.c`: RFC 7693's appendix A and its appendix E self-test,
+  seven keyed vectors from Python's `hashlib`, RFC 9106's three vectors (H0
+  and the tag, on both paths), G on the lanes against scalar over 400
+  random blocks, the login's shape on both paths, and the secret buffer.
+  It passes natively and under Rosetta, and a rotation broken in G's lanes
+  fails 807 checks.
+- `user/include/lockproto.h`, and in `keyfile.c` and `keyfile.h` the lock
+  file (`lockfile_*`), the tries file (`locktries_*`), the wait schedule
+  (`lock_wait_seconds`), and `keyfile_seal_at` for the key place.
+- `user/servers/keyring.c`: the two doors, the worker thread, the counters,
+  the boot logic and the power-cut orders.
+- `tools/run_lock_keyring.py`: the guest suite, for `x86-lock-keyring`.
+
+**What it measured, and what it did not.** On this Mac, 64 MiB and three
+passes, compiled by clang: the lanes take 0.123 s and the scalar G 0.082 s
+on arm64, where NEON has no 64-bit multiply; under Rosetta the lanes take
+0.084 s and the scalar 0.108 s. So on AArch64 the lanes may be the slower
+path, and GCC's code there wants a look before the scalar G is chosen for
+it. The M700 and T14 numbers for *The parameters* are not taken.
+
+**Wiring it needs.**
+
+1. **Makefile.** `user/kits/crypto/blake2b.c`, `argon2.c` and `secret.c` in
+   the userland's list beside `blake2s.c` (line 883), and in
+   `TEST_CRYPTO_SRCS` (line 2087). Whether they want the rule at line
+   1509-1510 (the crypto objects built with their own flags) is the main
+   session's call: the vector code builds clean with the userland's flags
+   on both compilers.
+2. **`user/init/main.c`.** The prototype at line 119 gains `long lock_door,
+   long login_door`, and the call at line 1993 passes
+   `kosmos_cap_check(8) == 0 ? 8 : -1` and the same for 9. The worker thread
+   starts only when one of the two exists.
+3. **`user/init/init.lua`.** `KEYRING_LOCK_EP` and `KEYRING_LOGIN_EP`, two
+   `sys.endpoint()`s beside the others, on the end of the keyring's start
+   list (line 7212). Then:
+   - `lock_grant`, `windowserver_grant`'s test, for L3's `wm.lua`;
+   - `login_grant` for `telnetd.lua` and `vncd.lua`, at L5;
+   - for the suite, `locktest_grant(path)`: `path ==
+     "/Kosmos/Programs/locktest.lua" and sys.boot("opt/kosmos/locktest") ==
+     "1"`, and both doors handed to `locktest` alone through it, as `padtest`
+     is handed `pad_write`: the env's `lock_door` and `login_door`;
+   - `KEY_ERRORS[8]`, "the keyring is locked until the password is typed",
+     so `mailpass` and `keyring` say it while sealed.
+4. **`/Kosmos/Programs/locktest.lua`**, below. It ends every run with
+   `locktest-end`, which the suite waits for.
+5. **The gate.** `x86-lock-keyring` in `tools/gate.py`, and its subjects -
+   the keyring, the Crypto Kit, `locktest` - in `tools/suite_subjects.py`.
+   Eight boots, about sixteen hashes of 64 MiB under TCG, which may be a few
+   minutes: if it is the slowest suite, split it in halves after step 2.
+6. **Optional, and better done than not:** `argon2.h` folded into
+   `crypto.h`; `KEY_ERR_LOCKED` and `KEY_WAIT_OPEN` moved from `lockproto.h`
+   into `keyproto.h`; the lock file's checks (round trip, a wrong password,
+   every byte changed refused, the tries file, the schedule) added to
+   `tools/test_keyfile.c` - they passed as a check of the lane's own in the
+   scratchpad; and smbfs's at-start GETs asking with `KEY_WAIT_OPEN`, which
+   is what lets the suite hold the held GET as well.
+
+**Uncertain, said plainly.** None of the keyring's new code has run in a
+guest. The suite was written against the code and not run. The journalled
+disk may keep the zeroed machine key's old blocks until they are reused;
+zeroing the file before deleting it is what the keyring can do, and the
+blocks underneath are diskfs's.
+
+```lua
+-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- The keyring's `lock` and `login` doors, at the prompt, for the suite
+-- `x86-lock-keyring` (`docs/login.md`, L2) and nothing else.
+--
+--   locktest state                    how the machine stands
+--   locktest set <new> [hint...]      a first password
+--   locktest unlock <password>
+--   locktest change <old> <new> [hint...]
+--   locktest remove <password>
+--   locktest forgot <new> [hint...]   only in a boot that says lock=forgot
+--   locktest measure
+--   locktest check <password> <a.b.c.d>   on `login`: held until known
+--
+-- Handed `lock_door` and `login_door` by init only when the boot line says
+-- `opt/kosmos/locktest=1`, and only to this file as the image serves it
+-- (`locktest_grant`); on a machine in use it is handed nothing. Every run
+-- ends with the line `locktest-end`, which is what the suite waits for.
+
+local crypto = use("/Kosmos/Kits/crypto")
+local words = use("/Kosmos/Libraries/files.lua").words(args)
+local verb = words[1]
+
+local OP = { state = 1, unlock = 2, set = 3, change = 4, remove = 5,
+             forgot = 6, measure = 7, check = 8 }
+local STATES = { [0] = "none", "sealed", "open" }
+local VERDICTS = { [0] = "none", "checking", "right", "wrong", "failed" }
+local PULSE_DONE = 0x4c4f434b
+local TICKS = 250                 -- TICK_HZ, kernel/kernel.h
+
+local function secret(text)
+  local s = crypto.secret()
+  if text and not s:add(text) then
+    print("locktest: too long")
+  end
+  return s
+end
+
+local function rest(from)
+  local t = {}
+  for i = from, #words do t[#t + 1] = words[i] end
+  return table.concat(t, " ")
+end
+
+local function say(r)
+  print(("locktest: state %s, verdict %s, tries %d, wait %d, passes %d, memory %d, checks %d%s%s"):format(
+    STATES[r.state] or tostring(r.state), VERDICTS[r.verdict] or tostring(r.verdict),
+    r.tries, r.wait, r.passes, r.memory_kib, r.checks,
+    r.forgot and ", forgot" or "",
+    #r.hint > 0 and (", hint " .. r.hint) or ""))
+end
+
+local function ipv4(text)
+  local a, b, c, d = (text or ""):match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+  if not a then return 0 end
+  return ((tonumber(a) * 256 + tonumber(b)) * 256 + tonumber(c)) * 256 + tonumber(d)
+end
+
+local function finish()
+  print("locktest-end")
+end
+
+if verb == "check" then
+  if not login_door then
+    print("locktest: this program was not handed the login door")
+    return finish()
+  end
+
+  local r, why = secret(words[2]):send(login_door, OP.check, { from = ipv4(words[3]) })
+  if not r then
+    print("locktest: " .. tostring(why))
+  elseif r.error == 0 then
+    print("locktest: right")
+  elseif r.error == 11 then
+    print(("locktest: wrong, tries %d, wait %d"):format(r.tries, r.wait))
+  else
+    print(("locktest: error %d, tries %d, wait %d"):format(r.error, r.tries, r.wait))
+  end
+  return finish()
+end
+
+if not lock_door then
+  print("locktest: this program was not handed the lock door")
+  return finish()
+end
+
+local op = OP[verb or ""]
+if op == nil or op == OP.check then
+  print("usage: locktest state | set | unlock | change | remove | forgot | measure | check")
+  return finish()
+end
+
+if op == OP.state then
+  local r, why = secret():send(lock_door, OP.state)
+  if r then say(r) else print("locktest: " .. tostring(why)) end
+  return finish()
+end
+
+local ep = sys.endpoint()
+local options = { notify = ep }
+local s
+
+if op == OP.unlock or op == OP.remove then
+  s = secret(words[2])
+elseif op == OP.change then
+  s = secret(words[2])
+  options.fresh, options.hint = secret(words[3]), rest(4)
+elseif op == OP.set or op == OP.forgot then
+  s = secret()
+  options.fresh, options.hint = secret(words[2]), rest(3)
+else
+  s = secret()
+end
+
+local r, why = s:send(lock_door, op, options)
+if not r then
+  print("locktest: " .. tostring(why))
+  return finish()
+end
+
+if r.error ~= 0 then
+  print(("locktest: error %d, tries %d, wait %d"):format(r.error, r.tries, r.wait))
+  return finish()
+end
+
+print("locktest: taken")
+
+-- The pulse, within two minutes: Argon2id's 64 MiB under TCG takes seconds.
+local news = sys.receive(ep, false, 120 * TICKS)
+if type(news) == "table" and news.pulse and news.code == PULSE_DONE then
+  print(("locktest: pulsed, %d checks"):format(news.value))
+else
+  print("locktest: no pulse")
+end
+
+r, why = secret():send(lock_door, OP.state)
+if r then say(r) else print("locktest: " .. tostring(why)) end
+if op == OP.measure and r then
+  print(("locktest: a check takes %d ms"):format(r.check_ms))
+end
+finish()
+```
 
 ---
 

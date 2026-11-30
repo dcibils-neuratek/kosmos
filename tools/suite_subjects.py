@@ -369,6 +369,9 @@ suite("x86-vpn", "core", [NET, KEYRING, "server:wgd", "kit:wireguard", "kit:cryp
                           "program:vpn", "files:user/include/vpnproto.h", "files:tools/wgpeer/*",
                           "files:tools/run_udp.py"],
       "run_vpn.py: wgd against wireguard-go - a page, a name and a megabyte through the tunnel, no leak")
+suite("x86-lock-keyring", "core", [KEYRING, "kit:crypto", "program:locktest", "program:mailpass",
+                                   "files:user/include/lockproto.h"],
+      "run_lock_keyring.py: the keyring sealed under a password - set, wrong, right, changed, removed, power cuts, forgot")
 suite("x86-vpnwin", "core", [NET, KEYRING, WM, SHELL, "server:wgd", "kit:wireguard", "lib:vpn.lua",
                              "lib:wgconf.lua", "lib:indicators.lua", "lib:automate.lua",
                              "app:network", "files:tools/vpnwin_probe.lua",

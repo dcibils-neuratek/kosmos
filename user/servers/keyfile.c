@@ -5,7 +5,8 @@
  *
  *   "KOSKEYR1"   8   magic
  *   version      4   1
- *   key place    4   0: the key is /Keyring/machine-key
+ *   key place    4   0: the key is /Keyring/machine-key; 2: it is sealed
+ *                    under the password, in /Keyring/lock (`docs/login.md`)
  *   key id      16   which key sealed this, in the clear
  *   nonce       12   random, new at every write
  *   -- sealed --
@@ -30,6 +31,10 @@
  * records are `struct key_record` as they lie, which `keyproto.h`'s and
  * `keyfile.h`'s asserts hold to one layout without padding; every machine
  * Kosmos runs on is little-endian and 64-bit, which `CLAUDE.md` decides.
+ *
+ * **And the lock** (`docs/login.md`, L2): `/Keyring/lock`, the file key
+ * sealed under the password, and `/Keyring/lock.tries`, the wrong tries kept
+ * across a restart - `keyfile.h` draws both.
  */
 
 #include <string.h>
@@ -74,16 +79,39 @@ long keyfile_seal(const uint8_t key[KEYFILE_KEY_BYTES],
                   const struct key_record *records, size_t count,
                   uint32_t next_id, uint8_t *out, size_t room)
 {
+    return keyfile_seal_at(key, nonce, records, count, next_id, KEYFILE_PLACE_FILE, out, room);
+}
+
+/* The two places this reads: K8's firmware variable is not built. */
+static int place_known(uint32_t place)
+{
+    return place == KEYFILE_PLACE_FILE || place == KEYFILE_PLACE_PASSWORD;
+}
+
+long keyfile_place(const uint8_t *file, size_t bytes)
+{
+    if (keyfile_count(bytes) < 0 || memcmp(file, MAGIC, 8) != 0
+        || get_le32(file + 8) != KEYFILE_VERSION || !place_known(get_le32(file + 12)))
+        return -1;
+
+    return (long)get_le32(file + 12);
+}
+
+long keyfile_seal_at(const uint8_t key[KEYFILE_KEY_BYTES],
+                     const uint8_t nonce[KEYFILE_NONCE_BYTES],
+                     const struct key_record *records, size_t count,
+                     uint32_t next_id, uint32_t place, uint8_t *out, size_t room)
+{
     size_t bytes = keyfile_bytes(count);
     size_t sealed = KEYFILE_COUNTS_BYTES + count * sizeof(struct key_record);
     uint8_t *body = out + KEYFILE_HEADER_BYTES;
 
-    if (room < bytes || count > UINT32_MAX)
+    if (room < bytes || count > UINT32_MAX || !place_known(place))
         return KEYFILE_TOO_SMALL;
 
     memcpy(out, MAGIC, 8);
     put_le32(out + 8, KEYFILE_VERSION);
-    put_le32(out + 12, KEYFILE_PLACE_FILE);
+    put_le32(out + 12, place);
     keyfile_key_id(key, out + 16);
     memcpy(out + 32, nonce, KEYFILE_NONCE_BYTES);
 
@@ -151,7 +179,7 @@ int keyfile_open(const uint8_t key[KEYFILE_KEY_BYTES], uint8_t *file, size_t byt
 
     if (holds < 0 || memcmp(file, MAGIC, 8) != 0
         || get_le32(file + 8) != KEYFILE_VERSION
-        || get_le32(file + 12) != KEYFILE_PLACE_FILE) {
+        || !place_known(get_le32(file + 12))) {
         answer = KEYFILE_NOT_OURS;
         goto refused;
     }
@@ -202,4 +230,165 @@ refused:
     *count = 0;
     *next_id = 0;
     return answer;
+}
+
+/*
+ * ------------------------------------------------------------------------
+ * The lock: the file key sealed under the password.
+ * ------------------------------------------------------------------------
+ */
+
+static const char LOCK_MAGIC[8] = { 'K', 'O', 'S', 'L', 'O', 'C', 'K', '1' };
+
+#define LOCK_AAD(hint)  (LOCKFILE_FIXED_BYTES - KEYFILE_NONCE_BYTES - KEYFILE_KEY_BYTES \
+                         - KEYFILE_TAG_BYTES + (hint))
+
+size_t lockfile_bytes(uint32_t hint_bytes)
+{
+    return LOCKFILE_FIXED_BYTES + hint_bytes;
+}
+
+long lockfile_seal(const struct lockfile *l, const uint8_t derived[KEYFILE_KEY_BYTES],
+                   const uint8_t nonce[KEYFILE_NONCE_BYTES],
+                   const uint8_t file_key[KEYFILE_KEY_BYTES], uint8_t *out, size_t room)
+{
+    size_t aad, bytes;
+    uint8_t *sealed;
+
+    if (l->hint_bytes > LOCK_HINT_MAX || room < lockfile_bytes(l->hint_bytes))
+        return KEYFILE_TOO_SMALL;
+
+    aad = LOCK_AAD(l->hint_bytes);
+    bytes = lockfile_bytes(l->hint_bytes);
+
+    memcpy(out, LOCK_MAGIC, 8);
+    put_le32(out + 8, LOCKFILE_VERSION);
+    put_le32(out + 12, l->kdf);
+    put_le32(out + 16, l->memory_kib);
+    put_le32(out + 20, l->passes);
+    put_le32(out + 24, l->lanes);
+    memcpy(out + 28, l->salt, LOCKFILE_SALT_BYTES);
+    put_le64(out + 44, l->set_unix);
+    put_le16(out + 52, (uint16_t)l->hint_bytes);
+    if (l->hint_bytes > 0)
+        memcpy(out + 54, l->hint, l->hint_bytes);
+
+    memcpy(out + aad, nonce, KEYFILE_NONCE_BYTES);
+    sealed = out + aad + KEYFILE_NONCE_BYTES;
+    memcpy(sealed, file_key, KEYFILE_KEY_BYTES);
+
+    if (crypto_aes_ccm_seal(derived, KEYFILE_KEY_BYTES, nonce, KEYFILE_NONCE_BYTES,
+                            out, aad, sealed, KEYFILE_KEY_BYTES,
+                            sealed + KEYFILE_KEY_BYTES, KEYFILE_TAG_BYTES) != 0) {
+        memset(out, 0, bytes);
+        return KEYFILE_TOO_SMALL;
+    }
+
+    return (long)bytes;
+}
+
+int lockfile_read(const uint8_t *file, size_t bytes, struct lockfile *out)
+{
+    uint32_t hint;
+
+    memset(out, 0, sizeof *out);
+
+    if (bytes < LOCKFILE_FIXED_BYTES || memcmp(file, LOCK_MAGIC, 8) != 0
+        || get_le32(file + 8) != LOCKFILE_VERSION)
+        return KEYFILE_NOT_OURS;
+
+    hint = get_le16(file + 52);
+    if (hint > LOCK_HINT_MAX || bytes != lockfile_bytes(hint))
+        return KEYFILE_NOT_OURS;
+
+    out->kdf = get_le32(file + 12);
+    out->memory_kib = get_le32(file + 16);
+    out->passes = get_le32(file + 20);
+    out->lanes = get_le32(file + 24);
+    memcpy(out->salt, file + 28, LOCKFILE_SALT_BYTES);
+    out->set_unix = get_le64(file + 44);
+    out->hint_bytes = hint;
+    memcpy(out->hint, file + 54, hint);
+
+    /* What a lock is made with, held loosely: a file that asks for more
+     * memory or time than any lock would is not one, whoever wrote it. */
+    if (out->kdf != LOCKFILE_KDF_ARGON2ID || out->lanes != 1
+        || out->memory_kib < 8u || out->memory_kib > (1u << 22)
+        || out->passes == 0 || out->passes > (1u << 16)) {
+        memset(out, 0, sizeof *out);
+        return KEYFILE_MALFORMED;
+    }
+
+    return KEYFILE_OK;
+}
+
+int lockfile_open(const uint8_t derived[KEYFILE_KEY_BYTES], const uint8_t *file,
+                  size_t bytes, uint8_t file_key[KEYFILE_KEY_BYTES])
+{
+    struct lockfile l;
+    size_t aad;
+
+    memset(file_key, 0, KEYFILE_KEY_BYTES);
+
+    if (lockfile_read(file, bytes, &l) != KEYFILE_OK)
+        return KEYFILE_ALTERED;
+
+    aad = LOCK_AAD(l.hint_bytes);
+    memcpy(file_key, file + aad + KEYFILE_NONCE_BYTES, KEYFILE_KEY_BYTES);
+
+    /* CCM zeroes `file_key` itself when the tag does not hold. */
+    if (crypto_aes_ccm_open(derived, KEYFILE_KEY_BYTES, file + aad, KEYFILE_NONCE_BYTES,
+                            file, aad, file_key, KEYFILE_KEY_BYTES,
+                            file + aad + KEYFILE_NONCE_BYTES + KEYFILE_KEY_BYTES,
+                            KEYFILE_TAG_BYTES) != 0) {
+        memset(file_key, 0, KEYFILE_KEY_BYTES);
+        return KEYFILE_ALTERED;
+    }
+
+    return KEYFILE_OK;
+}
+
+/*
+ * ------------------------------------------------------------------------
+ * Wrong tries, kept.
+ * ------------------------------------------------------------------------
+ */
+
+static const char TRIES_MAGIC[8] = { 'K', 'O', 'S', 'T', 'R', 'I', 'E', 'S' };
+
+void locktries_put(const struct locktries *t, uint8_t out[LOCKTRIES_BYTES])
+{
+    memcpy(out, TRIES_MAGIC, 8);
+    put_le32(out + 8, 1u);
+    put_le32(out + 12, t->keyboard);
+    put_le64(out + 16, t->keyboard_unix);
+    put_le32(out + 24, t->network);
+    put_le64(out + 28, t->network_unix);
+}
+
+int locktries_get(const uint8_t *file, size_t bytes, struct locktries *out)
+{
+    memset(out, 0, sizeof *out);
+
+    if (bytes != LOCKTRIES_BYTES || memcmp(file, TRIES_MAGIC, 8) != 0
+        || get_le32(file + 8) != 1u)
+        return KEYFILE_NOT_OURS;
+
+    out->keyboard = get_le32(file + 12);
+    out->keyboard_unix = get_le64(file + 16);
+    out->network = get_le32(file + 24);
+    out->network_unix = get_le64(file + 28);
+    return KEYFILE_OK;
+}
+
+uint32_t lock_wait_seconds(uint32_t tries, uint32_t free_tries)
+{
+    static const uint32_t steps[] = { 5, 15, 30, 60, 300 };
+    uint32_t past;
+
+    if (tries < free_tries)
+        return 0;
+
+    past = tries - free_tries;
+    return steps[past < 4 ? past : 4];
 }
