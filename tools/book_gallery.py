@@ -89,7 +89,7 @@ def main():
             jpeg(src, dst, min(w, 1400))
             w2, h2 = size(dst)
             figures.append(
-                '<figure class="shot"><img src="../images/apps/%s.jpg" alt="%s, in the Night look." '
+                '<figure class="shot"><img src="../images/apps/%s.jpg" alt="%s, in the Starlight look." '
                 'width="%d" height="%d" loading="lazy">\n<figcaption>%s</figcaption></figure>'
                 % (name, title, w2, h2, title))
 

@@ -1,0 +1,153 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Search on one door and what it stands on: indexd, the index of /Home kept
+  from diskfs's change feed; the indexer reading documents' words through
+  textof.lua; the Index Kit every search box asks. Drawn on 29 November
+  2026, before it is built; `docs/search.md` is the argument and
+  `docs/search.html` the windows.
+
+  Rendered to docs/search-architecture.png by headless Chrome at twice its
+  size, as docs/vpn-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search on one door - architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+<body>
+<h1>Search on one door - what it stands on</h1>
+<p class="sub">Every search box asks one kit, and the kit asks one server. <code>indexd</code> keeps an index of <code>/Home</code> in memory - names, what each file is, its attributes, and the words inside documents - fed by every change <code>diskfs</code> makes. A Lua worker reads the documents through the kits that already read them. <code>fs.query</code> keeps its scan, unchanged.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>C kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>processes and servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">K</span><span>a letter typed</span><span class="f">L</span><span>a live answer</span><span class="f">W</span><span>a document's words</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Search window</b><p>Super+F: the field, chips, grouped rows, Quick Look's preview, Save as a live folder <span class="f">K1</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>launcher pad</b><p>Super+Space: applications, then files, documents and mail as letters are typed</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Tracker</b><p>its box on the index, This folder or Home; the query clock (<code>QUERY_WAIT</code>) gone <span class="f">L4</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="box new"><span class="tag">CHANGED</span><b><code>find</code>, <code>watch</code></b><p>on the kit; <code>/Home</code> from the index, <code>/Temporary</code> as now</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Mail, Shortcuts, Passwords, File types, IDE, JetSki</b><p>their filters on <code>index.match</code>: one rule, accents folded</p></div>
+        <div class="box new"><span class="tag">NEW</span><b>Preferences, Search</b><p>folders left out, kinds read, progress, Rebuild</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1.2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>index.lua</code>, the Index Kit</b><p>the one door: <code>ask</code>, <code>hold</code>, <code>drop</code>, <code>match</code>; packs a query into <code>searchproto.h</code>, maps the rows' region once a window <span class="f">K2</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>textof.lua</code></b><p>the text of a file, a chunk at a time, by <code>filetypes.kind_of</code> <span class="f">W2</span></p></div>
+        <div class="box"><b>what reads documents now</b><p><code>docfile</code> + <code>richtext.plain</code>, <code>pdf.text</code>, <code>filetypes</code>, <code>preview</code>, <code>ui</code>'s <code>watch_code</code></p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>C kits</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>fold.c</code>, <code>/Kosmos/Kits/index</code></b><p>case and accents folded, once; linked by <code>indexd</code> and by the kit</p></div>
+        <div class="box"><b>PDF Kit</b><p>the scanner under <code>pdf.text</code></p></div>
+        <div class="box"><b>Mail Kit, Compress Kit</b><p>a message's MIME; a <code>.write</code> zip's inflate</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Processes and servers</h2>
+      <div class="row" style="grid-template-columns:1.4fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>indexd</code>, C</b><p>nodes keyed by inode, names folded, attributes, words and their postings, in memory; answers from memory alone <span class="f">K3</span>; tests each change against held queries and pulses <span class="f">L2</span>; a second thread walks, reads the feed and saves <code>/Home/System/Index/words</code></p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>indexer</code>, Lua, IDLE</b><p>asks for the next document, reads it with <code>textof</code>, hands the text over; a bad file costs only itself <span class="f">W1</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="ring">the rows - the caller's region, handed once a window</div>
+        <div class="ring">a document's text - a region, indexer to indexd <span class="f">W3</span></div>
+        <div class="ring">the change feed - a ring, diskfs writes, indexd reads <span class="f">L1</span></div>
+      </div>
+      <div class="row" style="grid-template-columns:1.4fr 1fr;margin-top:10px">
+        <div class="box new"><span class="tag">CHANGED</span><b><code>diskfs</code>, <code>/Home</code></b><p><code>DISK_OP_NODES</code>: the volume's nodes into a region, once a boot; the change feed's ring, its own door from init. <code>fs.query</code>'s scan and every other request unchanged</p></div>
+        <div class="box"><b>the window manager</b><p>a code and a door to itself for a window (<code>watch_code</code>); a pulse becomes an event in that window's poll <span class="f">L3</span></p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box"><b>pulses</b><p>one-way, coalesced: "the feed has changes", "your answer changed"</p></div>
+        <div class="box"><b>regions</b><p>rows, text and changes never ride in a message</p></div>
+        <div class="box"><b>capabilities</b><p>the search door comes with <code>/Home</code>; the keyring's door never reaches <code>indexd</code></p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>K - a letter typed</h3>
+      <ol><li><b>K1</b> The field paints the letter at once.</li>
+          <li><b>K2</b> <code>index.ask</code>: one 256-byte call, the words folded, the chips, the folder.</li>
+          <li><b>K3</b> <code>indexd</code> scans 2.5 MB of folded names, looks the words up, intersects, ranks, builds 40 paths, writes the rows into the window's region.</li>
+          <li><b>K4</b> The reply says how many; the window draws them.</li></ol>
+      <p style="font-size:13px;color:var(--dim);margin-top:6px">Target on 100,000 files: under 2 ms on the M700, under a frame under QEMU. Measured in Q3.</p></div>
+    <div class="card"><h3>L - a live answer</h3>
+      <ol><li><b>L1</b> A program writes a file; <code>diskfs</code> puts the change in the ring and pulses once.</li>
+          <li><b>L2</b> <code>indexd</code> updates the node and tests it against each held query.</li>
+          <li><b>L3</b> A query whose answer changed: its window's code is pulsed, through the window manager.</li>
+          <li><b>L4</b> The window asks again. Nothing on a clock.</li></ol></div>
+    <div class="card"><h3>W - a document's words</h3>
+      <ol><li><b>W1</b> <code>indexer</code>, in the IDLE band, takes the next changed document.</li>
+          <li><b>W2</b> <code>textof</code> reads it through its kit, a chunk at a time, the first megabyte of text.</li>
+          <li><b>W3</b> The text goes over in a region; <code>indexd</code> splits, folds and adds the words in C.</li></ol></div>
+    <div class="card"><h3>On a disk of 100,000 files</h3>
+      <table>
+        <tr><td>Nodes and names</td><td>about 6.5 MB, rebuilt each boot in a second or two</td></tr>
+        <tr><td>Words, 10,000 documents</td><td>5 to 10 MB, saved, checked by inode, created, modified, size</td></tr>
+        <tr><td>First reading</td><td>minutes to an hour, IDLE</td></tr>
+        <tr><td>Today's scan, one stored attribute</td><td>up to 100,000 block reads: about 26 s</td></tr>
+      </table></div>
+  </div>
+</div>
+</body>
+</html>

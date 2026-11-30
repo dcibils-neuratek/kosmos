@@ -40,7 +40,7 @@ theme.palettes = {}
 
 -- Dark: what Kosmos looked like first, and still what the kit starts with.
 -- A desktop with nothing saved is not this but the first look `themes.lua`
--- offers, Endeavour, which the window manager reads over this one and
+-- offers, Starlight, which the window manager reads over this one and
 -- applies in `default_appearance`. The display harness names this one,
 -- because its colours are the ones that harness looks for.
 theme.palettes.dark = {

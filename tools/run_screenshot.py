@@ -260,7 +260,7 @@ X86_ARGS = [
     # desktop's default became a dock at the bottom on 12 October (Diego),
     # and the Deskbar takes this word from the command line as it takes
     # `--bar`. A suite about the dock asks for it in Appearance as it did.
-    "-fw_cfg", "name=opt/kosmos/bar,string=top",
+    "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour",
     "-fw_cfg", "name=opt/kosmos/camera,string=pattern+silent",   # `QEMU_ARGS` says
     "-fw_cfg", "name=opt/kosmos/midi,string=virtual",            # and MIDI's
     "-fw_cfg", "name=opt/kosmos/bluetooth,string=simulated",     # and Bluetooth's
@@ -289,7 +289,7 @@ X86_ARGS = [
 
 QEMU_ARGS = [
     "-M", "virt,gic-version=3",
-    "-fw_cfg", "name=opt/kosmos/bar,string=top",   # as X86_ARGS says
+    "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour",   # as X86_ARGS says
     "-cpu", "cortex-a72",
     "-m", "512M",
     #
@@ -10171,18 +10171,23 @@ def check_icon_sizes(guest):
     # a name one line long at every size, so its ink moves by the cells
     # above it and the picture: `(items - 1) x d`.
     #
-    before = lowest_ink(width, height, px_default, cell_top(items - 1, 32))
-    large = lowest_ink(width, height, px_large, cell_top(items - 1, 64))
-    want = before + (items - 1) * STEP
+    # **And since 29 November the first cell alone**: The Kosmos Book's
+    # launcher joined the desktop, a name of two lines at 32 points and one
+    # at 64, and the cell before the last stopped being one line at every
+    # size. The first is Drive - capitals sort first - and its ink moves by
+    # its own cell: `1 x d`.
+    before = lowest_ink(width, height, px_default, cell_top(1, 32))
+    large = lowest_ink(width, height, px_large, cell_top(1, 64))
+    want = before + STEP if before is not None else None
 
     if before is None or large is None or abs(large - want) > 2:
         raise Failure(
-            f"the desktop's {items} icons were made large and the name before "
-            f"the last in the first column moved to row {large}, where it "
+            f"the desktop's {items} icons were made large and the first "
+            f"name in the first column moved to row {large}, where it "
             f"should be {want}. It was at {before} at 32 points, and a size "
-            f"`d` larger moves it down by exactly the icons above it and its "
-            f"own - {items - 1} x {STEP} here - because every cell in the "
-            "column grows by `d`. See `iconsize.cell`.")
+            f"`d` larger moves it down by exactly its own cell - {STEP} "
+            "here - because every cell in the column grows by `d`. See "
+            "`iconsize.cell`.")
 
     checks += 1
 
@@ -10198,7 +10203,7 @@ def check_icon_sizes(guest):
     #
     start_desktop()
 
-    look, _ = column_at(want, "large again", cell_top(items - 1, 64))
+    look, _ = column_at(want, "large again", cell_top(1, 64))
     settle(guest, look,
            "the desktop was started again after Large icons was chosen and "
            f"came up with its first column ending at some other row than "
@@ -10227,7 +10232,7 @@ def check_icon_sizes(guest):
 
     press("left", at_x + 24, row_middle(MEDIUM))
 
-    look, _ = column_at(before, "back where it was", cell_top(items - 1, 32))
+    look, _ = column_at(before, "back where it was", cell_top(1, 32))
     settle(guest, look,
            "the icons were put back to Medium and the first column's name "
            f"before the last did not come back to {before}.")

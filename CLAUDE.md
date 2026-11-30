@@ -131,6 +131,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Packages - every package from a server, installed, updated and removed with dependencies, APT's shape - P1 to P3 built, the window among them; P4, powers asked for, to be: `docs/packages.md`, `docs/packages.html`, `docs/packages-architecture.png`
 - Bluetooth - keyboards and mice, the host stack, and the Bluetooth app - its feature set and architecture, the window, the diagram - B1, B2 and B4 built, B3 waiting on the T14, the rest to be: `docs/bluetooth.md`, `docs/bluetooth.html`, `docs/bluetooth-architecture.png`
 - Mail's HTML on WebKit - one WebKit image JetSki and Mail share, the WebKit Kit as one door, held pictures - agreed, W1 and W2 built, and W4's first half: `docs/mailweb.md`, `docs/mailweb.html`, `docs/mailweb-architecture.png`
+- The installer - Kosmos onto a machine's own disk, beside Windows or alone; its feature set and architecture, the window, the diagram - designed and agreed 29 November, I1 to I13 after the agreed queue: `docs/installer.md`, `docs/installer.html`, `docs/installer-architecture.png`
 - Drives - what `/Drives` reads with, and NTFS by `libntfs-3g` in a server of its own - NTFS read built 28 November: `docs/drives.md`
 - Writing to a stick - FAT and exFAT written, Eject, deleting there - designed 28 November for Diego to agree, not built: `docs/drivewrite.md`, `docs/drivewrite.html`, `docs/drivewrite-architecture.png`
 - Kosmos Write as drawn: `docs/write.html`; its kits - the document, its file, pages, PDF - written before they were built, and built by 5 October: `docs/write.md`
@@ -145,7 +146,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - How a PC boots, and why the loader is Kosmos's own: `docs/boot.md`
 - Threads in a process, written before they were built - steps 0 to 3 built, the rest in parts: `docs/threads.md`
 - LuaJIT, measured against Lua 5.4 for Diego to decide: `docs/luajit.md`
-- Android applications on Kosmos - Waydroid in the Linux sandbox, what it needs and what blocks it - analysed 29 November for Diego to decide, not built: `docs/android.md`
+- Android applications on Kosmos - Waydroid in the Linux sandbox, what it needs and what blocks it - agreed 29 November (route (a), Waydroid in a sandbox of its own), A1-A3 begun: `docs/android.md`
 - Virtual machines and sandboxes - small operating systems for a task - explored for Diego to decide: `docs/virtualization.md`, drawn in `docs/sandboxes.html`; the Sandboxes application's feature set and architecture: `docs/sandboxes.md`, `docs/sandboxes-architecture.png`
 - The Scheduler redesigned and a game mode, investigated for Diego to decide: `docs/scheduler.md`, drawn in `docs/scheduler.html`
 - Xavier - an assistant answering in a window and aloud, on an LLM engine run here - agreed, X1 and X3 to X6 built, X2 under way: `docs/xavier.md`, drawn in `docs/xavier.html`, its architecture `docs/xavier-architecture.png`

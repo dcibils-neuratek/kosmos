@@ -1,0 +1,466 @@
+<!--
+  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+  Keys: Preferences' Keyboard page and the desktop's Super keys, drawn on
+  29 November 2026 before any of it is built, for the daily-driver list's
+  first item. The feature set, the architecture and the decisions are
+  docs/keys.md; the diagram is docs/keys-architecture.png.
+  The layouts drawn here are read from xkeyboard-config's symbols files
+  (latam "basic", es "basic", us "basic", us "intl"), as keys.md says.
+  The test field is playable: it reads the physical key a browser reports
+  (KeyboardEvent.code) and applies the chosen layout, as the Keymap Kit
+  will. Either Alt key stands for AltGr here, since a Mac has no Right Alt.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos Keyboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* The window, as Astra draws one: light, whatever the page's theme. */
+  --w-bg: #ffffff; --w-side: #f4f5f8; --w-line: #e3e6eb; --w-ink: #1b2330; --w-dim: #6b7484;
+  --w-accent: #2f6bdc; --w-on: #e7efff;
+  --dead: #b7791f; --dead-bg: #fdf3e1; --alt: #2f6bdc;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; }
+.sub { color: var(--muted); margin: 0 0 22px; max-width: 78ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); }
+p, li { max-width: 80ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 88ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 840px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+
+/* A window. */
+.win { width: 1060px; background: var(--w-bg); color: var(--w-ink); border-radius: 12px; overflow: hidden;
+       box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; }
+.title { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--w-line); background: #f7f8fa; }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.title b { flex: 1; text-align: center; font-weight: 600; font-size: 13px; margin-right: 60px; }
+.body { display: grid; grid-template-columns: 170px 1fr; min-height: 560px; }
+.side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 12px 8px; }
+.side .it { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 7px; color: #2a3240; }
+.side .it.on { background: var(--w-on); color: #143a8c; font-weight: 600; }
+.side .gap { height: 10px; }
+.side .it svg { width: 16px; height: 16px; flex: none; }
+.main { padding: 18px 22px; }
+.main h3 { margin: 0 0 2px; font-family: var(--display); font-size: 19px; }
+.hintline { color: var(--w-dim); font-size: 12.5px; margin: 0 0 14px; }
+.gname { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--w-dim); margin: 0 0 6px 2px; }
+.group { border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
+.grow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--w-line); }
+.grow:first-child { border-top: 0; }
+.nm { font-weight: 600; }
+.nm span { display: block; font-weight: 400; color: var(--w-dim); font-size: 12px; }
+.pop { border: 1px solid #cfd5de; border-radius: 7px; padding: 4px 10px; font-size: 12.5px; background: #fff; display: inline-flex; gap: 8px; align-items: center; cursor: pointer; font-family: var(--body); color: #1b2330; }
+.seg { display: inline-flex; border: 1px solid #cfd5de; border-radius: 8px; overflow: hidden; }
+.seg button { font: 500 12.5px var(--body); border: 0; border-left: 1px solid #cfd5de; background: #fff; color: #1b2330; padding: 5px 11px; cursor: pointer; }
+.seg button:first-child { border-left: 0; }
+.seg button.on { background: var(--w-accent); color: #fff; }
+.slider { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--w-dim); }
+.slider input { width: 180px; accent-color: var(--w-accent); }
+
+/* The keyboard, drawn from the layout. */
+.kb { background: #e9ecf1; border-radius: 10px; padding: 10px; display: grid; gap: 5px; user-select: none; }
+.krow { display: flex; gap: 5px; }
+.k { position: relative; height: 46px; flex: 0 0 46px; background: #fff; border-radius: 6px; box-shadow: 0 1px 0 #c3c9d3; font-size: 13px; color: #1b2330; }
+.k .l1 { position: absolute; left: 6px; bottom: 4px; font-size: 14px; }
+.k .l2 { position: absolute; left: 6px; top: 3px; font-size: 11.5px; color: #4a5363; }
+.k .l3 { position: absolute; right: 5px; bottom: 4px; font-size: 11.5px; color: var(--alt); }
+.k .l4 { position: absolute; right: 5px; top: 3px; font-size: 10.5px; color: #7f9ad0; }
+.k.dead .d, .k .d { color: var(--dead) !important; font-weight: 600; }
+.k.fn { background: #f3f5f8; color: #5a6474; font-size: 11.5px; }
+.k.fn .nmk { position: absolute; left: 7px; bottom: 5px; }
+.k.down { background: #cfe0ff; box-shadow: 0 0 0 2px var(--w-accent) inset; }
+.k.hasdead { background: var(--dead-bg); }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--w-dim); margin: 8px 2px 0; }
+.legend b { font-weight: 600; }
+
+.tryrow { display: grid; grid-template-columns: 1fr 200px; gap: 12px; align-items: start; }
+.field { border: 1px solid #cfd5de; border-radius: 7px; padding: 7px 10px; background: #fff; font-family: var(--body); font-size: 15px; color: #1b2330; min-height: 38px; outline: none; white-space: pre-wrap; word-break: break-word; }
+.field:focus { border-color: var(--w-accent); box-shadow: 0 0 0 3px rgba(47,107,220,.18); }
+.waiting { font-size: 12px; color: var(--dead); background: var(--dead-bg); border-radius: 7px; padding: 8px 10px; min-height: 38px; }
+.waiting.idle { color: var(--w-dim); background: #f6f7f9; }
+.deadlist { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; }
+.deadlist div { padding: 7px 14px; border-top: 1px solid var(--w-line); font-size: 12.5px; }
+.deadlist div:nth-child(-n+2) { border-top: 0; }
+.deadlist .acc { display: inline-block; width: 26px; text-align: center; font-size: 16px; color: var(--dead); font-weight: 600; }
+.deadlist .how { color: var(--w-dim); font-size: 11.5px; display: block; margin-left: 30px; }
+.rule { font-size: 12px; color: var(--w-dim); background: #f6f7f9; border-radius: 8px; padding: 9px 12px; margin-top: 8px; }
+kbd { font-family: var(--body); font-size: 11.5px; font-weight: 500; border: 1px solid #cfd5de; border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; background: #fff; color: #1b2330; white-space: nowrap; }
+
+/* Shortcuts' window, in the same look. */
+.sc { display: grid; grid-template-columns: 170px 1fr; min-height: 420px; }
+.scrow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--w-line); }
+.scrow:first-child { border-top: 0; }
+.scrow .keys { display: flex; gap: 3px; align-items: center; }
+.scrow .keys i { font-style: normal; color: var(--w-dim); font-size: 11px; }
+.scrow.new .what::after { content: "moved from Control-W"; margin-left: 8px; font-size: 10.5px; font-weight: 600; color: var(--w-accent); background: var(--w-on); border-radius: 999px; padding: 1px 8px; }
+.scrow.gone { color: #9aa1ad; text-decoration: line-through; }
+.search { border: 1px solid #cfd5de; border-radius: 7px; padding: 5px 10px; color: #a7aebb; font-size: 12.5px; margin-bottom: 12px; width: 280px; }
+
+table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+td, th { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--display); font-weight: 600; }
+.tablewrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Keys</h1>
+<p class="sub">A keyboard that types Spanish. Nebula reports which key went down and up; the console server applies the layout with a new Keymap Kit; the window manager keeps only Super's chords; and every window that asks gets the press and the release. Latin American first, with Spanish, US and US International beside it. Drawn on 29 November 2026, before any of it is built: <code>docs/keys.md</code> is the feature set, the architecture, seven steps and ten decisions for Diego.</p>
+<div class="q"><b>The daily-driver list, item 1</b> (18 November): "keys - Control-W given back, the desktop's keys on Super, press and release delivered, layouts and dead keys out of Nebula, Latin American first". Diego, choosing the layout: "Latin".</div>
+
+<h2>Preferences' Keyboard page</h2>
+<div class="scroller">
+<div class="win">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Preferences</b></div>
+  <div class="body">
+    <div class="side">
+      <div class="it">Appearance</div><div class="it">Magnet</div><div class="it">Displays</div><div class="it">Notifications</div><div class="it">Sound</div><div class="it">Power</div>
+      <div class="gap"></div>
+      <div class="it">Network</div>
+      <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Keyboard</div>
+      <div class="it">Mouse</div><div class="it">Startup</div><div class="it">File types</div><div class="it">Date &amp; Time</div>
+      <div class="gap"></div>
+      <div class="it">System</div>
+    </div>
+    <div class="main">
+      <h3>Keyboard</h3>
+      <p class="hintline">What each key types, for the desktop, the Terminal, the machine's own prompt and the lock screen alike.</p>
+
+      <div class="gname">Layout</div>
+      <div class="group">
+        <div class="grow"><div class="nm">Layout<span id="laynote">The keys a Latin American keyboard prints. Right Alt is AltGr.</span></div>
+          <div class="seg" id="lay">
+            <button data-l="latam" class="on">Latin American</button>
+            <button data-l="es">Spanish</button>
+            <button data-l="us">US</button>
+            <button data-l="intl">US International</button>
+          </div></div>
+        <div style="padding:10px 14px 12px;border-top:1px solid var(--w-line)">
+          <div class="kb" id="kb"></div>
+          <div class="legend"><span><b>a</b> alone</span><span><b style="color:#4a5363">A</b> with Shift</span><span><b style="color:var(--alt)">@</b> with AltGr</span><span><b style="color:var(--dead)">´</b> a dead key: it waits for the letter</span></div>
+        </div>
+      </div>
+
+      <div class="gname">Try it</div>
+      <div class="group">
+        <div style="padding:10px 14px">
+          <div class="tryrow">
+            <div class="field" id="try" tabindex="0" role="textbox" aria-label="Try the layout">¿Qué año? </div>
+            <div class="waiting idle" id="wait">Click the field and type. Either Alt stands for AltGr on this page.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gname">Dead keys in this layout</div>
+      <div class="group">
+        <div class="deadlist" id="dead"></div>
+        <div style="padding:0 14px 12px"><div class="rule">A dead key types nothing by itself. Press it, then the letter: <kbd>´</kbd> <kbd>e</kbd> is é. For the accent alone, press it and then <kbd>Space</kbd>. Followed by a letter it does not go with, it types both: <kbd>´</kbd> <kbd>x</kbd> is ´x.</div></div>
+      </div>
+
+      <div class="gname">Repeat</div>
+      <div class="group">
+        <div class="grow"><div class="nm">Delay<span>How long a key is held before it types again</span></div><div class="slider">Long <input type="range" min="0" max="6" value="3" aria-label="Delay"> Short</div></div>
+        <div class="grow"><div class="nm">Rate<span>How fast it types while held. The same on every keyboard, USB or not.</span></div><div class="slider">Slow <input type="range" min="0" max="6" value="4" aria-label="Rate"> Fast</div></div>
+      </div>
+
+      <div class="gname">The Super key</div>
+      <div class="group">
+        <div class="grow"><div class="nm">Pressed alone<span>Today's row, unchanged</span></div><span class="pop">Opens the menu <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m6 9 6 6 6-6"/></svg></span></div>
+        <div class="grow"><div class="nm">Every shortcut<span>Each key the desktop keeps, and what it does</span></div><span class="pop">Open Shortcuts</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<p class="cap">The layout is one choice, saved as <code>layout = "latam"</code> in <code>/Home/Preferences/keyboard</code>. The keyboard is drawn from the layout's own file, <code>/Kosmos/Keyboards/latam.keys</code>, so the picture and the typing cannot disagree. Keys in amber are dead keys. The field below it shows a dead key waiting, which no other field does yet (that is an input method's job, later). Repeat is new: today a USB keyboard repeats at a rate compiled into the kernel, and a PS/2 keyboard at its own.</p>
+
+<h2>Shortcuts, with every desktop key on Super</h2>
+<div class="scroller">
+<div class="win" style="width:880px">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Shortcuts</b></div>
+  <div class="sc">
+    <div class="side">
+      <div class="it">All</div><div class="it on">Desktop</div><div class="it">Windows</div><div class="it">Screen</div><div class="it">Text editing</div><div class="it">Sound and light</div>
+    </div>
+    <div class="main">
+      <div class="search">Search shortcuts</div>
+      <div class="gname">Desktop</div>
+      <div class="group">
+        <div class="scrow"><span class="what">Open the Kosmos menu</span><span class="keys"><kbd>Super</kbd></span></div>
+        <div class="scrow"><span class="what">Start something by typing part of its name</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd>Space</kbd></span></div>
+        <div class="scrow"><span class="what">Ask Xavier</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd>X</kbd></span></div>
+        <div class="scrow"><span class="what">Every shortcut, over everything until Escape</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd id="tlde">|</kbd></span></div>
+        <div class="scrow"><span class="what">Close the window in front</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd>Q</kbd></span></div>
+        <div class="scrow"><span class="what">Lock the screen (<code>login.md</code>)</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd>L</kbd></span></div>
+        <div class="scrow new"><span class="what">End the desktop</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd>Ctrl</kbd><i>+</i><kbd>Q</kbd></span></div>
+      </div>
+      <div class="gname">Windows</div>
+      <div class="group">
+        <div class="scrow"><span class="what">Go round the open windows</span><span class="keys"><kbd>Alt</kbd><i>+</i><kbd>Tab</kbd></span></div>
+        <div class="scrow"><span class="what">Switch windows, with pictures</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd>Tab</kbd></span></div>
+        <div class="scrow new"><span class="what">Move the window in front</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd>Ctrl</kbd><i>+</i><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd></span></div>
+        <div class="scrow"><span class="what">Move a window from anywhere in it</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd>Ctrl</kbd><i>+</i><kbd>Drag</kbd></span></div>
+        <div class="scrow"><span class="what">The left half, the right half, the whole screen</span><span class="keys"><kbd>Super</kbd><i>+</i><kbd>&larr;</kbd><kbd>&rarr;</kbd><kbd>&uarr;</kbd></span></div>
+      </div>
+      <div class="gname">No longer here</div>
+      <div class="group">
+        <div class="scrow gone"><span class="what">Control-W, then a command</span><span class="keys"><kbd>Ctrl</kbd><i>+</i><kbd>W</kbd><i>, then</i></span></div>
+        <div class="scrow gone"><span class="what">Send a real Control-C or Control-W through</span><span class="keys"><kbd>Ctrl</kbd><i>+</i><kbd>W</kbd><i>,</i><kbd>C</kbd></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<p class="cap">Shortcuts as it is today, with the prefix's rows gone and two new Super chords in their place. Control-W Tab was already Alt+Tab, and the literal Control-C and Control-W are no longer needed because those keys now reach the window. The cap for "every shortcut" is drawn from the chosen layout: the key left of 1 prints | on a Latin American keyboard and º on a Spanish one (decision 3 in <code>keys.md</code>). Super+L is kept free for the lock.</p>
+
+<h2>Control-W, given back</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>Where</th><th>Today</th><th>After K5</th></tr>
+  <tr><td>JetSki</td><td>Control-W starts the desktop's prefix; a tab closes on Control-W pressed twice, or Super-W</td><td>Control-W closes the tab, and the window with the last one</td></tr>
+  <tr><td>The Terminal</td><td>the shell's "delete the word behind" is out of reach; Control-C becomes <code>copy</code> and stops nothing</td><td>Control-W deletes a word; Control-C stops the program; copy is Control+Shift+C</td></tr>
+  <tr><td>Text Editor, Tracker, the rest</td><td>starts the desktop's prefix, and the next key is the desktop's</td><td>closes the window, unless the application has a key of its own for it (decision 7)</td></tr>
+  <tr><td>A game, the Linux sandbox</td><td>Control-W arrives only as a raw press, and the desktop takes the next key</td><td>arrives, with its release</td></tr>
+</table>
+</div>
+
+<h2>The decisions, as drawn</h2>
+<p>Drawn as <code>keys.md</code> recommends: the layout applied in the console server (1), files made from xkeyboard-config (2), Latin American "basic" with the acute and diaeresis dead (4), Super+Control+Q to end the desktop (5), text editing's keys in the kit (6), Control-W closing a window by default (7), no Compose key (8), one layout at a time (9). Decision 3 is a question for Diego: which caps his keyboards print left of 1.</p>
+</div>
+
+<script>
+(function () {
+  // DOM codes in keyboard order, with xkb's names beside them.
+  var ROWS = [
+    ["Backquote:TLDE","Digit1:AE01","Digit2:AE02","Digit3:AE03","Digit4:AE04","Digit5:AE05","Digit6:AE06","Digit7:AE07","Digit8:AE08","Digit9:AE09","Digit0:AE10","Minus:AE11","Equal:AE12","!Backspace:90"],
+    ["!Tab:66","KeyQ:AD01","KeyW:AD02","KeyE:AD03","KeyR:AD04","KeyT:AD05","KeyY:AD06","KeyU:AD07","KeyI:AD08","KeyO:AD09","KeyP:AD10","BracketLeft:AD11","BracketRight:AD12","!Enter:66"],
+    ["!Caps:80","KeyA:AC01","KeyS:AC02","KeyD:AC03","KeyF:AC04","KeyG:AC05","KeyH:AC06","KeyJ:AC07","KeyK:AC08","KeyL:AC09","Semicolon:AC10","Quote:AC11","Backslash:BKSL","!:36"],
+    ["!Shift:58","IntlBackslash:LSGT","KeyZ:AB01","KeyX:AB02","KeyC:AB03","KeyV:AB04","KeyB:AB05","KeyN:AB06","KeyM:AB07","Comma:AB08","Period:AB09","Slash:AB10","!Shift:139"],
+    ["!Ctrl:58","!Super:58","!Alt:58","!:310","!AltGr:58","!Super:58","!Menu:58","!Ctrl:58"]
+  ];
+  // xkeyboard-config's symbols, levels one to four. `latin` is latin "basic";
+  // type4 and each layout override it, as their files do.
+  var LATIN = {
+    AE01:["1","!","¹","¡"], AE02:["2","@","²","⅛"], AE03:["3","#","³","£"], AE04:["4","$","¼","$"], AE05:["5","%","½","⅜"],
+    AE06:["6","^","¾","⅝"], AE07:["7","&","{","⅞"], AE08:["8","*","[","™"], AE09:["9","(","]","±"], AE10:["0",")","}","°"],
+    AE11:["-","_","\\","¿"], AE12:["=","+","dead_cedilla","dead_ogonek"],
+    AD01:["q","Q","@","Ω"], AD02:["w","W","ſ","§"], AD03:["e","E","e","E"], AD04:["r","R","¶","®"], AD05:["t","T","ŧ","Ŧ"],
+    AD06:["y","Y","←","¥"], AD07:["u","U","↓","↑"], AD08:["i","I","→","ı"], AD09:["o","O","ø","Ø"], AD10:["p","P","þ","Þ"],
+    AD11:["[","{","dead_diaeresis","dead_abovering"], AD12:["]","}","dead_tilde","dead_macron"],
+    AC01:["a","A","æ","Æ"], AC02:["s","S","ß","ẞ"], AC03:["d","D","ð","Ð"], AC04:["f","F","đ","ª"], AC05:["g","G","ŋ","Ŋ"],
+    AC06:["h","H","ħ","Ħ"], AC07:["j","J","dead_hook","dead_horn"], AC08:["k","K","ĸ","&"], AC09:["l","L","ł","Ł"],
+    AC10:[";",":","dead_acute","dead_doubleacute"], AC11:["'","\"","dead_circumflex","dead_caron"], TLDE:["`","~","¬","¬"],
+    BKSL:["\\","|","dead_grave","dead_breve"], AB01:["z","Z","«","<"], AB02:["x","X","»",">"], AB03:["c","C","¢","©"],
+    AB04:["v","V","„","‚"], AB05:["b","B","“","‘"], AB06:["n","N","”","’"], AB07:["m","M","µ","º"],
+    AB08:[",","<","•","×"], AB09:[".",">","·","÷"], AB10:["/","?","dead_belowdot","dead_abovedot"], LSGT:["<",">","|","¦"]
+  };
+  var TYPE4 = { AE02:["2","\"","@","⅛"], AE06:["6","&","¬","⅝"], AE07:["7","/","{","⅞"], AE08:["8","(","[","™"], AE09:["9",")","]","±"],
+    AE10:["0","=","}","°"], AD03:["e","E","€","¢"], AB08:[",",";","•","×"], AB09:[".",":","·","÷"], AB10:["-","_","dead_belowdot","dead_abovedot"] };
+  var LATAM = { TLDE:["|","°","¬","¬"], AE01:["1","!","|","¡"], AE03:["3","#","·","£"], AE04:["4","$","~","$"], AE06:["6","&","¬","⅝"],
+    AE11:["'","?","\\","¿"], AE12:["¿","¡","dead_cedilla","dead_ogonek"], AD11:["dead_acute","dead_diaeresis","dead_diaeresis","dead_abovering"],
+    AD12:["+","*","~","dead_macron"], AC10:["ñ","Ñ","~","dead_doubleacute"], AC11:["{","[","dead_circumflex","{"],
+    BKSL:["}","]","dead_grave","}"], LSGT:["<",">","\\","|"] };
+  var ES = { TLDE:["º","ª","\\","\\"], AE01:["1","!","|","¡"], AE03:["3","·","#","£"], AE04:["4","$","~","$"], AE11:["'","?","\\","¿"],
+    AE12:["¡","¿","dead_cedilla","dead_ogonek"], AD11:["dead_grave","dead_circumflex","[","dead_caron"], AD12:["+","*","]","dead_macron"],
+    AC10:["ñ","Ñ","dead_tilde","dead_abovering"], AC11:["dead_acute","dead_diaeresis","{","dead_doubleacute"], BKSL:["ç","Ç","}","dead_breve"] };
+  var US = { TLDE:["`","~"], AE01:["1","!"], AE02:["2","@"], AE03:["3","#"], AE04:["4","$"], AE05:["5","%"], AE06:["6","^"], AE07:["7","&"],
+    AE08:["8","*"], AE09:["9","("], AE10:["0",")"], AE11:["-","_"], AE12:["=","+"], AD11:["[","{"], AD12:["]","}"], AC10:[";",":"],
+    AC11:["'","\""], BKSL:["\\","|"], AB08:[",","<"], AB09:[".",">"], AB10:["/","?"], LSGT:["\\","|"] };
+  var INTL = { TLDE:["dead_grave","dead_tilde","`","~"], AE01:["1","!","¡","¹"], AE02:["2","@","²","dead_doubleacute"], AE03:["3","#","³","dead_macron"],
+    AE04:["4","$","¤","£"], AE05:["5","%","€","dead_cedilla"], AE06:["6","dead_circumflex","¼","^"], AE07:["7","&","½","dead_horn"],
+    AE08:["8","*","¾","dead_ogonek"], AE09:["9","(","‘","dead_breve"], AE10:["0",")","’","dead_abovering"], AE11:["-","_","¥","dead_belowdot"],
+    AE12:["=","+","×","÷"], AD01:["q","Q","ä","Ä"], AD02:["w","W","å","Å"], AD03:["e","E","é","É"], AD04:["r","R","®","™"], AD05:["t","T","þ","Þ"],
+    AD06:["y","Y","ü","Ü"], AD07:["u","U","ú","Ú"], AD08:["i","I","í","Í"], AD09:["o","O","ó","Ó"], AD10:["p","P","ö","Ö"],
+    AD11:["[","{","«","“"], AD12:["]","}","»","”"], AC01:["a","A","á","Á"], AC02:["s","S","ß","§"], AC03:["d","D","ð","Ð"],
+    AC04:["f","F","ë","Ë"], AC05:["g","G","g","G"], AC06:["h","H","h","H"], AC07:["j","J","ï","Ï"], AC08:["k","K","œ","Œ"], AC09:["l","L","ø","Ø"],
+    AC10:[";",":","¶","°"], AC11:["dead_acute","dead_diaeresis","'","\""], AB01:["z","Z","æ","Æ"], AB02:["x","X","·","dead_stroke"],
+    AB03:["c","C","©","¢"], AB04:["v","V","v","V"], AB05:["b","B","b","B"], AB06:["n","N","ñ","Ñ"], AB07:["m","M","µ","±"],
+    AB08:[",","<","ç","Ç"], AB09:[".",">","dead_abovedot","dead_caron"], AB10:["/","?","¿","dead_hook"], BKSL:["\\","|","¬","¦"], LSGT:["\\","|","\\","|"] };
+
+  function build(over) {
+    var out = {}, k;
+    for (k in LATIN) out[k] = LATIN[k].slice();
+    for (k in TYPE4) out[k] = TYPE4[k].slice();
+    for (k in over) out[k] = over[k].slice();
+    return out;
+  }
+  function plainUS() {
+    var out = {}, k;
+    for (k in LATIN) out[k] = [LATIN[k][0], LATIN[k][1]];
+    for (k in US) out[k] = US[k].slice();
+    return out;
+  }
+  var LAYOUTS = {
+    latam: { keys: build(LATAM), note: "The keys a Latin American keyboard prints. Right Alt is AltGr." },
+    es:    { keys: build(ES),    note: "The keys a keyboard from Spain prints. Right Alt is AltGr." },
+    us:    { keys: plainUS(),    note: "Today's layout: no dead keys, and AltGr types nothing." },
+    intl:  { keys: (function () { var o = plainUS(), k; for (k in INTL) o[k] = INTL[k].slice(); return o; })(),
+             note: "US, with ' \" ` ~ ^ dead, for Spanish on a US keyboard. Right Alt is AltGr." }
+  };
+
+  // The accents, alone and with the letters they make (libX11's Compose).
+  var DEAD = {
+    dead_acute:      { alone: "´", name: "acute", map: "aáeéiíoóuúyýAÁEÉIÍOÓUÚYÝcćCĆnńNŃ" },
+    dead_diaeresis:  { alone: "¨", name: "diaeresis", map: "aäeëiïoöuüyÿAÄEËIÏOÖUÜ" },
+    dead_grave:      { alone: "`", name: "grave", map: "aàeèiìoòuùAÀEÈIÌOÒUÙ" },
+    dead_circumflex: { alone: "^", name: "circumflex", map: "aâeêiîoôuûAÂEÊIÎOÔUÛ" },
+    dead_tilde:      { alone: "~", name: "tilde", map: "aãoõnñAÃOÕNÑ" },
+    dead_cedilla:    { alone: "¸", name: "cedilla", map: "cçCÇ" },
+    dead_abovering:  { alone: "˚", name: "ring above", map: "aåAÅuůUŮ" },
+    dead_ogonek:     { alone: "˛", name: "ogonek", map: "aąeęAĄEĘ" },
+    dead_macron:     { alone: "¯", name: "macron", map: "aāeēiīoōuūAĀEĒIĪOŌUŪ" },
+    dead_doubleacute:{ alone: "˝", name: "double acute", map: "oőuűOŐUŰ" },
+    dead_caron:      { alone: "ˇ", name: "caron", map: "cčsšzžCČSŠZŽ" },
+    dead_breve:      { alone: "˘", name: "breve", map: "aăgğAĂGĞ" },
+    dead_belowdot:   { alone: ".", name: "dot below", map: "aạeẹoọAẠEẸOỌ" },
+    dead_abovedot:   { alone: "˙", name: "dot above", map: "zżZŻ" },
+    dead_hook:       { alone: "ˀ", name: "hook", map: "aảeẻoỏ" },
+    dead_horn:       { alone: "ʼ", name: "horn", map: "oơuưOƠUƯ" },
+    dead_stroke:     { alone: "/", name: "stroke", map: "oøOØdđDĐ" }
+  };
+  function shown(sym) { return DEAD[sym] ? DEAD[sym].alone : sym; }
+  function combine(sym, ch) {
+    var m = DEAD[sym].map;
+    for (var i = 0; i < m.length; i += 2) if (m[i] === ch) return m[i + 1];
+    return null;
+  }
+
+  var current = "latam", pending = null, shift = false, altgr = false;
+  var kb = document.getElementById("kb"), keyEls = {};
+  var LEVEL_NAME = ["", "Shift + ", "AltGr + ", "AltGr + Shift + "];
+  // Where a key is, said the way a person finds it.
+  var POS = { TLDE: "the key left of 1", AE12: "the key left of Backspace", AE11: "the second key left of Backspace",
+    AD11: "the key right of P", AD12: "the second key right of P", AC10: "the key right of L",
+    AC11: "the second key right of L", BKSL: "the key left of Enter", LSGT: "the key beside the left Shift",
+    AB09: "the . key", AB10: "the key left of the right Shift" };
+
+  function draw() {
+    var lay = LAYOUTS[current].keys;
+    kb.innerHTML = ""; keyEls = {};
+    ROWS.forEach(function (row) {
+      var r = document.createElement("div"); r.className = "krow";
+      row.forEach(function (cell) {
+        var d = document.createElement("div");
+        if (cell[0] === "!") {
+          var parts = cell.slice(1).split(":");
+          d.className = "k fn"; d.style.flex = "0 0 " + parts[1] + "px";
+          if (parts[0]) d.innerHTML = '<span class="nmk">' + parts[0] + "</span>";
+        } else {
+          var p = cell.split(":"), lv = lay[p[1]] || [], html = "", anyDead = false;
+          ["l1", "l2", "l3", "l4"].forEach(function (cls, i) {
+            var s = lv[i]; if (!s) return;
+            if (i === 1 && lv[0] && lv[0].toUpperCase() === s && lv[0] !== s) return;
+            if (i === 3 && !DEAD[s]) return;
+            if (i === 2 && s === lv[0]) return;
+            var isDead = !!DEAD[s]; anyDead = anyDead || isDead;
+            html += '<span class="' + cls + (isDead ? " d" : "") + '">' + shown(s).replace("<", "&lt;") + "</span>";
+          });
+          d.className = "k" + (anyDead ? " hasdead" : ""); d.innerHTML = html;
+          keyEls[p[0]] = d;
+        }
+        r.appendChild(d);
+      });
+      kb.appendChild(r);
+    });
+    var tl = lay.TLDE ? lay.TLDE[0] : "`";
+    document.getElementById("tlde").textContent = DEAD[tl] ? shown(tl) : tl;
+    document.getElementById("laynote").textContent = LAYOUTS[current].note;
+    listDead();
+  }
+
+  function listDead() {
+    var lay = LAYOUTS[current].keys, seen = {}, out = [], rare = [];
+    ROWS.forEach(function (row) { row.forEach(function (cell) {
+      if (cell[0] === "!") return;
+      var p = cell.split(":"), lv = lay[p[1]] || [];
+      lv.forEach(function (s, i) {
+        if (!DEAD[s] || seen[s]) return;
+        if (i === 3) { if (rare.indexOf(DEAD[s].name) < 0) rare.push(DEAD[s].name); return; }
+        seen[s] = true;
+        var where = POS[p[1]] || ("the " + (lv[0] || "").toUpperCase() + " key");
+        var sample = DEAD[s].map.slice(0, 10).replace(/(.)(.)/g, "$2 ").trim();
+        out.push('<div><span class="acc">' + shown(s) + "</span>" + DEAD[s].name + " - " + sample +
+                 '<span class="how">' + LEVEL_NAME[i] + where + "</span></div>");
+      });
+    }); });
+    if (!out.length) out.push('<div style="grid-column:1/3;color:var(--w-dim)">None: this layout types every key at once.</div>');
+    if (out.length % 2) out.push("<div></div>");
+    rare = rare.filter(function (n) { return !out.some(function (h) { return h.indexOf("</span>" + n + " - ") >= 0; }); });
+    if (rare.length) out.push('<div style="grid-column:1/3;color:var(--w-dim);font-size:12px">And with AltGr and Shift: ' + rare.join(", ") + ".</div>");
+    document.getElementById("dead").innerHTML = out.join("");
+  }
+
+  document.getElementById("lay").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    [].forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); });
+    current = b.dataset.l; pending = null; setWait(); draw();
+  });
+
+  var field = document.getElementById("try"), wait = document.getElementById("wait");
+  function setWait() {
+    if (pending) { wait.className = "waiting"; wait.textContent = shown(pending) + " waiting: type a letter, or Space for the accent alone"; }
+    else { wait.className = "waiting idle"; wait.textContent = "Click the field and type. Either Alt stands for AltGr on this page."; }
+  }
+  function put(s) { field.textContent += s; }
+  var XKB = {}; ROWS.forEach(function (row) { row.forEach(function (c) { if (c[0] !== "!") { var p = c.split(":"); XKB[p[0]] = p[1]; } }); });
+
+  field.addEventListener("keydown", function (e) {
+    if (e.key === "Shift") { shift = true; return; }
+    if (e.key === "Alt" || e.key === "AltGraph") { altgr = true; e.preventDefault(); return; }
+    if (e.metaKey || e.ctrlKey) return;
+    var el = keyEls[e.code]; if (el) el.classList.add("down");
+    if (e.code === "Backspace") { e.preventDefault(); if (pending) { pending = null; } else { field.textContent = Array.from(field.textContent).slice(0, -1).join(""); } setWait(); return; }
+    if (e.code === "Escape") { pending = null; setWait(); return; }
+    var name = XKB[e.code], s = null;
+    if (e.code === "Space") s = " ";
+    else if (e.code === "Enter") s = "\n";
+    else if (name) {
+      var lv = LAYOUTS[current].keys[name] || [], i = (altgr ? 2 : 0) + (shift ? 1 : 0);
+      s = lv[i] || (i >= 2 ? null : lv[0]);
+      var caps = e.getModifierState && e.getModifierState("CapsLock");
+      if (s && caps && s.length === 1 && s.toLowerCase() !== s.toUpperCase() && !DEAD[s]) s = shift ? s.toLowerCase() : s.toUpperCase();
+    } else return;
+    e.preventDefault();
+    if (!s) return;
+    if (DEAD[s]) {
+      if (pending) { put(shown(pending)); pending = pending === s ? null : s; if (!pending) { setWait(); return; } }
+      else pending = s;
+      setWait(); return;
+    }
+    if (pending) {
+      var c = s === " " ? shown(pending) : combine(pending, s);
+      put(c || (shown(pending) + s)); pending = null; setWait(); return;
+    }
+    put(s);
+  });
+  field.addEventListener("keyup", function (e) {
+    if (e.key === "Shift") shift = false;
+    if (e.key === "Alt" || e.key === "AltGraph") altgr = false;
+    var el = keyEls[e.code]; if (el) el.classList.remove("down");
+  });
+  field.addEventListener("blur", function () { shift = altgr = false; });
+  draw();
+})();
+</script>
+</body>
+</html>

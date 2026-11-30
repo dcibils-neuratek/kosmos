@@ -91,6 +91,7 @@ ifndef BENCH
 WEB  := 1
 WALLPAPERS := 1
 FILTERS := 1
+BOOK := 1
 FB   ?= 1920x1080
 endif
 endif
@@ -3470,6 +3471,17 @@ TUTORIAL_FILES := $(wildcard docs/cafesa3d-tutorial/*.html docs/cafesa3d-tutoria
 IDE_TUTORIAL_FILES := $(wildcard docs/ide-tutorial/*.html docs/ide-tutorial/*.png)
 LESSONS := $(wildcard user/tutorial/*/*)
 
+# **The Kosmos Book** (`book/`, `roadmap.md`, agreed 29 November 2026:
+# "carried in the image as /Kosmos/Documentation/book/"): every page,
+# picture and the stylesheet, its folders kept (`assets2c.py --root`), as
+# `tutorial/book/...` - which binfs shows as /Kosmos/Documentation/book/,
+# beside the tutorials its pages link to, and whose `../../Fonts` is the
+# image's /Kosmos/Fonts. Its Markdown (the outline) is not carried. `book`
+# opens it in JetSki.
+# Only in the whole image (`FULL=1`), as the wallpapers are: `FULL=0`, the
+# lean image, goes without.
+BOOK_FILES := $(if $(BOOK),$(sort $(shell find book -type f ! -name '*.md' ! -name '.*')))
+
 
 # **Whom the TLS Kit trusts, by name**, for the browser's Settings (`roadmap.md`
 # 6zz d5): the date of Mozilla's bundle and each root's name, read out of
@@ -3492,7 +3504,7 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
                  assets/images/test-screen.jpg \
                  $(ASSET_FILES) $(ASSET_LIST) LICENSE \
                  docs/cheatsheet.html tools/assets2c.py $(SCENE_FILES) $(TUTORIAL_FILES) \
-                 $(IDE_TUTORIAL_FILES) \
+                 $(IDE_TUTORIAL_FILES) $(BOOK_FILES) \
                  $(NETSURF_SHEETS) $(ROOT_NAMES) $(GEN)/port-alder.pmtiles
 	@mkdir -p $(dir $@)
 	python3 tools/assets2c.py assets_table $@ \
@@ -3506,6 +3518,7 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        --prefix=scenes/ $(SCENE_FILES) \
 	        --prefix=tutorial/cafesa3d/ $(TUTORIAL_FILES) \
 	        --prefix=tutorial/ide/ $(IDE_TUTORIAL_FILES) \
+	        --prefix=tutorial/book/ --root=book $(BOOK_FILES) --root= \
 	        --prefix=netsurf/ $(NETSURF_SHEETS) \
 	        --prefix=hyphenation/ $(HYPH_FILES) \
 	        --prefix=ca/ $(ROOT_NAMES) \
@@ -6420,7 +6433,20 @@ USB_BOOT ?= wm
 # `USB_TELNETD=` makes a stick without it. A stick made stable is the same
 # bytes renamed, so it keeps it.
 #
+# **And a release has none** (Diego, 29 November 2026: "Is good for testiny
+# but when we build releases we switch it off because is a security
+# hazard"): `RELEASE=1` - for anything published for another computer to
+# run - empties it and refuses a `telnetd` word in `KOSMOS_ARGS`, so a
+# release listens on nothing until somebody turns it on in Servers.
+#
+ifeq ($(RELEASE),1)
+USB_TELNETD :=
+ifneq ($(findstring telnetd,$(KOSMOS_ARGS)),)
+$(error RELEASE=1 builds without Telnet: take telnetd out of KOSMOS_ARGS)
+endif
+else
 USB_TELNETD ?= 23
+endif
 
 # **And the installed applications** (`docs/elf.md` step 5): Doom, Quake
 # and the Super Nintendo, each its Lua and its image, stripped, into

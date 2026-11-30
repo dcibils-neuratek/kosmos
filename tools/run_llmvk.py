@@ -85,7 +85,10 @@ print("VK-DONE")
 def boot(R, disk, words):
     """One boot of the disk with `words` on fw_cfg: everything it said."""
     board = R.X86_ARGS
-    R.X86_ARGS = board + ["-smp", "4"] + words
+    # And 1 GB, where the harness gives 512 MB: every model loaded, on
+    # lavapipe, came within 16 MB of the reserve, and the book in the image
+    # (0.12.155, 6 MB) was what tipped it over. A later `-m` is QEMU's.
+    R.X86_ARGS = board + ["-smp", "4", "-m", "1G"] + words
 
     try:
         guest = R.Guest(IMAGE, 540)

@@ -19,6 +19,13 @@ tell a picture meant for the desktop from a test pattern without a second
 list. It may come more than once, each applying until the next: Haiku's
 icons at 16 and 64 are `16x16/<file>` and `64x64/<file>` beside the 32s,
 which have no prefix, and two files that would share a name are refused.
+
+`--root=<folder>` keeps the path below that folder in the names after it,
+for a set of files that has folders of its own: the Kosmos Book is
+`--prefix=tutorial/book/ --root=book`, so `book/system/nebula.html` is
+`tutorial/book/system/nebula.html` (binfs shows it as
+`/Kosmos/Documentation/book/system/nebula.html`). `--root=` with nothing
+after the sign goes back to the file's own name.
 """
 
 import os
@@ -99,11 +106,16 @@ def main():
 
     symbol, out_path, args = sys.argv[1], sys.argv[2], sys.argv[3:]
     prefix = ""
+    root = ""
     named = {}
 
     for arg in args:
         if arg.startswith("--prefix="):
             prefix = arg[len("--prefix="):]
+        elif arg.startswith("--root="):
+            root = arg[len("--root="):]
+        elif root:
+            named[arg] = prefix + os.path.relpath(arg, root)
         else:
             named[arg] = prefix + os.path.basename(arg)
 

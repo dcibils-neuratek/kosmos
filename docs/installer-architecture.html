@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The installer and what it stands on: the Installer window and
+  `sysinstall`, one library between them; partd, the one process that may
+  change a partition table or Kosmos's boot partition; the Partition Kit
+  and the FAT writer; the drivers' layout endpoint; diskfs a fourth time on
+  the new /Home; the loader's slots and boot entry. The busiest path - the
+  system and its packages copied onto the disk - drawn through it (C).
+  Drawn on 29 November 2026, before it is built; `docs/installer.md` is the
+  argument and `docs/installer.html` the windows.
+
+  Rendered to docs/installer-architecture.png by headless Chrome at twice
+  its size, as docs/vpn-architecture.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/installer-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/installer-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Installer architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --fw: #eef0f3; --fw-line: #b9c0cc; --fw-ink: #3a4352;
+    --new: #2a55c9; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1040px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .fw { background: var(--fw); border-color: var(--fw-line); } .fw h2 { color: var(--fw-ink); } .fw .box { border-color: var(--fw-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 40%; }
+  .disk { display: flex; height: 34px; border-radius: 6px; overflow: hidden; border: 1.5px solid #9aa3b1; margin-top: 8px; font: 500 11.5px "Plex"; }
+  .disk div { display: flex; align-items: center; justify-content: center; border-right: 1px solid #9aa3b1; white-space: nowrap; overflow: hidden; }
+  .disk div:last-child { border-right: 0; }
+</style>
+</head>
+<body>
+<h1>The installer - what it stands on</h1>
+<p class="sub">Installer is a thin window over <code>sysinstall.lua</code>, which the program <code>sysinstall</code> shares. It never touches a sector. <code>partd</code>, a new server in C, is the one process allowed to write a partition table or Kosmos's boot partition. It does that through the Partition Kit, the FAT writer and the drivers' new layout endpoint, which refuses any block inside a mounted partition. The new <code>/Home</code> is <code>diskfs</code> started a fourth time and mounted for the installer at <code>/Install</code>. The firmware's boot entry is written by the loader, because Nebula never calls the firmware.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>processes and servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span><i style="border-color:var(--fw-line);background:var(--fw)"></i>firmware and the loader</span>
+  <span class="f">C</span><span>the system and its packages copied</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1.3fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Installer</b><p>welcome, disk, how, confirm, the first person's choices, progress, restart. <code>kosmos: needs partition services</code>, from the image only</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>sysinstall</code></b><p>the same at the prompt, for the suites and for a machine reached by Telnet</p></div>
+        <div class="box"><b>Packages, <code>pkg</code></b><p>unchanged; lists the <code>kosmos</code> system package, and later updates it into the other slot</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1.25fr 1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>sysinstall.lua</code></b><p>the order of the steps, and nothing else: plan, confirm, write, copy, check, register <span class="f">C1</span></p></div>
+        <div class="box"><b><code>files.lua</code></b><p><code>files.copy</code>: a region at a time, never a Lua string <span class="f">C3</span></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b><code>prefs.lua</code></b><p><code>prefs.under(root)</code>: the look, the network and the clock written on the new disk</p></div>
+        <div class="box new"><span class="tag">FACE</span><b><code>gpt.lua</code>, <code>blocks.lua</code></b><p>what is on each disk; <code>gpt.lua</code> becomes the Partition Kit's Lua face</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Processes and servers</h2>
+      <div class="row" style="grid-template-columns:1.3fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>partd</code>, the partition server</b><p><code>partproto.h</code>: READ, PLAN, WRITE, FORMAT_ESP, PUT_SLOT, CMDLINE, REGISTER, SLOT_GOOD. Refuses a table changed since it was read, a disk with a mounted partition, a kept entry moved, and any ESP it did not make. Each slot file held to its SHA-256 before it is written <span class="f">C2</span></p></div>
+        <div class="box new"><span class="tag">NEW ROLE</span><b><code>diskfs</code> on the new <code>/Home</code></b><p>the same server a fourth time, started by init on a partition GUID (<code>SERVICE_OP_MOUNT</code>) and mounted for the asker at <code>/Install</code>; formats on <code>.format</code> <span class="f">C4</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="box"><b><code>diskfs</code>, the stick's <code>/Home</code></b><p>as it is: <code>/Home/System/Boot</code> and <code>/Home/System/Apps</code> read <span class="f">C3</span></p></div>
+        <div class="box"><b><code>/Drives</code></b><p>as it is: each volume's filesystem, label and use, NTFS by <code>ntfs.c</code></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b>init</b><p>the layout endpoint made and given to <code>partd</code> alone; <code>/Services</code> MOUNT; SLOT_GOOD when the desktop is up</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box new"><span class="tag">GROWS</span><b>the SATA driver, <code>ahci.c</code>, and the USB driver</b><p>a third endpoint, <b>layout</b>: a write anywhere on a unit except inside a range another endpoint guarded, <code>BLOCK_ERR_IN_USE</code></p></div>
+        <div class="box"><b>an NVMe driver process</b><p>later (I12): NVMe moved out of Nebula onto <code>blockproto.h</code>, with the same three endpoints. Until then an NVMe disk is no target</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="ring">read: <code>/Devices/disks</code>, every program</div>
+        <div class="ring">write: inside a guard, disk servers</div>
+        <div class="ring">layout: outside every guard, <code>partd</code> (new)</div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C)</h2>
+      <div class="row" style="grid-template-columns:1.2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW KIT</span><b>the Partition Kit - <code>user/kits/partition/</code></b><p>a GPT read and checked, free space found, partitions placed at 1 MiB, both copies and the protective MBR written. Pure over bytes. Replaces the readers in <code>drives_decode.c</code>, <code>storage_decode.c</code> and <code>gpt.lua</code></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>the FAT writer</b><p><code>fat_write.c</code>, as <code>drivewrite.md</code> designed it, and <code>fat_format</code>. Beside <code>fat_decode.c</code>, which reads the ESP back</p></div>
+        <div class="box"><b>the Crypto Kit</b><p>as it is: SHA-256 for every file, and the GUIDs' randomness through <code>SYS_ENTROPY</code></p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>regions and endpoints</b><p>a file's bytes in regions; every request a message of a declared shape</p></div>
+        <div class="box"><b>capabilities</b><p><code>partd</code> holds the layout endpoints; the installer holds <code>partd</code> and <code>/Install</code>, never a driver</p></div>
+      </div>
+    </div>
+    <div class="layer fw"><h2>Firmware and the loader</h2>
+      <div class="row" style="grid-template-columns:1.2fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>the loader, <code>boot/efi/loader.c</code></b><p><code>\boot\slots</code> read, one try counted down and written back with the firmware's file protocol; <code>kosmos-boot/slot=</code>. Finds <code>\EFI\Kosmos\register</code>, writes <code>Boot####</code> and <code>BootOrder</code> with <code>SetVariable</code> before ExitBootServices <span class="f">C5</span></p></div>
+        <div class="box"><b>UEFI</b><p>runtime services, reached only by the loader. Nebula never calls them</p></div>
+      </div>
+      <div class="disk">
+        <div style="flex:6;background:#c9c3ee">Windows' EFI</div>
+        <div style="flex:26;background:#8fb6f0">Windows · NTFS · kept byte for byte</div>
+        <div style="flex:7;background:#f2a93b">KOSMOS BOOT</div>
+        <div style="flex:12;background:#8ed1b0">KOSMOS HOME · kfs</div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>C - the system and its packages copied</h3>
+      <ol><li><b>C1</b> <code>sysinstall.lua</code> has the plan checked by <code>partd</code> and, after the person's yes, written: backup table first, primary last.</li>
+          <li><b>C2</b> <code>partd</code> formats the boot partition and writes slot <code>a</code> from <code>/Home/System/Boot</code>: the loader and <code>kosmos.bin</code>, 46 MB, each held to its SHA-256 first.</li>
+          <li><b>C3</b> <code>files.copy</code> reads <code>/Home/System</code> from the stick a region at a time. This is where the time goes: a stick reads at 32 to 65 MB a second.</li>
+          <li><b>C4</b> and writes it through <code>/Install</code>'s <code>diskfs</code> onto the SATA disk, then reads each file back for its sum.</li>
+          <li><b>C5</b> <code>\boot\slots</code> last, then the register file. At the restart the loader writes the boot entry.</li></ol></div>
+    <div class="card"><h3>Who may write where</h3>
+      <table>
+        <tr><td>The installer</td><td>no block at all; files in <code>/Install</code></td></tr>
+        <tr><td><code>partd</code></td><td>any block outside a mounted partition, on the disk it was asked about</td></tr>
+        <tr><td>a disk server</td><td>only inside the partition it guards</td></tr>
+        <tr><td>the loader</td><td><code>\boot\slots</code> and the firmware's boot variables</td></tr>
+        <tr><td>Windows' partitions</td><td>nobody in Kosmos</td></tr>
+      </table></div>
+    <div class="card"><h3>Two slots</h3>
+      <table>
+        <tr><td><code>\boot\a\</code></td><td>the system installed</td></tr>
+        <tr><td><code>\boot\b\</code></td><td>an update, written beside the running one</td></tr>
+        <tr><td><code>\boot\slots</code></td><td>which is good, which to try once</td></tr>
+        <tr><td>a slot is good</td><td>when its desktop came up</td></tr>
+      </table></div>
+  </div>
+</div>
+<script>document.title = "H=" + document.documentElement.scrollHeight;</script>
+</body>
+</html>

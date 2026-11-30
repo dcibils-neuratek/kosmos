@@ -1,6 +1,7 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-# Astra: the desktop Kosmos has had all along - the Deskbar across the top,
-# the dock, the launcher pad, your files behind everything.
+# Astra: the desktop Kosmos has had all along - the Deskbar at the foot of
+# the screen, centred and floating, the launcher pad, your files behind
+# everything - in the Starlight look unless a person chose another.
 #
 # A desktop is a file (`docs/pewter.md`, agreed 7 November 2026): which
 # programs make it up, started by the window manager in this order. There

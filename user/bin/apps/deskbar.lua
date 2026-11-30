@@ -326,11 +326,12 @@ if boot_bar == "" then boot_bar = nil end
 local asked_dock = tostring(args or ""):match("%-%-dock%s+(%a+)")
 local asked_size = tostring(args or ""):match("%-%-size%s+(%a+)")
 local DOCK_SIZE = asked_size or appearance.dock_size or "medium"
--- **At the bottom and the whole width unless said** (Diego, 12 October
--- 2026: "by default the bottom bar should be in the bottom setting, not top
--- and floating"), as `settings.lua` declares them.
+-- **At the bottom and floating unless said** (Diego, 12 October 2026: "by
+-- default the bottom bar should be in the bottom setting"; and floating
+-- since 29 November: "bottom centred bar and floating dock"), as
+-- `settings.lua` declares them.
 local DOCKED = (asked_bar or appearance.bar or boot_bar or "dock") == "dock"
-local FLOATING = (asked_dock or appearance.dock or "whole") == "floating"
+local FLOATING = (asked_dock or appearance.dock or "floating") == "floating"
 
 --
 -- **How much of what is behind shows through the dock** (Diego, 4 October:

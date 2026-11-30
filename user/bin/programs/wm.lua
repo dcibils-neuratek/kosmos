@@ -454,7 +454,13 @@ local function default_appearance()
     return
   end
 
-  local first = shipped[shipped.order[1] or ""]
+  -- Or the machine's own, from its command line - `opt/kosmos/look`, which
+  -- the test harness gives every guest as `endeavour`: its suites were
+  -- written against Endeavour, the default until 29 November, as they were
+  -- against the bar at the top (`deskbar.lua`, `opt/kosmos/bar`).
+  local word = sys.boot and sys.boot("opt/kosmos/look") or nil
+  local first = (word and word ~= "" and shipped[word])
+                or shipped[shipped.order[1] or ""]
 
   if not first then return end
 

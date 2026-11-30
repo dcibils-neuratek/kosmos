@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """The Kosmos Book's pictures: every application the book names, one at a
-time, in the Night look, and the whole desktop with many of them open.
+time, on the desktop a machine starts with, and the whole desktop with many
+of them open.
 
 Diego, 29 November 2026: "i do want recent screenshots of every app that is
 mentioned in the book with the night theme", "make sure you grab new
@@ -11,7 +12,7 @@ the last days".
 One boot of the x86-64 system with a /Home made from the install
 (`installed.pairs`, from an empty home: nothing of anybody's own), so the
 applications kept on the disk - Music, Video, JetSki, Flight - are there.
-The look is set to Night over Telnet; then each application is launched,
+The desktop is started whole, as a machine starts it; then each application is launched,
 the window the window manager says it opened is cropped out of a
 screendump, and its process is ended before the next. The desktop picture
 is taken last, `tile` arranging a set of them.
@@ -43,6 +44,19 @@ import run_gallery as G                                       # noqa: E402
 # Four gigabytes: JetSki's WebKit and Flight's terrain beside the rest.
 if "-m" in run_screenshot.X86_ARGS:
     run_screenshot.X86_ARGS[run_screenshot.X86_ARGS.index("-m") + 1] = "4G"
+
+# **The desktop a machine starts with**, not the suites': the harness gives
+# every guest `opt/kosmos/bar=top` and `look=endeavour`, the suites having been written against
+# the bar at the top, and the pictures came out with it (Diego, 29 November
+# 2026: "all screenshtots are taken using the wrong desktop layout", "the
+# default desktop is astra, with the new starlight theme and bottom centred
+# bar and floating dock"). So the boot line says nothing about the bar, the
+# desktop is started whole with `wm`, and the look is the default one
+# unless `--look` names another.
+for _word in ("name=opt/kosmos/bar,string=top", "name=opt/kosmos/look,string=endeavour"):
+    if _word in run_screenshot.X86_ARGS:
+        _at = run_screenshot.X86_ARGS.index(_word)
+        del run_screenshot.X86_ARGS[_at - 1:_at + 1]
 
 # The Mac serves the book here, for JetSki to show: QEMU's user network
 # reaches the host as 10.0.2.2.
@@ -84,10 +98,10 @@ DESKTOP = ["tracker", "terminal", "sysmon", "maps", "cafesa3d:--rendered",
            "ide:/Kosmos/Libraries/files.lua", "groove:--play", "writer:/Temporary/Gallery.write",
            "calc", "machine", "glgears", "Music"]
 
-NIGHT = (
+LOOK = (
     'local theme = use("/Kosmos/Libraries/theme.lua")\n'
     'local themes = use("/Kosmos/Libraries/themes.lua")\n'
-    'local look = theme.read(themes.night, "dark")\n'
+    'local look = theme.read(themes.%s, "dark")\n'
     'local colours = {}\n'
     'for _, k in ipairs(theme.tokens) do colours[k] = look[k] end\n'
     'local r = fs.send("/Running/wm", { type = "theme", palette = colours })\n'
@@ -134,6 +148,16 @@ def home_disk(apps, extra=()):
                    check=True, capture_output=True, cwd=ROOT)
     run_screenshot.X86_ARGS += ["-drive", "file=%s,format=raw,if=none,id=disk" % disk,
                                 "-device", "virtio-blk-pci,drive=disk"]
+
+
+def wear(session, look):
+    """The desktop in `look`; nothing for the default."""
+    if not look:
+        return
+    session.put((LOOK % look).encode(), "/Temporary/look.lua")
+    said = session.run("/Temporary/look.lua").decode(errors="replace")
+    if "BOOKNIGHT true" not in said:
+        raise Failure("the look %s was not taken: %s" % (look, said.strip()))
 
 
 def launch(program):
@@ -184,6 +208,7 @@ def main():
     ap.add_argument("--apps", default="build/user-x86_64/apps")
     ap.add_argument("--only", default="", help="comma-separated pictures' names")
     ap.add_argument("--settle", type=int, default=12)
+    ap.add_argument("--look", default="", help="a look to wear instead of the default, e.g. night")
     args = ap.parse_args()
 
     only = set(filter(None, args.only.split(",")))
@@ -223,16 +248,13 @@ def main():
         guest.wait_for("write-ready", "written Write's program")
         guest.type("run /Temporary/mkwrite.lua")
         guest.wait_for("write-made", "made Write's page")
-        guest.type("wm deskbar")
-        guest.wait_for("wm: window Deskbar", "the Deskbar")
+        guest.type("wm")
+        guest.wait_for("wm: the dock at", "the desktop and its dock")
 
         import run_servers as S
         session = S.connect(telnet)
-        session.put(NIGHT.encode(), "/Temporary/night.lua")
         session.put(CLEAR.encode(), "/Temporary/clear.lua")
-        said = session.run("/Temporary/night.lua").decode(errors="replace")
-        if "BOOKNIGHT true" not in said:
-            raise Failure("Night was not taken: " + said.strip())
+        wear(session, args.look)
         pump(5)
 
         for program, name in todo:

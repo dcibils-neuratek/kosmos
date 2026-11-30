@@ -152,7 +152,10 @@ settings.ITEMS = {
         label = "Theme", note = "The colours and faces every window uses",
         kind = "choice", file = settings.APPEARANCE, key = "palette",
         -- `themes.order[1]`, which `test_settings.lua` holds this to.
-        default = "endeavour",
+        -- Starlight since 29 November 2026 (Diego: "the default desktop is
+        -- astra, with the new starlight theme and bottom centred bar and
+        -- floating dock").
+        default = "starlight",
         --
         -- **Every look there is, from the one list of them** (`themes.lua`):
         -- the ones that ship and a person's own in Preferences' Themes
@@ -196,7 +199,7 @@ settings.ITEMS = {
   item{ category = "appearance", group = "Look",
         label = "The dock", note = "Floating above the edge, or the whole width",
         kind = "choice", file = settings.APPEARANCE, key = "dock",
-        default = "whole",          -- and the whole width, not floating
+        default = "floating",       -- Diego, 29 November: "floating dock"
         choices = { { "floating", "Floating" }, { "whole", "Whole width" } } },
 
   --

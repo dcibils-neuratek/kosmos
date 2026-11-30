@@ -1,0 +1,168 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Keys and what they stand on: Nebula reporting which key went down and
+  up, the console server applying a layout with the Keymap Kit, the window
+  manager keeping Super's chords, and every window that asks getting the
+  press and the release. Drawn on 29 November 2026, before it is built;
+  `docs/keys.md` is the argument and `docs/keys.html` the windows.
+
+  Rendered to docs/keys-architecture.png by headless Chrome at twice its
+  size, as docs/drivewrite-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Keys - architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --gone: #b0413e; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1040px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .gone { border-style: dashed !important; border-color: var(--gone) !important; background: #fdf4f3 !important; }
+  .gone b { color: var(--gone); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .gone .tag { background: var(--gone); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 40%; }
+  pre { font: 12px/1.45 "Plex Mono", monospace; background: #f6f4ee; border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Keys - what they stand on</h1>
+<p class="sub">Nebula says which key went down and which came up, and nothing else. The console server turns that into text with the chosen layout, through a new Keymap Kit in C, and its dead keys and repeat. The window manager matches Super's chords on the event and hands the rest on: text to every window, and the press and the release to a window that asks. Layouts are files made from xkeyboard-config. Control-W is no longer the desktop's.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--gone);background:#fdf4f3;border-style:dashed"></i>taken out</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>processes and servers</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits in C</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">P</span><span>the path of ñ typed into JetSki</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b>JetSki</b><p>WebKit's <code>KeyDown</code> as the key goes down and <code>KeyUp</code> as it comes up; Control-W closes a tab <span class="f">P5</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Terminal</b><p>Control-C and Control-W reach the program; copy on Control+Shift+C</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Preferences</b><p>Keyboard: the layout, the keyboard drawn, a field to try, dead keys, repeat</p></div>
+        <div class="box"><b>games, Quake III, Flight</b><p><code>keydown</code> / <code>keyup</code> as today's <code>rawkey</code>, with the text and modifiers beside</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua</h2>
+      <div class="row" style="grid-template-columns:1.25fr 1fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b><code>wm.lua</code>, <code>wm/keys.lua</code></b><p>Super's chords matched on the event's <code>base</code> and <code>mods</code>; <b>Super+Control+Q</b> ends the desktop, <b>Super+Control+arrows</b> move a window; the layout read from <code>/Home/Preferences/keyboard</code> and handed to the console off the key path <span class="f">P4</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>ui.lua</code></b><p>UTF-8 typed into fields; Control-A, C, X, V made into edits here; Control-W closes a window nobody else wants it for; <code>keydown</code>, <code>keyup</code></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>keys.lua</code></b><p>a key's number is any code point; <code>keys.bytes</code> makes today's byte stream from an event</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box gone"><span class="tag">OUT</span><b>the Control-W prefix</b><p><code>KEY_PREFIX</code>, <code>prefixed</code>, <code>pending_escape</code>; and <code>EDIT_KEYS</code> in the window manager</p></div>
+        <div class="box gone"><span class="tag">OUT</span><b>Super's escape-sequence parser</b><p><code>held_seq</code>, <code>super_chord</code>: a chord is an event with Super in it</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Processes and servers</h2>
+      <div class="row" style="grid-template-columns:1.3fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b><code>console.c</code>, the one reader of input</b><p>each transition through the Keymap Kit into a <code>struct con_key</code> of 16 bytes - the key, down or up or repeat, modifiers, <code>base</code>, and up to 8 bytes of UTF-8; repeat for every keyboard; its line editor reads the same events; <code>CON_OP_LAYOUT</code> takes a layout <span class="f">P3</span></p></div>
+        <div class="box"><b>the USB driver</b><p>unchanged: HID usages as evdev's numbers, <code>kosmos_key_push</code></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="ring">a reply: 32 events of 16 bytes, 1804 of 2048 - the 64 bytes of <code>keys[]</code> gone</div>
+        <div class="ring">a layout: <code>struct keymap</code> in a region - 256 keys by 4 levels, and the dead keys</div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box new"><span class="tag">CHANGED</span><b>VNC server, Remote Screen</b><p>a keysym found on the chosen layout's keys, and made from an event's text</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>the Linux sandbox</b><p>told the layout's xkb name, so <code>cage</code> types the same</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits in C, pure, tested on the Mac</h2>
+      <div class="row" style="grid-template-columns:1.4fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Keymap Kit, <code>user/kits/keymap/</code></b><p>parses a <code>.keys</code> file into <code>struct keymap</code>; keeps Shift, Caps Lock, AltGr, Control, Alt, Super; dead keys by libX11's Compose table; repeat by the time handed in. Used by the console, the window manager, VNC and Remote Screen <span class="f">P2</span></p>
+          <pre>AD11  dead_acute  dead_diaeresis  dead_diaeresis
+AC10  ñ  Ñ  ~
+LSGT  &lt;  &gt;  \  |</pre></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>/Kosmos/Keyboards/</code></b><p><code>latam.keys</code>, <code>es.keys</code>, <code>us.keys</code>, <code>us-intl.keys</code>, made at build time by <code>tools/xkb2keys.py</code> from xkeyboard-config's <code>symbols/</code>, vendored unmodified in <code>assets/xkb/</code></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr;margin-top:10px">
+        <div class="box new"><span class="tag">CHANGED</span><b>WebKit Kit, <code>webkit.cpp</code>; Window Kit</b><p>WebKit told a key's DOM <code>key</code> and <code>code</code> from the event, its US punctuation table gone; <code>KW_RAWKEY</code> carries the text and modifiers</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1.25fr">
+        <div class="box"><b>which key, down or up</b><p><code>hal_key_event</code>, <code>SYS_KEY_EVENT</code>, in evdev's numbering: from <code>i8042.c</code> (set 1 turned into that numbering), <code>virtio/input.c</code>, and the keys processes push <span class="f">P1</span></p></div>
+        <div class="box gone"><span class="tag">OUT</span><b>keys into characters</b><p><code>keymap_plain</code>, <code>keymap_shift</code>, <code>hal_key_char</code>, <code>hal_key_sequence</code>, <code>hal_key_super</code>, <code>hal_key_chord</code>, the keypad's characters, the USB repeat, and three copies of the modifier state. <code>hal_getchar</code> is the serial line alone.</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>P - ñ typed into JetSki</h3>
+      <ol><li><b>P1</b> The key right of L goes down: the driver queues code 39, down, and the console is woken. Unchanged.</li>
+          <li><b>P2</b> The Keymap Kit looks the key up in Latin American, level one: ñ. No allocation, no call.</li>
+          <li><b>P3</b> The console's reply to the window manager's <code>wait</code> carries <code>{39, down, base ñ, text "ñ"}</code>.</li>
+          <li><b>P4</b> Not Super, not Alt+Tab: the window manager posts <code>key</code> with ñ's bytes, and <code>keydown</code>, to JetSki.</li>
+          <li><b>P5</b> WebKit hears <code>KeyDown</code>, key "ñ", code "Semicolon", and types it. On release, <code>KeyUp</code>, when the finger lifts.</li></ol></div>
+    <div class="card"><h3>A dead key</h3>
+      <table>
+        <tr><td>´ then e</td><td>é</td></tr>
+        <tr><td>´ then Space</td><td>´</td></tr>
+        <tr><td>´ then ´</td><td>´</td></tr>
+        <tr><td>´ then x</td><td>´x</td></tr>
+        <tr><td>´ then Escape</td><td>nothing; Escape does what it does</td></tr>
+      </table></div>
+    <div class="card"><h3>Latin American's dead keys</h3>
+      <table>
+        <tr><td>right of P</td><td>´ acute; Shift ¨ diaeresis</td></tr>
+        <tr><td>AltGr, second right of L</td><td>^ circumflex</td></tr>
+        <tr><td>AltGr, left of Enter</td><td>` grave</td></tr>
+        <tr><td>AltGr, left of Backspace</td><td>¸ cedilla</td></tr>
+      </table>
+      <p style="font-size:12.5px;color:var(--dim);margin-top:8px">From xkeyboard-config's <code>symbols/latam</code>, "basic". The tilde is not dead: ~ is AltGr ñ.</p></div>
+    <div class="card"><h3>What is C and what is Lua</h3>
+      <table>
+        <tr><td>C</td><td>the Keymap Kit, the console server, the Window Kit, WebKit's events</td></tr>
+        <tr><td>Lua</td><td>the window manager's routing and chords, <code>keys.lua</code>, the kit, Preferences</td></tr>
+        <tr><td>Python</td><td><code>xkb2keys.py</code>, at build time</td></tr>
+      </table></div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,509 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The installer, drawn on 29 November 2026 before any of it is built, from
+  Diego's "we neee to create an installer for kosmos so it can be installed
+  on a hard drive". Its feature set and architecture are docs/installer.md,
+  its diagram docs/installer-architecture.png. The window is drawn in
+  Astra wearing Starlight, the default look (user/themes/Starlight.theme:
+  every colour below is that file's). The disks, sizes and addresses are
+  examples, the first one laid out as the M700's SATA disk was on 15
+  November (testing.md 18.836).
+-->
+<title>Kosmos Installer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff; --link: #2f4fc0;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+  /* Starlight, from user/themes/Starlight.theme, whatever the page's theme. */
+  --s-desktop: #0b0c1f; --s-window: #191b31; --s-raised: #22253f; --s-sunken: #13152a;
+  --s-line: #0a0b18; --s-line-soft: #2c2f4f; --s-track: #32365a;
+  --s-text: #ebe8f7; --s-dim: #9b98ba; --s-on: #0d0f2a;
+  --s-tab: #f2a93b; --s-tab-idle: #2a2d4c; --s-tab-text: #1e1305;
+  --s-strip: #141630; --s-accent: #8a93ff; --s-good: #6dd58c; --s-bad: #ff9f97; --s-stamp: #34386a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #101219; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #181c25; --link: #9fb0ff; }
+}
+:root[data-theme="dark"] { --ground: #101219; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #181c25; --link: #9fb0ff; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 34px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 24px; max-width: 76ch; }
+h2 { font-family: var(--display); font-size: 21px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+a { color: var(--link); }
+.cap { color: var(--muted); font-size: 13.5px; margin: 10px 0 0; max-width: 88ch; }
+
+/* The pages' switcher. */
+.steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.steps button { font: 500 13px var(--body); border: 1px solid var(--rule); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.steps button.on { background: #3b3f86; border-color: #3b3f86; color: #fff; }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 8px; }
+
+/* The screen: 1920 by 1080 at half size, Starlight's night. */
+.screen { width: 960px; height: 560px; border-radius: 10px; position: relative; overflow: hidden; flex: none;
+  background: radial-gradient(70% 60% at 50% 0%, #241c4c 0%, transparent 70%), linear-gradient(180deg, #1a1638 0%, var(--s-desktop) 70%);
+  box-shadow: 0 14px 40px rgba(0,0,0,.3); color: var(--s-text); font-family: var(--body); }
+.stars { position: absolute; inset: 0; background-image:
+  radial-gradient(1px 1px at 12% 18%, #fff8 50%, transparent 51%), radial-gradient(1px 1px at 33% 9%, #fff6 50%, transparent 51%),
+  radial-gradient(1px 1px at 71% 14%, #fff7 50%, transparent 51%), radial-gradient(1px 1px at 88% 31%, #fff5 50%, transparent 51%),
+  radial-gradient(1px 1px at 6% 62%, #fff4 50%, transparent 51%), radial-gradient(1px 1px at 52% 4%, #fff6 50%, transparent 51%),
+  radial-gradient(1px 1px at 93% 72%, #fff4 50%, transparent 51%), radial-gradient(1px 1px at 22% 83%, #fff3 50%, transparent 51%); }
+/* The Deskbar, centred at the bottom, and the Kosmos button on the flare. */
+.deskbar { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); height: 30px; display: flex; align-items: center; gap: 10px;
+  background: rgba(20,22,48,.92); border-radius: 10px; padding: 0 10px 0 4px; font-size: 11.5px; box-shadow: 0 1px 0 rgba(242,169,59,.45), 0 8px 20px rgba(0,0,0,.4); }
+.kbtn { background: var(--s-tab); color: var(--s-tab-text); font-weight: 600; border-radius: 7px; padding: 3px 10px; }
+.deskbar .task { color: var(--s-text); opacity: .9; }
+.deskbar .clock { font-family: var(--mono); color: var(--s-dim); }
+.dicon { position: absolute; top: 22px; left: 24px; width: 76px; text-align: center; font-size: 11px; color: #fff; }
+.dicon .img { width: 44px; height: 44px; margin: 0 auto 4px; border-radius: 11px; background: linear-gradient(160deg, #3b3f86, #22253f); display: grid; place-items: center; box-shadow: inset 0 0 0 1px #4a4f8a; }
+.dicon .img svg { width: 26px; height: 26px; }
+.dicon.two { top: 98px; }
+
+/* The window. */
+.win { position: absolute; left: 130px; top: 26px; width: 720px; height: 470px; background: var(--s-window); border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--s-line), 0 22px 44px rgba(0,0,0,.42), 0 2px 6px rgba(0,0,0,.3); display: flex; flex-direction: column; overflow: hidden; font-size: 12.5px; }
+.hdr { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px; border-bottom: 1px solid var(--s-line-soft); background: var(--s-raised); flex: none; }
+.ctl { display: flex; gap: 6px; }
+.ctl i { width: 11px; height: 11px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+.ctl i.cl { background: var(--s-tab); } .ctl i.mn { background: #c3b6f2; } .ctl i.mx { background: var(--s-accent); }
+.hdr b { font-weight: 600; font-size: 12.5px; flex: 1; text-align: center; margin-right: 56px; }
+.body { flex: 1; display: grid; grid-template-columns: 168px 1fr; min-height: 0; }
+.side { background: var(--s-sunken); border-right: 1px solid var(--s-line-soft); padding: 14px 8px; }
+.side .st { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 7px; color: var(--s-dim); }
+.side .st i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font: 600 10px var(--mono); font-style: normal; background: var(--s-tab-idle); color: var(--s-dim); flex: none; }
+.side .st.on { color: var(--s-text); background: rgba(138,147,255,.12); box-shadow: inset 3px 0 0 var(--s-tab); font-weight: 600; }
+.side .st.on i { background: var(--s-accent); color: var(--s-on); }
+.side .st.done i { background: var(--s-good); color: var(--s-on); }
+.main { padding: 18px 22px 0; display: flex; flex-direction: column; min-height: 0; }
+.main h3 { margin: 0 0 3px; font-family: var(--display); font-weight: 600; font-size: 19px; }
+.main .lead { color: var(--s-dim); margin: 0 0 12px; }
+.content { flex: 1; overflow: auto; min-height: 0; padding-bottom: 8px; }
+.foot { display: flex; align-items: center; gap: 8px; padding: 10px 0 14px; border-top: 1px solid var(--s-line-soft); flex: none; }
+.foot .note { color: var(--s-dim); margin-right: auto; font-size: 11.5px; }
+.btn { border: 1px solid var(--s-line-soft); background: var(--s-raised); color: var(--s-text); border-radius: 7px; padding: 5px 14px; font: 500 12.5px var(--body); cursor: pointer; }
+.btn.pri { background: var(--s-accent); border-color: var(--s-accent); color: var(--s-on); font-weight: 600; }
+.btn.danger { background: #e2685c; border-color: #e2685c; color: #1e0705; font-weight: 600; }
+.btn:disabled { opacity: .4; cursor: default; }
+
+/* Welcome. */
+.hero { display: grid; grid-template-columns: 130px 1fr; gap: 18px; align-items: center; margin: 8px 0 14px; }
+.hero svg { width: 120px; height: 120px; }
+.facts { border: 1px solid var(--s-line-soft); border-radius: 9px; background: var(--s-sunken); }
+.facts div { display: grid; grid-template-columns: 150px 1fr; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--s-line-soft); }
+.facts div:last-child { border-bottom: 0; }
+.facts span:first-child { color: var(--s-dim); }
+
+/* Disks. */
+.disk { border: 1px solid var(--s-line-soft); border-radius: 9px; padding: 10px 12px; margin-bottom: 10px; background: var(--s-sunken); cursor: pointer; }
+.disk.sel { border-color: var(--s-accent); box-shadow: 0 0 0 2px rgba(138,147,255,.25); }
+.disk.no { cursor: default; opacity: .62; }
+.disk .top { display: flex; align-items: baseline; gap: 8px; margin-bottom: 7px; }
+.disk .top b { font-size: 13px; }
+.disk .top span { color: var(--s-dim); font-size: 11.5px; }
+.disk .top em { margin-left: auto; font-style: normal; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--s-stamp); color: var(--s-text); }
+.map { display: flex; height: 34px; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--s-line); }
+.seg { display: flex; flex-direction: column; justify-content: center; padding: 0 7px; font-size: 10.5px; line-height: 1.2; overflow: hidden; white-space: nowrap; border-right: 1px solid var(--s-line); color: #10122a; }
+.seg:last-child { border-right: 0; }
+.seg.esp { background: #c9c3ee; } .seg.msr { background: #a9a6c4; } .seg.ntfs { background: #8fb6f0; } .seg.rec { background: #b7b3d0; }
+.seg.free { background: repeating-linear-gradient(135deg, #2a2d4c 0 6px, #22253f 6px 12px); color: var(--s-dim); }
+.seg.kfs { background: #8ed1b0; } .seg.kboot { background: var(--s-tab); color: var(--s-tab-text); }
+.seg.fat { background: #e9cf86; }
+.seg.new { outline: 2px solid #fff; outline-offset: -2px; }
+.seg small { opacity: .8; }
+.parts { margin-top: 7px; font-size: 11.5px; color: var(--s-dim); display: grid; grid-template-columns: 1fr 70px 70px 1fr; gap: 1px 10px; }
+.parts .h { color: var(--s-dim); opacity: .7; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; }
+.parts span.t { color: var(--s-text); }
+
+/* How to use it. */
+.ways { display: grid; gap: 8px; }
+.way { display: grid; grid-template-columns: 20px 1fr; gap: 8px; padding: 9px 11px; border: 1px solid var(--s-line-soft); border-radius: 9px; background: var(--s-sunken); cursor: pointer; }
+.way.sel { border-color: var(--s-accent); }
+.way.off { opacity: .45; cursor: default; }
+.radio { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--s-dim); margin-top: 2px; }
+.way.sel .radio { border-color: var(--s-accent); background: radial-gradient(circle, var(--s-accent) 45%, transparent 50%); }
+.way b { display: block; }
+.way span { color: var(--s-dim); font-size: 11.5px; }
+.after { margin-top: 12px; }
+.after .lbl { color: var(--s-dim); font-size: 11.5px; margin-bottom: 5px; }
+.split { display: flex; gap: 14px; align-items: center; margin-top: 10px; color: var(--s-dim); font-size: 11.5px; }
+.tick { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; color: var(--s-text); }
+.tick i { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--s-dim); display: grid; place-items: center; font-style: normal; font-size: 10px; color: var(--s-on); flex: none; }
+.tick.on i { background: var(--s-accent); border-color: var(--s-accent); }
+.tick.on i::after { content: "✓"; }
+
+/* Confirm. */
+.warnbox { border-radius: 9px; padding: 11px 13px; margin-bottom: 10px; }
+.warnbox.erase { background: rgba(255,159,151,.12); box-shadow: inset 0 0 0 1px rgba(255,159,151,.45); }
+.warnbox.keep { background: rgba(109,213,140,.1); box-shadow: inset 0 0 0 1px rgba(109,213,140,.4); }
+.warnbox b { display: block; font-size: 13.5px; margin-bottom: 3px; }
+.warnbox.erase b { color: var(--s-bad); }
+.warnbox.keep b { color: var(--s-good); }
+ul.plain { margin: 6px 0 0; padding-left: 18px; }
+ul.plain li { margin: 2px 0; }
+.small { color: var(--s-dim); font-size: 11.5px; }
+.confirmline { margin-top: 12px; padding: 9px 11px; border: 1px solid var(--s-line-soft); border-radius: 9px; background: var(--s-sunken); }
+
+/* Choices. */
+.form { display: grid; grid-template-columns: 120px 1fr; gap: 9px 12px; align-items: center; }
+.form > label { color: var(--s-dim); text-align: right; }
+.field { border: 1px solid var(--s-line-soft); border-radius: 7px; padding: 4px 9px; background: var(--s-sunken); color: var(--s-text); min-height: 26px; font: 12.5px var(--body); width: 220px; outline: none; }
+.field:focus { border-color: var(--s-accent); box-shadow: 0 0 0 3px rgba(138,147,255,.2); }
+.hint { grid-column: 2; color: var(--s-dim); font-size: 11px; margin-top: -5px; }
+.seg2 { display: inline-flex; border: 1px solid var(--s-line-soft); border-radius: 7px; overflow: hidden; }
+.seg2 span { padding: 4px 12px; cursor: pointer; color: var(--s-dim); }
+.seg2 span.on { background: var(--s-accent); color: var(--s-on); font-weight: 600; }
+.looks { display: flex; gap: 8px; flex-wrap: wrap; }
+.look { width: 66px; cursor: pointer; text-align: center; font-size: 10.5px; color: var(--s-dim); }
+.look .sw { height: 40px; border-radius: 7px; position: relative; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); margin-bottom: 3px; }
+.look .sw i { position: absolute; left: 7px; top: 8px; width: 34px; height: 22px; border-radius: 4px; }
+.look .sw b { position: absolute; left: 7px; top: 8px; width: 14px; height: 5px; border-radius: 2px; }
+.look.on { color: var(--s-text); font-weight: 600; }
+.look.on .sw { box-shadow: 0 0 0 2px var(--s-accent); }
+.fixed { display: none; }
+.fixed.show { display: contents; }
+.folders { border: 1px solid var(--s-line-soft); border-radius: 9px; background: var(--s-sunken); padding: 6px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+.folders .tick { font-size: 12px; }
+.folders .tick em { color: var(--s-dim); font-style: normal; margin-left: 4px; font-size: 11px; }
+.tabs { display: flex; gap: 2px; margin-bottom: 12px; border-bottom: 1px solid var(--s-line-soft); }
+.tabs span { padding: 5px 12px; cursor: pointer; color: var(--s-dim); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs span.on { color: var(--s-text); border-bottom-color: var(--s-tab); font-weight: 600; }
+.pane { display: none; } .pane.on { display: block; }
+
+/* Progress. */
+.prog { display: grid; gap: 4px; }
+.pstep { display: grid; grid-template-columns: 18px 1fr 110px 50px; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 7px; color: var(--s-dim); }
+.pstep .ic { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--s-track); }
+.pstep.done { color: var(--s-text); } .pstep.done .ic { background: var(--s-good); border-color: var(--s-good); }
+.pstep.now { color: var(--s-text); background: rgba(138,147,255,.1); } .pstep.now .ic { border-color: var(--s-accent); border-top-color: transparent; animation: spin .8s linear infinite; }
+.pstep .sz, .pstep .tm { font-family: var(--mono); font-size: 11px; text-align: right; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.bar { height: 8px; border-radius: 4px; background: var(--s-track); overflow: hidden; margin: 14px 0 6px; }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--s-accent), var(--s-tab)); transition: width .25s; }
+.now-line { display: flex; justify-content: space-between; color: var(--s-dim); font-size: 11.5px; font-family: var(--mono); }
+
+/* Done. */
+.done-hero { text-align: center; padding: 30px 0 10px; }
+.done-hero .ok { width: 58px; height: 58px; border-radius: 50%; margin: 0 auto 12px; background: var(--s-good); display: grid; place-items: center; }
+.done-hero .ok svg { width: 30px; height: 30px; }
+.done-hero h4 { font-family: var(--display); font-size: 22px; margin: 0 0 6px; }
+.done-hero p { color: var(--s-dim); margin: 0 auto 6px; max-width: 52ch; }
+.pull { display: inline-block; margin-top: 10px; padding: 8px 14px; border-radius: 9px; background: rgba(242,169,59,.14); box-shadow: inset 0 0 0 1px rgba(242,169,59,.5); color: var(--s-text); }
+
+/* The loader's screen after the restart. */
+.firm { position: absolute; inset: 0; background: #000; color: #c8c8c8; font: 13px/1.5 var(--mono); padding: 26px 30px; display: none; }
+.firm.show { display: block; }
+.firm b { color: #fff; font-weight: 500; }
+.firm .amber { color: var(--s-tab); }
+
+.layout { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+.layout th, .layout td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.layout th { font: 600 12.5px var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Kosmos Installer</h1>
+<p class="sub">Kosmos put on a computer's own disk, from a stick: the disk chosen and what is on it shown, what will be erased said plainly, the first person's choices, the copy and the restart. Drawn before any of it is built, for Diego to change until it is right. <code>docs/installer.md</code> has the feature set and the architecture, and <code>docs/installer-architecture.png</code> the diagram. Every page can be clicked through; the buttons above jump to one.</p>
+
+<div class="steps" id="jump">
+  <button data-p="0" class="on">Welcome</button>
+  <button data-p="1">Disk</button>
+  <button data-p="2">How</button>
+  <button data-p="3">Confirm</button>
+  <button data-p="4">You</button>
+  <button data-p="5">Installing</button>
+  <button data-p="6">Done</button>
+  <button data-p="7">After the restart</button>
+</div>
+
+<div class="scroller">
+<div class="screen" id="screen">
+  <div class="stars"></div>
+  <div class="dicon"><div class="img"><svg viewBox="0 0 24 24" fill="none" stroke="#f2a93b" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M12 3v8M8.5 7.5 12 11l3.5-3.5"/><circle cx="17" cy="16.5" r=".8" fill="#f2a93b"/></svg></div>Install Kosmos</div>
+  <div class="dicon two"><div class="img"><svg viewBox="0 0 24 24" fill="none" stroke="#ebe8f7" stroke-width="1.6"><path d="M4 7h6l2 2h8v9H4z"/></svg></div>Home</div>
+
+  <div class="win" id="win">
+    <div class="hdr"><div class="ctl"><i class="cl"></i><i class="mn"></i><i class="mx"></i></div><b>Install Kosmos</b></div>
+    <div class="body">
+      <div class="side" id="side">
+        <div class="st"><i>1</i>Welcome</div>
+        <div class="st"><i>2</i>Disk</div>
+        <div class="st"><i>3</i>How</div>
+        <div class="st"><i>4</i>Confirm</div>
+        <div class="st"><i>5</i>You</div>
+        <div class="st"><i>6</i>Installing</div>
+        <div class="st"><i>7</i>Done</div>
+      </div>
+      <div class="main" id="main"></div>
+    </div>
+  </div>
+
+  <div class="firm" id="firm">
+    <div><b>Kosmos loader</b> 0.12.155</div>
+    <div>this loader: 7E1F2000..7E1FE6B1, where the firmware put it</div>
+    <div>looking for a Kosmos to register on 3 volumes</div>
+    <div>found \EFI\Kosmos\register on HD(1,GPT,5C0E1A44-...,0x15D0F000,0x100000)</div>
+    <div>Boot0003 "Kosmos" written, first in BootOrder; Windows Boot Manager is Boot0000, second</div>
+    <div>&nbsp;</div>
+    <div class="amber">Kosmos is installed on this computer's disk.</div>
+    <div class="amber">Take the stick out. The computer starts again in <span id="count">5</span> seconds.</div>
+  </div>
+
+  <div class="deskbar"><span class="kbtn">Kosmos</span><span class="task">Install Kosmos</span><span class="task" style="opacity:.6">Tracker</span><span class="clock">21:48</span></div>
+</div>
+</div>
+<p class="cap" id="caption"></p>
+
+<h2>The layout it writes</h2>
+<p>On a disk given whole. Beside Windows, the same two partitions go into the free space, and Windows' own partitions stay where they are, byte for byte.</p>
+<div class="table-wrap">
+<table class="layout">
+  <tr><th>Partition</th><th>Type</th><th>Size</th><th>Holds</th></tr>
+  <tr><td><code>KOSMOS BOOT</code></td><td>EFI system, FAT32</td><td>512 MB</td><td><code>\EFI\Kosmos\BOOTX64.EFI</code>, <code>\EFI\BOOT\BOOTX64.EFI</code>, <code>\boot\a\</code> and <code>\boot\b\</code> (a system each), <code>\boot\slots</code>, <code>\boot\kosmos.cmdline</code></td></tr>
+  <tr><td><code>KOSMOS HOME</code></td><td>Kosmos, kfs</td><td>the rest</td><td><code>/Home</code>: <code>/Home/System</code> with JetSki and WebKit, the person's files, the keyring</td></tr>
+</table>
+</div>
+
+<h2>What these pages decide</h2>
+<ul>
+  <li><b>The disk Kosmos runs from can never be chosen</b>, and the page says why. A disk with a mounted Kosmos partition is refused again further down, by the SATA driver itself.</li>
+  <li><b>Only the ways that fit are offered.</b> Free space shows when there is at least 8 GB of it; a partition shows when it holds nothing Kosmos recognises or an old Kosmos <code>/Home</code>. There is no "shrink Windows", because Kosmos does not write NTFS.</li>
+  <li><b>Erasing a whole disk needs one more tick</b>, which names the disk and its size.</li>
+  <li><b>The look is worn as it is chosen</b>, on the live desktop, and the same file is written to the new disk.</li>
+  <li><b>Nothing from the stick's <code>/Home</code> is copied unless ticked</b>, and the passwords only if their own box is ticked (decision D7).</li>
+</ul>
+</div>
+
+<script>
+const STAR = `<svg viewBox="0 0 120 120"><defs><radialGradient id="g" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#3b3f86"/><stop offset="1" stop-color="#13152a"/></radialGradient></defs><circle cx="60" cy="60" r="56" fill="url(#g)" stroke="#2c2f4f"/><path d="M60 18 67 52 101 60 67 68 60 102 53 68 19 60 53 52Z" fill="#f2a93b"/><circle cx="60" cy="60" r="5" fill="#1e1305"/></svg>`;
+
+const state = { page: 0, disk: 0, way: "free", sure: false, net: "auto", look: "starlight", tab: 0, sandboxes: false, ticks: {}, pw: "" };
+
+const LOOKS = [
+  ["starlight", "Starlight", "#0b0c1f", "#191b31", "#f2a93b"],
+  ["endeavour", "Endeavour", "#3d63b8", "#eef1f6", "#9cc4ef"],
+  ["plex", "Plex", "#5b6c8a", "#f4f4f2", "#f2c230"],
+  ["plexnight", "Plex Night", "#151820", "#262a33", "#e0a43a"],
+  ["night", "Night", "#0e1116", "#1b1f27", "#5b8cff"],
+  ["aurora", "Aurora", "#0b1d24", "#15303a", "#5fd6b8"],
+  ["amethyst", "Amethyst", "#1b1028", "#2a1a3d", "#b58cff"],
+  ["sakura", "Sakura", "#f3dde4", "#fdf6f8", "#e08aa8"],
+  ["liquidglass", "Liquid Glass", "#8fb1e6", "#f5f7fbcc", "#ffffff"],
+];
+
+const DISKS = [
+  { name: "Samsung SSD 860 EVO", where: "SATA disk 0", size: "256 GB", ok: true,
+    map: [["esp", 0.8, "EFI", "200 MB"], ["msr", 0.5, "MSR", ""], ["ntfs", 66, "Windows", "NTFS · 173 GB"], ["free", 25, "Free", "64 GB"], ["rec", 1.2, "", ""]],
+    parts: [["EFI system", "200 MB", "FAT32", "SYSTEM · Windows' boot manager"], ["Microsoft reserved", "16 MB", "-", ""], ["Basic data", "173 GB", "NTFS", "Windows · 96 GB used"], ["free space", "64 GB", "", "after Windows"], ["Windows recovery", "930 MB", "NTFS", ""]] },
+  { name: "WD Blue 1TB", where: "SATA disk 1", size: "1 TB", ok: true,
+    map: [["ntfs", 100, "Backups", "NTFS · 1 TB"]],
+    parts: [["Basic data", "1 TB", "NTFS", "Backups · 412 GB used"]] },
+  { name: "Kingston DataTraveler", where: "USB stick", size: "128 GB", ok: false, why: "Kosmos is running from this stick",
+    map: [["fat", 2, "KOSMOS", ""], ["kfs", 98, "/Home", "kfs · 2 GB"]],
+    parts: [["EFI system", "192 MB", "FAT32", "KOSMOS · the loader"], ["Kosmos", "2 GB", "kfs", "/Home, in use"]] },
+];
+
+function pages() { return [welcome, disk, how, confirm, you, installing, done]; }
+
+function welcome() {
+  return { title: "Install Kosmos on this computer", lead: "Kosmos will start from this computer's own disk, without the stick.",
+    body: `<div class="hero">${STAR}<div>
+      <p style="margin:0 0 8px">This puts Kosmos on a disk inside the computer: a small boot partition and <code>/Home</code>. You choose the disk, and nothing is written until you have seen what will change and said yes.</p>
+      <p style="margin:0;color:var(--s-dim)">Kosmos can use a whole disk, free space beside Windows, or an empty partition Windows made. It cannot make Windows smaller; Windows' Disk Management can, with <i>Shrink Volume</i>.</p></div></div>
+      <div class="facts">
+        <div><span>This system</span><span>Kosmos 0.12.155, from a stick</span></div>
+        <div><span>What it copies</span><span>the system, 46 MB, and its packages, 612 MB</span></div>
+        <div><span>Room it needs</span><span>8 GB at least</span></div>
+        <div><span>Time</span><span>about a minute, more with your own files</span></div>
+      </div>`,
+    foot: `<span class="note">Secure Boot must be off in the firmware, as it is for the stick.</span><button class="btn" onclick="go(-1)" disabled>Back</button><button class="btn pri" onclick="go(1)">Continue</button>`,
+    caption: "Welcome. What happens, what it cannot do, and how long it takes. The installer is an application in the image, so it is on every Kosmos boot; on a boot from a stick its icon is on the desktop too (D11)." };
+}
+
+function mapHTML(d, after) {
+  const segs = d.map.map(([k, w, a, b]) => {
+    if (after && k === "free" && state.way === "free") return `<div class="seg kboot new" style="flex:0.8">BOOT</div><div class="seg kfs new" style="flex:${w - 0.8}">Kosmos /Home<small>kfs · 63.5 GB</small></div>`;
+    return `<div class="seg ${k}" style="flex:${w}">${a}${b ? `<small>${b}</small>` : ""}</div>`;
+  });
+  if (after && state.way === "whole") return `<div class="map"><div class="seg kboot new" style="flex:1">BOOT</div><div class="seg kfs new" style="flex:99">Kosmos /Home<small>kfs · 255.5 GB</small></div></div>`;
+  return `<div class="map">${segs.join("")}</div>`;
+}
+
+function disk() {
+  const list = DISKS.map((d, i) => `<div class="disk ${i === state.disk ? "sel" : ""} ${d.ok ? "" : "no"}" ${d.ok ? `onclick="state.disk=${i};state.way=${i === 0 ? "'free'" : "'whole'"};render()"` : ""}>
+      <div class="top"><b>${d.name}</b><span>${d.where} · ${d.size}</span>${d.ok ? "" : `<em>${d.why}</em>`}</div>
+      ${mapHTML(d, false)}
+      ${i === state.disk ? `<div class="parts"><span class="h">Partition</span><span class="h">Size</span><span class="h">Filesystem</span><span class="h">What is on it</span>${d.parts.map(p => `<span class="t">${p[0]}</span><span>${p[1]}</span><span>${p[2]}</span><span>${p[3]}</span>`).join("")}</div>` : ""}
+    </div>`).join("");
+  return { title: "Choose a disk", lead: "Every disk this computer has, with what is on it.", body: list,
+    foot: `<span class="note">Labels and use are read through /Drives; BitLocker would be named and not opened.</span><button class="btn" onclick="go(-1)">Back</button><button class="btn pri" onclick="go(1)">Continue</button>`,
+    caption: "Choose a disk. Each disk's partitions, their filesystems, labels and how full they are. The stick Kosmos is running from is listed and greyed, with the reason." };
+}
+
+function how() {
+  const d = DISKS[state.disk], hasFree = state.disk === 0;
+  const way = (id, title, text, off) => `<div class="way ${state.way === id ? "sel" : ""} ${off ? "off" : ""}" ${off ? "" : `onclick="state.way='${id}';state.sure=false;render()"`}><div class="radio"></div><div><b>${title}</b><span>${text}</span></div></div>`;
+  return { title: "How should Kosmos use it?", lead: `${d.name}, ${d.size}.`,
+    body: `<div class="ways">
+      ${way("free", "Use the free space", hasFree ? "64 GB after Windows. Windows and everything else on this disk are kept." : "There is no free space on this disk. Windows' Disk Management can make some with Shrink Volume.", !hasFree)}
+      ${way("part", "Use a partition", "There is no empty partition on this disk. One Windows made with “Do not format this volume” would show here.", true)}
+      ${way("whole", "Erase the whole disk", `Everything on it goes, ${d.parts.filter(p => p[2] && p[2] !== "-").length} partitions with it, and Kosmos has all ${d.size}.`, false)}
+    </div>
+    <div class="after"><div class="lbl">After</div>${mapHTML(d, true)}</div>
+    <div class="split"><span class="tick ${state.sandboxes ? "on" : ""}" onclick="state.sandboxes=!state.sandboxes;render()"><i></i>A separate drive for sandboxes</span><span>off by default; /Home takes all the space (D6)</span></div>`,
+    foot: `<span class="note">Partitions start on a 1 MiB boundary, as Windows places them.</span><button class="btn" onclick="go(-1)">Back</button><button class="btn pri" onclick="go(1)">Continue</button>`,
+    caption: "How. Only the ways that fit this disk can be chosen. The bar below shows the disk after, the new pieces outlined." };
+}
+
+function confirm() {
+  const d = DISKS[state.disk];
+  const whole = state.way === "whole";
+  const box = whole
+    ? `<div class="warnbox erase"><b>Everything on ${d.name}, ${d.size}, will be erased.</b>
+        <ul class="plain">${d.parts.filter(p => p[0] !== "free space").map(p => `<li>${p[0]}${p[2] && p[2] !== "-" ? `, ${p[2]}` : ""}, ${p[1]}${p[3] ? ` - ${p[3]}` : ""}</li>`).join("")}</ul>
+        ${state.disk === 0 ? `<p class="small" style="margin:6px 0 0">Windows will no longer start from this computer.</p>` : ""}</div>`
+    : `<div class="warnbox keep"><b>Nothing on this disk is erased.</b>Kosmos takes the 64 GB of free space after Windows: a boot partition of 512 MB and /Home of 63.5 GB. Windows' four partitions are kept exactly as they are.</div>`;
+  const tick = whole ? `<div class="confirmline"><span class="tick ${state.sure ? "on" : ""}" onclick="state.sure=!state.sure;render()"><i></i>Erase ${d.name}, ${d.size}, and everything on it</span></div>` : "";
+  return { title: "Check before anything is written", lead: "This is the last page where nothing has changed.",
+    body: `${box}
+      <div class="facts" style="margin-top:4px">
+        <div><span>On the disk</span><span>KOSMOS BOOT, 512 MB, FAT32 · KOSMOS HOME, ${whole ? "255.5 GB" : "63.5 GB"}, kfs</span></div>
+        <div><span>In the firmware</span><span>Kosmos starts first. ${state.disk === 0 && !whole ? "Windows stays in the boot menu (F12)." : ""}</span></div>
+        ${state.disk === 0 && !whole ? `<div><span>BitLocker</span><span>If Windows asks for its recovery key at its next start, that is the firmware's change; have the key at hand.</span></div>` : ""}
+      </div>${tick}`,
+    foot: `<span class="note">Cancel is possible until the table is written.</span><button class="btn" onclick="go(-1)">Back</button><button class="btn ${whole ? "danger" : "pri"}" onclick="go(1)" ${whole && !state.sure ? "disabled" : ""}>${whole ? "Erase and continue" : "Continue"}</button>`,
+    caption: "Confirm. What is erased, said plainly, or that nothing is. Erasing a whole disk needs the tick that names it before the button wakes. Try “Erase the whole disk” on the previous page." };
+}
+
+function you() {
+  const tabs = ["Password", "Look", "Network", "Files"];
+  const looks = LOOKS.map(([id, name, desk, win, tab]) => `<div class="look ${state.look === id ? "on" : ""}" onclick="state.look='${id}';render()"><div class="sw" style="background:${desk}"><i style="background:${win}"></i><b style="background:${tab}"></b></div>${name}</div>`).join("");
+  const folders = [["Music", "3.1 GB"], ["Photos", "1.4 GB"], ["roms", "212 MB"], ["Documents", "48 MB"], ["Desktop", "2 MB"], ["Passwords", "the keyring, 12 entries"]];
+  return { title: "A few choices", lead: "All of them can be changed later in Preferences.",
+    body: `<div class="tabs">${tabs.map((t, i) => `<span class="${state.tab === i ? "on" : ""}" onclick="state.tab=${i};render()">${t}</span>`).join("")}</div>
+    <div class="pane ${state.tab === 0 ? "on" : ""}"><div class="form">
+      <label>Password</label><input class="field" type="password" value="${state.pw}" oninput="state.pw=this.value" placeholder="asked when Kosmos starts">
+      <label>Again</label><input class="field" type="password" placeholder="the same">
+      <div class="hint">At least eight characters. A sentence is easier to remember than a word.</div>
+      <label>Hint</label><input class="field" placeholder="optional, shown after a wrong try">
+      <label></label><span class="tick" onclick="this.classList.toggle('on')"><i></i>Set it later, at the first start</span>
+    </div><p class="small" style="margin-top:12px">The password is never written. It seals the new disk's keyring, as the login does (docs/login.md).</p></div>
+    <div class="pane ${state.tab === 1 ? "on" : ""}"><div class="looks">${looks}</div><p class="small" style="margin-top:12px">The desktop wears the look you pick now, and the new disk starts with it.</p></div>
+    <div class="pane ${state.tab === 2 ? "on" : ""}"><div class="form">
+      <label>Ethernet</label><span class="seg2"><span class="${state.net === "auto" ? "on" : ""}" onclick="state.net='auto';render()">Automatic</span><span class="${state.net === "fixed" ? "on" : ""}" onclick="state.net='fixed';render()">Fixed address</span></span>
+      <div class="fixed ${state.net === "fixed" ? "show" : ""}">
+        <label>Address</label><input class="field" value="192.168.1.40">
+        <label>Netmask</label><input class="field" value="255.255.255.0">
+        <label>Gateway</label><input class="field" value="192.168.1.1">
+        <label>Name server</label><input class="field" value="192.168.1.1">
+      </div>
+      <label>Time zone</label><span class="seg2"><span class="on">UTC-3</span><span>change...</span></span>
+      <div class="hint">Intel I219 · the wired card. Kosmos has no Wi-Fi yet.</div>
+    </div></div>
+    <div class="pane ${state.tab === 3 ? "on" : ""}"><p class="small" style="margin:0 0 8px">Folders in this stick's /Home. Nothing is copied unless ticked.</p><div class="folders">${folders.map(([n, s], i) => `<span class="tick ${state.ticks[i] ? "on" : ""}" onclick="state.ticks[${i}]=!state.ticks[${i}];render()"><i></i>${n}<em>${s}</em></span>`).join("")}</div>
+      <p class="small" style="margin-top:10px">The system's packages in /Home/System are always copied. Passwords stay on the stick unless their own box is ticked.</p></div>`,
+    foot: `<span class="note">${state.tab < 3 ? "" : ""}</span><button class="btn" onclick="go(-1)">Back</button><button class="btn pri" onclick="go(1)">Install</button>`,
+    caption: "You. The password, the look, the network and the time zone, and which of the stick's own folders come along. The tabs are the four pages of this step." };
+}
+
+const STEPS = [
+  ["The partition table", "34 KB", 0.4],
+  ["The boot partition, formatted", "512 MB", 0.6],
+  ["The system, into slot a", "46 MB", 1.5],
+  ["/Home, formatted", "63.5 GB", 0.8],
+  ["The packages: JetSki, WebKit, NTFS, ...", "612 MB", 10],
+  ["Your files", "0 B", 0.2],
+  ["Every file checked", "658 MB", 4],
+  ["The firmware told", "", 0.3],
+];
+let timer = null, at = 0, frac = 0;
+
+function installing() {
+  const total = STEPS.reduce((s, x) => s + x[2], 0);
+  const doneT = STEPS.slice(0, at).reduce((s, x) => s + x[2], 0) + (STEPS[at] ? STEPS[at][2] * frac : 0);
+  const rows = STEPS.map(([n, sz, t], i) => `<div class="pstep ${i < at ? "done" : i === at ? "now" : ""}"><span class="ic"></span><span>${n}</span><span class="sz">${sz}</span><span class="tm">${i < at ? t.toFixed(1) + " s" : ""}</span></div>`).join("");
+  return { title: at >= STEPS.length ? "Installed" : "Installing", lead: at >= STEPS.length ? "Every file is on the disk and checked." : "Kosmos is being copied onto Samsung SSD 860 EVO.",
+    body: `<div class="prog">${rows}</div><div class="bar"><i style="width:${(doneT / total * 100).toFixed(1)}%"></i></div>
+      <div class="now-line"><span>${at < STEPS.length ? (at === 4 ? "/Home/System/Apps/JetSki/jetski.elf" : STEPS[at][0]) : "done"}</span><span>${Math.round(doneT / total * 100)}%</span></div>`,
+    foot: `<span class="note">${at === 0 ? "Cancel still leaves the disk as it was." : "The table is written; a cut now leaves Windows starting and Kosmos half made."}</span><button class="btn" ${at === 0 ? "" : "disabled"} onclick="state.page=3;stop();render()">Cancel</button><button class="btn pri" ${at >= STEPS.length ? "" : "disabled"} onclick="go(1)">Continue</button>`,
+    caption: "Installing. Each step with its size and time, the busiest one naming the file it is on. The times are an estimate for a USB stick read at 40-60 MB a second; I9 measures them." };
+}
+
+function done() {
+  return { title: "", lead: "",
+    body: `<div class="done-hero"><div class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="#0d0f2a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17 19 7"/></svg></div>
+      <h4>Kosmos is on this computer</h4>
+      <p>Samsung SSD 860 EVO now has KOSMOS BOOT and KOSMOS HOME beside Windows. Windows is in the firmware's boot menu (F12).</p>
+      <div class="pull">Restart, and take the stick out when the screen goes dark.</div></div>`,
+    foot: `<span class="note">The log is /Home/System/install.txt, here and on the new disk.</span><button class="btn">Not now</button><button class="btn pri" onclick="restart()">Restart</button>`,
+    caption: "Done. The one sentence that matters is the one about the stick. Restart shows what the loader prints next." };
+}
+
+function stop() { if (timer) { clearInterval(timer); timer = null; } }
+function startInstall() {
+  stop(); at = 0; frac = 0;
+  timer = setInterval(() => {
+    if (at >= STEPS.length) { stop(); render(); return; }
+    frac += 0.5 / Math.max(STEPS[at][2], 0.5);
+    if (frac >= 1) { at++; frac = 0; }
+    render();
+  }, 120);
+}
+
+let countT = null;
+function restart() {
+  state.page = 7; render();
+}
+
+function go(d) {
+  let p = state.page + d;
+  if (p === 5) startInstall();
+  state.page = Math.max(0, Math.min(7, p));
+  render();
+}
+
+function render() {
+  const firm = document.getElementById("firm");
+  const win = document.getElementById("win");
+  document.querySelectorAll("#jump button").forEach(b => b.classList.toggle("on", +b.dataset.p === state.page));
+  if (countT) { clearInterval(countT); countT = null; }
+  if (state.page === 7) {
+    firm.classList.add("show"); win.style.display = "none";
+    let n = 5; document.getElementById("count").textContent = n;
+    countT = setInterval(() => { n = Math.max(0, n - 1); document.getElementById("count").textContent = n; if (!n) { clearInterval(countT); countT = null; } }, 1000);
+    document.getElementById("caption").textContent = "After the restart. The stick's loader finds the register file on the new boot partition, writes the firmware's boot entry - Nebula never calls the firmware, so the loader does it while it still can - and starts the computer again. From then on the computer starts from its disk.";
+    return;
+  }
+  firm.classList.remove("show"); win.style.display = "";
+  const pg = pages()[state.page]();
+  document.querySelectorAll("#side .st").forEach((el, i) => { el.classList.toggle("on", i === state.page); el.classList.toggle("done", i < state.page); });
+  document.getElementById("main").innerHTML = `${pg.title ? `<h3>${pg.title}</h3>` : ""}${pg.lead ? `<p class="lead">${pg.lead}</p>` : ""}<div class="content">${pg.body}</div><div class="foot">${pg.foot}</div>`;
+  document.getElementById("caption").textContent = pg.caption;
+}
+
+document.querySelectorAll("#jump button").forEach(b => b.addEventListener("click", () => {
+  const p = +b.dataset.p;
+  stop();
+  if (p === 5) { state.page = 5; startInstall(); return; }
+  if (p === 6) { at = STEPS.length; }
+  state.page = p; render();
+}));
+render();
+</script>
+</body>
+</html>

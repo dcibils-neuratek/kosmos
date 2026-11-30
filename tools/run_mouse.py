@@ -218,7 +218,9 @@ def second(image, fails, said):
     # And no word about the bar, which the harness gives every other guest:
     # this machine starts as a person's does, with the default (Diego, 12
     # October: "by default the bottom bar should be in the bottom setting,
-    # not top and floating").
+    # not top and floating"; and on 29 November: "the default desktop is
+    # astra, with the new starlight theme and bottom centred bar and
+    # floating dock").
     j = R.X86_ARGS.index("name=opt/kosmos/bar,string=top")
     del R.X86_ARGS[j - 1:j + 1]
 
@@ -238,7 +240,7 @@ def second(image, fails, said):
                 and "deskbar: across the top" not in guest.seen:
             time.sleep(0.3)
             guest._read_available()
-        said["default bar"] = "deskbar: a dock, the whole width" in guest.seen
+        said["default bar"] = "deskbar: a dock, floating" in guest.seen
         m = re.findall(r"wm: mouse ([^\n]*)", guest.seen)
         said["at the start"] = m[0].strip() if m else None
 
@@ -295,7 +297,7 @@ def main():
                      "second's start: %r" % said.get("focus at the start"))
     if said.get("default bar") is not True:
         fails.append("a machine with nothing saved did not start with the bar at the bottom, "
-                     "the whole width")
+                     "floating")
     if said.get("speed slider on a mouse") is not True:
         fails.append("a relative mouse was not offered a speed slider")
     if "ASKED true 48 48" not in said.get("asked", ""):

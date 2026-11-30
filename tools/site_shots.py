@@ -14,7 +14,8 @@ says with the window manager's `move`, and keeps either the whole screen
 or one window.
 
 The machine is the one `book_shots.py` boots: x86-64, 4 GB, a /Home made
-from the install and nothing of anybody's own, in the Night look.
+from the install and nothing of anybody's own, on the desktop a machine
+starts with: Astra in Starlight, the bar centred at the foot, floating.
 
     make x86-build && make ARCH=x86_64 apps
     python3 tools/site_shots.py build/x86_64/kosmos.elf --out build/site-shots
@@ -48,7 +49,7 @@ FILM = "/Home/Videos/film.mp4"
 SCENES = [
     {"name": "desktop", "settle": 150, "keep": "screen", "windows": [
         ("JetSki:https://en.wikipedia.org/wiki/BeOS", 40, 56, 1040, 760),
-        ("Video:" + FILM, 600, 236, None, None),
+        ("Video:" + FILM, 600, 140, None, None),   # its foot above the dock
     ]},
     {"name": "browser-wiki", "settle": 150, "keep": "window", "windows": [
         ("JetSki:https://en.wikipedia.org/wiki/Operating_system", 120, 70, 1280, 860)]},
@@ -66,6 +67,8 @@ SCENES = [
     {"name": "work", "settle": 30, "keep": "screen", "windows": [
         ("writer:/Temporary/Gallery.write", 30, 56, 930, 990),
         ("ide:/Kosmos/Libraries/files.lua", 985, 56, 905, 990)]},
+    {"name": "book", "settle": 120, "keep": "window", "windows": [
+        ("book:system/architecture", 120, 70, 1280, 860)]},
     {"name": "system", "settle": 25, "keep": "screen", "windows": [
         ("sysmon", 60, 70, None, None), ("machine", 1000, 70, None, None),
         ("packages", 700, 560, None, None)]},
@@ -94,6 +97,7 @@ def main():
     ap.add_argument("--apps", default="build/user-x86_64/apps")
     ap.add_argument("--only", default="")
     ap.add_argument("--film", default="")
+    ap.add_argument("--look", default="", help="a look instead of the default")
     args = ap.parse_args()
 
     only = set(filter(None, args.only.split(",")))
@@ -129,16 +133,13 @@ def main():
         guest.wait_for("write-ready", "written Write's program")
         guest.type("run /Temporary/mkwrite.lua")
         guest.wait_for("write-made", "made Write's page")
-        guest.type("wm deskbar")
-        guest.wait_for("wm: window Deskbar", "the Deskbar")
+        guest.type("wm")
+        guest.wait_for("wm: the dock at", "the desktop and its dock")
 
         import run_servers as S
         session = S.connect(telnet)
-        session.put(B.NIGHT.encode(), "/Temporary/night.lua")
         session.put(B.CLEAR.encode(), "/Temporary/clear.lua")
-        said = session.run("/Temporary/night.lua").decode(errors="replace")
-        if "BOOKNIGHT true" not in said:
-            raise Failure("Night was not taken: " + said.strip())
+        B.wear(session, args.look)
         pump(5)
 
         for scene in todo:

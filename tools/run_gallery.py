@@ -48,6 +48,20 @@ for _args in (run_screenshot.QEMU_ARGS, run_screenshot.X86_ARGS):
 if "-m" in run_screenshot.X86_ARGS:
     run_screenshot.X86_ARGS[run_screenshot.X86_ARGS.index("-m") + 1] = "2G"
 
+# **The desktop a machine starts with** (Diego, 29 November 2026: "all
+# screenshtots are taken using the wrong desktop layout", "the default
+# desktop is astra, with the new starlight theme and bottom centred bar and
+# floating dock"): the harness's `opt/kosmos/bar=top` and `look=endeavour` are the suites', so
+# the picture drops it, and starts Astra's shell whole - the notifications,
+# the desktop and the Deskbar - before the applications.
+for _args in (run_screenshot.QEMU_ARGS, run_screenshot.X86_ARGS):
+    for _word in ("name=opt/kosmos/bar,string=top", "name=opt/kosmos/look,string=endeavour"):
+        if _word in _args:
+            _at = _args.index(_word)
+            del _args[_at - 1:_at + 1]
+
+ASTRA = "notifications,desktop,deskbar"
+
 # And four processors on x86, as the ARM board has: twenty applications
 # starting at once on one emulated core did not all open in four minutes.
 if "-smp" not in run_screenshot.X86_ARGS:
@@ -309,7 +323,7 @@ def main():
         guest.wait_for("write-ready", "written Write's program")
         guest.type("run /Temporary/mkwrite.lua")
         guest.wait_for("write-made", "made Write's page")
-        guest.type("wm deskbar," + names)
+        guest.type("wm " + ASTRA + "," + names)
 
         #
         # **Until `tile` has arranged them**, and then a still moment for

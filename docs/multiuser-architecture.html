@@ -1,0 +1,173 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Several people on one machine, and what it stands on: the lock offering
+  people, the keyring with a keyring per person and a `session` door to
+  init's shell, sessions in the shell, doors made while diskfs runs on a new
+  Door Kit, the volume's /Users and /System, and a group word in Nebula.
+  Signing in drawn through it (S), and a log out (O). Drawn on 29 November
+  2026, before it is built; `docs/multiuser.md` is the argument and
+  `docs/multiuser.html` the screens.
+
+  Rendered to docs/multiuser-architecture.png by headless Chrome at twice
+  its size, as docs/login-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multi-user architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .later { border-style: dashed !important; border-color: var(--later) !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.l { background: var(--later); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .ring { font: 600 12px "Plex Mono", monospace; color: #6b5410; background: #fff8e0; border: 1px dashed #d9c271; border-radius: 6px; padding: 4px 8px; text-align: center; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+<style>
+  .vol { font: 12.5px "Plex Mono", monospace; background: #fff; border: 1.5px solid var(--srv-line); border-radius: 10px; padding: 10px 12px; line-height: 1.6; }
+  .vol b { font-weight: 600; display: inline; font-size: inherit; }
+  .vol .n { color: var(--new); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Several people - what it stands on</h1>
+<p class="sub">A person's home is a folder on the disk, <code>/Users/&lt;name&gt;</code>, handed to their programs as <code>/Home</code> through a door of the disk server that reaches it and nothing else. The machine's files move to <code>/System</code>, read by everyone and written by an administrator's session. The keyring checks a person's password and tells init's shell who signed in; the shell builds that person's namespace and starts their desktop in a group of processes of its own, and at log out shuts their doors and ends the group.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--later);background:#fff;border-style:dashed"></i>two people at once (U8)</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua: the window manager, init's shell</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">S</span><span>signing in</span><span class="f">O</span><span>logging out</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW PAGE</span><b>Preferences: People</b><p>add, remove, kind, picture, reset a standard person's password. Passwords typed in the window manager's sheet only</p></div>
+        <div class="box"><b>every application</b><p>unchanged: still says <code>/Home</code>, and is handed the person's door by the runner as today. Mail, automations, Xavier follow the session</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>telnetd</code></b><p><code>login:</code> with more than one person; a one-use ticket from the keyring, redeemed by the shell, which runs the prompt in the person's namespace. It never holds their door</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>the shell's own programs</b><p>web server, VPN boot, sandboxes, <code>ready</code>: the machine's, no <code>/Home</code>, settings from <code>/Kosmos/Settings</code></p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua: the window manager, and init's shell</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b><code>wm/lock.lua</code>, the greeter</b><p>a window manager started with no <code>/Home</code>, in the machine's look: the row of people from <code>STATE</code> <span class="f">S1</span>, then <code>UNLOCK(person, secret)</code> <span class="f">S2</span>. Log Out in the Kosmos menu and on Super+Shift+Q, every window told through <code>handlers.power</code> <span class="f">O1</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>sessions, <code>init/session.lua</code></b><p>in init's shell, which keeps the main door. <b>start</b>: asks for the person's doors <span class="f">S5</span>, starts their window manager in a new group <span class="f">S6</span>. <b>end</b>: shuts the doors <span class="f">O2</span>, ends the group <span class="f">O3</span>, seals the keyring. The runner mounts <code>/System</code> under <code>/Kosmos</code> from a door of its own. The move to <code>/Users</code> and <code>/System</code>, once</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="box later"><span class="tag l">U8</span><b>a window manager per session</b><p>one in front: its keys, pointer and sound</p></div>
+        <div class="box"><b>the clipboard</b><p>already in the window manager, so per session</p></div>
+        <div class="box"><b><code>maild</code>, <code>autod</code></b><p>started by the window manager at login, as today</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:1.2fr 1fr">
+        <div class="box new"><span class="tag">CHANGED - after login L2</span><b>the keyring, <code>keyring.c</code></b><p><code>/Keyring/people</code>, written by it alone. A keyring, lock file and count of wrong tries per person, one open per person signed in. Argon2id on its worker thread <span class="f">S3</span>, then a pulse on the new <b><code>session</code></b> door, held by init's shell alone <span class="f">S4</span>. Doors made per session reach that person's entries only</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>diskfs</code></b><p><code>DISK_OP_DOOR</code> on its main door: a folder, the name it is seen as, read only or not, and <code>DISK_OP_DOOR_SHUT</code>. The door rewrites <code>/Home/x</code> to <code>/Users/ana/x</code>, so no program learns the folder. Its three fixed doors move onto the Door Kit</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="ring">a door: an endpoint and a thread</div>
+        <div class="ring">a shut door reaches nothing, in any process</div>
+        <div class="ring">no user id in any message a server believes</div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr;margin-top:10px">
+        <div class="box"><b>window server</b><p>outlives a window manager; the greeter hands the screen to the person's</p></div>
+        <div class="box"><b><code>smbfs</code>, <code>smbd</code>, <code>wgd</code></b><p>the machine's; a session's shares signed out at log out</p></div>
+        <div class="box later"><span class="tag l">U8</span><b><code>appfs</code>, ramfs, <code>notify</code></b><p>a door per session for <code>/Running</code>, <code>/Temporary</code>, notifications</p></div>
+        <div class="box"><b>SATA and USB drivers</b><p>refuse raw reads of a guarded partition, so <code>/Users</code> cannot be read underneath</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C)</h2>
+      <div class="row" style="grid-template-columns:1.3fr 1fr">
+        <div class="box new"><span class="tag">NEW, FROM TWO COPIES</span><b>the Door Kit, <code>user/kits/door/</code></b><p>the forwarding thread <code>diskfs.c</code> and <code>keyring.c</code> each carry today, written once: an endpoint, a word from the entropy source, a root, a seen name, a read-only bit, a table that grows. Held to its cases by <code>tools/test_diskdoor.c</code></p></div>
+        <div class="box"><b>the Crypto Kit</b><p>Argon2id and BLAKE2b from <code>login.md</code> L1, unchanged</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box new"><span class="tag">NEW, SMALL</span><b>a group word on a process</b><p>inherited at spawn, a new one set by a holder of <code>SPAWN_PROCCTL</code>, ended as one. A child outlives its parent today, so a desktop's windows cannot be found exactly any other way. The kernel still knows nothing of people</p></div>
+        <div class="box"><b>capabilities</b><p>what a session was not handed it cannot name. No permission bits, no user ids, no global user table</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>The volume</h3>
+      <div class="vol"><span class="n">/Users/</span>diego/  <i>diego's /Home</i><br>
+<span class="n">/Users/</span>ana/<br>
+<span class="n">/Users/Shared/</span>  <i>/Home/Shared</i><br>
+<span class="n">/System/</span>  <i>was /Home/System</i><br>
+&nbsp; Apps/ WebKit/ Media/ Fonts/<br>
+&nbsp; Models/ Packages/ Cache/Maps/<br>
+&nbsp; Settings/  <i>/Kosmos/Settings</i><br>
+/Keyring/<span class="n">people</span><br>
+/Keyring/<span class="n">diego/</span> keyring, lock<br>
+/Keyring/<span class="n">ana/</span>  keyring, lock</div>
+      <p style="font-size:13px;color:var(--dim);margin-top:8px">The old <code>/Home</code> is renamed once, step by step, resumable after a power cut. Programs still say <code>/Home</code>.</p></div>
+    <div class="card"><h3>S - Ana signs in</h3>
+      <ol><li><b>S1</b> The greeter shows the row from the keyring's <code>STATE</code>.</li>
+          <li><b>S2</b> Return: <code>UNLOCK(ana, secret)</code>, answered "taken".</li>
+          <li><b>S3</b> Argon2id, about 0.25 s. <b>This is where the time goes.</b> Ana's keyring opens.</li>
+          <li><b>S4</b> A pulse to init's shell on <code>session</code>. The word comes from the keyring, never from a window manager.</li>
+          <li><b>S5</b> Doors: <code>Users/ana</code> as <code>/Home</code>, <code>System</code> read only, <code>Users/Shared</code>; Ana's keyring doors.</li>
+          <li><b>S6</b> Her window manager starts in a new group, and her desktop after it.</li></ol></div>
+    <div class="card"><h3>O - Ana logs out</h3>
+      <ol><li><b>O1</b> Every window told; unsaved work asks.</li>
+          <li><b>O2</b> Her doors shut: anything still holding one reaches nothing.</li>
+          <li><b>O3</b> Her group ended, her keyring sealed, the greeter back.</li></ol></div>
+    <div class="card"><h3>Who reaches what</h3>
+      <table>
+        <tr><td>Ana's programs</td><td>Ana's home, <code>/Home/Shared</code>, <code>/System</code> to read</td></tr>
+        <tr><td>An administrator's session</td><td>the same, and <code>/System</code> to write</td></tr>
+        <tr><td>The greeter</td><td>no home; the lock door</td></tr>
+        <tr><td>Init's shell</td><td>the main door, the machine</td></tr>
+        <tr><td>A lost disk</td><td>every home, readable. Every keyring, sealed</td></tr>
+      </table></div>
+  </div>
+</div>
+</body>
+</html>

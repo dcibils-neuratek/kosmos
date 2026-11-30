@@ -218,6 +218,26 @@ if backdrop then
     if not ok then print("tracker: no Drive: " .. tostring(why)) end
   end
 
+  --
+  -- **The Kosmos Book**, a launcher for `book` (`roadmap.md`, agreed 29
+  -- November 2026: "the Kosmos Book shortcut should be always in the
+  -- destkop to launch it easily with the browser"), put back like Drive -
+  -- on an image that carries the book: the lean one does not (`BOOK`).
+  --
+  local book = files.join(where, "The Kosmos Book")
+
+  if not fs.getattr(book) and fs.getattr("/Kosmos/Documentation/book/index.html") then
+    local ok, why = fs.write(book, "")
+
+    if ok then
+      ok, why = fs.setattr(book, { kind = "launcher", type = "launcher",
+                                   program = "/Kosmos/Apps/book.lua",
+                                   icon = "Misc_Book" })
+    end
+
+    if not ok then print("tracker: no Kosmos Book: " .. tostring(why)) end
+  end
+
   made, why = files.make_folder(files.TRASH)
 
   if not made then print("tracker: no Trash: " .. tostring(why)) end

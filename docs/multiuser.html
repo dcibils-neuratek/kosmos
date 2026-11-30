@@ -1,0 +1,493 @@
+<!--
+  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+  Several people on one machine, drawn on 29 November 2026 before any of it
+  is built, from Diego's "how hard is to make kosmos multiuser so 2 users
+  can use it with their own home directories?". Its feature set and
+  architecture are docs/multiuser.md, its diagram
+  docs/multiuser-architecture.png. The styles are docs/login.html's, so the
+  lock is the same lock. In the playable lock every password is "kosmos";
+  the people are made up.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos People</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* The window, as Astra draws one: light, whatever the page's theme. */
+  --w-bg: #ffffff; --w-side: #f4f5f8; --w-line: #e3e6eb; --w-ink: #1b2330; --w-dim: #6b7484;
+  --w-accent: #2f6bdc; --w-on: #e7efff;
+  --ok: #1f8a55; --ok-bg: #e5f5ec; --wait: #b7791f; --wait-bg: #fdf3e1; --stop: #c2412d; --stop-bg: #fbe9e5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 22px; max-width: 76ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 86ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 840px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.row { display: flex; gap: 22px; align-items: flex-start; }
+
+/* The states' switcher above the screen. */
+.states { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.states button { font: 500 13px var(--body); border: 1px solid var(--rule); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.states button.on { background: var(--w-accent); border-color: var(--w-accent); color: #fff; }
+
+/* The screen: 1920 by 1080 drawn at half size. */
+.screen { width: 960px; height: 540px; border-radius: 10px; position: relative; overflow: hidden; flex: none;
+          box-shadow: 0 14px 40px rgba(0,0,0,.28); background: #1c2a4a; color: #fff; font-family: var(--body); }
+.wall { position: absolute; inset: -30px; background:
+          radial-gradient(60% 70% at 25% 30%, #6d8fd8 0%, transparent 60%),
+          radial-gradient(50% 60% at 80% 70%, #c58ad0 0%, transparent 60%),
+          radial-gradient(70% 60% at 60% 10%, #3d63b8 0%, transparent 70%),
+          linear-gradient(160deg, #24427f, #1a2547 60%, #3a2856);
+        filter: blur(22px) saturate(1.1); }
+.wall.sharp { filter: none; inset: 0; }
+.dim { position: absolute; inset: 0; background: rgba(10,14,28,.18); }
+.corner { position: absolute; top: 12px; right: 16px; display: flex; gap: 14px; align-items: center; font-size: 12px; opacity: .92; }
+.corner svg { width: 16px; height: 16px; display: block; }
+.clock { position: absolute; top: 62px; width: 100%; text-align: center; }
+.clock .date { font-size: 16px; font-weight: 500; opacity: .9; }
+.clock .time { font-size: 88px; font-weight: 300; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.note { position: absolute; top: 215px; width: 100%; text-align: center; }
+.note span { display: inline-block; font-size: 12px; background: rgba(255,255,255,.18); border-radius: 999px; padding: 3px 12px; backdrop-filter: blur(6px); }
+.login { position: absolute; bottom: 92px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+/* The KOSMOS logo (docs/kosmos-logo.html, assets/brand/kosmos-lockup-night.svg):
+   the book cover's K, a blue stem and coral arms leaning forward, with the
+   name beside it. Diego, 29 November: "using that cover style we need to
+   create a KOSMOS logo with that K letter and we should use it on the new
+   login screen". */
+/* Diego, the same day: "it needs to be smaller by 20% at least", "its all
+   too crowded in the middle and centred in the login screen". So 30%
+   smaller, 320 points wide, and in the top-left corner, out of the
+   column the clock and the password share. */
+.mark { position: absolute; top: 22px; left: 28px; width: 160px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.35)); }
+.mark svg { display: block; width: 100%; height: auto; }
+.pw { position: relative; width: 230px; }
+.pw input { width: 100%; height: 32px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.22);
+            color: #fff; padding: 0 38px 0 14px; font: 14px var(--body); outline: none; backdrop-filter: blur(8px); }
+.pw input::placeholder { color: rgba(255,255,255,.75); }
+.pw input:focus { border-color: rgba(255,255,255,.75); box-shadow: 0 0 0 3px rgba(255,255,255,.18); }
+.pw .go { position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); display: grid; place-items: center; cursor: pointer; }
+.pw .go svg { width: 12px; height: 12px; }
+.msg { font-size: 12.5px; min-height: 18px; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.msg.bad { color: #ffd0c8; }
+.hint { font-size: 12px; opacity: .85; }
+.foot { position: absolute; bottom: 22px; width: 100%; display: flex; justify-content: center; gap: 46px; }
+.foot div { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11.5px; opacity: .92; }
+.foot i { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; backdrop-filter: blur(6px); }
+.foot svg { width: 16px; height: 16px; }
+@keyframes shake { 0%,100% { transform: translateX(0) } 20%,60% { transform: translateX(-9px) } 40%,80% { transform: translateX(9px) } }
+.shake { animation: shake .32s; }
+.checking input { opacity: .6; }
+
+/* The sheet the window manager draws over the desktop. */
+.sheetwrap { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10,14,28,.25); }
+.sheet { width: 420px; background: rgba(255,255,255,.96); color: var(--w-ink); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 20px 22px 18px; font-size: 13px; }
+.sheet h3 { margin: 0 0 4px; font-family: var(--display); font-size: 19px; }
+.sheet p { margin: 0 0 12px; color: var(--w-dim); font-size: 12.5px; }
+.form { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; align-items: center; font-size: 12.5px; }
+.form label { color: var(--w-dim); text-align: right; }
+.field { border: 1px solid #cfd5de; border-radius: 7px; padding: 5px 9px; background: #fff; font-family: var(--body); font-size: 12.5px; color: #1b2330; white-space: nowrap; overflow: hidden; min-height: 28px; }
+.field.dots { letter-spacing: .18em; font-size: 14px; padding-top: 3px; }
+.field.focus { border-color: var(--w-accent); box-shadow: 0 0 0 3px rgba(47,107,220,.18); }
+.small { font-size: 11.5px; color: var(--w-dim); grid-column: 2; margin-top: -4px; }
+.buttons { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; align-items: center; }
+.buttons .left { margin-right: auto; display: flex; align-items: center; gap: 7px; color: var(--w-dim); font-size: 12px; }
+.btn { border: 1px solid #cfd5de; border-radius: 7px; padding: 5px 12px; font-size: 12.5px; background: #fff; color: #1b2330; }
+.btn.pri { background: var(--w-accent); border-color: var(--w-accent); color: #fff; font-weight: 600; }
+.btn.danger { color: var(--stop); }
+.tick { width: 14px; height: 14px; border: 1.5px solid #aab2bf; border-radius: 4px; display: inline-block; }
+.warn { margin-top: 12px; font-size: 12px; color: #7a2a1c; background: var(--stop-bg); border-radius: 8px; padding: 8px 10px; }
+.meter { height: 4px; border-radius: 2px; background: #e3e6eb; margin-top: 2px; grid-column: 2; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 62%; background: var(--ok); }
+
+/* A dimmed desktop behind the first-password sheet. */
+.bar { position: absolute; top: 0; left: 0; right: 0; height: 22px; background: rgba(38,72,150,.92); display: flex; align-items: center; gap: 12px; padding: 0 10px; font-size: 11px; }
+.bar .r { margin-left: auto; }
+.ghost { position: absolute; background: rgba(255,255,255,.9); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+
+/* A window. */
+.win { width: 860px; background: var(--w-bg); color: var(--w-ink); border-radius: 12px; overflow: hidden;
+       box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; }
+.title { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--w-line); background: #f7f8fa; }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.title b { flex: 1; text-align: center; font-weight: 600; font-size: 13px; margin-right: 60px; }
+.body { display: grid; grid-template-columns: 190px 1fr; min-height: 440px; }
+.side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 12px 8px; }
+.side .it { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; color: #2a3240; }
+.side .it.on { background: var(--w-on); color: #143a8c; font-weight: 600; }
+.side .it svg { width: 16px; height: 16px; flex: none; }
+.main { padding: 18px 22px; }
+.main h3 { margin: 0 0 2px; font-family: var(--display); font-size: 19px; }
+.main .hintline { color: var(--w-dim); font-size: 12.5px; margin: 0 0 14px; }
+.group { border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
+.grow { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--w-line); }
+.grow:first-child { border-top: 0; }
+.grow .nm { font-weight: 600; }
+.grow .nm span { display: block; font-weight: 400; color: var(--w-dim); font-size: 12px; }
+.grow.off { opacity: .5; }
+.pop { border: 1px solid #cfd5de; border-radius: 7px; padding: 4px 10px; font-size: 12.5px; background: #fff; display: inline-flex; gap: 8px; align-items: center; }
+.state { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+.state.ok { color: var(--ok); background: var(--ok-bg); }
+.state.wait { color: var(--wait); background: var(--wait-bg); }
+.state.stop { color: var(--stop); background: var(--stop-bg); }
+.sw { width: 36px; height: 21px; border-radius: 999px; background: #cfd5de; position: relative; flex: none; display: inline-block; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw.on { background: var(--w-accent); }
+.sw.on::after { left: 17px; }
+.boxnote { margin-top: 4px; font-size: 12px; color: var(--w-dim); background: #f6f7f9; border-radius: 8px; padding: 8px 10px; }
+
+.term { background: #12151b; color: #d6dbe4; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; border-radius: 10px; padding: 14px 18px; width: 640px; flex: none; white-space: pre; }
+.term .p { color: #7fb8ff; } .term .ok { color: #7fd6a3; } .term .d { color: #8b95a5; } .term .bad { color: #f08a76; }
+
+table { border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+td, th { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--display); font-weight: 600; }
+.tablewrap { overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { .shake { animation: none; } }
+@media (prefers-reduced-motion: no-preference) { .sw::after { transition: left .15s; } .fade { transition: opacity .25s; } }
+/* The row of people on the lock. */
+.people { position: absolute; bottom: 150px; width: 100%; display: flex; justify-content: center; gap: 34px; }
+.person { display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer; width: 96px; border: 0; background: none; color: #fff; font: inherit; padding: 0; }
+.face { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font: 600 26px var(--display);
+        border: 2px solid rgba(255,255,255,.55); box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.person .nm { font-size: 13px; font-weight: 500; text-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.person .np { font-size: 11px; opacity: .8; margin-top: -5px; }
+.person:hover .face, .person:focus-visible .face { border-color: #fff; transform: scale(1.04); }
+.person:focus-visible { outline: none; }
+.chosen { position: absolute; bottom: 92px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.chosen .face { width: 84px; height: 84px; font-size: 30px; }
+.chosen .who { font-size: 15px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.4); }
+.back { font-size: 12px; opacity: .85; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.f1 { background: linear-gradient(140deg, #ff8a73, #d8566c); }
+.f2 { background: linear-gradient(140deg, #7fb0ff, #3f6fd8); }
+.f3 { background: linear-gradient(140deg, #8fd6b4, #2f9a74); }
+.f4 { background: linear-gradient(140deg, #f2c66d, #d08a2a); }
+.whoami { position: absolute; top: 0; right: 10px; height: 22px; display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.whoami i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+.menu { position: absolute; top: 24px; left: 8px; width: 230px; background: rgba(255,255,255,.97); color: var(--w-ink); border-radius: 10px;
+        box-shadow: 0 12px 34px rgba(0,0,0,.3); padding: 6px; font-size: 12.5px; }
+.menu div { padding: 5px 10px; border-radius: 6px; display: flex; justify-content: space-between; }
+.menu div.sel { background: var(--w-accent); color: #fff; }
+.menu hr { border: 0; border-top: 1px solid var(--w-line); margin: 5px 4px; }
+.menu kbd { font: 11px var(--mono); opacity: .7; }
+.plist .grow { grid-template-columns: auto 1fr auto; }
+.plist .face { width: 38px; height: 38px; font-size: 15px; border-width: 1.5px; box-shadow: none; color: #fff; }
+.kind { font-size: 11.5px; color: var(--w-dim); }
+.grow .nm .you { display: inline-block; font-size: 11px; font-weight: 600; color: #143a8c; background: var(--w-on); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+.picks { display: flex; gap: 8px; grid-column: 2; }
+.picks .face { width: 34px; height: 34px; font-size: 13px; border-width: 1.5px; box-shadow: none; color: #fff; cursor: pointer; }
+.picks .face.on { outline: 2px solid var(--w-accent); outline-offset: 2px; }
+.radio { display: flex; gap: 14px; grid-column: 2; font-size: 12.5px; }
+.radio span { display: inline-flex; align-items: center; gap: 6px; }
+.radio i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #aab2bf; display: inline-block; }
+.radio i.on { border: 4px solid var(--w-accent); }
+.count { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Several people on one machine</h1>
+<p class="sub">Each person has a <code>/Home</code> of their own, a folder on the disk handed to their programs through a door that reaches it and nothing else, and a keyring sealed under their own password. The lock offers the people of the machine. Logging out ends everything the person started and brings the lock back. Drawn on 29 November 2026, before any of it is built: <code>docs/multiuser.md</code> is the feature set, the architecture, the steps and fifteen decisions for Diego.</p>
+<div class="q"><b>Diego, 29 November</b>: "how hard is to make kosmos multiuser so 2 users can use it with their own home directories?", then "add multiuser to the roadmap after login".</div>
+
+<h2>The lock, with the people of this machine</h2>
+<div class="states" id="states">
+  <button data-s="row" class="on">At boot: choose a person</button>
+  <button data-s="chosen">Ana chosen</button>
+  <button data-s="wrong">A wrong password</button>
+  <button data-s="nopw">Ben, who has no password</button>
+  <button data-s="one">A machine with one person</button>
+  <button data-s="locked">After Super+L (U8: Switch Person)</button>
+</div>
+<div class="scroller">
+<div class="screen" id="screen">
+  <div class="wall" id="wall"></div>
+  <div class="dim"></div>
+  <div class="corner" id="corner">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/></svg>
+    <span style="display:flex;gap:5px;align-items:center"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="10" height="6" fill="#fff" stroke="none"/></svg>74%</span>
+  </div>
+  <div class="clock" id="clock"><div class="date">Sunday 29 November</div><div class="time">21:47</div></div>
+  <div class="mark"><svg viewBox="0 0 366.8 100" role="img" aria-label="KOSMOS">
+<g transform="skewX(-10) translate(9 0)"><rect x="14" y="12" width="20" height="76" rx="2" fill="#7fb0ff"/><polygon points="86,12 62,12 36,50 60,50" fill="#ff8a73"/><polygon points="36,50 60,50 88,88 64,88" fill="#ff8a73"/></g>
+<path transform="translate(114.90 28.00) scale(0.06304)" fill="#e6eaf2" d="M209 378 125 489V698H0V0H125V228L119 349H133L212 228L371 0H512L295 293L529 698H383ZM890 710Q827 710 776.5 689.5Q726 669 690.5 625.5Q655 582 635.5 513.5Q616 445 616 349Q616 253 635.5 184.5Q655 116 690.5 72.5Q726 29 776.5 8.5Q827 -12 890 -12Q953 -12 1003.5 8.5Q1054 29 1089.5 72.5Q1125 116 1144.5 184.5Q1164 253 1164 349Q1164 445 1144.5 513.5Q1125 582 1089.5 625.5Q1054 669 1003.5 689.5Q953 710 890 710ZM890 600Q958 600 995 557.5Q1032 515 1032 436V262Q1032 183 995 140.5Q958 98 890 98Q822 98 785 140.5Q748 183 748 262V436Q748 515 785 557.5Q822 600 890 600ZM1537 710Q1459 710 1399.5 681.5Q1340 653 1297 597L1379 518Q1409 559 1449 580.5Q1489 602 1539 602Q1651 602 1651 500Q1651 458 1631 436Q1611 414 1565 404L1504 392Q1409 372 1364 324Q1319 276 1319 190Q1319 90 1378.5 39Q1438 -12 1548 -12Q1623 -12 1676.5 12.5Q1730 37 1768 89L1686 166Q1660 131 1627 113.5Q1594 96 1546 96Q1493 96 1468 117Q1443 138 1443 185Q1443 224 1462.5 245Q1482 266 1526 276L1587 289Q1638 300 1673.5 316Q1709 332 1731.5 356Q1754 380 1764.5 412.5Q1775 445 1775 489Q1775 597 1713.5 653.5Q1652 710 1537 710ZM2420 300 2428 182H2414L2368 296L2242 565L2117 296L2071 183H2057L2065 300V698H1947V0H2084L2188 227L2239 370H2248L2299 227L2401 0H2538V698H2420ZM2992 710Q2929 710 2878.5 689.5Q2828 669 2792.5 625.5Q2757 582 2737.5 513.5Q2718 445 2718 349Q2718 253 2737.5 184.5Q2757 116 2792.5 72.5Q2828 29 2878.5 8.5Q2929 -12 2992 -12Q3055 -12 3105.5 8.5Q3156 29 3191.5 72.5Q3227 116 3246.5 184.5Q3266 253 3266 349Q3266 445 3246.5 513.5Q3227 582 3191.5 625.5Q3156 669 3105.5 689.5Q3055 710 2992 710ZM2992 600Q3060 600 3097 557.5Q3134 515 3134 436V262Q3134 183 3097 140.5Q3060 98 2992 98Q2924 98 2887 140.5Q2850 183 2850 262V436Q2850 515 2887 557.5Q2924 600 2992 600ZM3639 710Q3561 710 3501.5 681.5Q3442 653 3399 597L3481 518Q3511 559 3551 580.5Q3591 602 3641 602Q3753 602 3753 500Q3753 458 3733 436Q3713 414 3667 404L3606 392Q3511 372 3466 324Q3421 276 3421 190Q3421 90 3480.5 39Q3540 -12 3650 -12Q3725 -12 3778.5 12.5Q3832 37 3870 89L3788 166Q3762 131 3729 113.5Q3696 96 3648 96Q3595 96 3570 117Q3545 138 3545 185Q3545 224 3564.5 245Q3584 266 3628 276L3689 289Q3740 300 3775.5 316Q3811 332 3833.5 356Q3856 380 3866.5 412.5Q3877 445 3877 489Q3877 597 3815.5 653.5Q3754 710 3639 710Z"/>
+</svg></div>
+  <div class="people" id="people">
+    <button class="person" data-p="diego"><span class="face f1">D</span><span class="nm">Diego</span></button>
+    <button class="person" data-p="ana"><span class="face f2">A</span><span class="nm">Ana</span></button>
+    <button class="person" data-p="ben"><span class="face f3">B</span><span class="nm">Ben</span><span class="np">no password</span></button>
+  </div>
+  <div class="chosen" id="chosen" hidden>
+    <span class="face f2" id="cface">A</span>
+    <div class="who" id="cwho">Ana</div>
+    <div class="pw" id="pw"><input id="pwin" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><span class="go" id="go" title="Sign in"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
+    <div class="msg" id="msg">Type Ana's password and press Return</div>
+    <div class="back" id="back">Other people</div>
+  </div>
+  <div class="foot" id="foot">
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></i>Restart</div>
+    <div><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></i>Shut Down</div>
+  </div>
+  <div id="extra"></div>
+</div>
+</div>
+<p class="cap" id="cap"></p>
+
+<h2>Logging out</h2>
+<div class="scroller"><div class="row">
+<div class="screen" style="width:640px;height:400px">
+  <div class="wall sharp"></div>
+  <div class="bar"><b>Kosmos</b><span>Tracker</span><span>Write</span><span class="r">Sun 29 Nov 22:10</span></div>
+  <div class="whoami" style="right:150px"><i class="f2"></i>Ana</div>
+  <div class="menu">
+    <div>About Kosmos</div><div>Preferences...</div><hr>
+    <div>Lock Screen <kbd>Super+L</kbd></div>
+    <div class="sel">Log Out Ana... <kbd>Super+Shift+Q</kbd></div><hr>
+    <div>Restart...</div><div>Shut Down...</div>
+  </div>
+  <div class="ghost" style="left:300px;top:90px;width:300px;height:220px;opacity:.6"></div>
+</div>
+<div class="sheet" style="box-shadow:0 14px 40px rgba(0,0,0,.28);width:400px">
+  <h3>Log out Ana?</h3>
+  <p>Every window closes and everything you started ends. Your keyring is sealed. The machine's sandboxes and servers go on.</p>
+  <div class="warn" style="background:#fdf3e1;color:#6b4a10">Write has unsaved changes in <b>Letter to Marta</b>. It asks before it closes, and the log out waits for its answer.</div>
+  <div class="buttons"><span class="left">Logging out in <b class="count" id="lcount">10</b> s</span><span class="btn">Cancel</span><span class="btn pri">Log Out</span></div>
+</div>
+</div></div>
+<p class="cap">Log Out is in the Kosmos menu and on Super+Shift+Q, as on a Mac. The sheet counts down from ten seconds, as shutting down does. Every window is told first through the window manager's <code>handlers.power</code>, and one with unsaved work answers with its own question (decision 11). Then the person's doors to the disk are shut, their group of processes ends, their keyring is sealed, and the lock comes back with the row of people.</p>
+
+<h2>Preferences' People page</h2>
+<div class="scroller">
+<div class="win">
+  <div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><b>Preferences</b></div>
+  <div class="body">
+    <div class="side">
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>Appearance</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Displays</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>Notifications</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>Sound</div>
+      <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Lock</div>
+      <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2a5 5 0 0 1 5.5 5.8"/></svg>People</div>
+    </div>
+    <div class="main">
+      <h3>People</h3>
+      <p class="hintline">Who can sign in to this machine. Each has their own /Home and keyring, and nobody can open anybody else's.</p>
+      <div class="group plist">
+        <div class="grow"><span class="face f1">D</span><div class="nm">Diego <span class="you">You</span><span>diego &middot; Administrator &middot; since 29 November 2026</span></div><span class="btn">Change Picture...</span></div>
+        <div class="grow"><span class="face f2">A</span><div class="nm">Ana<span>ana &middot; Standard &middot; signed in 2 hours ago</span></div><div style="display:flex;gap:8px"><span class="btn">Make Administrator</span><span class="btn">Reset Password...</span><span class="btn danger">Remove...</span></div></div>
+        <div class="grow"><span class="face f3">B</span><div class="nm">Ben<span>ben &middot; Standard &middot; no password</span></div><div style="display:flex;gap:8px"><span class="btn">Make Administrator</span><span class="btn">Set Password...</span><span class="btn danger">Remove...</span></div></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:14px"><span class="btn pri" id="addbtn" style="cursor:pointer">Add Person...</span></div>
+      <div class="group">
+        <div class="grow"><div class="nm">Shared folder<span>/Home/Shared for everybody: read and written by every person on this machine</span></div><span class="sw on"></span></div>
+        <div class="grow"><div class="nm">Sign in at boot<span>Only on a machine with one person who has no password</span></div><span class="state wait">Not with three people</span></div>
+      </div>
+      <p class="boxnote">An administrator installs Kosmos's packages, changes this machine's settings (network, servers, time zone, display) and manages People. Nobody, administrators included, can open another person's home. Anyone holding the disk can, until there is disk encryption.</p>
+    </div>
+  </div>
+</div>
+</div>
+<p class="cap">A new page beside Lock, shown to every person; the buttons are an administrator's (decision 4). Diego, the first person, was made by the installer. A standard person sees the list and their own Change Picture... and nothing else.</p>
+
+<h2>Adding a person, and removing one</h2>
+<div class="scroller"><div class="row">
+<div class="sheet" style="box-shadow:0 14px 40px rgba(0,0,0,.28)" id="addsheet">
+  <h3>Add a person</h3>
+  <p>They get a /Home of their own and a keyring of their own. Nothing of yours is visible to them.</p>
+  <div class="form">
+    <label>Full name</label><div class="field focus">Marta Ruiz</div>
+    <label>Short name</label><div class="field">marta</div>
+    <div class="small">The name of their folder. It cannot be changed once saved.</div>
+    <label>Picture</label><div class="picks"><span class="face f1">M</span><span class="face f2 on">M</span><span class="face f3">M</span><span class="face f4">M</span><span class="face" style="background:#e9edf3;color:#5b6677;border-color:#cfd5de">+</span></div>
+    <label>Kind</label><div class="radio"><span><i class="on"></i>Standard</span><span><i></i>Administrator</span></div>
+    <label>Password</label><div class="field dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+    <label>Again</label><div class="field dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+    <div class="small">Typed into the window manager's sheet, never into Preferences. They can change it at their first sign-in.</div>
+  </div>
+  <div class="buttons"><span class="left"><span class="tick"></span>No password</span><span class="btn">Cancel</span><span class="btn pri">Add Person</span></div>
+</div>
+<div class="sheet" style="box-shadow:0 14px 40px rgba(0,0,0,.28)">
+  <h3>Remove Ana?</h3>
+  <p>Ana can no longer sign in. Her keyring is deleted: nobody can open it without her password.</p>
+  <div class="form">
+    <label>Her files</label><div class="radio" style="flex-direction:column;gap:6px"><span><i class="on"></i>Keep them, out of everybody's reach (12.4 GB)</span><span><i></i>Delete them now</span></div>
+    <div class="small">Kept files can later be given to someone, which moves them into that person's home.</div>
+    <label>Your password</label><div class="field dots focus">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+  </div>
+  <div class="buttons"><span class="btn">Cancel</span><span class="btn pri" style="background:var(--stop);border-color:var(--stop)">Remove</span></div>
+</div>
+</div></div>
+<p class="cap">Both sheets are drawn by the window manager over everything, as <code>login.md</code>'s password sheets are, so a password typed here never passes through Preferences. The short name is the folder's, <code>/Users/marta</code> on the disk and <code>/Home</code> to her programs. Removing asks what becomes of the files, with keeping them the default (decision 8), and is refused while that person is signed in.</p>
+
+<h2>Over the network</h2>
+<div class="scroller"><div class="row">
+<div class="term"><span class="d">$ telnet 192.168.1.40</span>
+Trying 192.168.1.40...
+Connected to 192.168.1.40.
+Kosmos 0.12.154 on M700
+login: ana
+Password: <span class="d">(not echoed)</span>
+Kosmos shell. A process, talking to servers.
+<span class="p">kosmos&gt;</span> pwd
+/Home
+<span class="p">kosmos&gt;</span> ls /Home
+Desktop  Documents  Music  Photos  Preferences  Shared
+<span class="p">kosmos&gt;</span> ls /Users
+<span class="bad">/Users: no such path</span>
+<span class="p">kosmos&gt;</span> </div>
+</div></div>
+<p class="cap">On a machine with more than one person, <code>telnetd</code> asks <code>login:</code> before <code>Password:</code> (decision 13); with one person it asks only for the password, as <code>login.md</code> has it. The prompt runs in Ana's namespace: her <code>/Home</code>, and no way to name the folder it is in or anybody else's. <code>telnetd</code> never holds her door. The keyring's yes comes with a one-use ticket, and init's shell redeems it and runs the prompt for her.</p>
+
+<h2>The decisions, as drawn</h2>
+<div class="tablewrap"><table>
+<tr><th>Decision</th><th>Recommended, and drawn</th></tr>
+<tr><td>1. The volume's layout</td><td><code>/Users/&lt;name&gt;</code> and <code>/System</code> beside <code>/Keyring</code>; the old <code>/Home</code> renamed once</td></tr>
+<tr><td>2. Where a home becomes <code>/Home</code></td><td>In <code>diskfs</code>'s door, so no program learns the folder</td></tr>
+<tr><td>3. Installed applications</td><td>In the person's <code>/Home/Apps</code> with their saves; Kosmos's own packages the machine's</td></tr>
+<tr><td>4. Kinds of person</td><td>Administrator and standard, always at least one administrator</td></tr>
+<tr><td>5. A session's processes</td><td>A group word in Nebula, ended as one</td></tr>
+<tr><td>6. The machine's settings</td><td>Network, VPN, servers, time zone, display, power, sandboxes, in <code>/Kosmos/Settings</code></td></tr>
+<tr><td>7. An administrator and other homes</td><td>No way in</td></tr>
+<tr><td>8. Removing a person</td><td>Ask; keep the files by default, reachable by nobody</td></tr>
+<tr><td>9. A shared folder</td><td><code>/Home/Shared</code> for everybody</td></tr>
+<tr><td>10. Signing in at boot</td><td>Only with one person and no password</td></tr>
+<tr><td>11. Unsaved work at log out</td><td>As shutting down: the window asks, the log out waits</td></tr>
+<tr><td>12. Sound from a session behind</td><td>Muted (U8)</td></tr>
+<tr><td>13. Telnet's question</td><td><code>login:</code> only with more than one person</td></tr>
+<tr><td>14. A guest</td><td>Later, after U8</td></tr>
+<tr><td>15. <code>design.md</code>'s line</td><td>Rewritten when this is agreed</td></tr>
+</table></div>
+</div>
+<script>
+(function () {
+  var screen = document.getElementById("screen"), wall = document.getElementById("wall");
+  var people = document.getElementById("people"), chosen = document.getElementById("chosen");
+  var pw = document.getElementById("pw"), input = document.getElementById("pwin"), msg = document.getElementById("msg");
+  var cface = document.getElementById("cface"), cwho = document.getElementById("cwho"), back = document.getElementById("back");
+  var foot = document.getElementById("foot"), clock = document.getElementById("clock"), corner = document.getElementById("corner");
+  var extra = document.getElementById("extra"), cap = document.getElementById("cap");
+  var who = null, tries = 0;
+
+  var P = {
+    diego: { name: "Diego", cls: "f1", pw: true },
+    ana:   { name: "Ana",   cls: "f2", pw: true },
+    ben:   { name: "Ben",   cls: "f3", pw: false }
+  };
+
+  var CAPS = {
+    row: "At boot, before anybody's home is open. The lock is drawn by a window manager the shell started with no <code>/Home</code> at all, in the machine's look, and its only screen is this. The row is the keyring's list of people: a picture, a name, and whether each has a password. Choose one, with the pointer or the arrows and Return. Every password here is <code>kosmos</code>.",
+    chosen: "Ana chosen: her picture, her name and her field. Escape or <i>Other people</i> goes back to the row. Return posts her name and the password to the keyring, which checks it, opens her keyring, and tells init's shell that Ana signed in. Only then does the shell build her namespace and start her desktop.",
+    wrong: "A wrong password: the field shakes and empties. The waits after three wrong tries are counted per person, so guessing at Ana's slows guesses at Ana's and nobody else's.",
+    nopw: "Ben has no password, which a person may choose and which Preferences says plainly. Choosing his picture signs him in at once. His keyring is sealed with a key kept on the disk, as the one person's is today on a machine with no password.",
+    one: "A machine with one person is <code>login.md</code>'s lock, unchanged: no row and no name, only the password. That is every machine today, and the harness's disks, which have one person and no password and so go straight to the desktop.",
+    locked: "Ana pressed Super+L. The lock shows her, with her field ready. Until two people can be signed in at once (U8) the link under it is <i>Log Out...</i>. From U8 it is <i>Switch Person</i>, which leaves her windows running behind and shows the row."
+  };
+
+  function show(el, on) { el.hidden = !on; el.style.display = on ? "" : "none"; }
+
+  function choose(p, state) {
+    who = p; tries = 0;
+    var d = P[p];
+    show(people, false); show(chosen, true);
+    cface.className = "face " + d.cls; cface.textContent = d.name[0]; cwho.textContent = d.name;
+    pw.className = "pw"; input.disabled = false; input.value = "";
+    msg.className = "msg"; msg.textContent = "Type " + d.name + "'s password and press Return";
+    show(pw, true);
+    back.textContent = state === "locked" ? "Log Out... (U8: Switch Person)" : "Other people";
+    if (!d.pw) { show(pw, false); msg.textContent = "Signing in..."; setTimeout(function () { desktop(d); }, 700); }
+    else setTimeout(function () { input.focus(); }, 0);
+  }
+
+  function row() {
+    who = null;
+    show(people, true); show(chosen, false);
+  }
+
+  function set(s) {
+    document.querySelectorAll("#states button").forEach(function (b) { b.classList.toggle("on", b.dataset.s === s); });
+    extra.innerHTML = ""; wall.className = "wall"; screen.style.opacity = 1;
+    show(foot, true); show(clock, true); show(corner, true);
+    cap.innerHTML = CAPS[s];
+    clock.querySelector(".time").textContent = s === "locked" ? "23:05" : "21:47";
+    if (s === "row") row();
+    if (s === "chosen") choose("ana");
+    if (s === "wrong") { choose("ana"); tries = 1; msg.className = "msg bad"; msg.textContent = "Wrong password"; }
+    if (s === "nopw") choose("ben");
+    if (s === "locked") choose("ana", "locked");
+    if (s === "one") {
+      show(people, false); show(chosen, true);
+      cface.style.display = "none"; cwho.style.display = "none"; back.style.display = "none";
+      show(pw, true); input.disabled = false; input.value = ""; msg.className = "msg"; msg.textContent = "Type the password and press Return";
+      who = "diego";
+      return;
+    }
+    cface.style.display = ""; cwho.style.display = ""; back.style.display = "";
+  }
+
+  function desktop(d) {
+    screen.classList.add("fade"); screen.style.opacity = 0;
+    setTimeout(function () {
+      screen.style.opacity = 1; wall.className = "wall sharp";
+      show(people, false); show(chosen, false); show(foot, false); show(clock, false); show(corner, false);
+      extra.innerHTML = '<div class="bar"><b>Kosmos</b><span>Tracker</span><span>Terminal</span><span class="r">Sun 29 Nov 21:48</span></div>' +
+        '<div class="whoami" style="right:130px"><i class="' + d.cls + '"></i>' + d.name + '</div>' +
+        '<div class="ghost" style="left:70px;top:70px;width:300px;height:200px;opacity:.55"></div>' +
+        '<div class="ghost" style="left:560px;top:120px;width:320px;height:240px;opacity:.55"></div>' +
+        '<div style="position:absolute;bottom:14px;width:100%;text-align:center;font-size:12px;opacity:.9">' + d.name + "'s desktop: their /Home, their look, their keyring. " +
+        '<u style="cursor:pointer" id="logout">Log out ' + d.name + '</u></div>';
+      document.getElementById("logout").onclick = function () { set("row"); };
+    }, 260);
+  }
+
+  function attempt() {
+    if (input.disabled || !who) return;
+    var v = input.value;
+    pw.className = "pw checking"; input.disabled = true; msg.className = "msg"; msg.textContent = "Checking...";
+    setTimeout(function () {
+      input.disabled = false; pw.className = "pw";
+      if (v === "kosmos") { desktop(P[who]); return; }
+      tries += 1; input.value = "";
+      void pw.offsetWidth; pw.className = "pw shake";
+      msg.className = "msg bad"; msg.textContent = "Wrong password";
+    }, 260);
+  }
+
+  document.querySelectorAll(".person").forEach(function (b) { b.onclick = function () { choose(b.dataset.p); }; });
+  back.onclick = function () { if (back.textContent.indexOf("Log Out") === 0) { set("row"); } else { row(); } };
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") attempt();
+    if (e.key === "Escape") { if (who && document.getElementById("cwho").style.display !== "none") row(); else input.value = ""; }
+  });
+  document.getElementById("go").onclick = attempt;
+  document.querySelectorAll("#states button").forEach(function (b) { b.onclick = function () { set(b.dataset.s); }; });
+  document.getElementById("addbtn").onclick = function () { document.getElementById("addsheet").scrollIntoView({ behavior: "smooth", block: "center" }); };
+
+  var n = 10, lc = document.getElementById("lcount");
+  setInterval(function () { n = n <= 1 ? 10 : n - 1; lc.textContent = n; }, 1000);
+
+  set("row");
+})();
+</script>
+</body>
+</html>

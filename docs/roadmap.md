@@ -3760,9 +3760,24 @@ the BeOS Bible's shape, with his remaining questions kept in the pages as
 comments. Its cover is `docs/bookcover.html`, in **two
 versions**, Day and Night, titled **The Kosmos Operating System** with
 *The Kosmos Book* beneath ("might sound like is a book of cosmos"), and no
-monospace on it. Still to build: the suite that types every example, the
-image carrying it, the launcher and the desktop icon, and the cover as the
-book's opening page.
+monospace on it. **The image carries it since 0.12.155** (29 November):
+`BOOK_FILES` in the Makefile, kept in its folders by `assets2c.py
+--root`, shown by binfs as `/Kosmos/Documentation/book/` beside the IDE's
+and Cafesa3D's tutorials its pages link to, its faces from `/Kosmos/Fonts`;
+`book` opens it in JetSki (`book using/files` a page), from the menu as
+*The Kosmos Book* and from a launcher Tracker puts back on the desktop
+like Drive. Still to build: the suite that types every example, and the
+cover as the book's opening page.
+
+**The default desktop, 29 November 2026** (Diego: "the default desktop is
+astra, with the new starlight theme and bottom centred bar and floating
+dock"): Starlight is `themes.order[1]`, the look a machine that chose
+nothing wears, and the dock floats by default (`settings.lua`,
+`deskbar.lua`). The picture tools - `book_shots.py`, `site_shots.py`,
+`run_gallery.py` - had shown the suites' desktop, the bar at the top from
+the harness's `opt/kosmos/bar=top` and the look set to Night ("all
+screenshtots are taken using the wrong desktop layout"); they now start
+Astra whole and wear the default look unless `--look` says otherwise.
 
 **AGREED on 29 November 2026 - a how-to for the shell.** Diego: "also
 when done please write a document on how-to use the kosmos shell with
@@ -13057,6 +13072,47 @@ hook-up lands:
   better)": capabilities are how it is built, so that line moves when this
   is designed. Designed first, `docs/multiuser.md` with a mockup of the
   lock's people, agreed before code.
+- **Android applications, by Waydroid in a sandbox of its own - AGREED
+  on 29 November 2026** (Diego: "Also the android app a support with
+  waydroid per your suggestion"; `docs/android.md`, route (a), D1-D7 as
+  proposed). A1 binder in the guest (Alpine's `lts` kernel), A2 Android
+  booted headless, A3 its screen in a Kosmos window by `cage`, all under
+  QEMU first; A4 the M700's number, which decides what follows: A5 more
+  processors, A6 sound - both Linux's gain too - A7 ARM applications on
+  the PCs, A8 Android as Kosmos sees it (drawn first, as every app is),
+  A9 3D by venus, A10 a window per application. Begun the same night: a
+  lane on A1-A3's scripts, the main session running them.
+- **Telnet stays on by default** (Diego, 29 November 2026: "Telnet
+  shouldn't be opened by default when installujy kosmos", then, the same
+  evening, "Leave Telnet on"). A stick keeps `USB_TELNETD ?= 23`; the
+  login's L4 is what closes it to strangers, by asking the password.
+  **And off in a release** (the same evening: "Is good for testiny but
+  when we build releases we switch it off because is a security hazard"):
+  a development build - a stick handed over, the M700's netboot, the
+  suites - keeps it; anything published for another computer to run, the
+  QEMU release and a release stick, is built with `RELEASE=1`, which
+  empties `USB_TELNETD` and refuses a `telnetd` word in `KOSMOS_ARGS`, so
+  no release listens on the network until somebody turns it on in Servers.
+- **An installer: Kosmos onto a machine's own disk** (Diego, 29 November
+  2026: "we neee to create an installer for kosmos so it can be installed
+  on a hard drive"). Today Kosmos runs from a stick or the network, with
+  `/Home` on a stick's partition or one made by hand on a SATA disk. The
+  installer is an application, started from a stick, that puts Kosmos on
+  an internal disk and makes it boot from there: choosing the disk (or free
+  space beside another system), the GPT partitions - the EFI system
+  partition with Kosmos's loader and image, and `/Home` - the boot entry,
+  and the first person's choices (the login's password, the look, the
+  network). It is (7), booting from its own disk, and where (7)'s two
+  slots - an update written beside the running system, kept if it boots -
+  are decided. An application, so designed first: its feature set,
+  `docs/installer.md`, `docs/installer.html`,
+  `docs/installer-architecture.png`, agreed before code.
+  **Designed and agreed the same night** (Diego: "Installer looks great",
+  "So insaller goes after the current queue of agreed items"): the four
+  documents are written, the decisions D1-D12 taken as recommended there,
+  and the steps I1-I13 wait behind what was already agreed - the shell's
+  S4 onward, login L1-L8, the clipboard, multi-user - and start then, with
+  I1, the Partition Kit.
 
 **The order proposed before**, superseded by the one above: JetSki finished, Wi-Fi, sleep
 and wake, M6, updates with a way back, then login and encryption. And the

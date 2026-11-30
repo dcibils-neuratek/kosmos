@@ -46,6 +46,9 @@ local themes = {}
 -- amber minimise sits on its own colour there; Endeavour's tab is a light
 -- blue the three read cleanly on. Being first is the whole of being the
 -- default: the window manager and Preferences both take `order[1]`.
+-- **Starlight first since 29 November 2026**, when its desktop was removed
+-- and its colours kept as a look (Diego: "the default desktop is astra,
+-- with the new starlight theme and bottom centred bar and floating dock").
 -- Night, the sixth (`roadmap.md`, a dock at the bottom): offered beside
 -- the others, never the default.
 --
@@ -62,8 +65,8 @@ local themes = {}
 --
 -- **Liquid Glass and Liquid Glass Night on 18 November** (`docs/astra.md`,
 -- *Liquid Glass*, L1): today's Astra made of glass, light and dark.
-themes.order = { "endeavour", "plex", "plexnight", "classic", "studio", "night",
-                 "aurora", "amethyst", "ember", "sakura", "meadow", "starlight",
+themes.order = { "starlight", "endeavour", "plex", "plexnight", "classic", "studio", "night",
+                 "aurora", "amethyst", "ember", "sakura", "meadow",
                  "liquidglass", "liquidglassnight" }
 
 -- What each is called where a person reads it.
