@@ -3807,6 +3807,12 @@ is stamped on it - **built in 0.12.143** (`testing.md` 18.1060). Next G2,
 the DSP Kit. After step 4 of *Servers and drivers restarted*, between
 its servers.
 
+**`run_jetski.py`'s menu read on half a line** (`testing.md` 18.1074).
+`menued` waits for "jetski: the menu at" and then reads the whole line with
+its rows; once, the prefix had arrived and the rest had not, and the regex
+found nothing (`'NoneType' object has no attribute 'group'`). The wait
+should be for the line's end - the regex itself - as `K.wait_line` does.
+
 **x86-film-load runs dry once in about half its runs** (`testing.md`
 18.1056): the film's sound under four display-band spinners, the Playback
 Kit's input empty for one period. Measured on 0.12.136's sources as well, so
@@ -13063,8 +13069,11 @@ hook-up lands:
   Mac OS does"): `multiuser.md`'s *At the lock*, built with U3-U4. **L4,
   Preferences' Lock page, built in 0.12.166** (18.1073): Set, Change and
   Remove through the window manager's own sheets, the switch for signing in
-  at boot, *Lock after*, and what a check costs, measured. Then L5, Telnet
-  asking, and U1-U2.
+  at boot, *Lock after*, and what a check costs, measured. **L5, Telnet
+  asking, built in 0.12.167** (18.1074): `Password:` behind `WILL ECHO`,
+  checked on a thread of the Crypto Kit's so the other sessions go on, the
+  keyring's per-address waits, and a `telnetd` started by hand refused on a
+  machine with no password. Then U1-U2.
 - **(2) the clipboard, made universal** (Diego: "cut copy and paste
   shpuld be universal in kosmos", "every app should support it"). Every
   application answers Cut, Copy, Paste and Select All: text where there is
@@ -13408,7 +13417,15 @@ a roadmap question; nothing decided. What it would take, honestly:
 - **SSH**, in layers with test vectors at each: the binary packet protocol,
   Curve25519, ChaCha20-Poly1305, userauth, channels. The one place here
   where a bug is *silent* — a wrong nonce keeps working and is not secure —
-  so "it connected" is not evidence.
+  so "it connected" is not evidence. **Asked for, 30 November 2026** (Diego: "Can we do ssh client
+  and server so we stop using Telnet at some point?"; "Yes" to its design
+  first): an SSH Kit in C that `sshd` and an `ssh` client both use; the Mac
+  speaking to it with its own `ssh` and `sftp`, and `kosmos_telnet.py`
+  retired; sign-in by the machine's password through the keyring's `login`
+  door (L5) or a key kept in the keyring; Telnet kept until SSH passes the
+  suites, then gone. `docs/ssh.md` - feature set, architecture, eight
+  decisions, steps S1-S8 - and `docs/ssh-architecture.png`, written on 30
+  November for Diego to agree; no code before he does.
 - **Get Info**, and editing attributes from the desktop. The query engine
   works and nothing writes an attribute, so the search box finds only what
   `attr` put there.

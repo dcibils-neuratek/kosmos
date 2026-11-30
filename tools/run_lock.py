@@ -201,6 +201,8 @@ def main():
               "the keyring did not keep the person", guest.seen[mark:])
         guest.wait_for("wm: window Deskbar at ", "the bar")
         guest.wait_for("telnetd: on port ", "telnetd listening")
+        # Telnet asks for the password once there is one (login L5).
+        os.environ["KOSMOS_PASSWORD"] = PASSWORD
         session = S.connect(telnet)
         said = session.run("locktest state").decode(errors="replace")
         check("state open" in said, "the keyring is not open after the sheet", said)

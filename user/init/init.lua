@@ -1422,7 +1422,7 @@ local function new_namespace()
   --
   local BIN_NAME_MAX = 64                 -- has to match binproto.h
   local BIN_REQUEST  = "<I4I4c" .. BIN_NAME_MAX   -- op, offset, name
-  local BIN_NEEDS_MAX = 16                -- has to match binproto.h
+  local BIN_NEEDS_MAX = 20                -- has to match binproto.h
   local BIN_HEAD     = "<I4I4I4I4I4I4c16c16" .. string.rep("c16", BIN_NEEDS_MAX) .. "c32c40c32"
 
   assert(#string.pack(BIN_REQUEST, 0, 0, "") == 8 + BIN_NAME_MAX,
@@ -4675,10 +4675,19 @@ end
 -- The keyring's `lock` and `login` doors (`docs/login.md`, L2), to
 -- `locktest` alone, and only when the boot line asks for the suite's mode:
 -- on a machine in use nobody at the prompt is handed either. The lock
--- screen has its own grant, `lock` to `wm.lua` (`windowserver_grant`, L3);
--- Telnet and VNC (L5) get theirs when they are built.
+-- screen has its own grant, `lock` to `wm.lua` (`windowserver_grant`, L3),
+-- and `login` its own below (L5).
 local function locktest_grant(path)
   return path == "/Kosmos/Programs/locktest.lua" and sys.boot("opt/kosmos/locktest") == "1"
+end
+
+-- The keyring's `login` door (`docs/login.md` L5): to `telnetd`, which asks
+-- a connection for the machine's password and has the keyring CHECK it, and
+-- to the window manager only to pass on, since the Servers window starts
+-- `telnetd` through it. `vncd` joins with L6. A yes on this door unseals
+-- nothing; the window manager already holds `lock`, which does.
+local function login_grant(path)
+  return path == "/Kosmos/Programs/telnetd.lua" or path == "/Kosmos/Programs/wm.lua"
 end
 
 local function keyring_grant(path)
@@ -4765,6 +4774,9 @@ local SPAWN_GRANTED = {
   -- The keyring's `lock` door, the lock screen's (`docs/login.md` L3): to
   -- the window manager alone, which draws the lock and owns every key.
   lock = { "lock", windowserver_grant },
+  -- And `login`, Telnet's (L5): held as `logintest`, the name it had when
+  -- `locktest` was its only user.
+  login = { "logintest", login_grant },
   pad = { "pad", windowserver_grant },                     -- the desktop's (F7)
   ["pad-test"] = { "padtest", padtest_grant },             -- the suite's (F7)
 }
@@ -6786,15 +6798,13 @@ if role == ROLE_INIT then
   local KEYRING_VPN_EP = sys.endpoint()
   -- The keyring's `lock` and `login` doors (`docs/login.md`, L2): the
   -- password that seals it, and a remote login's check of that password.
-  -- The shell holds `lock` always, to hand to the window manager for the
-  -- lock screen (L3), and to `locktest` in the suite's mode; `login` only
-  -- in that mode, and a door of nobody's otherwise, so its list keeps no
-  -- gap.
+  -- The shell holds both always: `lock` to hand to the window manager for
+  -- the lock screen (L3), `login` to `telnetd` (L5), directly or through
+  -- the window manager, and both to `locktest` in the suite's mode.
   local KEYRING_LOCK_EP = sys.endpoint()
   local KEYRING_LOGIN_EP = sys.endpoint()
-  local LOCKTEST_MODE = sys.boot("opt/kosmos/locktest") == "1"
   local LOCK_TEST_EP = KEYRING_LOCK_EP
-  local LOGIN_TEST_EP = LOCKTEST_MODE and KEYRING_LOGIN_EP or sys.endpoint()
+  local LOGIN_TEST_EP = KEYRING_LOGIN_EP
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
 
@@ -8360,7 +8370,8 @@ if role == ROLE_RUNNER then
     -- for the window manager, whose lock screen it is (L3).
     lock_door = (locktest_grant(req.path) and req.locktest)
                 or (windowserver_grant(req.path) and req.lock) or nil,
-    login_door = locktest_grant(req.path) and req.logintest or nil,
+    login_door = (locktest_grant(req.path) or req.path == "/Kosmos/Programs/telnetd.lua")
+                 and req.logintest or nil,
 
     -- Where the caller thought it was. The working directory is the
     -- shell's idea and servers know nothing about it, so it travels with

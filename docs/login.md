@@ -20,7 +20,7 @@ behind its `lock` and `login` doors, and `x86-lock-keyring` holding it with
 harness - held by `x86-lock` with 17 checks (18.1069); and D16's user name in
 0.12.163, on the sheet and at the lock, kept in `/Keyring/people` (18.1070); and D17, the person's picture, chosen from ten on the sheet and shown at the lock, in 0.12.164 (18.1071); D18, signing in at
 boot, in 0.12.165 (18.1072); and L4, Preferences' Lock page, in 0.12.166
-(18.1073). Until L5, Telnet does not ask for the password.
+(18.1073); and L5, Telnet asking for the password, in 0.12.167 (18.1074).
 
 **In short.** Kosmos asks for **a user name and a password** (D16, which
 replaced "one password and no user name" on 30 November 2026). The name is
@@ -585,7 +585,26 @@ Each step leaves the machine working, and a test that is never deleted.
 - **L5. `telnetd` asks.** `needs login`, `Password:` with `WILL ECHO`, the
   per-address waits, and the boot word's exception. `kosmos_telnet.py`
   gains the Keychain and `KOSMOS_PASSWORD`. `run_telnetd.py` gains a run
-  on a disk that has a password: a wrong one, then a right one.
+  on a disk that has a password: a wrong one, then a right one. **Built in
+  0.12.167** (18.1074). A connection to a machine with a password is
+  asked `Password:` behind `WILL ECHO`, and what is typed goes into a
+  `crypto.secret()` and to the keyring's `login` door with the address it
+  came from, as a number. The check is made on a thread of the Crypto
+  Kit's (`secret:send_later`), so the sessions already in go on being
+  answered while Argon2id runs: `telnetd` is one loop for every
+  connection, and a check that held it would hold them all. A wrong
+  password is said and asked again; the third wrong, or a wait the keyring
+  names, closes the connection. The waits are the keyring's per address,
+  so the network's tries never touch the keyboard's. **The boot word's
+  exception**: a `telnetd` started at the prompt or from the Servers
+  window on a machine with no password refuses to serve, and says to set
+  one on the Lock page; one started by `opt/kosmos/telnetd` - a
+  development stick, a network boot, the suites - serves without asking,
+  and says so first. `kosmos_telnet.py` answers `Password:` from
+  `KOSMOS_PASSWORD` or the Mac's Keychain, item `kosmos-<host>`, and stops
+  rather than guess again. *Over the network* on the Lock page is not
+  built: its one row, which addresses may try, waits for SSH
+  (`docs/ssh.md`).
 - **L6. The screen's password into the keyring.** `KEY_KIND_VNC`, a `vnc`
   door, `servers.lua`'s field becoming *Set Screen Password...*. On upgrade,
   a password found in `/Home/Preferences/servers` is moved into the keyring
@@ -659,7 +678,8 @@ it. The M700 and T14 numbers for *The parameters* are not taken.
    `sys.endpoint()`s beside the others, on the end of the keyring's start
    list (line 7212). Then:
    - `lock_grant`, `windowserver_grant`'s test, for L3's `wm.lua`;
-   - `login_grant` for `telnetd.lua` and `vncd.lua`, at L5;
+   - `login_grant` for `telnetd.lua`, at L5, and for `wm.lua`, which hands
+     the door on through its runners; `vncd.lua`'s at L6;
    - for the suite, `locktest_grant(path)`: `path ==
      "/Kosmos/Programs/locktest.lua" and sys.boot("opt/kosmos/locktest") ==
      "1"`, and both doors handed to `locktest` alone through it, as `padtest`

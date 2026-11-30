@@ -335,19 +335,23 @@ static void field(lua_State *L, const char *name, uint32_t value)
     lua_setfield(L, -2, name);
 }
 
-static int l_secret_send(lua_State *L)
+/*
+ * The request a `send` makes, filled in `out` from the secret at 1, the
+ * door at 2, the op at 3 and the options at 4. The secret and a fresh one
+ * are cleared once their bytes are in it, whatever follows.
+ */
+static void fill_request(lua_State *L, struct message *out)
 {
     struct crypto_secret *s = secret_at(L, 1);
-    lua_Integer door = luaL_checkinteger(L, 2);
     lua_Integer op = luaL_checkinteger(L, 3);
-    struct lock_request *rq = (struct lock_request *)lock_out.data;
-    const struct lock_reply *rp = (const struct lock_reply *)lock_back.data;
+    struct lock_request *rq = (struct lock_request *)out->data;
     struct crypto_secret *fresh = NULL;
     const char *hint = NULL, *name = NULL, *full = NULL, *picture = NULL;
     size_t hint_bytes = 0, name_bytes = 0, full_bytes = 0, picture_bytes = 0;
     lua_Integer from = 0, notify = -1;
     int at_boot = 0;
-    long called;
+
+    (void)luaL_checkinteger(L, 2);
 
     if (!lua_isnoneornil(L, 4)) {
         luaL_checktype(L, 4, LUA_TTABLE);
@@ -389,14 +393,15 @@ static int l_secret_send(lua_State *L)
         || picture_bytes >= LOCK_PICTURE_MAX) {
         crypto_secret_clear(s);
         if (fresh != NULL) crypto_secret_clear(fresh);
-        return luaL_error(L, "secret:send: a hint is at most %d bytes, a name %d, a picture's name %d",
-                          (int)LOCK_HINT_MAX, (int)LOCK_NAME_MAX, (int)LOCK_PICTURE_MAX - 1);
+        luaL_error(L, "secret:send: a hint is at most %d bytes, a name %d, a picture's name %d",
+                   (int)LOCK_HINT_MAX, (int)LOCK_NAME_MAX, (int)LOCK_PICTURE_MAX - 1);
+        return;
     }
 
-    memset(&lock_out, 0, sizeof lock_out);
-    lock_out.length = sizeof *rq;
+    memset(out, 0, sizeof *out);
+    out->length = sizeof *rq;
     if (notify >= 0) {
-        lock_out.cap_plus_one = (uint32_t)notify + 1u;
+        out->cap_plus_one = (uint32_t)notify + 1u;
     }
 
     rq->op = (uint32_t)op;
@@ -426,12 +431,15 @@ static int l_secret_send(lua_State *L)
 
     crypto_secret_clear(s);
     if (fresh != NULL) crypto_secret_clear(fresh);
+}
 
-    called = kosmos_call((long)door, &lock_out, &lock_back);
-    memset(&lock_out, 0, sizeof lock_out);
+/* The keyring's answer, as a table; `back` is zeroed after. */
+static int push_reply(lua_State *L, long called, struct message *back)
+{
+    const struct lock_reply *rp = (const struct lock_reply *)back->data;
 
-    if (called != 0 || lock_back.length < sizeof *rp) {
-        memset(&lock_back, 0, sizeof lock_back);
+    if (called != 0 || back->length < sizeof *rp) {
+        memset(back, 0, sizeof *back);
         lua_pushnil(L);
         lua_pushstring(L, "the keyring's door did not answer");
         return 2;
@@ -458,8 +466,113 @@ static int l_secret_send(lua_State *L)
     lua_pushlstring(L, rp->hint, rp->hint_bytes <= LOCK_HINT_MAX ? rp->hint_bytes : 0);
     lua_setfield(L, -2, "hint");
 
-    memset(&lock_back, 0, sizeof lock_back);
+    memset(back, 0, sizeof *back);
     return 1;
+}
+
+static int l_secret_send(lua_State *L)
+{
+    lua_Integer door = luaL_checkinteger(L, 2);
+    long called;
+
+    fill_request(L, &lock_out);
+    called = kosmos_call((long)door, &lock_out, &lock_back);
+    memset(&lock_out, 0, sizeof lock_out);
+    return push_reply(L, called, &lock_back);
+}
+
+/*
+ * **A send whose answer is collected later** (`docs/login.md` L5): the call
+ * made on a thread of this kit's, and `call:result()` nil until the keyring
+ * has answered. For a door that holds its reply - `login`'s CHECK, which
+ * runs Argon2id first - from a program that serves others in one loop:
+ * `telnetd` asks for a connection's password and goes on answering every
+ * other session, so only the connection that asked waits, as the design
+ * says it should.
+ *
+ * The thread runs only C - the call, then a flag - and never touches Lua.
+ * The call's buffers are its own, in the userdata, which is anchored in
+ * the registry while the thread may still write to it: a call dropped
+ * before its answer is kept until the answer arrives, and freed after the
+ * next `result()` of any call finds it done.
+ */
+#define CALL_MT "kosmos.crypto.call"
+
+struct crypto_call {
+    struct message out, back;
+    long door;
+    long called;
+    long thread;
+    int done;                   /* written by the thread, read here */
+    int collected;              /* the reply given, and the thread waited for */
+    int anchor;                 /* LUA_NOREF once the registry lets it go */
+};
+
+static void call_worker(unsigned long arg)
+{
+    struct crypto_call *c = (struct crypto_call *)(uintptr_t)arg;
+    long called = kosmos_call(c->door, &c->out, &c->back);
+
+    memset(&c->out, 0, sizeof c->out);
+    c->called = called;
+    __atomic_store_n(&c->done, 1, __ATOMIC_RELEASE);
+    kosmos_thread_exit(0);
+}
+
+static int l_secret_send_later(lua_State *L)
+{
+    lua_Integer door = luaL_checkinteger(L, 2);
+    struct crypto_call *c = lua_newuserdatauv(L, sizeof *c, 0);
+
+    memset(c, 0, sizeof *c);
+    c->anchor = LUA_NOREF;
+    luaL_setmetatable(L, CALL_MT);
+
+    /* The request reads the arguments at 1 to 4; the call is above them. */
+    fill_request(L, &c->out);
+    c->door = (long)door;
+
+    /* Anchored before the thread exists, so it is never collected under it. */
+    lua_pushvalue(L, -1);
+    c->anchor = luaL_ref(L, LUA_REGISTRYINDEX);
+
+    c->thread = kosmos_thread_start(call_worker, (unsigned long)(uintptr_t)c);
+    if (c->thread < 0) {
+        memset(&c->out, 0, sizeof c->out);
+        luaL_unref(L, LUA_REGISTRYINDEX, c->anchor);
+        c->anchor = LUA_NOREF;
+        c->collected = 1;
+        lua_pushnil(L);
+        lua_pushstring(L, "no thread for the call");
+        return 2;
+    }
+
+    return 1;
+}
+
+static int l_call_result(lua_State *L)
+{
+    struct crypto_call *c = luaL_checkudata(L, 1, CALL_MT);
+
+    if (c->collected) {
+        lua_pushnil(L);
+        lua_pushstring(L, "already collected");
+        return 2;
+    }
+
+    if (!__atomic_load_n(&c->done, __ATOMIC_ACQUIRE)) {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    (void)kosmos_thread_wait((unsigned long)c->thread);
+    c->collected = 1;
+    if (c->anchor != LUA_NOREF) {
+        luaL_unref(L, LUA_REGISTRYINDEX, c->anchor);
+        c->anchor = LUA_NOREF;
+    }
+
+    return push_reply(L, c->called, &c->back);
 }
 
 static int l_secret_gc(lua_State *L)
@@ -490,6 +603,7 @@ void kosmos_crypto_kit(lua_State *L)
         { "length",     l_secret_length },
         { "same",       l_secret_same },
         { "send",       l_secret_send },
+        { "send_later", l_secret_send_later },
         { "__tostring", l_secret_tostring },
         { "__gc",       l_secret_gc },
         { "__close",    l_secret_gc },
@@ -500,6 +614,17 @@ void kosmos_crypto_kit(lua_State *L)
     lua_pushvalue(L, -1);
     lua_setfield(L, -2, "__index");
     luaL_setfuncs(L, methods, 0);
+    lua_pop(L, 1);
+
+    static const luaL_Reg call_methods[] = {
+        { "result", l_call_result },
+        { NULL, NULL }
+    };
+
+    luaL_newmetatable(L, CALL_MT);
+    lua_pushvalue(L, -1);
+    lua_setfield(L, -2, "__index");
+    luaL_setfuncs(L, call_methods, 0);
     lua_pop(L, 1);
 
     luaL_newmetatable(L, SECRET_MT);

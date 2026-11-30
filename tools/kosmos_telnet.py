@@ -26,6 +26,12 @@ write Lua apps in the Mac and push them to the m700").
 
 ADDRESS may be `host:port`; the port is 23 otherwise. `run` exits with the
 program's own exit code, which `telnetd` says when it is not zero.
+
+**A machine with a password asks for it** (`docs/login.md` L5). It is taken
+from `KOSMOS_PASSWORD`, or else from this Mac's Keychain, as a generic
+password whose service is `kosmos-<host>` - put there once with
+`security add-generic-password -s kosmos-<host> -a kosmos -w` - and never
+from a file in the repository.
 """
 
 import base64
@@ -33,10 +39,29 @@ import concurrent.futures
 import os
 import re
 import socket
+import subprocess
 import sys
 import time
 
 PROMPT = b"kosmos> "
+ASKED = b"Password: "
+# Telnet's option bytes - IAC, a verb, an option - which say nothing to a
+# reader of the text (`telnetd` offers WILL ECHO around a password).
+OPTION = re.compile(rb"\xff[\xfb-\xfe].")
+
+
+def password_for(host):
+    """The machine's password: the environment's, or the Keychain's."""
+    if os.environ.get("KOSMOS_PASSWORD"):
+        return os.environ["KOSMOS_PASSWORD"]
+
+    try:
+        found = subprocess.run(["security", "find-generic-password", "-s", "kosmos-" + host,
+                                "-w"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+    return found.stdout.rstrip("\n") if found.returncode == 0 else None
 
 
 class Session:
@@ -45,6 +70,8 @@ class Session:
         self.sock = socket.create_connection((host, int(port or 23)), timeout=10)
         self.timeout = timeout
         self.buffer = b""
+        self.host = host
+        self.answered = False
         self.until_prompt()                 # the banner, and the first prompt
 
     def until_prompt(self):
@@ -69,7 +96,26 @@ class Session:
                 raise ConnectionError("the machine closed the connection:\n"
                                       + self.buffer[-600:].decode(errors="replace"))
 
-            self.buffer += piece
+            self.buffer = OPTION.sub(b"", self.buffer + piece)
+
+            # Asked once, before the first prompt: answered, and what was
+            # asked taken out of what the caller reads.
+            at = self.buffer.find(ASKED)
+
+            if at >= 0 and self.answered:
+                raise PermissionError("the machine refused the password:\n"
+                                      + self.buffer[-300:].decode(errors="replace"))
+
+            if at >= 0:
+                secret = password_for(self.host)
+
+                if secret is None:
+                    raise PermissionError("the machine asks for a password: set KOSMOS_PASSWORD "
+                                          "or the Keychain's kosmos-%s" % self.host)
+
+                self.answered = True
+                self.buffer = self.buffer[:at] + self.buffer[at + len(ASKED):]
+                self.sock.sendall(secret.encode() + b"\r\n")
 
     def run(self, command):
         self.sock.sendall(command.encode() + b"\r\n")
@@ -132,7 +178,7 @@ def answers(host):
             s.settimeout(30)
             seen = b""
 
-            while (PROMPT not in seen and len(seen) < 8192
+            while (PROMPT not in seen and ASKED not in seen and len(seen) < 8192
                    and re.search(rb"Kosmos \d+\.\d+\.\d+", seen) is None):
                 piece = s.recv(4096)
 
@@ -140,6 +186,10 @@ def answers(host):
                     break
 
                 seen += piece
+
+            # A machine with a password asks before it says what it is.
+            if ASKED in seen:
+                return host, "? (asks for its password)"
 
             if b"Kosmos" in seen:
                 version = re.search(rb"Kosmos (\d+\.\d+\.\d+)", seen)

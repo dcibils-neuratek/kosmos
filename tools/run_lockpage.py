@@ -121,6 +121,8 @@ def main():
         check(set_ is not None, "the sheet did not set a password", guest.seen[mark:])
         guest.wait_for("wm: window Deskbar at ", "the bar")
         guest.wait_for("telnetd: on port ", "telnetd listening")
+        # Telnet asks for the password once there is one (login L5).
+        os.environ["KOSMOS_PASSWORD"] = PASSWORD
         session = S.connect(telnet)
         size["w"], size["h"] = R.parse_ppm(guest.screendump())[:2]
         session.put(PREFS.encode(), "/Temporary/prefs.lua")
@@ -214,6 +216,7 @@ def main():
         check(sheet is not None and closed is not None
               and "at_boot_off sheet done" not in guest.seen[mark:],
               "the turning-off sheet did not show and close on Escape", guest.seen[mark:])
+        os.environ["KOSMOS_PASSWORD"] = NEW if not control else PASSWORD
         said = S.connect(telnet).run("locktest state").decode(errors="replace")
         check(", at boot" in said, "Escape turned signing in at boot off", said)
         time.sleep(1)

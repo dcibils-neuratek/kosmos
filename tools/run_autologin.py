@@ -129,6 +129,8 @@ def main():
         locked = K.wait_line(guest, r"wm: locked \(key\), a password", mark, 20)
         check(locked is not None, "Super+L did not lock with a password", guest.seen[mark:])
 
+        # Telnet asks for the password once there is one (login L5).
+        os.environ["KOSMOS_PASSWORD"] = PASSWORD
         session = S.connect(telnet)
         said = session.run("locktest state").decode(errors="replace")
         check("state open" in said and ", at boot" in said,

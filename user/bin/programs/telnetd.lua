@@ -1,5 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
--- kosmos: needs network profile processes audio services
+-- kosmos: needs network profile processes audio services login
 -- telnetd: this machine's command line, over the network.
 --
 --   telnetd            on port 23
@@ -25,11 +25,20 @@
 -- stays plain text, a line in and lines out. Control-C arrives as a byte or
 -- as Telnet's interrupt, and is what `interrupted()` answers.
 --
--- **No key and no password: Diego's choice**, for a machine on his own
--- network - "no key, local network only". A connection from outside this
--- machine's own subnet is closed unanswered, and nothing beyond the router
--- can make one. Started by itself on a development stick
--- (`opt/kosmos/telnetd`), and by hand anywhere else; ended with `kill`.
+-- **The machine's password, when it has one** (`docs/login.md` L5): a
+-- connection is asked `Password:` before anything else, with the client's
+-- echo turned off for that one line (Telnet's `WILL ECHO`), and the keyring
+-- checks it on its `login` door, counting wrong tries per address apart
+-- from the keyboard's. Three wrong close the connection. The check is made
+-- on a thread of the Crypto Kit's (`secret:send_later`), so only the
+-- connection that asked waits for Argon2id; every other session goes on.
+-- **On a machine with no password** it serves only if the boot line
+-- started it (`opt/kosmos/telnetd`, D4) - whoever wrote that line chose it
+-- - and says so to each connection; started from the Servers window or at
+-- start, it refuses until a password is set in Preferences' Lock page.
+-- A connection from outside this machine's own subnet is closed
+-- unanswered, and nothing beyond the router can make one. Ended with
+-- `kill`.
 -- It does not ask the console for Control-C, which on the M700 would be
 -- the keyboard controller asked ten times a second (`testing.md` 18.287).
 --
@@ -49,6 +58,35 @@ local words = {}
 for w in tostring(args or ""):gmatch("%S+") do words[#words + 1] = w end
 
 local port = tonumber(words[1]) or 23
+local crypto = use("/Kosmos/Kits/crypto")
+
+--
+-- **Asked of the keyring** (`lockproto.h`): how the machine stands, on the
+-- `login` door init hands this program alone (`login_grant`). No door - a
+-- telnetd started by something that was not handed it - is a machine whose
+-- password cannot be checked, which is served only as one with none is.
+--
+local OP_STATE, OP_CHECK = 1, 8
+local ERR_NO_PASSWORD, ERR_WAIT, ERR_BUSY, ERR_WRONG = 3, 5, 6, 11
+local TRIES = 3                     -- wrong ones before the connection closes
+
+-- Started by the boot line, on its port: the one way a machine with no
+-- password serves a shell, as `vncd`'s `LENT_BY_BOOT` is for the screen.
+local BY_BOOT = tonumber(sys.boot("opt/kosmos/telnetd") or "") == port
+
+local function has_password()
+  if not login_door then return false end
+
+  local r = crypto.secret():send(login_door, OP_STATE)
+
+  return type(r) == "table" and r.state ~= 0
+end
+
+if not has_password() and not BY_BOOT then
+  print("telnetd: this machine has no password - set one in Preferences' "
+        .. "Lock page first; a shell for anyone on the network is not served")
+  return
+end
 
 --
 -- **What every program that serves the network begins with**, from
@@ -74,6 +112,7 @@ print(("telnetd: on port %d, at %s"):format(port, net:address()))
 
 local IAC, SB, SE = 255, 250, 240
 local WILL, WONT, DO, DONT = 251, 252, 253, 254
+local ECHO = 1                      -- Telnet's echo option (RFC 857)
 local IP = 244                      -- Telnet's "interrupt process"
 
 local PROMPT = "kosmos> "
@@ -160,7 +199,10 @@ local function take(s, bytes)
         s.partial = s.partial .. "\255"
         i = i + 1
       elseif command == DO or command == DONT then
-        if command == DO then
+        -- The client agreeing that this side echoes - while a password is
+        -- asked, which is when this offered it - is not refused: refusing
+        -- would take the offer back and the password would show.
+        if command == DO and not (option == ECHO and s.asking) then
           s.out = s.out .. string.char(IAC, WONT, option)
         end
         i = i + 2
@@ -454,9 +496,20 @@ local function serve_console(s)
   end
 end
 
+-- `Password:`, with the client's echo turned off for its one line.
+local function ask(s)
+  print(("telnetd: %s asked for the password"):format(ipv4.text(s.from)))
+  s.asking = true
+  s.out = s.out .. string.char(IAC, WILL, ECHO) .. "Password: "
+end
+
+-- Checks a closed connection left behind, collected as they finish: the
+-- kit keeps each until its answer is read.
+local orphans = {}
+
 local function open(conn, from)
   local s = { conn = conn, from = from, ep = sys.endpoint(), cwd = "/Home",
-              out = "", partial = "", lines = {}, interrupts = 0 }
+              out = "", partial = "", lines = {}, interrupts = 0, tries = 0 }
 
   if not s.ep then
     conn:write("telnetd: no endpoint for a console\r\n")
@@ -475,13 +528,109 @@ local function open(conn, from)
   net:tell_connected(from, "Command line opened from " .. ipv4.text(from),
                      "by Telnet - it can run programs on this machine")
 
+  -- A machine with a password asks for it first; one with none serves
+  -- only because the boot line said to, and says what that means.
+  if has_password() then
+    ask(s)
+    return
+  end
+
+  if not BY_BOOT then
+    send(s, "This machine has no password, and this command line was not "
+            .. "started by its boot line: set a password in Preferences' Lock page.\n")
+    s.leaving = true
+    return
+  end
+
+  send(s, "This machine has no password: anyone on this network has this shell.\n")
+
   -- What machine this is, as a Terminal starts; the prompt comes when it ends.
   launch(s, "neofetch")
+end
+
+-- The line typed at `Password:`, to the keyring - on the kit's thread, so
+-- this loop goes on serving every other session while the hash runs. The
+-- line was a Lua string, as every line here is; it is handed over and
+-- dropped (`docs/login.md`, *One place where Lua does hold the password*).
+local function check(s, line)
+  s.out = s.out .. string.char(IAC, WONT, ECHO) .. "\r\n"
+
+  local secret = crypto.secret()
+
+  if not secret:add(line) then
+    send(s, "That is longer than any password here.\n")
+    s.tries = s.tries + 1
+    if s.tries >= TRIES then s.leaving = true else ask(s) end
+    return
+  end
+
+  -- The keyring counts tries by address, as the number four bytes make
+  -- (`lockproto.h`, `from`); `s.from` is the bytes the stack carries.
+  local from = #s.from == 4 and string.unpack(">I4", s.from) or 0
+  local call, why = secret:send_later(login_door, OP_CHECK, { from = from })
+
+  if not call then
+    send(s, "The password could not be checked: " .. tostring(why) .. "\n")
+    s.leaving = true
+    return
+  end
+
+  s.call = call
+  print(("telnetd: %s: the password with the keyring"):format(ipv4.text(s.from)))
+end
+
+-- The keyring's answer to a connection's password, once it has one.
+local function checked(s)
+  local r = s.call:result()
+
+  if r == nil then return end
+
+  s.call = nil
+
+  if type(r) ~= "table" then
+    send(s, "The keyring did not answer.\n")
+    s.leaving = true
+  elseif r.error == 0 then
+    s.asking = false
+    print(("telnetd: %s signed in"):format(ipv4.text(s.from)))
+    net:note(ipv4.text(s.from) .. "  signed in")
+    launch(s, "neofetch")
+  elseif r.error == ERR_WRONG then
+    s.tries = s.tries + 1
+    print(("telnetd: %s: a wrong password, %d"):format(ipv4.text(s.from), s.tries))
+    if s.tries >= TRIES or r.wait > 0 then
+      send(s, "Wrong password. Too many tries; the connection is closed.\n")
+      s.leaving = true
+    else
+      send(s, "Wrong password.\n")
+      ask(s)
+    end
+  elseif r.error == ERR_WAIT then
+    print(("telnetd: %s: asked to wait %d s"):format(ipv4.text(s.from), r.wait))
+    send(s, ("Too many wrong tries from here; try again in %d seconds.\n"):format(r.wait))
+    s.leaving = true
+  elseif r.error == ERR_BUSY then
+    send(s, "The keyring is checking another password; type it again.\n")
+    ask(s)
+  elseif r.error == ERR_NO_PASSWORD then
+    -- The password was removed while this was asked: as a machine with none.
+    s.asking = false
+    if BY_BOOT then
+      launch(s, "neofetch")
+    else
+      send(s, "This machine has no password any more; set one first.\n")
+      s.leaving = true
+    end
+  else
+    send(s, ("The password could not be checked (%d).\n"):format(r.error))
+    s.leaving = true
+  end
 end
 
 local function close(at)
   local s = sessions[at]
 
+  if s.call then orphans[#orphans + 1] = s.call end
   s.conn:close()
   sys.destroy(s.ep)
   table.remove(sessions, at)
@@ -516,8 +665,14 @@ while true do
     reading[#reading + 1] = s.conn
 
     if #s.out > 0 then writing[#writing + 1] = s.conn end
-    if s.child then running = true end
+    if s.child or s.call then running = true end
   end
+
+  -- A closed connection's check, collected when the keyring answers it.
+  for i = #orphans, 1, -1 do
+    if orphans[i]:result() ~= nil then table.remove(orphans, i) end
+  end
+  if #orphans > 0 then running = true end
 
   -- A child's output arrives on its console, which the network cannot wake
   -- this for: a tick while one runs, a tenth of a second otherwise.
@@ -579,8 +734,18 @@ while true do
       end
     end
 
+    -- The password: its answer, or the line that is it. Nothing else is
+    -- read from a connection until it is right.
+    if s.call then
+      checked(s)
+    elseif s.asking and not s.leaving and #s.lines > 0 then
+      check(s, table.remove(s.lines, 1))
+    end
+
     -- A line for a program that asked, or for this session to run.
-    if s.receiving then
+    if s.asking or s.call then
+      -- still asking
+    elseif s.receiving then
       -- still arriving
     elseif s.reader and #s.lines > 0 then
       pcall(sys.reply_raw, s.reader,

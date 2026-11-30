@@ -17,7 +17,13 @@ Each check is something the M700 will be asked to do:
   - a program that reads a line, given the next one typed;
   - a program that fails, and its exit code said;
   - Control-C, as Telnet's interrupt, reaching a program that asks;
-  - a name that is no program, said so.
+  - a name that is no program, said so;
+  - and the machine's password (`docs/login.md` L5): with none, a telnetd
+    started at the prompt rather than by the boot line refuses to serve;
+    with one set, a new connection is asked `Password:` behind `WILL
+    ECHO`, a right one lets it in, a wrong one asks again, the third wrong
+    from an address closes it and the next is told to wait - while a
+    session already in goes on answering during a check.
 
 Usage: run_telnetd.py IMAGE
 """
@@ -36,6 +42,7 @@ sys.path.insert(0, HERE)
 import scratch                                              # noqa: E402
 
 BLOB = bytes(range(256)) * 300          # every byte, 255 among them
+PASSWORD = "telnet-lock"
 
 PROBES = {
     "ask.lua": 'print("ASK?")\nprint("GOT " .. tostring(fs.read("/Devices/console")))\n',
@@ -160,7 +167,80 @@ def talk(port):
             time.sleep(1)
 
     results["again"] = again.run("hello").decode(errors="replace")
+
+    # **The password** (L5). With none, only the boot line's telnetd serves:
+    # one started here says why it will not, and ends.
+    results["refused"] = again.run("telnetd 2424").decode(errors="replace")
+
+    # A password set; `again`, already in, stays in.
+    results["set"] = again.run("locktest set %s the-hint" % PASSWORD).decode(errors="replace")
+    address = "127.0.0.1:%d" % port
+
+    os.environ["KOSMOS_PASSWORD"] = PASSWORD
+    try:
+        right = K.Session(address, timeout=120)
+        results["right"] = right.run("hello").decode(errors="replace")
+        right.close()
+    except Exception as e:                  # noqa: BLE001 - said below
+        results["right"] = "%s: %s" % (type(e).__name__, e)
+
+    os.environ["KOSMOS_PASSWORD"] = "not-it"
+    try:
+        K.Session(address, timeout=120).close()
+        results["wrong"] = "let in"
+    except PermissionError as e:
+        results["wrong"] = "refused: %s" % e
+    except Exception as e:                  # noqa: BLE001 - said below
+        results["wrong"] = "%s: %s" % (type(e).__name__, e)
+    del os.environ["KOSMOS_PASSWORD"]
+
+    # By hand: the echo offered off, a wrong one asked again, and - the
+    # address's third wrong - closed. While that check runs, the session
+    # already in answers.
+    raw = socket.create_connection(("127.0.0.1", port), timeout=10)
+    heard = read_until(raw, b"Password: ", 60)
+    results["echo_off"] = bytes([255, 251, 1]) in heard
+    raw.sendall(b"still-not-it\r\n")
+    sent = time.monotonic()
+    again.run("pwd")
+    results["meanwhile"] = time.monotonic() - sent
+    heard = read_until(raw, b"Password: ", 120)
+    results["checked_after"] = time.monotonic() - sent
+    results["asked_again"] = b"Wrong password." in heard
+    raw.sendall(b"nor-this\r\n")
+    results["closed"] = read_until(raw, b"closed", 120).decode(errors="replace")
+    raw.close()
+
+    raw = socket.create_connection(("127.0.0.1", port), timeout=10)
+    read_until(raw, b"Password: ", 60)
+    raw.sendall(PASSWORD.encode() + b"\r\n")
+    results["wait"] = read_until(raw, b"seconds", 120).decode(errors="replace")
+    raw.close()
+
+    # The keyboard's count is its own: three wrong from the network, none here.
+    results["keyboard"] = again.run("locktest state").decode(errors="replace")
     again.close()
+
+
+def read_until(sock, text, seconds):
+    """What a raw connection says, up to `text` or the time."""
+    got = b""
+    deadline = time.monotonic() + seconds
+
+    while text not in got and time.monotonic() < deadline:
+        sock.settimeout(max(0.1, deadline - time.monotonic()))
+
+        try:
+            piece = sock.recv(4096)
+        except socket.timeout:
+            break
+
+        if not piece:
+            break
+
+        got += piece
+
+    return got
 
 
 def wait_for(session, text, seconds=30):
@@ -221,11 +301,16 @@ def main():
         "-netdev", "user,id=net0,hostfwd=tcp::%d-:23" % port,
         "-device", run_screenshot.device(image, "net") + ",netdev=net0",
         "-fw_cfg", "name=opt/kosmos/telnetd,string=23",
-    ], [], seconds=120, then=then)
+        # `locktest`, handed the keyring's doors, sets the password (L5).
+        "-fw_cfg", "name=opt/kosmos/locktest,string=1",
+    ], [], seconds=300, then=then)
 
 
     if "error" in results:
-        fails.append("the client stopped: " + results["error"])
+        fails.append("the client stopped: " + results["error"] + "\n    " + "\n    ".join(
+            l for l in out.splitlines()[-400:]
+            if "telnetd" in l or l.startswith(("keyring", "locktest", "init"))
+            or " died" in l or "error" in l or "traceback" in l or ".lua:" in l))
 
     if not results.get("banner"):
         fails.append("no banner and prompt:\n" + out[-800:])
@@ -300,6 +385,44 @@ def main():
     if " died: " in out:
         fails.append("something died: " + out[out.find(" died: ") - 80:][:400])
 
+    # The password (L5).
+    if "has no password - set one in Preferences' Lock page first" not in results.get("refused", ""):
+        fails.append("a telnetd started at the prompt on a machine with no password "
+                     "served: %r" % results.get("refused"))
+
+    if "verdict right" not in results.get("set", ""):
+        fails.append("locktest did not set a password: %r" % results.get("set"))
+
+    if "Hello from a process of my own." not in results.get("right", ""):
+        fails.append("the right password did not let a connection in: %r"
+                     % results.get("right"))
+
+    if not results.get("wrong", "").startswith("refused"):
+        fails.append("a wrong password was not refused: %r" % results.get("wrong"))
+
+    if not results.get("echo_off"):
+        fails.append("Password: was not asked behind WILL ECHO")
+
+    if not results.get("asked_again"):
+        fails.append("a wrong password was not said and asked again")
+
+    if not (results.get("meanwhile", 99) < results.get("checked_after", 0)):
+        fails.append("the session already in waited for another's check: pwd took "
+                     "%.2f s, the check %.2f s" % (results.get("meanwhile", -1),
+                                                   results.get("checked_after", -1)))
+
+    if "Too many tries" not in results.get("closed", ""):
+        fails.append("the third wrong from one address did not close the connection: %r"
+                     % results.get("closed"))
+
+    if "try again in" not in results.get("wait", ""):
+        fails.append("the next connection from that address was not told to wait: %r"
+                     % results.get("wait"))
+
+    if "tries 0," not in results.get("keyboard", ""):
+        fails.append("the network's wrong tries reached the keyboard's count: %r"
+                     % results.get("keyboard"))
+
     #
     # **Started before there is an address, and still there after**
     # (`testing.md` 18.352). On the M700 the shell starts `telnetd` before
@@ -333,7 +456,7 @@ def main():
                          l for l in lonely.splitlines()
                          if "telnetd" in l or "TELNETD" in l))
 
-    checks = 15
+    checks = 25
 
     if fails:
         print("FAIL: %d of %d checks on telnetd:" % (len(fails), checks))
@@ -348,7 +471,12 @@ def main():
           "value in them, whole; a read given the next line typed; a failure's "
           "exit code; Control-C as Telnet's interrupt; no such program; a file "
           "put into new folders and back; a program pushed and run; open with "
-          "no desktop refused; a command split across two reads; listening again after the network stack was killed; nothing dead; and waiting for an address)."
+          "no desktop refused; a command split across two reads; listening again "
+          "after the network stack was killed; nothing dead; waiting for an "
+          "address; and the password: refused at the prompt with none set, set, "
+          "the right one let in, a wrong one refused, asked behind WILL ECHO, "
+          "said and asked again, another session not held by a check, the third "
+          "wrong closing, the next told to wait, the keyboard's count untouched)."
           % (checks, len(BLOB)))
     return 0
 

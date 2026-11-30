@@ -45431,3 +45431,51 @@ passed again alone. `x86-film-load` ran dry ("a gap", 1292 samples of
 266240 off FFmpeg's reference) - the failure the roadmap's *x86-film-load
 runs dry* records, half its runs, alone too, since before any of this.
 Alone, straight after, it passed its 10 checks.
+
+## 18.1074 Telnet asks for the password - login L5
+
+0.12.167 (`docs/login.md` L5). `telnetd` declares `needs login` and is
+handed the keyring's `login` door. On a machine with a password, a
+connection is asked `Password:` behind `WILL ECHO`; what is typed goes into
+a `crypto.secret()` and to the door with the address it came from, as the
+number the four bytes make. The check runs on a thread of the Crypto Kit's,
+`secret:send_later`, a call whose `:result()` is nil until the keyring
+answers: `telnetd` is one loop for every connection, and an Argon2id check
+held on it would hold every session already in. A wrong password is said
+and asked again; the third, or a wait the keyring names, closes the
+connection. A `telnetd` started by hand on a machine with no password
+refuses to serve; one started by the boot word serves and says so.
+`kosmos_telnet.py` answers from `KOSMOS_PASSWORD` or the Keychain's
+`kosmos-<host>`, once.
+
+`x86-telnetd` grows from 15 checks to 25, in the boot it had: `telnetd
+2424` refused at the prompt with no password; `locktest set`; the right
+password let in; a wrong one refused by `kosmos_telnet.py`; and on a raw
+socket, `Password:` behind `WILL ECHO`, a wrong one said and asked again, a
+`pwd` in a session already in answered before the check came back, the
+third wrong closing the connection, the next connection from the address
+told to wait, and the keyboard's count of tries untouched. 71 s, against
+60 s before.
+
+**What the first runs found.** The address went to the keyring as the
+four bytes the stack carries, where `lockproto.h` has a number:
+`fill_request` raised a Lua error inside `telnetd`, which ended, and the
+suite waited for a connection nobody answered until the gate stopped it at
+three times its last time.
+
+**And the gate found two more.** The window manager declares `login` too,
+to hand it to `telnetd` when the Servers window starts it, which made its
+`needs` line seventeen words against the sixteen `/bin` keeps - `check_needs`
+in `host` said so. `BIN_NEEDS_MAX` is twenty now, and a listing reply 24
+names, from 25. And the three lock suites set a password and then reached
+the machine by Telnet, which asked; each gives its password through
+`KOSMOS_PASSWORD`.
+
+**The whole gate** (`make test`, 999 s): 175 of 179, the four above. Again
+with them fixed: `host`, `x86-lock`, `x86-autologin`, `x86-lockpage` and
+`x86-telnetd` passed, in 155 s side by side; and the suites that read
+`/bin` from a served and an installed program, for the new layout:
+`x86-servers`, `x86-shell`, `x86-core`, `x86-launch` and `x86-packages`
+passed. `x86-jetski` failed once, reading its menu's line before the line
+had arrived whole - a race in `run_jetski.py`, on the roadmap - and passed
+alone straight after.

@@ -389,8 +389,14 @@ lock.
 - **0.12.166, Preferences' Lock page** (L4): Set, Change and Remove through
   the window manager's sheets, the sign-in switch, *Lock after*, a check's
   cost measured. `x86-lockpage`, 16 checks by the pointer. 18.1073.
-- **Next**: L5, Telnet asks for the password; then the clipboard (C1-C10)
-  and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
+- **0.12.167, Telnet asks for the password** (L5): `Password:` behind
+  `WILL ECHO`, the check on a Crypto Kit thread, the per-address waits; a
+  `telnetd` started by hand refuses a machine with no password, the boot
+  word's serves. `kosmos_telnet.py` answers from the Keychain. 18.1074.
+- **SSH designed** (`docs/ssh.md`, `docs/ssh-architecture.png`): an SSH
+  Kit in C for `sshd` and `ssh`, eight decisions for Diego. No code before
+  he agrees.
+- **Next**: the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
   when Diego wants to try the login there.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about
