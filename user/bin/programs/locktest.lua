@@ -10,6 +10,7 @@
 --   locktest forgot <new> [hint...]   only in a boot that says lock=forgot
 --   locktest measure
 --   locktest check <password> <a.b.c.d>   on `login`: held until known
+--   locktest at-boot on|off <password>    the person signed in at boot (D18)
 --
 -- Handed `lock_door` and `login_door` by init only when the boot line says
 -- `opt/kosmos/locktest=1`, and only to this file as the image serves it
@@ -21,7 +22,7 @@ local words = use("/Kosmos/Libraries/files.lua").words(args)
 local verb = words[1]
 
 local OP = { state = 1, unlock = 2, set = 3, change = 4, remove = 5,
-             forgot = 6, measure = 7, check = 8 }
+             forgot = 6, measure = 7, check = 8, ["at-boot"] = 9 }
 local STATES = { [0] = "none", "sealed", "open" }
 local VERDICTS = { [0] = "none", "checking", "right", "wrong", "failed" }
 local PULSE_DONE = 0x4c4f434b
@@ -45,7 +46,7 @@ local function say(r)
   print(("locktest: state %s, verdict %s, tries %d, wait %d, passes %d, memory %d, checks %d%s%s"):format(
     STATES[r.state] or tostring(r.state), VERDICTS[r.verdict] or tostring(r.verdict),
     r.tries, r.wait, r.passes, r.memory_kib, r.checks,
-    r.forgot and ", forgot" or "",
+    (r.forgot and ", forgot" or "") .. (r.at_boot and ", at boot" or ""),
     #r.hint > 0 and (", hint " .. r.hint) or ""))
 end
 
@@ -85,7 +86,7 @@ end
 
 local op = OP[verb or ""]
 if op == nil or op == OP.check then
-  print("usage: locktest state | set | unlock | change | remove | forgot | measure | check")
+  print("usage: locktest state | set | unlock | change | remove | forgot | measure | check | at-boot")
   return finish()
 end
 
@@ -101,6 +102,9 @@ local s
 
 if op == OP.unlock or op == OP.remove then
   s = secret(words[2])
+elseif op == OP["at-boot"] then
+  s = secret(words[3])
+  options.at_boot = words[2] == "on"
 elseif op == OP.change then
   s = secret(words[2])
   options.fresh, options.hint = secret(words[3]), rest(4)

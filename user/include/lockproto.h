@@ -46,6 +46,11 @@
                               * `opt/kosmos/lock=forgot`, and only while sealed */
 #define LOCK_OP_MEASURE  7u  /* lock: what a check costs here; `check_ms` once pulsed */
 #define LOCK_OP_CHECK    8u  /* login: `secret` from `from_ipv4`; held until it is known */
+#define LOCK_OP_AT_BOOT  9u  /* lock: `secret`, and `flags` LOCK_FLAG_AT_BOOT on or off:
+                              * the one person signed in at boot without the password (D18) */
+
+/* `lock_request.flags`. */
+#define LOCK_FLAG_AT_BOOT  0x1u  /* SET and AT_BOOT: sign the person in at boot (D18) */
 
 /* How the machine stands. */
 #define LOCK_NONE        0u  /* no password: the machine as it was before the lock */
@@ -76,6 +81,8 @@
 #define LOCK_ERR_BAD_NAME     12u  /* SET: a user name that is not lower-case letters,
                                     * digits and '-', or a full name with a control
                                     * character */
+#define LOCK_ERR_NO_PERSON    13u  /* AT_BOOT on a machine with no person, or with more
+                                    * than one: it is for one person's own machine */
 
 #define LOCK_SECRET_MAX   128u  /* bytes of UTF-8 */
 #define LOCK_SECRET_LEAST   4u  /* characters a new one has at least; past that, what
@@ -100,6 +107,13 @@
  * an UNLOCK whose name is not theirs is answered as a wrong password, after
  * the same hash, so neither the verdict nor the time says which was wrong.
  *
+ * **`flags`** (D18): LOCK_FLAG_AT_BOOT on SET signs the first person in at
+ * boot from then on; on AT_BOOT, with the password, it turns that on, and
+ * without the flag off. On, the keyring's key is kept beside the lock on the
+ * disk, as it is on a machine with no password - so the keyring opens at
+ * boot with nothing typed, and whoever holds the disk can read it. Super+L,
+ * the idle lock and the network still ask the password.
+ *
  * **`picture`** (D17): on SET, the name of the picture the person chose on
  * the sheet - one of `tools/avatars.py`'s, `a-z` and '-' only - or empty.
  */
@@ -111,7 +125,7 @@ struct lock_request {
     uint32_t hint_bytes;
     uint32_t name_bytes;
     uint32_t full_bytes;
-    uint32_t reserved;          /* 0 */
+    uint32_t flags;             /* LOCK_FLAG_*: SET and AT_BOOT */
     uint8_t  secret[LOCK_SECRET_MAX];
     uint8_t  fresh[LOCK_SECRET_MAX];
     char     hint[LOCK_HINT_MAX];
@@ -140,6 +154,8 @@ struct lock_reply {
     uint32_t forgot;            /* 1: this boot's line says lock=forgot */
     uint32_t hint_bytes;
     uint32_t named;             /* 1: the machine has a person, so the lock asks a name */
+    uint32_t at_boot;           /* 1: that person is signed in at boot (D18) */
+    uint32_t reserved;          /* 0 */
     char     hint[LOCK_HINT_MAX];
     char     picture[LOCK_PICTURE_MAX];
 };
@@ -157,7 +173,7 @@ struct lock_reply {
 #define KEY_WAIT_OPEN     0x0100u
 
 _Static_assert(sizeof(struct lock_request) == 568, "lock_request has no padding");
-_Static_assert(sizeof(struct lock_reply) == 200, "lock_reply has no padding");
+_Static_assert(sizeof(struct lock_reply) == 208, "lock_reply has no padding");
 _Static_assert(sizeof(struct lock_request) <= 2048, "a request fits in one message");
 
 #endif /* KOSMOS_LOCKPROTO_H */

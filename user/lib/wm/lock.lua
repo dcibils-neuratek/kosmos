@@ -42,7 +42,7 @@ return function(ctx)
   local prefs = use("/Kosmos/Libraries/prefs.lua")
 
   local OP_STATE, OP_UNLOCK, OP_SET = 1, 2, 3
-  local NONE, SEALED = 0, 1
+  local NONE, SEALED, OPEN = 0, 1, 2
   local RIGHT, WRONG, FAILED = 2, 3, 4
   local ERR_WAIT, ERR_NO_DISK, ERR_BAD_NAME = 5, 9, 12
   local PULSE_DONE = 0x4c4f434b
@@ -236,8 +236,11 @@ return function(ctx)
   -- What each of the sheet's six places holds: the picture, a name in the
   -- clear, or a password, which is a secret (D16 put the two names first,
   -- D17 the picture before them). The passwords are `fields[focus - 3]`.
-  local SHEET_KEYS = { "picture", "full", "user", "secret", "secret", "hint" }
+  -- After the fields, the two tick boxes, which Tab reaches too and Space
+  -- ticks (D18).
+  local SHEET_KEYS = { "picture", "full", "user", "secret", "secret", "hint", "at_boot", "dont_ask" }
   local SHEET_LABELS = { "Picture", "Full name", "User name", "Password", "Again", "Hint (optional)" }
+  local FIELDS_N = #SHEET_LABELS
   local SHEET_N = #SHEET_KEYS
   local PIC = px(40)
 
@@ -247,7 +250,7 @@ return function(ctx)
     local y = H // 2 - px(300)
     local rows = { { label = SHEET_LABELS[1], x = x, y = y + px(92), w = SHEET_W, h = PIC } }
 
-    for i = 2, SHEET_N do
+    for i = 2, FIELDS_N do
       rows[i] = { label = SHEET_LABELS[i], x = x, y = y + px(176) + (i - 2) * px(74),
                   w = SHEET_W, h = FIELD_H }
     end
@@ -302,7 +305,7 @@ return function(ctx)
       L.targets[#L.targets + 1] = { what = "picture", n = i, x = ax, y = pr.y, w = PIC, h = PIC }
     end
 
-    for i = 2, SHEET_N do
+    for i = 2, FIELDS_N do
       local r = rows[i]
       local lit = sh.focus == i
 
@@ -325,21 +328,34 @@ return function(ctx)
       L.targets[#L.targets + 1] = { what = "field", n = i, x = r.x, y = r.y, w = r.w, h = r.h }
     end
 
-    -- Don't ask again, a box and its words.
-    local last = rows[#rows]
+    -- Two tick boxes on a line: *Sign in automatically* - the password not
+    -- asked at boot (D18), which goes with Continue - and *Don't ask again*,
+    -- which goes with Not now.
+    local last = rows[FIELDS_N]
     local by = last.y + last.h + px(22)
     local box = px(18)
+    local ticks = { { "at_boot", 7, "Sign in automatically", last.x },
+                    { "dont_ask", 8, "Don't ask again", last.x + px(270) } }
 
-    s:frame_round(last.x + px(4), by, box, box, 0xccffffff, px(4))
-    if sh.dont_ask then s:fill_round(last.x + px(8), by + px(4), box - px(8), box - px(8), INK, px(2)) end
-    s:text(last.x + px(4) + box + px(10), by + (box - gfx.height(face_ui)) // 2,
-           "Don't ask again", INK, nil, face_ui)
-    L.targets[#L.targets + 1] = { what = "dont_ask", x = last.x, y = by - px(4),
-                                  w = px(200), h = box + px(8) }
+    for _, t in ipairs(ticks) do
+      local tx = t[4]
 
-    -- What went wrong, or what is happening.
+      if sh.focus == t[2] then
+        s:fill_round(tx - px(4), by - px(6), px(190), box + px(12), 0x26ffffff, px(8))
+      end
+      s:frame_round(tx + px(4), by, box, box, 0xccffffff, px(4))
+      if sh[t[1]] then s:fill_round(tx + px(8), by + px(4), box - px(8), box - px(8), INK, px(2)) end
+      s:text(tx + px(4) + box + px(10), by + (box - gfx.height(face_ui)) // 2, t[3], INK, nil, face_ui)
+      L.targets[#L.targets + 1] = { what = t[1], x = tx, y = by - px(4), w = px(190), h = box + px(8) }
+    end
+
+    -- What signing in at boot costs, said where it is chosen (D18); or
+    -- what went wrong, or what is happening, which says more just now.
     if sh.said ~= "" then
       centred(s, sh.said, by + box + px(20), INK, face_ui)
+    elseif sh.at_boot then
+      centred(s, "Anyone with this disk can then read the passwords Kosmos keeps.",
+              by + box + px(20), SOFT, face_ui)
     end
 
     -- Not now, and Set Password.
@@ -509,7 +525,7 @@ return function(ctx)
               and { fields = { crypto.secret(), crypto.secret() }, hint = "", focus = 2,
                     full = "", user = "", user_typed = false,
                     picture = sys.ticks() % #PICTURES + 1,
-                    dont_ask = false, said = "" } or nil
+                    at_boot = false, dont_ask = false, said = "" } or nil
     L.name, L.focus = "", L.named and 1 or 2
     L.active, OUT.locked = true, true
     L.checking, L.said, L.hint, L.hover = false, "", "", nil
@@ -615,7 +631,8 @@ return function(ctx)
       local ok, r = pcall(function()
         return crypto.secret():send(L.door, OP_SET, { fresh = first, hint = sh.hint, notify = L.ep,
                                                       name = sh.user, full = sh.full,
-                                                      picture = PICTURES[sh.picture] })
+                                                      picture = PICTURES[sh.picture],
+                                                      at_boot = sh.at_boot })
       end)
 
       first:clear()
@@ -663,8 +680,9 @@ return function(ctx)
 
     if L.mode == "set" then
       if r and r.verdict == RIGHT then
-        print(("wm: a password set for this machine, for %s, with the picture %s"):format(
-              L.sheet.user, r.picture ~= "" and r.picture or "none"))
+        print(("wm: a password set for this machine, for %s, with the picture %s%s"):format(
+              L.sheet.user, r.picture ~= "" and r.picture or "none",
+              r.at_boot and ", signed in at boot" or ""))
         open()
         return
       end
@@ -753,6 +771,11 @@ return function(ctx)
         draw()
       elseif key == "picture" then
         return                                           -- the pictures take arrows alone
+      elseif key == "at_boot" or key == "dont_ask" then
+        if c == 32 then
+          sh[key] = not sh[key]
+          draw()
+        end
       elseif c == 127 or c == 8 then
         if key == "secret" then
           sh.fields[sh.focus - 3]:back()
@@ -837,8 +860,8 @@ return function(ctx)
         elseif b.what == "picture" then
           L.sheet.picture, L.sheet.focus = b.n, 1
           draw()
-        elseif b.what == "dont_ask" then
-          L.sheet.dont_ask = not L.sheet.dont_ask
+        elseif b.what == "dont_ask" or b.what == "at_boot" then
+          L.sheet[b.what] = not L.sheet[b.what]
           draw()
         elseif b.what == "set" then
           submit_set()
@@ -934,6 +957,12 @@ return function(ctx)
 
     if sys.boot("opt/kosmos/lock") == "none" and r and r.state ~= NONE then
       print("wm: lock=none is ignored on a machine with a password")
+    end
+
+    -- **Signed in at boot** (D18): the keyring opened with the key its
+    -- person asked to keep, so nothing is asked; Super+L still asks.
+    if r and r.state == OPEN and r.at_boot then
+      print("wm: signed in at boot, without the password, as asked")
     end
 
     if r and r.state == SEALED then

@@ -45365,3 +45365,31 @@ and the date by its height.
 sheet - `cat`, reached by Left ten times and Right nine whatever the sheet
 began with - and the locked screen holding the cat's fur colour, 0xf0a04b,
 in more than 500 pixels.
+
+## 18.1072 Signing in at boot - login D18
+
+0.12.165 (`docs/login.md` D18). *Sign in automatically* on the
+first-password sheet, unticked; Tab reaches it and *Don't ask again*, and
+Space ticks them. Ticked, the sheet says what it costs under the boxes.
+SET carries `LOCK_FLAG_AT_BOOT` in `lock_request.flags` (the word that was
+`reserved`); the keyring keeps the machine key beside the lock and writes
+the person with `PEOPLE_AT_BOOT`. At boot both there opens the keyring with
+the key and says so; the window manager, finding it open with `at_boot`,
+starts the desktop with nothing asked. `LOCK_OP_AT_BOOT` (9) turns it on or
+off once the password is checked; `lock_reply` grew to 208 bytes with
+`at_boot`. `locktest at-boot on|off <password>` reaches it at the prompt
+until Preferences' Lock page (L4).
+
+`x86-autologin`, a new suite, 13 checks over three boots of one disk: the
+sheet ticked, the lock and the machine key both on the disk; the next boot
+with nothing typed, the keyring and the window manager saying why, and
+Super+L still locking with a password; a wrong password refused for the
+switch, the right one turning it off, and the machine key gone; the boot
+after locked, with no Deskbar. Its control, `--no-tick`, fails step 2.
+
+**What the first run found**: the third boot opened the desktop, the key
+and the flag both still on the disk, though the keyring had said *right*
+to turning it off. diskfs commits a group of writes a second after its
+first (`docs/diskfs.md`, *Grouped commits*), and the suite cut the machine
+off inside that second. What that leaves is the state before the switch,
+which is the safe way round - and the suite now waits for the commit.

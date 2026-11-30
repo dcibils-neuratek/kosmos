@@ -381,6 +381,9 @@ suite("x86-lock-keyring", "core", [KEYRING, "kit:crypto", "program:locktest", "p
 suite("x86-lock", "core", [WM, KEYRING, "kit:crypto", "program:locktest", "lib:kosmosmenu.lua",
                           "files:user/include/lockproto.h"],
       "run_lock.py: the lock screen - Super+L, no window shown, keys kept from the window behind, waits")
+suite("x86-autologin", "core", [WM, KEYRING, "kit:crypto", "program:locktest",
+                               "files:user/include/lockproto.h", "files:tools/run_lock.py"],
+      "run_autologin.py: signed in at boot - ticked on the sheet, nothing asked, turned off by the password")
 suite("x86-vpnwin", "core", [NET, KEYRING, WM, SHELL, "server:wgd", "kit:wireguard", "lib:vpn.lua",
                              "lib:wgconf.lua", "lib:indicators.lua", "lib:automate.lua",
                              "app:network", "files:tools/vpnwin_probe.lua",

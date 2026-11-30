@@ -1096,3 +1096,43 @@ macos", "can you create 10 avatars and put them for the user to select?"
 - **Suites**: `x86-lock` goes to the row with Shift-Tab, Left past the first
   and Right nine times to the cat, whatever the sheet chose; the keyring
   answers `cat`, and the locked screen holds the cat's orange.
+
+## D18. Signing in at boot, for one person who asks (30 November 2026)
+
+**Built in 0.12.165** (`testing.md` 18.1072).
+
+Diego, the same day: "When it's only one user, we should also give the
+ability to auto login, bypass the login, because when you are on your
+household and in a secure place, it doesn't make any sense to keep asking
+passwords. But you can opt in or opt out for that feature." This corrects
+`multiuser.md` D10, which let only a person *with no password* in at boot.
+
+- **Off unless asked for.** The first-password sheet has *Sign in
+  automatically* beside *Don't ask again*, unticked; Tab reaches both and
+  Space ticks them. Preferences' Lock page (L4) turns it on and off later,
+  asking the password first; until L4 is built, `locktest at-boot on|off
+  <password>` does it at the prompt of a boot whose line says `locktest=1`.
+- **What it costs, said where it is chosen.** The keyring's key is kept
+  on the disk beside the lock - as it is on a machine with no password - so
+  the keyring opens at boot with nothing typed, and **anyone holding the
+  disk can read the saved passwords**. macOS turns FileVault off for the
+  same reason. The password still exists: **Super+L and the idle lock ask
+  it**, and so will Telnet and VNC once L5 and L7 are built; changing or
+  removing it asks it. Ticking the box shows that sentence on the sheet,
+  under the boxes.
+- **The keyring.** SET carries `LOCK_FLAG_AT_BOOT`, and a new op,
+  `LOCK_OP_AT_BOOT` (9), turns it on or off after the password is checked
+  like REMOVE's. The person's `PEOPLE_AT_BOOT` flag (`peopleproto.h`, which
+  had it from the start for `multiuser.md` D10) says it is meant, and the
+  machine key says it can be done: at boot the keyring opens with the key
+  only when both are there. On, the key is written before the flag; off, the
+  flag is cleared before the key goes; a power cut between either leaves a
+  key with no flag, which the next right password removes, as the cut-short
+  set always has. STATE answers `at_boot`.
+- **Only one person.** It needs a person in `/Keyring/people`
+  (`LOCK_ERR_NO_PERSON` otherwise). With two people (`multiuser.md` U3-U4)
+  the lock shows the row of people at every boot, and the flag is ignored
+  - nobody arrives in someone else's desktop.
+- **Suite `x86-autologin`**, three boots of one disk: ticked on the sheet;
+  the next boot opens the desktop with nothing typed, and Super+L still
+  asks; turned off with the password; the boot after asks again.

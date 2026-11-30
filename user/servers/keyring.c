@@ -203,6 +203,7 @@ struct job {
     uint32_t from_ipv4;
     bool     name_wrong;        /* UNLOCK: not this machine's person; answered as wrong */
     bool     with_person;       /* SET, FORGOT: `person` is the first person to keep */
+    bool     at_boot;           /* AT_BOOT: on or off (D18) */
     struct person person;
 
     /* What the worker says. */
@@ -1548,7 +1549,14 @@ static void finish_set(struct job *j, bool forgot)
     right(&keyboard);
     save_tries();
 
-    if (!remove_machine_key()) {
+    bool at_boot = j->with_person && (j->person.flags & PEOPLE_AT_BOOT) != 0;
+
+    if (at_boot) {
+        /* Signed in at boot (D18): the machine key stays beside the lock,
+         * and goes only if the person cannot be written to say so. */
+        tell("sealed under a password; the machine key stays, to sign its person in at boot", 0,
+             false, NULL);
+    } else if (!remove_machine_key()) {
         key_on_disk_too = true;
         tell("sealed under the password; the machine key could not be removed, and goes at", 0,
              false, " the next right password");
@@ -1566,6 +1574,9 @@ static void finish_set(struct job *j, bool forgot)
             tell("the first person of this machine: ", 0, false, j->person.short_name);
         } else {
             tell("the people file could not be written; the lock asks no name", 0, false, NULL);
+            if (at_boot && !remove_machine_key()) {
+                key_on_disk_too = true;
+            }
         }
     }
 
@@ -1608,6 +1619,54 @@ static void finish_remove(struct job *j)
 
     (void)finish_removal();
     tell("the password removed; the machine key is beside the keyring again", 0, false, NULL);
+    verdict = LOCK_VERDICT_RIGHT;
+}
+
+/*
+ * **Signing in at boot, on or off** (D18), once the password has said yes.
+ * On: the machine key written beside the lock first, then the person's
+ * flag - a power cut between them leaves a key the next right password
+ * removes. Off: the flag cleared first, then the key zeroed and removed - a
+ * cut between them leaves the same. Either way nothing opens at boot unless
+ * both the flag and the key are there.
+ */
+static void finish_at_boot(struct job *j)
+{
+    struct person p;
+
+    if (!keyboard_says(j)) {
+        return;
+    }
+
+    p = person;
+
+    if (j->at_boot) {
+        if (diskask(&disk, DISK_OP_WRITE, KEY_PATH, 0, 0, 0, -1, key, sizeof key) != 0) {
+            verdict = LOCK_VERDICT_FAILED;
+            return;
+        }
+        p.flags |= PEOPLE_AT_BOOT;
+        if (!write_people(&p)) {
+            key_on_disk_too = true;
+            verdict = LOCK_VERDICT_FAILED;
+            return;
+        }
+        key_on_disk_too = false;
+        tell("its person is signed in at boot; the machine key is beside the lock", 0, false,
+             NULL);
+    } else {
+        p.flags &= ~PEOPLE_AT_BOOT;
+        if (!write_people(&p)) {
+            verdict = LOCK_VERDICT_FAILED;
+            return;
+        }
+        if (!remove_machine_key()) {
+            key_on_disk_too = true;
+        }
+        tell("the password is asked at boot again; the machine key is gone from the disk", 0,
+             false, NULL);
+    }
+
     verdict = LOCK_VERDICT_RIGHT;
 }
 
@@ -1669,6 +1728,9 @@ static void finished(void)
         break;
     case LOCK_OP_REMOVE:
         finish_remove(j);
+        break;
+    case LOCK_OP_AT_BOOT:
+        finish_at_boot(j);
         break;
     case LOCK_OP_MEASURE:
         if (!j->failed) {
@@ -1886,7 +1948,7 @@ static void hand_fresh(const struct lock_request *rq)
 static void lock_op(const struct lock_request *rq, struct lock_reply *rp)
 {
     bool needs_password = rq->op == LOCK_OP_UNLOCK || rq->op == LOCK_OP_CHANGE
-                       || rq->op == LOCK_OP_REMOVE;
+                       || rq->op == LOCK_OP_REMOVE || rq->op == LOCK_OP_AT_BOOT;
     bool needs_fresh = rq->op == LOCK_OP_SET || rq->op == LOCK_OP_CHANGE
                     || rq->op == LOCK_OP_FORGOT;
 
@@ -1899,8 +1961,20 @@ static void lock_op(const struct lock_request *rq, struct lock_reply *rp)
         return;
     }
 
-    if (rq->op < LOCK_OP_UNLOCK || rq->op > LOCK_OP_MEASURE) {
+    if (rq->op < LOCK_OP_UNLOCK || rq->op > LOCK_OP_AT_BOOT) {
         rp->error = LOCK_ERR_BAD_OP;
+        return;
+    }
+
+    /* Signing in at boot is for one person's own machine (D18): a machine
+     * with nobody in `people` has nobody to sign in. */
+    if (rq->op == LOCK_OP_AT_BOOT && !have_person) {
+        rp->error = LOCK_ERR_NO_PERSON;
+        return;
+    }
+
+    if (rq->op == LOCK_OP_SET && (rq->flags & LOCK_FLAG_AT_BOOT) != 0 && rq->name_bytes == 0) {
+        rp->error = LOCK_ERR_NO_PERSON;
         return;
     }
 
@@ -1983,6 +2057,9 @@ static void lock_op(const struct lock_request *rq, struct lock_reply *rp)
             memcpy(job.person.full_name, full, full_bytes);
             memcpy(job.person.picture, rq->picture, strlen(rq->picture));
             job.person.kind = PEOPLE_ADMIN;
+            if (rq->op == LOCK_OP_SET && (rq->flags & LOCK_FLAG_AT_BOOT) != 0) {
+                job.person.flags |= PEOPLE_AT_BOOT;
+            }
             job.person.made_at = now();
         }
         if (!new_lock(&job.made, rq, 0)) {
@@ -1990,6 +2067,10 @@ static void lock_op(const struct lock_request *rq, struct lock_reply *rp)
             rp->error = LOCK_ERR_NO_DISK;
             return;
         }
+        break;
+    case LOCK_OP_AT_BOOT:
+        hand_secret(rq);
+        job.at_boot = (rq->flags & LOCK_FLAG_AT_BOOT) != 0;
         break;
     case LOCK_OP_MEASURE:
         job.measure = true;
@@ -2065,6 +2146,7 @@ static void describe(struct lock_reply *rp, bool login, uint32_t ipv4)
 
     rp->verdict = verdict;
     rp->named = have_person && lock_present ? 1u : 0u;
+    rp->at_boot = rp->named && (person.flags & PEOPLE_AT_BOOT) != 0 ? 1u : 0u;
     if (rp->named) {
         memcpy(rp->picture, person.picture, sizeof rp->picture);
         rp->picture[sizeof rp->picture - 1] = '\0';
@@ -2102,7 +2184,7 @@ static void answer_lock(struct message *msg, uint64_t sender, bool login)
         kosmos_cap_drop((long)msg->cap_plus_one - 1);
     }
 
-    if (msg->length != sizeof *rq || rq->reserved != 0) {
+    if (msg->length != sizeof *rq || (rq->flags & ~LOCK_FLAG_AT_BOOT) != 0) {
         rp->error = LOCK_ERR_BAD_OP;
     } else if (rq->secret_bytes > LOCK_SECRET_MAX || rq->fresh_bytes > LOCK_SECRET_MAX
                || rq->hint_bytes > LOCK_HINT_MAX || rq->name_bytes > LOCK_NAME_MAX
@@ -2188,6 +2270,20 @@ static void start(void)
             right(&network);
             tell("a change of password was cut short; the machine has none, as before it", 0,
                  false, NULL);
+            return;
+        }
+
+        /* A password, and its person asked to be signed in at boot (D18):
+         * the key beside the lock is meant, and stays. */
+        if (have_person && (person.flags & PEOPLE_AT_BOOT) != 0) {
+            key_place = KEYFILE_PLACE_PASSWORD;
+            key_on_disk_too = false;
+            lock_state = LOCK_OPEN;
+            if (have_key) {
+                open_file();
+                take_back();
+            }
+            tell("its person is signed in at boot, as they asked: ", 0, false, person.short_name);
             return;
         }
 

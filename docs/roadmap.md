@@ -13052,7 +13052,15 @@ hook-up lands:
   user creation needs a avatar selection like macos", "can you create 10
   avatars"): `login.md` D17 - ten pictures drawn by `tools/avatars.py`, a
   row of them on the sheet, the name kept in the person's record, the
-  picture shown at the lock. **Built in 0.12.164** (18.1071). Then
+  picture shown at the lock. **Built in 0.12.164** (18.1071). **And
+  signing in at boot** (Diego, 30 November: "When it's only one user, we
+  should also give the ability to auto login", "you can opt in or opt
+  out"): `login.md` D18 - *Sign in automatically* on the sheet, off unless
+  ticked, the keyring's key kept beside the lock while it is on, one person
+  only. **Built in 0.12.165** (18.1072); its switch on the Lock page comes
+  with L4. **And the row of people at boot** (Diego, the same message:
+  "see a list of the usernames and its picture. So you can click one, like
+  Mac OS does"): `multiuser.md`'s *At the lock*, built with U3-U4. Then
   L4, Preferences' Lock page, and U1-U2.
 - **(2) the clipboard, made universal** (Diego: "cut copy and paste
   shpuld be universal in kosmos", "every app should support it"). Every

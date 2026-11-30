@@ -346,6 +346,7 @@ static int l_secret_send(lua_State *L)
     const char *hint = NULL, *name = NULL, *full = NULL, *picture = NULL;
     size_t hint_bytes = 0, name_bytes = 0, full_bytes = 0, picture_bytes = 0;
     lua_Integer from = 0, notify = -1;
+    int at_boot = 0;
     long called;
 
     if (!lua_isnoneornil(L, 4)) {
@@ -365,6 +366,10 @@ static int l_secret_send(lua_State *L)
 
         lua_getfield(L, 4, "full");
         if (!lua_isnil(L, -1)) full = luaL_checklstring(L, -1, &full_bytes);
+        lua_pop(L, 1);
+
+        lua_getfield(L, 4, "at_boot");
+        at_boot = lua_toboolean(L, -1);
         lua_pop(L, 1);
 
         lua_getfield(L, 4, "picture");
@@ -396,6 +401,7 @@ static int l_secret_send(lua_State *L)
 
     rq->op = (uint32_t)op;
     rq->from_ipv4 = (uint32_t)from;
+    rq->flags = at_boot ? LOCK_FLAG_AT_BOOT : 0u;
     rq->secret_bytes = s->bytes;
     memcpy(rq->secret, s->b, s->bytes);
     if (fresh != NULL) {
@@ -445,6 +451,8 @@ static int l_secret_send(lua_State *L)
     lua_setfield(L, -2, "forgot");
     lua_pushboolean(L, rp->named != 0);
     lua_setfield(L, -2, "named");
+    lua_pushboolean(L, rp->at_boot != 0);
+    lua_setfield(L, -2, "at_boot");
     lua_pushlstring(L, rp->picture, strnlen(rp->picture, sizeof rp->picture));
     lua_setfield(L, -2, "picture");
     lua_pushlstring(L, rp->hint, rp->hint_bytes <= LOCK_HINT_MAX ? rp->hint_bytes : 0);

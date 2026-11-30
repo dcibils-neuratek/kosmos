@@ -155,7 +155,12 @@ either grows (*Does something already supply this?*).
 - **The people of this machine**, each a picture and a name, in a row
   under the time. Choosing one shows their password field. Escape goes back
   to the row. With **one person** on the machine the lock is `login.md`'s,
-  with no row and no name.
+  with no row and no name. Diego asked for exactly this on 30 November,
+  after the pictures (`login.md` D17) were built: "when you boot Kosmos and
+  you have more than one user, you should be able to select the other
+  users, like see a list of the usernames and its picture. So you can click
+  one, like Mac OS does". It is built with U3 and U4, which are what make a
+  second person possible.
 - **A person with no password** signs in by choosing their picture, as
   `login.md` D1 allows for the one person today. The row says so under
   their name ("no password").
@@ -695,9 +700,12 @@ question below was decided as recommended.
 - **D9. A folder everybody shares: `/Users/Shared`, seen by every person as
   `/Home/Shared`**, read and written by all, a place in Tracker's sidebar.
 - **D10. Signing in at boot without a password only on a machine with one
-  person who has no password**, which is today's machine and the
-  harness's. With two people the row is always shown, so nobody arrives in
-  someone else's desktop.
+  person** - one who has no password, which is today's machine and the
+  harness's, or one with a password who ticked *Sign in automatically*
+  (`login.md` D18, Diego, 30 November: "When it's only one user, we should
+  also give the ability to auto login", "you can opt in or opt out"; this
+  said *no password* only until then). With two people the row is always
+  shown, so nobody arrives in someone else's desktop.
 - **D11. Log out with unsaved work behaves as shutting down does.** Every
   window is told through `handlers.power`; one with unsaved changes asks,
   and the log out waits for its answer or for Cancel.
