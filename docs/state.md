@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-28, at 0.12.130. Pushed to 0.12.0; 0.12.1 to
-0.12.130 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-11-30, at 0.12.161. Pushed to 0.12.0; 0.12.1 to
+0.12.161 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -308,6 +308,59 @@ which wants the M700's look switched to Liquid Glass for a minute.
 ---
 
 ## Next
+
+**The night of 29-30 November 2026: six lanes folded in, 0.12.155 to
+0.12.161.** Diego went to bed with "keep building while I am away". Each
+lane's work was set aside in a stash and folded in alone: its wiring, its
+suites, its controls, one revision each.
+
+- **0.12.155**: Starlight and the floating dock are the defaults, and the
+  Kosmos Book is in the image (FULL builds). The book's and the website's
+  pictures were retaken.
+- **0.12.156, the shell** (`docs/shell.md` S4, S7): pipes side by side,
+  `case`, here-documents, the Terminal on the shell library. The suite
+  found that `head` and `grep` read a pipe whole, so `./forever.lua | head
+  -n 3` never printed; they read a line at a time now
+  (`files.input_lines`). 18.1063.
+- **0.12.157, the login's L1 and L2** (`docs/login.md`): BLAKE2b and
+  Argon2id in the Crypto Kit, the keyring sealed under a password behind
+  its `lock` and `login` doors. `x86-lock-keyring`, 62 checks, passed on
+  its first run in a guest. 18.1064. **L3, the lock screen, is next.**
+- **0.12.158, JetSki** (`docs/webkit.md`): the start page of favorites,
+  Settings' History and Privacy. `x86-jetski-settings`, its two controls
+  failing as they must. 18.1065.
+- **0.12.159, the media graph's G2 and G3** (`docs/mediagraph.md`): the
+  DSP Kit, and a graph of effects in the audio server. The first guest run
+  found the probe's voice was a high-passed saw. 18.1066. **G4 (inputs)
+  waits for a `needs microphone` grant in init** - D6 decided it; it is
+  init work, the next piece of the graph.
+- **0.12.160, GIF and WebP** (`docs/pictures.md`): libwebp 1.6.0 vendored,
+  host test natively and through Rosetta, `x86-gifwebp` in the machine.
+  18.1067.
+- **0.12.161, Android A1** (`docs/android.md`): binder in the sandbox's
+  kernel, `arm-sandbox-androidbinder` in the gate. 18.1068. **A2 and A3
+  are written and not run**: an hour each and about 10 GB of disk; the Mac
+  had 7.9 GB free.
+
+**The whole gate over the batch** (`make test ALL=1`, 18 minutes): 180 of
+183 passed. `x86-queries` held Photo to its old types, and was fixed.
+`x86-magnet` (QEMU gone before the bar) and `x86-player` (983 Hz heard for
+997, under the whole gate's load) passed alone, `x86-player` at 997.00 Hz,
+which is the roadmap's *`x86-player` the same way*.
+
+**Known and not fixed**: `x86-film-load` runs dry once in about half its
+runs, alone too, the same at 0.12.155 before any lane (roadmap, *x86-film-load
+runs dry*). Not loosened: the cause is still to be found.
+
+**For Diego, in the morning**:
+
+- Multiuser (15 questions), search (8) and keys (10), in their documents;
+  and which three characters his keyboard's key left of 1 prints (`| ° ¬`
+  or `º ª \`).
+- JetSki's History window, drawn in `docs/jetskihistory.html`.
+- HEIC: one of the three routes in `docs/pictures.md`.
+- Android A2 and A3 need about 10 GB free to run.
+- Nothing is pushed: `make prepush` before any push, when he says.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about
 JetSki in the image.** System Monitor's S9 is 0.12.113 (`testing.md`

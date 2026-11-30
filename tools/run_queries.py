@@ -376,7 +376,7 @@ def main():
             # The Super Nintendo's cartridges were here until it became an
             # installed application (28 September); `test_filetypes.lua` holds
             # what an installed one opens.
-            ("K-OPENS", "png jpg jpeg mp4 true",
+            ("K-OPENS", "png jpg jpeg gif webp mp4 true",
              "an application's `kosmos: opens` did not reach its attributes - "
              "Photo's three and Play's film (Video's, on the disk "
              "since M6c, are `test_filetypes.lua`'s) - or one that declares "
