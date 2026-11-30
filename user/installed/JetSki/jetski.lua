@@ -807,6 +807,10 @@ STOP = part("stopped")
 
 SET = part("settings")
 
+-- The start page, `about:start` (`startpage.lua`): the favorites as tiles,
+-- in a new tab, a new window and as the home page.
+J.HP = part("startpage")
+
 -- The suggestions under the address field (`suggest.lua`).
 J.field = field
 J.S = part("suggest")
@@ -815,6 +819,11 @@ J.S = part("suggest")
 use("/Kosmos/Libraries/wmproto.lua").track(win.handle, true)
 
 win.on_hover = function(_, x, y)
+  -- Over the start page: its tile lit, and its address said below.
+  if not J.HP.view.hidden then
+    if y >= VIEW_Y and y < VIEW_Y + VIEW_H and J.HP.hover(x, y - VIEW_Y) then J.frame() end
+    return false
+  end
   if y >= VIEW_Y and y < VIEW_Y + VIEW_H then
     web.mouse("move", nil, x, y - VIEW_Y)
   end
@@ -910,15 +919,17 @@ end
 FAV.read()
 
 -- The days Settings keeps (`history_days`) and no older, let go as JetSki
--- starts.
-do
+-- starts, and again when Settings' *Keep history for* is changed (S2). How
+-- many went.
+function FAV.prune()
   local now = not PRIVATE.on and clock.now()
-  if now and now.epoch then
-    local oldest = FAV.history.day_of(clock.at(now.epoch - (setting.history_days or 30) * 86400))
-    local gone = FAV.history.prune(oldest)
-    if gone > 0 then print(("jetski: history before %s let go, %d days"):format(oldest, gone)) end
-  end
+  if not (now and now.epoch) then return 0 end
+  local oldest = FAV.history.day_of(clock.at(now.epoch - (setting.history_days or 30) * 86400))
+  local gone = FAV.history.prune(oldest)
+  print(("jetski: history before %s let go, %d days"):format(oldest, gone))
+  return gone
 end
+FAV.prune()
 
 --------------------------------------------------------------------------
 -- **The padlock: how the page came** (`docs/padlock.html`, agreed 16
@@ -1204,7 +1215,9 @@ end
 -- The lists in use, by the names people know them by.
 local LIST_NAMES = { easylist = "EasyList", easyprivacy = "EasyPrivacy",
                      ["easylist-cookie"] = "EasyList Cookie", cookie = "EasyList Cookie" }
-local function list_names()
+-- Said in a line for the shield's panel, or each one as a list for
+-- Settings' Privacy and Ad Blocking (`J.privacy.lists`).
+local function list_names(as_list)
   local out = {}
   for _, folder in ipairs({ "/Kosmos/Filters", "/Home/Settings/Filters" }) do
     for _, name in ipairs(fs.list(folder) or {}) do
@@ -1212,6 +1225,7 @@ local function list_names()
       if stem then out[#out + 1] = LIST_NAMES[stem:lower()] or stem end
     end
   end
+  if as_list then return out end
   return #out > 0 and table.concat(out, ", ") or "no lists"
 end
 
@@ -1353,8 +1367,19 @@ local function shield_open()
                 month.requests, month.cookies))
 end
 
-blocking_switch.on_change = function(_, on)
-  local site = site_of(page.address)
+--
+-- **The shield's lists, by one door** - its two switches, and Settings'
+-- Privacy and Ad Blocking (`settings.lua`, S4), which shows the same lists
+-- and takes a site off them. `block(site, on)`: blocking on or off for a
+-- site; `cookies(site, on)`: its cross-site cookies allowed or refused.
+-- Both kept, and handed to the kit for every tab; neither reloads a page.
+--
+J.privacy = { kept = kept, file = KEPT_FILE, month = function() return month_of(month_now()) end,
+              allowed = function() return allowed end,
+              cookie_sites = function() return cookie_sites end,
+              lists = function() return list_names(true) end }
+
+function J.privacy.block(site, on)
   if site == "" then return end
   local list = {}
   for _, s in ipairs(allowed) do
@@ -1366,11 +1391,9 @@ blocking_switch.on_change = function(_, on)
   fs.write(ALLOWED_FILE, allowed)
   hand_allowed()
   print(("jetski: blocking %s for %s"):format(on and "on" or "off", site))
-  web.reload()
 end
 
-cookies_switch.on_change = function(_, on)
-  local site = site_of(page.address)
+function J.privacy.cookies(site, on)
   if site == "" or PRIVATE.on then return end
   local list = {}
   for _, s in ipairs(cookie_sites) do
@@ -1380,6 +1403,19 @@ cookies_switch.on_change = function(_, on)
   cookie_sites = list
   if have then webkit.allow_cookies(#list > 0 and table.concat(list, "\n") .. "\n" or "") end
   print(("jetski: cross-site cookies %s on %s"):format(on and "allowed" or "refused", site))
+end
+
+blocking_switch.on_change = function(_, on)
+  local site = site_of(page.address)
+  if site == "" then return end
+  J.privacy.block(site, on)
+  web.reload()
+end
+
+cookies_switch.on_change = function(_, on)
+  local site = site_of(page.address)
+  if site == "" or PRIVATE.on then return end
+  J.privacy.cookies(site, on)
   web.reload()
 end
 
@@ -1495,6 +1531,24 @@ local function visit(text)
     return
   end
 
+  -- **The start page** (`startpage.lua`), in the tab shown: JetSki's own,
+  -- over a view that loads nothing for it. A private window's is its own
+  -- page, which says what the window keeps (`start.lua`).
+  if text:match("^%s*" .. J.HP.PAGE .. "%s*$") then
+    if PRIVATE.start then
+      text = PRIVATE.start.address()
+    else
+      local id = web.shown_id()
+      if settings_tab == id then settings_tab = nil end
+      J.HP.show(id)
+      page.address, field.text = J.HP.PAGE, ""
+      say("the start page")
+      -- Its tab named when the next pass sees the title change.
+      cover()
+      return
+    end
+  end
+
   -- A path is a file of this machine's: `file:` and the path, which
   -- WebKit's network process reads from /Home with the files beside it.
   -- A path is never search words, though a name in it has spaces: they
@@ -1514,11 +1568,13 @@ local function visit(text)
 
   if not where:match("^%a[%w+.%-]*:") then where = "https://" .. where end
 
-  -- An address typed in Settings' tab: the tab a page's again.
+  -- An address typed in Settings' tab, or the start page's: the tab a
+  -- page's again.
   if settings_tab and web.shown_id() == settings_tab then
     settings_tab = nil
     cover()
   end
+  if J.HP.leave(web.shown_id()) then cover() end
 
   page.address = where
   local start = PRIVATE.start and PRIVATE.start.is(where)
@@ -1569,7 +1625,8 @@ local function keep_tabs()
   local bytes = {}
   for _, t in ipairs(tabs) do
     if t.address ~= "" and t.address ~= "about:blank" then
-      bytes[#bytes + 1] = t.id ~= settings_tab and (had.bytes[t.id] or web.session(t.id)) or ""
+      bytes[#bytes + 1] = (t.id ~= settings_tab and not J.HP.is_tab(t.id))
+                          and (had.bytes[t.id] or web.session(t.id)) or ""
     end
   end
   prefs.save_sessions(bytes)
@@ -1580,6 +1637,8 @@ local function tabs_changed()
   for _, t in ipairs(tabs) do
     if t.id == settings_tab then
       t.title, t.address, t.loading = "Settings", prefs.PAGE, false
+    elseif J.HP.is_tab(t.id) then
+      t.title, t.address, t.loading = "Start page", J.HP.PAGE, false
     elseif pending[t.id] then
       t.title, t.address = pending[t.id], pending[t.id]
     end
@@ -1588,15 +1647,20 @@ local function tabs_changed()
   keep_tabs()
 end
 
--- Which of the three is over the page's place: Settings, a stopped page's
--- account, or the page.
+-- Which of the four is over the page's place: Settings, the start page, a
+-- stopped page's account, or the page.
 function cover()
-  local here = settings_tab ~= nil and web.shown_id() == settings_tab
+  local id = web.shown_id()
+  local here = settings_tab ~= nil and id == settings_tab
+  local start = not here and J.HP.is_tab(id)
   SET.view.hidden = not here
+  J.HP.view.hidden = not start
+  here = here or start
   STOP.view.hidden = here or STOP.now() == nil
   refused_page.hidden = here or STOP.now() ~= nil or refusal == nil
   view.hidden = here or STOP.now() ~= nil or refusal ~= nil
-  if here then SET.fill() end
+  if not SET.view.hidden then SET.fill() end
+  if start then J.HP.fill() end
   if page.wants_keys and not view.hidden then
     page.wants_keys = not win:focus_on(view)
   end
@@ -1612,6 +1676,9 @@ local function take_pending(id)
   had.bytes[id] = nil
   if a == prefs.PAGE then
     settings_tab = id
+  elseif a == J.HP.PAGE and not PRIVATE.on then
+    J.HP.show(id)
+    page.address, field.text = a, ""
   elseif bytes and web.restore(id, bytes) then
     -- Its back and forward as they were, and the page they were on.
     page.address, field.text = a, a
@@ -1653,11 +1720,13 @@ function open_settings()
   print("jetski: settings opened")
 end
 
--- A new tab, shown, its address field waiting for something typed.
+-- A new tab, shown, its address field waiting for something typed - on the
+-- start page, or a private window's own.
 function new_tab()
   local id = web.tab_new()
   if not id then return end
   web.tab_select(id)
+  if not PRIVATE.start then J.HP.show(id) end
   shown_changed()
   if PRIVATE.start then visit(PRIVATE.start.address()) end
   field.text = ""
@@ -1674,6 +1743,7 @@ function close_tab(id)
   end
   if web.tab_close(id) then
     if id == settings_tab then settings_tab = nil end
+    J.HP.leave(id)
     pending[id] = nil
     had.bytes[id] = nil
     shown_changed()
@@ -1759,6 +1829,12 @@ end
 forward.on_click = function() web.forward() end
 -- Reload is Stop while a page is on its way, as in every browser.
 reload.on_click = function()
+  -- The start page read again: it has no page to load.
+  if J.HP.is_tab(web.shown_id()) then
+    J.HP.fill()
+    J.frame()
+    return
+  end
   if page.loading then web.stop() else web.reload() end
 end
 
@@ -1818,7 +1894,7 @@ end
 local inset = { gen = nil, view = nil }        -- gen nil: no inset shown
 
 local function page_clear()
-  return SET.view.hidden and not STOP.now() and not refusal
+  return SET.view.hidden and J.HP.view.hidden and not STOP.now() and not refusal
          and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
 end
 
@@ -1898,6 +1974,8 @@ local function frame(page_only)
 
   if not SET.view.hidden then
     ui.paint_view(SET.view, s, 0, VIEW_Y)
+  elseif not J.HP.view.hidden then
+    ui.paint_view(J.HP.view, s, 0, VIEW_Y)
   elseif STOP.now() then
     ui.paint_view(STOP.view, s, 0, VIEW_Y)
   elseif refusal then
@@ -1992,6 +2070,7 @@ win.on_resize = function(_, w, h)
   if inspecting then web.inspector_size(SPLIT_W - 1, VIEW_H) end
   web.frame(X, Y, W, H)
   if not SET.view.hidden then SET.fill() end
+  if not J.HP.view.hidden then J.HP.fill() end
   print(("jetski: resized to %dx%d"):format(W, H))
   frame()
 end
@@ -2046,6 +2125,12 @@ win.on_frame = function()
   -- under it says.
   if settings_tab and st.tab == settings_tab then
     st.title, st.address = "Settings", prefs.PAGE
+  end
+  -- The start page's too - until its view goes somewhere by itself, Back
+  -- or Reload, when the tab is that page's again.
+  if st.started and J.HP.leave(st.tab) then cover() end
+  if J.HP.is_tab(st.tab) then
+    st.title, st.address = "Start page", J.HP.PAGE
   end
 
   -- Anything here that changed is more than the picture, and draws the
@@ -2196,14 +2281,15 @@ win.on_frame = function()
   -- somebody is typing one.
   if st.address ~= "" and st.address ~= page.address and not field.focused then
     page.address = st.address
-    field.text = (PRIVATE.start and PRIVATE.start.is(st.address)) and "" or st.address
+    field.text = ((PRIVATE.start and PRIVATE.start.is(st.address)) or J.HP.is(st.address))
+                 and "" or st.address
     changed = true
   end
   if FAV.follows() then changed = true end
 
   if changed then return true end
   if st.picture then
-    if SET.view.hidden and not STOP.now() and not refusal and not inspecting
+    if SET.view.hidden and J.HP.view.hidden and not STOP.now() and not refusal and not inspecting
        and lockpanel.hidden and shieldpanel.hidden and DL.panel.hidden and J.S.view.hidden
        and status_text() == status_drawn then
       page_frame()
@@ -2217,6 +2303,7 @@ end
 -- The page's size changed with the find bar: WebKit told, the window drawn.
 function J.relaid()
   layout()
+  if not J.HP.view.hidden then J.HP.fill() end
   web.resize(PAGE_W, VIEW_H)
   if inspecting then web.inspector_size(SPLIT_W - 1, VIEW_H) end
   frame()
@@ -2315,6 +2402,16 @@ J.downloads, J.st, J.page, J.say, J.visit, J.frame = DL, st, page, say, visit, f
 J.new_tab, J.open_settings, J.toggle_inspector, J.cover = new_tab, open_settings, toggle_inspector, cover
 J.close_tab, J.lock_close, J.shield_close, J.host_of = close_tab, lock_close, shield_close, host_of
 
+-- A tab for an address behind the one shown, as a restored tab waits: it
+-- loads when it is first shown (`take_pending`). The start page's
+-- *Open in a new tab*.
+function J.tab_behind(address)
+  local id = web.tab_new()
+  if not id then return end
+  pending[id] = address
+  tabs_changed()
+end
+
 win:add(lockpanel)                   -- over everything, while it is open
 win:add(shieldpanel)
 win:add(DL.panel)
@@ -2337,6 +2434,10 @@ if not PRIVATE.on then win:publish("open", function() return "" end, function(ad
   visit(address)
   print("jetski: opened for another program: " .. address)
 end) end
+
+-- The top sites made favorites, the first time JetSki opens on a /Home
+-- with no Favorites folder (`startpage.lua`, `HP.seed`).
+J.HP.seed()
 
 do
   local start = PRIVATE.words[1]

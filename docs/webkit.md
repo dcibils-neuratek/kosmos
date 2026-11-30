@@ -449,8 +449,9 @@ numbers):
 Diego, 17 November 2026: "jetski needs a new empty page with my favorites
 and or with out top 20 sites added as favorites so we can clik and open
 them", with Safari's start page beside it. Drawn in `docs/webkit.html`,
-*The start page*, for him to look at before any of it is built; nothing
-here is agreed yet.
+*The start page*, and agreed on 17 November with every recommendation
+below. **Its first step is built** (29 November, `startpage.lua`; *Built*,
+at the end of this section).
 
 ### What a person can do with it
 
@@ -630,6 +631,145 @@ by the seed. A first run that seeds `/Home/Favorites` will find the
 favorites in the gate's and the sticks' `/Home` too: a suite that counts
 them makes the folder first.
 
+### Built: the first step
+
+`user/installed/JetSki/startpage.lua`, one of JetSki's files, drawn over
+the page's place as Settings is and shown by `cover()`. What it does:
+
+- **`about:start`** is a page of JetSki's own beside `about:settings`:
+  typed, as the home page, on Control-T and the +, and on a tab JetSki
+  reopens. A tab on it is marked (`HP.tabs`); its WebKit view loads
+  nothing, its tab says *Start page* and the address field is left empty.
+  An address typed or a tile pressed makes it a page's tab again, and so
+  does its view going somewhere by itself (Back, Reload). Reload on the
+  start page reads the folder again.
+- **The seed**: on a `/Home` with no `Favorites` folder, the 23 sites made
+  favorites through `favorites.add`, once, as JetSki starts (`HP.seed`). An
+  empty folder shows *Add the top sites*.
+- **Letter tiles**: the host's first letter, `www.` left off, on one of
+  eight colours chosen by the host's bytes; a folder is a tile of its first
+  four, opened on the page with *Favorites* to go back.
+- **A click opens it here; the right button** offers Open, Open in a new
+  tab (behind, loaded when first shown, as a restored tab is), Copy the
+  address, Rename, Change the address, Show in Tracker and Remove (to the
+  Trash).
+- **Edit**: a cross on every tile, *Add a favorite* (an address and a name,
+  in a strip under the heading), a click on a tile to rename it, and drag
+  to change the order (`favorites.move`) or to drop a favorite into a
+  folder. Out of Edit, a tile is dragged by holding it.
+- **The keyboard**: the arrows between tiles once the page has the focus,
+  Return, Control-Return for a new tab, Delete to the Trash.
+- **Where everything is said** on the serial line - `jetski: start page,
+  Favorites, N tiles, ...`, with each tile's place and how long it took to
+  lay out - for `x86-jetski-settings`.
+
+**Not in it yet**: the sites' own icons (S2, the handler below);
+Control-click and the middle button, since a press does not carry the keys
+held (`ui.lua`'s `field` says the same of Shift and a click); Back to the
+start page from the first page opened from it, since the start page is not
+in WebKit's back list; *Frequently visited* and the privacy summary, the
+later steps.
+
+## Settings S2 to S4: history, cookies, Privacy and Ad Blocking
+
+Agreed with the rest of Settings on 14 November ("mokcup is perfect"),
+drawn in `webkit.html`, *Settings*, and `adblock.html`, *Settings, Privacy
+and Ad Blocking* and *Manage cookies*. **Built on 29 November in
+`settings.lua`**, as far as the WebKit Kit lets Lua go today. Settings'
+first column is S1's three groups as they were; the second holds the rest.
+
+- **History (S2), whole.** *Keep history for* - a week, 30 days, 90 days, a
+  year (`history_days`, already in `browserprefs.lua`) - lets the older days
+  go at once as well as at every start (`FAV.prune`, which the start used
+  to do inline). *Clear history...* asks which days with a menu under the
+  button - Today, The last seven days, Every day - and lets them go; the
+  suggestions read History again at the next typing. The row says how many
+  days are kept and which was the first.
+- **Cookies and site data (S3), what Lua can say.** Third-party cookies are
+  *Refused*, which the kit sets for every window (B3), save on the sites
+  under *Cookies allowed*; *Stored by sites* says how large `cookies.db`
+  is. **Manage...** is drawn greyed: it needs the cookie store's calls
+  (below).
+- **Privacy and Ad Blocking (S4, adblock's B5).** This month's totals and
+  every month's since JetSki was first used, from the shield's file; the
+  lists in use; **Allowed sites** and **Cookies allowed**, a row a site,
+  each with *Remove* - blocking back on for that site, or its cross-site
+  cookies refused again - through one door with the shield's two switches
+  (`J.privacy.block`, `J.privacy.cookies` in `jetski.lua`), so the shield
+  and Settings cannot keep two lists. Blocking itself says *On*: switching
+  it off everywhere, a list switched off, *When JetSki closes* and your own
+  filters each need a kit call (below).
+
+## History's own list (Control-Y): the design
+
+Drawn in **`docs/jetskihistory.html`** on 29 November 2026, for Diego to
+look at; not built. It grows `webkit.html`'s sketch of 18 November.
+
+**What a person can do with it**: open it by Control-Y or the menu's
+*History*, a tab at `about:history`; see every page shown, newest first, a
+heading a day, the time, the site's letter (its icon later), title and
+address; search it as letters are typed, title or address, with what
+matched marked; open a page here, in a new tab or in a private window; copy
+its address; add it to favorites; delete a row, or every row of a site;
+and Clear history, asked first with how many pages each choice takes -
+today, the last seven days, every day. A private window reads it and says
+that it adds nothing.
+
+**What it is made of.** The list is JetSki's, in Lua, a tab like Settings
+(`history.lua` stays the one door to the files). Reading: `history.days`,
+then a day's file as the list is scrolled to it; searching,
+`history.search` once a search and in memory after, as `suggest.lua` does.
+Deleting a row or a site is two functions `history.lua` gains,
+`forget(address, day)` and `forget_site(host)`, so the suggestions, the
+start page's *Frequently visited* and this list see one history. Opening
+in a private window is `PRIVATE.open(address)`, which the page's right
+button already uses. Nothing in it is C: it is a list of a few hundred
+rows, laid out and painted by the kit's primitives.
+
+**Its busiest path is the first screen**: one `fs.list` and today's file -
+a few kilobytes, one message each - then the rows painted. Searching
+thirty days is thirty reads once, then nothing per key.
+
+## For the main session
+
+What these pieces need that a lane may not touch, in the order it would be
+done:
+
+1. **Wire `x86-jetski-settings`** (`tools/run_jetski_settings.py`): in
+   `tools/gate.py` beside `x86-jetski-session`, the same `watch=library(...)`
+   with its own script; it needs `build/user-x86_64-test/apps/webkit.elf`.
+   Its controls are `KOSMOS_JETSKI_SETTINGS_BREAK=noclear` and `=noseed`.
+2. **`browserprefs.lua`: the home page's default to `about:start`** (decision
+   6), in `DEFAULTS.home`. Left as the BeOS article here, since a suite
+   that opens JetSki with nothing named would see the start page instead.
+3. **`user/lib/topsites.lua`, the one list of the 23**, which
+   `startpage.lua` (`HP.SITES`) and `tools/top20.py` (`SITES`) both read;
+   it is typed in both today.
+4. **`favorites.lua`: `rename(path, name)` and `set_address(path,
+   address)`**, which `startpage.lua` does by hand today (`files.move`
+   under `favorites.name_for`, and `fs.setattr`).
+5. **`history.lua`: `forget_since(day)`**, which Settings' Clear walks by
+   hand for Today and the last seven days; and `forget(address, day)` and
+   `forget_site(host)` for History's own list.
+6. **The WebKit Kit's cookie store** (S3's *Manage...*, adblock's B5):
+   `webkit.cookies()` - every site's count, bytes and last use, from
+   `WKHTTPCookieStoreGetHTTPCookies` - `webkit.cookies_of(site)` with names,
+   domains and expiry (never values), and `webkit.cookie_delete(site,
+   name)` through `WKHTTPCookieStoreDeleteHTTPCookie`, so the network
+   process stays the only writer of `cookies.db`. Then *When JetSki
+   closes* (clear all but the starred sites) on the same calls.
+7. **The WebKit Kit's blocking switches** (B5): `webkit.blocking(on)` for
+   every view, and a list switched on and off - the compiled list left out
+   of the content rule lists the kit hands each view - and your own
+   filters, `own.txt` converted by `filters.lua` and compiled as a fourth
+   list.
+8. **The start page's icons** (its S2): `WKPageSetIconHandlerKosmos` in
+   `WKPageKosmos.h`, the kit writing a 64-by-64 PNG to `/Home/Settings/Site
+   Icons/<host>.png`, and `siteicons.lua`.
+9. **A press that says the keys held** (the window manager's `mouse`
+   event), for Control-click and Shift-click here, in History and in a
+   field.
+
 ## A day's browsing, finished: suggestions, the session, History, Print
 
 Daily driver (3) (Diego, 28 November 2026: "After vpn let's do 5 and 8 and
@@ -690,7 +830,8 @@ ahead keep theirs. Alt-Left and Alt-Right came with it, Back and Forward,
 which JetSki had only as buttons.
 
 **History's list** (*History*, drawn 18 November and marked there for Diego
-to look at). Built last of the four, once he has.
+to look at). Built last of the four, once he has; drawn whole on 29
+November in `docs/jetskihistory.html` (*History's own list*, above).
 
 **Print, as a PDF** (*Print, as a PDF*, agreed 17 November: "Yes, build
 them"). Control-P lays the page out for paper as WebKit does for printing

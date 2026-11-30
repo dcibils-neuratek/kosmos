@@ -45183,3 +45183,18 @@ The one thing the image check caught: `lock_door` and `login_door` are
 names a program in `/Kosmos/Programs` can be handed, so
 `tools/luaglobals.py` lists them beside `pad_write`.
 
+## 18.1065 JetSki's start page and Settings S2-S4
+
+0.12.158, the JetSki lane folded in (`docs/webkit.md`, *The start page*
+and *Settings*). `about:start` is the favorites as tiles
+(`startpage.lua`), seeded once with the 23 top sites; Settings gains
+History (days kept, *Clear...* by days), Privacy and Ad Blocking (the
+sites allowed past blocking and the ones allowed cross-site cookies,
+each removable).
+
+`x86-jetski-settings` passes in 37 s beside `x86-jetski` and
+`x86-jetski-session`. Its controls bite: `=noclear` leaves a day on the
+disk (`History still holds days on the disk`), and `=noseed` shows 0
+tiles, which means no favorite to remove and the allowed site still
+listed.
+
