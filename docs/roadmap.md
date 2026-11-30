@@ -13060,8 +13060,11 @@ hook-up lands:
   only. **Built in 0.12.165** (18.1072); its switch on the Lock page comes
   with L4. **And the row of people at boot** (Diego, the same message:
   "see a list of the usernames and its picture. So you can click one, like
-  Mac OS does"): `multiuser.md`'s *At the lock*, built with U3-U4. Then
-  L4, Preferences' Lock page, and U1-U2.
+  Mac OS does"): `multiuser.md`'s *At the lock*, built with U3-U4. **L4,
+  Preferences' Lock page, built in 0.12.166** (18.1073): Set, Change and
+  Remove through the window manager's own sheets, the switch for signing in
+  at boot, *Lock after*, and what a check costs, measured. Then L5, Telnet
+  asking, and U1-U2.
 - **(2) the clipboard, made universal** (Diego: "cut copy and paste
   shpuld be universal in kosmos", "every app should support it"). Every
   application answers Cut, Copy, Paste and Select All: text where there is

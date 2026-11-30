@@ -735,6 +735,7 @@ SUITES = [
     Suite("x86-lock", ["python3", "tools/run_lock.py", X86], x86=True),
     # Signing in at boot (`docs/login.md` D18): three boots of one disk.
     Suite("x86-autologin", ["python3", "tools/run_autologin.py", X86], x86=True),
+    Suite("x86-lockpage", ["python3", "tools/run_lockpage.py", X86], x86=True),
     Suite("x86-mdns", ["python3", "tools/run_mdns.py", X86], x86=True),
     Suite("x86-switcher", ["python3", "tools/run_switcher.py", X86], x86=True),
     Suite("x86-shortcuts", ["python3", "tools/run_shortcuts.py", X86], x86=True),

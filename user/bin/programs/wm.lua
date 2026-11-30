@@ -4992,6 +4992,32 @@ handlers.lock = function()
   return { ok = OUT.lock.show("menu") }
 end
 
+-- **Preferences' Lock page** (`docs/login.md` L4). It reads how the machine
+-- stands, asks for a sheet, and sets *Lock after*. Nothing typed comes this
+-- way: a sheet asks the password here, so Preferences never holds one.
+handlers.lock_state = function()
+  return OUT.lock.page_state()
+end
+
+local LOCK_SHEETS = { set = "set", change = "ask", remove = "ask",
+                      at_boot_on = "ask", at_boot_off = "ask" }
+
+handlers.lock_sheet = function(req)
+  local what = type(req.what) == "string" and req.what or ""
+
+  if what == "measure" then return { ok = OUT.lock.measure() } end
+
+  local mode = LOCK_SHEETS[what]
+
+  if not mode then return { ok = false, error = "no such sheet: " .. what } end
+  return { ok = OUT.lock.show("preferences", mode, what) }
+end
+
+handlers.lock_idle = function(req)
+  OUT.lock.set_idle(req.minutes)
+  return { ok = true }
+end
+
 handlers.hold_idle = function(req)
   local win = by_handle[req.window]
 

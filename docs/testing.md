@@ -45393,3 +45393,41 @@ to turning it off. diskfs commits a group of writes a second after its
 first (`docs/diskfs.md`, *Grouped commits*), and the suite cut the machine
 off inside that second. What that leaves is the state before the switch,
 which is the safe way round - and the suite now waits for the commit.
+
+## 18.1073 Preferences' Lock page - login L4
+
+0.12.166 (`docs/login.md` L4). A Lock page in Preferences, beside Sound:
+the password's buttons (Set Password... on a machine with none, Change
+Password... and Remove... on one with one), *Sign in automatically*,
+*Lock after*, and what a check costs, with Measure while it has not been
+measured. Each button asks the window manager for a sheet by name
+(`lock_sheet`), and the sheet - a title, a sentence, one to three password
+fields, the hint for Change, Cancel and the button - is drawn over
+everything and sends the password to the keyring itself. The page reads
+`lock_state` at each rebuild and every second while it shows; *Lock
+after* goes to `/Home/Preferences/lock` and to the window manager
+(`lock_idle`). Pulses left in the lock's endpoint by a check nobody waited
+for - a Measure - are drained before each new check is sent.
+
+`x86-lockpage`, a new suite, 16 checks in one boot of a fresh disk,
+everything pressed with the pointer at the places the page prints: the
+page saying open, a person, not at boot; Change refusing a wrong old
+password and taking the right one; Super+L opened by the new one; the
+switch turning signing in at boot on by the password, and the page seeing
+it by itself; the switch's turning-off sheet cancelled with Escape, the
+keyring still at boot; Measure showing a cost; Remove, and the page
+saying there is none with Set Password... back. Its control, `--cancel`,
+closes Change's sheet with Escape and fails from step 1 on.
+
+**What the first run found**: Return moved to the next field until the
+last, so on Change's four fields - old, new, again, hint - a Return typed
+in *Again* went to the hint and the sheet stayed up; every press after it
+landed on the sheet. Return now answers the sheet from any field, as a
+sheet's default button does, and Tab moves between them.
+
+**The whole gate over 0.12.163-0.12.166** (`make test`, 1014 s): 179 of
+180 passed. `x86-usb-3` said it was starved under the others' load and
+passed again alone. `x86-film-load` ran dry ("a gap", 1292 samples of
+266240 off FFmpeg's reference) - the failure the roadmap's *x86-film-load
+runs dry* records, half its runs, alone too, since before any of this.
+Alone, straight after, it passed its 10 checks.

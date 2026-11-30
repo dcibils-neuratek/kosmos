@@ -41,7 +41,8 @@ return function(ctx)
   local clock = use("/Kosmos/Libraries/clock.lua")
   local prefs = use("/Kosmos/Libraries/prefs.lua")
 
-  local OP_STATE, OP_UNLOCK, OP_SET = 1, 2, 3
+  local OP_STATE, OP_UNLOCK, OP_SET, OP_CHANGE, OP_REMOVE = 1, 2, 3, 4, 5
+  local OP_MEASURE, OP_AT_BOOT = 7, 9
   local NONE, SEALED, OPEN = 0, 1, 2
   local RIGHT, WRONG, FAILED = 2, 3, 4
   local ERR_WAIT, ERR_NO_DISK, ERR_BAD_NAME = 5, 9, 12
@@ -376,6 +377,109 @@ return function(ctx)
   end
 
   --
+  -- **The Lock page's sheets** (`docs/login.md` L4, drawn in `login.html`,
+  -- *Changing it, in the window manager's sheet*): Change, Remove, and
+  -- *Sign in automatically* on and off (D18) - each asks the password here,
+  -- over everything and holding every key as the lock does, so a password
+  -- typed at this keyboard never passes through Preferences, which only
+  -- asks for the sheet (`lock_sheet`). One shape for the four: a title, a
+  -- sentence, one to three passwords, the hint for Change, Cancel and the
+  -- button that does it.
+  --
+  local ASKS = {
+    change = { title = "Change the password",
+               says = { "The keyring is sealed again under the new one.",
+                        "Nothing in it changes." },
+               fields = { "Old password", "New password", "Again" }, hint = true,
+               button = "Change", op = OP_CHANGE },
+    remove = { title = "Remove the password?",
+               says = { "Anyone at this keyboard will have the desktop, and the",
+                        "keyring's key goes back on the disk beside the keyring." },
+               fields = { "Password" }, button = "Remove", op = OP_REMOVE },
+    at_boot_on = { title = "Sign in automatically?",
+                   says = { "Kosmos will start without asking the password. Anyone with",
+                            "this disk can then read the passwords Kosmos keeps.",
+                            "Super+L still asks." },
+                   fields = { "Password" }, button = "Turn On", op = OP_AT_BOOT,
+                   at_boot = true },
+    at_boot_off = { title = "Ask the password at start?",
+                    says = { "The keyring's key goes from the disk, and the password",
+                             "is asked every time Kosmos starts." },
+                    fields = { "Password" }, button = "Turn Off", op = OP_AT_BOOT,
+                    at_boot = false },
+  }
+
+  local function ask_rows()
+    local a = L.ask
+    local n = #a.spec.fields + (a.spec.hint and 1 or 0)
+    local x = (W - SHEET_W) // 2
+    local y = H // 2 - px(60) - n * px(37)
+    local rows = {}
+
+    for i = 1, n do
+      rows[i] = { x = x, y = y + px(100) + (i - 1) * px(74), w = SHEET_W, h = FIELD_H,
+                  label = a.spec.fields[i] or "Hint (optional)" }
+    end
+
+    return rows, x, y
+  end
+
+  local function draw_ask(s)
+    local a = L.ask
+    local rows, x, y = ask_rows()
+
+    centred(s, a.spec.title, y - px(20), INK, face_date)
+    for i, line in ipairs(a.spec.says) do
+      centred(s, line, y + px(16) + (i - 1) * (gfx.height(face_ui) + px(2)), SOFT, face_ui)
+    end
+
+    L.targets = {}
+
+    for i, r in ipairs(rows) do
+      local lit = a.focus == i
+
+      s:text(r.x + px(4), r.y - gfx.height(face_ui) - px(4), r.label, SOFT, nil, face_ui)
+      s:fill_round(r.x, r.y, r.w, r.h, lit and 0x40ffffff or 0x26ffffff, r.h // 2)
+      s:frame_round(r.x, r.y, r.w, r.h, lit and 0xccffffff or 0x59ffffff, r.h // 2)
+
+      local cy = r.y + r.h // 2
+
+      if a.fields[i] then
+        local n = a.fields[i]:length()
+        local step = px(16)
+
+        for k = 0, math.min(n, (r.w - px(40)) // step) - 1 do
+          s:disc(r.x + px(22) + k * step, cy, px(5), INK)
+        end
+      else
+        s:text(r.x + px(18), cy - gfx.height(face_ui) // 2, a.hint, INK, nil, face_ui)
+      end
+
+      L.targets[#L.targets + 1] = { what = "field", n = i, x = r.x, y = r.y, w = r.w, h = r.h }
+    end
+
+    local last = rows[#rows]
+    local by = last.y + last.h + px(20)
+
+    if a.said ~= "" then centred(s, a.said, by, INK, face_ui) end
+
+    local bw, bh = px(150), px(40)
+    local bx = last.x + last.w - 2 * bw - px(16)
+    local byb = by + px(40)
+
+    for _, b in ipairs({ { "cancel", "Cancel" }, { "do", a.spec.button } }) do
+      local lit = L.hover == b[1]
+      local fill = b[1] == "do" and (lit and 0xff5b8de8 or 0xff4a7bd6) or (lit and 0x40ffffff or 0x26ffffff)
+      local tw = gfx.measure(b[2], face_ui)
+
+      s:fill_round(bx, byb, bw, bh, fill, bh // 2)
+      s:text(bx + (bw - tw) // 2, byb + (bh - gfx.height(face_ui)) // 2, b[2], INK, nil, face_ui)
+      L.targets[#L.targets + 1] = { what = b[1], x = bx, y = byb, w = bw, h = bh }
+      bx = bx + bw + px(16)
+    end
+  end
+
+  --
   -- **The whole lock, drawn**: the logo top left, the time and the date,
   -- the field and what is said under it, and Restart and Shut Down. Drawn
   -- whole each time it changes - a key, a second of a wait, a minute - over
@@ -390,8 +494,8 @@ return function(ctx)
 
     logo(s, px(48), px(40), px(64))
 
-    if L.mode == "set" then
-      draw_set(s)
+    if L.mode == "set" or L.mode == "ask" then
+      if L.mode == "set" then draw_set(s) else draw_ask(s) end
       ctx.add_damage(0, 0, W, H)
       return
     end
@@ -499,7 +603,7 @@ return function(ctx)
   -- With no door - a window manager started without the keyring's - there
   -- is nothing to check a password against, and it does not show.
   --
-  function L.show(why, mode)
+  function L.show(why, mode, what)
     if L.active then return true end
     if not L.door then
       print("wm: no lock: this window manager was not handed the keyring's lock door")
@@ -507,6 +611,15 @@ return function(ctx)
     end
 
     ask_state()
+
+    -- The Lock page's sheets ask only what the machine can answer: Set on
+    -- one with no password, the others on one with a password, and the
+    -- automatic sign-in on one with a person (D18).
+    if mode == "set" and L.state ~= NONE then return false end
+    if mode == "ask" and (not ASKS[what] or L.state == NONE
+                          or (ASKS[what].op == OP_AT_BOOT and not L.named)) then
+      return false
+    end
 
     L.surface = gfx.surface{ w = W, h = H, shared = true }
     L.back = L.surface and make_back()
@@ -526,6 +639,14 @@ return function(ctx)
                     full = "", user = "", user_typed = false,
                     picture = sys.ticks() % #PICTURES + 1,
                     at_boot = false, dont_ask = false, said = "" } or nil
+    L.ask = nil
+    if L.mode == "ask" then
+      local spec = ASKS[what]
+      local fields = {}
+
+      for i = 1, #spec.fields do fields[i] = crypto.secret() end
+      L.ask = { what = what, spec = spec, fields = fields, hint = "", focus = 1, said = "" }
+    end
     L.name, L.focus = "", L.named and 1 or 2
     L.active, OUT.locked = true, true
     L.checking, L.said, L.hint, L.hover = false, "", "", nil
@@ -534,6 +655,8 @@ return function(ctx)
     draw()
     if L.mode == "set" then
       print("wm: the first-password sheet (" .. why .. ")")
+    elseif L.mode == "ask" then
+      print(("wm: the %s sheet (%s)"):format(what, why))
     else
       print(("wm: locked (%s), %s"):format(why, L.state == NONE and "no password" or "a password"))
     end
@@ -552,6 +675,13 @@ return function(ctx)
       L.sheet.fields[2]:clear()
       L.sheet = nil
     end
+    if L.ask then
+      for _, f in ipairs(L.ask.fields) do f:clear() end
+      L.ask = nil
+      print("wm: the sheet closed")
+    else
+      print("wm: unlocked")
+    end
     L.mode = "lock"
     L.name = ""
     if L.surface then L.surface:free() end
@@ -559,12 +689,21 @@ return function(ctx)
     L.surface, L.back = nil, nil
     L.last_touch = sys.ticks()
     ctx.add_damage(0, 0, W, H)
-    print("wm: unlocked")
 
     local after = L.after
 
     L.after = nil
     if after then after() end
+  end
+
+  -- Pulses left from a check nobody waited for - a MEASURE the Lock page
+  -- asked for - are taken before a new one goes, so a verdict is never
+  -- read from another check's pulse.
+  local function drain()
+    if not L.ep then return end
+    for _ = 1, 64 do
+      if sys.receive(L.ep, true) == nil then return end
+    end
   end
 
   local function submit()
@@ -586,6 +725,7 @@ return function(ctx)
     local field = L.field
 
     L.field = crypto.secret()
+    drain()
 
     local ok, r = pcall(function()
       return field:send(L.door, OP_UNLOCK, { notify = L.ep, name = L.named and L.name or nil })
@@ -628,6 +768,7 @@ return function(ctx)
       again:clear()
       sh.focus = 5
     else
+      drain()
       local ok, r = pcall(function()
         return crypto.secret():send(L.door, OP_SET, { fresh = first, hint = sh.hint, notify = L.ep,
                                                       name = sh.user, full = sh.full,
@@ -649,6 +790,47 @@ return function(ctx)
         sh.said, sh.focus = "That name cannot be kept; try another", 2
       else
         sh.said = ("The keyring refused it (%d)"):format(r.error)
+      end
+    end
+
+    draw()
+  end
+
+  -- **A Lock page sheet's button**: the passwords checked here where they
+  -- can be - four characters, the same twice - and the rest the keyring's.
+  local function submit_ask()
+    local a = L.ask
+
+    if L.checking then return end
+
+    local f = a.fields
+    local spec = a.spec
+
+    if f[1]:length() == 0 then
+      a.said, a.focus = "Type the password", 1
+    elseif spec.op == OP_CHANGE and f[2]:length() < 4 then
+      a.said, a.focus = "At least four characters", 2
+    elseif spec.op == OP_CHANGE and not f[2]:same(f[3]) then
+      a.said, a.focus = "The two new passwords are not the same", 3
+      f[3]:clear()
+    else
+      drain()
+      local ok, r = pcall(function()
+        return f[1]:send(L.door, spec.op, { fresh = f[2], hint = spec.hint and a.hint or nil,
+                                            notify = L.ep, at_boot = spec.at_boot })
+      end)
+
+      for _, x in ipairs(f) do x:clear() end
+      a.focus = 1
+
+      if not ok or type(r) ~= "table" then
+        a.said = "The keyring did not answer"
+      elseif r.error == 0 then
+        L.checking, a.said = true, "Checking..."
+      elseif r.error == ERR_WAIT then
+        a.said = ("Too many wrong tries; try again in %d s"):format(r.wait)
+      else
+        a.said = ("The keyring refused it (%d)"):format(r.error)
       end
     end
 
@@ -692,6 +874,26 @@ return function(ctx)
       return
     end
 
+    if L.mode == "ask" then
+      local a = L.ask
+
+      if r and r.verdict == RIGHT then
+        print(("wm: the %s sheet done%s"):format(a.what,
+              a.spec.op == OP_AT_BOOT and (r.at_boot and ", signed in at boot" or ", asked at boot")
+              or ""))
+        open()
+        return
+      elseif r and r.verdict == WRONG then
+        a.said = "Wrong password"
+        L.shake_until = sys.ticks() + HZ * 3 // 10
+        print(("wm: the %s sheet: a wrong password, %d in a row"):format(a.what, r.tries))
+      else
+        a.said = "It could not be done; nothing changed"
+      end
+      draw()
+      return
+    end
+
     if not r then
       L.said = "The keyring did not answer"
     elseif r.verdict == RIGHT then
@@ -721,7 +923,10 @@ return function(ctx)
     L.last_touch = sys.ticks()
 
     if c == nil then
-      if esc == 1 and L.mode == "set" then
+      if esc == 1 and L.mode == "ask" then
+        esc = 0
+        if not L.checking then open() end              -- Escape: Cancel
+      elseif esc == 1 and L.mode == "set" then
         esc = 0
       elseif esc == 1 then
         esc = 0
@@ -738,7 +943,11 @@ return function(ctx)
     elseif esc == 2 then
       if c >= 0x20 and c <= 0x3f then return end         -- a parameter
       esc = 0
-      if c == 90 and L.sheet then                        -- Shift-Tab: back a field
+      if c == 90 and L.ask then
+        local n = #L.ask.spec.fields + (L.ask.spec.hint and 1 or 0)
+        L.ask.focus = (L.ask.focus + n - 2) % n + 1
+        draw()
+      elseif c == 90 and L.sheet then                    -- Shift-Tab: back a field
         L.sheet.focus = (L.sheet.focus + SHEET_N - 2) % SHEET_N + 1
         draw()
       elseif (c == 67 or c == 68) and L.sheet and L.sheet.focus == 1 then
@@ -757,6 +966,33 @@ return function(ctx)
     if c == 27 then esc = 1 return end
 
     if L.checking then return end
+
+    if L.mode == "ask" then
+      local a = L.ask
+      local n = #a.spec.fields + (a.spec.hint and 1 or 0)
+      local f = a.fields[a.focus]
+
+      -- Return answers the sheet from any field, as a sheet's default
+      -- button does; Tab is what moves between them.
+      if c == 13 or c == 10 then
+        submit_ask()
+      elseif c == 9 then
+        a.focus = a.focus % n + 1
+        draw()
+      elseif c == 127 or c == 8 then
+        if f then f:back() else a.hint = a.hint:gsub("[\x80-\xbf]*[^\x80-\xbf]$", "") end
+        draw()
+      elseif c >= 0x20 then
+        if f then
+          f:add(string.char(c))
+        elseif #a.hint < 120 then
+          a.hint = a.hint .. string.char(c)
+        end
+        a.said = ""
+        draw()
+      end
+      return
+    end
 
     if L.mode == "set" then
       local sh = L.sheet
@@ -832,7 +1068,7 @@ return function(ctx)
 
   -- **The pointer**: Restart and Shut Down lit and pressed, nothing else.
   local function button_at(x, y)
-    for _, b in ipairs(L.mode == "set" and (L.targets or {}) or L.buttons) do
+    for _, b in ipairs(L.mode ~= "lock" and (L.targets or {}) or L.buttons) do
       if x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h then return b end
     end
   end
@@ -853,7 +1089,16 @@ return function(ctx)
     if pressed then
       local b = button_at(x, y)
 
-      if b and L.mode == "set" then
+      if b and L.mode == "ask" then
+        if b.what == "field" then
+          L.ask.focus = b.n
+          draw()
+        elseif b.what == "do" then
+          submit_ask()
+        elseif b.what == "cancel" and not L.checking then
+          open()
+        end
+      elseif b and L.mode == "set" then
         if b.what == "field" then
           L.sheet.focus = b.n
           draw()
@@ -989,6 +1234,43 @@ return function(ctx)
     end
 
     start()
+  end
+
+  --
+  -- **What the Lock page reads** (`lock_state`): how the machine stands, as
+  -- the keyring says it, and the idle minutes - no password, no hint, no
+  -- name typed. And **what it sets**: the idle minutes (`lock_idle`), kept
+  -- by the page in `/Home/Preferences/lock` and told here so they take now;
+  -- and a MEASURE (`lock_measure`), whose cost the page reads back once
+  -- the keyring has it.
+  --
+  function L.page_state()
+    local r = ask_state()
+
+    if not r then return { ok = false, error = "no keyring" } end
+
+    return { ok = true, state = ({ [NONE] = "none", [SEALED] = "sealed", [OPEN] = "open" })[r.state],
+             named = r.named, at_boot = r.at_boot, picture = r.picture,
+             passes = r.passes, memory_kib = r.memory_kib, check_ms = r.check_ms,
+             idle_minutes = L.idle_minutes }
+  end
+
+  function L.set_idle(minutes)
+    L.idle_minutes = math.max(0, math.floor(tonumber(minutes) or 10))
+    L.last_touch = sys.ticks()
+    print(("wm: the lock after %d minutes idle"):format(L.idle_minutes))
+  end
+
+  function L.measure()
+    if not L.door or L.checking then return false end
+
+    L.ep = L.ep or sys.endpoint()
+
+    local ok, r = pcall(function()
+      return crypto.secret():send(L.door, OP_MEASURE, { notify = L.ep })
+    end)
+
+    return ok and type(r) == "table" and r.error == 0
   end
 
   return L

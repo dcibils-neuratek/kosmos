@@ -381,9 +381,17 @@ lock.
 - **The book, reviewed by a lane** (Diego: no machines, nothing pending,
   printed on paper, the Prologue once on the index, a new opening, diagrams
   for the Design part, and how Kosmos stands on what exists).
-- **Next**: a netboot for the M700 so Diego can try the login, then G4,
-  `needs microphone`. L4 (Preferences' Lock page) and L5 (Telnet asks)
-  after.
+- **0.12.164, a picture for the person** (D17): ten pictures by
+  `tools/avatars.py`, chosen on the sheet, shown at the lock. 18.1071.
+- **0.12.165, signing in at boot** (D18): opted into on the sheet, the
+  keyring's key kept beside the lock while it is on, one person only.
+  18.1072.
+- **0.12.166, Preferences' Lock page** (L4): Set, Change and Remove through
+  the window manager's sheets, the sign-in switch, *Lock after*, a check's
+  cost measured. `x86-lockpage`, 16 checks by the pointer. 18.1073.
+- **Next**: L5, Telnet asks for the password; then the clipboard (C1-C10)
+  and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
+  when Diego wants to try the login there.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about
 JetSki in the image.** System Monitor's S9 is 0.12.113 (`testing.md`

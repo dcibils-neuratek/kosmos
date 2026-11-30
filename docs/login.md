@@ -18,8 +18,9 @@ behind its `lock` and `login` doors, and `x86-lock-keyring` holding it with
 `user/lib/wm/lock.lua` - the first-password sheet, the boot lock, Super+L,
 *Lock Screen* in the menu, idle after ten minutes, and `lock=none` for the
 harness - held by `x86-lock` with 17 checks (18.1069); and D16's user name in
-0.12.163, on the sheet and at the lock, kept in `/Keyring/people` (18.1070); and D17, the person's picture, chosen from ten on the sheet and shown at the lock, in 0.12.164 (18.1071). L4, Preferences'
-Lock page, is next; until L5, Telnet does not ask for the password.
+0.12.163, on the sheet and at the lock, kept in `/Keyring/people` (18.1070); and D17, the person's picture, chosen from ten on the sheet and shown at the lock, in 0.12.164 (18.1071); D18, signing in at
+boot, in 0.12.165 (18.1072); and L4, Preferences' Lock page, in 0.12.166
+(18.1073). Until L5, Telnet does not ask for the password.
 
 **In short.** Kosmos asks for **a user name and a password** (D16, which
 replaced "one password and no user name" on 30 November 2026). The name is
@@ -566,7 +567,21 @@ Each step leaves the machine working, and a test that is never deleted.
   `lock=none`.
 - **L4. Preferences' Lock page.** Set, Change, Remove, *Lock after*, the
   hint, and the measured cost shown ("checking a password takes 0.26 s on
-  this machine").
+  this machine"). **Built in 0.12.166** (18.1073). The page asks the
+  window manager for a sheet by name (`lock_sheet`: `set`, `change`,
+  `remove`, `at_boot_on`, `at_boot_off`, and `measure`, which has none);
+  the sheet is drawn over everything as the lock is, holds every key, and
+  sends the password to the keyring itself, so Preferences never holds
+  one. The page reads `lock_state` - the state, whether there is a person,
+  signing in at boot, the Argon2id parameters and the last measured check
+  - at each rebuild and every second while it shows, so a sheet that closed
+  is seen without a click, and the switch shows what the keyring holds
+  rather than what was clicked. *Lock after* is kept in
+  `/Home/Preferences/lock` and told to the window manager at once
+  (`lock_idle`). Return answers a sheet from any field; Escape is Cancel.
+  Three rows of the drawing are not on the page: *Over the network* comes
+  with L5, when Telnet asks; *Require the password after sleep* when there
+  is sleep; *Show notifications on the lock* when the lock shows any.
 - **L5. `telnetd` asks.** `needs login`, `Password:` with `WILL ECHO`, the
   per-address waits, and the boot word's exception. `kosmos_telnet.py`
   gains the Keychain and `KOSMOS_PASSWORD`. `run_telnetd.py` gains a run
@@ -1110,8 +1125,9 @@ passwords. But you can opt in or opt out for that feature." This corrects
 - **Off unless asked for.** The first-password sheet has *Sign in
   automatically* beside *Don't ask again*, unticked; Tab reaches both and
   Space ticks them. Preferences' Lock page (L4) turns it on and off later,
-  asking the password first; until L4 is built, `locktest at-boot on|off
-  <password>` does it at the prompt of a boot whose line says `locktest=1`.
+  asking the password first, in the window manager's sheet; `locktest
+  at-boot on|off <password>` does the same at the prompt of a boot whose
+  line says `locktest=1`.
 - **What it costs, said where it is chosen.** The keyring's key is kept
   on the disk beside the lock - as it is on a machine with no password - so
   the keyring opens at boot with nothing typed, and **anyone holding the

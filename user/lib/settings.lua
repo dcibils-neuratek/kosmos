@@ -60,6 +60,12 @@ settings.CATEGORIES = {
   { id = "notifications", name = "Notifications", icon = "bell",
     from_notifications = true },
   { id = "sound",      name = "Sound",       icon = "sound" },
+  --
+  -- **Lock** (`docs/login.md` L4, `docs/login.html`): the machine's one
+  -- password, set, changed and removed through the window manager's own
+  -- sheets; signing in at boot (D18); *Lock after*; and what a check costs.
+  --
+  { id = "lock",       name = "Lock",        icon = "secure" },
   { id = "power",      name = "Power",       icon = "power", gap_after = true },
   { id = "network",    name = "Network",     icon = "network" },
   { id = "keyboard",   name = "Keyboard",    icon = "keyboard" },
@@ -91,6 +97,7 @@ settings.POWER      = "power"
 settings.KEYBOARD   = "keyboard"
 settings.MAGNET     = "magnet"
 settings.MOUSE      = "mouse"
+settings.LOCK       = "lock"
 
 --
 -- **The Mouse page's two scales** (`roadmap.md` 6zi, `docs/preferences.html`):
@@ -402,6 +409,27 @@ settings.ITEMS = {
         file = settings.POWER, key = "button", default = "off",
         choices = { { "off", "Shut down" }, { "menu", "Open the menu" },
                     { "nothing", "Do nothing" } } },
+
+  --------------------------------------------------------------------- lock
+  -- The rows whose words depend on how the machine stands are filled in by
+  -- Preferences from the window manager's `lock_state`; nothing here is a
+  -- password, and nothing typed passes through this page.
+  item{ category = "lock", group = "Password",
+        label = "Password", kind = "lock_password" },
+  item{ category = "lock", group = "Password",
+        label = "Sign in automatically", kind = "lock_at_boot" },
+  item{ category = "lock", group = "Password",
+        label = "Lock after", note = "No key pressed and the pointer still",
+        kind = "choice", file = settings.LOCK, key = "idle_minutes",
+        live = "lock_idle", default = 10,
+        choices = { { 0, "Never" }, { 1, "1 minute" }, { 5, "5 minutes" },
+                    { 10, "10 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" } } },
+  item{ category = "lock", group = "Checking a password",
+        label = "Checking a password", kind = "lock_cost" },
+  item{ category = "lock", group = "Checking a password",
+        label = "If it is forgotten",
+        note = "The keyring's passwords stay sealed; /Home stays",
+        kind = "value", value = "" },
 
   ------------------------------------------------------------------ network
   item{ category = "network", group = "Connection",

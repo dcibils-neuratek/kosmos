@@ -353,6 +353,14 @@ win:add(header)
 
 local APPLY = {
   --
+  -- *Lock after*, told to the window manager the moment it is chosen - the
+  -- file is what the next boot reads (`lock.lua`, `L.boot`).
+  --
+  lock_idle = function(minutes)
+    return fs.send("/Running/wm", { type = "lock_idle", minutes = minutes })
+  end,
+
+  --
   -- How many notifications the history keeps, told to the server the moment
   -- it changes - it is the server that drops the oldest (`notifyproto.h`).
   --
@@ -1085,7 +1093,109 @@ local function wallpaper_row(it)
   return row
 end
 
+--
+-- **The Lock page's state** (`docs/login.md` L4): how the machine stands,
+-- as the window manager hears it from the keyring - read at each rebuild
+-- and every second while the page shows, so a sheet that closed is seen
+-- without a click. No password, no hint and no name is in it.
+--
+local lock_now = {}
+
+local function read_lock()
+  local r = fs.send("/Running/wm", { type = "lock_state" })
+
+  lock_now = (type(r) == "table" and r.ok) and r or {}
+  return lock_now
+end
+
+-- What a change to the page's state is, as one string to compare.
+local function lock_key(r)
+  return ("%s/%s/%s/%s"):format(tostring(r.state), tostring(r.named),
+                                tostring(r.at_boot), tostring(r.check_ms))
+end
+
+-- A sheet asked for: the window manager shows it over everything.
+local function lock_sheet(what)
+  local r = fs.send("/Running/wm", { type = "lock_sheet", what = what })
+
+  print(("preferences: the %s sheet %s"):format(what,
+        (type(r) == "table" and r.ok) and "asked for" or "refused"))
+end
+
+local function lock_buttons(list)
+  local row = ui.view{ x = 0, y = 0, w = 0, h = 26 }
+  local bx = 0
+
+  for _, b in ipairs(list) do
+    local btn = ui.button{ x = bx, y = 0, w = gfx.measure(b[1]) + 28, h = 26,
+                           text = b[1], on_click = function() lock_sheet(b[2]) end }
+
+    row:add(btn)
+    row.named = row.named or {}
+    row.named[#row.named + 1] = { what = b[2], view = btn }
+    bx = bx + btn.w + 8
+  end
+
+  row.w = bx - 8
+  return row
+end
+
 local function control_for(it, x, y, changed)
+  --
+  -- **The Lock page's own rows.** The password's buttons are the window
+  -- manager's sheets, by name; the switch asks for the sheet that turns
+  -- signing in at boot on or off, and shows what the keyring holds rather
+  -- than what was clicked, so a Cancel leaves it as it was.
+  --
+  if it.kind == "lock_password" then
+    local r = lock_now
+
+    if r.state == "none" then
+      it.note = "None: anyone at this keyboard has the desktop"
+      return lock_buttons({ { "Set Password...", "set" } })
+    elseif r.state then
+      it.note = r.named and "Asked at start, after Super+L and when idle"
+                or "Asked at start, after Super+L and when idle; no name"
+      return lock_buttons({ { "Change Password...", "change" }, { "Remove...", "remove" } })
+    end
+
+    it.note = "The keyring did not answer"
+    return nil
+  end
+
+  if it.kind == "lock_at_boot" then
+    local r = lock_now
+
+    if not (r.state and r.state ~= "none" and r.named) then
+      it.note = "Needs a password and a person's name"
+      return nil
+    end
+
+    it.note = r.at_boot and "On: anyone with this disk can read the keyring"
+              or "The password is asked every time Kosmos starts"
+    return ui.switch{ x = x, y = y, on = r.at_boot == true,
+                      on_change = function()
+                        lock_sheet(r.at_boot and "at_boot_off" or "at_boot_on")
+                        rebuild()
+                      end }
+  end
+
+  if it.kind == "lock_cost" then
+    local r = lock_now
+
+    if not r.passes or r.passes == 0 then
+      it.note = "Argon2id, when a password is set"
+      return nil
+    end
+
+    it.note = ("Argon2id, %d MB, %d passes, measured on this machine"):format(
+              (r.memory_kib or 0) // 1024, r.passes)
+    if (r.check_ms or 0) == 0 then
+      return lock_buttons({ { "Measure", "measure" } })
+    end
+    return nil
+  end
+
   if it.key == "palette" then return swatches(it) end
 
   -- The wallpapers are whatever `/Home/Wallpapers` and the image hold at
@@ -1438,6 +1548,9 @@ local function value_text(it)
 
   -- A file type only one application opens: its name, not a choice.
   if it.kind == "value" then return tostring(it.value or "") end
+  if it.kind == "lock_cost" and (lock_now.check_ms or 0) > 0 then
+    return ("%.2f s"):format(lock_now.check_ms / 1000)
+  end
   if it.kind == "volume" or it.kind == "mute" then return "No sound device" end
   if it.kind == "brightness" then return "Not on this screen" end
   if it.kind == "pointer_speed" then return "Not for a tablet" end
@@ -1553,6 +1666,12 @@ rebuild = function()
   local y = HEAD + BODY_TOP - scroll
 
   fact = facts()
+  if showing == "lock" then
+    read_lock()
+    print(("preferences lock: %s, %s, at boot %s, a check %d ms"):format(
+          tostring(lock_now.state), lock_now.named and "a person" or "no person",
+          lock_now.at_boot and "on" or "off", lock_now.check_ms or 0))
+  end
   row_room = width - 2 - 2 * ROW_IN
   now_label = nil
 
@@ -1666,6 +1785,15 @@ rebuild = function()
                 it.key, SIDE + c.x, c.y + 10, 200))
         elseif it.kind == "try_double_click" then
           print(("preferences folder at %d,%d"):format(SIDE + c.x + 19, c.y + 17))
+        elseif c.named then
+          -- The Lock page's buttons, by the sheet each asks for.
+          for _, b in ipairs(c.named) do
+            print(("preferences lock button: %s at %d,%d"):format(b.what,
+                  SIDE + c.x + b.view.x + b.view.w // 2, c.y + b.view.y + b.view.h // 2))
+          end
+        elseif it.kind == "lock_at_boot" then
+          print(("preferences lock switch at %d,%d"):format(SIDE + c.x + c.w // 2,
+                c.y + c.h // 2))
         end
       elseif taken > 0 then
         local shown = ui.label{ x = right - taken, y = y + (h - ch) // 2,
@@ -1825,7 +1953,18 @@ end
 --
 local ticker = ui.view{ x = 0, y = 0, w = 0, h = 0 }
 
+local lock_read_at = 0
+
 function ticker:tick()
+  -- The Lock page, read again each second: a sheet the window manager
+  -- closed - set, changed, removed, cancelled - is seen here by itself.
+  if showing == "lock" and sys.ticks() - lock_read_at >= HZ then
+    local was = lock_key(lock_now)
+
+    lock_read_at = sys.ticks()
+    if lock_key(read_lock()) ~= was then rebuild() end
+  end
+
   if not now_label then return end
 
   local now = clock.now()
