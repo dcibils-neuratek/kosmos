@@ -1,8 +1,9 @@
-# SSH for Kosmos: a server and a client, so Telnet can go
+# SSH for Kosmos: a server and a client, and a terminal for vi
 
 Diego, 30 November 2026: "Can we do ssh client and server so we stop using
 Telnet at some point?", and "Yes" to its design first. Written the same
-day, **for Diego to agree**; nothing here is built. The diagram is
+day, and **agreed on 30 November** with three decisions changed (4, 5
+and 6, below); nothing here is built yet. The diagram is
 `docs/ssh-architecture.png`, drawn from `docs/ssh-architecture.html`.
 There is no window to draw: the server is a program with a row in the
 Servers window that exists already, and the client runs at the prompt and
@@ -14,12 +15,13 @@ network reads both. SSH encrypts the whole conversation and proves to the
 client which machine it reached. Kosmos would get **one SSH Kit, in C, that
 both ends use**: `sshd`, which serves this machine's command line and its
 files, and `ssh`, which reaches another machine's from here. The Mac needs
-nothing new: its own `ssh`, `scp` and `sftp` talk to `sshd`, and
-`tools/kosmos_telnet.py`, with its home-made `get` and `put`, retires.
+nothing new: its own `ssh`, `scp` and `sftp` talk to `sshd`. Telnet
+stays beside it (*Decisions*, 5).
 
 It is a **modern subset**, not all of SSH: one key exchange, one cipher,
 one host key type, a password or a key to sign in, a shell, a command, and
-SFTP for files. Every one of those is what OpenSSH on the Mac picks first,
+SFTP for files, and a real terminal at the other end, so `vi` works.
+Every protocol choice is what OpenSSH on the Mac picks first,
 so nothing has to be configured on either side. Most of the cryptography
 is already in the Crypto Kit, put there for WireGuard: X25519, ChaCha20
 and Poly1305. What is new is **Ed25519** and **SHA-512**.
@@ -57,8 +59,10 @@ What a person can do with it:
    to compare.
 6. **Reach another machine from Kosmos**: `ssh user@server` at the prompt
    or in the Terminal - another Kosmos machine, a Linux server, the Mac.
-   Line by line, as the Terminal works: a shell and commands, not a
-   full-screen editor (*Decisions*, 6).
+   **In the Terminal it is a real terminal** (*Decisions*, 6): `vi`, `top`
+   and `less` on the other side draw as they do in the Mac's Terminal, the
+   arrows and Escape reach them, and resizing the window tells them. At the
+   machine's own prompt it is line by line.
 7. **See who is connected, and end it** - the Servers window's Command
    line row, as Telnet's sessions are shown today: the address, the
    program running, and Disconnect. A banner when a session begins.
@@ -155,16 +159,22 @@ has it, and the keyring's new `ssh` door.
 ### The keyring - `user/servers/keyring.c`, C, a new door
 
 **`ssh`**, to `sshd` alone (`ssh_grant`), as `vpn` is to `wgd`:
-- the machine's **host key**, made on its first start and kept sealed
-  like every other secret - it never leaves the keyring: `sshd` asks the
-  keyring to *sign* the exchange hash, and is handed the public half
-  only;
+- the machine's **host key**, made on its first start and kept in
+  `/Keyring/ssh-host-key`, **outside the password's seal** (*Decisions*,
+  4), so a machine answers SSH from its first second. It still never
+  leaves the keyring: `sshd` asks it to *sign* the exchange hash, and is
+  handed the public half only. `/Keyring` is reached through diskfs's
+  second door, which only the keyring holds, so no program can read the
+  key; whoever has the disk can, as with the machine key beside it and
+  OpenSSH's `/etc/ssh`;
 - the **keys let in**: a list of Ed25519 public keys, each with a name,
   added and removed from Preferences' Lock page or by `ssh-keys add`.
 
-**A sealed keyring cannot sign**, so a machine with a password serves SSH
-only once its password has been typed at the keyboard (*Decisions*, 4) -
-or at once, if it signs in at boot (D18).
+**A sealed keyring still answers SSH.** The host key is outside the seal,
+the keys let in are public keys and kept beside it, and a password is
+checked against the lock file, which is how the lock screen opens a sealed
+keyring already. So a machine nobody has signed into at the keyboard - a
+network boot, a machine at the lock - can be reached at once.
 
 ### `ssh` - `user/bin/programs/ssh.lua`, Lua, new
 
@@ -174,13 +184,44 @@ handed to the kit as a `crypto.secret()` - it arrives from the console as
 a Lua string, as Telnet's does in `telnetd` (`login.md`, *One place where
 Lua does hold the password*), and is dropped - and the server's key checked against
 `/Home/Settings/SSH/known_hosts` - asked about the first time, refused if
-it changed. In the Terminal, a line typed goes as a line; what comes back
+it changed. In the Terminal it is a terminal, through the VT Kit (below); at
+the machine's own prompt, a line typed goes as a line and what comes back
 is printed.
+
+### A terminal in the Terminal - the VT Kit, `user/kits/vt/`, C, new
+
+`vi` on the other side writes escape sequences - move the cursor, clear a
+line, switch to the alternate screen, reverse video - and reads keys one at
+a time. Three things here make that work, and each is something another
+program wants too:
+
+- **The VT Kit**: a parser of xterm's escape sequences (the subset
+  `xterm-256color` names and `vi`, `top`, `less` and `htop` use - ECMA-48's
+  CSI, the DEC private modes, SGR's colours) into a grid of cells, each a
+  character, two colours and attributes, with a cursor, scrolling regions
+  and an alternate screen. Bytes in, a grid out, no drawing: so it is held
+  to recorded sessions on the Mac (`tools/test_vt.c`), and a local
+  full-screen program - a `top` of Kosmos's own, an editor - can use the
+  same one later.
+- **The Terminal draws the grid** when a program asks for it, from the VT
+  Kit's cells, a character a cell in the font it already uses; the line
+  view stays for everything else. The drawing is C's: the Terminal draws
+  the rows that changed.
+- **The console says its size**: `CON_OP_SIZE` in `conproto.h`, rows and
+  columns, and a pulse when the window is resized, which `ssh` sends on as
+  `window-change`. The keys need nothing new: `CON_OP_RAW` already hands a
+  program every byte typed, escape sequences included (`docs/shell.md` S4).
+
+`ssh` asks the server for a pseudo-terminal named `xterm-256color` with the
+window's size, puts the Terminal in its grid, and passes bytes both ways
+untouched. **`sshd` is the other way round**: a Kosmos program prints lines,
+so a Mac's terminal shows them as they are, and `pty-req` is accepted and
+its size noted.
 
 ### What is C and what is Lua
 
 **C**: everything that is a byte - the SSH Kit, the primitives, SFTP's
-packets, the keyring's signing. **Lua**: the two programs, which decide
+packets, the keyring's signing, the VT Kit's parser and grid. **Lua**: the two programs, which decide
 who is let in and what a session runs - as `telnetd` and `wgd`'s window
 are Lua above their kits.
 
@@ -206,6 +247,9 @@ not a loop over bytes. Measured on the M700 when it is built, against
 
 ## Decisions
 
+Diego answered on 30 November: 1, 2, 3, 7 and 8 as recommended; 4, 5 and
+6 as below, each written into the design above.
+
 1. **Our own SSH, or a port of Dropbear?** *Recommended*: **our own**, in
    the shape above. Dropbear is small and proven, but it is built around
    `fork` and a pseudo-terminal for every session, which Kosmos rules out
@@ -219,25 +263,20 @@ not a loop over bytes. Measured on the M700 when it is built, against
 3. **Signing in.** *Recommended*: **the machine's password and keys,
    both**; with keys added, the password can still be used, as macOS has
    it. *Alternatively*: keys only, once one is added.
-4. **A machine whose keyring is sealed.** *Recommended*: **SSH waits for
-   the first unlock** - the host key never leaves the keyring, so a
-   machine nobody has signed into at the keyboard does not answer SSH; a
-   network boot that must be reachable at once signs in at boot (D18) or
-   keeps Telnet for now. *Alternatively*: the host key in a file in
-   `/Home/System/SSH`, served from the first second, and readable by any
-   program and anyone with the disk - who could then pretend to be this
-   machine.
-5. **When Telnet goes.** *Recommended*: **after SSH passes every suite
-   that uses Telnet today.** `kosmos_telnet.py`'s users move to the Mac's
-   `ssh` and `scp` with a key the suite makes; the development stick's
-   boot word becomes `opt/kosmos/sshd`; then `telnetd`, its row in the
-   Servers window and `kosmos_telnet.py` are removed in one revision.
-   *Alternatively*: keep `telnetd` for the suites, off on every machine.
-6. **The client's terminal.** *Recommended*: **lines**, as the Terminal
-   is: a shell and commands work, `vi` or `top` on the other side do not.
-   *Alternatively*: a terminal grid in the Terminal (VT100's escape
-   codes), which is a project of its own and other programs - a local
-   `top` - would want it too.
+4. **A machine whose keyring is sealed.** *Recommended*: SSH waits for
+   the first unlock. **Diego: no** - a machine answers SSH from its first
+   second. So the host key is kept outside the password's seal, in
+   `/Keyring`, which no program can reach - better than the file in
+   `/Home` the alternative offered, which every program could read.
+   Whoever has the disk can read it, as with OpenSSH's `/etc/ssh`.
+5. **When Telnet goes.** *Recommended*: after SSH passes every suite that
+   uses Telnet today. **Diego: no** - Telnet stays. `telnetd`,
+   `kosmos_telnet.py` and its row in the Servers window are kept beside
+   SSH, started as they are today, and nothing is planned to remove them.
+6. **The client's terminal.** *Recommended*: lines. **Diego: no**, "i want
+   vi to work as well". So the Terminal becomes a terminal: the VT Kit, a
+   grid in the Terminal and the console's size (*A terminal in the
+   Terminal*, above), step S7.
 7. **The port.** *Recommended*: **22**, and the Servers window's field to
    change it, as Telnet's has.
 8. **The user name.** *Recommended*: **the person's user name (D16)**, so
@@ -270,7 +309,10 @@ next is written.
   byte value, a folder with `-r`, through regions. In `x86-sshd`.
 - **S6. The Servers window and the Lock page**: the Command line row for
   SSH, the fingerprint and the keys let in on the Lock page.
-- **S7. `ssh`, the client**: to `sshd` on the same machine in the suite,
-  and to the Mac's own sshd when Remote Login is on there, by hand.
-- **S8. Telnet goes** (*Decisions*, 5): the suites moved, the boot word
-  changed, `telnetd` and `kosmos_telnet.py` removed.
+- **S7. A terminal in the Terminal**: the VT Kit, held to sessions of
+  `vi`, `top` and `less` recorded from an xterm, in `tools/test_vt.c`; the
+  Terminal's grid; `CON_OP_SIZE` and its pulse. A suite runs a program that
+  writes escape sequences in the Terminal and compares the screen.
+- **S8. `ssh`, the client**: to `sshd` on the same machine in the suite;
+  `vi` in a Linux sandbox reached over SSH, edited and saved, in the
+  Terminal; and the Mac's own sshd when Remote Login is on there, by hand.

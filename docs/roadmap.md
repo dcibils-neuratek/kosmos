@@ -13425,7 +13425,12 @@ a roadmap question; nothing decided. What it would take, honestly:
   door (L5) or a key kept in the keyring; Telnet kept until SSH passes the
   suites, then gone. `docs/ssh.md` - feature set, architecture, eight
   decisions, steps S1-S8 - and `docs/ssh-architecture.png`, written on 30
-  November for Diego to agree; no code before he does.
+  November and **agreed the same day**, with three decisions changed:
+  the host key outside the password's seal so a machine answers SSH from
+  its first second (4); **Telnet stays**, beside SSH, with nothing planned
+  to remove it (5); and **`vi` works** - "i want vi to work as well" - so
+  the Terminal becomes a terminal, through a new VT Kit, a grid and the
+  console's size (6, step S7). S1, SHA-512 and Ed25519, is first.
 - **Get Info**, and editing attributes from the desktop. The query engine
   works and nothing writes an attribute, so the search box finds only what
   `attr` put there.

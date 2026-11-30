@@ -5,8 +5,8 @@
   one SSH Kit in C; the Crypto Kit's primitives, with SHA-512 and Ed25519
   added; the keyring's `login` door and a new `ssh` door. The busiest
   path - a file copied to Kosmos with the Mac's scp - drawn through it (F).
-  Drawn on 30 November 2026, before it is built; `docs/ssh.md` is the
-  argument.
+  Drawn on 30 November 2026, before it is built, and changed the same day
+  for Diego's decisions 4 to 6; `docs/ssh.md` is the argument.
 
   Rendered to docs/ssh-architecture.png by headless Chrome at twice its
   size, as docs/vpn-architecture.png is, at --window-size=1400,H where H
@@ -65,7 +65,7 @@
 </style>
 <body>
 <h1>SSH for Kosmos - what it stands on</h1>
-<p class="sub">One SSH Kit, in C, that both ends use: <code>sshd</code>, which serves this machine's command line and files to the Mac's own <code>ssh</code>, <code>scp</code> and <code>sftp</code>, and <code>ssh</code>, which reaches another machine from here. The kit does no I/O. It is handed the bytes that arrived and answers the bytes to send, so the same code runs in both programs and in a host test against conversations recorded from OpenSSH. The password is checked by the keyring's <code>login</code> door, as Telnet's is. The host key never leaves the keyring: <code>sshd</code> asks it to sign.</p>
+<p class="sub">One SSH Kit, in C, that both ends use: <code>sshd</code>, which serves this machine's command line and files to the Mac's own <code>ssh</code>, <code>scp</code> and <code>sftp</code>, and <code>ssh</code>, which reaches another machine from here. The kit does no I/O. It is handed the bytes that arrived and answers the bytes to send, so the same code runs in both programs and in a host test against conversations recorded from OpenSSH. The password is checked by the keyring's <code>login</code> door, as Telnet's is. The host key never leaves the keyring: <code>sshd</code> asks it to sign. In the Terminal, a new VT Kit makes <code>ssh</code> a real terminal, so <code>vi</code> on the other side works.</p>
 <div class="legend">
   <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
   <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
@@ -80,9 +80,9 @@
     <div class="layer app"><h2>Applications and programs</h2>
       <div class="row" style="grid-template-columns:1.2fr 1fr 1fr 1fr">
         <div class="box new"><span class="tag">NEW</span><b><code>sshd</code></b><p>the server, on port 22: one loop for every connection, each an SSH Kit state. A shell, a command and its exit code, SFTP against the namespace <span class="f">F2</span> <span class="f">F4</span></p></div>
-        <div class="box new"><span class="tag">NEW</span><b><code>ssh</code></b><p>the client, at the prompt and in the Terminal: <code>ssh user@host [command]</code>, line by line, the server's key checked against <code>known_hosts</code></p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>ssh</code></b><p>the client, at the prompt and in the Terminal: <code>ssh user@host [command]</code>, a real terminal in the Terminal, the server's key checked against <code>known_hosts</code></p></div>
         <div class="box new"><span class="tag">CHANGED</span><b>Servers, Preferences</b><p>a Command line row for SSH, with its sessions and Disconnect. The Lock page shows the fingerprint and the keys let in</p></div>
-        <div class="box"><b><code>telnetd</code></b><p>moves its sessions into <code>remoteshell.lua</code>, then goes once SSH passes every suite that uses Telnet</p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Terminal</b><p>a grid of cells from the VT Kit when a program asks, and its size told: <code>vi</code> over <code>ssh</code> works. <code>telnetd</code> stays, its sessions in <code>remoteshell.lua</code></p></div>
       </div>
     </div>
     <div class="layer lua"><h2>Lua libraries</h2>
@@ -96,13 +96,14 @@
         <div class="box new"><span class="tag">NEW KIT</span><b>the SSH Kit - <code>user/kits/ssh/</code></b><p>the version line, the binary packet protocol, <code>curve25519-sha256</code>, <code>chacha20-poly1305@openssh.com</code>, <code>ssh-ed25519</code>, user authentication's messages, channels and their windows, SFTP v3's packets. No I/O, so <code>tools/test_ssh.c</code> runs it on the Mac <span class="f">F3</span></p></div>
         <div class="box new"><span class="tag">GROWS</span><b>the Crypto Kit</b><p>there: X25519, ChaCha20, Poly1305, SHA-256, put there for WireGuard. New: <b>SHA-512</b> and <b>Ed25519</b>, held to NIST's and RFC 8032's vectors</p></div>
       </div>
-      <div class="row" style="grid-template-columns:1fr;margin-top:10px">
+      <div class="row" style="grid-template-columns:1.35fr 1fr;margin-top:10px">
+        <div class="box new"><span class="tag">NEW KIT</span><b>the VT Kit - <code>user/kits/vt/</code></b><p>xterm's escape sequences into a grid of cells: the cursor, scrolling regions, the alternate screen, SGR's colours. Bytes in, a grid out, held to recorded <code>vi</code>, <code>top</code> and <code>less</code> sessions in <code>tools/test_vt.c</code></p></div>
         <div class="box"><b>the Network Kit</b><p>there: TCP, the socket's buffer in C <span class="f">F1</span></p></div>
       </div>
     </div>
     <div class="layer srv"><h2>Processes and servers</h2>
       <div class="row" style="grid-template-columns:1.3fr 1fr 1fr">
-        <div class="box new"><span class="tag">NEW DOOR</span><b>the keyring</b><p><code>login</code> (there, from L5): the password checked, with the same per-address waits as Telnet. New, <code>ssh</code>, held by <code>sshd</code> alone: the host key made and kept sealed, the exchange hash <b>signed</b>, the public keys let in</p></div>
+        <div class="box new"><span class="tag">NEW DOOR</span><b>the keyring</b><p><code>login</code> (there, from L5): the password checked, with the same per-address waits as Telnet. New, <code>ssh</code>, held by <code>sshd</code> alone: the host key in <code>/Keyring</code>, outside the password's seal so SSH answers from the first second, the exchange hash <b>signed</b>, the public keys let in</p></div>
         <div class="box"><b><code>net.c</code>, the stack</b><p>unchanged: port 22 is a port like any other</p></div>
         <div class="box"><b><code>diskfs</code></b><p>unchanged: the file's writes, as from any program <span class="f">F5</span></p></div>
       </div>
