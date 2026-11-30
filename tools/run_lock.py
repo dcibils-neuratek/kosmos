@@ -10,13 +10,17 @@ Then:
   1. **No password: the first-password sheet**, before the desktop starts -
      this boot leaves out the harness's `lock=none` (`docs/login.md` D8) -
      and nothing else of the desktop until it is answered.
-  2. **A person and a password set on the sheet** (`login.md` D16), typed:
-     a full name, Tab - the user name made from it - Tab, the password, Tab,
-     again, Tab, a hint, Return. The keyring says it is open, the log names
-     the user name the full name made, and the desktop starts.
+  2. **A person, a picture and a password set on the sheet** (`login.md`
+     D16, D17), typed: a full name; Shift-Tab to the pictures, Left past the
+     first and Right nine times, to the cat whatever the sheet chose first;
+     Tab back to the name, Tab - the user name made from it - Tab, the
+     password, Tab, again, Tab, a hint, Return. The keyring says it is open,
+     the log names the user name the full name made and the picture the
+     keyring answers with, and the desktop starts.
   3. **Super+L locks**: the window manager says so, and the screen holds
      none of the window's colour - no window is named in the scene - where
-     before the lock it held thousands of its pixels.
+     before the lock it held thousands of its pixels; it holds the cat's
+     orange instead, the person's picture above the fields.
   4. **Keys go to the lock and nowhere else**: the user name, Tab, a wrong
      password and Return reach the keyring as a wrong try, and the window is
      sent none of them; a capture key (Print Screen, Super+Shift+3) starts
@@ -109,6 +113,11 @@ def ours(rgb):
     return rgb.count(b"\x33\x55\x77")
 
 
+def cats(rgb):
+    """How many pixels are the cat's fur (`tools/avatars.py`, 0xf0a04b)."""
+    return rgb.count(b"\xf0\xa0\x4b")
+
+
 def wait_line(guest, pattern, since, seconds):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -166,6 +175,12 @@ def main():
         mark = len(guest.seen)
         for ch in FULL:
             guest.sendkey("shift-" + ch.lower() if ch.isupper() else {" ": "spc"}.get(ch, ch))
+        guest.sendkey("shift-tab")
+        for _ in range(10):
+            guest.sendkey("left")
+        for _ in range(9):
+            guest.sendkey("right")
+        guest.sendkey("tab")
         guest.sendkey("tab")
         guest.sendkey("tab")
         typed(guest, PASSWORD)
@@ -174,9 +189,13 @@ def main():
         guest.sendkey("tab")
         typed(guest, HINT)
         guest.sendkey("ret")
-        set_ = wait_line(guest, r"wm: a password set for this machine, for (\S+)", mark, 90)
+        set_ = wait_line(guest, r"wm: a password set for this machine, for ([^,\s]+), "
+                                r"with the picture (\S+)", mark, 90)
         check(set_ is not None and set_.group(1) == USER,
               "the sheet did not set a password for the user name its full name makes",
+              guest.seen[mark:])
+        check(set_ is not None and set_.group(2) == "cat",
+              "the keyring did not answer with the picture chosen on the sheet",
               guest.seen[mark:])
         check("keyring: the first person of this machine: " + USER in guest.seen[mark:],
               "the keyring did not keep the person", guest.seen[mark:])
@@ -210,6 +229,8 @@ def main():
             with open(os.environ["KOSMOS_LOCK_SHOT"], "wb") as f:
                 f.write(shot)
         check(during < 50, "the window is still on the screen behind the lock (%d pixels)" % during)
+        fur = cats(rgb)
+        check(fur > 500, "the lock does not show the person's picture (%d pixels of the cat)" % fur)
 
         # 4. Keys to the lock: a wrong password, and capture keys.
         mark = len(guest.seen)

@@ -45340,3 +45340,28 @@ password alone, as before.
 the keyring keeps that person, a wrong password with the user name counts,
 the right password with the name `nobody` is answered as a wrong try, and
 the full name typed in lower case with the password opens the lock.
+
+## 18.1071 A picture for the person - login D17
+
+0.12.164 (`docs/login.md` D17). Ten pictures - a planet with a ring, the
+Moon, a rocket, a comet, a galaxy, the Sun, the Earth, an astronaut,
+mountains at night and a cat - drawn by `tools/avatars.py` from circles,
+ellipses and polygons, sampled four times a pixel each way, at 64 and 160
+pixels, about 15 s once into `build/avatars`, which every variant shares;
+the image carries them as `avatars/<name>-<size>.png`. Each PNG has the
+project's copyright line in a `tEXt` chunk, which is how `assets2c.py`
+knows it is Kosmos's own rather than vendored data with no licence.
+
+The sheet's first row is the ten at 40 pixels, one chosen at random to
+start; a click chooses, and Tab and Shift-Tab reach the row, where Left and
+Right step to the ends and stop. SET carries the name in
+`lock_request.picture` (568 bytes now), the keyring checks it is `a-z` and
+`-` only and keeps it in the person's `picture`, and STATE answers it in
+`lock_reply.picture` (200 bytes) when the machine has a person. The lock
+draws it at 96 pixels in a ring above the Name field and raises the time
+and the date by its height.
+
+`x86-lock` 20 checks: the two new ones are the keyring's answer after the
+sheet - `cat`, reached by Left ten times and Right nine whatever the sheet
+began with - and the locked screen holding the cat's fur colour, 0xf0a04b,
+in more than 500 pixels.

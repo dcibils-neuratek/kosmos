@@ -1755,6 +1755,24 @@ static bool good_short(const char *t, size_t n)
     return true;
 }
 
+/* A picture's name (D17): lower-case letters and '-', shorter than its
+ * field, or nothing. Which pictures exist is the desktop's business; the
+ * keyring only keeps the name, and a name it would not keep never arrives. */
+static bool good_picture(const char *t, size_t field)
+{
+    size_t n = 0;
+
+    while (n < field && t[n] != '\0') {
+        char c = t[n++];
+
+        if (!((c >= 'a' && c <= 'z') || c == '-')) {
+            return false;
+        }
+    }
+
+    return n < field && n < PEOPLE_PICTURE_MAX;
+}
+
 /* A full name: UTF-8 with no control characters, shorter than its field. */
 static bool good_full(const char *t, size_t n)
 {
@@ -1803,6 +1821,9 @@ static void read_people(void)
     memcpy(&person, (const char *)h + sizeof *h, sizeof person);
     person.short_name[sizeof person.short_name - 1] = '\0';
     person.full_name[sizeof person.full_name - 1] = '\0';
+    if (!good_picture(person.picture, sizeof person.picture)) {
+        memset(person.picture, 0, sizeof person.picture);
+    }
     have_person = good_short(person.short_name, strlen(person.short_name));
 }
 
@@ -1909,7 +1930,8 @@ static void lock_op(const struct lock_request *rq, struct lock_reply *rp)
     }
 
     if ((rq->op == LOCK_OP_SET || rq->op == LOCK_OP_FORGOT) && rq->name_bytes > 0
-        && (!good_short(rq->name, rq->name_bytes) || !good_full(rq->full, rq->full_bytes))) {
+        && (!good_short(rq->name, rq->name_bytes) || !good_full(rq->full, rq->full_bytes)
+            || !good_picture(rq->picture, sizeof rq->picture))) {
         rp->error = LOCK_ERR_BAD_NAME;
         return;
     }
@@ -1959,6 +1981,7 @@ static void lock_op(const struct lock_request *rq, struct lock_reply *rp)
             job.with_person = true;
             memcpy(job.person.short_name, rq->name, rq->name_bytes);
             memcpy(job.person.full_name, full, full_bytes);
+            memcpy(job.person.picture, rq->picture, strlen(rq->picture));
             job.person.kind = PEOPLE_ADMIN;
             job.person.made_at = now();
         }
@@ -2042,6 +2065,10 @@ static void describe(struct lock_reply *rp, bool login, uint32_t ipv4)
 
     rp->verdict = verdict;
     rp->named = have_person && lock_present ? 1u : 0u;
+    if (rp->named) {
+        memcpy(rp->picture, person.picture, sizeof rp->picture);
+        rp->picture[sizeof rp->picture - 1] = '\0';
+    }
     rp->tries = keyboard.tries;
     rp->wait_seconds = wait_left(&keyboard);
     rp->check_ms = check_ms;

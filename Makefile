@@ -3635,12 +3635,26 @@ $(GEN)/port-alder.pmtiles: tools/mapcity.py
 	@mkdir -p $(dir $@)
 	python3 tools/mapcity.py $@ >/dev/null
 
+# **The pictures a person chooses** (`tools/avatars.py`, `docs/login.md`
+# D17): ten, drawn from shapes at 64 and 160 pixels, about 15 s once - in
+# `build/avatars`, which every variant shares. The names here are the
+# tool's `NAMES`, in its order. `sys.asset("avatars/cat-160.png")`.
+AVATAR_NAMES := planet moon rocket comet galaxy sun earth astronaut mountains cat
+AVATAR_FILES := $(foreach n,$(AVATAR_NAMES),build/avatars/$(n)-64.png build/avatars/$(n)-160.png)
+
+build/avatars/.made: tools/avatars.py
+	@mkdir -p $(dir $@)
+	python3 tools/avatars.py $(dir $@) 64 160
+	@touch $@
+
+$(AVATAR_FILES): build/avatars/.made ;
+
 $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
                  assets/images/test-screen.jpg \
                  $(ASSET_FILES) $(ASSET_LIST) LICENSE \
                  docs/cheatsheet.html tools/assets2c.py $(SCENE_FILES) $(TUTORIAL_FILES) \
                  $(IDE_TUTORIAL_FILES) $(BOOK_FILES) \
-                 $(NETSURF_SHEETS) $(ROOT_NAMES) $(GEN)/port-alder.pmtiles
+                 $(NETSURF_SHEETS) $(ROOT_NAMES) $(GEN)/port-alder.pmtiles $(AVATAR_FILES)
 	@mkdir -p $(dir $@)
 	python3 tools/assets2c.py assets_table $@ \
 	        assets/images/test-pattern.png assets/images/test-quads.jpg \
@@ -3657,7 +3671,8 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        --prefix=netsurf/ $(NETSURF_SHEETS) \
 	        --prefix=hyphenation/ $(HYPH_FILES) \
 	        --prefix=ca/ $(ROOT_NAMES) \
-	        --prefix=maps/ $(GEN)/port-alder.pmtiles
+	        --prefix=maps/ $(GEN)/port-alder.pmtiles \
+	        --prefix=avatars/ $(AVATAR_FILES)
 
 # The outline fonts, embedded the same way.
 #

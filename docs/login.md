@@ -18,7 +18,7 @@ behind its `lock` and `login` doors, and `x86-lock-keyring` holding it with
 `user/lib/wm/lock.lua` - the first-password sheet, the boot lock, Super+L,
 *Lock Screen* in the menu, idle after ten minutes, and `lock=none` for the
 harness - held by `x86-lock` with 17 checks (18.1069); and D16's user name in
-0.12.163, on the sheet and at the lock, kept in `/Keyring/people` (18.1070). L4, Preferences'
+0.12.163, on the sheet and at the lock, kept in `/Keyring/people` (18.1070); and D17, the person's picture, chosen from ten on the sheet and shown at the lock, in 0.12.164 (18.1071). L4, Preferences'
 Lock page, is next; until L5, Telnet does not ask for the password.
 
 **In short.** Kosmos asks for **a user name and a password** (D16, which
@@ -1064,3 +1064,35 @@ with `multiuser.md` agreed the same day, the name has something behind it.
 - **Suites**: `x86-lock` types a full name and a user name on the sheet, a
   wrong name with the right password, and the user name in capitals.
   `x86-lock-keyring`'s `locktest set` takes a name.
+
+## D17. A picture for the person (30 November 2026)
+
+**Built in 0.12.164** (`testing.md` 18.1071).
+
+Diego, the same day: "the user creation needs a avatar selection like
+macos", "can you create 10 avatars and put them for the user to select?"
+
+- **Ten pictures, drawn by a tool rather than kept as files**:
+  `tools/avatars.py` draws a planet with a ring, the Moon, a rocket, a
+  comet, a galaxy, the Sun, the Earth, an astronaut, mountains at night and a
+  cat, from circles, ellipses and polygons sampled sixteen times a pixel, at
+  64 and 160 pixels, into `build/avatars` once a build; the image carries
+  them as `avatars/<name>-<size>.png` (`sys.asset`). They are Kosmos's own,
+  and say so in a text chunk of each PNG. A person's own photograph is
+  `multiuser.md`'s, later: the record keeps a name, and a name can be a
+  file's.
+- **The sheet offers them in a row**, above the full name, one of them
+  chosen at random to start with, as a Mac does. A click chooses one; Tab and
+  Shift-Tab reach the row, where Left and Right choose and nothing typed
+  goes anywhere.
+- **The keyring keeps the picture's name** in the person's `picture`
+  field (`peopleproto.h`, which had it from the start). SET carries it,
+  `lock_request.picture`; STATE answers it, `lock_reply.picture`, when the
+  machine has a person. The keyring takes `a-z` and `-` and nothing else:
+  which pictures exist is the desktop's business, and a name it would not
+  keep is refused as BAD_NAME.
+- **The lock shows it above the Name field**, 96 pixels in a ring, and the
+  time and the date move up by its height.
+- **Suites**: `x86-lock` goes to the row with Shift-Tab, Left past the first
+  and Right nine times to the cat, whatever the sheet chose; the keyring
+  answers `cat`, and the locked screen holds the cat's orange.

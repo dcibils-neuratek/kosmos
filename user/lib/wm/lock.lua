@@ -57,6 +57,7 @@ return function(ctx)
     back = nil,                     -- the blurred wallpaper alone
     field = nil,                    -- the password, as a secret
     named = false,                  -- the machine has a person: a name is asked too (D16)
+    picture = "",                   -- their picture's name, shown above the fields (D17)
     name = "",                      -- the name typed, in the clear: it is not a secret
     focus = 2,                      -- 1 the name, 2 the password
     checking = false,
@@ -96,6 +97,7 @@ return function(ctx)
 
     L.state = r.state
     L.named = r.named and true or false
+    L.picture = r.picture or ""
     return r
   end
 
@@ -162,6 +164,29 @@ return function(ctx)
     return back
   end
 
+  --
+  -- **The pictures a person chooses from** (`tools/avatars.py`, D17): ten,
+  -- in the image at 64 and 160 pixels, each decoded once and drawn smoothed
+  -- to the size wanted, blended by its own alpha so the corners stay clear.
+  --
+  local PICTURES = { "planet", "moon", "rocket", "comet", "galaxy",
+                     "sun", "earth", "astronaut", "mountains", "cat" }
+  local decoded = {}
+
+  local function avatar(s, name, x, y, size)
+    local from = size > 64 and 160 or 64
+    local key = name .. "-" .. from
+
+    if decoded[key] == nil then
+      decoded[key] = ctx.picture_from and ctx.picture_from("avatars/" .. key .. ".png") or false
+    end
+
+    local pic = decoded[key]
+
+    if pic then s:stretch(pic, 0, 0, from, from, x, y, size, size, 255, true) end
+    return pic and true or false
+  end
+
   local function centred(s, text, y, colour, face)
     local w = gfx.measure(text, face)
 
@@ -208,18 +233,23 @@ return function(ctx)
   --
   local SHEET_W = px(460)
 
-  -- What each of the sheet's five fields holds: a name in the clear, or a
-  -- password, which is a secret (D16 put the two names first).
-  local SHEET_KEYS = { "full", "user", "secret", "secret", "hint" }
-  local SHEET_LABELS = { "Full name", "User name", "Password", "Again", "Hint (optional)" }
+  -- What each of the sheet's six places holds: the picture, a name in the
+  -- clear, or a password, which is a secret (D16 put the two names first,
+  -- D17 the picture before them). The passwords are `fields[focus - 3]`.
+  local SHEET_KEYS = { "picture", "full", "user", "secret", "secret", "hint" }
+  local SHEET_LABELS = { "Picture", "Full name", "User name", "Password", "Again", "Hint (optional)" }
+  local SHEET_N = #SHEET_KEYS
+  local PIC = px(40)
 
+  -- The picture's row first, as wide as the fields, and the fields under it.
   local function sheet_rows()
     local x = (W - SHEET_W) // 2
-    local y = H // 2 - px(260)
-    local rows = {}
+    local y = H // 2 - px(300)
+    local rows = { { label = SHEET_LABELS[1], x = x, y = y + px(92), w = SHEET_W, h = PIC } }
 
-    for i, label in ipairs(SHEET_LABELS) do
-      rows[i] = { label = label, x = x, y = y + px(96) + (i - 1) * px(74), w = SHEET_W, h = FIELD_H }
+    for i = 2, SHEET_N do
+      rows[i] = { label = SHEET_LABELS[i], x = x, y = y + px(176) + (i - 2) * px(74),
+                  w = SHEET_W, h = FIELD_H }
     end
 
     return rows, x, y
@@ -251,7 +281,29 @@ return function(ctx)
 
     L.targets = {}
 
-    for i, r in ipairs(rows) do
+    -- The pictures, the chosen one ringed, and the row lit while it has the
+    -- keys - Left and Right choose then.
+    local pr = rows[1]
+    local gap = (pr.w - #PICTURES * PIC) // (#PICTURES - 1)
+
+    if sh.focus == 1 then
+      s:fill_round(pr.x - px(8), pr.y - px(8), pr.w + px(16), pr.h + px(16), 0x26ffffff, px(14))
+    end
+
+    for i, name in ipairs(PICTURES) do
+      local ax = pr.x + (i - 1) * (PIC + gap)
+
+      if i == sh.picture then
+        s:fill_round(ax - px(4), pr.y - px(4), PIC + px(8), PIC + px(8), INK, (PIC + px(8)) // 2)
+      end
+      if not avatar(s, name, ax, pr.y, PIC) then
+        s:fill_round(ax, pr.y, PIC, PIC, 0x40ffffff, PIC // 2)
+      end
+      L.targets[#L.targets + 1] = { what = "picture", n = i, x = ax, y = pr.y, w = PIC, h = PIC }
+    end
+
+    for i = 2, SHEET_N do
+      local r = rows[i]
       local lit = sh.focus == i
 
       s:text(r.x + px(4), r.y - gfx.height(face_ui) - px(4), r.label, SOFT, nil, face_ui)
@@ -261,7 +313,7 @@ return function(ctx)
       local cy = r.y + r.h // 2
 
       if SHEET_KEYS[i] == "secret" then
-        local n = sh.fields[i - 2]:length()
+        local n = sh.fields[i - 3]:length()
         local step = px(16)
         local shown = math.min(n, (r.w - px(40)) // step)
 
@@ -331,6 +383,18 @@ return function(ctx)
     local now = clock.now()
     local th = gfx.height(face_time)
     local ty = H // 2 - px(40) - th - gfx.height(face_date) - px(8)
+
+    -- The person's picture over the name, as a Mac's login has it (D17),
+    -- and the time and date moved up by its height.
+    if L.named and L.picture ~= "" then
+      local size = px(96)
+      local ay = H // 2 + px(40) - px(24) - size
+
+      s:fill_round((W - size) // 2 - px(3), ay - px(3), size + px(6), size + px(6), 0x99ffffff,
+                   (size + px(6)) // 2)
+      avatar(s, L.picture, (W - size) // 2, ay, size)
+      ty = ty - size - px(28)
+    end
 
     centred(s, clock.time_string(now), ty, INK, face_time)
     centred(s, clock.date_string(now), ty + th + px(4), SOFT, face_date)
@@ -442,8 +506,9 @@ return function(ctx)
     L.field = crypto.secret()
     L.mode = mode or "lock"
     L.sheet = (L.mode == "set")
-              and { fields = { crypto.secret(), crypto.secret() }, hint = "", focus = 1,
+              and { fields = { crypto.secret(), crypto.secret() }, hint = "", focus = 2,
                     full = "", user = "", user_typed = false,
+                    picture = sys.ticks() % #PICTURES + 1,
                     dont_ask = false, said = "" } or nil
     L.name, L.focus = "", L.named and 1 or 2
     L.active, OUT.locked = true, true
@@ -537,24 +602,25 @@ return function(ctx)
     local first, again = sh.fields[1], sh.fields[2]
 
     if sh.full:match("^%s*$") then
-      sh.said, sh.focus = "Type your name", 1
+      sh.said, sh.focus = "Type your name", 2
     elseif not sh.user:match("^[a-z0-9][a-z0-9%-]*$") then
-      sh.said, sh.focus = "A user name is lower-case letters, digits and -", 2
+      sh.said, sh.focus = "A user name is lower-case letters, digits and -", 3
     elseif first:length() < 4 then
       sh.said = "At least four characters"
     elseif not first:same(again) then
       sh.said = "The two passwords are not the same"
       again:clear()
-      sh.focus = 4
+      sh.focus = 5
     else
       local ok, r = pcall(function()
         return crypto.secret():send(L.door, OP_SET, { fresh = first, hint = sh.hint, notify = L.ep,
-                                                      name = sh.user, full = sh.full })
+                                                      name = sh.user, full = sh.full,
+                                                      picture = PICTURES[sh.picture] })
       end)
 
       first:clear()
       again:clear()
-      sh.focus = 3
+      sh.focus = 4
 
       if not ok or type(r) ~= "table" then
         sh.said = "The keyring did not answer"
@@ -563,7 +629,7 @@ return function(ctx)
       elseif r.error == ERR_NO_DISK then
         sh.said = "This machine has no disk to keep a password on"
       elseif r.error == ERR_BAD_NAME then
-        sh.said, sh.focus = "That name cannot be kept; try another", 1
+        sh.said, sh.focus = "That name cannot be kept; try another", 2
       else
         sh.said = ("The keyring refused it (%d)"):format(r.error)
       end
@@ -597,7 +663,8 @@ return function(ctx)
 
     if L.mode == "set" then
       if r and r.verdict == RIGHT then
-        print(("wm: a password set for this machine, for %s"):format(L.sheet.user))
+        print(("wm: a password set for this machine, for %s, with the picture %s"):format(
+              L.sheet.user, r.picture ~= "" and r.picture or "none"))
         open()
         return
       end
@@ -654,7 +721,13 @@ return function(ctx)
       if c >= 0x20 and c <= 0x3f then return end         -- a parameter
       esc = 0
       if c == 90 and L.sheet then                        -- Shift-Tab: back a field
-        L.sheet.focus = (L.sheet.focus + 3) % 5 + 1
+        L.sheet.focus = (L.sheet.focus + SHEET_N - 2) % SHEET_N + 1
+        draw()
+      elseif (c == 67 or c == 68) and L.sheet and L.sheet.focus == 1 then
+        -- Right and Left, on the pictures: the next or the last, and no
+        -- further than the ends.
+        local sh = L.sheet
+        sh.picture = math.max(1, math.min(#PICTURES, sh.picture + (c == 67 and 1 or -1)))
         draw()
       elseif c == 90 and L.named then
         L.focus = 3 - L.focus
@@ -676,11 +749,13 @@ return function(ctx)
       if c == 13 or c == 10 then
         submit_set()
       elseif c == 9 then
-        sh.focus = sh.focus % 5 + 1
+        sh.focus = sh.focus % SHEET_N + 1
         draw()
+      elseif key == "picture" then
+        return                                           -- the pictures take arrows alone
       elseif c == 127 or c == 8 then
         if key == "secret" then
-          sh.fields[sh.focus - 2]:back()
+          sh.fields[sh.focus - 3]:back()
         else
           sh[key] = sh[key]:gsub(trim, "")
           if key == "user" then sh.user_typed = true end
@@ -691,7 +766,7 @@ return function(ctx)
         local ch = string.char(c)
 
         if key == "secret" then
-          sh.fields[sh.focus - 2]:add(ch)
+          sh.fields[sh.focus - 3]:add(ch)
         elseif key == "user" then
           ch = ch:lower()
           if ch:match("[a-z0-9%-]") and #sh.user < 31 then
@@ -758,6 +833,9 @@ return function(ctx)
       if b and L.mode == "set" then
         if b.what == "field" then
           L.sheet.focus = b.n
+          draw()
+        elseif b.what == "picture" then
+          L.sheet.picture, L.sheet.focus = b.n, 1
           draw()
         elseif b.what == "dont_ask" then
           L.sheet.dont_ask = not L.sheet.dont_ask

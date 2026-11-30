@@ -13048,7 +13048,11 @@ hook-up lands:
   user name on the sheet, `/Keyring/people` in `multiuser.md`'s shape, Name
   and Password at the lock; the user name is the folder `multiuser.md` U2
   moves `/Home` to ("every home directory lives under its username"). **Built
-  in 0.12.163** (18.1070). Then
+  in 0.12.163** (18.1070). **And a picture** (Diego, 30 November: "the
+  user creation needs a avatar selection like macos", "can you create 10
+  avatars"): `login.md` D17 - ten pictures drawn by `tools/avatars.py`, a
+  row of them on the sheet, the name kept in the person's record, the
+  picture shown at the lock. **Built in 0.12.164** (18.1071). Then
   L4, Preferences' Lock page, and U1-U2.
 - **(2) the clipboard, made universal** (Diego: "cut copy and paste
   shpuld be universal in kosmos", "every app should support it"). Every

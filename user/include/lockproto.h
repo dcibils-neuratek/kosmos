@@ -82,6 +82,7 @@
                                  * makes a good one is said by the sheet, not enforced */
 #define LOCK_HINT_MAX     120u  /* bytes of UTF-8, kept in the clear */
 #define LOCK_NAME_MAX      64u  /* bytes of UTF-8: a name typed at the lock, or a full name */
+#define LOCK_PICTURE_MAX   32u  /* a picture's name: "planet", "cat" (D17) */
 
 /* The code of the pulse that says a hash is done. */
 #define LOCK_PULSE_DONE  0x4c4f434bu    /* "LOCK" */
@@ -98,6 +99,9 @@
  * first person with, and `full` their full name. On a machine with a person,
  * an UNLOCK whose name is not theirs is answered as a wrong password, after
  * the same hash, so neither the verdict nor the time says which was wrong.
+ *
+ * **`picture`** (D17): on SET, the name of the picture the person chose on
+ * the sheet - one of `tools/avatars.py`'s, `a-z` and '-' only - or empty.
  */
 struct lock_request {
     uint32_t op;
@@ -113,13 +117,15 @@ struct lock_request {
     char     hint[LOCK_HINT_MAX];
     char     name[LOCK_NAME_MAX];
     char     full[LOCK_NAME_MAX];
+    char     picture[LOCK_PICTURE_MAX];
 };
 
 /*
  * A reply. `hint` is said on `lock` alone, and only after three wrong
  * tries at the keyboard; `wait_seconds` is the wait before the next try at
  * this door - the keyboard's, or the address's or the network's, whichever
- * is longer.
+ * is longer. `picture` is the person's picture's name, NUL-padded, when
+ * `named` - what the lock shows above its fields (D17).
  */
 struct lock_reply {
     uint32_t error;             /* LOCK_ERR_*, 0 when it was done or taken */
@@ -135,6 +141,7 @@ struct lock_reply {
     uint32_t hint_bytes;
     uint32_t named;             /* 1: the machine has a person, so the lock asks a name */
     char     hint[LOCK_HINT_MAX];
+    char     picture[LOCK_PICTURE_MAX];
 };
 
 /*
@@ -149,8 +156,8 @@ struct lock_reply {
 #define KEY_ERR_LOCKED    8u
 #define KEY_WAIT_OPEN     0x0100u
 
-_Static_assert(sizeof(struct lock_request) == 536, "lock_request has no padding");
-_Static_assert(sizeof(struct lock_reply) == 168, "lock_reply has no padding");
+_Static_assert(sizeof(struct lock_request) == 568, "lock_request has no padding");
+_Static_assert(sizeof(struct lock_reply) == 200, "lock_reply has no padding");
 _Static_assert(sizeof(struct lock_request) <= 2048, "a request fits in one message");
 
 #endif /* KOSMOS_LOCKPROTO_H */

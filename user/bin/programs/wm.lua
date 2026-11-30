@@ -7838,6 +7838,7 @@ OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){
 OUT.lock = use("/Kosmos/Libraries/wm/lock.lua"){
   OUT = OUT, W = W, H = H, px = function(n) return scale.px(n) end,
   add_damage = add_damage, desktop_colour = desktop_colour, door = lock_door,
+  picture_from = picture_from,
   wallpaper = function()
     if OUT.wall_glass then return OUT.wall_glass, wall_x, wall_y, true end
     return wall_filled or wallpaper, wall_x, wall_y, false
