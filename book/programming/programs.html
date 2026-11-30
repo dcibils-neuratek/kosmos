@@ -27,7 +27,7 @@ true	nil
 <kbd>kosmos&gt; /Temporary/greet.lua world</kbd>
 hello, world</pre>
 
-<p>The shell runs a word as a program when it ends in <code>.lua</code> or names a file in <code>/Kosmos/Programs</code>. A path with a slash in it is a file, and <code>./greet.lua</code> is a file in the folder you are in. A bare name is looked for among Kosmos's own applications and programs (<code>ls</code>, <code>wc</code>, <code>notify</code>) and then among the installed applications in <code>/Home/Apps</code>. A file in <code>/Home</code> is run the same way as one in <code>/Temporary</code>. This page uses <code>/Temporary</code> because it is in memory and every machine has it, with a disk or without one. Your own programs belong in <code>/Home</code>, where they are kept.</p>
+<p>The shell runs a word as a program when it ends in <code>.lua</code> or names a file in <code>/Kosmos/Programs</code>. A path with a slash in it is a file, and <code>./greet.lua</code> is a file in the folder you are in. A bare name is looked for among Kosmos's own applications and programs (<code>ls</code>, <code>wc</code>, <code>notify</code>) and then among the installed applications in <code>/Home/Apps</code>. A file in <code>/Home</code> is run the same way as one in <code>/Temporary</code>. This chapter uses <code>/Temporary</code> because it is in memory and every machine has it, with a disk or without one. Your own programs belong in <code>/Home</code>, where they are kept.</p>
 
 <h2>What a program is born with</h2>
 
@@ -95,7 +95,7 @@ status-1</pre>
 
 <h2>Lua at the prompt, and <code>def</code></h2>
 
-<p>The prompt runs Lua as well as commands. A line that is Lua runs as Lua, and its value is printed. <code>fs</code>, <code>sys</code>, <code>gfx</code>, <code>print</code>, <code>write</code>, <code>help</code> and <code>use</code> are there, so a line can reach a kit or a library as a program does: <code>print(use("/Kosmos/Kits/crypto").sha256("abc"))</code>. Anything longer than a line goes in a file, as on this page. <code>=</code> before a line forces it to be Lua.</p>
+<p>The prompt runs Lua as well as commands. A line that is Lua runs as Lua, and its value is printed. <code>fs</code>, <code>sys</code>, <code>gfx</code>, <code>print</code>, <code>write</code>, <code>help</code> and <code>use</code> are there, so a line can reach a kit or a library as a program does: <code>print(use("/Kosmos/Kits/crypto").sha256("abc"))</code>. Anything longer than a line goes in a file, as in this chapter. <code>=</code> before a line forces it to be Lua.</p>
 
 <pre class="try" data-expect="ok"><kbd>kosmos&gt; write("ok\n", "good")</kbd>
 ok</pre>
@@ -209,7 +209,7 @@ synth.close()</pre>
 
 <h3>Recording the camera</h3>
 
-<p>The camera library opens a camera into a ring of frames this process owns. Its recording half hands those frames to the Record Kit, which encodes them as H.264 in an MP4, and no frame passes through Lua. A program in <code>/Home</code> is handed <code>/Devices/camera</code> because its header asks for it. Without that line, <code>camera.all()</code> is empty and says why. It needs a USB camera, which QEMU does not have.</p>
+<p>The camera library opens a camera into a ring of frames this process owns. Its recording half hands those frames to the Record Kit, which encodes them as H.264 in an MP4, and no frame passes through Lua. A program in <code>/Home</code> is handed <code>/Devices/camera</code> because its header asks for it. Without that line, <code>camera.all()</code> is empty and says why. It needs a USB camera.</p>
 
 <pre class="code">-- kosmos: needs camera
 local camera = use("/Kosmos/Libraries/camera.lua")

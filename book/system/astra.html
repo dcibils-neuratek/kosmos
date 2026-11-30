@@ -19,7 +19,7 @@
 server that composes the screen, the Deskbar, the dock and the launcher pad,
 notification banners, the looks, and the UI kit every application is drawn
 with. The applications that run on it, such as Tracker, the IDE and JetSki,
-belong to Kosmos and are not part of Astra. This page is about how a window
+belong to Kosmos and are not part of Astra. This chapter is about how a window
 gets from a program to the screen, and why it gets there quickly.</p>
 
 <h2>Three parts</h2>
@@ -57,10 +57,10 @@ saved little. The same profile found the garbage that was worth fixing
 <ol>
 <li><b>The window draws itself.</b> An application's UI kit draws into a
 shared surface that belongs to its window, with the pixels in a region and
-never in a Lua table, and says "buffer 2 is ready". Since October 2026 every
+never in a Lua table, and says "buffer 2 is ready". Every
 ordinary window draws itself this way instead of sending drawing commands to
-the window manager. Measured under QEMU over sixty frames, the window
-manager's own processor time fell from about 100 ms to 56 ms, and a frame
+the window manager. When that change was made, measured in a virtual
+machine over sixty frames, the window manager's own processor time fell from about 100 ms to 56 ms, and a frame
 took 1.74 ms instead of 2.24.</li>
 <li><b>The desktop is described.</b> The window manager says, in one
 message, which surfaces are where, in what order, with which shadows and
@@ -83,13 +83,11 @@ waiting on it.</p>
 <p>Measured on a 6th-generation Core i7 with Intel HD Graphics 530, 98.9% of
 the desktop's passes take under a millisecond, and a
 key reaches the screen in 3.8 ms. Composing costs 3.4 ns a pixel there,
-against 42 ns under QEMU's emulated processor, and dragging a window 1.37 ms
+against 42 ns on an emulated processor, and dragging a window 1.37 ms
 a frame.</p>
 
-<p>Two things are planned and not built yet: the window server answering
-windows' frame requests itself instead of passing them through the window
-manager, and input routed to windows in C. Today both still go through the
-window manager.</p>
+<p>Windows' frame requests and their input both pass through the window
+manager.</p>
 
 <h2>Rendering modes</h2>
 
@@ -113,18 +111,12 @@ frames a second, 4.8 s busy of 30</td></tr>
 copied by the blitter; the processor composes edges and
 translucency.</td><td>42 frames a second - the blitter cannot keep
 up</td></tr>
-<tr><td>GPU composing</td><td>Not built.</td><td></td></tr>
 </table>
 
 <p>Page flips is the default because it was the smoothest to use. Blitter
 copy uses less processor, but the window server sees the blitter finish a
 scheduler tick late, so its frames arrive late by a varying amount. A mode a
 machine cannot have is shown with the reason.</p>
-
-<figure>
-<img src="../images/astra-composing.png" alt="A table of six stages - a window draws, the desktop is described, the frame is composed, it is copied to the screen, it is shown, the pointer - in three columns: without the GPU, with the display engine and the blitter of an Intel Gen9 GPU, and with the render engine, still to be built. Measured costs a frame are written in the boxes.">
-<figcaption><b>How a frame is composed, without the GPU and with it</b>, drawn in October 2026. The first column is Framebuffer mode; the middle one is Page flips with the cursor plane and the Blitter copy; the third, the GPU composing, is not built. The six stages are the same in every column, and only who does each one changes.</figcaption>
-</figure>
 
 <h2>What a person sees</h2>
 
@@ -148,7 +140,7 @@ notification banners. <a href="../using/desktop.html">The desktop</a> is
 how to use them, and <a href="../appendix/keys.html">Keyboard shortcuts</a> lists the
 shortcuts.</p>
 
-<p>Nothing on this page can be tried at the text prompt, because the
+<p>Nothing in this chapter can be tried at the text prompt, because the
 desktop needs a screen. <code>wm</code> starts it.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

@@ -20,7 +20,7 @@
 
 <p>Most of what makes Kosmos interesting follows from a short list of positions. They are load-bearing: take one away and something else stops being true. They are still principles, and the project is set up so that one can be departed from.</p>
 
-<p>A departure has to be argued. You say which principle is in the way and what it is costing, and then the decision is made on purpose. What is not allowed is <b>drift</b>: quietly working around a principle, or breaking one without noticing. When a principle turns out to be wrong it gets <i>changed</i>, and the reasoning is recorded. It is not left in writing after it has stopped being true. That has happened several times, and this page tells each of them, because those are the cases the most was learned from.</p>
+<p>A departure has to be argued. You say which principle is in the way and what it is costing, and then the decision is made on purpose. What is not allowed is <b>drift</b>: quietly working around a principle, or breaking one without noticing. When a principle turns out to be wrong it gets <i>changed</i>, and the reasoning is recorded. It is not left in writing after it has stopped being true. That has happened several times, and this chapter tells each of them, because those are the cases the most was learned from.</p>
 
 <p>One practical rule follows. A principle is never cited to end a discussion. The question is what the principle is protecting, and whether that applies to the case in front of you.</p>
 
@@ -38,7 +38,7 @@
 
 <p><code>make size</code> counts the kernel's lines of code, without its comments (more than half of this codebase is comments, on purpose). The alarm is set at ten thousand. The count is only a warning sign. The actual rules are the two above: what the kernel may contain, and that it has no heap for its objects. If the count rises because something crept in that does not belong, that thing is taken out, and it would have been wrong at any size. If it rises because what belongs there needed more code, there is no problem to solve. <b>Nothing is moved out of the kernel to satisfy a number.</b></p>
 
-<p>On the AArch64 build today the count is about 14,200 lines of code, past the alarm (<a href="../appendix/numbers.html">The numbers</a>). This is the case the rule was written for. It is a reason to look at what is in there, and no reason to cut anything.</p>
+<p>On the AArch64 build, in November 2026, the count was about 14,200 lines of code, past the alarm (<a href="../appendix/numbers.html">The numbers</a>). This is the case the rule was written for. It is a reason to look at what is in there, and no reason to cut anything.</p>
 
 <h3>No heap for kernel objects</h3>
 
@@ -46,7 +46,99 @@
 
 <p><b>Changed twice.</b> This principle used to read "no dynamic allocator in the kernel ... no <code>malloc</code> or equivalent", and that was never quite true: the design listed a page allocator among the kernel's duties five lines after saying there was none. When a question exposed it, the wording was corrected to what the principle had always meant, and the correction was recorded openly.</p>
 
-<p>The second change was the pools' <i>sizes</i>. They had been compiled in for a 512 MB QEMU guest, and on real machines they bit: spawning failed at twenty-six processes, Quake met a 32 MB cap on a region, the Super Nintendo emulator a 48 MB cap on what a process maps, and a PDF viewer ran out of capabilities at sixteen. Each of those was a fixed number written for the first machine. So since September 2026 <b>the pools grow</b>, as Linux's and Haiku's do. When one is full it adds a slab of slots, pages from the page allocator, and it never gives a slab back. Every property above still holds. A claim is a scan or one slab, nothing is freed so nothing fragments, and running out is still a refusal. The ceiling a pool grows to is derived from the machine's memory, and that is what still keeps a process from making the kernel consume without bound. No limit is per process.</p>
+<p>The second change was the pools' <i>sizes</i>. They had been compiled in for a 512 MB virtual machine, and on real machines they bit: spawning failed at twenty-six processes, Quake met a 32 MB cap on a region, the Super Nintendo emulator a 48 MB cap on what a process maps, and a PDF viewer ran out of capabilities at sixteen. Each of those was a fixed number written for the first machine. So <b>the pools grow</b>, as Linux's and Haiku's do. When one is full it adds a slab of slots, pages from the page allocator, and it never gives a slab back. Every property above still holds. A claim is a scan or one slab, nothing is freed so nothing fragments, and running out is still a refusal. The ceiling a pool grows to is derived from the machine's memory, and that is what still keeps a process from making the kernel consume without bound. No limit is per process.</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 238" role="img" aria-labelledby="pool-title pool-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="pool-title">A pool that grows by slabs</title>
+<desc id="pool-desc">A strip of slots. The first slab was there at boot and is full; a second slab was added when the first filled, and is full; a third was added and has three slots taken. Past it, a dashed space runs to a heavy line marked as the ceiling, worked out from the machine's memory. Notes under it say that claiming a slot is a scan or one new slab, that a freed slot is reused and its slab is never given back, and that a pool at its ceiling refuses at the system call. A small table gives the ceilings for threads and processes at boot, on 512 MB and on 16 GB.</desc>
+<defs>
+<pattern id="pool-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<text class="h" x="0" y="14">A pool of kernel objects</text>
+<rect class="ground" x="16" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="16" y="44" width="12" height="30"/>
+<rect class="ground" x="28" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="28" y="44" width="12" height="30"/>
+<rect class="ground" x="40" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="40" y="44" width="12" height="30"/>
+<rect class="ground" x="52" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="52" y="44" width="12" height="30"/>
+<rect class="ground" x="64" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="64" y="44" width="12" height="30"/>
+<rect class="ground" x="76" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="76" y="44" width="12" height="30"/>
+<rect class="ground" x="88" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="88" y="44" width="12" height="30"/>
+<rect class="ground" x="100" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="100" y="44" width="12" height="30"/>
+<rect class="box k fill-none" x="16" y="44" width="96" height="30"/>
+<text class="f" x="16" y="38">at boot</text>
+<rect class="ground" x="112" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="112" y="44" width="12" height="30"/>
+<rect class="ground" x="124" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="124" y="44" width="12" height="30"/>
+<rect class="ground" x="136" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="136" y="44" width="12" height="30"/>
+<rect class="ground" x="148" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="148" y="44" width="12" height="30"/>
+<rect class="ground" x="160" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="160" y="44" width="12" height="30"/>
+<rect class="ground" x="172" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="172" y="44" width="12" height="30"/>
+<rect class="ground" x="184" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="184" y="44" width="12" height="30"/>
+<rect class="ground" x="196" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="196" y="44" width="12" height="30"/>
+<rect class="box k fill-none" x="112" y="44" width="96" height="30"/>
+<text class="f" x="112" y="38">added</text>
+<rect class="ground" x="208" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="208" y="44" width="12" height="30"/>
+<rect class="ground" x="220" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="220" y="44" width="12" height="30"/>
+<rect class="ground" x="232" y="44" width="12" height="30" fill="url(#pool-x)"/>
+<rect class="box fill-none" x="232" y="44" width="12" height="30"/>
+<rect class="box fill-none" x="244" y="44" width="12" height="30"/>
+<rect class="box fill-none" x="256" y="44" width="12" height="30"/>
+<rect class="box fill-none" x="268" y="44" width="12" height="30"/>
+<rect class="box fill-none" x="280" y="44" width="12" height="30"/>
+<rect class="box fill-none" x="292" y="44" width="12" height="30"/>
+<rect class="box k fill-none" x="208" y="44" width="96" height="30"/>
+<text class="f" x="208" y="38">added</text>
+<rect class="box open fill-none" x="304" y="44" width="300" height="30"/>
+<text class="n" x="316" y="64">room to grow, a slab at a time</text>
+<line class="ln k" x1="604" y1="34" x2="604" y2="84"/>
+<text class="f" x="598" y="28" text-anchor="end">the ceiling, from the machine's memory</text>
+<text class="f" x="16" y="92">hatched: a slot in use</text>
+<text class="m" x="16" y="124">claim a slot</text>
+<text class="n" x="130" y="124">a scan, or one new slab: bounded time</text>
+<text class="m" x="16" y="146">free a slot</text>
+<text class="n" x="130" y="146">reused; the slab is never given back</text>
+<text class="m" x="16" y="168">at the ceiling</text>
+<text class="n" x="130" y="168">a refusal at the system call</text>
+<text class="n" x="16" y="196">nothing is freed, so nothing fragments</text>
+<rect class="box" x="404" y="108" width="260" height="88"/>
+<text class="tag" x="414" y="124">ceilings</text>
+<text class="f" x="514" y="124">boot</text>
+<text class="f" x="560" y="124">512 MB</text>
+<text class="f" x="616" y="124">16 GB</text>
+<line class="ln" x1="404" y1="132" x2="664" y2="132"/>
+<text class="m" x="414" y="152">threads</text>
+<text class="m" x="514" y="152">64</text>
+<text class="m" x="560" y="152">2,048</text>
+<text class="m" x="616" y="152">65,536</text>
+<text class="m" x="414" y="176">processes</text>
+<text class="m" x="514" y="176">32</text>
+<text class="m" x="560" y="176">512</text>
+<text class="m" x="616" y="176">16,384</text>
+<line class="ln" x1="0" y1="216" x2="680" y2="216"/>
+<text class="h" x="0" y="230">Pools that grow</text>
+<text class="f" x="680" y="230" text-anchor="end">from kernel/pool.c</text>
+</svg>
+</div>
+<figcaption><b>A pool grows and never shrinks.</b> Nebula keeps threads, processes, endpoints and regions in pools of fixed-size slots. When a pool is full it takes a slab of pages from the page allocator, and it never gives one back, so a claim is always a scan or one slab and nothing fragments. The ceiling is worked out from the machine's memory at boot, which is what stops a process from making the kernel grow without bound. The numbers are <code>kernel/pool.c</code>'s, as <a href="../system/nebula.html">Nebula, the kernel</a> lists them.</figcaption>
+</figure>
 
 <h3>No hardware addresses outside <code>hal/</code></h3>
 
@@ -66,6 +158,86 @@
 
 <p>A system call takes an index into the calling process's own table of capabilities. If a design needs to name something globally, the design is wrong. <b>What it protects:</b> what you were not handed, you cannot even name. You never get "permission denied", because there is no way to say it at all. <b>What it costs:</b> somebody must decide what every program gets, and there is no "give it everything" fallback (<a href="../using/security.html">Security</a>).</p>
 
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 340" role="img" aria-labelledby="cap-title cap-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="cap-title">Capabilities by index</title>
+<desc id="cap-desc">Two programs above a red line of system calls, and Nebula below it. Program A calls slot 1 to read a file and slot 2 to connect. Program B makes the same two calls. In Nebula each program has a table of numbered slots. Program A's slots 0 to 3 point at the console's endpoint, the disk server's endpoint, the network stack's endpoint and a shared region. Program B's slots 0 and 1 point at the console's and the disk server's endpoints, and its slot 2 is empty, so its call on slot 2 is refused: it has no way to name the network stack.</desc>
+<defs>
+<marker id="cap-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="cap-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<pattern id="cap-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<rect class="box" x="40" y="20" width="230" height="62"/>
+<text class="t" x="50" y="38">Program A</text>
+<text class="m" x="50" y="56">call(1, read notes.txt)</text>
+<text class="m" x="50" y="72">call(2, connect)</text>
+<rect class="box" x="410" y="20" width="230" height="62"/>
+<text class="t" x="420" y="38">Program B</text>
+<text class="m" x="420" y="56">call(1, read notes.txt)</text>
+<text class="m r" x="420" y="72">call(2, connect)</text>
+<line class="cut" x1="0" y1="100" x2="680" y2="100"/>
+<text class="h r" x="676" y="94" text-anchor="end">EL0, programs</text>
+<text class="h r" x="676" y="114" text-anchor="end">EL1, Nebula</text>
+<path class="wire" d="M 125 82 V 141" marker-end="url(#cap-h)"/>
+<path class="wire-r" d="M 555 82 V 141" marker-end="url(#cap-r)"/>
+<text class="f" x="131" y="94">a number, no name</text>
+<rect class="box k fill-none" x="16" y="122" width="648" height="160"/>
+<text class="t" x="26" y="138">Nebula</text>
+<text class="tag" x="40" y="160">A's table</text>
+<rect class="box" x="40" y="166" width="170" height="22"/>
+<rect class="box" x="40" y="188" width="170" height="22"/>
+<rect class="box" x="40" y="210" width="170" height="22"/>
+<rect class="box" x="40" y="232" width="170" height="22"/>
+<line class="ln" x1="64" y1="166" x2="64" y2="254"/>
+<text class="m" x="52" y="181" text-anchor="middle">0</text>
+<text class="m" x="52" y="203" text-anchor="middle">1</text>
+<text class="m" x="52" y="225" text-anchor="middle">2</text>
+<text class="m" x="52" y="247" text-anchor="middle">3</text>
+<text class="m" x="72" y="181">console</text>
+<text class="m" x="72" y="203">/Home</text>
+<text class="m" x="72" y="225">/Network</text>
+<text class="m" x="72" y="247">a region</text>
+<text class="tag" x="254" y="160">kernel objects</text>
+<rect class="box tint" x="254" y="166" width="172" height="22"/>
+<rect class="box tint" x="254" y="188" width="172" height="22"/>
+<rect class="box tint" x="254" y="210" width="172" height="22"/>
+<rect class="box tint" x="254" y="232" width="172" height="22"/>
+<text class="f" x="262" y="181">the console's endpoint</text>
+<text class="f" x="262" y="203">the disk server's endpoint</text>
+<text class="f" x="262" y="225">network stack's endpoint</text>
+<text class="f" x="262" y="247">a shared region</text>
+<line class="wire" x1="210" y1="177" x2="253" y2="177" marker-end="url(#cap-h)"/>
+<line class="wire" x1="210" y1="199" x2="253" y2="199" marker-end="url(#cap-h)"/>
+<line class="wire" x1="210" y1="221" x2="253" y2="221" marker-end="url(#cap-h)"/>
+<line class="wire" x1="210" y1="243" x2="253" y2="243" marker-end="url(#cap-h)"/>
+<text class="tag" x="470" y="160">B's table</text>
+<rect class="box" x="470" y="166" width="170" height="22"/>
+<rect class="box" x="470" y="188" width="170" height="22"/>
+<rect class="ground" x="470" y="210" width="170" height="22" fill="url(#cap-x)"/>
+<rect class="box fill-none" x="470" y="210" width="170" height="22"/>
+<line class="ln" x1="494" y1="166" x2="494" y2="232"/>
+<text class="m" x="482" y="181" text-anchor="middle">0</text>
+<text class="m" x="482" y="203" text-anchor="middle">1</text>
+<rect class="box" x="472" y="212" width="20" height="18"/>
+<text class="m" x="482" y="225" text-anchor="middle">2</text>
+<text class="m" x="502" y="181">console</text>
+<text class="m" x="502" y="203">/Home</text>
+<rect class="box" x="500" y="213" width="44" height="16"/>
+<text class="f" x="504" y="225">empty</text>
+<line class="wire" x1="470" y1="177" x2="427" y2="177" marker-end="url(#cap-h)"/>
+<line class="wire" x1="470" y1="199" x2="427" y2="199" marker-end="url(#cap-h)"/>
+<text class="n r" x="470" y="250">refused: nothing in slot 2</text>
+<text class="n" x="40" y="272">Nebula keeps each table; a program holds only the numbers into its own</text>
+<text class="n" x="16" y="302">B was never handed the network stack, so no number in its table can reach it.</text>
+<line class="ln" x1="0" y1="316" x2="680" y2="316"/>
+<text class="h" x="0" y="330">Capabilities by index</text>
+<text class="f" x="680" y="330" text-anchor="end">from kernel/ipc.h, struct cap</text>
+</svg>
+</div>
+<figcaption><b>A capability is a slot in your own table.</b> Both programs make the same two calls. Program A was handed four things, and its slot 2 leads to the network stack. Program B was handed two, so its slot 2 is empty and the call on it is refused. There is no global name B could use instead, which is why a design that needs one is wrong. The tables live in Nebula (<code>struct cap</code> in <code>kernel/ipc.h</code>), so a program cannot write a slot into its own.</figcaption>
+</figure>
+
 <h3 id="shapes">A server receives exactly what it expects</h3>
 
 <p>Inside a program a Lua table is exactly right, because adding a field costs nothing. What crosses into the system is a <b>declared shape</b>: fixed fields and fixed sizes, in a header both sides compile against (<code>user/include/</code>). A server is a system component, and it has to stay correct when the caller is wrong, out of date, or hostile.</p>
@@ -82,9 +254,133 @@
 
 <p><b>What it costs:</b> a region is two processes looking at the same bytes, which is harder to reason about than a copied message. So it comes with a discipline, a ring with one writer and one reader and no lock (<a href="../system/servers.html#rings">Servers and protocols</a>).</p>
 
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 370" role="img" aria-labelledby="reg-title reg-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="reg-title">A period as a message, and a period in a ring</title>
+<desc id="reg-desc">Two panels. Before: a program sends every 1024-byte period of sound to the audio server as a message, 172 times a second. A message holds 2048 bytes, so the period fit. Each side makes a new Lua string for every period, 340 KB of garbage a second inside a 5.8 ms deadline. After: the program sends one message to open a stream, carrying a capability to a ring, and gets one reply. From then on the periods go through a ring of eight that both processes map. The program moves the write index and the server the read index; the hatched periods are written and not yet mixed.</desc>
+<defs>
+<marker id="reg-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="reg-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<pattern id="reg-x" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="5"/></pattern>
+</defs>
+<text class="h" x="0" y="14">Before: every period a message</text>
+<rect class="box" x="16" y="22" width="160" height="52"/>
+<text class="t" x="26" y="40">A program</text>
+<text class="n" x="26" y="60">playing sound</text>
+<rect class="box" x="504" y="22" width="160" height="52"/>
+<text class="t" x="514" y="40">The audio server</text>
+<text class="n" x="514" y="60">in Lua, at the time</text>
+<line class="wire-r" x1="176" y1="48" x2="503" y2="48" marker-end="url(#reg-r)"/>
+<text class="m r" x="200" y="42">1024 bytes of samples, a message</text>
+<text class="f" x="200" y="62">172 times a second</text>
+<text class="f" x="200" y="90">a message holds 2048 bytes</text>
+<rect class="ground" x="200" y="96" width="140" height="18" fill="url(#reg-x)"/>
+<rect class="box fill-none" x="200" y="96" width="140" height="18"/>
+<rect class="box" x="340" y="96" width="140" height="18"/>
+<text class="f" x="348" y="109">room to spare</text>
+<text class="n" x="200" y="132">the period fit, so nobody questioned it</text>
+<text class="f" x="16" y="94">a new Lua string</text>
+<text class="f" x="16" y="106">every period</text>
+<text class="f" x="664" y="94" text-anchor="end">a new Lua string</text>
+<text class="f" x="664" y="106" text-anchor="end">every period</text>
+<text class="n" x="16" y="154">340 KB of garbage a second, collected inside a 5.8 ms deadline: it played, and it jittered</text>
+<line class="dim" x1="0" y1="168" x2="680" y2="168"/>
+<text class="h" x="0" y="186">After: a ring both processes map</text>
+<rect class="box" x="16" y="196" width="160" height="52"/>
+<text class="t" x="26" y="214">A program</text>
+<text class="n" x="26" y="234">playing sound</text>
+<rect class="box" x="504" y="196" width="160" height="52"/>
+<text class="t" x="514" y="214">The audio server</text>
+<text class="tag" x="658" y="213" text-anchor="end">C</text>
+<text class="n" x="514" y="234">mixing every stream</text>
+<line class="wire-r" x1="176" y1="214" x2="503" y2="214" marker-end="url(#reg-r)"/>
+<text class="m r" x="200" y="208">open, once, with the ring</text>
+<line class="wire" x1="504" y1="236" x2="177" y2="236" marker-end="url(#reg-h)"/>
+<text class="f" x="200" y="250">reply: the stream, the period's size</text>
+<rect class="box" x="220" y="268" width="30" height="28"/>
+<rect class="box" x="250" y="268" width="30" height="28"/>
+<rect class="box" x="280" y="268" width="30" height="28"/>
+<rect class="ground" x="310" y="268" width="30" height="28" fill="url(#reg-x)"/>
+<rect class="box fill-none" x="310" y="268" width="30" height="28"/>
+<rect class="ground" x="340" y="268" width="30" height="28" fill="url(#reg-x)"/>
+<rect class="box fill-none" x="340" y="268" width="30" height="28"/>
+<rect class="ground" x="370" y="268" width="30" height="28" fill="url(#reg-x)"/>
+<rect class="box fill-none" x="370" y="268" width="30" height="28"/>
+<rect class="ground" x="400" y="268" width="30" height="28" fill="url(#reg-x)"/>
+<rect class="box fill-none" x="400" y="268" width="30" height="28"/>
+<rect class="box" x="430" y="268" width="30" height="28"/>
+<path class="wire" d="M 96 248 V 282 H 219" marker-end="url(#reg-h)"/>
+<path class="wire" d="M 584 248 V 282 H 461" marker-end="url(#reg-h)"/>
+<text class="f" x="102" y="278">mapped</text>
+<text class="f" x="578" y="278" text-anchor="end">mapped</text>
+<path class="wire" d="M 400 256 V 267" marker-end="url(#reg-h)"/>
+<text class="f" x="406" y="262">write: the program moves it</text>
+<path class="wire" d="M 310 310 V 297" marker-end="url(#reg-h)"/>
+<text class="f" x="316" y="312">read: the server moves it</text>
+<text class="n" x="16" y="334">one writer, one reader, no lock; no period is a message, and none allocates anything</text>
+<line class="ln" x1="0" y1="346" x2="680" y2="346"/>
+<text class="h" x="0" y="360">Control by message, data by shared memory</text>
+<text class="f" x="680" y="360" text-anchor="end">from audioproto.h and audioring.h</text>
+</svg>
+</div>
+<figcaption><b>The same sound, carried two ways.</b> Above, as it was: each 1024-byte period travelled as a message, because a message holds 2048 bytes and the period fit, and each side made a Lua string for it 172 times a second. Below, as it is: one message opens the stream and hands over a ring, and from then on the periods go through the ring. The program only moves the write index and the server only moves the read index, so nobody takes a lock. The hatched periods are written and not yet mixed.</figcaption>
+</figure>
+
 <h3 id="clocks">Two clocks, and which one a number is belongs in its name</h3>
 
-<p>The counter (<code>sys.ticks()</code>, <code>kosmos_ticks()</code>, the processor's free-running counter) is for <i>measuring</i> how long something took, and every timestamp is on it. Scheduler ticks, 250 a second, are for <i>waiting</i>, and every timeout in the system is in them. Their ratio is about 250,000 on QEMU's ARM board and about four million on a PC, so there is no ratio to keep in your head. Inside a function this is safe, because the conversion with <code>counter_hz</code> from <code>/Devices/cpu</code> is visible three lines above the sum. <b>A number sent to another process arrives with nothing to say which clock it is in</b>, and twice that went wrong without any error, in the window manager and in the name resolver, the second after the first was fixed. The resolver added a timeout in ticks to the counter raw, so a five-second lookup became twenty microseconds and every query that did not win a race timed out. A timeout too large looks perfect, and one too small looks like a broken network. So a field that crosses a boundary names its clock: a wait is <code>wait_ticks</code>, never <code>ticks</code>, a timestamp says it is on the counter (the notification server's <code>at_counter</code>), and the conversion lives in exactly one function on each side.</p>
+<p>The counter (<code>sys.ticks()</code>, <code>kosmos_ticks()</code>, the processor's free-running counter) is for <i>measuring</i> how long something took, and every timestamp is on it. Scheduler ticks, 250 a second, are for <i>waiting</i>, and every timeout in the system is in them. Their ratio is about 250,000 on an emulated ARM board and about four million on a PC, so there is no ratio to keep in your head. Inside a function this is safe, because the conversion with <code>counter_hz</code> from <code>/Devices/cpu</code> is visible three lines above the sum. <b>A number sent to another process arrives with nothing to say which clock it is in</b>, and twice that went wrong without any error, in the window manager and in the name resolver, the second after the first was fixed. The resolver added a timeout in ticks to the counter raw, so a five-second lookup became twenty microseconds and every query that did not win a race timed out. A timeout too large looks perfect, and one too small looks like a broken network. So a field that crosses a boundary names its clock: a wait is <code>wait_ticks</code>, never <code>ticks</code>, a timestamp says it is on the counter (the notification server's <code>at_counter</code>), and the conversion lives in exactly one function on each side.</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 354" role="img" aria-labelledby="clk-title clk-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="clk-title">Two clocks, and a number crossing a boundary</title>
+<desc id="clk-desc">Top: two clocks side by side. The counter, for measuring, read with sys.ticks or kosmos_ticks, free-running at a rate, counter_hz, that differs by machine. Scheduler ticks, for waiting, 250 a second, which every timeout is in. Middle: a program asks the network stack for a lookup with a five-second wait, sent as a field named wait_ticks holding 1250; the network stack converts it once, in its function in_counter, into a deadline on the counter. Bottom, in a dashed box, the bug this replaced: a field named ticks holding 1250 was added to the counter as it was, and 1,250 counts of a 62.5 MHz counter is 20 microseconds, so a five-second lookup timed out at once.</desc>
+<defs>
+<marker id="clk-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="clk-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+</defs>
+<rect class="box" x="16" y="16" width="316" height="76"/>
+<text class="t" x="26" y="34">The counter</text>
+<text class="tag" x="324" y="33" text-anchor="end">measuring</text>
+<text class="m" x="26" y="54">sys.ticks()  kosmos_ticks()</text>
+<text class="n" x="26" y="72">free-running; its rate, counter_hz,</text>
+<text class="n" x="26" y="86">differs from machine to machine</text>
+<rect class="box" x="348" y="16" width="316" height="76"/>
+<text class="t" x="358" y="34">Scheduler ticks</text>
+<text class="tag" x="656" y="33" text-anchor="end">waiting</text>
+<text class="m" x="358" y="54">250 a second</text>
+<text class="n" x="358" y="72">every timeout in the system</text>
+<text class="n" x="358" y="86">is counted in them</text>
+<text class="h" x="0" y="122">A wait sent to another process</text>
+<rect class="box" x="16" y="134" width="150" height="54"/>
+<text class="t" x="26" y="152">A program</text>
+<text class="n" x="26" y="172">wants a lookup,</text>
+<text class="n" x="26" y="184">five seconds at most</text>
+<rect class="box red" x="222" y="134" width="236" height="54"/>
+<text class="m r" x="232" y="156">wait_ticks = 1250</text>
+<text class="f" x="232" y="176">the field's name says its clock</text>
+<rect class="box k" x="514" y="134" width="150" height="54"/>
+<text class="t" x="524" y="152">Network stack</text>
+<text class="m" x="524" y="172">in_counter()</text>
+<text class="f" x="524" y="184">converts it, once</text>
+<line class="wire-r" x1="166" y1="161" x2="221" y2="161" marker-end="url(#clk-r)"/>
+<line class="wire-r" x1="458" y1="161" x2="513" y2="161" marker-end="url(#clk-r)"/>
+<path class="wire" d="M 589 188 V 212" marker-end="url(#clk-h)"/>
+<text class="m" x="664" y="226" text-anchor="end">a deadline on the counter</text>
+<text class="n" x="16" y="214">one conversion on each side of the boundary, in one function</text>
+<rect class="box open" x="16" y="244" width="648" height="76"/>
+<text class="t" x="26" y="262">The bug it replaced</text>
+<text class="m r" x="26" y="280">ticks = 1250, added to the counter as it was</text>
+<text class="n" x="26" y="298">1,250 counts of a 62.5 MHz counter is 20 µs, so every five-second lookup</text>
+<text class="n" x="26" y="312">that did not win a race timed out</text>
+<line class="ln" x1="0" y1="332" x2="680" y2="332"/>
+<text class="h" x="0" y="346">Two clocks</text>
+<text class="f" x="680" y="346" text-anchor="end">from kernel/thread.c and user/servers/net.c</text>
+</svg>
+</div>
+<figcaption><b>Which clock a number is in travels in its name.</b> The counter measures and the scheduler's ticks wait, and the two differ by a factor that changes from machine to machine. Inside a function the conversion is in plain sight. A number mailed to another process arrives bare, so the field is called <code>wait_ticks</code>, and the receiver converts it in one place: <code>in_counter</code> in the network stack, <code>thread_deadline_in</code> in the kernel. The dashed box is the resolver's bug, a five-second wait read as twenty microseconds.</figcaption>
+</figure>
 
 <p>The same bugs taught something cheaper too: <b>an operation with one caller is untested.</b> Both survived because the single caller and the single reader agreed on something wrong.</p>
 
@@ -112,6 +408,58 @@
 
 <p>The sixth band, AUDIO, sits between the compositor's and the input reader's. A thread enters it only if its process was granted it (<code>-- kosmos: needs audio</code>). One that runs longer than a full ring takes to play, without sleeping, drops back until it next sleeps. That budget is what makes a band above the desktop safe. Under load holding every core, the sound thread was never away longer than about 14 ms, inside the 23 ms the device holds. Out of the band it was away 428 ms (<a href="../system/media.html">Sound and pictures</a>).</p>
 
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 294" role="img" aria-labelledby="band-title band-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="band-title">Seven priority bands</title>
+<desc id="band-desc">Seven bands stacked from IDLE at the bottom to INPUT at the top: IDLE, each processor's idle loop; LOW, work nobody is waiting for; NORMAL, applications, programs and most servers; GAME, the game in front in game mode; DISPLAY, the compositor, the drivers and programs handed the screen; AUDIO, drawn heavy, the threads that feed the sound device; INPUT, reserved for the input path. An arrow up the side says a band runs only when every band above it has nothing ready, and a ready thread that outranks the running one takes the processor at the next exception. A note under AUDIO gives its budget and what it measured.</desc>
+<defs>
+<marker id="band-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+</defs>
+<rect class="box" x="120" y="20" width="400" height="26"/>
+<text class="m" x="112" y="37" text-anchor="end">INPUT</text>
+<text class="f" x="130" y="37">reserved for the input path</text>
+<rect class="box k tint" x="120" y="46" width="400" height="26"/>
+<text class="m" x="112" y="63" text-anchor="end">AUDIO</text>
+<text class="f" x="130" y="63">threads that feed the sound device</text>
+<rect class="box" x="120" y="72" width="400" height="26"/>
+<text class="m" x="112" y="89" text-anchor="end">DISPLAY</text>
+<text class="f" x="130" y="89">the compositor, the drivers, programs handed the screen</text>
+<rect class="box" x="120" y="98" width="400" height="26"/>
+<text class="m" x="112" y="115" text-anchor="end">GAME</text>
+<text class="f" x="130" y="115">the game in front, in game mode</text>
+<rect class="box" x="120" y="124" width="400" height="26"/>
+<text class="m" x="112" y="141" text-anchor="end">NORMAL</text>
+<text class="f" x="130" y="141">applications, programs, most servers</text>
+<rect class="box" x="120" y="150" width="400" height="26"/>
+<text class="m" x="112" y="167" text-anchor="end">LOW</text>
+<text class="f" x="130" y="167">work nobody is waiting for</text>
+<rect class="box" x="120" y="176" width="400" height="26"/>
+<text class="m" x="112" y="193" text-anchor="end">IDLE</text>
+<text class="f" x="130" y="193">each processor's idle loop</text>
+<path class="wire" d="M 540 200 V 22" marker-end="url(#band-h)"/>
+<text class="n" x="552" y="40">higher runs first:</text>
+<text class="n" x="552" y="56">a band runs only</text>
+<text class="n" x="552" y="72">when every band</text>
+<text class="n" x="552" y="88">above it has</text>
+<text class="n" x="552" y="104">nothing ready</text>
+<text class="n" x="552" y="128">a thread that</text>
+<text class="n" x="552" y="144">wakes and outranks</text>
+<text class="n" x="552" y="160">the running one</text>
+<text class="n" x="552" y="176">takes over at the</text>
+<text class="n" x="552" y="192">next exception</text>
+<text class="t" x="16" y="228">AUDIO</text>
+<text class="n" x="70" y="228">entered only by a process granted it. A thread there that runs longer than</text>
+<text class="n" x="70" y="244">its ring takes to play, without sleeping, drops back until it next sleeps.</text>
+<text class="n" x="70" y="260">Under load on every core it was away at most about 14 ms; out of the band, 428 ms.</text>
+<line class="ln" x1="0" y1="272" x2="680" y2="272"/>
+<text class="h" x="0" y="286">The scheduler's bands</text>
+<text class="f" x="680" y="286" text-anchor="end">from kernel/sched.h</text>
+</svg>
+</div>
+<figcaption><b>Seven bands, and sound above the desktop.</b> A band runs only when every band above it has nothing ready, and inside a band threads take turns. AUDIO, drawn heavy, sits above the compositor and every program, so a busy desktop cannot starve the sound device, which holds about 23 ms. Its budget is what makes a band that high safe: a thread that stops sleeping falls back to where it came from. From <code>kernel/sched.h</code>.</figcaption>
+</figure>
+
 <h3>The kernel is SMP-aware, and work spreads</h3>
 
 <p>Each processor installs its own vector, wakes its own interrupt redistributor, arms its own timer and runs its own queue. New threads are spread across every processor that arrived. Two rules make it hold. <b>Every lock masks interrupts</b>, because the structures worth locking are reached from both a system call and an interrupt handler. And <b>a thread has a home core, and moves only when asked, as it blocks</b>.</p>
@@ -125,7 +473,7 @@
 <p>A few more positions are about method, and they are held just as firmly.</p>
 
 <ul>
-<li><b>QEMU numbers are not performance numbers.</b> Under emulation the processor's counters are not faithful. QEMU with <code>-icount</code> is deterministic, so it detects a regression, and that is all it does (<a href="../appendix/numbers.html">The numbers</a>).</li>
+<li><b>Numbers from an emulator are not performance numbers.</b> Under emulation the processor's counters are not faithful. An emulator counting instructions (<code>-icount</code>) is deterministic, so it detects a regression, and that is all it does (<a href="../appendix/numbers.html">The numbers</a>).</li>
 <li><b>Everything finished leaves a permanent test</b>, and a check whose control does not fail when the bug is put back is not a check (<a href="../programming/testing.html">Testing</a>).</li>
 <li><b>Kits, servers and drivers supply; applications orchestrate.</b> Before an application is designed, every piece of it is asked "does another application want this?", and if so it is a kit from the start, with one door. A second copy of anything is a defect to remove.</li>
 <li><b>An application is designed before it is written</b>: a feature set, a drawing of its windows, an architecture and a diagram, settled before any code. Kosmos Write's PDF writer is why: it copied another library's helpers because no document had asked what already supplied them.</li>

@@ -18,7 +18,7 @@
 
 <pre class="code">local ui = use("/Kosmos/Libraries/ui.lua")</pre>
 
-<p>The UI kit is Lua, and one file: <code>user/lib/ui.lua</code>. Every Kosmos application with a window is built from it, so an application gets what Tracker, Preferences and the IDE are made of: the same controls and sizes, and the same response to a change of look. Where this page and that file disagree, the file is right; its comments say why each thing is the way it is.</p>
+<p>The UI kit is Lua, and one file: <code>user/lib/ui.lua</code>. Every Kosmos application with a window is built from it, so an application gets what Tracker, Preferences and the IDE are made of: the same controls and sizes, and the same response to a change of look. Where this chapter and that file disagree, the file is right; its comments say why each thing is the way it is.</p>
 
 <p>A widget's drawing becomes a list of commands, which the kit runs with the C drawing primitives into the window's own picture, in the application's own process. The application never computes a pixel and never waits for the window manager to draw. <a href="drawing.html">Drawing</a> is about that layer.</p>
 

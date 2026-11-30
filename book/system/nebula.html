@@ -225,7 +225,7 @@ only where and how much (<a href="media.html">Sound and pictures</a>).</p>
 <text class="f" x="680" y="384" text-anchor="end">from audioproto.h, audioring.h, kernel/ipc.h</text>
 </svg>
 </div>
-<figcaption><b>Control by message, data by shared memory.</b> At 1 the program calls the audio server once, and the message carries a capability to the ring. At 2 the server answers with the stream's number and the period's size. At 3, for as long as the sound plays, every period goes through the ring both processes map. Nebula, between the red lines, carries the first two steps and never sees the third. From <code>user/include/audioproto.h</code>, <code>audioring.h</code> and <code>kernel/ipc.h</code>.</figcaption>
+<figcaption><b>Control by message, data by shared memory.</b> At 1 the program calls the audio server once, and the message carries a capability to the ring. At 2 the server answers with the stream's number and the period's size. At 3, for as long as the sound plays, every period goes through the ring both processes map. Nebula, between the red lines that mark the way into EL1 and back, carries the first two steps and never sees the third. From <code>user/include/audioproto.h</code>, <code>audioring.h</code> and <code>kernel/ipc.h</code>.</figcaption>
 </figure>
 
 

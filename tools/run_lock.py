@@ -10,18 +10,23 @@ Then:
   1. **No password: the first-password sheet**, before the desktop starts -
      this boot leaves out the harness's `lock=none` (`docs/login.md` D8) -
      and nothing else of the desktop until it is answered.
-  2. **A password set on the sheet**, typed: the password, Tab, again, Tab,
-     a hint, Return. The keyring says it is open, and the desktop starts.
+  2. **A person and a password set on the sheet** (`login.md` D16), typed:
+     a full name, Tab - the user name made from it - Tab, the password, Tab,
+     again, Tab, a hint, Return. The keyring says it is open, the log names
+     the user name the full name made, and the desktop starts.
   3. **Super+L locks**: the window manager says so, and the screen holds
      none of the window's colour - no window is named in the scene - where
      before the lock it held thousands of its pixels.
-  4. **Keys go to the lock and nowhere else**: letters and Return reach the
-     keyring as a wrong password, and the window is sent none of them; a
-     capture key (Print Screen, Super+Shift+3) starts no `screenshot`.
-  5. **Three wrong tries, then a wait**: the third says five seconds to
-     wait, and a fourth typed inside them is not sent at all.
-  6. **The right password opens it**, after the wait: the window is on the
-     screen again, and a key typed then reaches it.
+  4. **Keys go to the lock and nowhere else**: the user name, Tab, a wrong
+     password and Return reach the keyring as a wrong try, and the window is
+     sent none of them; a capture key (Print Screen, Super+Shift+3) starts
+     no `screenshot`.
+  5. **Three wrong tries, then a wait**: the second is the right password
+     with a name that is not the person's, answered as wrong; the third
+     says five seconds to wait, and a fourth typed inside them is not sent.
+  6. **The right name and password open it**, after the wait - the full
+     name typed in lower case: the window is on the screen again, and a key
+     typed then reaches it.
 
 Its control is `--no-lock`: the same boot with the lock's Super+L chord
 never pressed, so step 3 fails - the window's colour is still there.
@@ -47,6 +52,8 @@ R = S = None
 
 PASSWORD = "kosmos-lock"
 HINT = "the-machine"
+FULL = "Test Person"            # what the sheet is given
+USER = "testperson"             # what it makes of it
 
 # A window the colour #335577, nothing else on the desktop's, that prints
 # what it is sent.
@@ -157,14 +164,22 @@ def main():
 
         # 2. A password, typed on the sheet.
         mark = len(guest.seen)
+        for ch in FULL:
+            guest.sendkey("shift-" + ch.lower() if ch.isupper() else {" ": "spc"}.get(ch, ch))
+        guest.sendkey("tab")
+        guest.sendkey("tab")
         typed(guest, PASSWORD)
         guest.sendkey("tab")
         typed(guest, PASSWORD)
         guest.sendkey("tab")
         typed(guest, HINT)
         guest.sendkey("ret")
-        set_ = wait_line(guest, r"wm: a password set for this machine", mark, 90)
-        check(set_ is not None, "the sheet did not set a password", guest.seen[mark:])
+        set_ = wait_line(guest, r"wm: a password set for this machine, for (\S+)", mark, 90)
+        check(set_ is not None and set_.group(1) == USER,
+              "the sheet did not set a password for the user name its full name makes",
+              guest.seen[mark:])
+        check("keyring: the first person of this machine: " + USER in guest.seen[mark:],
+              "the keyring did not keep the person", guest.seen[mark:])
         guest.wait_for("wm: window Deskbar at ", "the bar")
         guest.wait_for("telnetd: on port ", "telnetd listening")
         session = S.connect(telnet)
@@ -198,6 +213,8 @@ def main():
 
         # 4. Keys to the lock: a wrong password, and capture keys.
         mark = len(guest.seen)
+        typed(guest, USER)
+        guest.sendkey("tab")
         typed(guest, "wrong-one")
         guest.sendkey("ret")
         first = wait_line(guest, r"wm: the lock: a wrong password, (\d+) in a row", mark, 90)
@@ -215,7 +232,16 @@ def main():
         # 5. Two more wrong ones, then a wait; a fourth inside it is not sent.
         for n in (2, 3):
             mark = len(guest.seen)
-            typed(guest, "wrong-%d" % n)
+            if n == 2:
+                # The right password with a name that is not the person's.
+                guest.sendkey("tab")
+                for _ in USER:
+                    guest.sendkey("backspace")
+                typed(guest, "nobody")
+                guest.sendkey("tab")
+                typed(guest, PASSWORD)
+            else:
+                typed(guest, "wrong-%d" % n)
             guest.sendkey("ret")
             m = wait_line(guest, r"wm: the lock: a wrong password, (\d+) in a row, (\d+) s to wait",
                           mark, 90)
@@ -236,10 +262,16 @@ def main():
         time.sleep(max(0.0, 6.5 - (time.monotonic() - waited_from)))
         mark = len(guest.seen)
         guest.sendkey("esc")
+        guest.sendkey("tab")
+        for _ in "nobody":
+            guest.sendkey("backspace")
+        typed(guest, FULL.lower())
+        guest.sendkey("tab")
         typed(guest, PASSWORD)
         guest.sendkey("ret")
         opened = wait_line(guest, r"wm: unlocked", mark, 90)
-        check(opened is not None, "the right password did not unlock", guest.seen[mark:])
+        check(opened is not None, "the full name in lower case and the password did not unlock",
+              guest.seen[mark:])
         time.sleep(2)
         _, _, rgb = R.parse_ppm(guest.screendump())
         after = ours(rgb)
@@ -259,8 +291,9 @@ def main():
             print("  - " + f)
         return 1
 
-    print("PASS: the lock, %d checks (Super+L, no window in the scene, keys and captures kept "
-          "from the window, three wrong tries and a wait, the right password)" % checks)
+    print("PASS: the lock, %d checks (a person and a password on the sheet, Super+L, no window "
+          "in the scene, keys and captures kept from the window, a wrong name answered as a "
+          "wrong password, three wrong tries and a wait, the name and the password)" % checks)
     return 0
 
 

@@ -85,7 +85,7 @@ done:
     return 1;
 }</pre>
 
-<p>Under QEMU it names <i>llvmpipe</i> as the device. A failure says which step and which <code>VkResult</code>, for example <i>device/-3</i>, because every call of the kit leaves that in <code>v.why</code> and prints nothing. A real shader works the same way with <code>kvk_compute_make</code> and <code>kvk_compute_dispatch</code> in place of the fill. <code>vulkantest.c</code>'s <code>compute</code> is one, with its SPIR-V compiled into a header at build time by <code>glslangValidator</code>.</p>
+<p>In a virtual machine, with no GPU of its own, it names <i>llvmpipe</i> as the device. A failure says which step and which <code>VkResult</code>, for example <i>device/-3</i>, because every call of the kit leaves that in <code>v.why</code> and prints nothing. A real shader works the same way with <code>kvk_compute_make</code> and <code>kvk_compute_dispatch</code> in place of the fill. <code>vulkantest.c</code>'s <code>compute</code> is one, with its SPIR-V compiled into a header at build time by <code>glslangValidator</code>.</p>
 
 <h2>Functions</h2>
 

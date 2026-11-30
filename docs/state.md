@@ -373,6 +373,14 @@ lock.
 - **0.12.162, the lock screen** (`docs/login.md` L3): the first-password
   sheet, the boot lock, Super+L, idle, `lock=none` in every harness boot.
   `x86-lock`, 17 checks, the control failing 8. 18.1069.
+- **0.12.163, a user name** (`login.md` D16; Diego: "it should also ask
+  the user for a user name", "so we already prepare for the multi user
+  mode", "every home directory lives under its username"): the sheet asks
+  a full name and a user name, kept in `/Keyring/people` in
+  `multiuser.md`'s shape; the lock asks Name and Password. 18.1070.
+- **The book, reviewed by a lane** (Diego: no machines, nothing pending,
+  printed on paper, the Prologue once on the index, a new opening, diagrams
+  for the Design part, and how Kosmos stands on what exists).
 - **Next**: a netboot for the M700 so Diego can try the login, then G4,
   `needs microphone`. L4 (Preferences' Lock page) and L5 (Telnet asks)
   after.

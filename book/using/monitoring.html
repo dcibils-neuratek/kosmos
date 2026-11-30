@@ -16,7 +16,7 @@
 <h1>Watching the machine</h1>
 <p class="lead">How busy the processors are, how much memory is used, what is running, what the disks and the network are doing, and what hardware the machine has: in System Monitor on the desktop, and with programs at the prompt.</p>
 
-<p>Every number on this page comes from whoever owns it. Processor time, memory and process pools come from Nebula, the kernel. Disk counts come from the disk <a href="../appendix/glossary.html#server">servers</a>, network counts from the network stack, and GPU counts from the GPU's driver. The windows and programs that show them count nothing themselves. They ask, and draw or print the answer. So System Monitor, the Deskbar's meters and <code>htop</code> at the prompt always agree, because they read the same answers.</p>
+<p>Every number in this chapter comes from whoever owns it. Processor time, memory and process pools come from Nebula, the kernel. Disk counts come from the disk <a href="../appendix/glossary.html#server">servers</a>, network counts from the network stack, and GPU counts from the GPU's driver. The windows and programs that show them count nothing themselves. They ask, and draw or print the answer. So System Monitor, the Deskbar's meters and <code>htop</code> at the prompt always agree, because they read the same answers.</p>
 
 <h2>System Monitor</h2>
 
@@ -40,7 +40,7 @@
 
 <p class="note">System Monitor replaced five windows. Monitor became the CPU page, and Process Viewer, GPU Monitor, Disk Monitor and Network Monitor became pages too. Their old names still open the matching page: <code>procs</code>, <code>gpumon</code>, <code>diskmon</code>, <code>netmon</code>.</p>
 
-<p class="note">QEMU's processor reports no temperature, speed or power. Under QEMU those graphs show the share and nothing that looks like a reading. No number is made up to fill the gap.</p>
+<p class="note">An emulated processor reports no temperature, speed or power. In a virtual machine those graphs show the share and nothing that looks like a reading. No number is made up to fill the gap.</p>
 
 <h2>The other windows</h2>
 
@@ -144,12 +144,12 @@ jitter: worst gap ... us   over 1 ms: ..   over 10 ms: ..</pre>
 <tr><td><code>ps</code>, <code>cpu</code>, <code>mem</code>, <code>devices</code></td><td>The shell's own: processes, the processor, memory, the <code>/Devices</code> nodes</td></tr>
 <tr><td><code>neofetch</code>, <code>machine</code></td><td>The machine in a column; the full report</td></tr>
 <tr><td><code>lsdev [tree]</code>, <code>lsusb</code></td><td>Every device, by kind or by connection; every USB device, driven or not</td></tr>
-<tr><td><code>clocks [s]</code></td><td>How fast each core is really running, measured from its own counters, with the package's heat and power. QEMU's processor does not say.</td></tr>
+<tr><td><code>clocks [s]</code></td><td>How fast each core is really running, measured from its own counters, with the package's heat and power. An emulated processor does not say.</td></tr>
 <tr><td><code>df</code>, <code>du [path]</code></td><td>What each mount holds; what is under a place</td></tr>
 <tr><td><code>diskstat [drive]</code></td><td>What each drive has read and written, how long it took, and which programs did it, since its server started</td></tr>
 <tr><td><code>disks</code>, <code>sticks</code>, <code>diskinfo</code></td><td>The SATA disks and their partitions; USB sticks and theirs; what is on the Kosmos disk</td></tr>
 <tr><td><code>netstat</code></td><td>Bytes and frames in and out, and every connection with its program (<a href="network.html">The network</a>)</td></tr>
-<tr><td><code>gpustat [s]</code></td><td>The GPU's clock, sleep, frames and buffers, with who holds them. It needs a GPU driver, which today means an Intel GPU of the HD 530's generation.</td></tr>
+<tr><td><code>gpustat [s]</code></td><td>The GPU's clock, sleep, frames and buffers, with who holds them. It needs a GPU driver, such as the one for Intel GPUs of the HD 530's generation.</td></tr>
 <tr><td><code>jitter [s]</code>, <code>latency</code></td><td>The machine's noise floor; what a yield and a message round trip cost</td></tr>
 <tr><td><code>frames [s|on|read|off]</code></td><td>Where a window manager pass goes, stage by stage, and what each stage allocates</td></tr>
 <tr><td><code>monitor [s]</code></td><td>A status bar along the bottom of the screen, kept up to date while you use the prompt</td></tr>

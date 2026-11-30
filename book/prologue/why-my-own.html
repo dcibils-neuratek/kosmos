@@ -13,7 +13,7 @@
 
 <p class="part">Prologue</p>
 <h1>Why I built my own</h1>
-<p class="lead">This page puts the last six together into one decision. The ideas I cared about were spread across a dozen systems, and none of them could bring the others' ideas in. Today nothing stops one person from trying to do it. It ends with what Kosmos aims at and the ideas the rest of the book follows from.</p>
+<p class="lead">This chapter puts the last six together into one decision. The ideas I cared about were spread across a dozen systems, and none of them could bring the others' ideas in. Today nothing stops one person from trying to do it. It ends with what Kosmos aims at and the ideas the rest of the book follows from.</p>
 
 <h2>Since 1990</h2>
 
@@ -46,7 +46,7 @@
 
 <p>Each of those comes from a different system, and most of those systems are dead. The ones still around can't adopt each other's ideas, because each one has to stay compatible with its own history. Linux will stay monolithic, Windows will keep its compatibility, macOS will stay NeXTSTEP, and Haiku will stay close to BeOS. I'm not criticising any of them. A successful system has to work that way.</p>
 
-<p>So the only way to have all of those ideas in one system is to start one with no history to protect. Everything else on this page comes from that.</p>
+<p>So the only way to have all of those ideas in one system is to start one with no history to protect. Everything else in this chapter comes from that.</p>
 
 <h2>No users, no deadline</h2>
 
@@ -60,11 +60,13 @@
 
 <p>The second reason is the machine. Every system in this Prologue was designed for hardware that has since disappeared: one processor, memory measured in megabytes, a disk whose head had to move, a graphics card that drew lines. Those assumptions are built into their designs, and they are very hard to take out.</p>
 
-<p>A system started now can assume the hardware as it is. Kosmos is 64-bit only, and always will be. It expects several processors from the start and spreads its threads across all of them. It expects a GPU and a solid-state disk, and memory enough that the kernel's pools can grow as the machine needs. It is meant to be fast on old hardware and new. It targets two architectures, AArch64 and x86-64. It already boots on real PCs, and one of them is a 2013 Mac Pro from my shelf. On the ARM side it is aimed at a Raspberry Pi 5. I chose it because it is hard, and a fast desktop on a Pi is a real result.</p>
+<p>A system started now can assume the hardware as it is. Kosmos is 64-bit only, and always will be. It expects several processors from the start and spreads its threads across all of them. It expects a GPU and a solid-state disk, and memory enough that the kernel's pools can grow as the machine needs. It is meant to be fast on old hardware and new. It targets two architectures, AArch64 and x86-64. It boots on real PCs, and one of them is a 2013 Mac Pro from my shelf. On the ARM side it is aimed at small boards, because they are hard, and a fast desktop on one is a real result.</p>
 
 <p>Hardware takes care of much more by itself now, so the old lessons can be turned into design rules. The Sound Blaster's three numbers gave me one of them. A message says what to do, a shared region holds the data, and anything that comes as a stream (a frame, a period of sound, a packet) always goes through the region. The 640 KB line gave me another. Hardware addresses appear in only one layer of the system, the HAL. Where a device sits is a fact about the board, so the board's layer is the only one that should know it.</p>
 
 <h2>One system</h2>
+
+<p>I was never going to reinvent the wheel, on boot loading or anywhere else. I decided to write a new operating system from scratch, inspired by all those other systems I admired, taking the best ideas from many of them and putting them together into one system that, to my mind, uses the best of all of it. Where good work already existed, I used it: the firmware's UEFI and ACPI, Lua for the applications, and well-proven libraries for video, fonts, the web and the rest.</p>
 
 <p>Nothing in Kosmos was invented here. Nearly every piece of it worked somewhere first. What may be new is having all of them in one place, where they have to work together. An operating system is a game of trade-offs, and every choice gives you something and costs you something else. So this book tries to show both sides of each decision: which parts fit, which ones clashed and what each one cost. That includes the ones I got wrong and had to undo. <a href="../design/lineage.html">Where the ideas came from</a> is the exact account of what I took from each system and what I left.</p>
 

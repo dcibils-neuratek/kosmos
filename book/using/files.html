@@ -57,7 +57,7 @@
   System/        Kosmos's own applications too big for its image: JetSki,
                  Music and Video, seen read only as /Kosmos/Apps/&lt;name&gt;</pre>
 
-<p><code>/Home</code> is the disk Kosmos started from. On a machine with no disk, such as QEMU without one, it is kept in memory instead, and the boot log, <code>df</code> and About This Machine all say so. It exists so the desktop has somewhere to keep things, and it will not survive a restart.</p>
+<p><code>/Home</code> is the disk Kosmos started from. On a machine with no disk it is kept in memory instead, and the boot log, <code>df</code> and About This Machine all say so. It exists so the desktop has somewhere to keep things, and it will not survive a restart.</p>
 
 <h3>Names</h3>
 
@@ -76,7 +76,7 @@ made /Temporary/Notes.txt
 
 <h3>No global file tree</h3>
 
-<p>The layout above is a convention, and no disk holds it. There is no global filesystem that every program walks from <code>/</code>. Each program has a short list of what was handed to it, and a path outside that list does not exist for it. The program does not get "permission denied"; it gets no such path. Today almost every program is handed all of the layout, and <a href="security.html">Security</a> says what that means and what is planned.</p>
+<p>The layout above is a convention, and no disk holds it. There is no global filesystem that every program walks from <code>/</code>. Each program has a short list of what was handed to it, and a path outside that list does not exist for it. The program does not get "permission denied"; it gets no such path. Almost every program is handed all of the layout, and the chapter <a href="security.html">Security</a> says what that means.</p>
 
 <h2>Tracker</h2>
 
@@ -88,7 +88,7 @@ made /Temporary/Notes.txt
 <li><b>Click</b> a row to select it; <b>click it again</b> (or double-click, or <kbd>Return</kbd>) to open it. A folder is entered, a file opens in the application that opens its kind, and a Lua file runs.</li>
 <li><b>Drag across empty space</b> for a rubber band that selects what it touches. <b>Drag a selection</b> onto a folder, onto a place in the sidebar, or into another Tracker window to move it there.</li>
 <li><b>Keys</b>: the arrows move the selection and <kbd>Return</kbd> opens it; <kbd>Backspace</kbd> goes up one folder; <kbd>Space</kbd> is <b>Quick Look</b>, which shows the chosen file without opening it, and the arrows then go on through the folder; <kbd>Control</kbd> <kbd>A</kbd> selects everything and <kbd>Escape</kbd> nothing; <kbd>Control</kbd> <kbd>R</kbd> renames.</li>
-<li><b>Cut, Copy and Paste</b> of files are in the right click and the window's menu. They are Tracker's own for now. The next piece of work on the clipboard is one clipboard for cut, copy and paste in every application, files included.</li>
+<li><b>Cut, Copy and Paste</b> of files are in the right click and the window's menu. They work within Tracker.</li>
 <li><b>View</b>: as a list, with columns you can sort by clicking their headings (again to reverse), or as icons, small, normal or large. A folder can keep its own view or follow the one every folder uses.</li>
 </ul>
 
@@ -121,7 +121,7 @@ made /Temporary/Notes.txt
 
 <h3>Searching</h3>
 
-<p>The search field at the top does two things. <b>A plain word</b> filters what is in the folder, by name, as you type. <b>A word with a colon in it</b>, such as <code>kind:note</code>, is a query, run when you press <kbd>Return</kbd>. It asks the filesystem which files carry that attribute anywhere under the folder you are in, and shows them as one folder. Each file is still at its real place, so opening, copying or deleting one acts on the file where it is. Tracker asks again twice a second while the answer is showing, so a file that gains the attribute appears. A query matches a value exactly; there is no <code>and</code>, <code>or</code> or wildcard, and no query over names yet.</p>
+<p>The search field at the top does two things. <b>A plain word</b> filters what is in the folder, by name, as you type. <b>A word with a colon in it</b>, such as <code>kind:note</code>, is a query, run when you press <kbd>Return</kbd>. It asks the filesystem which files carry that attribute anywhere under the folder you are in, and shows them as one folder. Each file is still at its real place, so opening, copying or deleting one acts on the file where it is. Tracker asks again twice a second while the answer is showing, so a file that gains the attribute appears. A query matches a value exactly; there is no <code>and</code>, <code>or</code> or wildcard, and no query over names.</p>
 
 <h2>Opening and saving</h2>
 
@@ -132,16 +132,16 @@ made /Temporary/Notes.txt
 <p>A USB stick appears under <code>/Drives</code> by its volume's name, such as <code>/Drives/TRAVEL</code>, with a number added when two share a name (<code>PHOTOS 2</code>), and in Tracker's sidebar. What can be read:</p>
 
 <table>
-<tr><th>Filesystem</th><th>Today</th></tr>
+<tr><th>Filesystem</th><th>What Kosmos does with it</th></tr>
 <tr><td>FAT16, FAT32, exFAT</td><td>Read. Names are found whatever their case, as Windows finds them.</td></tr>
 <tr><td>NTFS</td><td>Read, by <code>libntfs-3g</code>, the library Linux reads it with, in a server of its own. Windows' short <code>8.3</code> names are left out of listings.</td></tr>
 <tr><td>BitLocker</td><td>Listed, as <code>Untitled</code>, and never opened</td></tr>
 <tr><td>Kosmos's own disk format</td><td>Listed, not opened</td></tr>
 </table>
 
-<p><b>Every drive is read only.</b> A name longer than 63 bytes is listed shortened and does not open. Only USB drives are read. A second internal disk, such as a Windows partition beside Kosmos's own, is not walked yet.</p>
+<p><b>Every drive is read only.</b> A name longer than 63 bytes is listed shortened and does not open. Only USB drives are read. A second internal disk, such as a Windows partition beside Kosmos's own, is not walked.</p>
 
-<p>The <b>Drives</b> application, in the System section, is about the drives themselves. It shows every drive the machine found, how each is divided into partitions, drawn as a bar, and what is on each, and the one you choose is a click away from Tracker. <b>Format...</b> and <b>New partition...</b> are drawn and greyed out on purpose. They are what can erase a drive, and they come later. At the prompt, <code>disks</code>, <code>sticks</code> and <code>df</code> answer the same questions.</p>
+<p>The <b>Drives</b> application, in the System section, is about the drives themselves. It shows every drive the machine found, how each is divided into partitions, drawn as a bar, and what is on each, and the one you choose is a click away from Tracker. <b>Format...</b> and <b>New partition...</b> are greyed out on purpose, because they are what can erase a drive. At the prompt, <code>disks</code>, <code>sticks</code> and <code>df</code> answer the same questions.</p>
 
 <p>Folders shared by other computers, such as a Mac or a Windows PC, appear under <code>/Network</code> once you connect to them. <a href="network.html">The network</a> covers that, and how to share Kosmos's own folders.</p>
 

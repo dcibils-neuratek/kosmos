@@ -23,7 +23,7 @@
 
 <p>Two rules shape it, and both are about Lua. <b>Pixels never go inside a Lua table</b>: a surface is a userdata over flat bytes, because a Lua array of two million pixels is two million slots the collector walks every cycle. And <b>nothing in Lua computes a pixel offset</b>: the pitch is almost never <code>width * 4</code>, because a surface's rows are padded and the screen's pitch is whatever the board chose, so all address arithmetic happens inside the C primitives. Lua decides what to draw and where; the loop happens here.</p>
 
-<p>The <a href="../programming/drawing.html">Drawing</a> page teaches it; this page is the reference.</p>
+<p>The chapter <a href="../programming/drawing.html">Drawing</a> teaches it; this chapter is the reference.</p>
 
 <h2>Reaching it</h2>
 
@@ -98,7 +98,7 @@ pattern 240x160
 
 <h2>Colours</h2>
 
-<p>A colour is a number <code>0xAARRGGBB</code>: <code>0xff1f6feb</code> is an opaque blue. Every surface is that one format, which on today's displays is the identity of the hardware's XRGB8888. Everything clips silently, so drawing off the edge is fine.</p>
+<p>A colour is a number <code>0xAARRGGBB</code>: <code>0xff1f6feb</code> is an opaque blue. Every surface is that one format, which on the displays Kosmos drives is the identity of the hardware's XRGB8888. Everything clips silently, so drawing off the edge is fine.</p>
 
 <h2>Making surfaces</h2>
 

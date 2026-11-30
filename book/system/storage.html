@@ -19,7 +19,7 @@
 its own journalled format, served by one process that is the only thing
 allowed to write the disk. Files in <code>/Temporary</code> live in memory.
 Sticks and other computers' disks appear under <code>/Drives</code>, read
-only. This page explains how each one works, and what survives when the power
+only. This chapter explains how each one works, and what survives when the power
 goes out.</p>
 
 <h2>Where files are kept</h2>
@@ -150,7 +150,7 @@ never is.</p>
 it was answered, and the stick was told to write out everything it held each
 time. JetSki writes cookies, cache entries and SQLite pages one at a time, and
 it spent 66.8 seconds of a 75-second page load writing: 15,338 device writes,
-89 MB. Since 15 November an operation is a step in an open group, and it is
+89 MB. So an operation became a step in an open group, and it is
 answered as soon as its blocks are held. The group is committed as one
 transaction when the first of these happens:</p>
 
@@ -196,15 +196,14 @@ the write endpoint, so nothing else can write <code>/Home</code>.</p>
 <p>A stick from another computer shows up in <code>/Drives</code> under its
 own name, with its filesystem's type beside it, read only. The
 <code>drives</code> server reads FAT16, FAT32 and exFAT itself
-(<code>fat_decode.c</code>, <code>exfat_decode.c</code>). Since 28 November,
-NTFS goes to a server of its own built around <code>libntfs-3g</code>. A
+(<code>fat_decode.c</code>, <code>exfat_decode.c</code>). NTFS goes to a server of its own built around <code>libntfs-3g</code>. A
 BitLocker volume is listed and never opened, and a Kosmos disk is listed but
 not opened there. The server cannot write at all: it is handed only the USB
 driver's read endpoint, so even a bug that tried to write would have no way
 to.</p>
 
-<p>The machine's own internal disks are not walked into <code>/Drives</code>
-yet.</p>
+<p><code>/Drives</code> lists removable drives; the machine's own internal
+disks are not in it.</p>
 
 <p><a href="../using/files.html">Files</a> explains how to use all this from
 Tracker and the prompt.</p>

@@ -18,13 +18,13 @@
 
 <h2>What it is for</h2>
 
-<p><b>Mail is its only user.</b> Mail parses an HTML message with this kit, lays it out at the width of the paper and paints it there like a page, handing in its pictures as they arrive. The kit runs no scripts and is no browser; the browser is <a href="webkit.html">WebKit</a>, in JetSki. This kit is also on its way out. Moving Mail's HTML to WebKit as well is planned, and after that the kit has no reason to exist and will be removed. Until then, it is what a Lua program uses to draw a page of HTML of its own.</p>
+<p><b>Mail is its only user.</b> Mail parses an HTML message with this kit, lays it out at the width of the paper and paints it there like a page, handing in its pictures as they arrive. The kit runs no scripts and is no browser; the browser is <a href="webkit.html">WebKit</a>, in JetSki. It is also what a Lua program uses to draw a page of HTML of its own.</p>
 
 <h2>Reaching it</h2>
 
 <pre class="code">local web = use("/Kosmos/Kits/web")</pre>
 
-<p><b>It is in the full image only</b> (<code>make qemu</code>, <code>make x86</code>). <code>FULL=0</code> leaves NetSurf's libraries out, and Mail then shows a message as plain text and says so. Before anything is laid out, the engine has to be set up once with NetSurf's own default stylesheets, which the image carries:</p>
+<p><b>It is in the full image only</b>. The lean image, <code>FULL=0</code>, leaves NetSurf's libraries out, and Mail then shows a message as plain text and says so. Before anything is laid out, the engine has to be set up once with NetSurf's own default stylesheets, which the image carries:</p>
 
 <pre class="code">assert(web.setup(sys.asset("netsurf/default.css"), sys.asset("netsurf/quirks.css")))</pre>
 

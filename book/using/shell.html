@@ -14,13 +14,13 @@
 
 <p class="part">Using Kosmos</p>
 <h1>The shell</h1>
-<p class="lead">The prompt is a shell in the Bourne family and a Lua interpreter at the same time. This page shows how to get around, put programs together with pipes and redirections, and write loops, functions and scripts, with examples you can type.</p>
+<p class="lead">The prompt is a shell in the Bourne family and a Lua interpreter at the same time. This chapter shows how to get around, put programs together with pipes and redirections, and write loops, functions and scripts, with examples you can type.</p>
 
 <p>The prompt is the line that says <code>kosmos&gt; </code>. You type a line, and the shell either runs it as Lua or carries it out as a command line. It is the machine's console after boot, on the screen and on the serial line when you run <code>make serial</code>. The shell is a library, <code>user/lib/shell/</code>. The machine's prompt is <code>shell_main</code> in <code>user/init/init.lua</code>, which gives the library what it is allowed to reach.</p>
 
-<p>It takes ideas from three shells. From the Bourne shell and bash come quoting, variables, <code>if</code>, <code>for</code>, <code>while</code>, functions, pipes and redirections. From csh come history events (<code>!!</code>, <code>!$</code>, <code>^old^new</code>) and the directory stack. From zsh come <code>**</code> and the prompt's <code>%</code> escapes. If you know bash, nearly everything on this page will be familiar. The differences come from Kosmos itself: there is no <code>fork</code>, no signals, no file descriptors shared between processes and no environment. Each of these is explained where it matters, and all of them together in <a href="#missing">What is not here</a>.</p>
+<p>It takes ideas from three shells. From the Bourne shell and bash come quoting, variables, <code>if</code>, <code>for</code>, <code>while</code>, functions, pipes and redirections. From csh come history events (<code>!!</code>, <code>!$</code>, <code>^old^new</code>) and the directory stack. From zsh come <code>**</code> and the prompt's <code>%</code> escapes. If you know bash, nearly everything in this chapter will be familiar. The differences come from Kosmos itself: there is no <code>fork</code>, no signals, no file descriptors shared between processes and no environment. Each of these is explained where it matters, and all of them together in <a href="#missing">What is not here</a>.</p>
 
-<p class="note">The <b>Terminal</b> application still runs its own, older shell. It is planned to move onto this library. Until then, what this page describes is the machine's prompt.</p>
+<p class="note">The <b>Terminal</b> application runs its own, older shell. What this chapter describes is the machine's prompt.</p>
 
 <p>Every example below starts in <code>/Temporary</code>, which lives in memory and is there on every machine, with or without a disk. Nothing you make there survives a restart.</p>
 
@@ -97,7 +97,7 @@ hi again</pre>
 
 <p>A program receives its arguments as one string, <code>args</code>, and the folder you were in as <code>cwd</code>. The shell quotes words before it hands them on, so <code>cmd 'a b' c</code> arrives as <code>"a b" c</code>, which a program splits back into words with <code>files.words</code>. <a href="../programming/programs.html">Programs</a> covers writing one.</p>
 
-<p>The machine's shell also answers some commands itself, because they are about the machine: <code>devices</code>, <code>cpu</code>, <code>mem</code>, <code>ps</code>, <code>clear</code>, <code>def</code>, <code>help</code> and <code>commands</code>. <code>/commands</code> lists them. <code>/help shell</code> prints a one-page summary of everything on this page.</p>
+<p>The machine's shell also answers some commands itself, because they are about the machine: <code>devices</code>, <code>cpu</code>, <code>mem</code>, <code>ps</code>, <code>clear</code>, <code>def</code>, <code>help</code> and <code>commands</code>. <code>/commands</code> lists them. <code>/help shell</code> prints a one-page summary of everything in this chapter.</p>
 
 <h2>Quoting</h2>
 
@@ -214,7 +214,7 @@ kosmos: nosuchprogram: no such command or program
 
 <p>In Unix, <code>a | b</code> starts both programs at once and joins them with a file descriptor. Kosmos has no descriptors to hand from one process to another, and is designed without them: what passes between processes here is messages and shared memory. So the shell carries the bytes itself. It runs <code>a</code> with its console <em>captured</em>, so that what <code>a</code> prints comes back to the shell instead of the screen. Then it runs <code>b</code> and serves that text as <code>b</code>'s console. Each line <code>b</code> reads is the next line of the text, and the end of the text is the end of the input. This works because a process's <code>/Devices/console</code> is whatever its parent mounted there, and the shell mounts itself. <code>&gt; file</code> captures the output the same way and writes the file when the command ends.</p>
 
-<p>The stages run one after another, as MS-DOS's pipes did. That has two costs. A producer that never ends, like <code>log -f | grep x</code>, never hands anything on. And a large output is held whole in the shell's memory. Running the stages side by side is planned next.</p>
+<p>The stages run one after another, as MS-DOS's pipes did. That has two costs. A producer that never ends, like <code>log -f | grep x</code>, never hands anything on. And a large output is held whole in the shell's memory.</p>
 
 <h2>Globbing</h2>
 
@@ -437,7 +437,7 @@ four
 
 <h2>The keys at the prompt</h2>
 
-<p>Today you have Backspace, Control-C to abandon the line, and the up and down arrows to walk back through the lines typed since the machine started. Those keys belong to the console server, which edits the line before the shell sees it.</p>
+<p>At the prompt you have Backspace, Control-C to abandon the line, and the up and down arrows to walk back through the lines typed since the machine started. Those keys belong to the console server, which edits the line before the shell sees it.</p>
 
 
 <h2>The rc file and the prompt</h2>
@@ -460,7 +460,7 @@ PROMPT='%F{good}%~%f %(?..%F{bad}%? %f)&gt; '</pre>
 <tr><td><code>%#</code></td><td><code>&gt;</code>. There is no root user, so there is no <code>#</code>.</td></tr>
 <tr><td><code>%h</code>, <code>%!</code></td><td>The next line's history number</td></tr>
 <tr><td><code>%j</code></td><td>How many jobs are running</td></tr>
-<tr><td><code>%m</code>, <code>%T</code>, <code>%D</code></td><td>The machine's name, the time, the date. The machine's prompt does not pass these in yet, so they show <code>kosmos</code>, <code>--:--</code> and <code>----------</code>.</td></tr>
+<tr><td><code>%m</code>, <code>%T</code>, <code>%D</code></td><td>The machine's name, the time, the date. The machine's prompt does not pass these in, so they show <code>kosmos</code>, <code>--:--</code> and <code>----------</code>.</td></tr>
 <tr><td><code>%F{name}</code> ... <code>%f</code></td><td>A colour, by the console's names (<code>good</code>, <code>bad</code>, <code>dim</code>, <code>accent</code>, <code>tab</code>, <code>ring</code>, <code>text</code>) or as <code>0xAARRGGBB</code></td></tr>
 <tr><td><code>%(?.yes.no)</code>, <code>%(j.yes.no)</code></td><td><code>yes</code> when the last status was 0, or when there are jobs; <code>no</code> otherwise</td></tr>
 <tr><td><code>%%</code></td><td>A percent sign</td></tr>
@@ -524,7 +524,7 @@ sq defined; run it as /sq
 <li><b>No environment</b>, so <code>export</code> changes nothing a program sees.</li>
 <li><b>One console a program</b>, so <code>2&gt;</code> redirects what the shell says. There are no descriptors above 2, no <code>exec 3&lt;</code> and no <code>&lt;&amp;</code>.</li>
 <li><b>No users and no permission bits</b>, so there is no <code>chmod</code>, <code>chown</code>, <code>sudo</code>, <code>umask</code> or <code>ulimit</code>. What a program may reach is decided by the capabilities it was handed (<a href="security.html">Security</a>). There is also no <code>$$</code>, <code>exec</code>, <code>nohup</code> or <code>disown</code>.</li>
-<li><b>Not built yet</b>: <code>case ... esac</code> and here-documents (<code>&lt;&lt;EOF</code>) are next. Arrays are not planned, because Lua is this prompt's language for data.</li>
+<li><b>No <code>case ... esac</code>, here-documents (<code>&lt;&lt;EOF</code>) or arrays</b>. Lua is this prompt's language for data.</li>
 <li><b><code>man</code></b> is <code>help</code>.</li>
 </ul>
 

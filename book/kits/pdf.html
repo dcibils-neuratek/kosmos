@@ -83,11 +83,11 @@ end</pre>
 <dd>Pages written as a PDF (<code>pdfwrite.lua</code>), as Kosmos Write exports.</dd>
 </dl>
 
-<p>Two things are not read yet. One is cross-reference streams and object streams, which is how PDF 1.5 and later pack objects; such a file fails at <code>open</code> with a clear message and never half works. The other is encrypted files, which are refused so they never come out as noise.</p>
+<p>Two things are not read. One is cross-reference streams and object streams, which is how PDF 1.5 and later pack objects; such a file fails at <code>open</code> with a clear message and never half works. The other is encrypted files, which are refused so they never come out as noise.</p>
 
 <h2>The kit: <code>/Kosmos/Kits/pdf</code></h2>
 
-<p>On this page the kit is called <code>pdfkit</code>, to keep it apart from the library, which is <code>pdf</code>:</p>
+<p>On this chapter the kit is called <code>pdfkit</code>, to keep it apart from the library, which is <code>pdf</code>:</p>
 
 <pre class="code">local pdfkit = use("/Kosmos/Kits/pdf")</pre>
 

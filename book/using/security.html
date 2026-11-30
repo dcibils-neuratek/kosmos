@@ -13,7 +13,7 @@
 
 <p class="part">Using Kosmos</p>
 <h1>Security</h1>
-<p class="lead">What keeps one program from another, where passwords are kept and what protects them, what a private window and the VPN do, what this machine exposes today, and what is still to be built.</p>
+<p class="lead">What keeps one program from another, where passwords are kept and what protects them, what a private window and the VPN do, and what a machine exposes to its network.</p>
 
 <h2>Capabilities</h2>
 
@@ -35,9 +35,9 @@ screen network vpn</pre>
 
 <p>Every program also runs in an address space of its own. A program that crashes, or is hostile, cannot read or write another's memory, and the servers and drivers that do the system's work are ordinary programs in the same position. Servers have less to check, too: what crosses into one is a message of a fixed shape, so most wrong requests cannot even be expressed.</p>
 
-<h3>What every program is handed today</h3>
+<h3>What every program is handed</h3>
 
-<p>The mechanism is built, but it is not yet used to hand each program only what it needs. Today <b>every program is handed all of <code>/Home</code>, to read and to write</b>, whatever it declares, an installed game included, along with <code>/Drives</code>, <code>/Network</code> and <code>/Temporary</code>. Handing an application only what it declares is planned, and not built (<i>What is planned</i>, below). What is kept from every program already: <code>/Keyring</code>, and the raw sectors of <code>/Home</code>'s own partition, which <code>/Devices/blocks</code> does not give out, so the filesystem cannot be read around.</p>
+<p><b>Every program is handed all of <code>/Home</code>, to read and to write</b>, whatever it declares, an installed game included, along with <code>/Drives</code>, <code>/Network</code> and <code>/Temporary</code>. What is kept from every program: <code>/Keyring</code>, and the raw sectors of <code>/Home</code>'s own partition, which <code>/Devices/blocks</code> does not give out, so the filesystem cannot be read around.</p>
 
 <h2>Passwords and the keyring</h2>
 
@@ -63,7 +63,7 @@ screen network vpn</pre>
 
 <p>A VPN carries everything this machine sends through an encrypted tunnel to a server elsewhere, so the network you are on sees only that you talk to that server, and the sites you visit see the server's address instead of yours. Kosmos speaks <b>WireGuard</b>, the protocol most providers offer. Add one in the <b>Network</b> application from the <code>.conf</code> file your provider gives you, or make one by hand for a server of your own; the private key goes into the keyring. Switch it on there, or from its key in the Deskbar, which is filled while connected, hollow while connecting and struck through while traffic is blocked. While a VPN that should carry everything is not up, nothing leaves the machine except to the VPN's server, unless you turn that off. Names are looked up through the tunnel too. At the prompt: <code>vpn</code>, <code>vpn on &lt;name&gt;</code>, <code>vpn off</code>, <code>vpn status</code>. It does not hide what you do from the VPN's provider, nor stop a site recognising you by a cookie. <a href="network.html">The network</a> has the rest.</p>
 
-<h2>What this machine exposes today</h2>
+<h2>What a machine exposes</h2>
 
 <p>Kosmos can serve four things to other computers, all set up in the <b>Servers</b> application. All four let in only machines on this machine's own network (a connection from outside its subnet is closed unanswered). Within that network:</p>
 
@@ -76,12 +76,6 @@ screen network vpn</pre>
 </table>
 
 <p><b>When they run.</b> A server starts with the machine only if Servers has been told to start it, or if the boot line asks for it (<code>opt/kosmos/telnetd</code> starts the command line). Otherwise each is started and stopped from Servers. While the screen or the command line is being served, the Deskbar shows it as a screen or a terminal, dim with nobody connected and lit while somebody is; clicking either opens Servers, where a session can be disconnected. Anyone at the keyboard has the whole machine, because nothing asks who they are.</p>
-
-<h2>What is planned</h2>
-
-<p><b>A login</b>, agreed and not built yet. Kosmos will have one password and no user name, because there is one person on the machine. It is asked at boot, before any window opens, and again after <kbd>Super</kbd> <kbd>L</kbd> locks the screen. The password itself is never stored: it unseals the keyring, whose key then no longer sits on the disk beside its file, so a lost stick or a copied disk no longer gives up the passwords. The same password guards the network: the Command line asks for it before it gives a prompt, and the Screen is served only on a machine that has one. It will not encrypt <code>/Home</code>, which somebody holding the disk can still read.</p>
-
-<p><b>Permissions a person grants</b>, also agreed and not built: a program handed only what it declares, with the person asked before it gets more.</p>
 
 <h2>Other protections</h2>
 

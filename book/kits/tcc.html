@@ -27,7 +27,7 @@
 <pre class="code">local tccbuild = use("/Kosmos/Libraries/tccbuild.lua")   -- the door most will use
 local tcc      = use("/Kosmos/Kits/tcc")                 -- the kit itself</pre>
 
-<p><b>It is in the full image only</b> (<code>make qemu</code>, <code>make x86</code>; not <code>FULL=0</code>, whose <code>kits tcc</code> says there is no such kit), and a build needs <b>the developer files</b> in <code>/Home/Developer</code> (this build's runtime, its headers, <code>head.o</code> and <code>libgcc.a</code>), which <code>make install-apps</code> puts on the QEMU disk and a stick carries. They must be this build's: <code>tccbuild</code> holds the runtime's protocol stamp to the system's own and refuses a pack from another build in words.</p>
+<p><b>It is in the full image only</b> (not the lean <code>FULL=0</code> image, whose <code>kits tcc</code> says there is no such kit), and a build needs <b>the developer files</b> in <code>/Home/Developer</code> (this build's runtime, its headers, <code>head.o</code> and <code>libgcc.a</code>), which <code>make install-apps</code> puts on a virtual machine's disk and a stick carries. They must be this build's: <code>tccbuild</code> holds the runtime's protocol stamp to the system's own and refuses a pack from another build in words.</p>
 
 <h2>An example</h2>
 

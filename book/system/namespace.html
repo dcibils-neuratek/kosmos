@@ -90,9 +90,9 @@ fs.watch_folder("/Home/Music", 1)  -- a pulse when it changes</pre>
 
 <p>The caller writes the same code whether the answer came off the disk
 through a driver and a server or was put together on the spot from what the
-processor says about itself. Not all of the machine is a path yet: the
-process table is still a system call, <code>sys.processes()</code>, though
-what each running program offers is a path under <code>/Running</code>.</p>
+processor says about itself. The process table is the exception: it is a
+system call, <code>sys.processes()</code>, while what each running program
+offers is a path under <code>/Running</code>.</p>
 
 <pre class="try" data-expect="hello"><kbd>kosmos&gt; fs.write("/Temporary/Notes.txt", "hello")</kbd>
 <kbd>kosmos&gt; print(fs.read("/Temporary/Notes.txt"))</kbd>

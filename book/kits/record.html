@@ -22,7 +22,7 @@
 
 <p><b>Frames are timed by the clock.</b> Each frame is stamped with the counter at the moment it was taken, and shown until the next one's time. A machine that encodes more slowly than the camera sends makes a recording with fewer frames that still plays at the speed things happened. A recording is never mirrored. The kit takes the camera's own bytes, and the mirrored picture a person sees is drawn by the window.</p>
 
-<p>H.264 was chosen because every player reads it. The recording has pictures only. Sound is to join it through the audio server's media graph, which is planned and not built yet.</p>
+<p>H.264 was chosen because every player reads it. The recording has pictures only.</p>
 
 <h2>Reaching it</h2>
 
@@ -37,7 +37,7 @@ local regions = use("/Kosmos/Libraries/regions.lua")</pre>
 
 <h2>An example</h2>
 
-<p>Five seconds from the first camera, recorded at 640 by 480 (or the largest size inside it the camera sends) and written as <code>/Home/clip.mp4</code>, which Video - or any player on another computer - then opens. It needs a camera: a USB webcam on a PC, or one passed to QEMU. Save it as <code>/Home/rec.lua</code> and type <code>cd /Home</code> and <code>./rec.lua</code>; the prompt says how many frames it took and how large the file is:</p>
+<p>Five seconds from the first camera, recorded at 640 by 480 (or the largest size inside it the camera sends) and written as <code>/Home/clip.mp4</code>, which Video - or any player on another computer - then opens. It needs a camera: a USB webcam, on a real machine or passed through to a virtual one. Save it as <code>/Home/rec.lua</code> and type <code>cd /Home</code> and <code>./rec.lua</code>; the prompt says how many frames it took and how large the file is:</p>
 
 <pre class="code">-- kosmos: needs camera
 local record  = use("/Kosmos/Kits/record")

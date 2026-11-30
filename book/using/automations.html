@@ -32,7 +32,9 @@ display/Result    anything else a window chooses to publish</pre>
 
 <p>You can read a control (what it shows now), write it (type into a field, turn a switch on), or press it. Pressing a control runs the same code a click on it runs. If two controls have the same address, the second is <code>button/OK#2</code>.</p>
 
-<p>The application's author writes nothing to make this happen. The kit publishes every control that has a label, and leaves out the ones that are hidden (<code>window:control_reply</code> in <code>user/lib/ui.lua</code>). A window that draws its own controls, without the kit's widgets, says what they are with <code>win:publish_controls</code>. Mail, its message composer, Tracker, the PDF viewer and Automations itself do this today. Groove, Paint, Cafesa3D and Maps do not yet, so only their kit-made controls can be driven.</p>
+<p>The application's author writes nothing to make this happen. The kit publishes every control that has a label, and leaves out the ones that are hidden (<code>window:control_reply</code> in <code>user/lib/ui.lua</code>). A window that draws its own controls, without the kit's widgets, says what they are with <code>win:publish_controls</code>. Mail, its message composer, Tracker, the PDF viewer and Automations itself do this. In Groove, Paint, Cafesa3D and Maps only the kit-made controls can be driven.</p>
+
+<p>Any program can press any control in any window, and nothing asks the person first.</p>
 
 <p>This is the idea BeOS had. Its applications were all built from the same kits, the kits named their parts, and so every application could be scripted the day it was written. In Kosmos the names live in the <a href="../appendix/glossary.html#namespace">namespace</a>, so anything that can read a file can find them.</p>
 
@@ -232,15 +234,6 @@ print(calc:read("Result"))                     -- 42
 auto.notify("Done", "Calculator says " .. calc:read("Result"))</pre>
 
 <p>An application handle has <code>controls()</code>, <code>press(label)</code>, <code>menu(menu, item)</code>, <code>read(label)</code>, <code>type(label, text)</code>, <code>set(label, value)</code>, <code>choose(label [, item])</code>, <code>wait(label, seconds)</code> and <code>find(label, kinds)</code>. The library also has <code>auto.app(name)</code>, which returns the application only if it is already open, <code>auto.windows(name)</code>, <code>auto.wait_for(name, seconds)</code>, and the system's verbs: <code>auto.mail{...}</code>, <code>auto.check(url, {has=...})</code>, <code>auto.copy</code>, <code>auto.move</code>, <code>auto.notify</code>, <code>auto.wait</code> and <code>auto.run</code>. Each returns a result, or nil and a sentence saying why it could not. The model for files and runs is <code>/Kosmos/Libraries/automations.lua</code>: <code>list</code>, <code>read</code>, <code>check</code>, <code>write</code>, <code>run</code> and <code>history</code>.</p>
-
-<h2>Not built yet</h2>
-
-<ul>
-<li><b>Consent.</b> Any program can press any control in any window today. There is no question asked, such as "Let Automations use Mail?", and nothing to grant or refuse. Until this is built, an automation, or any program, can do anything that clicking could do.</li>
-<li><b>Scripts.</b> An automation is a list of steps. It cannot yet be a Lua script with its own logic, and there is no "Copy as script". A program can already do this with <code>automate.lua</code>, as shown above.</li>
-<li><b>Lists.</b> Rows in a list cannot be chosen or read as records yet, so an automation cannot pick "the message from Ana" in Mail's list.</li>
-<li><b>Smaller things.</b> There is no recording of steps by doing them, no "every so many hours", and no Automations menu in the Deskbar or key in Shortcuts to run one by hand.</li>
-</ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="shell.html">Previous: The shell</a>

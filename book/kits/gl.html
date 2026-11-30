@@ -163,7 +163,7 @@ const char *why = kosmos_gl_run("Gears", 400, 300,
 <li>The GL ES functions themselves are generated from the same Khronos header (<code>gles_unreached.c</code>), and each one stops the process. With no display there is no context, so a call to one of them means the caller did not ask EGL first.</li>
 </ul>
 
-<p>It is C only, linked into WebKit's image (JetSki and Mail), and has no Lua door. When EGL has a GPU to offer, this file is where the display will come from, and every program linked against it gets it without being changed. Its own comment says Kosmos has no GPU API yet. That was true when it was written, on 13 November 2026, and it isn't any more, because the Vulkan Kit runs Mesa's driver on Intel Gen9 GPUs. Nothing connects EGL to it yet, though, so EGL still answers no.</p>
+<p>It is C only, linked into WebKit's image (JetSki and Mail), and has no Lua door. EGL is the one place a display would come from, so every program linked against it would get one without being changed. Nothing connects EGL to the Vulkan Kit's GPU, so EGL answers no.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="gfx.html">Previous: The Graphics Kit</a>

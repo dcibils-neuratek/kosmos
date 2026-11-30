@@ -20,7 +20,7 @@
 
 <p>A monitor keeps a few dozen series, each with one number every pace, and draws the last minute, hour or day of them. Kept as Lua tables, an hour of samples is a hundred thousand small tables for the collector to walk. Kept here, it is one block that the collector holds as a single object and never looks into. The kit draws the graph too, so what took sixty <code>fill</code>s per graph in Lua is one call.</p>
 
-<p>It is used by <code>ui.history</code> in the UI kit (<code>/Kosmos/Libraries/ui.lua</code>), which draws System Monitor's pages and the other history graphs. A program rarely needs the kit directly. Most will go through <code>ui.history</code>.</p>
+<p>It is used by <code>ui.history</code> in the UI kit (<code>/Kosmos/Libraries/ui.lua</code>), which draws System Monitor's pages and the other history graphs. A program rarely needs the kit directly, and goes through <code>ui.history</code> instead.</p>
 
 <h2>Steps and columns</h2>
 
@@ -136,7 +136,7 @@ h:draw(surface, 10, 10, 300, 80, { mode = "line", step = 1, colours = { 0xff3b82
 
 <ul>
 <li><b>C</b>: the keeper and the drawing are <code>user/kits/series/series_core.c</code>; <code>series_kosmos.c</code> is the Lua door. Its memory belongs to the userdata, with the keeper and its ring in one block.</li>
-<li><b>A declared shape</b>: the block's layout is <code>user/include/seriesring.h</code>, a header with fixed fields, because it is meant to cross a boundary later. Today the ring lives in the window that keeps it. A recorder keeping the same rings from the machine's start in a region the Deskbar and System Monitor map read-only is a later step, and would use this header unchanged.</li>
+<li><b>A declared shape</b>: the block's layout is <code>user/include/seriesring.h</code>, a header with fixed fields, so that a ring can cross a boundary as it is. The ring lives in the window that keeps it.</li>
 <li><b>One producer, any number of readers, and no lock</b>: the producer publishes each step's <code>written</code> after the column is complete. A reader copies a column, checks <code>written</code> again, and refuses a copy the producer may have torn.</li>
 <li><b>Doubles</b>, because a float holds a byte count exactly only to 16 MB and a disk's rate is past that.</li>
 </ul>

@@ -26,7 +26,7 @@
 <tr><th>Sound</th><td>Opus, AAC, Vorbis, MP3 and FLAC, and plain PCM</td></tr>
 </table>
 
-<p>What does the work underneath is FFmpeg 9.0.2, built whole with its assembly, and dav1d for AV1. Nothing of FFmpeg's shows through the kit: a caller never includes an FFmpeg header, and a decoder in the GPU later would change no caller.</p>
+<p>What does the work underneath is FFmpeg 9.0.2, built whole with its assembly, and dav1d for AV1. Nothing of FFmpeg's shows through the kit: a caller never includes an FFmpeg header, and a decoder in the GPU would change no caller.</p>
 
 <p>Its users are the <b>Video</b> and <b>Music</b> applications, the <code>listen</code> and <code>play</code> programs, the libraries they stand on (<code>/Kosmos/Libraries/video.lua</code>, <code>playqueue.lua</code>), and, from C, JetSki's <code>&lt;video&gt;</code> and Media Source Extensions, which is how YouTube plays.</p>
 
@@ -151,7 +151,7 @@ src:close()</pre>
 <dd>Hands the decoder its next packet. <b>False</b> means its finished frames must be taken out first: take them, then send the same packet again. <code>dec:send()</code> with no packet, at the end of the file, makes it give up the frames it still holds.</dd>
 
 <dt>dec:picture(surface) &rarr; time | false | nil | nil, why</dt>
-<dd>The next picture, drawn straight onto a <a href="gfx.html">surface</a> from the decoder's own planes, and its time in microseconds (<code>math.mininteger</code> where the film gives none). <b>False</b>: it wants another packet. <b>Nil</b>: everything has come out. Pictures of 10 and 12 bits are narrowed to 8 in buffers the decoder keeps. Only 4:2:0 is drawn yet; 4:2:2, 4:4:4 and NV12 are refused with a sentence. Pictures 720 lines high or more are taken as BT.709 and smaller ones as BT.601, studio range, since the kit does not yet read a film's own matrix.</dd>
+<dd>The next picture, drawn straight onto a <a href="gfx.html">surface</a> from the decoder's own planes, and its time in microseconds (<code>math.mininteger</code> where the film gives none). <b>False</b>: it wants another packet. <b>Nil</b>: everything has come out. Pictures of 10 and 12 bits are narrowed to 8 in buffers the decoder keeps. Only 4:2:0 is drawn; 4:2:2, 4:4:4 and NV12 are refused with a sentence. Pictures 720 lines high or more are taken as BT.709 and smaller ones as BT.601, studio range, since the kit does not read a film's own matrix.</dd>
 
 <dt>dec:sound() &rarr; at, bytes, time, frames | false | nil | nil, why</dt>
 <dd>The next sound as 16-bit interleaved samples, rounded and clipped, in a buffer of the decoder's own: its address, its length in bytes, its time and how many frames it holds. The buffer is valid until the next call. That is exactly the shape <a href="playback.html">the Playback Kit's</a> <code>p:frame(at, bytes)</code> takes, so a sound reaches the speaker without becoming a Lua string.</dd>
@@ -171,7 +171,6 @@ src:close()</pre>
 <li><b>Time is microseconds everywhere</b>, whatever the container counts in, so a number that leaves the kit says what it is.</li>
 <li><b>A picture goes onto the surface in one call</b>, <code>gfx_draw_i420</code>, the YUV-to-pixel conversion written in vector lanes in <code>user/kits/gfx/yuv.c</code>. Lua never touches a pixel.</li>
 <li><b>A sound goes to the Playback Kit as PCM</b>, which plays it on a thread in the audio band; the Media Kit never plays anything itself.</li>
-<li>Not built yet: hardware decoding, pictures other than 4:2:0, and a film's own colour matrix.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

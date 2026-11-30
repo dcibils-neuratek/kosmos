@@ -17,7 +17,7 @@
 
 <p class="lead">A <dfn>server</dfn> is a process that owns something (a
 disk, the sound device, the list of running names) and answers requests
-about it. This page says what each server owns and where it is mounted, how
+about it. This chapter says what each server owns and where it is mounted, how
 a client and a server talk, and what happens when one dies.
 How to write one is in Programming Kosmos, <a href="../programming/servers.html">Writing a server</a>.</p>
 
@@ -319,13 +319,12 @@ code 7, 2 times, value 2</pre>
 
 <p>Whatever a server must keep across its own death goes in <b>a page that outlives it</b>. init makes the page, hands it over as a capability, and holds it while the server comes and goes. The server writes it in a declared shape and reads it back through the same checks a request gets. The network stack keeps its address there, the audio server its streams and their faders, and the notification server its next number.</p>
 
-<p>Since November 2026 these come back when they die: <code>binfs</code> and <code>libfs</code>, <code>wgd</code>, <code>mdnsd</code>, <code>notify</code>, the Intel network driver, <code>net</code> and <code>audio</code>.</p>
+<p>These come back when they die: <code>binfs</code> and <code>libfs</code>, <code>wgd</code>, <code>mdnsd</code>, <code>notify</code>, the Intel network driver, <code>net</code> and <code>audio</code>.</p>
 
-<p>Not yet: <code>devices</code>, <code>appfs</code>, <code>drives</code>,
-<code>diskfs</code>, the USB driver, <code>ramfs</code>, the console and
-the window server. When one of them dies, the log says so and it stays
-dead. The shell, which the desktop runs under, is not supervised yet
-either.</p>
+<p>The others, among them <code>devices</code>, <code>appfs</code>,
+<code>drives</code>, <code>diskfs</code>, the USB driver, <code>ramfs</code>,
+the console, the window server and the shell the desktop runs under, stay
+dead when they die, and the log says so.</p>
 
 <p><code>service</code> lists what init started and whether each comes back, and stops, starts or restarts one. It asks init on <code>/Services</code>, which is handed only to what holds process control: the shell, a Telnet session, and a program that declares <code>kosmos: needs services</code>:</p>
 

@@ -34,7 +34,7 @@
 
 <h2>An example</h2>
 
-<p>This program fetches a page over HTTPS by hand. It looks up the name and opens a TCP connection with the Network Kit, then starts TLS on it with <code>tls.client</code>. It writes the request once the handshake allows it and reads the answer until the server closes. Then it prints the answer's first line, whether the certificate checked out, and the counts. Save it as <code>/Home/https.lua</code> and type <code>cd /Home</code> and <code>./https.lua</code>; it works under QEMU's own network:</p>
+<p>This program fetches a page over HTTPS by hand. It looks up the name and opens a TCP connection with the Network Kit, then starts TLS on it with <code>tls.client</code>. It writes the request once the handshake allows it and reads the answer until the server closes. Then it prints the answer's first line, whether the certificate checked out, and the counts. Save it as <code>/Home/https.lua</code> and type <code>cd /Home</code> and <code>./https.lua</code>; it works on any network that reaches the internet, a virtual machine's included:</p>
 
 <pre class="code">local net = use("/Kosmos/Kits/network")
 local tls = use("/Kosmos/Kits/tls")

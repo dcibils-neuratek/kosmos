@@ -14,7 +14,7 @@
 
 <p class="part">Prologue</p>
 <h1>Silicon Graphics and 3D</h1>
-<p class="lead">Silicon Graphics built computers to get pictures and sound out on time, and their operating system felt like it. Later the same ideas went into a card a hobbyist could buy, then into game consoles, and then into every chip. This page is that story. My wish for a media operating system comes from here.</p>
+<p class="lead">Silicon Graphics built computers to get pictures and sound out on time, and their operating system felt like it. Later the same ideas went into a card a hobbyist could buy, then into game consoles, and then into every chip. This chapter is that story. My wish for a media operating system comes from here.</p>
 
 <h2>Jurassic Park</h2>
 
@@ -48,7 +48,7 @@
 
 <p>The thing SGI left that lasted longest was a standard. By the early nineties IRIS GL was the most widely used 3D programming interface there was, and SGI made a decision that lasted longer than the company did. It cleaned the library up, took out the parts tied to its own hardware and windowing, and in 1992 published it as OpenGL, an open standard governed by a board of companies.</p>
 
-<p>OpenGL was a state machine for drawing. You set the colour, set the texture, set the transformation, and then sent the triangles. It was easy to start with and could run on anybody's hardware, so for the next twenty years it was what 3D programming meant for most people. It ran on workstations, then on PCs, and then on phones in a smaller form, OpenGL ES. Kosmos has a GL Kit today, and a programmer who uses it from a few lines of Lua is writing in the style SGI published in 1992.</p>
+<p>OpenGL was a state machine for drawing. You set the colour, set the texture, set the transformation, and then sent the triangles. It was easy to start with and could run on anybody's hardware, so for the next twenty years it was what 3D programming meant for most people. It ran on workstations, then on PCs, and then on phones in a smaller form, OpenGL ES. Kosmos has a GL Kit, and a programmer who uses it from a few lines of Lua is writing in the style SGI published in 1992.</p>
 
 <h2>3dfx and the Voodoo</h2>
 
@@ -97,7 +97,7 @@
 
 <p>Kosmos draws 3D in two ways. On the processor, in C, there is TinyGL behind the GL Kit, a rasteriser in the Game Kit, and the 3D Kit's own rasteriser and path tracer, which are Cafesa3D's engine. On the GPU it goes through Vulkan and Mesa. On a machine without a GPU Kosmos drives, that is lavapipe, which is Vulkan running on the processor. On an Intel Gen9 GPU it is Intel's own Vulkan driver, over a Kosmos driver that gives each program its own hardware context. Flight, the flight simulator being built over a real city, draws with the 3D Kit's Vulkan half. <a href="../system/media.html">Sound and pictures</a> explains how, and <a href="../kits/vulkan.html">the Vulkan Kit</a> has the details.</p>
 
-<p>What Kosmos took from all this is more than an interface. It took the attitude of the machines at the start of this page: an operating system is there to get a picture and a sound out on time. SGI's machines were built that way and felt like it. BeOS called itself the Media OS and felt like it too. In the words I used the day I wrote it down, I want Kosmos to be "a multimedia monster". That wish goes straight back to SGI and IRIX, and to that scene in a film in 1993.</p>
+<p>What Kosmos took from all this is more than an interface. It took the attitude of the machines at the start of this chapter: an operating system is there to get a picture and a sound out on time. SGI's machines were built that way and felt like it. BeOS called itself the Media OS and felt like it too. In the words I used the day I wrote it down, I want Kosmos to be "a multimedia monster". That wish goes straight back to SGI and IRIX, and to that scene in a film in 1993.</p>
 
 <p class="note"><b>What became of SGI.</b> SGI's ideas won, and the company lost. Cheap PC graphics cards caught up with workstations that cost many times as much. SGI moved towards Windows NT machines and Intel's Itanium, and neither saved it. IRIX's last release came in 2006, the year of the first of SGI's two bankruptcies. The name passed to another company and finally ended up in Hewlett Packard Enterprise in 2016. Its engineers built 3dfx, its library became OpenGL, its filesystem XFS is still in Linux, its chips were inside the Nintendo 64, and its unified memory came back in Apple's chips.</p>
 

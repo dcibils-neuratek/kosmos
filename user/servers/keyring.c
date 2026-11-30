@@ -74,6 +74,7 @@
 #include "diskask.h"
 #include "keyproto.h"
 #include "lockproto.h"
+#include "peopleproto.h"
 
 #include "../init/say.h"
 #include "../kits/crypto/argon2.h"
@@ -88,6 +89,7 @@ static const char KEY_PATH[] = "/Keyring/machine-key";
 static const char FILE_PATH[] = "/Keyring/keyring";
 static const char LOCK_PATH[] = "/Keyring/lock";
 static const char TRIES_PATH[] = "/Keyring/lock.tries";
+static const char PEOPLE_PATH[] = "/Keyring/people";
 
 /* The lock's Argon2id (`docs/login.md`, *The parameters*): 64 MiB, one
  * lane, and as many passes as a quarter of a second buys on this machine,
@@ -139,6 +141,14 @@ static uint32_t key_place = KEYFILE_PLACE_FILE;
 static uint32_t lock_state = LOCK_NONE;
 static bool lock_present;
 static struct lockfile lock;
+
+/*
+ * **The people of this machine** (`peopleproto.h`, `docs/login.md` D16):
+ * one, today, given on the first-password sheet. Read at start; while there
+ * is one, the lock asks a name with the password and UNLOCK checks it.
+ */
+static struct person person;
+static bool have_person;
 static uint8_t lock_file[LOCKFILE_MOST];
 static size_t lock_size;
 static bool key_on_disk_too;    /* a password, and the machine key still beside it */
@@ -191,6 +201,9 @@ struct job {
     struct lockfile made;       /* the new lock's; `passes` 0 is measured first */
     uint64_t sender;            /* CHECK's caller, held */
     uint32_t from_ipv4;
+    bool     name_wrong;        /* UNLOCK: not this machine's person; answered as wrong */
+    bool     with_person;       /* SET, FORGOT: `person` is the first person to keep */
+    struct person person;
 
     /* What the worker says. */
     bool     failed;            /* the hash could not be run: no memory */
@@ -1253,6 +1266,13 @@ static void work(struct job *j)
         } else {
             j->right = lockfile_open(made, j->lock_file, j->lock_bytes, j->file_key)
                        == KEYFILE_OK;
+
+            /* Not this machine's person: the same hash was run, and the
+             * answer is the one a wrong password gets (D16). */
+            if (j->name_wrong) {
+                j->right = false;
+                memset(j->file_key, 0, sizeof j->file_key);
+            }
         }
 
         memset(made, 0, sizeof made);
@@ -1463,6 +1483,8 @@ static bool keyboard_says(struct job *j)
     return true;
 }
 
+static bool write_people(const struct person *p);
+
 static void finish_set(struct job *j, bool forgot)
 {
     if (j->failed) {
@@ -1534,6 +1556,17 @@ static void finish_set(struct job *j, bool forgot)
         tell(forgot ? "a new password, and an empty keyring sealed under it"
                     : "sealed under a password now; the machine key is gone from the disk",
              0, false, NULL);
+    }
+
+    /* The first person (D16): after the password, so a machine whose
+     * people file could not be written still opens - with the password
+     * alone, as one set before the names. */
+    if (j->with_person) {
+        if (write_people(&j->person)) {
+            tell("the first person of this machine: ", 0, false, j->person.short_name);
+        } else {
+            tell("the people file could not be written; the lock asks no name", 0, false, NULL);
+        }
     }
 
     verdict = LOCK_VERDICT_RIGHT;
@@ -1673,6 +1706,129 @@ static size_t characters(const uint8_t *s, size_t bytes)
     return n;
 }
 
+/* ASCII letters folded to lower case; every other byte as it is. */
+static unsigned char folded(unsigned char c)
+{
+    return c >= 'A' && c <= 'Z' ? (unsigned char)(c - 'A' + 'a') : c;
+}
+
+/* `text` the same as the NUL-padded `field`, letters in any case, every
+ * byte looked at whatever the answer. */
+static bool same_name(const char *text, size_t bytes, const char *field, size_t room)
+{
+    unsigned diff = bytes > room ? 1u : 0u;
+
+    for (size_t i = 0; i < room; i++) {
+        unsigned char a = i < bytes ? folded((unsigned char)text[i]) : 0;
+        diff |= (unsigned)(a ^ folded((unsigned char)field[i]));
+    }
+
+    return diff == 0 && bytes > 0;
+}
+
+/* The name typed at the lock is this machine's person: their user name or
+ * their full name. */
+static bool name_is_theirs(const char *text, size_t bytes)
+{
+    bool a = same_name(text, bytes, person.short_name, sizeof person.short_name);
+    bool b = same_name(text, bytes, person.full_name, sizeof person.full_name);
+
+    return a | b;
+}
+
+/* A user name: lower-case letters, digits and '-', not first; at most
+ * PEOPLE_SHORT_MAX - 1 bytes, so it is a folder's name and NUL-ended. */
+static bool good_short(const char *t, size_t n)
+{
+    if (n == 0 || n >= PEOPLE_SHORT_MAX || t[0] == '-') {
+        return false;
+    }
+
+    for (size_t i = 0; i < n; i++) {
+        char c = t[i];
+
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/* A full name: UTF-8 with no control characters, shorter than its field. */
+static bool good_full(const char *t, size_t n)
+{
+    if (n >= PEOPLE_FULL_MAX) {
+        return false;
+    }
+
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)t[i];
+
+        if (c < 0x20u || c == 0x7fu) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/* `/Keyring/people`, read: the first person, when the file is one. */
+static void read_people(void)
+{
+    long size = file_size(PEOPLE_PATH);
+    const struct people_head *h;
+
+    have_person = false;
+    memset(&person, 0, sizeof person);
+
+    if (size < (long)(sizeof *h + sizeof person)
+        || size > (long)(sizeof *h + PEOPLE_MOST * sizeof person)
+        || diskask(&disk, DISK_OP_READ, PEOPLE_PATH, 0, 0, (uint64_t)size, -1, NULL, 0) != 0
+        || diskask_said(&disk)->length != (uint32_t)size) {
+        if (size >= 0) {
+            tell("the people file is not one this reads; the lock asks no name", 0, false, NULL);
+        }
+        return;
+    }
+
+    h = (const struct people_head *)diskask_said(&disk)->u.data;
+    if (memcmp(h->magic, PEOPLE_MAGIC, sizeof h->magic) != 0 || h->version != PEOPLE_VERSION
+        || h->count == 0
+        || (uint64_t)size != sizeof *h + (uint64_t)h->count * sizeof person) {
+        tell("the people file is not one this reads; the lock asks no name", 0, false, NULL);
+        return;
+    }
+
+    memcpy(&person, (const char *)h + sizeof *h, sizeof person);
+    person.short_name[sizeof person.short_name - 1] = '\0';
+    person.full_name[sizeof person.full_name - 1] = '\0';
+    have_person = good_short(person.short_name, strlen(person.short_name));
+}
+
+/* `/Keyring/people`, written whole with one person: the journal leaves the
+ * old file or the new one. */
+static bool write_people(const struct person *p)
+{
+    static uint8_t out[sizeof(struct people_head) + sizeof(struct person)];
+    struct people_head h;
+
+    memset(&h, 0, sizeof h);
+    memcpy(h.magic, PEOPLE_MAGIC, sizeof h.magic);
+    h.version = PEOPLE_VERSION;
+    h.count = 1;
+    memcpy(out, &h, sizeof h);
+    memcpy(out + sizeof h, p, sizeof *p);
+
+    if (diskask(&disk, DISK_OP_WRITE, PEOPLE_PATH, 0, 0, 0, -1, out, sizeof out) != 0) {
+        return false;
+    }
+
+    person = *p;
+    have_person = true;
+    return true;
+}
+
 /* A new lock's parameters: a new salt, and passes 0 - measured here - or
  * those of the lock it replaces. */
 static bool new_lock(struct lockfile *l, const struct lock_request *rq, uint32_t passes)
@@ -1752,6 +1908,12 @@ static void lock_op(const struct lock_request *rq, struct lock_reply *rp)
         return;
     }
 
+    if ((rq->op == LOCK_OP_SET || rq->op == LOCK_OP_FORGOT) && rq->name_bytes > 0
+        && (!good_short(rq->name, rq->name_bytes) || !good_full(rq->full, rq->full_bytes))) {
+        rp->error = LOCK_ERR_BAD_NAME;
+        return;
+    }
+
     if (needs_fresh && characters(rq->fresh, rq->fresh_bytes) < LOCK_SECRET_LEAST) {
         rp->error = LOCK_ERR_TOO_SHORT;
         return;
@@ -1772,6 +1934,9 @@ static void lock_op(const struct lock_request *rq, struct lock_reply *rp)
 
     switch (rq->op) {
     case LOCK_OP_UNLOCK:
+        hand_secret(rq);
+        job.name_wrong = have_person && !name_is_theirs(rq->name, rq->name_bytes);
+        break;
     case LOCK_OP_REMOVE:
         hand_secret(rq);
         break;
@@ -1787,6 +1952,16 @@ static void lock_op(const struct lock_request *rq, struct lock_reply *rp)
     case LOCK_OP_SET:
     case LOCK_OP_FORGOT:
         hand_fresh(rq);
+        if (rq->name_bytes > 0) {
+            const char *full = rq->full_bytes > 0 ? rq->full : rq->name;
+            size_t full_bytes = rq->full_bytes > 0 ? rq->full_bytes : rq->name_bytes;
+
+            job.with_person = true;
+            memcpy(job.person.short_name, rq->name, rq->name_bytes);
+            memcpy(job.person.full_name, full, full_bytes);
+            job.person.kind = PEOPLE_ADMIN;
+            job.person.made_at = now();
+        }
         if (!new_lock(&job.made, rq, 0)) {
             memset(&job, 0, sizeof job);
             rp->error = LOCK_ERR_NO_DISK;
@@ -1866,6 +2041,7 @@ static void describe(struct lock_reply *rp, bool login, uint32_t ipv4)
     }
 
     rp->verdict = verdict;
+    rp->named = have_person && lock_present ? 1u : 0u;
     rp->tries = keyboard.tries;
     rp->wait_seconds = wait_left(&keyboard);
     rp->check_ms = check_ms;
@@ -1902,7 +2078,8 @@ static void answer_lock(struct message *msg, uint64_t sender, bool login)
     if (msg->length != sizeof *rq || rq->reserved != 0) {
         rp->error = LOCK_ERR_BAD_OP;
     } else if (rq->secret_bytes > LOCK_SECRET_MAX || rq->fresh_bytes > LOCK_SECRET_MAX
-               || rq->hint_bytes > LOCK_HINT_MAX) {
+               || rq->hint_bytes > LOCK_HINT_MAX || rq->name_bytes > LOCK_NAME_MAX
+               || rq->full_bytes > LOCK_NAME_MAX) {
         rp->error = LOCK_ERR_TOO_LONG;
     } else if (login) {
         held_reply = login_op(rq, rp, sender);
@@ -1928,7 +2105,11 @@ static void answer_lock(struct message *msg, uint64_t sender, bool login)
 
 static void start(void)
 {
-    long place = keyring_place();
+    long place;
+
+    read_people();
+    place = keyring_place();
+
     bool key_there = file_size(KEY_PATH) >= 0;
     int lock_read = read_lock();
     char word[16];

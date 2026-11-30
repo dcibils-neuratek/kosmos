@@ -13047,7 +13047,8 @@ hook-up lands:
   prepare for the multi user mode"): `login.md` D16 - a full name and a
   user name on the sheet, `/Keyring/people` in `multiuser.md`'s shape, Name
   and Password at the lock; the user name is the folder `multiuser.md` U2
-  moves `/Home` to ("every home directory lives under its username"). Then
+  moves `/Home` to ("every home directory lives under its username"). **Built
+  in 0.12.163** (18.1070). Then
   L4, Preferences' Lock page, and U1-U2.
 - **(2) the clipboard, made universal** (Diego: "cut copy and paste
   shpuld be universal in kosmos", "every app should support it"). Every

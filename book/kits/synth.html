@@ -139,7 +139,6 @@ song.autoBase = { ["t3.p.cut"] = value }</pre>
 <li><b>C, pure where it can be</b>: <code>synth_dsp.c</code> (the voices, drums and effects) and <code>synth_engine.c</code> (the sequencer) use no Lua and no <code>sys</code> and allocate nothing after a buffer is made, so the audio thread never waits on the heap and <code>tools/test_synth.c</code> runs all of it on the development host. <code>synth_lua.c</code> turns a song table into the engine's song; <code>synth_kosmos.c</code> is the door and the thread.</li>
 <li><b>Three things cross between the two threads, each one way</b>: a song, made on the window's thread and handed over whole as a pointer, the one it replaces coming back to be freed where it was made; commands, in a ring of 256 fixed records with one writer and one reader; and what is heard, published after each period under a sequence number and read as a copy.</li>
 <li><b>The ring to the audio server</b> is <code>audioring.h</code>'s, and the depth rule is <code>depth.h</code>'s, and both are shared with the <a href="playback.html">Playback Kit</a>. Neither is a copy.</li>
-<li>Planned, and not built yet: the delay and reverb move into a DSP Kit of their own, which the audio server's media graph will share.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

@@ -16,7 +16,7 @@
 <h1>Writing a server</h1>
 <p class="lead">A system server in C, step by step, with the notification server as the example: how it is started, where its memory comes from, its loop, how it reads a request it cannot trust, and how it comes back after it dies. The whole server is under four hundred lines.</p>
 
-<p>This page is the practice. What a server is, how a call, a receive and a reply work, why every system server speaks a <a href="../system/servers.html#shapes">declared shape</a>, when data goes in a <a href="../system/servers.html#regions">region</a> and when a <a href="../system/servers.html#pulses">pulse</a> is enough, and what happens <a href="../system/servers.html#dies">when a server dies</a> are all in <a href="../system/servers.html">Servers and protocols</a>, in the part on how Kosmos works.</p>
+<p>This chapter is the practice. What a server is, how a call, a receive and a reply work, why every system server speaks a <a href="../system/servers.html#shapes">declared shape</a>, when data goes in a <a href="../system/servers.html#regions">region</a> and when a <a href="../system/servers.html#pulses">pulse</a> is enough, and what happens <a href="../system/servers.html#dies">when a server dies</a> are all in <a href="../system/servers.html">Servers and protocols</a>, in the part on how Kosmos works.</p>
 
 <p>The notification server, <code>user/servers/notify.c</code>, behind <code>/Notifications</code>, is a complete system server and a good one to copy. It keeps a numbered list. An application posts a title, a line and what a press should open, and the server keeps it under the next number with the time and who sent it. Whatever shows notifications asks for what came after the last number it saw.</p>
 

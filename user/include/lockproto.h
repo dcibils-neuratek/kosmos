@@ -37,7 +37,8 @@
 
 #define LOCK_OP_STATE    1u  /* both: how it stands - and, on `lock`, the verdict */
 #define LOCK_OP_UNLOCK   2u  /* lock: `secret`; taken, then a pulse */
-#define LOCK_OP_SET      3u  /* lock: `fresh` and `hint`, on a machine with no password */
+#define LOCK_OP_SET      3u  /* lock: `fresh` and `hint`, on a machine with no password;
+                              * with `name` and `full`, the first person too (D16) */
 #define LOCK_OP_CHANGE   4u  /* lock: `secret` the password now, `fresh` and `hint` the new */
 #define LOCK_OP_REMOVE   5u  /* lock: `secret`; the machine key goes back on the disk */
 #define LOCK_OP_FORGOT   6u  /* lock: `fresh` and `hint`; the keyring set aside, an empty one
@@ -72,11 +73,15 @@
 #define LOCK_ERR_NO_DISK       9u  /* nothing can be kept, so no password can be set */
 #define LOCK_ERR_NOT_FORGOT   10u  /* FORGOT without the boot word, or with the keyring open */
 #define LOCK_ERR_WRONG        11u  /* CHECK: not the password */
+#define LOCK_ERR_BAD_NAME     12u  /* SET: a user name that is not lower-case letters,
+                                    * digits and '-', or a full name with a control
+                                    * character */
 
 #define LOCK_SECRET_MAX   128u  /* bytes of UTF-8 */
 #define LOCK_SECRET_LEAST   4u  /* characters a new one has at least; past that, what
                                  * makes a good one is said by the sheet, not enforced */
 #define LOCK_HINT_MAX     120u  /* bytes of UTF-8, kept in the clear */
+#define LOCK_NAME_MAX      64u  /* bytes of UTF-8: a name typed at the lock, or a full name */
 
 /* The code of the pulse that says a hash is done. */
 #define LOCK_PULSE_DONE  0x4c4f434bu    /* "LOCK" */
@@ -87,6 +92,12 @@
  * is zeroed in the keyring's buffers once it has been hashed. A capability
  * travelling with a `lock` request is the endpoint to pulse; the last one
  * handed is kept.
+ *
+ * **`name`** (D16): on UNLOCK, the name typed at the lock - the person's
+ * full name or user name, in any case; on SET, the user name to make the
+ * first person with, and `full` their full name. On a machine with a person,
+ * an UNLOCK whose name is not theirs is answered as a wrong password, after
+ * the same hash, so neither the verdict nor the time says which was wrong.
  */
 struct lock_request {
     uint32_t op;
@@ -94,10 +105,14 @@ struct lock_request {
     uint32_t secret_bytes;
     uint32_t fresh_bytes;
     uint32_t hint_bytes;
+    uint32_t name_bytes;
+    uint32_t full_bytes;
     uint32_t reserved;          /* 0 */
     uint8_t  secret[LOCK_SECRET_MAX];
     uint8_t  fresh[LOCK_SECRET_MAX];
     char     hint[LOCK_HINT_MAX];
+    char     name[LOCK_NAME_MAX];
+    char     full[LOCK_NAME_MAX];
 };
 
 /*
@@ -118,7 +133,7 @@ struct lock_reply {
     uint32_t check_ms;          /* the last MEASURE: a check's cost here, 0 before one */
     uint32_t forgot;            /* 1: this boot's line says lock=forgot */
     uint32_t hint_bytes;
-    uint32_t reserved;
+    uint32_t named;             /* 1: the machine has a person, so the lock asks a name */
     char     hint[LOCK_HINT_MAX];
 };
 
@@ -134,7 +149,7 @@ struct lock_reply {
 #define KEY_ERR_LOCKED    8u
 #define KEY_WAIT_OPEN     0x0100u
 
-_Static_assert(sizeof(struct lock_request) == 400, "lock_request has no padding");
+_Static_assert(sizeof(struct lock_request) == 536, "lock_request has no padding");
 _Static_assert(sizeof(struct lock_reply) == 168, "lock_reply has no padding");
 _Static_assert(sizeof(struct lock_request) <= 2048, "a request fits in one message");
 

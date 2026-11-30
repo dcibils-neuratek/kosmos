@@ -73,7 +73,7 @@ local info = net.info(cap)</pre>
 
 <h2>An example</h2>
 
-<p>This program fetches a web page by hand. It looks up a name, opens a connection, writes a request into its ring and reads the answer back until the far end hangs up. Then it prints the answer's first line and saves the body as <code>/Home/example.html</code>. Save the program as <code>/Home/fetch.lua</code> and type <code>cd /Home</code> and <code>./fetch.lua</code>; it works under QEMU's own network:</p>
+<p>This program fetches a web page by hand. It looks up a name, opens a connection, writes a request into its ring and reads the answer back until the far end hangs up. Then it prints the answer's first line and saves the body as <code>/Home/example.html</code>. Save the program as <code>/Home/fetch.lua</code> and type <code>cd /Home</code> and <code>./fetch.lua</code>; it works on any network that reaches the internet, a virtual machine's included:</p>
 
 <pre class="code">local net = use("/Kosmos/Kits/network")
 local cap = fs.capability("/Network")

@@ -14,7 +14,7 @@
 
 <p class="part">Programming Kosmos</p>
 <h1>Drivers</h1>
-<p class="lead">A driver in Kosmos is an ordinary process that happens to drive a piece of hardware. This page covers how it finds its device, reaches its registers, is told of its interrupts and avoids making anybody wait, with the power button's driver, the first one outside the kernel, as the worked example.</p>
+<p class="lead">A driver in Kosmos is an ordinary process that happens to drive a piece of hardware. This chapter covers how it finds its device, reaches its registers, is told of its interrupts and avoids making anybody wait, with the power button's driver, the first one outside the kernel, as the worked example.</p>
 
 <h2>What counts as a driver</h2>
 
@@ -30,7 +30,7 @@
 <tr><td><code>user/drivers/</code>, processes</td><td>by kind: <code>usb/xhci.c</code>, <code>net/e1000.c</code> and <code>net/tg3.c</code>, <code>storage/ahci.c</code>, <code>display/</code> (backlight, Intel and AMD GPUs), <code>bluetooth/</code>, <code>power/powerbutton.c</code></td><td>every new driver goes here</td></tr>
 </table>
 
-<p>Having two models in one tree is a real cost. New drivers go to userland; an old one moves only when it is being worked on anyway. A virtio disk or a PC's NVMe drive is still read by the kernel on behalf of <code>/Home</code>, through <code>SYS_DISK_READ</code>. That is a monolithic kernel's design inside a microkernel, and it is there because it came first.</p>
+<p>Having two models in one tree is a real cost. Every driver written after the first few is a process. A virtio disk or a PC's NVMe drive is read by the kernel on behalf of <code>/Home</code>, through <code>SYS_DISK_READ</code>. That is a monolithic kernel's design inside a microkernel, and it is there because it came first.</p>
 
 <h2>The calls a driver makes</h2>
 
@@ -183,7 +183,7 @@ static inline uint32_t mmio_read32(uintptr_t addr)
 
 <p>On x86-64 the same two are a plain <code>movl</code> with a compiler barrier, because the processor keeps those accesses in order already. Every access is a single instruction of a fixed width, so a device or a hypervisor that decodes the access sees what was meant.</p>
 
-<p class="note">Take register offsets from the datasheet, or from Linux's driver, which is the best description most hardware has. Never take them from memory. A wrong offset looks exactly like a right one until it runs. Every driver here names the source of its offsets beside them: the power button's are QEMU's PL061 model's, the Intel card's Intel's manuals, the Broadcom card's Linux's <code>tg3.c</code>.</p>
+<p class="note">Take register offsets from the datasheet, or from Linux's driver, which is the best description most hardware has. Never take them from memory. A wrong offset looks exactly like a right one until it runs. Every driver here names the source of its offsets beside them: the power button's are the emulated PL061's, the Intel card's Intel's manuals, the Broadcom card's Linux's <code>tg3.c</code>.</p>
 
 <h3>Interrupts</h3>
 
@@ -202,7 +202,7 @@ static inline uint32_t mmio_read32(uintptr_t addr)
 
 <p>When a driver dies, the kernel gives back its interrupt lines, its regions and its capabilities, so a driver started again can claim its device again.</p>
 
-<p class="note">The number of lines claimed at once is a table of sixteen in the kernel (<code>IRQ_LINES_MAX</code> in <code>kernel/irq.h</code>), one of the few limits still compiled in rather than derived from the machine.</p>
+<p class="note">The number of lines claimed at once is a table of sixteen in the kernel (<code>IRQ_LINES_MAX</code> in <code>kernel/irq.h</code>), one of the few limits compiled in rather than derived from the machine.</p>
 
 <h2>Nothing waits on hardware</h2>
 
@@ -224,11 +224,11 @@ static inline uint32_t mmio_read32(uintptr_t addr)
 <tr><td><code>user/drivers/bluetooth/hci_decode.c</code>, <code>gap_decode.c</code></td><td><code>tools/test_btdecode.c</code></td></tr>
 </table>
 
-<p>The driver itself is then the part that touches the device: mapping, ringing doorbells, waiting. The part that is hard to get right is proved before the device is ever powered on. The Broadcom Ethernet driver was written this way: read from Linux's driver, decoded, tested on the development host, and then taken to a Mac Pro from 2013, which has one of its chips.</p>
+<p>The driver itself is then the part that touches the device: mapping, ringing doorbells, waiting. The part that is hard to get right is proved before the device is ever powered on. The Broadcom Ethernet driver was written this way: read from Linux's driver, decoded, tested on the development host, and then taken to a machine with one of its chips, a BCM57762.</p>
 
 <h2>Example: the power button driver</h2>
 
-<p><code>user/drivers/power/powerbutton.c</code> is the first driver that is not in the kernel, and it does almost nothing on purpose: it exists to prove the calls above with a device simple enough that a failure points at <i>them</i>. QEMU's <code>virt</code> board has an ARM PL061 GPIO controller with the power key wired to one input, and a test can press that key whenever it likes. The driver does five things:</p>
+<p><code>user/drivers/power/powerbutton.c</code> is the first driver that is not in the kernel, and it does almost nothing on purpose: it exists to prove the calls above with a device simple enough that a failure points at <i>them</i>. The generic ARM virtual board has an ARM PL061 GPIO controller with the power key wired to one input, and a test can press that key whenever it likes. The driver does five things:</p>
 
 <pre class="code">find     the board says where the controller is      SYS_DEV_FIND
 map      its registers, uncached, into this process  SYS_DEV_MAP
@@ -274,7 +274,7 @@ mmio_write32(base + PL061_IE,  (mmio_read32(base + PL061_IE) | bit) &amp; 0xffu)
 
 irq = kosmos_irq_claim(dev.intid);</pre>
 
-<p>QEMU holds the key's line high for 100 ms and then drops it, so the key sends a pulse. The input is therefore edge-sensitive on the rising edge only. That gives one interrupt a press, where level-sensitive would raise it again for as long as the key was down and both edges would count every press twice. Latched state from before the driver existed is cleared before the input is unmasked, so it is not reported as a press.</p>
+<p>The emulated board holds the key's line high for 100 ms and then drops it, so the key sends a pulse. The input is therefore edge-sensitive on the rising edge only. That gives one interrupt a press, where level-sensitive would raise it again for as long as the key was down and both edges would count every press twice. Latched state from before the driver existed is cleared before the input is unmasked, so it is not reported as a press.</p>
 
 <h3>The loop</h3>
 
@@ -298,7 +298,7 @@ irq = kosmos_irq_claim(dev.intid);</pre>
 
 <h2>What is running</h2>
 
-<p>The drivers are among what init started, and <code>service</code> lists them, running or not. On a QEMU PC the power button's driver has found no PL061 and ended cleanly, which is what it should do:</p>
+<p>The drivers are among what init started, and <code>service</code> lists them, running or not. On a PC the power button's driver finds no PL061 and ends cleanly, which is what it should do:</p>
 
 <pre class="try" data-expect="the power button driver|the backlight driver"><kbd>kosmos&gt; service</kbd>
 NAME           STATE       PID       UP  DEATHS  WHAT
@@ -315,7 +315,7 @@ backlight      running      19     12 s  0       the backlight driver  (does not
 <li><b>Add a device kind</b> to <code>kernel/syscall.h</code> and teach the board's <code>hal_device_find</code> to answer it. That is the only place the address may appear.</li>
 <li><b>Write the driver</b>: find, map, check the identity before writing, give the device contiguous memory, claim the interrupt, and wait with a deadline. Report through the console's endpoint. Serve clients from the same wait, and put anything that recurs in a region.</li>
 <li><b>Give it a role</b> in <code>user/init/main.c</code> and <code>init.lua</code>, and have init start it with <code>SPAWN_DEVICES</code> and the endpoints it serves.</li>
-<li><b>Exercise it under QEMU</b> where QEMU has the device or something of its family (the Intel driver's test runs on QEMU's 82540EM and 82574L), before it goes to a machine.</li>
+<li><b>Exercise it in a virtual machine</b> where the emulator has the device or something of its family (the Intel driver's test runs on emulated 82540EM and 82574L cards), before it goes to a real machine.</li>
 </ol>
 
 <p><a href="../system/devices.html">Devices and drivers</a> describes the HAL and the hardware Kosmos runs on.</p>

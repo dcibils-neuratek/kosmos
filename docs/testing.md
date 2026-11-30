@@ -45315,3 +45315,28 @@ from the counter when there is no entropy, and says so
 (`make_token`); the token only tells the main thread a message came from
 its own door thread, so the weaker one costs little. The four pass, and
 `run_x86.py` carries `lock=none` on its desktop boots.
+
+## 18.1070 A user name at the lock - login D16
+
+0.12.163 (`docs/login.md` D16). The first-password sheet asks *Full name*
+and *User name* above the password; the user name is made from the full
+name as it is typed - lower-case letters and digits, accents taken off -
+until it is typed itself, and it is the folder `multiuser.md` U2 will move
+`/Home` to. SET carries both, and the keyring writes `/Keyring/people` in
+`multiuser.md`'s declared shape (`user/include/peopleproto.h`, `KOSPEOP1`)
+with one person, an administrator, once the password is set. STATE says
+`named`, and the lock then shows *Name* above *Password*. UNLOCK carries
+the name; the keyring takes the user name or the full name, letters in any
+case, compared over the whole field, and a name that is not the person's
+is answered as a wrong password after the same hash, counted the same, so
+neither the verdict nor the time says which was wrong. `lock_request` grew
+from 400 bytes to 536; `lock_reply` stays 168, its spare word now `named`.
+
+A machine whose password was set with no name - `locktest set`, and any
+set before this revision - has no people file, and its lock asks the
+password alone, as before.
+
+`x86-lock` 18 checks: "Test Person" typed on the sheet makes `testperson`,
+the keyring keeps that person, a wrong password with the user name counts,
+the right password with the name `nobody` is answered as a wrong try, and
+the full name typed in lower case with the password opens the lock.

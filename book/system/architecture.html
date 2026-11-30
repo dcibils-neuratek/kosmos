@@ -14,7 +14,7 @@
 
 <p class="part">How Kosmos works</p>
 <h1>The architecture</h1>
-<p class="lead">Kosmos has four layers: Nebula, the microkernel; the servers and drivers; the kits and libraries; and the applications. Everything above Nebula runs as ordinary processes, and each can reach only what it was handed. This page describes the layers and follows one command from the key that was pressed to the disk and back.</p>
+<p class="lead">Kosmos has four layers: Nebula, the microkernel; the servers and drivers; the kits and libraries; and the applications. Everything above Nebula runs as ordinary processes, and each can reach only what it was handed. This chapter describes the layers and follows one command from the key that was pressed to the disk and back.</p>
 
 <h2>Three names</h2>
 
@@ -115,7 +115,7 @@
 <text class="n" x="440" y="399">which board</text>
 <text class="tag" x="670" y="398" text-anchor="end">C</text>
 <text class="m" x="402" y="414">qemu-virt  pc  virtio  fwcfg</text>
-<text class="n" x="402" y="427">and the drivers still in the kernel</text>
+<text class="n" x="402" y="427">and the drivers linked into the kernel</text>
 <rect class="ground" x="104" y="448" width="572" height="9" fill="url(#layers-x)"/>
 <line class="ln k" x1="104" y1="448" x2="676" y2="448"/>
 <text class="h" x="104" y="473">THE MACHINE</text>
@@ -136,7 +136,7 @@
 <text class="f" x="680" y="502" text-anchor="end">checked against the tree, 29.11.2026</text>
 </svg>
 </div>
-<figcaption><b>The layers.</b> Everything above the red line is an ordinary process at EL0, and reaches another process only through Nebula, below the line at EL1. The top three rows are one process: a program, the Lua libraries it uses and the C kits it loads. The small tag in each box's corner says what that part is written in. Astra, the column on the right, has a piece in three of the layers. Drawn from the tree, November 2026.</figcaption>
+<figcaption><b>The layers.</b> Everything above the red line of system calls is an ordinary process at EL0, and reaches another process only through Nebula, below the line at EL1. The top three rows are one process: a program, the Lua libraries it uses and the C kits it loads. The small tag in each box's corner says what that part is written in. Astra, the column on the right, has a piece in three of the layers. Drawn from the tree, November 2026.</figcaption>
 </figure>
 
 <table>
@@ -149,8 +149,8 @@
 <tr><td colspan="4"><i>The system-call boundary: a call and its reply, a region mapped or shared, a capability always by index, an interrupt claimed. 85 calls (<code>kernel/syscall.h</code>).</i></td></tr>
 <tr><td>Nebula</td><td>Threads and their scheduler (seven strict priority bands, a runqueue per processor), physical pages and pools of kernel objects, processes and their capability tables, IPC, interrupt lines, entropy, the profile - in <code>kernel/</code></td><td>C</td><td>EL1</td></tr>
 <tr><td><code>arch/</code> and <code>boot/</code></td><td>"Which processor": page tables, the exception vector, the context switch, lazy floating point - written once for AArch64 and once for x86-64. <code>boot/efi/</code> is Kosmos's own UEFI loader for PCs</td><td>C and assembly</td><td>EL1</td></tr>
-<tr><td><code>hal/</code></td><td>"Which board": one interface, <code>hal/hal.h</code>, and an implementation for QEMU's <code>virt</code> (GIC, PL011, ramfb), for PCs (ACPI, the APIC, PCI, HDA sound, NVMe, a PS/2 keyboard) and for virtio, which both use in a virtual machine</td><td>C</td><td>EL1</td></tr>
-<tr><td>Hardware</td><td>64-bit machines of two architectures, AArch64 and x86-64: on x86-64 a PC that boots by UEFI and describes itself through ACPI and PCI, real or under QEMU; on AArch64, QEMU's <code>virt</code> board today, and boards such as the Raspberry Pi 5 to come</td><td></td><td></td></tr>
+<tr><td><code>hal/</code></td><td>"Which board": one interface, <code>hal/hal.h</code>, and an implementation for the generic ARM virtual board (GIC, PL011, ramfb), for PCs (ACPI, the APIC, PCI, HDA sound, NVMe, a PS/2 keyboard) and for virtio, which both use in a virtual machine</td><td>C</td><td>EL1</td></tr>
+<tr><td>Hardware</td><td>64-bit machines of two architectures, AArch64 and x86-64: on x86-64 a PC that boots by UEFI and describes itself through ACPI and PCI, real or virtual; on AArch64, a board with a <code>hal/</code> of its own, such as the generic ARM virtual board</td><td></td><td></td></tr>
 </table>
 
 <h2>What makes it a microkernel</h2>
@@ -165,7 +165,7 @@
 
 <h3>What it costs</h3>
 
-<p>On a system with one large kernel, the filesystem asking the disk driver for a block is a function call. Here it is a message: a switch into Nebula, a switch to the server, and the same again on the way back. Isolation is paid for in communication, and the cost never goes to zero. When a random read from the disk server was taken apart, almost half its time was the request's round trip (<a href="storage.html">Storage</a>). That is why every server now speaks a declared shape packed in C, and why streams travel in shared regions (<a href="servers.html">Servers and protocols</a>). How the argument over that cost went between Mach, QNX and L4 is in the Prologue, <a href="../prologue/kernels.html">Kernels and microkernels</a>.</p>
+<p>On a system with one large kernel, the filesystem asking the disk driver for a block is a function call. Here it is a message: a switch into Nebula, a switch to the server, and the same again on the way back. Isolation is paid for in communication, and the cost never goes to zero. When a random read from the disk server was taken apart, almost half its time was the request's round trip (<a href="storage.html">Storage</a>). That is why every server speaks a declared shape packed in C, and why streams travel in shared regions (<a href="servers.html">Servers and protocols</a>). How the argument over that cost went between Mach, QNX and L4 is in the Prologue, <a href="../prologue/kernels.html">Kernels and microkernels</a>.</p>
 
 <h3>Where the lines are drawn</h3>
 
@@ -185,7 +185,7 @@
 
 <h3>1. The key</h3>
 
-<p>A key is pressed. On a PC the PS/2 keyboard controller raises an interrupt; under QEMU's <code>virt</code> it is virtio-input, and over the serial line it is the PL011 or the PC's UART. Nebula's handler in <code>hal/</code> turns the scancode into a character and puts it on the kernel's input ring. That is all the kernel does with it.</p>
+<p>A key is pressed. On a PC the PS/2 keyboard controller raises an interrupt; on the ARM virtual board it is virtio-input, and over the serial line it is the PL011 or the PC's UART. Nebula's handler in <code>hal/</code> turns the scancode into a character and puts it on the kernel's input ring. That is all the kernel does with it.</p>
 
 <h3>2. The console server</h3>
 
@@ -215,7 +215,7 @@
 <li>from a SATA drive, from the AHCI driver, another process.</li>
 </ul>
 
-<p class="note">The first case is the old shape: a disk read by the kernel on behalf of a server. It is there because it came first, and it is the largest piece of driver work still inside Nebula.</p>
+<p class="note">The first case is the old shape: a disk read by the kernel on behalf of a server. It is there because it came first, and it is the largest piece of driver work inside Nebula.</p>
 
 <h3>7. The way back</h3>
 
@@ -225,7 +225,7 @@
 
 <h3>Try it</h3>
 
-<p>A machine under QEMU with no disk has its <code>/Home</code> in memory, served by the same <code>ramfs</code> as <code>/Temporary</code>, so the path through step 6 is shorter there. The commands are the same:</p>
+<p>A machine with no disk has its <code>/Home</code> in memory, served by the same <code>ramfs</code> as <code>/Temporary</code>, so the path through step 6 is shorter there. The commands are the same:</p>
 
 <pre class="try" data-expect="hello from the book"><kbd>kosmos&gt; fs.write("/Temporary/notes.txt", "hello from " .. "the book\n")</kbd>
 <kbd>kosmos&gt; cat /Temporary/notes.txt</kbd>
@@ -249,14 +249,6 @@ hello from the book</pre>
 <li><b>A hung application does not hang the screen.</b> Its window still shows what it drew and still moves, because its pixels are in a surface it shared with the compositor, and nothing in the compositor waits for it.</li>
 <li><b>What you were not handed, you cannot reach.</b> There is no configuration that grants a path and no check that denies one: the capability is in the table or it is not.</li>
 <li><b>The boundaries can be tested from outside</b>: a message is a declared shape, so a server can be asked anything and must answer correctly (<a href="../programming/testing.html">Testing</a>).</li>
-</ul>
-
-<h2>What is not done yet</h2>
-
-<ul>
-<li><b>Some drivers are still in Nebula</b>: a PC's PS/2 keyboard and pointing stick, HDA sound, NVMe, PCI and the virtio devices, linked into the kernel in <code>hal/</code>. Every new driver is a process, and an old one moves when it is being worked on.</li>
-<li><b>The Raspberry Pi 5</b>, the ARM board the system is aimed at, has no <code>hal/</code> yet.</li>
-<li><b>Interrupt lines are a fixed table of sixteen</b> in the kernel, one of the few limits still compiled in.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

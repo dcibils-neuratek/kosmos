@@ -20,6 +20,8 @@
 
 <p><b>Kosmos</b> is the operating system, everything a person uses. <b>Nebula</b> is the microkernel underneath it, which knows threads, address spaces, messages and capabilities and nothing else. <b>Astra</b> is the desktop: the window manager and its compositor, the Deskbar and the dock, and the UI kit every application is drawn with. Tracker, the IDE and the other applications run on Astra and belong to Kosmos. <a href="system/architecture.html">The architecture</a> has the rest.</p>
 
+<p>Kosmos is written from scratch, and almost none of its ideas are new. It takes each one from the system that got it right, BeOS, QNX, Plan 9 and seL4 among them, and uses existing work such as UEFI, Lua and proven libraries where that work is already good. What is its own is how the pieces are put together. <a href="design/lineage.html">Where the ideas came from</a> has the account.</p>
+
 <figure>
 <img src="images/desktop-gallery.jpg" alt="The Kosmos desktop in Starlight, its default look, at 1920 by 1080, twelve applications tiled: Maps, the Kosmos IDE, Cafesa3D, Groove, Kosmos Write, This Machine, Tracker, a Terminal, System Monitor, the Calculator, Gears and Music, above the floating dock.">
 <figcaption><b>Astra with twelve applications open</b>, in Starlight, its default look, above the floating dock. November 2026.</figcaption>
@@ -74,7 +76,7 @@
 <text class="n" x="536" y="110">a function call</text>
 </svg>
 </div>
-<figcaption><b>Kosmos in four layers.</b> The top two rows are one process: a program and the kits and libraries it loads. Each server and driver is a process of its own, and a program reaches one only by a message through Nebula, the path marked 1. Everything above the red line runs as an ordinary process. <a href="system/architecture.html">The architecture</a> draws the same layers in more detail.</figcaption>
+<figcaption><b>Kosmos in four layers.</b> The top two rows are one process: a program and the kits and libraries it loads. Each server and driver is a process of its own, and a program reaches one only by a message through Nebula, the path marked 1. Everything above the red line of system calls runs as an ordinary process. <a href="system/architecture.html">The architecture</a> draws the same layers in more detail.</figcaption>
 </figure>
 
 <h2>Six words</h2>

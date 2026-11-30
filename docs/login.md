@@ -17,7 +17,8 @@ behind its `lock` and `login` doors, and `x86-lock-keyring` holding it with
 62 checks (`testing.md` 18.1064); and the lock in the window manager,
 `user/lib/wm/lock.lua` - the first-password sheet, the boot lock, Super+L,
 *Lock Screen* in the menu, idle after ten minutes, and `lock=none` for the
-harness - held by `x86-lock` with 17 checks (18.1069). L4, Preferences'
+harness - held by `x86-lock` with 17 checks (18.1069); and D16's user name in
+0.12.163, on the sheet and at the lock, kept in `/Keyring/people` (18.1070). L4, Preferences'
 Lock page, is next; until L5, Telnet does not ask for the password.
 
 **In short.** Kosmos asks for **a user name and a password** (D16, which
@@ -1029,6 +1030,8 @@ Diego: "Agreed on both, go with your proposals" - all fifteen decisions above,
 as recommended.
 
 ## D16. A user name, and the first person of `/Users` (30 November 2026)
+
+**Built in 0.12.163** (`testing.md` 18.1070).
 
 Diego, the morning L3 was built: "it should also ask the user for a user
 name", "not only the password", "so we already prepare for the multi user

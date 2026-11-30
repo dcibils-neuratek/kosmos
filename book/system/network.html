@@ -56,8 +56,8 @@ principles</a>).</p>
 
 <h2>Trying it</h2>
 
-<p>QEMU's user network answers at <code>10.0.2.2</code>, the gateway, without
-a packet leaving the computer, so an echo there tests the whole path: ARP,
+<p>In a virtual machine, the emulator's own small network answers at
+<code>10.0.2.2</code>, the gateway, without a packet leaving the computer, so an echo there tests the whole path: ARP,
 routing, building the packet, checksums, and matching the reply to the
 caller.</p>
 
@@ -86,9 +86,7 @@ so a port gets the POSIX names without any POSIX authority
 (<a href="web.html">The web</a>).</dd>
 <dt>TLS</dt>
 <dd>The TLS Kit is BearSSL, non-blocking, with the certificate authorities
-from <code>assets/ca/cacert.pem</code>. JetSki uses curl and OpenSSL, which
-was chosen as the system's one TLS. Moving the TLS Kit onto it is decided
-but not done yet. Every cipher is C, in the Crypto Kit, held to its
+from <code>assets/ca/cacert.pem</code>. JetSki uses curl and OpenSSL. Every cipher is C, in the Crypto Kit, held to its
 specification's test vectors.</dd>
 <dt>Discovery</dt>
 <dd><code>mdnsd</code> answers and asks multicast DNS (RFC 6762 and 6763),
@@ -115,7 +113,7 @@ nothing out except through the tunnel. The keys are kept in the keyring.
 If <code>wgd</code> dies it comes back by itself, and turns the tunnel on
 again if it was on.</p>
 
-<p>Since November 2026 the stack itself comes back too. Every connection is
+<p>The stack itself comes back too. Every connection is
 reported lost, but the address, the ports the system's own servers listen on and
 the VPN's hold are kept by init and given to the new stack.</p>
 

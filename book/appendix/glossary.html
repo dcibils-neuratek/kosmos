@@ -115,7 +115,7 @@
 <dt>framebuffer, pitch</dt>
 <dd>The memory the display scans out, and the bytes one row occupies, which is almost never <code>width * 4</code>.</dd>
 <dt>the machines</dt>
-<dd>64-bit machines of two architectures: x86-64, a PC that boots by UEFI, and AArch64, aimed at boards such as the Raspberry Pi 5, whose <code>hal/</code> is not written yet. Kosmos is developed under QEMU's <code>virt</code> and <code>q35</code> and on real PCs. See <a href="../system/devices.html">Devices and drivers</a>.</dd>
+<dd>64-bit machines of two architectures: x86-64, a PC that boots by UEFI, and AArch64, a board with a <code>hal/</code> of its own. Kosmos is developed in virtual machines of both architectures and on real PCs. See <a href="../system/devices.html">Devices and drivers</a>.</dd>
 <dt>stick</dt>
 <dd>A USB stick a PC boots Kosmos from, with <code>/Home</code> in a partition of its own.</dd>
 </dl>
@@ -136,7 +136,7 @@
 <dt>attribute</dt>
 <dd>Typed metadata on a file, beside its bytes. A launcher is an empty file whose attributes say what to start; an icon's place on the desktop is an attribute of its file.</dd>
 <dt>query</dt>
-<dd>Asking the filesystem for the files whose attributes match. Answered by the disk server, today by a scan.</dd>
+<dd>Asking the filesystem for the files whose attributes match. Answered by the disk server, by a scan.</dd>
 <dt>watch</dt>
 <dd>Asking to be told, by a pulse, when a folder changes.</dd>
 <dt>declared shape</dt>
@@ -185,11 +185,11 @@
 
 <dl>
 <dt>the development host</dt>
-<dd>The computer Kosmos is built and tested from, which runs the compilers, QEMU and the scripts that drive the tests. See <a href="../programming/testing.html#host">Testing</a>.</dd>
+<dd>The computer Kosmos is built and tested from, which runs the compilers, the emulator and the scripts that drive the tests. See <a href="../programming/testing.html#host">Testing</a>.</dd>
 <dt>suite, check, control</dt>
 <dd>A suite is a test program run on the development host against a booted Kosmos; a check is one thing it holds the system to; a control is the same suite run with the bug put back, which must fail. If the control passes, the check is not testing anything. See <a href="../programming/testing.html">Testing</a>.</dd>
 <dt>TCG, <code>-icount</code>, hvf</dt>
-<dd>QEMU translating instructions in software; doing so deterministically, so a regression shows exactly; and running on the development host's own cores. Only the second is for comparing numbers, and none of them is a performance number. See <a href="numbers.html">The numbers</a>.</dd>
+<dd>The emulator translating instructions in software; doing so deterministically, so a regression shows exactly; and running on the development host's own cores. Only the second is for comparing numbers, and none of them is a performance number. See <a href="numbers.html">The numbers</a>.</dd>
 <dt><code>gc_pause_max</code></dt>
 <dd>The longest pause Lua's garbage collector took: about 1.25 ms, arriving when the collector chooses. The number that decides whether something may be Lua.</dd>
 </dl>

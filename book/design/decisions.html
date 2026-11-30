@@ -15,7 +15,109 @@
 <h1>The decisions</h1>
 <p class="lead">The main choices Kosmos made between August and November 2026, grouped by theme and in order, each with its reason, what it was measured against, and where the book covers it.</p>
 
-<p>Every design decision is recorded as a row in the decision log at the end of <code>README.md</code>: the date, the decision with its reason, and where it landed. By the end of November 2026 there were about five hundred rows, most of them small and local. This page picks out the ones that shaped the system. The principles themselves, and the times one was changed, are on <a href="principles.html">The principles</a>, and the split between Lua and C on <a href="lua-and-c.html">Why Lua, and where C</a>; this page does not tell them again. Decisions that were later reversed are included, because the reversal is usually where something was learned. Dates are the month a row carries.</p>
+<p>Every design decision is recorded as a row in the decision log at the end of <code>README.md</code>: the date, the decision with its reason, and where it landed. By the end of November 2026 there were about five hundred rows, most of them small and local. This chapter picks out the ones that shaped the system. The principles themselves, and the times one was changed, are on <a href="principles.html">The principles</a>, and the split between Lua and C on <a href="lua-and-c.html">Why Lua, and where C</a>; this chapter does not tell them again. Decisions that were later reversed are included, because the reversal is usually where something was learned. Dates are the month a row carries.</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 350" role="img" aria-labelledby="dec-title dec-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="dec-title">The decisions that shaped Kosmos, by month and by area</title>
+<desc id="dec-desc">A grid with the months August to November 2026 across the top and seven areas down the side. Nebula: in August how a kill works and the two clocks; in September lazy floating point, the priority bands and many processors; in October pulses and game mode; in November a futex and W^X for a JIT. Messages: in August a live query as a parked reply; in September declared shapes and streams in rings; in October reply tokens and protocol stamps. Drawing: in August commands sent to the window manager; in September the compositor on the vector unit; in October every window draws itself, with a dashed arrow from August showing the reversal; in November a desktop is a file. Storage: in August no database as the filesystem; in September a journal and the disk server in C; in November NTFS and commits in groups. Devices: in August virtual machines first; in September drivers as processes, USB and a UEFI loader; in October drivers that never wait, and restarting. Sound: in September an audio band and one media engine; in October Intel Gen9 GPUs; in November the Media Kit, Vulkan and one media clock. The web: in September NetSurf's parsers and a light browser, replaced, by a dashed arrow, by WebKit as JetSki in November.</desc>
+<defs>
+<marker id="dec-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+</defs>
+<text class="h" x="122" y="16">August</text>
+<line class="life" x1="116" y1="24" x2="116" y2="310"/>
+<text class="h" x="262" y="16">September</text>
+<line class="life" x1="256" y1="24" x2="256" y2="310"/>
+<text class="h" x="402" y="16">October</text>
+<line class="life" x1="396" y1="24" x2="396" y2="310"/>
+<text class="h" x="542" y="16">November</text>
+<line class="life" x1="536" y1="24" x2="536" y2="310"/>
+<line class="dim" x1="0" y1="30" x2="680" y2="30"/>
+<text class="t" x="0" y="48">Nebula</text>
+<rect class="box" x="120" y="35" width="132" height="30"/>
+<text class="f" x="126" y="54">a kill, two clocks</text>
+<rect class="box" x="260" y="35" width="132" height="30"/>
+<text class="f" x="266" y="47">lazy FP, bands,</text>
+<text class="f" x="266" y="59">many processors</text>
+<rect class="box" x="400" y="35" width="132" height="30"/>
+<text class="f" x="406" y="54">pulses, game mode</text>
+<rect class="box" x="540" y="35" width="132" height="30"/>
+<text class="f" x="546" y="54">futex, W^X for a JIT</text>
+<line class="dim" x1="0" y1="70" x2="680" y2="70"/>
+<text class="t" x="0" y="88">Messages</text>
+<rect class="box" x="120" y="75" width="132" height="30"/>
+<text class="f" x="126" y="87">a query is a</text>
+<text class="f" x="126" y="99">parked reply</text>
+<rect class="box" x="260" y="75" width="132" height="30"/>
+<text class="f" x="266" y="87">declared shapes,</text>
+<text class="f" x="266" y="99">streams in rings</text>
+<rect class="box" x="400" y="75" width="132" height="30"/>
+<text class="f" x="406" y="87">reply tokens,</text>
+<text class="f" x="406" y="99">protocol stamps</text>
+<line class="dim" x1="0" y1="110" x2="680" y2="110"/>
+<text class="t" x="0" y="128">Drawing</text>
+<rect class="box" x="120" y="115" width="132" height="30"/>
+<text class="f" x="126" y="127">commands sent to</text>
+<text class="f" x="126" y="139">the window manager</text>
+<rect class="box" x="260" y="115" width="132" height="30"/>
+<text class="f" x="266" y="127">compositor on the</text>
+<text class="f" x="266" y="139">vector unit</text>
+<rect class="box" x="400" y="115" width="132" height="30"/>
+<text class="f" x="406" y="127">every window</text>
+<text class="f" x="406" y="139">draws itself</text>
+<rect class="box" x="540" y="115" width="132" height="30"/>
+<text class="f" x="546" y="134">a desktop is a file</text>
+<line class="dim" x1="0" y1="150" x2="680" y2="150"/>
+<text class="t" x="0" y="168">Storage</text>
+<rect class="box" x="120" y="155" width="132" height="30"/>
+<text class="f" x="126" y="167">no database</text>
+<text class="f" x="126" y="179">as the filesystem</text>
+<rect class="box" x="260" y="155" width="132" height="30"/>
+<text class="f" x="266" y="167">a journal; disk</text>
+<text class="f" x="266" y="179">server in C</text>
+<rect class="box" x="540" y="155" width="132" height="30"/>
+<text class="f" x="546" y="167">NTFS; commits</text>
+<text class="f" x="546" y="179">in groups</text>
+<line class="dim" x1="0" y1="190" x2="680" y2="190"/>
+<text class="t" x="0" y="208">Devices</text>
+<rect class="box" x="120" y="195" width="132" height="30"/>
+<text class="f" x="126" y="207">virtual machines</text>
+<text class="f" x="126" y="219">first</text>
+<rect class="box" x="260" y="195" width="132" height="30"/>
+<text class="f" x="266" y="207">drivers as processes;</text>
+<text class="f" x="266" y="219">USB, a UEFI loader</text>
+<rect class="box" x="400" y="195" width="132" height="30"/>
+<text class="f" x="406" y="207">drivers never wait;</text>
+<text class="f" x="406" y="219">restarting</text>
+<line class="dim" x1="0" y1="230" x2="680" y2="230"/>
+<text class="t" x="0" y="248">Sound</text>
+<rect class="box" x="260" y="235" width="132" height="30"/>
+<text class="f" x="266" y="247">an audio band;</text>
+<text class="f" x="266" y="259">one media engine</text>
+<rect class="box" x="400" y="235" width="132" height="30"/>
+<text class="f" x="406" y="254">Intel Gen9 GPUs</text>
+<rect class="box" x="540" y="235" width="132" height="30"/>
+<text class="f" x="546" y="247">Media Kit, Vulkan,</text>
+<text class="f" x="546" y="259">one media clock</text>
+<line class="dim" x1="0" y1="270" x2="680" y2="270"/>
+<text class="t" x="0" y="288">The web</text>
+<rect class="box" x="260" y="275" width="132" height="30"/>
+<text class="f" x="266" y="287">NetSurf's parsers,</text>
+<text class="f" x="266" y="299">a light browser</text>
+<rect class="box" x="540" y="275" width="132" height="30"/>
+<text class="f" x="546" y="294">WebKit, as JetSki</text>
+<line class="dim" x1="0" y1="310" x2="680" y2="310"/>
+<path class="wire" d="M 186 145 V 149 H 466 V 146" stroke-dasharray="4 3" marker-end="url(#dec-h)"/>
+<path class="wire" d="M 392 290 H 539" stroke-dasharray="4 3" marker-end="url(#dec-h)"/>
+<text class="f" x="420" y="284">replaced by</text>
+<text class="n" x="0" y="326">a dashed arrow: a decision reversed or replaced</text>
+<text class="h" x="0" y="344">The decisions, 2026</text>
+<text class="f" x="680" y="344" text-anchor="end">from the decision log in README.md</text>
+</svg>
+</div>
+<figcaption><b>Four months, by area.</b> Each box is one of the decisions below, in the month its row in the log carries. Most of the shape was set in August and September; October and November mostly built on it. The two dashed arrows are the reversals: drawing commands sent to the window manager gave way to windows that draw themselves, and the light browser gave way to WebKit.</figcaption>
+</figure>
 
 <h2>The project itself</h2>
 
@@ -29,7 +131,7 @@
 <h2>The languages</h2>
 
 <ul>
-<li><b>August to November: Lua for the userland and C beneath it.</b> Lua 5.4 and freestanding C11 in August, Rust turned down, the line redrawn as a layer after the audio server in September, hot reload removed, the window manager kept in Lua by its own profile, and LuaJIT not now in November: each with its numbers in <a href="lua-and-c.html">Why Lua, and where C</a>.</li>
+<li><b>August to November: Lua for the userland and C beneath it.</b> Lua 5.4 and freestanding C11 in August, Rust turned down, the line redrawn as a layer after the audio server in September, hot reload removed, the window manager kept in Lua by its own profile, and LuaJIT turned down in November: each with its numbers in <a href="lua-and-c.html">Why Lua, and where C</a>.</li>
 <li><b>October: TinyCC inside Kosmos</b>, so C is compiled on the machine into a program file (<a href="../programming/c.html">C in an application</a>).</li>
 </ul>
 
@@ -90,7 +192,7 @@
 <h2>Devices and machines</h2>
 
 <ul>
-<li><b>August: QEMU first, then real machines.</b> Kosmos targets AArch64 and x86-64, with the Raspberry Pi 5 as the hard target (<a href="../system/devices.html">Devices and drivers</a>).</li>
+<li><b>August: virtual machines first, then real machines.</b> Kosmos targets AArch64 and x86-64, with small ARM boards as the hard target (<a href="../system/devices.html">Devices and drivers</a>).</li>
 <li><b>August: a keyboard is another source of characters</b>, so it needed no new HAL call.</li>
 <li><b>September: a driver is a process.</b> The first was a power button, the least interesting device on the machine. A driver can be handed a device's registers and never RAM, and its interrupt arrives as a wake. The network stack is a server, separate from the card's driver (<a href="../system/network.html">The network stack</a>).</li>
 <li><b>September: USB</b>, because the first real PC had no other way to take a mouse, and a UEFI loader of Kosmos's own. The firmware's ACPI code is handed up and never run.</li>
@@ -104,7 +206,7 @@
 <li><b>September: sound in a band above every program</b> (<a href="principles.html">The principles</a> has the numbers). Guaranteed latency was left out; the mixer reports its worst refill instead (<a href="../system/media.html">Sound and pictures</a>).</li>
 <li><b>September: one engine for Music and video</b>, and Kosmos's own USB camera driver, recording H.264.</li>
 <li><b>October: Intel's Gen9 GPUs</b>, the display engine first, and GPU kernels in a language of Kosmos's own, checked before they run.</li>
-<li><b>November: video in JetSki on a Media Kit, the Playback Kit, and Vulkan.</b> And on 29 November, recording, one media clock and a media graph in the audio server; the clock is built and the rest is planned.</li>
+<li><b>November: video in JetSki on a Media Kit, the Playback Kit, and Vulkan.</b> And on 29 November, one media clock in the audio server, the base of a media graph.</li>
 </ul>
 
 <h2>The web</h2>
@@ -118,7 +220,7 @@
 
 <ul>
 <li><b>August: a test harness from the first day</b>, and whatever proved a piece works became a permanent test.</li>
-<li><b>August: a frame budget is judged by its maximum and 99th percentile</b>, never its average, on hardware; QEMU with <code>-icount</code> is for regressions (<a href="../appendix/numbers.html">The numbers</a>).</li>
+<li><b>August: a frame budget is judged by its maximum and 99th percentile</b>, never its average, on hardware; an emulator counting instructions (<code>-icount</code>) is for regressions (<a href="../appendix/numbers.html">The numbers</a>).</li>
 <li><b>September: a released binary must survive <code>make stress</code></b>, because every resource bug so far had been a pool that filled on the fiftieth try.</li>
 <li><b>September: crypto is held to its specification's vectors</b>, the one place where a bug is silent, and a check whose control does not fail when the bug is put back is no check.</li>
 <li><b>November: tests in five to ten minutes, run for what changed.</b> Each suite names what it exercises and its files are worked out from the build (<a href="../programming/testing.html">Testing</a>).</li>

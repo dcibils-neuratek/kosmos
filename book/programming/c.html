@@ -16,7 +16,7 @@
 <h1>C in an application</h1>
 <p class="lead">When a loop in your application is worth writing in C, the three places that C can live, how a piece of C becomes something Lua calls, and how to compile C on Kosmos itself.</p>
 
-<p>An application in Kosmos is Lua. Lua decides what happens; C does the arithmetic that has to happen millions of times a second. This page is about the second half: when it is worth it, and how it is done.</p>
+<p>An application in Kosmos is Lua. Lua decides what happens; C does the arithmetic that has to happen millions of times a second. This chapter is about the second half: when it is worth it, and how it is done.</p>
 
 <h2>When C is worth it</h2>
 
@@ -61,7 +61,7 @@ gfx_pack_row_scalar(src + i, out + i * 4u, width - i, f);   /* the tail */</pre>
 <ul>
 <li><b>Keep the scalar loop.</b> It does the tail of a row, and it is the reference: a host test holds the vector path to it, bit for bit. <code>tools/test_pack.c</code> does that for <code>pack.c</code>, built for both AArch64 and x86-64 and run on the development host.</li>
 <li><b>Load and store lanes with <code>__builtin_memcpy</code></b>, not <code>memcpy</code>. Code here is built <code>-ffreestanding</code>, so the compiler may not assume <code>memcpy</code> is the C library's and calls it, which means a function call for every sixteen bytes.</li>
-<li><b>Measure on real processors, never under QEMU.</b> QEMU's translator says nothing about how fast a vector loop is. <code>pack.c</code>'s note says what it bought: a 1920x1080 frame in 0.39 ms against 5.8 ms a pixel at a time.</li>
+<li><b>Measure on real processors, never under emulation.</b> An emulator's translator says nothing about how fast a vector loop is. <code>pack.c</code>'s note says what it bought: a 1920x1080 frame in 0.39 ms against 5.8 ms a pixel at a time.</li>
 </ul>
 
 <p>The kernel is the one place this does not apply. Nebula is compiled with <code>-mgeneral-regs-only</code> and may not touch a floating-point or vector register at all; that is what lets it skip saving them on every switch (<a href="../system/nebula.html">Nebula</a>).</p>
@@ -209,13 +209,13 @@ fractal.fill(win:surface(), ITERATIONS)</pre>
 
 <pre>kosmos&gt; tcc primes.c -o build/primes.elf</pre>
 
-<p class="note">The C Kit links against a copy of the runtime and its headers kept on the disk, in <code>/Home/Developer</code>, which <code>make install-apps</code> puts on a QEMU disk and a stick carries. A machine without it (QEMU with no disk) cannot build C, and the kit says so. A pack from another build is refused with a message saying so, because it would make images this system refuses. The C Kit is in the full image only.</p>
+<p class="note">The C Kit links against a copy of the runtime and its headers kept on the disk, in <code>/Home/Developer</code>, which <code>make install-apps</code> puts on a virtual machine's disk and a stick carries. A machine without it, one with no disk for example, cannot build C, and the kit says so. A pack from another build is refused with a message saying so, because it would make images this system refuses. The C Kit is in the full image only.</p>
 
 <p>The C Kit is in Lua's hands as <code>tcc.build{ sources, includes, link, prelude, defines, base, reader }</code>, answering <code>ok</code>, <code>problems</code> (each <code>{ file, line, severity, text }</code>) and the image as a region. <code>user/lib/tccbuild.lua</code> is what the IDE and <code>tcc</code> both call it through, so there is one build.</p>
 
 <h3>The Window Kit: windows from C</h3>
 
-<p>A C app can open a window of its own through the Window Kit (<code>kosmos_window.h</code>), with no Lua written by whoever wrote the app: <code>kw_open</code> a window, draw into it, read its events. The Plasma template is its example. Its first two steps are built and its third is not yet. With them, a C app's frames make no garbage in Lua (measured at 1,216 bytes a frame before, and none after).</p>
+<p>A C app can open a window of its own through the Window Kit (<code>kosmos_window.h</code>), with no Lua written by whoever wrote the app: <code>kw_open</code> a window, draw into it, read its events. The Plasma template is its example. With it, a C app's frames make no garbage in Lua (measured at 1,216 bytes a frame before, and none after).</p>
 
 <h2>What C in a process may do</h2>
 
@@ -229,7 +229,7 @@ fractal.fill(win:surface(), ITERATIONS)</pre>
 <h2>Where to read more</h2>
 
 <ul>
-<li>The IDE tutorial: <a href="../../ide/index.html">Kosmos IDE tutorial</a>. Its first part, a Lua app, and lesson 15, a program for the GPU, are written. Part three, which adds C (Mandelbrot timed in Lua and in C, and a window drawn entirely from C), is not written yet.</li>
+<li>The IDE tutorial: <a href="../../ide/index.html">Kosmos IDE tutorial</a>. It covers a Lua app, and its lesson 15 is a program for the GPU.</li>
 <li>The source: <code>user/init/sys_user.c</code> (the list of kits and <code>sys.kit</code>), <code>user/kits/tcc/include/kosmos_kit.h</code>, <code>user/templates/</code>, <code>user/bin/apps/fractal/</code> and <code>user/installed/</code>.</li>
 </ul>
 

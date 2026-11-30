@@ -14,33 +14,33 @@
 
 <p class="part">How Kosmos works</p>
 <h1>The boot</h1>
-<p class="lead">From the firmware to the desktop. This page covers how Nebula is loaded (by QEMU, by Kosmos's own UEFI loader from a stick, or over the network), what it does in its twelve stages, and how init turns one process into the whole system and, if asked, the desktop.</p>
+<p class="lead">From the firmware to the desktop. This chapter covers how Nebula is loaded (by a virtual machine, by Kosmos's own UEFI loader from a stick, or over the network), what it does in its twelve stages, and how init turns one process into the whole system and, if asked, the desktop.</p>
 
 <h2>How Nebula is loaded</h2>
 
 <table>
 <tr><th>How it boots</th><th>Who loads Nebula</th><th>Used by</th></tr>
-<tr><td>QEMU <code>virt</code>, AArch64</td><td>QEMU loads <code>build/kosmos.elf</code> at <code>0x40080000</code>, the conventional address for an AArch64 kernel, and starts it at EL2 or EL1</td><td><code>make qemu</code></td></tr>
-<tr><td>QEMU <code>q35</code>, x86-64, <code>-kernel</code></td><td>QEMU's own Multiboot loader reads <code>build/x86_64/kosmos.bin</code>, a flat image with a Multiboot header, and jumps into it</td><td><code>make x86</code>, and most of <code>make test</code></td></tr>
+<tr><td>A virtual machine, AArch64</td><td>the emulator loads <code>build/kosmos.elf</code> at <code>0x40080000</code>, the conventional address for an AArch64 kernel, and starts it at EL2 or EL1</td><td><code>make qemu</code></td></tr>
+<tr><td>A virtual machine, x86-64</td><td>the emulator's own Multiboot loader reads <code>build/x86_64/kosmos.bin</code>, a flat image with a Multiboot header, and jumps into it</td><td><code>make x86</code>, and most of <code>make test</code></td></tr>
 <tr><td>UEFI, from a stick</td><td>the firmware runs <code>\EFI\BOOT\BOOTX64.EFI</code>, Kosmos's own loader, which reads the kernel from the same stick</td><td>any PC that boots by UEFI; <code>make x86-uefi</code></td></tr>
 <tr><td>UEFI, over the network</td><td>the firmware fetches the same loader by PXE and TFTP, and the loader fetches the kernel the same way</td><td>any PC that boots by PXE (<code>make netboot</code>)</td></tr>
 </table>
 
 <p>All the PC paths end in the same place: <code>boot/x86_64/start.S</code> in 32-bit protected mode with paging off, <code>eax</code> the Multiboot magic and <code>ebx</code> the information structure. Nebula does not know which loader it had.</p>
 
-<h2>Under QEMU</h2>
+<h2>In a virtual machine</h2>
 
-<p>The commands that build and start Kosmos under QEMU, and the switches they take, are in <a href="../using/running.html">Running Kosmos</a>. This section is what happens underneath them.</p>
+<p>The commands that build and start Kosmos in a virtual machine, and the switches they take, are in <a href="../using/running.html">Running Kosmos</a>. This section is what happens underneath them.</p>
 
-<p>The x86-64 image carries two headers. A Multiboot 1 header with the "a.out kludge" (magic <code>0x1BADB002</code>, flags <code>0x00010006</code>) says where the flat image goes and asks for a framebuffer, which is what QEMU's <code>-kernel</code> reads. A Multiboot 2 header beside it is what Kosmos's own loader reads, and through it the kernel is handed ACPI's root pointer.</p>
+<p>The x86-64 image carries two headers. A Multiboot 1 header with the "a.out kludge" (magic <code>0x1BADB002</code>, flags <code>0x00010006</code>) says where the flat image goes and asks for a framebuffer, which is what an emulator that loads a kernel directly reads. A Multiboot 2 header beside it is what Kosmos's own loader reads, and through it the kernel is handed ACPI's root pointer.</p>
 
 <p>On AArch64 the first instructions (<code>boot/start.S</code>) park every processor but the first, come down to EL1 from whatever level the machine handed over (setting <code>HCR_EL2.RW</code> so EL1 runs AArch64), set up the stack, clear <code>.bss</code> and branch to C.</p>
 
-<p><b>What a boot should start is given on QEMU's command line</b>, never in a file on a disk: <code>BOOT=wm</code> becomes <code>-fw_cfg name=opt/kosmos/boot,string=wm</code>, which the shell reads once it is up. With nothing there, the machine stops at the prompt. If a setting in a file could stop the machine before the prompt, you would have no prompt to fix it from.</p>
+<p><b>What a boot should start is given on the virtual machine's command line</b>, never in a file on a disk: <code>BOOT=wm</code> becomes <code>-fw_cfg name=opt/kosmos/boot,string=wm</code>, which the shell reads once it is up. With nothing there, the machine stops at the prompt. If a setting in a file could stop the machine before the prompt, you would have no prompt to fix it from.</p>
 
 <h2>Kosmos's own loader</h2>
 
-<p>A PC is booted by <code>boot/efi/loader.c</code>, with <code>mbi.c</code> (the information structure), <code>sums.c</code> (holding a read to the build's sums) and <code>trampoline.S</code>. It replaced GRUB on 13 September 2026. Sticks loaded by GRUB had stopped on a ThinkPad T14, for example, in ways no QEMU run reproduced, with pages of the kernel already changed before it ran, and the new loader's first run found that GRUB had been placing the kernel over memory OVMF keeps for ACPI. It does eleven things, in order:</p>
+<p>A PC is booted by <code>boot/efi/loader.c</code>, with <code>mbi.c</code> (the information structure), <code>sums.c</code> (holding a read to the build's sums) and <code>trampoline.S</code>. It replaced GRUB on 13 September 2026. Sticks loaded by GRUB had stopped on a real laptop in ways no virtual machine reproduced, with pages of the kernel already changed before it ran, and the new loader's first run found that GRUB had been placing the kernel over memory OVMF keeps for ACPI. It does eleven things, in order:</p>
 
 <ol start="0">
 <li><b>Makes itself seen.</b> It asks for text mode where the firmware can switch, finds the framebuffer and from then on draws every line itself as well, in the lower half of the screen with the kernel's font. That way a refusal can be read on a machine whose firmware console shows nothing.</li>
@@ -56,9 +56,9 @@
 <li><b>Jumps</b> through the trampoline from long mode to 32-bit protected mode, paging off, <code>eax</code> the magic and <code>ebx</code> the structure.</li>
 </ol>
 
-<p class="why"><b>Why 16 MB:</b> OVMF, the UEFI firmware QEMU uses, keeps ACPI's non-volatile storage at 8 MB, and a kernel placed lower sat on top of it. At 16 MB there is nothing of the firmware's under the kernel to name.</p>
+<p class="why"><b>Why 16 MB:</b> OVMF, the UEFI firmware virtual machines boot with, keeps ACPI's non-volatile storage at 8 MB, and a kernel placed lower sat on top of it. At 16 MB there is nothing of the firmware's under the kernel to name.</p>
 
-<p>Under QEMU's UEFI firmware a boot that works says, in part:</p>
+<p>Under OVMF a boot that works says, in part:</p>
 
 <pre class="code">kosmos-boot: Kosmos's own loader, on EDK II firmware revision 0x00010000
 kosmos-boot: the kernel's place: 0x01000000..0x01b47000, 3868 KB claimed now and ...
@@ -75,15 +75,15 @@ kosmos-boot: handing over: entry 0x01001000, information at 0x7be38000, trampoli
 
 <p>Writing the stick reads it back afterwards and compares it with the image sector by sector. Nothing had checked that before, and for days a stick that gave the machine bytes the build never wrote was being booted before anyone understood it. A stick that does not hold its image is not booted.</p>
 
-<p class="note">Real machines are less forgiving than OVMF. A layout that boots under QEMU's firmware is necessary and not sufficient. Once a new machine has booted, <code>log loader</code> at the prompt shows the loader's lines as the kernel kept them, and they are the first thing to read there.</p>
+<p class="note">Real machines are less forgiving than OVMF. A layout that boots under it is necessary and not sufficient. Once a new machine has booted, <code>log loader</code> at the prompt shows the loader's lines as the kernel kept them, and they are the first thing to read there.</p>
 
 <h2>The hardware it boots on</h2>
 
-<p>On x86-64, Kosmos boots a PC whose firmware is UEFI, from a stick or over the network. Over the network the firmware's PXE fetches the loader by TFTP, and the loader fetches the kernel and its command line the same way (<code>make netboot</code> builds what a boot server hands out). From there Nebula finds the machine through its standards: ACPI for the processors and power, the local APIC for interrupts and the timer, PCI for the devices. On AArch64 a board has a <code>hal/</code> of its own, and the one written so far is QEMU's <code>virt</code>.</p>
+<p>On x86-64, Kosmos boots a PC whose firmware is UEFI, from a stick or over the network. Over the network the firmware's PXE fetches the loader by TFTP, and the loader fetches the kernel and its command line the same way (<code>make netboot</code> builds what a boot server hands out). From there Nebula finds the machine through its standards: ACPI for the processors and power, the local APIC for interrupts and the timer, PCI for the devices. On AArch64 a board has a <code>hal/</code> of its own, and the one written so far is for the generic ARM board that virtual machines provide.</p>
 
-<p>Under QEMU it runs on <code>virt</code> for AArch64 (four Cortex-A72s) and <code>q35</code> for x86-64, with or without OVMF. Every suite runs there.</p>
+<p>In a virtual machine it runs on that generic board for AArch64 and on an emulated PC for x86-64, with or without OVMF. Every suite runs there (<a href="../programming/testing.html">Testing</a>).</p>
 
-<p>Real firmware leaves things behind that OVMF never does. A Mac Pro from 2013, for example, had a debug breakpoint armed on port <code>0x80</code> when it handed over, so Nebula now clears the debug registers as it starts.</p>
+<p>Real firmware leaves things behind that OVMF never does. The firmware of a 2013 Mac Pro, for example, had a debug breakpoint armed on port <code>0x80</code> when it handed over, so Nebula now clears the debug registers as it starts.</p>
 
 <h2>Nebula's twelve stages</h2>
 

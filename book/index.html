@@ -25,25 +25,40 @@
 </header>
 
 <div class="intro">
-<p>Kosmos is an operating system for 64-bit machines: a small kernel, Nebula, that knows threads, address spaces, messages and capabilities and nothing else; servers and drivers that run as ordinary processes; kits that applications are built from; and a desktop, Astra, drawn by all of them together. Applications are written in Lua, and what must be fast is written in C underneath them.</p>
+<p>Kosmos is a microkernel operating system for 64-bit machines, AArch64 and x86-64. The system is written in C, and its applications are written in Lua, because Lua keeps them simple. Its kernel, Nebula, knows threads, address spaces, messages and capabilities and nothing else. Servers and drivers run as ordinary processes, applications are built from kits, and the desktop is called Astra.</p>
 
-<p>The book is laid out by area, the way the Be Book was, so each part can be read on its own, and each subject is told in one place, with the others linking to it. Every example marked as one to try is typed at a real Kosmos prompt by the system's own tests, and the tests check that the page shows what the prompt prints.</p>
+<p>What it has:</p>
+
+<ul>
+<li>Several processors at once, with threads spread across all of them, and many threads in one process.</li>
+<li>Strict priority scheduling with immediate preemption, and a band for sound above every program.</li>
+<li>Capabilities: a process reaches only what it was handed, and there are no global names.</li>
+<li>Drivers and servers as ordinary processes, watched by init, which can start one again when it dies.</li>
+<li>A journalled filesystem with attributes and queries, and FAT, exFAT and NTFS drives to read.</li>
+<li>A TCP/IP stack with TLS and HTTPS, file sharing over SMB and a WireGuard VPN.</li>
+<li>USB: keyboards, mice, sticks, sound, cameras and game pads.</li>
+<li>Low-latency sound through its own audio server, and video through FFmpeg's decoders.</li>
+<li>Vulkan and GPU computing on Intel GPUs.</li>
+<li>A desktop, Astra, with a UI kit every application is drawn with.</li>
+<li>A web browser on WebKit, and sandboxes that run Linux in a window.</li>
+</ul>
+
+<p><b>How it is made.</b> Kosmos is written from scratch, and very little of it is invented. Each idea comes from the system that got it right: kits, servers and a media path from BeOS; a microkernel, synchronous messages and priority bands from QNX; a namespace for each process from Plan 9; capabilities by index from seL4. What is new is having them together in one system, made to work with each other. Where good work already exists, Kosmos uses it. A PC starts it through the UEFI firmware and describes itself through ACPI, and Kosmos's small loader of its own hands the kernel over in the Multiboot 2 format. Applications are written in Lua. The hard formats and protocols come from proven libraries: FFmpeg's decoders and dav1d for video, zlib, FreeType and HarfBuzz for text, SQLite, OpenSSL and curl, WebKit for the web, Mesa for Vulkan, libntfs-3g for NTFS drives, libsmb2 for file sharing, and TinyCC to compile C on the machine itself. <a href="design/lineage.html">Where the ideas came from</a> says what was taken from each system and what was left.</p>
+
+<p>The book is laid out by area, the way the Be Book was, so each part can be read on its own, and each subject is told in one place, which the others refer to. Every example marked as one to try is typed at a real Kosmos prompt by the system's own tests, and the tests check that the page shows what the prompt prints.</p>
 
 <p><b>Who it is for.</b> Somebody who wants to understand how an operating system works. You should be comfortable reading code; C and Lua both turn up, and neither is used cleverly. You do not need to have written a kernel. Each decision comes with its reasoning, what it gained and what it cost, and the ones that turned out wrong are left in, with what changed them.</p>
 
 <p><b>What Kosmos is not.</b> It is not a BeOS clone: it takes BeOS's feel and its idea of a desktop that answers at once, and its architecture is QNX's. It does not chase compatibility at the system level. Ported code such as WebKit or the Doom engine runs with a libc and a POSIX layer inside its own process, and <code>fork</code>, signals and a global file tree stay out of the system. And it does not chase other systems' feature lists.</p>
 
-<p><b>A goal that can be checked.</b> The first one was Doom at 35 frames a second in a window on a Raspberry Pi, next to a prompt where the window manager could be changed while the game ran. The Doom port runs in a window today, on both architectures Kosmos targets; the Raspberry Pi 5 is still to come, and changing the window manager while it runs went when hot reload was removed (<a href="design/lua-and-c.html">Why Lua, and where C</a>).</p>
+<p><b>A goal that can be checked.</b> The first one was Doom at 35 frames a second in a window on a Raspberry Pi, next to a prompt where the window manager could be changed while the game ran. The Doom port runs in a window on both architectures Kosmos targets, and changing the window manager while it runs went when hot reload was removed (<a href="design/lua-and-c.html">Why Lua, and where C</a>).</p>
 </div>
-
-<p class="prologue-link"><a href="prologue/index.html">Prologue</a>
-<span>by Diego Cibils - from tinkering with processors, memory and sound cards, through terminals, GUIs, kernels, SGI's 3D and BeOS, to the operating systems of today, why all of it led to building one, and the ideas the rest of the book follows from. It is history, and it can be read later: to start with the system itself, go to <a href="#glance">Kosmos at a glance</a> and then Running Kosmos.</span></p>
 
 <div class="parts">
 
 <section>
 <h2>Prologue</h2>
-<p>Diego Cibils on how Kosmos came about, in his own words. It can be read later: nothing in the other parts depends on it.</p>
+<p>Diego Cibils on how Kosmos came about, in his own words. Nothing in the other parts depends on it, so it can be read later, and the system itself starts at Kosmos at a glance.</p>
 <ul>
 <li><a href="prologue/index.html">How I found out what an operating system was</a> - processors, memory, sound cards</li>
 <li><a href="prologue/terminal-to-gui.html">From the terminal to the GUI</a> - Unix, DOS, the Alto, the Mac, Windows, X</li>
@@ -57,7 +72,7 @@
 
 <section id="glance">
 <h2>Kosmos at a glance</h2>
-<p>Before Using, for a reader who wants the system first.</p>
+<p>The whole system, briefly, before Using.</p>
 <ul>
 <li><a href="glance.html">Kosmos at a glance</a> - three names, four layers, six words</li>
 </ul>
@@ -67,7 +82,7 @@
 <h2>Using Kosmos</h2>
 <p>For anybody sitting in front of it.</p>
 <ul>
-<li><a href="using/running.html">Running Kosmos</a> - under QEMU, from a USB stick, over the network, and the first boot</li>
+<li><a href="using/running.html">Running Kosmos</a> - in a virtual machine, from a USB stick, over the network, and the first boot</li>
 <li><a href="using/desktop.html">The desktop</a> - windows, the Deskbar, the launcher pad, the keys</li>
 <li><a href="using/files.html">Files</a> - Tracker, <code>/Home</code>, drives, attributes and queries</li>
 <li><a href="using/applications.html">The applications</a> - what each one is for</li>

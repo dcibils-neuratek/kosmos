@@ -21,7 +21,7 @@
 <p>Kosmos has two kinds of keyboard shortcut, and each has a modifier of its own, so the two cannot collide:</p>
 
 <ul>
-<li><b>Global keys are <kbd>Super</kbd>'s.</b> That is the Windows key on a PC keyboard and Command on an Apple one. They do the same thing whichever window is in front, and the window manager answers them before any application sees them. They are the keys on this page, and the ones you can change.</li>
+<li><b>Global keys are <kbd>Super</kbd>'s.</b> That is the Windows key on a PC keyboard and Command on an Apple one. They do the same thing whichever window is in front, and the window manager answers them before any application sees them. They are the keys in this chapter, and the ones you can change.</li>
 <li><b>Local keys are <kbd>Ctrl</kbd>'s.</b> These are an application's own, such as the IDE running a program on <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. They work only while that application has the keyboard, and they are not listed here. Each application's page says which keys it answers.</li>
 </ul>
 
@@ -111,15 +111,14 @@
 
 <h3>Control-C in the Terminal</h3>
 
-<p><b>In the desktop's Terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> is Copy</b>, as it is in every window, because the window manager takes it before the Terminal sees it. A literal Control-C, the interrupt a program at a prompt expects, is <kbd>Ctrl</kbd>+<kbd>W</kbd> then <kbd>C</kbd>. Today's Terminal does not yet pass a Control-C on to the program running in it. When that program asks "was Control-C pressed?", the Terminal answers no (<code>user/bin/apps/terminal.lua</code>). The key is there for when it does.</p>
+<p><b>In the desktop's Terminal, <kbd>Ctrl</kbd>+<kbd>C</kbd> is Copy</b>, as it is in every window, because the window manager takes it before the Terminal sees it. A literal Control-C, the interrupt a program at a prompt expects, is <kbd>Ctrl</kbd>+<kbd>W</kbd> then <kbd>C</kbd>. The Terminal does not pass a Control-C on to the program running in it: when that program asks "was Control-C pressed?", the Terminal answers no (<code>user/bin/apps/terminal.lua</code>).</p>
 
 <p>At the machine's own prompt, with no desktop (the console on the screen or the serial line), there is no window manager, and <kbd>Ctrl</kbd>+<kbd>C</kbd> reaches the program that is reading the keyboard, which notices it by asking the console. The keys it has there are on <a href="../using/shell.html">The shell</a>.</p>
 
-<p class="note">Planned, and not built: a clipboard that every application answers. It will hold text, a list's selection, a picture or files in Tracker, with no size cap, and the Terminal will select and paste with it.</p>
 
 <h2>Making and changing shortcuts</h2>
 
-<p>Shortcuts (<kbd>Super</kbd>+<kbd>/</kbd>, or in the dock and the Kosmos menu) is where every key on this page is listed and where global keys are made and changed:</p>
+<p>Shortcuts (<kbd>Super</kbd>+<kbd>/</kbd>, or in the dock and the Kosmos menu) is where every key in this chapter is listed and where global keys are made and changed:</p>
 
 <ul>
 <li><b>Search</b> across what a key does and the keys themselves: "ctrl w" finds the prefix's rows, "screen" the captures. <kbd>Esc</kbd> clears it.</li>

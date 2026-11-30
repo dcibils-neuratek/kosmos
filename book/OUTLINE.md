@@ -69,7 +69,6 @@ the place to cut, not to copy.
 | What Kosmos took from each system and what it left out | `design/lineage.html`, *Where the ideas came from* |
 | The design's history by theme, without retelling a principle | `design/decisions.html` |
 | The Lua language itself, and what Kosmos leaves out of it | `programming/lua.html` |
-| The login (planned) | `using/security.html`, *What is planned* |
 
 Astra is the only desktop since 29 November 2026: Pewter and Starlight were
 removed, and Starlight is one of Astra's looks (`user/lib/themes.lua`). A
@@ -84,7 +83,9 @@ desktops is out of date.
 
 **Kosmos is never made smaller than it is** (Diego, 29 November: "we cant say that it runs on 5 machines!", "just say it targets arm and x86-64 architectures", "make sure we dont minimizse the capabilites of kosmos by saying it just runs on my thinkpad and m700! it will run in many other systems!"). Kosmos targets two 64-bit architectures, AArch64 and x86-64; the PC side is written for the PC as a standard. The ThinkPad, the M700 and the Mac Pro are where it is developed and tested, or where a number was measured, never the list of what it runs on.
 
-- Diego, 29 November, later: "we agreed that we are not going to write things that specify qemu or thinkpad machines or any other specific devices, we need to be broad and talk about architectures not specific machines unless we need to write about a scenario or an example". So a page names architectures (AArch64, x86-64) and hardware classes (Intel Gen9 GPUs, Intel I219 Ethernet, HD Audio codecs, xHCI USB, a UEFI PC); a specific machine appears only in a scenario, an example or a measurement. QEMU is named where a page tells the reader how to run or test something.
+- Diego, 29 November, later: "we agreed that we are not going to write things that specify qemu or thinkpad machines or any other specific devices, we need to be broad and talk about architectures not specific machines unless we need to write about a scenario or an example". So a page names architectures (AArch64, x86-64) and hardware classes (Intel Gen9 GPUs, Intel I219 Ethernet, HD Audio codecs, xHCI USB, a UEFI PC, a Broadcom BCM57762); a sentence about what Kosmos is, supports, has or does never names a machine. It is written around the architecture, the device class or the general case: a machine with no disk, a machine with one processor, a virtual machine.
+- Diego, 30 November, flagging a "Try it" box that still read "A machine under QEMU with no disk has its /Home in memory": the fact is about a machine with no disk, and QEMU has nothing to do with it. **"Try it" boxes, notes and explanations are not exceptions.** A named machine (the ThinkPad T14, the ThinkCentre M700, the Mac Pro 2013, the Raspberry Pi 5 as "the target") stays only inside a measurement, better still naming its hardware ("on an Intel Core i5-6500"), or inside a story clearly told as one, such as the Prologue's account of the machines Kosmos was built on.
+- **QEMU is named on two pages only**: `using/running.html` and `programming/testing.html`, whose subject is how to run and test Kosmos, and there only in the instructions, never in a claim about what Kosmos supports. Elsewhere a page says "a virtual machine", "an emulated processor" or "a machine with no disk", and links to *Running Kosmos* for the commands.
 
 **A little humour, never much** (Diego, 29 November: "i love to read books that add some jokes or funny anecdotes or realizations", "I use irony myself a lot", "do not abuse with them"). Dry irony aimed at history, the industry or the author, one or two on a page at most and many pages with none; never at a person, never an anecdote nobody told, never a joke that bends a fact.
 
@@ -93,7 +94,17 @@ desktops is out of date.
 **The book states decisions and their reasons; it does not reproduce the conversations they came from** (Diego, 29 November, on `design/decisions.html`: "i dont want to show so much internal conversation with claude in the book", "there is no need to show that level of detail"). Outside the Prologue and *About the author*, a page does not quote chat messages, say who asked, chose or agreed, or describe sessions, lanes, gates as somebody's workflow, or anything "for Diego to decide". What was decided, the month, and the technical reason are written plainly in the third person; where the only reason is the author's preference, the page says "the author chose" and does not quote him. A message with typos is never quoted.
 
 - What stays, and is sharpened, is the engineering story (Diego: "what i do like is that we show how we decided things by measuring and trying ideas that didnt work", "that shows human criteria", "and critical thinking"). Decisions are shown through measurements and failed attempts: a plausible explanation that a measurement proved wrong, a principle questioned and changed with its reason, a number that settled an argument, a cost admitted. Where a passage mixes the two, the experiment and its result stay and only the who-said-what goes. Where a source document holds the reasoning or the failed attempt behind a result, the page keeps it; nothing is invented.
-- **Only what is agreed is written** (Diego: "things that are not agreed should not be written yet"). Built things are described; agreed and not built may appear briefly, marked as planned; something only analysed, explored, proposed or waiting for a decision (Android, the Graph Kit, writing to a stick, Corona and the like) is left out until it is agreed. `CLAUDE.md`'s list of documents says which is which, and `docs/roadmap.md` is the last word: the login was once left out as not agreed while the roadmap said "AGREED, all fifteen decisions" (`docs/login.md`), so it is back, briefly, as planned.
+- **Only what is built is written** (Diego, 29 November: "things that are not agreed should not be written yet"; and 30 November, below). Something only analysed, explored, proposed or waiting for a decision (Android, the Graph Kit, writing to a stick, Corona and the like) is left out, and since 30 November so is anything agreed and not built, the login included. `CLAUDE.md`'s list of documents and `docs/roadmap.md` say which is which.
+
+**Nothing pending, nothing time-sensitive** (Diego, 30 November: "we agreed on not talking about whats pending and else in the book. this will be printed so we cant talk about things that are pending or to be done as they will be for sure done and the book will become obsolete if it says things that are time-sensitive"). He flagged *The architecture*'s "What is not done yet" (drivers still in Nebula, no `hal/` for the Pi 5, sixteen interrupt lines "still compiled in").
+- No section of pending work: "What is not done yet", "Not yet", "Not built yet", "Still to do", "What comes next", "What is planned", open questions, roadmap lists, steps of unbuilt work (L4, U2 and the like). A section that held only that goes, with any link to it.
+- No "yet", "still", "for now", "today", "at the moment", "currently", "next", "will", "planned", "is being worked on", "not built", and no "since November 2026" or a version number standing for the present. A page describes what Kosmos is and does. A fact that holds until something is built is stated as how that part works ("NVMe is driven from the kernel"), or dropped when it only makes sense as a to-do. An unbuilt feature is not described at all.
+- History keeps its dates: "in October 2026 every window began drawing itself" is a record; "since October 2026" is a claim about now. The Prologue's "today" means the industry's present, and stays.
+
+**A printed book** (Diego, 30 November: "remember the book is a printed on paper book"). The HTML is the source, and every sentence must also work on paper.
+- No "click the link", "follow the link", "hover", "scroll", "this page" in a web sense: a page is "this chapter", and a cross-reference names the chapter or section in words ("the chapter *The boot*", "*Running Kosmos* has the commands"), so it reads without the link. The `<a>` stays.
+- Nothing carried by colour alone, by animation or by an interactive widget. A figure's red line is also named in words ("the red line of system calls", "step 2, in red"), and numbered where it can be.
+- No "today", "this week", "as of this writing", "the latest version", or a date used as the present.
 
 **The book is light, always** (Diego, 29 November: "its a book", "should be light themed"). `book.css` has no dark theme and sets `color-scheme: light`; a page never adds one, and code sits in pale panels rather than dark ones.
 
@@ -136,8 +147,8 @@ desktops is out of date.
   the tree where it helps a programmer find more (`user/lib/ui.lua`), never
   as a substitute for explaining.
 - **Every claim from the code**, read rather than remembered. A page that
-  describes what was intended rather than what is built has failed; what is
-  not built yet is said to be not built yet.
+  describes what was intended rather than what is built has failed, and
+  what is not built is not described.
 - **Plain English**, active voice, short paragraphs. No marketing.
 
 ## Figures
@@ -180,7 +191,7 @@ on one boot of the machine, and fails the page when anything in its
 `data-expect` - substrings, separated by `|` - is not in what came back. So
 `data-expect` names what is stable (a word, a count) and not what changes
 from boot to boot (a process number, a time, a free-memory figure). An
-example that cannot run in QEMU - it needs the M700's GPU, a USB stick, a
+example that cannot run in QEMU - it needs an Intel GPU, a USB stick, a
 person at the screen - is a plain `pre`, never a `pre.try`.
 
 Lua or C to read is a `pre.code`. A key is `<kbd>Super</kbd>`, a control's

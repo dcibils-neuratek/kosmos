@@ -44,7 +44,7 @@ return function(ctx)
   local OP_STATE, OP_UNLOCK, OP_SET = 1, 2, 3
   local NONE, SEALED = 0, 1
   local RIGHT, WRONG, FAILED = 2, 3, 4
-  local ERR_WAIT, ERR_NO_DISK = 5, 9
+  local ERR_WAIT, ERR_NO_DISK, ERR_BAD_NAME = 5, 9, 12
   local PULSE_DONE = 0x4c4f434b
   local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 
@@ -56,6 +56,9 @@ return function(ctx)
     surface = nil,                  -- what the scene shows: back, then the lock
     back = nil,                     -- the blurred wallpaper alone
     field = nil,                    -- the password, as a secret
+    named = false,                  -- the machine has a person: a name is asked too (D16)
+    name = "",                      -- the name typed, in the clear: it is not a secret
+    focus = 2,                      -- 1 the name, 2 the password
     checking = false,
     said = "",                      -- under the field
     hint = "",
@@ -92,6 +95,7 @@ return function(ctx)
     if not ok or type(r) ~= "table" then return nil end
 
     L.state = r.state
+    L.named = r.named and true or false
     return r
   end
 
@@ -167,9 +171,15 @@ return function(ctx)
   -- Where the field is, shaken or not.
   local FIELD_W, FIELD_H = px(320), px(44)
 
+  -- With a person on the machine the name's field is where the password's
+  -- was, and the password's goes under it (D16).
+  local function name_box()
+    return (W - FIELD_W) // 2, H // 2 + px(40)
+  end
+
   local function field_box()
     local x = (W - FIELD_W) // 2
-    local y = H // 2 + px(40)
+    local y = H // 2 + px(40) + (L.named and (FIELD_H + px(12)) or 0)
     local now = sys.ticks()
 
     if now < L.shake_until then
@@ -198,26 +208,45 @@ return function(ctx)
   --
   local SHEET_W = px(460)
 
+  -- What each of the sheet's five fields holds: a name in the clear, or a
+  -- password, which is a secret (D16 put the two names first).
+  local SHEET_KEYS = { "full", "user", "secret", "secret", "hint" }
+  local SHEET_LABELS = { "Full name", "User name", "Password", "Again", "Hint (optional)" }
+
   local function sheet_rows()
     local x = (W - SHEET_W) // 2
-    local y = H // 2 - px(150)
+    local y = H // 2 - px(260)
     local rows = {}
 
-    for i, label in ipairs({ "Password", "Again", "Hint (optional)" }) do
+    for i, label in ipairs(SHEET_LABELS) do
       rows[i] = { label = label, x = x, y = y + px(96) + (i - 1) * px(74), w = SHEET_W, h = FIELD_H }
     end
 
     return rows, x, y
   end
 
+  -- The user name a full name suggests, until the user name is typed
+  -- itself: lower-case letters and digits, words joined by nothing, as a
+  -- Mac makes an account name - "Ana María Pérez" is "anamariaperez".
+  local function user_from(full)
+    local plain = full:gsub("\xc3[\xa0-\xa5]", "a"):gsub("\xc3[\xa8-\xab]", "e")
+                      :gsub("\xc3[\xac-\xaf]", "i"):gsub("\xc3[\xb2-\xb6]", "o")
+                      :gsub("\xc3[\xb9-\xbc]", "u"):gsub("\xc3\xb1", "n")
+                      :gsub("\xc3[\x80-\x85]", "a"):gsub("\xc3[\x88-\x8b]", "e")
+                      :gsub("\xc3[\x8c-\x8f]", "i"):gsub("\xc3[\x92-\x96]", "o")
+                      :gsub("\xc3[\x99-\x9c]", "u"):gsub("\xc3\x91", "n")
+
+    return (plain:lower():gsub("[^a-z0-9]", "")):sub(1, 31)
+  end
+
   local function draw_set(s)
     local sh = L.sheet
     local rows, x, y = sheet_rows()
 
-    centred(s, "Choose a password for this machine", y - px(20), INK, face_date)
-    centred(s, "Asked when Kosmos starts and when the screen is locked. At least eight",
+    centred(s, "Who uses this machine?", y - px(20), INK, face_date)
+    centred(s, "Your name and password are asked when Kosmos starts and when the screen",
             y + px(16), SOFT, face_ui)
-    centred(s, "characters is better; a sentence is easier to remember than a word.",
+    centred(s, "is locked. Your user name is also the name of your folder.",
             y + px(16) + gfx.height(face_ui) + px(2), SOFT, face_ui)
 
     L.targets = {}
@@ -231,14 +260,14 @@ return function(ctx)
 
       local cy = r.y + r.h // 2
 
-      if i < 3 then
-        local n = sh.fields[i]:length()
+      if SHEET_KEYS[i] == "secret" then
+        local n = sh.fields[i - 2]:length()
         local step = px(16)
         local shown = math.min(n, (r.w - px(40)) // step)
 
         for k = 0, shown - 1 do s:disc(r.x + px(22) + k * step, cy, px(5), INK) end
       else
-        s:text(r.x + px(18), cy - gfx.height(face_ui) // 2, sh.hint, INK, nil, face_ui)
+        s:text(r.x + px(18), cy - gfx.height(face_ui) // 2, sh[SHEET_KEYS[i]], INK, nil, face_ui)
       end
 
       L.targets[#L.targets + 1] = { what = "field", n = i, x = r.x, y = r.y, w = r.w, h = r.h }
@@ -266,7 +295,7 @@ return function(ctx)
     local bx = last.x + last.w - 2 * bw - px(16)
     local byb = by + box + px(56)
 
-    for _, b in ipairs({ { "not_now", "Not now" }, { "set", "Set Password" } }) do
+    for _, b in ipairs({ { "not_now", "Not now" }, { "set", "Continue" } }) do
       local lit = L.hover == b[1]
       local fill = b[1] == "set" and (lit and 0xff5b8de8 or 0xff4a7bd6) or (lit and 0x40ffffff or 0x26ffffff)
       local tw = gfx.measure(b[2], face_ui)
@@ -306,11 +335,33 @@ return function(ctx)
     centred(s, clock.time_string(now), ty, INK, face_time)
     centred(s, clock.date_string(now), ty + th + px(4), SOFT, face_date)
 
+    L.buttons = {}
+
+    -- The name, when the machine has a person: typed, and shown as typed.
+    if L.named then
+      local nx, ny = name_box()
+      local lit = L.focus == 1
+      local ncy = ny + FIELD_H // 2
+
+      s:fill_round(nx, ny, FIELD_W, FIELD_H, lit and 0x40ffffff or 0x33ffffff, FIELD_H // 2)
+      s:frame_round(nx, ny, FIELD_W, FIELD_H, lit and 0xccffffff or 0x66ffffff, FIELD_H // 2)
+      if L.name == "" then
+        centred(s, "Name", ncy - gfx.height(face_ui) // 2, 0x99e6eaf2, face_ui)
+      else
+        centred(s, L.name, ncy - gfx.height(face_ui) // 2, INK, face_ui)
+      end
+      L.buttons[#L.buttons + 1] = { what = "field", n = 1, x = nx, y = ny, w = FIELD_W, h = FIELD_H }
+    end
+
     -- The field: a pane of frosted white, the dots, and a caret.
     local fx, fy = field_box()
+    local lit = L.named and L.focus == 2
 
-    s:fill_round(fx, fy, FIELD_W, FIELD_H, 0x33ffffff, FIELD_H // 2)
-    s:frame_round(fx, fy, FIELD_W, FIELD_H, 0x66ffffff, FIELD_H // 2)
+    s:fill_round(fx, fy, FIELD_W, FIELD_H, lit and 0x40ffffff or 0x33ffffff, FIELD_H // 2)
+    s:frame_round(fx, fy, FIELD_W, FIELD_H, lit and 0xccffffff or 0x66ffffff, FIELD_H // 2)
+    if L.named then
+      L.buttons[#L.buttons + 1] = { what = "field", n = 2, x = fx, y = fy, w = FIELD_W, h = FIELD_H }
+    end
 
     local n = L.field and L.field:length() or 0
     local cy = fy + FIELD_H // 2
@@ -349,8 +400,6 @@ return function(ctx)
     local gap, bw, bh = px(40), px(120), px(36)
     local x = (W - (#labels * bw + (#labels - 1) * gap)) // 2
     local y = H - px(110)
-
-    L.buttons = {}
 
     for _, b in ipairs(labels) do
       local lit = L.hover == b[1]
@@ -394,7 +443,9 @@ return function(ctx)
     L.mode = mode or "lock"
     L.sheet = (L.mode == "set")
               and { fields = { crypto.secret(), crypto.secret() }, hint = "", focus = 1,
+                    full = "", user = "", user_typed = false,
                     dont_ask = false, said = "" } or nil
+    L.name, L.focus = "", L.named and 1 or 2
     L.active, OUT.locked = true, true
     L.checking, L.said, L.hint, L.hover = false, "", "", nil
     L.minute = -1
@@ -421,6 +472,7 @@ return function(ctx)
       L.sheet = nil
     end
     L.mode = "lock"
+    L.name = ""
     if L.surface then L.surface:free() end
     if L.back then L.back:free() end
     L.surface, L.back = nil, nil
@@ -442,13 +494,21 @@ return function(ctx)
       return
     end
 
+    if L.named and L.focus == 1 then
+      if L.name ~= "" then L.focus = 2 draw() end
+      return
+    end
+
     if L.field:length() == 0 then return end
+    if L.named and L.name == "" then L.focus = 1 draw() return end
 
     local field = L.field
 
     L.field = crypto.secret()
 
-    local ok, r = pcall(function() return field:send(L.door, OP_UNLOCK, { notify = L.ep }) end)
+    local ok, r = pcall(function()
+      return field:send(L.door, OP_UNLOCK, { notify = L.ep, name = L.named and L.name or nil })
+    end)
 
     field:clear()
 
@@ -476,20 +536,25 @@ return function(ctx)
 
     local first, again = sh.fields[1], sh.fields[2]
 
-    if first:length() < 4 then
+    if sh.full:match("^%s*$") then
+      sh.said, sh.focus = "Type your name", 1
+    elseif not sh.user:match("^[a-z0-9][a-z0-9%-]*$") then
+      sh.said, sh.focus = "A user name is lower-case letters, digits and -", 2
+    elseif first:length() < 4 then
       sh.said = "At least four characters"
     elseif not first:same(again) then
       sh.said = "The two passwords are not the same"
       again:clear()
-      sh.focus = 2
+      sh.focus = 4
     else
       local ok, r = pcall(function()
-        return crypto.secret():send(L.door, OP_SET, { fresh = first, hint = sh.hint, notify = L.ep })
+        return crypto.secret():send(L.door, OP_SET, { fresh = first, hint = sh.hint, notify = L.ep,
+                                                      name = sh.user, full = sh.full })
       end)
 
       first:clear()
       again:clear()
-      sh.focus = 1
+      sh.focus = 3
 
       if not ok or type(r) ~= "table" then
         sh.said = "The keyring did not answer"
@@ -497,6 +562,8 @@ return function(ctx)
         L.checking, sh.said = true, "Setting the password..."
       elseif r.error == ERR_NO_DISK then
         sh.said = "This machine has no disk to keep a password on"
+      elseif r.error == ERR_BAD_NAME then
+        sh.said, sh.focus = "That name cannot be kept; try another", 1
       else
         sh.said = ("The keyring refused it (%d)"):format(r.error)
       end
@@ -530,7 +597,7 @@ return function(ctx)
 
     if L.mode == "set" then
       if r and r.verdict == RIGHT then
-        print("wm: a password set for this machine")
+        print(("wm: a password set for this machine, for %s"):format(L.sheet.user))
         open()
         return
       end
@@ -546,7 +613,7 @@ return function(ctx)
       open()
       return
     elseif r.verdict == WRONG then
-      L.said = "Wrong password"
+      L.said = L.named and "Wrong name or password" or "Wrong password"
       L.shake_until = sys.ticks() + HZ * 3 // 10
       L.hint = r.hint or ""
       if (r.wait or 0) > 0 then L.wait_until = sys.ticks() + r.wait * HZ end
@@ -587,7 +654,10 @@ return function(ctx)
       if c >= 0x20 and c <= 0x3f then return end         -- a parameter
       esc = 0
       if c == 90 and L.sheet then                        -- Shift-Tab: back a field
-        L.sheet.focus = (L.sheet.focus + 1) % 3 + 1
+        L.sheet.focus = (L.sheet.focus + 3) % 5 + 1
+        draw()
+      elseif c == 90 and L.named then
+        L.focus = 3 - L.focus
         draw()
       end
       return                                             -- the sequence's end
@@ -600,23 +670,36 @@ return function(ctx)
     if L.mode == "set" then
       local sh = L.sheet
 
+      local key = SHEET_KEYS[sh.focus]
+      local trim = "[\x80-\xbf]*[^\x80-\xbf]$"
+
       if c == 13 or c == 10 then
         submit_set()
       elseif c == 9 then
-        sh.focus = sh.focus % 3 + 1
+        sh.focus = sh.focus % 5 + 1
         draw()
       elseif c == 127 or c == 8 then
-        if sh.focus < 3 then
-          sh.fields[sh.focus]:back()
+        if key == "secret" then
+          sh.fields[sh.focus - 2]:back()
         else
-          sh.hint = sh.hint:gsub("[\x80-\xbf]*[^\x80-\xbf]$", "")
+          sh[key] = sh[key]:gsub(trim, "")
+          if key == "user" then sh.user_typed = true end
+          if key == "full" and not sh.user_typed then sh.user = user_from(sh.full) end
         end
         draw()
       elseif c >= 0x20 then
-        if sh.focus < 3 then
-          sh.fields[sh.focus]:add(string.char(c))
-        elseif #sh.hint < 120 then
-          sh.hint = sh.hint .. string.char(c)
+        local ch = string.char(c)
+
+        if key == "secret" then
+          sh.fields[sh.focus - 2]:add(ch)
+        elseif key == "user" then
+          ch = ch:lower()
+          if ch:match("[a-z0-9%-]") and #sh.user < 31 then
+            sh.user, sh.user_typed = sh.user .. ch, true
+          end
+        elseif #sh[key] < (key == "hint" and 120 or 63) then
+          sh[key] = sh[key] .. ch
+          if key == "full" and not sh.user_typed then sh.user = user_from(sh.full) end
         end
         sh.said = ""
         draw()
@@ -626,6 +709,18 @@ return function(ctx)
 
     if c == 13 or c == 10 then
       submit()
+    elseif c == 9 and L.named then
+      L.focus = 3 - L.focus
+      draw()
+    elseif L.named and L.focus == 1 then
+      if c == 127 or c == 8 then
+        L.name = L.name:gsub("[\x80-\xbf]*[^\x80-\xbf]$", "")
+        draw()
+      elseif c >= 0x20 and #L.name < 63 then
+        L.name = L.name .. string.char(c)
+        if L.said ~= "" then L.said = "" end
+        draw()
+      end
     elseif c == 127 or c == 8 then
       L.field:back()
       draw()
@@ -672,6 +767,9 @@ return function(ctx)
         elseif b.what == "not_now" then
           not_now()
         end
+      elseif b and b.what == "field" then
+        L.focus = b.n
+        draw()
       elseif b then
         print("wm: the lock's " .. b.what)
         ctx.power(b.what)

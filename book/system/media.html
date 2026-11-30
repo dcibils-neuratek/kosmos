@@ -18,7 +18,7 @@
 <p class="lead">Kosmos is meant to be a media system, the way BeOS called itself
 the Media OS. That means sound with a delay too short to hear after a key is
 pressed, pictures and 3D that hold their frame rate, and kits easy enough to
-use that an audio editor takes a weekend to write. This page covers how sound
+use that an audio editor takes a weekend to write. This chapter covers how sound
 reaches the speaker, how every program agrees what time it is, and how video
 and 3D are drawn.</p>
 
@@ -65,7 +65,7 @@ for bit</em>. It says when it had to change the rate, apply a volume, mix with a
 stream or narrow the samples, and the mixer shows a stream that went through
 untouched.</p>
 
-<p>Since November 2026 the audio server is restarted if it dies. Each program's
+<p>The audio server is restarted if it dies. Each program's
 audio client opens its rings again under the numbers they had, with their
 faders, from a page init holds. Whatever was feeding a ring is not told
 anything happened.</p>
@@ -74,7 +74,7 @@ anything happened.</p>
 
 <p>A video has to show the frame that matches the sound you are hearing, and
 programs that record or play together have to agree on what time it is
-<em>now</em>. Since November 2026 the audio server keeps the <dfn>media
+<em>now</em>. The audio server keeps the <dfn>media
 clock</dfn>. It is one page, which only the audio server writes and every
 process may map read only (<code>AUDIO_OP_CLOCK</code>, <code>struct
 audio_clock</code>). It holds a pair of values taken at the same instant:
@@ -93,12 +93,8 @@ holds the page, so media time continues across a restart of the server. In
 Lua, <code>audio.clock()</code> gives frames, seconds, rate and whether
 anything is playing.</p>
 
-<p>This is the first step of the media graph, which is Kosmos's answer to
-BeOS's Media Kit: inputs as well as outputs, effects and routing in the
-audio server, and a recorder. What is not built yet is the Video application
-moving onto the clock, and everything after it: the DSP Kit, the graph,
-inputs and the microphone's consent, recording, routing, the latency
-figures, and programs as nodes.</p>
+<p>The clock is the base of the media graph, which is Kosmos's answer to
+BeOS's Media Kit.</p>
 
 <h2>Playing a song or a film</h2>
 
@@ -109,8 +105,8 @@ them is there Lua between a decoded sample and the ring.</p>
 
 <p>The <dfn>Media Kit</dfn> handles the rest of a film: demuxers for WebM and MP4,
 dav1d for AV1, FFmpeg's decoders for VP9, H.264, AAC and Opus, built into an
-image of its own. It is what lets JetSki play YouTube. There is no DRM and
-no decoding in hardware yet.</p>
+image of its own. It is what lets JetSki play YouTube. There is no DRM, and
+decoding is done on the processor.</p>
 
 <h2>Pictures</h2>
 
@@ -137,11 +133,9 @@ conformance tests, run on an HD Graphics 530: 1,441 passed, 2,124 not supported,
 failed. A frame's fence comes back in 0.22 ms.</li>
 </ul>
 
-<p>OpenGL through Zink and WebGL in JetSki are not built yet; they come after
-Flight. The GL Kit that GL demos use today is still TinyGL, on the
-processor.</p>
+<p>The GL Kit that GL demos use is TinyGL, on the processor.</p>
 
-<p>None of this can be heard or seen at the text prompt under QEMU without a
+<p>None of this can be heard or seen at a text prompt on a machine without a
 sound device and a window. To try it, open Music, Video, Groove or Sound
 Mixer (<a href="../using/applications.html">The applications</a>).</p>
 

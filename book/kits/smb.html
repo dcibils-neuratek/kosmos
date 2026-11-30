@@ -46,7 +46,7 @@ if first then                                  -- read into a region, written fr
   print("copied " .. first .. " to /Home")
 end</pre>
 
-<p>There is nothing of this kit to try at a plain prompt under QEMU: it needs another machine sharing a folder.</p>
+<p>This kit needs another machine sharing a folder, so there is nothing of it to try at a prompt on its own.</p>
 
 <h2>What it speaks</h2>
 
@@ -54,7 +54,7 @@ end</pre>
 <li><b>Dialects</b> 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1. No SMB 1.</li>
 <li><b>Sign-in</b> by NTLMv2, in SPNEGO. No guests and no Kerberos.</li>
 <li><b>Signing</b> when the server asks: HMAC-SHA256 for SMB 2, AES-CMAC for SMB 3. <b>Sealing</b> (encryption) when it insists: SMB 3's transform with AES-128-CCM.</li>
-<li>Reading only, both ways, for now: <code>smbfs</code> refuses a write under <code>/Network</code> with a sentence (<i>studio-mac's Projects is open read only</i>), and <code>smbd</code> answers anything that would change a byte with "access denied".</li>
+<li>Reading only, both ways: <code>smbfs</code> refuses a write under <code>/Network</code> with a sentence (<i>studio-mac's Projects is open read only</i>), and <code>smbd</code> answers anything that would change a byte with "access denied".</li>
 </ul>
 
 <h2>Reaching it, from C</h2>

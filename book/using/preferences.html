@@ -14,7 +14,7 @@
 
 <p class="part">Using Kosmos</p>
 <h1>Preferences</h1>
-<p class="lead">Preferences is one window for configuring Kosmos: its looks, how the screen is drawn, sound, the keyboard and mouse, what starts with the desktop and which application opens which file. This page also covers where every choice is kept, as text you can read.</p>
+<p class="lead">Preferences is one window for configuring Kosmos: its looks, how the screen is drawn, sound, the keyboard and mouse, what starts with the desktop and which application opens which file. This chapter also covers where every choice is kept, as text you can read.</p>
 
 <h2>The window</h2>
 
@@ -52,18 +52,17 @@
 <tr><td><b>Page flips</b></td><td>Two screens: the processor copies into the hidden one and the display switches to it at its vertical blank. No tearing, a frame each refresh. The default, and on the machines measured, the smoothest.</td></tr>
 <tr><td><b>Blitter copy</b></td><td>As Page flips, and the GPU's blit engine does the copy, so the processor only composes. The least processor time.</td></tr>
 <tr><td><b>Blitter composing</b></td><td>Experimental: windows' opaque insides copied by the blitter from their own buffers. Less processor, and on the GPU it was measured on, fewer frames.</td></tr>
-<tr><td><b>GPU composing</b></td><td>The whole frame composed by the GPU's 3D engine. Not built yet.</td></tr>
 </table>
 
 <p>Each row shows what the mode needs, a strip of the six stages a frame goes through coloured by who does each one (the processor, a GPU engine or the display), and what it costs in GPU memory. A mode the machine can't use says why. When you choose one, the desktop switches at once and shows a bar with <b>Keep it</b> and <b>Go back</b>. If nobody answers within fifteen seconds it goes back by itself, so a mode that breaks the screen undoes itself. Under the list are the chosen mode's numbers, updated every second: frames a second, the processor's time per frame, and the GPU's memory. At the prompt, <code>rendering</code> lists the modes, and <code>rendering 2</code> asks a running desktop for one until it next starts:</p>
 
-<pre class="try" data-expect="Framebuffer|Cursor plane|Page flips|Blitter copy|not yet"><kbd>kosmos&gt; rendering</kbd>
+<pre class="try" data-expect="Framebuffer|Cursor plane|Page flips|Blitter copy"><kbd>kosmos&gt; rendering</kbd>
 0  Framebuffer        The processor composes each frame ...
 1  Cursor plane       As Framebuffer, and the display draws the pointer ...
 2  Page flips         (smoothest) Two screens: ...
 3  Blitter copy       (least processor) As Page flips, ...
 4  Blitter composing  (experimental) As Blitter copy, ...
-5  GPU composing      (not yet) As Blitter composing, ...</pre>
+...</pre>
 
 <h3>Notifications</h3>
 
@@ -83,7 +82,7 @@
 
 <h3>Keyboard</h3>
 
-<p>Whether <kbd>Super</kbd> pressed alone opens the Kosmos menu or does nothing, and <b>Every shortcut</b>, which opens Shortcuts, where keys are made and changed (<a href="desktop.html">The desktop</a>). Kosmos has one keyboard layout today, US; other layouts and dead keys are on the roadmap.</p>
+<p>Whether <kbd>Super</kbd> pressed alone opens the Kosmos menu or does nothing, and <b>Every shortcut</b>, which opens Shortcuts, where keys are made and changed (<a href="desktop.html">The desktop</a>). Kosmos has one keyboard layout, US.</p>
 
 <h3>Mouse</h3>
 

@@ -14,9 +14,9 @@
 
 <p class="part">Programming Kosmos</p>
 <h1>Lua</h1>
-<p class="lead">Applications on Kosmos are written in Lua, with C for the loops that need it (<a href="c.html">C in an application</a>). This page teaches the language to somebody who already programs in another one, says where it came from and what its authors were after, and what Kosmos leaves out of it. It ends with a small application that uses all of it.</p>
+<p class="lead">Applications on Kosmos are written in Lua, with C for the loops that need it (<a href="c.html">C in an application</a>). This chapter teaches the language to somebody who already programs in another one, says where it came from and what its authors were after, and what Kosmos leaves out of it. It ends with a small application that uses all of it.</p>
 
-<p>Kosmos runs Lua 5.4.8, exactly as its authors released it. The source is in <code>lua/upstream/</code>, and <code>lua.h</code> there says <code>LUA_RELEASE</code> is <code>"Lua 5.4.8"</code>. Everything on this page is true of that version. Lua 5.5 has since come out; Kosmos has not moved to it yet.</p>
+<p>Kosmos runs Lua 5.4.8, exactly as its authors released it. The source is in <code>lua/upstream/</code>, and <code>lua.h</code> there says <code>LUA_RELEASE</code> is <code>"Lua 5.4.8"</code>. Everything in this chapter is true of that version.</p>
 
 <h2>Where Lua comes from</h2>
 
@@ -49,7 +49,7 @@ print(2^10)                      --&gt; 1024.0   (^ is always a float)</pre>
 
 <h3>Strings</h3>
 
-<p>Strings are immutable byte sequences, and they may hold any byte, zero included. <code>..</code> joins two strings into a new one, <code>#s</code> is the length in bytes, and the string library's functions can be called as methods. Changing a string means making another one, and each new string is memory the collector has to take back later. That becomes important further down this page.</p>
+<p>Strings are immutable byte sequences, and they may hold any byte, zero included. <code>..</code> joins two strings into a new one, <code>#s</code> is the length in bytes, and the string library's functions can be called as methods. Changing a string means making another one, and each new string is memory the collector has to take back later. That becomes important further down this chapter.</p>
 
 <pre class="code">local name = "kosmos"
 print(#name, name:upper(), name:sub(1, 3))   --&gt; 6  KOSMOS  kos
@@ -220,7 +220,7 @@ end</pre>
 
 <h2>An example</h2>
 
-<p><b>Laps</b> is a stopwatch that remembers each lap. It shows the three things this page has been about. The stopwatch is a closure that keeps its numbers private, the laps are an array, and the window runs an event loop that asks to be woken twenty times a second while the watch runs. Save it as <code>/Home/laps.lua</code>, and in a Terminal on the desktop:</p>
+<p><b>Laps</b> is a stopwatch that remembers each lap. It shows the three things this chapter has been about. The stopwatch is a closure that keeps its numbers private, the laps are an array, and the window runs an event loop that asks to be woken twenty times a second while the watch runs. Save it as <code>/Home/laps.lua</code>, and in a Terminal on the desktop:</p>
 
 <pre>kosmos&gt; cd /Home
 kosmos&gt; ./laps.lua</pre>
@@ -371,7 +371,7 @@ win:run()</pre>
 <li><a href="ui-kit.html">The UI kit</a> lists every widget; <a href="drawing.html">Drawing</a> covers surfaces and <code>gfx</code>.</li>
 <li><a href="libraries.html">The libraries</a> and <a href="../kits/index.html">The kits</a> are what a program can <code>use</code>.</li>
 <li><a href="c.html">C in an application</a> is for the loop that is worth moving.</li>
-<li><a href="../design/lua-and-c.html">Why Lua, and where C</a> is the design behind this page, with everything that was measured.</li>
+<li><a href="../design/lua-and-c.html">Why Lua, and where C</a> is the design behind this chapter, with everything that was measured.</li>
 </ul>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>

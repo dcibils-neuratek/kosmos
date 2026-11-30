@@ -14,13 +14,13 @@
 
 <p class="part">Programming Kosmos</p>
 <h1>Your first application</h1>
-<p class="lead">A whole application in Lua, with a window, a few widgets, keys and a menu. This page reads it line by line, runs it from the IDE and from the prompt, and installs it where the Deskbar finds it.</p>
+<p class="lead">A whole application in Lua, with a window, a few widgets, keys and a menu. This chapter reads it line by line, runs it from the IDE and from the prompt, and installs it where the Deskbar finds it.</p>
 
 <p>An <em>application</em> in Kosmos is a Lua file that opens a window. There is nothing to compile and nothing to link. The system reads the file and runs it as a process of its own, and the window it asks for appears on Astra, the desktop. Everything the application draws with comes from the UI kit, <code>/Kosmos/Libraries/ui.lua</code>: the window, the buttons, the fonts and the colours of the look the person chose. The application reaches the kit with one line.</p>
 
 <p class="note">If you do not need a window, you do not need an application. A plain Lua file run at the prompt, a script, reaches every kit, server and device an application does. It can record the camera, play a note, fetch a page or post a notification without drawing anything. <a href="programs.html#scripts">Programs</a> shows how.</p>
 
-<p>This page builds one application, <b>Tally</b>, which counts things. It is small enough to read in a minute and has every part a real application has. The <a href="../../ide/index.html">IDE tutorial</a> builds five more, step by step, inside the IDE, and this page is the reference those lessons build on.</p>
+<p>This chapter builds one application, <b>Tally</b>, which counts things. It is small enough to read in a minute and has every part a real application has. The <a href="../../ide/index.html">IDE tutorial</a> builds five more, step by step, inside the IDE, and this chapter is the reference those lessons build on.</p>
 
 <h2>The whole program</h2>
 
@@ -78,7 +78,7 @@ win:add(more)
 win:add(reset)
 win:run()</pre>
 
-<p>That is about forty lines. The rest of this page goes through them in order.</p>
+<p>That is about forty lines. The rest of this chapter goes through them in order.</p>
 
 <h2>The header</h2>
 

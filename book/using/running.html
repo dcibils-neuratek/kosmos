@@ -16,7 +16,7 @@
 <h1>Running Kosmos</h1>
 <p class="lead">How to get Kosmos in front of you: under QEMU, on either of the two architectures it targets, or on a PC from a USB stick or over the network. Then what the first boot shows, how to get from the prompt to the desktop, and where the applications that are not in the image come from.</p>
 
-<p>Kosmos is built on another computer, which this book calls <a href="../programming/testing.html#host">the development host</a>. The host runs the compilers and QEMU, and makes the image a PC boots from. Everything on this page starts there, in a checkout of the source tree, with <code>make</code>.</p>
+<p>Kosmos is built on another computer, which this book calls <a href="../programming/testing.html#host">the development host</a>. The host runs the compilers and QEMU, and makes the image a PC boots from. Everything in this chapter starts there, in a checkout of the source tree, with <code>make</code>.</p>
 
 <h2>What the host needs</h2>
 
@@ -141,7 +141,7 @@ or `devices` for what this machine turned out to be.
 
 kosmos&gt; </pre>
 
-<p>A stick, or a QEMU started with <code>BOOT=wm</code>, prints <code>starting wm</code> next and goes on to the desktop. A loader lists each piece of Astra as it starts, and goes once they have all arrived. There is no login yet. One password, asked for at boot before any window opens, is agreed and not built (<a href="security.html">Security</a>).</p>
+<p>A stick, or a QEMU started with <code>BOOT=wm</code>, prints <code>starting wm</code> next and goes on to the desktop. A loader lists each piece of Astra as it starts, and goes once they have all arrived. Nothing asks for a password (<a href="security.html">Security</a>).</p>
 
 <p>If something did not work, <code>log</code> at the prompt reads every line printed since the boot, the loader's included, and <code>log loader</code> shows the loader's alone.</p>
 

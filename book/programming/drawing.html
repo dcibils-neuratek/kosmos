@@ -18,7 +18,7 @@
 
 <p>Every picture in Kosmos is a <em>surface</em>: a block of 32-bit pixels, <code>0xAARRGGBB</code>, held in memory that belongs to C. A window's two pictures are surfaces, and so are a decoded photograph and the screen. Lua holds a surface as a userdata and calls its methods: <code>fill</code> a rectangle, <code>blit</code> a picture, draw <code>text</code>. Each method runs its loop over pixels in C, in <code>user/kits/gfx/</code>. The <code>gfx</code> table is in every process from the start, so no <code>use</code> is needed.</p>
 
-<p>Most applications never touch a surface. The UI kit's views draw with a context, <code>g</code>, whose calls turn into the same primitives (<a href="ui-kit.html">The UI kit</a>). This page is for a window that draws its own pixels, such as a game, a paint program or a chart, and for pictures made and saved without a window at all.</p>
+<p>Most applications never touch a surface. The UI kit's views draw with a context, <code>g</code>, whose calls turn into the same primitives (<a href="ui-kit.html">The UI kit</a>). This chapter is for a window that draws its own pixels, such as a game, a paint program or a chart, and for pictures made and saved without a window at all.</p>
 
 <h2>Four rules</h2>
 
@@ -243,7 +243,7 @@ end</pre>
 <text class="f" x="680" y="276" text-anchor="end">from hello-win.lua, wm.lua and windowserver.c</text>
 </svg>
 </div>
-<figcaption><b>A window's two pictures.</b> The application makes one region holding two pictures of the window's size and sends it with <code>open</code> (1), and the window manager hands it on to the window server (2). After each frame the application sends <code>commit</code> with the rectangle it changed (3). The window manager swaps which picture is shown, adds that rectangle to the damage, and on its next pass asks the window server to compose (4). Its reply to the commit says which picture to draw into next. The window server reads the shown picture where it lies, in the application's region (5), and composes the damaged part onto the screen (6). The red arrows are messages; the pixels never travel in one. Drawn from <code>user/bin/apps/hello-win.lua</code>, <code>wm.lua</code>'s <code>commit</code> and <code>user/servers/windowserver.c</code>, November 2026.</figcaption>
+<figcaption><b>A window's two pictures.</b> The application makes one region holding two pictures of the window's size and sends it with <code>open</code> (1), and the window manager hands it on to the window server (2). After each frame the application sends <code>commit</code> with the rectangle it changed (3). The window manager swaps which picture is shown, adds that rectangle to the damage, and on its next pass asks the window server to compose (4). Its reply to the commit says which picture to draw into next. The window server reads the shown picture where it lies, in the application's region (5), and composes the damaged part onto the screen (6). The red arrows, numbered 1 to 4, are messages; the pixels never travel in one. Drawn from <code>user/bin/apps/hello-win.lua</code>, <code>wm.lua</code>'s <code>commit</code> and <code>user/servers/windowserver.c</code>, November 2026.</figcaption>
 </figure>
 
 <h2>The GPU, and three dimensions</h2>

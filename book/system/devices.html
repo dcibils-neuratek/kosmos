@@ -30,13 +30,12 @@ whoever made it, and what a particular machine adds is drivers for its
 devices. The ARM side works the same way, with a board's own
 <code>hal/</code>.</p>
 
-<p>It is developed and tested under QEMU, on <code>virt</code> for AArch64
-and <code>q35</code> for x86-64, where every suite runs, and on real PCs,
-laptops and desktops, booted from a stick or over the network.</p>
+<p>It is tested in virtual machines of both architectures, where every
+suite runs, and on real PCs, laptops and desktops, booted from a stick or
+over the network.</p>
 
-<p>On ARM, Kosmos is aimed at boards such as the Raspberry Pi 5, chosen
-because a fast desktop on one is a real result; its <code>hal/</code> is
-still to be written. Kosmos is 64-bit only, and a 32-bit machine is out of scope. That is a limit
+<p>On ARM, Kosmos is aimed at small boards, where a fast desktop is a real
+result, and each board brings a <code>hal/</code> of its own. Kosmos is 64-bit only, and a 32-bit machine is out of scope. That is a limit
 on word size, and both architectures meet it: x86-64 is a second
 instruction set, a different interrupt controller and a different boot, and
 none of it disturbs the 64-bit assumptions.</p>
@@ -49,7 +48,7 @@ behind a common interface; each is written again for its processor.</p>
 
 <p><code>hal/</code> is the other way round: one interface,
 <code>hal/hal.h</code>, and one implementation per board
-(<code>hal/qemu-virt/</code> and <code>hal/pc/</code>, with what both share in
+(one for the generic ARM virtual board and <code>hal/pc/</code>, with what both share in
 <code>hal/virtio/</code> and <code>hal/fwcfg/</code>). Its families: the
 screen (<code>hal_fb_*</code>, <code>hal_cursor_*</code>), keys and the
 pointer, disks (<code>hal_blk_*</code>), the network (<code>hal_net_*</code>),
@@ -93,7 +92,7 @@ description most hardware has, and they are read and adapted freely.</p>
 <dl>
 <dt><code>power/powerbutton.c</code></dt>
 <dd>The first, for a power key wired to an ARM PL061 GPIO controller, as
-QEMU's <code>virt</code> board has it. It does almost nothing on purpose:
+the generic ARM virtual board has it. It does almost nothing on purpose:
 it finds the power key's controller, maps it, claims its interrupt and says
 when the key is pressed, which proved those primitives with a device too
 simple to hide a fault.</dd>
@@ -102,12 +101,11 @@ simple to hide a fault.</dd>
 (<code>/Devices/blocks</code>), USB sound, cameras, MIDI, game pads and
 Bluetooth adapters. Each class is decoded in a file of its own beside it.</dd>
 <dt><code>net/e1000.c</code></dt>
-<dd>Intel's Ethernet controllers, the 82540EM, the 82574L and the I219 among them. Restarted without
-losing connections since November 2026.</dd>
+<dd>Intel's Ethernet controllers, the 82540EM, the 82574L and the I219 among them. It can be restarted
+without losing connections.</dd>
 <dt><code>net/tg3.c</code></dt>
 <dd>Broadcom's Ethernet controllers of the BCM57762's family, read from
-Linux's <code>tg3</code>: written and checked against its decoder's tests,
-and not yet run on real hardware.</dd>
+Linux's <code>tg3</code>, and checked against its decoder's tests.</dd>
 <dt><code>storage/ahci.c</code></dt>
 <dd>SATA disks, through an AHCI controller.</dd>
 <dt><code>display/intelgpu.c</code>, <code>amdgpu.c</code>, <code>backlight.c</code></dt>
@@ -123,15 +121,13 @@ laptop panel on Intel's display engine.</dd>
 bytes into facts, is in a <code>_decode.c</code> file that compiles on the
 host too, so it is tested without the hardware.</p>
 
-<p>Still in the kernel, in <code>hal/</code>: the PC's keyboard controller,
-its HD Audio (the sound itself is mixed by the audio server, a process),
-PCI enumeration, NVMe, and the virtio devices a virtual machine such as QEMU offers: disk, network,
-sound, input, GPU and random numbers. Those still reach userland through
-syscalls (<code>SYS_DISK_*</code>, <code>SYS_NET_*</code>). That is a
-monolithic design inside a microkernel, so they are on the list to
-move. The NVMe driver runs under QEMU's NVMe device, which the test suites
-boot with, and has not yet been tried on real hardware. WiFi is not
-built.</p>
+<p>Some drivers are linked into the kernel, in <code>hal/</code>: the PC's
+keyboard controller, its HD Audio (the sound itself is mixed by the audio
+server, a process), PCI enumeration, NVMe, and the virtio devices a virtual
+machine offers: disk, network, sound, input, GPU and random numbers. They
+reach userland through syscalls (<code>SYS_DISK_*</code>,
+<code>SYS_NET_*</code>). That part is a monolithic design inside a
+microkernel, and the drivers written for Kosmos itself are all processes.</p>
 
 <h2><code>/Devices</code></h2>
 
@@ -160,8 +156,8 @@ x86-64
 <code>hz</code> is the scheduler's clock, 250 ticks a second, which every
 timeout in the system is counted in. <code>counter_hz</code> is the
 processor's counter, used for measuring how long something took, and its
-rate differs by machine: for example, 62.5 MHz on QEMU's ARM board and about
-a gigahertz on its PC. There is no ratio between them to remember, so a number sent to
+rate differs by machine: for example, 62.5 MHz on the ARM virtual board and
+about a gigahertz on an emulated PC. There is no ratio between them to remember, so a number sent to
 another process says in its name which clock it is (<code>wait_ticks</code>,
 never <code>ticks</code>).</p>
 

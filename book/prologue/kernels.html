@@ -14,7 +14,7 @@
 
 <p class="part">Prologue</p>
 <h1>Kernels and microkernels</h1>
-<p class="lead">Every desktop on the last page sits on a kernel, and since the 1980s people have argued about how much of the system should run with complete power over the machine. This page explains that argument for somebody who has never had to think about it, and how I ended up on the side I did.</p>
+<p class="lead">Every desktop in the last chapter sits on a kernel, and since the 1980s people have argued about how much of the system should run with complete power over the machine. This chapter explains that argument for somebody who has never had to think about it, and how I ended up on the side I did.</p>
 
 <h2>What a kernel decides</h2>
 
@@ -76,7 +76,7 @@
 
 <p>All through that argument you could buy a counter-example. QNX, from a small company in Ottawa founded in 1980 by Gordon Bell and Dan Dodge, shipped a microkernel commercially from the early eighties on, and it was fast. It was also predictable, and that is what matters where QNX was used: factory control, medical equipment, and later the computers in a great many cars.</p>
 
-<p>Why QNX was fast and Mach was slow is the most important technical point on this page. QNX's messages are a synchronous rendezvous. The client sends and blocks; the kernel copies the message straight to the waiting server and switches to it; the server replies; the kernel copies the reply back and switches straight back to the client. The kernel queues nothing, because there is nothing to queue. There is very little bookkeeping, and the path from client to server is short and always the same. It comes down to three calls, send, receive and reply.</p>
+<p>Why QNX was fast and Mach was slow is the most important technical point in this chapter. QNX's messages are a synchronous rendezvous. The client sends and blocks; the kernel copies the message straight to the waiting server and switches to it; the server replies; the kernel copies the reply back and switches straight back to the client. The kernel queues nothing, because there is nothing to queue. There is very little bookkeeping, and the path from client to server is short and always the same. It comes down to three calls, send, receive and reply.</p>
 
 <p>And because every driver was a process, QNX could do things a monolithic system couldn't. You could stop the network stack on a running machine and start a fresh one. You could restart a crashed driver and the rest of the system would notice a pause at most.</p>
 
@@ -141,7 +141,7 @@
 
 <p>I have spent most of my working life on monolithic kernels and I think they won fairly. But the things I care about all point to a microkernel. I want a failed driver to be a process that ended, the sound to keep playing while something else breaks, and a kernel small enough to understand completely. The one argument against it was speed, and when I looked closely, that argument was about Mach.</p>
 
-<p>So Nebula is a microkernel shaped like QNX and as minimal as L4: threads, address spaces, synchronous messages and capabilities, and that is the whole list. It has never heard of a file. Its drivers and servers are processes, and since November 2026 a growing number of them come back when they die, among them the network driver, the network stack and the audio server. Each one hands what its clients depended on to the next copy. <a href="../system/nebula.html">Nebula</a> and <a href="../system/servers.html">the servers</a> carry on from here. The price is the one described on this page. Every request is a crossing, and Kosmos is built to make as few of them as it can.</p>
+<p>So Nebula is a microkernel shaped like QNX and as minimal as L4: threads, address spaces, synchronous messages and capabilities, and that is the whole list. It has never heard of a file. Its drivers and servers are processes, and since November 2026 a growing number of them come back when they die, among them the network driver, the network stack and the audio server. Each one hands what its clients depended on to the next copy. <a href="../system/nebula.html">Nebula</a> and <a href="../system/servers.html">the servers</a> carry on from here. The price is the one described in this chapter. Every request is a crossing, and Kosmos is built to make as few of them as it can.</p>
 
 <nav class="trail foot"><a href="../index.html">Contents</a>
   <a href="terminal-to-gui.html">Previous: From the terminal to the GUI</a>

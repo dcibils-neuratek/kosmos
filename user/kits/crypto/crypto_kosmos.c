@@ -343,8 +343,8 @@ static int l_secret_send(lua_State *L)
     struct lock_request *rq = (struct lock_request *)lock_out.data;
     const struct lock_reply *rp = (const struct lock_reply *)lock_back.data;
     struct crypto_secret *fresh = NULL;
-    const char *hint = NULL;
-    size_t hint_bytes = 0;
+    const char *hint = NULL, *name = NULL, *full = NULL;
+    size_t hint_bytes = 0, name_bytes = 0, full_bytes = 0;
     lua_Integer from = 0, notify = -1;
     long called;
 
@@ -359,6 +359,14 @@ static int l_secret_send(lua_State *L)
         if (!lua_isnil(L, -1)) hint = luaL_checklstring(L, -1, &hint_bytes);
         lua_pop(L, 1);          /* the string stays alive in the table */
 
+        lua_getfield(L, 4, "name");
+        if (!lua_isnil(L, -1)) name = luaL_checklstring(L, -1, &name_bytes);
+        lua_pop(L, 1);
+
+        lua_getfield(L, 4, "full");
+        if (!lua_isnil(L, -1)) full = luaL_checklstring(L, -1, &full_bytes);
+        lua_pop(L, 1);
+
         lua_getfield(L, 4, "from");
         if (!lua_isnil(L, -1)) from = luaL_checkinteger(L, -1);
         lua_pop(L, 1);
@@ -368,10 +376,11 @@ static int l_secret_send(lua_State *L)
         lua_pop(L, 1);
     }
 
-    if (hint_bytes > LOCK_HINT_MAX) {
+    if (hint_bytes > LOCK_HINT_MAX || name_bytes > LOCK_NAME_MAX || full_bytes > LOCK_NAME_MAX) {
         crypto_secret_clear(s);
         if (fresh != NULL) crypto_secret_clear(fresh);
-        return luaL_error(L, "secret:send: a hint is at most %d bytes", (int)LOCK_HINT_MAX);
+        return luaL_error(L, "secret:send: a hint is at most %d bytes, a name %d",
+                          (int)LOCK_HINT_MAX, (int)LOCK_NAME_MAX);
     }
 
     memset(&lock_out, 0, sizeof lock_out);
@@ -391,6 +400,14 @@ static int l_secret_send(lua_State *L)
     if (hint != NULL) {
         rq->hint_bytes = (uint32_t)hint_bytes;
         memcpy(rq->hint, hint, hint_bytes);
+    }
+    if (name != NULL) {
+        rq->name_bytes = (uint32_t)name_bytes;
+        memcpy(rq->name, name, name_bytes);
+    }
+    if (full != NULL) {
+        rq->full_bytes = (uint32_t)full_bytes;
+        memcpy(rq->full, full, full_bytes);
     }
 
     crypto_secret_clear(s);
@@ -418,6 +435,8 @@ static int l_secret_send(lua_State *L)
     field(L, "check_ms", rp->check_ms);
     lua_pushboolean(L, rp->forgot != 0);
     lua_setfield(L, -2, "forgot");
+    lua_pushboolean(L, rp->named != 0);
+    lua_setfield(L, -2, "named");
     lua_pushlstring(L, rp->hint, rp->hint_bytes <= LOCK_HINT_MAX ? rp->hint_bytes : 0);
     lua_setfield(L, -2, "hint");
 

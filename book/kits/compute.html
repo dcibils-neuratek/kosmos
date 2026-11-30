@@ -21,7 +21,7 @@
 
 <p>The Compute Kit puts the GPU's arithmetic in a Lua program's hands. A program writes a kernel as text, in Intel's generation 9 instructions and the syntax Mesa's tools print. The kit assembles it in the program's own process, says which line a mistake is on, and hands it to the GPU's driver, which checks it before it may run. The program makes buffers of numbers to read or pixels to write, runs the kernel over a grid of thread groups with up to 256 bytes of constants, and asks whether it is done or waits for it. It can read the GPU's own time for the run from its clock.</p>
 
-<p>Its users are GPU Fractal (<code>user/bin/apps/fractal/</code>), which draws the Mandelbrot set on the GPU beside the same picture on the processor, and Cafesa3D's ray tracer on the GPU, which lays its scene out through <a href="3d.html">the 3D Kit</a>'s <code>gpu_scene</code>. It runs on Intel's GPUs of the Skylake generation (Gen9), such as the HD 530, through <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>. Under QEMU there is no such GPU, and the kit says so.</p>
+<p>Its users are GPU Fractal (<code>user/bin/apps/fractal/</code>), which draws the Mandelbrot set on the GPU beside the same picture on the processor, and Cafesa3D's ray tracer on the GPU, which lays its scene out through <a href="3d.html">the 3D Kit</a>'s <code>gpu_scene</code>. It runs on Intel's GPUs of the Skylake generation (Gen9), such as the HD 530, through <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>. On a machine with no such GPU, a virtual machine among them, the kit says so.</p>
 
 <h2>Reaching it</h2>
 

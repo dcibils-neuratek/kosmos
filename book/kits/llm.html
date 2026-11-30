@@ -23,7 +23,7 @@
 
 <p>A model is a gigabyte or more, and one copy of it is enough, so <b>the kit runs in one process</b>. That process is the LLM server, <code>/Running/llm</code>, which holds the model and answers every application that asks. Programs never link the kit. They ask the server, through <code>/Kosmos/Libraries/llm.lua</code>. Xavier was the first to do so, and <code>llm</code> and <code>xavier</code> at the prompt are the others.</p>
 
-<p class="note"><b>What a machine needs.</b> A model file in <code>/Home/Models</code> (or in <code>/Models</code>, a drive of their own, when the machine was started with one), and a disk, because init starts the LLM server only where there is one. Under QEMU with no disk there is no server, and every call below says so.</p>
+<p class="note"><b>What a machine needs.</b> A model file in <code>/Home/Models</code> (or in <code>/Models</code>, a drive of their own, when the machine was started with one), and a disk, because init starts the LLM server only where there is one. On a machine with no disk there is no server, and every call below says so.</p>
 
 <h2>Reaching it</h2>
 
