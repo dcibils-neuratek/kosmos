@@ -1143,7 +1143,9 @@ actions, with the files it names):
   describes the menu as it ends up.
 - **R2. The eight TinyGL demos out of the menu** (`gl*.lua`,
   `gldemo.lua`); the IDE's examples keep them, and one *GL Demos* entry
-  returns on Zink after G4.
+  returns on Zink after G4. **Built in 0.12.180**: the eight wrappers and
+  `gldemo.lua` deleted; Solar System takes GL Gears' place in the push
+  screenshot.
 - **R3. The header bugs**: Launcher Editor out of the menu (it opens
   nothing without a launcher), Flight `kind game` for game mode,
   Shortcuts a section, one application for `.md`.

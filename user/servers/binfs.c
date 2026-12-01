@@ -377,8 +377,8 @@ static bool is_folder(const char *dir, size_t dlen)
  * An application's place is its `section`, `applications` when it says
  * none, with the first letter made a capital - the word a person reads in
  * the menu, as the Deskbar wrote it when it copied these into every home -
- * and a group after a slash is a submenu: `demos/GLDemos` puts `glgears`
- * at `Demos/GLDemos/glgears`. Not the Deskbar itself, which is not
+ * and a group after a slash is a submenu: `development/Documentation`
+ * puts the cheat sheet at `Development/Documentation/cheatsheet`. Not the Deskbar itself, which is not
  * something you start, and not `section none` - a window something else
  * opens with a file in it, which has nothing to show opened from a menu.
  *

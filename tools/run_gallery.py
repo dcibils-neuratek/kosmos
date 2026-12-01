@@ -171,7 +171,7 @@ ABS = 32767
 # disk and runs in `media.elf` (`docs/player.md` P5), as Video does, and the
 # gallery has no disk - `x86-player` draws it instead.
 OPEN = ["tracker", "gallery", "preferences", "terminal", "calc",
-        "glgears", "machine", "sysmon", "llmmon", "cube3d",
+        "solar", "machine", "sysmon", "llmmon", "cube3d",
         "cafesa3d:--rendered", "ide:/Kosmos/Libraries/files.lua",
         "texteditor:/Temporary/Grooves.md", "groove:--play", "servers",
         "writer:/Temporary/Gallery.write", "passwords", "maps", "sandboxes",

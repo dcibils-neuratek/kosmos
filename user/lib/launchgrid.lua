@@ -103,8 +103,8 @@ end
 -- filter", "right now we have 53 apps all at once which makes find one
 -- fairly hard"): All, then each of the menu's folders that holds an
 -- application, in `order` - the menu's own, Diego's (`deskbarmenu.lua`'s
--- `SECTION_ORDER`) - its folders inside folded into it, so the GL demos are
--- Demos'. `item.section` is the folder at the top of the menu; a folder
+-- `SECTION_ORDER`) - its folders inside folded into it, so the pages in
+-- Documentation are Development's. `item.section` is the folder at the top of the menu; a folder
 -- `order` does not name comes after, as the items have it.
 --
 grid.ALL = "All"

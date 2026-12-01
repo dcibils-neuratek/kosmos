@@ -45804,3 +45804,16 @@ folder a person made does.
 - **One fault on the way**: JetSki's private window, a page the menu
   opens (`user/pages/jetski-private.page`), still said `applications`, so
   a tenth section shipped with one item in it. It is in Internet.
+
+## 18.1084 The GL demos out of the menu - the app review's R2
+
+**In short.** The eight TinyGL demos are gone from the menu, and the
+sixteen-line wrappers that put them there with them. The IDE's Examples
+keep the same eight as C projects, so they can still be opened and run;
+one GL Demos entry comes back on Zink after G4.
+
+- **`x86-queries`, 38 checks**: the shipped menu's submenu is now checked
+  on Development's Documentation, which holds the cheat sheet.
+- **`x86-tcc`, `x86-display-3`, `host`** pass unchanged. The push
+  screenshot and the Book's desktop picture open Solar System where they
+  opened GL Gears.

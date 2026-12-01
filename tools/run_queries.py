@@ -239,8 +239,10 @@ def main():
             'local t = a("/Kosmos/Deskbar/Work/tracker") '
             'local wrote = fs.write("/Kosmos/Deskbar/Work/mine", "") '
             'print("K-DESKBAR", table.concat(fs.list("/Kosmos/Deskbar") or {}, ","), '
-            't.kind, t.program, t.icon, a("/Kosmos/Deskbar/Demos/GL Demos").kind, '
-            'a("/Kosmos/Deskbar/Demos/GL Demos/glgears").kind, '
+            # The submenu is Development's Documentation since the GL demos
+            # left the menu (the app review's R2, 1 December 2026).
+            't.kind, t.program, t.icon, a("/Kosmos/Deskbar/Development/Documentation").kind, '
+            'a("/Kosmos/Deskbar/Development/Documentation/cheatsheet").kind, '
             'fs.getattr("/Kosmos/Deskbar/Work/deskbar") == nil, '
             'fs.getattr("/Kosmos/Deskbar/Work/info") == nil, not wrote, '
             # Each one's name for a person (`kosmos: name`, 3 October): the
@@ -390,7 +392,7 @@ def main():
                           "launcher true true true [System Monitor] [true] [About This Machine] "
                           "/Kosmos/Apps/JetSki/jetski.lua /Kosmos/Documentation/cheatsheet.html [Cheat Sheet]",
              "/Kosmos/Deskbar was not the shipped menu - its nine sections, "
-             "Tracker a launcher of its own path and picture, GL Demos a "
+             "Tracker a launcher of its own path and picture, Documentation a "
              "submenu, no Deskbar and no Info, nothing written into it, and "
              "each application's name for a person carried as its title"),
             ("D-DATED", "integer true",

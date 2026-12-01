@@ -437,6 +437,7 @@ lock.
 - **0.12.179, nine sections** (the app review's R1): Media, Graphics &
   3D, Work, Internet, Games, Demos, Development, System, Preferences.
   18.1083. The whole gate runs over R1 to R4 before a push.
+- **0.12.180, the GL demos out of the menu** (R2). 18.1084.
 - **After it, agreed 1 December**: the icon sheet (a dozen icons in two or
   three styles, for Diego to choose), then the app review R1-R10
   (`docs/apps-review.md`), one revision each, R9 designed first.

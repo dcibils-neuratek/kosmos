@@ -83,7 +83,7 @@ APPS = [
     ("ide:/Kosmos/Libraries/files.lua", "ide"), ("gallery", "gallery"),
     ("hello-win", "hello-win"), ("sysbench", "sysbench"),
     ("notifications", "notifications"), ("launchpad", "launchpad"),
-    ("glgears", "glgears"), ("cube3d", "cube3d"), ("fractal", "fractal"),
+    ("cube3d", "cube3d"), ("fractal", "fractal"),
     ("solar", "solar"), ("plasma", "plasma"), ("blocks", "blocks"),
 ]
 
@@ -96,7 +96,7 @@ SETTLE = {"jetski": 120, "cafesa3d": 45, "flight": 60, "maps": 30, "ide": 20,
 # The desktop picture's windows.
 DESKTOP = ["tracker", "terminal", "sysmon", "maps", "cafesa3d:--rendered",
            "ide:/Kosmos/Libraries/files.lua", "groove:--play", "writer:/Temporary/Gallery.write",
-           "calc", "machine", "glgears", "Music"]
+           "calc", "machine", "solar", "Music"]
 
 LOOK = (
     'local theme = use("/Kosmos/Libraries/theme.lua")\n'

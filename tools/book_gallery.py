@@ -48,7 +48,7 @@ SECTIONS = [
         ("ide", "Kosmos IDE"), ("gallery", "Widget Gallery"), ("hello-win", "Hello Window"),
         ("sysbench", "System Benchmark")]),
     ("Demos", [
-        ("glgears", "Gears"), ("cube3d", "Cube"), ("fractal", "GPU Fractal"),
+        ("cube3d", "Cube"), ("fractal", "GPU Fractal"),
         ("solar", "Solar System"), ("plasma", "Plasma"), ("blocks", "Falling Blocks")]),
     ("Parts of the desktop", [
         ("launchpad", "The launcher pad"), ("notifications", "Notifications")]),
