@@ -9902,7 +9902,10 @@ def check_icon_sizes(guest):
 
             low = lowest_ink(w, h, px)
 
-            return (w, h, px) if low and strip + 40 < low < strip + 600 \
+            # Short is above the bottom of the screen, where the black
+            # column ends: since 1 December the desktop carries seven
+            # launchers, and at 64 points they reach about 730.
+            return (w, h, px) if low and strip + 40 < low < h - 100 \
                 else None
 
         return settle(

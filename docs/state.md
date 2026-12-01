@@ -444,6 +444,7 @@ lock.
   have passed the whole gate.
 - **0.12.183, Kosmos's own icons** (Enamel, 71, `tools/icons.py`,
   `docs/icons.html`), the Haiku set removed. 18.1087. Next: R5's merges.
+- **0.12.184, Terminal, JetSki and System Monitor on the desktop**. 18.1088.
 - **After it, agreed 1 December**: the icon sheet (a dozen icons in two or
   three styles, for Diego to choose), then the app review R1-R10
   (`docs/apps-review.md`), one revision each, R9 designed first.

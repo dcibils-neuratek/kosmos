@@ -204,39 +204,37 @@ if backdrop then
     if not ok then print("tracker: no cheat sheet: " .. tostring(why)) end
   end
 
-  local drive = files.join(where, "Drive")
+  --
+  -- **The launchers on the desktop**, each put back when it is missing:
+  -- Drive; the Kosmos Book (`roadmap.md`, agreed 29 November 2026: "the
+  -- Kosmos Book shortcut should be always in the destkop to launch it
+  -- easily with the browser"), on an image that carries the book - the
+  -- lean one does not (`BOOK`); and the applications used most, so they
+  -- are there from the first boot (Diego, 1 December 2026: "can we add to
+  -- the desltop the most used apps so they are available right away" -
+  -- Terminal, the browser, the Trash and System Monitor; the Trash was
+  -- already there). Each is made only when what it opens is on this
+  -- machine: JetSki is installed on the disk, not carried in the image.
+  --
+  local function launcher(name, attrs, needs)
+    local path = files.join(where, name)
 
-  if not fs.getattr(drive) then
-    local ok, why = fs.write(drive, "")
+    if fs.getattr(path) or not fs.getattr(needs or attrs.program) then return end
 
-    if ok then
-      ok, why = fs.setattr(drive, { kind = "launcher", type = "launcher",
-                                    program = "/Kosmos/Apps/tracker.lua",
-                                    args = "/", icon = "drive" })
-    end
+    attrs.kind, attrs.type = "launcher", "launcher"
+    local ok, why = fs.write(path, "")
 
-    if not ok then print("tracker: no Drive: " .. tostring(why)) end
+    if ok then ok, why = fs.setattr(path, attrs) end
+
+    if not ok then print(("tracker: no %s: %s"):format(name, tostring(why))) end
   end
 
-  --
-  -- **The Kosmos Book**, a launcher for `book` (`roadmap.md`, agreed 29
-  -- November 2026: "the Kosmos Book shortcut should be always in the
-  -- destkop to launch it easily with the browser"), put back like Drive -
-  -- on an image that carries the book: the lean one does not (`BOOK`).
-  --
-  local book = files.join(where, "The Kosmos Book")
-
-  if not fs.getattr(book) and fs.getattr("/Kosmos/Documentation/book/index.html") then
-    local ok, why = fs.write(book, "")
-
-    if ok then
-      ok, why = fs.setattr(book, { kind = "launcher", type = "launcher",
-                                   program = "/Kosmos/Apps/book.lua",
-                                   icon = "book" })
-    end
-
-    if not ok then print("tracker: no Kosmos Book: " .. tostring(why)) end
-  end
+  launcher("Drive", { program = "/Kosmos/Apps/tracker.lua", args = "/", icon = "drive" })
+  launcher("The Kosmos Book", { program = "/Kosmos/Apps/book.lua", icon = "book" },
+           "/Kosmos/Documentation/book/index.html")
+  launcher("Terminal", { program = "/Kosmos/Apps/terminal.lua", icon = "terminal" })
+  launcher("JetSki", { program = "/Kosmos/Apps/JetSki/jetski.lua", icon = "jetski" })
+  launcher("System Monitor", { program = "/Kosmos/Apps/sysmon.lua", icon = "sysmon" })
 
   made, why = files.make_folder(files.TRASH)
 

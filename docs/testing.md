@@ -45881,3 +45881,17 @@ that the checks which read colours read the new ones.
     load and passed alone, as `x86-player` does (18.1086).
 - **`assets2c.py`**: every icon is attributed to `LICENSE`, the
   project's own, by the line in its PNG; none is reported unlicensed.
+
+## 18.1088 The most used applications on the desktop
+
+**In short.** Tracker puts launchers for Terminal, JetSki and System
+Monitor on the desktop beside Drive, the Kosmos Book and the Trash, each
+put back when missing and each only when what it opens is there. The five
+are made by one function now, where Drive and the Book were two copies.
+
+- **`x86-display-4`**: the desktop's first column must end short of the
+  screen's bottom, which is how it tells a column of icons from the black
+  one the earlier phases leave. It said within 600 pixels of the top,
+  and seven launchers at 64 points reach about 730; it says 100 above the
+  bottom now. 76 checks pass.
+- The other 19 suites the change reaches passed (3:52).

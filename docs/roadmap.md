@@ -14615,3 +14615,5 @@ Most likely a control that takes the wheel for itself - the wallpapers'
 gallery - coming under the pointer as the page moves. To fix: a control
 that cannot scroll gives the wheel back to the page.
 
+
+**The most used applications on the desktop - ASKED and BUILT 1 December 2026** (Diego: "can we add to the desltop the most used apps so they are available right away", naming Terminal, the browser, the Trash and System Monitor). Tracker puts a launcher for Terminal, JetSki and System Monitor on the desktop beside Drive, the Kosmos Book and the Trash, each put back when missing as Drive is, and JetSki's only where it is installed (0.12.184).
