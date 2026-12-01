@@ -1122,6 +1122,50 @@ local function lock_sheet(what)
         (type(r) == "table" and r.ok) and "asked for" or "refused"))
 end
 
+--
+-- **Over the network** (`docs/ssh.md` S6): this machine's SSH key, to
+-- compare with what `ssh` printed the first time, and the keys let in -
+-- each with a Remove, and a field to paste the line of an
+-- `id_ed25519.pub` into. The window manager holds the keyring's `ssh`
+-- door and answers; nothing here is secret, a key let in being public.
+--
+local ssh_now = {}
+local ssh_said = nil
+
+local function read_ssh()
+  local r = fs.send("/Running/wm", { type = "ssh_state" })
+
+  ssh_now = (type(r) == "table" and r.ok) and r or {}
+  return ssh_now
+end
+
+local function ssh_group()
+  local r = read_ssh()
+  local items = {}
+
+  if not r.ok then return nil end
+
+  print(("preferences ssh: host %s, %d key%s let in"):format(tostring(r.host),
+        #(r.keys or {}), #(r.keys or {}) == 1 and "" or "s"))
+
+  -- The fingerprint as the note, where its 50 characters have the row's
+  -- width; what ssh prints the first time it connects, to compare.
+  items[#items + 1] = { label = "This machine's key", kind = "value",
+                        note = r.host or tostring(r.error or "The keyring did not answer"),
+                        value = r.host and "Ed25519" or "" }
+
+  for _, k in ipairs(r.keys or {}) do
+    items[#items + 1] = { label = tostring(k.name), note = tostring(k.fingerprint),
+                          kind = "ssh_key", name = k.name }
+  end
+
+  items[#items + 1] = { label = "Let a key in",
+                        note = ssh_said or "Paste the line of an id_ed25519.pub, then Return",
+                        kind = "ssh_add" }
+
+  return { name = "Over the network", items = items }
+end
+
 local function lock_buttons(list)
   local row = ui.view{ x = 0, y = 0, w = 0, h = 26 }
   local bx = 0
@@ -1161,6 +1205,37 @@ local function control_for(it, x, y, changed)
 
     it.note = "The keyring did not answer"
     return nil
+  end
+
+  if it.kind == "ssh_key" then
+    local btn = ui.button{ x = x, y = y, w = gfx.measure("Remove") + 28, h = 26, text = "Remove",
+                           on_click = function()
+                             local r = fs.send("/Running/wm", { type = "ssh_forbid", name = it.name })
+
+                             ssh_said = (type(r) == "table" and r.ok) and (it.name .. " is no longer let in")
+                                        or ("Not removed: " .. tostring(type(r) == "table" and r.error or r))
+                             print("preferences: " .. ssh_said)
+                             rebuild()
+                           end }
+
+    btn.ssh_key = it.name
+    return btn
+  end
+
+  if it.kind == "ssh_add" then
+    local f = ui.field{ x = x, y = y, w = 220, text = "", hint = "ssh-ed25519 AAAA...",
+                        on_enter = function(_, text)
+                          local r = fs.send("/Running/wm", { type = "ssh_allow", line = text })
+
+                          ssh_said = (type(r) == "table" and r.ok)
+                                     and ("Let in: " .. tostring(r.name))
+                                     or ("Not let in: " .. tostring(type(r) == "table" and r.error or r))
+                          print("preferences: " .. ssh_said)
+                          rebuild()
+                        end }
+
+    f.ssh_add = true
+    return f
   end
 
   if it.kind == "lock_at_boot" then
@@ -1694,6 +1769,12 @@ rebuild = function()
     if #apps.items > 0 then groups[#groups + 1] = apps end
   end
 
+  if showing == "lock" then
+    local g = ssh_group()
+
+    if g then groups[#groups + 1] = g end
+  end
+
   for gi, group in ipairs(groups) do
     if gi > 1 then y = y + CARD_NEXT end
 
@@ -1794,6 +1875,9 @@ rebuild = function()
         elseif it.kind == "lock_at_boot" then
           print(("preferences lock switch at %d,%d"):format(SIDE + c.x + c.w // 2,
                 c.y + c.h // 2))
+        elseif c.ssh_key or c.ssh_add then
+          print(("preferences ssh %s at %d,%d"):format(c.ssh_add and "field" or ("remove " .. c.ssh_key),
+                SIDE + c.x + c.w // 2, c.y + c.h // 2))
         end
       elseif taken > 0 then
         local shown = ui.label{ x = right - taken, y = y + (h - ch) // 2,

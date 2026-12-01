@@ -13438,7 +13438,9 @@ a roadmap question; nothing decided. What it would take, honestly:
   and its exit status, a terminal, `ssh-keys`, `remoteshell.lua` shared
   with telnetd, and the suite `x86-sshd` with the Mac's `ssh`. **S5,
   SFTP, built in 0.12.172** (18.1078): `scp`, `scp -r` and `sftp` from the
-  Mac, the file bytes through a region.
+  Mac, the file bytes through a region. **S6, built in 0.12.173**
+  (18.1079): SSH's row in the Servers window, and *Over the network* on
+  Preferences' Lock page - the host key, the keys let in, Remove, paste.
 - **Get Info**, and editing attributes from the desktop. The query engine
   works and nothing writes an attribute, so the search box finds only what
   `attr` put there.

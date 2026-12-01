@@ -417,7 +417,10 @@ lock.
 - **0.12.172, SFTP** (SSH S5): `scp`, `scp -r` and `sftp` from the Mac,
   a file's bytes through a region and never a Lua string. `x86-sshd`, 21
   checks. 18.1078.
-- **Next**: SSH's S6 to S8; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
+- **0.12.173, SSH in the windows** (S6): the Servers window's SSH row,
+  started at boot when kept; Preferences' Lock page shows the host key
+  and the keys let in, with Remove and a field to paste one. 18.1079.
+- **Next**: SSH's S7 and S8; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
   when Diego wants to try the login there.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about

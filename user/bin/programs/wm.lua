@@ -5013,6 +5013,67 @@ handlers.lock_sheet = function(req)
   return { ok = OUT.lock.show("preferences", mode, what) }
 end
 
+--
+-- **The Lock page's *Over the network*** (`docs/ssh.md` S6): this machine's
+-- SSH key and the keys let in, from the keyring's `ssh` door, which the
+-- window manager holds to start `sshd` and to answer this. Preferences
+-- holds no door: it asks here, and a key let in is a public key, so
+-- nothing secret passes. A key added is the line of an `id_ed25519.pub`.
+--
+-- In a block of its own: the main chunk is at Lua's 200 locals.
+do
+  local ssh_kit = nil
+
+  local function ssh_kit_ready()
+    if not ssh_door then return nil end
+    ssh_kit = ssh_kit or use("/Kosmos/Kits/ssh")
+    return ssh_kit
+  end
+
+  handlers.ssh_state = function()
+    local kit = ssh_kit_ready()
+
+    if not kit then return { ok = false, error = "no ssh door" } end
+
+    local host, why = kit.host(ssh_door)
+
+    return { ok = true, host = host, error = host == nil and tostring(why) or nil,
+             keys = kit.keys(ssh_door) }
+  end
+
+  handlers.ssh_allow = function(req)
+    local kit = ssh_kit_ready()
+
+    if not kit then return { ok = false, error = "no ssh door" } end
+
+    local line = type(req.line) == "string" and req.line:match("^%s*(.-)%s*$") or ""
+    local name = type(req.name) == "string" and req.name or ""
+
+    -- Its name, when none is given: the comment at the line's end - what
+    -- `ssh-keygen` writes there is `user@machine` - or the next free number.
+    if name == "" then name = line:match("^%S+%s+%S+%s+(%S+)") or "" end
+    if name == "" then name = "key " .. (#kit.keys(ssh_door) + 1) end
+
+    local fingerprint, why = kit.allow(ssh_door, name, line)
+
+    print(("wm: ssh key %s %s"):format(name, fingerprint and "let in" or ("refused: " .. tostring(why))))
+    return { ok = fingerprint ~= nil, name = name, fingerprint = fingerprint,
+             error = fingerprint == nil and tostring(why) or nil }
+  end
+
+  handlers.ssh_forbid = function(req)
+    local kit = ssh_kit_ready()
+
+    if not kit then return { ok = false, error = "no ssh door" } end
+
+    local name, why = kit.forbid(ssh_door, tostring(req.name or ""))
+
+    print(("wm: ssh key %s %s"):format(tostring(req.name),
+          name and "no longer let in" or ("not removed: " .. tostring(why))))
+    return { ok = name ~= nil, error = name == nil and tostring(why) or nil }
+  end
+end
+
 handlers.lock_idle = function(req)
   OUT.lock.set_idle(req.minutes)
   return { ok = true }

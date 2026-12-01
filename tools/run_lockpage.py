@@ -16,6 +16,9 @@ in at boot.
   3. **Measure**: the page shows what a check costs on this machine.
   4. **Remove...**: the password, and the page says there is none; the
      Set Password... button is back.
+  5. **Over the network** (`docs/ssh.md` S6): the page shows the machine's
+     SSH key as `sshd` does; a key of the Mac's own, its line typed into
+     the field, is let in and listed with a Remove, and Remove takes it out.
 
 Its control is `--cancel`: Change's sheet is closed with Escape instead of
 answered, so step 1 fails.
@@ -47,6 +50,25 @@ PREFS = ('local r = fs.send("/Running/wm", { type = "launch", '
          'print("PREFS " .. tostring(r and r.ok))\n')
 
 
+def keyline(work):
+    """A fresh Ed25519 key's public line, `ssh-keygen`'s, named the-mac."""
+    key = os.path.join(work, "id_ed25519")
+    subprocess.run(["/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "the-mac",
+                    "-f", key], check=True)
+    with open(key + ".pub") as f:
+        return f.read().strip()
+
+
+# A key's line, as QEMU's keys: base64 has capitals, + and /.
+KEYS = {"-": "minus", " ": "spc", "+": "shift-equal", "/": "slash", "=": "equal",
+        "@": "shift-2", ".": "dot"}
+
+
+def typed_line(guest, text):
+    for ch in text:
+        guest.sendkey(KEYS.get(ch) or ("shift-" + ch.lower() if ch.isupper() else ch))
+
+
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") \
         else "build/x86_64/kosmos.elf"
@@ -69,7 +91,9 @@ def main():
 
     R.X86_ARGS = R.without_word(R.X86_ARGS, "lock")
     R.QEMU_ARGS = R.without_word(R.QEMU_ARGS, "lock")
-    extra = ["-fw_cfg", "name=opt/kosmos/locktest,string=1"]
+    extra = ["-fw_cfg", "name=opt/kosmos/locktest,string=1",
+             # sshd, for step 5's host key; nothing connects to it.
+             "-fw_cfg", "name=opt/kosmos/sshd,string=22"]
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
     guest = S.boot(image, telnet, web, extra=extra)
     size = {}
@@ -245,6 +269,34 @@ def main():
         check(none is not None and back is not None,
               "the page did not say there is no password, with Set Password...",
               guest.seen[mark:])
+        time.sleep(1.5)
+
+        # 5. Over the network: the host key, a key let in, and removed.
+        host = re.search(r"sshd: on port \d+, at \S+, host key (\S+)", guest.seen)
+        page = re.findall(r"preferences ssh: host (\S+), 0 keys let in", guest.seen)
+        check(host is not None and page and page[-1] == host.group(1),
+              "the page's SSH key was not sshd's", guest.seen[-3000:])
+        line = keyline(work)
+        mark = len(guest.seen)
+        field = place(r"preferences ssh field at (\d+),(\d+)", 0)
+        if field:
+            click(*field)
+            time.sleep(0.5)
+            typed_line(guest, line)
+            guest.sendkey("ret")
+        let = K.wait_line(guest, r"wm: ssh key the-mac let in", mark, 30)
+        listed = place(r"preferences ssh remove the-mac at (\d+),(\d+)", mark, 20)
+        check(field is not None and let is not None and listed is not None
+              and re.search(r"preferences ssh: host \S+, 1 key let in", guest.seen[mark:]),
+              "a key typed into the field was not let in and listed", guest.seen[mark:])
+        time.sleep(1.5)
+        mark = len(guest.seen)
+        if listed:
+            click(*listed)
+        out = K.wait_line(guest, r"wm: ssh key the-mac no longer let in", mark, 30)
+        empty = K.wait_line(guest, r"preferences ssh: host \S+, 0 keys let in", mark, 20)
+        check(out is not None and empty is not None, "Remove did not take the key out",
+              guest.seen[mark:])
     finally:
         with open(os.path.join(work, "boot.log"), "w") as f:
             f.write(guest.seen)
@@ -259,7 +311,8 @@ def main():
     print("PASS: Preferences' Lock page, %d checks (the page as the keyring stands, Change "
           "Password... refusing a wrong old one and taking the right one, the new one at "
           "Super+L, signing in at boot turned on by its switch and a cancelled sheet changing "
-          "nothing, a check's cost measured, Remove... and Set Password... back)" % checks)
+          "nothing, a check's cost measured, Remove... and Set Password... back, and the SSH "
+          "key and a key let in and removed)" % checks)
     return 0
 
 

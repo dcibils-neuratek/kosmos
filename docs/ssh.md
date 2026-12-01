@@ -356,7 +356,17 @@ next is written.
   status 0 when the client sends EOF**, as OpenSSH's `sftp-server` does:
   without the status `scp` reported failure after every byte had arrived.
 - **S6. The Servers window and the Lock page**: the Command line row for
-  SSH, the fingerprint and the keys let in on the Lock page.
+  SSH, the fingerprint and the keys let in on the Lock page. **Built on 1
+  December.** The Servers window has a second Command line, *SSH*, on the
+  Telnet page's shape: Running, the port, how a connection signs in, Start
+  with the machine (which the shell honours at boot, as it does Telnet's,
+  unless the boot word started `sshd` already), the host key's
+  fingerprint, and the sessions with a Disconnect each. Preferences' Lock
+  page has a card, *Over the network*: this machine's key, each key let in
+  with a Remove, and a field a key's line is pasted into, named by its
+  comment. Preferences holds no door; the window manager, which holds the
+  keyring's `ssh` door already, answers it (`ssh_state`, `ssh_allow`,
+  `ssh_forbid`). In `x86-lockpage` and `x86-servers`.
 - **S7. A terminal in the Terminal**: the VT Kit, held to sessions of
   `vi`, `top` and `less` recorded from an xterm, in `tools/test_vt.c`; the
   Terminal's grid; `CON_OP_SIZE` and its pulse. A suite runs a program that

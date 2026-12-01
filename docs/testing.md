@@ -45644,3 +45644,22 @@ rmdir and `ls`, the file got back the same and the folder gone after.
   start for `fs.write_from_at`, which writes from there, so a write
   larger than the read area could have overlapped itself; the kit
   refuses one over 256 KB (OpenSSH writes 32 KB).
+
+## 18.1079 SSH in the Servers window and on the Lock page - SSH S6
+
+**In short.** SSH can be turned on, kept to start with the machine, and
+watched from the Servers window, and the keys that may sign in are
+managed on Preferences' Lock page, without the prompt.
+
+- `x86-lockpage` grew from 16 checks to 19. The boot starts `sshd`; the
+  page's *Over the network* shows the host key `sshd` printed; a fresh
+  key's line from the Mac's `ssh-keygen`, typed into the field, is let in
+  as `the-mac` and listed with a Remove; Remove takes it out and the page
+  says no keys again.
+- `x86-servers`: the window's state line has SSH's row stopped on the
+  first boot, and the second boot - SSH kept on port 2222 - starts `sshd`
+  there by itself.
+
+**One thing on the way:** `wm.lua`'s main chunk is at Lua's 200 locals,
+and the handlers' two locals failed `luacheck` with "too many local
+variables". They live in a `do` block of their own.

@@ -6383,15 +6383,17 @@ query. `find` and `watch` are built on exactly these two calls.
                                          quote(tostring(c.folder or "/Home/www")))
       end,
       telnet = function(c) return "telnetd", tostring(tonumber(c.port) or 23) end,
+      ssh = function(c) return "sshd", tostring(tonumber(c.port) or 22) end,
     }
 
     -- Not the screen's: the window manager starts `vncd` when it starts,
     -- since it is what lends it the desktop (`wm.lua`, `remote`).
-    for _, id in ipairs({ "web", "telnet" }) do
+    for _, id in ipairs({ "web", "telnet", "ssh" }) do
       local c = servers[id]
 
       if type(c) == "table" and c.at_start == true
-         and not (id == "telnet" and telnet_port and telnet_port ~= "") then
+         and not (id == "telnet" and telnet_port and telnet_port ~= "")
+         and not (id == "ssh" and ssh_port and ssh_port ~= "") then
         local program, argument = STARTS[id](c)
 
         out("starting " .. program .. " " .. argument .. "\n")

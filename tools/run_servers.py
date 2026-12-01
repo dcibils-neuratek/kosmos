@@ -51,7 +51,9 @@ PROBES = {
     "keep.lua": ('fs.send("/Home/Preferences", { type = "mkdir" })\n'
                  'fs.write("/Home/Preferences/servers", { web = { port = 8080, '
                  'folder = "/Home/www", at_start = true }, '
-                 'vnc = { port = 5900, at_start = true, password = "" } })\n'
+                 'vnc = { port = 5900, at_start = true, password = "" }, '
+                 # And SSH's row, kept as its page keeps it (`docs/ssh.md` S6).
+                 'ssh = { port = 2222, at_start = true } })\n'
                  # And a quiet desktop for the second boot: Processes re-sorts
                  # every second, and two rows that swap and swap back between
                  # two screendumps pass for still while a frame caught them
@@ -713,6 +715,7 @@ def main():
         said["open"] = session.run("open servers").decode(errors="replace")
         guest.wait_for("servers: web=", "the Servers window's first look")
         guest.wait_for("telnet=running · 1 session", "the window seeing this session")
+        guest.wait_for("ssh=stopped|vnc=", "the window's SSH row, sshd not running")
         said["keep"] = session.run("/Home/keep.lua").decode(errors="replace")
 
         said["vncd"] = session.run("open vncd").decode(errors="replace")
@@ -854,6 +857,8 @@ def main():
         guest.wait_for("net: an address from DHCP", "a lease")
         guest.wait_for("starting httpd 8080 /Home/www", "the web server started at boot")
         guest.wait_for("vncd: on port 5900", "the screen's server started at boot")
+        guest.wait_for("starting sshd 2222", "SSH kept to start with the machine")
+        guest.wait_for("sshd: on port 2222", "sshd listening on the port kept")
 
         for _ in range(20):
             try:

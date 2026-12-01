@@ -84,7 +84,7 @@ local function publish()
     end
   end
 
-  net:publish{ sessions = list }
+  net:publish{ sessions = list, fingerprint = fingerprint, port = port }
 end
 
 --------------------------------------------------------------------------

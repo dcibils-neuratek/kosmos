@@ -7,7 +7,7 @@
 -- Every network server this machine can run, in one window.
 --
 --   wm servers
---   wm servers:telnet        open on that server's page
+--   wm servers:telnet        open on that server's page (ssh, vnc, web)
 --   wm servers:sharing       File sharing: folders of /Home over SMB
 --
 -- **As `docs/servers.html` draws it**, and Diego's word on the drawing:
@@ -75,6 +75,11 @@ local SERVERS = {
     defaults = { port = 23, at_start = true },
     args = function(c) return tostring(c.port) end,
     reach = function(a, c) return ("telnet %s%s"):format(a, c.port == 23 and "" or (" " .. c.port)) end },
+  { id = "ssh", name = "Command line", icon = "run", program = "sshd",
+    what = "SSH", status = "/Temporary/sshd/status", log = "/Temporary/sshd/log",
+    defaults = { port = 22, at_start = true },
+    args = function(c) return tostring(c.port) end,
+    reach = function(a, c) return ("ssh %s%s"):format(a, c.port == 22 and "" or (" -p " .. c.port)) end },
   { id = "vnc", name = "Screen", icon = "display", program = "vncd",
     what = "VNC", status = "/Temporary/vncd/status", log = "/Temporary/vncd/log",
     defaults = { port = 5900, at_start = true, password = "", control = false },
@@ -350,7 +355,7 @@ local function state_of(s)
                                                      status.refused or 0), status
   end
 
-  if s.id == "telnet" then
+  if s.id == "telnet" or s.id == "ssh" then
     local n = #(status.sessions or {})
 
     return ("running · %d session%s"):format(n, n == 1 and "" or "s"), status
@@ -406,19 +411,36 @@ local function page_web(s)
   }
 end
 
+-- **The command line, by Telnet or by SSH** (`docs/ssh.md` S6): the same
+-- page, since `sshd` is `telnetd`'s sessions encrypted - what differs is
+-- how a connection signs in, and SSH's key, shown to compare with what the
+-- Mac printed the first time.
 local function page_telnet(s)
   local _, status = state_of(s)
+  local set_up = { { label = "Port", control = field(s, "port", 80, true) } }
+
+  if s.id == "ssh" then
+    set_up[#set_up + 1] = { label = "Signing in",
+      note = "The machine's password, or a key let in on Preferences' Lock page" }
+  else
+    set_up[#set_up + 1] = { label = "No password",
+      note = "Anyone on this network can run any program; nothing on the wire is secret" }
+  end
+
+  set_up[#set_up + 1] = { label = "Start with the machine",
+                          note = "A development stick starts it whatever this says",
+                          control = start_switch(s) }
+
   local groups = {
     { name = "", rows = {
         { label = "Running", note = state_of(s), control = run_switch(s) } } },
-    { name = "Set up", rows = {
-        { label = "Port", control = field(s, "port", 80, true) },
-        { label = "No password",
-          note = "Anyone on this network can run any program; nothing on the wire is secret" },
-        { label = "Start with the machine",
-          note = "A development stick starts it whatever this says",
-          control = start_switch(s) } } },
+    { name = "Set up", rows = set_up },
   }
+
+  if s.id == "ssh" and status.fingerprint then
+    groups[#groups + 1] = { name = "This machine's key", rows = {
+      { label = "Fingerprint", note = tostring(status.fingerprint) } } }
+  end
 
   local sessions = {}
 
@@ -430,7 +452,7 @@ local function page_telnet(s)
       note = ("in %s%s"):format(tostring(who.cwd or "/Home"),
                                 who.running and (" · running " .. who.running) or ""),
       control = ui.button{ text = "Disconnect", on_click = function()
-        fs.send("/Running/telnetd", { type = "disconnect", from = from })
+        fs.send("/Running/" .. s.program, { type = "disconnect", from = from })
       end } }
   end
 
@@ -756,7 +778,8 @@ local function page_sharing(s)
   }
 end
 
-local PAGES = { all = page_all, web = page_web, telnet = page_telnet, vnc = page_vnc,
+local PAGES = { all = page_all, web = page_web, telnet = page_telnet, ssh = page_telnet,
+                vnc = page_vnc,
                 sharing = page_sharing }
 
 local shown_cards, shown_log = nil, nil
