@@ -1,0 +1,200 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Philosophy - Kosmos</title>
+<meta name="description" content="Why Kosmos is built the way it is: four goals in order, the principles and what each costs, the ones that were wrong and changed, and the systems the ideas came from.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Philosophy - Kosmos">
+<meta property="og:description" content="Why Kosmos is built the way it is: four goals in order, the principles and what each costs, the ones that were wrong and changed, and the systems the ideas came from.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.185n">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.185n" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="applications.html">Applications</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="philosophy.html" aria-current="page">Philosophy</a></li>
+        <li><a href="book.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a class="get" href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <div class="text">
+      <h1>Why Kosmos is built this way</h1>
+      <p class="lede">I didn't invent the ideas in Kosmos. Almost all of them worked in another system first. What's new is having them all in one place.</p>
+    </div>
+  </div>
+</div>
+
+<section class="section" aria-labelledby="goals-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="goals-h">Four goals, in order</h2>
+      <p>When two of them clash, the one that comes first wins.</p>
+    </div>
+    <ol class="goals">
+      <li><b>Fast</b><span>A small kernel and nothing slow on the desktop. When something is slow, I measure it and fix it.</span></li>
+      <li><b>Responsive</b><span>A key press shows up on screen right away, however busy the machine is.</span></li>
+      <li><b>Secure</b><span>A program can only use what it was given.</span></li>
+      <li><b>Scalable</b><span>All of this still holds when the machine is under heavy load.</span></li>
+    </ol>
+    <p class="goals-note">And it's for media, like BeOS was: sound with no delay, video and 3D that never stutter, and kits that make an audio editor a weekend project.</p>
+  </div>
+</section>
+
+<section class="section tint" aria-labelledby="ideas-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="ideas-h">The principles</h2>
+      <p>Each one protects something, and each one has a cost.</p>
+    </div>
+    <ul class="ideas principles">
+      <li><b>Apps are built from shared kits</b><p>Reading a PDF or playing a video is a kit every app can use. Two copies of the same code is a bug.</p></li>
+      <li><b>A small kernel</b><p>Nebula only handles programs, memory, messages and permissions. A bug in a driver stays in that driver.</p></li>
+      <li><b>Only what you were given</b><p>Each program gets its own list of what it may use. It can't even name anything else.</p></li>
+      <li><b>Messages and shared memory</b><p>Messages say what to do. Sound, video and network data go through shared memory, so nothing big gets copied.</p></li>
+      <li><b>C for the system, Lua for apps</b><p>Code other programs depend on is in C, with no garbage collector to pause it. Apps are in Lua.</p></li>
+      <li><b>Nothing waits for slow hardware</b><p>A service never sits waiting on a device. It keeps answering everyone else.</p></li>
+      <li><b>Unix only inside ported programs</b><p>WebKit and SQLite get the Unix calls they expect, inside their own program. Kosmos itself has no Unix underneath.</p></li>
+      <li><b>Wrong rules get rewritten</b><p>When a principle turns out false, I change it and write down why.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="map-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="map-h">How the pieces fit together</h2>
+      <p>Read it from the bottom up. Each solid box is a program of its own, and Nebula keeps them apart.</p>
+    </div>
+    <figure class="osmap" aria-label="Kosmos from the hardware up: Nebula, the drivers, the servers, the Astra desktop and the apps with their kits">
+      <div class="row l-apps">
+        <div class="tier"><b>Apps</b><span>Written in Lua</span></div>
+        <div class="boxes">
+          <div class="proc"><b>JetSki</b><span>web browser</span><div class="kits"><i>WebKit</i><i>Network</i></div></div>
+          <div class="proc"><b>Music</b><span>your songs</span><div class="kits"><i>Playback</i><i>Media</i></div></div>
+          <div class="proc"><b>Kosmos Write</b><span>documents</span><div class="kits"><i>UI</i><i>PDF</i></div></div>
+          <div class="proc"><b>Cafesa3D</b><span>3D scenes</span><div class="kits"><i>UI</i><i>3D</i></div></div>
+        </div>
+      </div>
+      <p class="link">The blue chips are <b>kits</b>: code in C that runs inside the app. For anything else, the app sends a message.</p>
+      <div class="row l-astra">
+        <div class="tier"><b>Astra</b><span>The desktop</span></div>
+        <div class="boxes">
+          <div class="proc"><b>Window manager</b><span>moves and stacks windows</span></div>
+          <div class="proc"><b>Deskbar and dock</b><span>open apps, the clock, the tray</span></div>
+          <div class="proc"><b>Launcher pad</b><span>every app, one key away</span></div>
+        </div>
+      </div>
+      <p class="link">Apps and the desktop ask servers for what they need: a file, a web page, a sound.</p>
+      <div class="row l-servers">
+        <div class="tier"><b>Servers</b><span>Written in C</span></div>
+        <div class="boxes">
+          <div class="proc"><b>Window server</b><span>puts every window on the screen</span></div>
+          <div class="proc"><b>Files</b><span>your /Home folder</span></div>
+          <div class="proc"><b>Network</b><span>connects you to the internet</span></div>
+          <div class="proc"><b>Sound</b><span>mixes every app's audio</span></div>
+          <div class="proc"><b>Keyring</b><span>your passwords</span></div>
+          <div class="proc sandbox"><b>Linux sandbox</b><span>Alpine Linux in a small virtual machine</span></div>
+        </div>
+      </div>
+      <p class="link">Pictures, sound and network data travel through <b>shared memory</b>. Messages only say what to do.</p>
+      <div class="row l-drivers">
+        <div class="tier"><b>Drivers</b><span>Written in C</span></div>
+        <div class="boxes">
+          <div class="proc"><b>Graphics</b><span>Intel</span></div>
+          <div class="proc"><b>Ethernet</b><span>Intel, Broadcom</span></div>
+          <div class="proc"><b>USB</b><span>mice, sticks, cameras</span></div>
+          <div class="proc"><b>Disks</b><span>SATA</span></div>
+          <div class="proc"><b>Bluetooth</b><span>keyboards, mice</span></div>
+        </div>
+      </div>
+      <p class="link">Each driver is its own program, so if one crashes, the rest keep running.</p>
+      <div class="row l-nebula">
+        <div class="tier"><b>Nebula</b><span>The kernel</span></div>
+        <div class="boxes one">
+          <div class="core"><i>Starts programs</i><i>Keeps their memory apart</i><i>Decides who runs</i><i>Carries messages</i><i>Holds permissions</i></div>
+          <p>Also inside: the timer, the keyboard, the screen, NVMe disks and HD Audio sound.</p>
+        </div>
+      </div>
+      <p class="link">Nebula gives each driver only the one device it drives.</p>
+      <div class="row l-hw">
+        <div class="tier"><b>Hardware</b><span>x86-64 or ARM</span></div>
+        <div class="boxes one"><p>Processor, memory, disks, network card, graphics card, sound card, USB.</p></div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="from-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="from-h">Where the ideas came from</h2>
+      <p>BeOS is how it should feel. QNX is how it's built underneath.</p>
+    </div>
+    <ul class="lineage">
+      <li><b>BeOS</b><span>Servers and kits, Tracker, the Deskbar, and a desktop that reacts at once</span></li>
+      <li><b>QNX</b><span>The microkernel, its messages, and priority levels for urgent work</span></li>
+      <li><b>Plan 9</b><span>Each program sees its own set of files</span></li>
+      <li><b>seL4</b><span>Permissions a program holds, with nothing to guess</span></li>
+      <li><b>IRIX</b><span>Low delay as a goal you choose on purpose</span></li>
+      <li><b>Linux</b><span>Kernel pools that grow with memory, and its drivers as a guide to hardware</span></li>
+      <li><b>macOS</b><span>Each app draws its own window, and the window server puts them together</span></li>
+      <li><b>Phones</b><span>An app gets the permissions it was given, and nothing more</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="section tint" aria-labelledby="cost-h">
+  <div class="wrap">
+    <h2 id="cost-h">The trade-offs</h2>
+    <div class="prose">
+      <p>Building it this way has a price. Most programs made for Linux or Windows don't run on Kosmos as they are, so they have to be ported. And a microkernel is a little slower, because programs talk to each other through messages.</p>
+      <p>But Kosmos is my own project. There's no company to keep alive, no customers and no deadline. So when something is wrong, I fix it properly, and when something is slow, I take the time to find out why. What I want most is to understand every part of it.</p>
+    </div>
+    <p class="more">The full story is in the book: <a href="book/design/principles.html">the principles</a>, <a href="book/design/decisions.html">the decisions and the ones I got wrong</a>, <a href="book/design/lineage.html">where the ideas came from</a>, and <a href="book/design/lua-and-c.html">Lua and C</a>.</p>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
+        <p>Written for Kosmos 0.12.185. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+      </div>
+      <ul aria-label="Elsewhere">
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+        <li><a href="book/index.html">The Kosmos Book</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

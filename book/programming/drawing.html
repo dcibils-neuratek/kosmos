@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawing - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="libraries.html">Next: The libraries</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>Drawing</h1>
+<p class="lead">Pixels live in surfaces, which are flat memory that Lua holds by a handle and never reads directly. Lua says what to draw and where, and C draws it, a rectangle or a line of text at a time.</p>
+
+<p>Every picture in Kosmos is a <em>surface</em>: a block of 32-bit pixels, <code>0xAARRGGBB</code>, held in memory that belongs to C. A window's two pictures are surfaces, and so are a decoded photograph and the screen. Lua holds a surface as a userdata and calls its methods: <code>fill</code> a rectangle, <code>blit</code> a picture, draw <code>text</code>. Each method runs its loop over pixels in C, in <code>user/kits/gfx/</code>. The <code>gfx</code> table is in every process from the start, so no <code>use</code> is needed.</p>
+
+<p>Most applications never touch a surface. The UI kit's views draw with a context, <code>g</code>, whose calls turn into the same primitives (<a href="ui-kit.html">The UI kit</a>). This chapter is for a window that draws its own pixels, such as a game, a paint program or a chart, and for pictures made and saved without a window at all.</p>
+
+<h2>Four rules</h2>
+
+<p>The drawing kit is built so that following these is the easy way to work.</p>
+
+<ul>
+<li><b>Pixels never go in a Lua table.</b> A table of two million pixels is two million slots the collector walks every cycle. A surface is a userdata over flat bytes, which the collector does not see.</li>
+<li><b>Lua decides what to draw; C does it per pixel.</b> A loop over pixels in Lua is the wrong approach at any speed. If no call does what you need, the answer is a new primitive in C.</li>
+<li><b>Nothing in Lua computes a pixel offset.</b> A surface's pitch, the bytes from one row to the next, is rounded up to 64, so it is almost never <code>width * 4</code>. Every address is worked out in C.</li>
+<li><b>Each call should do enough work.</b> Going from Lua into C costs about as much as filling two thousand pixels. A rectangle, a disc or a whole line of text is one call. Drawing the same shape a span per row is a thousand calls.</li>
+</ul>
+
+<pre class="try" data-expect="64|128"><kbd>kosmos&gt; gfx.surface{ w = 10, h = 1 }:pitch()</kbd>
+64
+<kbd>kosmos&gt; gfx.bytes(10, 2)</kbd>
+128</pre>
+
+<p>Ten pixels are forty bytes, and the row is sixty-four.</p>
+
+<h2>Making a surface</h2>
+
+<dl>
+<dt>gfx.surface{ w =, h = } &rarr; surface</dt>
+<dd>A new surface with memory of its own, given back when the surface is collected or <code>free</code>d.</dd>
+<dt>gfx.wrap{ at =, w =, h = } &rarr; surface</dt>
+<dd>A surface over memory somebody else owns: a region at address <code>at</code>, such as a window's shared pictures. Freeing it does not free the memory.</dd>
+<dt>gfx.bytes(w, h) &rarr; bytes</dt>
+<dd>How many bytes a surface of that size takes, pitch included. This is the size to make a region with.</dd>
+<dt>gfx.png(bytes), gfx.jpeg(bytes) &rarr; surface</dt>
+<dd>A picture decoded from a file's bytes, or from <code>(address, length)</code> in a region. An error is raised for bytes that are not one.</dd>
+<dt>gfx.encode_png(surface) &rarr; bytes</dt>
+<dd>A surface as a PNG, to write to a file.</dd>
+</dl>
+
+<pre class="try" data-expect="ff1f4e8c"><kbd>kosmos&gt; local s = gfx.surface{ w = 64, h = 32 } s:fill(0, 0, 64, 32, 0xff1f4e8c) return ("%08x"):format(s:get(10, 10))</kbd>
+ff1f4e8c</pre>
+
+<pre class="try" data-expect="ff336699"><kbd>kosmos&gt; local s = gfx.surface{ w = 4, h = 4 } s:fill(0, 0, 4, 4, 0xff336699) local p = gfx.png(gfx.encode_png(s)) return ("%08x"):format(p:get(1, 1))</kbd>
+ff336699</pre>
+
+<h2>What a surface does</h2>
+
+<p>Coordinates are pixels from the top left. Everything is clipped to the surface, so drawing half off the edge is not an error.</p>
+
+<table>
+<tr><th>Call</th><th>What it draws</th></tr>
+<tr><td><code>s:size()</code>, <code>s:pitch()</code></td><td>Its width and height; the bytes in a row.</td></tr>
+<tr><td><code>s:fill(x, y, w, h, colour)</code></td><td>A rectangle, replacing what was there.</td></tr>
+<tr><td><code>s:wash(x, y, w, h, colour)</code></td><td>A rectangle laid over what was there, by its alpha.</td></tr>
+<tr><td><code>s:fill_round(x, y, w, h, colour [, r])</code>, <code>s:frame_round(...)</code></td><td>A rounded rectangle, filled or outlined.</td></tr>
+<tr><td><code>s:disc(cx, cy, r, colour)</code></td><td>A filled circle.</td></tr>
+<tr><td><code>s:arc(cx, cy, r, width, ax, ay, bx, by, wide, colour)</code></td><td>Part of a ring, from one direction to another, such as a meter's dial.</td></tr>
+<tr><td><code>s:line(x0, y0, x1, y1, width, colour)</code></td><td>A line, with width.</td></tr>
+<tr><td><code>s:triangle(x1, y1, x2, y2, x3, y3, colour)</code></td><td>A filled triangle.</td></tr>
+<tr><td><code>s:polygon(xy, colour)</code>, <code>s:polyline(xy, width, colour)</code></td><td>A shape from a list of points <code>{ x1, y1, x2, y2, ... }</code>, filled or stroked. A polygon also takes a list of rings, for holes.</td></tr>
+<tr><td><code>s:span(x, y, length, colour)</code></td><td>One row of pixels.</td></tr>
+<tr><td><code>s:blit(src, sx, sy, w, h, dx, dy)</code></td><td>Part of another surface, copied.</td></tr>
+<tr><td><code>s:blend(src, sx, sy, w, h, dx, dy [, alpha])</code></td><td>The same, laid over by each pixel's alpha, and an overall one.</td></tr>
+<tr><td><code>s:tint(src, sx, sy, w, h, dx, dy, colour)</code></td><td>A picture's shape in one colour, such as an icon in the accent colour.</td></tr>
+<tr><td><code>s:stretch(src, sx, sy, sw, sh, dx, dy, dw, dh [, alpha [, smooth]])</code></td><td>Part of a picture scaled to another size.</td></tr>
+<tr><td><code>s:shadow(...)</code>, <code>s:blur(src, radius)</code></td><td>A soft shadow under a rectangle; a picture blurred.</td></tr>
+<tr><td><code>s:text(x, y, text, colour [, background [, role]])</code></td><td>A line of text in a face, returning the x where it ended.</td></tr>
+<tr><td><code>s:get(x, y)</code>, <code>s:set(x, y, colour)</code></td><td>One pixel, for a test or a pick. <code>get</code> outside the surface is <code>nil</code>.</td></tr>
+<tr><td><code>s:view(x, y, w, h)</code></td><td>A surface that is a rectangle of this one, sharing its pixels: draw into it, and its coordinates start at its corner.</td></tr>
+<tr><td><code>s:pixels(t, w, h [, scale])</code></td><td>A table of pixels made into the surface. The one exception to the first rule, for a ported rasterizer that only knows how to produce a table.</td></tr>
+</table>
+
+<h2>Text</h2>
+
+<p><code>s:text</code> draws in a face chosen by <em>role</em>: <code>ui</code>, <code>text</code>, <code>mono</code>, <code>label</code>, <code>heading</code>, <code>title</code>. Which face each role uses comes from the look the person chose, and arrives with the window. Before there is a window, every role is the 8 by 16 bitmap font, <code>gfx.font</code>. <code>gfx.measure(text, role)</code> says how wide a line will be and <code>gfx.height(role)</code> how tall, so you can centre or cut text by arithmetic, without drawing it to find out.</p>
+
+<pre class="try" data-expect="8	16"><kbd>kosmos&gt; gfx.font.w, gfx.font.h</kbd>
+8	16</pre>
+
+<p>Text is UTF-8. A character the face lacks is looked for in the fallback faces before it is drawn as a box.</p>
+
+<h2>A picture without a window</h2>
+
+<p>A program can draw and save a picture with no desktop at all, for a chart, a thumbnail or a test's expected result. This one draws a bar chart and writes it as a PNG. It needs nothing but <code>/Temporary</code>:</p>
+
+<pre class="code">local W, H = 320, 160
+local s = gfx.surface{ w = W, h = H }
+s:fill(0, 0, W, H, 0xffffffff)
+
+local values = { 3, 7, 4, 9, 6 }
+for i, v in ipairs(values) do
+  s:fill_round(20 + (i - 1) * 60, H - 20 - v * 14, 40, v * 14, 0xff2f6fd6, 6)
+end
+s:text(20, 8, "Five numbers", 0xff202020)
+
+fs.write("/Temporary/chart.png", gfx.encode_png(s))</pre>
+
+<pre class="try" data-expect="true	nil|png 320 160"><kbd>kosmos&gt; local s = gfx.surface{ w = 320, h = 160 } s:fill(0, 0, 320, 160, 0xffffffff) for i, v in ipairs({ 3, 7, 4, 9, 6 }) do s:fill_round(20 + (i - 1) * 60, 140 - v * 14, 40, v * 14, 0xff2f6fd6, 6) end s:text(20, 8, "Five numbers", 0xff202020) return fs.write("/Temporary/chart.png", gfx.encode_png(s))</kbd>
+true	nil
+<kbd>kosmos&gt; local p = gfx.png(fs.read("/Temporary/chart.png")) return "png " .. table.concat({ p:size() }, " ")</kbd>
+png 320 160</pre>
+
+<h2>A window of your own pixels</h2>
+
+<p>A window opened with <code>direct = true</code> hands its pictures to the application instead of drawing views into them. <code>win:surface()</code> is the picture to draw now, which is never the one on the screen. <code>win:commit(damage)</code> shows it and swaps, so the next <code>win:surface()</code> is the other one. <code>damage</code> is the rectangle that changed, <code>{ x = ..., y = ..., w = ..., h = ... }</code>. Left out, it means the whole window. That is right for the first frame and wasteful for every other, because the window manager copies only what was damaged onto the screen.</p>
+
+<pre class="code">-- kosmos: application
+-- kosmos: name Bounce
+local ui = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+
+local W, H = 400, 300
+local win, why = ui.window{ title = "Bounce", w = W, h = H, direct = true }
+if not win then print("bounce: " .. tostring(why)) return end
+
+local x, y, dx, dy = 40, 40, 3, 2
+local was_x, was_y = nil, nil                    -- where the ball was last shown
+
+while win.running do
+  local s = win:surface()
+  s:fill(0, 0, W, H, 0xff101820)
+  s:disc(x, y, 16, 0xffe0a020)
+
+  -- The whole window the first time; after that, the box round where the
+  -- ball was and where it is now, which is all that changed on the screen.
+  local damage = nil
+  if was_x then
+    local left, top = math.min(was_x, x) - 16, math.min(was_y, y) - 16
+    damage = { x = left, y = top, w = math.abs(x - was_x) + 33, h = math.abs(y - was_y) + 33 }
+  end
+  if not win:commit(damage) then break end
+  was_x, was_y = x, y
+
+  x, y = x + dx, y + dy
+  if x &lt; 16 or x &gt; W - 16 then dx = -dx end
+  if y &lt; 16 or y &gt; H - 16 then dy = -dy end
+
+  local reply = wmproto.poll(win.handle, 1)      -- wait at most one tick
+  if not reply then break end
+  for _, ev in ipairs(reply.events or {}) do
+    if ev.type == "close" then win:close() end
+  end
+end</pre>
+
+<p>Bounce redraws its whole picture every frame and tells the window manager that only the ball's box changed, so only that box is copied to the screen. Both pictures need every change, because the one drawn into now was last drawn two frames ago. A program that redraws everything, as this one does, need not care. One that draws only what changed, like Paint, which keeps its strokes, repairs the same rectangle in the second picture on the next frame (<code>user/bin/apps/paint.lua</code>).</p>
+
+<h3 id="loop">The window loop</h3>
+
+<p>Every example in this book that opens a window of its own pixels ends with the same loop, and the kit pages use it without explaining it again. It does three things:</p>
+
+<ul>
+<li><b><code>while win.running do</code></b> runs until the window is closed. <code>win:close()</code>, or a commit that the window manager refused, sets <code>running</code> to false.</li>
+<li><b><code>wmproto.poll(win.handle, wait)</code></b> asks the window manager for the window's events and waits at most <code>wait</code> scheduler ticks for one to arrive. An animation passes 1, so it draws again almost at once; a window that only changes when something happens, such as a page or a picture, passes 100 or so, and sleeps until a key, a click or the close box wakes it. It returns <code>nil</code> when the window manager is gone, and the loop ends.</li>
+<li><b>The events</b> come back in <code>reply.events</code>, and a window that draws its own pixels reads them itself: <code>key</code> with <code>code</code>, <code>mouse</code> with <code>action</code>, <code>x</code> and <code>y</code>, and <code>close</code>, which the loop answers with <code>win:close()</code>.</li>
+</ul>
+
+<p>A window built from the UI kit's views does not need this loop: <code>win:run()</code> is the same loop inside the kit (<a href="ui-kit.html">The UI kit</a>).</p>
+
+<p id="protocol">Underneath, a window is a region of memory holding its two pictures, made by the application and handed to the window manager when it opens. <code>user/bin/apps/hello-win.lua</code> does it without the UI kit, in forty lines: <code>regions.make(gfx.bytes(W, H) * 2)</code>, two <code>gfx.wrap</code>s over it, an <code>open</code> message to <code>/Running/wm</code> carrying the region, and a <code>commit</code> message after each frame whose reply says which picture to draw into next. That is the whole protocol, and the kit adds nothing a program could not do itself.</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 290" role="img" aria-labelledby="win-title win-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="win-title">A window's two pictures, and commit</title>
+<desc id="win-desc">Three processes. On the left, the application, holding one region with two pictures in it: picture 1, shown now, and picture 2, tinted, being drawn into. In the middle, wm, the window manager. On the right, the window server, and under it the screen. 1: the application sends open to wm with the region's capability. 2: wm hands the region on to the window server. 3: after drawing a frame, the application sends commit with the rectangle it changed. 4: wm swaps which picture is shown and asks the window server to compose. 5: the window server reads the shown picture straight out of the application's region, copying nothing. 6: it composes the damaged rectangle onto the screen. The reply to commit says which picture to draw into next.</desc>
+<defs>
+<marker id="win-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="win-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+</defs>
+<rect class="box" x="0" y="20" width="200" height="220"/>
+<text class="t" x="10" y="37">the application</text>
+<text class="tag" x="194" y="35" text-anchor="end">Lua</text>
+<text class="n" x="10" y="54">draws its own pixels</text>
+<rect class="box k" x="10" y="66" width="180" height="164"/>
+<text class="h" x="20" y="82">one region</text>
+<rect class="box" x="20" y="92" width="160" height="58"/>
+<text class="t" x="30" y="112">picture 1</text>
+<text class="n" x="30" y="130">shown now</text>
+<text class="f" x="30" y="143">gfx.wrap, first half</text>
+<rect class="box tint" x="20" y="160" width="160" height="58"/>
+<text class="t" x="30" y="180">picture 2</text>
+<text class="n" x="30" y="198">being drawn into</text>
+<text class="f" x="30" y="211">gfx.wrap, second half</text>
+<rect class="box" x="330" y="20" width="130" height="92"/>
+<text class="t" x="340" y="37">wm</text>
+<text class="tag" x="454" y="35" text-anchor="end">Lua</text>
+<text class="n" x="340" y="54">the window manager</text>
+<text class="f" x="340" y="80">swaps which picture</text>
+<text class="f" x="340" y="93">is shown, adds the</text>
+<text class="f" x="340" y="106">damage</text>
+<rect class="box" x="540" y="20" width="140" height="92"/>
+<text class="t" x="550" y="37">windowserver</text>
+<text class="tag" x="674" y="35" text-anchor="end">C</text>
+<text class="n" x="550" y="54">composes the desktop</text>
+<text class="f" x="550" y="80">reads each window's</text>
+<text class="f" x="550" y="93">shown picture</text>
+<rect class="box" x="540" y="196" width="140" height="44"/>
+<text class="t" x="550" y="214">the screen</text>
+<text class="f" x="550" y="230">only what was damaged</text>
+<line class="wire-r" x1="200" y1="44" x2="326" y2="44" marker-end="url(#win-r)"/>
+<circle class="co" cx="214" cy="33" r="7"/>
+<text class="co-n" x="214" y="36.5" text-anchor="middle">1</text>
+<text class="f" x="226" y="38">open + region</text>
+<line class="wire-r" x1="200" y1="78" x2="326" y2="78" marker-end="url(#win-r)"/>
+<circle class="co" cx="214" cy="67" r="7"/>
+<text class="co-n" x="214" y="70.5" text-anchor="middle">3</text>
+<text class="f" x="226" y="72">commit x y w h</text>
+<line class="wire" x1="330" y1="100" x2="204" y2="100" marker-end="url(#win-h)"/>
+<text class="f" x="214" y="95">reply: draw_into</text>
+<line class="wire-r" x1="460" y1="44" x2="536" y2="44" marker-end="url(#win-r)"/>
+<circle class="co" cx="474" cy="33" r="7"/>
+<text class="co-n" x="474" y="36.5" text-anchor="middle">2</text>
+<text class="f" x="486" y="38">region</text>
+<line class="wire-r" x1="460" y1="78" x2="536" y2="78" marker-end="url(#win-r)"/>
+<circle class="co" cx="474" cy="67" r="7"/>
+<text class="co-n" x="474" y="70.5" text-anchor="middle">4</text>
+<text class="f" x="486" y="72">compose</text>
+<path class="lead" d="M 590 112 V 132 H 184" marker-end="url(#win-h)"/>
+<circle class="co" cx="268" cy="148" r="7"/>
+<text class="co-n" x="268" y="151.5" text-anchor="middle">5</text>
+<text class="n" x="282" y="152">reads picture 1 where it is; nothing is copied</text>
+<line class="wire" x1="640" y1="112" x2="640" y2="192" marker-end="url(#win-h)"/>
+<circle class="co" cx="626" cy="162" r="7"/>
+<text class="co-n" x="626" y="165.5" text-anchor="middle">6</text>
+<line class="ln" x1="0" y1="262" x2="680" y2="262"/>
+<text class="h" x="0" y="276">A window's two pictures</text>
+<text class="f" x="680" y="276" text-anchor="end">from hello-win.lua, wm.lua and windowserver.c</text>
+</svg>
+</div>
+<figcaption><b>A window's two pictures.</b> The application makes one region holding two pictures of the window's size and sends it with <code>open</code> (1), and the window manager hands it on to the window server (2). After each frame the application sends <code>commit</code> with the rectangle it changed (3). The window manager swaps which picture is shown, adds that rectangle to the damage, and on its next pass asks the window server to compose (4). Its reply to the commit says which picture to draw into next. The window server reads the shown picture where it lies, in the application's region (5), and composes the damaged part onto the screen (6). The red arrows, numbered 1 to 4, are messages; the pixels never travel in one. Drawn from <code>user/bin/apps/hello-win.lua</code>, <code>wm.lua</code>'s <code>commit</code> and <code>user/servers/windowserver.c</code>, November 2026.</figcaption>
+</figure>
+
+<h2>The GPU, and three dimensions</h2>
+
+<p>Everything above is drawn by the processor, using the vector unit where a loop allows it. A program that wants 3D, or the GPU, uses a kit made for it, and what it draws still reaches the window as a surface:</p>
+
+<ul>
+<li><a href="../kits/3d.html">The 3D Kit</a>: a scene of shapes and meshes held in C, drawn into a surface while you arrange it and ray traced when you want to see the result. Cafesa3D is built on it.</li>
+<li><a href="../kits/gl.html">The GL Kit</a>: TinyGL, OpenGL 1.x drawn on the processor into a surface, for code ported from elsewhere.</li>
+<li><a href="../kits/compute.html">The Compute Kit</a>: programs of your own on the GPU's execution units, from Lua.</li>
+<li><a href="../kits/display.html">The Display Kit</a>: what a monitor says about itself: its name, size and modes.</li>
+</ul>
+
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="ui-kit.html">Previous: The UI kit</a>
+  <a class="next" href="libraries.html">Next: The libraries</a></nav>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound and pictures - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>How Kosmos works</span>
+  <a class="next" href="web.html">Next: The web</a></nav>
+
+<p class="part">How Kosmos works</p>
+<h1>Sound and pictures</h1>
+
+<p class="lead">Kosmos is meant to be a media system, the way BeOS called itself
+the Media OS. That means sound with a delay too short to hear after a key is
+pressed, pictures and 3D that hold their frame rate, and kits easy enough to
+use that an audio editor takes a weekend to write. This chapter covers how sound
+reaches the speaker, how every program agrees what time it is, and how video
+and 3D are drawn.</p>
+
+<h2>The audio server</h2>
+
+<p><code>user/servers/audio.c</code>, mounted at <code>/Devices/audio</code>,
+owns every sound output: the machine's own (HD Audio on a PC, virtio-sound
+in a virtual machine) and USB speakers and headphones. It mixes every program's stream
+into the chosen output, with a fader for each program and a master volume.
+It was the first server written in C, and the reason the others were
+moved to C after it.</p>
+
+<p>A program opens a stream (<code>AUDIO_OP_OPEN</code>, in
+<code>user/include/audioproto.h</code>) and hands over, with that message, a
+<dfn>ring</dfn>: a region of shared memory holding eight periods of samples,
+about 46 ms (<code>audioring.h</code>). From then on the program writes
+samples into the ring and moves one index, and the server reads them and
+moves the other, in the ring discipline <a href="servers.html#rings">Servers
+and protocols</a> describes. No message is sent per period.</p>
+
+<p id="buffers">Three sizes come up whenever sound is measured, and they
+are different things. A <b>period</b> is the unit the device asks for, and
+its size is the device's; on the machines these figures were measured on it
+is 1024 bytes, about 5.8 ms. The <b>device</b> itself holds about 23 ms of
+sound, and that is what reaches the speaker; a sound thread
+that is late by less than that is never heard. A program's <b>ring</b> holds
+eight periods, about 46 ms, ahead of the device, so a program can be late
+once without the device noticing. The audio band's budget, about 52 ms
+(<a href="scheduler.html">Scheduling</a>), is set a little longer than a
+ring, so a thread that runs that long without sleeping cannot be keeping
+one.</p>
+
+<p class="why">The rule <em>control by message, data by shared memory</em>
+was written after the first audio server, in Lua, carried each period in a
+message and jittered (<a href="../design/principles.html#regions">The
+principles</a> has the numbers).</p>
+
+<p>Its threads run in the audio band, above every program (<a href="scheduler.html">The
+scheduler</a>), and a program's own sound thread can join them if it was
+granted <code>kosmos: needs audio</code>. Rates from 8,000 to 192,000 frames
+a second, and 16, 24 or 32 bits, are accepted as far as the device can play
+them. The server also reports whether a stream reaches the device <em>bit
+for bit</em>. It says when it had to change the rate, apply a volume, mix with another
+stream or narrow the samples, and the mixer shows a stream that went through
+untouched.</p>
+
+<p>The audio server is restarted if it dies. Each program's
+audio client opens its rings again under the numbers they had, with their
+faders, from a page init holds. Whatever was feeding a ring is not told
+anything happened.</p>
+
+<h2>The media clock</h2>
+
+<p>A video has to show the frame that matches the sound you are hearing, and
+programs that record or play together have to agree on what time it is
+<em>now</em>. The audio server keeps the <dfn>media
+clock</dfn>. It is one page, which only the audio server writes and every
+process may map read only (<code>AUDIO_OP_CLOCK</code>, <code>struct
+audio_clock</code>). It holds a pair of values taken at the same instant:
+media time in frames, and the processor's counter at that moment. Media time
+now is then</p>
+
+<pre class="code">frames + (counter_now - at_counter) * rate / counter_hz</pre>
+
+<p>The clock runs while nothing plays, follows what the output has actually
+played while something does, and never jumps. When the output changes rate or
+starts after a silence, media time carries on from where it was. It is
+read without a lock or a message. You take the page's sequence number, read
+the rest, take the sequence number again, and read again if it was odd or
+changed. Init
+holds the page, so media time continues across a restart of the server. In
+Lua, <code>audio.clock()</code> gives frames, seconds, rate and whether
+anything is playing.</p>
+
+<p>The clock is the base of the media graph, which is Kosmos's answer to
+BeOS's Media Kit.</p>
+
+<h2>Playing a song or a film</h2>
+
+<p>The <dfn>Playback Kit</dfn> decodes and feeds a stream on a thread of its
+own, in C, in the audio band: WAV, MP3 and AAC. Music, Video and JetSki all
+play through it, so none of them carries its own decoder, and in none of
+them is there Lua between a decoded sample and the ring.</p>
+
+<p>The <dfn>Media Kit</dfn> handles the rest of a film: demuxers for WebM and MP4,
+dav1d for AV1, FFmpeg's decoders for VP9, H.264, AAC and Opus, built into an
+image of its own. It is what lets JetSki play YouTube. There is no DRM, and
+decoding is done on the processor.</p>
+
+<h2>Pictures</h2>
+
+<p>Pixels never go in a Lua table. A surface is flat bytes behind a
+userdata, every pixel loop is in C, and nothing in Lua computes a pixel's
+address, because the pitch of a row is almost never its width times four. In
+C, a loop over pixels or samples is written for the vector unit with GCC's
+vector types, one source that becomes NEON on ARM and SSE2 on a PC. The
+plain loop is kept as the reference that a host test checks it against
+(<a href="../programming/drawing.html">Drawing</a>).</p>
+
+<h2>3D</h2>
+
+<p>Kosmos's 3D on the GPU is Vulkan, through Mesa. On the processor it is C code: TinyGL in <a href="../kits/gl.html">the GL Kit</a>, and the rasteriser and path tracer of <a href="../kits/3d.html">the 3D Kit</a>. Vulkan comes in two drivers:</p>
+
+<ul>
+<li><b>lavapipe</b>, Vulkan on the processor, which runs on every machine of
+both architectures, a virtual one included. A window presents its frames the way every window does, as
+shared surfaces.</li>
+<li><b>anv</b>, Intel's own Vulkan driver, on Intel Gen9 GPUs, over Kosmos's
+<code>intelgpu</code> driver, which gives each program its own hardware
+context and page table. <code>vkcube</code> runs in a window, and Khronos's
+conformance tests, run on an HD Graphics 530: 1,441 passed, 2,124 not supported, none
+failed. A frame's fence comes back in 0.22 ms.</li>
+</ul>
+
+<p>The GL Kit that GL demos use is TinyGL, on the processor.</p>
+
+<p>None of this can be heard or seen at a text prompt on a machine without a
+sound device and a window. To try it, open Music, Video, Groove or Sound
+Mixer (<a href="../using/applications.html">The applications</a>).</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="network.html">Previous: The network stack</a>
+  <a class="next" href="web.html">Next: The web</a></nav>
+</body>
+</html>

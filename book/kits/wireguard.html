@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The WireGuard Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="../programming/c.html">Next: C in an application</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The WireGuard Kit</h1>
+<p class="lead">The WireGuard protocol, with no device code in it. You give it bytes and the time, and it gives bytes back: a handshake, sealed packets, and the timers that keep a tunnel up.</p>
+
+<h2>What it is for</h2>
+
+<p>Kosmos's VPN is <code>wgd</code>, a C process the network stack routes through as a second interface, <code>tun0</code>: packets for the tunnel come to it on the Network Kit's tunnel ring, and go out to the VPN's server as UDP datagrams. <code>wgd</code> moves the packets, and this kit is the protocol inside it. The <code>vpn</code> and <code>tun</code> programs and the VPN's windows speak to <code>wgd</code>, never to the kit.</p>
+
+<p><b>One interface, one peer.</b> A Kosmos tunnel is a client of one server, which is what every <code>.conf</code> a provider hands out describes; a second peer would be a second <code>struct wg</code>. So there is no table of peers to search. An initiation from anyone but the one configured peer fails to decrypt and is refused, which is the same check WireGuard itself makes.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">#include "wireguard.h"        /* user/include/; the code in user/kits/wireguard/ */</pre>
+
+<p><b>It is for C only</b>, and there is no kit by this name at the prompt:</p>
+
+<pre class="try" data-expect="there is no kit called wireguard"><kbd>kosmos&gt; kits wireguard</kbd>
+kits: there is no kit called wireguard
+</pre>
+
+<h2>An example</h2>
+
+<p>This program runs two ends of a tunnel in one process, with nothing on the network. Each end's datagrams are posted to the other's mailbox and delivered by a loop, so the whole protocol runs: the initiation, the response, a packet sealed one way and another sealed back. It answers whether both ends are up, how many handshakes there were, and the bytes each end received. It is built inside Kosmos by the <a href="tcc.html">C Kit</a>, whose runtime carries the WireGuard Kit, so it needs the full image and the developer files in <code>/Home/Developer</code>. Make a folder <code>/Home/WGPair</code> and save these two files in it:</p>
+
+<pre class="code">/* wgpair.c - two ends of a WireGuard tunnel, talking in one process. */
+#include &lt;string.h&gt;
+
+#include "kosmos.h"
+#include "wireguard.h"
+#include "kosmos_kit.h"
+
+#define SLOTS 8
+
+struct mailbox {
+    uint8_t d[SLOTS][WG_DATAGRAM_MAX];
+    size_t n[SLOTS];
+    unsigned count;
+};
+
+static struct wg a, b;                      /* large: kept out of the stack */
+static struct mailbox to_a, to_b, held;
+static size_t a_got, b_got;
+
+static void post(struct mailbox *m, const uint8_t *d, size_t n)
+{
+    if (m-&gt;count &lt; SLOTS &amp;&amp; n &lt;= WG_DATAGRAM_MAX) {
+        memcpy(m-&gt;d[m-&gt;count], d, n);
+        m-&gt;n[m-&gt;count++] = n;
+    }
+}
+
+static void a_to_peer(void *c, const uint8_t *d, size_t n) { (void)c; post(&amp;to_b, d, n); }
+static void b_to_peer(void *c, const uint8_t *d, size_t n) { (void)c; post(&amp;to_a, d, n); }
+static void a_to_tunnel(void *c, const uint8_t *p, size_t n) { (void)c; (void)p; a_got += n; }
+static void b_to_tunnel(void *c, const uint8_t *p, size_t n) { (void)c; (void)p; b_got += n; }
+
+static void entropy(void *c, void *out, size_t bytes)
+{
+    (void)c;
+    while (kosmos_entropy(out, bytes) != (long)bytes) {
+        kosmos_sleep(1);
+    }
+}
+
+/* What is in a mailbox, handed to the end it is for. */
+static void deliver(struct mailbox *m, struct wg *to, struct wg_now now)
+{
+    static const uint8_t from[6] = { 10, 0, 2, 2, 0xca, 0x6c };    /* any address and port */
+
+    held = *m;                              /* what arrives may post more */
+    m-&gt;count = 0;
+    for (unsigned i = 0; i &lt; held.count; i++) {
+        wg_from_peer(to, now, held.d[i], held.n[i], from, sizeof from);
+    }
+}
+
+static int l_main(lua_State *L)
+{
+    /* An IPv4 header alone, 20 bytes, from 10.0.0.2 to 10.0.0.1. */
+    static const uint8_t packet[20] = { 0x45, 0, 0, 20, 0, 0, 0, 0, 64, 17, 0, 0,
+                                        10, 0, 0, 2, 10, 0, 0, 1 };
+    struct wg_config ca = { 0 }, cb = { 0 };
+    struct wg_io ia = { NULL, a_to_peer, a_to_tunnel, entropy };
+    struct wg_io ib = { NULL, b_to_peer, b_to_tunnel, entropy };
+    struct wg_now now = { 1000, 1800000000000000000ull };
+
+    entropy(NULL, ca.private_key, 32);
+    entropy(NULL, cb.private_key, 32);
+    wg_public_key(cb.private_key, ca.peer_public);
+    wg_public_key(ca.private_key, cb.peer_public);
+    ca.allowed[0].version = cb.allowed[0].version = 4;     /* 0.0.0.0/0: anything */
+    ca.allowed_n = cb.allowed_n = 1;
+
+    if (wg_init(&amp;a, &amp;ca, &amp;ia, now) != 0 || wg_init(&amp;b, &amp;cb, &amp;ib, now) != 0) {
+        return luaL_error(L, "wgpair: a key that cannot work");
+    }
+
+    wg_from_tunnel(&amp;a, now, packet, sizeof packet);     /* held; a handshake begun */
+    for (int round = 0; round &lt; 8 &amp;&amp; b_got == 0; round++) {
+        now.ms += 10;
+        deliver(&amp;to_b, &amp;b, now);
+        deliver(&amp;to_a, &amp;a, now);
+    }
+
+    wg_from_tunnel(&amp;b, now, packet, sizeof packet);     /* and one back */
+    for (int round = 0; round &lt; 8 &amp;&amp; a_got == 0; round++) {
+        now.ms += 10;
+        deliver(&amp;to_a, &amp;a, now);
+        deliver(&amp;to_b, &amp;b, now);
+    }
+
+    lua_pushfstring(L, "a %s, b %s; %d handshake; a got %d bytes, b got %d",
+                    a.st.up ? "up" : "down", b.st.up ? "up" : "down",
+                    (int)a.st.handshakes, (int)a_got, (int)b_got);
+    return 1;
+}
+
+KOSMOS_KIT(wgpair)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, l_main);
+    lua_setfield(L, -2, "main");
+}</pre>
+
+<pre class="code">-- kosmos: image build/wgpair.elf
+-- wgpair.lua: starts wgpair.c's image and prints what it says.
+print(use("wgpair.elf").main())</pre>
+
+<p>Then: <code>cd /Home/WGPair</code>, <code>tcc wgpair.c -o build/wgpair.elf</code>, and <code>./wgpair.lua</code>, which should say <i>a up, b up; 1 handshake; a got 20 bytes, b got 20</i>. Change one byte of a datagram in <code>deliver</code> and the end it was for refuses it without a word (<code>st.refused</code> counts it). WireGuard does that with anything that fails a check.</p>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>void wg_public_key(const uint8_t private_key[32], uint8_t public_key[32])</dt>
+<dd>A public key from a private one, by X25519.</dd>
+<dt>int wg_init(struct wg *wg, const struct wg_config *cfg, const struct wg_io *io, struct wg_now now)</dt>
+<dd>Makes one end ready. Answers 0, or -1 when the configuration cannot work, which means a key whose Diffie-Hellman result is all zeros.</dd>
+<dt>void wg_from_tunnel(struct wg *wg, struct wg_now now, const uint8_t *packet, size_t bytes)</dt>
+<dd>An IP packet to send through the tunnel. It is sealed and handed to <code>to_peer</code>. When there is no session yet, it is held (up to <code>WG_QUEUE</code>, 16) and a handshake begins.</dd>
+<dt>void wg_from_peer(struct wg *wg, struct wg_now now, const uint8_t *datagram, size_t bytes, const uint8_t *source, size_t source_bytes)</dt>
+<dd>A datagram from the peer's endpoint. <code>source</code> is its address and port as bytes, which only a cookie is made from. A packet that opens is handed to <code>to_tunnel</code> with its padding removed, as long as its source address is one the peer may send from.</dd>
+<dt>void wg_tick(struct wg *wg, struct wg_now now)</dt>
+<dd>The timers, called every 100 ms or so and whenever nothing else happened. It retries a lost handshake, rekeys every two minutes, sends a keepalive when the peer would otherwise hear nothing, and forgets every key after nine minutes without a new handshake.</dd>
+<dt>void wg_connect(struct wg *wg, struct wg_now now)</dt>
+<dd>Begins a handshake now, as connecting does before any packet exists.</dd>
+<dt>void wg_clear(struct wg *wg)</dt>
+<dd>Forgets every key and every packet, as disconnecting does.</dd>
+</dl>
+
+<h3>What it is given</h3>
+
+<dl>
+<dt>struct wg_io { ctx, to_peer, to_tunnel, random }</dt>
+<dd>Three functions and their context: a datagram for the peer's endpoint; an IP packet that arrived through the tunnel; and bytes from a generator good enough for keys (<code>wgd</code> uses <code>SYS_ENTROPY</code>).</dd>
+<dt>struct wg_now { ms, unix_ns }</dt>
+<dd>The time, on every call: <code>ms</code> a monotonic clock in milliseconds, which every timer reads; <code>unix_ns</code> the wall clock, read only for the TAI64N timestamp an initiation carries. A responder refuses a timestamp that is not newer than the last one, so this clock must not go backwards across a restart.</dd>
+<dt>struct wg_config { private_key, peer_public, psk, keepalive_s, allowed[8], allowed_n }</dt>
+<dd>A <code>.conf</code>'s interface and peer: the keys, the pre-shared key (zeros when there is none, as Noise says), <code>PersistentKeepalive</code> in seconds (0 is off), and the peer's <code>AllowedIPs</code>, up to <code>WG_ALLOWED_MAX</code>, 8, each <code>{ addr[16], version, prefix }</code> with IPv4 in the first four bytes.</dd>
+</dl>
+
+<h3>What it says</h3>
+
+<p><code>wg-&gt;st</code>, a <code>struct wg_status</code>: <code>up</code> (a current keypair to send with), <code>handshake_ms</code> (when it was made, or 0), <code>tx_bytes</code>, <code>rx_bytes</code>, <code>tx_packets</code>, <code>rx_packets</code>, <code>handshakes</code> (completed, either side) and <code>refused</code> (datagrams dropped: forged, replayed, stale).</p>
+
+<h2>What it is</h2>
+
+<ul>
+<li><b>Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s</b>, from the WireGuard paper: two messages, one round trip, both sides' static keys and an ephemeral pair each, the pre-shared key mixed in last. After that, transport data under ChaCha20-Poly1305, with a 64-bit counter as the nonce and a window of 2,048 counters against replays. A flood is answered with the cookie reply.</li>
+<li><b>Packets up to 1,500 bytes</b> (<code>WG_PACKET_MAX</code>); a datagram is the 16-byte header, the packet padded to 16, and the tag (<code>WG_DATAGRAM_MAX</code>).</li>
+<li><b>Silent and constant-time</b>: anything that fails a check is dropped without an answer, and secrets are compared in time that does not depend on them.</li>
+</ul>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>One C file with no device in it</b>, <code>user/kits/wireguard/wireguard.c</code>, on the <a href="crypto.html">Crypto Kit</a>'s X25519, ChaCha20-Poly1305 and BLAKE2s. Because the kit only exchanges bytes through <code>struct wg_io</code>, <code>wgd</code> runs it on Kosmos with a tunnel ring and a UDP port, and <code>tools/test_wireguard.c</code> runs the same code on the development host against <code>wireguard-go</code> (<code>tools/wgpeer</code>) over a socket.</li>
+<li><b>Packets travel in rings</b>: <code>wgd</code> takes them from the Network Kit's tunnel ring and sends datagrams through a UDP port's (<code>net.tun</code>, <code>net.udp</code>).</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="window.html">Previous: The Window Kit</a>
+  <a class="next" href="../programming/c.html">Next: C in an application</a></nav>
+</body>
+</html>

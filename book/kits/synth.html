@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Synth Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="tcc.html">Next: The C Kit</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The Synth Kit</h1>
+<p class="lead">A synthesiser, seven drums, a delay and a reverb, playing a song of eight tracks on a thread of its own in the audio band. Groove's sound comes from it, and so can the sound of anything else that wants notes turned into sound.</p>
+
+<h2>What it is for</h2>
+
+<p>The Synth Kit renders sound from a song's notes and steps. <b>Groove</b>, the clip-launching music application, is its first user: its window shows the song and takes a person's clicks, keys and MIDI, and the kit plays. Flight uses it for its engine's sound. The sound is PulseMusic's - the author's LÖVE application - converted line for line from its <code>dsp.lua</code> into C in doubles: the same oscillators with their polyBLEP corners, the same state-variable filter, the same drum models and the same Freeverb.</p>
+
+<p><b>Why it has a thread.</b> The engine renders a period at a time straight into the audio ring the stream gave, and sleeps a scheduler tick when it is far enough ahead. The window's Lua, its garbage collector and its drawing are never between a step and its sound. "Far enough ahead" is as few periods as this machine holds: a note is heard after everything queued before it, so a full ring of eight periods was 46 ms on every key. The kit starts with the ring full and comes down from there: one period fewer for each quarter second in which every wake found two still queued, and one more at once when a wake finds the ring empty.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local synth = use("/Kosmos/Kits/synth")
+local audio = use("/Kosmos/Libraries/audio.lua")</pre>
+
+<p><b>There is one engine a process</b>: the kit's functions are called on the kit itself, and there is no engine object. A program that plays declares <code>-- kosmos: needs audio</code>, or its thread runs in the normal band and <code>state().audio_band</code> says so.</p>
+
+<pre class="try" data-expect="/Kosmos/Kits/synth|note_on|export|launch_clip"><kbd>kosmos&gt; kits synth</kbd>
+/Kosmos/Kits/synth
+  bend             function
+  close            function
+  export           function
+  hold             function
+  launch_clip      function
+  launch_scene     function
+  listen           function
+  live             function
+  mode             function
+  note_off         function
+  note_on          function
+  play             function
+  release          function
+  song             function
+  start            function
+  state            function
+  stop             function
+  stop_clip        function
+</pre>
+
+<h2>An example</h2>
+
+<p>Eight notes of a tune on one synthesiser track, a quarter of a second each, and then what the kit heard: how many notes, how many periods it was keeping ahead by the end, and which band its thread ran in. Listen for the arpeggio; the printed periods are the depth the kit came down to. Save it as <code>/Home/tune.lua</code> and type <code>cd /Home</code> and <code>./tune.lua</code>:</p>
+
+<pre class="code">-- kosmos: needs audio
+local synth = use("/Kosmos/Kits/synth")
+local audio = use("/Kosmos/Libraries/audio.lua")
+
+local stream = assert(audio.open("tune", 8))
+synth.start(stream.ring, stream.rate)          -- an error unless the mix is 44,100
+synth.song{ bpm = 120, tracks = { { type = "synth", vol = 0.8, params = {
+  w1 = 1, w2 = 1, mix = 0.5, mono = 1, cut = 4000, res = 0.2,
+  aA = 0.001, aD = 0.1, aS = 1, aR = 0.05 } } } }
+
+local quarter = ((sys.info() or {}).tick_hz or 250) // 4   -- sys.sleep counts ticks
+for _, pitch in ipairs{ 57, 60, 64, 67, 69, 67, 64, 60 } do
+  synth.note_on(1, pitch, 0.8)
+  sys.sleep(quarter)
+  synth.note_off(1, pitch)
+end
+sys.sleep(quarter * 4)                         -- the last note's release
+
+local t = synth.state()
+print(("%d notes, %d periods ahead, %s"):format(t.notes, t.ahead,
+      t.audio_band and "in the audio band" or "in the normal band"))
+synth.close()
+stream:close()</pre>
+
+<p>A program run from <code>/Home</code> is not given the audio band for its <code>needs audio</code>; only a program the system carries is. So this one says <i>in the normal band</i>, and plays all the same. At a plain prompt, with no sound device needed, a song exported into a region too small for it makes a file that stops where the room ran out:</p>
+
+<pre class="try" data-expect="wav 16428 bytes, cut true|starts RIFF"><kbd>kosmos&gt; fs.write("/Temporary/syn.lua", [[local synth = use("/Kosmos/Kits/synth") local regions = use("/Kosmos/Libraries/regions.lua") local r = regions.make(16428) local bytes, seconds, cut = synth.export({ bpm = 120 }, r.at, 16428) print("wav " .. bytes .. " bytes, cut " .. tostring(cut)) print("starts " .. sys.region_read(r.cap, 0, 4)) regions.free(r)]])</kbd>
+<kbd>kosmos&gt; /Temporary/syn.lua</kbd>
+wav 16428 bytes, cut true
+starts RIFF
+</pre>
+
+<h2>A song</h2>
+
+<p>A song is a Lua table in PulseMusic's shape, handed over whole whenever anything in it changes. A field that is missing is PulseMusic's default; a value out of range is brought into it, since the audio thread must never be handed a tempo of zero.</p>
+
+<pre class="code">song.bpm, song.swing, song.master, song.fx = { dTime = ..., ... }
+song.tracks[1..8] = { type = "drum" | "synth", vol, pan, sendA, sendB,
+                      duck, mute, solo, kit, params = { w1, w2, cut, res, ... },
+                      rows[1..8]  = { tune, decay, tone, level },        -- drums
+                      clips[1..8] = { len, steps[row][step] = velocity } -- drums
+                                  | { len, notes = { { step, pitch, len, vel }, ... } } }
+song.chain[i] = { scene, bars, auto = { ["t3.p.cut"] = { [step] = value } } }
+song.autoBase = { ["t3.p.cut"] = value }</pre>
+
+<p>Eight tracks, eight scenes, eight rows of drums, 64 steps a clip.</p>
+
+<h2>Functions</h2>
+
+<dl>
+<dt>synth.song(song [, held])</dt>
+<dd>The song to play from the next period on. <code>held</code> is the set of automated knobs a person's hand is on (their names, as <code>"t3.p.cut"</code>), so the automation does not take them back while they are turned.</dd>
+<dt>synth.start(ring, rate [, fewest])</dt>
+<dd>The thread started, rendering into <code>ring</code> - the stream's, from <code>audio.open</code>: 16-bit stereo periods. <code>rate</code> must be 44,100; the engine plays at nothing else. <code>fewest</code> is the fewest periods it may come down to keeping queued, 2 unless said. An error when it is already running.</dd>
+<dt>synth.play(), synth.stop() &rarr; n</dt>
+<dt>synth.mode(song_mode) &rarr; n</dt>
+<dd>Start and stop; play the song's chain of sections (true) or the clips launched (false). Every command answers its number: <code>state().applied</code> reaching it says the state read includes it.</dd>
+<dt>synth.launch_clip(track, scene), synth.launch_scene(scene), synth.stop_clip(track) &rarr; n</dt>
+<dd>Tracks and scenes are 1 to 8. A launch starts on the next bar.</dd>
+<dt>synth.note_on(track, pitch [, velocity [, key]]) &rarr; n</dt>
+<dt>synth.note_off(track, pitch) &rarr; n</dt>
+<dd>A note, its pitch 0 to 127 and its velocity 0 to 2 (0.8 unless said). <code>key</code> is the counter when its key went down, so the kit can measure the way from the key to the ear.</dd>
+<dt>synth.bend(track, semitones), synth.release(track) &rarr; n</dt>
+<dd>Pitch bend, up to 24 semitones either way; every held note on a track let go.</dd>
+<dt>synth.hold(name, on) &rarr; n</dt>
+<dd>A person's hand on, or off, an automated knob. Nothing happens for a name that is not automated.</dd>
+<dt>synth.listen(page) &rarr; boolean</dt>
+<dd>A <code>/Devices/midi</code> page (<code>midi.open()</code>'s <code>at</code>) that the thread reads notes from itself, so a MIDI keyboard's notes never pass through the window. False when no thread is running.</dd>
+<dt>synth.live(track, drum, drums, device, cable, session) &rarr; n</dt>
+<dd>Where that page's notes go: the keys' track and whether it is drums, the pads' drum track (0 for none), and a controller's surface port - its device and cable, and whether its pads are in session mode and belong to the window instead.</dd>
+<dt>synth.state([t]) &rarr; t</dt>
+<dd>What is heard, into <code>t</code>, reused frame after frame so a window drawing it makes no garbage: <code>applied</code>; <code>busy</code> and <code>rendered</code> (counter ticks spent rendering and frames rendered - the DSP load); <code>playing</code>, <code>finished</code>, <code>song</code>; <code>step</code> (with its fraction, or nil), <code>chain</code>, <code>section_step</code>, <code>scene</code>; <code>peak_l</code>, <code>peak_r</code>; <code>tracks[1..8]</code>, each <code>{ playing, queued, start, peak, hits[1..8] }</code>; <code>notes</code> and the last note's way to the ear - <code>note_key</code>, <code>note_posted</code>, <code>note_applied</code>, <code>note_ring</code>, <code>note_device</code>, <code>note_ahead</code>, <code>note_from_page</code>; <code>ahead</code> (periods kept now), <code>dry</code> (how often the ring ran dry), <code>ahead_changed</code>; <code>audio_band</code>; <code>worst_pass</code> and <code>last_pass</code>, in counter ticks.</dd>
+<dt>synth.export(song, at, capacity) &rarr; bytes, seconds, cut</dt>
+<dd>The song rendered whole, first section to last and four seconds after for the echoes, as a WAV of 16-bit stereo at 44.1 kHz, header and all, into the region at <code>at</code> with <code>capacity</code> bytes. Returns the file's length, its seconds, and <code>true</code> when the region was too small and the file stops where the room ran out. It uses an engine of its own, seeded the same every time, so the one playing carries on and a song exported twice is the same file twice. Write it with <code>fs.write_from</code>.</dd>
+<dt>synth.close()</dt>
+<dd>The thread stopped. The kit keeps its song past a close.</dd>
+</dl>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>C, pure where it can be</b>: <code>synth_dsp.c</code> (the voices, drums and effects) and <code>synth_engine.c</code> (the sequencer) use no Lua and no <code>sys</code> and allocate nothing after a buffer is made, so the audio thread never waits on the heap and <code>tools/test_synth.c</code> runs all of it on the development host. <code>synth_lua.c</code> turns a song table into the engine's song; <code>synth_kosmos.c</code> is the door and the thread.</li>
+<li><b>Three things cross between the two threads, each one way</b>: a song, made on the window's thread and handed over whole as a pointer, the one it replaces coming back to be freed where it was made; commands, in a ring of 256 fixed records with one writer and one reader; and what is heard, published after each period under a sequence number and read as a copy.</li>
+<li><b>The ring to the audio server</b> is <code>audioring.h</code>'s, and the depth rule is <code>depth.h</code>'s, and both are shared with the <a href="playback.html">Playback Kit</a>. Neither is a copy.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="storage.html">Previous: The Storage Kit</a>
+  <a class="next" href="tcc.html">Next: The C Kit</a></nav>
+</body>
+</html>

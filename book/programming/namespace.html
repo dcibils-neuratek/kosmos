@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Names and files - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="ui-kit.html">Next: The UI kit</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>Names and files</h1>
+<p class="lead">Every path a program can reach is in its own namespace, <code>fs</code>, made from the capabilities it was handed when it started. What it was not handed has no name.</p>
+
+<p>Nebula, the kernel, knows nothing about files. It knows processes, threads, endpoints (doors a message can be sent through) and capabilities, which are the indices in a process's table that say which doors it holds. A path such as <code>/Home/notes.txt</code> is a Kosmos idea, and it lives in the program's own process, in the <em>namespace kit</em>: <code>new_namespace</code> in <code>user/init/init.lua</code>, which every process runs for itself. It keeps a table of <em>mounts</em>, each a prefix and the endpoint that answers for it, and turns each call on a path into a message to whoever holds the longest prefix that matches.</p>
+
+<p>So there is no global file tree. Two programs may see different things at the same path. A path that was never mounted in this process simply does not exist, so the answer is never "forbidden".</p>
+
+<pre class="try" data-expect="nil	no such path: /Nowhere/x"><kbd>kosmos&gt; fs.read("/Nowhere/x")</kbd>
+nil	no such path: /Nowhere/x</pre>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 312" role="img" aria-labelledby="mt-title mt-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="mt-title">A namespace is a table of mounts</title>
+<desc id="mt-desc">A program's process, holding the namespace kit: a table of mounts, each a prefix and a capability, kept longest prefix first: /Devices/audio, /Kosmos/Apps, /Temporary, /Devices, /Network and /Home. The program calls fs.read on /Home/notes.txt. The first prefix that matches is /Home, drawn in red and marked 1, and its capability is the index the message is sent on. Between two red lines, Nebula turns each index into an endpoint, and each endpoint leads to the server that answers it: audio, binfs, ramfs, devices, net and diskfs. diskfs, marked 2, receives a read of /Home/notes.txt.</desc>
+<defs>
+<marker id="mt-h" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+<marker id="mt-r" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="head-r" d="M0 0.8 L8 4 L0 7.2 z"/></marker>
+</defs>
+<rect class="box" x="0" y="14" width="400" height="262"/>
+<text class="t" x="10" y="31">a program's process</text>
+<text class="tag" x="394" y="29" text-anchor="end">Lua</text>
+<text class="m" x="10" y="54">fs.read("/Home/notes.txt")</text>
+<rect class="box k" x="10" y="70" width="380" height="198"/>
+<text class="h" x="90" y="86">the namespace kit: mounts, longest first</text>
+<path class="wire-r" d="M 40 60 V 248 H 84" marker-end="url(#mt-r)"/>
+<text class="h" x="90" y="106">prefix</text>
+<text class="h" x="250" y="106">capability</text>
+<line class="ln" x1="90" y1="112" x2="380" y2="112"/>
+<text class="m" x="90" y="132">/Devices/audio</text>
+<text class="m" x="250" y="132">cap 9</text>
+<line class="lead" x1="300" y1="128" x2="496" y2="128"/>
+<rect class="box" x="500" y="118" width="47" height="18"/>
+<text class="m" x="507" y="131">audio</text>
+<text class="m" x="90" y="156">/Kosmos/Apps</text>
+<text class="m" x="250" y="156">cap 3</text>
+<line class="lead" x1="300" y1="152" x2="496" y2="152"/>
+<rect class="box" x="500" y="142" width="47" height="18"/>
+<text class="m" x="507" y="155">binfs</text>
+<text class="m" x="90" y="180">/Temporary</text>
+<text class="m" x="250" y="180">cap 1</text>
+<line class="lead" x1="300" y1="176" x2="496" y2="176"/>
+<rect class="box" x="500" y="166" width="47" height="18"/>
+<text class="m" x="507" y="179">ramfs</text>
+<text class="m" x="90" y="204">/Devices</text>
+<text class="m" x="250" y="204">cap 2</text>
+<line class="lead" x1="300" y1="200" x2="496" y2="200"/>
+<rect class="box" x="500" y="190" width="60.2" height="18"/>
+<text class="m" x="507" y="203">devices</text>
+<text class="m" x="90" y="228">/Network</text>
+<text class="m" x="250" y="228">cap 11</text>
+<line class="lead" x1="300" y1="224" x2="496" y2="224"/>
+<rect class="box" x="500" y="214" width="33.8" height="18"/>
+<text class="m" x="507" y="227">net</text>
+<text class="m r" x="90" y="252">/Home</text>
+<text class="m r" x="250" y="252">cap 6</text>
+<line class="wire-r" x1="300" y1="248" x2="496" y2="248" marker-end="url(#mt-r)"/>
+<rect class="box red" x="500" y="238" width="53.6" height="18"/>
+<text class="m" x="507" y="251">diskfs</text>
+<circle class="co" cx="40" cy="226" r="7.5"/>
+<text class="co-n" x="40" y="229.6" text-anchor="middle">1</text>
+<line class="cut" x1="420" y1="14" x2="420" y2="276"/>
+<line class="cut" x1="470" y1="14" x2="470" y2="276"/>
+<text class="h" transform="translate(449 145) rotate(-90)" text-anchor="middle">Nebula: index to endpoint</text>
+<text class="h" x="500" y="31">who answers</text>
+<circle class="co" cx="580" cy="248" r="7.5"/>
+<text class="co-n" x="580" y="251.6" text-anchor="middle">2</text>
+<text class="n" x="596" y="252">receives</text>
+<text class="f" x="500" y="272">read "/Home/notes.txt"</text>
+<line class="ln" x1="0" y1="290" x2="680" y2="290"/>
+<text class="h" x="0" y="304">A namespace and the endpoints behind it</text>
+<text class="f" x="680" y="304" text-anchor="end">from new_namespace, user/init/init.lua</text>
+</svg>
+</div>
+<figcaption><b>A namespace is a table of mounts.</b> The namespace kit runs inside the program and keeps each mount as a prefix and a capability, sorted longest first. A call on <code>/Home/notes.txt</code> is matched against the table, the first prefix that matches wins (1), and the request goes out as a message on that capability. Nebula turns the index into the endpoint it names, and the server behind it, here the disk server, receives the path (2). The capability numbers are an example; each process has its own. A prefix that is not in the table has no server behind it, so the path does not exist. Drawn from <code>new_namespace</code> in <code>user/init/init.lua</code>, November 2026.</figcaption>
+</figure>
+
+<h2>Reading and writing</h2>
+
+<p>Every call takes a path and returns its answer, or <code>nil</code> and a sentence saying why. Paths are case-insensitive and keep the case they were written with.</p>
+
+<pre class="try" data-expect="hello|5"><kbd>kosmos&gt; fs.write("/Temporary/note.txt", "hello")</kbd>
+true	nil
+<kbd>kosmos&gt; fs.read("/Temporary/note.txt")</kbd>
+hello
+<kbd>kosmos&gt; fs.getattr("/Temporary/note.txt").size</kbd>
+5</pre>
+
+<dl>
+<dt>fs.read(path) &rarr; value, or nil and why</dt>
+<dd>The whole of a file, as a string. A file larger than one message is read in as many messages as it takes. Some servers, such as <code>/Devices/cpu</code>, answer with a table instead of bytes, because a read returns a <em>value</em>.</dd>
+
+<dt>fs.write(path, value) &rarr; true, or false and why</dt>
+<dd>Replaces the file with <code>value</code>, making it if it is not there.</dd>
+
+<dt>fs.list(path) &rarr; names, or nil and why</dt>
+<dd>The names in a folder, as a list of strings. Mounts below the path are part of the listing, so <code>fs.list("/Kosmos")</code> shows <code>Apps</code> and <code>Libraries</code> although they are answered by two different servers.</dd>
+
+<dt>fs.getattr(path) &rarr; table, or nil and why</dt>
+<dd>What a path is: <code>kind</code> (<code>file</code>, <code>directory</code>, and in <code>/Kosmos</code> also <code>application</code>, <code>program</code>, <code>library</code>, <code>launcher</code>), <code>size</code>, and whatever else its server knows, such as a program's <code>title</code>, <code>section</code>, <code>icon</code> and <code>needs</code> from its header.</dd>
+
+<dt>fs.setattr(path, attrs)</dt>
+<dd>Attributes kept beside a file, such as a desktop icon's position or a tag.</dd>
+
+<dt>fs.send(path, message [, capability]) &rarr; reply, or nil and why</dt>
+<dd>Anything else, as a message: <code>{ type = "mkdir" }</code>, <code>{ type = "delete" }</code>, <code>{ type = "rename", to = path }</code>, and a server's own requests, such as <code>launch</code> to the window manager. The capability, when given, is passed along with it.</dd>
+
+<dt>fs.read_into(path, region, offset, bytes), fs.write_from(path, region, bytes)</dt>
+<dd>A file into a region of memory this process owns, or a region out to a file, without its bytes becoming a Lua string. This is how anything large is read, such as a picture, a song or an archive, and it is what <code>regions.lua</code>'s <code>read_file</code> and <code>write_file</code> stand on.</dd>
+
+<dt>fs.chunks(path)</dt>
+<dd>An iterator over a large file, a message at a time.</dd>
+
+<dt>fs.watch_folder(path, code), fs.unwatch_folder(path)</dt>
+<dd>Watches a folder. The server sends a pulse when something in it changes. A window uses <code>win:watch_folder</code>, which does this and repaints.</dd>
+
+<dt>fs.mounts() &rarr; prefixes</dt>
+<dd>Every prefix mounted in this process, sorted.</dd>
+
+<dt>fs.canonical(path), fs.program(name)</dt>
+<dd>A path with its case as the server spells it, and where a program called <code>name</code> is, looking in <code>/Kosmos/Apps</code>, <code>/Kosmos/Programs</code>, then <code>/Home/Apps/<i>name</i>/<i>name</i>.lua</code>.</dd>
+
+<dt>fs.capability(path)</dt>
+<dd>The index this process holds for the mount a path is under, for a kit that speaks to a server directly, as in <code>net.info(fs.capability("/Network"))</code>.</dd>
+</dl>
+
+<p>The network has its own calls on the namespace, <code>fs.resolve</code>, <code>fs.connect</code>, <code>fs.listen</code>, <code>fs.udp</code> and the rest, described in <a href="../kits/network.html">The Network Kit</a>. Relative paths, <code>..</code>, and joining a name to a folder belong to the files library (<a href="libraries.html">The libraries</a>).</p>
+
+<pre class="try" data-expect="application|program|library"><kbd>kosmos&gt; fs.getattr("/Kosmos/Apps/clock.lua").kind</kbd>
+application
+<kbd>kosmos&gt; fs.getattr("/Kosmos/Programs/wc.lua").kind</kbd>
+program
+<kbd>kosmos&gt; fs.getattr("/Kosmos/Libraries/ui.lua").kind</kbd>
+library</pre>
+
+<h2>What every program is handed</h2>
+
+<p>When a program starts, its starter hands it capabilities, and its namespace mounts each one at its name. This is what a program started from a prompt or the desktop gets, when the machine has the thing at all:</p>
+
+<table>
+<tr><th>Path</th><th>What answers it</th></tr>
+<tr><td><code>/Devices/console</code></td><td>The console: what <code>print</code> writes to and <code>files.input</code> reads from.</td></tr>
+<tr><td><code>/Temporary</code></td><td>Files in memory, gone at the next boot.</td></tr>
+<tr><td><code>/Home</code></td><td>The person's files, on the disk, or in memory when there is no formatted disk.</td></tr>
+<tr><td><code>/Kosmos/Apps</code>, <code>/Kosmos/Programs</code>, <code>/Kosmos/Themes</code>, <code>/Kosmos/Desktops</code>, <code>/Kosmos/Templates</code>, <code>/Kosmos/Examples</code>, <code>/Kosmos/Tutorial</code>, <code>/Kosmos/Fonts</code>, <code>/Kosmos/Documentation</code>, ...</td><td>The system's image, read only. A change is refused with <code><i>path</i> is part of Kosmos, and read only</code>.</td></tr>
+<tr><td><code>/Kosmos/Libraries</code>, <code>/Kosmos/Kits</code></td><td>The Lua libraries and the C kits, answered inside the process itself.</td></tr>
+<tr><td><code>/Devices</code></td><td>What the board found: <code>cpu</code>, <code>memory</code>, <code>timer</code>, <code>screen</code>, <code>battery</code>. And beside it the devices with servers of their own: <code>/Devices/audio</code>, <code>/Devices/usb</code>, <code>/Devices/gpu</code>, <code>/Devices/blocks</code>, <code>/Devices/disks</code>, <code>/Devices/backlight</code>.</td></tr>
+<tr><td><code>/Running</code></td><td>The registry: every program that gave itself a name (below).</td></tr>
+<tr><td><code>/Network</code></td><td>The network stack, and the shares under it.</td></tr>
+<tr><td><code>/Notifications</code></td><td>The notification server.</td></tr>
+<tr><td><code>/Drives</code></td><td>Sticks and other disks, read by their own filesystems.</td></tr>
+<tr><td><code>/Discovery</code>, <code>/Sandboxes</code>, <code>/Models</code></td><td>Other machines on the network, the sandboxes, and the LLM's models.</td></tr>
+</table>
+
+<p>A program can ask what it has. This one is written to a file so that it runs as a program and sees what a program sees:</p>
+
+<pre class="try" data-expect="/Devices/console|/Temporary"><kbd>kosmos&gt; fs.write("/Temporary/mounts.lua", 'for _, m in ipairs(fs.mounts()) do print(m) end')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/mounts.lua</kbd>
+/Devices
+/Devices/console
+...
+/Temporary</pre>
+
+<p>The prompt itself is init, the first process, and its namespace holds everything. That is why the examples on these pages write a file and run it whenever what a <em>program</em> sees matters.</p>
+
+<h2>Asking for more with <code>kosmos: needs</code></h2>
+
+<p>Some things are not handed to everybody. A program asks for them in its header, and the starter decides. It gives only what it holds itself, and the kernel refuses anything else. A declaration is only a request.</p>
+
+<table>
+<tr><th>Word</th><th>What it brings</th><th>Who is given it</th></tr>
+<tr><td><code>camera</code>, <code>midi</code>, <code>bluetooth</code>, <code>tiles</code></td><td><code>/Devices/camera</code>, <code>/Devices/midi</code>, <code>/Devices/bluetooth</code>, <code>/Tiles</code></td><td>Any program that declares it, Kosmos's own or a file in <code>/Home</code>.</td></tr>
+<tr><td><code>audio</code></td><td>Its threads may enter the AUDIO band, above every program, with a budget that drops a thread back if it runs too long</td><td>A program in the system's image, or a system application; any program can play sound without it.</td></tr>
+<tr><td><code>network</code></td><td>The kernel's grant for the network stack's own door</td><td>A program in the image, on a machine with a card.</td></tr>
+<tr><td><code>processes</code></td><td>Ending any process, not only its own children</td><td>A program in the image (System Monitor, <code>kill</code>).</td></tr>
+<tr><td><code>profile</code></td><td>The kernel's sampling profiler</td><td>A program in the image.</td></tr>
+<tr><td><code>keyring</code>, <code>vpn</code>, <code>services</code>, <code>sharing</code></td><td>The passwords, the VPN, init's services, file sharing</td><td>A program in the image that declares it.</td></tr>
+<tr><td><code>desktop</code></td><td>The desktop's remote door: the screen's picture and its keys</td><td>Read by the window manager when it starts the program.</td></tr>
+</table>
+
+<p>The split is on purpose. A file someone downloaded into <code>/Home</code> can ask for the camera, and the person sees it ask, but it cannot give itself the keyring by writing a line. <code>user/init/init.lua</code>'s <code>spawn_grants</code> is the whole rule.</p>
+
+<h2>Libraries and kits with <code>use</code></h2>
+
+<p><code>use(path)</code> is how a program reaches code the system supplies. It reads the file at <code>path</code> from the namespace and runs it in the program's own environment, so a library can do exactly what the program can. Whatever the file returns is what <code>use</code> returns, and it is kept. A second <code>use</code> of the same path, in any case, gets the same table, so a library's state is shared within one process and never between two.</p>
+
+<ul>
+<li><code>use("/Kosmos/Libraries/ui.lua")</code>: a Lua library.</li>
+<li><code>use("/Kosmos/Kits/pdf")</code>: a kit, which is C linked into the image. The call is the same, and the caller does not need to know the language.</li>
+<li><code>use("doom.elf")</code>: an installed application's own C image, named by its header's <code>kosmos: image</code>.</li>
+<li><code>use("/Home/Apps/Tally/menu.lua")</code>: any Lua file the program can read, including the ones in its own folder.</li>
+</ul>
+
+<p>There is no <code>require</code> and no search path. The names the system offers are listed with <code>kits</code> at the prompt, and the libraries with <code>ls /Kosmos/Libraries</code>.</p>
+
+<h2>Programs that answer, in <code>/Running</code></h2>
+
+<p>A program that wants to be asked things gives itself a name under <code>/Running</code> with an endpoint behind it, and anybody may then send to <code>/Running/<i>name</i></code>. The window manager is <code>/Running/wm</code> and the LLM server is <code>/Running/llm</code>. Every window is there too, under its application's name, and that is how automations read it and press its controls. The registry describes a registered name as a folder by itself, without asking the program behind it:</p>
+
+<pre class="try" data-expect="selfattr directory nil"><kbd>kosmos&gt; local ep = sys.endpoint() fs.send("/Running", { type = "register", name = "silent" }, ep) local a = fs.getattr("/Running/silent") or {} local b = fs.getattr("/Running/nosuchname") print("selfattr " .. tostring(a.kind) .. " " .. tostring(b))</kbd>
+selfattr directory nil</pre>
+
+<p>A name ends with the process that registered it. <code>ls /Running</code> shows what is answering now.</p>
+
+<h2>The system calls, <code>sys</code></h2>
+
+<p><code>sys</code> is a thin layer over Nebula's calls and a few of the runtime's. These are the ones a program uses most:</p>
+
+<dl>
+<dt>sys.ticks()</dt>
+<dd>The counter, for measuring how long something took. Its rate is <code>counter_hz</code> in <code>/Devices/cpu</code>.</dd>
+<dt>sys.sleep(ticks)</dt>
+<dd>Waits that many scheduler ticks (one if not given). <code>sys.info().tick_hz</code> of them make a second. The two clocks have no fixed ratio, so a number that crosses to another program says which it is.</dd>
+<dt>sys.info()</dt>
+<dd>The machine in numbers: <code>tick_hz</code>, <code>counter_hz</code>, <code>cpus</code>, <code>ram_size</code>, <code>pages_free</code>, <code>screen_width</code>, <code>processes_used</code> and more.</dd>
+<dt>sys.exit(code)</dt>
+<dd>Ends this program with that code.</dd>
+<dt>sys.processes()</dt>
+<dd>Every process: <code>id</code>, <code>name</code>, <code>state</code>, <code>pages</code>, <code>threads</code>, <code>cpu</code>, <code>priority</code>. This is what System Monitor shows.</dd>
+<dt>sys.endpoint(), sys.receive(...), sys.reply(...), sys.call(...)</dt>
+<dd>Messages, for a program that serves.</dd>
+<dt>sys.memory(pages), sys.region_read(cap, offset, bytes), sys.region_write(cap, offset, text)</dt>
+<dd>Regions, usually through <code>regions.lua</code>.</dd>
+<dt>sys.entropy(bytes)</dt>
+<dd>Random bytes from the machine's source, checked by the kernel.</dd>
+<dt>sys.kit(name), sys.kit_names()</dt>
+<dd>What <code>use("/Kosmos/Kits/<i>name</i>")</code> does underneath.</dd>
+</dl>
+
+<pre class="try" data-expect="250"><kbd>kosmos&gt; sys.info().tick_hz</kbd>
+250</pre>
+
+<h2>Where the environment comes from</h2>
+
+<p>The environment a program starts with (<code>fs</code>, <code>use</code>, <code>args</code>, <code>cwd</code>, <code>print</code>, <code>write</code>, <code>piped</code>, <code>interrupted</code>, <code>run</code>) is built by the runner role in <code>user/init/init.lua</code>, the same file that is the prompt and the first process. <code>sys</code> and <code>gfx</code> are the C bindings in <code>user/init/sys_user.c</code> and <code>user/kits/gfx/</code>. Any program can read both, and you are meant to.</p>
+
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="programs.html">Previous: Programs</a>
+  <a class="next" href="ui-kit.html">Next: The UI kit</a></nav>
+</body>
+</html>

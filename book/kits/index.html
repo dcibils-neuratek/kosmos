@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The kits - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="3d.html">Next: The 3D Kit</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>The kits</h1>
+<p class="lead">A kit is code you run in your own process, written in C because what it does is a loop over bytes, pixels or samples. This part has one page for each of them, in the manner of the Be Book's Interface Kit and Media Kit.</p>
+
+<h2>What a kit is</h2>
+
+<p>The distinction Kosmos uses most is this one: <b>a kit is code you run; a server is someone you ask.</b> A server is another process, and you reach it with a message. A kit is a library that runs inside the program that uses it, on that program's own threads, with nothing in between. It is written in C when what it does is a loop, like an inflater, a cipher, a rasteriser or a decoder, because that is the kind of code where C is many times faster than Lua. The program decides what to do, and the kit does the work on the bytes.</p>
+
+<p>A Lua program reaches most kits the same way it reaches a Lua library:</p>
+
+<pre class="code">local compress = use("/Kosmos/Kits/compress")   -- a kit, in C
+local ui = use("/Kosmos/Libraries/ui.lua")      -- a library, in Lua</pre>
+
+<p>The two lines look alike on purpose. The caller should not have to know which language a library is written in, and if a library's hot loop moves into C later, no call site changes. <code>use</code> on a path under <code>/Kosmos/Kits</code> asks the runtime for the table that kit builds (<code>sys.kit</code>, in <code>user/init/sys_user.c</code>). Asking for a kit this image does not carry gives an error that names it. Kits come through the namespace and are not globals, so the rule the rest of the system follows still holds: a program that was not given <code>use</code> has no kits.</p>
+
+<p>Not every kit has a Lua door. Some are reached in other ways, and each page says which:</p>
+
+<table>
+<tr><th>How it is reached</th><th>Kits</th></tr>
+<tr><td><code>use("/Kosmos/Kits/<i>name</i>")</code></td><td>3d, compress, compute, console, crypto, debug, game, gl, mail, map, mp3, network, pdf, playback, record, series, synth, tls, window; tcc and web in the full image only</td></tr>
+<tr><td>A global every Lua program already has</td><td><code>gfx</code></td></tr>
+<tr><td>Only from inside an image of its own</td><td>media (<code>media.elf</code>), webkit (<code>webkit.elf</code>), and the 3D Kit on Vulkan (<code>use("k3dvk.elf")</code>)</td></tr>
+<tr><td>A C header only, for C programs, drivers and servers</td><td>audio, display, egl, gpu, llm, smb, storage, vulkan, wireguard - and the C halves of most of the kits above</td></tr>
+</table>
+
+<p>The <code>kits</code> program lists what this machine's image carries, and what is in one of them:</p>
+
+<pre class="try" data-expect="/Kosmos/Kits/compress|/Kosmos/Kits/crypto|kits &lt;name&gt; to see one"><kbd>kosmos&gt; kits</kbd>
+...
+  /Kosmos/Kits/compress     12 entries
+  /Kosmos/Kits/crypto       4 entries
+...
+kits &lt;name&gt; to see one.  use("/Kosmos/Kits/&lt;name&gt;") to use it.
+</pre>
+
+<pre class="try" data-expect="/Kosmos/Kits/crypto|sha256_begin|function"><kbd>kosmos&gt; kits crypto</kbd>
+/Kosmos/Kits/crypto
+  des              function
+  random           function
+  sha256           function
+  sha256_begin     function
+</pre>
+
+<p>The source of each kit is in <code>user/kits/<i>name</i>/</code>, one directory a kit. The file that ends in <code>_kosmos.c</code> is usually the Lua door, and the header beside it is the door for C. Pixels never become a Lua table, and bytes that go from one C stage to the next never become a Lua string. When the data is large, a kit takes the address of a <i>region</i> (pages the program owns, made with <code>use("/Kosmos/Libraries/regions.lua")</code>) and works on the bytes where they are.</p>
+
+<h2>Every kit</h2>
+
+<h3>Pictures and drawing</h3>
+<ul>
+<li><a href="gfx.html">gfx</a> - surfaces, drawing, text, PNG and JPEG; the only place a pixel offset is computed</li>
+<li><a href="3d.html">3d</a> - scenes of shapes and meshes, drawn into a surface or ray traced on every core</li>
+<li><a href="gl.html">gl and egl</a> - TinyGL, OpenGL 1.x on the processor into a surface; and EGL, which answers that there is no display</li>
+<li><a href="game.html">game</a> - fast lines, fills and a software planet renderer for games and simulations</li>
+<li><a href="display.html">display</a> - what a monitor says about itself, its EDID decoded</li>
+<li><a href="window.html">window</a> - a window from C, with no Lua of the program's own</li>
+</ul>
+
+<h3>The GPU and heavy arithmetic</h3>
+<ul>
+<li><a href="gpu.html">gpu</a> - the GPU's driver, for C: contexts, bound regions, batches, timelines</li>
+<li><a href="compute.html">compute</a> - kernels of your own on the GPU's execution units, from Lua</li>
+<li><a href="vulkan.html">vulkan</a> - Vulkan's device, memory, pipelines and swapchain, once for every C program</li>
+<li><a href="llm.html">llm</a> - a language model read from a GGUF file and run, on every core or the GPU</li>
+</ul>
+
+<h3>Sound and film</h3>
+<ul>
+<li><a href="audio.html">audio</a> - a sound stream to the audio server, from C</li>
+<li><a href="mp3.html">mp3</a> - MP3 bytes in, sixteen-bit samples out</li>
+<li><a href="playback.html">playback</a> - a song's or a film's sound, decoded on a thread in the audio band</li>
+<li><a href="synth.html">synth</a> - Groove's synthesiser, on a thread of its own</li>
+<li><a href="record.html">record</a> - a camera's frames into an MP4 of H.264</li>
+<li><a href="media.html">media</a> - FFmpeg's demuxers and decoders, behind one header</li>
+</ul>
+
+<h3>Documents and data</h3>
+<ul>
+<li><a href="compress.html">compress</a> - deflate, inflate, gzip, CRC-32, Adler-32 and base64</li>
+<li><a href="pdf.html">pdf</a> - a PDF's content streams scanned</li>
+<li><a href="web.html">web</a> - HTML into a document and CSS into a stylesheet</li>
+<li><a href="webkit.html">webkit</a> - WebKit views, for JetSki and Mail</li>
+<li><a href="mail.html">mail</a> - a message read - MIME, encodings, charsets - and a message written</li>
+<li><a href="map.html">map</a> - map tiles from a PMTiles archive, decoded and drawn; the Mercator arithmetic</li>
+<li><a href="series.html">series</a> - a history of numbers kept and drawn, for the monitors</li>
+<li><a href="tcc.html">tcc</a> - C compiled inside Kosmos, by TinyCC</li>
+</ul>
+
+<h3>The network and security</h3>
+<ul>
+<li><a href="network.html">network</a> - the network stack's protocol, built once: connections, names, pings, HTTP</li>
+<li><a href="tls.html">tls</a> - TLS on a connection, BearSSL's</li>
+<li><a href="crypto.html">crypto</a> - hashes, ciphers and random bytes, in C and nowhere else</li>
+<li><a href="smb.html">smb</a> - SMB 2 and 3, for the processes that share files</li>
+<li><a href="wireguard.html">wireguard</a> - the WireGuard protocol, for the VPN</li>
+</ul>
+
+<h3>The system itself</h3>
+<ul>
+<li><a href="console.html">console</a> - the console's wire format, for whoever speaks or answers it</li>
+<li><a href="storage.html">storage</a> - a path resolved and read from C, through the namespace a program was handed</li>
+<li><a href="debug.html">debug</a> - a function's name from an address</li>
+</ul>
+
+<h2>What has no page</h2>
+
+<p>The directories in <code>user/kits/</code> whose names end in <code>test</code> (<code>anvtest</code>, <code>apptest</code>, <code>curltest</code>, <code>icutest</code> and the rest) are test kits. Each is linked into one suite's own image to hold a ported library to its tests. No program uses them, so they get no page. <code>vkcts</code>, Khronos's Vulkan conformance suite, is one too, although its name does not say so. <code>user/kits/kitenv.c</code> is code several kits share to find a capability or a library in the program they run in, and it is not a kit itself. And <code>/Kosmos/Kits/fractal</code>, which <code>kits</code> lists, is GPU Fractal's own processor half. Its source belongs to the application, in <code>user/bin/apps/fractal/</code>.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="../programming/libraries.html">Previous: The libraries</a>
+  <a class="next" href="3d.html">Next: The 3D Kit</a></nav>
+</body>
+</html>

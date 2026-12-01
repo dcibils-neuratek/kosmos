@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where the ideas came from - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Design</span>
+  <a class="next" href="decisions.html">Next: The decisions</a></nav>
+
+<p class="part">Design</p>
+<h1>Where the ideas came from</h1>
+<p class="lead">What Kosmos took from the systems before it, what it changed, what it left out, and the reason in each case. How those systems came about, and how the author met them, is told in the Prologue.</p>
+
+<p>The project sums it up in one sentence: <b>the bet is BeOS's, updated - a desktop that feels instant on hardware that exists now, with QNX's answers where BeOS did not have them.</b> BeOS sets how the system should feel, and Kosmos is measured against it. QNX is the model for how it is built underneath. Plan 9, seL4 and a few others each gave one idea. Nothing here was invented; nearly every piece worked somewhere first, usually in a system that had commercial reasons not to take it further, and what is new is having them in one place. The history is in <a href="../prologue/kernels.html">Kernels and microkernels</a> (Unix, Mach, QNX, L4, NT), <a href="../prologue/3d.html">Silicon Graphics and 3D</a> (IRIX) and <a href="../prologue/ones-that-got-away.html">The ones that got away</a> (OS/2, BeOS, NeXT, Plan 9).</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 564" role="img" aria-labelledby="lin-title lin-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="lin-title">Where each borrowed idea landed</title>
+<desc id="lin-desc">A map in three columns: the system an idea came from, the idea, and the part of Kosmos where it landed. BeOS, drawn heavy, sets how Kosmos should feel: servers by category and kits, landing in Kosmos's servers and kits; Tracker and the Deskbar, in the desktop; typed attributes and queries, in the disk server; BDirectWindow, as every window's surface, in Astra; hooks on every control for scripts, in Automations; buffers shared with only a number sent, in the audio ring. QNX, drawn heavy, is how it is built: IPC as a synchronous rendezvous and pulses, in Nebula; strict priority bands with preemption, in the scheduler; io-audio's shared samples, in the audio server. Plan 9: a namespace for each process, in the namespace. seL4: capabilities by index, in Nebula. Unix: one set of calls for every resource, in the namespace. IRIX: latency chosen over throughput, in the scheduler. Linux: pools with a ceiling from memory, in Nebula, and its drivers read as documentation, in the drivers. Wayland and macOS: every window draws itself, in Astra.</desc>
+<text class="h" x="16" y="14">From</text>
+<text class="h" x="194" y="14">The idea</text>
+<text class="h" x="524" y="14">In Kosmos</text>
+<line class="ln" x1="0" y1="22" x2="680" y2="22"/>
+<rect class="box k" x="16" y="30" width="150" height="120"/>
+<text class="t" x="26" y="46">BeOS</text>
+<text class="n" x="26" y="62">how it should feel</text>
+<path class="ln" d="M 166 90 H 178 M 178 40 V 140"/>
+<path class="ln" d="M 178 40 H 188"/>
+<text class="m" x="194" y="44">servers by category, and kits</text>
+<line class="lead" x1="394" y1="40" x2="518" y2="40"/>
+<text class="m" x="524" y="44">Servers and kits</text>
+<path class="ln" d="M 178 60 H 188"/>
+<text class="m" x="194" y="64">Tracker and the Deskbar</text>
+<line class="lead" x1="354" y1="60" x2="518" y2="60"/>
+<text class="m" x="524" y="64">the desktop</text>
+<path class="ln" d="M 178 80 H 188"/>
+<text class="m" x="194" y="84">typed attributes and queries</text>
+<line class="lead" x1="388" y1="80" x2="518" y2="80"/>
+<text class="m" x="524" y="84">the disk server</text>
+<path class="ln" d="M 178 100 H 188"/>
+<text class="m" x="194" y="104">BDirectWindow, as every window's surface</text>
+<line class="lead" x1="468" y1="100" x2="518" y2="100"/>
+<text class="m" x="524" y="104">Astra</text>
+<path class="ln" d="M 178 120 H 188"/>
+<text class="m" x="194" y="124">hooks on every control, for scripts</text>
+<line class="lead" x1="434" y1="120" x2="518" y2="120"/>
+<text class="m" x="524" y="124">Automations</text>
+<path class="ln" d="M 178 140 H 188"/>
+<text class="m" x="194" y="144">buffers shared, only a number sent</text>
+<line class="lead" x1="428" y1="140" x2="518" y2="140"/>
+<text class="m" x="524" y="144">the audio ring</text>
+<rect class="box k" x="16" y="168" width="150" height="80"/>
+<text class="t" x="26" y="184">QNX</text>
+<text class="n" x="26" y="200">how it is built</text>
+<path class="ln" d="M 166 208 H 178 M 178 178 V 238"/>
+<path class="ln" d="M 178 178 H 188"/>
+<text class="m" x="194" y="182">IPC as a synchronous rendezvous</text>
+<line class="lead" x1="408" y1="178" x2="518" y2="178"/>
+<text class="m" x="524" y="182">Nebula</text>
+<path class="ln" d="M 178 198 H 188"/>
+<text class="m" x="194" y="202">pulses, sent without waiting</text>
+<line class="lead" x1="388" y1="198" x2="518" y2="198"/>
+<text class="m" x="524" y="202">Nebula</text>
+<path class="ln" d="M 178 218 H 188"/>
+<text class="m" x="194" y="222">strict priority bands, preemption</text>
+<line class="lead" x1="421" y1="218" x2="518" y2="218"/>
+<text class="m" x="524" y="222">the scheduler</text>
+<path class="ln" d="M 178 238 H 188"/>
+<text class="m" x="194" y="242">io-audio: samples shared, control sent</text>
+<line class="lead" x1="455" y1="238" x2="518" y2="238"/>
+<text class="m" x="524" y="242">the audio server</text>
+<rect class="box" x="16" y="266" width="150" height="20"/>
+<text class="t" x="26" y="282">Plan 9</text>
+<path class="ln" d="M 166 276 H 178"/>
+<path class="ln" d="M 178 276 H 188"/>
+<text class="m" x="194" y="280">a namespace for each process</text>
+<line class="lead" x1="388" y1="276" x2="518" y2="276"/>
+<text class="m" x="524" y="280">the namespace</text>
+<rect class="box" x="16" y="304" width="150" height="20"/>
+<text class="t" x="26" y="320">seL4</text>
+<path class="ln" d="M 166 314 H 178"/>
+<path class="ln" d="M 178 314 H 188"/>
+<text class="m" x="194" y="318">capabilities by index</text>
+<line class="lead" x1="341" y1="314" x2="518" y2="314"/>
+<text class="m" x="524" y="318">Nebula</text>
+<rect class="box" x="16" y="342" width="150" height="20"/>
+<text class="t" x="26" y="358">Unix</text>
+<path class="ln" d="M 166 352 H 178"/>
+<path class="ln" d="M 178 352 H 188"/>
+<text class="m" x="194" y="356">one set of calls for every resource</text>
+<line class="lead" x1="434" y1="352" x2="518" y2="352"/>
+<text class="m" x="524" y="356">the namespace</text>
+<rect class="box" x="16" y="380" width="150" height="20"/>
+<text class="t" x="26" y="396">IRIX</text>
+<path class="ln" d="M 166 390 H 178"/>
+<path class="ln" d="M 178 390 H 188"/>
+<text class="m" x="194" y="394">latency chosen over throughput</text>
+<line class="lead" x1="401" y1="390" x2="518" y2="390"/>
+<text class="m" x="524" y="394">the scheduler</text>
+<rect class="box" x="16" y="418" width="150" height="40"/>
+<text class="t" x="26" y="434">Linux</text>
+<path class="ln" d="M 166 438 H 178 M 178 428 V 448"/>
+<path class="ln" d="M 178 428 H 188"/>
+<text class="m" x="194" y="432">pools with a ceiling from memory</text>
+<line class="lead" x1="414" y1="428" x2="518" y2="428"/>
+<text class="m" x="524" y="432">Nebula</text>
+<path class="ln" d="M 178 448 H 188"/>
+<text class="m" x="194" y="452">drivers, read as documentation</text>
+<line class="lead" x1="401" y1="448" x2="518" y2="448"/>
+<text class="m" x="524" y="452">the drivers</text>
+<rect class="box" x="16" y="476" width="150" height="20"/>
+<text class="t" x="26" y="492">Wayland, macOS</text>
+<path class="ln" d="M 166 486 H 178"/>
+<path class="ln" d="M 178 486 H 188"/>
+<text class="m" x="194" y="490">every window draws itself</text>
+<line class="lead" x1="368" y1="486" x2="518" y2="486"/>
+<text class="m" x="524" y="490">Astra</text>
+<line class="ln" x1="0" y1="536" x2="680" y2="536"/>
+<text class="h" x="0" y="550">Where the ideas came from</text>
+<text class="f" x="680" y="550" text-anchor="end">from docs/beos.md and docs/design.md</text>
+</svg>
+</div>
+<figcaption><b>A dozen systems, one idea each, mostly.</b> BeOS and QNX, drawn heavy, gave the most: BeOS how the desktop should feel, QNX how the system underneath is built. Each of the others gave one or two ideas, and the right-hand column says where each one lives in Kosmos. The sections below tell each one.</figcaption>
+</figure>
+
+<p>The source for most of what is said about BeOS here is <i>The BeOS Bible</i> (Scot Hacker, Peachpit Press, 1999).</p>
+
+<h2>From BeOS</h2>
+
+<h3>Servers and kits</h3>
+
+<p>BeOS split the system's functions into servers by category (the app_server for windows, the media server, the net server, the registrar) and gave programmers <b>kits</b>: the Interface Kit, the Storage Kit, the Media Kit, the Translation Kit. A text editor did not know how to draw a window. It asked the app_server.</p>
+
+<p>Kosmos uses both words and both ideas, and goes further with servers. In BeOS the servers ran on a monolithic kernel with the drivers and the filesystem inside it, and killing the app_server took the desktop down too. In Kosmos every server is a process in its own address space that talks over Nebula's IPC, and one that dies can be started again. A Kosmos kit is C that runs inside your own process, and you reach it through the namespace like any library, with <code>use("/Kosmos/Kits/pdf")</code>. The most useful distinction is BeOS's own, made sharper: <b>a kit is code you run; a server is someone you ask</b> (<a href="../kits/index.html">The kits</a>, <a href="../system/servers.html">Servers and protocols</a>).</p>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 318" role="img" aria-labelledby="mono-title mono-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="mono-title">BeOS's servers on a monolithic kernel, and Kosmos's on a microkernel</title>
+<desc id="mono-desc">Two halves, each with processes above a red dashed line and the kernel below it. On the left, BeOS: the app_server, the media server, the net_server and the registrar above the line, and a large kernel below it holding the drivers, the BFS filesystem and networking. A note says none of the servers could be restarted, and killing the app_server took the desktop with it. On the right, Kosmos: the window server, the audio server, the network stack, the disk server, the USB driver and the Ethernet driver are all processes above the line, and below it a small Nebula, drawn heavy, holding threads, address spaces, IPC and capabilities. A note says each is a process of its own, and one that dies can be started again.</desc>
+<text class="h" x="16" y="16">BeOS</text>
+<text class="h" x="354" y="16">Kosmos</text>
+<rect class="box" x="16" y="30" width="150" height="32"/>
+<text class="m" x="24" y="50">app_server</text>
+<rect class="box" x="176" y="30" width="150" height="32"/>
+<text class="m" x="184" y="50">media server</text>
+<rect class="box" x="16" y="72" width="150" height="32"/>
+<text class="m" x="24" y="92">net_server</text>
+<rect class="box" x="176" y="72" width="150" height="32"/>
+<text class="m" x="184" y="92">registrar</text>
+<rect class="box" x="354" y="30" width="150" height="32"/>
+<text class="m" x="362" y="50">window server</text>
+<rect class="box" x="514" y="30" width="150" height="32"/>
+<text class="m" x="522" y="50">audio server</text>
+<rect class="box" x="354" y="68" width="150" height="32"/>
+<text class="m" x="362" y="88">network stack</text>
+<rect class="box" x="514" y="68" width="150" height="32"/>
+<text class="m" x="522" y="88">disk server</text>
+<rect class="box" x="354" y="106" width="150" height="32"/>
+<text class="m" x="362" y="126">USB driver</text>
+<rect class="box" x="514" y="106" width="150" height="32"/>
+<text class="m" x="522" y="126">Ethernet driver</text>
+<line class="cut" x1="0" y1="152" x2="680" y2="152"/>
+<text class="h r" x="676" y="146" text-anchor="end">processes</text>
+<text class="h r" x="676" y="166" text-anchor="end">kernel</text>
+<rect class="box tint" x="16" y="172" width="310" height="92"/>
+<text class="t" x="26" y="190">The kernel</text>
+<rect class="box" x="26" y="200" width="88" height="26"/>
+<text class="m" x="34" y="217">drivers</text>
+<rect class="box" x="122" y="200" width="88" height="26"/>
+<text class="m" x="130" y="217">BFS</text>
+<rect class="box" x="218" y="200" width="98" height="26"/>
+<text class="m" x="226" y="217">networking</text>
+<text class="f" x="26" y="250">threads, memory, messages</text>
+<rect class="box k" x="420" y="172" width="178" height="56"/>
+<text class="t" x="430" y="190">Nebula</text>
+<text class="f" x="430" y="206">threads, address spaces,</text>
+<text class="f" x="430" y="220">IPC, capabilities</text>
+<text class="n" x="16" y="284">no server could be restarted:</text>
+<text class="n" x="16" y="298">killing the app_server took the desktop with it</text>
+<text class="n" x="354" y="250">each a process with its own address space;</text>
+<text class="n" x="354" y="264">one that dies is started again</text>
+<line class="ln" x1="0" y1="306" x2="680" y2="306"/>
+<text class="f" x="680" y="316" text-anchor="end">from docs/beos.md</text>
+</svg>
+</div>
+<figcaption><b>The same servers, on different ground.</b> BeOS split its functions into servers, as Kosmos does, but the drivers, the filesystem and networking sat in the kernel under them, the shaded box on the left. In Kosmos those are processes too, above the red dashed line, and Nebula, drawn heavy, keeps only threads, address spaces, IPC and capabilities. A server that crashes takes only its own process with it.</figcaption>
+</figure>
+
+<h3>Responsiveness</h3>
+
+<p>The BeOS Bible puts it this way: most systems push big rocks through the processor, and BeOS pushes sand. Nothing computes faster, but everything responds better, because everything gets attention in small pieces. In BeOS you could not write a windowed application with fewer than two threads, because each window came with its own.</p>
+
+<p>Kosmos keeps the result, a busy window that does not freeze the others, and gets there another way. Every window draws itself, in its own process, into a surface of its own, and the compositor puts the surfaces together. Inside an application, concurrency is coroutines on one Lua state that share nothing. So the locking bugs BeOS paid for with <code>Lock()</code> and <code>Unlock()</code> on every window cannot happen there. A process can have threads, for the C code that needs them: ported code, a synthesiser's sound thread, the language model's workers. A Lua program has one state and no locks.</p>
+
+<h3>Tracker, the Deskbar and replicants</h3>
+
+<p>The desktop comes from BeOS. <b>Tracker</b> is the file manager, named after BeOS's. The <b>Deskbar</b> is the bar of running windows and the menu of things to start. A window with no saved appearance first had BeOS's look too, with its tab as wide as its title. That one was used for a while and then changed: Astra's title bar runs across the whole window, and Astra has looks of its own (<a href="../system/astra.html">Astra</a>).</p>
+
+<p>A BeOS <b>replicant</b> was a view you dragged out of one application into another, and it kept working. It was a binary add-on loaded into the receiving address space, with access to all of it. In Kosmos a replicant is Lua source, its state, and a list of what it needs. Whoever adopts it loads it into an environment built from that list and nothing more, so a clock replicant that asked for <code>/Devices/cpu</code> has no name for anything else (<code>user/lib/clock-replicant.lua</code>, adopted by <code>user/bin/apps/adopt.lua</code>). The language enforces that limit. The kernel does not, and the code says so.</p>
+
+<h3>The filesystem, attributes and queries</h3>
+
+<p>Here the history of BeOS matters more than where it ended up. <b>Through DR8 it used an actual relational database as its filesystem, and pulled it</b>, because it was too complex to maintain and too slow. DR9 replaced it with a filesystem <i>shaped like</i> a database: an ordinary hierarchy, any number of typed attributes on each file, and queries answered from indices. BFS always indexed three attributes, name, size and modification date, so a query by name was fast however many files there were.</p>
+
+<p>Kosmos learned from that first, and its filesystem is not a relational database. It does have typed attributes. A file on <code>/Home</code> carries them, and a lot of the desktop is built on them. A launcher is an empty file whose attributes say what to start. A desktop icon's place is an attribute of its file. A favourite is an empty file holding its page's address, which is BeOS's <b>entity file</b>, the People file with no content and only attributes. Queries are there too, as a filesystem operation (<a href="../system/storage.html">Storage</a>). BeOS's pulled database is the warning Kosmos took most directly: build the specific thing that solves the actual case, and leave the general machine for cases nobody has yet.</p>
+
+<p>Kosmos has less than BFS had. The disk server in C answers a query by scanning, with no index: 6 ms by name over 2,000 files, measured in a virtual machine. What a program can watch is a <i>folder</i>, and a pulse tells it when the folder changes. BeOS's live query, one that tells you when its answers change, is not in the disk server's protocol.</p>
+
+<h3>Messages and drag and drop</h3>
+
+<p>A BMessage was a typed packet one application sent another, and the receiver decided what it meant. The Bible's example is a colour from a colour picker. Drag it onto the desktop and the desktop changes colour. Drag it into a text editor and the editor inserts its value. Neither was written to talk to the picker.</p>
+
+<p>Kosmos keeps the idea on the desktop. The window manager <b>carries a drag it never reads</b>, a kind and an opaque string, from the window it started in to the one it is dropped on. It does this because it is the only process that knows what is under the pointer. Inside programs, messages are Lua tables with a <code>type</code>. Between a program and a system server they are declared structs, which BMessages never were. <a href="principles.html">The principles</a> explains why.</p>
+
+<h3>Scripting</h3>
+
+<p>This is the idea from the Bible that Kosmos was missing. Be did not ship a scripting language. It shipped named <b>hooks</b> on every part of an application, such as a menu's items or a spreadsheet's selected cell, and scripts sent messages to them. Every BeOS application could be scripted without being written for it, because it got the hooks from the kits.</p>
+
+<p>Kosmos does the same. An application can be scripted because it uses the UI kit, and it needs no scripting code of its own. Automations drive any application by its controls' names (<a href="../using/automations.html">Automations</a>).</p>
+
+<h3>Direct access to the screen</h3>
+
+<p>BeOS's <code>BDirectWindow</code> let an application write straight to video memory when the compositor cost too much. You had to ask for it, it was more work, and it was never the default. Kosmos's <b>surfaces</b> come from it: shared memory between an application and the compositor. In Kosmos it has become the normal case. Every window draws itself into a surface, and the drawing commands that used to go to the window manager were retired in October 2026. One BeOS detail stays in how a surface is held: the pixels are in C, never in Lua.</p>
+
+<h3>The Media Kit</h3>
+
+<p>BeOS called itself the Media OS. Its media server connected nodes and then stepped out. Once two nodes were connected, buffers lived in a shared buffer group, and what passed between them was a buffer's number and a timestamp. Kosmos took that rule long before it took the media ambition: <b>control by message, data by shared memory</b>. It learned it the hard way, from an audio server that put each period in a message.</p>
+
+<p>The ambition came later. In August 2026 Kosmos's own design notes said that it did not share BeOS's media focus. In September that changed, and Kosmos became a media system too: low-latency sound, 3D and kits pleasant enough that an audio editor is a weekend's work. So there is an audio band above every program, a Playback Kit that plays a song's or a film's sound on a thread of its own, and a Media Kit of demuxers and decoders. Kosmos's answer to BeOS's Media Kit starts from one media clock in the audio server (<a href="../system/media.html">Sound and pictures</a>).</p>
+
+<h2>From QNX</h2>
+
+<h3>The microkernel and its IPC</h3>
+
+<p>QNX shipped a microkernel for decades in cars and medical equipment, and it is how the author knew the complaint that microkernels are slow was a complaint about Mach (<a href="../prologue/kernels.html">Kernels and microkernels</a>). It was fast because its IPC was a <b>synchronous rendezvous</b>: the sender blocks, the kernel switches straight to the receiver, and nothing is queued. Nebula's calls work the same way for the same reason. A driver is a process, the filesystem is a process, the network stack is a process, and a server that dies can be started again on a running machine (<a href="../system/nebula.html">Nebula</a>).</p>
+
+<p>The rest of QNX's IPC arrived in October 2026: <b>pulses</b>, one-way messages sent without waiting (<a href="../system/servers.html#pulses">Servers and protocols</a>). With only call and reply, a publisher had to wait on its subscribers, so everything that should have been told about a change polled for it instead. QNX's answer to priority inversion came at the same time. A server runs at the band of whoever is waiting on it, and drops back when it has answered.</p>
+
+<h3>Priority bands and preemption</h3>
+
+<p>The scheduler is QNX's: strict priority bands, round robin inside each, and a wake that outranks the running thread taking the processor at the next exception. Kosmos left out QNX's 256 levels, since seven say what this system needs, and hard guarantees, which would mean bounding every operation in the kernel (<a href="principles.html">The principles</a>, <a href="../system/scheduler.html">The scheduler</a>).</p>
+
+<h3><code>io-audio</code></h3>
+
+<p>QNX's audio puts samples in shared memory and sends only control, the same rule as BeOS's buffer groups and Kosmos's own. A program's sound reaches the audio server through a single-producer, single-consumer ring in a region both sides hold, and the message says only where and how much. The program chooses how deep the ring is. A game wants its sound to arrive at once, and a music player wants room to spare.</p>
+
+<h2>From Unix, IRIX and Solaris</h2>
+
+<p><b>Unix</b> showed that a few general mechanisms beat many specific ones: a file descriptor is the same thing for a file, a pipe or a socket, and programs nobody planned together can be put in one pipeline. Kosmos takes the idea further than Unix did, to one set of calls for every resource (<a href="../system/namespace.html">The namespace</a>). Unix stopped halfway, and <code>ioctl</code> is where it stopped.</p>
+
+<p><b>IRIX</b> was built around getting graphics and sound out on time more than around finishing the most work. Throughput and latency are different goals, and a system that does not choose gets throughput by default, because throughput is what benchmarks measure. Kosmos chose latency, as BeOS did from another direction, and pays for it in total throughput.</p>
+
+<p><b>Solaris</b> showed what a mature system with money and twenty years behind it looks like: DTrace, ZFS's checksums on everything, zones. Kosmos takes its seriousness about observability: a running machine should answer questions about itself, through <code>/Devices</code>, the kernel's profile and System Monitor. DTrace's power came from total privilege inside one kernel, and that part Kosmos does not take.</p>
+
+<h2 id="compatibility">From OS/2 and Haiku</h2>
+
+<p>OS/2 ran Windows programs so well that nobody had a reason to write for OS/2's own Workplace Shell, and Haiku's POSIX layer means most software there ignores the attributes, the queries and the messages it inherited from BeOS (<a href="../prologue/ones-that-got-away.html">The ones that got away</a>). The lesson Kosmos took is narrower than "compatibility is bad":</p>
+
+<blockquote><p>A compatibility layer competes with the native design for the same developers. If the layer is good, it wins, and then the native design is decoration.</p></blockquote>
+
+<p>So <code>fork</code>, signals and a global <code>/</code> are refused at the system level. It is the hardest cost in the project: almost no existing program runs without porting. The POSIX <i>names</i> are allowed inside a process for ported code, such as a <code>socket()</code> or a descriptor table private to one process, because a name brings none of the assumptions OS/2's lesson is about. The guard is where the layer lives, <code>runtime/posix/</code>, which ported code links and Kosmos's own kits, servers and applications never include (<a href="principles.html">The principles</a>).</p>
+
+<p>Haiku also showed the scope of a daily machine: the hardest single problem is the web browser, thirty million lines that assume POSIX, threads, a JIT, a GPU and a full network stack. Kosmos got past that in November 2026, with WebKit running as JetSki, its JIT, threads and POSIX layer inside its own processes and nowhere else (<a href="../system/web.html">The web</a>).</p>
+
+<h2>From Windows NT</h2>
+
+<p>NT 4 moved the window manager and the graphics system into the kernel because the crossings cost too much, and for years that code was a large source of crashes and privilege escalations (<a href="../prologue/kernels.html">Kernels and microkernels</a>). It is the precedent that matters most here, because Kosmos keeps its window manager out of the kernel. It is two processes: a window server in C that composes the windows' surfaces and routes input, and the window manager in Lua that keeps placement, focus, menus and the look, while every window draws itself in its own process (<a href="../system/astra.html">Astra</a>). If the compositor ever turns out too slow, nobody should be surprised, and the answer is to measure it on the machines Kosmos runs on.</p>
+
+<h2>From elsewhere</h2>
+
+<table>
+<tr><th>From</th><th>What Kosmos takes</th><th>What it costs</th><th>Where it is</th></tr>
+<tr><td>Plan 9</td><td>A namespace per process: what you did not mount does not exist. And one protocol for every resource, read with the same call</td><td>No global tree means no familiar paths</td><td><a href="../system/namespace.html">The namespace</a></td></tr>
+<tr><td>seL4</td><td>Capabilities: a system call takes an index into your own table; there is no global name to guess</td><td>Somebody must decide what each program gets</td><td><a href="../using/security.html">Security</a></td></tr>
+<tr><td>Oberon</td><td>Complexity as a constraint, so the system fits in one head: the kernel's line count is watched as a warning sign</td><td>Features get refused for being features</td><td><a href="principles.html">The principles</a></td></tr>
+<tr><td>Lisp Machines</td><td>A live image changed while it runs. Taken, and given up when the servers went to C; what remains is the prompt and the IDE</td><td>A dynamic language where the applications are</td><td><a href="lua-and-c.html">Why Lua, and where C</a></td></tr>
+<tr><td>Linux</td><td>Pools that grow and a ceiling derived from the machine's memory, as <code>threads-max</code> is; and Linux's drivers, the best description most hardware has, read freely</td><td></td><td><a href="../system/devices.html">Devices and drivers</a></td></tr>
+<tr><td>Wayland, macOS</td><td>Every window draws itself, and the window server only composes</td><td>A surface per window, in shared memory</td><td><a href="../system/astra.html">Astra</a></td></tr>
+</table>
+
+<h2>What Kosmos did not take</h2>
+
+<dl>
+<dt>BeOS's monolithic kernel</dt>
+<dd>Drivers, BFS and networking lived in the kernel, and none of BeOS's servers could be restarted. Kosmos is a microkernel so that the hardware contains a failure, and a driver that crashes takes only its own process with it.</dd>
+
+<dt>BeOS's POSIX</dt>
+<dd>BeOS shipped with hundreds of Unix tools, and porting more was a recompile. It could do that because its resource model was the same global tree. Kosmos has per-process namespaces and capabilities, and a POSIX personality would make both pointless, which is what happened to Haiku. POSIX names live inside a process, in <code>runtime/posix/</code>, for ported code only.</dd>
+
+<dt>Threads with shared memory everywhere</dt>
+<dd>BeOS put threads and shared memory all the way into applications, and paid for it with a locking API and a whole kind of bug. A Kosmos application is one Lua state that shares nothing. Threads are for the C code that needs them.</dd>
+
+<dt>The C++ class hierarchy</dt>
+<dd>The UI kit copies BeOS's structure: views that draw themselves, and follow modes for layout, which take fifty lines where a constraint solver takes thousands. It does not copy the classes or the look. The behaviour comes from BeOS, and the shading is Kosmos's own.</dd>
+
+<dt>A desktop that cannot start without a GUI</dt>
+<dd>BeOS could not boot to a console, and some settings could only be reached through a panel. Kosmos can be used fully from the prompt before the desktop starts, and a setting is a file a person can read.</dd>
+
+<dt>The Translation Kit</dt>
+<dd>BeOS had a central library of translators, and one new translator taught every application a format. Kosmos has no kit of that name. Formats are kits of their own, each with one door: the Media Kit for sound and video, the PDF kit, the compression kit. The rule is that a second copy of a format's reader is a defect.</dd>
+
+<dt>QNX's 256 priorities and hard real time</dt>
+<dd>Seven bands say what this system needs, and hard guarantees would cost a bound on every kernel operation.</dd>
+<dt>A single-level store</dt>
+<dd>The AS/400 had one address space for everything, with persistence a property of memory. It needs tagged memory in hardware to be safe, and the machines Kosmos targets do not have it.</dd>
+
+<dt>SOM, OS/2's object model</dt>
+<dd>Interface definitions and generated stubs, with two descriptions of every interface to keep in agreement. Kosmos's system servers have one description, a header both sides compile against, and no stub (<a href="principles.html#shapes">The principles</a>).</dd>
+
+<dt>Custom hardware</dt>
+<dd>It killed the Lisp Machines and most of the interesting systems of their era. Kosmos runs on machines anybody can buy.</dd>
+
+<dt>Plan 9's starting over</dt>
+<dd>Plan 9 was right about nearly everything and asked you to throw away everything you had. Kosmos uses the firmware already on the machine, boots the way the machine boots, and takes the hardware as it finds it.</dd>
+</dl>
+
+<h2>How the pieces fit</h2>
+
+<p>Read as a list, this is the good parts of a dozen systems, and everybody thinks they are building that until the parts refuse to fit. What was meant to hold them together was the project's first thesis, that the protocol between servers is the data model of the userland language: QNX's messages, Plan 9's one protocol, BeOS's typed attributes and the Lisp Machine's live image all needed a universal shape, and a Lua table was one. Half of that came off. Tables carry Kosmos from the prompt up to the window manager; at the door of the system they gave way to declared structs, and the live image went with hot reload. What holds the list together is two rules: what you were not handed you cannot name, and what the protocol has no field for you cannot say (<a href="principles.html">The principles</a>).</p>
+
+<p class="why">The book borrows too. It is laid out the way the Be Book was, by area, and each page can be read on its own.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="lua-and-c.html">Previous: Why Lua, and where C</a>
+  <a class="next" href="decisions.html">Next: The decisions</a></nav>
+</body>
+</html>

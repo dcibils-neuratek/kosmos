@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The GPU Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="llm.html">Next: The LLM Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The GPU Kit</h1>
+<p class="lead">The GPU's driver, for a program that runs work of its own on the GPU: contexts with page tables of their own, regions bound at addresses the program chooses, batches of commands, and a timeline each context keeps, which the program reads directly or is told about by a pulse.</p>
+
+<h2>What it is for</h2>
+
+<p>A GPU runs what it is given in <i>contexts</i>: each has its own page table, so two programs can use the same GPU address for different memory, and its own registers, so one program's state never leaks into another's. A program binds its regions into a context at addresses of its choosing, writes a batch of commands into one of them, and hands the batch over with a number. When the GPU has finished, the context's <i>timeline</i> reaches that number. Nothing waits. A batch is answered at once, and the program either reads the timeline from a page it was given or asks for a pulse when the value arrives.</p>
+
+<p>That is everything a Vulkan driver needs from the kernel driver below it, and the kit provides exactly that, in <code>gpuproto.h</code>'s declared shapes. Its first user is <b>Mesa's <code>anv</code></b>, whose Kosmos backend is this kit and nothing else. The <code>fd</code> Mesa passes around everywhere is <code>kg_device()</code>'s capability. Through <code>anv</code>, the kit is also used by <a href="vulkan.html">the Vulkan Kit</a> and by the LLM server's GPU half, <code>llm-anv.elf</code>. Nothing in the kit knows what a Vulkan object is.</p>
+
+<p>It speaks to <code>intelgpu</code>, the driver behind <code>/Devices/gpu</code>, on Intel's GPUs of the Skylake generation (Gen9), such as the HD 530. <b>On a machine with no Intel GPU the driver has a stand-in</b>: it runs a batch's <code>MI_</code> commands - stores, register loads and stores, batch starts and ends - on the processor, through each context's own page table, so the contexts, the bindings and the timeline can be tested in a virtual machine. It does not run shaders.</p>
+
+<h2>Reaching it</h2>
+
+<p>The GPU Kit is C: <code>#include "kits/gpu/kosmos_gpu.h"</code>, linked into the image that uses it. A Lua program reaches the same driver, in the same shapes, through <code>/Kosmos/Libraries/gpu.lua</code>, which writes <code>gpuproto.h</code>'s layout a second time with <code>string.pack</code> and asserts its size when it loads. So one protocol has two doors, one for C and one for Lua.</p>
+
+<h2>An example</h2>
+
+<p>One batch, run in a context of its own: the program binds a page for the answer and a page for the batch, writes four commands (store this word at this address, then end), hands the batch over to reach the value 1 on the timeline, and is told by a pulse when it has. The word it reads back was written there by the GPU, or by the stand-in.</p>
+
+<pre class="code">-- gpuword.lua: a word written by a batch of our own, in a context of our own.
+
+local gpu = use("/Kosmos/Libraries/gpu.lua")
+
+-- Commands by hand, from Intel's documentation: MI_STORE_DATA_IMM with a
+-- 64-bit address (four words), and MI_BATCH_BUFFER_END.
+local STORE, BB_END = 0x20 &lt;&lt; 23 | 2, 0x0a &lt;&lt; 23
+local ANSWER, BATCH = 0x100000000, 0x200000   -- GPU addresses we chose
+
+local c, why = gpu.context("render")
+if not c then print("gpuword: " .. tostring(why)) return end
+
+local answer, batch = sys.memory(1), sys.memory(1)   -- a page each
+assert(c:bind(ANSWER, answer))
+assert(c:bind(BATCH, batch))
+
+local words = { STORE, ANSWER &amp; 0xffffffff, ANSWER &gt;&gt; 32, 0x4b6f7349, BB_END, 0 }
+sys.region_write(batch, 0, string.pack("&lt;" .. ("I4"):rep(#words), table.unpack(words)))
+
+local told = sys.endpoint()
+assert(c:exec(BATCH, #words * 4, 1))          -- answered at once
+assert(c:wait(1, told, 7))                     -- a pulse when 1 is reached
+
+local m = sys.receive(told, false, 1000)
+print(("gpuword: %s; the page holds %08x; the timeline is at %d")
+      :format(m and m.pulse and "told" or "no pulse", sys.region_load32(answer, 0),
+              c:reached()))
+
+c:forget()</pre>
+
+<p>Save it as <code>/Home/gpuword.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./gpuword.lua</kbd>. It should print <code>4b6f7349</code> and a timeline at 1, on an Intel Gen9 GPU and on the stand-in alike. <code>c:reached()</code> is two loads from the fence page and no message.</p>
+
+<p>The program <code>gpu</code> tests the same calls more thoroughly: two contexts at the same addresses, each keeping its own page and its own register, the pulses, and what a context must refuse.</p>
+
+<pre class="try" data-expect="4 of 4 pulses|2 of 2 refused"><kbd>kosmos&gt; gpu contexts</kbd>
+gpu: contexts right: ... one address, pages 11111111/a0a0a0a0 and 22222222/b0b0b0b0, 4 of 4 pulses, 2 of 2 refused, ... us; ...
+</pre>
+
+<p>On a machine with no Intel GPU, such as a virtual machine, the driver says so:</p>
+
+<pre class="try" data-expect="gpustat: no GPU this driver knows"><kbd>kosmos&gt; gpustat</kbd>
+gpustat: no GPU this driver knows
+</pre>
+
+<h2>The C interface</h2>
+
+<p>Every verb answers a <code>GPU_ERR_*</code> (<code>GPU_OK</code> is nought) or <code>KG_NO_ANSWER</code> (<code>0xffffffff</code>) when the driver could not be asked: no <code>/Devices/gpu</code> in this process's namespace, or a reply of the wrong size.</p>
+
+<dl>
+<dt>long kg_device(void)</dt>
+<dd><code>/Devices/gpu</code> as this process holds it, or -1. Asked once, of the process's namespace.</dd>
+
+<dt>void kg_device_given(long capability)</dt>
+<dd>The same, handed over by a process with no namespace to ask, such as a C server given the GPU's endpoint by init, as the LLM server is. Before the first <code>kg_device</code>.</dd>
+
+<dt>uint32_t kg_stats(long gpu, struct gpu_stats *out)</dt>
+<dd>What the GPU is and is doing: its device, clocks, the display's frames and flips, and the buffers it holds.</dd>
+
+<dt>uint32_t kg_context_new(long gpu, uint32_t engine, uint32_t *id, long *fence)</dt>
+<dd>A context on <code>GPU_ENGINE_RENDER</code> or <code>GPU_ENGINE_COPY</code> (the blitter): its id, and a read-only region whose first eight bytes are its timeline's value reached.</dd>
+
+<dt>uint32_t kg_context_forget(long gpu, uint32_t context)</dt>
+
+<dt>uint32_t kg_bind(long gpu, uint32_t context, uint64_t at, long region, uint32_t first_page, uint32_t pages, uint32_t cache)</dt>
+<dd><code>region</code>'s pages from <code>first_page</code>, <code>pages</code> of them (0: the rest), entered at <code>at</code> in the context's page table, cached as <code>GPU_CACHE_WB</code> (what the processor reads), <code>GPU_CACHE_UC</code> (what scan-out or a device reads) or <code>GPU_CACHE_WB_ELLC</code>. The program keeps its own hold on the region, and the driver takes one of its own while it is bound. A binding over one already there is <code>GPU_ERR_OVERLAP</code>.</dd>
+
+<dt>uint32_t kg_unbind(long gpu, uint32_t context, uint64_t at)</dt>
+
+<dt>uint32_t kg_exec(long gpu, uint32_t context, uint64_t batch, uint32_t bytes, uint64_t signal, const struct kg_wait *waits, uint32_t nwaits)</dt>
+<dd>The batch at GPU address <code>batch</code>, <code>bytes</code> long, run once every wait - <code>struct kg_wait { context, value }</code>, another of this program's contexts reaching a value - is met, and the timeline written as <code>signal</code> when it is done. Up to <code>GPU_EXEC_WAITS</code> waits. Answered at once; a value that does not move the timeline on is refused.</dd>
+
+<dt>uint32_t kg_fence_wait(long gpu, uint32_t context, uint64_t value, long endpoint, uint32_t code)</dt>
+<dd>A pulse of <code>code</code> to <code>endpoint</code> once the timeline reaches <code>value</code>. The endpoint travels with the message.</dd>
+
+<dt>uint32_t kg_context_state(long gpu, uint32_t context, struct kg_state *out)</dt>
+<dd>The state of a context: <code>reached</code> and <code>given</code> on its timeline, how many <code>hangs</code> and <code>faults</code> it has had, and the <code>fault_word</code> last refused.</dd>
+
+<dt>void *kg_fence_map(long fence)<br>uint64_t kg_reached(const void *fence_map)</dt>
+<dd>The fence region mapped, and the value reached read from it with an acquire load, without a message. The acquire load means whatever the GPU wrote before it signalled is visible after.</dd>
+
+<dt>const char *kg_why(uint32_t error)</dt>
+<dd>A sentence for an error.</dd>
+</dl>
+
+<h3>Errors</h3>
+
+<table>
+<tr><th>Error</th><th>Meaning</th></tr>
+<tr><td><code>GPU_ERR_NO_DEVICE</code></td><td>No GPU this driver knows (and no stand-in for what was asked)</td></tr>
+<tr><td><code>GPU_ERR_BAD_OP</code></td><td>An operation the driver does not have, or too many waits</td></tr>
+<tr><td><code>GPU_ERR_BUSY</code></td><td>Too much in flight</td></tr>
+<tr><td><code>GPU_ERR_NOT_YOURS</code></td><td>A context or buffer somebody else holds</td></tr>
+<tr><td><code>GPU_ERR_NO_CONTEXT</code></td><td>No such context</td></tr>
+<tr><td><code>GPU_ERR_OVERLAP</code></td><td>A binding over one already there, or out of range</td></tr>
+</table>
+
+<p>The rest, the display's and the tests', are in <code>user/include/gpuproto.h</code>.</p>
+
+<h2>How it is built</h2>
+
+<p><b>Control by message, data by shared memory.</b> A batch, a vertex buffer, a picture: all of them are regions bound into the context, and what crosses to the driver is only where and how much - a request of a hundred-odd bytes in <code>gpuproto.h</code>'s shape. The timeline comes back the same way, in a page the driver writes and the program reads. Asking whether work is done is a load from memory, with no call.</p>
+
+<p><b>Nothing waits on the hardware.</b> <code>kg_exec</code> answers as soon as the batch is queued; a program that has nothing else to do asks for a pulse with <code>kg_fence_wait</code> and blocks on its own endpoint. It never blocks inside the driver, which goes on answering others.</p>
+
+<p>The kit is one file, <code>user/kits/gpu/gpu.c</code>. Its requests are built on the caller's stack. A static buffer would not do, because <code>anv</code> asks from more than one thread, its submitting thread among them. The driver's side is <code>user/drivers/display/intelgpu_ctx.c</code>, the stand-in at its end.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="gl.html">Previous: The GL and EGL Kits</a>
+  <a class="next" href="llm.html">Next: The LLM Kit</a></nav>
+</body>
+</html>

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C in an application - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="servers.html">Next: Writing a server</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>C in an application</h1>
+<p class="lead">When a loop in your application is worth writing in C, the three places that C can live, how a piece of C becomes something Lua calls, and how to compile C on Kosmos itself.</p>
+
+<p>An application in Kosmos is Lua. Lua decides what happens; C does the arithmetic that has to happen millions of times a second. This chapter is about the second half: when it is worth it, and how it is done.</p>
+
+<h2>When C is worth it</h2>
+
+<p>The system draws its line by layer: <b>C is what runs on behalf of another process, and Lua is what runs for a person.</b> The kernel, drivers, servers and kits are C. Applications, programs and the libraries they use are Lua. An application's own code sits on the Lua side of that line, so C in an application has to earn its place.</p>
+
+<p>Two questions decide it:</p>
+
+<ul>
+<li><b>Is it a loop over bytes?</b> Pixels, samples, a decoder, a scanner, a cipher. Here the gap is huge. A PDF content stream scanned in Lua took 538 ms; the same scanner in C takes 4.7 ms for identical output.</li>
+<li><b>Does it sit where a pause in the collector would be felt?</b> A frame is 16 ms, a sound period a few milliseconds, and Lua's collector pauses when it chooses to. Code on a deadline should allocate nothing, and C is how to be sure.</li>
+</ul>
+
+<p>If the answer to both is no, leave it in Lua. Code shaped like structure (tables, names, decisions) costs about 2% more in Lua than in C, measured, and 2% of a piece of code that is not the bottleneck is nothing. <b>Do not move anything to C without a measurement that says where the time goes.</b> A Lua module cannot overflow a buffer; C can, and an evening with a debugger is a poor price for 2%.</p>
+
+<p class="note">Before asking which language a slow loop is in, ask what it allocates. In the window manager, fixing one call's allocation did more for its worst pause than rewriting it in C could have (<a href="../design/lua-and-c.html#allocation">Lua and C</a>).</p>
+
+<p>Two kinds of work are always C, whatever a measurement says:</p>
+
+<ul>
+<li><b>Pixel loops.</b> A pixel never goes into a Lua table, and nothing in Lua computes a pixel's address. Lua says what is drawn and where; the loop over the pixels happens in C, inside a surface (<a href="drawing.html">Drawing</a>).</li>
+<li><b>Encryption.</b> Every cipher and hash is in the Crypto Kit, held to its specification's test vectors. A cipher's mistakes are silent, so they live in one place, and Lua is handed the operation and never the arithmetic.</li>
+</ul>
+
+<h3>SIMD loops</h3>
+
+<p>A loop over pixels, samples or bytes in C is written for SIMD where it can be, with GCC's own vector types. NEON and SSE intrinsics are not used, so one source compiles to NEON on AArch64 and to SSE2 on x86-64. <code>user/kits/gfx/pack.c</code>, which turns a row of pixels into a viewer's format, is the pattern:</p>
+
+<pre class="code">typedef uint32_t u32x8 __attribute__((vector_size(32)));
+
+for (; i + 8 &lt;= width; i += 8) {
+    u32x8 p;
+
+    __builtin_memcpy(&amp;p, src + i, sizeof(p));   /* one load, not a call */
+    p &amp;= 0xFFFFFFu;                             /* eight pixels at once */
+    __builtin_memcpy(out + i * 4u, &amp;p, sizeof(p));
+}
+
+gfx_pack_row_scalar(src + i, out + i * 4u, width - i, f);   /* the tail */</pre>
+
+<p>Three habits go with it:</p>
+
+<ul>
+<li><b>Keep the scalar loop.</b> It does the tail of a row, and it is the reference: a host test holds the vector path to it, bit for bit. <code>tools/test_pack.c</code> does that for <code>pack.c</code>, built for both AArch64 and x86-64 and run on the development host.</li>
+<li><b>Load and store lanes with <code>__builtin_memcpy</code></b>, not <code>memcpy</code>. Code here is built <code>-ffreestanding</code>, so the compiler may not assume <code>memcpy</code> is the C library's and calls it, which means a function call for every sixteen bytes.</li>
+<li><b>Measure on real processors, never under emulation.</b> An emulator's translator says nothing about how fast a vector loop is. <code>pack.c</code>'s note says what it bought: a 1920x1080 frame in 0.39 ms against 5.8 ms a pixel at a time.</li>
+</ul>
+
+<p>The kernel is the one place this does not apply. Nebula is compiled with <code>-mgeneral-regs-only</code> and may not touch a floating-point or vector register at all; that is what lets it skip saving them on every switch (<a href="../system/nebula.html">Nebula</a>).</p>
+
+<h2>Where an application's C lives</h2>
+
+<p>There is no dynamic linking in Kosmos. Every process runs an image, and the C it calls has to be in that image. So the real question is <i>which image</i>, and there are three answers.</p>
+
+<table>
+<tr><th>Where</th><th>Reached as</th><th>For</th></tr>
+<tr><td>a kit Kosmos ships, in the system's image</td><td><code>use("/Kosmos/Kits/name")</code></td><td>C that other applications want too: a codec, a format, a scene</td></tr>
+<tr><td>an installed application's own image</td><td><code>use("name.elf")</code></td><td>C that is the application's alone: a game engine, an emulator</td></tr>
+<tr><td>a project compiled on Kosmos by TinyCC</td><td><code>use("name.elf")</code></td><td>your own C, written and built in the IDE or at the prompt</td></tr>
+</table>
+
+<p>Before choosing, ask the question the system asks of every piece of every application: <b>does another application want this?</b> If one does or could, it is a kit from the start and your application is its first user. A format reader, a decoder or a drawing routine written into one application and copied into the next is a defect to remove. And ask it the other way too: <b>does something already supply this?</b> <code>kits</code> at the prompt lists what the machine has, and <a href="../kits/index.html">the kits</a> describes each one.</p>
+
+<h3>A kit in the system's image</h3>
+
+<p>A kit Kosmos ships lives in <code>user/kits/<i>name</i>/</code> and is linked into the system's image. It is one C function that leaves a table on the Lua stack, and one row in the list <code>user/init/sys_user.c</code> keeps of every kit:</p>
+
+<pre class="code">{ "compress", kosmos_compress_kit, 0 },
+{ "crypto",   kosmos_crypto_kit, 0 },
+{ "fractal",  kosmos_fractal_kit, 0 },</pre>
+
+<p>When a program asks for <code>use("/Kosmos/Kits/fractal")</code>, the runtime finds the row and calls the function, and what it left on the stack is what <code>use</code> answers. Calling the kit's functions is then an ordinary function call inside your own process: no message, no server, nothing crosses a boundary. <code>kits <i>name</i></code> shows what one holds:</p>
+
+<pre class="try" data-expect="/Kosmos/Kits/fractal|differ|draw"><kbd>kosmos&gt; kits fractal</kbd>
+/Kosmos/Kits/fractal
+  differ           function
+  draw             function</pre>
+
+<p>Lua calls it exactly as it would call a library written in Lua. Here the Crypto Kit's SHA-256, in C, of the string <code>abc</code>:</p>
+
+<pre class="try" data-expect="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"><kbd>kosmos&gt; print(use("/Kosmos/Kits/crypto").sha256("abc"))</kbd>
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad</pre>
+
+<p><b>GPU Fractal</b> is the worked example of an application with a kit of its own. Its window is <code>user/bin/apps/fractal/fractal.lua</code>; the processor's half of the picture is <code>fractal.c</code> beside it, compiled into the system's image as the Fractal Kit. Its binding shows the whole pattern:</p>
+
+<pre class="code">/* fractal.draw(surface, x0, dx, y0, dy, most) */
+static int l_draw(lua_State *L)
+{
+    unsigned w, h, pitch, x, y;
+    uint32_t *px = kosmos_surface_pixels(L, 1, &amp;w, &amp;h, &amp;pitch);
+    ...
+    for (y = 0; y &lt; h; y++) {
+        uint32_t *row = (uint32_t *)((char *)px + (size_t)y * pitch);
+        ...
+    }
+    return 0;
+}
+
+void kosmos_fractal_kit(lua_State *L)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, l_draw);
+    lua_setfield(L, -2, "draw");
+    lua_pushcfunction(L, l_differ);
+    lua_setfield(L, -2, "differ");
+}</pre>
+
+<p>What to notice in it:</p>
+
+<ul>
+<li><b>A surface's pixels come from <code>kosmos_surface_pixels</code></b>, with its width, height and <i>pitch</i>. The pitch is the number of bytes from one row to the next, and it is almost never the width times four. Every row is found through the pitch. That function is <code>gfx.c</code>'s, the one file that knows a surface's shape.</li>
+<li><b>Arguments are checked with <code>luaL_check...</code></b> and limits with <code>luaL_argcheck</code>. A bad argument is a Lua error the caller sees, never a wild write.</li>
+<li><b>The kit is a table and never a global.</b> A kit that set a global named after itself would hide the program of that name from the prompt; three kits once did, and <code>make test</code>'s host check now reads the source for it.</li>
+</ul>
+
+<h3>Kits that use the caller's environment: <code>kitenv.h</code></h3>
+
+<p>Some kits need to reach what the calling program can reach: its <code>use</code>, or a capability it holds. A kit must not reach further than its caller, so it takes these from the program's own environment and never from anything global. <code>user/kits/kitenv.h</code> is the one copy of how, shared by the Window Kit and the Compute Kit:</p>
+
+<dl>
+<dt>int kit_program_has(lua_State *L, const char *name)</dt>
+<dd>Pushes the calling program's own <code>name</code> (<code>"use"</code> or <code>"fs"</code>) and returns 1, or returns 0. It looks at the <code>_ENV</code> of the nearest Lua function that called into the kit, which is the program's.</dd>
+<dt>int kit_library(lua_State *L, int *ref, const char *path, char *why, size_t why_bytes)</dt>
+<dd><code>use(path)</code> as the program would call it, loaded once and kept in the registry at <code>*ref</code>. Pushes the library's table and returns 1, or returns 0 with the reason in <code>why</code>.</dd>
+<dt>long kit_capability(lua_State *L, const char *path)</dt>
+<dd>What <code>fs.capability(path)</code> answers: the index this process holds for that mount, or -1.</dd>
+<dt>void kit_push_spill(lua_State *L)</dt>
+<dd>Pushes, as one string, what C in this process printed while it did not own the console, so the program can print it. A ported program run inside a kit prints everything this way.</dd>
+</dl>
+
+<h3>An installed application's own image</h3>
+
+<p>The ports of id's Doom, Quake and Quake III engines, the Super Nintendo emulator and JavaScriptCore are applications whose C belongs to them alone. Their engines are not kits, because <code>/Kosmos/Kits</code> holds only what Kosmos itself ships. Each is linked into an image of its own: the whole userland runtime, the kits it uses, and its engine, in one ELF file beside its Lua. The Lua names that image in its opening comment:</p>
+
+<pre class="code">-- kosmos: application
+-- kosmos: name Super Nintendo
+-- kosmos: image snes.elf</pre>
+
+<p>A program with an <code>image</code> line is started in that image and not the system's, and inside it <code>use("snes.elf")</code> answers the engine's table. The sources live in <code>user/installed/<i>Name</i>/</code> (<code>snes.lua</code> beside <code>snes_kosmos.c</code>), <code>make apps</code> links the images, and the applications are installed in <code>/Home/Apps</code>.</p>
+
+<p>Loading such an image is a userland job, because <b>Nebula does not know what a file is</b>. The runtime reads the ELF from the disk, checks every size and offset in it, holds it to the sums the build wrote, and lays it out in a memory region in the one form the kernel accepts: Kosmos's sixteen-byte header, the code, the data. Only then does it hand the region to <code>SYS_SPAWN_IMAGE</code>, and the kernel copies it into the new process's own pages. It is copied and never shared, because the parent could still write to the region.</p>
+
+<p class="note">An installed application carries its own copy of the runtime, so it speaks the protocols of the build that linked it. When a protocol changes, its image has to be built again. A stale <code>doom.elf</code> once spoke an old protocol to a <code>/Home</code> that had stopped taking it.</p>
+
+<h3>The C Kit: compiling C on Kosmos</h3>
+
+<p>Kosmos compiles C itself, with TinyCC, through the C Kit (<code>user/kits/tcc/</code>, <code>use("/Kosmos/Kits/tcc")</code>). The IDE's <b>New Project</b> offers three kinds of application and a template for each:</p>
+
+<table>
+<tr><th>Kind</th><th>Templates</th><th>What is in it</th></tr>
+<tr><td>Lua app</td><td>Hello Window</td><td>Lua alone. Nothing to build: Run runs it.</td></tr>
+<tr><td>Lua and C app</td><td>Mandelbrot, Sum both ways</td><td>a Lua window whose heavy loop is C</td></tr>
+<tr><td>C app</td><td>Primes, Plasma</td><td>C, with one line of Lua that starts it; Plasma opens a window from C through the Window Kit</td></tr>
+</table>
+
+<p>The templates are in <code>user/templates/</code>. A project is a folder: its Lua, its C, and, once built, its image in a <code>build</code> folder beside them. The Mandelbrot template's C is a kit inside the project's own image, declared with <code>KOSMOS_KIT</code> from <code>kosmos_kit.h</code>:</p>
+
+<pre class="code">#include "kosmos_kit.h"
+
+/* fractal.fill(surface, iterations) */
+static int l_fill(lua_State *L)
+{
+    unsigned w, h, pitch;
+    uint32_t *px = kosmos_surface_pixels(L, 1, &amp;w, &amp;h, &amp;pitch);
+    int most = (int)luaL_optinteger(L, 2, 200);
+    ...
+}
+
+KOSMOS_KIT(mandelbrot)
+{
+    lua_newtable(L);
+    lua_pushcfunction(L, l_fill);
+    lua_setfield(L, -2, "fill");
+}</pre>
+
+<p>and its Lua names the image and asks for the kit by the image's name:</p>
+
+<pre class="code">-- kosmos: application
+-- kosmos: name Mandelbrot
+-- kosmos: image build/mandelbrot.elf
+
+local fractal = use("mandelbrot.elf")
+...
+fractal.fill(win:surface(), ITERATIONS)</pre>
+
+<p><code>KOSMOS_KIT(name)</code> defines two symbols, the kit's name and <code>kosmos_project_kit</code>. The system's list of kits names that function weakly, so in the system's own image it is absent and in a project's image it is there: <code>use("mandelbrot.elf")</code> finds it only when the program is running in that image. A C app is the same thing with a <code>main</code> function and one line of Lua: <code>print(use("primes.elf").main(args))</code>.</p>
+
+<p><b>Build</b> (<kbd>F6</kbd>) compiles the project's C and links it against Kosmos's runtime into the image; TinyCC's errors and warnings become the IDE's Problems, each at its line. <b>Run</b> (<kbd>F5</kbd>) builds first when a C file changed, then starts the Lua in the image. A change to the Lua alone builds nothing, since the Lua is read when it runs.</p>
+
+<p>At the prompt the same build is the <code>tcc</code> program, with diagnostics as <code>file:line: error: text</code>:</p>
+
+<pre>kosmos&gt; tcc primes.c -o build/primes.elf</pre>
+
+<p class="note">The C Kit links against a copy of the runtime and its headers kept on the disk, in <code>/Home/Developer</code>, which <code>make install-apps</code> puts on a virtual machine's disk and a stick carries. A machine without it, one with no disk for example, cannot build C, and the kit says so. A pack from another build is refused with a message saying so, because it would make images this system refuses. The C Kit is in the full image only.</p>
+
+<p>The C Kit is in Lua's hands as <code>tcc.build{ sources, includes, link, prelude, defines, base, reader }</code>, answering <code>ok</code>, <code>problems</code> (each <code>{ file, line, severity, text }</code>) and the image as a region. <code>user/lib/tccbuild.lua</code> is what the IDE and <code>tcc</code> both call it through, so there is one build.</p>
+
+<h3>The Window Kit: windows from C</h3>
+
+<p>A C app can open a window of its own through the Window Kit (<code>kosmos_window.h</code>), with no Lua written by whoever wrote the app: <code>kw_open</code> a window, draw into it, read its events. The Plasma template is its example. With it, a C app's frames make no garbage in Lua (measured at 1,216 bytes a frame before, and none after).</p>
+
+<h2>What C in a process may do</h2>
+
+<ul>
+<li><b>It runs at EL0, in your process, with your process's page tables.</b> A bug in it can corrupt your process and nothing else. That is the same reach as a bug in your Lua, only faster. That is why the language rule allows it.</li>
+<li><b>It reaches only what your process was handed.</b> A kit asks for capabilities through its caller (<code>kitenv.h</code>), never around it.</li>
+<li><b>It does not use the POSIX layer.</b> <code>runtime/posix/</code> (<code>open</code>, <code>socket</code>, <code>pthread</code> and the rest, private to one process) exists for code ported from elsewhere: WebKit, SQLite, TinyCC itself. Kosmos's own kits, servers and applications speak the Kosmos protocols directly.</li>
+<li><b>It never blocks a window's drawing on a server.</b> A window draws what it already knows and asks on its own clock (<a href="../system/servers.html">Servers and protocols</a>).</li>
+</ul>
+
+<h2>Where to read more</h2>
+
+<ul>
+<li>The IDE tutorial: <a href="../../ide/index.html">Kosmos IDE tutorial</a>. It covers a Lua app, and its lesson 15 is a program for the GPU.</li>
+<li>The source: <code>user/init/sys_user.c</code> (the list of kits and <code>sys.kit</code>), <code>user/kits/tcc/include/kosmos_kit.h</code>, <code>user/templates/</code>, <code>user/bin/apps/fractal/</code> and <code>user/installed/</code>.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="../kits/wireguard.html">Previous: The WireGuard Kit</a>
+  <a class="next" href="servers.html">Next: Writing a server</a></nav>
+</body>
+</html>

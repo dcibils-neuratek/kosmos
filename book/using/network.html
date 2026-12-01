@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The network - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Using Kosmos</span>
+  <a class="next" href="preferences.html">Next: Preferences</a></nav>
+
+<p class="part">Using Kosmos</p>
+<h1>The network</h1>
+<p class="lead">How Kosmos gets an address, how to see and change it, the programs that reach other machines, folders shared from and to other computers, the servers this machine can run, and the VPN.</p>
+
+<p>The network is a <a href="../appendix/glossary.html#server">server</a>, the network stack, which runs as an ordinary process beside the card's driver. Programs reach it through <code>/Network</code> in their <a href="../appendix/glossary.html#namespace">namespace</a>. A program that was not handed <code>/Network</code> has no network at all: there is no socket it could open anyway. An application says it wants the network in its opening comment (<code>-- kosmos: needs network</code>), and Kosmos hands it the mount when it starts. <a href="../system/network.html">The network stack</a> describes how it works, from the card to TLS. This chapter is about using it.</p>
+
+<h2>An address</h2>
+
+<p>At boot, Kosmos reads <code>/Home/Preferences/network</code>. If that file names an address, the address is set by hand from it (with a netmask of 255.255.255.0 unless one is given). If not, the stack asks the network by DHCP, and renews the lease halfway through. When DHCP answers, the console says so:</p>
+
+<pre>net: an address from DHCP: 192.168.1.23 mask 255.255.255.0, router 192.168.1.1, from 192.168.1.1 for 86400 s</pre>
+
+<p>That is a machine on an ordinary home network, where the router hands out the addresses. The examples in the rest of this chapter are typed in a virtual machine whose emulator gives it a small network of its own (<a href="running.html">Running Kosmos</a>): there the machine is always 10.0.2.15, the router is 10.0.2.2 (the computer running the virtual machine, as the guest sees it) and the name server is 10.0.2.3.</p>
+
+<p><code>neofetch</code>'s Network line shows the card and the address. From Lua, <code>fs.net_info("/Network")</code> returns the card's name, MAC, MTU, address, netmask, gateway and DNS server. The addresses come back as raw bytes, so turn them into dotted form yourself, as below. Its <code>addressed_by</code> field says where the address came from: <code>dhcp</code>, <code>given</code>, <code>asking</code> or <code>none</code>.</p>
+
+<pre class="try" data-expect="10.0.2.|dhcp"><kbd>kosmos&gt; ("%d.%d.%d.%d"):format(fs.net_info("/Network").address:byte(1, 4))</kbd>
+10.0.2.15
+<kbd>kosmos&gt; fs.net_info("/Network").addressed_by</kbd>
+dhcp</pre>
+
+<h3>The Network application</h3>
+
+<p><b>Network</b> (<code>wm network</code>) has two pages, <b>Ethernet</b> and <b>VPN</b>. On the Ethernet page:</p>
+
+<ul>
+<li>The <b>Device</b> card names the card, where it is, its MAC and its MTU. Without a card it says <i>No network card found</i>, or <i>No driver for ...</i> when there is a card Kosmos cannot drive.</li>
+<li><b>Addresses</b> has four fields: <b>Address</b>, <b>Netmask</b>, <b>Gateway</b> and <b>DNS</b>.</li>
+<li><b>Apply</b> sets them until the next restart.</li>
+<li>The dots menu's <b>Save</b> sets them and writes them to <code>/Home/Preferences/network</code>, so they are used at every boot.</li>
+<li><b>Test gateway</b> pings the gateway once and says how long it took.</li>
+</ul>
+
+<p class="note">There is no switch back to DHCP in the window. Saving writes a fixed address, and a fixed address wins over DHCP at the next boot. To go back to DHCP, delete <code>/Home/Preferences/network</code> and restart. The <b>DNS</b> field shows the saved value, or the name server DHCP gave, 10.0.2.3 in the examples here, when nothing is saved. That may differ from the server the stack is using now.</p>
+
+<h2>Network programs at the prompt</h2>
+
+<p>Every program here takes addresses as four numbers with dots, because the stack speaks IPv4.</p>
+
+<pre class="try" data-expect="10.0.2.2 is an address already|which name?|netstat: in|2 sent, 2 received|round trip min/avg/max"><kbd>kosmos&gt; host 10.0.2.2</kbd>
+10.0.2.2 is an address already
+<kbd>kosmos&gt; host</kbd>
+host: which name?
+      host example.com
+<kbd>kosmos&gt; netstat</kbd>
+netstat: in ... bytes in .. frames, out ... bytes in .. frames
+netstat: dropped 0 in and 0 out by the stack
+netstat: .. connections
+<kbd>kosmos&gt; ping 10.0.2.2 2</kbd>
+PING 10.0.2.2 from 10.0.2.15, 56 bytes
+64 bytes from 10.0.2.2: seq=1 ttl=255 time=... ms
+64 bytes from 10.0.2.2: seq=2 ttl=255 time=... ms
+
+--- 10.0.2.2 ping statistics ---
+2 sent, 2 received, 0% lost
+round trip min/avg/max = .../.../... ms</pre>
+
+<table>
+<tr><th>Program</th><th>What it does</th></tr>
+<tr><td><code>host name [seconds]</code></td><td>Asks the name server which address a name has: <code>example.com is 93.184.215.14</code>. It says why when it cannot: no route to the resolver, no answer in time, no resolver configured, or no such name.</td></tr>
+<tr><td><code>ping [address] [count]</code></td><td>Sends echoes, four by default, one a second. With no address it pings the gateway.</td></tr>
+<tr><td><code>netstat</code></td><td>Totals since the network started (bytes and frames each way, and what the stack had no room for), then every connection: its kind, its state, the other end, the program that opened it, and its bytes each way</td></tr>
+<tr><td><code>fetch url</code>, <code>fetch address [port] [path]</code></td><td>One HTTP or HTTPS request, printing the body. <code>--quiet</code> prints only the status, and <code>--out file</code> saves the body and reports its speed and SHA-256.</td></tr>
+<tr><td><code>telnet address [port]</code></td><td>A plain TCP connection, lines in and out. Port 23 by default. Control-C stops it.</td></tr>
+<tr><td><code>udp send address port text</code>, <code>udp listen port</code>, <code>udp echo port</code></td><td>Single datagrams, sent or received</td></tr>
+<tr><td><code>mdns browse type [seconds]</code>, <code>mdns resolve name.local</code></td><td>Services on the local network, and <code>.local</code> names, by multicast DNS</td></tr>
+<tr><td><code>netframe [n]</code></td><td>The card's own test: one frame sent, and what arrives</td></tr>
+<tr><td><code>netspeed get|send address port ...</code></td><td>Throughput against a matching peer program on another computer</td></tr>
+</table>
+
+<p>The <b>Network</b> page of System Monitor shows the same counts as <code>netstat</code>, as rates and graphs (<a href="monitoring.html">Watching the machine</a>).</p>
+
+<p class="note"><code>host</code> and <code>fetch</code> ask the ordinary name server only. A <code>.local</code> name is found with <code>mdns resolve</code>, or by Connect to Server.</p>
+
+<h2>Folders on other computers</h2>
+
+<p>Kosmos speaks SMB 2 and 3, the protocol of the Mac's Finder and of Windows file sharing, in both directions. It signs and seals messages where the server asks, and signs in with NTLMv2. There is no SMB 1, no guest access and no Kerberos.</p>
+
+<h3>Connecting to a share</h3>
+
+<p><b>Connect to Server</b> is in Tracker's dots menu, and is also a window of its own (<code>connect</code>, or <code>connect smb://192.168.1.20</code>). Type the server's address or its <code>.local</code> name. The window checks that the server answers before it asks for a password. It then shows the server's shares as buttons. <b>Remember in this machine's keyring</b> is ticked unless you untick it, and keeps the password in the keyring (<a href="security.html">Security</a>). Servers you have used are kept in <code>/Home/Preferences/sharing</code>.</p>
+
+<p>A connected share is a folder, <code>/Network/<i>server</i>/<i>share</i></code>, and Tracker, the Open and Save windows and every program read it like any other folder. <code>ls /Network</code> lists the servers you have connected to. If the server stops answering, a listing is shown from memory and says so: <i>as last heard: the server has not answered for 4.0 s</i>.</p>
+
+<p class="note">Shares on other computers are <b>read only</b>. A write, a delete or a new folder there is refused with <i>... is open read only</i>.</p>
+
+<p>At the prompt, <code>share</code> does the same:</p>
+
+<pre>share connect smb://server[:port][/share] [account] [--remember] [--no-wait]
+share shares server[:port]
+share probe server[:port] [--no-wait]
+share status
+share retry server[:port]
+share disconnect server[:port]</pre>
+
+<pre class="try" data-expect="share: nothing has been asked of any server"><kbd>kosmos&gt; share status</kbd>
+share: nothing has been asked of any server</pre>
+
+<h3>Sharing this machine's folders</h3>
+
+<p>Kosmos can also be the server, so a Mac or a Windows PC can open folders of <code>/Home</code>. The server, <code>smbd</code>, starts at every boot but listens on no port until you start sharing. You start sharing from the <b>File sharing</b> page of the <b>Servers</b> window (below), or at the prompt with <code>sharing</code>. Only folders of <code>/Home</code> can be shared. Each shared folder is read only unless it is marked <code>:write</code>. One account signs in, and only its password's NT hash is kept, in the keyring. Once sharing has started, the machine announces itself over mDNS as <code>kosmos.local</code> (or the name you give it), and appears in the Finder's sidebar.</p>
+
+<pre>sharing account kosmos <i>password</i>
+sharing folders Projects:/Home/Projects Notes:/Home/Notes:write
+sharing start kosmos
+sharing who
+sharing stop</pre>
+
+<pre class="try" data-expect="sharing: "><kbd>kosmos&gt; sharing</kbd>
+sharing: stopped; 0 folders, 0 connected</pre>
+
+<h2>The Servers window</h2>
+
+<p><b>Servers</b> (<code>wm servers</code>) turns on what this machine offers to others. It has a page for each server, and each page has a <b>Running</b> switch, a <b>Port</b> and <b>Start with the machine</b>. The settings are kept in <code>/Home/Preferences/servers</code>.</p>
+
+<table>
+<tr><th>Page</th><th>Program</th><th>Port</th><th>What it serves</th></tr>
+<tr><td><b>Web</b></td><td><code>httpd</code></td><td>80</td><td>Static files from a <b>Folder</b>, <code>/Home/www</code> by default, over HTTP/1.0. <code>/</code> serves <code>index.html</code>, and a path with <code>..</code> in it is refused.</td></tr>
+<tr><td><b>Command line</b></td><td><code>telnetd</code></td><td>23</td><td>A <code>kosmos&gt; </code> prompt by telnet, with its own <code>cd</code>, <code>pwd</code>, <code>get</code>, <code>put</code>, <code>help</code> and <code>exit</code>. There is no password, so it refuses connections from outside this machine's own network.</td></tr>
+<tr><td><b>Screen</b></td><td><code>vncd</code></td><td>5900</td><td>The desktop by VNC (RFB 3.3, with ZRLE). A <b>Password</b> of up to eight characters can be set. <b>A viewer may use it</b> lets the viewer type and use the pointer. Like telnet, it refuses connections from outside this machine's own network.</td></tr>
+<tr><td><b>File sharing</b></td><td><code>smbd</code></td><td>445</td><td>Folders of <code>/Home</code>, as above, with <b>Shared folders</b>, <b>Name on the network</b> and <b>This network only</b></td></tr>
+</table>
+
+<p>Each one is also a program you can run at the prompt: <code>httpd 8080 /Home/site</code>, <code>telnetd 2323</code>, <code>vncd 5901</code>. Each says where it is listening (<code>telnetd: on port 23, at 10.0.2.15</code>) and runs until Control-C. A server started before the machine has an address waits for one and says so. On a machine with no card, it says that instead.</p>
+
+<p class="note">A server starts with the machine only once <code>/Home/Preferences/servers</code> exists and says it should. On a fresh disk, nothing is listening until you turn it on. To reach a server inside a virtual machine from the computer running it, forward its port when you start the machine, as the chapter <a href="running.html">Running Kosmos</a> shows. A stick starts <code>telnetd</code> at boot unless it was built without it.</p>
+
+<h2>The VPN</h2>
+
+<p>Kosmos has a WireGuard VPN. Its server, <code>wgd</code>, is a process the network stack sends traffic through as a second interface, mounted at <code>/Network/VPN</code>. You add one from a <code>wg-quick</code> configuration file, the kind a VPN provider gives you: on the <b>VPN</b> page of the Network window press <b>Add from file...</b>, or type <code>vpn import <i>file</i> [<i>name</i>]</code>. Kosmos keeps the file in <code>/Home/Preferences/VPN/<i>name</i>.conf</code> without its private key. The key goes into the keyring, and after that the original file can be thrown away. <b>New...</b> in the dots menu, or <code>vpn new</code>, makes a key pair here instead, so you can give the public half to a server.</p>
+
+<p>The VPN page shows the <b>Server</b>, this machine's address inside the VPN (<b>This machine in it</b>), which DNS servers are asked through it (<b>Names asked of</b>), the <b>Last handshake</b>, and the bytes <b>Sent</b> and <b>Received</b>. Under <b>What goes through it</b> are two switches. <b>Block traffic when the VPN is down</b> is the kill switch: it keeps traffic from leaving outside the tunnel. <b>On again when Kosmos starts</b> brings the VPN back up at boot. At the prompt:</p>
+
+<pre>vpn                        the VPNs kept, and which is on
+vpn status                 the one that is on: handshakes, bytes, refusals
+vpn on NAME                vpn off
+vpn import FILE [NAME]     vpn new NAME SERVER:PORT KEY ADDRESS [NETWORKS]
+vpn remove NAME</pre>
+
+<pre class="try" data-expect="vpn: none kept"><kbd>kosmos&gt; vpn</kbd>
+vpn: none kept - vpn import FILE, or vpn new</pre>
+
+<p>The configuration file is the <code>wg-quick</code> format with one peer and at most eight allowed networks, plus an optional <code>[Kosmos]</code> section with <code>BlockWhenDown</code> (on unless you say otherwise) and <code>OnAtStart</code>. IPv4 only: IPv6 lines in a provider's file are noted and left out.</p>
+
+<pre class="code">[Interface]
+PrivateKey = ...
+Address = 10.8.0.2/32
+DNS = 10.8.0.1
+
+[Peer]
+PublicKey = ...
+AllowedIPs = 0.0.0.0/0
+Endpoint = vpn.example.com:51820
+
+[Kosmos]
+BlockWhenDown = true
+OnAtStart = true</pre>
+
+<h2>Names on the local network</h2>
+
+<p>Multicast DNS is a server of its own, reached at <code>/Discovery</code>. It is what lets another computer find this machine by name and lets Kosmos find <code>.local</code> names. The machine announces a name only when something publishes a service. That is file sharing, whose name, <code>KOSMOS</code> unless you change it, becomes <code>kosmos.local</code>. The Web, Command line and Screen servers are not announced. To look for services yourself, use <code>mdns browse _smb._tcp</code>, or <code>mdns resolve name.local</code> for one name.</p>
+
+<p class="note">An emulator's own small network carries no multicast, so there <code>mdns browse</code> finds nothing. It needs a real network.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="monitoring.html">Previous: Watching the machine</a>
+  <a class="next" href="preferences.html">Next: Preferences</a></nav>
+</body>
+</html>

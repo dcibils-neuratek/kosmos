@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The PDF Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos - The kits</span>
+  <a class="next" href="playback.html">Next: The Playback Kit</a></nav>
+
+<p class="part">Programming Kosmos - The kits</p>
+<h1>The PDF Kit</h1>
+<p class="lead">PDF read and written: its objects found, its pages drawn, its text taken out, and pages written as a new file. One door, <code>pdf.lua</code>, with a scanner in C under it.</p>
+
+<h2>What it is for</h2>
+
+<p>Everything an application does with a PDF goes through one library, <code>/Kosmos/Libraries/pdf.lua</code>, so no application builds its own way to read one. The document viewer, Kosmos Write (which exports its documents as PDF), Tracker's previews, Shortcuts and the <code>pdfinfo</code> and <code>pdfbench</code> programs all use it.</p>
+
+<p>What <code>/Kosmos/Kits/pdf</code> holds is the one part of that which is a loop over bytes: <b>the scanner of a page's content stream</b>, which says where one token ends and the next begins. Everything that decides - what <code>Tj</code> means, that a text matrix exists, how a page is laid out - is Lua above it, in <code>pdf.lua</code> and <code>pdfpage.lua</code>, because that code makes decisions and is where support for more of PDF gets added. The other loops are other kits': glyphs are <a href="gfx.html">gfx</a>'s and inflating a stream is the <a href="compress.html">Compress Kit</a>'s.</p>
+
+<h2>An example</h2>
+
+<p>A PDF's first page in a window, drawn by the kit at 600 pixels wide, with the document's version, its number of pages and the start of the page's text printed at the prompt. Look at the window for the page - its text in the document's own fonts, its JPEG pictures in place. Save it as <code>/Home/firstpage.lua</code>, name a PDF of yours in <code>path</code>, and type <code>cd /Home</code> and <code>./firstpage.lua</code> in a Terminal on the desktop:</p>
+
+<pre class="code">local pdf     = use("/Kosmos/Libraries/pdf.lua")
+local ui      = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+
+local path = "/Home/paper.pdf"                -- a PDF of yours
+
+local doc  = pdf.open(path)                   -- raises, with the reason, when it cannot
+local page = doc:page(1)
+local box  = doc:resolve(page.MediaBox)
+local pw, ph = box[3] - box[1], box[4] - box[2]
+print(("%s: PDF %s, %d pages, the first %g by %g points")
+      :format(path, doc.version, #doc.pages, pw, ph))
+print(pdf.text(doc, page).text:sub(1, 200))
+
+local W = 600
+local scale = W / pw                          -- pixels a point
+local H = math.floor(ph * scale + 0.5)
+
+local win = assert(ui.window{ title = path, w = W, h = H, direct = true })
+local s = win:surface()
+s:fill(0, 0, W, H, 0xffffffff)                -- the paper
+pdf.render(doc, page, s, scale, 0xff000000)   -- the ink
+win:commit{ x = 0, y = 0, w = W, h = H }
+
+while win.running do
+  local reply = wmproto.poll(win.handle, 100)
+  if not reply then break end
+  for _, ev in ipairs(reply.events or {}) do
+    if ev.type == "close" then win:close() end
+  end
+end</pre>
+
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
+<p>A PDF 1.5 file packed with object streams fails at <code>pdf.open</code> with a sentence saying so; see below. The scanner itself answers at a plain prompt, under <a href="#scanner">The scanner at a prompt</a>.</p>
+
+<h2>The library: <code>pdf.lua</code></h2>
+
+<pre class="code">local pdf = use("/Kosmos/Libraries/pdf.lua")</pre>
+
+<dl>
+<dt>pdf.open(path or source) &rarr; document</dt>
+<dd>A document with its structure read, or an error raised with the reason when the file cannot be read as a PDF: the cross-reference table, the page tree, each page's media box and resources. The file is never held whole, because a process's heap is 2 MB. It is read a window at a time through a <i>source</i>.</dd>
+<dt>pdf.file(path) &rarr; source</dt>
+<dd>A source over a file, read a window at a time with <code>fs.read_into</code>.</dd>
+<dt>pdf.render(doc, page, surface, scale, colour)</dt>
+<dd>A page drawn into a surface, its pictures in it (<code>pdfpage.lua</code>).</dd>
+<dt>pdf.text(doc, page)</dt>
+<dd>A page's text, and where each run of it is on the page.</dd>
+<dt>pdf.outline(doc)</dt>
+<dd>The document's own contents: its entries and the pages they point at.</dd>
+<dt>pdf.boxes(text, from, to)</dt>
+<dd>Where a range of bytes of a page's text lies on the page - for a selection or a search.</dd>
+<dt>pdf.write(path, set, measure, info)</dt>
+<dd>Pages written as a PDF (<code>pdfwrite.lua</code>), as Kosmos Write exports.</dd>
+</dl>
+
+<p>Two things are not read. One is cross-reference streams and object streams, which is how PDF 1.5 and later pack objects; such a file fails at <code>open</code> with a clear message and never half works. The other is encrypted files, which are refused so they never come out as noise.</p>
+
+<h2>The kit: <code>/Kosmos/Kits/pdf</code></h2>
+
+<p>On this chapter the kit is called <code>pdfkit</code>, to keep it apart from the library, which is <code>pdf</code>:</p>
+
+<pre class="code">local pdfkit = use("/Kosmos/Kits/pdf")</pre>
+
+<pre class="try" data-expect="/Kosmos/Kits/pdf|ARRAY_OPEN|OPERATOR|scan"><kbd>kosmos&gt; kits pdf</kbd>
+/Kosmos/Kits/pdf
+  ARRAY_CLOSE      number
+  ARRAY_OPEN       number
+  NAME             number
+  NUMBER           number
+  OPERATOR         number
+  STRING           number
+  scan             function
+</pre>
+
+<dl>
+<dt>pdfkit.scan(address, length, offset [, max]) &rarr; kinds, values, next</dt>
+<dd>Scans up to <code>max</code> tokens (512 unless said; at most 4096) from <code>offset</code> in the <code>length</code> bytes at <code>address</code>, and returns them as two arrays of the same length - what each token is, and what it says - and the offset to carry on from. Two empty arrays mean the stream is finished. The address is a region's, mapped in this process (<code>regions.make</code>, or <code>sys.memory_map</code>): the bytes are read where the inflater put them, and no copy of the stream reaches the Lua heap. A null address is an error, <i>pdf_scan: no region</i>.</dd>
+
+<dt>pdfkit.NUMBER, NAME, STRING, OPERATOR, ARRAY_OPEN, ARRAY_CLOSE</dt>
+<dd>The kinds, 1 to 6. A number's value is a Lua number; a name's is the name without its slash; a string's is its bytes, escapes resolved and parentheses counted, or a hex string's bytes (an odd digit is padded with a zero, which real files rely on); an operator's is its word, <code>Tj</code> or <code>cm</code>. The array marks and the dictionary marks <code>&lt;&lt;</code> and <code>&gt;&gt;</code> have <code>true</code> as their value; the dictionary marks come back as kinds 7 and 8, which the kit gives no name. Comments and stray <code>)</code> or <code>}</code> are skipped.</dd>
+</dl>
+
+<h2 id="scanner">The scanner at a prompt</h2>
+
+<p>A line of content stream, put in a region and scanned:</p>
+
+<pre class="try" data-expect="4=BT 2=F1 1=12.0 4=Tf 3=Hello 4=Tj 4=ET|7 tokens, next 26"><kbd>kosmos&gt; fs.write("/Temporary/scan.lua", [[local pdf = use("/Kosmos/Kits/pdf") local regions = use("/Kosmos/Libraries/regions.lua") local s = "BT /F1 12 Tf (Hello) Tj ET" local r = regions.make(#s) sys.region_write(r.cap, 0, s) local kinds, values, at = pdf.scan(r.at, #s, 0) local out = {} for i = 1, #kinds do out[i] = kinds[i] .. "=" .. tostring(values[i]) end print(table.concat(out, " ")) print(#kinds .. " tokens, next " .. at) regions.free(r)]])</kbd>
+<kbd>kosmos&gt; /Temporary/scan.lua</kbd>
+4=BT 2=F1 1=12.0 4=Tf 3=Hello 4=Tj 4=ET
+7 tokens, next 26
+</pre>
+
+<p>An interpreter walks the arrays and keeps an operand stack, as <code>pdfpage.lua</code> does:</p>
+
+<pre class="code">local offset = 0
+while true do
+  local kinds, values, next_at = pdfkit.scan(at, length, offset, 512)
+  if #kinds == 0 then break end
+  offset = next_at
+  for i = 1, #kinds do
+    if kinds[i] == pdfkit.OPERATOR then run(values[i], stack) else push(stack, values[i]) end
+  end
+end</pre>
+
+<h2>How it is built</h2>
+
+<ul>
+<li><b>One C file</b>, <code>user/kits/pdf/pdftok.c</code>. Everything else is Lua: <code>pdf.lua</code> (objects), <code>pdfpage.lua</code> (the content interpreter), <code>pdfwrite.lua</code> (writing).</li>
+<li><b>Why the scanner is C</b>: a page of 3,657 tokens took 527 ms to scan in Lua - <code>string.sub</code> once per byte, each a string for the collector - and takes under 5 ms in C, for identical output. <code>pdfbench</code> prints where a page's time goes, phase by phase.</li>
+<li><b>Batched</b>, because a crossing between Lua and C is the other cost: one call scans hundreds of tokens and returns two arrays, and no table is made per token.</li>
+<li><b>Numbers are converted exactly</b>: every digit into an integer, then one division by a power of ten, which is correctly rounded - the same answer <code>tonumber</code> gives, so <code>-2.25</code> compares equal to itself.</li>
+</ul>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="network.html">Previous: The Network Kit</a>
+  <a class="next" href="playback.html">Next: The Playback Kit</a></nav>
+</body>
+</html>

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The 3D Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="audio.html">Next: The Audio Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The 3D Kit</h1>
+<p class="lead">A scene of shapes and meshes held in C. It is drawn quickly into a surface while you arrange it, and ray traced on every processor for the finished picture.</p>
+
+<h2>What it is for</h2>
+
+<p>The 3D Kit is Cafesa3D's engine, made a kit so that anything else that wants a scene can have one. It keeps <b>one scene, drawn two ways</b>: a small rasteriser of its own, with a depth buffer and a buffer that says which object is on each pixel, draws the Solid and Wireframe views quickly enough to drag; and a path tracer, run by one thread on each processor, draws the Rendered view. Both read the same objects, so the objects live in C and the program keeps only their numbers.</p>
+
+<p>It also reads and writes the mesh formats a modeller meets - STL, OBJ and FBX - and lays a scene out for the GPU's own tracer (<a href="compute.html">the Compute Kit</a>). Its users are Cafesa3D (<code>user/bin/apps/cafesa3d.lua</code>) and, through its Vulkan half, Flight.</p>
+
+<h2>Reaching it</h2>
+
+<pre class="code">local k3 = use("/Kosmos/Kits/3d")</pre>
+
+<p>The kit is in the system's image. Its Vulkan half - terrain, models and a window drawn by the GPU - is a different door, described at the end.</p>
+
+<h2>An example</h2>
+
+<p>A window with a scene in it, turning: a red box and a blue torus on the ground grid, drawn solid by a view the size of the window, every frame. Look for the outline round the box, which is what <code>selected</code> draws, and the grid, which a view draws unless told not to.</p>
+
+<pre class="code">-- kosmos: application
+-- kosmos: name Turning
+--
+-- turning.lua: a scene from the 3D Kit, drawn into a window.
+
+local ui = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local k3 = use("/Kosmos/Kits/3d")
+
+local W, H = 480, 360
+local win, why = ui.window{ title = "Turning", w = W, h = H, centre = true,
+                            direct = true }
+
+if not win or not win:surface() then
+  print("turning: no window: " .. tostring(why))
+  return
+end
+
+local scene = k3.scene()
+local box = scene:add{ kind = "box", loc = { -1.2, 0, 0.5 }, colour = 0xc33b2c }
+local ring = scene:add{ kind = "torus", loc = { 1.4, 0, 0.6 }, colour = 0x2f6fd0,
+                        smooth = true }
+
+local w, h = win:surface():size()
+local view = assert(k3.view(w, h))
+view:look(5, -6, 4, 0, 0, 0.5, 0.8)       -- the eye, what it looks at, the field
+
+local angle = 0
+
+while win.running do
+  angle = (angle + 2) % 360
+  scene:set(box, { rot = { 0, 0, angle } })
+  scene:set(ring, { rot = { angle, 0, 0 } })
+
+  local s = win:surface()
+  view:draw(scene, s, 0, 0, { mode = "solid", selected = box })
+  if not win:commit{ x = 0, y = 0, w = w, h = h } then break end
+
+  local reply = wmproto.poll(win.handle, 1)
+  if not reply then break end
+
+  for _, ev in ipairs(reply.events or {}) do
+    if ev.type == "close" then win:close() end
+  end
+end
+
+print("turning: " .. scene:triangles() .. " triangles")</pre>
+
+<p>Its event loop is the usual one for a window that draws its own pixels, which <a href="../programming/drawing.html#loop">Drawing</a> explains.</p>
+
+<p>Save it as <code>/Home/turning.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./turning.lua</kbd>. The program decides where things are and where the eye is; the triangles are transformed, lit and filled in C, into the window's own buffer, with no copy. Cafesa3D uses the same calls, with a lot more code around them.</p>
+
+<h2>Scenes</h2>
+
+<dl>
+<dt>k3.scene() &rarr; scene</dt>
+<dd>An empty scene.</dd>
+
+<dt>scene:add{ kind = <i>kind</i>, ... } &rarr; id, or nil and why</dt>
+<dd>Adds an object and answers its id, a positive integer. <code>kind</code> is one of <code>"plane"</code>, <code>"box"</code>, <code>"sphere"</code>, <code>"cylinder"</code>, <code>"ico"</code>, <code>"cone"</code>, <code>"torus"</code>, <code>"grid"</code> or <code>"mesh"</code>. The rest of the table is the object's fields, below. The object is made aside and added only when every field was accepted, so a refused field leaves nothing half-made in the scene.</dd>
+
+<dt>scene:set(id, fields)</dt>
+<dd>Changes the fields named and leaves the rest. An id the scene does not hold is an error.</dd>
+
+<dt>scene:remove(id) &rarr; boolean</dt>
+<dd>Takes an object out. The ids of the others do not change.</dd>
+
+<dt>scene:triangles([id]) &rarr; count</dt>
+<dd>How many triangles one object is made of, or every shown object together.</dd>
+
+<dt>scene:world_triangles(id [, "yup"]) &rarr; points, triangles</dt>
+<dd>One object's triangles where they are in the world, for exporting: <code>points</code> is three little-endian floats a point, <code>triangles</code> three little-endian 32-bit indices a triangle. The scene is Z up; <code>"yup"</code> gives glTF's and OBJ's Y up. A mirrored object has its triangles turned round so they still face outwards.</dd>
+</dl>
+
+<h3>An object's fields</h3>
+
+<table>
+<tr><th>Field</th><th>What it is</th></tr>
+<tr><td><code>loc</code>, <code>rot</code>, <code>scale</code></td><td>Three numbers each: where it is, its rotation in degrees about X, Y and Z, and its scale</td></tr>
+<tr><td><code>size</code></td><td>Three numbers: a box's or a plane's sides</td></tr>
+<tr><td><code>radius</code>, <code>radius2</code>, <code>depth</code></td><td>A sphere's, cylinder's, cone's or torus's measurements</td></tr>
+<tr><td><code>segments</code>, <code>rings</code>, <code>subdivisions</code></td><td>How finely a round shape or a grid is divided (subdivisions 1 to 7, for <code>ico</code>)</td></tr>
+<tr><td><code>colour</code>, <code>alpha</code></td><td><code>0xRRGGBB</code>, and 0 to 1</td></tr>
+<tr><td><code>smooth</code>, <code>faceted</code>, <code>hidden</code></td><td>Booleans: shading, and whether it is shown</td></tr>
+<tr><td><code>mat</code></td><td>A table for the tracer: <code>base</code>, <code>metallic</code>, <code>rough</code>, <code>trans</code>, <code>ior</code> (1 to 4), <code>emit</code>, and <code>texture</code> - a <code>pattern</code> (<code>plain</code>, <code>checker</code>, <code>brick</code>, <code>shingles</code>, <code>noise</code>, <code>wood</code>, <code>marble</code>) with <code>colour2</code>, <code>scale</code>, <code>detail</code>, <code>distortion</code>, <code>bump</code>, <code>mortar</code>, <code>ratio</code>, <code>offset</code></td></tr>
+<tr><td><code>vertices</code>, <code>triangles</code></td><td>A mesh's own points and triangles</td></tr>
+</table>
+
+<p>A number out of range is an error, and the kit does not clamp it. A sphere of two segments is a bug in whoever asked for it. Checking what a person typed is the job of the application's own field.</p>
+
+<pre class="try" data-expect="triangles 92"><kbd>kosmos&gt; local k3 = use("/Kosmos/Kits/3d") local sc = k3.scene() sc:add{ kind = "box" } sc:add{ kind = "ico", subdivisions = 2 } print("triangles " .. sc:triangles())</kbd>
+triangles 92
+</pre>
+
+<p>A box is twelve triangles, and an icosphere of two subdivisions eighty.</p>
+
+<h2>Views</h2>
+
+<dl>
+<dt>k3.view(w, h) &rarr; view, or nil and why</dt>
+<dd>A view of that size, up to 8192 a side, with its own depth and object buffers.</dd>
+
+<dt>view:size() &rarr; w, h</dt>
+
+<dt>view:look(ex, ey, ez, tx, ty, tz, fov)</dt>
+<dd>Puts the eye at <code>e</code>, looking at <code>t</code>, with a field of view in radians between 0.01 and 3.1.</dd>
+
+<dt>view:draw(scene, surface, x, y [, how]) &rarr; triangles, objects</dt>
+<dd>Draws the scene into <code>surface</code> with the view's top left at <code>x, y</code>; the view must fit inside the surface. <code>how</code> may give <code>mode</code> (<code>"solid"</code> or <code>"wire"</code>), <code>selected</code> (an id, outlined), <code>grid</code> (true unless false), and the colours <code>sky_top</code>, <code>sky_bottom</code> and <code>outline</code>. Answers how many triangles and objects were drawn.</dd>
+
+<dt>view:pick(px, py) &rarr; id or nil</dt>
+<dd>Which object is on that pixel of the last drawing, from the object buffer.</dd>
+
+<dt>view:project(wx, wy, wz) &rarr; sx, sy, depth, or nil</dt>
+<dd>Where a point in the world falls in the view; nil when it is behind the eye.</dd>
+
+<dt>view:line(surface, x, y, ax, ay, az, bx, by, bz, colour [, alpha [, depth]])</dt>
+<dd>A segment in the world drawn onto the surface - an axis, a gizmo - behind what the last draw put in front of it when <code>depth</code> is true.</dd>
+</dl>
+
+<pre class="try" data-expect="drew true"><kbd>kosmos&gt; local k3 = use("/Kosmos/Kits/3d") local sc = k3.scene() sc:add{ kind = "box", colour = 0xc33b2c } local v = k3.view(200, 150) v:look(4, -4, 3, 0, 0, 0, 0.8) local s = gfx.surface{ w = 200, h = 150 } print("drew " .. tostring(v:draw(sc, s, 0, 0, { mode = "solid" }) &gt; 0))</kbd>
+drew true
+</pre>
+
+<h2>Renders</h2>
+
+<dl>
+<dt>k3.render(scene, how) &rarr; job, or nil and why</dt>
+<dd>Starts a path-traced render and answers at once. <code>how</code> is <code>w</code>, <code>h</code>, <code>eye</code>, <code>target</code>, <code>fov</code>; optionally <code>passes</code> (256), <code>bounces</code> (6), <code>preview</code>, <code>threads</code> (every processor), <code>world = { zenith, horizon, strength }</code> and <code>lights = { { loc, radius, power, colour }, ... }</code>, up to sixteen. The scene is copied when the render starts, so the program may go on changing it.</dd>
+
+<dt>job:paint(surface, x, y)</dt>
+<dd>Puts the tiles that have moved on since the last call onto a surface.</dd>
+
+<dt>job:passes(), job:rays(), job:workers()</dt>
+<dd>How far it has got, how many rays it has traced, and how many threads trace it.</dd>
+
+<dt>job:stop()</dt>
+<dd>Stops the render and waits for its threads.</dd>
+</dl>
+
+<p>The workers are started by the kit - Lua cannot hand the kernel an entry point - and each asks for a processor of its own. They step down to the LOW band as they start, below every window, so the render gets the machine only when nothing else wants it. They never allocate: the render is given everything before they begin.</p>
+
+<h2>Files and buffers</h2>
+
+<dl>
+<dt>k3.read_stl(bytes) &rarr; points, triangles, or nil and why</dt>
+<dd>A binary or text STL. STL is Z up as the scene is; the points come back Y up, as a mesh here keeps them.</dd>
+<dt>k3.read_obj(text) &rarr; { mtllib, parts = { { name, material, points, triangles }, ... } }, or nil and why</dt>
+<dt>k3.read_fbx(bytes) &rarr; { parts, materials, lamps, cameras }, or nil and why</dt>
+<dd>Each part has <code>name</code>, <code>material</code>, <code>hidden</code>, <code>matrix</code> (sixteen numbers, column-major), <code>points</code> and <code>triangles</code>; each material <code>name</code>, <code>base</code>, <code>emit</code>, <code>metallic</code>, <code>rough</code>, <code>trans</code>, <code>ior</code>. Read by ufbx.</dd>
+<dt>k3.write_stl(parts, scale) &rarr; bytes</dt>
+<dt>k3.write_obj(parts, mtllib) &rarr; text</dt>
+<dt>k3.bounds(points) &rarr; minx, miny, minz, maxx, maxy, maxz</dt>
+<dt>k3.gather(bytes, offset, count, stride, width) &rarr; bytes, or nil and why</dt>
+<dd><code>count</code> pieces of <code>width</code> bytes, <code>stride</code> apart, packed together: a mesh's positions out of an interleaved vertex buffer.</dd>
+<dt>k3.sequence(n) &rarr; bytes</dt>
+<dd>The indices 0 to n - 1 as little-endian 32-bit integers.</dd>
+<dt>k3.gpu_scene(scene, how) &rarr; g</dt>
+<dd>The scene laid out for the GPU's tracer, <code>how</code> as <code>render</code> takes it. <code>g:sizes()</code> gives the bytes of each part, <code>g:copy(part, buffer)</code> copies one into a Compute Kit buffer without passing through Lua, and <code>g:camera()</code> gives the tracer's constants by name.</dd>
+</dl>
+
+<h2>The Vulkan half</h2>
+
+<p><code>user/kits/3d/k3d_vk_kosmos.c</code> is the 3D Kit on Vulkan, for Flight. It needs Mesa's Vulkan driver, which the system's image does not carry, so it lives in an image of its own, <code>k3dvk.elf</code>: an application says <code>-- kosmos: image k3dvk.elf</code> and reaches it as <code>use("k3dvk.elf")</code>. It gives <code>k.window(title, w, h)</code>, whose window draws, takes keys and the pointer, and holds models (<code>w:model</code>, with <code>place</code>, <code>turn</code>, <code>spin</code>, <code>info</code>); and <code>k.terrain{...}</code>, a ground of tiles - heights, imagery, buildings - whose meshes are built on a thread of their own, so a frame does not cost more when new ground comes into view. It is meant for an application with a window, and the prompt is not meant to use it.</p>
+
+<h2>How it is built</h2>
+
+<p>C throughout, in <code>user/kits/3d/</code>: the scene and its shapes in <code>k3d_mesh.c</code>, the rasteriser in <code>k3d_raster.c</code>, the tracer in <code>k3d_trace.c</code>, textures in <code>k3d_texture.c</code>, the formats in <code>k3d_formats.c</code>, <code>k3d_fbx.c</code> and <code>k3d_glb.c</code>, the GPU layout in <code>k3d_gpu.c</code>, and the Lua door in <code>k3d_kosmos.c</code>. <code>k3d.h</code> knows nothing of Lua; <code>tools/test_k3d.c</code> compiles the kit on the development host and holds it there.</p>
+
+<p><b>An object is its id.</b> Lua keeps numbers, never anything that points into the scene: removing an object moves the ones after it in memory, and a pointer kept across that would point at a different object. The kit's own test caught exactly that the first time it kept one. Pixels are written into a surface through gfx's one door into surfaces, <code>kosmos_surface_pixels</code>, so no pixel offset is ever computed in Lua.</p>
+
+<p>There are three reasons it does not use <a href="gl.html">the GL Kit</a>. Picking and the selection outline both need to know which object is on each pixel, which TinyGL has no buffer for; TinyGL is fed a vertex at a time, so every change to a sphere would be a thousand calls through Lua; and the tracer needs the scene in C whatever draws the Solid view.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="index.html">Previous: The kits</a>
+  <a class="next" href="audio.html">Next: The Audio Kit</a></nav>
+</body>
+</html>

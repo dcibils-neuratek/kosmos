@@ -1,0 +1,189 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download and install - Kosmos</title>
+<meta name="description" content="How to run Kosmos: a release in QEMU with one command, the whole system built from the source, a USB stick for an x86-64 PC, or a PC booted over the network.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Download and install - Kosmos">
+<meta property="og:description" content="How to run Kosmos: a release in QEMU with one command, the whole system built from the source, a USB stick for an x86-64 PC, or a PC booted over the network.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.185n">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.185n" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="applications.html">Applications</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="philosophy.html">Philosophy</a></li>
+        <li><a href="book.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a class="get" href="install.html" aria-current="page">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <div class="text">
+      <h1>Running Kosmos</h1>
+      <p class="lede">You can run Kosmos three ways: in a window on a Mac or on Windows, through QEMU, or on a PC of its own from a USB stick. All three are the x86-64 version. If you want the system as it is today, build it from the source.</p>
+    </div>
+  </div>
+</div>
+<div class="section">
+  <div class="wrap split">
+    <header>
+      <nav aria-label="On this page">
+        <ul class="toc side">
+          <li><a href="#first">Before you start</a></li>
+          <li><a href="#mac">1. On a Mac</a></li>
+          <li><a href="#windows">2. On Windows</a></li>
+          <li><a href="#stick">3. On a PC, from a USB stick</a></li>
+          <li><a href="#source">Build from the source</a></li>
+          <li><a href="#netboot">Booting over the network</a></li>
+          <li><a href="#using">Once it is running</a></li>
+        </ul>
+      </nav>
+    </header>
+    <div class="prose">
+
+      <section class="feature" id="first">
+        <h2>Before you start</h2>
+        <p class="note">Kosmos is an experiment and a work in progress. It changes every day as I try new ideas, and almost none of the software you use today runs on it.</p>
+        <p>Every option here runs the x86-64 version of Kosmos. On a Mac or Windows it runs in a window through QEMU, a free program that emulates a PC. That's slower than real hardware, so a real PC will feel faster. The ARM version will come to this page later.</p>
+        <p>A release has four files: the system (<code>kosmos-0.12.185-x86_64.bin</code>), a disk with JetSki, Music and Video installed, a script that starts it, and <code>SHA256SUMS</code> to check the downloads. The first time it starts, it asks for your name and a password. The disk keeps your files between runs.</p>
+      </section>
+
+      <section class="feature" id="mac">
+        <h2>1. On a Mac</h2>
+        <p>In Terminal, with QEMU from <a href="https://brew.sh">Homebrew</a>. On an Apple silicon Mac, QEMU emulates a PC processor. It's slower than a real PC, but quick enough to use.</p>
+        <ol class="steps">
+          <li>Install QEMU:
+<pre><code>brew install qemu</code></pre></li>
+          <li>Download the release into a folder of its own:
+<pre><code>mkdir -p ~/Kosmos-0.12.185 &amp;&amp; cd ~/Kosmos-0.12.185
+for f in kosmos-0.12.185-x86_64.bin kosmos-0.12.185-home.img.gz run-kosmos-x86.sh SHA256SUMS; do
+  curl -LO https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.185/$f
+done</code></pre></li>
+          <li>Check it against the sums, and unpack the disk:
+<pre><code>shasum -a 256 -c SHA256SUMS --ignore-missing &amp;&amp; gunzip kosmos-0.12.185-home.img.gz</code></pre></li>
+          <li>Start it:
+<pre><code>sh run-kosmos-x86.sh</code></pre></li>
+        </ol>
+        <p>Some variations:</p>
+<pre><code>sh run-kosmos-x86.sh -r 2560x1440   <span class="c"># another screen size</span>
+sh run-kosmos-x86.sh -m 8G          <span class="c"># more memory; 4G unless asked</span>
+sh run-kosmos-x86.sh -nosound       <span class="c"># no sound card</span>
+sh run-kosmos-x86.sh -shell         <span class="c"># the prompt, not the desktop</span></code></pre>
+      </section>
+
+      <section class="feature" id="windows">
+        <h2>2. On Windows</h2>
+        <p>In PowerShell, on 64-bit Windows 10 or 11, with QEMU for Windows. Installing it asks for an administrator's permission once.</p>
+        <ol class="steps">
+          <li>Install QEMU:
+<pre><code>winget install --id SoftwareFreedomConservancy.QEMU --exact</code></pre>
+          Or download its installer from <a href="https://qemu.weilnetz.de/w64/">qemu.weilnetz.de</a>. The script finds QEMU where either one puts it.</li>
+          <li>Download the release into a folder of its own:
+<pre><code>mkdir $HOME\Kosmos-0.12.185; cd $HOME\Kosmos-0.12.185
+foreach ($f in "kosmos-0.12.185-x86_64.bin", "kosmos-0.12.185-home.img.gz", "SHA256SUMS") {
+  curl.exe -LO "https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.185/$f"
+}
+curl.exe -LO https://dcibils-neuratek.github.io/kosmos/run-kosmos-x86.ps1</code></pre></li>
+          <li>Start it. The first time, the script checks the downloads and unpacks the disk for you:
+<pre><code>powershell -ExecutionPolicy Bypass -File .\run-kosmos-x86.ps1</code></pre></li>
+        </ol>
+        <p>The same options work on Windows: <code>-Size 2560x1440</code>, <code>-Memory 8G</code>, <code>-NoSound</code> and <code>-Shell</code>.</p>
+      </section>
+
+      <section class="feature" id="stick">
+        <h2>3. On a PC, from a USB stick</h2>
+        <p>For a 64-bit PC with UEFI, and a USB stick of 4 GB or more. You don't install anything on the PC. The stick holds the whole system, the apps and a 2 GB <code>/Home</code> for your files.</p>
+        <ol class="steps">
+          <li>Download the stick's image. The ready-made one comes with the next release, very soon; until then, build one from the source, as below.</li>
+          <li>Write it to the stick with <a href="https://etcher.balena.io">balenaEtcher</a>, on a Mac, Windows or Linux. Choose <b>Flash from file</b>, pick the image as it downloaded, then pick the stick. This erases the stick. Etcher checks the stick when it's done, and Kosmos checks it again every time it boots.</li>
+          <li>Turn off Secure Boot in the PC's firmware settings, because Kosmos's loader isn't signed. Then open the boot menu (F12 on a Lenovo, hold Option at a Mac's startup sound) and pick the stick. The desktop starts on its own.</li>
+        </ol>
+        <p class="note">Kosmos has booted this way on a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013. It has drivers for USB, SATA and NVMe disks, Intel and Broadcom Ethernet, HD Audio and Intel graphics. On other PCs some devices may not work. <b>About This Machine</b> lists every device and tells you which ones Kosmos supports.</p>
+      </section>
+
+      <section class="feature" id="source">
+        <h2>Build from the source</h2>
+        <p>Kosmos is built on a Mac with Homebrew.</p>
+        <ol class="steps">
+          <li>Install the compilers, QEMU and mtools:
+<pre><code>brew install x86_64-elf-gcc llvm qemu mtools</code></pre></li>
+          <li>Get the source:
+<pre><code>git clone https://github.com/dcibils-neuratek/kosmos.git
+cd kosmos</code></pre></li>
+          <li>Build the system and start it in a QEMU window:
+<pre><code>make x86</code></pre></li>
+        </ol>
+        <p>A few big apps, like JetSki, live on the disk instead. <code>make apps ARCH=x86_64</code> builds them. The first build downloads WebKit. To make your own stick, with <code>/Home</code> copied from <code>~/Kosmos/home</code>:</p>
+<pre><code>make MEGA=1 x86-usb-image
+bash tools/mkusb.sh build/x86_64/kosmos-usb-&lt;version&gt;-development.img</code></pre>
+        <p><code>mkusb.sh</code> only shows external drives, asks which one to erase, and checks the stick after writing it. <a href="https://github.com/dcibils-neuratek/kosmos/blob/main/docs/setup.md">docs/setup.md</a> has the full list of tools.</p>
+      </section>
+
+      <section class="feature" id="netboot">
+        <h2>Booting over the network</h2>
+        <p>A PC that can boot over the network (PXE) can load Kosmos from your Mac, with no stick. Your Mac only answers PCs that ask to boot. Your router and the rest of the network carry on as normal.</p>
+<pre><code>brew install dnsmasq
+make netboot                 <span class="c"># build, and lay out build/netboot</span>
+bash tools/netboot-serve.sh  <span class="c"># in a Terminal of its own; asks for your password</span></code></pre>
+        <p>Turn on network boot in the PC's firmware settings first. After you change Kosmos, run <code>make netboot</code> again and restart the PC.</p>
+      </section>
+
+      <section class="feature" id="using">
+        <h2>Once it is running</h2>
+        <ul>
+          <li>Under QEMU, if the system starts at a prompt, type <code>wm</code> for the desktop.</li>
+          <li>Super Space opens the launcher pad, with every application. Super is the Windows key on a PC and Command on a Mac.</li>
+          <li>The Shortcuts window lists every key that works everywhere.</li>
+          <li>Close QEMU's window to stop it; the disk keeps what you did.</li>
+        </ul>
+        <p class="more"><a href="book/using/desktop.html">The desktop</a>, in the book</p>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+</main>
+<footer class="site-foot">
+  <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
+        <p>Written for Kosmos 0.12.185. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+      </div>
+      <ul aria-label="Elsewhere">
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+        <li><a href="book/index.html">The Kosmos Book</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,372 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosmos</title>
+<meta name="description" content="Kosmos is an operating system built from the kernel up by one person: its own kernel, its own desktop and its own applications, made to feel instant. Free and open, under the MIT licence.">
+<meta name="theme-color" content="#070b18">
+<meta property="og:title" content="Kosmos, an operating system built from the kernel up">
+<meta property="og:description" content="Its own kernel, its own desktop, its own applications - a web browser, music, films, 3D - built by one person to feel instant.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.185n">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.185n" defer></script>
+</head>
+<body class="home">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head on-night">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="brand/kosmos-lockup-night.svg" alt="Kosmos, home" width="110" height="30"></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="applications.html">Applications</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
+        <li><a href="philosophy.html">Philosophy</a></li>
+        <li><a href="book.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a class="get" href="#run">Run it</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+
+<!-- 1. What Kosmos is ------------------------------------------------ -->
+<section class="night" aria-labelledby="what-h">
+  <canvas class="stars" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="night-text">
+      <h1 id="what-h"><span class="h1-the">The</span> Kosmos <span class="h1-sub">Operating System</span></h1>
+      <p class="lede">I'm building a new operating system from scratch, inspired by many others: BeOS, QNX, macOS and more. It has its own kernel, its own desktop and its own applications, and I want it to feel instant.</p>
+      <p class="lede2">It's an experiment and a work in progress, and it keeps changing as I try new ideas. It runs on 64-bit PCs, and in QEMU on a Mac or Windows. The ARM version runs in QEMU for now, and the Raspberry Pi 5 is next.</p>
+      <div class="actions">
+        <a class="btn bright" href="#run">Three ways to run it</a>
+        <a class="btn ghost-night" href="#built">How it was built</a>
+      </div>
+    </div>
+    <figure class="screen" id="film">
+      <div class="bezel">
+        <img src="images/scenes/desktop.jpg" width="1920" height="1080"
+             alt="The Kosmos desktop: JetSki showing a Wikipedia article and the Video Player playing a film, with the floating dock at the foot of the screen.">
+      </div>
+      <figcaption>Kosmos on its desktop, Astra: the web browser, a film, and the dock.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section facts" aria-label="What it is made of">
+  <div class="wrap">
+    <ul class="three">
+      <li><b>Its own kernel</b><span>Nebula is a small kernel. Drivers and services are separate programs, so if one crashes, the rest keep working.</span></li>
+      <li><b>Its own desktop</b><span>Astra has windows, a dock, a launcher and several looks. Kosmos draws all of it itself.</span></li>
+      <li><b>Its own applications</b><span>A web browser, music, video, 3D, mail, maps, a word processor, an assistant, and tools to make your own.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- 1b. What it stands for ------------------------------------------- -->
+<section class="section" aria-labelledby="stand-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="stand-h">What I care about</h2>
+    </div>
+    <ul class="pillars">
+      <li>
+        <b>Secure by design</b>
+        <p>Each program can only use what it was given. Drivers and services are separate programs, so a bad one can't take the others down.</p>
+        <span class="proof">All the encryption is in one place, tested against the official test values.</span>
+      </li>
+      <li>
+        <b>Instant</b>
+        <p>Kosmos handles your clicks and key presses before anything else. Sound has top priority, so music keeps playing when the machine is busy.</p>
+        <span class="proof">With every core busy, the music never waited more than 14 ms. The sound card holds 23 ms.</span>
+      </li>
+      <li>
+        <b>Nothing carried from the past</b>
+        <p>Kosmos doesn't have to stay compatible with anything. There is no 32-bit mode and no old interfaces kept around. The kernel only handles programs, memory, messages and permissions.</p>
+        <span class="proof">Ported programs like WebKit get the old calls they expect, but only inside their own program.</span>
+      </li>
+      <li>
+        <b>Every part measured</b>
+        <p>I don't call anything fast until I've timed it. I write down every number, good or bad. If a change makes something slower, the tests catch it.</p>
+        <span class="proof">Reading a PDF page went from 538 ms to 4.7 ms. The desktop's worst pause went from 5.75 ms to 1.40 ms.</span>
+      </li>
+      <li>
+        <b>Checked before it runs</b>
+        <p>Tools check the code before I trust it. Any warning stops the build. I test the code that reads files and network data with broken and random input. I review all the code before each new version.</p>
+        <span class="proof">Kosmos checks its own files every time it starts, and won't boot from a USB stick that was copied wrong.</span>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<!-- 2. Why it exists -------------------------------------------------- -->
+<section class="section tint" aria-labelledby="why-h">
+  <div class="wrap why">
+    <figure class="portrait">
+      <img src="images/diego-cibils.jpg" alt="Diego Cibils" width="320" height="320" loading="lazy">
+    </figure>
+    <div>
+      <h2 id="why-h">Why I'm building it</h2>
+      <blockquote class="said-big">"I have wanted to build my own operating system since my dad brought the first PC home and I learned to program on it with GW-BASIC. Kosmos is my lifetime learning project."</blockquote>
+      <p class="who">Diego Cibils</p>
+      <div class="prose">
+        <p>It has been a life goal ever since. I've spent twenty years learning and working with operating systems: compiling kernels, making my own Linux distributions, trying every alternative system I could find. Kosmos is my idea of what a modern operating system should be in 2026.</p>
+        <p>In the nineties, BeOS showed that a desktop could react the moment you touch it, on an ordinary computer. I want the same on today's hardware: sound that keeps up with your keys, video that doesn't stutter, and a machine that stays quick when it's busy.</p>
+      </div>
+      <p class="more"><a href="author.html">More about me</a> · <a href="philosophy.html">The ideas behind it</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- 3. What it can do ------------------------------------------------- -->
+<section class="section" aria-labelledby="do-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="do-h">What you can do with it</h2>
+      <p>Every picture here is a screenshot of Kosmos running.</p>
+    </div>
+    <div class="mosaic">
+      <figure class="tile big">
+        <img src="images/scenes/browser-wiki.jpg" alt="JetSki, the Kosmos web browser, showing a Wikipedia article." loading="lazy">
+        <figcaption><b>Browse the web.</b> JetSki uses WebKit, the same engine as Safari.</figcaption>
+      </figure>
+      <figure class="tile">
+        <img src="images/scenes/video.jpg" alt="The Video Player playing Big Buck Bunny." loading="lazy">
+        <figcaption><b>Watch videos.</b> MP4 and WebM files.</figcaption>
+      </figure>
+      <figure class="tile">
+        <img src="images/scenes/media.jpg" alt="Groove, a drum machine and sequencer, playing a session." loading="lazy">
+        <figcaption><b>Make music.</b> Groove is a drum machine. Music plays your library.</figcaption>
+      </figure>
+      <figure class="tile">
+        <img src="images/scenes/render.jpg" alt="A ray-traced scene of spheres and cubes in Cafesa3D." loading="lazy">
+        <figcaption><b>Render in 3D.</b> Cafesa3D builds 3D scenes and renders them.</figcaption>
+      </figure>
+      <figure class="tile">
+        <img src="images/scenes/flight.jpg" alt="Flight, a small plane over a real city drawn from map and satellite tiles." loading="lazy">
+        <figcaption><b>Fly.</b> A small plane over a real city.</figcaption>
+      </figure>
+      <figure class="tile wide">
+        <img src="images/scenes/work.jpg" alt="Kosmos Write with a document beside the Kosmos IDE." loading="lazy">
+        <figcaption><b>Write.</b> Documents in the word processor, or your own apps in the IDE.</figcaption>
+      </figure>
+      <figure class="tile">
+        <img src="images/scenes/system.jpg" alt="System Monitor, About This Machine and Packages on the desktop." loading="lazy">
+        <figcaption><b>See inside.</b> What every core, program and device is doing, live.</figcaption>
+      </figure>
+    </div>
+    <p class="more center"><a href="applications.html">Every application, with a picture of each</a></p>
+  </div>
+</section>
+
+<!-- 3b. Linux in a sandbox -------------------------------------------- -->
+<section class="section tint" aria-labelledby="linux-h">
+  <div class="wrap wide split">
+    <div>
+      <h2 id="linux-h">Linux programs, in a sandbox</h2>
+      <div class="prose">
+        <p>Kosmos can also run Linux programs. It starts Alpine Linux in a sandbox, a small virtual machine that only gets what you give it: a folder, the network, a disk. On a PC it starts in about a second.</p>
+        <p>Linux shows up in a Kosmos window, so its programs sit on your desktop next to Kosmos's own. The Epiphany web browser runs this way, and so can anything you install in Alpine.</p>
+        <p>What you install stays on the sandbox's own disk. The Sandboxes app is where you set up, start and stop each one.</p>
+      </div>
+      <p class="note">Sandboxes need a processor with virtualization: a PC with Intel VT-x, or ARM under QEMU. The Mac and Windows versions run inside QEMU, which doesn't offer that, so they can't run sandboxes.</p>
+      <p class="more"><a href="book/system/sandboxes.html">How sandboxes work, in the book</a></p>
+    </div>
+    <figure class="shot">
+      <img src="images/apps/sandboxes.jpg" alt="The Sandboxes application, listing the sandboxes on this machine." loading="lazy">
+      <figcaption>The Sandboxes app.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- 3c. How it works ------------------------------------------------- -->
+<section class="section" aria-labelledby="how-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="how-h">How it works</h2>
+    </div>
+    <div class="primer">
+      <div class="prose">
+        <p>In most operating systems the kernel is one huge program. The disk, network and graphics drivers all run inside it, with full control of the machine. One bug in any of them can crash everything.</p>
+        <p>Kosmos uses a <b>microkernel</b> instead. Its kernel, Nebula, only does four things: it starts programs, keeps their memory separate, decides who runs next, and passes messages between them. The disk, the network, sound and the screen are each handled by a normal program, and other programs ask it for what they need.</p>
+        <p>If a driver crashes, everything else keeps running and Kosmos restarts the driver. QNX has worked this way for decades in cars and factories. BeOS showed that a desktop could feel instant. I wanted both in one system.</p>
+      </div>
+      <figure class="layers" aria-label="The layers of Kosmos, from the applications at the top to Nebula at the bottom">
+        <div class="layer apps"><b>Applications</b><span>JetSki, Music, Tracker, Cafesa3D, Write, Maps...</span></div>
+        <div class="layer kits"><b>Kits</b><span>Media, PDF, 3D, encryption, the UI: shared by every application</span></div>
+        <div class="layer servers"><b>Servers and drivers</b><span>Disk, network, sound, the window manager: each a program of its own</span></div>
+        <div class="layer kernel"><b>Nebula</b><span>Programs, memory, scheduling, messages. Nothing else.</span></div>
+        <figcaption>Everything above Nebula is a normal program, kept separate from the others.</figcaption>
+      </figure>
+    </div>
+
+    <ul class="ideas">
+      <li>
+        <b>Messages and shared memory</b>
+        <p>Programs send each other short messages, like "frame 2 is ready". The picture or the sound stays in memory both can see, so nothing big gets copied and video and 3D stay smooth.</p>
+      </li>
+      <li>
+        <b>Each program sees only what it was given</b>
+        <p>When a program starts, it gets a list of the files and devices it may use. It can't see anything else.</p>
+      </li>
+      <li>
+        <b>Kits and applications</b>
+        <p>Reading a PDF, playing a video, drawing in 3D: each is a kit that every app can use. An app is the thin layer on top, so a new one can be written in an afternoon.</p>
+      </li>
+      <li>
+        <b>C and Lua</b>
+        <p>C for the parts other programs depend on, where timing matters. Lua for the apps, which you can write and run in the IDE that comes with Kosmos.</p>
+      </li>
+    </ul>
+    <p class="more"><a href="book/system/architecture.html">Every part, in the book</a> · <a href="philosophy.html">The principles behind it</a></p>
+  </div>
+</section>
+
+<!-- 4. How to run it --------------------------------------------------- -->
+<section class="section tint" id="run" aria-labelledby="run-h">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 id="run-h">How to run it</h2>
+      <p>You can run it in a window on a Mac or a Windows PC with QEMU, a free program that emulates a PC. Or you can run it on a real PC from a USB stick. Each one is the full system: desktop, browser, music and video.</p>
+    </div>
+
+    <div class="runways" data-tabs>
+      <div class="way-tabs" role="tablist" aria-label="Where to run Kosmos">
+        <button type="button" role="tab" id="t-mac" aria-controls="p-mac" aria-selected="true">On a Mac</button>
+        <button type="button" role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">On Windows</button>
+        <button type="button" role="tab" id="t-usb" aria-controls="p-usb" aria-selected="false" tabindex="-1">On a PC, from a USB stick</button>
+      </div>
+
+      <div class="way-panel" role="tabpanel" id="p-mac" aria-labelledby="t-mac">
+        <p class="way-note">In Terminal. Get QEMU from <a href="https://brew.sh">Homebrew</a>. On an Apple silicon Mac it emulates a PC, so it's slower than real hardware, but quick enough to use.</p>
+        <ol class="steps">
+          <li><span>Install QEMU</span>
+<pre><code>brew install qemu</code></pre></li>
+          <li><span>Download Kosmos 0.12.185</span>
+<pre><code>mkdir -p ~/Kosmos-0.12.185 &amp;&amp; cd ~/Kosmos-0.12.185 &amp;&amp; for f in kosmos-0.12.185-x86_64.bin kosmos-0.12.185-home.img.gz run-kosmos-x86.sh SHA256SUMS; do curl -LO https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.185/$f; done</code></pre></li>
+          <li><span>Check it and unpack the disk</span>
+<pre><code>shasum -a 256 -c SHA256SUMS --ignore-missing &amp;&amp; gunzip kosmos-0.12.185-home.img.gz</code></pre></li>
+          <li><span>Start it</span>
+<pre><code>sh run-kosmos-x86.sh</code></pre></li>
+        </ol>
+      </div>
+
+      <div class="way-panel" role="tabpanel" id="p-win" aria-labelledby="t-win" hidden>
+        <p class="way-note">In PowerShell, on 64-bit Windows 10 or 11. Installing QEMU asks for admin permission once. The first time you start it, it checks the downloads and unpacks the disk.</p>
+        <ol class="steps">
+          <li><span>Install QEMU</span>
+<pre><code>winget install --id SoftwareFreedomConservancy.QEMU --exact</code></pre></li>
+          <li><span>Download Kosmos 0.12.185</span>
+<pre><code>mkdir $HOME\Kosmos-0.12.185; cd $HOME\Kosmos-0.12.185; foreach ($f in "kosmos-0.12.185-x86_64.bin", "kosmos-0.12.185-home.img.gz", "SHA256SUMS") { curl.exe -LO "https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.185/$f" }; curl.exe -LO https://dcibils-neuratek.github.io/kosmos/run-kosmos-x86.ps1</code></pre></li>
+          <li><span>Start it</span>
+<pre><code>powershell -ExecutionPolicy Bypass -File .\run-kosmos-x86.ps1</code></pre></li>
+        </ol>
+      </div>
+
+      <div class="way-panel" role="tabpanel" id="p-usb" aria-labelledby="t-usb" hidden>
+        <p class="way-note">For a 64-bit PC with UEFI and a USB stick of 4 GB or more. Writing the image erases the stick. Kosmos has booted this way on a ThinkPad T14, a ThinkCentre M700 and a Mac Pro 2013. Other PCs may be missing a driver.</p>
+        <ol class="steps">
+          <li><span>Download the stick's image</span>
+<p class="step-text">The ready-made stick comes with the next release, very soon. Until then, a stick can be <a href="install.html#source">built from the source</a> on a Mac.</p></li>
+          <li><span>Write it to the stick</span>
+<p class="step-text">Use <a href="https://etcher.balena.io">balenaEtcher</a> on a Mac, Windows or Linux. Choose <b>Flash from file</b>, pick the image as it downloaded, then pick the stick. Etcher checks the stick when it's done.</p></li>
+          <li><span>Boot the PC from it</span>
+<p class="step-text">Turn off Secure Boot in the firmware settings. Then open the boot menu (F12 on a Lenovo, hold Option at a Mac's startup sound) and pick the stick. The desktop starts on its own.</p></li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="needs" aria-labelledby="needs-h">
+      <h3 id="needs-h">What your computer needs</h3>
+      <dl>
+        <div><dt>On a Mac or Windows</dt><dd>A Mac (Apple silicon or Intel) or 64-bit Windows 10 or 11, with 8 GB of memory. Kosmos uses 4 GB of it, four cores and about 2 GB of disk space.</dd></div>
+        <div><dt>On a PC of its own</dt><dd>Any 64-bit PC with UEFI, with Secure Boot turned off, and a USB stick of 4 GB or more. The PCs it has run on had 8 GB of memory or more.</dd></div>
+        <div><dt>For Linux sandboxes</dt><dd>A PC with Intel VT-x, and 2 GB of memory free for Linux.</dd></div>
+      </dl>
+    </div>
+
+    <p class="more"><a href="install.html">Everything about installing, and building Kosmos from its source</a></p>
+  </div>
+</section>
+
+<!-- 5. How it was built ------------------------------------------------ -->
+<section class="section" id="built" aria-labelledby="built-h">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 id="built-h">How I build it</h2>
+      <p>I started Kosmos on 30 August 2026 with a program that printed one line in an emulator. Everything since has been built on top of that, one piece at a time, and all of it is on GitHub.</p>
+    </div>
+    <ol class="beats">
+      <li><b>One person, with AI</b><span>I design every part and use Claude Code, with the Opus and Fable models, to write it faster. By 1 December 2026 that came to 43.8 billion tokens. It is what makes a project this size possible for one person.</span></li>
+      <li><b>Drawings first</b><span>Every application starts as a drawing of its windows and a plan of what it's made of. I write the code once I'm happy with the drawing.</span></li>
+      <li><b>Tests</b><span>Every finished feature gets a test. There are hundreds, and most of them start Kosmos and use it like a person would.</span></li>
+      <li><b>Measurements</b><span>When something is slow, I time it first and fix it second.</span></li>
+      <li><b>Real machines</b><span>It runs in emulators for ARM and x86-64, and on three PCs: a ThinkPad, a ThinkCentre and a Mac Pro.</span></li>
+      <li><b>The book</b><span>I'm writing a book alongside it: how to use Kosmos, how to write for it, and how it works inside.</span></li>
+    </ol>
+    <ul class="tally" aria-label="So far">
+      <li><span class="n">2,084</span>commits</li>
+      <li><span class="n">244</span>test suites</li>
+      <li><span class="n">3</span>real PCs</li>
+      <li><span class="n">43.8B</span>tokens with Claude Code</li>
+      <li><span class="n">1</span>person</li>
+    </ul>
+    <p class="more"><a href="book.html">The Kosmos Book: every part, and what it measured</a> · <a href="https://github.com/dcibils-neuratek/kosmos">The source on GitHub</a></p>
+  </div>
+</section>
+
+<!-- 6. The book ------------------------------------------------------- -->
+<section class="section tint" aria-labelledby="book-h">
+  <div class="wrap wide bookband">
+    <a class="bookcover" href="book/index.html">
+      <img src="images/cover-front.jpg" width="900" height="1371" alt="The front cover of The Kosmos Book." loading="lazy">
+    </a>
+    <div>
+      <h2 id="book-h">The Kosmos Book</h2>
+      <div class="prose">
+        <p class="said-lead">Above all, Kosmos is a learning exercise on everything I've learned about operating system design, put together in a way that makes sense and moves operating systems on from where they are today. The book is where I write it down.</p>
+        <p>It covers how to use Kosmos, how to write programs for it, and how it works inside. It's free to read. Each part explains why I built it that way and what it cost, including the decisions that turned out wrong.</p>
+        <p>The examples are real. The tests type each one into Kosmos and check the result, so if Kosmos changes and the book doesn't, a test fails. It starts with my prologue on where the ideas came from, from GW-BASIC in 1990 to BeOS.</p>
+      </div>
+      <ul class="bookparts">
+        <li><b>Using Kosmos</b> the desktop, files, the shell</li>
+        <li><b>Programming</b> applications in Lua, servers in C</li>
+        <li><b>The kits</b> drawing, 3D, sound, the web</li>
+        <li><b>How it works</b> Nebula, scheduling, storage</li>
+      </ul>
+      <div class="actions">
+        <a class="btn" href="book/index.html">Read the book</a>
+        <a class="btn ghost" href="book.html">What is inside</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
+        <p>Written for Kosmos 0.12.185. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+      </div>
+      <ul aria-label="Elsewhere">
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+        <li><a href="book/index.html">The Kosmos Book</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How I found out what an operating system was - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Prologue</span>
+  <a class="next" href="terminal-to-gui.html">Next: From the terminal to the GUI</a></nav>
+
+<p class="part">Prologue</p>
+<h1>How I found out what an operating system was</h1>
+<p class="lead">Before Kosmos there was a hobby: opening up computers to see what the software was doing inside them. This chapter is about where that started, and what the rest of the Prologue covers.</p>
+
+<h2>Where it started</h2>
+
+<p>It started with my dad. He brought the PCs into our home, and he was my main source of inspiration for my love of computers and engineering. He taught me what a variable was and the basics of programming before anybody handed me the GW-BASIC book, and that book is where everything in this one begins.</p>
+
+<p>In 1990 I was writing BASIC. First GW-BASIC, on a home PC with an 8086 in it, and later QBasic on a 386. BASIC is a good way to start because it hides almost everything from you. Sooner or later you start to wonder what it's hiding.</p>
+
+<p>Once I started wondering, I couldn't stop. I typed <code>RUN</code> and something gave my program the processor. I asked for a file and something knew where on the disk it was. I pressed a key and something turned a change of voltage on a wire into the letter <code>A</code> on the screen. My program did none of that. So who did, and how?</p>
+
+<p>The answer is an operating system. It took me years to see that the name covers three jobs. One part shares the machine between programs. Another talks to the hardware so the programs don't have to. The third is what a person actually sees and touches. Each of them can be built in very different ways, by people with very different ideas about what matters, and most of this Prologue is about those ideas.</p>
+
+<h2>Opening up the PC</h2>
+
+<p>What kept me asking was the hardware. My first PC of my own was an IBM PC XT, with an 8088, an amber monitor and IBM DOS. Back then you opened your PC. You bought a part, took the cover off and pushed a card into a slot, and very often it didn't work. Finding out why was the best education I could have had.</p>
+
+<h3>Processors</h3>
+
+<p>Every Intel processor of that era kept what the earlier ones had and added something on top. The 8086 and 8088 could address one megabyte. The 286 added a protected mode that hardly any software used, because DOS was written for the old one. The 386 was the big one. It had 32 bits, paging, and a protected mode good enough to build a proper operating system on a PC, and OS/2, Windows NT and Linux all did exactly that. The 486DX put the floating-point unit inside the processor; before that it was a separate chip in its own socket next to it. The Pentium arrived in 1993 and could run two instructions at once.</p>
+
+<p>If you tinkered, you saw every one of those steps. A program that ran on one processor crashed on another. A game ran far too fast on a new machine because it timed itself by how quickly the processor could count. The coprocessor socket on the motherboard was either empty or full. A processor was a part with a number printed on it, and the number decided what you could run.</p>
+
+<h3>Memory, and the 640 kilobytes</h3>
+
+<p>Memory was where the PC's hardware design got in the way of software the most. DOS ran programs in the first 640 KB of the address space, because the IBM PC's design in 1981 drew the line there. Between that and one megabyte sat the video memory, the BIOS and the cards' own memory. Any memory you had paid for beyond that was hard to reach. You could use expanded memory, which swapped pages of it into a window below the line, or extended memory, which needed a driver and a processor that could get there.</p>
+
+<p>So if you tinkered with a PC then, you learned <code>CONFIG.SYS</code> and <code>AUTOEXEC.BAT</code>, and <code>HIMEM.SYS</code>, <code>EMM386.EXE</code>, <code>DEVICEHIGH</code> and <code>LOADHIGH</code>. You moved drivers around one at a time and rebooted after every change, until a game that wanted 590 KB free had 590 KB free. You could have megabytes of memory in the machine and still spend an evening fighting over the first 640 KB of it. It was absurd. It was also the best lesson I know of in how a machine's address space is laid out. Years later, when a textbook explained physical and virtual addresses, I already knew from all that tinkering why they mattered.</p>
+
+<p class="note"><b>A megabyte is a lot of address space.</b> The 640 KB line is often blamed on a remark about it being enough for anybody, and nobody has ever shown that the remark was made. The real story is duller and more useful. The IBM PC's designers had to fit the screen, the BIOS and the expansion cards somewhere in the 8088's one megabyte, and they put them at the top. That one decision about where the hardware sits in the address space shaped every program on the most popular computer in the world for a decade.</p>
+
+<h3>The Sound Blaster, and three numbers</h3>
+
+<p>Then came sound cards, and the big name was Creative's Sound Blaster. Mine was a Sound Blaster 16, and it is where I found out what an IRQ and DMA were! You had to know three things about a Sound Blaster back then. Its I/O port, usually 220. Its interrupt line, the IRQ, often 5 or 7. And its DMA channel, often 1. Every game's setup program asked you the same three questions, and a wrong answer got you silence, a crash, or one sound effect followed by nothing at all.</p>
+
+<p>Those three numbers are actually a complete introduction to how a device talks to a processor. The port is where the processor writes commands and reads status. The interrupt is how the card asks for attention when it needs it, so the processor doesn't have to keep checking. DMA is how the card moves a whole buffer of samples in or out of memory by itself while the processor does something else, and then tells it when it's done. Drivers today still work this way, and Kosmos's drivers do too. A message says what to do, a shared region holds the data, and an interrupt says when.</p>
+
+<p>Two cards that wanted the same interrupt would break each other, and nothing told you why. If a network card and a sound card were both on IRQ 5, one of them simply stopped working. Plug and Play came later, and with it the operating system became the one in charge of handing out those lines.</p>
+
+<h3>3D cards</h3>
+
+<p>The 3D card came last, and it was the most exciting of all. In the second half of the nineties you could buy a card whose only job was drawing textured triangles. You plugged it in next to the card that drew your desktop and connected the two with a short cable at the back. A game you already owned became smooth where it had been blocky, and fast. Mine was a Voodoo 2, and I always remember the day I ran Quake on it. Nothing has ever shown me more clearly that what a computer can do depends on its hardware and its software together. That story has its own page, <a href="3d.html">Silicon Graphics and 3D</a>.</p>
+
+<h2>Collecting old computers</h2>
+
+<p>The hobby never stopped. I am a collector of old computers by definition. On my shelves there is an iMac G4, the one shaped like a desk lamp; a Mac mini G4; a Power Mac G3; a 2013 Mac Pro with its Xeon; IBM ThinkPads; and nearly every Mac Apple has made on its own chips. Next to them are game consoles: a Super Nintendo, a Nintendo 64, a Dreamcast, a PlayStation, an Xbox and a PSP. I keep those mostly for the hardware, to see what is inside each one and how its makers got so much out of it.</p>
+
+<p>Two of the machines Kosmos has booted on come from the same hobby. One is the 2013 Mac Pro. The other is a ThinkPad, a newer one, a T14, and it was the first real machine Kosmos ever ran on. <a href="../system/boot.html">The boot</a> explains how.</p>
+
+<h2>Hardware and software</h2>
+
+<p>It all came together for me with Linux. I remember booting Slackware on my 486 when I started working with it, and realising that everything was a file. Even the devices were files, sitting in <code>/dev</code>! Then I learned to compile kernels and optimise the images, and I spent all-nighters watching <code>gcc</code> work. That is exactly as thrilling as it sounds to anybody who has never done it, and somehow I loved it.</p>
+
+<p>That was when I understood that hardware and software are one subject. The part I find most interesting is where they meet. A program has its own idea of what the machine is like, the real machine is something else, and somebody has to translate between the two.</p>
+
+<p>That translation is the operating system's job. It decides how a timer interrupt becomes a fair share of the processor, how a page of physical memory becomes part of a program's address space, and how a card's buffer of samples becomes a sound that arrives on time. The jumpers, the drivers and the 640 KB line were all part of it. Once I saw it that way it never stopped interesting me. I spent a career in IT around the systems that do that work, running them, reading about them, arguing about them and taking notes.</p>
+
+<p>One of those systems changed what I thought an operating system could be. BeOS R5 did amazing things on a Pentium where Windows could barely keep up with what I asked of it. It got me into alternative operating systems, and I have taken inspiration from it ever since. It has a section of its own, <a href="ones-that-got-away.html#beos">BeOS: the Media OS</a>.</p>
+
+<p>At twenty, in college, I said that building one was a life goal. It took me a long time to get to it, and this book is about what happened when I did. First, though, the history.</p>
+
+<h2>What the rest of the Prologue covers</h2>
+
+<p>The rest of the Prologue goes through that history roughly in the order it happened. I lived through some of it. Some of it happened before I was paying attention, and I learned about it later.</p>
+
+<ul>
+<li><a href="terminal-to-gui.html">From the terminal to the GUI</a> - time-sharing and Unix, CP/M and DOS, Xerox's Alto, the Macintosh, the Amiga, Windows, the X desktops and NeXT. How people came to talk to computers, and what each way got right.</li>
+<li><a href="kernels.html">Kernels and microkernels</a> - the long argument about how much code should run with full control of the machine. Mach, a famous flame war, QNX, L4, and the hybrids.</li>
+<li><a href="3d.html">Silicon Graphics and 3D</a> - Silicon Graphics and IRIX, OpenGL, the Voodoo, the GPU, and why a graphics workstation felt like no other computer.</li>
+<li><a href="ones-that-got-away.html">The ones that got away</a> - OS/2, NeXT, Plan 9, the Amiga, and BeOS, the one that showed me the way. Good systems that lost, and the parts of them that are still around.</li>
+<li><a href="today.html">Where operating systems are now</a> - Linux everywhere, Windows, the Mac on Apple's own chips, the phone, the browser as a platform, and a desktop that somehow feels slower on a machine a thousand times faster.</li>
+<li><a href="why-my-own.html">Why I built my own</a> - how all of this led to one decision.</li>
+</ul>
+
+<figure class="diagram">
+<div class="frame">
+<svg viewBox="0 0 680 580" role="img" aria-labelledby="tl-title tl-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="tl-title">The systems in the Prologue, 1961 to 2026</title>
+<desc id="tl-desc">A timeline from 1960 to 2026 in six rows, one for each thread of the Prologue. From the terminal to the PC: CTSS 1961, Unix 1969, Unix rewritten in C 1973, CP/M 1974, MS-DOS 1981. The desktop: the Alto 1973, the Star 1981, the Macintosh 1984, the Amiga 1985, Windows 1985, X11 1987, Windows 95 1995, Mac OS X 2001. Kernels: QNX 1982, Mach 1985, MINIX 1987, Linux 1991, L4 1993, Windows NT 1993, seL4 2009. 3D: SGI's Indigo 1991, OpenGL 1992, 3dfx's Voodoo 1996, the GeForce 256 1999, CUDA 2007, Vulkan 2016. The ones that got away: OS/2 1987, the NeXT computer 1988, Plan 9 1992, the BeBox 1995, BeOS R5 2000, Haiku 2001. Today: the iPhone 2007, Android 2008, ChromeOS 2011, the Mac on Apple's own chips 2020. A dotted line at 1990 marks the year I was writing BASIC, and a heavy line at 2026 marks Kosmos.</desc>
+<line class="life" x1="346" y1="26" x2="346" y2="514"/>
+<text class="n" x="350" y="22">1990, BASIC</text>
+<line class="ln k" x1="670" y1="26" x2="670" y2="514"/>
+<text class="t" x="670" y="22" text-anchor="end">Kosmos 2026</text>
+<text class="h" x="0" y="42">From the terminal to the PC</text>
+<line class="ln" x1="76" y1="76" x2="670" y2="76"/>
+<line class="dim" x1="85" y1="76" x2="85" y2="70"/>
+<circle class="co" cx="85" cy="76" r="2.6"/>
+<text class="f" x="88" y="68">CTSS 1961</text>
+<line class="dim" x1="157" y1="76" x2="157" y2="70"/>
+<circle class="co" cx="157" cy="76" r="2.6"/>
+<text class="f" x="160" y="68">Unix 1969</text>
+<line class="dim" x1="193" y1="76" x2="193" y2="83"/>
+<circle class="co" cx="193" cy="76" r="2.6"/>
+<text class="f" x="190" y="92" text-anchor="end">Unix in C 1973</text>
+<line class="dim" x1="202" y1="76" x2="202" y2="83"/>
+<circle class="co" cx="202" cy="76" r="2.6"/>
+<text class="f" x="205" y="92">CP/M 1974</text>
+<line class="dim" x1="265" y1="76" x2="265" y2="70"/>
+<circle class="co" cx="265" cy="76" r="2.6"/>
+<text class="f" x="268" y="68">MS-DOS 1981</text>
+<text class="h" x="0" y="122">The desktop</text>
+<line class="ln" x1="76" y1="156" x2="670" y2="156"/>
+<line class="dim" x1="193" y1="156" x2="193" y2="150"/>
+<circle class="co" cx="193" cy="156" r="2.6"/>
+<text class="f" x="196" y="148">Alto 1973</text>
+<line class="dim" x1="265" y1="156" x2="265" y2="150"/>
+<circle class="co" cx="265" cy="156" r="2.6"/>
+<text class="f" x="268" y="148">Star 1981</text>
+<line class="dim" x1="292" y1="156" x2="292" y2="163"/>
+<circle class="co" cx="292" cy="156" r="2.6"/>
+<text class="f" x="289" y="172" text-anchor="end">Macintosh 1984</text>
+<line class="dim" x1="301" y1="156" x2="301" y2="175"/>
+<circle class="co" cx="301" cy="156" r="2.6"/>
+<text class="f" x="304" y="184">Amiga 1985</text>
+<line class="dim" x1="301" y1="156" x2="301" y2="175"/>
+<circle class="co" cx="301" cy="156" r="2.6"/>
+<text class="f" x="298" y="184" text-anchor="end">Windows 1985</text>
+<line class="dim" x1="319" y1="156" x2="319" y2="163"/>
+<circle class="co" cx="319" cy="156" r="2.6"/>
+<text class="f" x="322" y="172">X11 1987</text>
+<line class="dim" x1="391" y1="156" x2="391" y2="150"/>
+<circle class="co" cx="391" cy="156" r="2.6"/>
+<text class="f" x="394" y="148">Windows 95 1995</text>
+<line class="dim" x1="445" y1="156" x2="445" y2="163"/>
+<circle class="co" cx="445" cy="156" r="2.6"/>
+<text class="f" x="448" y="172">Mac OS X 2001</text>
+<text class="h" x="0" y="202">Kernels</text>
+<line class="ln" x1="76" y1="236" x2="670" y2="236"/>
+<line class="dim" x1="274" y1="236" x2="274" y2="230"/>
+<circle class="co" cx="274" cy="236" r="2.6"/>
+<text class="f" x="277" y="228">QNX 1982</text>
+<line class="dim" x1="301" y1="236" x2="301" y2="243"/>
+<circle class="co" cx="301" cy="236" r="2.6"/>
+<text class="f" x="298" y="252" text-anchor="end">Mach 1985</text>
+<line class="dim" x1="319" y1="236" x2="319" y2="255"/>
+<circle class="co" cx="319" cy="236" r="2.6"/>
+<text class="f" x="322" y="264">MINIX 1987</text>
+<line class="dim" x1="355" y1="236" x2="355" y2="230"/>
+<circle class="co" cx="355" cy="236" r="2.6"/>
+<text class="f" x="358" y="228">Linux 1991</text>
+<line class="dim" x1="373" y1="236" x2="373" y2="243"/>
+<circle class="co" cx="373" cy="236" r="2.6"/>
+<text class="f" x="376" y="252">L4 1993</text>
+<line class="dim" x1="373" y1="236" x2="373" y2="243"/>
+<circle class="co" cx="373" cy="236" r="2.6"/>
+<text class="f" x="370" y="252" text-anchor="end">NT 1993</text>
+<line class="dim" x1="517" y1="236" x2="517" y2="230"/>
+<circle class="co" cx="517" cy="236" r="2.6"/>
+<text class="f" x="520" y="228">seL4 2009</text>
+<text class="h" x="0" y="282">3D</text>
+<line class="ln" x1="76" y1="316" x2="670" y2="316"/>
+<line class="dim" x1="355" y1="316" x2="355" y2="310"/>
+<circle class="co" cx="355" cy="316" r="2.6"/>
+<text class="f" x="352" y="308" text-anchor="end">Indigo 1991</text>
+<line class="dim" x1="364" y1="316" x2="364" y2="310"/>
+<circle class="co" cx="364" cy="316" r="2.6"/>
+<text class="f" x="367" y="308">OpenGL 1992</text>
+<line class="dim" x1="400" y1="316" x2="400" y2="323"/>
+<circle class="co" cx="400" cy="316" r="2.6"/>
+<text class="f" x="397" y="332" text-anchor="end">Voodoo 1996</text>
+<line class="dim" x1="427" y1="316" x2="427" y2="323"/>
+<circle class="co" cx="427" cy="316" r="2.6"/>
+<text class="f" x="430" y="332">GeForce 256 1999</text>
+<line class="dim" x1="499" y1="316" x2="499" y2="310"/>
+<circle class="co" cx="499" cy="316" r="2.6"/>
+<text class="f" x="502" y="308">CUDA 2007</text>
+<line class="dim" x1="580" y1="316" x2="580" y2="310"/>
+<circle class="co" cx="580" cy="316" r="2.6"/>
+<text class="f" x="583" y="308">Vulkan 2016</text>
+<text class="h" x="0" y="362">The ones that got away</text>
+<line class="ln" x1="76" y1="396" x2="670" y2="396"/>
+<line class="dim" x1="319" y1="396" x2="319" y2="390"/>
+<circle class="co" cx="319" cy="396" r="2.6"/>
+<text class="f" x="316" y="388" text-anchor="end">OS/2 1987</text>
+<line class="dim" x1="328" y1="396" x2="328" y2="403"/>
+<circle class="co" cx="328" cy="396" r="2.6"/>
+<text class="f" x="325" y="412" text-anchor="end">NeXT 1988</text>
+<line class="dim" x1="364" y1="396" x2="364" y2="403"/>
+<circle class="co" cx="364" cy="396" r="2.6"/>
+<text class="f" x="367" y="412">Plan 9 1992</text>
+<line class="dim" x1="391" y1="396" x2="391" y2="390"/>
+<circle class="co" cx="391" cy="396" r="2.6"/>
+<text class="f" x="388" y="388" text-anchor="end">BeBox 1995</text>
+<line class="dim" x1="436" y1="396" x2="436" y2="390"/>
+<circle class="co" cx="436" cy="396" r="2.6"/>
+<text class="f" x="439" y="388">BeOS R5 2000</text>
+<line class="dim" x1="445" y1="396" x2="445" y2="403"/>
+<circle class="co" cx="445" cy="396" r="2.6"/>
+<text class="f" x="448" y="412">Haiku 2001</text>
+<text class="h" x="0" y="442">Today</text>
+<line class="ln" x1="76" y1="476" x2="670" y2="476"/>
+<line class="dim" x1="499" y1="476" x2="499" y2="470"/>
+<circle class="co" cx="499" cy="476" r="2.6"/>
+<text class="f" x="502" y="468">iPhone 2007</text>
+<line class="dim" x1="508" y1="476" x2="508" y2="483"/>
+<circle class="co" cx="508" cy="476" r="2.6"/>
+<text class="f" x="505" y="492" text-anchor="end">Android 2008</text>
+<line class="dim" x1="535" y1="476" x2="535" y2="483"/>
+<circle class="co" cx="535" cy="476" r="2.6"/>
+<text class="f" x="538" y="492">ChromeOS 2011</text>
+<line class="dim" x1="616" y1="476" x2="616" y2="458"/>
+<circle class="co" cx="616" cy="476" r="2.6"/>
+<text class="f" x="613" y="456" text-anchor="end">Apple silicon 2020</text>
+<line class="ln k" x1="76" y1="522" x2="670" y2="522"/>
+<line class="ln" x1="76" y1="522" x2="76" y2="527"/>
+<text class="f" x="76" y="539" text-anchor="middle">1960</text>
+<line class="ln" x1="166" y1="522" x2="166" y2="527"/>
+<text class="f" x="166" y="539" text-anchor="middle">1970</text>
+<line class="ln" x1="256" y1="522" x2="256" y2="527"/>
+<text class="f" x="256" y="539" text-anchor="middle">1980</text>
+<line class="ln" x1="346" y1="522" x2="346" y2="527"/>
+<text class="f" x="346" y="539" text-anchor="middle">1990</text>
+<line class="ln" x1="436" y1="522" x2="436" y2="527"/>
+<text class="f" x="436" y="539" text-anchor="middle">2000</text>
+<line class="ln" x1="526" y1="522" x2="526" y2="527"/>
+<text class="f" x="526" y="539" text-anchor="middle">2010</text>
+<line class="ln" x1="616" y1="522" x2="616" y2="527"/>
+<text class="f" x="616" y="539" text-anchor="middle">2020</text>
+<line class="ln" x1="0" y1="558" x2="680" y2="558"/>
+<text class="h" x="0" y="572">The systems in the Prologue</text>
+<text class="f" x="680" y="572" text-anchor="end">by the year each first shipped or was shown</text>
+</svg>
+</div>
+<figcaption><b>The systems in the Prologue, 1961 to 2026.</b> One row for each thread these pages follow, with each system at the year it first shipped or was shown: CTSS when it was demonstrated, Unix in C when it was rewritten, QNX when it first shipped, the NeXT when its first computer was shown, Plan 9 when it went out to universities. The dotted line is 1990, when I was writing GW-BASIC and started wondering what was underneath it. The heavy one is Kosmos. Only the systems the Prologue talks about are on it.</figcaption>
+</figure>
+
+<p>It is a selective history, told by somebody who has wanted to work where hardware meets software since 1990. What I want it to explain is why Kosmos is built the way it is: why its kernel is small, why the desktop and the sound sit above every program, and why it doesn't try to be Unix. I made every one of those decisions long before I wrote a line of it, by watching other people's systems get something right and then lose it.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a class="next" href="terminal-to-gui.html">Next: From the terminal to the GUI</a></nav>
+</body>
+</html>

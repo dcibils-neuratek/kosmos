@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The LLM Kit - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a href="index.html">The kits</a>
+  <a class="next" href="mail.html">Next: The Mail Kit</a></nav>
+
+<p class="part">Programming Kosmos - the kits</p>
+<h1>The LLM Kit</h1>
+<p class="lead">A language model that runs on the machine itself. The kit reads a GGUF file in place, tokenizes text, steps the model a token or a batch at a time, and takes or draws the next word. It is C that compiles on the development host and on Kosmos alike, and it is tested against llama.cpp itself.</p>
+
+<h2>What it is for</h2>
+
+<p>Xavier, Kosmos's assistant, answers in a window and aloud from a model that runs on the same machine. The kit does that model's arithmetic. It reads the files llama.cpp writes, <b>GGUF</b> versions 2 and 3, with tensors in F32, F16, Q4_0, Q8_0 and Q6_K. It runs two architectures, <b>phi-2</b> (<code>phi2</code>) and <b>Qwen2</b> (<code>qwen2</code>, Qwen2.5's), and the code handles the few places they differ where each one comes up: LayerNorm or RMSNorm, attention and the MLP side by side or one after the other, GELU or SwiGLU, as many key heads as query heads or fewer.</p>
+
+<p>A model is a gigabyte or more, and one copy of it is enough, so <b>the kit runs in one process</b>. That process is the LLM server, <code>/Running/llm</code>, which holds the model and answers every application that asks. Programs never link the kit. They ask the server, through <code>/Kosmos/Libraries/llm.lua</code>. Xavier was the first to do so, and <code>llm</code> and <code>xavier</code> at the prompt are the others.</p>
+
+<p class="note"><b>What a machine needs.</b> A model file in <code>/Home/Models</code> (or in <code>/Models</code>, a drive of their own, when the machine was started with one), and a disk, because init starts the LLM server only where there is one. On a machine with no disk there is no server, and every call below says so.</p>
+
+<h2>Reaching it</h2>
+
+<p>From Lua, the server's door:</p>
+
+<pre class="code">local llm = use("/Kosmos/Libraries/llm.lua")</pre>
+
+<p>From C, the kit itself, with <code>#include "kits/llm/llm_core.h"</code>. Only the server and the host tests link it.</p>
+
+<h2>An example</h2>
+
+<p>This program asks a question at the prompt and gets the answer from a model on the disk. If the server holds no model it is told to load one. The question is put in the form that model was trained on, and the answer is collected as it is written. Look at the last line. It says how many tokens the answer was and how fast they came, from the server's own counts.</p>
+
+<pre class="code">-- ask.lua question: one question to the model the LLM server holds.
+
+local llm = use("/Kosmos/Libraries/llm.lua")
+
+local question = tostring(args or ""):match("^%s*(.-)%s*$")
+if question == "" then print("usage: ask.lua question") return end
+
+local s, why = llm.stats()                 -- is there a server, and what it holds
+if not s then print("ask: " .. tostring(why)) return end
+
+if s.state == "empty" then
+  local name = llm.choose()                -- phi-2 when it is there, else the first
+  if not name then print("ask: there is no model in " .. llm.MODELS) return end
+
+  print("ask: loading " .. name)
+  local got, refused = llm.load(name)
+  if not got then print("ask: " .. refused) return end
+  s = llm.stats()
+end
+
+-- phi-2 is asked "Instruct: ... Output:", Qwen2 in ChatML: the form says which.
+local text, stops = llm.chat(s.arch, {}, question)
+local answer, said = llm.ask(text, { tokens = 128, stops = stops })
+if not answer then print("ask: " .. said) return end
+
+print(answer:all())                        -- every piece, waited for
+
+local after = llm.stats()
+if after and after.answer_us &gt; 0 then
+  print(("ask: %d tokens in %.1f s, %.1f a second"):format(after.answer_tokens,
+        after.answer_us / 1e6, after.answer_tokens * 1e6 / after.answer_us))
+end</pre>
+
+<p>Save it as <code>/Home/ask.lua</code> and, in a Terminal, in <code>/Home</code>, type <kbd>./ask.lua What is a microkernel?</kbd>. The first question waits while the model is read, and the next ones don't. A window never calls <code>all</code> or <code>wait</code>. It calls <code>answer:poll()</code> on its own clock, which costs two loads from the answer's region and no message, and draws whatever has arrived.</p>
+
+<p>The model files live on the disk, so a machine started with no disk has no LLM server to ask.</p>
+
+<h2>From Lua: <code>llm.lua</code></h2>
+
+<dl>
+<dt>llm.models() &rarr; names</dt>
+<dd>The <code>.gguf</code> files in <code>llm.MODELS</code>, in name order.</dd>
+
+<dt>llm.choose([name]) &rarr; name</dt>
+<dd>The one named. Without a name, phi-2's (<code>llm.PREFERRED</code>) when it is there, and otherwise the first there is.</dd>
+
+<dt>llm.load(name [, { wait = false }]) &rarr; reply, or nil and why</dt>
+<dd>Tells the server to load that model. It returns when the model is in, or at once with <code>wait = false</code>. That is for a window, which watches <code>llm.stats</code> so it doesn't stop while a gigabyte is read. A refusal carries the kit's or the disk's words.</dd>
+
+<dt>llm.stats() &rarr; stats, or nil and why</dt>
+<dd>What the server holds and has done: <code>state</code> (<code>"empty"</code> when no model is in), <code>model</code>, <code>title</code>, <code>arch</code>, its shape (<code>n_layer</code>, <code>n_embd</code>, <code>n_vocab</code>, <code>n_ctx</code>), <code>model_bytes</code>, <code>load_us</code>, and the last answer's <code>prompt_tokens</code>, <code>prompt_us</code>, <code>answer_tokens</code>, <code>answer_us</code> and <code>first_us</code>.</dd>
+
+<dt>llm.form(arch) &rarr; form<br>llm.chat(arch, turns, question [, before]) &rarr; text, stops</dt>
+<dd>How a model is asked. phi-2 was trained on <code>Instruct: ... Output:</code>; Qwen2 speaks ChatML. <code>chat</code> writes a whole conversation and returns the stops its answer ends at. The conversation is <code>before</code>, what the model is told first, then <code>turns</code> (each <code>{ you = , xavier = }</code>), then the question.</dd>
+
+<dt>llm.ask(text [, options]) &rarr; answer, or nil and why</dt>
+<dd>A question, given as the text the model is to continue. For a conversation that is all of it so far; the server keeps what its cache already holds and reads only what is new. <code>tokens</code> is the most to answer with (128); <code>paragraph</code> ends the answer at its first blank line; <code>stops</code>, up to two texts, end it where they begin; <code>seed</code>, from <code>llm.seed()</code>, makes it draw the words instead of taking the likeliest one each time. Text longer than one message goes in a region handed with the request.</dd>
+
+<dt>answer:poll() &rarr; text, "" or nil<br>answer:wait() &rarr; text or nil [, why]<br>answer:all() &rarr; text, or nil and why</dt>
+<dd><code>poll</code> returns what has come since the last call, without waiting. <code>wait</code> does the same but waits until there is something. <code>all</code> returns the whole answer. Each returns nil once the answer has ended and everything has been read.</dd>
+
+<dt>answer:tokens(), answer:stop(), answer:close()</dt>
+<dd>How many tokens so far, read from the region; stop the answer where it is; let it go.</dd>
+
+<dt>llm.settings(), llm.set{ cores =, loops =, gpu = }</dt>
+<dd>How the server runs: how many cores, which dot-product loops (<code>auto</code>, <code>plain</code>, <code>base</code>, <code>avx2</code>), and whether the GPU reads questions, writes answers, or both. <code>llm set ...</code> at the prompt is the same.</dd>
+
+<dt>llm.inside()</dt>
+<dd>The last answer token by token, with each layer's guess, the candidates and their odds. <code>llm inside</code> prints it.</dd>
+</dl>
+
+<h2>The C interface</h2>
+
+<dl>
+<dt>int llm_open(struct llm_model *m, const void *file, size_t size, uint32_t n_ctx, llm_alloc_fn alloc, void *alloc_ctx, char *why, size_t why_room)</dt>
+<dd>The model in <code>file</code>, <code>size</code> bytes, for a cache of <code>n_ctx</code> positions (0: the model's own, up to <code>LLM_CTX_DEFAULT</code>, 4096). Returns 0, or -1 with why. Nothing in the file is trusted. Every length, count, offset and type is checked against the buffer before it is used, and a file that lies is refused with a sentence.</dd>
+
+<dt>int llm_tokenize(m, text, n, special, int32_t *out, int room)<br>int llm_token_text(m, token, char *out, int room)</dt>
+<dd>Text to tokens, and a token back to its bytes. <code>llm_tokenize</code> returns how many, or -1 when they do not fit. With <code>special</code>, a control token's text becomes that token, as with llama.cpp's <code>parse_special</code>.</dd>
+
+<dt>int llm_step(m, token)<br>int llm_step_batch(m, const int32_t *tokens, uint32_t n)</dt>
+<dd>Runs one token through the model at the next position, leaving its logits in <code>m-&gt;logits</code>. The batch version runs up to <code>LLM_BATCH</code> (32) together and gets the same answer to the bit: each row of a weight is read once, and every token of the batch uses it while it is in the cache. Both return -1 when the cache is full.</dd>
+
+<dt>void llm_reset(m)</dt>
+<dd>Forget the conversation.</dd>
+
+<dt>int32_t llm_greedy(m)<br>int32_t llm_sample(m, recent, n_recent, const struct llm_sampling *s, uint64_t *rng)<br>uint64_t llm_seed(uint32_t seed)</dt>
+<dd>The next token, either the likeliest or a drawn one. Drawing applies a repeat penalty over the last <code>penalty_last</code> tokens, keeps the <code>top_k</code> likeliest (at most 64), then the fewest of those that reach <code>top_p</code>, and draws over <code>temperature</code>. <code>llm_sampling_default</code> is Qwen2.5's own (1.05, 20, 0.8, 0.7). The state is splitmix64 and the same on every machine, so an answer drawn here can be drawn again on the development host.</dd>
+
+<dt>int llm_prompt(m, struct llm_held *h, text, n, out, room, uint32_t *kept)<br>int llm_feed(m, h, token), llm_feed_batch(m, h, tokens, n)</dt>
+<dd>When a conversation is asked again, what the cache already holds is kept. If the new text begins with the held text, only the rest is tokenized. Otherwise the cache is rewound to where the tokens first differ. <code>feed</code> steps and holds.</dd>
+
+<dt>double llm_meta_number(m, key, fallback)</dt>
+
+<dt>void llm_parallel(m, run, ctx, parts)<br>void llm_offload(m, product, done, ctx)<br>void llm_forward(m, forward, ctx), llm_forward_batch(m, batch)</dt>
+<dd>Where the work goes. The matrix products can be split over the server's threads, handed to the GPU one product at a time (<code>llm_gpu.h</code>, a kernel from <code>llmgpu.lua</code>); or the whole forward pass on Vulkan (<code>llm_vk.h</code>, with llama.cpp's own shaders).</dd>
+
+<dt>unsigned llm_loops_have(void)<br>int llm_use_loops(m, which)</dt>
+<dd>The dot-product loops this processor can run (plain C, the base vector set, SSE2 or NEON, and AVX2), and which one to use.</dd>
+
+<dt>void llm_clock(m, clock), llm_watch(m, into), llm_lens(...)</dt>
+<dd>Where the time goes, stage by stage (<code>LLM_STAGES</code>), and what <code>llm inside</code> shows.</dd>
+</dl>
+
+<h2>How it is built</h2>
+
+<p><b>It takes no memory of its own.</b> The file is a buffer the caller holds (a region on Kosmos, a <code>malloc</code> on the development host), and it is read in place, so the weights are used where they lie and never copied. Everything else, the tokenizer's tables, the attention cache and the working vectors, comes from <code>alloc</code> once, at <code>llm_open</code>. A running model allocates nothing.</p>
+
+<p><b>The loops are vector code.</b> Every token reads every weight, so nearly all the time goes into the dot products. <code>llm_dot.c</code> is written with GCC's vector types for SSE2 and NEON, and <code>llm_dot_avx2.c</code> for AVX2. <code>tools/test_llmdot.c</code> checks each one against the plain loop, bit for bit, and <code>tools/test_llm.c</code> checks the whole kit against llama.cpp's own answers, token for token, on the development host.</p>
+
+<p><b>Control by message, data by shared memory.</b> A question is a message, or a region when it is long. The server writes the answer into a region the asker maps (<code>user/include/llmring.h</code>), and the asker reads what has arrived with two loads. The requests are the declared shapes in <code>user/include/llmproto.h</code>. The server is <code>user/servers/llm.c</code>, built as <code>llm-vk.elf</code>, and <code>llm-anv.elf</code> on a machine with an Intel GPU, which is where the GPU halves run through <a href="gpu.html">the GPU Kit</a>.</p>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="gpu.html">Previous: The GPU Kit</a>
+  <a class="next" href="mail.html">Next: The Mail Kit</a></nav>
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glossary - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Appendices</span>
+  <a class="next" href="keys.html">Next: Keyboard shortcuts</a></nav>
+
+<p class="part">Appendices</p>
+<h1>Glossary</h1>
+<p class="lead">The words this book uses, what each one means here, and where to read more.</p>
+
+<p>Some of these words mean something narrower in Kosmos than they do elsewhere, and a few pairs, kit and server or app and program, are not interchangeable. Those come first.</p>
+
+<h2>The three names</h2>
+
+<dl>
+<dt>Kosmos</dt>
+<dd>The operating system: Nebula, plus the servers, the namespace, Astra and the applications. What somebody uses. "The system" in this book means Kosmos.</dd>
+<dt>Nebula</dt>
+<dd>The microkernel. Threads, address spaces, IPC and capabilities, and nothing else. It does not know what a file, a pixel or a network is. What <code>kernel/</code>, <code>arch/</code> and <code>hal/</code> build into. "The kernel" means Nebula. See <a href="../system/nebula.html">Nebula, the kernel</a>.</dd>
+<dt>Astra</dt>
+<dd>The desktop, named on 7 October 2026: the window server and the window manager, the desktop itself, the Deskbar, the dock and the launcher pad, notifications' banners, the looks, and the UI kit every application is drawn with. The applications that run on it, Tracker, the IDE and the rest, belong to Kosmos. See <a href="../system/astra.html">Astra</a>.</dd>
+</dl>
+
+<h2>What things are</h2>
+
+<p>The most useful distinction in this list: <b>a kit is code you run; a server is someone you ask.</b></p>
+
+<dl>
+<dt id="server">server</dt>
+<dd>A process that owns something and lets other processes use it through a message protocol. The disk server is the only process that can read a raw sector, so it is the only thing that can corrupt the disk; nothing else can even name it. Every system server is C and speaks a declared shape. See <a href="../system/servers.html">Servers and protocols</a>.</dd>
+<dt>driver</dt>
+<dd>Code that drives hardware. That one line is the whole test. What Nebula itself needs before there is a userland (a UART, a timer, an interrupt controller) is in <code>hal/</code>; every other driver is a process in <code>user/drivers/</code>, which maps its own registers and claims its own interrupt, so one that crashes takes nothing with it. <code>/Drives</code> reads FAT off blocks someone else fetched, so it is a server. See <a href="../programming/drivers.html">Drivers</a>.</dd>
+<dt id="kit">kit</dt>
+<dd>C that runs inside your own process. <code>use("/Kosmos/Kits/compress")</code> hands back a table of C functions: calling it is an ordinary function call, with no process, message or ownership involved. A kit is never also a global. See <a href="../kits/index.html">The kits</a>.</dd>
+<dt>library</dt>
+<dd>The same position as a kit, in Lua. <code>use("/Kosmos/Libraries/ui.lua")</code> loads Lua source into the caller's own environment. See <a href="../programming/libraries.html">The libraries</a>.</dd>
+<dt>program</dt>
+<dd>Console-based: it prints, reads lines, and is run by name at the prompt (<code>ls</code>, <code>htop</code>) or by its file (<code>./hello.lua</code>). The ones Kosmos ships are in <code>/Kosmos/Programs</code>. See <a href="../programming/programs.html">Programs</a>.</dd>
+<dt>app, application</dt>
+<dd>Graphical: it opens a window, is driven with the pointer and the keyboard, appears in the Deskbar, and says so with <code>-- kosmos: application</code> in its opening comment. The ones Kosmos ships are in <code>/Kosmos/Apps</code>. An application always has a window.</dd>
+<dt>system application</dt>
+<dd>An application carried with every Kosmos and read from the disk, since the image does not hold it. JetSki is one, at <code>/Home/System/Apps</code>, seen as <code>/Kosmos/Apps/JetSki</code>.</dd>
+<dt>tool</dt>
+<dd>Runs on the computer that builds Kosmos, never on Kosmos: the test runners, the benchmark harness, the scripts in <code>tools/</code>.</dd>
+<dt>role</dt>
+<dd>What a process started by init becomes, such as the console server, the disk server or the window server, chosen by a number init passes. A role in C must never return, or it runs init again.</dd>
+<dt>init</dt>
+<dd>The first process. It builds every other process's namespace, starts the servers in their roles, and restarts a server marked as coming back when it dies.</dd>
+</dl>
+
+<h2>Nebula's words</h2>
+
+<dl>
+<dt>process</dt>
+<dd>An address space, a table of capabilities, and one or more threads. Everything outside the kernel is one.</dd>
+<dt>thread</dt>
+<dd>What the scheduler runs. A process may have as many as the machine can hold; a Lua program still has one Lua state, so threads are for C that needs them.</dd>
+<dt>address space</dt>
+<dd>A process's memory map. Two processes with different address spaces cannot see each other's memory. That is where isolation comes from: the hardware enforces it, and the language a program is written in plays no part.</dd>
+<dt id="capability">capability</dt>
+<dd>A permission that is also the only way to name something. A process holds a table of them and a system call takes an index into it; if you were not handed one, you cannot even name the resource. A capability names an endpoint, a region or an interrupt line, and carries the generation of what it names, so a capability whose object was destroyed and replaced is refused, and never reaches the new object. See <a href="../using/security.html">Security</a>.</dd>
+<dt id="endpoint">endpoint</dt>
+<dd>Where a server receives messages. A capability points at one. An endpoint ends with the process that made it.</dd>
+<dt>message</dt>
+<dd>What a call carries: at most 2048 bytes (<code>MSG_BYTES</code>), copied from one process to another. A call is a synchronous rendezvous: the caller blocks until it is answered, and nothing is buffered in the kernel. Messages are for control. A stream of data goes in a region.</dd>
+<dt id="pulse">pulse</dt>
+<dd>A one-way message sent without waiting, in QNX's shape: a code and a value, sixteen bytes, queued on an endpoint in a ring of thirty-two, and merged with one of the same code already waiting. Used when a process should be <i>told</i> about something, such as a folder that changed or a notification, so it does not have to poll. See <a href="../system/servers.html#pulses">Servers and protocols</a>.</dd>
+<dt id="region">region</dt>
+<dd>Shared memory: pages two processes both map, named by a capability. This is where data lives: a window's pictures, a sound ring, a connection's bytes, a file read in. The message says only where and how much.</dd>
+<dt>ring</dt>
+<dd>The discipline a region comes with: single producer, single consumer, two indices, no lock. One side only writes, the other only reads. See <a href="../system/servers.html#rings">Servers and protocols</a>.</dd>
+<dt>band</dt>
+<dd>A scheduling priority level. There are seven: IDLE, LOW, NORMAL, GAME, DISPLAY, AUDIO, INPUT (<code>kernel/sched.h</code>). The highest ready thread runs, and a wake that outranks the running thread takes the processor at the next exception. AUDIO is entered only by a process granted it, with a budget. See <a href="../system/scheduler.html">The scheduler</a>.</dd>
+<dt>quantum</dt>
+<dd>How long a thread runs before another in its band gets a turn. It is a variable and can be changed.</dd>
+<dt>game mode</dt>
+<dd>An application put in the GAME band, between normal and the desktop's, given by a parent (<kbd>Super</kbd>+<kbd>G</kbd> for the window in front). An application cannot take it for itself.</dd>
+<dt>tick, counter</dt>
+<dd>The two clocks. Scheduler ticks, at 250 a second, are for <i>waiting</i>; the counter (<code>sys.ticks()</code>) is for <i>measuring</i>. A field that crosses a boundary is named <code>wait_ticks</code>, never <code>ticks</code>.</dd>
+<dt>pool, slab, ceiling</dt>
+<dd>Where kernel objects live, instead of a heap. A slot is claimed by a scan, which is bounded; a full pool grows by a slab of slots and never gives one back; it stops at a ceiling derived from the machine's memory.</dd>
+<dt>the reserve</dt>
+<dd>The last thirty-second of memory (between 8 MB and 256 MB), which only the kernel's own allocations may reach. It leaves room to make a thread's stacks, a slab, page tables, and the process that would end a runaway.</dd>
+<dt>home core</dt>
+<dd>The processor whose run queue a thread belongs to, assigned when it is created. A thread moves only when asked, and only as it blocks.</dd>
+<dt>spinlock</dt>
+<dd>The kernel's only lock. Every one masks interrupts.</dd>
+<dt>IPI</dt>
+<dd>Inter-processor interrupt: one core telling another to look at its run queue. The handler is empty, because the interrupt arriving is all the other core needs to know.</dd>
+<dt>lazy FP save</dt>
+<dd>The context switch does not save floating-point registers. It disarms them, and the first floating-point instruction after it traps and swaps them. Possible because the kernel itself cannot touch an FP register.</dd>
+<dt>EL0, EL1, EL2</dt>
+<dd>ARM's privilege levels: EL0 is where processes run, EL1 Nebula, EL2 a hypervisor. Ring 3 and ring 0 on x86-64.</dd>
+<dt>futex</dt>
+<dd>A wait on a word of memory, private to one process. Ported threads' locks sleep on it.</dd>
+</dl>
+
+<h2>The hardware layer</h2>
+
+<dl>
+<dt><code>arch/</code></dt>
+<dd>"Which processor are you": page tables, the exception vector, the context switch. Reimplemented for each architecture, AArch64 and x86-64.</dd>
+<dt><code>hal/</code>, HAL</dt>
+<dd>"Which peripherals do you have": UART, timer, interrupt controller, framebuffer, behind one interface (<code>hal/hal.h</code>), one implementation per board. No hardware address appears outside it.</dd>
+<dt>MMIO</dt>
+<dd>A device's registers seen as memory addresses. Reached only through <code>mmio_read32</code> and <code>mmio_write32</code>.</dd>
+<dt>framebuffer, pitch</dt>
+<dd>The memory the display scans out, and the bytes one row occupies, which is almost never <code>width * 4</code>.</dd>
+<dt>the machines</dt>
+<dd>64-bit machines of two architectures: x86-64, a PC that boots by UEFI, and AArch64, a board with a <code>hal/</code> of its own. Kosmos is developed in virtual machines of both architectures and on real PCs. See <a href="../system/devices.html">Devices and drivers</a>.</dd>
+<dt>stick</dt>
+<dd>A USB stick a PC boots Kosmos from, with <code>/Home</code> in a partition of its own.</dd>
+</dl>
+
+<h2>Names and files</h2>
+
+<dl>
+<dt id="namespace">namespace</dt>
+<dd>The paths a process can reach, built for it alone. A path that is not in it does not exist for that process: asking for it gives "no such path", and the question never gets as far as "permission denied". The code that resolves it is a kit that runs in each process. There is no namespace server. See <a href="../system/namespace.html">The namespace</a>.</dd>
+<dt id="mount">mount</dt>
+<dd>A server placed at a path in a namespace. <code>/Devices</code>, <code>/Home</code> and <code>/Running</code> are different servers in the same tree.</dd>
+<dt><code>/Kosmos</code></dt>
+<dd>What ships: <code>/Kosmos/Apps</code>, <code>/Kosmos/Programs</code>, <code>/Kosmos/Libraries</code>, <code>/Kosmos/Kits</code>, <code>/Kosmos/Documentation</code>. Read-only, served from the image.</dd>
+<dt><code>/Home</code></dt>
+<dd>Yours: documents, preferences, installed applications. On a disk it persists; without one it lives in memory.</dd>
+<dt><code>/Devices</code>, <code>/Running</code>, <code>/Temporary</code>, <code>/Drives</code>, <code>/Network</code></dt>
+<dd>The hardware's facts (<code>/Devices/cpu</code>, <code>/Devices/memory</code>); what each running program exposes; files in memory that go at the next boot; other machines' drives - FAT, exFAT, NTFS; and the network, shares included.</dd>
+<dt>attribute</dt>
+<dd>Typed metadata on a file, beside its bytes. A launcher is an empty file whose attributes say what to start; an icon's place on the desktop is an attribute of its file.</dd>
+<dt>query</dt>
+<dd>Asking the filesystem for the files whose attributes match. Answered by the disk server, by a scan.</dd>
+<dt>watch</dt>
+<dd>Asking to be told, by a pulse, when a folder changes.</dd>
+<dt>declared shape</dt>
+<dd>What crosses into a system server: a struct with fixed fields and sizes, in a header in <code>user/include/</code> both sides compile against. A struct cannot say what the protocol has no field for. See <a href="../system/servers.html">Servers and protocols</a>.</dd>
+</dl>
+
+<h2>Astra's words</h2>
+
+<dl>
+<dt>window server</dt>
+<dd>The C process that composes every window's surface onto the screen and routes input to the window it belongs to, at <code>/Running/windowserver</code>. Applications draw their own pixels; the window server only composes them.</dd>
+<dt>window manager</dt>
+<dd>The Lua process that runs Astra: placement, focus, menus, the keys, the look.</dd>
+<dt>surface</dt>
+<dd>A handle to pixel memory: a userdata over flat bytes, drawn into by C. Pixels never go in a Lua table. Every window draws itself into one. See <a href="../programming/drawing.html">Drawing</a>.</dd>
+<dt>damage</dt>
+<dd>The rectangles that changed, so only those are composed again.</dd>
+<dt>Deskbar</dt>
+<dd>The bar, after BeOS's: the Kosmos menu, a button per running window, the indicators.</dd>
+<dt>dock, launcher pad, switcher</dt>
+<dd>The row of applications at the bottom; the place to start something by typing part of its name (<kbd>Super</kbd>+<kbd>Space</kbd>); the running applications shown while <kbd>Super</kbd>+<kbd>Tab</kbd> is held.</dd>
+<dt>desktop (a file)</dt>
+<dd>Astra's own file, <code>/Kosmos/Desktops/Astra.desktop</code>: the programs the desktop is made of, in the order the window manager starts them, and its style.</dd>
+<dt>look</dt>
+<dd>Colours and faces, kept as a file; chosen in Preferences.</dd>
+<dt id="replicant">replicant</dt>
+<dd>After BeOS: a working piece of one application handed to another. In Kosmos it is Lua source, its state, and a list of what it needs, loaded into an environment built from that list.</dd>
+<dt>Tracker</dt>
+<dd>The file manager, named for BeOS's.</dd>
+<dt>the prefix</dt>
+<dd><kbd>Ctrl</kbd>+<kbd>W</kbd>, which introduces a window-manager command. See <a href="keys.html">Keyboard shortcuts</a>.</dd>
+</dl>
+
+<h2>Applications and parts named in this book</h2>
+
+<dl>
+<dt>JetSki</dt><dd>The web browser: WebKit, ported natively. See <a href="../system/web.html">The web</a>.</dd>
+<dt>Xavier</dt><dd>An assistant answering in a window and aloud, on a language model Kosmos runs itself.</dd>
+<dt>Sandboxes</dt><dd>Other operating systems, Alpine Linux first, in a virtual machine, shown in a Kosmos window. See <a href="../system/sandboxes.html">Sandboxes</a>.</dd>
+<dt>Kosmos Write, Mail, Music, Maps, Flight, Cafesa3D</dt><dd>Applications; see <a href="../using/applications.html">The applications</a>.</dd>
+<dt>TinyCC</dt><dd>The one C compiler inside Kosmos.</dd>
+<dt>POSIX layer</dt><dd><code>runtime/posix/</code>: POSIX's names inside one process, for ported code only.</dd>
+</dl>
+
+<h2>Testing and measuring</h2>
+
+<dl>
+<dt>the development host</dt>
+<dd>The computer Kosmos is built and tested from, which runs the compilers, the emulator and the scripts that drive the tests. See <a href="../programming/testing.html#host">Testing</a>.</dd>
+<dt>suite, check, control</dt>
+<dd>A suite is a test program run on the development host against a booted Kosmos; a check is one thing it holds the system to; a control is the same suite run with the bug put back, which must fail. If the control passes, the check is not testing anything. See <a href="../programming/testing.html">Testing</a>.</dd>
+<dt>TCG, <code>-icount</code>, hvf</dt>
+<dd>The emulator translating instructions in software; doing so deterministically, so a regression shows exactly; and running on the development host's own cores. Only the second is for comparing numbers, and none of them is a performance number. See <a href="numbers.html">The numbers</a>.</dd>
+<dt><code>gc_pause_max</code></dt>
+<dd>The longest pause Lua's garbage collector took: about 1.25 ms, arriving when the collector chooses. The number that decides whether something may be Lua.</dd>
+</dl>
+
+<h2>Try it</h2>
+
+<p>The kits a machine has, listed by the machine itself:</p>
+
+<pre class="try" data-expect="kit(s):|/Kosmos/Kits/compress|to see one."><kbd>kosmos&gt; kits</kbd>
+... kit(s):
+  /Kosmos/Kits/compress     ... entries
+  ...
+
+kits &lt;name&gt; to see one.  use("/Kosmos/Kits/&lt;name&gt;") to use it.
+</pre>
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a class="next" href="keys.html">Next: Keyboard shortcuts</a></nav>
+</body>
+</html>

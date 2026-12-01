@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The libraries - The Kosmos Book</title>
+<link rel="stylesheet" href="../book.css">
+</head>
+<body>
+<nav class="trail"><a href="../index.html">The Kosmos Book</a>
+  <span>Programming Kosmos</span>
+  <a class="next" href="../kits/index.html">Next: The kits</a></nav>
+
+<p class="part">Programming Kosmos</p>
+<h1>The libraries</h1>
+<p class="lead">Every Lua library in <code>/Kosmos/Libraries</code>, grouped by what it is for, with a short reference to the ones nearly every program uses.</p>
+
+<p>A library is a Lua file that returns a table, reached with <code>use("/Kosmos/Libraries/<i>name</i>.lua")</code>. It runs in the program's own process and with the program's own namespace, so it can do exactly what the program can. The source of each is in the tree in <code>user/lib/</code>, and its opening comment is the best description of it. The IDE shows a library's names and those comments as you type, from the same source (<code>libdoc.lua</code>).</p>
+
+<p>Code goes into a library as soon as a second application wants it. Before you write something that is not about your application, like reading a format, a settings file or a size in words, look here. If it exists, use it, because a second copy of anything is a defect. Work that is a loop over bytes lives in a C kit instead (<a href="../kits/index.html">The kits</a>), and some of these libraries are the Lua half of one.</p>
+
+<h2>The ones every program uses</h2>
+
+<h3>files.lua - paths, words and copies</h3>
+<dl>
+<dt>files.abs(name, where), files.join(dir, name), files.parent(path)</dt>
+<dd>A path made whole against a folder, with <code>.</code> and <code>..</code> walked; a name in a folder; the folder a path is in.</dd>
+<dt>files.words(text [, most]), files.quote(word), files.line(words)</dt>
+<dd>A line split into words as the shell quotes them, and back.</dd>
+<dt>files.input()</dt>
+<dd>What a pipe fed this program, as one string; <code>nil</code> when nothing was.</dd>
+<dt>files.entries(path), files.label(entry)</dt>
+<dd>A folder's entries with their attributes, sorted as Tracker sorts them.</dd>
+<dt>files.make_folder(path), files.copy(from, to), files.move(from, to)</dt>
+<dd>A folder and those above it; a file or a folder copied, through regions, or moved.</dd>
+<dt>files.to_trash(path), files.remove(path), files.free_name(dir, name)</dt>
+<dd>To the Trash, which is <code>/Home/Desktop/Trash</code>; gone; a name not yet taken in a folder.</dd>
+<dt>files.size(bytes), files.rate(bytes_a_second, bits)</dt>
+<dd>A size or a speed in words: <code>4.3 MB</code>, <code>12 MB/s</code>.</dd>
+</dl>
+
+<h3>text.lua - lines and numbers</h3>
+<p><code>text.lines(body)</code> splits text into lines; <code>text.grouped(n)</code> writes a number with its thousands, <code>2,007,961,344</code>; <code>text.meter(pct, width)</code> draws <code>[||||......]</code> for a program at the prompt; <code>text.count_and_path(args)</code> reads the <code>-n 20 path</code> that <code>head</code> and <code>tail</code> share.</p>
+
+<pre class="try" data-expect="/Home/notes.txt|4.3 MB|2,007,961,344|two words"><kbd>kosmos&gt; fs.write("/Temporary/libs.lua", 'local files = use("/Kosmos/Libraries/files.lua") local text = use("/Kosmos/Libraries/text.lua") print(files.abs("../notes.txt", "/Home/Mail")) print(files.size(4510970)) print(text.grouped(2007961344)) print(files.words([[one "two words"]])[2])')</kbd>
+true	nil
+<kbd>kosmos&gt; /Temporary/libs.lua</kbd>
+/Home/notes.txt
+4.3 MB
+2,007,961,344
+two words</pre>
+
+<h3>prefs.lua - an application's settings</h3>
+<pre class="code">local prefs = use("/Kosmos/Libraries/prefs.lua")
+local music = prefs.open("music", { volume = 80, shuffle = false })
+
+print(music.volume)            -- 80 until somebody changes it
+music:set("volume", 70)        -- written at once; every other key kept
+music:set{ shuffle = true }
+music:reset("volume")          -- back to the application's default</pre>
+<p>Each file belongs to one application and is named by a word, or a word under a word such as <code>browser/settings</code>. It is kept as text in <code>/Home/Preferences</code>, where a person can read and change it. A setting nobody changed is not written, so if the application's default changes, the setting changes with it. Every <code>set</code> reads, changes and writes, so Preferences and the application can share one file. No program but this library names that folder.</p>
+
+<h3>regions.lua - regions of memory</h3>
+<p><code>regions.make(bytes)</code> is <code>{ cap, at, size }</code>: pages this process owns, mapped at <code>at</code>, and the capability to hand them to a server. <code>regions.read_whole(path)</code> reads a file into one its size; <code>regions.read_file</code>, <code>regions.write_file</code> and <code>regions.write_string</code> move a file in and out; <code>regions.free(r, ...)</code> gives them back. Anything large, such as a picture, a song or an archive, goes through a region, so its bytes never become a Lua string.</p>
+
+<h3>keys.lua - key numbers</h3>
+<p>A character is its own number, and the other keys have names: <code>keys.UP</code>, <code>keys.DOWN</code>, <code>keys.LEFT</code>, <code>keys.RIGHT</code>, <code>keys.HOME</code>, <code>keys.END</code>, <code>keys.PAGEUP</code>, <code>keys.PAGEDOWN</code>, <code>keys.INSERT</code>, <code>keys.DELETE</code>, <code>keys.F[1]</code> to <code>keys.F[12]</code>. <code>keys.parts(c)</code> answers the key and the modifiers held, a sum of <code>keys.SHIFT</code>, <code>keys.ALT</code>, <code>keys.CTRL</code> and <code>keys.SUPER</code>; <code>keys.with(key, mods)</code> is the other way.</p>
+
+<h3>json.lua, clock.lua, notify.lua</h3>
+<p><code>json.decode(text)</code> and <code>json.encode(value [, indent])</code>, RFC 8259 and nothing looser. <code>clock.now()</code> is the time on the wall here, by the offset the person set; <code>clock.time_string</code>, <code>clock.date_string</code>, <code>clock.relative(epoch)</code> ("Today, 11:20", "Yesterday, 23:51") and <code>clock.duration(seconds)</code> put it in words. <code>notify.post{ title, body, alert, open }</code> says something as a notification (<a href="programs.html#scripts">Programs</a> has a whole script).</p>
+
+<h3>Themes and the window manager</h3>
+<p><code>theme.lua</code> is the palette in use. Its colours are fields, such as <code>theme.accent</code> and <code>theme.text</code>, and <code>theme.current()</code> is a copy of them all. It has <code>theme.mix(a, b, t)</code> and <code>theme.lift(c, amount)</code> for a colour between two. <code>themes.lua</code> lists the looks that ship and their order. <code>wmproto.lua</code> is the window manager's protocol written once: <code>wmproto.poll(handle, wait_ticks)</code> for a window's events, <code>wmproto.copy(text)</code> and <code>wmproto.paste()</code> for the clipboard, <code>wmproto.windows()</code> for every window open.</p>
+
+<h3>filetypes.lua - what opens what</h3>
+<p><code>filetypes.kind_of(path)</code> and <code>filetypes.describe(path)</code> say what a file is; <code>filetypes.opener(path)</code> which application opens it, as the person chose or as an application's <code>kosmos: opens</code> offered; <code>filetypes.openers(ext)</code> every one that could. <code>filetypes.declared(source, word)</code> reads a word from a program's header, and <code>filetypes.installed()</code> lists the applications in <code>/Home/Apps</code>.</p>
+
+<h2>Every library</h2>
+
+<h3>Windows and the desktop</h3>
+<table>
+<tr><th>Library</th><th>What it is</th></tr>
+<tr><td><code>ui.lua</code></td><td>The UI kit: a view tree, follow modes, widgets (<a href="ui-kit.html">The UI kit</a>).</td></tr>
+<tr><td><code>paint.lua</code></td><td>A widget's drawing commands run onto a surface.</td></tr>
+<tr><td><code>pixelkit.lua</code></td><td>The kit's header and controls drawn into a surface, for a window that draws its own pixels.</td></tr>
+<tr><td><code>wmproto.lua</code></td><td>The window manager's protocol: <code>poll</code>, the clipboard, the windows.</td></tr>
+<tr><td><code>keys.lua</code></td><td>Key numbers, and the decoding of the bytes a window is sent.</td></tr>
+<tr><td><code>theme.lua</code>, <code>themes.lua</code></td><td>The palette in force; the looks that ship.</td></tr>
+<tr><td><code>desktops.lua</code></td><td>The desktop's file read: the programs Astra is made of, and its style.</td></tr>
+<tr><td><code>rendering.lua</code></td><td>The rendering modes: how the desktop is drawn.</td></tr>
+<tr><td><code>panel.lua</code>, <code>sidebar.lua</code></td><td>The Open and Save window every application shares, and its sidebar of Places, System and Drives.</td></tr>
+<tr><td><code>filemenu.lua</code></td><td>What a right click offers, by what it was pressed on.</td></tr>
+<tr><td><code>findbar.lua</code>, <code>toolbar.lua</code>, <code>inspector.lua</code></td><td>A document window's find bar, row of tools and inspector panel.</td></tr>
+<tr><td><code>iconlayout.lua</code>, <code>iconsize.lua</code></td><td>Where icons go on a desktop and how a name fits under one; how big they are.</td></tr>
+<tr><td><code>textsize.lua</code></td><td>A text size of a window's own: Terminal, Log View, Text Editor.</td></tr>
+<tr><td><code>dock.lua</code>, <code>deskbarmenu.lua</code>, <code>kosmosmenu.lua</code>, <code>launchgrid.lua</code></td><td>The Deskbar as a dock, its menu, the Kosmos menu, and the launcher's grid.</td></tr>
+<tr><td><code>indicators.lua</code>, <code>clock-replicant.lua</code></td><td>What a bar shows of the machine - sound, network, battery - and the clock as a replicant.</td></tr>
+<tr><td><code>startup.lua</code>, <code>recent.lua</code>, <code>recentdocs.lua</code></td><td>What opens with the desktop; the applications and documents opened last.</td></tr>
+<tr><td><code>launchwhy.lua</code></td><td>Why an application did not start, in a person's words.</td></tr>
+<tr><td><code>settings.lua</code></td><td>Everything there is to configure, as one list: the whole design of Preferences.</td></tr>
+<tr><td><code>pictures.lua</code></td><td>A picture by name, from wherever the name says.</td></tr>
+<tr><td><code>chart.lua</code>, <code>meters.lua</code></td><td>Charts and what is drawn in one; readings turned into rates.</td></tr>
+<tr><td><code>wm/</code></td><td>The window manager's own parts: compositing, game mode, its keys, the pointer, the switcher, the window server.</td></tr>
+</table>
+
+<h3>Files, settings and data</h3>
+<table>
+<tr><th>Library</th><th>What it is</th></tr>
+<tr><td><code>files.lua</code>, <code>text.lua</code>, <code>regions.lua</code>, <code>prefs.lua</code></td><td>Above.</td></tr>
+<tr><td><code>filetypes.lua</code></td><td>What opens what.</td></tr>
+<tr><td><code>places.lua</code>, <code>favorites.lua</code></td><td>Places a person names and finds again; the browser's favorites, a file each.</td></tr>
+<tr><td><code>tally.lua</code></td><td>How much is in a folder, counted a little at a time.</td></tr>
+<tr><td><code>preview.lua</code></td><td>A file shown, as Quick Look shows it.</td></tr>
+<tr><td><code>json.lua</code>, <code>markdown.lua</code>, <code>markup.lua</code></td><td>JSON read and written; Markdown, the part a manual uses; text made safe for HTML or XML, and HTML made text.</td></tr>
+<tr><td><code>zip.lua</code></td><td>Zip archives made and opened, the deflating in the Compress Kit.</td></tr>
+<tr><td><code>clock.lua</code></td><td>The time on the wall, and in words.</td></tr>
+<tr><td><code>licences.lua</code></td><td><code>LICENSE</code> as a list: the project's terms and every vendored part's.</td></tr>
+<tr><td><code>hello.lua</code></td><td>The smallest library there is: <code>greet(who)</code>, to show the mechanism.</td></tr>
+</table>
+
+<h3>Documents</h3>
+<table>
+<tr><th>Library</th><th>What it is</th></tr>
+<tr><td><code>writedoc.lua</code>, <code>richtext.lua</code>, <code>textedit.lua</code></td><td>A Kosmos Write document as data; text in paragraphs, runs and styles; rich text edited.</td></tr>
+<tr><td><code>docfile.lua</code></td><td>A document's file: its text and pictures in a zip.</td></tr>
+<tr><td><code>pageset.lua</code>, <code>pagedraw.lua</code>, <code>pagedesk.lua</code>, <code>docview.lua</code></td><td>Paragraphs set into lines and pages; a page drawn; pages on a desk at a zoom; a document on a page.</td></tr>
+<tr><td><code>hyphen.lua</code>, <code>faces.lua</code></td><td>Where a word may break; which face a look is set in.</td></tr>
+<tr><td><code>pdf.lua</code>, <code>pdfpage.lua</code>, <code>pdfwrite.lua</code>, <code>docxwrite.lua</code></td><td>PDF's objects found; a page's content as positioned text; pages out as PDF; a document out as DOCX.</td></tr>
+<tr><td><code>textbuf.lua</code>, <code>mdstyle.lua</code></td><td>Text being edited, every change undoable; Markdown as Text Editor shows it.</td></tr>
+</table>
+
+<h3>Sound, pictures and media</h3>
+<table>
+<tr><th>Library</th><th>What it is</th></tr>
+<tr><td><code>audio.lua</code></td><td>A stream to the audio server: <code>audio.open(name)</code>, <code>audio.format()</code>, the devices, the clock.</td></tr>
+<tr><td><code>media.lua</code>, <code>video.lua</code>, <code>playqueue.lua</code></td><td>A file played, whoever is playing it; a film, for any application; the play queue.</td></tr>
+<tr><td><code>library.lua</code>, <code>tags.lua</code>, <code>wav.lua</code></td><td>Songs, albums and artists from the files; what an audio file says about itself; WAVE's samples.</td></tr>
+<tr><td><code>radio.lua</code></td><td>A radio station, heard.</td></tr>
+<tr><td><code>camera.lua</code>, <code>midi.lua</code></td><td>A camera and its recording; MIDI keyboards and controllers.</td></tr>
+<tr><td><code>g3d.lua</code>, <code>gldemo.lua</code>, <code>scenefile.lua</code>, <code>translators/</code></td><td>A software 3D engine's part that is not pixels; a TinyGL demo; a Cafesa3D scene from glTF; FBX, OBJ and STL.</td></tr>
+<tr><td><code>kc.lua</code>, <code>k3dgpu.lua</code>, <code>eu.lua</code>, <code>eukernels.lua</code></td><td>Kosmos's kernel language for the GPU; Cafesa3D's ray tracer as a GPU kernel; the GPU's instructions assembled; the system's own GPU checks.</td></tr>
+<tr><td><code>groove/</code>, <code>solar/</code></td><td>Groove's engine, bank and widgets; Solar System's simulation and drawing.</td></tr>
+</table>
+
+<h3>The network, mail and the web</h3>
+<table>
+<tr><th>Library</th><th>What it is</th></tr>
+<tr><td><code>http.lua</code>, <code>netstream.lua</code>, <code>download.lua</code></td><td>One HTTP request and its reply, over TLS for <code>https</code>; a conversation with a server over TCP; a file of any size downloaded to a disk.</td></tr>
+<tr><td><code>ipv4.lua</code>, <code>mdns.lua</code>, <code>netprogram.lua</code>, <code>netshares.lua</code></td><td>An address between bytes and words; what is on the network by name; what a serving program needs first; shares, as a window shows them.</td></tr>
+<tr><td><code>imap.lua</code>, <code>pop3.lua</code>, <code>smtp.lua</code></td><td>Mail's protocols, as clients.</td></tr>
+<tr><td><code>mailcompose.lua</code>, <code>mailout.lua</code>, <code>mailarrived.lua</code>, <code>addresses.lua</code></td><td>A message written, put in the Outbox, told on arrival; the addresses for completing one.</td></tr>
+<tr><td><code>weblink.lua</code>, <code>webpictures.lua</code>, <code>browserprefs.lua</code>, <code>history.lua</code>, <code>filters.lua</code></td><td>A page opened from any program; a page's pictures for the Web Kit; JetSki's settings and history; filter lists turned into content rules.</td></tr>
+<tr><td><code>vpn.lua</code>, <code>wgconf.lua</code></td><td>The VPN, and WireGuard's <code>.conf</code>.</td></tr>
+<tr><td><code>packages.lua</code></td><td>Packages from a server: the index, a manifest, what is installed.</td></tr>
+<tr><td><code>tiles.lua</code>, <code>mapstyle.lua</code>, <code>airports.lua</code></td><td>A map's tiles fetched; how a map is drawn; every paved runway, for Flight.</td></tr>
+</table>
+
+<h3>The machine</h3>
+<table>
+<tr><th>Library</th><th>What it is</th></tr>
+<tr><td><code>devices.lua</code>, <code>hardware.lua</code>, <code>pulse.lua</code></td><td>Every device in one list; what the machine is, in words; the processor and how fast each core ran.</td></tr>
+<tr><td><code>usb.lua</code>, <code>blocks.lua</code>, <code>gpt.lua</code>, <code>drivelist.lua</code></td><td>Every USB device; a stick's blocks; a drive's partitions; every drive and its filesystems.</td></tr>
+<tr><td><code>gpu.lua</code>, <code>backlight.lua</code>, <code>bluetooth.lua</code></td><td>The GPU's display engine; the screen's brightness; Bluetooth.</td></tr>
+<tr><td><code>proctable.lua</code>, <code>prockind.lua</code>, <code>procshare.lua</code>, <code>sysmon/</code></td><td>The table of processes, what kind each is, what share each had; System Monitor's pages.</td></tr>
+<tr><td><code>scheduling.lua</code>, <code>services.lua</code>, <code>sandboxes.lua</code></td><td>How the machine schedules; servers and drivers through init's door; the sandboxes.</td></tr>
+<tr><td><code>bench.lua</code>, <code>diskbench.lua</code></td><td>The benchmark and Disk Benchmark, without a window.</td></tr>
+<tr><td><code>notify.lua</code></td><td>Notifications.</td></tr>
+</table>
+
+<h3>Models, automation and writing code</h3>
+<table>
+<tr><th>Library</th><th>What it is</th></tr>
+<tr><td><code>llm.lua</code>, <code>llmgpu.lua</code>, <code>models.lua</code>, <code>conversations.lua</code>, <code>xavierbox.lua</code></td><td>The LLM server, asked; its work on the GPU; the models on the disk and on Hugging Face; a conversation as a file; Xavier from any window.</td></tr>
+<tr><td><code>automate.lua</code>, <code>automations.lua</code></td><td>The verbs an automation is made of, and automations as files.</td></tr>
+<tr><td><code>lint.lua</code>, <code>libdoc.lua</code>, <code>cdoc.lua</code>, <code>lualex.lua</code>, <code>clex.lua</code></td><td>The IDE's checking, its suggestions from a Lua library or a C header, and its colouring of Lua and C.</td></tr>
+<tr><td><code>tccbuild.lua</code></td><td>Building C inside Kosmos, for the IDE's Build and <code>tcc</code>.</td></tr>
+<tr><td><code>shell/</code></td><td>The shell: its lexer, parser, expansion, globbing, history, completion, line editing and prompt.</td></tr>
+</table>
+
+<p>The tree is the authority. <code>ls /Kosmos/Libraries</code> lists what this machine has, including any library added after this book was written.</p>
+
+
+<nav class="trail foot"><a href="../index.html">Contents</a>
+  <a href="drawing.html">Previous: Drawing</a>
+  <a class="next" href="../kits/index.html">Next: The kits</a></nav>
+</body>
+</html>
