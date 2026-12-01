@@ -76,6 +76,15 @@ static uint64_t reader;
 static bool     reading_raw;
 static uint64_t raw_reader;
 
+/*
+ * **A RAW's time limit** (`CON_OP_SIZE` in `conproto.h`, `docs/ssh.md`
+ * S7): scheduler ticks left before it is answered with no keys, or 0 for
+ * none. Counted down by the receives that time out while it waits - each
+ * is `READ_POLL_TICKS` - so a message arriving meanwhile lengthens it a
+ * little, and it is never shorter than asked.
+ */
+static unsigned long raw_left;
+
 
 /*
  * `colour` is 0xAARRGGBB and zero is the console's own, which is what every
@@ -681,6 +690,7 @@ static void answer(const struct message *msg, uint64_t sender)
          */
         reading_raw = true;
         raw_reader  = sender;
+        raw_left    = req.ticks;
         give_raw();
         return;
 
@@ -877,6 +887,16 @@ void console_server(long endpoint)
 
         if (got == 0) {
             answer(&msg, sender);
+        } else if (reading_raw && raw_left > 0) {
+            raw_left = (raw_left > READ_POLL_TICKS) ? raw_left - READ_POLL_TICKS : 0;
+
+            if (raw_left == 0) {
+                struct con_reply none;
+
+                memset(&none, 0, sizeof(none));
+                reading_raw = false;
+                reply_with(raw_reader, &none);
+            }
         }
 
         /*

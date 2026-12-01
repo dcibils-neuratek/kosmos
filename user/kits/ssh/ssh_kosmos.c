@@ -16,6 +16,16 @@
  *   ssh.allow(ssh_door, name, line)       -- an OpenSSH public key line let in
  *   ssh.forbid(ssh_door, name)            -- by name or fingerprint, taken out
  *
+ * **And a client** (S8): `ssh.client(conn [, known])`, where `known` is the
+ * server's key as 64 hex digits when this machine has met it. A key never
+ * met is taken, and the `host` event says so with its fingerprint and its
+ * hex - the program asks the person before it signs in, and remembers it;
+ * a key that differs from `known` ends the connection, with `host_changed`.
+ *
+ *   s:password(user, password)            -- sign in; `signed_in` or `refused`
+ *   s:open(term, cols, rows [, command])  -- a session; its channel
+ *   s:resize(chan, cols, rows)            -- the window changed
+ *
  * **The connection's bytes never reach the program.** The kit calls the
  * connection's own `read` and `write`, as the TLS Kit does, so what is
  * encrypted goes from the Network Kit to the SSH Kit inside C, and the
@@ -90,6 +100,9 @@ struct lssh {
     size_t write_at;        /* the next WRITE's place in it, this pump */
     struct sftp_chan *sftp[SSH_CHANNELS];
     char key_name[SSHKEY_NAME_MAX];
+    /* A client's: the server's key as this machine knows it, if it does. */
+    int has_known;
+    uint8_t known[32];
 };
 
 static struct message key_out, key_back;
@@ -178,11 +191,51 @@ static int on_sign(void *ctx, const uint8_t *data, size_t n, uint8_t sig[64])
     return 0;
 }
 
+/* The server's key, as an event: its fingerprint and its hex. */
+static void host_event(struct lssh *s, const char *type, const uint8_t pub[32])
+{
+    static const char HEX[] = "0123456789abcdef";
+    lua_State *L = s->L;
+    char text[52], hex[65];
+
+    if (!s->events)
+        return;
+    ssh_fingerprint_text(pub, text);
+    for (int i = 0; i < 32; i++) {
+        hex[2 * i] = HEX[pub[i] >> 4];
+        hex[2 * i + 1] = HEX[pub[i] & 15];
+    }
+    hex[64] = 0;
+    lua_createtable(L, 0, 3);
+    lua_pushstring(L, type);
+    lua_setfield(L, -2, "type");
+    lua_pushstring(L, text);
+    lua_setfield(L, -2, "fingerprint");
+    lua_pushstring(L, hex);
+    lua_setfield(L, -2, "key");
+    lua_rawseti(L, s->events, (lua_Integer)lua_rawlen(L, s->events) + 1);
+}
+
+/* A client's: the server proved it holds `pub`. Known and the same, on
+ * and said as "host_known" - the moment a program may ask for a password,
+ * which before it could go to whoever answered; never met, on and said;
+ * known and different, refused and said. */
 static int on_host_key(void *ctx, const uint8_t pub[32])
 {
-    (void)ctx;
-    (void)pub;
-    return -1;                  /* a server is never asked; the client is S8's */
+    struct lssh *s = ctx;
+
+    if (s->c.role != SSH_CLIENT)
+        return -1;
+    if (s->has_known) {
+        if (memcmp(pub, s->known, 32) == 0) {
+            host_event(s, "host_known", pub);
+            return 0;
+        }
+        host_event(s, "host_changed", pub);
+        return -1;
+    }
+    host_event(s, "host", pub);
+    return 0;
 }
 
 static void on_closed(void *ctx, unsigned reason, const char *why)
@@ -511,6 +564,61 @@ static int l_server(lua_State *L)
     return 1;
 }
 
+static int hexval(int c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* `ssh.client(conn [, known])`: the client's side, on a connection. */
+static int l_client(lua_State *L)
+{
+    luaL_checkany(L, 1);
+    size_t kn = 0;
+    const char *known = luaL_optlstring(L, 2, NULL, &kn);
+    uint8_t seed[32];
+    uint8_t none[32] = { 0 };
+
+    if (known && kn != 64) {
+        lua_pushnil(L);
+        lua_pushstring(L, "a known key is 64 hex digits");
+        return 2;
+    }
+    if (kosmos_entropy(seed, sizeof seed) != (long)sizeof seed) {
+        lua_pushnil(L);
+        lua_pushstring(L, "this machine has no source of randomness");
+        return 2;
+    }
+    struct lssh *s = lua_newuserdatauv(L, sizeof *s, 0);
+    memset(s, 0, sizeof *s);
+    drbg_seed(&s->gen, seed);
+    memset(seed, 0, sizeof seed);
+    s->conn = LUA_NOREF;
+    luaL_setmetatable(L, SSH_MT);
+    if (known) {
+        for (int i = 0; i < 32; i++) {
+            int hi = hexval(known[2 * i]), lo = hexval(known[2 * i + 1]);
+            if (hi < 0 || lo < 0) {
+                lua_pushnil(L);
+                lua_pushstring(L, "a known key is 64 hex digits");
+                return 2;
+            }
+            s->known[i] = (uint8_t)(hi << 4 | lo);
+        }
+        s->has_known = 1;
+    }
+    s->door = -1;
+    lua_pushvalue(L, 1);
+    s->conn = luaL_ref(L, LUA_REGISTRYINDEX);
+    s->L = L;
+    struct ssh_io io = { s, on_send, on_random, on_sign, on_host_key, NULL, on_closed };
+    ssh_conn_init(&s->c, SSH_CLIENT, &io, none, on_event, s);
+    flush(s);
+    return 1;
+}
+
 /* Bytes moved both ways, and what happened, as a list; nil when nothing. */
 static int l_pump(lua_State *L)
 {
@@ -621,6 +729,51 @@ static int l_close(lua_State *L)
     int chan = chan_arg(L);
     s->L = L;
     ssh_conn_close(&s->c, (uint32_t)chan);
+    flush(s);
+    return 0;
+}
+
+/* `s:password(user, password)`: the client signs in; the kit keeps the
+ * bytes only until they are sent, then zeroes them. */
+static int l_password(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    const char *user = luaL_checkstring(L, 2);
+    size_t n = 0;
+    const char *pw = luaL_checklstring(L, 3, &n);
+
+    s->L = L;
+    ssh_conn_auth_password(&s->c, user, (const uint8_t *)pw, n);
+    flush(s);
+    return 0;
+}
+
+/* `s:open(term, cols, rows [, command])`: a session, with a terminal when
+ * `term` is a string, running `command` or a shell; its channel or nil. */
+static int l_open(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    const char *term = lua_isstring(L, 2) ? lua_tostring(L, 2) : NULL;
+    lua_Integer cols = luaL_optinteger(L, 3, 80), rows = luaL_optinteger(L, 4, 24);
+    const char *command = luaL_optstring(L, 5, NULL);
+
+    s->L = L;
+    int chan = ssh_conn_open(&s->c, term, (uint32_t)cols, (uint32_t)rows, command);
+    flush(s);
+    if (chan < 0)
+        return 0;
+    lua_pushinteger(L, chan);
+    return 1;
+}
+
+static int l_resize(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    int chan = chan_arg(L);
+
+    s->L = L;
+    ssh_conn_resize(&s->c, (uint32_t)chan, (uint32_t)luaL_checkinteger(L, 3),
+                    (uint32_t)luaL_checkinteger(L, 4));
     flush(s);
     return 0;
 }
@@ -996,6 +1149,7 @@ void kosmos_ssh_kit(lua_State *L)
 {
     static const luaL_Reg api[] = {
         { "server", l_server },
+        { "client", l_client },
         { "host",   l_host },
         { "keys",   l_keys },
         { "allow",  l_allow },
@@ -1011,6 +1165,9 @@ void kosmos_ssh_kit(lua_State *L)
         { "eof",        l_eof },
         { "close",      l_close },
         { "disconnect", l_disconnect },
+        { "password",   l_password },
+        { "open",       l_open },
+        { "resize",     l_resize },
         { "waiting",    l_waiting },
         { "ended",      l_ended },
         { "exchanges",  l_exchanges },

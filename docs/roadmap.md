@@ -13442,7 +13442,10 @@ a roadmap question; nothing decided. What it would take, honestly:
   (18.1079): SSH's row in the Servers window, and *Over the network* on
   Preferences' Lock page - the host key, the keys let in, Remove, paste. **S7, built in 0.12.174** (18.1080): the VT Kit,
   the Terminal's grid, `CON_OP_SIZE` and `CON_OP_GRID`, RAW with a time
-  limit and a resize.
+  limit and a resize. **S8, `ssh`, built in 0.12.175** (18.1081): the client in the
+  Terminal, known hosts, the password only after the key is proved, and
+  the suite `x86-ssh`. **Still wanted from S8**: `vi` in a Linux sandbox
+  over SSH, and the Mac's sshd by hand.
 - **Get Info**, and editing attributes from the desktop. The query engine
   works and nothing writes an attribute, so the search box finds only what
   `attr` put there.

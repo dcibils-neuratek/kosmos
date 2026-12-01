@@ -419,6 +419,10 @@ suite("x86-sshd", "app", ["program:sshd", "program:ssh-keys", "kit:ssh", "lib:re
       "run_sshd.py: sshd and the Mac's ssh - keys, password, commands, exit codes, a terminal, waits")
 suite("x86-vt", "app", ["app:terminal", "kit:vt", "kit:console", "lib:shell/pipes.lua"],
       "run_vt.py: a program's grid in the Terminal - escape sequences, the cursor's report, keys, RAW's wait")
+suite("x86-ssh", "app", ["program:ssh", "kit:ssh", "program:sshd", "app:terminal", "kit:vt",
+                         "lib:netstream.lua", "files:tools/run_sshc.py"],
+      "run_sshc.py: ssh in the Terminal to the guest's own sshd - the key asked and kept, "
+      "the password, a far prompt in a grid, a known server, a changed key refused")
 suite("arm-servers x86-servers", "app",
       ["app:servers", "lib:netprogram.lua", "program:telnetd", "program:httpd", "program:vncd",
        "files:tools/kosmos_vnc.py", "app:calc", "app:about", "app:groove", "app:terminal"],

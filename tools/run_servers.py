@@ -202,7 +202,7 @@ def where_differs(frame, width, height, px):
     return "%d,%d to %d,%d" % (min(xs), min(ys), max(xs), max(ys))
 
 
-def boot(image, telnet, web, vnc=None, extra=()):
+def boot(image, telnet, web, vnc=None, extra=(), more=None):
     import run_screenshot as R
 
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
@@ -211,6 +211,9 @@ def boot(image, telnet, web, vnc=None, extra=()):
 
     if vnc:
         forward += ",hostfwd=tcp::%d-:5900" % vnc
+
+    if more:
+        forward += "," + more
 
     setattr(R, board, saved + [
         "-netdev", "user,id=net0," + forward,

@@ -424,7 +424,12 @@ lock.
   checks against recorded vi, less and top), a program's grid in the
   Terminal on `CON_OP_GRID`, the console's size, RAW with a time limit
   and a resize. `x86-vt`. 18.1080.
-- **Next**: SSH's S8, the client; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
+- **0.12.175, `ssh`, the client** (S8): in the Terminal as a terminal,
+  or a command; the server's key asked about and kept in
+  `/Home/Settings/SSH/known_hosts`, a changed one refused; the password
+  asked only after the key is proved. `x86-ssh`. 18.1081. Left from S8:
+  `vi` in a Linux sandbox over SSH, and the Mac's sshd by hand.
+- **Next**: the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
   when Diego wants to try the login there.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about

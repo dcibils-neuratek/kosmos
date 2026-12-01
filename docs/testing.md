@@ -45699,3 +45699,43 @@ five. Four are Rosetta's - `host`, `x86-formats`, `x86-mediakit`,
 `x86-film-load` ran dry once, as it has about half its runs since 0.12.21
 (18.1050), alone too. `x86-usb-3` was starved under the others' load and
 passed alone.
+
+## 18.1081 Kosmos signs in to a machine - SSH S8
+
+**In short.** `ssh user@host` works from the Terminal. It shows a new
+server's key and asks before trusting it, keeps it, asks for the
+password, and the far machine's prompt runs in the window as in any
+terminal. A server whose key has changed is refused before any password
+is asked for.
+
+- **`x86-ssh`, 11 checks**, a new suite. One boot with a fresh `/Home`
+  and the keyring on, the machine's password set on the first-password
+  sheet. `sshd` listens; QEMU forwards a port of the Mac back to it, so
+  the guest reaching `10.0.2.2` at that port reaches its own `sshd` from
+  outside. The Terminal runs `ssh -p P testperson@10.0.2.2`: it asks for
+  a grid; `yes` to the new key and the password are typed into the
+  window; the far shell starts (`sshd` notes its first program,
+  `neofetch`), `hello` is typed and its output is in the grid's rows;
+  `exit` ends it and the Terminal goes back to lines. The key kept in
+  `/Home/Settings/SSH/known_hosts` is held to `sshd`'s fingerprint,
+  computed from it as OpenSSH does. A second `ssh` to the now-known server
+  is not asked about and signs in. A third, with the kept key changed to
+  another, is refused with the warning, and the far shell never starts.
+  **Control** `--wrong`: three wrong passwords, and the two sign-in checks
+  fail.
+- **Three faults on the way, found by the suite.** The suites' usual boot
+  says `lock=none`, so the keyring had no disk and `sshd` no host key;
+  the suite now makes a fresh disk, which has to be named before
+  `run_screenshot` is imported. `ssh` declared `needs network`, and the
+  Terminal, which holds no card, could not start it ("this process does
+  not hold that device"); like `telnet` it needs only `/Network` in its
+  namespace, and the line went. And the first version asked for the
+  password before the handshake, so the changed-key case sat waiting for
+  a password it should never have asked for: the kit now says
+  `host_known` when the key matches, and the password is asked then.
+
+**The gate** (`make test`, 148 suites, 828 s): every suite passed but
+six. Four are Rosetta's - `host`, `x86-formats`, `x86-mediakit`,
+`x86-skia` hang until the Mac is restarted. `arm-sandboxwin` hung and
+`x86-player` heard its tone at 994.33 Hz once under the others' load;
+both passed alone (19 and 25 checks).

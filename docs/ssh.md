@@ -389,6 +389,26 @@ next is written.
   the cursor is, reads a key and the Up arrow, and the rows the Terminal
   showed are compared, with the red of a background looked for on the
   screen.
-- **S8. `ssh`, the client**: to `sshd` on the same machine in the suite;
-  `vi` in a Linux sandbox reached over SSH, edited and saved, in the
-  Terminal; and the Mac's own sshd when Remote Login is on there, by hand.
+- **S8. `ssh`, the client - built in 0.12.175** (`testing.md` 18.1081):
+  `ssh [-p port] user@host [command]`, `user/bin/programs/ssh.lua`, on the
+  SSH Kit's client side (`ssh.client`, `s:password`, `s:open`,
+  `s:resize`). In the Terminal it asks for a grid and the server for a
+  pseudo-terminal named `xterm-256color` of the grid's size, passes bytes
+  both ways untouched and tells the server when the window is resized; at
+  the machine's own prompt, which is lines, it sends a line at a time. The
+  server's key is kept in `/Home/Settings/SSH/known_hosts`, one line a
+  server, `host:port` and the key in hex: a new one is shown by its
+  fingerprint and asked about, a changed one refused with the line to
+  take out named. **The password is asked only once the server has proved
+  it holds the key kept for it** - the kit says so as `host_known` - so it
+  cannot be typed for an impostor; the first version asked before the
+  handshake, and the suite's changed-key case found it, waiting for a
+  password that should never have been asked. The console's RAW now
+  honours its time limit on the machine's own console as well, so `ssh`
+  waits on keys and the network both there too. The client declares no
+  `needs network`: like `telnet`, it reaches `/Network` through its
+  namespace, and declaring it made the Terminal, which holds no card,
+  refuse to start it. The suite is `x86-ssh`: the Terminal runs `ssh` to
+  the guest's own `sshd` through a port QEMU forwards back. **Left for
+  later**: `vi` in a Linux sandbox reached over SSH, and the Mac's own
+  sshd with Remote Login on, by hand.
