@@ -48,8 +48,13 @@
 -- hands a child a right its parent does not hold. A program run here gets
 -- it only when its own header asks.
 --
--- What it does not do yet: no scrollback beyond the buffer and no VT100
--- emulation - a program that moves a cursor about is not drawn as it means.
+-- **And a terminal, when a program asks** (`docs/ssh.md` S7): a program
+-- that sends `CON_OP_GRID` - `ssh` with `vi` on the other side - has what
+-- it writes read by the VT Kit, xterm's escape sequences into a grid of
+-- cells, and drawn as that grid until it asks for lines again or ends;
+-- its keys go to it as a terminal sends them, arrows in the mode it asked
+-- for, and a resize answers its waiting RAW with the new size. Everything
+-- else is the line view, which is what Kosmos's own programs print to.
 --------------------------------------------------------------------------
 
 local ui = use("/Kosmos/Libraries/ui.lua")
@@ -170,6 +175,11 @@ end
 --------------------------------------------------------------------------
 local row = { prompt = nil, text = "", col = 0 }
 
+-- **The grid**, when a program asked for one (`docs/ssh.md` S7, below at
+-- `enter_grid`): its group, its terminal from the VT Kit, the keys and
+-- answers waiting for its RAW, and whether the window changed size.
+local grid = nil                -- { t =, group =, pending =, resized =, raw = }
+
 local function commit_row()
   if row.prompt then
     for _, run in ipairs(row.prompt) do emit(run.text, run.colour or "good") end
@@ -251,8 +261,48 @@ local PAD_X, PAD_Y = 12, 9
 
 local running_label = nil       -- what is running in the foreground, for the corner
 
+-- **The grid, drawn** (S7): a row at a time from the VT Kit's runs, each
+-- run one fill where it has a colour of its own and one text call, at its
+-- column in the monospace face's cells. Reverse video swaps the two
+-- colours, the terminal's own included.
+local function draw_grid(g)
+  local face, px = size:face(), size:size()
+  local MH = gfx.height(face)
+  local MW = math.max(1, gfx.measure("0", face))
+  local rows = grid.t:size()
+
+  for r = 0, rows - 1 do
+    local y = PAD_Y + r * MH
+
+    for _, run in ipairs(grid.t:runs(r)) do
+      local fg = run.fg ~= 0 and run.fg or "console_text"
+      local bg = run.bg ~= 0 and run.bg or "console"
+
+      if run.reverse then fg, bg = bg, fg end
+
+      local x = PAD_X + run.col * MW
+      local w = (utf8.len(run.text) or #run.text) * MW
+
+      if bg ~= "console" then g:fill(x, y, w, MH, bg) end
+      if run.text:find("[^ ]") then g:text(x, y, run.text, fg, bg, "mono", px) end
+      if run.underline then g:fill(x, y + MH - 1, w, 1, fg) end
+    end
+  end
+
+  local row, col, shown = grid.t:cursor()
+
+  if shown and view.focused then
+    g:fill(PAD_X + col * MW, PAD_Y + row * MH, MW, MH, "ring")
+  end
+end
+
 function view:draw(g)
   g:fill(0, 0, self.w, self.h, "console")
+
+  if grid then
+    draw_grid(g)
+    return
+  end
 
   --
   -- Measured in the *monospace* font, which is the one this window draws
@@ -349,12 +399,102 @@ local console_reader = nil      -- { token = } - a program waiting for a line
 local console_raw = nil         -- { token = } - a program waiting for keys
 local interrupt = false         -- Control-C, for the next `poll`
 
+--
+-- **The grid** (`docs/ssh.md` S7): `nil`, or the group that asked for it,
+-- its terminal from the VT Kit, the keys typed and the terminal's own
+-- answers waiting for the program's next RAW, and whether the window
+-- changed size since it last heard.
+--
+local vtkit = use("/Kosmos/Kits/vt")
+local offer_keys, enter_grid, leave_grid
+
+-- Scheduler ticks into counter units, for a RAW's deadline: the two clocks
+-- have no ratio to remember (`CLAUDE.md`), so it is read.
+local COUNTER_HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+local TICK_HZ = (sys.info() or {}).tick_hz or 100
+
 local ERRORS = { ["end"] = con.ERR_END or con.ERR_NO_READER,
                  busy = con.ERR_BUSY, bad_op = con.ERR_BAD_OP }
 
 local function reply_to(token, reply)
   if reply.error then reply = { error = ERRORS[reply.error] or con.ERR_BAD_OP } end
   pcall(sys.reply_raw, token, con.encode_reply(reply))
+end
+
+-- The grid's rows and columns: as many cells of the monospace face as the
+-- console holds, inside its padding.
+local function grid_size()
+  local face = size:face()
+  local MH = math.max(1, gfx.height(face))
+  local MW = math.max(1, gfx.measure("0", face))
+
+  return math.max(1, (view.h - 2 * PAD_Y) // MH), math.max(1, (view.w - 2 * PAD_X) // MW)
+end
+
+-- The keys and answers waiting, to the program's RAW, at most what a reply
+-- holds; or the news that the window changed size.
+offer_keys = function()
+  local raw = grid and grid.raw
+
+  if not raw then return end
+
+  local rows, cols = grid.t:size()
+
+  if grid.pending ~= "" then
+    local take = grid.pending:sub(1, 64)
+    local list = {}
+
+    for i = 1, #take do list[i] = take:byte(i) end
+    grid.pending = grid.pending:sub(65)
+    grid.raw = nil
+    reply_to(raw.token, { keys = list, rows = rows, cols = cols })
+  elseif grid.resized then
+    grid.resized = false
+    grid.raw = nil
+    reply_to(raw.token, { keys = {}, resized = 1, rows = rows, cols = cols })
+  end
+end
+
+enter_grid = function(group)
+  local rows, cols = grid_size()
+  local face = size:face()
+  local sw, sh = gfx.screen():size()
+  local most_rows = math.max(rows, math.min(400, sh // math.max(1, gfx.height(face))))
+  local most_cols = math.max(cols, math.min(1000, sw // math.max(1, gfx.measure("0", face))))
+
+  if grid and grid.group == group then return end
+
+  local t, why = vtkit.new(rows, cols, most_rows, most_cols)
+
+  if not t then
+    print("terminal: no grid: " .. tostring(why))
+    return
+  end
+
+  grid = { t = t, group = group, pending = "", resized = false }
+  print(("terminal: a grid, %d by %d, for %s"):format(rows, cols, tostring(group.label)))
+end
+
+-- Back to lines, with what the grid last showed said in the log - its
+-- rows that are not blank - for whoever reads it after: a suite, or a
+-- person wondering what a program drew.
+leave_grid = function(group)
+  if not (grid and grid.group == group) then return end
+
+  local rows, cols = grid.t:size()
+  local r0, c0 = grid.t:cursor()
+
+  print(("terminal: lines again, after a grid of %d by %d, the cursor at %d,%d")
+        :format(rows, cols, r0, c0))
+
+  for r = 0, rows - 1 do
+    local text = grid.t:text(r)
+
+    if text ~= "" then print(("terminal grid %d: %s"):format(r, text)) end
+  end
+
+  if grid.raw then reply_to(grid.raw.token, { keys = {} }) end
+  grid = nil
 end
 
 local function carry(group, acts)
@@ -367,7 +507,7 @@ local function carry(group, acts)
       pcall(sys.kill, group.stages[act[2]].id)
     elseif act[1] == "console" then
       if act[3] == "raw" then
-        console_raw = { token = act[2], group = group }
+        console_raw = { token = act[2], group = group, deadline = group.raw_deadline }
       else
         console_reader = { token = act[2], group = group }
       end
@@ -384,11 +524,44 @@ local function handle(group, k, bytes, who)
     return
   end
 
+  -- What a grid's program writes is the terminal's to read, and what the
+  -- terminal answers - where the cursor is, what it is - goes back to the
+  -- program as keys would.
+  if req.op == con.WRITE and grid and grid.group == group and k == #group.stages then
+    grid.t:feed(req.text)
+    grid.fed = (grid.fed or 0) + 1
+    grid.pending = grid.pending .. grid.t:reply()
+    reply_to(who, {})
+    offer_keys()
+    return
+  end
+
   if req.op == con.WRITE then
     carry(group, group.p:request(k, "write", who, req.text,
                                  (req.colour ~= 0) and req.colour or nil))
     return
   end
+
+  if (req.op == con.SIZE or req.op == con.GRID) and k == #group.stages then
+    if req.op == con.GRID then
+      if req.ticks ~= 0 then enter_grid(group) else leave_grid(group) end
+    end
+
+    local rows, cols = grid_size()
+
+    reply_to(who, { rows = rows, cols = cols })
+    return
+  end
+
+  if req.op == con.RAW and grid and grid.group == group then
+    grid.raw = { token = who, deadline = (req.ticks > 0)
+                 and (sys.ticks() + req.ticks * COUNTER_HZ // TICK_HZ) or nil }
+    offer_keys()
+    return
+  end
+
+  group.raw_deadline = (req.op == con.RAW and req.ticks > 0)
+                       and (sys.ticks() + req.ticks * COUNTER_HZ // TICK_HZ) or nil
 
   if req.op == con.READ then op = "read"
   elseif con.RAW and req.op == con.RAW then op = "raw"
@@ -482,6 +655,7 @@ local function finish_group(group)
 
   if console_reader and console_reader.group == group then console_reader = nil end
   if console_raw and console_raw.group == group then console_raw = nil end
+  leave_grid(group)
 
   group.done = true
 end
@@ -888,8 +1062,34 @@ local function line_typed(text)
   start_job(function() sh:line(text, true) end)
 end
 
+-- The VT Kit's names for the keys the kit numbers -1 to -22, in order.
+local VT_KEYS = { "up", "down", "right", "left", "home", "end", "pageup", "pagedown",
+                  "insert", "delete", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8",
+                  "f9", "f10", "f11", "f12" }
+
 local function key(c)
   awake_until = sys.ticks() + AWAKE_SPAN
+
+  -- **A grid's program has every key**, as a terminal sends it - the arrows
+  -- in the mode it asked for, Control-C as a byte - held until its RAW.
+  if grid then
+    local b
+    local k, mods = keys.parts(c)
+    local name = VT_KEYS[-k]
+
+    if name then
+      b = grid.t:key(name, mods & (keys.SHIFT | keys.ALT | keys.CTRL))
+    else
+      b = bytes_of(c)
+    end
+
+    if b then
+      grid.pending = grid.pending .. b
+      offer_keys()
+    end
+
+    return true
+  end
 
   -- A program reading keys has them, as they are.
   if console_raw then
@@ -988,6 +1188,35 @@ function win:on_key(c) return key(c) end
 -- what `on_frame` is for - and so does waking the line that waits for them.
 function win:on_frame()
   local changed = serve_consoles()
+  local now = sys.ticks()
+
+  -- A RAW that asked to wait no longer than it has: answered with nothing.
+  if console_raw and console_raw.deadline and now >= console_raw.deadline then
+    reply_to(console_raw.token, { keys = {} })
+    console_raw = nil
+  end
+
+  if grid and grid.raw and grid.raw.deadline and now >= grid.raw.deadline then
+    local rows, cols = grid.t:size()
+
+    reply_to(grid.raw.token, { keys = {}, rows = rows, cols = cols })
+    grid.raw = nil
+  end
+
+  -- The window, or its text size, changed: the grid follows, and its
+  -- program hears at its next RAW - or now, if it is waiting in one.
+  if grid then
+    local rows, cols = grid_size()
+    local r0, c0 = grid.t:size()
+
+    if rows ~= r0 or cols ~= c0 then
+      grid.t:resize(rows, cols)
+      grid.resized = true
+      changed = true
+      print(("terminal: the grid resized to %d by %d"):format(grid.t:size()))
+      offer_keys()
+    end
+  end
 
   if job and job_wait then
     if job_wait.group and job_wait.group.done then
@@ -1018,6 +1247,9 @@ function win:on_frame()
 
   -- Awake while somebody might be blocked on an answer, asleep otherwise.
   win.poll_wait_ticks = (#groups > 0 or sys.ticks() < awake_until) and 1 or nil
+
+  -- A grid's program wrote: drawn.
+  if grid and grid.drawn ~= grid.fed then grid.drawn, changed = grid.fed, true end
 
   return changed
 end

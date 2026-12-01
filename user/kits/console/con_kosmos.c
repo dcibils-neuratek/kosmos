@@ -161,6 +161,13 @@ static int l_decode_reply(lua_State *L)
     lua_pushboolean(L, rep.seen != 0);
     lua_setfield(L, -2, "seen");
 
+    lua_pushinteger(L, (lua_Integer)rep.rows);
+    lua_setfield(L, -2, "rows");
+    lua_pushinteger(L, (lua_Integer)rep.cols);
+    lua_setfield(L, -2, "cols");
+    lua_pushboolean(L, rep.resized != 0);
+    lua_setfield(L, -2, "resized");
+
     /* Clamped on the way out as well as on the way in. The struct arrived
      * from another process, and a length longer than the field it describes
      * is exactly the thing a declared shape is here to stop. */
@@ -260,6 +267,9 @@ static int l_encode_reply(lua_State *L)
 
     rep.error = field_u32(L, 1, "error", CON_OK);
     rep.seen  = field_u32(L, 1, "seen", 0);
+    rep.rows  = field_u32(L, 1, "rows", 0);
+    rep.cols  = field_u32(L, 1, "cols", 0);
+    rep.resized = field_u32(L, 1, "resized", 0);
 
     lua_getfield(L, 1, "line");
 
@@ -615,6 +625,8 @@ void kosmos_console_kit(lua_State *L)
     set_int(L, "POINTER", CON_OP_POINTER);
     set_int(L, "POLL",    CON_OP_POLL);
     set_int(L, "RAW",     CON_OP_RAW);
+    set_int(L, "SIZE",    CON_OP_SIZE);
+    set_int(L, "GRID",    CON_OP_GRID);
 
     set_int(L, "OK",             CON_OK);
     set_int(L, "ERR_BUSY",       CON_ERR_BUSY);

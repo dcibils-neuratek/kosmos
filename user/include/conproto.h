@@ -57,6 +57,28 @@
  */
 #define CON_OP_RAW      9u
 
+/*
+ * **A terminal's size, and a grid** (`docs/ssh.md` S7). SIZE answers how
+ * many rows and columns the console shows, in the reply's `rows` and
+ * `cols`. GRID with `ticks` 1 asks for xterm's escape sequences to be
+ * drawn as a terminal draws them - a grid of cells, a cursor that moves,
+ * the alternate screen - until GRID with 0, or until the program ends; it
+ * answers the size as SIZE does. A Terminal window answers both. The
+ * machine's own console is lines and answers `CON_ERR_BAD_OP`, which a
+ * program takes as "lines, here".
+ *
+ * **And RAW waits as long as `ticks` says**, when it is not 0: answered
+ * then with no keys if nobody typed, so a program that also waits on
+ * something else - `ssh`, on the network - comes back to it. A RAW is
+ * also answered at once, with no keys and `resized` set, when a grid's
+ * window changes size; the reply's `rows` and `cols` are the new size.
+ * That is the pulse the design named: a program on a console waits in
+ * RAW, so RAW coming back is how it hears, and it needs no second
+ * endpoint to wait on.
+ */
+#define CON_OP_SIZE     10u
+#define CON_OP_GRID     11u
+
 #define CON_OK              0u
 #define CON_ERR_BUSY        1u   /* the console already has a reader */
 #define CON_ERR_NO_POINTER  2u
@@ -196,6 +218,10 @@ struct con_reply {
     /* What the buttons did since the last `wait`, in order, and how many
      * did not fit anywhere along the way. */
     uint32_t nclicks, clicks_lost;
+
+    /* SIZE, GRID and RAW: the console's rows and columns, and whether a
+     * RAW came back because they changed (`CON_OP_SIZE`, above). */
+    uint32_t rows, cols, resized;
 
     uint8_t          keys[CON_KEYS_MAX];
     struct con_key   events[CON_EVENTS_MAX];

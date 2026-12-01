@@ -622,6 +622,7 @@ SUITES = [
     # a command and its exit status, a terminal and Control-C, the wait
     # after three wrong, a key removed.
     Suite("x86-sshd", ["python3", "tools/run_sshd.py", X86], x86=True),
+    Suite("x86-vt", ["python3", "tools/run_vt.py", X86], x86=True),
 
     # **Randomness, from every source a machine can have and none** (HTTPS
     # step 1): virtio-rng on both boards, RDRAND on x86's `max` processor,

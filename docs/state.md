@@ -420,7 +420,11 @@ lock.
 - **0.12.173, SSH in the windows** (S6): the Servers window's SSH row,
   started at boot when kept; Preferences' Lock page shows the host key
   and the keys let in, with Remove and a field to paste one. 18.1079.
-- **Next**: SSH's S7 and S8; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
+- **0.12.174, a terminal in the Terminal** (S7): the VT Kit (391 host
+  checks against recorded vi, less and top), a program's grid in the
+  Terminal on `CON_OP_GRID`, the console's size, RAW with a time limit
+  and a resize. `x86-vt`. 18.1080.
+- **Next**: SSH's S8, the client; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
   when Diego wants to try the login there.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about

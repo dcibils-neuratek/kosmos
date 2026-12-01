@@ -13440,7 +13440,9 @@ a roadmap question; nothing decided. What it would take, honestly:
   SFTP, built in 0.12.172** (18.1078): `scp`, `scp -r` and `sftp` from the
   Mac, the file bytes through a region. **S6, built in 0.12.173**
   (18.1079): SSH's row in the Servers window, and *Over the network* on
-  Preferences' Lock page - the host key, the keys let in, Remove, paste.
+  Preferences' Lock page - the host key, the keys let in, Remove, paste. **S7, built in 0.12.174** (18.1080): the VT Kit,
+  the Terminal's grid, `CON_OP_SIZE` and `CON_OP_GRID`, RAW with a time
+  limit and a resize.
 - **Get Info**, and editing attributes from the desktop. The query engine
   works and nothing writes an attribute, so the search box finds only what
   `attr` put there.

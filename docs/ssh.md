@@ -370,7 +370,25 @@ next is written.
 - **S7. A terminal in the Terminal**: the VT Kit, held to sessions of
   `vi`, `top` and `less` recorded from an xterm, in `tools/test_vt.c`; the
   Terminal's grid; `CON_OP_SIZE` and its pulse. A suite runs a program that
-  writes escape sequences in the Terminal and compares the screen.
+  writes escape sequences in the Terminal and compares the screen. **Built on 1 December.** The VT Kit is `user/kits/vt/` - Paul
+  Williams' DEC parser into two grids of cells, written in a lane - held
+  by `tools/test_vt.c` to `vi`, `less` and `top` recorded under
+  `TERM=xterm-256color` (`tools/vt/`), whole and a byte at a time, and to
+  five megabytes of noise; `vt_kosmos.c` gives Lua a terminal and a row's
+  *runs*, cells of one look each, so the Terminal draws a run with a fill
+  and a text call. The console protocol has `CON_OP_SIZE`, and
+  `CON_OP_GRID`, which a program sends to have the Terminal draw it as a
+  grid until it asks for lines again or ends. **The pulse became RAW
+  coming back**: a program on a console waits in RAW, so a resize answers
+  that RAW at once with no keys, `resized` set and the new size, and RAW
+  takes a time limit in `ticks`, so `ssh` can wait on keys and the
+  network both - a pulse would have needed a second endpoint and a way to
+  wait on two, which a Lua program here does not have. The machine's own
+  console is lines and answers both with `CON_ERR_BAD_OP`. The suite is
+  `x86-vt`: a probe asks for a grid, writes escape sequences, asks where
+  the cursor is, reads a key and the Up arrow, and the rows the Terminal
+  showed are compared, with the red of a background looked for on the
+  screen.
 - **S8. `ssh`, the client**: to `sshd` on the same machine in the suite;
   `vi` in a Linux sandbox reached over SSH, edited and saved, in the
   Terminal; and the Mac's own sshd when Remote Login is on there, by hand.

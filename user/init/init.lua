@@ -1653,7 +1653,8 @@ local function new_namespace()
       if CON then
         CON_OPS = { write = CON.WRITE, read = CON.READ, keys = CON.KEYS,
                     wait = CON.WAIT, pointer = CON.POINTER,
-                    poll = CON.POLL, raw = CON.RAW }
+                    poll = CON.POLL, raw = CON.RAW, size = CON.SIZE,
+                    grid = CON.GRID }
       end
     end
 
@@ -1963,7 +1964,13 @@ local function new_namespace()
     if op == "read"    then return { ok = true, value = rep.line } end
     if op == "keys"    then return { ok = true, value = rep.keys } end
     if op == "poll"    then return { ok = true, value = rep.seen } end
-    if op == "raw"     then return { ok = true, value = rep.keys } end
+    if op == "raw"     then
+      return { ok = true, value = rep.keys, resized = rep.resized,
+               rows = rep.rows, cols = rep.cols }
+    end
+    if op == "size" or op == "grid" then
+      return { ok = true, rows = rep.rows, cols = rep.cols }
+    end
     if op == "pointer" then return { ok = true, value = rep.pointer } end
 
     if op == "wait" then
@@ -4513,15 +4520,39 @@ local function new_namespace()
   -- of the caller's own (`/Kosmos/Libraries/shell/lineedit.lua`). A
   -- terminal window answers it with the keys typed into the window.
   --
-  function ns.raw_keys(path)
-    local r, e = request("raw", path)
+  --
+  -- `ticks`, when given, is the longest it waits, in scheduler ticks: then
+  -- it may hand back nothing. Its second value is true when it came back
+  -- because a terminal's window changed size, with the new rows and columns
+  -- after it (`CON_OP_SIZE`, `docs/ssh.md` S7).
+  --
+  function ns.raw_keys(path, ticks)
+    local r, e = request("raw", path, ticks and { ticks = ticks } or nil)
     if not r then return nil, e end
 
     local bytes = {}
 
     for i, b in ipairs(r.value or {}) do bytes[i] = string.char(b) end
 
-    return table.concat(bytes)
+    return table.concat(bytes), r.resized == true, r.rows, r.cols
+  end
+
+  --
+  -- **A terminal's rows and columns** (`CON_OP_SIZE`), or nil and why - the
+  -- machine's own console is lines, and says so. `ns.console_grid(path,
+  -- true)` asks the Terminal to draw xterm's escape sequences as a grid
+  -- until `false`, or until the program ends, and answers the same.
+  --
+  function ns.console_size(path)
+    local r, e = request("size", path)
+    if not r then return nil, e end
+    return r.rows, r.cols
+  end
+
+  function ns.console_grid(path, on)
+    local r, e = request("grid", path, { ticks = on and 1 or 0 })
+    if not r then return nil, e end
+    return r.rows, r.cols
   end
 
 

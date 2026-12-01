@@ -45663,3 +45663,39 @@ managed on Preferences' Lock page, without the prompt.
 **One thing on the way:** `wm.lua`'s main chunk is at Lua's 200 locals,
 and the handlers' two locals failed `luacheck` with "too many local
 variables". They live in a `do` block of their own.
+
+## 18.1080 A terminal in the Terminal - SSH S7
+
+**In short.** A program can ask the Terminal to behave as a real
+terminal: it says so, the Terminal tells it how many rows and columns it
+has, and from then on cursor movement, colours, reverse video and the
+cursor's position report are drawn and answered as an xterm would. This
+is what `vi` on another machine needs through `ssh` (S8).
+
+- **The VT Kit on the Mac.** `test_vt`, 391 checks: the parser's states,
+  wrapping, scrolling regions, the alternate screen, wide characters, and
+  `vi`, `less` and `top` recorded from an xterm under
+  `TERM=xterm-256color`, replayed whole and a byte at a time to the same
+  screen; then five megabytes of noise with the invariants held after
+  every chunk. Its negative control, made in the lane, broke the
+  pending-wrap state and five checks failed. `test_vt_x86` builds; it
+  runs once Rosetta does.
+- **`x86-vt`, 10 checks**, a new suite of 35 s. A probe opened in a
+  Terminal asks for a grid, writes its size, HELLO at row 5 column 10,
+  INVERSE in reverse video, six red cells, and `ESC [ 6 n`; the answer,
+  `ESC[7;15R`, comes back as keys. The harness finds the red (0xcd0000)
+  on the screen, types `q` and Up, which arrive as `qESC[A`, and a RAW of
+  twenty ticks comes back empty after twenty ticks by the guest's own
+  rate. The rows the Terminal logs when it goes back to lines are
+  compared. **Control** `--lines`: the probe never asks for a grid, and
+  the five row checks fail.
+- **One fault in the suite, not the system:** its first run expected 20
+  ticks to be 200 ms, a tick rate of 100. The guest runs faster (89 ms),
+  and the probe now says what twenty of its ticks are.
+
+**The gate** (`make test`, 181 suites, 1118 s): every suite passed but
+five. Four are Rosetta's - `host`, `x86-formats`, `x86-mediakit`,
+`x86-skia` hang in state U until the Mac is restarted - and
+`x86-film-load` ran dry once, as it has about half its runs since 0.12.21
+(18.1050), alone too. `x86-usb-3` was starved under the others' load and
+passed alone.

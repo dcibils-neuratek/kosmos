@@ -417,6 +417,8 @@ suite("arm-telnetd x86-telnetd", "app", ["program:telnetd", "lib:remoteshell.lua
 suite("x86-sshd", "app", ["program:sshd", "program:ssh-keys", "kit:ssh", "lib:remoteshell.lua",
                           "server:keyring", "program:locktest"],
       "run_sshd.py: sshd and the Mac's ssh - keys, password, commands, exit codes, a terminal, waits")
+suite("x86-vt", "app", ["app:terminal", "kit:vt", "kit:console", "lib:shell/pipes.lua"],
+      "run_vt.py: a program's grid in the Terminal - escape sequences, the cursor's report, keys, RAW's wait")
 suite("arm-servers x86-servers", "app",
       ["app:servers", "lib:netprogram.lua", "program:telnetd", "program:httpd", "program:vncd",
        "files:tools/kosmos_vnc.py", "app:calc", "app:about", "app:groove", "app:terminal"],
