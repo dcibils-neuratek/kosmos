@@ -3,7 +3,6 @@
 -- kosmos: icon Misc_Book
 -- kosmos: name Reader
 -- kosmos: section Work
--- kosmos: opens md
 -- A markdown viewer: manuals and tutorials, inside the system they describe.
 --
 --   wm reader                     the guide that ships in the image

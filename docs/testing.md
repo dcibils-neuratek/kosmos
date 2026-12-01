@@ -45817,3 +45817,21 @@ one GL Demos entry comes back on Zink after G4.
 - **`x86-tcc`, `x86-display-3`, `host`** pass unchanged. The push
   screenshot and the Book's desktop picture open Solar System where they
   opened GL Gears.
+
+## 18.1085 Three header faults - the app review's R3
+
+**In short.** Launcher Editor is out of the menu, since it edits a
+launcher and opens nothing without one; it still opens from a launcher's
+Open with. Flight says it is a game, so game mode gives it a core of its
+own as it gives Doom and Quake. And only Text Editor opens Markdown;
+Reader becomes its read view in R5.
+
+- **`host`, `test_filetypes.lua`, 63 checks**, four new: each installed
+  game's own header (Flight, Doom, Quake, Quake III) read with the
+  function game mode uses says `kind game`; and `.md` is offered to Text
+  Editor alone. **Control**: the same test over 0.12.180's headers fails
+  both, Flight's kind `nil` and `.md` offered to `texteditor,reader`.
+- **`x86-queries`, 38 checks**: Launcher Editor is not in the shipped
+  menu.
+- **`x86-display-3`**: the launcher editor's Save and Hide, opened on a
+  launcher, as before.

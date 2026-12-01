@@ -1148,7 +1148,9 @@ actions, with the files it names):
   screenshot.
 - **R3. The header bugs**: Launcher Editor out of the menu (it opens
   nothing without a launcher), Flight `kind game` for game mode,
-  Shortcuts a section, one application for `.md`.
+  Shortcuts a section, one application for `.md`. **Built in 0.12.181**:
+  Shortcuts' section came with R1; held by `test_filetypes.lua` (Flight a
+  game, Text Editor alone for `.md`) and `x86-queries`.
 - **R4. The fixtures out of the menu** - Plasma, Hello Window, Window
   Latency, Stuck Window, `section none` - and a suite for Stuck Window.
 - **R5. The merges**: Reader into Text Editor; Clock and Adopt into one

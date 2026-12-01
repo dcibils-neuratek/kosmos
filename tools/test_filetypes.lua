@@ -300,8 +300,11 @@ check(types.opener("/Home/Documents/notes.md") == "texteditor",
 
 local md = types.openers("md")
 
-check(#md == 2 and md[1] == "texteditor" and md[2] == "reader",
-      "Reader is still offered for a .md, after Text Editor: "
+-- One application opens Markdown since the app review's R3 (1 December
+-- 2026): Text Editor, which writes it and styles it as typed. Reader was
+-- offered after it until then, and becomes Text Editor's read view (R5).
+check(#md == 1 and md[1] == "texteditor",
+      "something beside Text Editor is offered for a .md: "
       .. table.concat(md, ","))
 
 check(types.opener("/Home/boot.log") == "texteditor",
@@ -445,6 +448,24 @@ do
         .. tostring(jetski and jetski.program))
   check(list[1] and list[1].system, "a system application is not listed first")
   check(stray == nil, "a file in /Kosmos/Apps was taken for a folder: " .. tostring(stray))
+end
+
+-- **A game is a game by its header** (the app review's R3, 1 December
+-- 2026): game mode reads `kind` with this same function (`wm/gamemode.lua`),
+-- and Flight said nothing, so it was the one game that never had it. Each
+-- installed game's own header, read from the tree.
+do
+  for _, file in ipairs({ "user/installed/Flight/flight.lua", "user/installed/Doom/doom.lua",
+                          "user/installed/Quake/quake.lua", "user/installed/Quake3/quake3.lua" }) do
+    local f = io.open(file)
+    local source = f and f:read("a") or ""
+
+    if f then f:close() end
+    check(types.declared(source, "kind") == "game",
+          file .. " does not say it is a game, so game mode passes it by: "
+          .. tostring(types.declared(source, "kind")))
+  end
+
 end
 
 if failed == 0 then

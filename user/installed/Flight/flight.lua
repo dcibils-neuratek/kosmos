@@ -6,6 +6,7 @@
 -- kosmos: name Flight
 -- kosmos: icon App_Generic
 -- kosmos: section Games
+-- kosmos: kind game
 -- kosmos: needs tiles audio
 -- kosmos: image k3dvk.elf
 -- kosmos: image on intel-gpu k3dvk-anv.elf
