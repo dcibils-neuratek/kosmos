@@ -33,6 +33,12 @@
 #define SSHKEY_OP_LIST     4u  /* the key at `index`, its name, and `count` of them */
 #define SSHKEY_OP_ADD      5u  /* `key` let in as `name`; a key already in is renamed */
 #define SSHKEY_OP_REMOVE   6u  /* `key` no longer let in */
+#define SSHKEY_OP_REKEY    7u  /* a new host key made, the old one gone; the new
+                               * public half in `key` (the Servers window's
+                               * *Make a new key*, `docs/servers-rework.html`) */
+#define SSHKEY_OP_USED     8u  /* `key` has just signed somebody in: its `used`
+                               * date kept. `sshd`'s kit says so after the
+                               * signature, never on a key merely offered */
 
 #define SSHKEY_NAME_MAX   64u
 
@@ -50,6 +56,9 @@ struct sshkey_reply {
     uint8_t  key[32];               /* HOST: the public half; LIST: the key */
     char     name[SSHKEY_NAME_MAX]; /* LIST, ALLOWED */
     uint8_t  sig[64];               /* SIGN */
+    uint64_t added;                 /* LIST: when it was let in, seconds since 1970;
+                                     * 0 for a key let in before dates were kept */
+    uint64_t used;                  /* LIST: when it last signed somebody in; 0: never */
 };
 
 #define SSHKEY_ERR_BAD_OP   1u
@@ -58,6 +67,6 @@ struct sshkey_reply {
 #define SSHKEY_ERR_DISK     4u      /* it could not be written; nothing changed */
 
 _Static_assert(sizeof(struct sshkey_request) == 136, "sshkey_request has no padding");
-_Static_assert(sizeof(struct sshkey_reply) == 168, "sshkey_reply has no padding");
+_Static_assert(sizeof(struct sshkey_reply) == 184, "sshkey_reply has no padding");
 
 #endif /* KOSMOS_SSHKEYPROTO_H */

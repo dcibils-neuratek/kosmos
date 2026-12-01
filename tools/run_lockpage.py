@@ -16,9 +16,16 @@ in at boot.
   3. **Measure**: the page shows what a check costs on this machine.
   4. **Remove...**: the password, and the page says there is none; the
      Set Password... button is back.
-  5. **Over the network** (`docs/ssh.md` S6): the page shows the machine's
-     SSH key as `sshd` does; a key of the Mac's own, its line typed into
-     the field, is let in and listed with a Remove, and Remove takes it out.
+  5. **SSH's keys, from the Lock page to the Servers window**
+     (`docs/servers-rework.html`): the Lock page's *Open Servers* opens
+     Servers on SSH's page, which shows the machine's key as `sshd` does;
+     *Add a key...* lets a key of the Mac's own in from its pasted line,
+     listed with a Remove, and Remove takes it out; *Make a key...* makes a
+     pair for "thinkpad", whose private file in `/Home/Keys` OpenSSH's
+     `ssh-keygen` reads and OpenSSH's `ssh` signs in to this machine's
+     `sshd` with - and the page then says when it was last used; and *Make
+     a new key...* gives the machine a new host key, which `sshd` offers
+     from the next connection.
 
 Its control is `--cancel`: Change's sheet is closed with Escape instead of
 answered, so step 1 fails.
@@ -92,10 +99,11 @@ def main():
     R.X86_ARGS = R.without_word(R.X86_ARGS, "lock")
     R.QEMU_ARGS = R.without_word(R.QEMU_ARGS, "lock")
     extra = ["-fw_cfg", "name=opt/kosmos/locktest,string=1",
-             # sshd, for step 5's host key; nothing connects to it.
+             # sshd, for step 5: its host key, and OpenSSH signing in.
              "-fw_cfg", "name=opt/kosmos/sshd,string=22"]
-    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
-    guest = S.boot(image, telnet, web, extra=extra)
+    telnet, web = random.randint(20000, 40000), random.randint(40001, 50000)
+    sshp = random.randint(50001, 60000)
+    guest = S.boot(image, telnet, web, extra=extra, more="hostfwd=tcp::%d-:22" % sshp)
     size = {}
     win = {}
 
@@ -271,32 +279,128 @@ def main():
               guest.seen[mark:])
         time.sleep(1.5)
 
-        # 5. Over the network: the host key, a key let in, and removed.
+        # 5. SSH's keys: the Lock page's way to Servers, then its SSH page.
         host = re.search(r"sshd: on port \d+, at \S+, host key (\S+)", guest.seen)
-        page = re.findall(r"preferences ssh: host (\S+), 0 keys let in", guest.seen)
-        check(host is not None and page and page[-1] == host.group(1),
-              "the page's SSH key was not sshd's", guest.seen[-3000:])
+        mark = len(guest.seen)
+        way = place(r"preferences ssh open servers at (\d+),(\d+)", 0)
+        if way:
+            click(*way)
+        opened = K.wait_line(guest, r"wm: window Servers at (\d+),(\d+) (\d+)x(\d+)", mark, 30)
+        page = K.wait_line(guest, r"servers: ssh - host (\S+), 0 keys let in", mark, 30)
+        check(way is not None and opened is not None and page is not None and host is not None
+              and page.group(1) == host.group(1),
+              "Open Servers did not show SSH's page with sshd's key", guest.seen[mark:])
+        srv = {"x": int(opened.group(1)), "y": int(opened.group(2))} if opened else {"x": 0, "y": 0}
+
+        def sclick(x, y):
+            guest.mouse_to(*R._to_tablet(srv["x"] + x, srv["y"] + y, size["w"], size["h"]))
+            time.sleep(0.3)
+            guest.mouse_button(True)
+            time.sleep(0.1)
+            guest.mouse_button(False)
+
+        def spress(pattern, since, seconds=20):
+            at = place(pattern, since, seconds)
+            if at:
+                sclick(*at)
+            return at
+
+        # Add a key..., its line pasted, and Remove.
+        time.sleep(1.5)
         line = keyline(work)
         mark = len(guest.seen)
-        field = place(r"preferences ssh field at (\d+),(\d+)", 0)
-        if field:
-            click(*field)
+        added = spress(r"servers: ssh button add at (\d+),(\d+)", 0)
+        sheet = K.wait_line(guest, r"servers: the add key sheet open", mark, 20)
+        if sheet:
             time.sleep(0.5)
             typed_line(guest, line)
             guest.sendkey("ret")
         let = K.wait_line(guest, r"wm: ssh key the-mac let in", mark, 30)
-        listed = place(r"preferences ssh remove the-mac at (\d+),(\d+)", mark, 20)
-        check(field is not None and let is not None and listed is not None
-              and re.search(r"preferences ssh: host \S+, 1 key let in", guest.seen[mark:]),
-              "a key typed into the field was not let in and listed", guest.seen[mark:])
+        listed = place(r"servers: ssh button remove the-mac at (\d+),(\d+)", mark, 20)
+        check(added is not None and sheet is not None and let is not None and listed is not None
+              and re.search(r"servers: ssh - host \S+, 1 key let in", guest.seen[mark:]),
+              "a key pasted into Add a key was not let in and listed", guest.seen[mark:])
         time.sleep(1.5)
         mark = len(guest.seen)
         if listed:
-            click(*listed)
+            sclick(*listed)
         out = K.wait_line(guest, r"wm: ssh key the-mac no longer let in", mark, 30)
-        empty = K.wait_line(guest, r"preferences ssh: host \S+, 0 keys let in", mark, 20)
+        empty = K.wait_line(guest, r"servers: ssh - host \S+, 0 keys let in", mark, 20)
         check(out is not None and empty is not None, "Remove did not take the key out",
               guest.seen[mark:])
+
+        # Make a key... for thinkpad: read by ssh-keygen, signed in with by ssh.
+        time.sleep(1.5)
+        mark = len(guest.seen)
+        made_at = spress(r"servers: ssh button make at (\d+),(\d+)", 0)
+        sheet = K.wait_line(guest, r"servers: the make key sheet open", mark, 20)
+        if sheet:
+            time.sleep(0.5)
+            typed_line(guest, "thinkpad")
+            guest.sendkey("ret")
+        made = K.wait_line(guest, r"servers: a key made for thinkpad, (SHA256:\S+), saved to "
+                           r"/Home/Keys/thinkpad", mark, 30)
+        check(made_at is not None and made is not None
+              and re.search(r"wm: ssh key thinkpad let in", guest.seen[mark:]),
+              "Make a key did not make, save and let in a key for thinkpad", guest.seen[mark:])
+        session = S.connect(telnet)
+        private = os.path.join(work, "thinkpad")
+        try:
+            # Fetched before the file is made, so a fetch that fails does not
+            # leave an empty key at 0644 for ssh-keygen to complain about.
+            body = session.get("/Home/Keys/thinkpad")
+            with open(private, "wb") as f:
+                f.write(body)
+            os.chmod(private, 0o600)
+            pub = session.get("/Home/Keys/thinkpad.pub").decode(errors="replace").strip()
+        except IOError as e:
+            pub = "(%s)" % e
+        read = subprocess.run(["/usr/bin/ssh-keygen", "-y", "-f", private],
+                              capture_output=True, text=True)
+        check(read.returncode == 0 and read.stdout.strip() == pub
+              and pub.endswith(" thinkpad"),
+              "ssh-keygen did not read the private key made as its .pub: %r against %r"
+              % (read.stdout + read.stderr, pub))
+        who = re.findall(r"wm: a password set for this machine, for ([^,\s]+)", guest.seen)
+        user = who[-1] if who else USER
+        opts = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+                "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ConnectTimeout=20"]
+        mark = len(guest.seen)
+        signed = subprocess.run(["/usr/bin/ssh"] + opts + ["-i", private, "-p", str(sshp),
+                                 "%s@127.0.0.1" % user, "pwd"],
+                                capture_output=True, text=True, timeout=90)
+        check(signed.returncode == 0 and "/Home" in signed.stdout,
+              "OpenSSH's ssh did not sign in with the key made: %d %r"
+              % (signed.returncode, signed.stdout + signed.stderr), guest.seen[mark:])
+        # The page made again as the session came and went: the key's date.
+        used = K.wait_line(guest, r"servers: ssh key thinkpad added [1-9]\d* used [1-9]\d*",
+                           mark, 30)
+        check(used is not None, "the page did not say when the key was last used",
+              guest.seen[mark:])
+
+        # Make a new key...: a new host key, offered from the next connection.
+        time.sleep(1.5)
+        mark = len(guest.seen)
+        rekey = spress(r"servers: ssh button rekey at (\d+),(\d+)", 0)
+        sure = place(r"servers: sheet rekey button Make a new key at (\d+),(\d+)", mark, 20)
+        if sure:
+            time.sleep(0.5)
+            sclick(*sure)
+        new = K.wait_line(guest, r"wm: a new ssh host key (SHA256:\S+)", mark, 30)
+        shown = K.wait_line(guest, r"servers: ssh - host (SHA256:\S+), 1 key let in", mark, 20)
+        check(rekey is not None and sure is not None and new is not None and host is not None
+              and new.group(1) != host.group(1) and shown is not None
+              and shown.group(1) == new.group(1),
+              "Make a new key did not give the machine a new host key", guest.seen[mark:])
+        scan = subprocess.run(["/usr/bin/ssh-keyscan", "-t", "ed25519", "-p", str(sshp),
+                               "127.0.0.1"], capture_output=True, text=True, timeout=60)
+        offered = ""
+        if scan.stdout.strip():
+            fp = subprocess.run(["/usr/bin/ssh-keygen", "-l", "-E", "sha256", "-f", "-"],
+                                input=scan.stdout, capture_output=True, text=True)
+            offered = fp.stdout
+        check(new is not None and new.group(1) in offered,
+              "sshd did not offer the new host key: %r" % (offered or scan.stderr))
     finally:
         with open(os.path.join(work, "boot.log"), "w") as f:
             f.write(guest.seen)
@@ -311,8 +415,9 @@ def main():
     print("PASS: Preferences' Lock page, %d checks (the page as the keyring stands, Change "
           "Password... refusing a wrong old one and taking the right one, the new one at "
           "Super+L, signing in at boot turned on by its switch and a cancelled sheet changing "
-          "nothing, a check's cost measured, Remove... and Set Password... back, and the SSH "
-          "key and a key let in and removed)" % checks)
+          "nothing, a check's cost measured, Remove... and Set Password... back, and SSH's "
+          "keys in Servers: a key added and removed, one made that OpenSSH reads and signs "
+          "in with, and a new host key that sshd offers)" % checks)
     return 0
 
 

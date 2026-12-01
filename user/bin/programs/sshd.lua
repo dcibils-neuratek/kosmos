@@ -4,6 +4,8 @@
 --
 --   sshd            on port 22
 --   sshd 2222       on that one
+--   sshd 22 keys    a key only: every password refused (the Servers
+--                   window's *Sign in with*, `docs/servers-rework.html`)
 --
 -- From the Mac: `ssh diego@<address>`, or `ssh diego@<address> uname` for
 -- one command and its exit code.
@@ -42,6 +44,7 @@ local words = {}
 for w in tostring(args or ""):gmatch("%S+") do words[#words + 1] = w end
 
 local port = tonumber(words[1]) or 22
+local keys_only = words[2] == "keys"
 
 if not ssh_door then
   print("sshd: not handed the keyring's ssh door - started by something "
@@ -79,12 +82,20 @@ local function publish()
 
   for _, c in ipairs(connections) do
     for _, ch in pairs(c.chans) do
+      -- What the Servers window says of it: who, how they signed in, and
+      -- whether it is a terminal, a command or files.
       list[#list + 1] = { from = ipv4.text(c.from), cwd = ch.sh and ch.sh.cwd,
-                          running = ch.sh and ch.sh.running_name }
+                          running = ch.sh and ch.sh.running_name,
+                          user = c.user, how = c.how, key = c.key_name, since = ch.since,
+                          kind = ch.sftp and "files" or ch.pty and "terminal"
+                                 or ch.sh and "command" or "session" }
     end
   end
 
-  net:publish{ sessions = list, fingerprint = fingerprint, port = port }
+  -- Asked again each time: the Servers window's *Make a new key* changes it
+  -- in the keyring, and the next connection is answered with the new one.
+  fingerprint = ssh.host(ssh_door) or fingerprint
+  net:publish{ sessions = list, fingerprint = fingerprint, port = port, keys_only = keys_only }
 end
 
 --------------------------------------------------------------------------
@@ -427,15 +438,23 @@ local function happened(c, ev)
     c.chans[ev.chan] = c.chans[ev.chan] or { id = ev.chan, out = "", partial = "" }
     c.chans[ev.chan].sftp = true
     net:note(ipv4.text(c.from) .. "  files, by SFTP")
+  elseif ev.type == "password" and keys_only then
+    -- Refused without being looked at: the keyring is never asked, so a
+    -- guess costs nothing here and teaches nothing.
+    print(("sshd: %s: a password refused, keys only"):format(ipv4.text(c.from)))
+    c.ssh:auth(false)
   elseif ev.type == "password" then
     check(c, ev.user, ev.password)
   elseif ev.type == "signed_in" then
     c.user = ev.user
+    c.how = ev.how
+    c.key_name = ev.key
     print(("sshd: %s signed in as %s, by %s%s"):format(ipv4.text(c.from), ev.user, ev.how,
           ev.key and (" (" .. ev.key .. ")") or ""))
     net:note(ipv4.text(c.from) .. "  signed in, by " .. ev.how)
   elseif ev.type == "open" then
-    c.chans[ev.chan] = { id = ev.chan, out = "", partial = "" }
+    c.chans[ev.chan] = { id = ev.chan, out = "", partial = "",
+                         since = (fs.read("/Devices/clock") or {}).epoch }
     publish()
   elseif not ch then
     return

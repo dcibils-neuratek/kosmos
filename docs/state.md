@@ -429,6 +429,14 @@ lock.
   `/Home/Settings/SSH/known_hosts`, a changed one refused; the password
   asked only after the key is proved. `x86-ssh`. 18.1081. Left from S8:
   `vi` in a Linux sandbox over SSH, and the Mac's sshd by hand.
+- **0.12.178, the Servers window reworked** (S9, `docs/servers-rework.html`):
+  a page a server, each with its protocol; SSH's page with the port, key
+  only or password, this machine's key (Copy, Make a new key), the keys
+  let in with their dates, Make a key and Add a key; the Lock page opens
+  it. 18.1082. Left: `ui.cards` scrolling (the window is 900 tall for now).
+- **After it, agreed 1 December**: the icon sheet (a dozen icons in two or
+  three styles, for Diego to choose), then the app review R1-R10
+  (`docs/apps-review.md`), one revision each, R9 designed first.
 - **Next**: the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
   when Diego wants to try the login there.
 

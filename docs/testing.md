@@ -45739,3 +45739,43 @@ six. Four are Rosetta's - `host`, `x86-formats`, `x86-mediakit`,
 `x86-skia` hang until the Mac is restarted. `arm-sandboxwin` hung and
 `x86-player` heard its tone at 994.33 Hz once under the others' load;
 both passed alone (19 and 25 checks).
+
+## 18.1082 The Servers window reworked - SSH S9
+
+**In short.** The Servers window has a page for each server - Web, SSH,
+Telnet, Screen sharing, File sharing - and each page says which protocol
+it speaks. SSH's page holds everything SSH needs: the port, whether a
+password or only a key signs in, this machine's key with *Copy* and *Make
+a new key...*, the keys let in with when each was added and last used, and
+*Make a key...* and *Add a key...* for another machine. The Lock page in
+Preferences now opens it.
+
+- **`host`, the SSH Kit's 72 checks**, eight of them new: the key files
+  *Make a key...* writes, a public line and an unencrypted
+  `openssh-key-v1` private file, are read by the Mac's own `ssh-keygen -y`
+  and its fingerprint agrees with `ssh-keygen -l`; one byte changed and
+  `ssh-keygen` refuses the file.
+- **`x86-lockpage`, 25 checks**, its step 5 rewritten for the window:
+  Preferences' *Open Servers* opens the SSH page; a key pasted in is let
+  in and removed; *Make a key...* for `thinkpad` saves
+  `/Home/Keys/thinkpad` and its `.pub`, the Mac's `ssh-keygen` reads the
+  private file back to the same public line, and the Mac's `ssh` signs in
+  with it (`BatchMode`, so no password could have helped); the key's
+  *used* date is set after that; *Make a new key...* gives a host key
+  `ssh-keyscan` reads with the new fingerprint.
+- **`x86-servers`** waits for the SSH and Telnet pages, which were one.
+- **Two faults on the way.** The SSH page's rows reach about 830 pixels
+  down and the window was 600 tall, so the test's clicks fell below the
+  screen; `ui.cards` does not scroll, so the window is 900 tall and a
+  scrolling page of cards is on the roadmap. And the test made the key's
+  file before fetching it, so a failed fetch left an empty key at 0644
+  for `ssh-keygen` to call unprotected; it fetches first now.
+
+**The gate** (`make test ALL=1`, 189 suites, 1135 s): every suite passed
+but four, none of them near what changed. `x86-jetski` heard its film at
+419 Hz and `x86-player` its album at 994 Hz under the others' load;
+`x86-film-load` and `x86-usb-3` starved as before. Run again, four at a
+time, all passed but `x86-player`, whose tone broke 0.34 s in with three
+machines beside it; alone it passed, 25 checks at 997.00 Hz. Music's
+pitch under a loaded Mac is now three gates running, and worth a look of
+its own.

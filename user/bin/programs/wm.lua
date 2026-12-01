@@ -5061,6 +5061,20 @@ do
              error = fingerprint == nil and tostring(why) or nil }
   end
 
+  -- *Make a new key*, from the Servers window's SSH page
+  -- (`docs/servers-rework.html`): the keyring writes a new host key over
+  -- the old; its fingerprint back.
+  handlers.ssh_rekey = function()
+    local kit = ssh_kit_ready()
+
+    if not kit then return { ok = false, error = "no ssh door" } end
+
+    local host, why = kit.rekey(ssh_door)
+
+    print(("wm: a new ssh host key %s"):format(host and tostring(host) or ("refused: " .. tostring(why))))
+    return { ok = host ~= nil, host = host, error = host == nil and tostring(why) or nil }
+  end
+
   handlers.ssh_forbid = function(req)
     local kit = ssh_kit_ready()
 

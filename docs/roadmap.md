@@ -1119,7 +1119,11 @@ Telnet, Screen sharing, File sharing - each with its protocol marked; and
 on SSH's page this machine's key with *Make a new key*, the keys let in with
 *Remove*, *Add a key* from a paste or a `.pub` file, and *Make a key for
 another machine* (`ssh_make` and `ssh_rekey` at the keyring, new); the Lock
-page's SSH card moved here. Five questions on the page are his.
+page's SSH card moved here. Five questions on the page are his. **Built in
+0.12.178** (`docs/ssh.md` S9). Left: **a page of cards that scrolls** -
+`ui.cards` lays out its rows and does not scroll, so the window was made
+900 tall for SSH's page; a page with more keys than that holds wants the
+wheel and a scrollbar in the kit, as Preferences has its own.
 
 **Every application reviewed and re-sorted - AGREED 1 December 2026.**
 Diego: "we need to resort and review all current apps in kosmos", "some
@@ -1152,6 +1156,18 @@ actions, with the files it names):
   designed first, as every application is.
 - **R10. Icons** for the seventeen on the generic one, and **the comments
   that describe the old drawing path** corrected.
+
+**Kosmos's own icon set - ASKED 1 December 2026, the sheet drawn the same day** (`docs/iconsheet.html`: twelve icons, A Enamel, B Line, C Tile, beside today's Haiku ones; four questions on it are Diego's).
+Diego: "i know we are using haiku icon set but is there a chance we design
+our own icon set for kosmos?", then "yes draw the icon sheet after the
+servers rework". In this order: a sheet of about a dozen icons - Tracker,
+Terminal, Music, Mail, JetSki, Servers, Preferences, a folder, a document,
+a drive and more - in two or three candidate styles on one page in
+`docs/`, for Diego to choose and change; then the chosen style's rules (a
+palette, where the light comes from, the outline, the sizes 16 to 64, and
+how an application's icon differs from a document's and a place's); then
+the set, its source vector in the tree and rendered by the build, the
+seventeen on the generic icon first (the review's R10).
 
 **One door to the Trash - found 8 November 2026, half done.** Xavier's
 Delete failed on a home Tracker had never opened, because putting a file

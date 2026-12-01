@@ -2333,12 +2333,20 @@ static void start(void)
 
 static const char SSH_HOST_PATH[] = "/Keyring/ssh-host-key";
 static const char SSH_KEYS_PATH[] = "/Keyring/ssh-keys";
-static const char SSH_KEYS_MAGIC[8] = { 'K', 'S', 'S', 'H', 'K', 'E', 'Y', '1' };
+/* The list's second shape, since 0.12.178: each key with when it was let
+ * in and when it last signed somebody in. The first, `KSSHKEY1`, had the
+ * key and its name only; a list in it is read with its dates 0 and
+ * written in the second the next time it changes. */
+static const char SSH_KEYS_MAGIC[8] = { 'K', 'S', 'S', 'H', 'K', 'E', 'Y', '2' };
+static const char SSH_KEYS_MAGIC_1[8] = { 'K', 'S', 'S', 'H', 'K', 'E', 'Y', '1' };
 
 struct ssh_allowed {
-    uint8_t key[32];
-    char    name[SSHKEY_NAME_MAX];
+    uint8_t  key[32];
+    char     name[SSHKEY_NAME_MAX];
+    uint64_t added, used;           /* seconds since 1970; 0 when not known */
 };
+
+#define SSH_ALLOWED_1 (32 + SSHKEY_NAME_MAX)    /* a key in the first shape */
 
 static uint8_t ssh_seed[32], ssh_pub[32];
 static bool ssh_have_host;
@@ -2416,16 +2424,22 @@ static void ssh_keys_load(void)
     if (file_size(SSH_KEYS_PATH) < 0 || !file_read(SSH_KEYS_PATH, &r, &bytes)) {
         return;
     }
-    if (bytes < sizeof SSH_KEYS_MAGIC || memcmp(r.at, SSH_KEYS_MAGIC, sizeof SSH_KEYS_MAGIC) != 0
-        || (bytes - sizeof SSH_KEYS_MAGIC) % sizeof(struct ssh_allowed) != 0) {
+    bool first = bytes >= sizeof SSH_KEYS_MAGIC
+                 && memcmp(r.at, SSH_KEYS_MAGIC_1, sizeof SSH_KEYS_MAGIC_1) == 0;
+    size_t each = first ? SSH_ALLOWED_1 : sizeof(struct ssh_allowed);
+    if (bytes < sizeof SSH_KEYS_MAGIC
+        || (!first && memcmp(r.at, SSH_KEYS_MAGIC, sizeof SSH_KEYS_MAGIC) != 0)
+        || (bytes - sizeof SSH_KEYS_MAGIC) % each != 0) {
         region_free(&r);
         set_aside(SSH_KEYS_PATH, "is not a list of keys");
         return;
     }
-    size_t n = (bytes - sizeof SSH_KEYS_MAGIC) / sizeof(struct ssh_allowed);
+    size_t n = (bytes - sizeof SSH_KEYS_MAGIC) / each;
     if (ssh_keys_grow(n)) {
-        memcpy(ssh_keys, r.at + sizeof SSH_KEYS_MAGIC, n * sizeof(struct ssh_allowed));
         for (size_t i = 0; i < n; i++) {
+            const uint8_t *at = (const uint8_t *)r.at + sizeof SSH_KEYS_MAGIC + i * each;
+            memset(&ssh_keys[i], 0, sizeof ssh_keys[i]);
+            memcpy(&ssh_keys[i], at, each);
             ssh_keys[i].name[SSHKEY_NAME_MAX - 1] = '\0';
         }
         ssh_keys_n = n;
@@ -2485,6 +2499,37 @@ static void answer_ssh(struct message *msg, uint64_t sender)
             if (!ssh_host()) rp->error = SSHKEY_ERR_DISK;
             else memcpy(rp->key, ssh_pub, 32);
             break;
+        case SSHKEY_OP_REKEY: {
+            /* Written over the old one, so the old seed is gone from the
+             * disk as well as from here; `sshd` asks for the host key on
+             * each connection, so the next one is answered with this. */
+            uint8_t seed[32];
+            if (kosmos_entropy(seed, sizeof seed) != (long)sizeof seed
+                || diskask(&disk, DISK_OP_WRITE, SSH_HOST_PATH, 0, 0, 0, -1, seed,
+                           sizeof seed) != 0) {
+                memset(seed, 0, sizeof seed);
+                rp->error = SSHKEY_ERR_DISK;
+                break;
+            }
+            memcpy(ssh_seed, seed, sizeof seed);
+            memset(seed, 0, sizeof seed);
+            ed25519_public(ssh_pub, ssh_seed);
+            ssh_have_host = true;
+            memcpy(rp->key, ssh_pub, 32);
+            tell("a new SSH host key made for this machine, at ", 0, false, SSH_HOST_PATH);
+            break;
+        }
+        case SSHKEY_OP_USED:
+            at = ssh_key_at(rq->key);
+            if (at < 0) {
+                rp->error = SSHKEY_ERR_NONE;
+                break;
+            }
+            ssh_keys[at].used = now();
+            if (!ssh_keys_save()) {
+                rp->error = SSHKEY_ERR_DISK;
+            }
+            break;
         case SSHKEY_OP_SIGN:
             if (!ssh_host()) rp->error = SSHKEY_ERR_DISK;
             else ed25519_sign(rp->sig, rq->data, sizeof rq->data, ssh_seed, ssh_pub);
@@ -2509,6 +2554,8 @@ static void answer_ssh(struct message *msg, uint64_t sender)
             } else {
                 memcpy(rp->key, ssh_keys[rq->index].key, 32);
                 memcpy(rp->name, ssh_keys[rq->index].name, SSHKEY_NAME_MAX);
+                rp->added = ssh_keys[rq->index].added;
+                rp->used = ssh_keys[rq->index].used;
             }
             break;
         case SSHKEY_OP_ADD: {
@@ -2522,7 +2569,9 @@ static void answer_ssh(struct message *msg, uint64_t sender)
                     break;
                 }
                 at = (long)ssh_keys_n++;
+                memset(&ssh_keys[at], 0, sizeof ssh_keys[at]);
                 memcpy(ssh_keys[at].key, rq->key, 32);
+                ssh_keys[at].added = now();
             }
             memset(ssh_keys[at].name, 0, SSHKEY_NAME_MAX);
             memcpy(ssh_keys[at].name, name, strlen(name));

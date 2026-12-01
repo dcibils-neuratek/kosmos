@@ -25,6 +25,18 @@
 -- Running is a process of that name existing, never what a file last said:
 -- a server that was ended rather than asked writes nothing on the way out.
 --
+-- **A page a server, each named with the protocol it speaks** - as
+-- `docs/servers-rework.html` draws it, and Diego's word on 1 December
+-- 2026: "go with all as drawn, build it". Telnet and SSH had shared one
+-- page and one name, *Command line*: "its confusing is all inside command
+-- line", "Every server should have its configuration panel", "also it
+-- should say what protocol it uses". So the list says Web, SSH, Telnet,
+-- Screen sharing and File sharing with each one's protocol at its right,
+-- and every page begins its Set up with the protocol. **SSH's keys are on
+-- SSH's page** - this machine's, and the keys let in - where they had been
+-- on Preferences' Lock page: "the keys for the ssh server should be easy to
+-- generate and confiture from the ssh server panel".
+--
 -- **Its settings are `/Home/Preferences/servers`**, a table a server; the
 -- shell starts what is marked to start with the machine, at boot. The
 -- screen is `vncd` (`roadmap.md` remote 7), which reads its password and
@@ -36,7 +48,10 @@ local ui = use("/Kosmos/Libraries/ui.lua")
 local theme = ui.theme
 local L = ui.layout
 
-local W, H = 760, 600
+-- 900 tall, because the SSH page is: its key, the keys let in and its
+-- sessions, and `ui.cards` does not scroll (`roadmap.md`, the Servers
+-- rework). It was 600 while every page was a few rows.
+local W, H = 760, 900
 local SIDE = 216
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
@@ -66,27 +81,30 @@ end
 
 local SERVERS = {
   { id = "web", name = "Web", icon = "network", program = "httpd",
-    what = "HTTP", status = "/Temporary/httpd/status", log = "/Temporary/httpd/log",
+    what = "HTTP", protocol = "HTTP/1.1, plain; nothing on the wire is secret", status = "/Temporary/httpd/status", log = "/Temporary/httpd/log",
     defaults = { port = 80, folder = "/Home/www", at_start = true },
     args = function(c) return ("%d %s"):format(c.port, files.quote(c.folder)) end,
     reach = function(a, c) return ("http://%s%s"):format(a, c.port == 80 and "" or (":" .. c.port)) end },
-  { id = "telnet", name = "Command line", icon = "run", program = "telnetd",
-    what = "Telnet", status = "/Temporary/telnetd/status", log = "/Temporary/telnetd/log",
+  { id = "ssh", name = "SSH", icon = "run", program = "sshd",
+    what = "SSH",
+    protocol = "SSH 2: curve25519, Ed25519 keys, ChaCha20-Poly1305; scp and sftp too",
+    status = "/Temporary/sshd/status", log = "/Temporary/sshd/log",
+    defaults = { port = 22, at_start = true, keys_only = false },
+    args = function(c) return tostring(c.port) .. (c.keys_only and " keys" or "") end,
+    reach = function(a, c) return ("ssh %s%s"):format(a, c.port == 22 and "" or (" -p " .. c.port)) end },
+  { id = "telnet", name = "Telnet", icon = "run", program = "telnetd",
+    what = "Telnet", protocol = "Telnet: every byte crosses the network as it is typed",
+    status = "/Temporary/telnetd/status", log = "/Temporary/telnetd/log",
     defaults = { port = 23, at_start = true },
     args = function(c) return tostring(c.port) end,
     reach = function(a, c) return ("telnet %s%s"):format(a, c.port == 23 and "" or (" " .. c.port)) end },
-  { id = "ssh", name = "Command line", icon = "run", program = "sshd",
-    what = "SSH", status = "/Temporary/sshd/status", log = "/Temporary/sshd/log",
-    defaults = { port = 22, at_start = true },
-    args = function(c) return tostring(c.port) end,
-    reach = function(a, c) return ("ssh %s%s"):format(a, c.port == 22 and "" or (" -p " .. c.port)) end },
-  { id = "vnc", name = "Screen", icon = "display", program = "vncd",
-    what = "VNC", status = "/Temporary/vncd/status", log = "/Temporary/vncd/log",
+  { id = "vnc", name = "Screen sharing", icon = "display", program = "vncd",
+    what = "VNC", protocol = "VNC (RFB 3.8); macOS's Screen Sharing and TigerVNC connect to it", status = "/Temporary/vncd/status", log = "/Temporary/vncd/log",
     defaults = { port = 5900, at_start = true, password = "", control = false },
     args = function(c) return tostring(c.port) end,
     reach = function(a, c) return ("vnc://%s%s"):format(a, c.port == 5900 and "" or (":" .. c.port)) end },
   { id = "sharing", name = "File sharing", icon = "folder", door = true,
-    what = "SMB",
+    what = "SMB", protocol = "SMB 2 and 3, signed; what the Finder and Windows speak",
     defaults = { port = 445, at_start = true, account = "", hostname = "KOSMOS",
                  shares = {}, local_only = true },
     reach = function(a) return ("smb://%s"):format(a) end },
@@ -150,6 +168,12 @@ local function address()
 end
 
 local said = ""                     -- the last thing a verb said, for a moment
+
+-- The first row of every page's Set up: which protocol it speaks.
+local function protocol_row(s)
+  return { label = "Protocol", value = s.what, note = s.protocol }
+end
+
 
 -- File sharing, started: the folders and then the account, as `smbd`
 -- wants them - each refusal said as it comes.
@@ -259,7 +283,7 @@ log.selected = 0
 local items = { { id = "all", name = "All servers", icon = "system" }, { gap = true } }
 
 for _, s in ipairs(SERVERS) do
-  items[#items + 1] = { id = s.id, name = s.name, icon = s.icon }
+  items[#items + 1] = { id = s.id, name = s.name, icon = s.icon, note = s.what }
 end
 
 local rebuild                       -- forward: the list calls it
@@ -404,6 +428,7 @@ local function page_web(s)
     { name = "", rows = {
         { label = "Running", note = state_of(s), control = run_switch(s) } } },
     { name = "Set up", rows = {
+        protocol_row(s),
         { label = "Port", control = field(s, "port", 80, true) },
         { label = "Folder", note = "What is served; nothing outside it can be asked for",
           control = field(s, "folder", 200, false) },
@@ -411,57 +436,366 @@ local function page_web(s)
   }
 end
 
--- **The command line, by Telnet or by SSH** (`docs/ssh.md` S6): the same
--- page, since `sshd` is `telnetd`'s sessions encrypted - what differs is
--- how a connection signs in, and SSH's key, shown to compare with what the
--- Mac printed the first time.
-local function page_telnet(s)
-  local _, status = state_of(s)
-  local set_up = { { label = "Port", control = field(s, "port", 80, true) } }
+local panel = use("/Kosmos/Libraries/panel.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local sheet = nil                   -- the one sheet open, on any page
 
-  if s.id == "ssh" then
-    set_up[#set_up + 1] = { label = "Signing in",
-      note = "The machine's password, or a key let in on Preferences' Lock page" }
-  else
-    set_up[#set_up + 1] = { label = "No password",
-      note = "Anyone on this network can run any program; nothing on the wire is secret" }
-  end
+-- A session's line, as `telnetd` and `sshd` publish them: who, how they
+-- signed in, what it is, and since when.
+local clock = use("/Kosmos/Libraries/clock.lua")
 
-  set_up[#set_up + 1] = { label = "Start with the machine",
-                          note = "A development stick starts it whatever this says",
-                          control = start_switch(s) }
-
-  local groups = {
-    { name = "", rows = {
-        { label = "Running", note = state_of(s), control = run_switch(s) } } },
-    { name = "Set up", rows = set_up },
-  }
-
-  if s.id == "ssh" and status.fingerprint then
-    groups[#groups + 1] = { name = "This machine's key", rows = {
-      { label = "Fingerprint", note = tostring(status.fingerprint) } } }
-  end
-
-  local sessions = {}
+local function session_rows(s, status)
+  local rows = {}
+  local now = (fs.read("/Devices/clock") or {}).epoch
 
   for _, who in ipairs(status.sessions or {}) do
     local from = tostring(who.from)
+    local parts = {}
 
-    sessions[#sessions + 1] = {
-      label = from,
-      note = ("in %s%s"):format(tostring(who.cwd or "/Home"),
-                                who.running and (" · running " .. who.running) or ""),
+    if who.user then
+      parts[#parts + 1] = tostring(who.user) .. (who.how == "key"
+        and (", by the key " .. tostring(who.key or "")) or ", by the password")
+    end
+
+    if who.since and now then parts[#parts + 1] = "since " .. clock.relative(who.since, now) end
+
+    if who.kind == "files" then
+      parts[#parts + 1] = "files, by SFTP"
+    elseif who.running then
+      parts[#parts + 1] = "running " .. tostring(who.running)
+    else
+      parts[#parts + 1] = "in " .. tostring(who.cwd or "/Home")
+    end
+
+    rows[#rows + 1] = {
+      label = from, note = table.concat(parts, " · "),
       control = ui.button{ text = "Disconnect", on_click = function()
         fs.send("/Running/" .. s.program, { type = "disconnect", from = from })
       end } }
   end
 
-  if #sessions == 0 then
-    sessions[1] = { label = "Nobody", note = "A session is listed here, with a Disconnect" }
+  if #rows == 0 then
+    rows[1] = { label = "Nobody", note = "A session is listed here, with a Disconnect" }
   end
 
-  groups[#groups + 1] = { name = "Sessions", rows = sessions }
-  return groups
+  return rows
+end
+
+--
+-- **Telnet**: this machine's command line, not encrypted - the password
+-- and everything after it readable on the way, which its page says.
+--
+local function page_telnet(s)
+  local _, status = state_of(s)
+
+  return {
+    { name = "", rows = {
+        { label = "Running", note = state_of(s), control = run_switch(s) } } },
+    { name = "Set up", rows = {
+        protocol_row(s),
+        { label = "Port", control = field(s, "port", 80, true) },
+        { label = "The password crosses the network readable",
+          note = "Anyone on the way can see it and what is typed after; SSH does the same job encrypted" },
+        { label = "Start with the machine",
+          note = "A development stick starts it whatever this says",
+          control = start_switch(s) } } },
+    { name = "Sessions", rows = session_rows(s, status) },
+  }
+end
+
+--
+-- **SSH** (`docs/ssh.md` S6, `docs/servers-rework.html`): the server, and
+-- its keys. The window manager holds the keyring's `ssh` door and answers
+-- `ssh_state`, `ssh_allow`, `ssh_forbid` and `ssh_rekey`; a key pair for
+-- another machine is made here, by the SSH Kit in this process, and its
+-- private half saved where the person says and kept by nothing else.
+--
+local sshkit = use("/Kosmos/Kits/ssh")
+local KEYS_FOLDER = "/Home/Keys"
+local ssh_now = nil                 -- what `ssh_state` last said
+local ssh_buttons = {}              -- for the display harness: name -> view
+
+local function read_ssh(fresh)
+  if fresh or not ssh_now then
+    local r = fs.send("/Running/wm", { type = "ssh_state" })
+
+    ssh_now = (type(r) == "table" and r.ok) and r or { error = type(r) == "table" and r.error or r }
+  end
+
+  return ssh_now
+end
+
+-- A sheet put up, and where its buttons are, for the display harness.
+local function show_sheet(name)
+  win:add(sheet)
+
+  local p = sheet.panel
+
+  for _, c in ipairs(p.children or {}) do
+    if c.text and c.on_click then
+      print(("servers: sheet %s button %s at %d,%d"):format(name, c.text,
+            p.x + c.x + c.w // 2, p.y + c.y + c.h // 2))
+    end
+  end
+end
+
+local function said_and_rebuild(text)
+  said = text
+  print("servers: " .. text)
+  read_ssh(true)
+  rebuild()
+end
+
+-- *Make a new key*: asked first, since every machine that connected
+-- before will refuse until its line for this one is taken out.
+local function rekey_sheet()
+  sheet = ui.sheet{ title = "Make a new key for this machine?", w = 420, h = 170,
+                    on_close = function() sheet = nil end }
+  sheet:put(ui.label{ x = 18, y = 58, w = 384,
+                      text = "Every machine that connected before will be told the key changed," })
+  sheet:put(ui.label{ x = 18, y = 80, w = 384,
+                      text = "and refuse until its line for this one is taken out." })
+  sheet:put(ui.button{ x = 420 - 18 - 140, y = 120, w = 140, h = 26, text = "Make a new key",
+                       on_click = function()
+                         local r = fs.send("/Running/wm", { type = "ssh_rekey" })
+
+                         sheet:close()
+                         said_and_rebuild((type(r) == "table" and r.ok)
+                           and ("a new key: " .. tostring(r.host))
+                           or ("no new key: " .. tostring(type(r) == "table" and r.error or r)))
+                       end })
+  sheet:put(ui.button{ x = 420 - 18 - 140 - 104, y = 120, w = 96, h = 26, text = "Cancel",
+                       on_click = function() sheet:close() end })
+  show_sheet("rekey")
+  print("servers: the new key sheet open")
+end
+
+-- *Add a key*: the line of an `id_ed25519.pub`, pasted, or read from a
+-- `.pub` file chosen in the Open window.
+local function let_in(line)
+  local r = fs.send("/Running/wm", { type = "ssh_allow", line = line })
+
+  said_and_rebuild((type(r) == "table" and r.ok) and ("let in: " .. tostring(r.name))
+                   or ("not let in: " .. tostring(type(r) == "table" and r.error or r)))
+end
+
+local function add_sheet()
+  local f
+
+  sheet = ui.sheet{ title = "Add a key", w = 460, h = 200,
+                    on_close = function() sheet = nil end }
+  f = ui.field{ x = 18, y = 64, w = 424, h = 26, text = "", hint = "ssh-ed25519 AAAA... name",
+                on_enter = function(_, text)
+                  sheet:close()
+                  let_in(text)
+                end }
+  sheet:put(f)
+  sheet:put(ui.label{ x = 18, y = 100, w = 424,
+                      text = "What ~/.ssh/id_ed25519.pub holds, pasted; or its file" })
+  sheet:put(ui.button{ x = 18, y = 144, w = 130, h = 26, text = "Choose a file...",
+                       on_click = function()
+                         sheet:close()
+
+                         local chooser = panel.open{ start = "/Home", title = "Add a key",
+                           button = "Add",
+                           filter = function(name) return name:match("%.pub$") ~= nil end,
+                           on_choose = function(path)
+                             local text = fs.read(path)
+
+                             if type(text) ~= "string" then
+                               said_and_rebuild("could not read " .. path)
+                             else
+                               let_in(text)
+                             end
+                           end }
+
+                         if chooser then chooser:run() end
+                       end })
+  sheet:put(ui.button{ x = 460 - 18 - 96, y = 144, w = 96, h = 26, text = "Add",
+                       on_click = function()
+                         local text = f.text or ""
+
+                         sheet:close()
+                         let_in(text)
+                       end })
+  sheet:put(ui.button{ x = 460 - 18 - 96 - 104, y = 144, w = 96, h = 26, text = "Cancel",
+                       on_click = function() sheet:close() end })
+  show_sheet("add")
+  win:focus_on(f)
+  print("servers: the add key sheet open")
+end
+
+-- *Make a key for another machine*: a pair made here; its public half let
+-- in at once, its private half saved to `/Home/Keys/<name>`, to be copied
+-- to the other machine's `~/.ssh/`.
+local function make_key(name)
+  name = tostring(name or ""):match("^%s*(.-)%s*$")
+
+  if name == "" or #name > 60 or name:find("[%s/\\:]") then
+    said_and_rebuild("a key's name is one word of 60 characters at most")
+    return
+  end
+
+  local path = KEYS_FOLDER .. "/" .. name
+
+  if fs.getattr(path) then
+    said_and_rebuild(path .. " is there already")
+    return
+  end
+
+  local private, line, fingerprint = sshkit.keypair(name)
+
+  if not private then
+    said_and_rebuild("no key made: " .. tostring(line))
+    return
+  end
+
+  files.make_folder(KEYS_FOLDER)
+
+  local ok, why = fs.write(path, private)
+
+  private = nil
+
+  if not ok then
+    said_and_rebuild("the key was not saved: " .. tostring(why))
+    return
+  end
+
+  fs.write(path .. ".pub", line)
+
+  local r = fs.send("/Running/wm", { type = "ssh_allow", line = line, name = name })
+
+  if not (type(r) == "table" and r.ok) then
+    said_and_rebuild("saved to " .. path .. ", but not let in: "
+                     .. tostring(type(r) == "table" and r.error or r))
+    return
+  end
+
+  print(("servers: a key made for %s, %s, saved to %s"):format(name, fingerprint, path))
+  said_and_rebuild(("saved to %s - on the other machine: ssh -i ~/.ssh/%s"):format(path, name))
+end
+
+local function make_sheet()
+  local f
+
+  sheet = ui.sheet{ title = "Make a key for another machine", w = 460, h = 230,
+                    on_close = function() sheet = nil end }
+  sheet:put(ui.label{ x = 18, y = 56, w = 424,
+                      text = "A new key pair: its public half let in at once, its private" })
+  sheet:put(ui.label{ x = 18, y = 76, w = 424,
+                      text = "half saved in " .. KEYS_FOLDER .. ", to copy to the other machine." })
+  f = ui.field{ x = 18, y = 112, w = 424, h = 26, text = "", hint = "its name: thinkpad",
+                on_enter = function(_, text)
+                  sheet:close()
+                  make_key(text)
+                end }
+  sheet:put(f)
+  sheet:put(ui.label{ x = 18, y = 146, w = 424,
+                      text = "Then put the file in ~/.ssh/ there, and ssh -i ~/.ssh/<name>" })
+  sheet:put(ui.button{ x = 460 - 18 - 120, y = 184, w = 120, h = 26, text = "Make the key",
+                       on_click = function()
+                         local text = f.text or ""
+
+                         sheet:close()
+                         make_key(text)
+                       end })
+  sheet:put(ui.button{ x = 460 - 18 - 120 - 104, y = 184, w = 96, h = 26, text = "Cancel",
+                       on_click = function() sheet:close() end })
+  show_sheet("make")
+  win:focus_on(f)
+  print("servers: the make key sheet open")
+end
+
+local function page_ssh(s)
+  local c = config(s)
+  local _, status = state_of(s)
+  -- Asked each time the page is made, which is when a server's state
+  -- changes - a session coming or going - so a key's *last used* is new.
+  local r = read_ssh(true)
+  local now = (fs.read("/Devices/clock") or {}).epoch
+
+  ssh_buttons = {}
+
+  local function button(name, text, fn)
+    local b = ui.button{ text = text, on_click = fn }
+
+    ssh_buttons[name] = b
+    return b
+  end
+
+  local sign_in = ui.segments{ items = { "Key or password", "Key only" },
+                               on = c.keys_only and 2 or 1,
+                               on_change = function(_, i)
+                                 c.keys_only = i == 2
+                                 keep()
+                                 said = running(s) and "from the next start of SSH" or ""
+                                 print("servers: ssh sign in with "
+                                       .. (c.keys_only and "a key only" or "a key or the password"))
+                               end }
+
+  ssh_buttons.sign_in = sign_in
+
+  local host = r.host or status.fingerprint
+  local keys = {}
+
+  local function when(t)
+    return (t and t > 0 and now) and clock.relative(t, now) or nil
+  end
+
+  for _, k in ipairs(r.keys or {}) do
+    local name = tostring(k.name)
+    local added, used = when(k.added), when(k.used)
+
+    keys[#keys + 1] = {
+      label = name,
+      note = "Ed25519 · " .. tostring(k.fingerprint)
+             .. (added and (" · added " .. added) or "")
+             .. " · " .. (used and ("last used " .. used) or "never used"),
+      control = button("remove " .. name, "Remove", function()
+        local got = fs.send("/Running/wm", { type = "ssh_forbid", name = name })
+
+        said_and_rebuild((type(got) == "table" and got.ok) and (name .. " is no longer let in")
+                         or ("not removed: " .. tostring(type(got) == "table" and got.error or got)))
+      end) }
+  end
+
+  if #keys == 0 then
+    keys[1] = { label = "None yet", note = "With none, only the password signs in" }
+  end
+
+  keys[#keys + 1] = { label = "A key for another machine",
+                      note = "Made here; its private half saved in " .. KEYS_FOLDER,
+                      control = button("make", "Make a key...", make_sheet) }
+  keys[#keys + 1] = { label = "A key from another machine",
+                      note = "Its id_ed25519.pub, pasted or chosen",
+                      control = button("add", "Add a key...", add_sheet) }
+
+  return {
+    { name = "", rows = {
+        { label = "Running", note = state_of(s), control = run_switch(s) } } },
+    { name = "Set up", rows = {
+        protocol_row(s),
+        { label = "Port", control = field(s, "port", 80, true) },
+        { label = "Sign in with",
+          note = "The password is this machine's, set on Preferences' Lock page",
+          control = sign_in },
+        { label = "Start with the machine",
+          note = "A development stick starts it whatever this says",
+          control = start_switch(s) } } },
+    { name = "This machine's key", rows = {
+        { label = "Ed25519", note = host and tostring(host) or tostring(r.error or "the keyring did not answer"),
+          control = host and button("copy", "Copy", function()
+            local ok = wmproto.copy(tostring(host))
+
+            said = ok and "the fingerprint copied" or "not copied"
+            rebuild()
+          end) or nil },
+        { label = "A new key",
+          note = "Every machine that connected before will be told it changed",
+          control = button("rekey", "Make a new key...", rekey_sheet) } } },
+    { name = "Keys let in", rows = keys },
+    { name = "Sessions", rows = session_rows(s, status) },
+  }
 end
 
 -- The screen's password: kept as typed, emptied as well - an empty one is
@@ -484,6 +818,7 @@ local function page_vnc(s)
     { name = "", rows = {
         { label = "Running", note = state_of(s), control = run_switch(s) } } },
     { name = "Set up", rows = {
+        protocol_row(s),
         { label = "Port", control = field(s, "port", 80, true) },
         { label = "A viewer may use it",
           note = "The keyboard and the pointer; off, a viewer only looks",
@@ -528,10 +863,8 @@ end
 -- (N14); encryption until libsmb2's server can ask a client to seal; This
 -- network only and who is connected come with N12c-3.
 --
-local panel = use("/Kosmos/Libraries/panel.lua")
 local sharing_switch, share_button, password_button, account_field = nil, nil, nil, nil
 local disconnects = {}
-local sheet = nil
 
 -- Whether the account has a password, asked of smbd once a name and kept:
 -- a question that is not STATE waits for smbd's serving thread, up to a
@@ -761,6 +1094,7 @@ local function page_sharing(s)
                                  keep()
                                end } } } },
     { name = "Set up", rows = {
+        protocol_row(s),
         { label = "Name on the network", note = "What Finder lists under Locations",
           control = ui.field{ w = 160, text = c.hostname,
                               on_change = function(_, text)
@@ -778,7 +1112,7 @@ local function page_sharing(s)
   }
 end
 
-local PAGES = { all = page_all, web = page_web, telnet = page_telnet, ssh = page_telnet,
+local PAGES = { all = page_all, web = page_web, telnet = page_telnet, ssh = page_ssh,
                 vnc = page_vnc,
                 sharing = page_sharing }
 
@@ -828,6 +1162,25 @@ rebuild = function()
       print(("servers: connected %s as %s in %s; disconnect at %s"):format(
             d.who.address, d.who.account, d.who.share ~= "" and d.who.share or "nothing",
             at(d.button)))
+    end
+  end
+
+  -- SSH's page, for the display harness: its key, how many are let in,
+  -- and where each of its buttons is.
+  if showing == "ssh" then
+    local r = read_ssh()
+
+    print(("servers: ssh - host %s, %d key%s let in"):format(tostring(r.host),
+          #(r.keys or {}), #(r.keys or {}) == 1 and "" or "s"))
+
+    for _, k in ipairs(r.keys or {}) do
+      print(("servers: ssh key %s added %d used %d"):format(tostring(k.name),
+            tonumber(k.added) or 0, tonumber(k.used) or 0))
+    end
+
+    for name, v in pairs(ssh_buttons) do
+      print(("servers: ssh button %s at %d,%d"):format(name, cards.x + v.x + v.w // 2,
+            cards.y + v.y + v.h // 2))
     end
   end
 

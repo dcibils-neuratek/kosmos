@@ -238,6 +238,117 @@ void ssh_fingerprint_text(const uint8_t pub[32], char out[52])
     *o = 0;
 }
 
+/* ---- a key pair, as OpenSSH writes one -------------------------------- */
+
+/* Standard base64, padded, as both of OpenSSH's key files have it; every
+ * `wrap` characters a newline (0: none). The length written, or 0. */
+static size_t base64(const uint8_t *in, size_t n, size_t wrap, char *out, size_t cap)
+{
+    static const char b64[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t o = 0, col = 0;
+    for (size_t i = 0; i < n; i += 3) {
+        uint32_t v = (uint32_t)in[i] << 16 | (i + 1 < n ? (uint32_t)in[i + 1] << 8 : 0) |
+                     (i + 2 < n ? in[i + 2] : 0);
+        char q[4] = { b64[v >> 18 & 63], b64[v >> 12 & 63],
+                      i + 1 < n ? b64[v >> 6 & 63] : '=', i + 2 < n ? b64[v & 63] : '=' };
+        for (int k = 0; k < 4; k++) {
+            if (wrap && col == wrap) {
+                if (o + 1 >= cap)
+                    return 0;
+                out[o++] = '\n';
+                col = 0;
+            }
+            if (o + 1 >= cap)
+                return 0;
+            out[o++] = q[k];
+            col++;
+        }
+    }
+    out[o] = 0;
+    return o;
+}
+
+size_t ssh_public_line(const uint8_t pub[32], const char *comment, char *out, size_t cap)
+{
+    uint8_t blob[51];
+    size_t c = strlen(comment), n;
+    const char head[] = "ssh-ed25519 ";
+    if (c > 255 || cap < sizeof head)
+        return 0;
+    memcpy(out, head, sizeof head - 1);
+    n = base64(blob, ssh_ed25519_blob(pub, blob), 0, out + sizeof head - 1,
+               cap - (sizeof head - 1));
+    if (!n)
+        return 0;
+    n += sizeof head - 1;
+    if (n + 1 + c + 2 > cap)
+        return 0;
+    if (c) {
+        out[n++] = ' ';
+        memcpy(out + n, comment, c);
+        n += c;
+    }
+    out[n++] = '\n';
+    out[n] = 0;
+    return n;
+}
+
+size_t ssh_private_file(const uint8_t seed[32], const uint8_t pub[32], const char *comment,
+                        uint32_t check, char *out, size_t cap)
+{
+    static const char begin[] = "-----BEGIN OPENSSH PRIVATE KEY-----\n";
+    static const char end[] = "-----END OPENSSH PRIVATE KEY-----\n";
+    uint8_t body[600], priv[400], blob[51], both[64];
+    struct ssh_wr w, p;
+    size_t c = strlen(comment), n;
+    if (c > 255)
+        return 0;
+
+    /* The private section: the check words, the key, its 64 bytes (seed and
+     * public half, as OpenSSH keeps an Ed25519 key), the comment, and
+     * padding 1, 2, 3 ... to a multiple of eight - the cipher "none"'s
+     * block size. */
+    memcpy(both, seed, 32);
+    memcpy(both + 32, pub, 32);
+    ssh_wr_init(&p, priv, sizeof priv);
+    ssh_put_u32(&p, check);
+    ssh_put_u32(&p, check);
+    ssh_put_cstr(&p, HOSTKEY);
+    ssh_put_str(&p, pub, 32);
+    ssh_put_str(&p, both, 64);
+    ssh_put_str(&p, comment, c);
+    for (uint8_t pad = 1; p.n % 8; pad++)
+        ssh_put_u8(&p, pad);
+    memset(both, 0, sizeof both);
+
+    ssh_wr_init(&w, body, sizeof body);
+    ssh_put_raw(&w, "openssh-key-v1", 15);    /* its NUL included */
+    ssh_put_cstr(&w, "none");                  /* cipher */
+    ssh_put_cstr(&w, "none");                  /* key derivation */
+    ssh_put_str(&w, "", 0);                    /* its options */
+    ssh_put_u32(&w, 1);                        /* one key */
+    ssh_put_str(&w, blob, ssh_ed25519_blob(pub, blob));
+    ssh_put_str(&w, priv, p.n);
+    memset(priv, 0, sizeof priv);
+    if (w.over || p.over || cap < sizeof begin) {
+        memset(body, 0, sizeof body);
+        return 0;
+    }
+
+    memcpy(out, begin, sizeof begin - 1);
+    n = base64(body, w.n, 70, out + sizeof begin - 1, cap - (sizeof begin - 1));
+    memset(body, 0, sizeof body);
+    if (!n)
+        return 0;
+    n += sizeof begin - 1;
+    if (n + 1 + sizeof end > cap)
+        return 0;
+    out[n++] = '\n';
+    memcpy(out + n, end, sizeof end);
+    return n + sizeof end - 1;
+}
+
 /* ---- the packet layer ------------------------------------------------- */
 
 static void be32(uint8_t *p, uint32_t v)

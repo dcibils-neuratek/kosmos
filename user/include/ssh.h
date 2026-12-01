@@ -265,6 +265,22 @@ void ssh_put_mpint(struct ssh_wr *w, const uint8_t *be, size_t n);
 /* The blob for an ssh-ed25519 key: string "ssh-ed25519", string key. */
 size_t ssh_ed25519_blob(const uint8_t pub[32], uint8_t out[51]);
 
+/*
+ * A key pair as OpenSSH keeps it, for another machine to sign in with
+ * (`docs/servers-rework.html`, *Make a key for another machine*).
+ *
+ * `ssh_public_line`: "ssh-ed25519 <base64 blob> <comment>\n", what an
+ * `id_ed25519.pub` holds. `ssh_private_file`: the private key in
+ * OpenSSH's own format, "openssh-key-v1" unencrypted (PROTOCOL.key in
+ * OpenSSH's source), in its PEM armour, what `ssh -i` and `ssh-keygen -y`
+ * read. `check` is the two check words' value, which OpenSSH makes random;
+ * `seed` is the Ed25519 private seed. Each returns the length written, NUL
+ * not counted, or 0 when `cap` is short or `comment` too long (255).
+ */
+size_t ssh_public_line(const uint8_t pub[32], const char *comment, char *out, size_t cap);
+size_t ssh_private_file(const uint8_t seed[32], const uint8_t pub[32], const char *comment,
+                        uint32_t check, char *out, size_t cap);
+
 /* Whether a name list holds a name: 1 or 0. */
 int  ssh_namelist_has(const uint8_t *list, size_t n, const char *name);
 

@@ -15,6 +15,10 @@
  *   ssh.keys(ssh_door)                    -- the keys let in
  *   ssh.allow(ssh_door, name, line)       -- an OpenSSH public key line let in
  *   ssh.forbid(ssh_door, name)            -- by name or fingerprint, taken out
+ *   ssh.rekey(ssh_door)                   -- a new host key; its fingerprint
+ *   ssh.keypair(comment)                  -- a new key pair for another machine:
+ *                                         -- its private file, its public line,
+ *                                         -- its fingerprint
  *
  * **And a client** (S8): `ssh.client(conn [, known])`, where `known` is the
  * server's key as 64 hex digits when this machine has met it. A key never
@@ -100,6 +104,7 @@ struct lssh {
     size_t write_at;        /* the next WRITE's place in it, this pump */
     struct sftp_chan *sftp[SSH_CHANNELS];
     char key_name[SSHKEY_NAME_MAX];
+    uint8_t key[32];        /* the key that was let in, told USED once it signs in */
     /* A client's: the server's key as this machine knows it, if it does. */
     int has_known;
     uint8_t known[32];
@@ -285,8 +290,16 @@ static void record(struct lssh *s, const struct ssh_event *ev)
         set_str(L, "user", ev->user, ev->user_n);
         lua_pushstring(L, s->by_key ? "key" : "password");
         lua_setfield(L, -2, "how");
-        if (s->by_key)
+        if (s->by_key) {
+            /* Proved now, by its signature - not merely offered, which
+             * is what ALLOWED was asked about - so its date is kept. */
+            struct sshkey_request rq = { 0 };
+            struct sshkey_reply rp;
+            rq.op = SSHKEY_OP_USED;
+            memcpy(rq.key, s->key, 32);
+            (void)ask_keyring(s->door, &rq, &rp);
             lua_pushstring(L, s->key_name), lua_setfield(L, -2, "key");
+        }
         break;
     case SSH_EV_PASSWORD:
         set_str(L, "user", ev->user, ev->user_n);
@@ -463,6 +476,7 @@ static int on_event(void *ctx, const struct ssh_event *ev)
         if (ev->user_n >= SSHKEY_NAME_MAX || ask_keyring(s->door, &rq, &rp) || rp.count != 1)
             return 0;
         s->by_key = 1;
+        memcpy(s->key, ev->key, 32);
         memcpy(s->key_name, rp.name, SSHKEY_NAME_MAX);
         s->key_name[SSHKEY_NAME_MAX - 1] = 0;
         return 1;
@@ -1053,7 +1067,68 @@ static int parse_key_line(const char *line, size_t n, uint8_t key[32])
     return 0;
 }
 
-/* `ssh.keys(door)`: the keys let in, as { name, fingerprint } each. */
+/* `ssh.rekey(door)`: a new host key, the old one gone; its fingerprint,
+ * or nil and why. */
+static int l_rekey(lua_State *L)
+{
+    struct sshkey_request rq = { 0 };
+    struct sshkey_reply rp;
+    char text[52];
+    rq.op = SSHKEY_OP_REKEY;
+    if (ask_keyring((long)luaL_checkinteger(L, 1), &rq, &rp)) {
+        lua_pushnil(L);
+        lua_pushstring(L, "the keyring could not make a new key");
+        return 2;
+    }
+    ssh_fingerprint_text(rp.key, text);
+    lua_pushstring(L, text);
+    return 1;
+}
+
+/* `ssh.keypair(comment)`: a new Ed25519 key pair for another machine - the
+ * private key as OpenSSH's file, the public as an `id_ed25519.pub` line,
+ * and its fingerprint. Made from the hardware's randomness here, in the
+ * caller's own process: the private half is handed back once and never
+ * kept by anything else (`docs/servers-rework.html`). */
+static int l_keypair(lua_State *L)
+{
+    size_t cn;
+    const char *comment = luaL_checklstring(L, 1, &cn);
+    uint8_t seed[32], pub[32], word[4];
+    char file[1200], line[400], text[52];
+    if (cn > 255 || memchr(comment, '\n', cn)) {
+        lua_pushnil(L);
+        lua_pushstring(L, "a key's comment is one line of 255 characters at most");
+        return 2;
+    }
+    if (kosmos_entropy(seed, sizeof seed) != (long)sizeof seed
+        || kosmos_entropy(word, sizeof word) != (long)sizeof word) {
+        lua_pushnil(L);
+        lua_pushstring(L, "this machine has no source of randomness");
+        return 2;
+    }
+    ed25519_public(pub, seed);
+    size_t fn = ssh_private_file(seed, pub, comment,
+                                 (uint32_t)word[0] << 24 | (uint32_t)word[1] << 16 |
+                                 (uint32_t)word[2] << 8 | word[3], file, sizeof file);
+    memset(seed, 0, sizeof seed);
+    size_t ln = ssh_public_line(pub, comment, line, sizeof line);
+    if (!fn || !ln) {
+        memset(file, 0, sizeof file);
+        lua_pushnil(L);
+        lua_pushstring(L, "the key could not be written");
+        return 2;
+    }
+    ssh_fingerprint_text(pub, text);
+    lua_pushlstring(L, file, fn);
+    memset(file, 0, sizeof file);
+    lua_pushlstring(L, line, ln);
+    lua_pushstring(L, text);
+    return 3;
+}
+
+/* `ssh.keys(door)`: the keys let in, as { name, fingerprint, added, used }
+ * each, the dates in seconds since 1970 and 0 when not known. */
 static int l_keys(lua_State *L)
 {
     long door = (long)luaL_checkinteger(L, 1);
@@ -1067,11 +1142,15 @@ static int l_keys(lua_State *L)
         if (ask_keyring(door, &rq, &rp))
             break;
         ssh_fingerprint_text(rp.key, text);
-        lua_createtable(L, 0, 2);
+        lua_createtable(L, 0, 4);
         lua_pushlstring(L, rp.name, strnlen(rp.name, sizeof rp.name));
         lua_setfield(L, -2, "name");
         lua_pushstring(L, text);
         lua_setfield(L, -2, "fingerprint");
+        lua_pushinteger(L, (lua_Integer)rp.added);
+        lua_setfield(L, -2, "added");
+        lua_pushinteger(L, (lua_Integer)rp.used);
+        lua_setfield(L, -2, "used");
         lua_rawseti(L, -2, (lua_Integer)i + 1);
     }
     return 1;
@@ -1154,6 +1233,8 @@ void kosmos_ssh_kit(lua_State *L)
         { "keys",   l_keys },
         { "allow",  l_allow },
         { "forbid", l_forbid },
+        { "rekey",  l_rekey },
+        { "keypair", l_keypair },
         { NULL, NULL }
     };
     static const luaL_Reg methods[] = {

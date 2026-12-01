@@ -1123,47 +1123,16 @@ local function lock_sheet(what)
 end
 
 --
--- **Over the network** (`docs/ssh.md` S6): this machine's SSH key, to
--- compare with what `ssh` printed the first time, and the keys let in -
--- each with a Remove, and a field to paste the line of an
--- `id_ed25519.pub` into. The window manager holds the keyring's `ssh`
--- door and answers; nothing here is secret, a key let in being public.
+-- **Over the network**: SSH's keys - this machine's and the keys let in -
+-- are in the Servers window, on SSH's page, since 1 December 2026
+-- (`docs/servers-rework.html`; Diego: "the keys for the ssh server should
+-- be easy to generate and confiture from the ssh server panel"). They were
+-- a card here, S6's; what is left is the way there.
 --
-local ssh_now = {}
-local ssh_said = nil
-
-local function read_ssh()
-  local r = fs.send("/Running/wm", { type = "ssh_state" })
-
-  ssh_now = (type(r) == "table" and r.ok) and r or {}
-  return ssh_now
-end
-
 local function ssh_group()
-  local r = read_ssh()
-  local items = {}
-
-  if not r.ok then return nil end
-
-  print(("preferences ssh: host %s, %d key%s let in"):format(tostring(r.host),
-        #(r.keys or {}), #(r.keys or {}) == 1 and "" or "s"))
-
-  -- The fingerprint as the note, where its 50 characters have the row's
-  -- width; what ssh prints the first time it connects, to compare.
-  items[#items + 1] = { label = "This machine's key", kind = "value",
-                        note = r.host or tostring(r.error or "The keyring did not answer"),
-                        value = r.host and "Ed25519" or "" }
-
-  for _, k in ipairs(r.keys or {}) do
-    items[#items + 1] = { label = tostring(k.name), note = tostring(k.fingerprint),
-                          kind = "ssh_key", name = k.name }
-  end
-
-  items[#items + 1] = { label = "Let a key in",
-                        note = ssh_said or "Paste the line of an id_ed25519.pub, then Return",
-                        kind = "ssh_add" }
-
-  return { name = "Over the network", items = items }
+  return { name = "Over the network", items = {
+    { label = "SSH keys", kind = "ssh_open",
+      note = "This machine's key and the keys let in are in Servers" } } }
 end
 
 local function lock_buttons(list)
@@ -1207,35 +1176,19 @@ local function control_for(it, x, y, changed)
     return nil
   end
 
-  if it.kind == "ssh_key" then
-    local btn = ui.button{ x = x, y = y, w = gfx.measure("Remove") + 28, h = 26, text = "Remove",
+  if it.kind == "ssh_open" then
+    local btn = ui.button{ x = x, y = y, w = gfx.measure("Open Servers") + 28, h = 26,
+                           text = "Open Servers",
                            on_click = function()
-                             local r = fs.send("/Running/wm", { type = "ssh_forbid", name = it.name })
+                             local r = fs.send("/Running/wm", { type = "launch",
+                               program = "/Kosmos/Apps/servers.lua", args = "ssh" })
 
-                             ssh_said = (type(r) == "table" and r.ok) and (it.name .. " is no longer let in")
-                                        or ("Not removed: " .. tostring(type(r) == "table" and r.error or r))
-                             print("preferences: " .. ssh_said)
-                             rebuild()
+                             print("preferences: Servers asked for, on SSH's page: "
+                                   .. tostring(type(r) == "table" and r.ok))
                            end }
 
-    btn.ssh_key = it.name
+    btn.ssh_open = true
     return btn
-  end
-
-  if it.kind == "ssh_add" then
-    local f = ui.field{ x = x, y = y, w = 220, text = "", hint = "ssh-ed25519 AAAA...",
-                        on_enter = function(_, text)
-                          local r = fs.send("/Running/wm", { type = "ssh_allow", line = text })
-
-                          ssh_said = (type(r) == "table" and r.ok)
-                                     and ("Let in: " .. tostring(r.name))
-                                     or ("Not let in: " .. tostring(type(r) == "table" and r.error or r))
-                          print("preferences: " .. ssh_said)
-                          rebuild()
-                        end }
-
-    f.ssh_add = true
-    return f
   end
 
   if it.kind == "lock_at_boot" then
@@ -1875,9 +1828,9 @@ rebuild = function()
         elseif it.kind == "lock_at_boot" then
           print(("preferences lock switch at %d,%d"):format(SIDE + c.x + c.w // 2,
                 c.y + c.h // 2))
-        elseif c.ssh_key or c.ssh_add then
-          print(("preferences ssh %s at %d,%d"):format(c.ssh_add and "field" or ("remove " .. c.ssh_key),
-                SIDE + c.x + c.w // 2, c.y + c.h // 2))
+        elseif c.ssh_open then
+          print(("preferences ssh open servers at %d,%d"):format(SIDE + c.x + c.w // 2,
+                c.y + c.h // 2))
         end
       elseif taken > 0 then
         local shown = ui.label{ x = right - taken, y = y + (h - ch) // 2,

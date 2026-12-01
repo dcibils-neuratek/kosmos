@@ -412,3 +412,29 @@ next is written.
   the guest's own `sshd` through a port QEMU forwards back. **Left for
   later**: `vi` in a Linux sandbox reached over SSH, and the Mac's own
   sshd with Remote Login on, by hand.
+- **S9. SSH's page in the Servers window - built in 0.12.178**
+  (`docs/servers-rework.html`, agreed by Diego as drawn on 1 December:
+  "go with all as drawn, build it"). The Servers window has a page a
+  server, each named with its protocol, and SSH's is its own rather than
+  half of *Command line*. On it: **Sign in with** *Key or password* or
+  *Key only* (`sshd 22 keys`, refusing every password without asking the
+  keyring, and carried at boot by init); **this machine's key** with Copy
+  and *Make a new key...* - the keyring's new `SSHKEY_OP_REKEY` writes a
+  new seed over the old, and `sshd`, which asks for its host key on every
+  connection, offers it from the next; **the keys let in**, each with its
+  fingerprint, when it was added and when it last signed somebody in -
+  `SSHKEY_OP_USED`, which the kit sends once a key's signature has been
+  checked and never for a key merely offered, and the list kept in a
+  second shape, `KSSHKEY2`, with the first read as it was; *Add a key...*
+  from a pasted line or a `.pub` file chosen in the Open window; and
+  *Make a key for another machine...*, a pair made by the SSH Kit in the
+  window's own process (`ssh.keypair`) and written as OpenSSH writes one
+  (`ssh_private_file`, `ssh_public_line`, held to `ssh-keygen` by
+  `test_ssh`): its public half let in at once, its private half saved to
+  `/Home/Keys/<name>` and kept by nothing else. The sessions say who
+  signed in, how, since when, and whether it is a terminal, a command or
+  files. Preferences' Lock page keeps a line, *SSH keys*, with *Open
+  Servers*, which opens the window on this page. In `x86-lockpage` (its
+  step 5: a key added and removed, one made that OpenSSH's `ssh-keygen`
+  reads and `ssh` signs in with, its date, and a new host key that
+  `ssh-keyscan` is shown) and `x86-servers`.

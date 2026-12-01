@@ -1252,6 +1252,72 @@ static void conn_openssh_server(void)
     free(c.got);
 }
 
+/*
+ * A key pair made here, as `ssh_public_line` and `ssh_private_file` write
+ * it, read by OpenSSH: `ssh-keygen -y` gives back the public line from the
+ * private file, and `-l` the fingerprint this kit computes. The control is
+ * a private file with one byte of its key changed, which OpenSSH must not
+ * read as the same key.
+ */
+static void key_files(void)
+{
+    uint8_t seed[32], pub[32];
+    char line[400], file[1200], path[300], cmd[700], got[400] = "";
+    char fp[52];
+
+    for (int i = 0; i < 32; i++)
+        seed[i] = (uint8_t)(i * 7 + 3);
+    ed25519_public(pub, seed);
+    ssh_fingerprint_text(pub, fp);
+
+    size_t ln = ssh_public_line(pub, "test@kosmos", line, sizeof line);
+    size_t fn = ssh_private_file(seed, pub, "test@kosmos", 0x5eed5eedu, file, sizeof file);
+    check(ln > 0 && fn > 0, "a key pair written");
+    check(ssh_public_line(pub, "test@kosmos", line, 20) == 0, "a short buffer refused");
+    check(strncmp(file, "-----BEGIN OPENSSH PRIVATE KEY-----\n", 36) == 0
+          && strstr(file, "-----END OPENSSH PRIVATE KEY-----\n") != NULL, "in its armour");
+
+    for (int changed = 0; changed < 2; changed++) {
+        snprintf(path, sizeof path, "%s/made%d", dir, changed);
+        if (changed) {
+            /* A character of the base64 that holds the public half. */
+            char *at = file + 36 + 120;
+            *at = *at == 'A' ? 'B' : 'A';
+        }
+        FILE *f = fopen(path, "w");
+        if (!f) {
+            check(0, "the key file written to disk");
+            return;
+        }
+        fwrite(file, 1, strlen(file), f);
+        fclose(f);
+        chmod(path, 0600);
+        snprintf(cmd, sizeof cmd, "/usr/bin/ssh-keygen -y -f %s 2>/dev/null", path);
+        FILE *p = popen(cmd, "r");
+        got[0] = 0;
+        if (p) {
+            if (!fgets(got, sizeof got, p))
+                got[0] = 0;
+            pclose(p);
+        }
+        if (!changed) {
+            /* ssh-keygen -y prints the line with the comment it found. */
+            check(strcmp(got, line) == 0, "ssh-keygen read the private key as our public line");
+            snprintf(cmd, sizeof cmd, "/usr/bin/ssh-keygen -l -E sha256 -f %s 2>/dev/null", path);
+            p = popen(cmd, "r");
+            got[0] = 0;
+            if (p) {
+                if (!fgets(got, sizeof got, p))
+                    got[0] = 0;
+                pclose(p);
+            }
+            check(strstr(got, fp) != NULL, "ssh-keygen's fingerprint is ours");
+        } else {
+            check(strcmp(got, line) != 0, "control: a changed key is not read as ours");
+        }
+    }
+}
+
 int main(void)
 {
     signal(SIGPIPE, SIG_IGN);
@@ -1271,6 +1337,9 @@ int main(void)
     conn_openssh_client();
     conn_openssh_server();
     printf("ssh: sign-in and channels against OpenSSH, %d checks\n", checks - before);
+    before = checks;
+    key_files();
+    printf("ssh: a key pair's files, read by ssh-keygen, %d checks\n", checks - before);
     char cmd[300];
     if (!failures) {
         snprintf(cmd, sizeof cmd, "rm -rf %s", dir);

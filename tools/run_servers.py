@@ -718,7 +718,7 @@ def main():
         said["open"] = session.run("open servers").decode(errors="replace")
         guest.wait_for("servers: web=", "the Servers window's first look")
         guest.wait_for("telnet=running · 1 session", "the window seeing this session")
-        guest.wait_for("ssh=stopped|vnc=", "the window's SSH row, sshd not running")
+        guest.wait_for("ssh=stopped|telnet=", "the window's SSH row, sshd not running")
         said["keep"] = session.run("/Home/keep.lua").decode(errors="replace")
 
         said["vncd"] = session.run("open vncd").decode(errors="replace")

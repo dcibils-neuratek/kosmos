@@ -6414,7 +6414,9 @@ query. `find` and `watch` are built on exactly these two calls.
                                          quote(tostring(c.folder or "/Home/www")))
       end,
       telnet = function(c) return "telnetd", tostring(tonumber(c.port) or 23) end,
-      ssh = function(c) return "sshd", tostring(tonumber(c.port) or 22) end,
+      ssh = function(c)
+        return "sshd", tostring(tonumber(c.port) or 22) .. (c.keys_only == true and " keys" or "")
+      end,
     }
 
     -- Not the screen's: the window manager starts `vncd` when it starts,
