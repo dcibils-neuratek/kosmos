@@ -705,3 +705,7 @@ windows on the GPU, with GPU composing (`m700-2d.md` 7d); Preferences' split hea
 (`astra.md`, S1); the amber glass plate's pixel check on Starlight wearing
 a glass look; and the suites that fail only under the gate's load
 (`x86-xavier`, `x86-smbd`, `x86-film`, `x86-sound`, `x86-loader`).
+- **0.12.185, the first x86-64 release** (Diego, 1 December: "make a
+  build, push it to releases and send me the command line to launch it
+  from this imac"): `run-kosmos-x86.sh`, the kernel and a `/Home` disk
+  made from an empty home, on GitHub as v0.12.185. Telnet off.

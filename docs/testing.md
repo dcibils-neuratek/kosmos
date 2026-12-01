@@ -45895,3 +45895,29 @@ are made by one function now, where Drive and the Book were two copies.
   and seven launchers at 64 points reach about 730; it says 100 above the
   bottom now. 76 checks pass.
 - The other 19 suites the change reaches passed (3:52).
+
+## 18.1089 The desktop stalls with twenty windows started at once - open
+
+**In short.** `make shot`, the last step of `make prepush`, has not
+written a picture since 0.12.38 (20 November): the gallery starts 22
+applications in one `wm` line and `tile` never reports. Every suite
+passes; nothing a person does at a desk starts twenty heavy windows at
+once. 0.12.185 was released with it open (Diego, 1 December: release
+now, investigate after).
+
+- **Where it stops**: the serial log ends partway through `wm`'s
+  `started ... as` lines (after Sandboxes once, after Maps once), and
+  the same with the committed `vmm.c`, so the uncommitted change there
+  is not it.
+- **What the machine says then**, from `sys.processes()` over Telnet at
+  the moment the gallery gives up: every application *was* started
+  (Automations, GPU Fractal, Flight and a second Tracker are running);
+  `wm`, `console` and most applications are blocked; Maps, GPU Fractal
+  and the window server are ready at priority 4, `neofetch` ready at 2;
+  Solar runs on the core the window server and `wm` are homed on.
+- **The suspect**, not proven: every program is promoted to the display
+  band by `process_grant_screen` (`init.lua` says so, and why it has
+  not changed), so with Cafesa3D's five render threads, Solar, Fractal
+  and Maps busy, the compositor has no band of its own and the servers
+  at 2 wait. Proving it needs what each blocked thread waits on, which
+  `sys.processes()` does not say.

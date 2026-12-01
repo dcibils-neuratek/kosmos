@@ -14617,3 +14617,5 @@ that cannot scroll gives the wheel back to the page.
 
 
 **The most used applications on the desktop - ASKED and BUILT 1 December 2026** (Diego: "can we add to the desltop the most used apps so they are available right away", naming Terminal, the browser, the Trash and System Monitor). Tracker puts a launcher for Terminal, JetSki and System Monitor on the desktop beside Drive, the Kosmos Book and the Trash, each put back when missing as Drive is, and JetSki's only where it is installed (0.12.184).
+
+**The desktop stalls with twenty windows started at once - FOUND 1 December 2026, to investigate next** (`testing.md` 18.1089). `make shot` has failed since 0.12.38; Diego chose to release 0.12.185 first and investigate after. First what each blocked thread waits on, then whether the display band every program is promoted to is the cause.
