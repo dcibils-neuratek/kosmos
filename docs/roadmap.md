@@ -1108,6 +1108,19 @@ cant be activated on kosmos for some reason" - it wanted an account name.
 A refusal belongs to the page and the switch it came from, said beside
 that switch, and cleared when the page changes.
 
+**The Servers window reworked - ASKED 1 December 2026, drawn, waiting for
+Diego's word.** Diego, finding SSH and Telnet both under *Command line*:
+"we need a separate panel in servers for SSH and for Telenet", "Every
+server should have its configuration panel in the servers config app",
+"also it should say what protocol it uses", and "the keys for the ssh
+server should be easy to generate and confiture from the ssh server
+panel". Drawn in `docs/servers-rework.html`: a page a server - Web, SSH,
+Telnet, Screen sharing, File sharing - each with its protocol marked; and
+on SSH's page this machine's key with *Make a new key*, the keys let in with
+*Remove*, *Add a key* from a paste or a `.pub` file, and *Make a key for
+another machine* (`ssh_make` and `ssh_rekey` at the keyring, new); the Lock
+page's SSH card moved here. Five questions on the page are his.
+
 **One door to the Trash - found 8 November 2026, half done.** Xavier's
 Delete failed on a home Tracker had never opened, because putting a file
 in the Trash was written four times - Info, the Deskbar, the launcher

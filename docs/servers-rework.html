@@ -1,0 +1,648 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The Servers window reworked: a page of its own for every server, each
+  named with the protocol it speaks, and SSH's keys made and managed on
+  SSH's own page. Drawn on 1 December 2026 for Diego to change, before any
+  of it is built. Diego: "we need a separate panel in servers for SSH and
+  for Telenet", "its confusing is all inside command line", "Every server
+  should have its configuration panel in the servers config app", "also it
+  should say what protocol it uses", "screen uses VNC web uses HTTP", and
+  "the keys for the ssh server should be easy to generate and confiture
+  from the ssh server panel". In servers.html's window and style; every
+  address, key and number on it is an example.
+-->
+<title>Servers, reworked</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7;
+    --ink: #1b2330;
+    --muted: #5b6677;
+    --rule: #dde2ea;
+    --accent: #2a55c9;
+    --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    /* The window, as preferences.html draws it; the same in either theme. */
+    --w-desk: #3d63b8;
+    --w-side: #f1f2f4;
+    --w-body: #fafafb;
+    --w-card: #ffffff;
+    --w-line: #e0e2e6;
+    --w-ink: #1d1f24;
+    --w-dim: #74787f;
+    --w-sel: #dfe3ea;
+    --w-accent: #2a55c9;
+    --w-head: #ffffff;
+    --w-live: #2f8a55;
+    --w-live-ground: #e8f4ec;
+    --w-warn: #a4570e;
+    --w-warn-ground: #fdf3e6;
+    --w-stop: #b23b2e;
+
+    /* The Deskbar, and a terminal on the Mac. */
+    --bar: #d9d9d5;
+    --bar-ink: #1e1e1e;
+    --tab: #f2c230;
+    --term: #16181d;
+    --term-ink: #d7dae0;
+    --term-dim: #7d8594;
+    --term-green: #7fd08f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #14171c;
+      --ink: #e8eaee;
+      --muted: #9aa2ae;
+      --rule: #2a2f38;
+      --card: #1b1f26;
+      --accent: #85a8ff;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #14171c;
+    --ink: #e8eaee;
+    --muted: #9aa2ae;
+    --rule: #2a2f38;
+    --card: #1b1f26;
+    --accent: #85a8ff;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 16px 80px; }
+
+  h1 { font-family: var(--display); font-size: 30px; margin: 0 0 6px; text-wrap: balance; }
+  .sub { color: var(--muted); margin: 0 0 30px; max-width: 70ch; }
+  h2 {
+    font-family: var(--display); font-size: 19px; margin: 42px 0 10px;
+    padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance;
+  }
+  p { max-width: 72ch; }
+  code { font-family: var(--mono); font-size: .88em; }
+  .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+
+  .note {
+    background: var(--card); border: 1px solid var(--rule); border-left: 3px solid var(--accent);
+    border-radius: 8px; padding: 14px 18px; margin: 18px 0;
+  }
+  .note p { margin: 0; }
+
+  /* ---------------------------------------------------- the window */
+
+  .stage {
+    background: var(--w-desk);
+    background-image: radial-gradient(120% 90% at 30% 10%, #5679cc 0%, #3d63b8 45%, #2f4e99 100%);
+    padding: 34px 24px; border-radius: 12px; display: flex; justify-content: center;
+  }
+
+  .win {
+    width: 860px; max-width: 100%; background: var(--w-body); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.2);
+    display: grid; grid-template-columns: 220px 1fr; font-size: 13.5px; color: var(--w-ink);
+  }
+
+  .side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 10px 8px 14px; min-height: 560px; }
+  .side-title { font-weight: 600; font-size: 14px; text-align: center; height: 36px; line-height: 26px; }
+
+  .srv {
+    display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 9px;
+    padding: 8px 10px; border-radius: 7px; cursor: pointer; user-select: none;
+  }
+  .srv:hover { background: rgba(0,0,0,.05); }
+  .srv.on { background: var(--w-sel); }
+  .srv svg { width: 17px; height: 17px; color: var(--w-dim); }
+  .srv.on svg { color: var(--w-accent); }
+  .srv .n b { display: block; font-weight: 500; }
+  .srv .n span { display: block; color: var(--w-dim); font-size: 11.5px; line-height: 1.3; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #c3c6cc; }
+  .dot.live { background: var(--w-live); box-shadow: 0 0 0 3px rgba(47,138,85,.16); }
+  .side-gap { height: 10px; }
+  .side-note { color: var(--w-dim); font-size: 11.5px; padding: 6px 12px 0; line-height: 1.4; }
+
+  .pane { display: flex; flex-direction: column; min-width: 0; }
+  .head {
+    height: 46px; background: var(--w-head); border-bottom: 1px solid var(--w-line);
+    display: flex; align-items: center; padding: 0 18px; font-weight: 600; font-size: 14px;
+  }
+  .body { padding: 20px 26px 28px; }
+  .body-inner { max-width: 520px; margin: 0 auto; }
+
+  .page { display: none; }
+  .page.on { display: block; }
+
+  /* The one line that says whether it runs, and where it is reached. */
+  .hero {
+    display: flex; align-items: center; gap: 14px; padding: 14px 16px;
+    background: var(--w-card); border: 1px solid var(--w-line); border-radius: 12px;
+  }
+  .hero .big { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none; background: #eef2fb; color: var(--w-accent); }
+  .hero .big svg { width: 22px; height: 22px; }
+  .hero .what { flex: 1; min-width: 0; }
+  .hero .what b { display: block; font-size: 15px; font-weight: 600; }
+  .hero .what span { display: block; color: var(--w-dim); font-size: 12.5px; }
+  .hero .what code { color: var(--w-ink); font-size: 12px; background: var(--w-side); padding: 1px 5px; border-radius: 4px; }
+  .pill {
+    font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 2px 8px; border-radius: 999px;
+    background: #eceef1; color: var(--w-dim); margin-left: 6px; vertical-align: 1px;
+  }
+  .pill.live { background: var(--w-live-ground); color: var(--w-live); }
+
+  .grouplabel { font-weight: 600; font-size: 12.5px; margin: 20px 0 7px 3px; }
+  .group { background: var(--w-card); border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; }
+
+  .row {
+    display: flex; align-items: center; gap: 14px; padding: 10px 14px;
+    border-bottom: 1px solid var(--w-line); min-height: 46px;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row .label { flex: 1; min-width: 0; }
+  .row .label b { font-weight: 500; display: block; }
+  .row .label span { color: var(--w-dim); font-size: 12px; display: block; line-height: 1.4; }
+  .row .label code { font-size: 11.5px; color: var(--w-ink); }
+
+  .row.warn { background: var(--w-warn-ground); }
+  .row.warn .label b { color: var(--w-warn); }
+  .row.warn > svg { width: 16px; height: 16px; color: var(--w-warn); flex: none; }
+
+  .sw {
+    width: 40px; height: 23px; border-radius: 12px; background: #cdd0d6;
+    position: relative; flex: none; cursor: pointer;
+  }
+  .sw.on { background: var(--w-accent); }
+  .sw::after {
+    content: ""; position: absolute; top: 2.5px; left: 3px; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.28); transition: left .12s;
+  }
+  .sw.on::after { left: 19px; }
+  .sw:focus-visible, .btn:focus-visible, .srv:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; }
+
+  .drop {
+    display: flex; align-items: center; gap: 7px; padding: 5px 9px; border: 1px solid var(--w-line);
+    border-radius: 7px; background: #fff; font-size: 12.5px; flex: none; color: var(--w-ink);
+  }
+  .drop svg { width: 11px; height: 11px; color: var(--w-dim); }
+  .field {
+    font-family: var(--mono); font-size: 12.5px; padding: 5px 9px; width: 72px; flex: none;
+    border: 1px solid var(--w-line); border-radius: 7px; background: #fff; text-align: right; color: var(--w-ink);
+  }
+  .field.wide { width: 150px; text-align: left; }
+  .value { color: var(--w-dim); font-size: 12.5px; flex: none; font-variant-numeric: tabular-nums; }
+  .btn {
+    font: 500 12px var(--body); padding: 5px 11px; border-radius: 7px; border: 1px solid var(--w-line);
+    background: #fff; color: var(--w-ink); flex: none; cursor: pointer;
+  }
+  .btn.stop { color: var(--w-stop); border-color: #efc9c3; }
+
+  .who { width: 30px; height: 30px; border-radius: 8px; flex: none; display: grid; place-items: center; background: #eef2fb; color: var(--w-accent); }
+  .who svg { width: 16px; height: 16px; }
+
+  .log {
+    font: 11.5px/1.6 var(--mono); color: var(--w-ink); background: var(--w-card);
+    border: 1px solid var(--w-line); border-radius: 10px; padding: 10px 12px; overflow-x: auto; white-space: pre;
+  }
+  .log .d { color: var(--w-dim); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat { background: var(--w-card); border: 1px solid var(--w-line); border-radius: 10px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--w-dim); font-size: 11.5px; }
+
+  .lives { font-family: var(--mono); font-size: 10.5px; color: #9aa0ab; padding: 6px 4px 0; }
+
+  /* the overview */
+  .ov { display: grid; gap: 10px; }
+  .ov .card {
+    display: grid; grid-template-columns: 38px 1fr auto; gap: 12px; align-items: center;
+    padding: 12px 14px; background: var(--w-card); border: 1px solid var(--w-line); border-radius: 12px;
+  }
+  .ov .card .big { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: #eef2fb; color: var(--w-accent); }
+  .ov .card .big svg { width: 20px; height: 20px; }
+  .ov .card b { font-weight: 600; }
+  .ov .card span { display: block; color: var(--w-dim); font-size: 12px; }
+  .ov .card span.pill { display: inline; font-size: 11px; }
+  .ov .card .sub-line { margin-top: 2px; }
+
+  /* ---------------------------------------------------- the Deskbar */
+
+  .barstage {
+    background: var(--w-desk);
+    background-image: radial-gradient(120% 90% at 30% 10%, #5679cc 0%, #3d63b8 45%, #2f4e99 100%);
+    border-radius: 12px; padding: 0 0 26px; overflow: hidden;
+  }
+  .bar {
+    background: var(--bar); color: var(--bar-ink); height: 34px; display: flex; align-items: center;
+    gap: 14px; padding: 0 12px; font-size: 13px; border-bottom: 1px solid #b9b9b5; overflow: hidden; white-space: nowrap;
+  }
+  .bar .brand { font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .bar .brand i { width: 14px; height: 14px; background: var(--tab); border-radius: 3px; display: block; }
+  .bar .spacer { flex: 1; }
+  .bar .shared {
+    display: flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px;
+    background: #fff4d1; border: 1px solid #e3c35c; font-weight: 500; font-size: 12px;
+  }
+  .bar .shared svg { width: 15px; height: 15px; color: #8a6400; }
+  .bar .clock { font-variant-numeric: tabular-nums; }
+  .pop {
+    margin: 8px 12px 0 auto; width: 300px; max-width: calc(100% - 24px); background: #fff; color: var(--w-ink);
+    border-radius: 10px; box-shadow: 0 12px 28px rgba(0,0,0,.28); font-size: 13px; overflow: hidden;
+  }
+  .pop .ph { padding: 11px 14px 4px; font-weight: 600; }
+  .pop .pl { padding: 0 14px 10px; color: var(--w-dim); font-size: 12px; }
+  .pop .pi { padding: 9px 14px; border-top: 1px solid var(--w-line); display: flex; justify-content: space-between; }
+  .pop .pi.red { color: var(--w-stop); font-weight: 500; }
+
+  /* ---------------------------------------------------- the Mac */
+
+  .term {
+    background: var(--term); color: var(--term-ink); border-radius: 10px; font: 12.5px/1.55 var(--mono);
+    padding: 14px 16px; overflow-x: auto; box-shadow: 0 10px 24px rgba(0,0,0,.18);
+  }
+  .term .t-bar { display: flex; gap: 6px; margin-bottom: 10px; }
+  .term .t-bar i { width: 11px; height: 11px; border-radius: 50%; background: #3a3f48; display: block; }
+  .term .dim { color: var(--term-dim); }
+  .term .me { color: var(--term-green); }
+  .term pre { margin: 0; font: inherit; white-space: pre; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-family: var(--display); font-weight: 600; }
+  .tablewrap { overflow-x: auto; }
+  ol.qs { padding-left: 22px; }
+  ol.qs li { margin: 0 0 12px; max-width: 72ch; }
+
+  @media (max-width: 760px) {
+    .win { grid-template-columns: 1fr; }
+    .side { min-height: 0; border-right: 0; border-bottom: 1px solid var(--w-line); display: flex; overflow-x: auto; gap: 4px; padding: 8px; }
+    .side-title, .side-gap, .side-note { display: none; }
+    .srv { grid-template-columns: 18px auto 8px; flex: none; }
+    .srv .n span { display: none; }
+    .body { padding: 16px 14px 22px; }
+    .stage { padding: 18px 10px; }
+    .two { grid-template-columns: 1fr; }
+    .row { flex-wrap: wrap; }
+    .stats { grid-template-columns: 1fr 1fr 1fr; }
+  }
+
+  /* ---------------------------------------------------- what the rework adds */
+
+  .proto {
+    font: 600 10.5px/1 var(--mono); letter-spacing: .03em; padding: 3px 6px; border-radius: 5px;
+    background: #e9edf7; color: #2a55c9; vertical-align: 1px; margin-left: 6px; white-space: nowrap;
+  }
+  .srv .proto { margin: 0; }
+  .hero .what b span.proto, .hero .what b span.pill { display: inline; font-size: 11px; color: inherit; }
+  .hero .what b span.proto { color: #2a55c9; font-size: 10.5px; }
+  .hero .what b span.pill.live { color: var(--w-live); }
+  .srv .n b { display: flex; align-items: center; gap: 6px; }
+  .key {
+    font-family: var(--mono); font-size: 11.5px; color: var(--w-ink); word-break: break-all;
+  }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--w-line); background: #fbfbfc; }
+  .btn.primary { background: var(--w-accent); border-color: var(--w-accent); color: #fff; }
+  .sheet {
+    margin: 14px 0 0; background: var(--w-card); border: 1px solid var(--w-line); border-radius: 12px;
+    box-shadow: 0 10px 26px rgba(0,0,0,.14); overflow: hidden;
+  }
+  .sheet .sh { padding: 12px 16px 4px; font-weight: 600; }
+  .sheet .sp { padding: 0 16px 8px; color: var(--w-dim); font-size: 12.5px; }
+  .sheet .row { border-bottom: 0; border-top: 1px solid var(--w-line); }
+  .sheet .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--w-line); }
+  .seg { display: inline-flex; border: 1px solid var(--w-line); border-radius: 7px; overflow: hidden; flex: none; }
+  .seg span { font-size: 12px; padding: 4px 10px; background: #fff; }
+  .seg span.on { background: var(--w-sel); font-weight: 500; }
+  .before { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .before .col { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; }
+  .before .col h3 { font-family: var(--display); font-size: 15px; margin: 0 0 6px; }
+  .before ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  @media (max-width: 760px) { .before { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Servers, reworked</h1>
+<p class="sub">Every server has a page of its own, named by what it is and marked with the protocol it
+speaks. Telnet and SSH are no longer two pages both called <em>Command line</em>. SSH's keys, the
+machine's own and the ones let in, are made, added and removed on the SSH page rather than in
+Preferences. Drawn on 1 December 2026 for Diego to change; every address, key and number is an
+example. <b>Press a server in the list.</b></p>
+
+<div class="stage">
+<div class="win" role="application" aria-label="The Servers application">
+  <div class="side" id="side">
+    <div class="side-title">Servers</div>
+
+    <div class="srv" data-p="all" tabindex="0">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 3h11v4h-11zM2.5 9h11v4h-11zM5 5h.01M5 11h.01"/></svg>
+      <div class="n"><b>All servers</b><span>4 of 5 running</span></div><i></i>
+    </div>
+    <div class="side-gap"></div>
+    <div class="srv" data-p="web" tabindex="0">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></svg>
+      <div class="n"><b>Web</b><span>HTTP &middot; port 80</span></div><i class="dot live"></i>
+    </div>
+    <div class="srv on" data-p="ssh" tabindex="0">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5"/><rect x="9" y="8.5" width="3.5" height="3" rx=".5"/><path d="M9.7 8.5V7.6a1.05 1.05 0 012.1 0v.9"/></svg>
+      <div class="n"><b>SSH</b><span>SSH &middot; port 22 &middot; encrypted</span></div><i class="dot live"></i>
+    </div>
+    <div class="srv" data-p="telnet" tabindex="0">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5M8 10h3"/></svg>
+      <div class="n"><b>Telnet</b><span>Telnet &middot; port 23 &middot; not encrypted</span></div><i class="dot live"></i>
+    </div>
+    <div class="srv" data-p="vnc" tabindex="0">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v8H2zM5 14h6M8 11v3"/></svg>
+      <div class="n"><b>Screen sharing</b><span>VNC &middot; port 5900</span></div><i class="dot live"></i>
+    </div>
+    <div class="srv" data-p="smb" tabindex="0">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 4.5h5l1.5 1.5h6.5v7h-13z"/></svg>
+      <div class="n"><b>File sharing</b><span>SMB &middot; port 445</span></div><i class="dot"></i>
+    </div>
+    <div class="side-note">Each server is a program of its own. This window starts it, stops it, sets it up and reads what it writes down.</div>
+  </div>
+
+  <div class="pane">
+    <div class="head" id="title">SSH</div>
+    <div class="body"><div class="body-inner" id="pages">
+
+      <!-- ======================= all -->
+      <div class="page" id="p-all">
+        <div class="ov">
+          <div class="card">
+            <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></svg></div>
+            <div><b>Web</b><span class="proto">HTTP</span> <span class="pill live">Running</span><span>http://192.168.0.57 &middot; /Home/www</span></div>
+            <div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Run the web server"></div>
+          </div>
+          <div class="card">
+            <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5"/><rect x="9" y="8.5" width="3.5" height="3" rx=".5"/><path d="M9.7 8.5V7.6a1.05 1.05 0 012.1 0v.9"/></svg></div>
+            <div><b>SSH</b><span class="proto">SSH</span> <span class="pill live">Running</span><span>ssh diego@192.168.0.57 &middot; 1 session</span></div>
+            <div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Run the SSH server"></div>
+          </div>
+          <div class="card">
+            <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5M8 10h3"/></svg></div>
+            <div><b>Telnet</b><span class="proto">TELNET</span> <span class="pill live">Running</span><span>telnet 192.168.0.57 &middot; no sessions</span></div>
+            <div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Run the Telnet server"></div>
+          </div>
+          <div class="card">
+            <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v8H2zM5 14h6M8 11v3"/></svg></div>
+            <div><b>Screen sharing</b><span class="proto">VNC</span> <span class="pill live">Running</span><span>vnc://192.168.0.57 &middot; nobody watching</span></div>
+            <div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Run the VNC server"></div>
+          </div>
+          <div class="card">
+            <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 4.5h5l1.5 1.5h6.5v7h-13z"/></svg></div>
+            <div><b>File sharing</b><span class="proto">SMB</span> <span class="pill">Stopped</span><span>smb://192.168.0.57 when running</span></div>
+            <div class="sw" role="switch" aria-checked="false" tabindex="0" aria-label="Run file sharing"></div>
+          </div>
+        </div>
+        <div class="grouplabel">This machine</div>
+        <div class="group">
+          <div class="row"><div class="label"><b>Address</b><span>From the router, by DHCP</span></div><div class="value">192.168.0.57</div></div>
+          <div class="row"><div class="label"><b>Name</b></div><input class="field wide" value="kosmos" aria-label="Name"></div>
+        </div>
+      </div>
+
+      <!-- ======================= web -->
+      <div class="page" id="p-web">
+        <div class="hero">
+          <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></svg></div>
+          <div class="what"><b>Web <span class="proto">HTTP</span> <span class="pill live">Running</span></b><span>Files from a folder, to any browser: <code>http://192.168.0.57</code></span></div>
+          <div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Run the web server"></div>
+        </div>
+        <div class="grouplabel">Set up</div>
+        <div class="group">
+          <div class="row"><div class="label"><b>Protocol</b><span>HTTP/1.1, plain; nothing on the wire is secret</span></div><div class="value">HTTP</div></div>
+          <div class="row"><div class="label"><b>Port</b></div><input class="field" value="80" aria-label="Web port"></div>
+          <div class="row"><div class="label"><b>Folder</b><span>What is served; nothing outside it can be asked for</span></div><div class="drop">/Home/www<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="row"><div class="label"><b>Start with the machine</b></div><div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Start the web server with the machine"></div></div>
+        </div>
+        <div class="grouplabel">Asked for</div>
+        <div class="log"><span class="d">21:12:04</span>  192.168.0.47  GET /            -&gt; 200, 1 204 bytes
+<span class="d">21:13:30</span>  192.168.0.61  GET /music/      -&gt; 404</div>
+        <div class="lives">httpd &middot; as today, with the protocol named</div>
+      </div>
+
+      <!-- ======================= ssh -->
+      <div class="page on" id="p-ssh">
+        <div class="hero">
+          <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5"/><rect x="9" y="8.5" width="3.5" height="3" rx=".5"/><path d="M9.7 8.5V7.6a1.05 1.05 0 012.1 0v.9"/></svg></div>
+          <div class="what"><b>SSH <span class="proto">SSH</span> <span class="pill live">Running</span></b><span>This machine's command line and files from another machine, encrypted: <code>ssh diego@192.168.0.57</code></span></div>
+          <div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Run the SSH server"></div>
+        </div>
+
+        <div class="grouplabel">Set up</div>
+        <div class="group">
+          <div class="row"><div class="label"><b>Protocol</b><span>SSH 2: curve25519, Ed25519 keys, ChaCha20-Poly1305. Also carries <code>scp</code> and <code>sftp</code></span></div><div class="value">SSH</div></div>
+          <div class="row"><div class="label"><b>Port</b></div><input class="field" value="22" aria-label="SSH port"></div>
+          <div class="row"><div class="label"><b>Sign in with</b><span>The password is this machine's, set on the Lock page</span></div>
+            <div class="seg" role="radiogroup" aria-label="Sign in with"><span class="on">Key or password</span><span>Key only</span></div></div>
+          <div class="row"><div class="label"><b>Start with the machine</b></div><div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Start SSH with the machine"></div></div>
+        </div>
+
+        <div class="grouplabel">This machine's key</div>
+        <div class="group">
+          <div class="row"><div class="who"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5.5" cy="8" r="2.6"/><path d="M8.1 8h6M12 8v2.2M14 8v1.6"/></svg></div>
+            <div class="label"><b>Ed25519</b><span class="key">SHA256:p3YwR0kq8m1JcXvTf6dQ2zG9aNbH5uLsE7oKyV4iWcM</span><span>Shown to a machine the first time it connects, to compare with this one</span></div>
+            <button class="btn">Copy</button></div>
+          <div class="acts"><button class="btn">Make a new key&hellip;</button>
+            <span class="hint" style="margin:4px 0 0">Every machine that connected before will be told the key changed, and refuse until its line is taken out.</span></div>
+        </div>
+
+        <div class="grouplabel">Keys let in</div>
+        <div class="group">
+          <div class="row"><div class="who"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5.5" cy="8" r="2.6"/><path d="M8.1 8h6M12 8v2.2M14 8v1.6"/></svg></div>
+            <div class="label"><b>diego@imac</b><span class="key">Ed25519 &middot; SHA256:Hq4mZ1aT0bVxe8KdRw2nYc6sPfJ3uLg9iOkEtB7vXyA</span><span>Added 1 December &middot; last used today 21:04</span></div>
+            <button class="btn stop">Remove</button></div>
+          <div class="row"><div class="who"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5.5" cy="8" r="2.6"/><path d="M8.1 8h6M12 8v2.2M14 8v1.6"/></svg></div>
+            <div class="label"><b>thinkpad</b><span class="key">Ed25519 &middot; SHA256:9xVn2LwQe4RtYu7IoPa1SdFg5HjKl3ZxCv8BnMq6WeT</span><span>Made here 1 December &middot; never used</span></div>
+            <button class="btn stop">Remove</button></div>
+          <div class="acts">
+            <button class="btn primary" id="mk">Make a key for another machine&hellip;</button>
+            <button class="btn">Add a key&hellip;</button>
+          </div>
+        </div>
+        <p class="hint"><b>Add a key</b> takes a public key's line, pasted, or a <code>.pub</code> file chosen in Open: what <code>~/.ssh/id_ed25519.pub</code> on a Mac holds.</p>
+
+        <div class="sheet" id="sheet">
+          <div class="sh">Make a key for another machine</div>
+          <div class="sp">A new Ed25519 key pair is made here. Its public half is let in at once; its private half is saved where you say, to be copied to the other machine.</div>
+          <div class="row"><div class="label"><b>For</b><span>The name it is listed by</span></div><input class="field wide" value="thinkpad" aria-label="Name"></div>
+          <div class="row"><div class="label"><b>Save the private key to</b><span>Only you can read it. Delete it here once it is copied</span></div><div class="drop">/Home/Keys/thinkpad<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="row"><div class="label"><b>Then, on the other machine</b><span>Put the file in <code>~/.ssh/</code>, and <code>ssh -i ~/.ssh/thinkpad diego@192.168.0.57</code></span></div></div>
+          <div class="foot"><button class="btn">Cancel</button><button class="btn primary">Make the key</button></div>
+        </div>
+
+        <div class="grouplabel">Sessions</div>
+        <div class="group">
+          <div class="row"><div class="who"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3h12v8H2zM5 14h6"/></svg></div><div class="label"><b>192.168.0.47</b><span>diego, by the key diego@imac &middot; since 21:04 &middot; a terminal, 120 by 40</span></div><button class="btn stop">Disconnect</button></div>
+          <div class="row"><div class="who"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h5l1.5 1.5h6.5v7h-13z"/></svg></div><div class="label"><b>192.168.0.47</b><span>diego, by the password &middot; since 21:09 &middot; sftp, 3 files sent</span></div><button class="btn stop">Disconnect</button></div>
+        </div>
+
+        <div class="grouplabel">Asked for</div>
+        <div class="log"><span class="d">21:04:11</span>  192.168.0.47  signed in as diego, key diego@imac
+<span class="d">21:04:13</span>  192.168.0.47  neofetch
+<span class="d">21:09:30</span>  192.168.0.47  signed in as diego, password; sftp
+<span class="d">21:11:02</span>  10.8.0.3       refused: wrong password, 3 times</div>
+        <div class="lives">sshd &middot; the host key and the keys let in held by the keyring, as since S3</div>
+      </div>
+
+      <!-- ======================= telnet -->
+      <div class="page" id="p-telnet">
+        <div class="hero">
+          <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5M8 10h3"/></svg></div>
+          <div class="what"><b>Telnet <span class="proto">TELNET</span> <span class="pill live">Running</span></b><span>This machine's command line from another machine, not encrypted: <code>telnet 192.168.0.57</code></span></div>
+          <div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Run the Telnet server"></div>
+        </div>
+        <div class="grouplabel">Set up</div>
+        <div class="group">
+          <div class="row"><div class="label"><b>Protocol</b><span>Telnet: every byte crosses the network as it is typed</span></div><div class="value">Telnet</div></div>
+          <div class="row"><div class="label"><b>Port</b></div><input class="field" value="23" aria-label="Telnet port"></div>
+          <div class="row warn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2l6.5 11.5h-13zM8 6.5v3.2M8 11.8h.01"/></svg><div class="label"><b>The password crosses the network readable</b><span>Anyone on the way can see it and what is typed after. SSH does the same job encrypted.</span></div></div>
+          <div class="row"><div class="label"><b>Start with the machine</b></div><div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Start Telnet with the machine"></div></div>
+        </div>
+        <div class="grouplabel">Sessions</div>
+        <div class="group">
+          <div class="row"><div class="label"><b>Nobody</b><span>A session is listed here with a Disconnect</span></div></div>
+        </div>
+        <div class="lives">telnetd &middot; as today</div>
+      </div>
+
+      <!-- ======================= vnc -->
+      <div class="page" id="p-vnc">
+        <div class="hero">
+          <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v8H2zM5 14h6M8 11v3"/></svg></div>
+          <div class="what"><b>Screen sharing <span class="proto">VNC</span> <span class="pill live">Running</span></b><span>This screen, seen and used from another machine: <code>vnc://192.168.0.57</code></span></div>
+          <div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Run the VNC server"></div>
+        </div>
+        <div class="grouplabel">Set up</div>
+        <div class="group">
+          <div class="row"><div class="label"><b>Protocol</b><span>VNC (RFB 3.8). macOS's Screen Sharing and TigerVNC connect to it</span></div><div class="value">VNC</div></div>
+          <div class="row"><div class="label"><b>Port</b></div><input class="field" value="5900" aria-label="VNC port"></div>
+          <div class="row"><div class="label"><b>A viewer may</b></div><div class="drop">Use the keyboard and pointer<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4"/></svg></div></div>
+          <div class="row"><div class="label"><b>Password</b><span>VNC's own, eight characters at most</span></div><button class="btn">Set&hellip;</button></div>
+          <div class="row"><div class="label"><b>Start with the machine</b></div><div class="sw on" role="switch" aria-checked="true" tabindex="0" aria-label="Start VNC with the machine"></div></div>
+        </div>
+        <div class="lives">vncd &middot; as today, with the protocol named</div>
+      </div>
+
+      <!-- ======================= smb -->
+      <div class="page" id="p-smb">
+        <div class="hero">
+          <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 4.5h5l1.5 1.5h6.5v7h-13z"/></svg></div>
+          <div class="what"><b>File sharing <span class="proto">SMB</span> <span class="pill">Stopped</span></b><span>Folders of /Home in the Finder and in Windows: <code>smb://192.168.0.57</code></span></div>
+          <div class="sw" role="switch" aria-checked="false" tabindex="0" aria-label="Run file sharing"></div>
+        </div>
+        <div class="grouplabel">Set up</div>
+        <div class="group">
+          <div class="row"><div class="label"><b>Protocol</b><span>SMB 2 and 3, signed; what the Finder and Windows speak</span></div><div class="value">SMB</div></div>
+          <div class="row"><div class="label"><b>Folders shared</b></div><div class="value">Music, Photos</div></div>
+          <div class="row"><div class="label"><b>Start with the machine</b></div><div class="sw" role="switch" aria-checked="false" tabindex="0" aria-label="Start file sharing with the machine"></div></div>
+        </div>
+        <div class="lives">smbd &middot; the page it has today, unchanged but for the name and the protocol</div>
+      </div>
+
+    </div></div>
+  </div>
+</div>
+</div>
+<p class="hint">The list and the switches work; nothing else on the page does.</p>
+
+<h2>What changes from today's window</h2>
+<div class="before">
+  <div class="col"><h3>Today</h3>
+    <ul>
+      <li>Two rows both called <em>Command line</em>, told apart only by a grey word under them.</li>
+      <li>A page names what a server does, and the protocol only in small print.</li>
+      <li>SSH's keys are on Preferences' Lock page, and a key let in must be pasted as a line there.</li>
+      <li>No way to make a key, or a new host key.</li>
+    </ul></div>
+  <div class="col"><h3>Drawn here</h3>
+    <ul>
+      <li>One row and one page a server: Web, SSH, Telnet, Screen sharing, File sharing.</li>
+      <li>The protocol in a mark beside every name, in the list, on the overview and on the page, and a <b>Protocol</b> row first in each Set up.</li>
+      <li>SSH's page holds this machine's key, the keys let in, and the sessions.</li>
+      <li><b>Make a key for another machine</b>, <b>Add a key</b> from a paste or a <code>.pub</code> file, and <b>Make a new key</b> for the machine itself.</li>
+    </ul></div>
+</div>
+
+<h2>How it is built</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>Part</th><th>What supplies it</th></tr>
+  <tr><td>The pages</td><td><code>servers.lua</code>: Telnet and SSH each get a page function of their own in place of the one they share, and every server a <code>what</code> shown as the mark. No new kit.</td></tr>
+  <tr><td>The keys let in, Remove, a paste</td><td>What the Lock page uses today: the window manager's <code>ssh_state</code>, <code>ssh_allow</code> and <code>ssh_forbid</code>, which ask the keyring. Moved, not copied.</td></tr>
+  <tr><td>Making a key pair</td><td>New: <code>ssh_make</code> at the keyring, which draws an Ed25519 key from the Crypto Kit (as it already does for the host key), lets its public half in, and gives the private half back once, in OpenSSH's file format, for the window to save. The private key never stays in the keyring.</td></tr>
+  <tr><td>A new host key</td><td>New: <code>ssh_rekey</code> at the keyring. <code>sshd</code> asks the keyring for the host key on each connection, so the next one gets the new key with no restart.</td></tr>
+  <tr><td>A <code>.pub</code> file</td><td>The Open panel, as every application chooses a file.</td></tr>
+  <tr><td>The Lock page</td><td>Its <em>Over the network</em> card goes; a line there says SSH's keys are in Servers, and opens it on that page.</td></tr>
+</table>
+</div>
+
+<h2>What is Diego's to decide</h2>
+<ol class="qs">
+  <li><b>The names in the list.</b> Drawn as <em>Web, SSH, Telnet, Screen sharing, File sharing</em>, with the protocol beside each. The other way is to name every row by its protocol alone (HTTP, SSH, Telnet, VNC, SMB).</li>
+  <li><b>Telnet's place.</b> Drawn as a page of its own like the rest. It could instead sit under SSH, as its unencrypted twin.</li>
+  <li><b>Where a private key made here is saved.</b> Drawn as <code>/Home/Keys/&lt;name&gt;</code>. Or the private key is shown once on screen, to copy, and never written to a file.</li>
+  <li><b>A key of this machine's own, for <code>ssh</code> from here to elsewhere.</b> Not drawn: it belongs to the client, so its place may be the Terminal or Preferences, and it would come as a step after this one.</li>
+  <li><b>The Lock page keeps nothing of SSH</b>, drawn as a line that sends you here.</li>
+</ol>
+
+</div>
+<script>
+const side = document.getElementById("side");
+const title = document.getElementById("title");
+
+function show(el) {
+  side.querySelectorAll(".srv").forEach(s => s.classList.remove("on"));
+  el.classList.add("on");
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("on"));
+  document.getElementById("p-" + el.dataset.p).classList.add("on");
+  title.textContent = el.querySelector("b").firstChild.textContent.trim();
+}
+
+side.addEventListener("click", e => {
+  const el = e.target.closest(".srv");
+  if (el) show(el);
+});
+side.addEventListener("keydown", e => {
+  const el = e.target.closest(".srv");
+  if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); show(el); }
+});
+
+document.addEventListener("click", e => {
+  const s = e.target.closest(".sw");
+  if (s) {
+    s.classList.toggle("on");
+    s.setAttribute("aria-checked", s.classList.contains("on") ? "true" : "false");
+  }
+  const seg = e.target.closest(".seg span");
+  if (seg) {
+    seg.parentNode.querySelectorAll("span").forEach(x => x.classList.remove("on"));
+    seg.classList.add("on");
+  }
+});
+document.addEventListener("keydown", e => {
+  const s = e.target.closest && e.target.closest(".sw");
+  if (s && (e.key === " " || e.key === "Enter")) { e.preventDefault(); s.click(); }
+});
+</script>
+</body>
+</html>

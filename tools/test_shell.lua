@@ -1870,6 +1870,7 @@ do
     endpoint = function() next_ep = next_ep + 1 queues[next_ep] = {} return next_ep end,
     destroy = function() end,
     ticks = function() return 0 end,
+    info = function() return { tick_hz = 100 } end,
     kill = function(id)
       for _, pr in ipairs(procs) do if pr.id == id then pr.killed = true end end
       return true
@@ -1898,17 +1899,17 @@ do
     return function()
       local io = {}
 
-      function io.write(t) coroutine.yield({ op = CON.WRITE, text = t, colour = 0 }) end
+      function io.write(t) coroutine.yield({ op = CON.WRITE, text = t, colour = 0, ticks = 0 }) end
 
       function io.read()
-        local r = coroutine.yield({ op = CON.READ })
+        local r = coroutine.yield({ op = CON.READ, ticks = 0 })
         if r.error then return nil end
         return r.line
       end
 
-      function io.poll() return coroutine.yield({ op = CON.POLL }).seen == 1 end
+      function io.poll() return coroutine.yield({ op = CON.POLL, ticks = 0 }).seen == 1 end
 
-      function io.raw() return coroutine.yield({ op = CON.RAW }).keys end
+      function io.raw() return coroutine.yield({ op = CON.RAW, ticks = 0 }).keys end
 
       return fn(io)
     end
@@ -1993,6 +1994,11 @@ do
     if path == "/Kosmos/Libraries/ui.lua" then return fui end
     if path == "/Kosmos/Libraries/textsize.lua" then return ftextsize end
     if path == "/Kosmos/Kits/console" then return CON end
+    -- The VT Kit is C, and only a program that asks for a grid reaches it
+    -- (`docs/ssh.md` S7); the lines this test drives never do.
+    if path == "/Kosmos/Kits/vt" then
+      return { new = function() return nil, "no VT Kit in this test" end }
+    end
     return saved_use(path)
   end
 
