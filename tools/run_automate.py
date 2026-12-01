@@ -8,7 +8,7 @@ an automation will run it, through `automate.lua`:
   1. **open** Calculator by the name it declares (its program is `calc`), and
      open again finds it rather than starting a second; **press** 7 × 6 =
      by label and **read** its Result: 42. A label nothing has is said so.
-  2. **open** the Text Editor with a file; **menu** more / Find and replace;
+  2. **open** the Text Editor with a file; **menu** more / Find and Replace;
      **type** into its Find field by the field's hint; **read** it back.
   3. **mail** through `mailout.lua`, the Outbox's one door: the message and
      its envelope written, from the account that sends, with its subject.
@@ -150,8 +150,8 @@ def main():
         out = step('open "Text Editor" /Temporary/notes.md')
         check("open as notes.md - Text Editor" in out,
               "the Text Editor did not open with the file: %r" % out)
-        out = step('menu "Text Editor" more "Find and replace"')
-        check("menu/more/Find and replace" in out, "Find and replace was not chosen: %r" % out)
+        out = step('menu "Text Editor" more "Find and Replace"')
+        check("menu/more/Find and Replace" in out, "Find and Replace was not chosen: %r" % out)
         out = step('type "Text Editor" Find "a line"')
         check("field/Find" in out, "nothing was typed into the Find field: %r" % out)
         out = step('read "Text Editor" field/Find')
@@ -199,7 +199,7 @@ def main():
         # The composer it opened, written in and sent by name - the
         # design's own example, mail:press("Send").
         out = step('press "New Message" Send')
-        check("Who is it to?" in out, "Send with no address was not refused in words: %r" % out)
+        check("Add a recipient" in out, "Send with no address was not refused in words: %r" % out)
         out = step('type "New Message" To ana@example.test')
         check("field/To" in out, "the composer's To was not typed into: %r" % out)
         out = step('read "New Message" To')

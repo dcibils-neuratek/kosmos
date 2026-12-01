@@ -12,7 +12,7 @@ coordinates:
      cannot be pressed.
   3. **The Text Editor**: the dots' menu is published as `menu/more/...`;
      its Replace button is not a control while the find bar is hidden, and
-     choosing `menu/more/Find and replace` by name - the same handler the
+     choosing `menu/more/Find and Replace` by name - the same handler the
      click calls - makes it one.
 
 Usage: run_controls.py IMAGE
@@ -135,7 +135,7 @@ def main():
         said["editor"] = editor
 
         said["menu"] = run(session, "list", editor + "|menu/more")
-        check("Find and replace" in said["menu"] and "Wrap long lines" in said["menu"],
+        check("Find and Replace" in said["menu"] and "Wrap Long Lines" in said["menu"],
               "the dots' menu was not published as menu/more: %r" % said["menu"])
 
         said["hidden"] = run(session, "list", editor + "|button")
@@ -143,15 +143,15 @@ def main():
               and "LIST [" in said["hidden"],
               "Replace was a control while the find bar was hidden: %r" % said["hidden"])
 
-        said["choose"] = run(session, "ask", editor + "|press|menu/more/Find and replace")
+        said["choose"] = run(session, "ask", editor + "|press|menu/more/Find and Replace")
         check(" ok " in said["choose"],
-              "Find and replace was not chosen by name: %r" % said["choose"])
+              "Find and Replace was not chosen by name: %r" % said["choose"])
         time.sleep(0.5)
 
         said["shown"] = run(session, "list", editor + "|button")
         shown = (re.search(r"LIST \[([^\]]*)\]", said["shown"]) or [None, ""])[1].split("|")
         check("Replace" in shown,
-              "choosing Find and replace did not bring its Replace button: %r" % said["shown"])
+              "choosing Find and Replace did not bring its Replace button: %r" % said["shown"])
     finally:
         transcript = guest.seen
         guest.close()
@@ -167,7 +167,7 @@ def main():
 
     print("PASS: %d checks on the published controls (Calculator's kinds and keys listed, "
           "7 × 6 = pressed by name and its display read 42, a missing key and a display "
-          "refused; the Text Editor's dots' menu published and Find and replace chosen by "
+          "refused; the Text Editor's dots' menu published and Find and Replace chosen by "
           "name, its Replace button then a control)" % checks)
     return 0
 

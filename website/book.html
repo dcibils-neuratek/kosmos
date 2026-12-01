@@ -14,10 +14,10 @@
 <link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.187n">
 <script>document.documentElement.className = "js";</script>
-<script src="site.js" defer></script>
+<script src="site.js?v=0.12.187n" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -28,8 +28,8 @@
     <nav class="nav" id="nav" aria-label="Site">
       <ul>
         <li><a href="index.html">Home</a></li>
-        <li><a href="features.html">Features</a></li>
         <li><a href="applications.html">Applications</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
         <li><a href="philosophy.html">Philosophy</a></li>
         <li><a href="book.html" aria-current="page">The book</a></li>
         <li><a href="author.html">The author</a></li>
@@ -41,24 +41,9 @@
 <main id="main">
 <div class="page-head">
   <div class="wrap">
-    <svg class="mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-      <g class="guide">
-        <line x1="0" y1="12" x2="100" y2="12"/>
-        <line x1="0" y1="50" x2="100" y2="50"/>
-        <line x1="0" y1="88" x2="100" y2="88"/>
-        <circle cx="50" cy="50" r="38"/>
-        <line x1="2" y1="100" x2="98" y2="0"/>
-      </g>
-      <g transform="skewX(-10) translate(9 0)">
-        <rect x="14" y="12" width="20" height="76" rx="2" fill="#2e5cb8"/>
-        <polygon points="86,12 62,12 36,50 60,50" fill="#d2553b"/>
-        <polygon points="36,50 60,50 88,88 64,88" fill="#d2553b"/>
-      </g>
-    </svg>
     <div class="text">
-      <p class="label">The Kosmos Book</p>
-      <h1>The book</h1>
-      <p class="lede">How to use Kosmos, how to write programs for it, and how it works underneath: every server, kit, device and application, and the reasons behind each one. It is being written alongside the system, and it is free to read here.</p>
+      <h1>The Kosmos Book</h1>
+      <p class="lede">I'm writing a book as I build Kosmos. It covers how to use it, how to write programs for it, and how every part works inside, with the reasons behind each one. It's free to read here.</p>
     </div>
   </div>
 </div>
@@ -68,9 +53,9 @@
       <img src="images/cover-front.jpg" width="900" height="1371" alt="The front cover of The Kosmos Book: the K of the Kosmos logo on grid paper, the title The Kosmos Operating System, and along the foot the system's layers as coloured bands, from Nebula at the bottom to the applications on top.">
     </figure>
     <div class="prose">
-      <p>The Kosmos Book is laid out by area, the way the Be Book was, so each part can be read on its own and each subject is told in one place. Every example marked as one to try is typed at a real Kosmos prompt by the system's own tests, and the tests check that the page shows what the prompt prints. When the system changes and a page doesn't, a test fails.</p>
-      <p>Each decision comes with what it gained and what it cost, and the ones that turned out wrong are left in, with what changed them. It is written for somebody who wants to understand how an operating system works and is comfortable reading code. You don't need to have written a kernel.</p>
-      <p>The Prologue is Diego's own account of how he got here, from GW-BASIC in 1990 through sound cards, terminals, kernels, Silicon Graphics and BeOS, to why all of it led to building one.</p>
+      <p>I organised the book by topic, like the Be Book, so you can read any part on its own. The examples are real. The tests type each one into Kosmos and check that the page shows what Kosmos prints. If Kosmos changes and the book doesn't, a test fails.</p>
+      <p>Each decision comes with what it gained and what it cost. The ones that turned out wrong stay in, with what changed my mind. It's for anyone who wants to understand how an operating system works and is happy reading code. You don't need to have written a kernel.</p>
+      <p>The Prologue is my own account of how I got here, from GW-BASIC in 1990 through sound cards, terminals, kernels, Silicon Graphics and BeOS, to why all of it led me to build one.</p>
       <div class="parts">
         <div><b>Prologue</b>Where the ideas came from, from DOS to BeOS</div>
         <div><b>Using Kosmos</b>The desktop, files, the shell, automations</div>
@@ -79,7 +64,7 @@
         <div><b>How it works</b>Nebula, the scheduler, storage, the network</div>
         <div><b>Design</b>The principles, and where each idea came from</div>
       </div>
-      <p class="note">The book is still being written, and it changes as Kosmos does. There is no download of it yet; read it online.</p>
+      <p class="note">The book changes as Kosmos does. For now you can only read it online.</p>
       <p class="links-inline"><a class="btn" href="book/index.html">Read the book</a></p>
     </div>
   </div>
@@ -88,18 +73,17 @@
 <div class="section tint">
   <div class="wrap split">
     <header>
-      <p class="label">Good places to start</p>
-      <h2>A few chapters</h2>
+      <h2>Where to start</h2>
     </header>
     <div>
       <ul class="rows">
-        <li><a href="book/prologue/index.html"><b>Prologue</b><span>How I found out what an operating system was: processors, memory and sound cards.</span></a></li>
-        <li><a href="book/prologue/why-my-own.html"><b>Why I built my own</b><span>Thirty years of notes gathered into one decision, and what Kosmos aims at.</span></a></li>
+        <li><a href="book/prologue/index.html"><b>Prologue</b><span>How I learned what an operating system is: processors, memory and sound cards.</span></a></li>
+        <li><a href="book/prologue/why-my-own.html"><b>Why I built my own</b><span>Thirty years of notes that led me to build Kosmos, and what I want it to be.</span></a></li>
         <li><a href="book/using/desktop.html"><b>The desktop</b><span>Windows, the Deskbar, the launcher pad and the keys.</span></a></li>
         <li><a href="book/programming/first-app.html"><b>Your first application</b><span>A window in Lua, run from the IDE.</span></a></li>
         <li><a href="book/system/nebula.html"><b>Nebula, the kernel</b><span>Threads, address spaces, IPC and capabilities.</span></a></li>
-        <li><a href="book/system/web.html"><b>The web</b><span>How a browser of several million lines runs on Kosmos without Kosmos turning into Unix.</span></a></li>
-        <li><a href="book/appendix/numbers.html"><b>The numbers</b><span>The sizes, the budgets, and the measurements that decided the design.</span></a></li>
+        <li><a href="book/system/web.html"><b>The web</b><span>How a browser with millions of lines of code runs on Kosmos without turning it into Unix.</span></a></li>
+        <li><a href="book/appendix/numbers.html"><b>The numbers</b><span>The measurements behind the design.</span></a></li>
       </ul>
     </div>
   </div>
@@ -112,8 +96,8 @@
     <div class="wrap">
       <div>
         <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
-        <p>Written for Kosmos 0.12.152. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
-        <p class="small">Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+        <p>Written for Kosmos 0.12.187. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
       </div>
       <ul aria-label="Elsewhere">
         <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>

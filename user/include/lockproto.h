@@ -158,6 +158,8 @@ struct lock_reply {
     uint32_t reserved;          /* 0 */
     char     hint[LOCK_HINT_MAX];
     char     picture[LOCK_PICTURE_MAX];
+    char     name[LOCK_NAME_MAX];   /* the person's user name, NUL-padded: the lock
+                                       fills its field in, there being one person */
 };
 
 /*
@@ -173,7 +175,7 @@ struct lock_reply {
 #define KEY_WAIT_OPEN     0x0100u
 
 _Static_assert(sizeof(struct lock_request) == 568, "lock_request has no padding");
-_Static_assert(sizeof(struct lock_reply) == 208, "lock_reply has no padding");
+_Static_assert(sizeof(struct lock_reply) == 272, "lock_reply has no padding");
 _Static_assert(sizeof(struct lock_request) <= 2048, "a request fits in one message");
 
 #endif /* KOSMOS_LOCKPROTO_H */

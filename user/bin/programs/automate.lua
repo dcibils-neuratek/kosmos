@@ -6,7 +6,7 @@
 --   automate open Calculator                 opened, or found open
 --   automate open "Text Editor" /Home/notes.md
 --   automate press Calculator 7              a button, a key, by its label
---   automate menu "Text Editor" more "Find and replace"
+--   automate menu "Text Editor" more "Find and Replace"
 --   automate read Calculator Result          what a control shows
 --   automate type Mail To ana@example.com    a field's text
 --   automate set Preferences Wi-Fi on        a switch, a checkbox, a slider

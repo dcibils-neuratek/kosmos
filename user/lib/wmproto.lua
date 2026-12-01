@@ -248,7 +248,9 @@ end
 -- **Watched**: the copy handed to the window manager, which fills it whole
 -- at once and then with every frame. True, or nil and why. It lets the copy
 -- go by itself when nobody has asked `watched` for five seconds, and then
--- this is asked again with the same copy.
+-- this is asked again with the same copy. Others may watch at the same
+-- time (`docs/screenrecord.md`, R2); the number the window manager answers
+-- with, kept in `screen.number`, says which copy is this one.
 --
 function wmproto.watch(screen)
   local r = fs.send(wmproto.REMOTE, { type = "watch" }, screen.cap)
@@ -259,7 +261,21 @@ function wmproto.watch(screen)
   end
 
   screen.watching = true
+  screen.number = r.number
   return true
+end
+
+--
+-- **Let go**, by a watcher done with the screen - `screenshot`, once it has
+-- its picture - so the window manager stops copying into it now rather
+-- than five seconds on. The copy itself is still this process's.
+--
+function wmproto.unwatch(screen)
+  if screen.watching then
+    fs.send(wmproto.REMOTE, { type = "unwatch", number = screen.number })
+  end
+
+  screen.watching = false
 end
 
 --
@@ -268,7 +284,7 @@ end
 -- then says too.
 --
 function wmproto.watched(screen)
-  local r, why = fs.send(wmproto.REMOTE, { type = "watched" })
+  local r, why = fs.send(wmproto.REMOTE, { type = "watched", number = screen.number })
 
   --
   -- **Let go only when the window manager says so.** Any failure used to

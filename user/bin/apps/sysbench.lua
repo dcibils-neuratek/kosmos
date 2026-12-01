@@ -155,7 +155,7 @@ local function draw()
 
     if r then
       if r.skipped then
-        s:text(290, y, "not on this machine", colour)
+        s:text(290, y, "Not available", colour)
       else
         s:text(290, y, rate(r.rate) .. " " .. t.unit, colour)
 
@@ -177,15 +177,12 @@ local function draw()
 
   if score then
     s:text(16, y, ("Kosmos Mark: %.0f"):format(score), theme.text)
-    s:text(200, y, ("%d measurements, %.0f seconds")
+    s:text(200, y, ("%d tests, %.0f seconds")
                    :format(#TESTS, bench.now() - started), theme.text_dim)
-    s:text(200, y + 18, saved and "saved to /Home/sysbench.txt"
-                        or "not saved: there is no disk", theme.text_dim)
+    s:text(200, y + 18, saved and "Saved to /Home/sysbench.txt"
+                        or "Not saved", theme.text_dim)
   else
-    s:text(16, y, ("%d of %d"):format(index, #TESTS), theme.text)
-    s:text(200, y, "measuring; the window still moves", theme.text_dim)
-    s:text(200, y + 18, "`score` measures the same, without a desktop",
-           theme.text_dim)
+    s:text(16, y, ("Running… %d of %d"):format(index, #TESTS), theme.text)
   end
 
   win:commit{ x = 0, y = 0, w = W, h = H }

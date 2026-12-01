@@ -83,7 +83,8 @@ M.UNMEASURED = "not measured on this machine"
 --
 function M.processor(cores)
   local maker, model, rated = pulse.processor()
-  local facts = ("%d %s"):format(cores, cores == 1 and "processor" or "processors")
+  local cores_words = ("%d %s"):format(cores, cores == 1 and "core" or "cores")
+  local facts = cores_words
 
   if rated then facts = facts .. " \u{b7} rated " .. rated end
 
@@ -97,7 +98,7 @@ function M.processor(cores)
   local lid = (maker or "") ~= "" and maker or ((model or ""):match("^(%S+)") or "")
   local part = (maker or "") ~= "" and ((model or ""):match("(%S+)$") or ""):gsub("^Cortex%-", "") or ""
 
-  return { maker = maker, model = model, rated = rated, facts = facts,
+  return { maker = maker, model = model, rated = rated, facts = facts, cores_words = cores_words,
            features = features, feature_words = table.concat(words, " \u{b7} "),
            lid = lid, part = part }
 end
@@ -118,7 +119,7 @@ function M.temperature_words(S)
   local hottest = S:hottest()
 
   if hottest then parts[#parts + 1] = ("hottest core %d °C"):format(hottest) end
-  if heat.limit_c then parts[#parts + 1] = ("slows at %d °C"):format(heat.limit_c) end
+  if heat.limit_c then parts[#parts + 1] = ("throttles at %d °C"):format(heat.limit_c) end
 
   return table.concat(parts, " \u{b7} ")
 end
@@ -153,8 +154,8 @@ function M.power_words(S)
 
   local parts = { ("%.1f W"):format(heat.watts) }
 
-  if heat.limit_w then parts[#parts + 1] = ("PL1 %.0f W sustained"):format(heat.limit_w) end
-  if heat.burst_w then parts[#parts + 1] = ("PL2 %.0f W a burst"):format(heat.burst_w) end
+  if heat.limit_w then parts[#parts + 1] = ("PL1 %.0f W"):format(heat.limit_w) end
+  if heat.burst_w then parts[#parts + 1] = ("PL2 %.0f W"):format(heat.burst_w) end
   parts[#parts + 1] = M.held_words(S)
 
   return table.concat(parts, " \u{b7} ")
@@ -189,6 +190,8 @@ function M.package_graphs(g, x, y, w, h, S)
   local columns = S.columns
 
   local function name_line(px, title, words)
+    if words == M.UNMEASURED then words = "No sensor" end
+
     local room = gw - 4 - gfx.measure(title, "label") - 10
 
     g:text(px + 2, y + (M.PACKAGE_TOP - 4 - gfx.height("label")) // 2, title, theme.text, theme.window, "label")
@@ -199,7 +202,7 @@ function M.package_graphs(g, x, y, w, h, S)
 
   local gy = y + M.PACKAGE_TOP
 
-  name_line(x, "The package's temperature", M.temperature_words(S))
+  name_line(x, "Package temperature", M.temperature_words(S))
   ui.history.draw(g, x, gy, gw, h, S.heat_h, {
     mode = "line", columns = columns, ground = M.GRAPH_GROUND, radius = 6, span = S.span,
     most = heat and heat.limit_c or 100, colours = { M.HEAT_COL },
@@ -208,7 +211,7 @@ function M.package_graphs(g, x, y, w, h, S)
   local px = x + gw + gap
   local top = watts_top(S)
 
-  name_line(px, "The package's power", M.power_words(S))
+  name_line(px, "Package power", M.power_words(S))
   ui.history.draw(g, px, gy, gw, h, S.watts_h, {
     mode = "line", columns = columns, ground = M.GRAPH_GROUND, radius = 6, span = S.span,
     most = top, colours = { M.WATT_COL },
@@ -308,8 +311,7 @@ function M.new(spec)
     m.mini_w = inner - m.lanes_w - GAP_X
     y = y + math.max(ui.lanes.height(CORES, { lane_h = LANE_H, gap = LANE_GAP }), 3 * MINI_H + 2 * 6)
 
-    m.foot = y + 10
-    m.h = m.foot + gfx.height() + L.page_foot
+    m.h = y + L.page_foot
     self.m, self.h = m, m.h
     return m
   end
@@ -336,7 +338,7 @@ function M.new(spec)
   local function draw_chip(g, x, y, w)
     local ghz = S:speed()
     local big = ghz and ("%.2f GHz"):format(ghz) or P.rated or ""
-    local note = heat_words() or (ghz and "now, across all cores" or (P.rated and "rated" or ""))
+    local note = heat_words() or (ghz and "speed" or (P.rated and "rated" or ""))
 
     -- The kit's card (`ui.meter_card`), with the die as its picture. The
     -- maker is on the chip, so not beside the model as well.
@@ -473,9 +475,9 @@ function M.new(spec)
     return out
   end
 
-  -- "8 processors · 23% busy": the heading over the graphs (row 16).
+  -- "8 cores · 23% busy": the heading over the graphs (row 16).
   function page:heading()
-    return ("%d %s \u{b7} %d%% busy"):format(CORES, CORES == 1 and "processor" or "processors",
+    return ("%d %s \u{b7} %d%% busy"):format(CORES, CORES == 1 and "core" or "cores",
                                              S:busy())
   end
 
@@ -516,21 +518,19 @@ function M.new(spec)
     else
       local ghz = S:speed()
 
-      draw_graph(g, x, m.graphs, m.inner, m.graph_h, "Every core",
+      draw_graph(g, x, m.graphs, m.inner, m.graph_h, "All cores",
                  { (ghz and ("%.2f GHz \u{b7} "):format(ghz) or "") .. S:busy() .. "%",
                    S:busy() .. "%" }, S.all)
     end
 
     M.package_graphs(g, x, m.package, m.inner, PACKAGE_H, S)
     self:draw_who(g, x, m)
-
-    g:text(x + 3, m.foot, p.foot, theme.text_dim, theme.window, "ui")
   end
 
   --
-  -- **Who ran**, read-only: the kit's lanes, and switches a second, the
-  -- keys' longest wait and game mode as the Scheduler's tiles say them.
-  -- "Change in Scheduler ›" at the heading's right opens the Scheduler.
+  -- **Activity by core**, read-only: the kit's lanes with their legend, and
+  -- context switches, input latency and game mode as the Scheduler's tiles
+  -- say them. "Change in Scheduler ›" at the heading's right opens it.
   --
   local LINK = "Change in Scheduler \u{203a}"
 
@@ -547,25 +547,30 @@ function M.new(spec)
   end
 
   function page:draw_who(g, x, m)
-    local note = "a lane a core, a colour a band \u{b7} "
     local hy = m.who + (L.group - gfx.height("heading")) // 2
     local ny = m.who + (L.group - gfx.height()) // 2
     local lw = gfx.measure(LINK)
     local lx = x + m.inner - lw
 
-    g:text(x + 3, hy, "Who ran, the last two seconds", theme.text, theme.window, "heading")
-    g:text(lx - gfx.measure(note), ny, note, theme.text_dim, theme.window, "ui")
+    g:text(x + 3, hy, "Activity by core", theme.text, theme.window, "heading")
     g:text(lx, ny, LINK, theme.accent, theme.window, "ui")
     m.link = { x = lx, y = m.who, w = lw, h = L.group }
 
     ui.lanes.draw(g, x, m.lanes, m.lanes_w, S.who_ran.lanes, {
       cores = CORES, inks = INKS, lane_h = LANE_H, gap = LANE_GAP, background = theme.window })
 
+    -- On screen, a value not heard yet is a dash, and game mode is On/Off.
     local words = self:who_words()
+    local game = S.game
+    local function shown(v) return (v == "not counted yet") and "-" or v end
+
+    words = { switches = shown(words.switches), keys = shown(words.keys),
+              game = not game and "-" or game.pid and ("On, %s"):format(tostring(game.title or game.pid)) or "Off" }
+
     local my = m.lanes
 
-    for _, t in ipairs({ { words.switches, "switches a second" }, { words.keys, "the keys' longest wait" },
-                         { words.game, "game mode" } }) do
+    for _, t in ipairs({ { words.switches, "Context switches/s" }, { words.keys, "Input latency (max)" },
+                         { words.game, "Game mode" } }) do
       g:fill_round(m.mini_x, my, m.mini_w, MINI_H, theme.raised, 9)
       g:frame_round(m.mini_x, my, m.mini_w, MINI_H, theme.line_soft, 9)
       g:text(m.mini_x + 10, my + 8, ui.fitted(t[1], m.mini_w - 20, "title"), theme.text, theme.raised, "title")
@@ -651,7 +656,7 @@ function M.new(spec)
                               or ("a graph a core, %d cores"):format(CORES) },
       { 16, "The heading", self:heading() },
       { 17, "The pace", p.menu:lower() },
-      { 18, "The words over the history", p.heading .. " | " .. p.foot },
+      { 18, "The words over the history", p.heading },
       { 96, "Who ran, the last two seconds", ("%d lanes, %d read, %d ticks each"):format(
               CORES, lanes_read(), lane_ticks()) },
       { 97, "Switches a second", self:who_words().switches },

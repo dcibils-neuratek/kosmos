@@ -99,10 +99,10 @@ local function describe()
   end
 
   if name:find("/") then
-    return "that file is not a picture this can decode"
+    return "Can't open this picture"
   end
 
-  return "not carried in the image"
+  return "Picture not found"
 end
 
 --
@@ -131,7 +131,7 @@ end
 local function open_one()
   local chooser = panel.open{
     start = name:find("/") and (name:match("^(.*)/") or "/Home") or "/Home",
-    title = "Open a picture",
+    title = "Open",
     on_choose = function(chosen) show(chosen) end,
   }
 
@@ -174,19 +174,19 @@ end
 --
 more.on_click = function()
   local items = {
-    { text = "Open...", on_choose = open_one },
+    { text = "Open\u{2026}", on_choose = open_one },
     { separator = true },
-    { text = "Set as wallpaper", on_choose = function()
+    { text = "Set as Wallpaper", on_choose = function()
         if not name:find("/") then
-          say("only a file can be the wallpaper")
+          say("Only a file can be the wallpaper")
           return
         end
 
         local ok, why = fs.send("/Running/wm", { type = "wallpaper",
                                             path = name })
 
-        say(ok and "that is the desktop now"
-            or ("wallpaper: " .. tostring(why)))
+        say(ok and "Wallpaper set"
+            or ("Couldn't set the wallpaper: " .. tostring(why)))
       end },
   }
 

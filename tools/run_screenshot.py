@@ -2193,7 +2193,8 @@ def gallery_layout(guest, mark, seconds=30):
     """
     deadline = time.monotonic() + seconds
     pattern = (r"gallery: (\d+)x(\d+), list at (\d+),(\d+) (\d+)x(\d+), "
-               r"buttons at (\d+),(\d+) (\d+),(\d+), field at (\d+),(\d+)")
+               r"buttons at (\d+),(\d+) (\d+),(\d+), field at (\d+),(\d+), "
+               r"status at (\d+),(\d+) (\d+)x(\d+)")
 
     while time.monotonic() < deadline:
         guest._read_available()
@@ -2206,7 +2207,7 @@ def gallery_layout(guest, mark, seconds=30):
             v = [int(g) for g in m.groups()]
             return {"size": (v[0], v[1]), "list": tuple(v[2:6]),
                     "press": (v[6], v[7]), "verb": (v[8], v[9]),
-                    "field": (v[10], v[11])}
+                    "field": (v[10], v[11]), "status": tuple(v[12:16])}
 
         time.sleep(0.3)
 
@@ -4087,22 +4088,21 @@ def check_wallpapers(guest):
     said = guest.seen[mark:]
     counted = re.search(r"walls: (\d+) (\S+)", said)
 
-    # **Twelve, at their own resolutions** (Diego, 12 October 2026: "the
-    # bundled system available wallpapers are these new ones", "i want the
-    # wallpapers to maintain its current resolution"). The first by name is
-    # Cloud Pigment, 3440 by 1440 - wider and taller than this screen, so
+    # **Six, Kosmos's own** (Diego, 1 December 2026: "leave just the new
+    # kosmos abstract ones"), at their own resolution. The first by name is
+    # Kosmos Bands, 3840 by 2160 - wider and taller than this screen, so
     # filling it shows its middle at its own size and never shrinks it
     # (Diego: "for 1920 we dont need to scale it, we just render the part
     # that fits in 1920"): a picture's pixel lands on the screen exactly,
     # half its overhang in from each side, and the three points are the
     # screen's, read from the picture there. Shrunk, no pixel would be one.
-    if not counted or int(counted.group(1)) != 12:
-        raise Failure("the image does not carry the desktop's 12 wallpapers:\n"
+    if not counted or int(counted.group(1)) != 6:
+        raise Failure("the image does not carry the desktop's 6 wallpapers:\n"
                       + said[-800:])
 
-    if "walls: size 3440x1440" not in said:
-        raise Failure("the first wallpaper, Cloud Pigment, did not decode at "
-                      "3440x1440, its own size:\n" + said[-800:])
+    if "walls: size 3840x2160" not in said:
+        raise Failure("the first wallpaper, Kosmos Bands, did not decode at "
+                      "3840x2160, its own size:\n" + said[-800:])
 
     points = [(int(x), int(y), int(v, 16)) for x, y, v in
               re.findall(r"walls: at (\d+) (\d+) ([0-9a-f]{8})", said)]
@@ -4379,15 +4379,15 @@ def check_no_title_bar(guest):
         bx, by = (int(v) for v in re.match(r"(\d+),(\d+)", band).groups())
         return mark, line, x, y, w, h, bx, by
 
-    guest.type(appearance('palette = "plex"') + ' print("nochrome" .. "-saved")')
-    guest.wait_for("nochrome-saved", "save Plex for the window manager")
+    guest.type(appearance('palette = "studio"') + ' print("nochrome" .. "-saved")')
+    guest.wait_for("nochrome-saved", "save Studio for the window manager")
 
     try:
         mark, line, x, y, w, h, bx, by = open_tracker(
-            "Tracker to open in Plex")
+            "Tracker to open in Studio")
 
         if "its header the title bar" not in line:
-            raise Failure("Tracker opened in Plex wearing a title bar: %r"
+            raise Failure("Tracker opened in Studio wearing a title bar: %r"
                           % line)
 
         three = guest.wait_for_line("wm: Tracker's three at ",
@@ -4518,7 +4518,7 @@ def check_no_title_bar(guest):
     #
     try:
         mark = len(guest.seen)
-        guest.type("wm preferences:--theme plex")
+        guest.type("wm preferences:--theme studio")
         line = guest.wait_for_line("wm: window Preferences at ",
                                    "Preferences to open", mark)
 
@@ -4556,8 +4556,8 @@ def check_no_title_bar(guest):
     # October 2026, when Diego asked why: it offers a header now, draws the
     # kit's across its top and its tools below it.
     #
-    guest.type(appearance('palette = "plex"') + ' print("nochrome" .. "-all")')
-    guest.wait_for("nochrome-all", "save Plex for the window manager")
+    guest.type(appearance('palette = "studio"') + ' print("nochrome" .. "-all")')
+    guest.wait_for("nochrome-all", "save Studio for the window manager")
 
     try:
         mark = len(guest.seen)
@@ -4567,16 +4567,24 @@ def check_no_title_bar(guest):
             line, _, _, _, _ = placed(title, mark)
 
             if "its header the title bar" not in line:
-                raise Failure("%s opened in Plex wearing a title bar: %r"
+                raise Failure("%s opened in Studio wearing a title bar: %r"
                               % (title, line))
 
         # Write's first tool, under the band: 46 for the header and 8 in.
-        tool = guest.wait_for_line("writer: tool view at ",
+        # File is first since 1 December 2026, and View beside it.
+        tool = guest.wait_for_line("writer: tool file at ",
                                    "Write to say where its tools are", mark)
 
         if not tool.startswith("12,54 "):
-            raise Failure("Write's View tool is at %s in Plex - wanted 12,54, "
+            raise Failure("Write's File tool is at %s in Plex - wanted 12,54, "
                           "under the header's band" % tool)
+
+        tool = guest.wait_for_line("writer: tool view at ",
+                                   "Write to say where View is", mark)
+
+        if not tool.startswith("66,54 "):
+            raise Failure("Write's View tool is at %s in Plex - wanted 66,54, "
+                          "beside File" % tool)
 
         # The Calculator draws no header of its own; the kit gives it one,
         # and that is its title bar, with the three placed in it.
@@ -4834,11 +4842,12 @@ def check_appearance(guest):
     # **Fourteen since 18 November**: Liquid Glass and Liquid Glass Night,
     # today's Astra made of glass - "Love the Liquid Glass!".
     #
-    if looks != 14:
-        raise Failure("Preferences offers %d looks; there are fourteen - Plex, "
-                      "Plex Night, Classic, Studio, Endeavour, Night, Aurora, "
-                      "Amethyst, Ember, Sakura, Meadow, Starlight, Liquid Glass "
-                      "and Liquid Glass Night" % looks)
+    # **Six again since 1 December 2026**: "we will leave just 6 theme looks
+    # to select", with Liquid Glass Night renamed Night.
+    #
+    if looks != 6:
+        raise Failure("Preferences offers %d looks; there are six - Starlight, "
+                      "Endeavour, Aurora, Studio, Night and Meadow" % looks)
 
     checks += 1
 
@@ -4891,15 +4900,15 @@ def check_deskbar_fixed(guest):
     here, and a desktop started over it has to paint the bar to its 32nd
     row and leave the 35th to the desk.
 
-    **In Plex, whose Deskbar is its tab's yellow** (`roadmap.md` 5y). Diego:
-    "the deskbar tab color should be yellow or at least the same color of
-    the acccent color of the theme". Plex's Deskbar was stone, `#e7e7e3`,
-    until then; its tab is `#f2c230`. The bar is a gradient, so its last
-    row is near the tab's colour rather than on it, and stone is far from
-    it in blue. The later of two `palette` keys in the table is the one
+    **In Studio, whose Deskbar is its tab's orange** (`roadmap.md` 5y).
+    Diego: "the deskbar tab color should be yellow or at least the same
+    color of the acccent color of the theme". This was Plex's yellow until
+    Plex went with the looks on 1 December 2026; Studio's tab is `#e8833a`.
+    The bar is a gradient, so its last row is near the tab's colour rather
+    than on it. The later of two `palette` keys in the table is the one
     Lua keeps.
     """
-    guest.type(appearance('bar_h = 52, palette = "plex"')
+    guest.type(appearance('bar_h = 52, palette = "studio"')
                + ' print("height" .. "-saved")')
     guest.wait_for("height-saved", "save a Deskbar height of 52, as 0.10.111 "
                    "did")
@@ -4909,10 +4918,10 @@ def check_deskbar_fixed(guest):
         inside = (31 * w + w // 2) * 3
         below = (34 * w + w // 2) * 3
 
-        # Plex's tab yellow at the bar's last row, and its desk below.
+        # Studio's tab orange at the bar's last row, and its desk below.
         def yellow(r_, g_, b_):
-            return (abs(r_ - 0xf2) <= 12 and abs(g_ - 0xc2) <= 12
-                    and abs(b_ - 0x30) <= 16)
+            return (abs(r_ - 0xe8) <= 12 and abs(g_ - 0x83) <= 12
+                    and abs(b_ - 0x3a) <= 16)
 
         if yellow(*px[inside:inside + 3]) and not yellow(*px[below:below + 3]):
             return True
@@ -4920,9 +4929,9 @@ def check_deskbar_fixed(guest):
         return None
 
     try:
-        settle(guest, fixed_bar, "a desktop started in Plex over a saved "
-               "height of 52 never drew a Deskbar 32 pixels tall in Plex's "
-               "tab yellow", seconds=30)
+        settle(guest, fixed_bar, "a desktop started in Studio over a saved "
+               "height of 52 never drew a Deskbar 32 pixels tall in Studio's "
+               "tab orange", seconds=30)
     finally:
         stop_desktop(guest)
         guest.type(appearance() + ' print("height" .. "-reset")')
@@ -5163,8 +5172,8 @@ def check_theme_events(guest):
     return 1
 
 
-# Plex's five faces, as `docs/plex.html` has them and Diego chose them on
-# 22 September - the same table `tools/test_theme.lua` holds the file to.
+# The faces every look wears, Plex's as Diego chose them on 22 September
+# (`theme.default_fonts`); Studio stands in for Plex since 1 December 2026.
 PLEX_HELD = ("ui=ibmplexsans/18 title=ibmplexsans-semibold/18 "
              "text=ibmplexsans/18 mono=ibmplexmono/16 "
              "heading=ibmplexsans-semibold/18 label=ibmplexsans-medium/18")
@@ -5190,22 +5199,22 @@ def check_theme_plex(guest):
     """
     mark = len(guest.seen)
 
-    guest.type("wm preferences:--theme plex")
+    guest.type("wm preferences:--theme studio")
 
     try:
-        line = guest.wait_for_line("preferences: theme plex",
-                                   "Preferences to choose Plex", mark)
+        line = guest.wait_for_line("preferences: theme studio",
+                                   "Preferences to choose Studio", mark)
 
         if not line.startswith("applied, held "):
-            raise Failure("choosing Plex was not applied: %r" % line)
+            raise Failure("choosing Studio was not applied: %r" % line)
 
         held = line[len("applied, held "):]
 
         # As a set: the panel lists its roles in its own order, which is
         # not the point.
         if sorted(held.split()) != sorted(PLEX_HELD.split()):
-            raise Failure("choosing Plex left the window manager holding %r, "
-                          "not Plex's faces %r" % (held, PLEX_HELD))
+            raise Failure("choosing Studio left the window manager holding %r, "
+                          "not the looks' faces %r" % (held, PLEX_HELD))
     finally:
         back = len(guest.seen)
         guest.proc.stdin.write(STOP_DESKTOP)
@@ -5283,12 +5292,12 @@ def check_theme_plex(guest):
 
     # The look and nothing of its parts: faces come with the look, so
     # none are written down to outlive it.
-    if saved != "plex false":
-        raise Failure("/Home/Preferences/appearance holds %r after choosing Plex - "
+    if saved != "studio false":
+        raise Failure("/Home/Preferences/appearance holds %r after choosing Studio - "
                       "wanted the look's name and no faces of its own" % saved)
 
-    if now != "plex ibmplexsans-semibold/18":
-        raise Failure("a desktop started with Plex saved wears %r - the "
+    if now != "studio ibmplexsans-semibold/18":
+        raise Failure("a desktop started with Studio saved wears %r - the "
                       "theme was written down and did not come back" % now)
 
     # The drawings' fixed layout since 0.10.149: a row 32, a button its
@@ -7075,8 +7084,10 @@ def check_log_view(guest):
     # its console was `#1c1c1e` where the check looks for `#0b0b0b`, and the
     # phase failed on both boards. A phase that depends on the default
     # breaks whenever the default is changed; Classic is BeOS's palette.
+    # Classic went with the looks on 1 December 2026, and `dark` - the
+    # palette compiled into `theme.lua` - has the same `#0b0b0b` console.
     #
-    guest.type('fs.write("/Home/Preferences/appearance", { palette = "classic", '
+    guest.type('fs.write("/Home/Preferences/appearance", { palette = "dark", '
                'fonts = { '
                'ui = { font = "ibmplexmono", px = %d }, '
                'mono = { font = "ibmplexmono", px = %d } } }) '
@@ -7436,6 +7447,9 @@ def check_log_view(guest):
 # run on this ground for the reason the block caret uses it: a selection is
 # a widened cursor, so it is the same colour by construction.
 HIGHLIGHT = (0x58, 0xa6, 0xff)
+
+# What a clipboard holds, `wmproto.CLIP_MAX`: less than a message's 2048.
+CLIP_MAX = 1900
 
 
 def _colour_area(width, height, px, want):
@@ -8066,6 +8080,30 @@ def check_clipboard(guest):
     guest.mouse_button(False)
     time.sleep(1.0)
 
+    #
+    # **How big the report is, from its own Copy button** (8 in, 58 up from
+    # the foot, `machine.lua`), which says how many bytes the clipboard took.
+    # The report lost its explanations on 1 December 2026 (`docs/uireview.md`)
+    # and on a small machine it can now fit a clipboard whole - and then
+    # copying all of it rightly leaves the highlight as it was. So the cap is
+    # held to the screen when the report is bigger than a clipboard, and a
+    # report that fits is held to the opposite: copied whole, nothing taken
+    # back from the highlight.
+    #
+    clip_mark = len(guest.seen)
+    guest.mouse_to(*_to_tablet(report[0] + 30, report[1] + report[3] - 46,
+                               width, height))
+    time.sleep(0.4)
+    guest.mouse_button(True)
+    time.sleep(0.2)
+    guest.mouse_button(False)
+    copied = guest.wait_for_line("machine: report copied, ",
+                                 "This Machine to copy its report by its button",
+                                 clip_mark)
+    copied_bytes = int((re.match(r"(\d+)", copied) or re.match("(0)", "0")).group(1))
+    over = copied_bytes >= CLIP_MAX
+    time.sleep(0.8)
+
     guest.mouse_to(*_to_tablet(report[0] + 200, report[1] + 340,
                                width, height))
     time.sleep(0.3)
@@ -8084,7 +8122,15 @@ def check_clipboard(guest):
     width, height, px = parse_ppm(guest.screendump())
     capped = _highlight_area(width, height, px)
 
-    if capped >= everything:
+    if not over and capped != everything:
+        raise Failure(
+            f"copying the whole report, {copied_bytes} bytes and less than a "
+            f"clipboard's {CLIP_MAX}, changed its highlight: {everything} "
+            f"highlighted pixels before the copy and {capped} after - a copy "
+            "that fits should take all of it and leave the selection alone."
+        )
+
+    if over and capped >= everything:
         raise Failure(
             f"copying a selection bigger than a message left it the same "
             f"size on screen: {everything} highlighted pixels before the "
@@ -8977,7 +9023,7 @@ def check_focus_shown(guest):
                 tab_wide[m.group(1)] = int(m.group(6) or 0)
                 order.append(m.group(1))
 
-        if {"Deskbar", "clock", "Calculator"} <= set(placed):
+        if {"Deskbar", "Clock", "Calculator"} <= set(placed):
             break
 
         time.sleep(0.3)
@@ -10360,19 +10406,17 @@ def check_icon_sizes(guest):
         return look
 
     #
-    # Two marks, because a View menu holds two sets of choices: the layout
-    # and the column it is sorted on. A window opens as a list sorted by
-    # name, so rows 2 and 4, and no sizes at all below them.
+    # The layout is marked; the sort sits in the Sort By submenu (ui.md
+    # §16.33). A window opens as a list, so row 2, and no sizes below it.
     #
-    settle(guest, view_menu(6, [2, 4], (3,)),
-           "a Tracker window opens as a list sorted by name, and its View "
-           "menu should mark both - the second and fourth of its six rows, "
-           "with no icon sizes under them, since a list has no icons and a "
+    settle(guest, view_menu(4, [2], (3,)),
+           "a Tracker window opens as a list, and its View menu should mark "
+           "List - the second of its four rows - with no icon sizes under it, since a list has no icons and a "
            "choice that changes nothing is worse than no choice. See "
            "`view_menu` in `tracker.lua`.")
     checks += 1
 
-    # "as icons", the first row.
+    # "Icons", the first row.
     guest.mouse_to(*_to_tablet(menu_x + 24, menu_y + 2 + MENU_ROW // 2,
                                width, height))
     time.sleep(0.4)
@@ -10381,10 +10425,10 @@ def check_icon_sizes(guest):
     guest.mouse_button(False)
     time.sleep(0.8)
 
-    settle(guest, view_menu(10, [1, 4, 9], (3, 7)),
+    settle(guest, view_menu(8, [1, 7], (3, 5)),
            "a Tracker window was put into icon view, and its View menu should "
            "now mark that row and offer the three sizes below it with Medium "
-           "marked - ten rows, with the first, fourth and ninth marked. "
+           "marked - eight rows, with the first and seventh marked. "
            "`ui.menu_items` works a menu's items out when it opens, so a menu "
            "says what is true now rather than what was true when the window "
            "was made.")
@@ -10797,7 +10841,10 @@ def check_clicks(guest):
     gw, gh = laid["size"]
     lx, ly, lw, lh = laid["list"]
     press, verb = laid["press"], laid["verb"]
-    status = (wx + 90, wy + 10, gw - 90 - 50, 26)
+    # The line at the foot, since the UI review (1 December 2026): what a
+    # control did was said beside the header's title until then.
+    sx_, sy_, sw_, sh_ = laid["status"]
+    status = (wx + sx_, wy + sy_, sw_, max(sh_, 20))
     park = (wx + gw - 40, wy + gh - 12)  # the page's foot, with nothing on it
 
     def click(x, y, release_at=None):

@@ -7,6 +7,8 @@
 --
 --   wm cube3d
 --
+-- I shows how long a frame takes, and how many faces are drawn.
+--
 -- The demonstration is the split, not the cube. Every vertex transform,
 -- every back-face test and the whole depth ordering happen in Lua, in
 -- `/Kosmos/Libraries/g3d.lua`. The only thing in C is `surface:triangle`, because that
@@ -52,6 +54,7 @@ local view_proj  = g3d.multiply(view, projection)
 
 local hz    = fs.read("/Devices/cpu").counter_hz
 local angle = 0
+local show_stats = false                -- the frame's numbers, shown by I
 
 -- The rate, measured over the last second rather than since the window
 -- opened. An average from boot converges and then stops moving, so it
@@ -105,8 +108,11 @@ while win.running do
   -- back-face culling is working: half of a cube's twelve triangles face
   -- away at any moment, and a `12/12` would mean the far ones are being
   -- drawn too.
-  s:text(8, 8, ("%.1f ms a frame   %d fps   %d/%d faces")
-               :format(shown_ms, shown_fps, shown_faces, total_faces), 0xffc8d4e8)
+  -- Off until I is pressed (`docs/uireview.md`, rule 8).
+  if show_stats then
+    s:text(8, 8, ("%.1f ms a frame   %d fps   %d/%d faces")
+                 :format(shown_ms, shown_fps, shown_faces, total_faces), 0xffc8d4e8)
+  end
 
   if not win:commit{ x = 0, y = 0, w = W, h = H } then
     break
@@ -126,6 +132,8 @@ while win.running do
       win:close()
     elseif ev.type == "key" and ev.code == 3 then
       win:close()
+    elseif ev.type == "key" and (ev.code == 105 or ev.code == 73) then
+      show_stats = not show_stats
     end
   end
 end

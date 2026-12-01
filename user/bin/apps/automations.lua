@@ -12,7 +12,7 @@
 -- it last ran and how it went, and a switch. On the right the one chosen:
 -- **When** is its trigger and **Do** its steps in order, each a card that
 -- says in a sentence what it does, its words in boxes - a press on one
--- changes it. After a run each card says how long its step took; Run now
+-- changes it. After a run each card says how long its step took; Run Now
 -- lights them as they run. History shows every run, and a failure's
 -- reason in words.
 --
@@ -55,14 +55,14 @@ local list = {}            -- { name =, a =, bad =, runs = }
 local chosen = nil         -- a name
 local status = {}          -- autod's, by name
 local running = nil        -- { name, step } while autod runs one
-local watching = nil       -- the name Run now started, until it ends
+local watching = nil       -- the name Run Now started, until it ends
 local sheet = nil
 
 local GROUPS = {
-  { id = "schedule", name = "ON A SCHEDULE", kinds = { at = true, every = true } },
-  { id = "happens", name = "WHEN SOMETHING HAPPENS",
+  { id = "schedule", name = "On a schedule", kinds = { at = true, every = true } },
+  { id = "happens", name = "When something happens",
     kinds = { start = true, folder = true, drive = true, mail = true } },
-  { id = "hand", name = "BY HAND", kinds = { hand = true } },
+  { id = "hand", name = "By hand", kinds = { hand = true } },
 }
 
 local KIND_ICON = { at = "datetime", every = "recent", start = "startup", folder = "folder",
@@ -228,21 +228,12 @@ local function parts_of(s)
   return P
 end
 
--- The grey line under a card: what the step does, in a person's words.
+-- The grey line under a card: what a step finds for the steps after it.
 local function note_of(s)
   local v = s.verb
 
-  if v == "open" then return "Its window, as a click in the Deskbar would." end
-  if v == "press" then return ("The button in %s, by its name - not a place on the screen."):format(s.app) end
-  if v == "menu" then return "A menu item, chosen as a click would." end
-  if v == "type" then return "Its words replaced by these." end
-  if v == "read" then return "What it shows, for the steps after this one." end
-  if v == "mail" then return "Through Mail's Outbox; maild sends it." end
-  if v == "check" then return "Goes on only if the page has the words; finds {page title}." end
-  if v == "copy" or v == "move" then return "Into the folder when it is one; finds {file}." end
-  if v == "notify" then return "A banner, as any program's." end
-  if v == "stop_unless" then return "The rest runs only when it has the words." end
-  if v == "run" then return "A program, to its end." end
+  if v == "check" then return "Finds {page title}" end
+  if v == "copy" or v == "move" then return "Finds {file}" end
   return ""
 end
 
@@ -325,7 +316,7 @@ local new_b = ui.button{ text = "+ New", on_click = function()
   save({ name = name, on = true, when = { kind = "hand" }, steps = {} })
 end }
 
-local run_b = ui.button{ text = "Run now", go = true, on_click = run_now }
+local run_b = ui.button{ text = "Run Now", go = true, on_click = run_now }
 
 local dots = ui.iconbutton{ icon = "more" }
 
@@ -448,8 +439,7 @@ function side:draw(g)
   end
 
   if #list == 0 then
-    g:text(18, 20, "No automations yet.", theme.text_dim, nil, "ui")
-    g:text(18, 44, "+ New makes one.", theme.text_dim, nil, "label")
+    g:text(18, 20, "No automations", theme.text_dim, nil, "ui")
   end
 end
 
@@ -526,11 +516,11 @@ local function next_words(w)
   local now = clock.now()
   local t = now and automations.next_time(w, now, (status[chosen] or {}).last)
 
-  if w.kind == "start" then return "Each time Kosmos starts, once the desktop is up." end
-  if w.kind == "folder" then return "Looked at every five seconds; finds {file}." end
-  if w.kind == "drive" then return "Looked for every five seconds; finds {drive}." end
-  if w.kind == "mail" then return "As maild fetches it; finds {sender} and {subject}." end
-  if w.kind == "hand" then return "Run now runs it, or automate automation at the prompt." end
+  if w.kind == "start" then return "" end
+  if w.kind == "folder" then return "Finds {file}" end
+  if w.kind == "drive" then return "Finds {drive}" end
+  if w.kind == "mail" then return "Finds {sender} and {subject}" end
+  if w.kind == "hand" then return "" end
   if not t then return "" end
 
   local at = time_of(t)
@@ -547,7 +537,7 @@ function main:draw(g)
   self.links = {}
 
   if not e then
-    g:text(PAD, y + 10, "Nothing chosen.", theme.text_dim, nil, "title")
+    g:text(PAD, y + 10, "Nothing selected", theme.text_dim, nil, "title")
     return
   end
 
@@ -569,7 +559,7 @@ function main:draw(g)
   local a = e.a
 
   -- When.
-  g:text(PAD, y, "WHEN", theme.text_dim, nil, "label")
+  g:text(PAD, y, "When", theme.text_dim, nil, "label")
   y = y + 22
   g:fill_round(PAD, y, cw, 64, theme.raised, 10)
   g:frame_round(PAD, y, cw, 64, theme.mix(theme.raised, theme.accent, 450), 10)
@@ -610,7 +600,7 @@ function main:draw(g)
   y = y + 84
 
   -- Do.
-  g:text(PAD, y, "DO", theme.text_dim, nil, "label")
+  g:text(PAD, y, "Steps", theme.text_dim, nil, "label")
   y = y + 22
 
   local last = e.runs[#e.runs]
@@ -645,7 +635,7 @@ function main:draw(g)
   end
 
   -- Add a step.
-  local add_words = "+ Add a step  \u{00b7}  Open, Press, Type, Send a mail, Check a page, Copy, Move, Notify, Wait, Run a program, Stop unless\u{2026}"
+  local add_words = "+ Add a step"
 
   g:frame_round(PAD, y, cw, 44, theme.line, 10)
   g:text(PAD + 16, y + 13, ui.fitted(add_words, cw - 32, "ui"), theme.text_dim, nil, "ui")
@@ -1129,7 +1119,7 @@ for _, v in ipairs({ side, main, header }) do win:add(v) end
 load()
 
 -- **A file of one, opened from Tracker, runs it** (`automations.md`: "which
--- Tracker shows and a double-click runs"): chosen, and Run now pressed.
+-- Tracker shows and a double-click runs"): chosen, and Run Now pressed.
 local opened = files.words(tostring(args or ""))[1]
 local opened_name = opened and tostring(opened):match("([^/]+)%.automation$")
 

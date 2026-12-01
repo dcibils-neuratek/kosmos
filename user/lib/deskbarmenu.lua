@@ -31,7 +31,7 @@ local menu = {}
 -- **What a row says, and the order rows come in**: an application's name
 -- for a person when it declares one (`kosmos: name`, `title` here), else
 -- the launcher's own name - and sorted by what is shown, ignoring case, so
--- About This Machine sits under A rather than where `machine` would.
+-- This Machine sits under T rather than where `machine` would.
 --
 function menu.shown(item)
   return tostring(item.title or item.name or "")

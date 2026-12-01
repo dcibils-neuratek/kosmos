@@ -62,7 +62,7 @@ local function where_of()
   local parent = files.parent(paths[1])
 
   for i = 2, #paths do
-    if files.parent(paths[i]) ~= parent then return "in several places" end
+    if files.parent(paths[i]) ~= parent then return "Several places" end
   end
 
   return parent
@@ -121,7 +121,7 @@ end
 --
 local pinned = folder and placelib.find(placelib.read(fs), one) or nil
 
-local unpin = ui.button{ text = "Unpin" }
+local unpin = ui.button{ text = "Remove" }
 
 --
 -- **What opens its type, and the choice of it** (`roadmap.md` 6z): where
@@ -169,7 +169,7 @@ local function rows()
 
     if count.unreadable > 0 then
       note = note .. ", " .. plural(count.unreadable, "folder")
-             .. " would not list"
+             .. " could not be read"
     end
 
     out[#out + 1] = { "Size", files.size(count.bytes) .. so_far, note }
@@ -188,8 +188,8 @@ local function rows()
 
   if pinned then
     out[#out + 1] = pinned.gone
-                    and { "Sidebar", "Unpinned - the place is in the Trash" }
-                    or { "Sidebar", "Pinned", nil, unpin }
+                    and { "Sidebar", "In the Trash" }
+                    or { "Sidebar", "Shown", nil, unpin }
   end
 
   if one and attrs.kind == "launcher" then
@@ -199,13 +199,13 @@ local function rows()
   elseif chooser then
     -- What it applies to, dim, where a value would be; the choice itself is
     -- the dropdown at the right.
-    out[#out + 1] = { "Opens with", "for every ." .. kind, nil, chooser,
+    out[#out + 1] = { "Opens with", "All ." .. kind .. " files", nil, chooser,
                       dim = true }
   elseif one and not folder then
     local opener = types.opener(one, attrs)
 
     out[#out + 1] = { "Opens with", opener and types.app_name(opener)
-                                    or "Nothing opens it" }
+                                    or "No app" }
   end
 
   return out

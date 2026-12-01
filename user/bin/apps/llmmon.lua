@@ -246,7 +246,7 @@ local function tile(g, x, y, w, key, value, unit, line)
 
   local tx, ty = x + 16, y + 12
 
-  g:text(tx, ty, key:upper(), theme.text_dim, theme.raised, "label")
+  g:text(tx, ty, key, theme.text_dim, theme.raised, "label")
   ty = ty + gfx.height("label") + 4
 
   local shown = ui.fitted(value, w - 32, BIG)
@@ -275,13 +275,13 @@ local function tiles(g, x, y)
     local pct = s.model_bytes > 0 and math.floor(s.loaded_bytes * 100 / s.model_bytes) or 0
     local base, quant = short(s.model)
 
-    tile(g, at(1), y, tw, "Loading", base, quant, ("%d%% of %s"):format(pct, gb(s.model_bytes)))
+    tile(g, at(1), y, tw, "Model", base, quant, ("Loading, %d%% of %s"):format(pct, gb(s.model_bytes)))
   elseif s.state == "empty" then
-    tile(g, at(1), y, tw, "Loaded", "Nothing", "", "no model is in memory")
+    tile(g, at(1), y, tw, "Model", "None", "", "No model loaded")
   else
     local base, quant = short(s.model)
 
-    tile(g, at(1), y, tw, "Loaded", base, quant,
+    tile(g, at(1), y, tw, "Model", base, quant,
          ("%s \u{b7} %s"):format(gb(s.model_bytes), where_it_runs(s)))
   end
 
@@ -292,20 +292,20 @@ local function tiles(g, x, y)
 
   for _, w in ipairs(minute) do sum = sum + w[2] end
 
-  tile(g, at(2), y, tw, s.state == "answering" and "Writing" or "Wrote", writing and rate_words(writing) or "-",
+  tile(g, at(2), y, tw, "Output", writing and rate_words(writing) or "-",
        "tokens / s",
        writing and (#minute > 0 and ("last minute %s \u{b7} best %s"):format(rate_words(sum / #minute),
                                                                           rate_words(best))
                     or ("%d tokens in %s"):format(s.answer_tokens, time_words(s.answer_us / 1e6)))
-       or "no answer yet")
+       or "No answers yet")
 
   -- Reading.
   local read = s.prompt_us > 0 and s.prompt_tokens * 1e6 / s.prompt_us or nil
 
-  tile(g, at(3), y, tw, "Reading", read and rate_words(read) or "-", "tokens / s",
+  tile(g, at(3), y, tw, "Input", read and rate_words(read) or "-", "tokens / s",
        read and ("%d tokens in %s%s"):format(s.prompt_tokens, time_words(s.prompt_us / 1e6),
                                             s.kept_tokens > 0 and (", " .. s.kept_tokens .. " kept") or "")
-       or "no question yet")
+       or "No questions yet")
 
   -- The first word.
   local fm = last_minute(firsts)
@@ -322,10 +322,9 @@ local function tiles(g, x, y)
     fv, fu = time_words(s.first_us / 1e6):match("^(%S+) (%S+)$")
   end
 
-  tile(g, at(4), y, tw, "First word", fv, fu,
-       lo and (#fm > 1 and ("last minute %s - %s"):format(time_words(lo), time_words(hi))
-                        or "how long a person waited")
-       or (s.first_us > 0 and "how long a person waited" or "no answer yet"))
+  tile(g, at(4), y, tw, "Time to first token", fv, fu,
+       lo and #fm > 1 and ("last minute %s - %s"):format(time_words(lo), time_words(hi))
+       or (s.first_us == 0 and "No answers yet" or nil))
 end
 
 -- The graph's top: a round number above the busiest column.
@@ -356,7 +355,7 @@ local function graph(g, x, y)
   for _, r in ipairs(rates) do if r[1] > 0 then wrote = true end end
 
   if not wrote then
-    local text = "Nothing written since this window opened. A column every two seconds."
+    local text = "No output yet"
     g:text(x + (M.inner - gfx.measure(text)) // 2, y + (GRAPH_H - gfx.height()) // 2, text,
            FAINT, GRAPH_GROUND, "ui")
   end
@@ -369,8 +368,8 @@ local function askers(g, x, y)
   local function col(i) return x + 8 + math.floor((w - 16) * COLS[i]) end
   local hy = y + (ROW_H - gfx.height("label")) // 2
 
-  for i, name in ipairs({ "Application", "State", "Answers", "Read", "Written" }) do
-    g:text(col(i), hy, name:upper(), theme.text_dim, theme.window, "label")
+  for i, name in ipairs({ "Application", "State", "Answers", "Input", "Output" }) do
+    g:text(col(i), hy, name, theme.text_dim, theme.window, "label")
   end
 
   g:fill(x, y + ROW_H - 1, w, 1, theme.line_soft)
@@ -381,7 +380,7 @@ local function askers(g, x, y)
   table.sort(list, function(a, b) return a.last_us > b.last_us end)
 
   if #list == 0 then
-    g:text(col(1), y + ROW_H + (ROW_H - gfx.height()) // 2, "Nobody has asked since the server started.",
+    g:text(col(1), y + ROW_H + (ROW_H - gfx.height()) // 2, "No requests yet",
            theme.text_dim, theme.window, "ui")
     return
   end
@@ -393,11 +392,11 @@ local function askers(g, x, y)
     local state, colour
 
     if a.answering then
-      state, colour = ("writing, %d of %d held"):format(now.held_tokens, now.n_ctx), LLM_COLOUR
+      state, colour = ("Writing, %d of %d tokens"):format(now.held_tokens, now.n_ctx), LLM_COLOUR
     elseif a.loading then
-      state, colour = "loading the model", theme.text
+      state, colour = "Loading model", theme.text
     else
-      state = "idle, asked " .. ago(a.last_us)
+      state = "Idle, asked " .. ago(a.last_us)
       if a.refused > 0 then state = state .. (" \u{b7} %d refused, busy"):format(a.refused) end
     end
 
@@ -417,25 +416,19 @@ function body:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
 
   if not now then
-    g:text(x + 3, M.tiles, "The LLM server does not answer: " .. tostring(why_not),
+    g:text(x + 3, M.tiles, "The LLM server is not running",
            theme.text_dim, theme.window, "ui")
     return
   end
 
   tiles(g, x, M.tiles)
 
-  heading(g, x, M.graph_heading, "Writing", "the last five minutes, gaps between answers included",
-          LLM_COLOUR)
+  heading(g, x, M.graph_heading, "Output", "Last 5 min", LLM_COLOUR)
   graph(g, x, M.graph)
 
-  heading(g, x, M.askers_heading, "Who is asking",
-          ("since the server started %s ago \u{b7} %d answers, %d tokens read, %d written")
-          :format(up_words(now.up_us), now.answers, now.read_tokens, now.written_tokens))
+  heading(g, x, M.askers_heading, "Applications",
+          ("Up %s \u{b7} %d answers"):format(up_words(now.up_us), now.answers))
   askers(g, x, M.askers)
-
-  g:text(x + 3, M.foot, ui.fitted("One answer at a time: an application that asks while another "
-         .. "is answered is refused, and counted. llm at the prompt says the same.", M.inner - 6, "ui"),
-         theme.text_dim, theme.window, "ui")
 end
 
 win:add(body)
@@ -644,7 +637,7 @@ local function grid(g, x, y, r, tl, th)
     if L.stream > most then most = L.stream end
   end
 
-  g:text(x, IN.grid_label, ("THE %d LAYERS, THE TOKEN PASSING THROUGH THEM LEFT TO RIGHT"):format(n_l),
+  g:text(x, IN.grid_label, ("%d layers"):format(n_l),
          FAINT, theme.window, "label")
 
   for l = 1, n_l do
@@ -686,7 +679,7 @@ end
 local function side(g, x, y, r)
   local w = IN.side_w
 
-  g:text(x, y, "WHAT IT MIGHT SAY NEXT", FAINT, theme.window, "label")
+  g:text(x, y, "Next token", FAINT, theme.window, "label")
   y = y + 22
 
   if #r.cands == 0 then
@@ -709,7 +702,7 @@ local function side(g, x, y, r)
   end
 
   y = y + 10
-  g:text(x, y, "WHERE ITS PRODUCTS RAN", FAINT, theme.window, "label")
+  g:text(x, y, "Where it ran", FAINT, theme.window, "label")
   y = y + 20
 
   local gpu = r.rows_all > 0 and r.rows_gpu / r.rows_all or 0
@@ -721,14 +714,14 @@ local function side(g, x, y, r)
   g:text(x, y, ("GPU %d%%, processor %d%%"):format(pct, 100 - pct), theme.text_dim, theme.window, "ui")
   y = y + 24
 
-  g:text(x, y, "THIS TOKEN", FAINT, theme.window, "label")
+  g:text(x, y, "This token", FAINT, theme.window, "label")
   y = y + 20
 
   for _, kv in ipairs({
-    { "position", tostring(r.pos) },
-    { r.reading and "read with" or "written", r.reading and (r.batch .. " tokens") or "alone" },
-    { "its step through the model", time_words(r.us / 1e6) },
-    { "layers, heads, neurons", ("%d, %d, %d"):format(r.n_layer, r.n_head, r.n_ff) },
+    { "Position", tostring(r.pos) },
+    { r.reading and "Read with" or "Written", r.reading and (r.batch .. " tokens") or "alone" },
+    { "Time", time_words(r.us / 1e6) },
+    { "Layers, heads, neurons", ("%d, %d, %d"):format(r.n_layer, r.n_head, r.n_ff) },
   }) do
     g:text(x, y, kv[1], theme.text_dim, theme.window, "ui")
     g:text(x + w - gfx.measure(kv[2], "ui"), y, kv[2], theme.text, theme.window, "ui")
@@ -744,9 +737,8 @@ function inside_view:draw(g)
   local r = current()
 
   if not r then
-    local why = ring and ("Nothing recorded yet: ask Xavier something, and each token appears here as "
-                          .. "it passes through the model.")
-                or ("The LLM server does not hand over its ring: " .. tostring(ring_why))
+    local why = ring and "Nothing recorded yet"
+                or "The LLM server is not running"
 
     g:text(x + 3, IN.phase + 8, ui.fitted(why, W - 2 * x, "ui"), theme.text_dim, theme.window, "ui")
     return
@@ -810,9 +802,8 @@ function inside_view:draw(g)
     g:text(x, IN.note, ui.fitted(note, IN.net_w, "ui"), theme.text, theme.window, "ui")
   end
 
-  g:text(x + 3, M.foot, ui.fitted("Recorded only while this page is open; the server's answers are the same "
-         .. "with it shut. Click a head; Left and Right step through the last " .. KEEP
-         .. " tokens, End follows. llm inside at the prompt says the same.", W - 2 * x - 6, "ui"),
+  g:text(x + 3, M.foot, ui.fitted("Click a head. Left and Right step through tokens; End follows.",
+         W - 2 * x - 6, "ui"),
          theme.text_dim, theme.window, "ui")
 end
 
@@ -923,9 +914,8 @@ function story_view:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
 
   if not r then
-    local why = ring and ("Nothing recorded yet: ask Xavier something, and choose a word here to see how "
-                          .. "the model came to it.")
-                or ("The LLM server does not hand over its ring: " .. tostring(ring_why))
+    local why = ring and "Nothing recorded yet"
+                or "The LLM server is not running"
 
     g:text(x + 3, IN.phase + 8, ui.fitted(why, W - 2 * x, "ui"), theme.text_dim, theme.window, "ui")
     return
@@ -954,10 +944,10 @@ function story_view:draw(g)
   local guess_x = x + ST.num_w + ST.look_w + ST.fire_w + 24
   local odds_x = W - x - 110
 
-  g:text(x, ST.tower_label, "LAYER", FAINT, theme.window, "label")
-  g:text(x + ST.num_w, ST.tower_label, "LOOKED BACK AT, PAST THE FIRST WORD", FAINT, theme.window, "label")
-  g:text(x + ST.num_w + ST.look_w, ST.tower_label, "RECALLED", FAINT, theme.window, "label")
-  g:text(guess_x, ST.tower_label, "WOULD HAVE SAID, STOPPING HERE", FAINT, theme.window, "label")
+  g:text(x, ST.tower_label, "Layer", FAINT, theme.window, "label")
+  g:text(x + ST.num_w, ST.tower_label, "Looked back at", FAINT, theme.window, "label")
+  g:text(x + ST.num_w + ST.look_w, ST.tower_label, "Recalled", FAINT, theme.window, "label")
+  g:text(guess_x, ST.tower_label, "Would have said", FAINT, theme.window, "label")
 
   -- The tower, the last layer on top: the word climbs from the bottom.
   for l = 1, n_l do
@@ -1017,9 +1007,8 @@ function story_view:draw(g)
   end
   g:text(x, ST.bottom + 6, ui.fitted(note, W - 2 * x, "ui"), theme.text, theme.window, "ui")
 
-  g:text(x + 3, M.foot, ui.fitted("Click a layer to tell of it; Left and Right step through the last "
-         .. KEEP .. " tokens, End follows. The guesses are worked out after the word, for the last 64 "
-         .. "words written while this page or Inside was open.", W - 2 * x - 6, "ui"),
+  g:text(x + 3, M.foot, ui.fitted("Click a layer. Left and Right step through tokens; End follows.",
+         W - 2 * x - 6, "ui"),
          theme.text_dim, theme.window, "ui")
 end
 

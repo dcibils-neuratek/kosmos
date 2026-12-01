@@ -276,7 +276,7 @@ def main():
             time.sleep(1)
             pressed = len(guest.seen)
             click(int(padlock.group(1)), int(padlock.group(2)))
-            if not said(guest, pressed, r"jetski: the padlock pressed: The connection to 10\.0\.2\.2(?::\d+)? is secure", 10):
+            if not said(guest, pressed, r"jetski: the padlock pressed: Connection is secure, 10\.0\.2\.2(?::\d+)?", 10):
                 failed.append("the padlock was pressed and its panel did not say the connection is secure: %s"
                               % last_words(guest, pressed))
             time.sleep(1)

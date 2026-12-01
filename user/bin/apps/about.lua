@@ -7,10 +7,9 @@
 --
 -- BeOS's About box: the machine down the left, and text down the right. In
 -- BeOS the right-hand column was trademark notices, which is what a
--- commercial system has to put there. This one has room for something
--- better, so it says what the system is and why it is built the way it is,
--- and then whose work is in it and under what terms, read from the image's
--- own copy of LICENSE.
+-- commercial system has to put there. This one says in a few lines what the
+-- system is, with a button to the book for why, and then whose work is in
+-- it and under what terms, read from the image's own copy of LICENSE.
 --
 -- Every number on the left is read from the same nodes every other program
 -- here reads - /Devices/cpu, /Devices/kernel, /Devices/memory - and the version comes
@@ -78,7 +77,7 @@ local y = 82
 -- Every value here was short until the machine's name arrived: a firmware
 -- writes "QEMU Standard PC (Q35 + ICH9, 2009) pc-q35-11.1", and the text
 -- on the right begins 270 pixels in. A label only ever updated in place -
--- `Running:` and `Memory:` - is one line, and it is the first line that is
+-- `Uptime:` and `Memory:` - is one line, and it is the first line that is
 -- kept in `facts`.
 --
 -- Broken where the words are measured to end (`ui.wrapped`), not after a
@@ -140,7 +139,7 @@ fact("Kernel:", ("%s %s, %s"):format(b.kernel or "Nebula", b.version,
                                      b.build))
 -- The desktop, Astra (7 October): built with the system, so its version.
 fact("Desktop:", ("Astra %s"):format(b.version))
-fact("Running:", "just started")
+fact("Uptime:", "just started")
 fact("Memory:", ("%d MB, %d free"):format(mem.total_mb or 0,
                                           mem.free_mb or 0))
 
@@ -195,67 +194,29 @@ end
 -- What it is, down the right.
 --------------------------------------------------------------------------
 
-win:add(ui.label{ x = 270, y = H - 26,
-                  text = "drag or use the arrows to read on",
-                  color = "line" })
-
 win:add(ui.text{
-  x = 270, y = 14, w = W - 286, h = H - 48,
+  x = 270, y = 14, w = W - 286, h = H - 56,
   blocks = with_licences({
     { style = "title", text = "What Kosmos is" },
 
-    -- The architecture is asked for rather than written down. It said "on
-    -- AArch64" for as long as there was only one, and then said it on a
-    -- q35 - four lines above a "Platform:" field reading "QEMU q35
-    -- x86-64", so the window disagreed with itself in one screenful. That
-    -- field is "Machine:" now, and reads the firmware rather than the build.
+    -- The architecture is asked for rather than written down, so the
+    -- window cannot disagree with the machine it runs on.
     { style = "body", text =
-      ("A microkernel with a Lua userland, on %s. The kernel knows "):
+      ("An operating system on Nebula, a microkernel, with a Lua userland, on %s. "):
         format(cpu.arch or "this machine") ..
-      "about threads, address spaces, IPC and capabilities, and about " ..
-      "nothing else. There is no filesystem in it, no network, no " ..
-      "graphics beyond the boot screen, and no allocator anywhere." },
+      "Everything outside the kernel is a process, and a process reaches " ..
+      "only what it was handed." },
 
-    { style = "head", text = "Everything else is a process" },
-
-    { style = "body", text =
-      "The filesystem is a process. The console is a process. This " ..
-      "window's pixels live in another process, which is why an " ..
-      "application that stops answering still has a window you can drag. " ..
-      "They talk by sending messages, and a message can only go somewhere " ..
-      "the sender was handed." },
-
-    { style = "head", text = "You cannot name what you were not given" },
-
-    { style = "body", text =
-      "A process holds capabilities by index. There is no global name for " ..
-      "anything, so a program that was not handed /Devices does not get " ..
-      "permission denied - the path does not exist for it. Every window " ..
-      "you see was started with exactly what it needs and nothing more." },
-
-    { style = "head", text = "Lua unless it must be C" },
-
-    { style = "body", text =
-      "The test is whether a bug can escape. If it can corrupt another " ..
-      "process it is C; if it can only kill its own, it is Lua. So the " ..
-      "kernel, the interpreter and the pixel loops are C, and the " ..
-      "filesystem, the shell, this desktop and every application are Lua " ..
-      "- and can be replaced while the machine runs." },
-
-    { style = "head", text = "BeOS's structure, not its skin" },
-
-    { style = "body", text =
-      "The tab is as wide as its title, so several stacked windows stay " ..
-      "readable at once: a decision about behaviour, copied exactly. The " ..
-      "grey bevels and the 1998 palette are decisions about shading, and " ..
-      "those are made fresh." },
-
-    { style = "accent", text =
-      "A personal learning project. No users, no compatibility to keep, " ..
-      "no deadline - which is what makes it possible to take decisions a " ..
-      "commercial system cannot." },
+    { style = "accent", text = "A personal learning project." },
   }),
 })
+
+-- The book says the rest: why it is built the way it is.
+win:add(ui.button{ x = 270, y = H - 36, w = gfx.measure("Read the Book") + 28, h = 26,
+                   text = "Read the Book",
+                   on_click = function()
+                     fs.send("/Running/wm", { type = "launch", program = "book" })
+                   end })
 
 --------------------------------------------------------------------------
 -- Uptime and free memory, the two things on this window that change.
@@ -267,7 +228,7 @@ function ticker:tick()
   local up = sys.ticks() // hz
   local m = fs.read("/Devices/memory") or {}
 
-  facts["Running:"].text = ("%d minutes, %d seconds"):format(up // 60, up % 60)
+  facts["Uptime:"].text = ("%d minutes, %d seconds"):format(up // 60, up % 60)
   facts["Memory:"].text = ("%d MB, %d free"):format(m.total_mb or 0,
                                                     m.free_mb or 0)
 end

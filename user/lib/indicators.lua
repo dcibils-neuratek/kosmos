@@ -149,7 +149,7 @@ end
 --
 -- What a click on the key opens: every VPN kept, the one on said and each
 -- a switch - choosing one turns it on, choosing the one on turns it off -
--- and Network's VPN page. A list of menu items, for each bar to open in its
+-- and VPN Settings…: a list of menu items, for each bar to open in its
 -- own place.
 --
 function M.vpn_items(launch)
@@ -164,7 +164,8 @@ function M.vpn_items(launch)
     local here = v.name == on
 
     items[#items + 1] = {
-      text = v.name .. (here and ("  -  " .. (st.state == "up" and "Connected" or "Connecting")) or ""),
+      text = v.name .. ((here and st.state ~= "up") and " (connecting)" or ""),
+      mark = here,
       disabled = v.broken ~= nil,
       on_choose = function()
         if here then vpn_lib.off() else vpn_lib.on(v.name) end
@@ -173,7 +174,7 @@ function M.vpn_items(launch)
     }
   end
 
-  items[#items + 1] = { text = "Network's VPN page...", on_choose = function()
+  items[#items + 1] = { text = "VPN Settings…", on_choose = function()
     launch("/Kosmos/Apps/network.lua", "vpn")
   end }
 

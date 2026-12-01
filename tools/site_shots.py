@@ -47,10 +47,6 @@ FILM = "/Home/Videos/film.mp4"
 # the window manager put it), how long it settles, and what is kept -
 # "screen", or the title of one window.
 SCENES = [
-    {"name": "desktop", "settle": 150, "keep": "screen", "windows": [
-        ("JetSki:https://en.wikipedia.org/wiki/BeOS", 40, 56, 1040, 760),
-        ("Video:" + FILM, 600, 140, None, None),   # its foot above the dock
-    ]},
     {"name": "browser-wiki", "settle": 150, "keep": "window", "windows": [
         ("JetSki:https://en.wikipedia.org/wiki/Operating_system", 120, 70, 1280, 860)]},
     {"name": "browser-github", "settle": 150, "keep": "window", "windows": [
@@ -72,6 +68,13 @@ SCENES = [
     {"name": "system", "settle": 25, "keep": "screen", "windows": [
         ("sysmon", 60, 70, None, None), ("machine", 1000, 70, None, None),
         ("packages", 700, 560, None, None)]},
+    # The desktop last: by then JetSki has loaded pages and is quick to
+    # draw one, where first it was caught at "Loading 0%". The film is
+    # given a size, since a 1080p one opens as large as the screen.
+    {"name": "desktop", "settle": 150, "keep": "screen", "windows": [
+        ("JetSki:https://en.wikipedia.org/wiki/BeOS", 40, 56, 1040, 760),
+        ("Video:" + FILM, 980, 300, 900, 560),     # its foot above the dock
+    ]},
 ]
 
 
@@ -98,6 +101,8 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--film", default="")
     ap.add_argument("--look", default="", help="a look instead of the default")
+    ap.add_argument("--wallpaper", default=B.WALLPAPER_AT,
+                    help="the desktop's picture; empty for the look's own")
     args = ap.parse_args()
 
     only = set(filter(None, args.only.split(",")))
@@ -140,6 +145,7 @@ def main():
         session = S.connect(telnet)
         session.put(B.CLEAR.encode(), "/Temporary/clear.lua")
         B.wear(session, args.look)
+        B.paper(session, args.wallpaper)
         pump(5)
 
         for scene in todo:

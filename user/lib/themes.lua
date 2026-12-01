@@ -65,18 +65,22 @@ local themes = {}
 --
 -- **Liquid Glass and Liquid Glass Night on 18 November** (`docs/astra.md`,
 -- *Liquid Glass*, L1): today's Astra made of glass, light and dark.
-themes.order = { "starlight", "endeavour", "plex", "plexnight", "classic", "studio", "night",
-                 "aurora", "amethyst", "ember", "sakura", "meadow",
-                 "liquidglass", "liquidglassnight" }
+--
+-- **Six since 1 December 2026.** Diego: "we will leave just 6 theme looks
+-- to select" - Starlight, Endeavour, Aurora, Studio, Night and Meadow, and
+-- Liquid Glass Night renamed Night. Plex, Plex Night, Classic, Amethyst,
+-- Ember, Sakura, Liquid Glass and the old Night went.
+themes.order = { "starlight", "endeavour", "aurora", "studio", "night", "meadow" }
 
 -- What each is called where a person reads it.
 themes.titles = {
-  plex = "Plex", plexnight = "Plex Night", classic = "Classic",
-  studio = "Studio", endeavour = "Endeavour", night = "Night",
-  aurora = "Aurora", amethyst = "Amethyst", ember = "Ember",
-  sakura = "Sakura", meadow = "Meadow", starlight = "Starlight",
-  liquidglass = "Liquid Glass", liquidglassnight = "Liquid Glass Night",
+  starlight = "Starlight", endeavour = "Endeavour", aurora = "Aurora",
+  studio = "Studio", night = "Night", meadow = "Meadow",
 }
+
+-- A look saved under a name it no longer has: Liquid Glass Night is Night.
+-- A saved look that went is the default's (`wm.lua`, `find_theme`).
+themes.renamed = { liquidglassnight = "night" }
 
 --
 -- Where the looks are, and each one's file: its name, without a space.
@@ -100,7 +104,7 @@ themes.DIR = "/Kosmos/Themes"
 --     after the ones that ship, called by its file's name.
 --
 -- A look's key is its file's name in lower case without spaces, as the
--- ones that ship are (`plexnight` for `PlexNight.theme`), so a copy finds
+-- ones that ship are (`starlight` for `Starlight.theme`), so a copy finds
 -- its original whichever way it is spelled. Read once, when this file is
 -- first used: a look added is offered from the next time Preferences opens.
 -- The folder is named by the settings kit, which alone names that folder;

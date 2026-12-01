@@ -100,7 +100,6 @@ local function short(name)
 end
 local live = nil                        -- { turn, answer, began } while one is written
 local said = ""                         -- the foot's word when there is one
-local last = nil                        -- the last answer's numbers, for the foot
 local looked = 0                        -- when STATS was last asked
 local scroll, follow_end = 0, true      -- the conversation's place
 local top = 1                           -- the first row of the list drawn
@@ -110,13 +109,6 @@ local compared = {}                     -- the rows Compare last filled
 
 local function now_epoch()
   return (clock.now() or {}).epoch or 0
-end
-
-local function seconds(us) return ("%.1f s"):format((us or 0) / 1e6) end
-
-local function rate(tokens, us)
-  if not us or us <= 0 then return 0 end
-  return tokens * 1e6 / us
 end
 
 --------------------------------------------------------------------------
@@ -155,6 +147,11 @@ local foot = ui.view{ x = SIDE, y = H - FOOT, w = W - SIDE, h = FOOT,
 local TEXT_LH = gfx.height("text")
 local MONO_LH = gfx.height("mono")
 local UI_LH = gfx.height("ui")
+
+local loading_line                      -- the model's progress, above the box (below)
+local get_model = ui.button{ x = 60, y = 60 + TEXT_LH + 12, text = "Get a Model\u{2026}",
+                             name = "Get a Model", hidden = true }
+chat:add(get_model)
 
 -- Words into lines: a paragraph wrapped, a blank line a gap, and a line
 -- that begins indented - code, which phi-2 writes without fences - kept as
@@ -213,21 +210,22 @@ local function layout(t, w)
   return t.laid
 end
 
--- What is said under an answer: what it cost, or how it is going.
+-- What is said under an answer: the model that wrote it, or how it is going.
 local function note(t)
   if live and live.turn == t then
     local made = live.answer:tokens() or 0
-    local spent = (sys.ticks() - live.began) / hz
 
-    if made == 0 then return ("reading the question \u{00b7} %.1f s"):format(spent) end
-    return ("writing \u{00b7} %d %s so far"):format(made, made == 1 and "token" or "tokens")
+    if made == 0 then return "Reading\u{2026}" end
+    return "Writing\u{2026}"
   end
 
-  if (t.tokens or 0) == 0 then return t.stopped and "stopped before a word" or "" end
+  if (t.tokens or 0) == 0 then return t.stopped and "Stopped" or "" end
 
-  return ("%s%d tokens \u{00b7} read in %s \u{00b7} %.1f tokens a second%s"):format(
-    (t.model or "") ~= "" and (short(t.model) .. " \u{00b7} ") or "", t.tokens,
-    seconds(t.read_us), rate(t.tokens, t.write_us), t.stopped and " \u{00b7} stopped" or "")
+  -- The model, and no rates (`docs/uireview.md`, rule 8).
+  local by = (t.model or "") ~= "" and short(t.model) or ""
+
+  if t.stopped then return by ~= "" and (by .. " \u{00b7} stopped") or "Stopped" end
+  return by
 end
 
 local GAP = 18
@@ -267,15 +265,14 @@ end
 function chat:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
 
+  get_model.hidden = not (#open.turns == 0 and model.state == "none")
+
   if #open.turns == 0 then
-    local lines = ui.wrapped(model.state == "ready" and
-      "Ask anything. The answer is written here as the model makes it, on this machine."
-      or (said ~= "" and said or "Xavier is getting the model ready."), self.w - 120, "text")
+    local words = (model.state == "ready" and "Ask anything.")
+                  or (model.state == "none" and "No model yet.") or ""
 
-    for i, l in ipairs(lines) do
-      g:text(60, 60 + (i - 1) * TEXT_LH, l, theme.text_dim, nil, "text")
-    end
-
+    g:text(60, 60, words, theme.text_dim, nil, "text")
+    loading_line(g, self)
     return
   end
 
@@ -321,6 +318,8 @@ function chat:draw(g)
 
     y = y + h
   end
+
+  loading_line(g, self)
 end
 
 function chat:wheel(n)
@@ -443,66 +442,57 @@ end
 -- The header's chip and the foot.
 --------------------------------------------------------------------------
 
--- What an answer ran on, as the foot says it: "ran on 4 cores, AVX2".
+-- The vector loops' names, as Settings says them.
 local LOOP_WORDS = { auto = "Auto", plain = "Plain", base = "Base vectors", avx2 = "AVX2" }
-
-local function ran_words(ran, gpu)
-  if not ran then return "ran on the processor" end
-  if (ran.gpu or 0) ~= 0 and gpu and gpu ~= "" then return "ran on " .. gpu end
-
-  return ("ran on %d %s, %s"):format(ran.cores, ran.cores == 1 and "core" or "cores",
-                                     LOOP_WORDS[ran.loops] or ran.loops)
-end
 
 local function loaded_pct()
   return model.size > 0 and math.floor(model.loaded * 100 / model.size) or 0
 end
 
+-- The chip names the model; with none, it is where one is chosen. Whether
+-- there is one is said once, in the conversation (`docs/uireview.md`).
 local function model_words()
-  if model.state == "ready" then
-    return short(model.name) .. " \u{00b7} processor"
-  elseif model.state == "loading" or model.state == "looking" then
-    local name = model.state == "loading" and model.name or wanted()
-    if not name then return "no model" end
-    return ("loading %s \u{00b7} %d%%"):format(short(name), model.state == "loading" and loaded_pct() or 0)
-  end
+  if model.state == "ready" then return short(model.name) end
 
-  return "no model"
+  local name = model.state == "loading" and model.name or wanted()
+
+  return name and short(name) or "Model"
 end
 
--- The foot's words while a model comes in: why there is a wait, how big,
--- and how long is left - from how fast it has come so far, once there has
--- been a second of it to say.
+-- While a model comes in: how far, and how long is left - from how fast it
+-- has come so far, once there has been a second of it to say.
 local function loading_words()
-  local words = "This conversation's model is being loaded: the server holds one at a time"
+  local name = model.state == "loading" and model.name or wanted()
 
-  if model.state ~= "loading" or model.size == 0 then return words end
+  if not name then return "Loading the model\u{2026}" end
 
-  words = words .. " \u{00b7} " .. files.size(model.size)
-
+  local words = ("Loading %s, %d%%"):format(short(name), model.state == "loading" and loaded_pct() or 0)
   local b = load_began
 
-  if b and b.name == model.name and model.loaded > b.bytes then
+  if model.state == "loading" and b and b.name == model.name and model.loaded > b.bytes then
     local spent = (sys.ticks() - b.ticks) / hz
 
     if spent >= 1 then
       local left = (model.size - model.loaded) * spent / (model.loaded - b.bytes)
-      words = words .. (" \u{00b7} about %d s from %s"):format(math.ceil(left), llm.MODELS)
+      words = words .. (", about %d s left"):format(math.ceil(left))
     end
   end
 
   return words
 end
 
--- The box says what it waits for while it cannot be asked.
+-- One line above the box while a model loads, rather than in it.
+function loading_line(g, view)
+  if model.state ~= "loading" and model.state ~= "looking" then return end
+
+  local y = view.h - UI_LH - 10
+
+  g:fill(0, y - 4, view.w, UI_LH + 10, theme.window)
+  g:text(24, y, ui.fitted(loading_words(), view.w - 48, "ui"), theme.text_dim, nil, "ui")
+end
+
 local function field_hint()
-  if model.state == "ready" or model.state == "none" then return "Ask Xavier\u{2026}" end
-
-  local name = model.state == "loading" and model.name or wanted()
-  if not name then return "Ask Xavier\u{2026}" end
-
-  return ("Loading %s for this conversation \u{00b7} %d%%\u{2026}"):format(short(name),
-         model.state == "loading" and loaded_pct() or 0)
+  return "Ask Xavier\u{2026}"
 end
 
 function chip:draw(g)
@@ -518,19 +508,9 @@ function foot:draw(g)
   g:fill(0, 0, self.w, self.h, "panel")
   g:fill(0, 0, self.w, 1, theme.line_soft)
 
-  local words
-
-  if said ~= "" then
-    words = said
-  elseif model.state == "loading" or model.state == "looking" then
-    words = loading_words()
-  elseif last then
-    words = ("Last answer %.1f tokens a second \u{00b7} question read in %s \u{00b7} first word "
-             .. "after %s \u{00b7} %s"):format(rate(last.tokens, last.write_us),
-             seconds(last.read_us), seconds(last.first_us), ran_words(last.ran, last.gpu))
-  else
-    words = model.state == "ready" and "Ready" or model_words()
-  end
+  -- What went wrong, when something did; the rates stay off the window
+  -- (`docs/uireview.md`, rule 8) and in the log.
+  local words = said
 
   local memory = ""
 
@@ -562,7 +542,7 @@ local function save(c)
   local ok, why = conversations.save(c, stamp)
 
   if not ok then
-    said = "could not keep the conversation: " .. tostring(why)
+    said = "Couldn't keep the conversation: " .. tostring(why)
   else
     print(("xavier: kept %s, %d turns"):format(c.path, #c.turns))
   end
@@ -578,8 +558,8 @@ local function ask(question)
   if live or compare then return end
 
   if model.state ~= "ready" then
-    said = model.state == "loading" and ("The model is still loading: " .. model_words())
-           or ("There is no model to ask: put a .gguf in " .. llm.MODELS .. ".")
+    said = model.state == "loading" and "The model is still loading."
+           or "No model yet."
     win.dirty = true
     return
   end
@@ -604,7 +584,7 @@ local function ask(question)
   end
 
   if not a then
-    said = "Xavier could not ask: " .. tostring(why)
+    said = "Couldn't ask: " .. tostring(why)
     win.dirty = true
     return
   end
@@ -633,7 +613,6 @@ local function finished()
                                                   s.first_us
     open.held, open.room, open.model = s.held_tokens, s.n_ctx, s.model
     t.ran, t.model, t.gpu = s.ran, s.model, s.gpu
-    last = t
     print(("xavier: answered %d tokens, %d of the conversation kept and %d read, %d held: %s")
           :format(s.answer_tokens, s.kept_tokens, s.prompt_tokens, s.held_tokens, hex(t.xavier)))
   end
@@ -671,7 +650,6 @@ local function open_conversation(c)
 
   open = c
   scroll, follow_end = 0, true
-  last = nil
   say_opened(c)
 
   -- Its model, when it is not the one in: looked at on the next pass.
@@ -734,7 +712,7 @@ function list:key(c)
       all = conversations.list()
       open_conversation(all[1] or fresh())
     else
-      said = "could not move it to the Trash: " .. tostring(why)
+      said = "Couldn't move it to the Trash: " .. tostring(why)
       win.dirty = true
     end
 
@@ -841,7 +819,7 @@ local function open_settings()
   local st, why = llm.settings()
 
   if not st then
-    said = "Xavier could not ask for the settings: " .. tostring(why)
+    said = "Couldn't open Settings: " .. tostring(why)
     win.dirty = true
     return
   end
@@ -850,7 +828,7 @@ local function open_settings()
   -- tall enough for seven Compare rows above the buttons (the M700's sheet
   -- at 700 by 560 cut the first and covered the last, 0.11.326).
   local SW, SH = 760, 600
-  local s = ui.sheet{ title = "Settings \u{00b7} the LLM server's, for every application that asks",
+  local s = ui.sheet{ title = "Settings",
                       w = SW, h = SH }
   local X, CX = 18, 190
 
@@ -867,13 +845,9 @@ local function open_settings()
   end
 
   -- This machine.
-  local have = {}
-  for _, n in ipairs({ "plain", "base", "avx2" }) do
-    if st.loops_have[n] then have[#have + 1] = LOOP_WORDS[n] end
-  end
   label(50, "This machine")
-  note(52, ("%d processors on %d cores \u{00b7} %s \u{00b7} %s"):format(st.processors, st.cores,
-       table.concat(have, ", "), st.gpu ~= "" and st.gpu or "no GPU the server can use"))
+  note(52, ("%d processors on %d cores%s"):format(st.processors, st.cores,
+       st.gpu ~= "" and (" \u{00b7} " .. st.gpu) or ""))
 
   -- Cores: Auto, then the counts there are room for.
   local counts = {}
@@ -894,9 +868,26 @@ local function open_settings()
       local ok, why = llm.set{ cores = i == 1 and 0 or counts[i - 1] }
       print("xavier: cores " .. (i == 1 and "auto" or counts[i - 1]) .. (ok and "" or (": " .. tostring(why))))
     end })
-  note(124, "How many processors a question is cut across. Auto is one a core.")
 
-  -- Loops: Auto, then each this processor has.
+  -- The GPU (X7), one switch for a question's products and an answer's,
+  -- shown only where the server has a GPU to give them to.
+  if st.gpu_have ~= 0 then
+    label(136, "Use the GPU")
+    s:put(ui.switch{ x = CX, y = 132, on = (st.settings.gpu or 0) ~= 0, name = "Use the GPU",
+      on_change = function(_, on)
+        local bits = on and st.gpu_have or 0
+        local ok, why = llm.set{ gpu = bits }
+        print(("xavier: gpu %d"):format(bits) .. (ok and "" or (": " .. tostring(why))))
+      end })
+  end
+
+  -- Compare.
+  label(180, "Compare")
+  local status = note(212, "")
+  local rows = {}
+  for i = 1, 8 do rows[i] = note(234 + (i - 1) * 18, "") end
+
+  -- Advanced: the vector loops, Auto and then each this processor has.
   local loop_names, loop_items, loop_on = { "auto" }, { "Auto" }, 1
   for _, n in ipairs({ "avx2", "base", "plain" }) do
     if st.loops_have[n] then
@@ -906,40 +897,13 @@ local function open_settings()
     end
   end
 
-  label(160, "Vector loops")
-  s:put(ui.segments{ x = CX, y = 156, items = loop_items, on = loop_on, name = "Vector loops",
+  label(400, "Advanced", true)
+  label(436, "Vector loops")
+  s:put(ui.segments{ x = CX, y = 432, items = loop_items, on = loop_on, name = "Vector loops",
     on_change = function(_, i)
       local ok, why = llm.set{ loops = loop_names[i] }
       print("xavier: loops " .. loop_names[i] .. (ok and "" or (": " .. tostring(why))))
     end })
-  note(192, "The same answer to the bit in each; only the speed differs.")
-  note(210, "Base vectors are SSE2 on a PC and NEON on ARM.")
-
-  -- The GPU (X7): a question's products, an answer's, or both, where the
-  -- server has a GPU to give them to. The answer is the same either way.
-  local function gpu_switch(y, bit, name)
-    label(y + 4, name)
-    s:put(ui.switch{ x = CX, y = y, on = (st.settings.gpu or 0) & bit ~= 0, disabled = st.gpu_have & bit == 0,
-      name = name,
-      on_change = function(_, on)
-        local now = llm.settings()
-        local bits = now and now.settings.gpu or 0
-        bits = on and (bits | bit) or (bits & ~bit)
-        local ok, why = llm.set{ gpu = bits }
-        print(("xavier: gpu %d"):format(bits) .. (ok and "" or (": " .. tostring(why))))
-      end })
-  end
-
-  gpu_switch(228, 1, "Read questions")
-  gpu_switch(264, 2, "Write answers")
-  note(300, st.gpu_have == 0 and "No GPU here the server can use: the model runs on the processor."
-                              or ("On %s, the same answer; Compare says where it pays."):format(st.gpu))
-
-  -- Compare.
-  label(340, "Compare")
-  local status = note(372, "")
-  local rows = {}
-  for i = 1, 8 do rows[i] = note(394 + (i - 1) * 18, "") end
 
   local fastest = ui.button{ x = SW - 18 - 140, y = SH - 50, w = 140, text = "Use the fastest",
                              disabled = true, name = "Use the fastest" }
@@ -953,13 +917,12 @@ local function open_settings()
   end
 
   function s.show()
-    status.text = compare and ("asking in setting %d of %d\u{2026}"):format(compare.at, #compare.runs)
-                  or (#compared > 0 and "Writing is what a person waits for; the fastest at it is marked."
-                      or ("Asks the loaded model one question in each setting, %d tokens each."):format(COMPARE_TOKENS))
+    status.text = compare and ("Comparing %d of %d\u{2026}"):format(compare.at, #compare.runs)
+                  or (#compared > 0 and "The fastest is marked." or "")
     local b = best()
     for i, l in ipairs(rows) do
       local r = compared[i]
-      local where = r and (r.gpu ~= 0 and ("the GPU, " .. (r.gpu_name or st.gpu))
+      local where = r and (r.gpu ~= 0 and ("GPU, " .. (r.gpu_name or st.gpu))
                     or ("%d %s, %s"):format(r.cores, r.cores == 1 and "core" or "cores", LOOP_WORDS[r.loops]))
       l.text = r and (r.why and ("%s: %s"):format(where, r.why)
                or ("%s%s: first word %.2f s, question %.1f tokens a second, answer %.1f"):format(
@@ -970,7 +933,7 @@ local function open_settings()
   end
 
   local compare_button
-  compare_button = ui.button{ x = CX, y = 336, w = 110, text = "Compare", go = true, name = "Compare",
+  compare_button = ui.button{ x = CX, y = 176, w = 110, text = "Compare", go = true, name = "Compare",
     on_click = function()
       if compare or model.state ~= "ready" then return end
       local now = llm.settings()
@@ -1030,7 +993,7 @@ local function choose_model(name)
   open.model, chosen, refused[name] = name, name, nil
 
   local ok, why = conversations.choose(name)
-  if not ok then said = "could not keep the model chosen: " .. tostring(why) end
+  if not ok then said = "Couldn't keep the model chosen: " .. tostring(why) end
 
   if open.path then save(open) end
   print(("xavier: %s chosen for this conversation"):format(name))
@@ -1051,7 +1014,7 @@ local function open_models()
     local a = fs.getattr(llm.MODELS .. "/" .. n)
     local hint = files.size(a and a.size or 0)
 
-    if n == model.name and model.state == "ready" then hint = hint .. " \u{00b7} loaded now" end
+    if n == model.name and model.state == "ready" then hint = hint .. " \u{00b7} loaded" end
 
     items[#items + 1] = { text = short(n), hint = hint, mark = n == this,
                           on_choose = function() choose_model(n) end }
@@ -1059,14 +1022,12 @@ local function open_models()
   end
 
   if #items == 0 then
-    items[1] = { text = "No model in " .. llm.MODELS, disabled = true }
-  else
-    items[#items + 1] = { separator = true }
-    items[#items + 1] = { text = "Every model in " .. llm.MODELS, disabled = true }
+    items[1] = { text = "No models", disabled = true }
   end
 
   -- The page, where more come from.
-  items[#items + 1] = { text = "Get more in Models\u{2026}", on_choose = function() show_page(true) end }
+  items[#items + 1] = { separator = true }
+  items[#items + 1] = { text = "Get Models\u{2026}", on_choose = function() show_page(true) end }
 
   local m = win:open_menu(win.origin_x + header.x + chip.x + chip.w - chip_width(),
                           win.origin_y + L.head, items)
@@ -1076,6 +1037,8 @@ local function open_models()
           m.y - win.origin_y, m.row, table.concat(names, ", ")))
   end
 end
+
+get_model.on_click = function() show_page(true) end
 
 function chip:mouse(action, x)
   if action ~= "press" or x < self.w - chip_width() then return false end
@@ -1201,7 +1164,7 @@ local function search(words)
   local ok, why = run_models("search " .. words .. " --report " .. report)
 
   if not ok then
-    page_said = "models would not start: " .. why
+    page_said = "Couldn't reach Hugging Face: " .. why
   else
     searching, found, found_term, page_said = { report = report }, {}, words, ""
     print(("xavier: searching Hugging Face for %s"):format(words))
@@ -1268,7 +1231,7 @@ local function get(repo, file, size)
   local ok, why = run_models(("get %s %s --report %s"):format(repo, file, report))
 
   if not ok then
-    page_said = "models would not start: " .. why
+    page_said = "Couldn't reach Hugging Face: " .. why
   else
     getting[file] = { repo = repo, report = report, got = 0, total = size or 0, state = "going" }
     page_said = ""
@@ -1406,22 +1369,21 @@ local function page_rows()
       if m.part then
         local want = d and d.total or 0
 
-        mark = "cut short"
-        about = ("%s of %s here"):format(files.size(m.size), want > 0 and files.size(want) or "the file")
+        mark = "Incomplete"
+        about = ("%s of %s"):format(files.size(m.size), want > 0 and files.size(want) or "the file")
                 .. (d and d.state == "failed" and d.why and (" \u{00b7} " .. d.why) or "")
-                .. (d and "" or " \u{00b7} Get it from its repository again to go on")
 
-        if d then buttons[#buttons + 1] = { text = "Go on", key = "get:" .. file,
+        if d then buttons[#buttons + 1] = { text = "Resume", key = "get:" .. file,
                                             act = function() get(d.repo, file, d.total) end } end
         buttons[#buttons + 1] = { text = "Remove", key = "rm:" .. m.name, act = function() remove(m.name) end }
       else
         if m.name == model.name and model.state == "ready" then
-          mark = "loaded"
+          mark = "Loaded"
         elseif m.name == model.name and model.state == "loading" then
-          mark = ("loading \u{00b7} %d%%"):format(loaded_pct())
+          mark = ("Loading %d%%"):format(loaded_pct())
         end
 
-        if m.name == this then about = about .. " \u{00b7} this conversation's" end
+        if m.name == this then about = about .. " \u{00b7} this conversation" end
 
         if not (m.name == this and (model.state == "ready" or model.state == "loading") and m.name == model.name) then
           buttons[#buttons + 1] = { text = "Load", go = true, key = "load:" .. m.name,
@@ -1440,7 +1402,7 @@ local function page_rows()
   for file, d in pairs(getting) do
     if d.state == "going" then
       rows[#rows + 1] = { title = short(file), file = file,
-                          about = ("%s \u{00b7} coming in \u{00b7} %s of %s"):format(d.repo,
+                          about = ("%s \u{00b7} Downloading \u{00b7} %s of %s"):format(d.repo,
                                   files.size(d.got), d.total > 0 and files.size(d.total) or "?"),
                           bar = d.total > 0 and d.got / d.total or 0, size = d.total,
                           kind = select(2, models.kind(file)),
@@ -1449,11 +1411,11 @@ local function page_rows()
     end
   end
 
-  if #rows == 0 then rows[1] = { empty = ("No models in %s yet: search Hugging Face above."):format(llm.MODELS) } end
+  if #rows == 0 then rows[1] = { empty = "No models yet." } end
 
   if found then
-    rows[#rows + 1] = { section = ("On Hugging Face, as GGUF, matching \u{201c}%s\u{201d}"):format(found_term)
-                                  .. (searching and " \u{00b7} looking\u{2026}" or "") }
+    rows[#rows + 1] = { section = ("Hugging Face: \u{201c}%s\u{201d}"):format(found_term)
+                                  .. (searching and " \u{00b7} searching\u{2026}" or "") }
 
     for _, r in ipairs(found) do
       local about, buttons, b = nil, {}, r.best
@@ -1464,13 +1426,13 @@ local function page_rows()
         about = ("%s \u{00b7} %d downloads"):format(b.file, r.downloads)
 
         if there then
-          about = about .. " \u{00b7} here already"
+          about = about .. " \u{00b7} Downloaded"
         elseif not (getting[b.file] and getting[b.file].state == "going") then
           buttons[1] = { text = "Get", key = "get:" .. r.repo,
                          act = function() get(r.repo, b.file, b.size) end }
         end
       else
-        about = r.why or "looking at its files\u{2026}"
+        about = r.why or "Looking\u{2026}"
       end
 
       rows[#rows + 1] = { title = r.repo, about = about, size = b and b.size, kind = b and b.quant,
@@ -1478,7 +1440,7 @@ local function page_rows()
     end
 
     if #found == 0 and not searching then
-      rows[#rows + 1] = { empty = "Nothing with GGUF files matches." }
+      rows[#rows + 1] = { empty = "No matches" }
     end
   end
 
@@ -1689,7 +1651,7 @@ local function watch_model()
 
   if s.state == "empty" then
     if not want then
-      model.state, said = "none", "There is no model in " .. llm.MODELS .. "."
+      model.state, said = "none", ""
     elseif not can or not begin_load(want) then
       model.state = "none"
     end

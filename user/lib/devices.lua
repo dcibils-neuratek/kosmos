@@ -126,9 +126,11 @@ local function pci_place(where)
   return ("%02x:%02x.%d"):format(where >> 8, (where >> 3) & 0x1f, where & 7)
 end
 
+-- A PCI class by its name, "Bridge"; the hex is the Full report's.
 local function class_words(class)
-  return ("class %02x %02x %02x"):format(class >> 16, (class >> 8) & 0xff,
-                                         class & 0xff)
+  local word = hardware.CLASSES[class >> 16] or "other device"
+
+  return word:sub(1, 1):upper() .. word:sub(2)
 end
 
 --------------------------------------------------------------------------
@@ -180,7 +182,7 @@ function devices.gather(src)
   add { id = "cpu", group = "Processor", picture = "cpu", label = "CPU",
         name = model, maker = maker,
         place = cpu.arch, driven = true, driver = "Nebula",
-        detail = ("%d processor%s"):format(present, present == 1 and "" or "s") }
+        detail = ("%d core%s"):format(present, present == 1 and "" or "s") }
 
   if mem.total_mb then
     add { id = "memory", group = "Memory", picture = "memory", label = "RAM",

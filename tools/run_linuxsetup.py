@@ -122,7 +122,7 @@ def main():
                    '--packages "%s" --repo http://10.0.2.2:%d/v3.24'
                    % (768 if BROWSER else 512, DISK_MB, APP, PACKAGES, port))
 
-        check(until(r"linux: Making Linux's disk, %d of %d MB" % (DISK_MB, DISK_MB), at, 120 * SLOW)
+        check(until(r"linux: Creating disk, %d of %d MB" % (DISK_MB, DISK_MB), at, 120 * SLOW)
               is not None,
               "the window did not make Linux's disk: %r" % guest.seen[-800:])
         installing = until(r"linux: Installing Linux, ([1-9]\d*)%", at, 240 * SLOW)

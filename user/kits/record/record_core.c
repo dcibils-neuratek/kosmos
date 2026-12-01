@@ -321,8 +321,12 @@ static size_t next_nal(const uint8_t *at, size_t left)
     return left;
 }
 
-bool recorder_yuy2(struct recorder *r, const uint8_t *yuy2, uint64_t time_us,
-                   const char **why)
+/*
+ * The planes as they stand, encoded and handed to the file, shown from
+ * `time_us`. Both kinds of frame end here.
+ */
+static bool encode_planes(struct recorder *r, uint64_t time_us,
+                          const char **why)
 {
     H264E_io_yuv_t io;
     unsigned char *coded = NULL;
@@ -330,15 +334,6 @@ bool recorder_yuy2(struct recorder *r, const uint8_t *yuy2, uint64_t time_us,
     uint64_t shown_us;
     unsigned ticks;
     size_t at = 0;
-
-    if (r == NULL || r->failed) {
-        *why = "the recording has stopped";
-        return false;
-    }
-
-    gfx_yuy2_i420(r->planes, r->planes + (size_t)r->width * r->height,
-                  r->planes + (size_t)r->width * r->height * 5u / 4u,
-                  r->y_stride, r->uv_stride, yuy2, r->width, r->height);
 
     io.yuv[0] = r->planes;
     io.yuv[1] = r->planes + (size_t)r->width * r->height;
@@ -384,6 +379,100 @@ bool recorder_yuy2(struct recorder *r, const uint8_t *yuy2, uint64_t time_us,
     current = NULL;
     r->frames++;
     return true;
+}
+
+bool recorder_yuy2(struct recorder *r, const uint8_t *yuy2, uint64_t time_us,
+                   const char **why)
+{
+    if (r == NULL || r->failed) {
+        *why = "the recording has stopped";
+        return false;
+    }
+
+    gfx_yuy2_i420(r->planes, r->planes + (size_t)r->width * r->height,
+                  r->planes + (size_t)r->width * r->height * 5u / 4u,
+                  r->y_stride, r->uv_stride, yuy2, r->width, r->height);
+
+    return encode_planes(r, time_us, why);
+}
+
+/*
+ * One changed rectangle, in the screen's pixels, as the planes' even
+ * rectangle that covers it - halved first when the recording is half size -
+ * and clipped to the planes. False when nothing of it is left.
+ */
+static bool plane_rect(const struct recorder *r, unsigned scale,
+                       const struct recorder_rect *in, unsigned *x,
+                       unsigned *y, unsigned *w, unsigned *h)
+{
+    unsigned x0 = in->x / scale, y0 = in->y / scale;
+    unsigned x1 = (in->x + in->w + scale - 1u) / scale;
+    unsigned y1 = (in->y + in->h + scale - 1u) / scale;
+
+    x0 &= ~1u;
+    y0 &= ~1u;
+    x1 = (x1 + 1u) & ~1u;
+    y1 = (y1 + 1u) & ~1u;
+
+    if (x1 > r->width) {
+        x1 = r->width;
+    }
+
+    if (y1 > r->height) {
+        y1 = r->height;
+    }
+
+    if (x0 >= x1 || y0 >= y1) {
+        return false;
+    }
+
+    *x = x0;
+    *y = y0;
+    *w = x1 - x0;
+    *h = y1 - y0;
+    return true;
+}
+
+bool recorder_bgra(struct recorder *r, const uint32_t *pixels,
+                   unsigned long pitch, unsigned screen_w, unsigned screen_h,
+                   const struct recorder_rect *rects, unsigned count,
+                   uint64_t time_us, const char **why)
+{
+    struct recorder_rect whole = { 0, 0, screen_w, screen_h };
+    unsigned scale, i;
+
+    if (r == NULL || r->failed) {
+        *why = "the recording has stopped";
+        return false;
+    }
+
+    scale = (screen_w >= 2u * r->width && screen_h >= 2u * r->height) ? 2u : 1u;
+
+    if (pixels == NULL || screen_w < r->width * scale
+        || screen_h < r->height * scale || pitch < (unsigned long)screen_w * 4u) {
+        *why = "the screen is smaller than the recording";
+        return false;
+    }
+
+    /* The first frame is all of it, whatever changed: the planes start
+     * empty. */
+    if (rects == NULL || count == 0 || r->frames == 0) {
+        rects = &whole;
+        count = 1;
+    }
+
+    for (i = 0; i < count; i++) {
+        unsigned x, y, w, h;
+
+        if (plane_rect(r, scale, &rects[i], &x, &y, &w, &h)) {
+            gfx_bgra_i420(r->planes, r->planes + (size_t)r->width * r->height,
+                          r->planes + (size_t)r->width * r->height * 5u / 4u,
+                          r->y_stride, r->uv_stride, pixels, pitch, x, y, w,
+                          h, scale == 2u, r->height >= 720u);
+        }
+    }
+
+    return encode_planes(r, time_us, why);
 }
 
 size_t recorder_bytes(const struct recorder *r)

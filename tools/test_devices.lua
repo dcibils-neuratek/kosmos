@@ -103,7 +103,9 @@ check(by[id_of(at(0, 0x1f, 6))].name == "Intel Ethernet I219-V",
       "the network card was not named: " .. tostring(by[id_of(at(0, 0x1f, 6))].name))
 check(by[id_of(at(0, 0x1f, 6))].detail == "192.168.1.28",
       "the network card's line was not its address")
-check(by[id_of(at(0, 0x16, 0))].detail == "class 07 80 00" and not by[id_of(at(0, 0x16, 0))].picture,
+-- Its class in words since the UI review (1 December 2026); the hex is
+-- the Full report's.
+check(by[id_of(at(0, 0x16, 0))].detail == "Other device" and not by[id_of(at(0, 0x16, 0))].picture,
       "the management engine was not a dim chip with its class")
 check(by[id_of(at(0, 0x16, 0))].label == "ME",
       "the management engine's chip did not say ME")

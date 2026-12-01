@@ -310,7 +310,7 @@ def main():
             # the window manager says the three begin, and 9 into it.
             click(sx + lx + 44 + 9, sy + ly + 9, width, height)
 
-        said["ended"] = maybe('"Stubborn stopped answering", an alert, from /Kosmos/Programs/wm.lua',
+        said["ended"] = maybe('"Stubborn was not responding", an alert, from /Kosmos/Programs/wm.lua',
                               "the window manager ending it", mark)
 
     finally:

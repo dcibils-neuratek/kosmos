@@ -322,8 +322,11 @@ function U.frame(x, y, w, h, r)
   S:frame_round(floor(x + 0.5), floor(y + 0.5), floor(w + 0.5), floor(h + 0.5), cur, r or 0)
 end
 
+-- The width is whole pixels too: `line` takes an integer, and a LÖVE-style
+-- 1.5 stopped the window on its first frame.
 function U.line(x0, y0, x1, y1, width)
-  S:line(floor(x0 + 0.5), floor(y0 + 0.5), floor(x1 + 0.5), floor(y1 + 0.5), width or 1, cur)
+  S:line(floor(x0 + 0.5), floor(y0 + 0.5), floor(x1 + 0.5), floor(y1 + 0.5),
+         max(1, floor((width or 1) + 0.5)), cur)
 end
 
 -- A straight line across or down, one pixel, in a colour with its alpha:

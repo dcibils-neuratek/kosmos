@@ -249,4 +249,108 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
 int32_t usb_report_field(const uint8_t *report, unsigned length, unsigned at,
                          unsigned bits, bool is_signed);
 
+/*
+ * **A device's HID interfaces**, each with its first interrupt IN and its
+ * Report descriptor's length, in the order the configuration gives them -
+ * so a keyboard's second interface, the one with its media keys, can be
+ * found beside the boot keyboard `usb_decode_config` settled on. Returns how
+ * many were written, up to `max`; nothing outside `bytes[0 .. length)` is
+ * read.
+ */
+struct usb_hid_interface {
+    uint8_t  interface;
+    uint8_t  subclass;
+    uint8_t  protocol;
+    uint8_t  endpoint;
+    uint16_t packet;
+    uint8_t  extra;
+    uint8_t  interval;
+    uint16_t report_length;
+};
+
+unsigned usb_decode_hid_interfaces(const uint8_t *bytes, unsigned length,
+                                   struct usb_hid_interface *out, unsigned max);
+
+/*
+ * **Where a keyboard's media keys are in its reports** (`usb.md` 9e), out of
+ * its second interface's Report descriptor: mute, the volume, play, next and
+ * previous on the Consumer page (HUT 1.4 15), as fields of their own or as
+ * an array of usages; and Apple's Fn, a vendor usage, when the keyboard has
+ * one. Bit offsets are from the start of a report after its ID. `ok` when
+ * any of them is there.
+ */
+#define USB_MEDIA_KEYS      16u
+#define USB_MEDIA_ARRAYS    4u
+#define USB_MEDIA_HELD      8u
+
+struct usb_media_key {
+    uint8_t  id;
+    uint8_t  bits;
+    uint16_t at;
+    uint16_t code;              /* evdev's */
+};
+
+struct usb_media_array {
+    uint8_t  id;
+    uint8_t  bits;
+    uint8_t  count;
+    uint16_t at;
+    uint16_t usage_min;
+    uint16_t usage_max;
+    int32_t  logical_min;
+    int32_t  logical_max;
+};
+
+struct usb_media_report {
+    bool     ok;
+    bool     ids;               /* every report starts with its ID */
+    uint8_t  nkeys;
+    uint8_t  narrays;
+    struct usb_media_key keys[USB_MEDIA_KEYS];
+    struct usb_media_array arrays[USB_MEDIA_ARRAYS];
+    bool     fn;                /* Apple's Fn is in a report */
+    uint8_t  fn_id;
+    uint16_t fn_at;
+};
+
+/* Not reentrant, as the mouse's is not: the driver's one loop. */
+void usb_decode_media_report(const uint8_t *bytes, unsigned length,
+                             struct usb_media_report *out);
+
+/*
+ * What the media keys have told the system is down, each with the report ID
+ * that said so, and whether Apple's Fn is held. Zero is nothing held.
+ */
+struct usb_media_held {
+    uint16_t code[USB_MEDIA_HELD];
+    uint8_t  id[USB_MEDIA_HELD];
+    unsigned n;
+    bool     fn;
+    uint16_t unknown;   /* a Consumer usage seen down with no key of ours,
+                           for the driver to name once; 0 when none */
+};
+
+/*
+ * **One media report against what is held, as changes**, as
+ * `usb_decode_keys` is for the typing: a key in this report and not held went
+ * down, one held under this report's ID and not in it came up. A report under
+ * one ID says nothing about keys under another. `held` is updated; returns
+ * how many changes were written, up to `max`.
+ */
+unsigned usb_decode_media_changes(const struct usb_media_report *layout,
+                                  const uint8_t *report, unsigned length,
+                                  struct usb_media_held *held,
+                                  struct usb_key_change *out, unsigned max);
+
+/* The evdev code a Consumer usage means, or 0 for one this does not read. */
+uint16_t usb_decode_consumer(uint16_t usage);
+
+/*
+ * **An Apple keyboard's top row** (vendor 05ACh): F7 to F12 are the media
+ * keys printed on them unless Fn is held, as a Mac has them - the keyboard
+ * sends the F-key and the computer decides. The media key's code for an
+ * F-key, or 0 for any other key.
+ */
+uint16_t usb_decode_apple_fkey(uint16_t code);
+
 #endif /* KOSMOS_DRIVERS_USB_USB_DECODE_H */

@@ -156,6 +156,16 @@ CLOSE = ('local r = use("/Kosmos/Libraries/wmproto.lua").windows()\n'
          'for _, w in ipairs(r and r.windows or {}) do\n'
          '  if w.title == args then fs.send("/Running/wm", { type = "close", window = w.handle }) end\n'
          'end\n')
+# The windows the desktop opens at boot that can sit behind the dock - System
+# Monitor and the Log - closed before its pill is sampled: where each lands
+# depends on which opened first, and on 1 December System Monitor under the
+# dock's right end, in Night's window colour, made 0% and 100% read alike.
+BEHIND = ('local r = use("/Kosmos/Libraries/wmproto.lua").windows()\n'
+          'for _, w in ipairs(r and r.windows or {}) do\n'
+          '  if w.title == "System Monitor" or w.title == "Log" then\n'
+          '    fs.send("/Running/wm", { type = "close", window = w.handle })\n'
+          '  end\n'
+          'end\n')
 FOLLOW = ('local on = args == "on"\n'
           'fs.send("/Running/wm", { type = "keys", focus_follows = on, focus_delay_ms = 250 })\n')
 # Waits for the value rather than reading once: Preferences writes the file
@@ -231,6 +241,7 @@ def main():
         session.put(PREFS.encode(), "/Temporary/prefs.lua")
         session.put(CLOSE.encode(), "/Temporary/close.lua")
         session.put(CLEAR.encode(), "/Temporary/clear.lua")
+        session.put(BEHIND.encode(), "/Temporary/behind.lua")
         said["look"] = session.run("/Temporary/look.lua").decode(errors="replace")
         width, height, _ = R.parse_ppm(guest.screendump())
         said["room top"] = room(session)
@@ -472,6 +483,12 @@ def main():
             # the icons as they are. The pill sampled in its end's padding and an
             # icon at its middle, at 0, 100 and 25; then the slider in
             # Preferences pressed at its middle.
+            #
+            # Nothing but the desktop behind the pill (`BEHIND`) - closed
+            # first, since a running application's cell going makes the dock
+            # narrower and it is measured after.
+            session.run("/Temporary/behind.lua")
+            time.sleep(2)
             dx, dy, dw, dh = dock_now()
             found, _, _ = cells()
             cell = found.get("terminal") or found.get("tracker")
@@ -506,6 +523,31 @@ def main():
             slider = maybe("preferences slider: dock_transparency at ", "the slider", mark)
             p_ = re.match(r"(\d+),(\d+)", prefs or "")
             s_ = re.match(r"(\d+),(\d+), (\d+) wide", slider or "")
+            ph_ = re.search(r" \d+x(\d+)", prefs or "")
+
+            # **Scrolled to it when it is below the window's foot**: since 1
+            # December the Dock rows are a group of their own after the
+            # wallpapers, and the page is taller than the window. The wheel
+            # over the page, a notch at a time, until the slider is placed
+            # inside the window, which every rebuild says again.
+            if p_ and s_ and ph_:
+                guest.mouse_to(*R._to_tablet(int(p_.group(1)) + 400, int(p_.group(2)) + 300,
+                                             width, height))
+                time.sleep(0.4)
+
+                for _ in range(16):
+                    if int(s_.group(2)) <= int(ph_.group(1)) - 60:
+                        break
+
+                    mark = len(guest.seen)
+                    guest.mouse_button(True, "wheel-down")
+                    time.sleep(0.05)
+                    guest.mouse_button(False, "wheel-down")
+                    moved_ = maybe("preferences slider: dock_transparency at ", "the page scrolled", mark, 10)
+                    s_ = re.match(r"(\d+),(\d+), (\d+) wide", moved_ or "") or s_
+
+                    if not moved_:
+                        break
 
             if p_ and s_:
                 time.sleep(1)
@@ -529,8 +571,14 @@ def main():
                 # Room below it to grow into: where a window opens depends on
                 # what else is open (on 12 October it opened at 734 of a 1440
                 # screen, and 160 taller ran off it), so it is moved up by its
-                # header first when there is not.
-                if wy + wh + 200 > height:
+                # header first when there is not. The room ends at the dock,
+                # not the screen's foot: since windows open above the dock
+                # (1 December) Preferences opened with its foot just over it,
+                # and a drag ending on the dock grew nothing.
+                room_ = room(session)
+                foot_ = (room_[1] + room_[3]) if room_ else height
+
+                if wy + wh + 200 > foot_:
                     mark = len(guest.seen)
                     drag_from_to(wx + ww // 2, wy + 20, wx + ww // 2, 140)
                     moved_ = re.match(r"(\d+),(\d+)",
@@ -554,7 +602,11 @@ def main():
             time.sleep(1)
 
             # ---- 3: the Kosmos button and its menu ----
-            dx, dy, dw, dh = said["dock"]
+            # Where the dock is now: 2d closed System Monitor, whose cell
+            # went, and a centred dock one cell narrower has its button
+            # half a cell further in than it was at the start.
+            dock3 = dock_now() or said["dock"]
+            dx, dy, dw, dh = dock3
             bx, by = dx + PAD + 8, dy + dh // 2         # inside the button, clear of its words
             _, _, at = R.pixel_reader(guest.screendump())
             said["unlit"] = at(bx, by)
@@ -563,7 +615,7 @@ def main():
             # `rocket` since 1 December), not the generic `app` picture: red
             # fins where its picture is, and of blue only its small window -
             # eight pixels at this size, where `app`'s diamond is about thirty.
-            left = button_left(at, said["dock"], said["unlit"])
+            left = button_left(at, dock3, said["unlit"])
             said["rocket"] = [0, 0]
             if left is not None:
                 for yy in range(by - 16, by + 16):
@@ -579,7 +631,7 @@ def main():
             time.sleep(1)
             _, _, at = R.pixel_reader(guest.screendump())
             said["lit"] = at(bx, by)
-            said["button"] = button_left(at, said["dock"], said["lit"])
+            said["button"] = button_left(at, dock3, said["lit"])
 
             # Restart and Shut Down, the menu's last two rows, wear the three
             # cubes: colour in their picture's column, where the menu is grey.
@@ -705,9 +757,9 @@ def main():
             guest._read_available()
             said["outside"] = guest.seen[mark:]
 
-            # ---- 3e: Recently used and the power row (`docs/launcher.html`,
+            # ---- 3e: Recent and the power row (`docs/launcher.html`,
             # agreed 8 October) ----
-            # The Calculator started above is in Recently used, a row under All
+            # The Calculator started above is in Recent, a row under All
             # shown by resting on it; Shut Down at the foot closes the launcher
             # and opens the window that asks, which Escape closes having done
             # nothing.
@@ -718,12 +770,12 @@ def main():
             power4 = maybe("launchpad: power ", "the power row", mark)
             time.sleep(2)
             gx, gy = (int(v) for v in re.match(r"(\d+),(\d+)", at_grid).groups())
-            rec = re.search(r"Recently used (\d+),(\d+) (\d+)x(\d+)", rows4)
+            rec = re.search(r"Recent (\d+),(\d+) (\d+)x(\d+)", rows4)
 
             if rec:
                 rx, ry, rw, rh = (int(v) for v in rec.groups())
                 guest.mouse_to(*R._to_tablet(gx + rx + 60, gy + ry + rh // 2, width, height))
-                said["recent"] = maybe("launchpad: Recently used, ", "Recently used shown", mark)
+                said["recent"] = maybe("launchpad: Recent, ", "Recent shown", mark)
 
             off = re.search(r"shutdown (\d+),(\d+)", power4 or "")
 
@@ -750,7 +802,7 @@ def main():
             session.run("/Temporary/follow.lua on")
             said["follows on"] = maybe("wm: focus follows the pointer on", "focus following turned on", mark)
             session.run("open clock")
-            clock = maybe("wm: window clock at ", "the Clock", mark)
+            clock = maybe("wm: window Clock at ", "the Clock", mark)
             time.sleep(2)
             calc = re.findall(r"wm: window Calculator at (\d+),(\d+) (\d+)x(\d+)", guest.seen)
             ck = re.match(r"(\d+),(\d+) (\d+)x(\d+)", clock or "")
@@ -787,7 +839,7 @@ def main():
             session.put(FIT.encode(), "/Temporary/fit.lua")
             corner = (6, height - 6)                  # clear of the dock, the stamp and the icons
             # A picture shorter than this screen - the image's 1920 by 1080 test
-            # picture, since every wallpaper it carries is at least 1440 tall -
+            # picture, since every wallpaper it carries is 3840 by 2160 -
             # filled, then centred.
             said["wall"] = session.run("/Temporary/wall.lua test-screen.jpg").decode(errors="replace")
             time.sleep(2)
@@ -799,13 +851,15 @@ def main():
             said["centred"] = at(*corner)
             said["sideways"] = session.run("/Temporary/fit.lua sideways").decode(errors="replace")
 
-            # And the widest the image carries, 5120 by 1440, filling again: never
+            # And a wallpaper larger than the screen both ways, one of Kosmos's
+            # own at 3840 by 2160 (the 5120 by 1440 picture went with the
+            # third-party wallpapers on 1 December 2026), filling again: never
             # shrunk, its middle at its own size - Diego, 12 October: "for 1920 we
             # dont need to scale it, we just render the part that fits".
             mark = len(guest.seen)
             session.run("/Temporary/fit.lua fill")
-            said["wide"] = session.run("/Temporary/wall.lua wallpaper/white-turbine.jpg").decode(errors="replace")
-            said["wide line"] = guest.wait_for_line("wm: the wallpaper, 5120x1440, at its own size",
+            said["wide"] = session.run("/Temporary/wall.lua wallpaper/kosmos-orbit.jpg").decode(errors="replace")
+            said["wide line"] = guest.wait_for_line("wm: the wallpaper, 3840x2160, at its own size",
                                                     "the wide wallpaper", mark)
             time.sleep(2)
             _, _, at = R.pixel_reader(guest.screendump())
@@ -1197,13 +1251,13 @@ def main():
                          "launcher, or opened another: %d grids, closed %s"
                          % (second.count("launchpad: the grid at"), "wm: closed Open" in second))
 
-        # A row's name is everything before its place - "Recently used" is two
-        # words - and Recently used is under All once anything was started.
+        # A row's name is everything before its place - "Graphics & 3D" is
+        # three words - and Recent is under All once anything was started.
         order = [re.sub(r" -?\d+,\d+ .*$", "", p) for p in said.get("pills", "").split("; ")]
 
-        if order != ["All", "Recently used", "Media", "Graphics & 3D", "Work", "Internet", "Games",
+        if order != ["All", "Recent", "Media", "Graphics & 3D", "Work", "Internet", "Games",
                      "Demos", "Development", "System", "Preferences"]:
-            fails.append("the sections' rows were not All, Recently used and the nine in Diego's order: %r"
+            fails.append("the sections' rows were not All, Recent and the nine in Diego's order: %r"
                          % said.get("pills"))
 
         demos = re.match(r"(\d+)", said.get("demos", ""))
@@ -1273,7 +1327,7 @@ def main():
         recent_ = re.match(r"(\d+)", said.get("recent") or "")
 
         if not recent_ or int(recent_.group(1)) < 1:
-            fails.append("Recently used was not a row under All holding the Calculator "
+            fails.append("Recent was not a row under All holding the Calculator "
                          "started a moment before: %r" % said.get("recent"))
 
         if said.get("asked") != "shutdown, 30 s" or not said.get("not off"):
@@ -1289,7 +1343,7 @@ def main():
                          "the new height - its sidebar's ground near the new bottom "
                          "%r, near the old %r: %r" % (g1, g0, said.get("prefs resized")))
 
-        desk = (0x0b, 0x12, 0x20)                    # Night's desktop
+        desk = (0x11, 0x1a, 0x33)                    # Night's desktop (Liquid Glass Night until 1 December 2026)
 
         if "WALL true" not in said.get("wall", "") \
            or "fills the screen from 1290x1080 of it" not in seen \
@@ -1303,7 +1357,7 @@ def main():
 
         if "WALL true" not in said.get("wide", "") or said.get("wide line") is None \
            or not said.get("wide corner") or said.get("wide corner") == desk:
-            fails.append("the 5120x1440 wallpaper was not shown at its own size covering "
+            fails.append("the 3840x2160 wallpaper was not shown at its own size covering "
                          "the screen: %r, %r, the corner %r"
                          % (said.get("wide"), said.get("wide line"), said.get("wide corner")))
 

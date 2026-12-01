@@ -175,7 +175,7 @@ check(wrote and wrote.palette == look.default,
 wrote = nil
 settings.set(look, "endeavour",
              function()
-               return { palette = "plex", scale = 125,
+               return { palette = "studio", scale = 125,
                         fonts = { ui = { font = "spleen", px = 16 } } }
              end,
              function(_, t) wrote = t; return true end)
@@ -191,9 +191,9 @@ check(wrote and wrote.scale == 125,
 -- deciding nothing changed and leaving them.
 --
 wrote = nil
-settings.set(look, "plex",
+settings.set(look, "studio",
              function()
-               return { palette = "plex",
+               return { palette = "studio",
                         fonts = { ui = { font = "spleen", px = 16 } } }
              end,
              function(_, t) wrote = t; return true end)

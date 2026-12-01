@@ -1,0 +1,222 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supported hardware - Kosmos</title>
+<meta name="description" content="The hardware Kosmos runs on today: processors, graphics, disks, network, USB, sound and input, and the three PCs it has run on.">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1122" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Supported hardware - Kosmos">
+<meta property="og:description" content="The hardware Kosmos runs on today: processors, graphics, disks, network, USB, sound and input, and the three PCs it has run on.">
+<meta property="og:image" content="images/scenes/desktop.jpg">
+<link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.187n">
+<script>document.documentElement.className = "js";</script>
+<script src="site.js?v=0.12.187n" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><picture><source srcset="brand/kosmos-lockup-night.svg" media="(prefers-color-scheme: dark)"><img src="brand/kosmos-lockup.svg" alt="Kosmos, home" width="110" height="30"></picture></a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html">Home</a></li>
+        <li><a href="applications.html">Applications</a></li>
+        <li><a href="hardware.html" aria-current="page">Hardware</a></li>
+        <li><a href="philosophy.html">Philosophy</a></li>
+        <li><a href="book.html">The book</a></li>
+        <li><a href="author.html">The author</a></li>
+        <li><a class="get" href="install.html">Download</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page-head">
+  <div class="wrap">
+    <div class="text">
+      <h1>Supported hardware</h1>
+      <p class="lede">Kosmos has its own drivers, so it only works with hardware I've written a driver for. This is what works today. It changes often, since Kosmos is a work in progress.</p>
+    </div>
+  </div>
+</div>
+
+<section class="section" aria-labelledby="need-h">
+  <div class="wrap">
+    <h2 id="need-h">What a PC needs</h2>
+    <div class="prose">
+      <p>A 64-bit x86 PC with UEFI firmware, Secure Boot turned off, and a USB stick of 4 GB or more. The PCs it has run on have 8 GB of memory or more.</p>
+      <p>Kosmos has run on three PCs: a <b>ThinkCentre M700</b> (Intel Core i7-6700), a <b>ThinkPad T14 Gen 2</b> (Intel Core i5-1145G7) and a <b>Mac Pro 2013</b> (Intel Xeon E5-1620 v2). The M700 is the one I use every day, so it gets the newest builds.</p>
+      <p>Other PCs may boot to the desktop with some devices missing. Once it's running, <b>This Machine</b> lists every device and tells you which ones Kosmos has a driver for.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section hw-sec" aria-labelledby="processors-h">
+  <div class="wrap">
+    <h2 id="processors-h">Processors and firmware</h2>
+    <div class="table-wrap"><table class="hw">
+      <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
+      <tbody>
+        <tr><td>64-bit Intel processors (Skylake, Ivy Bridge, Tiger Lake)</td><td><span class="st works">Works</span></td><td>M700, Mac Pro, ThinkPad</td></tr>
+        <tr><td>Several cores at once</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>UEFI boot from a USB stick</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>Network boot (PXE)</td><td><span class="st works">Works</span></td><td>M700</td></tr>
+        <tr><td>Secure Boot</td><td><span class="st no">Not yet</span></td><td>The loader is unsigned, so turn it off</td></tr>
+        <tr><td>Old BIOS boot (no UEFI)</td><td><span class="st no">Not yet</span></td><td></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="section hw-sec" aria-labelledby="graphics-h">
+  <div class="wrap">
+    <h2 id="graphics-h">Graphics</h2>
+    <div class="table-wrap"><table class="hw">
+      <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
+      <tbody>
+        <tr><td>The screen the firmware sets up</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>Intel HD 530: cursor, smooth page flips, fast copies</td><td><span class="st works">Works</span></td><td>M700</td></tr>
+        <tr><td>Intel HD 530: 3D with Vulkan</td><td><span class="st works">Works</span></td><td>M700, where Flight and Quake III run</td></tr>
+        <tr><td>3D without a graphics card (software Vulkan)</td><td><span class="st works">Works</span></td><td>M700, QEMU</td></tr>
+        <tr><td>Intel Iris Xe: 3D</td><td><span class="st no">Not yet</span></td><td>ThinkPad uses the firmware screen</td></tr>
+        <tr><td>AMD FirePro (Mac Pro)</td><td><span class="st new">Written, untested</span></td><td></td></tr>
+        <tr><td>NVIDIA</td><td><span class="st no">Not yet</span></td><td></td></tr>
+        <tr><td>Video decoding on the graphics card</td><td><span class="st no">Not yet</span></td><td></td></tr>
+        <tr><td>Changing the resolution</td><td><span class="st no">Not yet</span></td><td>Kosmos uses the firmware's</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="section hw-sec" aria-labelledby="disks-h">
+  <div class="wrap">
+    <h2 id="disks-h">Disks</h2>
+    <div class="table-wrap"><table class="hw">
+      <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
+      <tbody>
+        <tr><td>USB sticks and drives</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>SATA disks</td><td><span class="st works">Works</span></td><td>M700</td></tr>
+        <tr><td>NVMe disks</td><td><span class="st qemu">Works in QEMU</span></td><td>Not tried on a real drive yet</td></tr>
+        <tr><td>Reading FAT, exFAT and NTFS drives</td><td><span class="st works">Works</span></td><td>M700</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="section hw-sec" aria-labelledby="network-h">
+  <div class="wrap">
+    <h2 id="network-h">Network</h2>
+    <div class="table-wrap"><table class="hw">
+      <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
+      <tbody>
+        <tr><td>Intel I219 Ethernet</td><td><span class="st works">Works</span></td><td>M700</td></tr>
+        <tr><td>Broadcom BCM57762 Ethernet (Mac Pro)</td><td><span class="st new">Written, untested</span></td><td></td></tr>
+        <tr><td>USB Ethernet adapters</td><td><span class="st qemu">Works in QEMU</span></td><td></td></tr>
+        <tr><td>Wi-Fi</td><td><span class="st no">Not yet</span></td><td></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="section hw-sec" aria-labelledby="usb-h">
+  <div class="wrap">
+    <h2 id="usb-h">USB</h2>
+    <div class="table-wrap"><table class="hw">
+      <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
+      <tbody>
+        <tr><td>USB 3 controllers (Intel, Fresco Logic)</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>USB keyboards and mice</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>Xbox 360 and 8BitDo game pads</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
+        <tr><td>Xbox One and Series game pads</td><td><span class="st new">Written, untested</span></td><td></td></tr>
+        <tr><td>USB speakers</td><td><span class="st works">Works</span></td><td>M700, with an Edifier M60</td></tr>
+        <tr><td>USB cameras</td><td><span class="st qemu">Works in QEMU</span></td><td>A Logitech C920 passed through from a Mac</td></tr>
+        <tr><td>USB MIDI keyboards</td><td><span class="st new">Written, untested</span></td><td>Tested with a simulated keyboard</td></tr>
+        <tr><td>USB 2-only controllers</td><td><span class="st no">Not yet</span></td><td></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="section hw-sec" aria-labelledby="sound-h">
+  <div class="wrap">
+    <h2 id="sound-h">Sound</h2>
+    <div class="table-wrap"><table class="hw">
+      <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
+      <tbody>
+        <tr><td>Intel HD Audio, Realtek codecs</td><td><span class="st works">Works</span></td><td>ThinkPad, M700</td></tr>
+        <tr><td>Microphones and recording</td><td><span class="st no">Not yet</span></td><td></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="section hw-sec" aria-labelledby="input-h">
+  <div class="wrap">
+    <h2 id="input-h">Input</h2>
+    <div class="table-wrap"><table class="hw">
+      <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
+      <tbody>
+        <tr><td>Laptop keyboard and TrackPoint</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
+        <tr><td>Laptop volume and brightness keys</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
+        <tr><td>Touchpads</td><td><span class="st no">Not yet</span></td><td></td></tr>
+        <tr><td>Bluetooth keyboards and mice</td><td><span class="st no">Not yet</span></td><td>The Bluetooth stack only runs against a simulator for now</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="section hw-sec" aria-labelledby="power-h">
+  <div class="wrap">
+    <h2 id="power-h">Power</h2>
+    <div class="table-wrap"><table class="hw">
+      <thead><tr><th scope="col">Hardware</th><th scope="col">Status</th><th scope="col">Where it has run</th></tr></thead>
+      <tbody>
+        <tr><td>Power off and restart</td><td><span class="st works">Works</span></td><td>All three PCs</td></tr>
+        <tr><td>Battery level</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
+        <tr><td>Screen brightness</td><td><span class="st works">Works</span></td><td>ThinkPad</td></tr>
+        <tr><td>Sleep and closing the lid</td><td><span class="st no">Not yet</span></td><td></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="section tint" aria-labelledby="qemu-h">
+  <div class="wrap">
+    <h2 id="qemu-h">In QEMU</h2>
+    <div class="prose">
+      <p>In QEMU, on a Mac or Windows, everything QEMU offers works: its disks, network, graphics, sound, USB and input. Kosmos has no support for QEMU's 3D acceleration (virgl), so 3D runs on the processor there.</p>
+      <p>The ARM version runs on QEMU's virt board for now. The Raspberry Pi 5 comes next.</p>
+    </div>
+    <p class="note">Last checked on 1 December 2026, for Kosmos 0.12.187.</p>
+  </div>
+</section>
+
+</main>
+<footer class="site-foot">
+  <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="inner">
+    <div class="wrap">
+      <div>
+        <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
+        <p>Written for Kosmos 0.12.187. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+      </div>
+      <ul aria-label="Elsewhere">
+        <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/releases">Releases</a></li>
+        <li><a href="https://github.com/dcibils-neuratek/kosmos/blob/main/LICENSE">Licence</a></li>
+        <li><a href="book/index.html">The Kosmos Book</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

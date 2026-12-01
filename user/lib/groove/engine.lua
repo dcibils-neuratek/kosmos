@@ -55,11 +55,11 @@ end
 function E.newSong()
   local s = { bpm = 128, swing = 0, master = 0.8, tracks = {}, scenes = {}, chain = {}, fx = {} }
   P.fillDefaults(s.fx, P.fxParams)
-  local names = { "DRUMS", "TOPS", "BASS", "ACID", "STAB", "LEAD", "PAD", "FX" }
+  local names = { "Drums", "Tops", "Bass", "Acid", "Stab", "Lead", "Pad", "FX" }
   local kinds = { "drum", "drum", "synth", "synth", "synth", "synth", "synth", "synth" }
   local pres = { 1, 1, 1, 3, 8, 10, 13, 16 }
   for i = 1, E.NT do s.tracks[i] = E.newTrack(names[i], kinds[i], i, pres[i]) end
-  for i = 1, E.NS do s.scenes[i] = "SCENE " .. i end
+  for i = 1, E.NS do s.scenes[i] = "Scene " .. i end
   s.chain[1] = { scene = 1, bars = 8 }
   return s
 end
@@ -507,7 +507,7 @@ function E.project(got)
     song.tracks[i].clips = song.tracks[i].clips or {}
   end
   song.scenes = song.scenes or {}
-  for i = 1, E.NS do song.scenes[i] = song.scenes[i] or ("SCENE " .. i) end
+  for i = 1, E.NS do song.scenes[i] = song.scenes[i] or ("Scene " .. i) end
   song.chain, song.fx = song.chain or {}, song.fx or {}
   return song
 end

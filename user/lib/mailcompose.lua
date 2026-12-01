@@ -597,7 +597,7 @@ function C:send()
   end
 
   if #rcpt == 0 then
-    self.said = "Who is it to?"
+    self.said = "Add a recipient"
     self.focus = "to"
     return false
   end
@@ -607,7 +607,7 @@ function C:send()
   local ok, why = self:build(OUTBOX .. "/" .. self.id .. ".eml")
 
   if not ok then
-    self.said = "Not written: " .. tostring(why)
+    self.said = "Couldn't send: " .. tostring(why)
     return false
   end
 

@@ -170,8 +170,7 @@ local header = ui.header{
 }
 
 local function picture_row()
-  return { label = (chosen ~= "") and chosen or "No picture of its own",
-           note = "what the Deskbar and the desktop draw", control = preview }
+  return { label = (chosen ~= "") and chosen or "Default", control = preview }
 end
 
 local cards = ui.cards{
@@ -179,9 +178,8 @@ local cards = ui.cards{
   follow = { "left", "right", "top" },
   groups = {
     { name = "Starts", rows = {
-        { label = "Program", note = "a Lua file, anywhere", control = program },
-        { label = "With", note = "what follows its name",
-          control = arguments } } },
+        { label = "Program", control = program },
+        { label = "Arguments", control = arguments } } },
     { name = "Picture", rows = { picture_row() } },
   },
 }
@@ -278,15 +276,14 @@ function save()
   end
 
   if not ok then
-    header.sub = "could not save: " .. tostring(why)
+    header.sub = "Could not save: " .. tostring(why)
     win.dirty = true
     return
   end
 
   fs.write("/Running/Deskbar/menu", "reload")
 
-  header.sub = "saved - " .. name .. " starts " .. starts
-    .. ((path == mine) and (", as yours in " .. MINE) or "")
+  header.sub = "Saved"
   win.dirty = true
 end
 
@@ -309,7 +306,7 @@ function hide()
   if ok then ok, why = fs.setattr(mine, { kind = "hidden", type = "hidden" }) end
 
   if not ok then
-    header.sub = "could not hide it: " .. tostring(why)
+    header.sub = "Could not hide: " .. tostring(why)
     win.dirty = true
     return
   end
@@ -317,7 +314,7 @@ function hide()
   fs.write("/Running/Deskbar/menu", "reload")
   print(("launcheredit: %s hidden from the menu by %s"):format(name, mine))
 
-  header.sub = "hidden - delete " .. mine .. " to bring it back"
+  header.sub = "Hidden from the menu"
   hide_button.hidden = true
   win.dirty = true
 end

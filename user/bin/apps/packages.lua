@@ -206,16 +206,16 @@ local function ask_install(p)
   if not plan then last_said = why return end
 
   if #plan > 1 then
-    local lines, total = {}, 0
+    local also, total = {}, 0
 
     for _, q in ipairs(plan) do
-      lines[#lines + 1] = ("%s - %s"):format(q.title, files.size(q.zip))
+      if q.name ~= p.name then also[#also + 1] = q.title end
       total = total + q.zip
     end
 
     asking = { title = "Install " .. p.title .. "?",
-               note = ("It depends on what is not installed, which is installed first - %s in all."):format(files.size(total)),
-               lines = lines, go = "Install " .. #plan, verb = "install", names = { p.name } }
+               note = ("Also installs: %s (%s in total)."):format(table.concat(also, ", "), files.size(total)),
+               lines = {}, go = "Install " .. #plan, verb = "install", names = { p.name } }
   else
     run("install", { p.name })
   end
@@ -230,11 +230,11 @@ local function ask_remove(p)
     for _, n in ipairs(needs) do names[#names + 1] = n end
 
     asking = { title = "Remove " .. p.title .. "?",
-               note = ("%s needs it. Removing it alone would leave them unable to start, so they go together."):format(table.concat(needs, ", ")),
-               lines = names, go = "Remove " .. #names, verb = "remove", names = names }
+               note = ("Also removes: %s, which need it."):format(table.concat(needs, ", ")),
+               lines = {}, go = "Remove " .. #names, verb = "remove", names = names }
   else
     asking = { title = "Remove " .. p.title .. "?",
-               note = "Only the files it installed go; anything you put beside them stays.",
+               note = "Files you added beside it are kept.",
                lines = { p.title .. " - " .. tostring(p.into) }, go = "Remove", verb = "remove", names = { p.name } }
   end
 end
@@ -250,7 +250,7 @@ if not win then
   return
 end
 
-local update_all = ui.button{ text = "Update all", go = true }
+local update_all = ui.button{ text = "Update All", go = true }
 
 update_all.on_click = function()
   if not running and counts().update > 0 then run("update") end
@@ -260,7 +260,7 @@ local more = ui.iconbutton{ icon = "more" }
 
 more.on_click = function()
   local m = win:open_menu(win.origin_x + more.x, win.origin_y + L.head, {
-    { text = "Look again", on_choose = function() fetch_index() end },
+    { text = "Check Again", on_choose = function() fetch_index() end },
   })
 
   if m and TELL then print("packages: more menu") end
@@ -286,12 +286,12 @@ local function side_rows()
 
   for _, f in ipairs(FILTERS) do rows[#rows + 1] = { key = f[1], text = f[2], n = c[f[1]] } end
 
-  rows[#rows + 1] = { group = "Kinds" }
-
   local kinds = {}
 
   for k in pairs(c.kinds) do kinds[#kinds + 1] = k end
   table.sort(kinds)
+
+  if #kinds > 0 then rows[#rows + 1] = { group = "Kinds" } end
 
   for _, k in ipairs(kinds) do
     rows[#rows + 1] = { key = "kind:" .. k, text = k:sub(1, 1):upper() .. k:sub(2), n = c.kinds[k] }
@@ -309,7 +309,7 @@ function side:draw(g)
   for _, r in ipairs(side_rows()) do
     if r.group then
       y = y + 10
-      g:text(18, y, r.group:upper(), theme.text_dim, theme.sunken, "label")
+      g:text(18, y, r.group, theme.text_dim, theme.sunken, "label")
       y = y + 24
     else
       if r.key == filter then g:fill_round(8, y, self.w - 16, 30, theme.raised, 7) end
@@ -370,8 +370,9 @@ function list:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
 
   if not index then
-    g:text(16, 16, problem and ("The package server did not answer: " .. problem)
-                   or ("Asking " .. tostring(server or "no server") .. "..."), theme.text_dim, theme.window, "ui")
+    g:text(16, 16, (not server) and "No package server set."
+                   or problem and "The package server did not answer."
+                   or "Connecting'+E+'", theme.text_dim, theme.window, "ui")
     return
   end
 
@@ -407,7 +408,7 @@ function list:draw(g)
                                 or (" " .. table.concat(running.names, " ") .. " "):find(" " .. p.name .. " ", 1, true))
 
       if busy then
-        g:text(bx, by + (bh - gfx.height()) // 2, "Working...", theme.text_dim, theme.window, "ui")
+        g:text(bx, by + (bh - gfx.height()) // 2, "Working…", theme.text_dim, theme.window, "ui")
       elseif s == "installed" then
         g:text(bx + bw - gfx.measure("\u{2713} Installed"), by + (bh - gfx.height()) // 2,
                "\u{2713} Installed", theme.good, theme.window, "ui")
@@ -539,22 +540,22 @@ function detail:draw(g)
 
     if s ~= "absent" then button("Remove", false, function() ask_remove(p) end) end
   else
-    g:text(x, y + 6, "Working...", theme.text_dim, theme.window, "ui")
+    g:text(x, y + 6, "Working…", theme.text_dim, theme.window, "ui")
   end
 
   x, y = 18, y + 46
 
   local facts = {
-    { "Installed", m and (m.version .. (m.into and (", in " .. m.into) or "")) or "no" },
-    { "Here", (p.version or "") .. " - " .. ((sys.protostamp and p.protocols == sys.protostamp)
-                                                and "for this system's protocols" or "for other protocols") },
+    { "Installed", m and (m.version .. (m.into and (", in " .. m.into) or "")) or "No" },
+    { "Available", (p.version or "") .. ((sys.protostamp and p.protocols == sys.protostamp)
+                                         and "" or " - for another system version") },
     { "Size", files.size(p.bytes) .. (m and m.files and #m.files > 0 and (", " .. #m.files .. " files") or "") },
-    { "Needs", p.needs ~= "" and p.needs or "nothing asked for" },
-    { "Depends on", p.depends ~= "" and p.depends or "nothing else" },
+    { "Needs", p.needs ~= "" and p.needs or "Nothing" },
+    { "Depends on", p.depends ~= "" and p.depends or "Nothing" },
   }
   local needed = packages.needed_by(p.name)
 
-  facts[#facts + 1] = { "Needed by", #needed > 0 and table.concat(needed, ", ") or "nothing installed" }
+  facts[#facts + 1] = { "Needed by", #needed > 0 and table.concat(needed, ", ") or "Nothing" }
 
   for _, f in ipairs(facts) do
     g:text(x, y, f[1], theme.text_dim, theme.window, "label")
@@ -614,7 +615,7 @@ function foot:draw(g)
 
   local c = counts()
   local left = index and ("%d packages \u{b7} %d installed, %d with updates"):format(c.all, c.installed, c.update)
-               or "no packages yet"
+               or "No packages"
 
   if looked_at then
     left = left .. (" \u{b7} from %s, looked %d s ago"):format(server, (sys.ticks() - looked_at) // counter_hz)
@@ -622,9 +623,11 @@ function foot:draw(g)
 
   g:text(16, (self.h - gfx.height()) // 2, left, theme.text_dim, theme.window, "ui")
 
-  local right = last_said and ui.fitted(last_said, self.w // 2, "ui") or "pkg, at the prompt, does all of this too"
+  if last_said then
+    local right = ui.fitted(last_said, self.w // 2, "ui")
 
-  g:text(self.w - 16 - gfx.measure(right), (self.h - gfx.height()) // 2, right, theme.text_dim, theme.window, "ui")
+    g:text(self.w - 16 - gfx.measure(right), (self.h - gfx.height()) // 2, right, theme.text_dim, theme.window, "ui")
+  end
 
   if TELL and not self.told and more.x then
     print(("packages: window at %d,%d; list at %d,%d, %d wide, rows of %d")
@@ -652,13 +655,13 @@ function clock:tick()
 
   local n = counts().update
 
-  update_all.text = n > 0 and ("Update all (%d)"):format(n) or "Update all"
+  update_all.text = n > 0 and ("Update All (%d)"):format(n) or "Update All"
 end
 
 win:add(clock)
 
 if not server then
-  problem = "the boot names no package server (opt/kosmos/packages)"
+  problem = "no package server"
 end
 
 fetch_index()

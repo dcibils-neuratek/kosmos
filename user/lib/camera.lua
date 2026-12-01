@@ -231,69 +231,25 @@ end
 --   stream:record_take()         the newest frame recorded; true when one was
 --   stream:record_stop(path)     the file written: its bytes, or nil and why
 --
--- Two regions of this process's own: the encoder's memory, and the file,
--- put together whole and written with one `write_from` when it stops - which
--- kfs takes at any size since 24 September (`design.md` 8.3b). The file's
--- region is a quarter of the free memory, between 16 and 256 MB; at 1.8
--- Mbit/s 64 MB is about four and a half minutes, and a recording that fills
--- it stops and is kept.
+-- Its memories and its file are `recording.lua`'s, which the Screen
+-- Recorder shares: a quarter of the free memory, between 16 and 256 MB; at
+-- 1.8 Mbit/s 64 MB is about four and a half minutes, and a recording that
+-- fills it stops and is kept.
 --------------------------------------------------------------------------
 
--- As much of `want` as the machine will give, halving down to `least`: the
--- region, and how much of it the recording may fill.
-local function largest(want, least)
-  while want >= least do
-    local r = regions.make(want)
-
-    if r then return r, want end
-
-    want = want // 2
-  end
-
-  return nil
-end
-
 function stream:record_start()
-  local kit = use("/Kosmos/Kits/record")
-
   if self.recording then return true end
 
   if self.size.pixels ~= "yuy2" then
     return nil, "a recording is made from YUY2 sizes"
   end
 
-  local work_bytes, why = kit.work_bytes(self.width, self.height)
+  local rec, why = use("/Kosmos/Libraries/recording.lua").open{
+    width = self.width, height = self.height, fps = self.size.fps or 30 }
 
-  if not work_bytes then return nil, why end
+  if not rec then return nil, why end
 
-  local work, wwhy = regions.make(work_bytes)
-
-  if not work then
-    return nil, "no memory for the encoder: " .. tostring(wwhy)
-  end
-
-  local mem = fs.read("/Devices/memory")
-  local free_mb = type(mem) == "table" and tonumber(mem.free_mb) or 64
-  local want = math.max(16, math.min(256, free_mb // 4)) * 1024 * 1024
-  local out, out_bytes = largest(want, 8 * 1024 * 1024)
-
-  if not out then
-    regions.free(work)
-    return nil, "no memory for the recording"
-  end
-
-  local r, rwhy = kit.open{ work = work.at, work_bytes = work_bytes,
-                            out = out.at, out_bytes = out_bytes,
-                            width = self.width, height = self.height,
-                            fps = self.size.fps or 30 }
-
-  if not r then
-    regions.free(work, out)
-    return nil, rwhy
-  end
-
-  self.recording = { r = r, work = work, out = out, out_bytes = out_bytes,
-                     last = 0, started = sys.ticks() }
+  self.recording = { rec = rec, last = 0, started = sys.ticks() }
   return true
 end
 
@@ -305,7 +261,7 @@ function stream:record_take()
 
   if not rec then return false, "not recording" end
 
-  local sequence, why = rec.r:camera(self.at, rec.last)
+  local sequence, why = rec.rec.r:camera(self.at, rec.last)
 
   if sequence then
     rec.last = sequence
@@ -321,7 +277,7 @@ function stream:record_progress()
 
   if not rec then return nil end
 
-  return rec.r:bytes(), rec.r:frames(), rec.out_bytes
+  return rec.rec:progress()
 end
 
 function stream:record_stop(path)
@@ -330,21 +286,7 @@ function stream:record_stop(path)
   if not rec then return nil, "not recording" end
 
   self.recording = nil
-
-  local bytes, why = rec.r:close()
-  local wrote, werr = nil, nil
-
-  if bytes and path then
-    wrote, werr = fs.write_from(path, rec.out.cap, bytes)
-  end
-
-  regions.free(rec.work, rec.out)
-
-  if not bytes then return nil, why end
-  if not path then return bytes end
-  if wrote ~= bytes then return nil, "the file could not be written: " .. tostring(werr) end
-
-  return bytes
+  return rec.rec:stop(path)
 end
 
 return camera

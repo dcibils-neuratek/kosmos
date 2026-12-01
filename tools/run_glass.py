@@ -3,17 +3,18 @@
 """Liquid Glass's wallpaper glass (`docs/astra.md`, Liquid Glass LG2), on
 one machine.
 
-The desktop started in Liquid Glass with a carried wallpaper, and a program
-at login choosing Endeavour and then Liquid Glass Night, as Appearance does:
+The desktop started in Night, the glass look (Liquid Glass Night until 1
+December 2026), with a carried wallpaper, and a program at login choosing
+Endeavour and then Night again, as Appearance does:
 
-  - the desktop wears Liquid Glass, its wallpaper placed;
+  - the desktop wears Night, its wallpaper placed;
   - the wallpaper's glass is made once, the size of the picture as shown -
     the screen's when it fills it, its own when it is larger - in three passes
     whose reach is the look's `glass_blur` - 24 points, so 8 a pass at
     100% - and in less than a few seconds even under TCG;
   - Endeavour, which is not glass, gives the glass back;
-  - Liquid Glass Night, which is, makes it again;
-  - the dock, in Liquid Glass Night, frosted: a row of its ground above
+  - Night, which is, makes it again;
+  - the dock, in Night, frosted: a row of its ground above
     its icons far smoother than the wallpaper's row just above the dock;
   - a notification's banner frosted the same way: a row of its card above
     its words far smoother than the wallpaper's row just under the banners;
@@ -72,7 +73,7 @@ local function send(name)
 end
 
 send("endeavour")
-send("liquidglassnight")
+send("night")
 '''
 
 # A banner, in a script of its own: the two in one typed line are past what
@@ -578,8 +579,8 @@ def run(fails):
         guest.wait_for_line("kosmos> ", "the prompt")
         mark = len(guest.seen)
         guest.type('print("PREFS", fs.write("/Temporary/glassswap.lua", %s), '
-                   'fs.write("/Home/Preferences/appearance", { palette = "liquidglass", '
-                   'wallpaper = "wallpaper/paint-storm.jpg", wallpaper_fit = "fill", '
+                   'fs.write("/Home/Preferences/appearance", { palette = "night", '
+                   'wallpaper = "test-texture.jpg", wallpaper_fit = "fill", '
                    'bar = "dock", dock = "floating" }), '
                    'fs.write("/Home/Preferences/startup", { items = { "/Temporary/glassswap.lua", '
                    '"/Temporary/glassbanner.lua", "/Kosmos/Apps/about.lua", '
@@ -601,9 +602,9 @@ def run(fails):
         made = line(guest, r"wm: the wallpaper's glass, (\d+)x(\d+), three passes at (\d+), "
                            r"in (\d+) ms", mark, 60)
         dockat = line(guest, r"wm: window Deskbar at (-?\d+),(-?\d+) (\d+)x(\d+)", mark, 60)
-        swapped = line(guest, r"GLASSSWAP liquidglassnight (\S+)", mark, 60)
-        # The dock looked at in the look the program left - Liquid Glass
-        # Night, glass again - once its glass is made and the dock redrawn.
+        swapped = line(guest, r"GLASSSWAP night (\S+)", mark, 60)
+        # The dock looked at in the look the program left - Night, glass
+        # again - once its glass is made and the dock redrawn.
         line(guest, r"wm: the wallpaper's glass given back[\s\S]*wm: the wallpaper's glass, ",
              mark, 30)
         # And the changes of focus over, the last startup item: Passwords
@@ -636,8 +637,8 @@ def run(fails):
         seen = guest.seen[mark:]
         print("glass: " + "; ".join(re.findall(r"wm: (the wallpaper[^\r\n]*)", seen)))
 
-        if not re.search(r"wm: theme liquidglass\b", seen):
-            fails.append("the desktop did not start in Liquid Glass")
+        if not re.search(r"wm: theme night\b", seen):
+            fails.append("the desktop did not start in Night")
         placed = re.search(r"wm: the wallpaper, (\d+)x(\d+), (fills the screen|at its own size)", seen)
 
         if not placed:
@@ -667,7 +668,7 @@ def run(fails):
             fails.append("Endeavour, which is not glass, did not give the glass back: %r, %r"
                          % (swapped and swapped.group(0), back and back.group(0)))
         elif not re.search(r"wm: the wallpaper's glass, \d+x\d+, three passes", after[back.end():]):
-            fails.append("Liquid Glass Night did not make the glass again")
+            fails.append("Night did not make the glass again")
 
         broke = re.search(r" died: |\.lua:\d+: [^\n]*(attempt to|expected)|stack traceback", seen)
 
@@ -696,9 +697,9 @@ def main():
             print("  | " + l)
         return 1
 
-    print("PASS: %d checks on the wallpaper's glass (the desktop in Liquid Glass, its "
+    print("PASS: %d checks on the wallpaper's glass (the desktop in Night, its "
           "wallpaper placed; the glass made the picture's size, three passes "
-          "at the look's reach; given back for Endeavour and made again for Liquid Glass "
+          "at the look's reach; given back for Endeavour and made again for "
           "Night; the dock, a banner, a window and a menu frosted; a window's rim lit from the upper left, warm in front; live glass over About under the dock, and the same blur over the wallpaper; nothing stopped)." % CHECKS)
     return 0
 

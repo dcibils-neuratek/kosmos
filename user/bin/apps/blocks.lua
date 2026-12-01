@@ -243,7 +243,7 @@ end
 local side = ui.view{ x = BOARD_W + 22, y = 34, w = 116, h = BOARD_H }
 
 function side:draw(g)
-  g:text(0, 0, "next", theme.text_dim, theme.window)
+  g:text(0, 0, "Next", theme.text_dim, theme.window)
 
   if next_piece then
     for _, c in ipairs(cells_of(next_piece, 1, 0, 0)) do
@@ -251,21 +251,18 @@ function side:draw(g)
     end
   end
 
-  g:text(0, 108, ("score %d"):format(score), theme.text, theme.window)
-  g:text(0, 128, ("lines %d"):format(lines), theme.text, theme.window)
-  g:text(0, 148, ("level %d"):format(level), theme.text, theme.window)
+  g:text(0, 108, ("Score %d"):format(score), theme.text, theme.window)
+  g:text(0, 128, ("Lines %d"):format(lines), theme.text, theme.window)
+  g:text(0, 148, ("Level %d"):format(level), theme.text, theme.window)
 
   if over then
-    g:text(0, 184, "game over", theme.bad, theme.window)
-    g:text(0, 204, "r to play", theme.text_dim, theme.window)
+    g:text(0, 184, "Game over", theme.bad, theme.window)
+    g:text(0, 204, "Press R to play", theme.text_dim, theme.window)
   elseif paused then
-    g:text(0, 184, "paused", theme.text_dim, theme.window)
+    g:text(0, 184, "Paused", theme.text_dim, theme.window)
   end
 end
 
-win:add(ui.label{ x = 12, y = 10, w = W - 24,
-                  text = "arrows move and rotate, space drops, p pauses",
-                  color = "text_dim" })
 win:add(view)
 win:add(side)
 

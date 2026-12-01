@@ -8,7 +8,7 @@ this Mac, the store sending slowly enough to press Pause, and cutting the
 first download off a third of the way in. Xavier opens with the tiny
 phi-2's Q4_0 on the disk, and:
 
-- **the chip's menu** has "Get more in Models...", and it opens the page:
+- **the chip's menu** has "Get Models...", and it opens the page:
   the model on the disk listed, loaded, with Remove and no Load - it is in
   already;
 - **a search**, typed and sent with Return, lists three repositories: one
@@ -17,10 +17,10 @@ phi-2's Q4_0 on the disk, and:
   one of an architecture the kit has no forward pass for, phi3, whose
   files are never asked for - each of the two saying why, with no Get;
 - **Get**: the download is cut off, and the page says so, with what came
-  kept as a `.part` and **Go on**;
-- **Go on** resumes it, and **Pause** stops it partway - further than the
-  cut, short of the whole - again with Go on;
-- **Go on** a second time: whole, checked, and listed with **Load**;
+  kept as a `.part` and **Resume**;
+- **Resume** resumes it, and **Pause** stops it partway - further than the
+  cut, short of the whole - again with Resume;
+- **Resume** a second time: whole, checked, and listed with **Load**;
 - **Load** makes it this conversation's, and the LLM server loads it;
 - **Remove** on the Q4_0, no longer loaded, asks in a sheet first, and
   then it is gone from the folder;
@@ -139,7 +139,7 @@ def main():
         found = {}
 
         for one in (last or "").split("; "):
-            m = re.match(r"(.+) (Load|Remove|Get|Go on|Pause|back) (\d+),(\d+)$", one)
+            m = re.match(r"(.+) (Load|Remove|Get|Resume|Pause|back) (\d+),(\d+)$", one)
             if m:
                 found[(m.group(1), m.group(2))] = (int(m.group(3)), int(m.group(4)))
 
@@ -172,15 +172,15 @@ def main():
             guest.mouse_button(False)
             time.sleep(0.4)
 
-        # The chip's menu: the models, a separator a third of a row, the
-        # folder's line, then "Get more in Models...".
+        # The chip's menu: the models, a separator a third of a row, then
+        # "Get Models...".
         mark = len(guest.seen)
         click(p[11], p[12])
         menu = said("xavier: models menu at ", mark, 10)
         mm = re.match(r"(-?\d+),(-?\d+), rows of (\d+): (.*)$", menu)
         mx, my, rh = int(mm.group(1)), int(mm.group(2)), int(mm.group(3))
         n = len(mm.group(4).split(", "))
-        click(mx + 30, my + 2 + n * rh + rh // 3 + rh + rh // 2)
+        click(mx + 30, my + 2 + n * rh + rh // 3 + rh // 2)
         r["page"] = said("xavier: models page, ", mark, 10)
         r["first"], _ = buttons_after(mark, "Remove", 10)
 
@@ -199,20 +199,20 @@ def main():
         click(*b[(REPO, "Get")])
         r["getting"] = said("xavier: getting %s from %s" % (GOOD, REPO), mark, 10)
         r["cut"] = said("xavier: %s failed" % GOOD, mark, 60)
-        _, b = buttons_after(mark, "Go on", 10)
+        _, b = buttons_after(mark, "Resume", 10)
 
-        # Go on, then Pause while it comes.
+        # Resume, then Pause while it comes.
         mark = len(guest.seen)
-        click(*b[("tiny-phi2 F16", "Go on")])
+        click(*b[("tiny-phi2 F16", "Resume")])
         _, b = buttons_after(mark, "Pause", 10)
         time.sleep(1.5)
         click(*b[("tiny-phi2 F16", "Pause")])
         r["paused"] = said("xavier: %s paused" % GOOD, mark, 30)
-        _, b = buttons_after(mark, "Go on", 10)
+        _, b = buttons_after(mark, "Resume", 10)
 
-        # Go on again: whole, checked, and Load offered.
+        # Resume again: whole, checked, and Load offered.
         mark = len(guest.seen)
-        click(*b[("tiny-phi2 F16", "Go on")])
+        click(*b[("tiny-phi2 F16", "Resume")])
         r["got"] = said("xavier: got " + GOOD, mark, 90)
         r["after_get"], b = buttons_after(mark, "tiny-phi2 F16 Load", 10)
 
@@ -272,7 +272,7 @@ def main():
     ranges = [int(m.group(1)) for m in (re.search(r"Range: bytes=(\d+)-", h) for h in seen["store"]) if m]
     third = len(good) // 3
     check((r.get("paused") is not None) and len(ranges) == 2 and 0 < ranges[0] <= third < ranges[1] < len(good),
-          "Go on and Pause did not resume from the cut and stop short of the whole: %r of %d, %r"
+          "Resume and Pause did not resume from the cut and stop short of the whole: %r of %d, %r"
           % (ranges, len(good), g("paused")))
     check(re.match(r", %d bytes, checked" % len(good), g("got")),
           "the download was not whole and checked: %r" % g("got"))

@@ -15,7 +15,7 @@ kit's own into a region and written to the disk whole, which this Mac reads
 back after - a WAV header saying what it holds, the rims on their beats,
 and four seconds for the echoes after the song ends.
 
-Then **Groove** opens on the house demo, playing, in Plex: its window has
+Then **Groove** opens on the house demo, playing, in Studio: its window has
 to be PulseMusic's - the dark ground, the kick's red column, the play button
 lit - with **its top bar for its title bar**, as Diego chose, the three at
 the bar's right end; and the end of the WAV has to beat at 124 a minute,
@@ -386,12 +386,12 @@ def main():
               "the export was not rendered and written whole:\n" + said[-600:])
         time.sleep(1.5)
 
-        # Plex, whose windows wear no title bar when they have a header of
-        # their own: Groove's bar is then its title bar.
+        # Studio (Plex until 1 December 2026): a window with a header of
+        # its own wears no title bar, so Groove's bar is its title bar.
         guest.type('fs.send("/Home/Preferences", { type = "mkdir" }) '
-                   'fs.write("/Home/Preferences/appearance", { palette = "plex" }) '
-                   'print("plex" .. "-set")')
-        guest.wait_for("plex-set", "chose Plex for the window manager")
+                   'fs.write("/Home/Preferences/appearance", { palette = "studio" }) '
+                   'print("studio" .. "-set")')
+        guest.wait_for("studio-set", "chose Studio for the window manager")
 
         mark = len(guest.seen)
         guest.type("wm groove:--house --play --redraw-check --report 12")
@@ -471,7 +471,7 @@ def main():
         check("playing into the audio stream" in said,
               "Groove did not open playing into the audio stream:\n" + said[-800:])
         check("window Groove at 0,0 1920x1080, its header the title bar" in said,
-              "Groove's bar is not its title bar in Plex:\n" + said[-800:])
+              "Groove's bar is not its title bar in Studio:\n" + said[-800:])
         three = re.search(r"Groove's three at (\d+),15 in it", said)
         check(three and 1920 - 120 < int(three.group(1)) < 1920 - 40,
               "the three are not at the right end of Groove's bar: %s" % (three and three.group(0)))

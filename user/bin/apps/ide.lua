@@ -610,7 +610,7 @@ end
 bottom_tabs.on_choose = function(_, i) bottom_show(i) end
 
 --------------------------------------------------------------------------
--- The foot: where the caret is, what the file is, and the keys.
+-- The foot: where the caret is and what the file is.
 --------------------------------------------------------------------------
 
 local foot = ui.view{ x = 0, y = H - FOOT, w = W, h = FOOT,
@@ -635,24 +635,20 @@ function foot:draw(g)
 
     words = ("Ln %d, Col %d    %s    2 spaces    %s%s"):format(b.cy, b.cx,
             (current.editor.code == "lua" and "Lua 5.4")
-              or (current.editor.code == "c" and "C, built by TinyCC") or "Text",
+              or (current.editor.code == "c" and "C") or "Text",
             current.editor.code == "lua" and said or "",
             current.editor.read_only and "    read only" or "")
   else
-    words = "no file open - choose one in the tree"
+    words = "No file open"
   end
 
   g:text(14, ty, words, theme.text_dim, nil, "ui")
-
-  local keys = "F6 build    Ctrl Enter run    Ctrl F find    Ctrl / comment    Ctrl P find a file"
-
-  g:text(self.w - 14 - gfx.measure(keys, "ui"), ty, keys, theme.text_dim, nil, "ui")
 end
 
 --------------------------------------------------------------------------
 -- The header and its button bar, as the drawing has it: the subject and
 -- where you are, then the file verbs, the edit verbs, and Run, Stop and
--- Check with a word saying what is running; the dots at the far end.
+-- Check; the dots at the far end.
 --------------------------------------------------------------------------
 
 local new_project                  -- below, once the dialog is made
@@ -679,17 +675,6 @@ local function open_chosen()
   if chooser then chooser:run() end
 end
 
-local pill = ui.view{ w = gfx.measure("not running", "ui") + 18, h = 22 }
-
-pill.words = "not running"
-
-function pill:draw(g)
-  local colour = self.live and theme.good or theme.text_dim
-
-  g:frame_round(0, 0, self.w, self.h, self.live and theme.good or theme.line_soft, 11)
-  g:text(9, (self.h - gfx.height("ui")) // 2, self.words, colour, nil, "ui")
-end
-
 local function icon(name, action)
   return ui.iconbutton{ icon = name, w = 30, h = 30, on_click = action }
 end
@@ -697,12 +682,12 @@ end
 -- **The tools**, Kosmos Write's (`docs/ide-layout.html`, 7 October; Diego:
 -- "we should put buttons as the style of kosmos write toolbar which are
 -- small and easy to read"): an icon and its word, the keys in the More
--- menu and the foot. Not `run`: that is the function a program starts
+-- menu. Not `run`: that is the function a program starts
 -- another with.
 local run_button = ui.tool{ text = "Run", icon = "run", go = true }
 local stop = ui.tool{ text = "Stop", icon = "stop", disabled = true }
 local check = ui.tool{ text = "Check", icon = "check" }
-local build_button = ui.tool{ text = "Build", icon = "settings" }
+local build_button = ui.tool{ text = "Build", icon = "archive" }
 
 -- Finding a file by its name, at the header's right end where Tracker keeps
 -- its Search; what it finds and how are further down, under "Finding a file".
@@ -741,8 +726,6 @@ local function more_items()
   items[#items + 1] = { separator = true }
   items[#items + 1] = { text = "Tutorial", hint = "F1", on_choose = function() TUTORIAL.open() end }
   items[#items + 1] = { text = "Lesson's Project", submenu = TUTORIAL.items() }
-  items[#items + 1] = { text = "Kits and their calls", disabled = true }
-  items[#items + 1] = { text = "Keyboard Shortcuts", disabled = true }
 
   return items
 end
@@ -752,7 +735,6 @@ local header = ui.header{
   -- Room for the project and the file, so what is after them stays where it
   -- is as the file in front changes; a longer path is cut.
   sub_room = 300,
-  after = { pill },
   right = { find, icon("more", function(self)
     win:open_menu(win.origin_x + self.x, win.origin_y + self.y + self.h, more_items())
   end) },
@@ -1179,7 +1161,7 @@ local function serve()
       waiting_read = who
       reply = nil
       bottom_show(3)
-      console_in.hint = "the program is waiting for a line - type it, then Enter"
+      console_in.hint = "Input\u{2026}"
       win:focus_on(console_in)
       print("ide: the program asks for a line")
     elseif req.op ~= con.POLL and req.op ~= con.KEYS then
@@ -2233,7 +2215,7 @@ end
 
 --
 -- Every pass: the console served, the child collected when it ends, and
--- the pill's seconds - awake while something runs, asleep otherwise.
+-- the parse after a pause - awake while something runs, asleep otherwise.
 --
 function win:on_frame()
   local changed = serve()
@@ -2276,13 +2258,6 @@ function win:on_frame()
 
   -- And awake while it is waiting to look.
   local waiting = f and f.editor.code == "lua" and f.parsed_version ~= f.seen_version
-
-  local shown = running and ((sys.ticks() - running.started) // counter_hz)
-
-  if shown ~= self.shown_seconds then
-    self.shown_seconds = shown
-    changed = true
-  end
 
   self.poll_wait_ticks = (running or waiting) and 1 or nil
   return changed
@@ -2337,8 +2312,7 @@ function header:measure()
   self.sub = base(project)
              .. (current and ("  \u{b7}  " .. relative(current.path)) or "")
 
-  -- Run again while something runs, Stop offered only then, and the pill
-  -- saying for how long - as the drawing's running state has them.
+  -- Run again while something runs, and Stop offered only then.
   local text = running and "Run again" or "Run"
 
   if run_button.text ~= text then
@@ -2347,19 +2321,15 @@ function header:measure()
   end
 
   stop.disabled = (running == nil)
-  pill.words = running and ("running, %d s"):format(win.shown_seconds or 0)
-               or "not running"
-  pill.live = running ~= nil
-  pill.w = gfx.measure(pill.words, "ui") + 18
 
   header_measure(self)
 
   -- The field to find a file takes what the bar leaves it, up to its drawn
   -- width, so a narrower window has a shorter field rather than one over
   -- Check; its right end stays against the dots.
-  local last = self.after[#self.after]
+  local left = self.title_x + gfx.measure(self.title, "title") + 8 + self.sub_room
   local right = find.x + find.w
-  local w = math.max(80, math.min(FIND_FIELD, right - (last.x + last.w + 12)))
+  local w = math.max(80, math.min(FIND_FIELD, right - (left + 12)))
 
   find.x, find.w = right - w, w
 
@@ -2387,7 +2357,7 @@ local down = ui.iconbutton{ icon = "descending", w = 26, h = 26 }
 local case = ui.checkbox{ text = "Match case" }
 local scope = ui.segments{ items = { "This file", "Project" } }
 local replace_one = ui.button{ text = "Replace" }
-local replace_every = ui.button{ text = "All" }
+local replace_every = ui.button{ text = "Replace All" }
 local unbar = ui.iconbutton{ icon = "close", w = 26, h = 26 }
 
 local bar_mode = "file"                -- "file", "project" or "line"
@@ -2829,7 +2799,7 @@ end
 
 if asked_file then open_file(asked_file) end
 
-say(("project %s, %d files open"):format(project, #open))
+print(("ide: project %s, %d files open"):format(project, #open))
 
 --------------------------------------------------------------------------
 -- New Project (`docs/tinycc.md`, step C6; the drawing is `docs/tinycc.html`).
@@ -2847,7 +2817,7 @@ local KINDS = {
     templates = { { "HelloWindow", "Hello Window", "A window with a button that counts." } } },
   { id = "luac", name = "Lua and C app",
     what = "Lua for the window and the orchestrating; C for the work that wants every cycle.",
-    templates = { { "Mandelbrot", "Mandelbrot", "Lua opens the window; C computes every pixel." },
+    templates = { { "Mandelbrot", "Mandelbrot", "Draws the Mandelbrot set." },
                   { "SumBothWays", "Sum, both ways", "One loop in Lua and in C, timed side by side." } } },
   { id = "c", name = "C app",
     what = "A program that is C: a computation, a tool, a window drawn from C.",
@@ -2876,7 +2846,7 @@ local KINDS = {
 local new_kind, new_template = 2, 1
 local veil = ui.view{ x = 0, y = 0, w = W, h = H, hidden = true,
                       follow = { "left", "right", "top", "bottom" } }
-local name_field = ui.field{ w = 300, text = "Mandelbrot", hint = "the project's name", hidden = true }
+local name_field = ui.field{ w = 300, text = "Mandelbrot", hint = "Name", hidden = true }
 local create = ui.button{ text = "Create", go = true, hidden = true }
 local cancel = ui.button{ text = "Cancel", hidden = true }
 local kind_buttons, template_buttons = {}, {}
@@ -3074,7 +3044,7 @@ function TUTORIAL.items()
     }
   end
 
-  if #items == 0 then items[1] = { text = "no lessons here", disabled = true } end
+  if #items == 0 then items[1] = { text = "No lessons", disabled = true } end
 
   return items
 end

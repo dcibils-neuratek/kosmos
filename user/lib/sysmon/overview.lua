@@ -18,10 +18,10 @@
 -- that is absent gets a tile**: under QEMU there is no GPU tile, and the M700 has no battery, which the heat
 -- tile says rather than drawing a tile of its own.
 --
--- **A measurement this machine does not give says so, in its place**, and
--- never as a nought that would read as one (`sysmonitor.md`, *Sensors*):
--- QEMU's processor keeps no heat and no power, and its heat tile says
--- "not measured on this machine".
+-- **A measurement this machine does not give is left out**, and never
+-- drawn as a nought that would read as one (`sysmonitor.md`, *Sensors*):
+-- QEMU's processor keeps no heat and no power, and its heat tile shrinks
+-- to one dim line, "No sensors".
 --
 -- **Nothing here asks anything**: the tiles draw what the window's sample
 -- (`sysmon/sample.lua`) last heard, and a tile's graph is the kit's
@@ -30,6 +30,7 @@
 local ui = use("/Kosmos/Libraries/ui.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local cpu_page = use("/Kosmos/Libraries/sysmon/cpu.lua")
+local sample = use("/Kosmos/Libraries/sysmon/sample.lua")
 local theme = ui.theme
 local L = ui.layout
 
@@ -58,7 +59,6 @@ end
 function M.new(spec)
   local S = spec.S
   local W = spec.w
-  local pace = spec.pace
   local bits = spec.bits or function() return false end
   local P = spec.processor or cpu_page.processor(S.cores)
   local CORES = S.cores
@@ -66,7 +66,7 @@ function M.new(spec)
   local NAME_FACE = ui.sized("title", 17)
   local BIG_FACE = ui.sized("title", 20)
   local LH, NH, UH = gfx.height("label"), gfx.height(NAME_FACE), gfx.height("ui")
-  local TOP_H = math.max(PIC, LH + NH + UH)
+  local TOP_H = math.max(PIC, NH + UH + UH)
   local NUMS_H = LH + UH + 8
 
   local page = { name = "overview", title = "Overview", w = W, tiles = {} }
@@ -83,9 +83,10 @@ function M.new(spec)
   end
 
   --
-  -- The tile's top: its picture (or none), its kind small and dim above its
-  -- name, its facts under them, and at the right its numbers now, each
+  -- The tile's top: its picture (or none), its kind as the title, its name
+  -- and its facts under it, and at the right its numbers now, each
   -- `{ value, caption, colour }`, right to left as `ui.meter_card`'s rates.
+  -- Returns the facts line's top.
   --
   local function top(g, x, y, w, picture, kind, name, facts, big)
     local right = x + w - PAD
@@ -109,11 +110,12 @@ function M.new(spec)
     end
 
     local room = math.max(0, at - tx - 6)
-    local ty = y + PAD + (TOP_H - (LH + NH + UH)) // 2
+    local ty = y + PAD + (TOP_H - (NH + UH + UH)) // 2
 
-    g:text(tx, ty, ui.fitted(kind:upper(), room, "label"), theme.text_dim, theme.raised, "label")
-    g:text(tx, ty + LH, ui.fitted(name or "", room, NAME_FACE), theme.text, theme.raised, NAME_FACE)
-    g:text(tx, ty + LH + NH, ui.fitted(facts or "", room, "ui"), theme.text_dim, theme.raised, "ui")
+    g:text(tx, ty, ui.fitted(kind, room, NAME_FACE), theme.text, theme.raised, NAME_FACE)
+    g:text(tx, ty + NH, ui.fitted(name or "", room, "ui"), theme.text, theme.raised, "ui")
+    g:text(tx, ty + NH + UH, ui.fitted(facts or "", room, "ui"), theme.text_dim, theme.raised, "ui")
+    return ty + NH + UH
   end
 
   -- A row of small numbers, each `{ caption, value, colour }`.
@@ -166,16 +168,12 @@ function M.new(spec)
         local hot, watts = heat_now()
         local big = { { ("%d%%"):format(S:busy()), "busy", cpu_page.USER_COL } }
 
-        if ghz then big[#big + 1] = { ("%.2f GHz"):format(ghz), "now" } end
-        if hot ~= UNMEASURED then big[#big + 1] = { hot, watts or "the package" } end
-
-        -- Switches a second after the facts, from who ran (row 97).
-        local switches = S.who_ran.switches
-        local facts = switches and ("%s \u{b7} %d switches a second"):format(P.facts, switches) or P.facts
+        if ghz then big[#big + 1] = { ("%.2f GHz"):format(ghz), "speed" } end
+        if hot ~= UNMEASURED then big[#big + 1] = { hot, watts or "package" } end
 
         top(g, x, y, w, function(gg, px, py)
           ui.processor_chip(gg, px + 3, py + 3, PIC - 6, P.lid, nil)
-        end, "CPU", P.model, facts, big)
+        end, "CPU", P.model, P.cores_words, big)
 
         local gy = y + PAD + TOP_H + 10
         local inner = w - 2 * PAD
@@ -185,7 +183,7 @@ function M.new(spec)
           local col, row = (c - 1) % across, (c - 1) // across
           local gx = x + PAD + col * (gw + 6)
           local yy = gy + row * (UH + 2 + SMALL_H + 6)
-          local words = one and ("Every core \u{b7} %d%%"):format(S:busy())
+          local words = one and ("All cores \u{b7} %d%%"):format(S:busy())
                         or ("Core %d \u{b7} %d%%"):format(c, S.cpu.user[c] + S.cpu.kernel[c])
 
           g:text(gx + 1, yy, ui.fitted(words, gw - 2, "ui"), theme.text_dim, theme.raised, "ui")
@@ -217,40 +215,69 @@ function M.new(spec)
   end
 
   -- Heat and power: the package's, the GPU's, the hottest core's and the
-  -- battery's, in one line, and the package's temperature over the window.
+  -- battery's, each only when it is measured, and the package's
+  -- temperature over the window when it is. A machine that measures none
+  -- of them gets the title and one dim line, "No sensors".
+  local function heat_cells()
+    local heat = S.hot.heat
+    local hottest = S:hottest()
+    local b = S.battery
+    local gpu_w = S.gpu_lib and S.gpu.watts
+    local cells = {}
+
+    if heat and heat.watts then cells[#cells + 1] = { "CPU package", ("%.1f W"):format(heat.watts) } end
+    if gpu_w then cells[#cells + 1] = { "GPU", ("%.1f W"):format(gpu_w) } end
+    if hottest then cells[#cells + 1] = { "Hottest core", ("%d °C"):format(hottest) } end
+    if b then
+      cells[#cells + 1] = { "Battery", ("%d%%"):format(b.percent) .. (b.state == "charging" and ", charging" or "") }
+    end
+
+    return cells, heat and heat.temp_c ~= nil
+  end
+
   local function heat_tile()
+    local cells, temp = heat_cells()
+    local h = (#cells == 0 and not temp) and PAD + NH + UH + PAD
+              or PAD + TOP_H + 8 + (#cells > 0 and NUMS_H or 0) + (temp and SMALL_H or 0) + PAD
+
     return {
-      id = "heat", h = PAD + TOP_H + 8 + NUMS_H + SMALL_H + PAD, opens = "heat",
+      id = "heat", h = h, opens = "heat",
       draw = function(g, x, y, w)
         local heat = S.hot.heat
-        local name, facts = UNMEASURED, "QEMU's processor and others keep none"
+        local cells, temp = heat_cells()
+
+        if #cells == 0 and not temp then
+          g:text(x + PAD, y + PAD, "Heat and power", theme.text, theme.raised, NAME_FACE)
+          g:text(x + PAD, y + PAD + NH, S:slow("cpu") and "Slow to answer" or "No sensors",
+                 theme.text_dim, theme.raised, "ui")
+          return
+        end
+
+        local name, facts = "", ""
 
         if heat and heat.temp_c then
           name = ("%d °C"):format(heat.temp_c) .. (heat.watts and (" \u{b7} %.1f W"):format(heat.watts) or "")
-          facts = "the package"
-                  .. ((heat.limit_c or heat.limit_w) and (", of %s%s"):format(
+          facts = "Package"
+                  .. ((heat.limit_c or heat.limit_w) and (", limit %s%s"):format(
                         heat.limit_c and ("%d °C"):format(heat.limit_c) or "",
-                        heat.limit_w and (" and %.0f W"):format(heat.limit_w) or "") or "")
+                        heat.limit_w and (" \u{b7} %.0f W"):format(heat.limit_w) or "") or "")
         end
 
-        if S:slow("cpu") then facts = "slow to answer" end
+        if S:slow("cpu") then facts = "Slow to answer" end
 
         top(g, x, y, w, nil, "Heat and power", name, facts, nil)
 
-        local hottest = S:hottest()
-        local b = S.battery
-        local gpu_w = S.gpu_lib and S.gpu.watts
+        local gy = y + PAD + TOP_H + 8
 
-        nums(g, x, y + PAD + TOP_H + 8, w, {
-          { "CPU package", heat and heat.watts and ("%.1f W"):format(heat.watts) or "not measured" },
-          { "GPU", gpu_w and ("%.1f W"):format(gpu_w) or "not measured" },
-          { "Hottest core", hottest and ("%d °C"):format(hottest) or "not measured" },
-          { "Battery", b and (("%d%%"):format(b.percent) .. (b.state == "charging" and ", charging" or ""))
-                        or "none" },
-        })
+        if #cells > 0 then
+          nums(g, x, gy, w, cells)
+          gy = gy + NUMS_H
+        end
 
-        graph(g, x + PAD, y + PAD + TOP_H + 8 + NUMS_H, w - 2 * PAD, SMALL_H, S.heat_h,
-              { mode = "line", most = heat and heat.limit_c or 100, colours = { HEAT_COL } })
+        if temp then
+          graph(g, x + PAD, gy, w - 2 * PAD, SMALL_H, S.heat_h,
+                { mode = "line", most = heat and heat.limit_c or 100, colours = { HEAT_COL } })
+        end
       end,
       rows = function()
         local heat, b = S.hot.heat, S.battery
@@ -274,7 +301,7 @@ function M.new(spec)
         local t, k = S.totals, S.kernel or {}
         local facts = k.memory_kb and ("Nebula %s"):format(files.size(k.memory_kb * 1024)) or ""
 
-        if S:slow("machine") then facts = "slow to answer" end
+        if S:slow("machine") then facts = "Slow to answer" end
 
         top(g, x, y, w, picture("memory"), "Memory",
             t.used_mb and ("%s of %s"):format(gb(t.used_mb), gb(t.total_mb)) or "-", facts, nil)
@@ -303,7 +330,7 @@ function M.new(spec)
         if r and r.asleep then parts[#parts + 1] = ("asleep %d%%"):format(math.floor(r.asleep * 100 + 0.5)) end
         if S.gpu.watts then parts[#parts + 1] = ("%.1f W"):format(S.gpu.watts) end
 
-        local facts = S:slow("gpu") and "slow to answer" or table.concat(parts, " \u{b7} ")
+        local facts = S:slow("gpu") and "Slow to answer" or table.concat(parts, " \u{b7} ")
 
         top(g, x, y, w, picture("gpu", nil, "intel"), "GPU", S.gpu_model or s.model, facts,
             { { ("%d%%"):format(math.floor((S.gpu.busy or 0) * 100 + 0.5)), "busy", GPU_COL } })
@@ -328,9 +355,9 @@ function M.new(spec)
       id = "network", h = PAD + TOP_H + 8 + NUMS_H + SMALL_H + PAD, opens = "network",
       draw = function(g, x, y, w)
         local info = S.net_info or {}
-        local facts = info.card and info.address and ("MTU %d"):format(info.mtu or 0) or "not on a network"
+        local facts = info.card and info.address and ("MTU %d"):format(info.mtu or 0) or "Not connected"
 
-        if S:slow("network") then facts = "slow to answer" end
+        if S:slow("network") then facts = "Slow to answer" end
 
         top(g, x, y, w, picture("port"), "Network", S.card, facts, nil)
         nums(g, x, y + PAD + TOP_H + 8, w, {
@@ -350,31 +377,43 @@ function M.new(spec)
     }
   end
 
-  -- The drives: each one's name, reading and writing now, and its minute.
+  -- The drives: each one's name, Read and Write now in two columns, and
+  -- its minute.
   local function disks_tile()
     local n = math.min(MOST_DRIVES, #S.drives)
+    local COL_W = gfx.measure("000.0 KB/s", "ui") + 12
 
     return {
       id = "disks", h = PAD + TOP_H + 6 + n * (UH + 2 + DRIVE_H + 6) + PAD - 6, opens = "disks",
       draw = function(g, x, y, w)
         local more = #S.drives - n
+        local wx, rx = x + w - PAD, x + w - PAD - COL_W
 
-        top(g, x, y, w, picture("ssd"), "Disks",
-            ("%d %s"):format(#S.drives, #S.drives == 1 and "drive" or "drives"),
-            "reading \u{b7} writing, now" .. (more > 0 and (", and %d more"):format(more) or ""), nil)
+        local fy = top(g, x, y, w, picture("ssd"), "Disks",
+                       ("%d %s"):format(#S.drives, #S.drives == 1 and "drive" or "drives"),
+                       more > 0 and ("%d more"):format(more) or "", nil)
+
+        g:text(rx - gfx.measure("Read", "ui"), fy, "Read", theme.text_dim, theme.raised, "ui")
+        g:text(wx - gfx.measure("Write", "ui"), fy, "Write", theme.text_dim, theme.raised, "ui")
 
         local yy = y + PAD + TOP_H + 6
 
         for i = 1, n do
           local d = S.drives[i]
           local m = S.drive[d.key]
-          local words = (m and m.silent) and "says nothing of its reading and writing"
-                        or S:slow(d.key) and "slow to answer"
-                        or (m and (rate(m.rin) .. " \u{b7} " .. rate(m.rout)) or "")
+          local one = (m and m.silent) and "No data" or S:slow(d.key) and "Slow to answer" or nil
 
-          g:text(x + PAD + 1, yy, ui.fitted(d.name, (w - 2 * PAD) // 2, "label"),
-                 theme.text, theme.raised, "label")
-          g:text(x + w - PAD - gfx.measure(words, "ui"), yy, words, theme.text_dim, theme.raised, "ui")
+          g:text(x + PAD + 1, yy, ui.fitted(d.name, rx - COL_W - x - PAD - 8, "ui"),
+                 theme.text, theme.raised, "ui")
+
+          if one then
+            g:text(wx - gfx.measure(one, "ui"), yy, one, theme.text_dim, theme.raised, "ui")
+          elseif m then
+            local r, wr = rate(m.rin), rate(m.rout)
+
+            g:text(rx - gfx.measure(r, "ui"), yy, r, theme.io_in, theme.raised, "ui")
+            g:text(wx - gfx.measure(wr, "ui"), yy, wr, theme.io_out, theme.raised, "ui")
+          end
           graph(g, x + PAD, yy + UH + 2, w - 2 * PAD, DRIVE_H, m and m.history or {},
                 { mode = "mirrored", colours = { theme.io_in, theme.io_out } })
           yy = yy + UH + 2 + DRIVE_H + 6
@@ -398,19 +437,19 @@ function M.new(spec)
     }
   end
 
-  -- The busiest five, by processor, each with its share and memory.
+  -- The top five, by processor, each with its share and memory.
   local function busiest_tile()
     local ROW = UH + 6
 
     return {
-      id = "busiest", h = PAD + LH + 8 + 5 * ROW + PAD, opens = "processes",
+      id = "busiest", h = PAD + NH + 8 + 5 * ROW + PAD, opens = "processes",
       draw = function(g, x, y, w)
         local all = ("All %d \u{203a}"):format(S.alive)
 
-        g:text(x + PAD, y + PAD, "THE BUSIEST PROGRAMS", theme.text_dim, theme.raised, "label")
-        g:text(x + w - PAD - gfx.measure(all, "ui"), y + PAD, all, theme.accent, theme.raised, "ui")
+        g:text(x + PAD, y + PAD, "Top programs", theme.text, theme.raised, NAME_FACE)
+        g:text(x + w - PAD - gfx.measure(all, "ui"), y + PAD + (NH - UH) // 2, all, theme.accent, theme.raised, "ui")
 
-        local yy = y + PAD + LH + 8
+        local yy = y + PAD + NH + 8
         local mem_w = gfx.measure("000.0 MB", "ui")
         local bar_w = 54
 
@@ -476,6 +515,7 @@ function M.new(spec)
       end
     end
 
+    -- How long the machine has been up, under the tiles (row 85).
     self.foot = math.max(col[1], col[2]) + 10 - GAP
     self.h = self.foot + gfx.height() + L.page_foot
     return self.h
@@ -503,9 +543,11 @@ function M.new(spec)
       if (have[id] or false) ~= on then return true end
     end
 
-    -- And the drives' tile when how many it draws has changed.
+    -- And the drives' tile when how many it draws has changed, and heat
+    -- and power's when what it measures has.
     for _, t in ipairs(self.tiles) do
       if t.id == "disks" and t.h ~= disks_tile().h then return true end
+      if t.id == "heat" and t.h ~= heat_tile().h then return true end
     end
 
     return false
@@ -525,7 +567,8 @@ function M.new(spec)
       t.draw(g, t.x, t.y, t.w)
     end
 
-    g:text(L.page_side + 3, self.foot, pace().foot, theme.text_dim, theme.window, "ui")
+    g:text(L.page_side + 3, self.foot, "Up " .. sample.since(sys.ticks() // S.hz),
+           theme.text_dim, theme.window, "ui")
   end
 
   -- Every row the tiles show, for `--tell`: a row two tiles show (the

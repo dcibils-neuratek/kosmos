@@ -132,8 +132,8 @@ local function say_instead(lines, title)
   win:add(ui.header{
     x = 0, y = 0, w = W, title = "Video",
     -- The film's name, when there is one: the tab already says "Video".
-    sub = title and title:gsub("^Video:%s*", "") or "nothing open",
-    right = { ui.button{ text = "Open a film...", go = true,
+    sub = title and (title:gsub("^Video:%s*", "")) or nil,
+    right = { ui.button{ text = "Open\u{2026}", go = true,
                          on_click = open_one } },
     title_bar = true,
   })
@@ -163,8 +163,7 @@ end
 if not path then
   say_instead({
     "Nothing open",
-    "Open a film, or start this with one:",
-    "video /Home/magicword-clip.mp4",
+    "Open a film to watch it.",
   })
   return
 end
@@ -173,15 +172,12 @@ local film, why = media.open(path, { debuginfo = debugging })
 
 if not film then
   --
-  -- The kit's own sentence, which names the codec when that is the trouble
-  -- - "this film is H.264, and this system has no H.264 decoder yet" - and
-  -- what this system does play beside it.
+  -- One line in the window; the kit's own sentence, which names the codec
+  -- when that is the trouble, on the console.
   --
+  print("video: " .. tostring(why))
   say_instead({
-    tostring(why) .. ".",
-    "",
-    "This machine plays Motion JPEG pictures and MP3 sound.",
-    "H.264 and AAC are being ported (roadmap 4e).",
+    "Kosmos can't play this kind of video.",
   }, "Video: " .. (path:match("([^/]+)$") or path))
   return
 end
@@ -338,21 +334,21 @@ local bar = nil
 if not full then
   bar = {
     { title = "File", items = {
-      { text = "Open...", on_choose = function() open_another() end },
+      { text = "Open\u{2026}", on_choose = function() open_another() end },
       { separator = true },
       { text = "Quit", on_choose = function() win:close() end },
     } },
     { title = "View", items = {
       { text = "Actual Size", on_choose = function() again("1") end },
       { text = "Double Size", on_choose = function() again("2") end },
-      { text = "Fit to the Screen", on_choose = function() again("fit") end },
+      { text = "Fit to Screen", on_choose = function() again("fit") end },
       { separator = true },
       { text = "Full Screen", on_choose = function() again("full") end },
     } },
     { title = "Play", items = {
       { text = "Play or Pause", on_choose = function() play_or_pause() end },
       { text = "Back 10 s", on_choose = function() seek_to(now_at() - 10) end },
-      { text = "On 10 s",   on_choose = function() seek_to(now_at() + 10) end },
+      { text = "Forward 10 s", on_choose = function() seek_to(now_at() + 10) end },
       { separator = true },
       { text = "Louder" .. (audible and "" or quiet_why),
         disabled = not audible or nil,
@@ -445,13 +441,11 @@ local function draw_controls(s)
   frame(s, rx, ry, rw, rh, theme.line)
   s:fill(rx + 1, ry + 1, math.floor((rw - 2) * through), rh - 2, theme.accent)
 
-  -- The two numbers the drawing asks for: where it is, and which frame.
+  -- Where it is, of how long.
   local said = clock(at) .. " of " .. clock(film.duration)
-  local frame = ("frame %d of %d"):format(film.shown or 1, film.frames)
   local ty = ry + rh + 5
 
   s:text(rx, ty, said, theme.text)
-  s:text(W - 12 - gfx.measure(frame), ty, frame, theme.text_dim)
 end
 
 --------------------------------------------------------------------------
@@ -627,6 +621,17 @@ while win.running do
       end
 
       controls_at = -1
+    elseif ev.type == "media" then
+      -- A keyboard's play and stop (`wm.lua`, `media_key`); a film has no
+      -- next or previous, so those move ten seconds as the arrows do.
+      if ev.action == "play" then play_or_pause()
+      elseif ev.action == "stop" then if film:playing() then film:pause() end
+      elseif ev.action == "next" then seek_to(now_at() + 10)
+      elseif ev.action == "previous" then seek_to(now_at() - 10)
+      end
+
+      print("video: " .. tostring(ev.action) .. ", from the keyboard")
+      showing, controls_at = nil, -1
     elseif ev.type == "rawkey" and ev.down then
       local c = ev.code
 

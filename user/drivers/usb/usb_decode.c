@@ -969,6 +969,7 @@ void usb_decode_notify(const uint8_t *bytes, unsigned length,
 /* 6.2.2.7 */
 #define GLOBAL_USAGE_PAGE   0x0u        /* 0000 01 nn */
 #define GLOBAL_LOGICAL_MIN  0x1u        /* 0001 01 nn */
+#define GLOBAL_LOGICAL_MAX  0x2u        /* 0010 01 nn */
 #define GLOBAL_REPORT_SIZE  0x7u        /* 0111 01 nn */
 #define GLOBAL_REPORT_ID    0x8u        /* 1000 01 nn */
 #define GLOBAL_REPORT_COUNT 0x9u        /* 1001 01 nn */
@@ -997,6 +998,7 @@ struct item_globals {
     uint32_t count;
     uint32_t id;
     int32_t  logical_min;
+    int32_t  logical_max;
 };
 
 /* One report's Input fields so far: its length, and what was found in it. */
@@ -1077,25 +1079,55 @@ static void found_field(struct report_seen *s, uint32_t usage, uint32_t bit,
     }
 }
 
-void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
-                             struct usb_mouse_report *out)
+/*
+ * **One walk of a Report descriptor, for every reader of one** (HID 1.11
+ * 6.2.2): the items read, the globals kept and pushed, the locals cleared at
+ * every Main item, and each Input item handed to `input` with where it starts
+ * in its report. The mouse's layout and the media keys' are two readers of
+ * the same walk, so neither carries a copy of it.
+ *
+ * False for a descriptor this refuses: an item running past the end, a Pop
+ * with nothing pushed or a Push too deep, Report ID 0 or past 255, a report
+ * over 65535 bits. `uses_ids` says whether any Report ID appeared, and
+ * `walk_bits` holds each report's length once the walk is done.
+ */
+struct hid_input {
+    uint32_t id;
+    uint32_t page;
+    uint32_t size;
+    uint32_t count;
+    uint32_t flags;             /* the Input item's data: constant, variable... */
+    int32_t  logical_min;
+    int32_t  logical_max;
+    uint32_t bit;               /* its first field, in its report after the ID */
+    const uint32_t *usages;
+    const bool *whole;
+    unsigned nusages;
+    bool     have_range;
+    uint32_t usage_min;
+    uint32_t usage_max;
+    bool     min_whole;
+};
+
+static uint32_t walk_bits[256];
+
+static bool hid_walk(const uint8_t *bytes, unsigned length,
+                     void (*input)(const struct hid_input *in, void *ctx),
+                     void *ctx, bool *uses_ids)
 {
     struct item_globals g, stack[STACK_DEPTH];
     uint32_t usages[USAGES_KEPT];
     bool whole[USAGES_KEPT];
     uint32_t usage_min = 0, usage_max = 0;
     bool min_whole = false, have_min = false, have_max = false;
-    bool uses_ids = false;
     unsigned depth = 0, nusages = 0, at = 0;
-    int mouse = -1;
-    const struct report_seen *r;
 
-    memset(out, 0, sizeof(*out));
-    memset(seen, 0, sizeof(seen));
+    memset(walk_bits, 0, sizeof(walk_bits));
     memset(&g, 0, sizeof(g));
+    *uses_ids = false;
 
     if (bytes == NULL) {
-        return;
+        return false;
     }
 
     while (at < length) {
@@ -1105,7 +1137,7 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
 
         if (prefix == ITEM_LONG) {
             if (length - at < 3u || bytes[at + 1u] > length - at - 3u) {
-                return;
+                return false;
             }
 
             at += 3u + bytes[at + 1u];
@@ -1115,7 +1147,7 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
         size = (prefix & 0x3u) == 0x3u ? 4u : (prefix & 0x3u);
 
         if (size > length - at - 1u) {
-            return;
+            return false;
         }
 
         for (i = 0; i < size; i++) {
@@ -1133,6 +1165,9 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
             case GLOBAL_LOGICAL_MIN:
                 g.logical_min = signed_of(data, size);
                 break;
+            case GLOBAL_LOGICAL_MAX:
+                g.logical_max = signed_of(data, size);
+                break;
             case GLOBAL_REPORT_SIZE:
                 g.size = data;
                 break;
@@ -1141,22 +1176,22 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
                 break;
             case GLOBAL_REPORT_ID:
                 if (data == 0 || data > 255u) {
-                    return;
+                    return false;
                 }
 
                 g.id = data;
-                uses_ids = true;
+                *uses_ids = true;
                 break;
             case GLOBAL_PUSH:
                 if (depth == STACK_DEPTH) {
-                    return;
+                    return false;
                 }
 
                 stack[depth++] = g;
                 break;
             case GLOBAL_POP:
                 if (depth == 0) {
-                    return;
+                    return false;
                 }
 
                 g = stack[--depth];
@@ -1194,49 +1229,31 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
 
         case ITEM_MAIN:
             if ((prefix >> 4) == MAIN_INPUT) {
-                struct report_seen *s = &seen[g.id];
                 uint64_t total = (uint64_t)g.size * g.count;
+                struct hid_input in;
 
-                if (s->bits + total > REPORT_BITS_MOST) {
-                    return;
+                if (walk_bits[g.id] + total > REPORT_BITS_MOST) {
+                    return false;
                 }
 
-                if ((data & INPUT_CONSTANT) == 0
-                    && (data & INPUT_VARIABLE) != 0 && g.size != 0) {
-                    /* At most 65535 fields: size is at least 1 and the total
-                     * was bounded above. */
-                    for (i = 0; i < g.count; i++) {
-                        uint32_t usage;
-                        bool own_page;
+                in.id = g.id;
+                in.page = g.page;
+                in.size = g.size;
+                in.count = g.count;
+                in.flags = data;
+                in.logical_min = g.logical_min;
+                in.logical_max = g.logical_max;
+                in.bit = walk_bits[g.id];
+                in.usages = usages;
+                in.whole = whole;
+                in.nusages = nusages;
+                in.have_range = have_min && have_max;
+                in.usage_min = usage_min;
+                in.usage_max = usage_max;
+                in.min_whole = min_whole;
+                input(&in, ctx);
 
-                        if (nusages > 0) {
-                            unsigned k = i < nusages ? i : nusages - 1u;
-
-                            usage = usages[k];
-                            own_page = whole[k];
-                        } else if (have_min && have_max
-                                   && usage_min + i <= usage_max) {
-                            usage = usage_min + i;
-                            own_page = min_whole;
-                        } else {
-                            break;
-                        }
-
-                        if (!own_page) {
-                            usage = (g.page << 16) | (usage & 0xFFFFu);
-                        }
-
-                        found_field(s, usage, s->bits + i * g.size, g.size,
-                                    (data & INPUT_RELATIVE) != 0,
-                                    g.logical_min < 0);
-                    }
-                }
-
-                s->bits += (uint32_t)total;
-
-                if (mouse < 0 && s->has_x && s->has_y) {
-                    mouse = (int)g.id;
-                }
+                walk_bits[g.id] += (uint32_t)total;
             }
 
             /* Local items end at every Main item (6.2.2.8). */
@@ -1250,20 +1267,93 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
         }
     }
 
-    /* Fields before the first ID, in a descriptor that uses IDs, belong to
-     * no report that can arrive. */
-    if (mouse < 0 || (uses_ids && mouse == 0)) {
+    return true;
+}
+
+/* The usage of a variable Input item's field `i`, page and all (6.2.2.8):
+ * its own Usage, the last one repeated for fields past them, or the range's;
+ * false when it has none. */
+static bool usage_of(const struct hid_input *in, uint32_t i, uint32_t *usage)
+{
+    bool own_page;
+    uint32_t u;
+
+    if (in->nusages > 0) {
+        unsigned k = i < in->nusages ? i : in->nusages - 1u;
+
+        u = in->usages[k];
+        own_page = in->whole[k];
+    } else if (in->have_range && in->usage_min + i <= in->usage_max) {
+        u = in->usage_min + i;
+        own_page = in->min_whole;
+    } else {
+        return false;
+    }
+
+    *usage = own_page ? u : ((in->page << 16) | (u & 0xFFFFu));
+    return true;
+}
+
+/* ------------------------------------------------------------- a mouse */
+
+struct mouse_walk {
+    int mouse;
+};
+
+static void mouse_input(const struct hid_input *in, void *ctx)
+{
+    struct mouse_walk *w = ctx;
+    struct report_seen *s = &seen[in->id];
+    uint32_t i, usage;
+
+    if ((in->flags & INPUT_CONSTANT) == 0
+        && (in->flags & INPUT_VARIABLE) != 0 && in->size != 0) {
+        /* At most 65535 fields: size is at least 1 and the walk bounded the
+         * report's length. */
+        for (i = 0; i < in->count; i++) {
+            if (!usage_of(in, i, &usage)) {
+                break;
+            }
+
+            found_field(s, usage, in->bit + i * in->size, in->size,
+                        (in->flags & INPUT_RELATIVE) != 0,
+                        in->logical_min < 0);
+        }
+    }
+
+    if (w->mouse < 0 && s->has_x && s->has_y) {
+        w->mouse = (int)in->id;
+    }
+}
+
+void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
+                             struct usb_mouse_report *out)
+{
+    struct mouse_walk w = { -1 };
+    bool uses_ids;
+    const struct report_seen *r;
+
+    memset(out, 0, sizeof(*out));
+    memset(seen, 0, sizeof(seen));
+
+    if (!hid_walk(bytes, length, mouse_input, &w, &uses_ids)) {
         return;
     }
 
-    r = &seen[mouse];
+    /* Fields before the first ID, in a descriptor that uses IDs, belong to
+     * no report that can arrive. */
+    if (w.mouse < 0 || (uses_ids && w.mouse == 0)) {
+        return;
+    }
+
+    r = &seen[w.mouse];
 
     if (!r->relative_x || !r->relative_y) {
         return;
     }
 
     out->ok = true;
-    out->id = (uint8_t)(uses_ids ? mouse : 0);
+    out->id = (uint8_t)(uses_ids ? w.mouse : 0);
     out->buttons = (uint8_t)r->buttons;
     out->buttons_at = (uint16_t)r->buttons_at;
     out->x_at = (uint16_t)r->x_at;
@@ -1272,10 +1362,359 @@ void usb_decode_mouse_report(const uint8_t *bytes, unsigned length,
     out->y_bits = (uint8_t)r->y_bits;
     out->x_signed = r->x_signed;
     out->y_signed = r->y_signed;
-    out->bits = (uint16_t)r->bits;
+    out->bits = (uint16_t)walk_bits[w.mouse];
     out->wheel_at = (uint16_t)r->wheel_at;
     out->wheel_bits = (uint8_t)r->wheel_bits;
     out->wheel_signed = r->wheel_signed;
+}
+
+/* --------------------------------------------------------- media keys */
+
+/*
+ * **The keys a keyboard sends beside its typing** - mute, the volume, play,
+ * next and previous - on the Consumer page, 0Ch (HUT 1.4 15), and in the
+ * evdev numbers every key here is. A keyboard puts them in a second HID
+ * interface, because the boot protocol has no room for them.
+ */
+#define PAGE_CONSUMER       0x000Cu
+#define USAGE_APPLE_FN      0x00FF0003u     /* Apple's Fn, a vendor usage */
+
+#define EV_MUTE             113u
+#define EV_VOLUMEDOWN       114u
+#define EV_VOLUMEUP         115u
+#define EV_NEXTSONG         163u
+#define EV_PLAYPAUSE        164u
+#define EV_PREVIOUSSONG     165u
+#define EV_STOPCD           166u
+#define EV_SCALE            120u    /* every window at once */
+#define EV_BACK             158u
+#define EV_HOMEPAGE         172u
+#define EV_SEARCH           217u
+#define EV_BRIGHTNESSDOWN   224u
+#define EV_BRIGHTNESSUP     225u
+#define EV_VOICECOMMAND     582u
+#define EV_F7               65u
+#define EV_F8               66u
+#define EV_F9               67u
+#define EV_F10              68u
+#define EV_F11              87u
+#define EV_F12              88u
+
+uint16_t usb_decode_consumer(uint16_t usage)
+{
+    switch (usage) {
+    case 0xE2u: return EV_MUTE;             /* Mute */
+    case 0xE9u: return EV_VOLUMEUP;         /* Volume Increment */
+    case 0xEAu: return EV_VOLUMEDOWN;       /* Volume Decrement */
+    case 0xCDu: return EV_PLAYPAUSE;        /* Play/Pause */
+    case 0xB5u: return EV_NEXTSONG;         /* Scan Next Track */
+    case 0xB6u: return EV_PREVIOUSSONG;     /* Scan Previous Track */
+    case 0xB7u: return EV_STOPCD;           /* Stop */
+    case 0x6Fu: return EV_BRIGHTNESSUP;     /* Display Brightness Increment */
+    case 0x70u: return EV_BRIGHTNESSDOWN;   /* Display Brightness Decrement */
+    case 0xCFu: return EV_VOICECOMMAND;     /* Voice Command */
+    case 0x221u: return EV_SEARCH;          /* AC Search */
+    case 0x223u: return EV_HOMEPAGE;        /* AC Home */
+    case 0x224u: return EV_BACK;            /* AC Back */
+    case 0x29Fu: return EV_SCALE;           /* AC Desktop Show All Windows */
+    default:    return 0;
+    }
+}
+
+uint16_t usb_decode_apple_fkey(uint16_t code)
+{
+    switch (code) {
+    case EV_F7:  return EV_PREVIOUSSONG;
+    case EV_F8:  return EV_PLAYPAUSE;
+    case EV_F9:  return EV_NEXTSONG;
+    case EV_F10: return EV_MUTE;
+    case EV_F11: return EV_VOLUMEDOWN;
+    case EV_F12: return EV_VOLUMEUP;
+    default:     return 0;
+    }
+}
+
+static void media_input(const struct hid_input *in, void *ctx)
+{
+    struct usb_media_report *out = ctx;
+    uint32_t i, usage;
+
+    if ((in->flags & INPUT_CONSTANT) != 0 || in->size == 0 || in->size > 16u
+        || in->id > 255u) {
+        return;
+    }
+
+    if ((in->flags & INPUT_VARIABLE) != 0) {
+        /* One field a usage: a key of its own, or Apple's Fn. */
+        for (i = 0; i < in->count; i++) {
+            uint16_t code;
+
+            if (!usage_of(in, i, &usage)) {
+                break;
+            }
+
+            if (usage == USAGE_APPLE_FN && !out->fn) {
+                out->fn = true;
+                out->fn_id = (uint8_t)in->id;
+                out->fn_at = (uint16_t)(in->bit + i * in->size);
+                continue;
+            }
+
+            if ((usage >> 16) != PAGE_CONSUMER) {
+                continue;
+            }
+
+            code = usb_decode_consumer((uint16_t)(usage & 0xFFFFu));
+
+            if (code != 0 && out->nkeys < USB_MEDIA_KEYS) {
+                out->keys[out->nkeys].id = (uint8_t)in->id;
+                out->keys[out->nkeys].at = (uint16_t)(in->bit + i * in->size);
+                out->keys[out->nkeys].bits = (uint8_t)in->size;
+                out->keys[out->nkeys].code = code;
+                out->nkeys++;
+            }
+        }
+
+        return;
+    }
+
+    /* An array: each field holds the usage of a key that is down, as an
+     * index from the Logical Minimum into the Usage range (6.2.2.5). */
+    if (in->page == PAGE_CONSUMER && in->have_range && !in->min_whole
+        && in->count > 0 && in->count <= 16u && out->narrays < USB_MEDIA_ARRAYS) {
+        struct usb_media_array *a = &out->arrays[out->narrays++];
+
+        a->id = (uint8_t)in->id;
+        a->at = (uint16_t)in->bit;
+        a->bits = (uint8_t)in->size;
+        a->count = (uint8_t)in->count;
+        a->usage_min = (uint16_t)in->usage_min;
+        a->usage_max = (uint16_t)in->usage_max;
+        a->logical_min = in->logical_min;
+        a->logical_max = in->logical_max;
+    }
+}
+
+void usb_decode_media_report(const uint8_t *bytes, unsigned length,
+                             struct usb_media_report *out)
+{
+    bool uses_ids;
+
+    memset(out, 0, sizeof(*out));
+
+    if (!hid_walk(bytes, length, media_input, out, &uses_ids)) {
+        memset(out, 0, sizeof(*out));
+        return;
+    }
+
+    out->ids = uses_ids;
+    out->ok = out->nkeys > 0 || out->narrays > 0 || out->fn;
+}
+
+/* Whether `code` is among the `n` of `list`. */
+static bool among(const uint16_t *list, unsigned n, uint16_t code)
+{
+    unsigned i;
+
+    for (i = 0; i < n; i++) {
+        if (list[i] == code) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+unsigned usb_decode_media_changes(const struct usb_media_report *layout,
+                                  const uint8_t *report, unsigned length,
+                                  struct usb_media_held *held,
+                                  struct usb_key_change *out, unsigned max)
+{
+    uint16_t down[USB_MEDIA_HELD];
+    unsigned ndown = 0, n = 0, i, k;
+    uint8_t id = 0;
+    const uint8_t *body = report;
+    unsigned body_length = length;
+
+    if (layout == NULL || !layout->ok || report == NULL || length == 0) {
+        return 0;
+    }
+
+    if (layout->ids) {
+        id = report[0];
+        body = report + 1;
+        body_length = length - 1u;
+    }
+
+    /* What this report says is down: its own fields, by its ID. */
+    for (i = 0; i < layout->nkeys; i++) {
+        const struct usb_media_key *key = &layout->keys[i];
+
+        if (key->id == id && ndown < USB_MEDIA_HELD
+            && usb_report_field(body, body_length, key->at, key->bits, false) != 0
+            && !among(down, ndown, key->code)) {
+            down[ndown++] = key->code;
+        }
+    }
+
+    for (i = 0; i < layout->narrays; i++) {
+        const struct usb_media_array *a = &layout->arrays[i];
+
+        if (a->id != id) {
+            continue;
+        }
+
+        for (k = 0; k < a->count; k++) {
+            int32_t v = usb_report_field(body, body_length, a->at + k * a->bits,
+                                         a->bits, a->logical_min < 0);
+            uint32_t usage;
+            uint16_t code;
+
+            /* Outside the Logical range is "nothing down" (6.2.2.5). */
+            if (v < a->logical_min || v > a->logical_max) {
+                continue;
+            }
+
+            usage = a->usage_min + (uint32_t)(v - a->logical_min);
+
+            if (usage > a->usage_max) {
+                continue;
+            }
+
+            code = usb_decode_consumer((uint16_t)usage);
+
+            if (code == 0 && usage != 0) {
+                held->unknown = (uint16_t)usage;
+            }
+
+            if (code != 0 && ndown < USB_MEDIA_HELD && !among(down, ndown, code)) {
+                down[ndown++] = code;
+            }
+        }
+    }
+
+    if (layout->fn && layout->fn_id == id) {
+        held->fn = usb_report_field(body, body_length, layout->fn_at, 1, false) != 0;
+    }
+
+    /* Let go of what this report's ID held and no longer does... */
+    for (i = 0; i < held->n;) {
+        if (held->id[i] == id && !among(down, ndown, held->code[i])) {
+            if (n < max) {
+                out[n].code = held->code[i];
+                out[n].down = 0;
+                out[n].reserved = 0;
+                n++;
+            }
+
+            held->n--;
+            held->code[i] = held->code[held->n];
+            held->id[i] = held->id[held->n];
+        } else {
+            i++;
+        }
+    }
+
+    /* ...and what went down. */
+    for (i = 0; i < ndown; i++) {
+        bool was = false;
+
+        for (k = 0; k < held->n; k++) {
+            if (held->code[k] == down[i]) {
+                was = true;
+                break;
+            }
+        }
+
+        if (was || held->n == USB_MEDIA_HELD) {
+            continue;
+        }
+
+        held->code[held->n] = down[i];
+        held->id[held->n] = id;
+        held->n++;
+
+        if (n < max) {
+            out[n].code = down[i];
+            out[n].down = 1;
+            out[n].reserved = 0;
+            n++;
+        }
+    }
+
+    return n;
+}
+
+/* ------------------------------------------- a device's HID interfaces */
+
+unsigned usb_decode_hid_interfaces(const uint8_t *bytes, unsigned length,
+                                   struct usb_hid_interface *out, unsigned max)
+{
+    unsigned total, at, n = 0;
+    bool in_hid = false, taken = false;
+    struct usb_hid_interface now;
+
+    if (bytes == NULL || length < CONFIG_LENGTH
+        || bytes[0] < CONFIG_LENGTH || bytes[1] != DESC_CONFIGURATION) {
+        return 0;
+    }
+
+    total = bytes[CONFIG_TOTAL] | (unsigned)bytes[CONFIG_TOTAL + 1u] << 8;
+
+    if (total < CONFIG_LENGTH || total > length) {
+        return 0;
+    }
+
+    memset(&now, 0, sizeof(now));
+
+    for (at = 0; at < total; at += bytes[at]) {
+        const uint8_t *d = bytes + at;
+
+        if (total - at < 2u || d[0] < 2u || d[0] > total - at) {
+            return n;
+        }
+
+        if (d[1] == DESC_INTERFACE && d[0] >= IFACE_LENGTH) {
+            in_hid = d[IFACE_CLASS] == CLASS_HID && d[IFACE_ALTERNATE] == 0;
+            taken = false;
+            memset(&now, 0, sizeof(now));
+            now.interface = d[IFACE_NUMBER];
+            now.subclass = d[IFACE_SUBCLASS];
+            now.protocol = d[IFACE_PROTOCOL];
+        } else if (d[1] == DESC_HID && d[0] >= HID_LENGTH && in_hid) {
+            unsigned k;
+
+            for (k = 0; k < d[HID_COUNT] && HID_ENTRIES + 3u * (k + 1u) <= d[0];
+                 k++) {
+                const uint8_t *entry = d + HID_ENTRIES + 3u * k;
+
+                if (entry[0] == DESC_REPORT) {
+                    now.report_length = (uint16_t)(entry[1] | (unsigned)entry[2] << 8);
+                    break;
+                }
+            }
+        } else if (d[1] == DESC_ENDPOINT && d[0] >= EP_LENGTH && in_hid && !taken) {
+            unsigned packet = d[EP_PACKET] | (unsigned)d[EP_PACKET + 1u] << 8;
+
+            /* Its first interrupt IN, as the keyboard's own is found. */
+            if ((d[EP_ADDRESS] & EP_IN) != 0
+                && (d[EP_ADDRESS] & EP_NUMBER) != 0
+                && (d[EP_ATTRIBUTES] & EP_TYPE) == EP_INTERRUPT
+                && (packet & 0x7FFu) != 0) {
+                now.endpoint = (uint8_t)(d[EP_ADDRESS] & EP_NUMBER);
+                now.packet = (uint16_t)(packet & 0x7FFu);
+                now.extra = (uint8_t)((packet >> 11) & 0x3u);
+                now.interval = d[EP_INTERVAL];
+                taken = true;
+
+                if (n < max) {
+                    out[n++] = now;
+                }
+            }
+        }
+    }
+
+    return n;
 }
 
 int32_t usb_report_field(const uint8_t *report, unsigned length, unsigned at,

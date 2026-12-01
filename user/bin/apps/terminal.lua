@@ -120,8 +120,7 @@ end
 -- the first thing typed lands on the end of the banner.
 --------------------------------------------------------------------------
 local lines = {
-  { { text = "Kosmos terminal. Type a program's name, or a file such as "
-             .. "./hello.lua; `help` lists the programs." } },
+  { { text = "Type help for a list of programs." } },
   {},
 }
 
@@ -232,7 +231,61 @@ local view = ui.view{ x = 0, y = L.head, w = W, h = H - L.head,
 -- until somebody chooses otherwise.
 --
 local textsize = use("/Kosmos/Libraries/textsize.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local size = textsize.new(ui, "terminal")
+
+--
+-- **Its colours**, from the same menu: the desktop's look ("System"), or
+-- one of the schemes in `/Kosmos/Libraries/termschemes.lua` - Dracula,
+-- Nord and the rest. Kept beside the text size, in `/Home/Preferences/
+-- terminal` as `colours`, by the scheme's name; "System" is kept as no
+-- setting at all, so the file says nothing until somebody chooses.
+--
+-- **Every colour this window draws goes through `paint`**, at draw time,
+-- so a choice repaints what is already on screen - the scrollback, the
+-- prompt and a program's grid - the moment it is made.
+--
+local termschemes = use("/Kosmos/Libraries/termschemes.lua")
+local colour_store = use("/Kosmos/Libraries/prefs.lua").open("terminal")
+local scheme = termschemes.find(colour_store:get("colours")) or termschemes.list[1]
+
+local function paint(colour) return termschemes.paint(scheme, colour) end
+
+local function cursor_colour()
+  return scheme.system and "ring" or scheme.cursor
+end
+
+local function choose_scheme(s)
+  if s == scheme then return end
+
+  scheme = s
+
+  local ok, why
+
+  if s.system then
+    ok, why = colour_store:reset("colours")
+  else
+    ok, why = colour_store:set("colours", s.name)
+  end
+
+  if not ok then
+    print("terminal: colours not saved to " .. colour_store:path() .. ": " .. tostring(why))
+  end
+end
+
+local function colour_items()
+  local items = {}
+
+  for i, s in ipairs(termschemes.list) do
+    items[#items + 1] = { text = s.name, mark = (s == scheme),
+                          on_choose = function() choose_scheme(s) end }
+
+    -- The look's own, apart from the schemes.
+    if i == 1 then items[#items + 1] = { separator = true } end
+  end
+
+  return items
+end
 
 --
 -- The header: where you are, and everything else behind the dots.
@@ -247,8 +300,10 @@ local header = ui.header{ x = 0, y = 0, w = W, title = "Terminal", sub = "/Home"
                           right = { more },
                           title_bar = true }
 
+local more_items                -- New Window, Paste, Clear, Text Size, Colours; below
+
 more.on_click = function()
-  win:open_menu(win.origin_x + more.x, win.origin_y + L.head, size:items())
+  win:open_menu(win.origin_x + more.x, win.origin_y + L.head, more_items())
 end
 
 --
@@ -270,20 +325,21 @@ local function draw_grid(g)
   local MH = gfx.height(face)
   local MW = math.max(1, gfx.measure("0", face))
   local rows = grid.t:size()
+  local ground = paint("console")
 
   for r = 0, rows - 1 do
     local y = PAD_Y + r * MH
 
     for _, run in ipairs(grid.t:runs(r)) do
-      local fg = run.fg ~= 0 and run.fg or "console_text"
-      local bg = run.bg ~= 0 and run.bg or "console"
+      local fg = run.fg ~= 0 and termschemes.cell(scheme, run.fg) or paint("console_text")
+      local bg = run.bg ~= 0 and termschemes.cell(scheme, run.bg) or ground
 
       if run.reverse then fg, bg = bg, fg end
 
       local x = PAD_X + run.col * MW
       local w = (utf8.len(run.text) or #run.text) * MW
 
-      if bg ~= "console" then g:fill(x, y, w, MH, bg) end
+      if bg ~= ground then g:fill(x, y, w, MH, bg) end
       if run.text:find("[^ ]") then g:text(x, y, run.text, fg, bg, "mono", px) end
       if run.underline then g:fill(x, y + MH - 1, w, 1, fg) end
     end
@@ -292,12 +348,12 @@ local function draw_grid(g)
   local row, col, shown = grid.t:cursor()
 
   if shown and view.focused then
-    g:fill(PAD_X + col * MW, PAD_Y + row * MH, MW, MH, "ring")
+    g:fill(PAD_X + col * MW, PAD_Y + row * MH, MW, MH, cursor_colour())
   end
 end
 
 function view:draw(g)
-  g:fill(0, 0, self.w, self.h, "console")
+  g:fill(0, 0, self.w, self.h, paint("console"))
 
   if grid then
     draw_grid(g)
@@ -348,8 +404,8 @@ function view:draw(g)
       -- window colour, and in a light theme that is black - which on a
       -- black console is nothing at all. A run with a colour of its own
       -- overrides it, and that is the only reason this is not a constant.
-      g:text(x, y, run.text, run.colour or "console_text", "console", "mono",
-             px)
+      g:text(x, y, run.text, paint(run.colour or "console_text"), paint("console"),
+             "mono", px)
       x = x + gfx.measure(run.text, face)
     end
   end
@@ -359,22 +415,22 @@ function view:draw(g)
   local x = PAD_X
 
   for _, run in ipairs(row.prompt or {}) do
-    local colour = THEME_NAME[run.colour] or run.colour or "good"
+    local colour = paint(THEME_NAME[run.colour] or run.colour or "good")
 
-    g:text(x, y, run.text, colour, "console", "mono", px)
+    g:text(x, y, run.text, colour, paint("console"), "mono", px)
     x = x + gfx.measure(run.text, face)
   end
 
-  g:text(x, y, row.text, "good", "console", "mono", px)
+  g:text(x, y, row.text, paint("good"), paint("console"), "mono", px)
 
   if running_label then
     g:text(self.w - PAD_X - 12 * MW, PAD_Y, "running " .. running_label,
-           "text_dim", "console", "mono", px)
+           paint("text_dim"), paint("console"), "mono", px)
   end
 
   if self.focused then
     local cx = x + gfx.measure(row.text:sub(1, row.col), face)
-    g:fill(cx, y, MW, MH, "ring")
+    g:fill(cx, y, MW, MH, cursor_colour())
   end
 end
 
@@ -1067,6 +1123,8 @@ local VT_KEYS = { "up", "down", "right", "left", "home", "end", "pageup", "paged
                   "insert", "delete", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8",
                   "f9", "f10", "f11", "f12" }
 
+local feed
+
 local function key(c)
   awake_until = sys.ticks() + AWAKE_SPAN
 
@@ -1132,6 +1190,11 @@ local function key(c)
 
   if not b then return false end
 
+  return feed(b)
+end
+
+-- Bytes to the line editor, as typed: a key's, or a paste's.
+feed = function(b)
   local acts, done = editor:feed(b)
 
   while true do
@@ -1158,6 +1221,42 @@ end
 function view:key(c) return key(c) end
 
 function win:on_key(c) return key(c) end
+
+-- Paste: to a grid's program as its keys, or to the line being typed.
+local function paste()
+  local text = wmproto.paste()
+
+  if not text or text == "" or console_raw then return false end
+
+  awake_until = sys.ticks() + AWAKE_SPAN
+
+  if grid then
+    grid.pending = grid.pending .. text
+    offer_keys()
+    return true
+  end
+
+  return feed(text)
+end
+
+function win:on_edit(kind)
+  if kind == "paste" then return paste() end
+  return false
+end
+
+more_items = function()
+  return {
+    { text = "New Window", on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "terminal" })
+      end },
+    { separator = true },
+    { text = "Paste", hint = "Ctrl V", on_choose = function() paste() end },
+    { text = "Clear", hint = "Ctrl L", on_choose = function() key(12) end },
+    { separator = true },
+    { text = "Text Size", submenu = size:items() },
+    { text = "Colours", submenu = colour_items() },
+  }
+end
 
 --------------------------------------------------------------------------
 -- There is no ticking widget in this window, and that is deliberate.

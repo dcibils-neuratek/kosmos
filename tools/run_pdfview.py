@@ -11,7 +11,7 @@ the viewer on a desktop:
   - End goes to page 6 and Home back to 1, the cache rendering what comes
     into view;
   - Control-plus zooms a step in from Fit width, Control-0 back to it;
-  - the View menu, pressed by name (`menu/View/One page at a time`), lays
+  - the View menu, pressed by name (`menu/View/Single Page`), lays
     out one page, the Go menu's Next page turns it, and the published
     Page field takes a number;
   - the window made smaller by the window manager lays its pages out
@@ -171,7 +171,7 @@ def main():
               "the document did not open with its %d pages and %d entries of contents: %r"
               % (PAGES, PAGES, opened and opened.group(0)))
         laid = line(LAYOUT, mark, 10)
-        check(laid is not None and laid.group(1) == "1" and laid.group(3) == "Fit width"
+        check(laid is not None and laid.group(1) == "1" and laid.group(3) == "Fit Width"
               and laid.group(5) == "the whole document" and laid.group(8) == "pages",
               "it did not open on page 1, Fit width, the whole document: %r" % (laid and laid.group(0)))
         fit_pct = int(laid.group(4)) if laid else 0
@@ -228,7 +228,7 @@ def main():
         mark = len(guest.seen)
         guest.sendkey("ctrl-0")
         back = line(LAYOUT, mark, 10)
-        check(back is not None and back.group(3) == "Fit width" and int(back.group(4)) == fit_pct,
+        check(back is not None and back.group(3) == "Fit Width" and int(back.group(4)) == fit_pct,
               "Control-0 did not go back to Fit width at %d%%: %r" % (fit_pct, back and back.group(0)))
 
         # ---- the menus and the page, by name ----
@@ -248,13 +248,13 @@ def main():
             return out
 
         mark = len(guest.seen)
-        out = ask("press", "menu/View/One page at a time")
+        out = ask("press", "menu/View/Single Page")
         laid = line(LAYOUT, mark, 10)
         check("ok" in out and laid is not None and laid.group(5) == "one page at a time",
-              "View, One page at a time did not lay out one page: %r %r" % (out, laid and laid.group(0)))
+              "View, Single Page did not lay out one page: %r %r" % (out, laid and laid.group(0)))
 
         mark = len(guest.seen)
-        out = ask("press", "menu/Go/Next page")
+        out = ask("press", "menu/Go/Next Page")
         laid = line(LAYOUT, mark, 10)
         check(laid is not None and laid.group(1) == "2" and laid.group(5) == "one page at a time",
               "Go, Next page did not turn to page 2: %r %r" % (out, laid and laid.group(0)))
@@ -268,7 +268,7 @@ def main():
         check("ok 4" in out, "the Page field does not read 4: %r" % out)
 
         mark = len(guest.seen)
-        ask("press", "menu/View/The whole document, scrolled")
+        ask("press", "menu/View/Continuous")
         laid = line(LAYOUT, mark, 10)
         check(laid is not None and laid.group(5) == "the whole document" and laid.group(1) == "4",
               "back to the whole document, page 4 was not kept: %r" % (laid and laid.group(0)))
@@ -323,7 +323,7 @@ def main():
         check(at is not None and at.group(1) == "5",
               "the contents' Page 5 did not go to page 5: %r %r" % (out, at and at.group(0)))
         mark = len(guest.seen)
-        ask("press", "menu/Go/Previous page")
+        ask("press", "menu/Go/Previous Page")
         at = line(r"pdfview: at page (\d+) of %d" % PAGES, mark, 10)
         mark = len(guest.seen)
         ask("press", "contents/Page 4")
@@ -391,7 +391,7 @@ def main():
 
         # ---- Copy: the page's text, read back from the clipboard ----
         mark = len(guest.seen)
-        ask("press", "menu/Edit/Select all on this page")
+        ask("press", "menu/Edit/Select All")
         ask("press", "menu/Edit/Copy")
         copied = line(r"pdfview: copied (\d+) characters", mark, 10)
         pasted = session.run("/Temporary/paste.lua").decode(errors="replace")
@@ -458,7 +458,7 @@ def main():
 
         # ---- the control: no text map, so no text - said, not "none" ----
         # Left at Actual size, for step 5 to find again.
-        ask("press", "menu/View/Actual size")
+        ask("press", "menu/View/Actual Size")
         time.sleep(0.5)
         mark = len(guest.seen)
         ask("press", "menu/File/Close")

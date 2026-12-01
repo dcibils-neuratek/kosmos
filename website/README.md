@@ -9,19 +9,21 @@ about features, speed, design, philosophy", "Show screenshot for real apps",
 "Multimedia capabilities", "Real browser browsing real Pages", "A how to
 download and install section".
 
-Plain HTML, one stylesheet (`style.css`) and one small script (`site.js`, the
-menu button on a phone). No framework and no build step. The fonts come from
-Google Fonts. Light and dark follow the reader's system setting
+Plain HTML, one stylesheet (`style.css`) and one small script (`site.js`: the
+menu button on a phone, and the tabs of the three ways in). No framework and
+no build step. The fonts come from Google Fonts: Unbounded for titles,
+Literata for reading, Schibsted Grotesk for small print and commands. There
+is no fixed-width face anywhere, commands included (Diego, 1 December 2026:
+"we need stylyzed fonts and non-ai fonts"). Light and dark follow the reader's system setting
 (`prefers-color-scheme`); every colour is a token at the top of `style.css`.
 Everything else is in this folder, so it can be copied to any static host as
 it is.
 
 | Page | What it is |
 | --- | --- |
-| `index.html` | Home: one sentence and the desktop, four measured numbers, the browser, sound, film and 3D, speed, design, applications, philosophy, and three ways to try it |
-| `features.html` | Every part from Nebula up, with the measurements behind it and the ideas that were tried and dropped; the planned items at the end are the ones `docs/roadmap.md` records as agreed |
+| `index.html` | Home: one sentence and the desktop, four measured numbers, the browser, sound, film and 3D, speed, design, applications, philosophy, and the three ways in - a Mac, Windows, a USB stick - as tabs |
 | `applications.html` | Every application, grouped, with the scene pictures and a picture of each |
-| `install.html` | A release in QEMU, building from the source, a USB stick for an x86-64 PC, network boot, and the first keys |
+| `install.html` | x86-64 only for now: a release in QEMU on a Mac (`run-kosmos-x86.sh`) and on Windows (`run-kosmos-x86.ps1`), a USB stick for a PC, building from the source, network boot, and the first keys. AArch64 comes back to the site later |
 | `philosophy.html` | The four goals in order, the principles and their costs, the principles that were wrong and changed, the lineage |
 | `book.html` | The Kosmos Book: the cover, what is inside, a few chapters; it says the book is still being written |
 | `author.html` | Diego Cibils, from `book/appendix/author.html` and the back cover, and nothing beyond them |
@@ -37,19 +39,17 @@ starts there.
 ## Pictures
 
 - `images/scenes/` - the scene pictures the pages are built around, JPEG,
-  taken from a running Kosmos and put here by hand. The pages ask for these
-  names, and none of them is here yet:
+  taken from a running Kosmos by `tools/site_shots.py` and converted to JPEG:
 
   | File | What it shows | Used on |
   | --- | --- | --- |
   | `desktop.jpg` | The full 1920x1080 screen: JetSki on Wikipedia, the Video Player playing a film, Tracker, three placed windows | home (hero), `og:image` on every page |
-  | `browser-wiki.jpg` | JetSki on Wikipedia | home, features, applications |
+  | `browser-wiki.jpg` | JetSki on Wikipedia | home, applications |
   | `browser-github.jpg` | JetSki on GitHub | home, applications |
-  | `browser-news.jpg` | JetSki on Hacker News | home, applications |
+  | `browser-lua.jpg` | JetSki on lua.org | home, applications |
   | `video.jpg` | The Video Player playing Big Buck Bunny | home, applications |
-  | `media.jpg` | Groove, the Sound Mixer and Music | home, features, applications |
-  | `maps.jpg` | Maps | home |
-  | `render.jpg` | A Cafesa3D render | home, features, applications |
+  | `media.jpg` | Groove, the Sound Mixer and Music | home, applications |
+  | `render.jpg` | A Cafesa3D render | home, applications |
   | `flight.jpg` | Flight | home, applications |
   | `work.jpg` | Kosmos Write, the IDE and a Terminal | home, applications |
   | `system.jpg` | System Monitor, This Machine and Packages | home, applications |
@@ -88,20 +88,31 @@ There is no PDF of the book on the site; it is not to be published yet.
 ## Preview
 
 ```
-python3 -m http.server -d website
+python3 -m http.server 8777 -d website
 ```
 
-and open http://localhost:8000/. The book's links work once it is copied in
+and open http://localhost:8777/. Diego sees the design this way before
+anything is pushed. The book's links work once it is copied in
 as above.
 
 ## Version
 
-Each page's footer says "Written for Kosmos 0.12.152"; a refresh means
-changing it there, in `features.html`'s opening line, and in the note at the
-foot of `applications.html`.
+Each page's footer says "Written for Kosmos 0.12.187"; a refresh means
+changing it there, in the note at the foot
+of `applications.html`, in the release links of `index.html` and
+`install.html`, and in the `?v=` every page puts on `style.css` and
+`site.js`, which is what makes a browser fetch them again.
 
 ## Deploying
 
-Where this goes, and under which domain, is Diego's decision. Nothing has been
-published. `docs/index.html` is the older page GitHub Pages serves from this
-repository today; this folder does not replace it until he says so.
+GitHub Pages, at https://dcibils-neuratek.github.io/kosmos/, since 1 December
+2026 (Diego: "push the website when ready", then "push it sooner pointing at
+185"). `sh tools/site_publish.sh` puts this folder and the book together and
+pushes them to the `gh-pages` branch as one commit that replaces the last;
+Pages serves that branch. `main` is not touched, so the site can go up
+between pushes of the system. Before 1 December Pages served `docs/` from
+`main`, whose `index.html` was an older page.
+
+The first copy pointed at v0.12.185, which has no stick and no
+`run-kosmos-x86.ps1`: the Windows steps fetched the script from the site
+itself, and the stick's step said it comes with the next release.

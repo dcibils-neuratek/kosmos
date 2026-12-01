@@ -30,11 +30,10 @@
 --               Return                     the cell below, or out of it
 --   in a text box: Return                  a line break
 --
--- **As drawn** (`docs/write.html`): the tools across the top - View, Zoom
--- and Add Page; Insert, Table, Chart, Text, Shape, Media and Comment;
--- Export, Format and Document at the right - the pages on a dark desk, and
--- the panel Format and Document switch at the right. A tool a step has not
--- built yet is shown, greyed, and does nothing (`roadmap.md` W4-W7).
+-- **As drawn** (`docs/write.html`): the tools across the top - File, View,
+-- Zoom and Page Break; Table, Chart, Text, Shape, Picture and Comment;
+-- Export and Inspector at the right - the pages on a dark desk, and the
+-- Inspector's panel, Text and Document, at the right.
 --
 -- **The window orchestrates; the kits do the work** (`CLAUDE.md`'s premise):
 -- what an edit or a format does to the text is `richtext`'s, where a line
@@ -299,6 +298,7 @@ local version = 1               -- what the pages on screen were drawn from
 -- Which panel is open at the right - "text", "document" or nil - and which
 -- of the Text panel's three parts.
 local panel, part = "text", "style"
+local shown_panel = "text"      -- the tab the Inspector opens on again
 
 -- View's thumbnails shown, and a field with the keyboard - the header's
 -- words - when one has it.
@@ -409,21 +409,20 @@ local function page_px(page) return desk:page_px(page) end
 --------------------------------------------------------------------------
 
 local TOOLS = {
+  { key = "file",     icon = "document", text = "File" },
   { key = "view",     icon = "sidebar",  text = "View" },
   { key = "zoom",     icon = "zoom",     text = "Zoom" },
-  { key = "addpage",  icon = "new",      text = "Add Page" },
+  { key = "addpage",  icon = "new",      text = "Page Break" },
   { gap = 14 },
-  { key = "insert",   icon = "insert",   text = "Insert" },
   { key = "table",    icon = "table",    text = "Table" },
   { key = "chart",    icon = "chart",    text = "Chart" },
   { key = "textbox",  icon = "textbox",  text = "Text" },
   { key = "shape",    icon = "shape",    text = "Shape" },
-  { key = "media",    icon = "pictures", text = "Media" },
+  { key = "media",    icon = "pictures", text = "Picture" },
   { key = "comment",  icon = "comment",  text = "Comment" },
   { right = true },
   { key = "export",   icon = "export",   text = "Export" },
-  { key = "format",   icon = "format",   text = "Format" },
-  { key = "document", icon = "page",     text = "Document" },
+  { key = "format",   icon = "format",   text = "Inspector" },
 }
 
 local function draw_tools(s, note)
@@ -441,8 +440,7 @@ local function draw_tools(s, note)
       return t.text
     end,
     on = function(t)
-      return (t.key == "view" and thumbs) or (t.key == "format" and panel == "text")
-             or (t.key == "document" and panel == "document")
+      return (t.key == "view" and thumbs) or (t.key == "format" and panel ~= nil)
     end,
     note = note,
   })
@@ -515,7 +513,7 @@ local function draw_document(s, x0, w0, y)
   y = y + pc.h + 8
 
   local turn = { x = x0, y = y, w = w0,
-                 items = { { text = "Upright" }, { text = "On its side" } },
+                 items = { { text = "Portrait" }, { text = "Landscape" } },
                  chosen = paper.landscape and 2 or 1 }
   pk.segments(s, turn)
   ins:control("turn", turn, function(cx, cy)
@@ -560,11 +558,11 @@ local function draw_document(s, x0, w0, y)
     y = y + st.h + 8
   end
 
-  row("from_top", "From the top", ("%g mm"):format(doc.header.from_top_mm), function(d)
+  row("from_top", "Header margin", ("%g mm"):format(doc.header.from_top_mm), function(d)
     doc_edit("header", { header = { on = doc.header.on, text = doc.header.text,
                                     from_top_mm = math.max(0, doc.header.from_top_mm + d) } })
   end)
-  row("from_bottom", "From the bottom", ("%g mm"):format(doc.footer.from_bottom_mm), function(d)
+  row("from_bottom", "Footer margin", ("%g mm"):format(doc.footer.from_bottom_mm), function(d)
     doc_edit("footer", { footer = { on = doc.footer.on, page_numbers = doc.footer.page_numbers,
                                     from_bottom_mm = math.max(0, doc.footer.from_bottom_mm + d) } })
   end)
@@ -831,11 +829,11 @@ function frame()
   end
 
   -- What was last said, in the tools' row between the two groups - or the
-  -- document's name, its pages and its words.
-  draw_tools(s, said or ("%s%s  -  %d page%s  -  %s"):format(name, ed.dirty and " (edited)" or "",
-                                                             #set.pages,
-                                                             #set.pages == 1 and "" or "s",
-                                                             counted_words()))
+  -- document's pages and its words; its name is the header's.
+  draw_tools(s, said or ("%d page%s \u{b7} %s%s"):format(#set.pages,
+                                                       #set.pages == 1 and "" or "s",
+                                                       counted_words(),
+                                                       ed.dirty and " \u{b7} Edited" or ""))
 
   if find then
     local b = find.bar
@@ -1131,7 +1129,7 @@ local function save()
     said = "Saved " .. name
     print(("writer: saved %s, %d paragraphs"):format(path, #doc.body))
   else
-    said = "Not saved: " .. tostring(why)
+    said = "Couldn't save: " .. tostring(why)
     print("writer: not saved: " .. tostring(why))
   end
 
@@ -1146,18 +1144,17 @@ local function export()
                                                                  doc.comments) })
 
   if ok then
-    said = ("Exported %s  -  %d page%s, %d KB"):format(to:match("([^/]+)$"),
-      notes.pages, notes.pages == 1 and "" or "s", (notes.bytes + 1023) // 1024)
+    said = "Exported " .. to:match("([^/]+)$")
 
     if notes.missing > 0 then
-      said = said .. (", %d character%s its faces lack"):format(notes.missing,
+      said = said .. (" \u{b7} %d character%s missing from the font"):format(notes.missing,
         notes.missing == 1 and "" or "s")
     end
 
     print(("writer: exported %s, %d pages, %d bytes"):format(to, notes.pages,
                                                             notes.bytes))
   else
-    said = "Export stopped: " .. tostring(notes)
+    said = "Couldn't export: " .. tostring(notes)
     print("writer: export stopped: " .. tostring(notes))
   end
 
@@ -1172,12 +1169,11 @@ local function export_docx()
                                                 pictures = picture })
 
   if ok then
-    said = ("Exported %s  -  %d paragraph%s, %d KB"):format(to:match("([^/]+)$"),
-      notes.paragraphs, notes.paragraphs == 1 and "" or "s", (notes.bytes + 1023) // 1024)
+    said = "Exported " .. to:match("([^/]+)$")
     print(("writer: exported %s, %d paragraphs, %d bytes"):format(to, notes.paragraphs,
                                                                  notes.bytes))
   else
-    said = "Export stopped: " .. tostring(notes)
+    said = "Couldn't export: " .. tostring(notes)
     print("writer: export stopped: " .. tostring(notes))
   end
 
@@ -1209,7 +1205,7 @@ local function restore(kept)
   local kept_doc, held = writedoc.open(kept.file)
 
   if not kept_doc then
-    said = "The kept copy could not be read: " .. tostring(held)
+    said = "Can't open the recovered copy: " .. tostring(held)
     frame()
     return
   end
@@ -1231,7 +1227,7 @@ local function restore(kept)
   ed.undo_steps, ed.redo_steps = {}, {}
   ed.dirty = true
   data_open = nil
-  said = "The kept copy - not saved"
+  said = "Recovered \u{2013} not saved"
   set = setting()
   version = version + 1
   follow()
@@ -1258,10 +1254,10 @@ local function offer_kept()
       local clock = use("/Kosmos/Libraries/clock.lua")
       local when = e.epoch > 0 and clock.time_string(clock.at(e.epoch)) or "before"
 
-      said = ("Kosmos Write kept %s from %s"):format(e.name, when)
+      said = ("Recovered %s from %s"):format(e.name, when)
       print(("writer: kept copy offered, %s from %s"):format(e.name, when))
       ins:open_menu("recovery", 12, tools_bottom() + 2, 300,
-                    { "Open the copy kept at " .. when, "Leave the copy, and do not ask" }, nil,
+                    { "Restore", "Discard" }, nil,
                     function(i)
                       if i == 1 then
                         restore(e)
@@ -1282,13 +1278,49 @@ local function open_recent(p)
   local how = use("/Kosmos/Libraries/filetypes.lua").how_to_open(p, fs.getattr(p))
 
   if not how then
-    said = "Nothing opens " .. p
+    said = "No app opens " .. (p:match("([^/]+)$") or p)
     frame()
     return
   end
 
   print(("writer: opening recent %s"):format(p))
   fs.send("/Running/wm", { type = "launch", program = how.program, args = how.args, wait = false })
+end
+
+-- **Open...**: the system's Open panel, the document chosen opened in a
+-- window of its own.
+local function open_other()
+  local chooser = use("/Kosmos/Libraries/panel.lua").open{
+    start = path and path:match("^(.*)/") or "/Home",
+    filter = function(n) return n:lower():match("%.write$") ~= nil end,
+    on_choose = function(chosen) open_recent(chosen) end,
+  }
+
+  if chooser then chooser:run() end
+
+  frame()
+end
+
+-- **Save As...**: the system's Save panel, and this document saved there
+-- under the name chosen - `.write` added when it is not there.
+local function save_as()
+  local was = path
+  local chooser = use("/Kosmos/Libraries/panel.lua").save{
+    start = path and path:match("^(.*)/") or "/Home",
+    name = name:match("%.write$") and name or (name .. ".write"),
+    on_choose = function(chosen)
+      if not chosen:lower():match("%.write$") then chosen = chosen .. ".write" end
+
+      path, name = chosen, chosen:match("([^/]+)$")
+      save()
+
+      if was ~= path then docfile.forget("write", was) end
+    end,
+  }
+
+  if chooser then chooser:run() end
+
+  frame()
 end
 
 --------------------------------------------------------------------------
@@ -1527,7 +1559,7 @@ end
 --------------------------------------------------------------------------
 
 --
--- **A picture put in** (Media, W5): read, decoded for its size, named
+-- **A picture put in** (Picture, W5): read, decoded for its size, named
 -- inside the document, and set after the caret's paragraph at its size at
 -- 96 to the inch - no wider than the column - with a caption under it in
 -- Caption, the caret in the caption, as Pages does.
@@ -1825,9 +1857,9 @@ end
 
 local choose_picture
 
--- **Media**: the system's Open panel at Pictures, a PNG or a JPEG chosen.
+-- **Picture**: the system's Open panel at Photos, a PNG or a JPEG chosen.
 function choose_picture()
-  local start = fs.getattr("/Home/Pictures") and "/Home/Pictures" or "/Home"
+  local start = fs.getattr("/Home/Photos") and "/Home/Photos" or "/Home"
   local picked = use("/Kosmos/Libraries/panel.lua").open{
     start = start, title = "Choose a picture",
     filter = function(n) return n:lower():match("%.png$") or n:lower():match("%.jpe?g$") end,
@@ -1847,29 +1879,6 @@ TOOL_ACTS = {
   shape = function(t) shape_menu(t.x) end,
   chart = function(t) chart_menu(t.x) end,
   comment = function() insert_comment() end,
-  --
-  -- **Insert**: what goes into the text, in a list - a page break, a table,
-  -- a picture, a text box, a shape and a chart; a comment is about text
-  -- already there, and is the Comment tool's.
-  --
-  insert = function(t)
-    local items = { "Page Break", "Table", "Picture...", "Text Box", "Shape...", "Chart..." }
-    ins:open_menu("insert", t.x, tools_bottom() + 2, 180, items, nil, function(i)
-      if i == 1 then
-        TOOL_ACTS.addpage()
-      elseif i == 2 then
-        insert_table()
-      elseif i == 3 then
-        choose_picture()
-      elseif i == 4 then
-        insert_box()
-      elseif i == 5 then
-        shape_menu(t.x)
-      else
-        chart_menu(t.x)
-      end
-    end)
-  end,
   media = function() choose_picture() end,
   zoom = function(t)
     local labels = {}
@@ -1878,33 +1887,63 @@ TOOL_ACTS = {
               function(i) zoom_to(i) end)
   end,
   --
-  -- **Export**: the document saved, as a PDF and as Word's - and after
-  -- them the recent documents, each opened in a window of its own.
+  -- **File**: a new window, a document opened in a window of its own, the
+  -- recent ones, and this one saved - where it is, or somewhere chosen.
+  --
+  file = function(t)
+    local items = { "New", "Open\u{2026}", "Open Recent", "Save", "Save As\u{2026}" }
+
+    ins:open_menu("file", t.x, tools_bottom() + 2, 180, items, nil, function(i)
+      if i == 1 then
+        fs.send("/Running/wm", { type = "launch", program = "writer", wait = false })
+      elseif i == 2 then
+        open_other()
+      elseif i == 3 then
+        local labels, others = {}, {}
+
+        for _, e in ipairs(recent) do
+          if e.path ~= path then
+            others[#others + 1] = e.path
+            labels[#labels + 1] = ui.fitted(e.path:match("([^/]+)$") or e.path, 220, "ui")
+          end
+        end
+
+        if #labels == 0 then
+          said = "No recent documents"
+          frame()
+          return
+        end
+
+        ins:open_menu("recent", t.x, tools_bottom() + 2, 240, labels, nil,
+                      function(k) open_recent(others[k]) end)
+      elseif i == 4 then
+        save()
+      else
+        save_as()
+      end
+    end)
+  end,
+  --
+  -- **Export**: the document written beside itself, as a PDF and as Word's.
   --
   export = function(t)
-    local items = { "Save as .write", "Export PDF", "Export Word (.docx)" }
-    local others = {}
-
-    for _, e in ipairs(recent) do
-      if e.path ~= path then
-        others[#others + 1] = e.path
-        items[#items + 1] = ui.fitted("Open " .. (e.path:match("([^/]+)$") or e.path), 156, "ui")
-      end
+    ins:open_menu("export", math.min(t.x, W - 220), tools_bottom() + 2, 200,
+                  { "PDF", "Word Document" }, nil,
+                  function(i)
+                    if i == 1 then export() else export_docx() end
+                  end)
+  end,
+  --
+  -- **Inspector**: the panel at the right, shown and hidden; its tabs say
+  -- whether it is the text's or the document's.
+  --
+  format = function()
+    if panel then
+      shown_panel, panel = panel, nil
+    else
+      panel = shown_panel or "text"
     end
 
-    ins:open_menu("export", math.min(t.x, W - 220), tools_bottom() + 2, 200, items, nil,
-              function(i)
-                if i == 1 then save() elseif i == 2 then export() elseif i == 3 then export_docx()
-                else open_recent(others[i - 3]) end
-              end)
-  end,
-  format = function()
-    panel = (panel == "text") and nil or "text"
-    version = version + 1
-    frame()
-  end,
-  document = function()
-    panel = (panel == "document") and nil or "document"
     version = version + 1
     frame()
   end,
@@ -1915,7 +1954,7 @@ TOOL_ACTS = {
     frame()
   end,
   --
-  -- **Add Page**: a paragraph after the caret's that begins a page of its
+  -- **Page Break**: a paragraph after the caret's that begins a page of its
   -- own, the caret in it - Pages' blank page, made of a page break.
   --
   addpage = function()
@@ -2099,7 +2138,9 @@ function sink:mouse(action, x, y)
     ed.last_kind = nil
   end
 
-  if action == "press" and thumbs and x < THUMBS_W then
+  -- The thumbnails are below the tools; a press on File, over them, is
+  -- File's.
+  if action == "press" and thumbs and x < THUMBS_W and y >= tools_bottom() then
     local page = desk:thumb_at(x, y)
 
     if page then

@@ -45943,3 +45943,44 @@ under the gate's load before this change, which touches no sound.
   stops at the first-password sheet. To look at on the M700.
 - `wm.lua` reached Lua's 200 locals in its main chunk with one more, and
   the colour is kept in `OUT`.
+
+## 18.1091 The UI in plain words, the desktop's day of asks, and a keyboard's media keys
+
+**In short.** What 1 December asked for, in one revision. The whole gate
+ran: 182 of 185 suites passed. `x86-launch` lacked `ntfs.elf` midway
+through and passed alone. `x86-player` (991 Hz, not 997) passed on its
+second run alone, and `x86-film-load` (ran dry once) on its fourth. Both
+have failed the same way in this file's failed logs since 0.12.114, on
+revisions that touched no sound, and are in the roadmap to be made
+steady.
+
+- **The UI in plain words** (`docs/uireview.md`): every window's labels,
+  buttons and menus under the eight rules.
+- **The desktop**: the lock's name filled in (D16), the dock's glass, six
+  Kosmos wallpapers and six looks, the launcher's hover in Meadow and
+  Endeavour, Packages, Xavier and Music on the desktop, and the version in
+  the corner on two lines. Terminal's six colour schemes and Preferences'
+  File Types (lanes).
+- **Signed in at boot, and no idle lock, unless asked** (`login.md` D19).
+  `run_lock.py` and `run_lockpage.py` no longer type the name, and read
+  the picture's name without the comma after it.
+- **The glass suite on a wallpaper with grain**: `assets/images/test-texture.jpg`,
+  made by `tools/mktexture.py` through `scratch.py`; Mosaic and Bands are
+  too smooth for the frost check to see.
+- **Servers scrolls**, by the wheel and a scrollbar, and lays itself out
+  again when resized (a lane).
+- **A keyboard's media keys** (`usb.md` 9d): the second HID interface read
+  by its Report descriptor, its endpoint added by a second Configure
+  Endpoint, bits and lists both; an Apple keyboard's F7 to F12; brightness,
+  search and the rest named; an unknown usage said once; keys let go on
+  unplug. `test_usbdecode`, 169 checks. Play, next, previous and stop go to
+  the window making sound, then Music, then the one in front, as `media`
+  events and `win:on_media`; Music and Video take them. The PS/2 keyboard
+  sends them too, e0 19, 10, 22 and 24. `run_mediakeys.py`, 6 checks, in
+  the gate as `x86-mediakeys`. **Not seen on a real keyboard**: no QEMU
+  device sends Consumer usages; the M700 is next.
+- **Designed, not built**: the screensaver (`docs/screensaver.md`,
+  agreed), the time from a time server (`docs/timesync.md`, for Diego,
+  with `user/lib/sntp.lua` and `tools/test_sntp.lua`, 46 checks, run by
+  hand), and the IDE for large projects (`docs/ide-gaps.md`).
+- `wm.lua`'s main chunk is at Lua's 200 locals: `media_key` is `D.media_key`.

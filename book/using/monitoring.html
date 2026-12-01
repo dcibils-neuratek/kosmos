@@ -45,7 +45,7 @@
 <h2>The other windows</h2>
 
 <dl>
-<dt>About This Machine</dt>
+<dt>This Machine</dt>
 <dd>Every device the machine has, whether Kosmos drives it or not, each shown as a card in its group, with a pill for its driver or "no driver". <b>By connection</b> shows the same devices as a tree from the processor down. A filter shows only the devices with no driver, and <b>Full report</b> shows the whole text, which is what a bug report wants. It asks again every two seconds, so a stick you plug in appears. <code>wm machine</code>, <code>machine tree</code>, <code>machine usb</code>.</dd>
 <dt>Scheduler</dt>
 <dd>Shows how Kosmos shares its processors. The modes are cards: <b>Balanced</b> (strict priority bands), <b>Fair</b> (round robin) and <b>Game mode</b>, each saying what it buys and what it costs. Lanes show who ran on each core over the last two seconds, and the bands are drawn as a ladder with what lives in each. This is where the mode is changed. System Monitor's CPU page only shows it. <code>wm scheduler</code>. <a href="../system/scheduler.html">The scheduler</a> explains the bands.</dd>
@@ -108,7 +108,7 @@ KOSMOS                                                    up ..s
   POOLS  threads ../..  processes ../..  spaces ../..  endpoints ../..
 ...</pre>
 
-<p><code>neofetch</code> is the short answer: the kernel, the desktop, the processor, memory, display, disk and network in a column. It also runs when the prompt starts. <code>machine</code>, at a prompt with no desktop running, prints the full report of About This Machine: every device on every bus, driven or not, and a count. <code>lsdev</code> is the same list, grouped by kind, and <code>lsdev tree</code> shows it by connection.</p>
+<p><code>neofetch</code> is the short answer: the kernel, the desktop, the processor, memory, display, disk and network in a column. It also runs when the prompt starts. <code>machine</code>, at a prompt with no desktop running, prints the full report of This Machine: every device on every bus, driven or not, and a count. <code>lsdev</code> is the same list, grouped by kind, and <code>lsdev tree</code> shows it by connection.</p>
 
 <pre class="try" data-expect="Kernel|Memory|Programs|lsdev:|driven"><kbd>kosmos&gt; neofetch</kbd>
   ...  Kernel     Nebula ..., build ...

@@ -24,12 +24,8 @@
 -- now and over the history window; **the battery's charge** and whether
 -- it charges, where the board reads one.
 --
--- **Each reading this machine does not give says so, by name**, with
--- "not measured on this machine" in its place and never a nought: on
--- QEMU's processor every one of them, and on every machine today the
--- GPU's own temperature, the cores' and the memory's power planes, the
--- fans, a disk's temperature and the battery's draw (`sysmonitor.md`,
--- *Sensors*, and decision 5, which orders them).
+-- **A reading this machine does not give is a dash**, never a nought, and
+-- a sensor no machine reads yet is not listed (`docs/uireview.md`, rule 8).
 --
 -- **Nothing here asks anything.** The page draws what the sample last
 -- heard: `sys.info()` and `sys.cpuload()` through `meters.heat`, the GPU's
@@ -49,17 +45,6 @@ local PACKAGE_H = 96                    -- each of the package's two graphs
 local GPU_H = 56                        -- the GPU's power over the window
 local CELL_W = 96                       -- a core's temperature
 local KV_H = 26                         -- a reading's row
-
--- What no machine gives today, each by its name (`sysmonitor.md`,
--- *Sensors*: what each would cost).
-local NOT_READ = {
-  "The GPU's own temperature",
-  "The cores' power (RAPL PP0)",
-  "The memory's power (RAPL DRAM)",
-  "The fans",
-  "A disk's temperature (SMART)",
-  "The battery's draw and time left",
-}
 
 function M.new(spec)
   local S = spec.S
@@ -112,26 +97,23 @@ function M.new(spec)
     return ("the package: %d °C%s"):format(h.temp_c, h.watts and (" \u{b7} %.1f W"):format(h.watts) or "")
   end
 
-  -- Every reading as a row: its name, its value now, and whether it is one.
+  -- Every reading as a row: its name and its value now, a dash where this
+  -- machine does not measure it.
   local function readings()
     local h = heat() or {}
-    local list = {
-      { "The package's temperature", h.temp_c and ("%d °C"):format(h.temp_c) or UNMEASURED },
-      { "Where it slows to cool (TjMax)", limit(h.limit_c, "%d °C") },
-      { "The package's power", h.watts and ("%.1f W"):format(h.watts) or UNMEASURED },
-      { "What it may draw sustained (PL1)", limit(h.limit_w, "%.0f W") },
-      { "PL1 is averaged over", limit(h.window_s, "%.1f s") },
-      { "What it may draw a burst (PL2)", limit(h.burst_w, "%.0f W") },
-      { "Held", cpu_page.held_words(S) },
-      { "The hottest core", S:hottest() and ("%d °C"):format(S:hottest()) or UNMEASURED },
-      { "The GPU's power", gpu_watts() },
-      { "The GPU's temperature", h.temp_c and ("%d °C, the package's"):format(h.temp_c) or UNMEASURED },
-      { "The battery", battery_words() },
+
+    return {
+      { "Package temperature", h.temp_c and ("%d °C"):format(h.temp_c) or UNMEASURED },
+      { "Throttle at", limit(h.limit_c, "%d °C") },
+      { "Package power", h.watts and ("%.1f W"):format(h.watts) or UNMEASURED },
+      { "Sustained limit (PL1)", limit(h.limit_w, "%.0f W") },
+      { "PL1 window", limit(h.window_s, "%.1f s") },
+      { "Burst limit (PL2)", limit(h.burst_w, "%.0f W") },
+      { "Held", h.limit_c and cpu_page.held_words(S) or UNMEASURED },
+      { "Hottest core", S:hottest() and ("%d °C"):format(S:hottest()) or UNMEASURED },
+      { "GPU power", gpu_watts() },
+      { "Battery", S.battery and battery_words() or "None" },
     }
-
-    for _, name in ipairs(NOT_READ) do list[#list + 1] = { name, UNMEASURED } end
-
-    return list
   end
 
   --------------------------------------------------------------------------
@@ -165,8 +147,7 @@ function M.new(spec)
     m.kv_rows = (#readings() + 1) // 2
     y = y + L.group + m.kv_rows * KV_H + 8
 
-    m.foot = y + 10
-    self.h = m.foot + gfx.height() + L.page_foot
+    self.h = y + L.page_foot
     self.m = m
     return m
   end
@@ -187,12 +168,12 @@ function M.new(spec)
       if S.temps[c] then any = true end
     end
 
-    heading(g, x, y, w, "Each core", any and "its own sensor, on its tick" or nil)
+    heading(g, x, y, w, "Each core", nil)
 
     local cy = y + L.group
 
     if not any then
-      g:text(x + 3, cy, UNMEASURED, theme.text_dim, theme.window, "ui")
+      g:text(x + 3, cy, "No sensors", theme.text_dim, theme.window, "ui")
       return
     end
 
@@ -201,14 +182,14 @@ function M.new(spec)
       local cx, ry = x + col * CELL_W, cy + row * (LH + UH + 8)
       local t = S.temps[c]
 
-      g:text(cx + 3, ry, "CORE " .. c, theme.text_dim, theme.window, "label")
+      g:text(cx + 3, ry, "Core " .. c, theme.text_dim, theme.window, "label")
       g:text(cx + 3, ry + LH, t and ("%d °C"):format(t) or "-",
              t and cpu_page.HEAT_COL or theme.text_dim, theme.window, "ui")
     end
   end
 
   local function draw_gpu(g, x, y, w)
-    heading(g, x, y, w, "The GPU's power", gpu_watts())
+    heading(g, x, y, w, "GPU power", gpu_watts() ~= UNMEASURED and gpu_watts() or nil)
     ui.history.draw(g, x, y + L.group, w, GPU_H, S.gpu_watts_h, {
       mode = "line", columns = S.columns, ground = GROUND, radius = 6, span = S.span,
       most = math.max(5, math.ceil(ui.history.most(S.gpu_watts_h, S.span) / 5) * 5),
@@ -217,7 +198,7 @@ function M.new(spec)
   end
 
   local function draw_readings(g, x, y, w, m)
-    heading(g, x, y, w, "Every reading", "what this machine measures, and what it does not")
+    heading(g, x, y, w, "Readings", nil)
 
     local list = readings()
     local ty = y + L.group
@@ -231,7 +212,7 @@ function M.new(spec)
       local col, row = (i - 1) // m.kv_rows, (i - 1) % m.kv_rows
       local rx = x + col * (cw + gap)
       local ry = ty + 4 + row * KV_H + (KV_H - UH) // 2
-      local value = r[2]
+      local value = r[2] == UNMEASURED and "-" or r[2]
       local room = cw - 2 * L.row_in
 
       g:text(rx + L.row_in, ry, ui.fitted(r[1], room * 3 // 5, "ui"), theme.text_dim, theme.raised, "ui")
@@ -245,12 +226,11 @@ function M.new(spec)
     local m = self.m or self:measure()
     local x = L.page_side
 
-    heading(g, x, m.package, m.inner, "The package", pace().heading)
+    heading(g, x, m.package, m.inner, "Package", pace().heading)
     cpu_page.package_graphs(g, x, m.package + L.group, m.inner, PACKAGE_H, S)
     draw_cores(g, x, m.cores, m.inner, m)
     if m.gpu then draw_gpu(g, x, m.gpu, m.inner) end
     draw_readings(g, x, m.readings, m.inner, m)
-    g:text(x + 3, m.foot, pace().foot, theme.text_dim, theme.window, "ui")
   end
 
   --------------------------------------------------------------------------

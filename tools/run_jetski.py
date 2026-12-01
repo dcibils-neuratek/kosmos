@@ -688,7 +688,7 @@ def saved_page(guest):
 def menued(guest, R, window, sw, sh):
     """**The menu** (`docs/webkit.html`, *The menu*): the three dots pressed
     as a hand does open every row the drawing has, those not built yet
-    greyed; a row pressed does what its key does - Find on the page opens
+    left out; a row pressed does what its key does - Find on the page opens
     the find bar - and Control-plus and Control-nought step the zoom."""
     failed = []
     at = re.findall(r"jetski: the menu's button at (\d+),(\d+)", guest.seen)
@@ -712,16 +712,15 @@ def menued(guest, R, window, sw, sh):
     print("menu: " + menu.group(5))
     time.sleep(0.8)
     R.write_png(os.path.join(KEPT, "jetski-menu.png"), guest.screendump())
-    want = ["New tab", "Open a file...", "Save page as...", "Print... (later)", "Find on the page...",
-            "Zoom: 100%", "Page source (later)", "Downloads", "History (later)",
-            "Add to favorites", "Settings"]
+    want = ["New Tab", "Open File\u2026", "Save Page As\u2026", "Find\u2026",
+            "Zoom: 100%", "Downloads", "Add to Favorites", "Settings"]
     missing = [w for w in want if w not in rows]
     if missing:
         failed.append("the menu is not the drawing's: %s missing from %s" % (missing, menu.group(5)))
 
-    if "Find on the page..." in rows:
+    if "Find\u2026" in rows:
         since = len(guest.seen)
-        guest.mouse_to(*R._to_tablet(mx + 40, my + rows["Find on the page..."], sw, sh))
+        guest.mouse_to(*R._to_tablet(mx + 40, my + rows["Find\u2026"], sw, sh))
         time.sleep(0.4)
         guest.mouse_button(True)
         time.sleep(0.15)

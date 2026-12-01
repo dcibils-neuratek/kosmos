@@ -55,6 +55,13 @@ end
 
 local ROMS = "/Home/roms/snes"
 
+--
+-- **A missing ROM, said in a window** as well as printed
+-- (`docs/uireview.md`, item 8): started from the dock, a print reaches
+-- nobody. Without a desktop there is no window, and the print is all.
+--
+local function tell(sentence) ui.notice("Super Nintendo", sentence) end
+
 local function is_rom(name)
   local ext = name:lower():match("%.(%w+)$")
 
@@ -117,6 +124,7 @@ if wanted == "" then
   if not names then
     print("snes: no " .. ROMS .. ": " .. tostring(why))
     print("      put ROMs there: make image FILES=\"game.sfc:" .. ROMS .. "/game.sfc\"")
+    tell("The Super Nintendo needs a ROM in " .. ROMS .. ".")
     return
   end
 
@@ -130,6 +138,7 @@ if wanted == "" then
 
   if #roms == 0 then
     print("snes: " .. ROMS .. " holds no .sfc or .smc")
+    tell("The Super Nintendo needs a ROM in " .. ROMS .. ".")
     return
   end
 
@@ -148,6 +157,7 @@ local attrs, why = fs.getattr(path)
 
 if not attrs then
   print("snes: no " .. path .. ": " .. tostring(why))
+  tell("The Super Nintendo can't find " .. path .. ".")
   return
 end
 

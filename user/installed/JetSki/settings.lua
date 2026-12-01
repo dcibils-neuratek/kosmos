@@ -61,7 +61,7 @@ return function(J)
   end
 
   local function size_words(bytes)
-    if not bytes then return "none yet" end
+    if not bytes then return "None" end
     if bytes < 1024 then return ("%d bytes"):format(bytes) end
     if bytes < 1024 * 1024 then return ("%d KB"):format((bytes + 512) // 1024) end
     return ("%.1f MB"):format(bytes / (1024 * 1024))
@@ -127,7 +127,7 @@ return function(J)
   local function history_words()
     local H = J.FAV.history
     local days = H.days()
-    if #days == 0 then return "Nothing kept yet" end
+    if #days == 0 then return "Empty" end
     return ("%d %s kept, the first %s"):format(#days, #days == 1 and "day" or "days", days[#days])
   end
 
@@ -151,10 +151,6 @@ return function(J)
     end
 
     -- Not built yet: drawn where it will be, faded, answering nothing.
-    local function later(text)
-      return ui.button{ text = text, disabled = true }
-    end
-
     local home = ui.field{ text = J.setting.home, w = 260 }
     home.on_change = function(_, text)
       if text ~= "" and not text:find("%c") and text ~= J.setting.home then save("home", text) end
@@ -207,53 +203,47 @@ return function(J)
       lists[#lists + 1] = { label = name, value = "in use" }
     end
     if #lists == 0 then
-      lists[1] = { label = "No lists", note = "This image carries none; blocking keeps nothing out" }
+      lists[1] = { label = "No lists" }
     end
 
     local jar = fs.getattr("/Home/Settings/JetSki/cookies.db")
-    local manage = later("Manage...")
 
     local groups = {
       { name = "Starting", rows = {
-          { label = "Home page", note = "about:start is the start page, your favorites", control = home },
+          { label = "Home page", control = home },
           { label = "When JetSki opens", control = choice("opens") } } },
       { name = "Pages", rows = {
-          { label = "Zoom", note = "All of the page: its words, pictures and boxes", control = zoom },
+          { label = "Zoom", control = zoom },
           { label = "Load images", control = images },
           { label = "JavaScript",
-            note = "Off makes most sites plain or blank; for reading, or a page that misbehaves",
+            note = "Most sites need it",
             control = javascript } } },
       { name = "Searching", rows = {
-          { label = "Search with", note = "Words in the address field that are not an address",
-            control = search } } },
+          { label = "Search with", control = search } } },
       { name = "History", rows = {
           { label = "Keep history for", note = history_words(), control = keep_for },
-          { label = "Clear history", note = "Every page visited, from every tab", control = clear } } },
+          { label = "Clear history", control = clear } } },
       { name = "Cookies and site data", rows = {
           { label = "Third-party cookies",
-            note = "Set by a site other than the one you are on - mostly advertising. "
-                   .. "Allowed only on the sites under Cookies allowed",
+            note = "Mostly advertising",
             value = "Refused" },
-          { label = "Stored by sites",
-            note = ("Cookies, kept in cookies.db: %s. Each site's, cleared one at a time, comes next")
-                   :format(size_words(jar and jar.size)),
-            control = manage } } },
+          { label = "Stored by sites", value = size_words(jar and jar.size) } } },
       { name = "Privacy and Ad Blocking", rows = {
           { label = "Block adverts and trackers",
-            note = "In every tab; off for one site from the shield", value = "On" },
-          { label = "Kept out this month",
+            note = "Off for a site from the shield", value = "On" },
+          { label = "Blocked this month",
             note = ("%s cookies refused"):format(thousands(month.cookies)),
             value = thousands(month.requests) .. " requests" },
-          { label = "Since JetSki was first used",
+          { label = "Blocked in all",
             note = ("%s cookies refused, over %d %s"):format(thousands(all_cookies), months,
                                                               months == 1 and "month" or "months"),
             value = thousands(all_requests) .. " requests" } } },
       { name = "Lists", rows = lists },
       { name = "Allowed sites",
-        rows = sites(P.allowed(), "Blocking is on everywhere. Turned off for a site from the shield",
+        rows = sites(P.allowed(), nil,
                      function(site) P.block(site, true) end) },
       { name = "Cookies allowed",
-        rows = sites(P.cookie_sites(), "No site has third parties' cookies kept. Added from the shield",
+        rows = sites(P.cookie_sites(), nil,
                      function(site) P.cookies(site, false) end) },
     }
 

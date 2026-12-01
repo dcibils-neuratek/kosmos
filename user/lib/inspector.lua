@@ -234,8 +234,12 @@ function inspector.new(ui, pk, o)
     end)
 
     y = y + 38
-    s:text(x0, y, ("Height %.0f mm, kept in proportion"):format(pic.height_mm),
-           theme.text_dim, nil, "ui")
+    -- The height follows the width: a lock beside it says so.
+    local tall = ("Height %.0f mm"):format(pic.height_mm)
+
+    s:text(x0, y, tall, theme.text_dim, nil, "ui")
+    pk.icon(s, "secure", x0 + gfx.measure(tall) + 6, y + (gfx.height() - 15) // 2,
+            theme.text_dim)
   end
 
   --
@@ -668,7 +672,7 @@ function inspector.new(ui, pk, o)
 
       y = y + deep.h + 16
 
-      local kwn = { x = x0, y = y, text = "Keep with the next paragraph",
+      local kwn = { x = x0, y = y, text = "Keep with next",
                     on = layout.keep_with_next }
       pk.check(s, kwn)
       self:control("keep", kwn, function()

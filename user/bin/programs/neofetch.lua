@@ -398,12 +398,12 @@ end
 
 print("")
 write("  pools   ", "dim")
-print((("%-16s%-16s%-16s%s"):format(
+print(table.concat({
         ("threads %d/%d"):format(kern.threads or 0, kern.threads_max or 0),
         ("processes %d/%d"):format(kern.processes or 0,
                                    kern.processes_max or 0),
         ("endpoints %d/%d"):format(kern.endpoints or 0,
                                    kern.endpoints_max or 0),
         ("regions %d/%d"):format(info.regions_used or 0,
-                                 info.regions_total or 0)):gsub("%s+$", "")))
+                                 info.regions_total or 0) }, "   "))
 print("")

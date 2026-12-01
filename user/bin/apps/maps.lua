@@ -554,7 +554,7 @@ on_found = function(number, status)
   if list then
     world.results = list
     results, chosen_result = list, 1
-    world.said = #list == 0 and "Nowhere in the world is called that" or nil
+    world.said = #list == 0 and "No matches" or nil
     print(("maps: %d found in the world%s"):format(#list,
           list[1] and (", first " .. list[1].name .. " (" .. kind_of(list[1]) .. ")") or ""))
   else
@@ -601,8 +601,7 @@ local function place_controls()
 end
 
 local function draw_header(s)
-  pk.header(s, 0, 0, W, "Maps", net and "The world, from OpenFreeMap"
-            or made_up and "Port Alder, a made-up city" or region_path,
+  pk.header(s, 0, 0, W, "Maps", not net and not made_up and region_path or nil,
             dots.x - 8, side_button.x + 26 + 10)
   side_button.pressed = sidebar
   pk.iconbutton(s, side_button)
@@ -610,7 +609,7 @@ local function draw_header(s)
 end
 
 local function section(s, y, text)
-  s:text(18, y, text:upper(), theme.text_dim, nil, "label")
+  s:text(18, y, text, theme.text_dim, nil, "label")
 
   return y + gfx.height("label") + 8
 end
@@ -670,9 +669,9 @@ local function draw_sidebar(s)
     end
 
     if #results == 0 then
-      local line = not net and "Nothing here is called that"
+      local line = not net and "No matches"
                    or world.asked and not world.results and not world.said and "Searching the world\u{2026}"
-                   or world.said or "Return searches the world"
+                   or world.said or "Press Return to search"
 
       s:text(18, y, line, theme.text_dim, nil, "ui")
     end
@@ -684,7 +683,7 @@ local function draw_sidebar(s)
   y = section(s, y, "Pinned")
 
   if #kept.pinned == 0 then
-    s:text(18, y, "A place's Pin puts it here", theme.text_dim, nil, "ui")
+    s:text(18, y, "No pinned places", theme.text_dim, nil, "ui")
     y = y + gfx.height() + 18
   else
     for i, p in ipairs(kept.pinned) do
@@ -705,7 +704,7 @@ local function draw_sidebar(s)
   y = section(s, y, "Saved")
 
   if #kept.saved == 0 then
-    s:text(18, y, "A place's Save keeps it here", theme.text_dim, nil, "ui")
+    s:text(18, y, "No saved places", theme.text_dim, nil, "ui")
     y = y + gfx.height() + 18
   else
     for i, p in ipairs(kept.saved) do
@@ -719,7 +718,7 @@ local function draw_sidebar(s)
   y = section(s, y, "Recently viewed")
 
   if #kept.recent == 0 then
-    s:text(18, y, "Places you look at appear here", theme.text_dim, nil, "ui")
+    s:text(18, y, "No recent places", theme.text_dim, nil, "ui")
   else
     for _, p in ipairs(kept.recent) do
       if y + 44 > H then break end

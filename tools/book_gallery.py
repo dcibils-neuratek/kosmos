@@ -37,7 +37,7 @@ SECTIONS = [
         ("paint", "Paint"), ("mixer", "Sound Mixer")]),
     ("Games", [("flight", "Flight")]),
     ("The system", [
-        ("sysmon", "System Monitor"), ("machine", "About This Machine"),
+        ("sysmon", "System Monitor"), ("machine", "This Machine"),
         ("about", "About Kosmos"), ("logview", "Log Viewer"), ("drives", "Drives"),
         ("packages", "Packages"), ("passwords", "Passwords"), ("servers", "Servers"),
         ("sandboxes", "Sandboxes"), ("llmmon", "LLM Monitor")]),

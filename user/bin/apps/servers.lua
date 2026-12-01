@@ -31,8 +31,8 @@
 -- page and one name, *Command line*: "its confusing is all inside command
 -- line", "Every server should have its configuration panel", "also it
 -- should say what protocol it uses". So the list says Web, SSH, Telnet,
--- Screen sharing and File sharing with each one's protocol at its right,
--- and every page begins its Set up with the protocol. **SSH's keys are on
+-- Screen sharing and File sharing, each with On or Off at its right
+-- (`docs/uireview.md`), and every page begins its Set up with the protocol. **SSH's keys are on
 -- SSH's page** - this machine's, and the keys let in - where they had been
 -- on Preferences' Lock page: "the keys for the ssh server should be easy to
 -- generate and confiture from the ssh server panel".
@@ -49,8 +49,11 @@ local theme = ui.theme
 local L = ui.layout
 
 -- 900 tall, because the SSH page is: its key, the keys let in and its
--- sessions, and `ui.cards` does not scroll (`roadmap.md`, the Servers
--- rework). It was 600 while every page was a few rows.
+-- sessions (`roadmap.md`, the Servers rework). It was 600 while every page
+-- was a few rows. **A page taller than the window scrolls** - the wheel and
+-- a scrollbar, as Preferences' do (`place` below) - since Diego, 1 December
+-- 2026: "ssh panel is too long and i cant scroll it with the mouse scroll
+-- wheel". `ui.cards` does not scroll, so this window moves its rows.
 local W, H = 760, 900
 local SIDE = 216
 local prefs = use("/Kosmos/Libraries/prefs.lua")
@@ -81,30 +84,30 @@ end
 
 local SERVERS = {
   { id = "web", name = "Web", icon = "network", program = "httpd",
-    what = "HTTP", protocol = "HTTP/1.1, plain; nothing on the wire is secret", status = "/Temporary/httpd/status", log = "/Temporary/httpd/log",
+    what = "HTTP", protocol = "HTTP/1.1, not encrypted", status = "/Temporary/httpd/status", log = "/Temporary/httpd/log",
     defaults = { port = 80, folder = "/Home/www", at_start = true },
     args = function(c) return ("%d %s"):format(c.port, files.quote(c.folder)) end,
     reach = function(a, c) return ("http://%s%s"):format(a, c.port == 80 and "" or (":" .. c.port)) end },
   { id = "ssh", name = "SSH", icon = "run", program = "sshd",
     what = "SSH",
-    protocol = "SSH 2: curve25519, Ed25519 keys, ChaCha20-Poly1305; scp and sftp too",
+    protocol = "SSH 2, encrypted; scp and sftp",
     status = "/Temporary/sshd/status", log = "/Temporary/sshd/log",
     defaults = { port = 22, at_start = true, keys_only = false },
     args = function(c) return tostring(c.port) .. (c.keys_only and " keys" or "") end,
     reach = function(a, c) return ("ssh %s%s"):format(a, c.port == 22 and "" or (" -p " .. c.port)) end },
   { id = "telnet", name = "Telnet", icon = "run", program = "telnetd",
-    what = "Telnet", protocol = "Telnet: every byte crosses the network as it is typed",
+    what = "Telnet",
     status = "/Temporary/telnetd/status", log = "/Temporary/telnetd/log",
     defaults = { port = 23, at_start = true },
     args = function(c) return tostring(c.port) end,
     reach = function(a, c) return ("telnet %s%s"):format(a, c.port == 23 and "" or (" " .. c.port)) end },
   { id = "vnc", name = "Screen sharing", icon = "display", program = "vncd",
-    what = "VNC", protocol = "VNC (RFB 3.8); macOS's Screen Sharing and TigerVNC connect to it", status = "/Temporary/vncd/status", log = "/Temporary/vncd/log",
+    what = "VNC", protocol = "RFB 3.8", status = "/Temporary/vncd/status", log = "/Temporary/vncd/log",
     defaults = { port = 5900, at_start = true, password = "", control = false },
     args = function(c) return tostring(c.port) end,
     reach = function(a, c) return ("vnc://%s%s"):format(a, c.port == 5900 and "" or (":" .. c.port)) end },
   { id = "sharing", name = "File sharing", icon = "folder", door = true,
-    what = "SMB", protocol = "SMB 2 and 3, signed; what the Finder and Windows speak",
+    what = "SMB", protocol = "SMB 2 and 3, signed",
     defaults = { port = 445, at_start = true, account = "", hostname = "KOSMOS",
                  shares = {}, local_only = true },
     reach = function(a) return ("smb://%s"):format(a) end },
@@ -283,19 +286,36 @@ log.selected = 0
 local items = { { id = "all", name = "All servers", icon = "system" }, { gap = true } }
 
 for _, s in ipairs(SERVERS) do
-  items[#items + 1] = { id = s.id, name = s.name, icon = s.icon, note = s.what }
+  items[#items + 1] = { id = s.id, name = s.name, icon = s.icon }
+end
+
+-- Each server's On or Off at its right in the list, as it stands now.
+local function side_states()
+  for _, it in ipairs(items) do
+    local sv = BY_ID[it.id]
+
+    if sv then it.note = running(sv) and "On" or "Off" end
+  end
 end
 
 local rebuild                       -- forward: the list calls it
 
+-- **The list and its ground follow the bottom edge**, as Preferences' do:
+-- without it a window made taller drew nothing below where it opened, and
+-- what was on the screen there stayed in the window (Diego, 1 December
+-- 2026: "the screen look distorted when resizing").
+local scroll = 0                    -- how far down the page is, in pixels
+
 local side = ui.sidebar{ x = 0, y = L.head + 2, w = SIDE - 1, h = H - L.head - 2,
                          items = items, selected = showing,
+                         follow = { "left", "top", "bottom" },
                          on_select = function(_, id)
-                           showing = id
+                           showing, scroll = id, 0
                            rebuild()
                          end }
 
-local side_ground = ui.view{ x = 0, y = 0, w = SIDE, h = H }
+local side_ground = ui.view{ x = 0, y = 0, w = SIDE, h = H,
+                             follow = { "left", "top", "bottom" } }
 
 function side_ground:draw(g)
   g:fill(0, 0, self.w, self.h, "panel")
@@ -304,10 +324,122 @@ function side_ground:draw(g)
          theme.text, nil, "title")
 end
 
+--
+-- **The page scrolls when it is taller than the window**: the cards, and
+-- the log under them, moved up by `scroll`; the header is drawn after them,
+-- so what goes up passes under it. `ui.cards` places its rows once, in its
+-- own coordinates, so each row's place is kept (`base_y`) when the page is
+-- made and `place` puts it `scroll` higher - after every `set`, the kit's
+-- own on a width change among them, and after every resize, which puts each
+-- row back where it was added.
+--
+-- **And everything below the cards is placed from the window's height as
+-- it is now.** The log was placed from `H`, the height it opened at, at
+-- every rebuild, and moved by its bottom edge at a resize with the height
+-- the last rebuild gave it - so a shorter window had the log over the
+-- cards, and a taller one a gap, until the page was made again.
+--
+local LOG_MIN = 120                 -- the log's least height, when the page scrolls
+
+local bar = ui.view{ x = 0, y = L.head, w = ui.SCROLL_W + 4, h = 10, hidden = true }
+
+-- How tall the whole page is, the log under the cards included.
+local function page_h()
+  local h = cards.content_h or 0
+
+  if not log.hidden then h = h + L.between + LOG_MIN end
+
+  return h + L.page_foot
+end
+
+local function most() return math.max(0, page_h() - cards.h) end
+
+local function place()
+  scroll = math.max(0, math.min(most(), scroll))
+
+  for _, c in ipairs(cards.children) do
+    if c.base_y then c.y = c.base_y - scroll end
+  end
+
+  for _, k in ipairs(cards.cards) do
+    k.y = k.base_y - scroll
+
+    for i, at in ipairs(k.base_rules) do k.rules[i] = at - scroll end
+  end
+
+  local bottom = cards.y + cards.h
+
+  log.y = cards.y + (cards.content_h or 0) + L.between - scroll
+  log.h = math.max(LOG_MIN, bottom - L.page_foot - log.y)
+
+  bar.hidden = most() == 0
+  bar.x, bar.y = cards.x + cards.w - bar.w, cards.y
+  bar.h = cards.h
+end
+
+local cards_set = cards.set
+
+function cards:set(groups, foot)
+  cards_set(self, groups, foot)
+
+  for _, c in ipairs(self.children) do c.base_y = c.y end
+
+  for _, k in ipairs(self.cards) do
+    k.base_y, k.base_rules = k.y, { table.unpack(k.rules) }
+  end
+
+  place()
+end
+
+function cards:wheel(n)
+  local to = math.max(0, math.min(most(), scroll - n * ui.WHEEL_ROWS * 16))
+
+  if to == scroll then return false end
+
+  scroll = to
+  place()
+  return true
+end
+
+-- The system's pill along the page's right edge, for a machine with no
+-- wheel: dragged, or pressed above and below its thumb a page at a time.
+local function bar_numbers()
+  local shown = cards.h
+
+  return math.max(shown, page_h()), shown, scroll + 1
+end
+
+function bar:draw(g)
+  local total, shown, top = bar_numbers()
+
+  ui.scrollbar(g, self.w, self.h, total, shown, top)
+end
+
+function bar:mouse(action, x, y)
+  local total, shown, top = bar_numbers()
+  local to = ui.scrollbar_mouse(self, action, x, y, self.w, self.h, total, shown, top)
+
+  if to == nil then return false end
+
+  to = math.max(0, math.min(total - shown, to - 1))
+
+  if to ~= scroll then
+    scroll = to
+    place()
+  end
+
+  return true
+end
+
+function win:on_resize()
+  place()
+end
+
 win:add(side_ground)
 win:add(side)
 win:add(cards)
 win:add(log)
+win:add(bar)
 win:add(header)
 
 --------------------------------------------------------------------------
@@ -364,7 +496,7 @@ local function state_of(s)
     if not st then return "not handed smbd's door", status end
     if st.state == "stopped" then return "stopped", status end
     if st.state == "waiting" then
-      return "waiting for the network to let it listen", status
+      return "waiting for the network", status
     end
 
     return ("sharing %d folder%s · %d connected"):format(st.shares, st.shares == 1 and "" or "s",
@@ -415,11 +547,10 @@ local function page_all()
     { name = "Servers", rows = rows },
     { name = "This machine", rows = {
         { label = "Address", value = a or "none yet",
-          note = (net and net.addressed_by == "dhcp") and "From the router, by DHCP"
-                 or (net and net.addressed_by == "asking") and "Asking the router"
-                 or "Set by hand" },
-        { label = "Who may connect", value = "This network only",
-          note = "Others are turned away" } } },
+          note = (net and net.addressed_by == "dhcp") and "DHCP"
+                 or (net and net.addressed_by == "asking") and "Waiting for DHCP"
+                 or "Manual" },
+        { label = "Access", value = "This network only" } } },
   }
 end
 
@@ -430,7 +561,7 @@ local function page_web(s)
     { name = "Set up", rows = {
         protocol_row(s),
         { label = "Port", control = field(s, "port", 80, true) },
-        { label = "Folder", note = "What is served; nothing outside it can be asked for",
+        { label = "Folder",
           control = field(s, "folder", 200, false) },
         { label = "Start with the machine", control = start_switch(s) } } },
   }
@@ -475,7 +606,7 @@ local function session_rows(s, status)
   end
 
   if #rows == 0 then
-    rows[1] = { label = "Nobody", note = "A session is listed here, with a Disconnect" }
+    rows[1] = { label = "No sessions" }
   end
 
   return rows
@@ -494,11 +625,8 @@ local function page_telnet(s)
     { name = "Set up", rows = {
         protocol_row(s),
         { label = "Port", control = field(s, "port", 80, true) },
-        { label = "The password crosses the network readable",
-          note = "Anyone on the way can see it and what is typed after; SSH does the same job encrypted" },
-        { label = "Start with the machine",
-          note = "A development stick starts it whatever this says",
-          control = start_switch(s) } } },
+        { label = "Not encrypted. Use SSH where you can." },
+        { label = "Start with the machine", control = start_switch(s) } } },
     { name = "Sessions", rows = session_rows(s, status) },
   }
 end
@@ -555,7 +683,7 @@ local function rekey_sheet()
                       text = "Every machine that connected before will be told the key changed," })
   sheet:put(ui.label{ x = 18, y = 80, w = 384,
                       text = "and refuse until its line for this one is taken out." })
-  sheet:put(ui.button{ x = 420 - 18 - 140, y = 120, w = 140, h = 26, text = "Make a new key",
+  sheet:put(ui.button{ x = 420 - 18 - 140, y = 120, w = 140, h = 26, text = "Make New Key",
                        on_click = function()
                          local r = fs.send("/Running/wm", { type = "ssh_rekey" })
 
@@ -592,7 +720,7 @@ local function add_sheet()
   sheet:put(f)
   sheet:put(ui.label{ x = 18, y = 100, w = 424,
                       text = "What ~/.ssh/id_ed25519.pub holds, pasted; or its file" })
-  sheet:put(ui.button{ x = 18, y = 144, w = 130, h = 26, text = "Choose a file...",
+  sheet:put(ui.button{ x = 18, y = 144, w = 130, h = 26, text = "Choose File…",
                        on_click = function()
                          sheet:close()
 
@@ -692,7 +820,7 @@ local function make_sheet()
   sheet:put(f)
   sheet:put(ui.label{ x = 18, y = 146, w = 424,
                       text = "Then put the file in ~/.ssh/ there, and ssh -i ~/.ssh/<name>" })
-  sheet:put(ui.button{ x = 460 - 18 - 120, y = 184, w = 120, h = 26, text = "Make the key",
+  sheet:put(ui.button{ x = 460 - 18 - 120, y = 184, w = 120, h = 26, text = "Make Key",
                        on_click = function()
                          local text = f.text or ""
 
@@ -760,15 +888,15 @@ local function page_ssh(s)
   end
 
   if #keys == 0 then
-    keys[1] = { label = "None yet", note = "With none, only the password signs in" }
+    keys[1] = { label = "No keys", note = "Only the password signs in" }
   end
 
   keys[#keys + 1] = { label = "A key for another machine",
-                      note = "Made here; its private half saved in " .. KEYS_FOLDER,
-                      control = button("make", "Make a key...", make_sheet) }
+                      note = "Private key saved in " .. KEYS_FOLDER,
+                      control = button("make", "Make Key'+E+'", make_sheet) }
   keys[#keys + 1] = { label = "A key from another machine",
-                      note = "Its id_ed25519.pub, pasted or chosen",
-                      control = button("add", "Add a key...", add_sheet) }
+                      note = "Paste or choose its .pub file",
+                      control = button("add", "Add Key'+E+'", add_sheet) }
 
   return {
     { name = "", rows = {
@@ -777,12 +905,10 @@ local function page_ssh(s)
         protocol_row(s),
         { label = "Port", control = field(s, "port", 80, true) },
         { label = "Sign in with",
-          note = "The password is this machine's, set on Preferences' Lock page",
+          note = "The password is set in Preferences, Lock",
           control = sign_in },
-        { label = "Start with the machine",
-          note = "A development stick starts it whatever this says",
-          control = start_switch(s) } } },
-    { name = "This machine's key", rows = {
+        { label = "Start with the machine", control = start_switch(s) } } },
+    { name = "Host key", rows = {
         { label = "Ed25519", note = host and tostring(host) or tostring(r.error or "the keyring did not answer"),
           control = host and button("copy", "Copy", function()
             local ok = wmproto.copy(tostring(host))
@@ -790,9 +916,9 @@ local function page_ssh(s)
             said = ok and "the fingerprint copied" or "not copied"
             rebuild()
           end) or nil },
-        { label = "A new key",
-          note = "Every machine that connected before will be told it changed",
-          control = button("rekey", "Make a new key...", rekey_sheet) } } },
+        { label = "New host key",
+          note = "Machines that connected before will warn",
+          control = button("rekey", "New Key'+E+'", rekey_sheet) } } },
     { name = "Keys let in", rows = keys },
     { name = "Sessions", rows = session_rows(s, status) },
   }
@@ -820,19 +946,16 @@ local function page_vnc(s)
     { name = "Set up", rows = {
         protocol_row(s),
         { label = "Port", control = field(s, "port", 80, true) },
-        { label = "A viewer may use it",
-          note = "The keyboard and the pointer; off, a viewer only looks",
+        { label = "Allow control",
           control = ui.switch{ on = config(s).control == true,
                                on_change = function(_, on)
                                  config(s).control = on
                                  keep()
                                end } },
         { label = "Password",
-          note = "Eight characters at most; none lets this network look",
+          note = "Up to 8 characters",
           control = password_field(s) },
-        { label = "Start with the machine",
-          note = "Off: a screen shared by itself is easy to forget",
-          control = start_switch(s) } } },
+        { label = "Start with the machine", control = start_switch(s) } } },
   }
 
   local viewers = {}
@@ -842,14 +965,14 @@ local function page_vnc(s)
 
     viewers[#viewers + 1] = {
       label = from,
-      note = ("%d bits a pixel, as it asked"):format(tonumber(who.bpp) or 32),
+      note = ("%d-bit colour"):format(tonumber(who.bpp) or 32),
       control = ui.button{ text = "Disconnect", on_click = function()
         fs.send("/Running/vncd", { type = "disconnect", from = from })
       end } }
   end
 
   if #viewers == 0 then
-    viewers[1] = { label = "Nobody", note = "A viewer is listed here, with a Disconnect" }
+    viewers[1] = { label = "No viewers" }
   end
 
   groups[#groups + 1] = { name = "Viewers", rows = viewers }
@@ -964,8 +1087,6 @@ local function change_password(s)
   field = ui.field{ x = 18, y = 64, w = 344, h = 26, text = "", secret = true,
                     hint = "password", on_enter = set }
 
-  sheet:put(ui.label{ x = 18, y = 100, w = 344,
-                      text = "Kept only as NTLMv2 needs it: its hash, never the words" })
   sheet:put(field)
   sheet:put(ui.button{ x = 380 - 18 - 96, y = 140, w = 96, h = 26, text = "Set",
                        on_click = set })
@@ -1026,7 +1147,7 @@ local function page_sharing(s)
 
   -- The folder window runs as the Open window always does, until it is
   -- closed - this window waits behind it.
-  share_button = ui.button{ text = "Share a folder of /Home...", on_click = function()
+  share_button = ui.button{ text = "Share Folder'+E+'", on_click = function()
     local chooser = panel.folder{ start = "/Home", title = "Share a folder of /Home",
                                   button = "Share",
                                   on_choose = function(path)
@@ -1037,11 +1158,10 @@ local function page_sharing(s)
     if chooser then chooser:run() end
   end }
 
-  folders[#folders + 1] = { label = #c.shares == 0 and "None yet" or "",
-                            note = "Each one read only, or read and write",
+  folders[#folders + 1] = { label = #c.shares == 0 and "None" or "",
                             control = share_button }
 
-  password_button = ui.button{ text = "Change...", on_click = function() change_password(s) end }
+  password_button = ui.button{ text = "Change…", on_click = function() change_password(s) end }
 
   -- Who is connected, as smbd says it at once; Disconnect ends one.
   local who = {}
@@ -1067,7 +1187,7 @@ local function page_sharing(s)
   end
 
   if #who == 0 then
-    who[1] = { label = "Nobody", note = "A visitor is listed here, with a Disconnect" }
+    who[1] = { label = "No visitors" }
   end
 
   return {
@@ -1078,16 +1198,14 @@ local function page_sharing(s)
           note = state .. (a and (" · " .. s.reach(a) .. " · seen as " .. c.hostname) or "") } } },
     { name = "Shared folders", rows = folders },
     { name = "Connected now", rows = who },
-    { name = "Who may connect", rows = {
-        { label = "Name", note = "The one account a visitor signs in with",
+    { name = "Access", rows = {
+        { label = "Account",
           control = account_field_of(c) },
         { label = "Password", control = password_button,
-          note = (kept and "Set" or "Not set") .. "; kept only as NTLMv2 needs it" },
-        { label = "Guests", value = "Off",
-          note = "Nobody reaches a folder without the name and password" },
+          note = kept and "Set" or "Not set" },
+        { label = "Guests", value = "Off" },
         { label = "This network only",
-          note = c.local_only and "Others are turned away, from the next start"
-                 or "Anywhere this machine can be reached, from the next start",
+          note = "From the next start",
           control = ui.switch{ on = c.local_only == true,
                                on_change = function(_, on)
                                  c.local_only = on
@@ -1095,7 +1213,7 @@ local function page_sharing(s)
                                end } } } },
     { name = "Set up", rows = {
         protocol_row(s),
-        { label = "Name on the network", note = "What Finder lists under Locations",
+        { label = "Name on the network",
           control = ui.field{ w = 160, text = c.hostname,
                               on_change = function(_, text)
                                 local v = text:match("^%s*(.-)%s*$"):upper()
@@ -1105,9 +1223,6 @@ local function page_sharing(s)
                                   keep()
                                 end
                               end } },
-        { label = "Encrypt everything",
-          note = "SMB 3's AES on the wire - comes in a later step",
-          control = ui.switch{ disabled = true } },
         { label = "Start with the machine", control = start_switch(s) } } },
   }
 end
@@ -1124,7 +1239,7 @@ local function refresh_log(s)
 
   local lines = fs.read(s.log)
 
-  lines = (type(lines) == "table" and #lines > 0) and lines or { "nothing yet" }
+  lines = (type(lines) == "table" and #lines > 0) and lines or { "Nothing logged" }
 
   local key = #lines .. "|" .. tostring(lines[#lines])
 
@@ -1139,11 +1254,13 @@ end
 
 rebuild = function()
   switches = {}
+  side_states()
 
   local s = BY_ID[showing]
 
   header.title = s and s.name or "All servers"
   header.sub = said
+  log.hidden = not (s and s.log)    -- before the page, which `place` measures with it
   cards:set(PAGES[showing](s))
 
   -- File sharing's page, for the display harness: what it says and where
@@ -1184,10 +1301,9 @@ rebuild = function()
     end
   end
 
-  -- The log, under the cards, for a server that keeps one.
-  log.hidden = not (s and s.log)
-  log.y = L.head + (cards.content_h or 0) + L.between
-  log.h = math.max(40, H - log.y - L.page_foot)
+  -- The log, under the cards, for a server that keeps one, placed with
+  -- them at the window's height as it is now.
+  place()
 
   shown_log = nil
   refresh_log(s)

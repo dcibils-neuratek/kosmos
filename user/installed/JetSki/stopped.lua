@@ -6,10 +6,10 @@
 --
 -- **A tab whose page stopped** (`docs/webkit.html`, drawn 14 November
 -- 2026): its process ended, so there is no picture, and this is drawn in
--- the page's place instead - with **What happened** under it, how Nebula
--- recorded the death, because a development build should say (Diego: "it
--- should help us work in bugs and edge cases easily", "right now we are
--- blind on whats going in"). `crash` is `web.crash`'s table for the tab
+-- the page's place instead, with Reload; how Nebula recorded the death is
+-- behind Copy Details and in the log, because a development build should
+-- say (Diego: "it should help us work in bugs and edge cases easily",
+-- "right now we are blind on whats going in"). `crash` is `web.crash`'s table for the tab
 -- shown, or nil while its page is alive.
 --
 
@@ -18,8 +18,6 @@ return function(J)
 
   local crash = nil
   local gone = ui.view{ x = 0, y = J.view.y, w = J.width(), h = J.view.h, hidden = true }
-  local MONO_LH = gfx.height("mono") + 3
-  local LABEL_W = 112
 
   local function hex(n) return n and ("0x%x"):format(n) or "?" end
 
@@ -52,8 +50,8 @@ return function(J)
     return hex(a)
   end
 
-  -- **What happened**, as label and value: what is drawn, and what Copy
-  -- details puts on the clipboard.
+  -- **What happened**, as label and value: what the log says, and what Copy
+  -- Details puts on the clipboard.
   -- **Which function** (`docs/debug.md`): the Debug Kit reads this image's
   -- symbols - the web process runs this same image, so a fault's instruction
   -- is an address in the file beside this one. Looked up once per address,
@@ -109,12 +107,12 @@ return function(J)
   local gone_reload = ui.button{ text = "Reload", go = true, on_click = function()
     J.web.reload()
   end }
-  local gone_close = ui.button{ text = "Close tab", on_click = function()
+  local gone_close = ui.button{ text = "Close Tab", on_click = function()
     for _, t in ipairs(J.tabs) do
       if t.shown then J.close_tab(t.id) return end
     end
   end }
-  local gone_copy = ui.button{ text = "Copy details", on_click = function()
+  local gone_copy = ui.button{ text = "Copy Details", on_click = function()
     if crash then
       use("/Kosmos/Libraries/wmproto.lua").copy(crash_details(crash))
       print("jetski: the page's details copied")
@@ -126,16 +124,12 @@ return function(J)
   gone:add(gone_copy)
 
   -- Where everything on it goes, from its size: one column, in the middle.
-  local GONE_COL = 600
-
   local function gone_top()
-    local rows = crash and #crash_rows(crash) or 0
-    local tall = 40 + 32 + 28 + 26 + 30 + 18 + 30 + rows * MONO_LH + 12
-    return math.max(20, (gone.h - tall) // 2)
+    return math.max(20, (gone.h - (40 + 40 + 30)) // 2)
   end
 
   local function lay_gone()
-    local top = gone_top() + 40 + 32 + 28 + 26
+    local top = gone_top() + 40 + 40
     local widths = gone_reload.w + gone_close.w + gone_copy.w + 16
     local x = (gone.w - widths) // 2
     gone_reload.x, gone_reload.y = x, top
@@ -158,32 +152,7 @@ return function(J)
     g:fill_round(mid - 16, y, 32, 32, theme.line_soft, 16)
     g:fill_round(mid - 12, y + 4, 24, 24, theme.window, 12)
     y = y + 40
-    centred("This page stopped", theme.text, "ui", 18, y)
-    y = y + 32
-    centred(("The page at %s ended unexpectedly. Your other tabs are fine."):format(
-            J.host_of(crash.address)), theme.text_dim, nil, nil, y)
-
-    -- What happened, in a box under the buttons.
-    local rows = crash_rows(crash)
-    local bw = math.min(GONE_COL, self.w - 32)
-    local bx = mid - bw // 2
-    local by = gone_reload.y + gone_reload.h + 18
-    local bh = 30 + #rows * MONO_LH + 12
-    g:fill_round(bx, by, bw, bh, theme.line, 8)
-    g:fill_round(bx + 1, by + 1, bw - 2, bh - 2, theme.field or theme.window, 7)
-    g:text(bx + 12, by + 8, "What happened", theme.text, nil)
-    local b = sys.build and sys.build() or {}
-    local tag = ("Kosmos %s - development"):format(b.version or "?")
-    g:text(bx + bw - 12 - gfx.measure(tag), by + 8, tag, theme.text_dim, nil)
-    g:fill(bx + 1, by + 28, bw - 2, 1, theme.line)
-
-    local ry = by + 36
-    for _, r in ipairs(rows) do
-      g:text(bx + 12, ry, r[1], theme.text_dim, nil, "mono")
-      g:text(bx + 12 + LABEL_W, ry, ui.fitted(r[2], bw - 24 - LABEL_W, "mono"),
-             theme.text, nil, "mono")
-      ry = ry + MONO_LH
-    end
+    centred("This page stopped working", theme.text, "ui", 18, y)
   end
 
   J.win:add(gone)

@@ -1,46 +1,40 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-# Night: Googlebook's design language, in Kosmos.
+# Night: glass in the dark (once Liquid Glass Night, renamed 1 December 2026).
 #
-# Diego, 3 October 2026, with photographs of Google's Googlebook: "replicate
-# as mich as possible the design language of googlebook", beside the
-# BeOS-style look rather than instead of it, and the name "night" for it.
-# Drawn first in `docs/dock.html` and agreed there: "everything else is just
-# perfect!". Every colour below is that page's - its `--d-*` tokens.
-#
-# Night blue rather than black: the surfaces are a blue-grey a little lifted
-# from the dark, in three steps - the window, what is raised on it, and the
-# one lower for a field. The one colour is a pale blue, and what is written
-# on it is a dark navy rather than white: Googlebook's selected tiles and
-# pills read that way, and white on a pale blue does not read at all.
-#
-# Its corner of 18 points was its own and is every look's since 8 October
-# (`theme.CORNER`); its shadow of 24, its flatness and its title bars were
-# its own until 0.11.506, and are the desktop's since.
+# Its glass keys are explained in `docs/astra.md`, *Liquid Glass*, L1. The
+# colours are the solid ones, where a surface is not glass.
 
 name       = night
+# The star, the plate and the cut, flat or bevelled, a title bar's room and
+# the shadow are the desktop's style, not a look's (`desktops.lua`, M.STYLE;
+# Diego, 18 November 2026).
 
-desktop    = #0b1220
-window     = #1e2636
-raised     = #2a3446
-sunken     = #161d2b
+desktop    = #111a33
+window     = #1d2238
+raised     = #272d47
+sunken     = #161a2d
 
-line       = #0b0f17
-line_soft  = #313b4e
-track      = #3a4458
+line       = #0b0e1a
+line_soft  = #2f3552
+track      = #3a405e
 swatch     = #a8c7fa
 
-edge_light = #343f53
-edge_dark  = #0b0f17
+edge_light = #343b5a
+edge_dark  = #0b0e1a
 
-text       = #e6eaf2
-text_dim   = #a3adbf
+text       = #eef0fa
+text_dim   = #aab1c9
 text_on    = #0a1b38
 
-tab        = #2a3446
-tab_idle   = #1a2130
-tab_text   = #e6eaf2
+tab        = #f2a93b
+tab_idle   = #262b44
+tab_text   = #2a1703
+
+strip      = #1a1f35
+strip_text = #eef0fa
 desktop_text = #ffffff
-console      = #0d1220
+
+console      = #0d1020
 console_text = #d6dae0
 
 accent     = #a8c7fa
@@ -49,8 +43,16 @@ bad        = #ffb4ab
 ring       = #a8c7fa
 stamp      = #3a4a6e
 
-# Plex's faces at the sizes the fixed layout holds (`theme.lua`), as every
-# look has them.
+glass       = frosted
+# Indigo at two fifths.
+glass_tint  = #6616182c
+glass_blur  = 24
+bevel       = 12
+refraction  = 60
+split       = 20
+specular    = 60
+rim_front   = #ffc878
+
 font.title   = ibmplexsans-semibold 18
 font.ui      = ibmplexsans 18
 font.heading = ibmplexsans-semibold 18

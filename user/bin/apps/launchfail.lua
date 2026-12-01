@@ -15,11 +15,11 @@
 -- person's words, the system's own words beneath them for a report, and
 -- what to do about it as a button where there is one:
 --
---   Update and open   one made for another Kosmos: `pkg install` it, the
+--   Update and Open   one made for another Kosmos: `pkg install` it, the
 --                     download shown here as it goes, then opened
---   Try again         one that was not brought: asked for again
+--   Try Again         one that was not brought: asked for again
 --   Show in Tracker   one whose program is gone: the folder it was in
---   Show the log      one that stopped while starting: Log View
+--   Show Log          one that stopped while starting: Log View
 --
 -- It asks; the window manager starts. `pkg` runs in a process of its own,
 -- as the Packages window runs it, and is followed through its report.
@@ -49,6 +49,8 @@ local FOOT = 64
 -- What is drawn, worked out again whenever it changes.
 local lines, said_lines, H
 local update = nil       -- { report, got, all, said } while updating
+local details = false    -- the system's own words shown, under Details
+local details_y = nil    -- where Details is drawn, for a click
 
 local function measure()
   lines = ui.wrapped(said.why, ROOM)
@@ -59,7 +61,8 @@ local function measure()
   if update then h = h + 30 end
 
   if #said_lines > 0 then
-    h = h + 12 + 8 + gfx.height() + 4 + #said_lines * (gfx.height("mono") + 3) + 8
+    h = h + 12 + gfx.height() + 4
+    if details then h = h + 8 + #said_lines * (gfx.height("mono") + 3) + 8 end
   end
 
   H = math.max(h + 12, PAD + ICON + 12) + FOOT
@@ -116,31 +119,60 @@ function body:draw(g)
     g:fill_round(TX, y, ROOM, 6, theme.sunken, 3)
     if frac > 0 then g:fill_round(TX, y, math.max(6, math.floor(ROOM * frac)), 6, theme.accent, 3) end
     g:text(TX, y + 10, update.all and ("%s of %s"):format(why.size(update.got), why.size(update.all))
-                       or "asking the package server", theme.text_dim, face, "mono")
+                       or "Connecting…", theme.text_dim, face, "mono")
     y = y + 24
   end
 
+  -- Details: the system's own words, for a report, shown on a click.
   if #said_lines > 0 then
-    local bh = 8 + gfx.height() + 4 + #said_lines * (gfx.height("mono") + 3) + 8
-
     y = y + 12
-    g:fill_round(TX, y, ROOM, bh, theme.sunken, 7)
-    g:text(TX + 9, y + 8, "THE SYSTEM SAID", theme.text_dim, theme.sunken)
+    details_y = y
+    local ay = y + gfx.height() // 2
 
-    local sy = y + 8 + gfx.height() + 4
-
-    for _, line in ipairs(said_lines) do
-      g:text(TX + 9, sy, line, theme.text_dim, theme.sunken, "mono")
-      sy = sy + gfx.height("mono") + 3
+    if details then
+      g:triangle(TX, ay - 3, TX + 8, ay - 3, TX + 4, ay + 3, theme.text_dim)
+    else
+      g:triangle(TX + 1, ay - 4, TX + 1, ay + 4, TX + 7, ay, theme.text_dim)
     end
+    g:text(TX + 14, y, "Details", theme.text_dim, face)
+    y = y + gfx.height() + 4
+
+    if details then
+      local bh = 8 + #said_lines * (gfx.height("mono") + 3) + 8
+      local sy = y + 8
+
+      g:fill_round(TX, y, ROOM, bh, theme.sunken, 7)
+
+      for _, line in ipairs(said_lines) do
+        g:text(TX + 9, sy, line, theme.text_dim, theme.sunken, "mono")
+        sy = sy + gfx.height("mono") + 3
+      end
+    end
+  else
+    details_y = nil
   end
+end
+
+local place
+
+function body:mouse(action, x, y)
+  if action ~= "press" or not details_y then return false end
+  if x < TX or y < details_y or y >= details_y + gfx.height() + 4 then return false end
+
+  details = not details
+  measure()
+  body.h = H - FOOT
+  if win.resize then win:resize(W, H) end
+  place()
+  win.dirty = true
+  return true
 end
 
 win:add(body)
 
 local buttons = {}
 
-local function place()
+function place()
   local right, left = W - PAD, PAD
 
   for i = #buttons, 1, -1 do
@@ -201,7 +233,7 @@ function act.update()
 
   update = { report = report, got = 0, all = nil, heard = sys.ticks() }
   said.title = "Updating " .. tostring(facts.title or facts.package)
-  said.why = ("From the package server at %s. It opens when this is done."):format(tostring(facts.server))
+  said.why = ("Downloading… %s opens when done."):format(tostring(facts.title or facts.package))
   print(("launchfail: updating %s for %s"):format(facts.package, tostring(facts.program)))
   show({ { text = "Stop", action = "close" } })
 end

@@ -424,8 +424,8 @@ local badge_said = nil
 -- is never bit-perfect to its source (`player.html`), "converted" and why
 -- otherwise; and nothing at all while the server has not said.
 --
-local function badge_of(src)
-  if not src then return nil, nil end
+local function format_of(src)
+  if not src then return nil end
 
   local words
 
@@ -439,6 +439,15 @@ local function badge_of(src)
             or ("%s %s kHz"):format(src.format or "?", khz(src.rate))
   end
 
+  return words
+end
+
+-- The format and the server's verdict: for the log and the published
+-- Badge control. The window shows the format alone (`docs/uireview.md`).
+local function badge_of(src)
+  local words = format_of(src)
+
+  if not words then return nil, nil end
   if not verdict then return words, nil end
 
   if verdict.exact then
@@ -528,7 +537,7 @@ function side_ground:draw(g)
 
   for _ in pairs(lib.by_path) do n = n + 1 end
 
-  local foot = refreshing and ("reading the library\u{2026} %d songs"):format(n)
+  local foot = refreshing and ("Reading the library\u{2026} %d songs"):format(n)
                or ("%s \u{00b7} %s \u{00b7} %.1f GB"):format(count(n, "song"),
                                                          length_words(total), bytes / 1e9)
 
@@ -541,18 +550,14 @@ end
 local side
 
 local function sidebar_items()
-  local n_songs = 0
-
-  for _ in pairs(lib.by_path) do n_songs = n_songs + 1 end
-
   local items = {
-    { heading = true, name = "LIBRARY" },
-    { id = "songs", name = "Songs", icon = "music", note = tostring(n_songs) },
-    { id = "albums", name = "Albums", icon = "folder", note = tostring(#albums) },
-    { id = "artists", name = "Artists", icon = "comment", note = tostring(#artists) },
+    { heading = true, name = "Library" },
+    { id = "songs", name = "Songs", icon = "music" },
+    { id = "albums", name = "Albums", icon = "folder" },
+    { id = "artists", name = "Artists", icon = "comment" },
     { id = "smart:Recently added", name = "Recently added", icon = "recent" },
     { gap = true },
-    { heading = true, name = "PLAYLISTS" },
+    { heading = true, name = "Playlists" },
   }
 
   for _, s in ipairs(library.SMART) do
@@ -566,7 +571,7 @@ local function sidebar_items()
   end
 
   items[#items + 1] = { gap = true }
-  items[#items + 1] = { heading = true, name = "PLACES" }
+  items[#items + 1] = { heading = true, name = "Places" }
 
   for _, r in ipairs(roots) do
     items[#items + 1] = { id = "folder:" .. r, name = r, icon = "folder" }
@@ -576,13 +581,13 @@ local function sidebar_items()
 end
 
 --------------------------------------------------------------------------
--- The header: the view's name and its count, the three views, the search.
+-- The header: the view's name and the search. The views are the
+-- sidebar's, and the counts the foot's (`docs/uireview.md`, rule 5).
 --------------------------------------------------------------------------
 
 local search = ui.field{ w = 240, text = "", hint = "Search the library", name = "Search" }
-local views = ui.segments{ items = { "Songs", "Albums", "Artists" }, on = 1 }
 local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "Songs",
-                          title_bar = true, right = { views, search } }
+                          title_bar = true, right = { search } }
 
 --------------------------------------------------------------------------
 -- What is playing, across the top.
@@ -684,9 +689,9 @@ function nowv:draw(g)
     g:text(x, 14, title, theme.text, nil, "text")
 
     local tx = x + gfx.measure(title, "text") + 10
-    local meta = (s.artist or "unknown artist") .. (s.album and (" \u{2014} " .. s.album) or "")
-    local badge, exact = badge_of(now.source)
-    local bw = badge and gfx.measure(badge, "ui") + 14 or 0
+    local meta = (s.artist or "Unknown artist") .. (s.album and (" \u{2014} " .. s.album) or "")
+    local badge = format_of(now.source)
+    local bw = badge and gfx.measure(badge, "ui") + 10 or 0
     local mroom = x + room - tx - bw - 10
 
     if mroom > 40 then
@@ -696,14 +701,10 @@ function nowv:draw(g)
     end
 
     if badge then
-      local colour = exact == true and theme.good or exact == false and theme.io_out
-                     or theme.text_dim
-
-      g:frame_round(tx, 13, bw, 20, colour, 4)
-      g:text(tx + 7, 13 + (20 - gfx.height("ui")) // 2, badge, colour, nil, "ui")
+      g:text(tx, 16, badge, theme.text_dim, nil, "ui")
     end
   else
-    g:text(x, 14, q and "Nothing playing" or tostring(qwhy), theme.text_dim, nil, "text")
+    g:text(x, 14, "Nothing playing", theme.text_dim, nil, "text")
   end
 
   -- The transport, its new state the moment it was pressed.
@@ -752,8 +753,10 @@ function nowv:draw(g)
   g:fill_round(v.x, v.y, math.floor(v.w * level), 4, theme.text, 2)
   g:fill_round(v.x + math.floor(v.w * level) - 6, v.y - 4, 12, 12, theme.text, 6)
 
-  if device_name ~= "" then
-    local d = ui.fitted(device_name, v.w + 60, "ui")
+  local out = q and device_name or "No sound output"
+
+  if out ~= "" then
+    local d = ui.fitted(out, v.w + 60, "ui")
 
     g:text(v.x + v.w - gfx.measure(d, "ui"), v.y - 26, d, theme.text_dim, nil, "ui")
   end
@@ -1272,11 +1275,8 @@ function main:draw(g)
   -- Scrolled: everything below is drawn in the content's coordinates,
   -- `top` above the view, and `push` keeps the clip to the view itself.
   if lib.pass == nil and next(lib.by_path) == nil and view ~= "search" then
-    g:text(22, top + 22, "There is no music in " .. table.concat(roots, ", ") .. " yet.",
+    g:text(22, top + 22, "No music yet. Put songs in " .. table.concat(roots, ", ") .. ".",
            theme.text_dim, nil, "text")
-    g:text(22, top + 22 + gfx.height("text") + 4,
-           "Songs put there appear here by themselves: FLAC, ALAC, AAC, MP3, WAV, AIFF, "
-           .. "Vorbis and Opus.", theme.text_dim, nil, "ui")
     content_h = 0
   elseif view == "songs" then
     content_h = draw_songs(g, rows, 0, self.w, selected, false, source ~= "songs")
@@ -1329,10 +1329,6 @@ local function choose_view(name)
   view = name
   top = 0
   selected = 1
-
-  if name == "songs" or name == "albums" or name == "artists" then
-    views.on = ({ songs = 1, albums = 2, artists = 3 })[name]
-  end
 
   if name == "artists" and not artist_on then artist_on = artists[1] end
 
@@ -1553,22 +1549,17 @@ function place_buttons()
 end
 
 function relayout()
-  local n_songs = 0
-
-  for _ in pairs(lib.by_path) do n_songs = n_songs + 1 end
-
   if view == "songs" then
     local names = { songs = "Songs" }
     local title = names[source] or source:gsub("^%a+:", "")
 
-    header.title = title
-    header.sub = count(#rows, "song")
+    header.title, header.sub = title, nil
   elseif view == "albums" then
-    header.title, header.sub = "Albums", count(#albums, "album")
+    header.title, header.sub = "Albums", nil
   elseif view == "album" and opened then
     header.title, header.sub = opened.title or "Album", album_sub(opened)
   elseif view == "artists" then
-    header.title, header.sub = "Artists", count(#artists, "artist")
+    header.title, header.sub = "Artists", nil
   elseif view == "search" then
     local r = found or { songs = {}, albums = {} }
 
@@ -1613,12 +1604,6 @@ end
 album_sort_box.on_change = function(_, value)
   album_sort = value
   reshow()
-end
-
-views.on_change = function(_, i)
-  query = ""
-  search.text = ""
-  choose_view(({ "songs", "albums", "artists" })[i])
 end
 
 function search:on_change()
@@ -1668,6 +1653,30 @@ end
 -- song playing, Escape goes back from an album. What a focused field takes
 -- - a space typed into the search - never reaches here.
 --
+--
+-- **A keyboard's media keys**, which the desktop sends here when Music is
+-- the one making sound, or the one open (`wm.lua`, `media_key`).
+--
+function win:on_media(action)
+  if not q then return false end
+
+  if action == "play" then
+    if now.song then q:toggle() else play_list(current_list(), selected) end
+  elseif action == "next" then
+    q:next()
+  elseif action == "previous" then
+    q:previous()
+  elseif action == "stop" then
+    if q.playing then q:pause() end
+  else
+    return false
+  end
+
+  print("music: " .. action .. ", from the keyboard")
+  win.dirty = true
+  return true
+end
+
 function win:on_key(c)
   if c == 32 then
     if q and now.song then q:toggle() else play_list(current_list(), selected) end

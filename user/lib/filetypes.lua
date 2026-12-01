@@ -162,23 +162,97 @@ function filetypes.choices(read)
 end
 
 --
+-- **Every application a person can choose for a type** (Diego, 1 December
+-- 2026: "i need to be able to select each extension with what program to
+-- be opened", "i want to be able to change every one of it"), as `{
+-- program, name, section }`, by name: what the Deskbar can start from
+-- `/Kosmos/Apps` (`deskbarmenu.programs`, one answer for both), the
+-- applications on the disk (`installed`), and every program that says it
+-- opens something - Play, which is a program. `section` is the Deskbar's,
+-- so a list of fifty can be offered in its groups.
+--
+local everyone = nil
+
+function filetypes.applications(store)
+  if not store and everyone then return everyone end
+
+  local from = store or fs
+  local out, seen = {}, {}
+
+  local function add(program, title, section)
+    if not program or program == "" or seen[program] then return end
+
+    seen[program] = true
+    out[#out + 1] = { program = program,
+                      name = filetypes.app_name(program, title),
+                      section = section and section ~= "" and section or "applications" }
+  end
+
+  local programs = use("/Kosmos/Libraries/deskbarmenu.lua").programs(from)
+
+  for short, attrs in pairs(programs) do
+    add(short, attrs.title, attrs.section)
+  end
+
+  for _, app in ipairs(filetypes.installed(from)) do
+    local section = filetypes.declared(app.source, "section")
+
+    if section ~= "none" then
+      add(app.name, filetypes.declared(app.source, "name"), section)
+    end
+  end
+
+  -- What opens something is offered whatever its section says - the
+  -- launcher editor, Info's peers - since it is already somebody's opener.
+  for _, list in pairs(filetypes.table(store)) do
+    for _, program in ipairs(list) do add(program, nil, "programs") end
+  end
+
+  table.sort(out, function(a, b)
+    local x, y = a.name:lower(), b.name:lower()
+
+    if x ~= y then return x < y end
+
+    return a.program < b.program
+  end)
+
+  if not store then everyone = out end
+
+  return out
+end
+
+-- Whether a program may be chosen for a type: one that says it opens it,
+-- or any application at all.
+local function choosable(ext, program, store)
+  for _, one in ipairs(filetypes.openers(ext, store)) do
+    if one == program then return true end
+  end
+
+  for _, app in ipairs(filetypes.applications(store)) do
+    if app.program == program then return true end
+  end
+
+  return false
+end
+
+--
 -- **Choose what opens a type**: written when it is not the default and
--- taken out when it is, as every setting here is kept. False and why when
--- the program does not open that type.
+-- taken out when it is, as every setting here is kept. Any application
+-- may be chosen, whether or not it says it opens the type - the person
+-- knows what they want a file opened in. Nil, or the default, takes the
+-- choice out (`reset`). False and why for a program that is not an
+-- application here.
 --
 function filetypes.choose(ext, program, store, read, write)
   read, write = read or kit_read, write or kit_write
   ext = tostring(ext or ""):lower()
 
   local list = filetypes.openers(ext, store)
-  local known = false
 
-  for _, one in ipairs(list) do
-    if one == program then known = true end
-  end
+  if program == "" then program = nil end
 
-  if not known then
-    return nil, ("%s does not open .%s"):format(tostring(program), ext)
+  if program ~= nil and not choosable(ext, program, store) then
+    return nil, ("%s is not an application"):format(tostring(program))
   end
 
   local saved = filetypes.choices(read)
@@ -186,6 +260,23 @@ function filetypes.choose(ext, program, store, read, write)
   saved[ext] = (program ~= list[1]) and program or nil
 
   return write(filetypes.CHOICES, saved)
+end
+
+-- Back to what opens a type by default.
+function filetypes.reset(ext, store, read, write)
+  return filetypes.choose(ext, nil, store, read, write)
+end
+
+-- What opens a type now: the person's choice while it can still be made,
+-- else the default; nil when nothing does.
+function filetypes.current(ext, store, read)
+  ext = tostring(ext or ""):lower()
+
+  local chosen = filetypes.choices(read)[ext]
+
+  if chosen and choosable(ext, chosen, store) then return chosen end
+
+  return filetypes.openers(ext, store)[1]
 end
 
 -- What a path is, as a type name rather than a program.
@@ -253,7 +344,10 @@ filetypes.names = {
   wad = "Doom level", sfc = "Super Nintendo cartridge",
   smc = "Super Nintendo cartridge", zip = "Archive", theme = "Look",
   scene = "Cafesa3D scene", gltf = "3D scene", glb = "3D scene",
-  favorite = "Favorite",
+  favorite = "Favorite", htm = "Web page", automation = "Automation",
+  flac = "Song", m4a = "Song", ogg = "Song", oga = "Song", opus = "Song",
+  aif = "Sound", aiff = "Sound",
+  m4v = "Film", mov = "Film", webm = "Film", mkv = "Film",
 }
 
 function filetypes.describe(path, attrs)
@@ -279,16 +373,26 @@ end
 
 --
 -- **The File types page** (`roadmap.md` 6z, `docs/rightclick.html`): every
--- type something opens, as Preferences' rows - in the drawing's groups,
--- each type's name with what else opens it under it, and a choice at the
--- right where there is one, or the one application's name where there is
--- not. Two types that are one thing - `.jpg` and `.jpeg`, a cartridge's
--- two spellings - share a row, and a choice in it is made for both.
+-- type the system knows, as Preferences' rows, in the drawing's groups -
+-- each type's name, its extension in a column of its own, and at the right
+-- what opens it, which the person can change for every one of them (Diego,
+-- 1 December 2026: "some are already set by default but i want to be able
+-- to change every one of it"). A type nothing opens is listed too, opening
+-- in nothing until somebody chooses.
 --
--- `filter` keeps the rows whose type, name or applications have it in them,
--- for the page's Find field. The rows are Preferences' own shape, with a
--- `tag` - the type, in its own column - and a `set` that makes the choice
--- through `choose` rather than a key written by hand.
+-- A row's choices are the applications that say they open the type, the
+-- default first, and then every other application (`offered` says where
+-- the first part ends); Preferences shows the second part under Other, in
+-- the Deskbar's sections. A row whose choice differs from the default
+-- names the default under it, and takes the choice out with `reset`.
+--
+-- Two spellings of one type - `.jpg` and `.jpeg`, a cartridge's two - share
+-- a row (`SPELLINGS`), and a choice in it is made for both.
+--
+-- `filter` keeps the rows whose type, name, or what opens them has it in
+-- them, for the page's Find field. The rows are Preferences' own shape,
+-- with a `tag` and a `get` and `set` that read and make the choice through
+-- `current` and `choose` rather than a key written by hand.
 --
 filetypes.GROUPS = {
   { "Documents", { "txt", "md", "write", "pdf", "html", "htm", "mhtml", "mht", "lua", "conf", "log" } },
@@ -299,91 +403,86 @@ filetypes.GROUPS = {
   { "Kosmos", { "zip", "launcher", "favorite", "automation" } },
 }
 
+-- The second spelling of a type, and the first it shares a row with.
+filetypes.SPELLINGS = { jpeg = "jpg", htm = "html", mht = "mhtml", smc = "sfc",
+                        aif = "aiff", oga = "ogg" }
+
 -- What only a sentence says about a type: opening a Lua file runs it.
 local TOLD = {
-  lua = "Opening runs it; this is what Edit uses",
+  lua = "Opening runs it; Edit uses this",
   launcher = "Opening starts it; Edit uses this",
-  favorite = "A page kept in /Home/Favorites; opening shows it",
   zip = "Opening extracts it",
-  automation = "Opening runs it; Automations shows and edits it",
+  automation = "Opening runs it",
 }
+
+-- Every type the page lists: what something opens, what a group names and
+-- what has a name of its own.
+local function known_types(all)
+  local out, seen = {}, {}
+
+  local function add(ext)
+    if not seen[ext] then seen[ext] = true out[#out + 1] = ext end
+  end
+
+  for ext in pairs(all) do add(ext) end
+  for _, g in ipairs(filetypes.GROUPS) do
+    for _, ext in ipairs(g[2]) do add(ext) end
+  end
+  for ext in pairs(filetypes.names) do add(ext) end
+
+  return seen
+end
 
 function filetypes.page(store, read, filter)
   local all = filetypes.table(store)
+  local apps = filetypes.applications(store)
+  local known = known_types(all)
   local placed, out = {}, {}
   local want = filter and tostring(filter):lower():gsub("^%s*%.?", "")
                                             :gsub("%s+$", "") or ""
 
+  local name_of = {}
+
+  for _, app in ipairs(apps) do name_of[app.program] = app.name end
+
+  local function called(program)
+    return name_of[program] or filetypes.app_name(program)
+  end
+
   local function row(ext)
-    local list = all[ext]
-    local names = {}
+    local list = all[ext] or {}
+    local default = list[1] or ""
+    local keys = { ext }
+    local choices, mine = {}, {}
 
-    for i, program in ipairs(list) do names[i] = filetypes.app_name(program) end
+    if #list == 0 then choices[1] = { "", "None" } end
 
-    local others = {}
-
-    for i = 2, #names do others[#others + 1] = names[i] end
-
-    return {
-      category = "filetypes", tag = "." .. ext, keys = { ext },
-      label = filetypes.names[ext] or (ext:upper() .. " file"),
-      notes = { TOLD[ext], (#others > 0)
-                and (table.concat(others, " and ") .. " can open it too")
-                or nil },
-      kind = (#list > 1) and "choice" or "value",
-      file = filetypes.CHOICES, key = ext, default = list[1],
-      value = names[1], openers = list, names = names,
-    }
-  end
-
-  local function same(a, b)
-    return a.label == b.label and table.concat(a.openers, ",")
-           == table.concat(b.openers, ",")
-  end
-
-  local function wanted(r)
-    if want == "" then return true end
-
-    local words = { r.label:lower() }
-
-    for _, k in ipairs(r.keys) do words[#words + 1] = k end
-    for _, n in ipairs(r.names) do words[#words + 1] = n:lower() end
-
-    for _, w in ipairs(words) do
-      if w:find(want, 1, true) then return true end
+    for _, program in ipairs(list) do
+      choices[#choices + 1] = { program, called(program) }
+      mine[program] = true
     end
 
-    return false
-  end
+    local offered = #choices
 
-  local function finish(r)
-    -- The second spelling of a shared row, said first, as the drawing does.
-    local lines = {}
-
-    if #r.keys > 1 then
-      local also = {}
-
-      for i = 2, #r.keys do also[#also + 1] = "." .. r.keys[i] end
-
-      lines[#lines + 1] = table.concat(also, ", ") .. " the same"
-    end
-
-    for i = 1, 2 do
-      if r.notes[i] then lines[#lines + 1] = r.notes[i] end
-    end
-
-    r.note = (#lines > 0) and table.concat(lines, " · ") or nil
-    r.notes = nil
-
-    if r.kind == "choice" then
-      r.choices = {}
-
-      for i, program in ipairs(r.openers) do
-        r.choices[i] = { program, r.names[i] }
+    for _, app in ipairs(apps) do
+      if not mine[app.program] then
+        choices[#choices + 1] = { app.program, app.name, section = app.section }
       end
     end
 
-    local keys = r.keys
+    local r = {
+      category = "filetypes", tag = "." .. ext, keys = keys,
+      label = filetypes.names[ext] or (ext:upper() .. " file"),
+      kind = "choice", file = filetypes.CHOICES, key = ext,
+      default = default, default_name = list[1] and called(list[1]) or "None",
+      choices = choices, offered = offered, openers = list,
+    }
+
+    r.current = filetypes.current(ext, store, read) or ""
+    r.value = r.current
+    r.changed = r.current ~= default
+
+    r.get = function(rd) return filetypes.current(ext, store, rd) or "" end
 
     r.set = function(program)
       for _, k in ipairs(keys) do
@@ -395,22 +494,67 @@ function filetypes.page(store, read, filter)
       return true
     end
 
+    r.reset = function() return r.set(nil) end
+
     return r
   end
+
+  local function wanted(r)
+    if want == "" then return true end
+
+    local words = { r.label:lower() }
+
+    for _, k in ipairs(r.keys) do words[#words + 1] = k end
+    for _, p in ipairs(r.openers) do words[#words + 1] = called(p):lower() end
+    if r.current ~= "" then words[#words + 1] = called(r.current):lower() end
+
+    for _, w in ipairs(words) do
+      if w:find(want, 1, true) then return true end
+    end
+
+    return false
+  end
+
+  local function finish(r)
+    local lines = {}
+
+    if #r.keys > 1 then
+      local also = {}
+
+      for i = 2, #r.keys do also[#also + 1] = "." .. r.keys[i] end
+
+      lines[#lines + 1] = "Also " .. table.concat(also, ", ")
+    end
+
+    lines[#lines + 1] = TOLD[r.key]
+
+    -- A changed row says so, by naming what it would otherwise be.
+    if r.changed then lines[#lines + 1] = "Default: " .. r.default_name end
+
+    r.note = (#lines > 0) and table.concat(lines, " · ") or nil
+
+    return r
+  end
+
+  local rows_of = {}
 
   local function group(name, exts)
     local rows = {}
 
     for _, ext in ipairs(exts) do
-      if all[ext] and not placed[ext] then
+      local first = filetypes.SPELLINGS[ext]
+
+      if known[ext] and not placed[ext] then
         placed[ext] = true
 
-        local r = row(ext)
-        local last = rows[#rows]
+        if first and rows_of[first] then
+          local keys = rows_of[first].keys
 
-        if last and same(last, r) then
-          last.keys[#last.keys + 1] = ext
+          keys[#keys + 1] = ext
         else
+          local r = row(ext)
+
+          rows_of[ext] = r
           rows[#rows + 1] = r
         end
       end
@@ -429,10 +573,10 @@ function filetypes.page(store, read, filter)
 
   for _, g in ipairs(filetypes.GROUPS) do group(g[1], g[2]) end
 
-  -- Whatever an application opens that no group names, last.
+  -- Whatever else is known that no group names, last.
   local rest = {}
 
-  for ext in pairs(all) do
+  for ext in pairs(known) do
     if not placed[ext] then rest[#rest + 1] = ext end
   end
 
@@ -456,27 +600,23 @@ local APP_NAMES = {
   snes = "Super Nintendo", doom = "Doom",
 }
 
-function filetypes.app_name(program)
+-- `title`, when the caller has it, is what the application's header says
+-- it is called (`kosmos: name`), and wins over a name made from its file.
+function filetypes.app_name(program, title)
   program = tostring(program or "")
 
   return APP_NAMES[program]
+         or (title and title ~= "" and tostring(title))
          or (program:sub(1, 1):upper() .. program:sub(2))
 end
 
+-- The person's choice first, while it is still an application here - read
+-- from the file each time, so a choice made in Preferences is what the
+-- next file opened opens in - and the default after.
 function filetypes.opener(path, attrs, store, read)
   local kind = filetypes.kind_of(path, attrs)
-  local list = kind and filetypes.openers(kind, store) or {}
 
-  if #list == 0 then return nil end
-
-  -- The person's choice, while it still opens the type.
-  local chosen = filetypes.choices(read)[kind]
-
-  for _, one in ipairs(list) do
-    if one == chosen then return chosen end
-  end
-
-  return list[1]
+  return kind and filetypes.current(kind, store, read) or nil
 end
 
 --

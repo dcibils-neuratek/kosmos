@@ -221,8 +221,37 @@ static unsigned extended_code(uint8_t scan)
     case 0x20: return KEY_MUTE;
     case 0x2e: return KEY_VOLUMEDOWN;
     case 0x30: return KEY_VOLUMEUP;
+    /*
+     * And the media keys, e0 19 next, e0 10 previous, e0 22 play and e0 24
+     * stop - scan code set 1's, which QEMU's PS/2 keyboard sends for
+     * `audionext`, `audioprev`, `audioplay` and `audiostop`, and which
+     * `run_mediakeys.py` presses.
+     */
+    case 0x19: return KEY_NEXTSONG;
+    case 0x10: return KEY_PREVIOUSSONG;
+    case 0x22: return KEY_PLAYPAUSE;
+    case 0x24: return KEY_STOPCD;
+    /*
+     * Print Screen sends e0 2a e0 37 and lets go with e0 b7 e0 aa - its own
+     * code behind a "fake shift" that PC keyboards add so that old programs
+     * read it right. The 37 is the key; the 2a is answered by `fake_shift`
+     * below and dropped. QEMU's PS/2 keyboard sent exactly these bytes, and
+     * this driver dropped Print Screen until 0.12.187 (`testing.md`).
+     */
+    case 0x37: return KEY_SYSRQ;
     default:   return 0;
     }
+}
+
+/*
+ * The shifts a keyboard adds around Print Screen and, with Num Lock on or a
+ * Shift held, around the arrows and their neighbours: e0 2a and e0 36,
+ * down and up. They are not keys anybody pressed, and the real shifts
+ * arrive without the e0.
+ */
+static bool fake_shift(uint8_t scan)
+{
+    return scan == 0x2a || scan == 0x36;
 }
 
 static bool shift;
@@ -510,6 +539,11 @@ static void kbd_byte(uint8_t b)
 
     if (escaped) {
         escaped = false;
+
+        if (fake_shift(b)) {
+            return;
+        }
+
         code = extended_code(b);
 
         if (code == 0) {

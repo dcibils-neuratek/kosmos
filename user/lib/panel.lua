@@ -170,7 +170,7 @@ local function open(spec, mode)
     listing.items    = shown
     listing.selected = 1
     listing.top      = 1
-    status.text      = (#shown == 0) and (mode == "folder" and "no folders in it" or "empty")
+    status.text      = (#shown == 0) and (mode == "folder" and "No folders" or "Empty folder")
                        or ""
     told()
   end
@@ -222,12 +222,12 @@ local function open(spec, mode)
       local chosen = tostring(name.text or ""):match("^%s*(.-)%s*$")
 
       if chosen == "" then
-        status.text = "a name is needed"
+        status.text = "Type a name"
         return
       end
 
       if chosen:find("/") then
-        status.text = "a name, not a path - use the list to choose where"
+        status.text = "A name can't contain /"
         return
       end
 
@@ -235,7 +235,7 @@ local function open(spec, mode)
     end
 
     name = ui.field{ x = 12, y = H - FOOT + 10, w = W - 24 - 2 * 104, h = 24,
-                     text = spec.name or "untitled",
+                     text = spec.name or "Untitled",
                      on_enter = function() save() end }
     win:add(name)
 

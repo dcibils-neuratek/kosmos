@@ -301,7 +301,7 @@ static bool in_view(const struct source_entry *e, enum view v)
 
 /*
  * **Folders** (`roadmap.md` 6s c3b). A store is flat - each entry one name,
- * `ui.lua` or `luacheck/check.lua` or `themes/Plex.theme` - and it used to
+ * `ui.lua` or `luacheck/check.lua` or `themes/Studio.theme` - and it used to
  * be listed flat, so `ls /Kosmos/Libraries` said `luacheck/check.lua` as
  * though that were one name. A folder is now the first part of the names
  * below it, listed once, and a path naming one answers as a directory.
@@ -537,7 +537,7 @@ static void fill_attrs(const struct source_entry *e, struct bin_reply *rep)
     rep->size = (uint32_t)e->length;
 
     /* What it is, said as it is (`roadmap.md` 6s c3b): a file that is not
-     * Lua - a look, `Plex.theme` - is a file, and a library is a library.
+     * Lua - a look, `Studio.theme` - is a file, and a library is a library.
      * Both used to report `program`, which is what the rest of this reads
      * a header for. */
     {

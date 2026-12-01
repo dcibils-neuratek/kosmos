@@ -173,8 +173,8 @@ local PER_MS = math.max(1, ((fs.read("/Devices/cpu") or {}).counter_hz or 625000
 local act = {}                        -- filled in below, before any opens
 
 local function zoom_label()
-  if fit == "width" then return "Fit width" end
-  if fit == "page" then return "Fit page" end
+  if fit == "width" then return "Fit Width" end
+  if fit == "page" then return "Fit Page" end
   return pct .. "%"
 end
 
@@ -182,18 +182,18 @@ local function shown_pct() return math.floor(scale / ACTUAL * 100 + 0.5) end
 
 local function view_items()
   return {
-    { text = "Zoom in", hint = "Ctrl +", on_choose = function() act.zoom_by(1) end },
-    { text = "Zoom out", hint = "Ctrl -", on_choose = function() act.zoom_by(-1) end },
+    { text = "Zoom In", hint = "Ctrl +", on_choose = function() act.zoom_by(1) end },
+    { text = "Zoom Out", hint = "Ctrl -", on_choose = function() act.zoom_by(-1) end },
     { separator = true },
-    { text = "Fit width", hint = "Ctrl 0", mark = fit == "width",
+    { text = "Fit Width", hint = "Ctrl 0", mark = fit == "width",
       on_choose = function() act.fit("width") end },
-    { text = "Fit page", mark = fit == "page", on_choose = function() act.fit("page") end },
-    { text = "Actual size", hint = "Ctrl 1", mark = (fit == nil and pct == 100),
+    { text = "Fit Page", mark = fit == "page", on_choose = function() act.fit("page") end },
+    { text = "Actual Size", hint = "Ctrl 1", mark = (fit == nil and pct == 100),
       on_choose = function() act.step(100) end },
     { separator = true },
-    { text = "The whole document, scrolled", mark = not single,
+    { text = "Continuous", mark = not single,
       on_choose = function() act.single(false) end },
-    { text = "One page at a time", mark = single,
+    { text = "Single Page", mark = single,
       on_choose = function() act.single(true) end },
     { separator = true },
     { text = "Sidebar", hint = "Ctrl B", mark = sidebar,
@@ -208,17 +208,17 @@ local function go_items()
   local n = doc and #doc.pages or 0
 
   return {
-    { text = "Next page", hint = ".", disabled = current >= n or nil,
+    { text = "Next Page", hint = ".", disabled = current >= n or nil,
       on_choose = function() act.go(current + 1) end },
-    { text = "Previous page", hint = ",", disabled = current <= 1 or nil,
+    { text = "Previous Page", hint = ",", disabled = current <= 1 or nil,
       on_choose = function() act.go(current - 1) end },
     { separator = true },
-    { text = "First page", hint = "Home", disabled = n == 0 or nil,
+    { text = "First Page", hint = "Home", disabled = n == 0 or nil,
       on_choose = function() act.jump(1) end },
-    { text = "Last page", hint = "End", disabled = n == 0 or nil,
+    { text = "Last Page", hint = "End", disabled = n == 0 or nil,
       on_choose = function() act.jump(n) end },
     { separator = true },
-    { text = "Go to page...", hint = "Ctrl G", disabled = n == 0 or nil,
+    { text = "Go to Page", hint = "Ctrl G", disabled = n == 0 or nil,
       on_choose = function() act.goto_focus() end },
     { text = "Back", hint = "Alt Left", disabled = #history == 0 or nil,
       on_choose = function() act.back() end },
@@ -228,8 +228,8 @@ end
 local MENUS = {
   { title = "File", items = function()
       return {
-        { text = "Open...", hint = "Ctrl O", on_choose = function() act.choose() end },
-        { text = "Open recent",
+        { text = "Open\u{2026}", hint = "Ctrl O", on_choose = function() act.choose() end },
+        { text = "Open Recent",
           submenu = recentdocs.items(recent, function(p) act.open(p) end) },
         { separator = true },
         { text = "Close", hint = "Ctrl W", on_choose = function() act.close() end },
@@ -242,14 +242,14 @@ local MENUS = {
         { text = "Copy", hint = "Ctrl C",
           disabled = not (selection and #selection.runs > 0) or nil,
           on_choose = function() act.copy() end },
-        { text = "Select all on this page", hint = "Ctrl A", disabled = not doc or nil,
+        { text = "Select All", hint = "Ctrl A", disabled = not doc or nil,
           on_choose = function() act.select_page() end },
         { separator = true },
         { text = "Find", hint = "Ctrl F", disabled = not doc or nil,
           on_choose = function() act.find_focus() end },
-        { text = "Find next", hint = "Return", disabled = not found or nil,
+        { text = "Find Next", hint = "Return", disabled = not found or nil,
           on_choose = function() act.find_step(1) end },
-        { text = "Find previous", hint = "Shift Return", disabled = not found or nil,
+        { text = "Find Previous", hint = "Shift Return", disabled = not found or nil,
           on_choose = function() act.find_step(-1) end },
       }
     end },
@@ -602,7 +602,7 @@ local function find_some()
     for _ in pairs(find.by_page) do pages = pages + 1 end
 
     if find.chars == 0 then
-      said = "this document has no text to find in - a scan, perhaps"
+      said = "No searchable text"
     end
 
     print(("pdfview: found %q %d times on %d pages%s"):format(find.query, #find.matches, pages,
@@ -735,6 +735,7 @@ local forward = { icon = "forward" }
 local pagebox = { w = 52, h = 30 }
 local zoombox = { w = 128, h = 30 }
 local findbox = { w = 220, h = 30 }
+local open_button = { text = "Open\u{2026}", go = true }
 local tabs = { items = { { text = "Pages" }, { text = "Contents" } } }
 
 -- The tabs, with Found among them while there is something to find.
@@ -747,6 +748,8 @@ local TAB_OF = { "pages", "contents", "found" }
 local controls_said = nil
 
 local function say_controls()
+  if not back.x then return end
+
   local ox, oy = win.origin_x or 0, (win.origin_y or 0) + (win.head_h or 0)
   local key = ("%d,%d,%d"):format(ox, oy, W)
 
@@ -869,9 +872,8 @@ draw_sidebar = function(s, top_y, vh)
   elseif tab == "found" then
     if #find.matches == 0 then
       pk.empty(s, 0, ly, SIDE_W - 1, math.min(lh, 120),
-               find.done and { "No matches", find.chars == 0 and "The document has no text"
-                                                or ("for " .. find.query) }
-                         or { "Looking", "through the pages" })
+               find.done and { find.chars == 0 and "No searchable text" or "No results" }
+                         or { "Searching\u{2026}" })
     else
       local first = side_top // ROW_H + 1
 
@@ -899,8 +901,7 @@ draw_sidebar = function(s, top_y, vh)
       end
     end
   elseif #contents == 0 then
-    pk.empty(s, 0, ly, SIDE_W - 1, math.min(lh, 120), { "No contents",
-                                                         "This document has none" })
+    pk.empty(s, 0, ly, SIDE_W - 1, math.min(lh, 120), { "No table of contents" })
   else
     local lit = contents_at()
     local first = side_top // ROW_H + 1
@@ -941,36 +942,43 @@ local function frame()
   toggle.disabled = W < NARROW
   pk.iconbutton(s, toggle)
 
-  back.x, back.y = 48, cy + 2
-  back.disabled = (not doc) or current <= 1
-  pk.iconbutton(s, back)
-
-  forward.x, forward.y = 76, cy + 2
-  forward.disabled = (not doc) or current >= n
-  pk.iconbutton(s, forward)
-
-  pagebox.x, pagebox.y = 112, cy
-  pk.field(s, pagebox, focus == "page")
-
-  local number = focus == "page" and (page_typed .. "|") or (doc and tostring(current) or "-")
   local ty = cy + (30 - gfx.height()) // 2
 
-  s:text(pagebox.x + (pagebox.w - gfx.measure(number)) // 2, ty, number, theme.text, nil, "ui")
+  -- With no document there is no page to be on: the page controls, the
+  -- zoom and Find are not drawn, and not there to press.
+  if not doc then
+    back.x, forward.x, pagebox.x, zoombox.x, findbox.x = nil, nil, nil, nil, nil
+  else
+    back.x, back.y = 48, cy + 2
+    back.disabled = current <= 1
+    pk.iconbutton(s, back)
 
-  local count = "of " .. n
-  s:text(pagebox.x + pagebox.w + 8, ty, count, theme.text_dim, nil, "ui")
+    forward.x, forward.y = 76, cy + 2
+    forward.disabled = current >= n
+    pk.iconbutton(s, forward)
 
-  zoombox.x = pagebox.x + pagebox.w + 8 + gfx.measure(count) + 18
-  zoombox.y = cy
-  zoombox.text = zoom_label()
-  pk.chooser(s, zoombox)
+    pagebox.x, pagebox.y = 112, cy
+    pk.field(s, pagebox, focus == "page")
 
-  -- Find, at the header's right end: the words, and how many were found
-  -- and which one this is.
-  findbox.w = math.min(FIND_W, W - (zoombox.x + zoombox.w) - 24)
-  findbox.x, findbox.y, findbox.h = W - findbox.w - 12, cy, 30
+    local number = focus == "page" and (page_typed .. "|") or tostring(current)
 
-  if findbox.w >= 90 then
+    s:text(pagebox.x + (pagebox.w - gfx.measure(number)) // 2, ty, number, theme.text, nil, "ui")
+
+    local count = "of " .. n
+    s:text(pagebox.x + pagebox.w + 8, ty, count, theme.text_dim, nil, "ui")
+
+    zoombox.x = pagebox.x + pagebox.w + 8 + gfx.measure(count) + 18
+    zoombox.y = cy
+    zoombox.text = zoom_label()
+    pk.chooser(s, zoombox)
+
+    -- Find, at the header's right end: the words, and how many were found
+    -- and which one this is.
+    findbox.w = math.min(FIND_W, W - (zoombox.x + zoombox.w) - 24)
+    findbox.x, findbox.y, findbox.h = W - findbox.w - 12, cy, 30
+  end
+
+  if doc and findbox.w >= 90 then
     pk.field(s, findbox, focus == "find")
     pk.icon(s, "search", findbox.x + 9, cy + 8, theme.text_dim)
 
@@ -979,7 +987,7 @@ local function frame()
     if find.query ~= "" then
       local k = find.current and match_index(find.current)
 
-      if find.done and #find.matches == 0 then tally = "none"
+      if find.done and #find.matches == 0 then tally = "No results"
       elseif k then tally = ("%d of %d"):format(k, #find.matches)
       else tally = tostring(#find.matches) end
 
@@ -1004,10 +1012,14 @@ local function frame()
   s:fill(dx, top_y, vw, vh, desk_colour())
 
   if doc then
+    open_button.x = nil
     for _, i in ipairs(in_view()) do draw_page(s, i, dx, top_y, vw, vh) end
   else
-    pk.empty(s, dx, top_y, vw, vh, { "No document open",
-                                      "File, Open... or Ctrl O, or a PDF from Tracker" })
+    pk.empty(s, dx, top_y - 40, vw, vh, { "No document open" })
+    open_button.w = open_button.w or pk.button_width(open_button.text)
+    open_button.x = dx + (vw - open_button.w) // 2
+    open_button.y = top_y + vh // 2 - 6
+    pk.button(s, open_button)
   end
 
   -- The scroll bar: its thumb as long as the view is of the whole.
@@ -1471,9 +1483,9 @@ end
 local function zoom_menu()
   local items = {}
 
-  items[#items + 1] = { text = "Fit width", mark = fit == "width",
+  items[#items + 1] = { text = "Fit Width", mark = fit == "width",
                         on_choose = function() act.fit("width") end }
-  items[#items + 1] = { text = "Fit page", mark = fit == "page",
+  items[#items + 1] = { text = "Fit Page", mark = fit == "page",
                         on_choose = function() act.fit("page") end }
   items[#items + 1] = { separator = true }
 
@@ -1738,6 +1750,11 @@ local function press(x, y)
       zoom_menu()
     end
 
+    return
+  end
+
+  if not doc and pk.inside(open_button, x, y) then
+    pk.hold(open_button, function() act.choose() end)
     return
   end
 

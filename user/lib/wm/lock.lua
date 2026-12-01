@@ -60,6 +60,7 @@ return function(ctx)
     named = false,                  -- the machine has a person: a name is asked too (D16)
     picture = "",                   -- their picture's name, shown above the fields (D17)
     name = "",                      -- the name typed, in the clear: it is not a secret
+    person = "",                    -- the one person's user name, filled in for them
     focus = 2,                      -- 1 the name, 2 the password
     checking = false,
     said = "",                      -- under the field
@@ -70,7 +71,7 @@ return function(ctx)
     after = nil,                    -- what runs at the first unlock: the desktop
     buttons = {},                   -- Restart and Shut Down, where drawn
     hover = nil,
-    idle_minutes = 10,
+    idle_minutes = 0,               -- Never unless chosen (D19)
     last_touch = sys.ticks(),
     holds = {},                     -- windows holding the idle lock off
     mode = "lock",                  -- or "set": the first-password sheet
@@ -99,6 +100,7 @@ return function(ctx)
     L.state = r.state
     L.named = r.named and true or false
     L.picture = r.picture or ""
+    L.person = r.name or ""
     return r
   end
 
@@ -240,7 +242,7 @@ return function(ctx)
   -- After the fields, the two tick boxes, which Tab reaches too and Space
   -- ticks (D18).
   local SHEET_KEYS = { "picture", "full", "user", "secret", "secret", "hint", "at_boot", "dont_ask" }
-  local SHEET_LABELS = { "Picture", "Full name", "User name", "Password", "Again", "Hint (optional)" }
+  local SHEET_LABELS = { "Picture", "Full name", "User name", "Password", "Confirm password", "Hint (optional)" }
   local FIELDS_N = #SHEET_LABELS
   local SHEET_N = #SHEET_KEYS
   local PIC = px(40)
@@ -355,7 +357,7 @@ return function(ctx)
     if sh.said ~= "" then
       centred(s, sh.said, by + box + px(20), INK, face_ui)
     elseif sh.at_boot then
-      centred(s, "Anyone with this disk can then read the passwords Kosmos keeps.",
+      centred(s, "Anyone with the disk can read your saved passwords.",
               by + box + px(20), SOFT, face_ui)
     end
 
@@ -364,7 +366,7 @@ return function(ctx)
     local bx = last.x + last.w - 2 * bw - px(16)
     local byb = by + box + px(56)
 
-    for _, b in ipairs({ { "not_now", "Not now" }, { "set", "Continue" } }) do
+    for _, b in ipairs({ { "not_now", "Not Now" }, { "set", "Continue" } }) do
       local lit = L.hover == b[1]
       local fill = b[1] == "set" and (lit and 0xff5b8de8 or 0xff4a7bd6) or (lit and 0x40ffffff or 0x26ffffff)
       local tw = gfx.measure(b[2], face_ui)
@@ -387,24 +389,22 @@ return function(ctx)
   -- button that does it.
   --
   local ASKS = {
-    change = { title = "Change the password",
-               says = { "The keyring is sealed again under the new one.",
-                        "Nothing in it changes." },
-               fields = { "Old password", "New password", "Again" }, hint = true,
+    change = { title = "Change Password",
+               says = { "Your saved passwords are kept." },
+               fields = { "Current password", "New password", "Confirm password" }, hint = true,
                button = "Change", op = OP_CHANGE },
     remove = { title = "Remove the password?",
-               says = { "Anyone at this keyboard will have the desktop, and the",
-                        "keyring's key goes back on the disk beside the keyring." },
+               says = { "Anyone at this computer can use it, and anyone with",
+                        "the disk can read your saved passwords." },
                fields = { "Password" }, button = "Remove", op = OP_REMOVE },
     at_boot_on = { title = "Sign in automatically?",
-                   says = { "Kosmos will start without asking the password. Anyone with",
-                            "this disk can then read the passwords Kosmos keeps.",
-                            "Super+L still asks." },
+                   says = { "Kosmos will start without asking for a password.",
+                            "Anyone with the disk can read your saved passwords.",
+                            "Super+L still locks the screen." },
                    fields = { "Password" }, button = "Turn On", op = OP_AT_BOOT,
                    at_boot = true },
-    at_boot_off = { title = "Ask the password at start?",
-                    says = { "The keyring's key goes from the disk, and the password",
-                             "is asked every time Kosmos starts." },
+    at_boot_off = { title = "Ask for Password at Startup?",
+                    says = { "Kosmos will ask for your password every time it starts." },
                     fields = { "Password" }, button = "Turn Off", op = OP_AT_BOOT,
                     at_boot = false },
   }
@@ -551,7 +551,7 @@ return function(ctx)
     local cy = fy + FIELD_H // 2
 
     if L.checking then
-      centred(s, "Checking...", cy - gfx.height(face_ui) // 2, INK, face_ui)
+      centred(s, "Checking…", cy - gfx.height(face_ui) // 2, INK, face_ui)
     elseif n == 0 then
       local prompt = (L.state == NONE) and "Press Return to unlock" or "Password"
 
@@ -638,7 +638,9 @@ return function(ctx)
               and { fields = { crypto.secret(), crypto.secret() }, hint = "", focus = 2,
                     full = "", user = "", user_typed = false,
                     picture = sys.ticks() % #PICTURES + 1,
-                    at_boot = false, dont_ask = false, said = "" } or nil
+                    -- Ticked unless untouched (D19): one person at home signs in
+                    -- at boot, and asking every time is what they opt into.
+                    at_boot = true, dont_ask = false, said = "" } or nil
     L.ask = nil
     if L.mode == "ask" then
       local spec = ASKS[what]
@@ -647,7 +649,10 @@ return function(ctx)
       for i = 1, #spec.fields do fields[i] = crypto.secret() end
       L.ask = { what = what, spec = spec, fields = fields, hint = "", focus = 1, said = "" }
     end
-    L.name, L.focus = "", L.named and 1 or 2
+    -- There is one person, so their name is filled in and the password is
+    -- what is asked (Diego, 1 December 2026); the name stays editable.
+    L.name = L.named and L.person or ""
+    L.focus = (L.named and L.name == "") and 1 or 2
     L.active, OUT.locked = true, true
     L.checking, L.said, L.hint, L.hover = false, "", "", nil
     L.minute = -1
@@ -783,7 +788,7 @@ return function(ctx)
       if not ok or type(r) ~= "table" then
         sh.said = "The keyring did not answer"
       elseif r.error == 0 then
-        L.checking, sh.said = true, "Setting the password..."
+        L.checking, sh.said = true, "Setting password…"
       elseif r.error == ERR_NO_DISK then
         sh.said = "This machine has no disk to keep a password on"
       elseif r.error == ERR_BAD_NAME then
@@ -826,7 +831,7 @@ return function(ctx)
       if not ok or type(r) ~= "table" then
         a.said = "The keyring did not answer"
       elseif r.error == 0 then
-        L.checking, a.said = true, "Checking..."
+        L.checking, a.said = true, "Checking…"
       elseif r.error == ERR_WAIT then
         a.said = ("Too many wrong tries; try again in %d s"):format(r.wait)
       else

@@ -42,16 +42,16 @@ function M.techno()
   local s = E.newSong()
   s.bpm, s.swing = 132, 0
   local T = s.tracks
-  T[1] = E.newTrack("KICK", "drum", 1, 1); T[2] = E.newTrack("TOPS", "drum", 2, 1)
-  T[3] = E.newTrack("BASS", "synth", 3, 1); T[4] = E.newTrack("ACID", "synth", 4, 3)
-  T[5] = E.newTrack("STAB", "synth", 5, 8); T[6] = E.newTrack("LEAD", "synth", 6, 10)
-  T[7] = E.newTrack("PAD", "synth", 7, 14); T[8] = E.newTrack("RISER", "synth", 8, 16)
+  T[1] = E.newTrack("Kick", "drum", 1, 1); T[2] = E.newTrack("Tops", "drum", 2, 1)
+  T[3] = E.newTrack("Bass", "synth", 3, 1); T[4] = E.newTrack("Acid", "synth", 4, 3)
+  T[5] = E.newTrack("Stab", "synth", 5, 8); T[6] = E.newTrack("Lead", "synth", 6, 10)
+  T[7] = E.newTrack("Pad", "synth", 7, 14); T[8] = E.newTrack("Riser", "synth", 8, 16)
   mix(T[1], 0.7); mix(T[2], 0.6, 0, 0.08)
   mix(T[3], 0.72, 0, 0, 0.75); mix(T[4], 0.58, 0.28, 0.05, 0.3, -0.15)
   mix(T[5], 0.6, 0.5, 0.3, 0.4, 0.2); mix(T[6], 0.64, 0.45, 0.25, 0.3, 0.1)
   mix(T[7], 0.55, 0, 0.55, 0.65); mix(T[8], 0.5, 0.2, 0.45)
   s.fx.dTime, s.fx.dFb, s.fx.rSize = 2, 0.5, 0.82
-  s.scenes = { "INTRO", "KICK IN", "ACID", "BREAK", "PEAK", "PEAK 2", "OUTRO", "SCENE 8" }
+  s.scenes = { "Intro", "Kick in", "Acid", "Break", "Peak", "Peak 2", "Outro", "Scene 8" }
 
   local kick = drum("4x4", 16, { [1] = "X...X...X...X..." })
   local kickClap = drum("4x4+Clap", 32, { [1] = "X...X...X...X...", [3] = "....x.......x..." })
@@ -108,16 +108,16 @@ function M.house()
   local s = E.newSong()
   s.bpm, s.swing = 124, 0.16
   local T = s.tracks
-  T[1] = E.newTrack("KICK", "drum", 1, 3); T[2] = E.newTrack("TOPS", "drum", 2, 3)
-  T[3] = E.newTrack("BASS", "synth", 3, 6); T[4] = E.newTrack("KEYS", "synth", 4, 9)
-  T[5] = E.newTrack("PAD", "synth", 5, 13); T[6] = E.newTrack("LEAD", "synth", 6, 10)
-  T[7] = E.newTrack("ARP", "synth", 7, 12); T[8] = E.newTrack("RISER", "synth", 8, 16)
+  T[1] = E.newTrack("Kick", "drum", 1, 3); T[2] = E.newTrack("Tops", "drum", 2, 3)
+  T[3] = E.newTrack("Bass", "synth", 3, 6); T[4] = E.newTrack("Keys", "synth", 4, 9)
+  T[5] = E.newTrack("Pad", "synth", 5, 13); T[6] = E.newTrack("Lead", "synth", 6, 10)
+  T[7] = E.newTrack("Arp", "synth", 7, 12); T[8] = E.newTrack("Riser", "synth", 8, 16)
   mix(T[1], 0.7); mix(T[2], 0.6, 0, 0.1)
   mix(T[3], 0.7, 0, 0, 0.7); mix(T[4], 0.62, 0.22, 0.3, 0.35, -0.1)
   mix(T[5], 0.5, 0, 0.5, 0.6); mix(T[6], 0.66, 0.4, 0.3, 0.2, 0.15)
   mix(T[7], 0.55, 0.45, 0.3, 0.3, -0.3); mix(T[8], 0.45, 0.2, 0.45)
   s.fx.dTime, s.fx.dFb, s.fx.rSize = 2, 0.42, 0.7
-  s.scenes = { "INTRO", "GROOVE", "KEYS", "BREAK", "DROP", "FULL", "OUTRO", "SCENE 8" }
+  s.scenes = { "Intro", "Groove", "Keys", "Break", "Drop", "Full", "Outro", "Scene 8" }
 
   local kick = drum("4 Floor", 16, { [1] = "X...X...X...X..." })
   local kickClap = drum("Kick+Clap", 16, { [1] = "X...X...X...X...", [3] = "....X.......X..." })

@@ -882,9 +882,9 @@ local function draw_header(s)
 
   -- From the right: the dots, Render, the shading.
   local more = control("more", right - 26, (HEAD - 1 - 26) // 2, 26, 26)
-  local keys_w = 12 + gfx.measure("Keys") + 8 + gfx.measure("?", small) + 12
+  local keys_w = 12 + gfx.measure("Keys") + 12
   local keysb = control("keys", more.x - L.head_gap - keys_w, cy, keys_w, 31)
-  local render_w = pk.button_width("Render F12") + 4
+  local render_w = pk.button_width("Render") + 4
   local render = control("render", keysb.x - L.head_gap - render_w, cy, render_w, 31)
 
   local shade_parts = {
@@ -909,34 +909,28 @@ local function draw_header(s)
   local title_end = pk.header(s, 0, 0, W, "Cafesa3D", FILE.name, shade_x)
 
   local x = title_end + 18
-  x = x + segmented(s, x, (HEAD - 1 - 31) // 2,
-                    { { name = "object", text = "Object", on = true },
-                      { name = "edit", text = "Edit", disabled = true } }) + 6
 
-  -- Add, with its key.
-  local add_w = pk.button_width("Add") + 22 + gfx.measure("Shift A", small) + 8
+  -- Add. The keys are on the Keys sheet, not on the buttons
+  -- (`docs/uireview.md`, rule 7).
+  local add_w = pk.button_width("Add") + 22
   local addb = control("add", x, cy, add_w, 31)
 
   pk.button(s, { x = addb.x, y = addb.y, w = addb.w, text = "", pressed = addb.pressed })
   line(s, addb.x + 13, addb.y + 15.5, addb.x + 22, addb.y + 15.5, theme.text)
   line(s, addb.x + 17.5, addb.y + 11, addb.x + 17.5, addb.y + 20, theme.text)
   s:text(addb.x + 29, addb.y + (31 - gfx.height()) // 2, "Add", theme.text, nil, "ui")
-  s:text(addb.x + 29 + gfx.measure("Add") + 8, addb.y + (31 - gfx.height(small)) // 2,
-         "Shift A", theme.text_dim, nil, small)
 
-  -- Duplicate, with its key (`roadmap.md` 4l, 5h): Diego, "both" - here, and
-  -- in the selection's menu. Dim while nothing is selected.
-  local dup_w = 12 + gfx.measure("Duplicate") + 8 + gfx.measure("Shift D", small) + 12
+  -- Duplicate (`roadmap.md` 4l, 5h): Diego, "both" - here, and in the
+  -- selection's menu. Dim while nothing is selected.
+  local dup_w = 12 + gfx.measure("Duplicate") + 12
   local db = control("duplicate", addb.x + addb.w + 6, cy, dup_w, 31)
 
   pk.button(s, { x = db.x, y = db.y, w = db.w, text = "", pressed = db.pressed })
   s:text(db.x + 12, db.y + (31 - gfx.height()) // 2, "Duplicate",
          selected and theme.text or theme.text_dim, nil, "ui")
-  s:text(db.x + 12 + gfx.measure("Duplicate") + 8, db.y + (31 - gfx.height(small)) // 2,
-         "Shift D", theme.text_dim, nil, small)
 
-  -- Script, with its key, lit while the panel is open.
-  local script_w = 12 + gfx.measure("Script") + 8 + gfx.measure("Shift F4", small) + 12
+  -- Script, lit while the panel is open.
+  local script_w = 12 + gfx.measure("Script") + 12
   local sb = control("script", db.x + db.w + 6, cy, script_w, 31)
 
   if SCRIPT.open then
@@ -948,8 +942,6 @@ local function draw_header(s)
 
   s:text(sb.x + 12, sb.y + (31 - gfx.height()) // 2, "Script",
          SCRIPT.open and theme.accent or theme.text, nil, "ui")
-  s:text(sb.x + 12 + gfx.measure("Script") + 8, sb.y + (31 - gfx.height(small)) // 2,
-         "Shift F4", theme.text_dim, nil, small)
 
   segmented(s, shade_x, (HEAD - 1 - 31) // 2, shade_parts)
 
@@ -958,9 +950,6 @@ local function draw_header(s)
                render.pressed and theme.lift(theme.accent, -24) or theme.accent, 7)
   s:text(render.x + 12, render.y + (31 - gfx.height()) // 2, "Render",
          theme.text_on, nil, "ui")
-  s:text(render.x + 12 + gfx.measure("Render") + 7,
-         render.y + (31 - gfx.height(small)) // 2, "F12",
-         theme.mix(theme.accent, theme.text_on, 600), nil, small)
 
   -- Keys, lit while the sheet is open.
   if KEYS.open then
@@ -971,8 +960,6 @@ local function draw_header(s)
 
   s:text(keysb.x + 12, keysb.y + (31 - gfx.height()) // 2, "Keys",
          KEYS.open and theme.accent or theme.text, nil, "ui")
-  s:text(keysb.x + 12 + gfx.measure("Keys") + 8, keysb.y + (31 - gfx.height(small)) // 2,
-         "?", theme.text_dim, nil, small)
 
   pk.iconbutton(s, { x = more.x, y = more.y, icon = "more" })
 end
@@ -1035,15 +1022,13 @@ function KEYS.draw(s)
   s:fill_round(x0, y0, w, h, theme.window, 10)
   s:frame_round(x0, y0, w, h, theme.line_soft, 10)
   s:text(x0 + PAD, y0 + PAD - 4, "Keys", theme.text, nil, "ui")
-  s:text(x0 + PAD + gfx.measure("Keys") + 12, y0 + PAD - 2,
-         "? or Esc closes these, or a click anywhere", theme.text_dim, nil, small)
 
   for c, col in ipairs(place) do
     local x = x0 + PAD + (c - 1) * (colw + GAP)
     local y = y0 + PAD + 30
 
     for _, g in ipairs(col) do
-      s:text(x, y + 6, KEYS.GROUPS[g]:upper(), theme.text_dim, nil, tiny)
+      s:text(x, y + 6, KEYS.GROUPS[g], theme.text_dim, nil, tiny)
       y = y + HEAD_H
 
       for _, k in ipairs(rows[g] or {}) do
@@ -1436,22 +1421,28 @@ local function draw_view(s)
     s:text(VX + 14, y, text, lit and VP_INK or colour, nil, small)
   end
 
-  say(ty, modal and modal_line() or view_name, VP_INK)
-  say(ty + step, "Collection | " .. (selected and selected.name or "nothing selected"), VP_DIM)
+  -- What is happening, a line each, and nothing while nothing is: the
+  -- view's name once it is not the usual one, a render while it runs, and
+  -- what was last done to the file (`docs/uireview.md`).
+  local lines = {}
+
+  if modal then
+    lines[#lines + 1] = { modal_line(), VP_INK }
+  elseif view_name ~= VIEW_NAME then
+    lines[#lines + 1] = { view_name, VP_INK }
+  end
 
   if lit and shade.job then
     local passes = shade.job:passes()
-    local secs = (sys.ticks() - shade.t0) / HZ
 
-    say(ty + 2 * step, ("Sample %d/%d \u{b7} %s \u{b7} %d samples a second"):format(
-      passes, RENDER.view_samples, shade.job.gpu and "GPU" or "Processor",
-      secs > 0 and math.floor(passes / secs + 0.5) or 0), VP_DIM)
+    if passes < RENDER.view_samples then
+      lines[#lines + 1] = { ("Rendering %d of %d"):format(passes, RENDER.view_samples), VP_DIM }
+    end
   end
 
-  if FILE.said then say(ty + 3 * step, FILE.said, VP_INK) end
+  if FILE.said then lines[#lines + 1] = { FILE.said, VP_INK } end
 
-  say(VY + VH - 12 - gfx.height(small),
-      "Drag to turn \u{b7} Shift-drag to move \u{b7} scroll to come closer", VP_DIM)
+  for i, l in ipairs(lines) do say(ty + (i - 1) * step, l[1], l[2]) end
 end
 
 --------------------------------------------------------------------------
@@ -1508,14 +1499,14 @@ end
 local function panel_title(s, y, text)
   s:fill(SX, y, SIDE, PANEL_T, theme.mix(theme.sunken, theme.window, 400))
   s:fill(SX, y + PANEL_T - 1, SIDE, 1, theme.line_soft)
-  s:text(SX + 12, y + (PANEL_T - gfx.height(tiny)) // 2, text:upper(),
+  s:text(SX + 12, y + (PANEL_T - gfx.height(tiny)) // 2, text,
          theme.text_dim, nil, tiny)
 end
 
 local function draw_outliner(s)
   s:fill(SX, HEAD, SIDE, H - HEAD - FOOT, theme.sunken)
   s:fill(SX, HEAD, 1, H - HEAD - FOOT, theme.line_soft)
-  panel_title(s, HEAD, "Outliner")
+  panel_title(s, HEAD, "Scene")
 
   local list = OUTLINER.list()
   local y = OUT_Y + 4
@@ -1872,7 +1863,7 @@ local function draw_props(s)
 
     local can, why = gpu_available()
 
-    s:text(x, y + 4, "RENDERER", theme.text_dim, nil, tiny)
+    s:text(x, y + 4, "Render on", theme.text_dim, nil, tiny)
     y = y + gfx.height(tiny) + 10
     y = chip.row(s, x, y, w, {
       { text = "Processor", key = "renderer:Processor", on = not RENDER.gpu,
@@ -1882,27 +1873,25 @@ local function draw_props(s)
     })
 
     if not can then
-      y = note(s, x, y - 4, w, "The GPU cannot be chosen here: " .. tostring(why) .. ".") + 8
-
       if not gpu_said then
         gpu_said = true
         print("cafesa3d: the GPU cannot be chosen: " .. tostring(why))
       end
     end
 
-    s:text(x, y + 4, "INTEGRATOR", theme.text_dim, nil, tiny)
+    s:text(x, y + 4, "Quality", theme.text_dim, nil, tiny)
     y = y + gfx.height(tiny) + 10
     y = chip.row(s, x, y, w, {
-      { text = "Final", key = "integrator:Final", on = not RENDER.preview,
+      { text = "Best", key = "integrator:Final", on = not RENDER.preview,
         go = function() choose.integrator(false) end },
-      { text = "Preview", key = "integrator:Preview", on = RENDER.preview,
+      { text = "Fast", key = "integrator:Preview", on = RENDER.preview,
         go = function() choose.integrator(true) end },
     })
     y = field_row(s, x, y, w, "Samples", { F(RENDER, "samples", nil, "Samples") })
     y = field_row(s, x, y, w, "View samples", { F(RENDER, "view_samples", nil, "View samples") })
     y = field_row(s, x, y, w, "Bounces", { F(RENDER, "bounces", nil, "Bounces") })
 
-    s:text(x, y + 4, "SIZE", theme.text_dim, nil, tiny)
+    s:text(x, y + 4, "Size", theme.text_dim, nil, tiny)
     y = y + gfx.height(tiny) + 10
 
     local sizes = {}
@@ -1915,17 +1904,15 @@ local function draw_props(s)
     end
 
     y = chip.row(s, x, y, w, sizes)
-    y = field_row(s, x, y, w, "Width, height", { F(RENDER, "w", nil, "Width"),
-                                                  F(RENDER, "h", nil, "Height") })
-    note(s, x, y + 4, w, "Final traces as Cycles does; Preview is Whitted's, quicker and harder. The renderer is who traces it - the processor's cores or the GPU's execution units - and the picture is the same either way. Rendered shows the view that way; F12 renders through the camera at this size.")
+    field_row(s, x, y, w, "Width, height", { F(RENDER, "w", nil, "Width"),
+                                             F(RENDER, "h", nil, "Height") })
   elseif tab == "world" then
     y = heading(s, x, y, "World")
-    y = field_row(s, x, y, w, "Zenith", { F(WORLD, "zenith", nil, "Zenith", world, "colour") })
+    y = field_row(s, x, y, w, "Sky", { F(WORLD, "zenith", nil, "Zenith", world, "colour") })
     y = field_row(s, x, y, w, "Horizon", { F(WORLD, "horizon", nil, "Horizon", world, "colour") })
-    y = field_row(s, x, y, w, "Strength", { F(WORLD, "strength", nil, "Strength", world) })
-    note(s, x, y + 4, w, "The light from everywhere that is not a lamp: a sky.")
+    field_row(s, x, y, w, "Strength", { F(WORLD, "strength", nil, "Strength", world) })
   elseif not t then
-    note(s, x, y, w, "Nothing is selected. Click an object in the view, or its name above.")
+    note(s, x, y, w, "Nothing selected")
   elseif tab == "object" then
     y = heading(s, x, y, t.name, kind_glyph(t))
     y = axis_letters(s, x, y, w)
@@ -1942,9 +1929,8 @@ local function draw_props(s)
     else
       y = field_row(s, x, y, w, "Rotation", { "0.0\u{b0}", "0.0\u{b0}", "0.0\u{b0}" })
       y = axis_letters(s, x, y, w)
-      y = field_row(s, x, y, w, "Scale", { "1.000", "1.000", "1.000" })
+      field_row(s, x, y, w, "Scale", { "1.000", "1.000", "1.000" })
     end
-    note(s, x, y + 6, w, "Where the object is, how it is turned and how large - and nothing about its shape, which is in the Data tab.")
   elseif tab == "data" then
     y = heading(s, x, y, KIND_NAME[t.kind], kind_glyph(t))
 
@@ -1992,28 +1978,24 @@ local function draw_props(s)
       y = field_row(s, x, y, w, "Auto smooth", { fmt(t.smooth_angle or 30, 0) .. "\u{b0}" })
     end
 
-    if t.kind == "mesh" then
-      note(s, x, y + 6, w, ("Its own triangles, %d of them, read from the file: the edges between faces that meet at less than the auto smooth angle are drawn round."):format(scene:triangles(t.id)))
-    elseif t.id then
+    if t.kind ~= "mesh" and t.id then
       -- Blender's Shade Flat and Shade Smooth: the facets, or the shape
       -- they stand for - which the ray tracer then traces exactly for a
       -- sphere or a cylinder.
       s:text(x + 96 - gfx.measure("Shading", small), y + (26 - gfx.height(small)) // 2,
              "Shading", theme.text_dim, nil, small)
-      y = chip.row(s, x + 104, y, w - 104, {
+      chip.row(s, x + 104, y, w - 104, {
         { text = "Flat", key = "shade:flat", on = not t.smooth,
           go = function() choose.shading(t, false) end },
         { text = "Smooth", key = "shade:smooth", on = t.smooth,
           go = function() choose.shading(t, true) end },
-      }) - 3
-      note(s, x, y + 6, w, ("What the shape was made with stays editable here until it is edited as a mesh. The view draws its %d triangles."):format(scene:triangles(t.id)))
+      })
     end
   elseif tab == "material" then
     if not t.mat then
       heading(s, x, y, t.name, kind_glyph(t))
       note(s, x, y + gfx.height("title") + 10, w,
-           t.kind == "light" and "A light has no material: its colour and power are in the Data tab."
-           or "A camera has no material.")
+           "No material")
     else
       local m = t.mat
 
@@ -2055,7 +2037,7 @@ local function draw_props(s)
       local tx = m.texture or nil
       local now = tx and LOOK.texture_name[tx.pattern] or "None"
 
-      s:text(x, y + 4, "TEXTURE", theme.text_dim, nil, tiny)
+      s:text(x, y + 4, "Texture", theme.text_dim, nil, tiny)
       y = y + gfx.height(tiny) + 10
 
       local patterns = {}
@@ -2078,7 +2060,8 @@ local function draw_props(s)
 end
 
 --------------------------------------------------------------------------
--- The foot: which keys do what, and what the scene is.
+-- The foot: what the scene is, and while something is being moved, the
+-- keys that steer it.
 --------------------------------------------------------------------------
 
 local function draw_foot(s)
@@ -2092,10 +2075,7 @@ local function draw_foot(s)
   local keys = modal and { { "Click", "place" }, { "Esc", "cancel" }, { "X Y Z", "hold to an axis" },
                            { "Shift X", "all but" }, { "0-9", "exact" } }
 
-  for _, k in ipairs(keys or { { "Drag", "turn" }, { "Shift Drag", "move" }, { "Wheel", "closer" },
-                       { "Shift A", "add" }, { "X", "delete" }, { "Ctrl Z", "undo" },
-                       { "Z", "shading" }, { "F", "frame" }, { "Home", "all" },
-                       { "F11", FULL.on and "window" or "full screen" } }) do
+  for _, k in ipairs(keys or {}) do
     local kw = gfx.measure(k[1], tiny) + 10
 
     s:fill_round(x, y + 6, kw, FOOT - 12, theme.sunken, 4)
@@ -2109,9 +2089,12 @@ local function draw_foot(s)
   -- Unsaved changes are said here, at the right, and not beside the name in
   -- the header: there it lengthened the title and moved every control after
   -- it the moment anything was changed, so Add was not where it had been.
-  local right = ("%s%d objects   %s triangles   Selected %s"):format(
-    FILE.changed and "Unsaved changes   " or "", #things, tostring(scene:triangles()),
-    selected and selected.name or "none")
+  local tris, more = tostring(scene:triangles()), 0
+
+  repeat tris, more = tris:gsub("^(%d+)(%d%d%d)", "%1,%2") until more == 0
+
+  local right = ("%s%d objects \u{b7} %s triangles"):format(
+    FILE.changed and "Edited \u{b7} " or "", #things, tris)
 
   s:text(W - 14 - gfx.measure(right, small), ty, right, theme.text_dim, nil, small)
 end
@@ -2132,7 +2115,7 @@ function SCRIPT.draw(s)
   -- The title strip: SCRIPT and its name, Open .lua... and Run.
   s:fill(x0 + 1, y0, w - 1, PANEL_T, strip)
   s:fill(x0 + 1, y0 + PANEL_T - 1, w - 1, 1, theme.line_soft)
-  s:text(x0 + 12, y0 + (PANEL_T - 1 - gfx.height(tiny)) // 2, "SCRIPT",
+  s:text(x0 + 12, y0 + (PANEL_T - 1 - gfx.height(tiny)) // 2, "Script",
          theme.text_dim, nil, tiny)
 
   local run_w = 10 + gfx.measure("Run") + 7 + gfx.measure("Ctrl Enter", small) + 10
@@ -2159,7 +2142,7 @@ function SCRIPT.draw(s)
   end
 
   -- The name in what is left, cut to fit it.
-  local nx = x0 + 12 + gfx.measure("SCRIPT", tiny) + 8
+  local nx = x0 + 12 + gfx.measure("Script", tiny) + 8
   local name = ui.fitted(SCRIPT.name, bx - 8 - nx, "ui")
 
   s:text(nx, y0 + (PANEL_T - 1 - gfx.height()) // 2, name, theme.text, nil, "ui")
@@ -2589,13 +2572,13 @@ function final.times(s, x, y, w)
 
   if #have < 2 or not (cpu and cpu.key == key) then
     if final.gpu and final.done then
-      return note(s, x, y, w, "Render it on the processor too, and the times are shown here.") + 12
+      return y
     end
 
     return y
   end
 
-  s:text(x, y, "THIS SCENE, BY EACH", theme.text_dim, nil, tiny)
+  s:text(x, y, "Times", theme.text_dim, nil, tiny)
   y = y + gfx.height(tiny) + 8
 
   for _, who in ipairs(have) do
@@ -2702,22 +2685,19 @@ function final.draw()
 
   y = y + 2 * (gfx.height(small) + 2) + 20
   y = final.times(s, x, y, w)
-  s:text(x, y, "LIGHT PATHS", theme.text_dim, nil, tiny)
+  s:text(x, y, "Settings", theme.text_dim, nil, tiny)
   y = y + gfx.height(tiny) + 8
 
-  local rows = { { "Renderer", final.gpu and "GPU \u{b7} execution units" or "Processor" },
-                 { "Integrator", final.preview and "Preview \u{b7} Whitted's"
-                                               or "Final \u{b7} path tracing" },
+  local rows = { { "Render on", final.gpu and "GPU" or "Processor" },
+                 { "Quality", final.preview and "Fast" or "Best" },
                  { "Bounces", ("up to %d"):format(final.bounces or RENDER.bounces) } }
 
   if final.gpu then
     rows[#rows + 1] = { "GPU time", job and ("%.2f s"):format(job:gpu_seconds()) or "-" }
   else
-    rows[#rows + 1] = { "Cores", ("%d thread%s, a tile each"):format(final.threads or 0,
+    rows[#rows + 1] = { "Cores", ("%d thread%s"):format(final.threads or 0,
                                  final.threads == 1 and "" or "s") }
   end
-
-  rows[#rows + 1] = { "Denoise", "not yet" }
 
   for _, row in ipairs(rows) do
     s:text(x, y, row[1], theme.text_dim, nil, "ui")
@@ -3651,27 +3631,24 @@ local function duplicate_selected()
   return true
 end
 
--- The Add menu, Blender's: what the kit can make, and the rest greyed until
--- their step. `x, y` are the window's; the menu opens there on the screen.
+-- The Add menu, Blender's: what the kit can make, and nothing it cannot
+-- (`docs/uireview.md`, rule 8). `x, y` are the window's; the menu opens
+-- there on the screen.
 local function add_menu(x, y)
   local mesh = {}
 
   for _, a in ipairs(ADDABLE) do
-    mesh[#mesh + 1] = { text = a.text, disabled = not a.kind or nil,
-                        on_choose = a.kind and function() add_primitive(a) end or nil }
+    if a.kind then
+      mesh[#mesh + 1] = { text = a.text, on_choose = function() add_primitive(a) end }
+    end
   end
 
   local m = win:open_menu((win.origin_x or 0) + x, (win.origin_y or 0) + y, {
     { text = "Mesh", submenu = mesh },
     { text = "Light", submenu = {
-        { text = "Point", on_choose = add_light },
-        { text = "Sun", disabled = true },
-        { text = "Spot", disabled = true },
-        { text = "Area", disabled = true } } },
-    { text = "Camera", disabled = true },
-    { text = "Empty", disabled = true },
+        { text = "Point", on_choose = add_light } } },
     { separator = true },
-    { text = "Import...", on_choose = function() FILE.import() end },
+    { text = "Import\u{2026}", on_choose = function() FILE.import() end },
   })
 
   if m then

@@ -163,7 +163,7 @@ function app.update(dt, counter_hz)
     local name = exportName()
     local ok, res = pcall(E.export, MUSIC .. "/" .. name)
     if ok then say(string.format("Exported %s (%.0fs) to %s", name, res, MUSIC))
-    else say("Export failed: " .. tostring(res)) end
+    else say("Couldn't export: " .. tostring(res)) end
   end
   autoRecordTick()
   E.update()
@@ -270,7 +270,7 @@ end
 function app.size(w, h) L.W, L.H = w, h end
 
 local function layout()
-  L.topH, L.botH, L.rightW, L.sceneW, L.masterW = 48, 300, 240, 112, 100
+  L.topH, L.botH, L.rightW, L.sceneW, L.masterW = 48, 300, 240, 112, 150
   L.sesY, L.sesH = L.topH, L.H - L.topH - L.botH
   L.trackW = floor((L.W - L.rightW - L.sceneW - L.masterW) / E.NT)
   L.headH, L.stopH = 26, 20
@@ -289,6 +289,7 @@ local REC_O = { glyph = "rec", color = C.rec, ic = C.rec }
 local SESSION_O, SONG_O = { color = C.blue }, { color = C.blue }
 local BPM_O, SWING_O = { wheelStep = 1 }, { wheelStep = 0.01 }
 local EXPORT_O, MIDI_O = { tc = C.accent }, {}
+local DEMOS_O = { press = true }  -- a menu, opened on the press as the dots' is
 local MORE_O = { glyph = "more", is = 3.5, press = true }   -- a menu opens on the press
 
 ---------------------------------------------------------------- the window's menu
@@ -296,19 +297,29 @@ local MORE_O = { glyph = "more", is = 3.5, press = true }   -- a menu opens on t
 -- bar's right end, as the kit's windows have them. What it offers is the
 -- window's size - Full screen, or back to a 1920 by 1080 window - which
 -- Groove does by starting again at that size with the song carried over
--- (`app.onSize`, set by `/Kosmos/Apps/groove.lua`). Drawn in PulseMusic's
+-- (`app.onSize`, set by `/Kosmos/Apps/groove.lua`) - and Keys, the sheet of
+-- what every key does. The same menu, `kind = "demos"`, is the bar's
+-- Demos button. Drawn in PulseMusic's
 -- colours and drawn last, over everything; it takes its click before the
 -- widgets under it are drawn, because in an immediate-mode window whatever
 -- is drawn first under the pointer would otherwise have had it.
-local menu = nil                  -- { x, y, w } while it is open
+local menu = nil                  -- { x, y, w, kind } while it is open
 local MENU_ROW = 30
+local keysOpen = false            -- the Keys sheet, chosen from the menu
 
 local function menuItems()
+  if menu and menu.kind == "demos" then
+    return {
+      { label = "Techno", act = function() E.setSong(Demos.techno()); say("Techno demo loaded") end },
+      { label = "House", act = function() E.setSong(Demos.house()); say("House demo loaded") end },
+    }
+  end
   local s = app.sizing or {}
   return {
     { label = "Full screen", size = "full", on = s.whole },
     { label = "1920 x 1080 window", size = "1920x1080",
       on = not s.whole and s.w == 1920 and s.h == 1080 },
+    { label = "Keys", act = function() keysOpen = true end },
   }
 end
 
@@ -326,7 +337,9 @@ local function menuInput()
     U.down = false
   elseif U.active == "menu" then
     local item = i and i == menu.held and items[i]
-    if item and not item.on and app.onSize then app.onSize(item.size) end
+    if item and not item.on then
+      if item.act then item.act() elseif app.onSize then app.onSize(item.size) end
+    end
   else
     return
   end
@@ -353,7 +366,7 @@ local function swingLabel(s) return string.format("%d%%", floor(s * 100 + 0.5)) 
 
 local function drawTop()
   U.rect(0, 0, L.W, L.topH, C.panel, 0)
-  U.text("GROOVE", 14, 12, C.accent, U.fL)
+  U.text("Groove", 14, 12, C.accent, U.fL)
   local x, y, h = 106, 10, 28
   PLAY_O.on = E.playing
   if U.button(x, y, 36, h, nil, PLAY_O) then
@@ -366,14 +379,14 @@ local function drawTop()
   REC_O.on = recArm
   if U.button(x, y, 36, h, nil, REC_O) then
     recArm = not recArm
-    say(recArm and "REC armed: notes record into the playing clip. In SONG mode, knob moves record too." or "REC off")
+    say(recArm and "Recording: notes go into the playing clip, and in Song, knob moves too" or "Recording off")
   end
   x = x + 50
   U.text("BPM", x, 18, C.dim, U.fS); x = x + 26
   local v = U.dragNum("bpm", x, y, 58, h, E.song.bpm, 60, 200, 0.25, "%.1f", BPM_O)
   if v then E.song.bpm = floor(v * 2 + 0.5) / 2 end
   x = x + 68
-  U.text("SWING", x, 18, C.dim, U.fS); x = x + 40
+  U.text("Swing", x, 18, C.dim, U.fS); x = x + 40
   v = U.dragNum("swing", x, y, 48, h, E.song.swing, 0, 0.4, 0.003, swingLabel, SWING_O)
   if v then E.song.swing = v end
   x = x + 60
@@ -383,30 +396,31 @@ local function drawTop()
   U.text(string.format("%d . %d . %d", floor(hs / 16) + 1, floor(hs / 4) % 4 + 1, hs % 4 + 1), x, 17, E.playing and C.play or C.dim, U.fM, 78)
   x = x + 92
   SESSION_O.on, SONG_O.on = E.mode == "session", E.mode == "song"
-  if U.button(x, y, 66, h, "SESSION", SESSION_O) then E.setMode("session") end
-  if U.button(x + 68, y, 54, h, "SONG", SONG_O) then E.setMode("song") end
+  if U.button(x, y, 66, h, "Session", SESSION_O) then E.setMode("session") end
+  if U.button(x + 68, y, 54, h, "Song", SONG_O) then E.setMode("song") end
   x = x + 140
-  U.text("DEMOS", x, 18, C.dim, U.fS); x = x + 42
-  if U.button(x, y, 60, h, "TECHNO") then E.setSong(Demos.techno()); say("Loaded techno demo - press SPACE") end
-  if U.button(x + 62, y, 54, h, "HOUSE") then E.setSong(Demos.house()); say("Loaded house demo - press SPACE") end
-  if U.button(x + 118, y, 44, h, "NEW") then E.setSong(E.newSong()); say("Empty project") end
-  x = x + 180
-  if U.button(x, y, 46, h, "SAVE") then app.save() end
-  if U.button(x + 48, y, 46, h, "LOAD") then app.open() end
-  if U.button(x + 96, y, 86, h, "EXPORT WAV", EXPORT_O) then exportState = "pending" end
+  -- Demos, a menu of them; then New, Open and Save, side by side.
+  DEMOS_O.on = menu ~= nil and menu.kind == "demos"
+  if U.button(x, y, 76, h, "Demos", DEMOS_O) then
+    menu = { x = x, y = y + h + 4, w = 160, kind = "demos" }
+  end
+  U.col(C.dim)
+  U.line(x + 60, y + 12, x + 64, y + 16, 1.5); U.line(x + 64, y + 16, x + 68, y + 12, 1.5)
+  x = x + 90
+  if U.button(x, y, 46, h, "New") then E.setSong(E.newSong()); say("New project") end
+  if U.button(x + 48, y, 50, h, "Open") then app.open() end
+  if U.button(x + 100, y, 46, h, "Save") then app.save() end
+  if U.button(x + 158, y, 62, h, "Export", EXPORT_O) then exportState = "pending" end
   MIDI_O.on = #Midi.inputs > 0
-  if U.button(x + 196, y, 46, h, "MIDI", MIDI_O) then midiScan() end
-  if Midi.last then U.text(Midi.last, x + 250, 18, C.dim, U.fS) end
+  if U.button(x + 232, y, 104, h, "Connect MIDI", MIDI_O) then midiScan() end
+  if Midi.last then U.text(Midi.last, x + 344, 18, C.dim, U.fS) end
   local right = (chrome.headed and chrome.lights) and (L.W - chrome.lights.w - 24) or (L.W - 10)
-  MORE_O.on = menu ~= nil
+  MORE_O.on = menu ~= nil and menu.kind == "more"
   if U.button(right - 26, y, 26, h, nil, MORE_O) then
-    menu = { x = right - 220, y = y + h + 4, w = 220 }
+    menu = { x = right - 220, y = y + h + 4, w = 220, kind = "more" }
   end
   right = right - 36
-  U.text(string.format("DSP %2.0f%%", cpu * 100), right - 70, 18, cpu > 0.7 and C.rec or C.dim, U.fS, 70, "right")
-  if keyToEar then
-    U.text(string.format("KEY TO EAR %.0f ms", keyToEar.total), right - 250, 18, C.dim, U.fS, 170, "right")
-  end
+  U.text(string.format("CPU %2.0f%%", cpu * 100), right - 70, 18, cpu > 0.7 and C.rec or C.dim, U.fS, 70, "right")
 
   -- The bar's empty band is the title bar's, when it is one: a press there
   -- is handed to the window manager, which moves the window until the
@@ -422,12 +436,12 @@ function app.save()
   -- make the one it is in: `files.make_folder` makes both.
   files.make_folder(DIR)
   local ok, err = E.save(PROJECT)
-  say(ok and ("Saved to " .. PROJECT) or ("Save failed: " .. tostring(err)))
+  say(ok and ("Saved to " .. PROJECT) or ("Couldn't save: " .. tostring(err)))
 end
 
 function app.open()
   local ok, err = E.load(PROJECT)
-  say(ok and "Project loaded" or ("Load failed: " .. tostring(err)))
+  say(ok and "Project opened" or ("Couldn't open it: " .. tostring(err)))
 end
 
 ---------------------------------------------------------------- session + mixer
@@ -441,7 +455,6 @@ local function drawTrackColumn(ti, x)
   -- header
   U.rect(x, L.sesY + 2, w, L.headH - 4, col, 3, selected and 1 or 0.55)
   U.text(tr.name, x + 6, L.sesY + 7, C.dark, U.fM)
-  U.text(tr.type == "drum" and "DRM" or "SYN", x, L.sesY + 9, C.dark, U.fS, w - 5, "right")
   if U.hit(x, L.sesY, w, L.headH) and U.pressed and not U.active then sel.track = ti; U.pressed = false end
   -- slots
   for sc = 1, E.NS do
@@ -491,10 +504,10 @@ local function drawTrackColumn(ti, x)
   local kw, kh, y = floor(w / 2), 50, L.mixY + 4
   local mp = P.mixParams
   local tp = "t" .. ti .. ".m."
-  aknob("sa" .. ti, tp .. "sendA", tr.name .. " / DELAY SEND", x, y, kw, kh, mp.sendA, tr, "sendA", C.blue)
-  aknob("sb" .. ti, tp .. "sendB", tr.name .. " / REVERB SEND", x + kw, y, kw, kh, mp.sendB, tr, "sendB", C.blue)
-  aknob("dk" .. ti, tp .. "duck", tr.name .. " / DUCK", x, y + kh, kw, kh, mp.duck, tr, "duck", C.play)
-  aknob("pn" .. ti, tp .. "pan", tr.name .. " / PAN", x + kw, y + kh, kw, kh, mp.pan, tr, "pan", col)
+  aknob("sa" .. ti, tp .. "sendA", tr.name .. " / Delay send", x, y, kw, kh, mp.sendA, tr, "sendA", C.blue)
+  aknob("sb" .. ti, tp .. "sendB", tr.name .. " / Reverb send", x + kw, y, kw, kh, mp.sendB, tr, "sendB", C.blue)
+  aknob("dk" .. ti, tp .. "duck", tr.name .. " / Duck", x, y + kh, kw, kh, mp.duck, tr, "duck", C.play)
+  aknob("pn" .. ti, tp .. "pan", tr.name .. " / Pan", x + kw, y + kh, kw, kh, mp.pan, tr, "pan", col)
   local v
   local by = L.mixY + L.mixH - 26
   local fy, fh = y + kh * 2 + 10, by - (y + kh * 2) - 20
@@ -502,9 +515,9 @@ local function drawTrackColumn(ti, x)
     local oldVol = tr.vol
     v = U.fader("vol" .. ti, x + w / 2 - 16, fy, 22, fh, tr.vol, 0.7, col)
     if U.active == "vol" .. ti and (not autoFocus or autoFocus.target ~= tp .. "vol") then
-      autoFocus = { target = tp .. "vol", label = tr.name .. " / VOLUME", color = col }
+      autoFocus = { target = tp .. "vol", label = tr.name .. " / Volume", color = col }
     end
-    if v and v ~= oldVol then tr.vol = v; touched(tp .. "vol", tr.name .. " / VOLUME", oldVol, P.volParam, col) end
+    if v and v ~= oldVol then tr.vol = v; touched(tp .. "vol", tr.name .. " / Volume", oldVol, P.volParam, col) end
     autoBadge(tp .. "vol", x + w / 2 - 22, fy - 8, 40, fh + 16)
     U.meter(x + w / 2 + 12, fy, 6, fh, meters[ti])
   end
@@ -514,8 +527,16 @@ local function drawTrackColumn(ti, x)
 end
 
 local STOPALL_O = { bg = C.panel, tc = C.dim }
-local HELP = { "SPACE  play / stop", "1-8  launch scene", "0  stop all clips", "TAB  session / song", "A..L  play notes",
-  "Z X  octave", "ENTER  new clip", "CTRL C V D  clip", "DEL  delete clip", "SHIFT  accent / fine" }
+-- The Keys sheet, from the menu: what each key and click does.
+local HELP = {
+  { "Space", "Play or stop" }, { "1 to 8", "Launch a scene" }, { "0", "Stop all clips" },
+  { "Tab", "Session or song" }, { "A to L", "Play notes" }, { "Z, X", "Octave down, up" },
+  { "Enter", "New clip" }, { "Ctrl C, V, D", "Copy, paste, duplicate a clip" },
+  { "Delete", "Delete the clip" }, { "Shift", "Accent, or fine adjustment" },
+  { "Drum grid", "Click a step; Shift-click accents, Alt-click ghosts, right-click erases" },
+  { "Piano roll", "Drag to draw, move or resize; right-click deletes, Shift-click accents" },
+  { "Automation", "Drag paints, Shift-drag or right-click erases" },
+}
 
 -- Where the scenes are, said once a change, for whoever drives Groove from outside.
 local saidScenes = nil
@@ -526,7 +547,7 @@ local function drawSceneColumn(x)
   if where ~= saidScenes then saidScenes = where; print(where) end
   -- same header box geometry as the track columns, so the column reads as header + 8 rows
   U.rect(x, L.sesY + 2, w, L.headH - 4, C.panel2, 3)
-  U.text("SCENES", x, L.sesY + 8, C.dim, U.fS, w)
+  U.text("Scenes", x, L.sesY + 8, C.dim, U.fS, w)
   for sc = 1, E.NS do
     local y = L.slotY + (sc - 1) * L.slotH
     local sh = L.slotH - 2
@@ -545,32 +566,50 @@ local function drawSceneColumn(x)
       print(("groove: scene %d launched"):format(sc))
     end
   end
-  if U.button(x, L.stopY + 1, w, L.stopH - 3, "STOP ALL", STOPALL_O) then
+  if U.button(x, L.stopY + 1, w, L.stopH - 3, "Stop All", STOPALL_O) then
     for ti = 1, E.NT do E.stopClip(ti) end
   end
-  local y = L.mixY + 8
-  for i, s in ipairs(HELP) do
-    if i == 6 then s = s .. " (" .. octave .. ")" end
-    if y + 12 < L.mixY + L.mixH then U.text(s, x + 4, y, C.dim, U.fS) end
-    y = y + 14
+  U.text("Octave " .. octave, x + 4, L.mixY + 8, C.dim, U.fS)
+end
+
+-- The Keys sheet over everything, put away by a press or Escape.
+local function keysInput()
+  if keysOpen and U.pressed then keysOpen, U.pressed, U.down = false, false, false end
+end
+
+local function drawKeys()
+  if not keysOpen then return end
+  local kw = 0
+  for _, k in ipairs(HELP) do kw = max(kw, U.fM:getWidth(k[1])) end
+  local tw = 0
+  for _, k in ipairs(HELP) do tw = max(tw, U.fM:getWidth(k[2])) end
+  local w, h = kw + tw + 72, #HELP * 24 + 64
+  local x, y = floor((L.W - w) / 2), floor((L.H - h) / 2)
+  U.rect(x + 3, y + 4, w, h, C.dark, 8, 0.5)
+  U.rect(x, y, w, h, C.panel2, 8)
+  U.text("Keys", x + 24, y + 18, C.text, U.fM)
+  for i, k in ipairs(HELP) do
+    local ry = y + 24 + i * 24
+    U.text(k[1], x + 24, ry, C.accent, U.fM)
+    U.text(k[2], x + 48 + kw, ry, C.text, U.fM)
   end
 end
 
 local function drawMasterColumn(x)
   local w, fx = L.masterW - 2, E.song.fx
-  U.text("MASTER FX", x, L.sesY + 8, C.dim, U.fS, w)
+  U.text("Master FX", x, L.sesY + 8, C.dim, U.fS, w)
   local areaH = L.slotH * E.NS + L.stopH
   local kw, kh = floor(w / 2), floor(areaH / 3)
   U.rect(x, L.slotY, w, areaH - 2, C.panel, 3)
   for i = 1, 6 do
     local s = P.fxParams[i]
     local kx, ky = x + ((i - 1) % 2) * kw, L.slotY + floor((i - 1) / 2) * kh + 2
-    aknob("fx" .. i, "fx." .. s.k, "MASTER FX / " .. s.l, kx, ky, kw, kh - 2, s, fx, s.k, C.blue)
+    aknob("fx" .. i, "fx." .. s.k, "Master FX / " .. s.l, kx, ky, kw, kh - 2, s, fx, s.k, C.blue)
   end
   U.rect(x, L.mixY, w, L.mixH - 2, C.panel, 3)
   for i = 7, 8 do
     local s = P.fxParams[i]
-    aknob("fx" .. i, "fx." .. s.k, "MASTER FX / " .. s.l, x + (i - 7) * kw, L.mixY + 4, kw, 50, s, fx, s.k, C.blue)
+    aknob("fx" .. i, "fx." .. s.k, "Master FX / " .. s.l, x + (i - 7) * kw, L.mixY + 4, kw, 50, s, fx, s.k, C.blue)
   end
   local fy = L.mixY + 64
   local fh = L.mixY + L.mixH - 12 - fy
@@ -594,7 +633,7 @@ local function drawSongPanel()
   local x, y, w, h = L.W - L.rightW, L.sesY, L.rightW, L.sesH
   CHAIN_O.font = U.fS
   U.rect(x + 2, y + 2, w - 4, h - 4, C.panel, 4)
-  U.text("SONG ARRANGEMENT", x + 12, y + 9, C.text, U.fS)
+  U.text("Arrangement", x + 12, y + 9, C.text, U.fS)
   local secs, bars = E.songSeconds()
   U.text(string.format("%d bars  %s", bars, clock.duration(secs)), x, y + 9, C.dim, U.fS, w - 12, "right")
   local chain = E.song.chain
@@ -626,32 +665,32 @@ local function drawSongPanel()
   if remove and #chain > 1 then table.remove(chain, remove); selEntry = max(1, min(#chain, selEntry)) end
   if U.hit(x, ly, w, lh) and U.wheel ~= 0 then songScroll = songScroll - U.wheel; U.wheel = 0 end
   local by = y + h - 88
-  if U.button(x + 8, by, w - 16, 22, "+ ADD SCENE  [" .. E.song.scenes[sel.scene] .. "]") then
+  if U.button(x + 8, by, w - 16, 22, "Add " .. E.song.scenes[sel.scene]) then
     chain[#chain + 1] = { scene = sel.scene, bars = 8 }
     songScroll = #chain
   end
-  if U.button(x + 8, by + 26, w - 16, 24, "PLAY SONG FROM START", FROMSTART_O) then
+  if U.button(x + 8, by + 26, w - 16, 24, "Play from Start", FROMSTART_O) then
     E.perform = false
     E.setMode("song"); E.play()
   end
   -- perform the arrangement: launch scenes live, every bar is written into the song
   if E.perform then
     local _, pbars = E.songSeconds()
-    if U.button(x + 8, by + 54, w - 16, 24, string.format("STOP + KEEP  (%d bars)", pbars), KEEP_O) then
+    if U.button(x + 8, by + 54, w - 16, 24, string.format("Stop and Keep (%d bars)", pbars), KEEP_O) then
       E.perform = false; E.stop()
-      if #E.song.chain == 0 then E.song.chain = chainBackup; chainBackup = nil; say("Nothing performed, song unchanged")
-      else selEntry = 1; say("Song written from your performance. UNDO brings the old one back.") end
+      if #E.song.chain == 0 then E.song.chain = chainBackup; chainBackup = nil; say("Nothing recorded, song unchanged")
+      else selEntry = 1; say("Song recorded. Undo brings the old one back.") end
     end
   else
     local bw = chainBackup and (w - 16 - 54) or (w - 16)
-    if U.button(x + 8, by + 54, bw, 24, "REC PERFORMANCE", RECPERF_O) then
+    if U.button(x + 8, by + 54, bw, 24, "Record Performance", RECPERF_O) then
       chainBackup = E.copy(E.song.chain)
       if E.mode ~= "session" then E.setMode("session") else E.stop() end
       E.song.chain = {}
       E.perform = true
-      say("Launch scenes now (click or keys 1-8). Every bar goes into the song.")
+      say("Launch scenes now. Every bar goes into the song.")
     end
-    if chainBackup and U.button(x + 8 + bw + 4, by + 54, 50, 24, "UNDO", UNDO_O) then
+    if chainBackup and U.button(x + 8 + bw + 4, by + 54, 50, 24, "Undo", UNDO_O) then
       E.song.chain = chainBackup; chainBackup = nil; selEntry = 1
       say("Previous song restored")
     end
@@ -792,7 +831,7 @@ local function targetLabel(target)
   if ti then return E.song.tracks[tonumber(ti)].name .. " / " .. P.rowNames[tonumber(row)] .. " " .. spec.l end
   ti = target:match("^t(%d+)")
   if ti then return E.song.tracks[tonumber(ti)].name .. " / " .. spec.l end
-  return "MASTER FX / " .. spec.l
+  return "Master FX / " .. spec.l
 end
 
 local function targetColor(target)
@@ -811,18 +850,18 @@ local function drawLaneEditor(x, y, w, h)
     if heardCp and chain[heardCp] and not lanePaint then selEntry = heardCp end
   end
   if #chain == 0 then
-    U.text("The song is empty. Add a scene on the right, or use REC PERFORMANCE.", x, y + h / 2 - 8, C.dim, U.fM, w)
+    U.text("The song is empty. Add a scene on the right.", x, y + h / 2 - 8, C.dim, U.fM, w)
     return
   end
   selEntry = max(1, min(#chain, selEntry))
   local entry = chain[selEntry]
   U.rect(x + 10, y + 10, 8, 18, autoFocus and autoFocus.color or C.dim, 2)
-  local where = string.format("section %d  %s  (%d bars)", selEntry, E.song.scenes[entry.scene], entry.bars)
+  local where = string.format("Section %d  %s  (%d bars)", selEntry, E.song.scenes[entry.scene], entry.bars)
   if autoFocus then
     U.text(autoFocus.label, x + 26, y + 12, autoFocus.color or C.text, U.fM)
     U.text(where, x + 34 + U.fM:getWidth(autoFocus.label), y + 14, C.dim, U.fS)
   else
-    U.text("AUTOMATION", x + 26, y + 12, C.text, U.fM)
+    U.text("Automation", x + 26, y + 12, C.text, U.fM)
     U.text(where, x + 120, y + 14, C.dim, U.fS)
   end
 
@@ -848,8 +887,7 @@ local function drawLaneEditor(x, y, w, h)
   local gx, gy, gw, gh = x + 10, y + 40, w - 20, h - 68
   U.rect(gx, gy, gw, gh, C.dark, 3)
   if not autoFocus then
-    U.text("Touch any knob or fader to see its lane here.", x, y + h / 2 - 18, C.dim, U.fM, w)
-    U.text("To record: arm REC, play the song, turn the knob. It replays from then on.", x, y + h / 2 + 2, C.dim, U.fS, w)
+    U.text("Touch a knob or fader to see its automation.", x, y + h / 2 - 8, C.dim, U.fM, w)
     return
   end
   local target = autoFocus.target
@@ -911,9 +949,7 @@ local function drawLaneEditor(x, y, w, h)
     U.text(label, tx - 4, gy + 6, C.text, U.fS, 56, "center")
   end
   CLEAR_O.font = U.fS
-  if U.button(x + w - 86, y + 8, 76, 22, "CLEAR LANE", CLEAR_O) and lane then E.autoClearLane(entry, target) end
-  U.text("drag: paint values    shift-drag: erase    right-click: erase one step    right-click a knob: remove all its automation    REC + play song + turn knob: record",
-    x + 12, y + h - 19, C.dim, U.fS)
+  if U.button(x + w - 86, y + 8, 76, 22, "Clear Lane", CLEAR_O) and lane then E.autoClearLane(entry, target) end
 end
 
 local LEN_O = {}
@@ -927,12 +963,12 @@ local function drawEditor()
   U.rect(x + 10, y + 10, 8, 18, col, 2)
   if not clip then
     U.text(tr.name .. "  /  " .. E.song.scenes[sel.scene], x + 26, y + 12, C.text, U.fM)
-    U.text("Empty slot. Click it again or press ENTER to create a clip.", x, y + h / 2 - 8, C.dim, U.fM, w)
+    U.text("Empty slot. Click it again to make a clip.", x, y + h / 2 - 8, C.dim, U.fM, w)
     return
   end
   U.text(tr.name .. "  /  " .. clip.name, x + 26, y + 12, C.text, U.fM)
   local bx = x + 260
-  U.text("LENGTH", bx, y + 14, C.dim, U.fS); bx = bx + 48
+  U.text("Length", bx, y + 14, C.dim, U.fS); bx = bx + 48
   LEN_O.color = col
   for _, l in ipairs({ 16, 32, 64 }) do
     LEN_O.on = clip.len == l
@@ -940,15 +976,12 @@ local function drawEditor()
     bx = bx + 36
   end
   bx = bx + 10
-  if U.button(bx, y + 8, 60, 22, "DOUBLE") then doubleClip(clip) end
-  if U.button(bx + 62, y + 8, 50, 22, "CLEAR") then clearClip(clip) end
+  if U.button(bx, y + 8, 60, 22, "Double") then doubleClip(clip) end
+  if U.button(bx + 62, y + 8, 50, 22, "Clear") then clearClip(clip) end
   bx = bx + 122
   if clip.notes then
-    if U.button(bx, y + 8, 44, 22, "OCT -") then for _, n in ipairs(clip.notes) do n.pitch = max(12, n.pitch - 12) end; prTop[sel.track .. ":" .. sel.scene] = nil end
-    if U.button(bx + 46, y + 8, 44, 22, "OCT +") then for _, n in ipairs(clip.notes) do n.pitch = min(108, n.pitch + 12) end; prTop[sel.track .. ":" .. sel.scene] = nil end
-    U.text("drag: draw / move / resize    right-click: delete    shift-click: accent    wheel: scroll    overlapping notes on a MONO synth = slide", x + 12, y + h - 19, C.dim, U.fS)
-  else
-    U.text("click: step    shift-click: accent    alt-click: ghost    right-click: erase    row name or A..K keys: audition", x + 12, y + h - 19, C.dim, U.fS)
+    if U.button(bx, y + 8, 44, 22, "Oct -") then for _, n in ipairs(clip.notes) do n.pitch = max(12, n.pitch - 12) end; prTop[sel.track .. ":" .. sel.scene] = nil end
+    if U.button(bx + 46, y + 8, 44, 22, "Oct +") then for _, n in ipairs(clip.notes) do n.pitch = min(108, n.pitch + 12) end; prTop[sel.track .. ":" .. sel.scene] = nil end
   end
   if clip.steps then drawDrumEditor(x + 10, y + 38, w - 20, h - 62, tr, clip, sel.track)
   else drawPianoRoll(x + 10, y + 38, w - 20, h - 62, tr, clip, sel.track) end
@@ -965,7 +998,7 @@ local function drawDevice()
   local isDrum = tr.type == "drum"
   local list = isDrum and P.kits or P.synths
   local idx = isDrum and tr.kit or tr.preset
-  U.text(isDrum and "DRUM KIT" or "SYNTH", x + 12, y + 14, C.dim, U.fS)
+  U.text(isDrum and "Drum kit" or "Synth", x + 12, y + 14, C.dim, U.fS)
   local px = x + 70
   local function setPreset(i)
     i = (i - 1) % #list + 1
@@ -976,7 +1009,7 @@ local function drawDevice()
   U.text(list[idx].name, px + 24, y + 13, col, U.fM, 150)
   if U.button(px + 176, y + 8, 22, 22, ">") then setPreset(idx + 1) end
   U.text(string.format("%d / %d", idx, #list), px + 206, y + 14, C.dim, U.fS)
-  if U.button(x + w - 130, y + 8, 118, 22, "TYPE: " .. (isDrum and "DRUMS" or "SYNTH")) then
+  if U.button(x + w - 130, y + 8, 118, 22, "Type: " .. (isDrum and "Drums" or "Synth")) then
     if next(tr.clips) then say("Delete this track's clips before changing its type")
     else tr.type = isDrum and "synth" or "drum"; E.releaseTrack(sel.track) end
   end
@@ -1010,6 +1043,7 @@ function app.draw()
   layout()
   U.begin()
   menuInput()
+  keysInput()
   U.rect(0, 0, L.W, L.H, C.bg, 0)
   drawTop()
   for ti = 1, E.NT do drawTrackColumn(ti, 4 + (ti - 1) * L.trackW) end
@@ -1034,6 +1068,7 @@ function app.draw()
     if exportState == "pending" then exportState = "go" end
   end
   drawMenu()
+  drawKeys()
   U.finish()
 end
 
@@ -1149,7 +1184,7 @@ local function surfaceAction(act)
   elseif act.type == "stopAll" then for ti = 1, E.NT do E.stopClip(ti) end
   elseif act.type == "track" then sel.track = max(1, min(E.NT, sel.track + act.delta))
   elseif act.type == "play" then if E.playing then E.stop() else E.play() end
-  elseif act.type == "rec" then recArm = not recArm; say(recArm and "REC armed" or "REC off")
+  elseif act.type == "rec" then recArm = not recArm; say(recArm and "Recording" or "Recording off")
   elseif act.type == "padmode" then say(act.mode == 1 and "Pads: drums" or (act.mode == 2 and "Pads: clips + scenes" or "Pads: custom"))
   end
 end
@@ -1208,7 +1243,7 @@ local function midiEvent(kind, ch, d1, d2, port, key)
     elseif d1 == 115 and d2 > 0 then
       if E.playing then E.stop() else E.play() end
     elseif d1 == 117 and d2 > 0 then
-      recArm = not recArm; say(recArm and "REC armed" or "REC off")
+      recArm = not recArm; say(recArm and "Recording" or "Recording off")
     end
   end
 end
@@ -1255,13 +1290,13 @@ midiScan = function()
     local names = Midi.names()
     if #names > 0 then
       local surface = LK.attach(Midi)
-      say("MIDI in: " .. table.concat(names, ", ") .. (surface and "  |  Launchkey DAW mode on" or ""))
+      say("MIDI: " .. table.concat(names, ", ") .. (surface and ", Launchkey in DAW mode" or ""))
       print("groove: MIDI in from " .. table.concat(names, ", ") .. (surface and ", Launchkey in DAW mode" or ""))
     else
-      say("No MIDI inputs found. Plug the keyboard in and press MIDI again.")
+      say("No MIDI keyboard found")
     end
   else
-    say("MIDI off: " .. tostring(Midi.err))
+    say("No MIDI: " .. tostring(Midi.err))
   end
 end
 
@@ -1319,6 +1354,7 @@ function app.quit() LK.detach(); Midi.close() end
 -- `at` is the counter when the window manager read the key.
 function app.keypressed(key, at)
   if menu and key == "escape" then menu = nil; return end
+  if keysOpen and key == "escape" then keysOpen = false; return end
   local tr = track()
   if U.ctrl then
     if key == "s" then app.save()

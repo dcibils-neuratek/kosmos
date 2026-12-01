@@ -3097,7 +3097,7 @@ function ui.suggestions(spec)
 
     for _, h in ipairs(self.heads or {}) do
       g:text(PAD + 10, h.y + (HEADING - gfx.height("label")) // 2 + 2,
-             h.text:upper(), theme.text_dim, nil, "label")
+             h.text, theme.text_dim, nil, "label")
     end
 
     local ty = (ROW - gfx.height()) // 2
@@ -4254,10 +4254,13 @@ function ui.header(spec)
       -- than run under them - a sentence that disappears behind a button is
       -- the "too close to other elements" this widget exists to end.
       --
+      -- Whole or not at all (docs/uireview.md): a subtitle cut to "Since
+      -- the machine star..." says less than none.
       local room = (self.room or self.w) - x
 
-      g:text(x, (L.head - 1 - gfx.height()) // 2, ui.fitted(sub, room),
-             theme.text_dim)
+      if gfx.measure(sub) <= room then
+        g:text(x, (L.head - 1 - gfx.height()) // 2, sub, theme.text_dim)
+      end
     end
   end
 
@@ -4368,6 +4371,11 @@ function ui.fitted(text, room, role, keep_end)
       from = char_after(text, from)
     end
 
+    -- A stub of a word and an ellipsis reads as broken: below three
+    -- characters kept, nothing is drawn and the caller's tooltip or row
+    -- says it (docs/uireview.md, rule 6).
+    if utf8.len(text, from) and utf8.len(text, from) < 3 then return "" end
+
     return "..." .. text:sub(from)
   end
 
@@ -4382,7 +4390,13 @@ function ui.fitted(text, room, role, keep_end)
   end
 
   -- Not "three ...": a cut that lands after a word ends at the word.
-  return (text:sub(1, bytes):gsub("%s+$", "")) .. "..."
+  local kept = (text:sub(1, bytes):gsub("%s+$", ""))
+
+  -- Never "CPU pa..." with one letter, or a bare "...": below three
+  -- characters kept the words are left out (docs/uireview.md, rule 6).
+  if (utf8.len(kept) or #kept) < 3 then return "" end
+
+  return kept .. "..."
 end
 
 --
@@ -5097,7 +5111,9 @@ function ui.lanes.draw(g, x, y, w, lanes, spec)
     gx = gx + 13 + gfx.measure(b[1], face) + 12
   end
 
-  g:text(gx, ly, "empty = idle", theme.text_dim, bg, face)
+  g:fill_round(gx, ly + (fh - 9) // 2, 9, 9, theme.sunken, 2)
+  g:frame_round(gx, ly + (fh - 9) // 2, 9, 9, theme.line, 2)
+  g:text(gx + 13, ly, "Idle", theme.text_dim, bg, face)
 end
 
 --
@@ -5293,6 +5309,40 @@ function ui.device_picture(g, x, y, size, kind, label, maker)
 end
 
 --
+-- **A state: a coloured dot and a word** - "Running", "No driver",
+-- "Connected". The one way a window shows a state (docs/uireview.md, rule
+-- 1): pills were drawn by hand in a dozen apps and read as badges. A pill
+-- is for something you can click; a state is this.
+--
+--   ui.status(g, x, y, { tone = "ok", text = "Running" }, bg)
+--
+-- `tone` is "ok" (green), "bad" (red), "warn" (amber) or "off" (a hollow
+-- grey dot); `y` is the top of a line in the `ui` face. Returns the width
+-- drawn, so a caller can place what follows.
+--
+local STATUS_WARN = 0xffd29922
+
+function ui.status(g, x, y, spec, bg)
+  local face = spec.face or "ui"
+  local fh = gfx.height(face)
+  local d = 8
+  local dy = y + (fh - d) // 2
+  local tone = spec.tone or "ok"
+
+  if tone == "off" then
+    g:frame_round(x, dy, d, d, theme.text_dim, d // 2)
+  else
+    local c = (tone == "bad" and theme.bad) or (tone == "warn" and STATUS_WARN)
+              or theme.good
+    g:fill_round(x, dy, d, d, c, d // 2)
+  end
+
+  local text = tostring(spec.text or "")
+  g:text(x + d + 6, y, text, spec.colour or theme.text_dim, bg, face)
+  return d + 6 + gfx.measure(text, face)
+end
+
+--
 -- **A group's heading** on a monitor's page: its name at the left in the
 -- heading face, and a value dim at the right - or in `colour` - both
 -- centred in a band `h` high and `w` wide. GPU, LLM, Network and Disk
@@ -5385,7 +5435,7 @@ function ui.meter_card(g, x, y, w, h, spec)
     top = y + (h - (th + uh + (#parts > 0 and uh or 0))) // 2
 
     if (spec.maker or "") ~= "" then
-      local maker = spec.maker:upper()
+      local maker = spec.maker
 
       g:text(tx, top + th - lh - 1, maker, theme.text_dim, theme.raised, "label")
       mx = tx + gfx.measure(maker, "label") + 6
@@ -5410,7 +5460,7 @@ function ui.meter_card(g, x, y, w, h, spec)
       lx = lx + gfx.measure(part[1], "ui")
     end
   elseif (spec.maker or "") ~= "" then
-    g:text(tx, top, ui.fitted(spec.maker:upper(), room, "label"), theme.text_dim, theme.raised, "label")
+    g:text(tx, top, ui.fitted(spec.maker, room, "label"), theme.text_dim, theme.raised, "label")
   end
 
   if not spec.inline then
@@ -6384,9 +6434,9 @@ function ui.columns(spec)
 
     if extra and #extra > 0 then items[#items + 1] = { separator = true } end
 
-    items[#items + 1] = { text = "Fit every column", disabled = (not self.widest) or nil,
+    items[#items + 1] = { text = "Fit Columns", disabled = (not self.widest) or nil,
                           on_choose = function() self:fit_all() end }
-    items[#items + 1] = { text = "Reset columns", on_choose = function() self:reset() end }
+    items[#items + 1] = { text = "Reset Columns", on_choose = function() self:reset() end }
     return items
   end
 
@@ -7647,9 +7697,7 @@ function ui.image(spec)
     end
 
     if self.image_w == 0 then
-      g:text(6, 6, "no picture called " .. tostring(self.asset), theme.bad)
-      g:text(6, 6 + gfx.font.h + 4,
-             "PNG or JPEG, and it has to be one", theme.text_dim)
+      g:text(6, 6, "Image not found", theme.text_dim)
       return
     end
 
@@ -11170,6 +11218,10 @@ function window:run()
         if self.running then self:close() end
 
         return
+      elseif ev.type == "media" then
+        -- A keyboard's play, next, previous or stop, which the desktop
+        -- sends to the window making sound (`wm.lua`, `media_key`).
+        if self.on_media and self:on_media(ev.action) then changed = true end
       elseif ev.type == "clicks" then
         -- Preferences' double-click speed, for every double click here.
         set_double_click(ev.double_click_ms)
@@ -11369,6 +11421,43 @@ function window:run()
   -- registry, and both calls are harmless if the thing being told is
   -- already gone.
   self:close()
+end
+
+
+--
+-- **A sentence in a small window, and OK** - what a program started from
+-- the dock says when it cannot go on: "Doom needs doom1.wad in
+-- /Home/Apps/Doom." A print reaches nobody there (`docs/uireview.md`,
+-- item 8). Doom, Quake and the Super Nintendo each had this, line for
+-- line, the day it was written. Without a desktop there is no window and
+-- this returns at once; it returns when the window is closed.
+--
+function ui.notice(title, sentence)
+  local W = 440
+  local lines = ui.wrapped(sentence, W - 48, "text")
+  local LH = gfx.height("text") + 4
+  local H = 24 + #lines * LH + 64
+  local win = ui.window{ title = title, w = W, h = H, centre = true }
+
+  if not win then return end
+
+  for i, line in ipairs(lines) do
+    win:add(ui.label{ x = 24, y = 24 + (i - 1) * LH, text = line })
+  end
+
+  local ok = ui.button{ text = "OK", go = true }
+
+  ok.x, ok.y = W - 24 - ok.w, H - 44
+  ok.on_click = function() win:close() end
+  win:add(ok)
+  win:focus_on(ok)
+
+  function win:on_key(c)
+    if c == 27 or c == 10 or c == 13 then win:close() return true end
+    return false
+  end
+
+  win:run()
 end
 
 return ui

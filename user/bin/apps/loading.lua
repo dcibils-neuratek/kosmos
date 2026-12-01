@@ -73,14 +73,13 @@ local STATE = {
   ready    = { "ready", C.good },
   ended    = { "ready", C.good },
   failed   = { "did not start", C.bad },
-  slow     = { "left starting", C.slow },
-  waiting  = { "left starting", C.slow },
+  slow     = { "slow", C.slow },
+  waiting  = { "slow", C.slow },
 }
 
 local function draw_loader(g)
   local top = H // 5
 
-  centred(g, top, load.done and "READY" or "STARTING", C.dim, "mono", 13)
   centred(g, top + 28, load.name, C.ink, "heading", 30)
 
   local x, w = (W - 560) // 2, 560
@@ -91,7 +90,7 @@ local function draw_loader(g)
   for _, row in ipairs(load.rows) do
     if row.part ~= part then
       part = row.part
-      g:text(x, y, part == "desktop" and "The desktop" or "Opening with it",
+      g:text(x, y, part == "desktop" and "Desktop" or "Startup apps",
              C.foot, C.ground, "ui", 13)
       y = y + 24
     end
@@ -122,18 +121,6 @@ local function draw_loader(g)
   if #load.rows > 0 then
     g:fill_round(x, y, w * settled // #load.rows, 4, C.sel, 2)
   end
-
-  local foot = "Each piece is ready when its first window is drawn."
-
-  for _, row in ipairs(load.rows) do
-    if row.state == "failed" then
-      foot = "One did not start. The desktop opens anyway, and the log says why."
-    elseif (row.state == "slow" or row.state == "waiting") and foot:sub(1, 3) ~= "One" then
-      foot = "One is slow. The desktop opens without it."
-    end
-  end
-
-  centred(g, y + 20, foot, C.foot, "ui", 13)
 end
 
 local screen = ui.view{ x = 0, y = 0, w = W, h = H }

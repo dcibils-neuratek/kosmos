@@ -33,7 +33,7 @@ local SIDE = 220
 local CARD_W, CARD_H, GAP = 0, 196, 14          -- CARD_W follows the window
 local MB = 1024 * 1024
 
-local GREEN, BLUE, GREY = 0xff2e9e5b, 0xff2f6fdc, 0xff6b7280
+local GREEN, BLUE = 0xff2e9e5b, 0xff2f6fdc
 
 -- The drawing's pictures (`docs/sandboxes.html`), from the shipped set: a
 -- sandbox, an image, a folder, a network.
@@ -281,20 +281,20 @@ function start(name)
   end
 
   pending[name] = "starting"
-  said = "starting " .. name .. "..."
+  said = "Starting " .. name .. "…"
   print("sandboxes: starting " .. name)
 end
 
 local function stop(name)
   sandboxes.stop(name)
-  said = "stopping " .. name
+  said = "Stopping " .. name
   print("sandboxes: stopping " .. name)
 end
 
 local function restart(name)
   sandboxes.stop(name)
   pending[name] = "restarting"
-  said = "restarting " .. name
+  said = "Restarting " .. name
 end
 
 local function delete(name)
@@ -327,7 +327,7 @@ if not win then
   return
 end
 
-local new_button = ui.button{ text = "+ New sandbox", go = true }
+local new_button = ui.button{ text = "New Sandbox…", go = true }
 local head_icon = ui.view{ w = 26, h = 26 }
 
 function head_icon:draw(g) g:icon(0, 0, ICON_SANDBOX, 26) end
@@ -384,7 +384,7 @@ local side = ui.view{ x = 0, y = L.head, w = SIDE, h = H - L.head, follow = { "l
 local side_rows = {}
 
 local function draw_group(g, y, title)
-  g:text(18, y, title:upper(), theme.text_dim, nil, "label")
+  g:text(18, y, title, theme.text_dim, nil, "label")
   return y + gfx.height("label") + 8
 end
 
@@ -430,7 +430,7 @@ function side:draw(g)
   y = draw_group(g, y + 14, "Images")
 
   if #images == 0 then
-    g:text(20, y, "none yet", theme.text_dim, nil, "ui")
+    g:text(20, y, "None", theme.text_dim, nil, "ui")
     y = y + gfx.height() + 6
   end
 
@@ -448,7 +448,7 @@ function side:draw(g)
     y = y + #lines * (gfx.height() + 2) + 8
   end
 
-  g:text(20, y, "+ Get an image", theme.accent, nil, "ui")
+  g:text(20, y, "Get Image…", theme.accent, nil, "ui")
   side_rows[#side_rows + 1] = { y = y - 4, h = gfx.height() + 8, get_image = true }
   y = y + gfx.height() + 22
 
@@ -464,10 +464,10 @@ function side:draw(g)
   -- boot): on a PC, whether VT-x is there and what its setup decided.
   local virt = machine.guests and machine.virt == 4 and "Virtualization: EL2"
                or machine.guests and "Virtualization: VT-x, EPT"
-               or ({ [1] = "VT-x is off in this machine's setup: turn on Intel Virtualization Technology",
-                     [2] = "VT-x is on and this processor lacks what Kosmos needs of it (EPT)",
-                     [3] = "VT-x is here and not locked; Kosmos does not drive it yet" })[machine.virt]
-               or "This machine cannot run sandboxes yet"
+               or ({ [1] = "Turn on Intel Virtualization Technology in the firmware setup",
+                     [2] = "This processor lacks EPT",
+                     [3] = "VT-x is not locked; not supported" })[machine.virt]
+               or "Sandboxes cannot run on this machine"
 
   for _, line in ipairs(ui.wrapped(virt, self.w - 36, "ui", 3)) do
     g:text(20, y, line, machine.guests and theme.text_dim or theme.io_out, nil, "ui")
@@ -522,13 +522,6 @@ local grid = ui.view{ x = SIDE, y = L.head, w = W - SIDE, h = H - L.head - 34,
                       follow = { "left", "right", "top", "bottom" } }
 local buttons = {}                      -- placed by the last draw
 local top = 0
-
-local function pill(g, x, y, text, ink)
-  local w = gfx.measure(text, "label") + 16
-
-  g:fill_round(x - w, y, w, 22, theme.mix(theme.window, ink, 200), 11)
-  g:text(x - w + 8, y + (22 - gfx.height("label")) // 2, text, ink, nil, "label")
-end
 
 local function bar(g, x, y, w, share, ink)
   g:fill_round(x, y, w, 4, theme.line_soft, 2)
@@ -626,11 +619,14 @@ local function draw_card(g, s, x, y, w)
   g:text(tx, y + 16 + gfx.height("heading") + 2, ui.fitted(subtitle(s), room, "label"),
          theme.text_dim, nil, "label")
 
-  local pills = { running = { "Running", GREEN }, task = { "Task", BLUE }, stopped = { "Stopped", GREY },
-                  ended = { "Ended", GREY }, starting = { "Starting", BLUE }, restarting = { "Restarting", BLUE } }
-  local p = pills[st] or pills.stopped
+  -- Its state, a dot and a word at the right (`ui.status`).
+  local states = { running = { "Running", "ok" }, task = { "Task", "ok" }, stopped = { "Stopped", "off" },
+                   ended = { "Ended", "off" }, starting = { "Starting", "warn" },
+                   restarting = { "Restarting", "warn" } }
+  local p = states[st] or states.stopped
+  local sw = 8 + 6 + gfx.measure(p[1], "ui")
 
-  pill(g, x + w - 18, y + 22, p[1], p[2])
+  ui.status(g, x + w - 18 - sw, y + 22, { tone = p[2], text = p[1] }, theme.raised)
 
   -- Processors and memory, as used now: the guest's share of the time its
   -- monitor has run, and how much of the memory it was given it has
@@ -687,8 +683,7 @@ function grid:draw(g)
   local rows = shown()
 
   if #rows == 0 then
-    local line = #all == 0 and "No sandboxes yet - + New sandbox makes one, or sandbox run alpine at the prompt"
-                 or "None here"
+    local line = #all == 0 and "No sandboxes" or "None here"
 
     g:text(24, 24, line, theme.text_dim, nil, "ui")
     return
@@ -826,8 +821,7 @@ function detail:draw(g)
   -- to every sandbox is a group in the sidebar, or the "..." menu.
   g:icon(x, y - 4, ICON_SANDBOX, 40)
   g:text(x + 52, y - 4, s.name, theme.text, nil, "title")
-  g:text(x + 52, y - 2 + gfx.height("title"), ui.fitted(subtitle(s) .. (s.now and s.now.pid
-         and (" \u{b7} vmm process %d"):format(s.now.pid) or ""), self.w - 440, "label"),
+  g:text(x + 52, y - 2 + gfx.height("title"), ui.fitted(subtitle(s), self.w - 440, "label"),
          theme.text_dim, nil, "label")
 
   local st = state_of(s)
@@ -925,10 +919,10 @@ function detail:draw(g)
       ui.history.draw(g, 34, top_y + 2 * (gh + 12) + 34, lw - 28, gh - 46, net, { mode = "mirrored" })
     else
       g:text(34, top_y + 2 * (gh + 12) + 34, ({
-             ["outgoing only"] = "Outgoing only, through Kosmos's - a gateway at 10.0.3.2.",
-             ["outgoing, and ports in"] = "Outgoing through Kosmos's, and its ports carried in.",
-             ["ports in only"] = "Its ports carried in, and nothing out.",
-           })[network_words(s)] or "None - it reaches nothing.", theme.text_dim, nil, "label")
+             ["outgoing only"] = "Outgoing only",
+             ["outgoing, and ports in"] = "Outgoing, and ports in",
+             ["ports in only"] = "Ports in only",
+           })[network_words(s)] or "None", theme.text_dim, nil, "label")
     end
 
     local gx = 40 + lw
@@ -959,21 +953,21 @@ function detail:draw(g)
 
     local cy = top_y + gh2 + 12
 
-    panel(g, gx, cy, rw, body_h - gh2 - 12, "Console, the last lines")
+    panel(g, gx, cy, rw, body_h - gh2 - 12, "Console")
     terminal(g, gx + 12, cy + 32, rw - 24, body_h - gh2 - 56, c.text, s.now and s.now.running)
   elseif tab == 2 then
     terminal(g, 20, top_y, self.w - 40, body_h - 24, c.text, s.now and s.now.running)
     g:text(20, top_y + body_h - 18,
-           s.now and s.now.running and "Typing here goes to the sandbox - click in it first"
+           s.now and s.now.running and "Click to type"
            or "Not running", theme.text_dim, nil, "label")
   elseif tab == 3 then
     local fy = top_y
 
-    g:text(20, fy, "FOLDERS", theme.text_dim, nil, "label")
+    g:text(20, fy, "Folders", theme.text_dim, nil, "label")
     fy = fy + gfx.height("label") + 8
 
     if #(s.folders or {}) == 0 then
-      g:text(20, fy, "none - nothing of /Home reaches it", theme.text_dim, nil, "ui")
+      g:text(20, fy, "None", theme.text_dim, nil, "ui")
       fy = fy + gfx.height() + 6
     end
 
@@ -983,7 +977,7 @@ function detail:draw(g)
     end
 
     fy = fy + 16
-    g:text(20, fy, "PORTS AND THE NETWORK", theme.text_dim, nil, "label")
+    g:text(20, fy, "Ports and network", theme.text_dim, nil, "label")
     fy = fy + gfx.height("label") + 8
 
     for _, p2 in ipairs(s.ports or {}) do
@@ -992,10 +986,10 @@ function detail:draw(g)
     end
 
     g:text(20, fy, ({
-             ["outgoing only"] = "outgoing only - it reaches out through Kosmos's connections, and nothing reaches in",
-             ["outgoing, and ports in"] = "Kosmos's ports above carried in, and it reaches out through Kosmos's connections",
-             ["ports in only"] = "Kosmos's ports above carried in, and it reaches nothing itself",
-           })[network_words(s)] or "none - nothing reaches it, and it reaches nothing", theme.text_dim, nil, "ui")
+             ["outgoing only"] = "Outgoing only",
+             ["outgoing, and ports in"] = "The ports above, and outgoing",
+             ["ports in only"] = "The ports above only",
+           })[network_words(s)] or "None", theme.text_dim, nil, "ui")
   elseif tab == 4 then
     local log = {}
 
@@ -1004,10 +998,9 @@ function detail:draw(g)
     end
 
     terminal(g, 20, top_y, self.w - 40, body_h - 8, #log > 0 and table.concat(log, "\n")
-             or "nothing from its monitor or its kernel yet", false)
+             or "Nothing logged", false)
   else
-    -- The form is on the window (`settings_open`); under it, where it is kept.
-    g:text(20, self.h - 26, "Kept in /Home/Sandboxes/" .. s.name .. "/sandbox.txt", theme.text_dim, nil, "label")
+    -- The form is on the window (`settings_open`).
   end
 end
 
@@ -1077,7 +1070,7 @@ local HELP = {
   },
   right = {
     { "How it works", {
-      { "Images", "the systems you can start, installed like any package with + Get an image. Kept in "
+      { "Images", "the systems you can start, installed like any package with Get Image… and kept in "
         .. "/Home/Sandboxes/Images.", true },
       { "A sandbox", "a name, an image and what it is given - its definition, in /Home/Sandboxes/<name>. "
         .. "Change it in its Settings; it takes effect at its next start.", true },
@@ -1220,8 +1213,7 @@ local foot = ui.view{ x = SIDE, y = H - 34, w = W - SIDE, h = 34, follow = { "le
 function foot:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
   g:fill(0, 0, self.w, 1, theme.line_soft)
-  g:text(16, (self.h - gfx.height()) // 2, said or "sandbox, at the prompt, does all of this too",
-         theme.text_dim, nil, "ui")
+  if said then g:text(16, (self.h - gfx.height()) // 2, said, theme.text_dim, nil, "ui") end
 end
 
 win:add(foot)

@@ -14,10 +14,10 @@
 <link rel="icon" href="brand/kosmos-k.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Schibsted+Grotesk:wght@400;500;600&family=Unbounded:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=0.12.187n">
 <script>document.documentElement.className = "js";</script>
-<script src="site.js" defer></script>
+<script src="site.js?v=0.12.187n" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -28,8 +28,8 @@
     <nav class="nav" id="nav" aria-label="Site">
       <ul>
         <li><a href="index.html">Home</a></li>
-        <li><a href="features.html">Features</a></li>
         <li><a href="applications.html">Applications</a></li>
+        <li><a href="hardware.html">Hardware</a></li>
         <li><a href="philosophy.html" aria-current="page">Philosophy</a></li>
         <li><a href="book.html">The book</a></li>
         <li><a href="author.html">The author</a></li>
@@ -41,145 +41,142 @@
 <main id="main">
 <div class="page-head">
   <div class="wrap">
-    <svg class="mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-      <g class="guide">
-        <line x1="0" y1="12" x2="100" y2="12"/>
-        <line x1="0" y1="50" x2="100" y2="50"/>
-        <line x1="0" y1="88" x2="100" y2="88"/>
-        <circle cx="50" cy="50" r="38"/>
-        <line x1="2" y1="100" x2="98" y2="0"/>
-      </g>
-      <g transform="skewX(-10) translate(9 0)">
-        <rect x="14" y="12" width="20" height="76" rx="2" fill="#2e5cb8"/>
-        <polygon points="86,12 62,12 36,50 60,50" fill="#d2553b"/>
-        <polygon points="36,50 60,50 88,88 64,88" fill="#d2553b"/>
-      </g>
-    </svg>
     <div class="text">
-      <p class="label">Philosophy</p>
-      <h1>Why it is built this way</h1>
-      <p class="lede">Nothing in Kosmos was invented here. Nearly every piece of it worked somewhere first, usually in a system that had commercial reasons not to take it further. What may be new is having all of them in one place, where they have to work together.</p>
+      <h1>Why Kosmos is built this way</h1>
+      <p class="lede">I didn't invent the ideas in Kosmos. Almost all of them worked in another system first. What's new is having them all in one place.</p>
     </div>
   </div>
 </div>
 
-<div class="section">
-  <div class="wrap split">
-    <header>
-      <p class="label">The aim</p>
-      <h2>Four goals, in order</h2>
-      <p>When two of them disagree, the one higher in the list wins.</p>
-    </header>
-    <div class="prose">
-      <p>The bet is the one BeOS made in the nineties: a desktop that feels instant on hardware you can buy. Kosmos makes it again for today's machines, and where BeOS had no answer to a problem it uses QNX's.</p>
-      <ol>
-        <li><b>Fast.</b> A small kernel, fast servers, and a desktop with no slow paths in it. When something is slow it gets measured, and the loop over bytes moves to C. When it is fast enough, it stays in Lua.</li>
-        <li><b>Responsive.</b> Bounded, and quick on average isn't enough. A key press reaches whatever draws on the screen however busy the rest of the machine is.</li>
-        <li><b>Secure.</b> Capabilities, no global names, no ambient authority. A program reaches only what it was handed.</li>
-        <li><b>Scalable.</b> All of that still has to hold when the machine is busy, which is what the stress tests are for.</li>
-      </ol>
-      <p>And what it is for is media. BeOS called itself the Media OS, and the goal here is sound that answers a key before the ear can tell, pictures and 3D that keep their frame, and kits pleasant enough that an audio editor or a planet simulation is a weekend's work.</p>
+<section class="section" aria-labelledby="goals-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="goals-h">Four goals, in order</h2>
+      <p>When two of them clash, the one that comes first wins.</p>
     </div>
+    <ol class="goals">
+      <li><b>Fast</b><span>A small kernel and nothing slow on the desktop. When something is slow, I measure it and fix it.</span></li>
+      <li><b>Responsive</b><span>A key press shows up on screen right away, however busy the machine is.</span></li>
+      <li><b>Secure</b><span>A program can only use what it was given.</span></li>
+      <li><b>Scalable</b><span>All of this still holds when the machine is under heavy load.</span></li>
+    </ol>
+    <p class="goals-note">And it's for media, like BeOS was: sound with no delay, video and 3D that never stutter, and kits that make an audio editor a weekend project.</p>
   </div>
-</div>
+</section>
 
-<div class="section tint">
-  <div class="wrap split">
-    <header>
-      <p class="label">The positions</p>
-      <h2>Principles</h2>
-      <p>Each says what it protects and what it costs.</p>
-    </header>
-    <div class="prose">
-      <p>Most of what makes Kosmos interesting follows from a short list of positions. They're principles and they can be departed from, but a departure has to be argued: you say which principle is in the way and what it's costing, and you decide on purpose. What isn't allowed is drift, quietly working around one.</p>
-      <section class="feature" style="padding-top:20px">
-        <h3>Kits supply, applications orchestrate</h3>
-        <p>This is the premise the rest leans on. An application is the thinnest layer there is: what a person does, put together from what the system supplies. Before an application is designed, every piece of it is asked whether another application would want it, and if so it's a kit from the start, with one door. Before code is written the question goes the other way: does something already supply this? A second copy of anything is a defect to remove. The rule was written down the day it was broken, when Kosmos Write's PDF writer copied another library's helpers instead of sharing them.</p>
-        <h3>The kernel doesn't know what a file is</h3>
-        <p>Nebula knows threads, address spaces, IPC and capabilities. A bug in a filesystem, a network stack or a driver is a bug in one process, and the hardware stops it there. The cost is that every service is a message away, and a message is a context switch out and back. That is why the switch was made 29.9% cheaper.</p>
-        <h3>Capabilities by index, never global names</h3>
-        <p>A system call takes an index into the process's own table. What you weren't handed, you can't name. The cost is that somebody has to decide what every program gets, and there's no "give it everything" to fall back on.</p>
-        <h3>Control by message, data by shared memory</h3>
-        <p>A message says what to do; a shared region holds what to do it to. A stream that recurs because the hardware says so always goes through a region. This was learned from an audio server that sent each period of sound as a message because it happened to fit, made 340 KB of garbage a second inside a 5.8 ms deadline, and jittered.</p>
-        <h3>A server receives exactly what it expects</h3>
-        <p>Inside a program a Lua table is the right thing. Crossing into a server, what travels is a declared shape, fixed fields in a header both sides compile against. It's the same argument as capabilities one layer up: a capability means you can't name what you weren't handed, and a struct means you can't say what the protocol has no field for.</p>
-        <h3>C runs on behalf of another process; Lua runs for a person</h3>
-        <p>If something else's correctness or timing depends on you, you don't get a garbage collector, because its worst pause, about 1.25 ms, arrives when it chooses. So the kernel, servers, drivers and kits are C, and applications are Lua. Moving something to C needs a profile that says it pays. Structure-shaped code costs about 2% in Lua, and 2% of nothing is nothing.</p>
-        <h3>Nothing waits on hardware</h3>
-        <p>A call blocks until it is answered, so a server that waits stops everyone behind it. A driver hands the device its work and collects the result when the device says so, a server that must wait holds the caller's reply and keeps answering others, and a window draws what it already heard.</p>
-        <h3>Compatibility inside a process, never at system level</h3>
-        <p>A libc and a POSIX layer inside a ported program's own process are fine; that is how WebKit, SQLite and curl run here. A POSIX personality with <code>fork</code>, signals, a global file tree or authority nobody handed you is refused, because it would turn the namespaces into decoration. Kosmos's own code never includes the layer, so it can't become the easy path, which is what happened to Haiku.</p>
-        <p class="more"><a href="book/design/principles.html">The principles</a>, in full, in the book</p>
-      </section>
+<section class="section tint" aria-labelledby="ideas-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="ideas-h">The principles</h2>
+      <p>Each one protects something, and each one has a cost.</p>
     </div>
+    <ul class="ideas principles">
+      <li><b>Apps are built from shared kits</b><p>Reading a PDF or playing a video is a kit every app can use. Two copies of the same code is a bug.</p></li>
+      <li><b>A small kernel</b><p>Nebula only handles programs, memory, messages and permissions. A bug in a driver stays in that driver.</p></li>
+      <li><b>Only what you were given</b><p>Each program gets its own list of what it may use. It can't even name anything else.</p></li>
+      <li><b>Messages and shared memory</b><p>Messages say what to do. Sound, video and network data go through shared memory, so nothing big gets copied.</p></li>
+      <li><b>C for the system, Lua for apps</b><p>Code other programs depend on is in C, with no garbage collector to pause it. Apps are in Lua.</p></li>
+      <li><b>Nothing waits for slow hardware</b><p>A service never sits waiting on a device. It keeps answering everyone else.</p></li>
+      <li><b>Unix only inside ported programs</b><p>WebKit and SQLite get the Unix calls they expect, inside their own program. Kosmos itself has no Unix underneath.</p></li>
+      <li><b>Wrong rules get rewritten</b><p>When a principle turns out false, I change it and write down why.</p></li>
+    </ul>
   </div>
-</div>
+</section>
 
-<div class="section">
-  <div class="wrap split">
-    <header>
-      <p class="label">Changed in the open</p>
-      <h2>When a principle was wrong</h2>
-      <p>A principle that stops being true gets rewritten, with the reason kept.</p>
-    </header>
-    <div class="prose">
-      <p>The rule is that nothing written down may stay written down once it's false. Several have been changed, and the stories are the most useful part of the record.</p>
-      <h3>"No dynamic allocator in the kernel"</h3>
-      <p>That was never quite true. The same design document listed a page allocator among the kernel's jobs five lines later. The principle now says what it meant: no heap for kernel objects, which live in pools.</p>
-      <h3>Pools carved once at boot</h3>
-      <p>The pool sizes were compiled in for a 512 MB virtual machine, and they bit, one after another: spawning failed at twenty-six processes, a PDF viewer ran out of capabilities at sixteen. Now the pools grow by slabs, as Linux's and Haiku's do, up to a ceiling worked out from the machine's memory, and never shrink. Every property the old rule protected still holds.</p>
-      <h3>"Written SMP-ready"</h3>
-      <p>A paragraph claimed for months that the kernel had no loose globals, a per-processor structure and a per-processor run queue. None of it was true. It was an intention written in the present tense before there was a kernel, and nothing ever went back to it, because code has tests and prose has nobody. It became true later because somebody built it, with a document and a test suite behind it, and now new threads spread across every processor by default.</p>
-      <h3>Hot reload</h3>
-      <p>Replacing a server's code while a client was talking to it worked, and it was one of the early demos. For a while it counted against moving servers to C, since a C server can't be reloaded. Then the servers ran out: the last one that could be reloaded moved to C knowing what it would cost, and hot reload went with it. What survives is a supervisor restarting a server that died.</p>
+<section class="section" aria-labelledby="map-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="map-h">How the pieces fit together</h2>
+      <p>Read it from the bottom up. Each solid box is a program of its own, and Nebula keeps them apart.</p>
     </div>
-  </div>
-</div>
-
-<div class="section tint">
-  <div class="wrap split">
-    <header>
-      <p class="label">Lineage</p>
-      <h2>BeOS, QNX and the rest</h2>
-      <p>BeOS sets how the system should feel. QNX is the model for how it is built underneath.</p>
-    </header>
-    <div class="prose">
-      <p>BeOS R5 did things on a Pentium that Windows could barely keep up with, and it is still the system Kosmos goes back to for ideas. Kosmos takes its servers and kits, Tracker and the Deskbar, replicants, typed attributes and queries, scripting by named controls, and its sense of what a desktop should feel like. It leaves its monolithic kernel, its global POSIX tree and its threads and locks everywhere.</p>
-      <p>QNX shipped a fast microkernel for decades. Kosmos takes its synchronous send, receive and reply, its pulses, its priority bands, and the rule that sound travels in shared memory with only control in messages.</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">From</th><th scope="col">What Kosmos takes</th></tr></thead>
-          <tbody>
-            <tr><td>BeOS</td><td>Servers and kits, Tracker, the Deskbar, replicants, attributes and queries, a desktop that responds at once</td></tr>
-            <tr><td>QNX</td><td>The microkernel and its IPC, pulses, priority bands with immediate preemption</td></tr>
-            <tr><td>Plan 9</td><td>A namespace per process, and one protocol for every resource</td></tr>
-            <tr><td>seL4</td><td>Capabilities: an index into your own table, with no global name to guess</td></tr>
-            <tr><td>IRIX</td><td>Latency is a goal of its own, and a system has to choose it</td></tr>
-            <tr><td>Linux</td><td>Pools that grow up to a ceiling derived from memory, and its drivers as the best description of most hardware</td></tr>
-            <tr><td>Wayland, macOS</td><td>Every window draws itself, and the window server only composes</td></tr>
-            <tr><td>The phones</td><td>An application gets what it was granted and nothing more</td></tr>
-          </tbody>
-        </table>
+    <figure class="osmap" aria-label="Kosmos from the hardware up: Nebula, the drivers, the servers, the Astra desktop and the apps with their kits">
+      <div class="row l-apps">
+        <div class="tier"><b>Apps</b><span>Written in Lua</span></div>
+        <div class="boxes">
+          <div class="proc"><b>JetSki</b><span>web browser</span><div class="kits"><i>WebKit</i><i>Network</i></div></div>
+          <div class="proc"><b>Music</b><span>your songs</span><div class="kits"><i>Playback</i><i>Media</i></div></div>
+          <div class="proc"><b>Kosmos Write</b><span>documents</span><div class="kits"><i>UI</i><i>PDF</i></div></div>
+          <div class="proc"><b>Cafesa3D</b><span>3D scenes</span><div class="kits"><i>UI</i><i>3D</i></div></div>
+        </div>
       </div>
-      <p class="more"><a href="book/design/lineage.html">Where the ideas came from</a> and <a href="book/prologue/why-my-own.html">Why I built my own</a></p>
-    </div>
+      <p class="link">The blue chips are <b>kits</b>: code in C that runs inside the app. For anything else, the app sends a message.</p>
+      <div class="row l-astra">
+        <div class="tier"><b>Astra</b><span>The desktop</span></div>
+        <div class="boxes">
+          <div class="proc"><b>Window manager</b><span>moves and stacks windows</span></div>
+          <div class="proc"><b>Deskbar and dock</b><span>open apps, the clock, the tray</span></div>
+          <div class="proc"><b>Launcher pad</b><span>every app, one key away</span></div>
+        </div>
+      </div>
+      <p class="link">Apps and the desktop ask servers for what they need: a file, a web page, a sound.</p>
+      <div class="row l-servers">
+        <div class="tier"><b>Servers</b><span>Written in C</span></div>
+        <div class="boxes">
+          <div class="proc"><b>Window server</b><span>puts every window on the screen</span></div>
+          <div class="proc"><b>Files</b><span>your /Home folder</span></div>
+          <div class="proc"><b>Network</b><span>connects you to the internet</span></div>
+          <div class="proc"><b>Sound</b><span>mixes every app's audio</span></div>
+          <div class="proc"><b>Keyring</b><span>your passwords</span></div>
+          <div class="proc sandbox"><b>Linux sandbox</b><span>Alpine Linux in a small virtual machine</span></div>
+        </div>
+      </div>
+      <p class="link">Pictures, sound and network data travel through <b>shared memory</b>. Messages only say what to do.</p>
+      <div class="row l-drivers">
+        <div class="tier"><b>Drivers</b><span>Written in C</span></div>
+        <div class="boxes">
+          <div class="proc"><b>Graphics</b><span>Intel</span></div>
+          <div class="proc"><b>Ethernet</b><span>Intel, Broadcom</span></div>
+          <div class="proc"><b>USB</b><span>mice, sticks, cameras</span></div>
+          <div class="proc"><b>Disks</b><span>SATA</span></div>
+          <div class="proc"><b>Bluetooth</b><span>keyboards, mice</span></div>
+        </div>
+      </div>
+      <p class="link">Each driver is its own program, so if one crashes, the rest keep running.</p>
+      <div class="row l-nebula">
+        <div class="tier"><b>Nebula</b><span>The kernel</span></div>
+        <div class="boxes one">
+          <div class="core"><i>Starts programs</i><i>Keeps their memory apart</i><i>Decides who runs</i><i>Carries messages</i><i>Holds permissions</i></div>
+          <p>Also inside: the timer, the keyboard, the screen, NVMe disks and HD Audio sound.</p>
+        </div>
+      </div>
+      <p class="link">Nebula gives each driver only the one device it drives.</p>
+      <div class="row l-hw">
+        <div class="tier"><b>Hardware</b><span>x86-64 or ARM</span></div>
+        <div class="boxes one"><p>Processor, memory, disks, network card, graphics card, sound card, USB.</p></div>
+      </div>
+    </figure>
   </div>
-</div>
+</section>
 
-<div class="section">
-  <div class="wrap split">
-    <header>
-      <p class="label">The trade-offs</p>
-      <h2>What it costs</h2>
-    </header>
+<section class="section" aria-labelledby="from-h">
+  <div class="wrap wide">
+    <div class="section-head">
+      <h2 id="from-h">Where the ideas came from</h2>
+      <p>BeOS is how it should feel. QNX is how it's built underneath.</p>
+    </div>
+    <ul class="lineage">
+      <li><b>BeOS</b><span>Servers and kits, Tracker, the Deskbar, and a desktop that reacts at once</span></li>
+      <li><b>QNX</b><span>The microkernel, its messages, and priority levels for urgent work</span></li>
+      <li><b>Plan 9</b><span>Each program sees its own set of files</span></li>
+      <li><b>seL4</b><span>Permissions a program holds, with nothing to guess</span></li>
+      <li><b>IRIX</b><span>Low delay as a goal you choose on purpose</span></li>
+      <li><b>Linux</b><span>Kernel pools that grow with memory, and its drivers as a guide to hardware</span></li>
+      <li><b>macOS</b><span>Each app draws its own window, and the window server puts them together</span></li>
+      <li><b>Phones</b><span>An app gets the permissions it was given, and nothing more</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="section tint" aria-labelledby="cost-h">
+  <div class="wrap">
+    <h2 id="cost-h">The trade-offs</h2>
     <div class="prose">
-      <p>Refusing a POSIX personality means refusing almost every program that already exists, and there is no shortcut back. Capabilities are stronger than file permissions and more work to set up. A microkernel pays for isolation in messages.</p>
-      <p>What Kosmos gets in return is freedom from the things that made other good systems compromise. No company to run out of money, no customers whose software must keep running, no deadline. When something turns out wrong it gets changed, because there's nobody to break. When something is slow it gets measured, because nothing ships on Friday. Correctness and simplicity win over speed of delivery, every time, because the understanding is the point.</p>
-      <p>Writing a new operating system in 2026 is an odd hobby, and its author knows it. The world already has three that work. He'd rather have a small system where these ideas actually work together.</p>
+      <p>Building it this way has a price. Most programs made for Linux or Windows don't run on Kosmos as they are, so they have to be ported. And a microkernel is a little slower, because programs talk to each other through messages.</p>
+      <p>But Kosmos is my own project. There's no company to keep alive, no customers and no deadline. So when something is wrong, I fix it properly, and when something is slow, I take the time to find out why. What I want most is to understand every part of it.</p>
     </div>
+    <p class="more">The full story is in the book: <a href="book/design/principles.html">the principles</a>, <a href="book/design/decisions.html">the decisions and the ones I got wrong</a>, <a href="book/design/lineage.html">where the ideas came from</a>, and <a href="book/design/lua-and-c.html">Lua and C</a>.</p>
   </div>
-</div>
-
+</section>
 </main>
 <footer class="site-foot">
   <div class="bands" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -187,8 +184,8 @@
     <div class="wrap">
       <div>
         <img src="brand/kosmos-lockup-night.svg" alt="Kosmos" width="96" height="26">
-        <p>Written for Kosmos 0.12.152. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
-        <p class="small">Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
+        <p>Written for Kosmos 0.12.187. MIT licence, Copyright (c) 2026 Diego Cibils.</p>
+        <p class="small">Kosmos is an experiment and a work in progress. Kosmos is the operating system, Nebula its kernel, Astra its desktop.</p>
       </div>
       <ul aria-label="Elsewhere">
         <li><a href="https://github.com/dcibils-neuratek/kosmos">Source on GitHub</a></li>

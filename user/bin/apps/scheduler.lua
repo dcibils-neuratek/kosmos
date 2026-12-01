@@ -13,8 +13,8 @@
 -- how changing the scheduler affects performance and responsiveness, and
 -- else in a visual way", and of the drawing: "Perfect"):
 --
---   - **the modes as cards**, each saying what it is for, what it buys and
---     what it costs - Balanced (the priority policy), Fair (round robin)
+--   - **the modes as cards**, each with one line saying what it is for, a
+--     tick on the one in force - Balanced (the priority policy), Fair (round robin)
 --     and Game mode (G3 and G4, built 14 October: a band of its own
 --     and a core of its own for one application);
 --   - **who ran**: a lane for each processor over the last two seconds,
@@ -22,10 +22,9 @@
 --     (`sys.sched_lane`) - drawn by the kit's `ui.lanes`, which System
 --     Monitor's CPU page draws too, and counted by `meters.lanes`;
 --   - **the bands as a ladder**, each with what lives in it;
---   - **a turn** - the quantum - with what a shorter or longer one trades;
---   - **the numbers that matter**: how often the processors switch, the
---     longest the keys waited, and a game's slowest frame once there is
---     game mode.
+--   - **the time slice** - the quantum - from snappier to throughput;
+--   - **the numbers that matter**: how often the processors switch and the
+--     longest the keys waited.
 --
 -- A choice takes effect at once on every core and is kept for every start
 -- (`scheduling.lua`, G1).
@@ -68,7 +67,6 @@ local INPUT, AUDIO, DISPLAY = BAND.input or -1, BAND.audio or -1, BAND.display o
 local NORMAL, LOW = BAND.normal or -1, BAND.low or -1
 local GAME_INK = ui.lanes.GAME
 local BAND_INK = INKS.by
-local GOOD, COST = 0xff7fdc9d, 0xffe3a04f
 local SELECT = 0xff2f6bdc
 
 local W = 960
@@ -79,24 +77,21 @@ local PAD, GAP = 16, 12
 --------------------------------------------------------------------------
 
 local MODES = {
-  { key = "priority", title = "Balanced", tag = "priority",
-    text = "The desktop first: keys, sound and the screen never wait. Everything else takes turns. Chosen, it applies at once and at every start.",
-    good = "Feels instant", cost = "a busy band below can wait" },
-  { key = "round-robin", title = "Fair", tag = "round-robin",
-    text = "Every thread takes the same turns, whoever it is. For comparing, and for seeing why Balanced exists. Chosen, it applies at once and at every start.",
-    good = "Nothing starves", cost = "the pointer waits behind a build" },
-  { key = "game", title = "Game mode", tag = "an application",
-    text = "The game in front gets a band of its own, above every other program. The screen, sound and keys stay above it. On and off at once, no restart.",
-    good = "Steady frames", cost = "other programs wait for it", game = true },
+  { key = "priority", title = "Balanced",
+    text = "Keys, sound and the screen never wait." },
+  { key = "round-robin", title = "Fair",
+    text = "Every thread gets equal turns." },
+  { key = "game", title = "Game mode",
+    text = "The game in front runs above other programs.", game = true },
 }
 
 local RUNGS = {
-  { band = INPUT, name = "Input", text = "keys and the pointer, read the moment they come" },
-  { band = AUDIO, name = "Audio", text = "sound - Groove, Music - never late" },
-  { band = DISPLAY, name = "Display", text = "the window manager and the window server" },
-  { band = "game", name = "Game", text = "nobody - game mode is off" },
-  { band = NORMAL, name = "Normal", text = "applications, servers, builds, downloads" },
-  { band = LOW, name = "Low", text = "what can wait: indexing, thumbnails" },
+  { band = INPUT, name = "Keyboard, mouse", text = "Always first" },
+  { band = AUDIO, name = "Sound", text = "Groove, Music" },
+  { band = DISPLAY, name = "Display", text = "Window manager" },
+  { band = "game", name = "Game", text = "Game mode is off" },
+  { band = NORMAL, name = "Normal", text = "Applications and servers" },
+  { band = LOW, name = "Low", text = "Indexing, thumbnails" },
 }
 
 local TURNS_MS = { 4, 12, 20, 40, 100 }
@@ -174,7 +169,7 @@ local function choose_mode(i, spot)
 
   if ok then scheduling.keep{ policy = m.key } end
 
-  refresh(ok and ("%s, on every core now and at every start"):format(m.title)
+  refresh(ok and m.title
           or ("%s was refused: %s"):format(m.title, tostring(why)))
   print(("scheduler: chose %s - %s, the kernel says %s"):format(m.key, ok and "in force" or tostring(why),
         policy_name()))
@@ -195,7 +190,7 @@ function game_menu(spot)
 
     items[#items + 1] = { text = title, mark = game.state.pid == a.pid, on_choose = function()
       read_game("start", a.pid)
-      refresh(("game mode for %s"):format(title))
+      refresh(("Game mode: %s"):format(title))
       print(("scheduler: game mode for %s, the window manager says %s"):format(title, tostring(game.state.title)))
     end }
   end
@@ -204,7 +199,7 @@ function game_menu(spot)
     items[#items + 1] = { separator = true }
     items[#items + 1] = { text = "Game mode off", on_choose = function()
       read_game("stop")
-      refresh("game mode off")
+      refresh("Game mode off")
       print("scheduler: game mode off, the window manager says " .. tostring(game.state.title))
     end }
   end
@@ -219,8 +214,8 @@ local function choose_turn(ms)
 
   if ok then scheduling.keep{ quantum = ticks } end
 
-  refresh(ok and ("a turn is now %d ms, and at every start"):format(ms)
-          or ("a turn of %d ms was refused: %s"):format(ms, tostring(why)))
+  refresh(ok and ("Time slice %d ms"):format(ms)
+          or ("A time slice of %d ms was refused: %s"):format(ms, tostring(why)))
   print(("scheduler: a turn of %d ms - %s"):format(ms, ok and "in force" or tostring(why)))
 end
 
@@ -239,23 +234,19 @@ local mode_h = 0
 
 for _, m in ipairs(MODES) do
   local lines = #ui.wrapped(m.text, MODE_TEXT_W, LBL)
-  local verdict = #ui.wrapped("✓ " .. m.good .. "  – " .. m.cost, MODE_TEXT_W, LBL)
 
-  mode_h = math.max(mode_h, 10 + UH + 4 + lines * LH + 4 + verdict * LH + 10)
+  mode_h = math.max(mode_h, 10 + UH + 4 + lines * LH + 10)
 end
 
--- A turn: its title, its note under it, the choices, the bar, and what the
--- two ends trade - on one line where they fit, else one under the other.
-local TRADE_LEFT, TRADE_RIGHT = "shorter: snappier, more switching", "longer: more work done"
+-- A time slice: its title, the choices, the bar, and its two ends - on one
+-- line where they fit, else one under the other.
+local TRADE_LEFT, TRADE_RIGHT = "Snappier", "Throughput"
 local function trade_lines(w)
   return gfx.measure(TRADE_LEFT, "label") + 16 + gfx.measure(TRADE_RIGHT, "label") <= w - 24 and 1 or 2
 end
-local TURN_NOTE = "how long a thread runs before an equal gets the processor"
-
 local LEFT_W = (W - 2 * PAD - GAP) * 155 // 255
 local RIGHT_W = W - 2 * PAD - GAP - LEFT_W
-local TURN_NOTE_LINES = #ui.wrapped(TURN_NOTE, RIGHT_W - 24, "label")
-local TURN_H = 10 + LH + TURN_NOTE_LINES * LH + 6 + UH + 4 + 10 + 6 + 6 + trade_lines(RIGHT_W) * LH + 10
+local TURN_H = 10 + LH + 6 + UH + 4 + 10 + 6 + 6 + trade_lines(RIGHT_W) * LH + 10
 local LANES_H = 10 + LH + 8 + ui.lanes.height(CORES, { face = LBL }) + 10
 local TILE_H = 8 + gfx.height("title") + LH + 8
 local LADDER_H = 10 + LH + 8 + #RUNGS * (LH + 8) + 6 + LH + 10
@@ -277,8 +268,7 @@ end
 local function sub()
   local m = MODES[mode_of_policy() or 1]
 
-  return ("how Kosmos shares its %d processor%s \u{b7} %s"):format(CORES, CORES == 1 and "" or "s",
-         mode_of_policy() and m.title or policy_name())
+  return mode_of_policy() and m.title or policy_name()
 end
 
 local icon = ui.view{ x = 0, y = 0, w = 26, h = 26 }
@@ -310,40 +300,20 @@ local function draw_modes(g)
   for i, m in ipairs(MODES) do
     local x, y = PAD + (i - 1) * (MODE_W + GAP), MODES_Y
     local on = i == using or (m.game and game.state.pid ~= nil)
-    local tag = m.game and game.state.pid and ("on for " .. ui.fitted(tostring(game.state.title), MODE_W // 3, LBL))
-                or (on and "in use" or m.tag)
-    local tw = gfx.measure(tag, LBL) + 14
+    local tag = m.game and game.state.pid and ui.fitted(tostring(game.state.title), MODE_W // 3, LBL)
+    local title = on and ("\u{2713} " .. m.title) or m.title
 
     g:fill_round(x, y, MODE_W, mode_h, on and theme.mix(theme.raised, SELECT, 150) or theme.raised, 11)
     g:frame_round(x, y, MODE_W, mode_h, on and SELECT or theme.line_soft, 11)
     if on then g:frame_round(x + 1, y + 1, MODE_W - 2, mode_h - 2, SELECT, 10) end
 
-    g:text(x + 12, y + 10, m.title, m.later and theme.text_dim or theme.text, nil, "ui")
-    g:fill_round(x + MODE_W - 12 - tw, y + 11, tw, LH, on and SELECT or theme.sunken, LH // 2)
-    g:text(x + MODE_W - 12 - tw + 7, y + 11, tag, on and 0xffffffff or theme.text_dim, nil, LBL)
+    g:text(x + 12, y + 10, title, theme.text, nil, "ui")
+    if tag then g:text(x + MODE_W - 12 - gfx.measure(tag, LBL), y + 11, tag, theme.text_dim, nil, LBL) end
 
     local ty = y + 10 + UH + 4
 
     for _, line in ipairs(ui.wrapped(m.text, MODE_TEXT_W, LBL)) do
-      g:text(x + 12, ty, line, m.later and theme.text_dim or theme.text, nil, LBL)
-      ty = ty + LH
-    end
-
-    ty = ty + 4
-
-    -- What it buys in green and what it costs in amber, wrapped together.
-    local good = "\u{2713} " .. m.good
-    local lines = ui.wrapped(good .. "  \u{2013} " .. m.cost, MODE_TEXT_W, LBL)
-
-    for li, line in ipairs(lines) do
-      if li == 1 then
-        local gw = gfx.measure(good, LBL)
-        g:text(x + 12, ty, good, GOOD, nil, LBL)
-        g:text(x + 12 + gw, ty, line:sub(#good + 1), COST, nil, LBL)
-      else
-        g:text(x + 12, ty, line, COST, nil, LBL)
-      end
-
+      g:text(x + 12, ty, line, theme.text_dim, nil, LBL)
       ty = ty + LH
     end
 
@@ -356,20 +326,19 @@ end
 
 local function draw_lanes(g, x, y, w)
   pane(g, x, y, w, LANES_H)
-  pane_title(g, x, y, w, "Who ran, the last two seconds", "a lane a core, a colour a band")
+  pane_title(g, x, y, w, "Processors", "Last 2 seconds")
 
   -- The kit's lanes (`ui.lanes`), with their legend, inside the pane.
   ui.lanes.draw(g, x + 12, y + 10 + LH + 8, w - 24, lanes, { cores = CORES, inks = INKS, face = LBL })
 end
 
 local function draw_tiles(g, x, y, w)
-  local tw = (w - 2 * 8) // 3
+  local tw = (w - 8) // 2
   local tiles = {
     { switches_per_second and text.grouped(switches_per_second) or "\u{2013}",
-      "Switches a second" },
+      "Switches per second" },
     { keys_wait_ms and (keys_wait_ms > 0 and ("%.1f ms"):format(keys_wait_ms) or "0 ms") or "\u{2013}",
-      "Keys' longest wait" },
-    { "\u{2013}", "A game's slowest frame, with game mode" },
+      "Longest key wait" },
   }
 
   for i, t in ipairs(tiles) do
@@ -386,19 +355,21 @@ local function draw_ladder(g, x, y, w)
   local fair = policy_name() == "round-robin"
 
   pane(g, x, y, w, LADDER_H)
-  pane_title(g, x, y, w, "The bands")
+  pane_title(g, x, y, w, "Bands")
 
   local ry = y + 10 + LH + 8
-  local bw = 78
+  local bw = 0
+
+  for _, r in ipairs(RUNGS) do bw = math.max(bw, gfx.measure(r.name, LBL) + 16) end
 
   for _, r in ipairs(RUNGS) do
     local ink = r.band == "game" and GAME_INK or BAND_INK[r.band]
     local playing = r.band == "game" and game.state.pid
     local dim = (r.band == "game" and not playing) or fair
     local words = playing and ("%s - %s"):format(tostring(game.state.title),
-                  game.state.in_front and (game.state.core and ("in front, core %d its own"):format(game.state.core)
-                                           or "in front, before every other program")
-                  or "not in front: as every program")
+                  game.state.in_front and (game.state.core and ("in front, core %d"):format(game.state.core)
+                                           or "in front")
+                  or "not in front")
                   or r.text
 
     g:fill_round(x + 12, ry, bw, LH + 2, dim and theme.mix(theme.sunken, ink, 430) or ink, 5)
@@ -407,21 +378,16 @@ local function draw_ladder(g, x, y, w)
     ry = ry + LH + 8
   end
 
-  g:text(x + 12, ry + 2, ui.fitted(fair and "Fair puts every thread in one queue: the bands are not asked"
-         or "\u{2191} a higher band always runs first; inside a band, they take turns", w - 24, LBL),
+  g:text(x + 12, ry + 2, ui.fitted(fair and "Fair ignores the bands"
+         or "\u{2191} Higher bands run first", w - 24, LBL),
          theme.text_dim, nil, LBL)
 end
 
 local function draw_turn(g, x, y, w)
   pane(g, x, y, w, TURN_H)
-  pane_title(g, x, y, w, "A turn")
+  pane_title(g, x, y, w, "Time slice")
 
   local ny = y + 10 + LH
-
-  for _, line in ipairs(ui.wrapped(TURN_NOTE, w - 24, LBL)) do
-    g:text(x + 12, ny, line, theme.text_dim, nil, LBL)
-    ny = ny + LH
-  end
 
   local now_ms = info.quantum * 1000 // info.tick_hz
   local sx, sy = x + 12, ny + 6

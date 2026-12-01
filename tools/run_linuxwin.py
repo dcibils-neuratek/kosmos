@@ -155,7 +155,7 @@ def main():
             guest._read_available()
             later = guest.seen[at:].replace("\r", "")
             check(again is not None and later.count("linux: picture at") == 1
-                  and "Linux would not start" not in later,
+                  and "Linux didn't start" not in later,
                   "Linux opened a second time did not bring the first forward and "
                   "go: %r" % later[-800:])
 

@@ -2214,3 +2214,33 @@ and a character with Super is xterm's `ESC [ 27 ; 9 ; 99 ~`; the window
 manager reads each sequence whole before deciding whether it is a chord,
 and hands on what is not.
 
+
+## 16.33 Words on screen: plain, once, and only what works
+
+Diego, 1 December 2026, looking at the screenshots: "the AI language is
+also present in the UI. the pills, the way the things are written". The
+review is `docs/uireview.md`; these are its rules, agreed the same day.
+
+1. **No pills for state.** A state is a coloured dot and one word,
+   `ui.status`, or plain text ("Driver: ahci"). A pill is for something
+   you can click.
+2. **No eyebrows.** No uppercase label above a title and no card label
+   that repeats its section's heading. Headings are sentence case, and the
+   kit no longer calls `:upper()` on what it draws.
+3. **No captions that explain how something works.** How a graph is
+   binned, where a name came from, which boot flag changes a value, which
+   command does the same: none of it goes on screen. A note under a
+   setting is there only when the label alone would mislead.
+4. **Labels are words a person says.** "Uptime", "Dock size", "Portrait",
+   with no leading "The" and no ", now" after a live number.
+5. **Say a fact once.** A count, a selection or an error is in one place.
+6. **Never cut a word.** `ui.fitted` returns nothing when fewer than three
+   characters would be kept, and `ui.header` draws its subtitle whole or
+   not at all.
+7. **Commands have their standard names and one place**: New, Open…,
+   Save As…, Move to Trash, Get Info. Title Case, and `…` for anything
+   that opens a window. Shortcuts sit beside menu items, never in a
+   button's label or a status bar.
+8. **Show only what works.** No disabled items for what is not built. An
+   empty state is a short title and one button. Measurements stay off
+   screen except in the applications that are about them.

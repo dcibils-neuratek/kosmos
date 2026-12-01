@@ -307,6 +307,13 @@ which wants the M700's look switched to Liquid Glass for a minute.
 
 ---
 
+**1 December, 0.12.187** (`testing.md` 18.1091): the UI in plain words,
+the desktop's day of asks, signed in at boot (D19), Servers scrolling, and
+a keyboard's media keys - play and the rest to whatever is making sound.
+Waiting on Diego: the ten time-server decisions in `docs/timesync.md`.
+Next: the M700 netboot with this build, its keyboard's media keys read
+from the log, then the screensaver S1-S6.
+
 ## Next
 
 **The night of 29-30 November 2026: six lanes folded in, 0.12.155 to

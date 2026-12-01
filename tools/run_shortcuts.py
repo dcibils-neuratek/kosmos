@@ -331,7 +331,7 @@ def main():
         time.sleep(1.5)
 
         # Change on "out of the way", Super Q pressed: taken, said, and Use
-        # it here takes it - Close the window in front is left without keys.
+        # it here takes it - Close Window is left without keys.
         # The Terminal it opened closed again, so Shortcuts is in front.
         mark = len(guest.seen)
         super_("q")
@@ -355,7 +355,7 @@ def main():
             line(r"shortcuts: changing hide", mark, 10)
             time.sleep(0.5)
             super_("q")
-            taken = line(r"shortcuts: Super Q is already for close the window in front", mark, 10)
+            taken = line(r"shortcuts: Super Q is already used by Close Window", mark, 10)
             use = line(r"shortcuts: links [^\r\n]*use at (\d+),(\d+)", mark, 10)
             time.sleep(1)
             keep("changing")

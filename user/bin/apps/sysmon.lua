@@ -110,12 +110,9 @@ local counter_hz = CPU.counter_hz or 62500000
 -- that window's to say, as a Terminal's text size is (`settings.lua`).
 --
 local PACES = {
-  { half = 1, menu = "Update every 0.5 s", heading = "The last 30 seconds",
-    foot = "A column every half second; the newest at the right." },
-  { half = 2, menu = "Update every 1 s",   heading = "The last minute",
-    foot = "A column a second; the newest at the right." },
-  { half = 4, menu = "Update every 2 s",   heading = "The last 2 minutes",
-    foot = "A column every two seconds; the newest at the right." },
+  { half = 1, menu = "Update every 0.5 s", heading = "Last 30 seconds" },
+  { half = 2, menu = "Update every 1 s",   heading = "Last minute" },
+  { half = 4, menu = "Update every 2 s",   heading = "Last 2 minutes" },
 }
 local pace = PACES[2]
 local bits = false
@@ -126,10 +123,8 @@ local bits = false
 --
 local SPANS = {
   { word = "1 min" },
-  { word = "10 min", heading = "The last 10 minutes",
-    foot = "A column ten seconds: its mean the bar, its busiest second the tick." },
-  { word = "1 hour", heading = "The last hour",
-    foot = "A column a minute: its mean the bar, its busiest second the tick." },
+  { word = "10 min", heading = "Last 10 minutes" },
+  { word = "1 hour", heading = "Last hour" },
 }
 local span = 1
 
@@ -159,7 +154,7 @@ local function the_pace()
 
   local w = SPANS[span]
 
-  return { heading = w.heading, foot = w.foot, menu = pace.menu, half = pace.half, minute = pace }
+  return { heading = w.heading, menu = pace.menu, half = pace.half, minute = pace }
 end
 local function in_bits() return bits end
 
@@ -212,7 +207,7 @@ local function side_items()
   local items = {
     { id = "overview", name = "Overview" },
     { gap = true },
-    { heading = true, name = "The machine" },
+    { heading = true, name = "Hardware" },
     { id = "cpu", name = "CPU", note = cpu.taken[1] and ("%d%%"):format(S:busy()) or nil },
     { id = "memory", name = "Memory", note = t.used_mb and ("%.1f GB"):format(t.used_mb / 1024) or nil },
     { id = "processes", name = "Processes", note = S.alive > 0 and tostring(S.alive) or nil },
@@ -240,8 +235,6 @@ local function side_items()
 
   local heat = S.hot.heat
 
-  items[#items + 1] = { gap = true }
-  items[#items + 1] = { heading = true, name = "Across them" }
   items[#items + 1] = { id = "heat", name = "Heat and power",
                         note = heat and heat.temp_c and ("%d °C"):format(heat.temp_c) or nil }
   return items
@@ -338,7 +331,7 @@ local function make_legend(parts)
 end
 
 local legend = make_legend({ { cpu_page.USER_COL, "User" }, { cpu_page.KERNEL_COL, "Kernel" } })
-local legend_io = make_legend({ { theme.io_in, "Reading" }, { theme.io_out, "Writing" } })
+local legend_io = make_legend({ { theme.io_in, "Read" }, { theme.io_out, "Write" } })
 local legend_net = make_legend({ { theme.io_in, "In" }, { theme.io_out, "Out" } })
 
 -- Declared here and defined with the sampling, which is what they change.
@@ -371,16 +364,16 @@ more.on_click = function()
   end
 
   items[#items + 1] = { separator = true }
-  items[#items + 1] = { text = "Show each core's bar", mark = pages.cpu.show_bars,
+  items[#items + 1] = { text = "Show core bars", mark = pages.cpu.show_bars,
                         on_choose = function() set_bars(not pages.cpu.show_bars) end }
 
   if pages.cpu.machine then
-    items[#items + 1] = { text = "Show a graph a core", mark = pages.cpu.per_core,
+    items[#items + 1] = { text = "Graph per core", mark = pages.cpu.per_core,
                           on_choose = function() set_per_core(not pages.cpu.per_core) end }
   end
 
   items[#items + 1] = { separator = true }
-  items[#items + 1] = { text = "Rates in bits a second", mark = bits,
+  items[#items + 1] = { text = "Show bits/s", mark = bits,
                         on_choose = function() set_bits(not bits) end }
 
   -- Process Viewer's Refresh, on its page: a sample now (row 41).
@@ -408,15 +401,14 @@ local header = ui.header{ x = SIDE, y = 0, w = pages[showing].w, title = pages[s
 
 -- What the header holds on each page: the processors' colours where there
 -- are graphs of them, a drive's and the network's on theirs, End with the
--- machine's line on Processes, and on the Overview how long the machine
--- has been up (row 85).
+-- machine's line on Processes. How long the machine has been up (row 85)
+-- is the Overview's own last line.
 local function header_for(id)
   legend.hidden = (id ~= "overview" and id ~= "cpu") or nil
   legend_io.hidden = (id ~= "disks") or nil
   legend_net.hidden = (id ~= "network") or nil
   end_button.hidden = (id ~= "processes") or nil
-  header.sub = id == "processes" and pages.processes:summary()
-               or id == "overview" and pages.network:since() or nil
+  header.sub = id == "processes" and pages.processes:summary() or nil
 end
 
 header_for(showing)
@@ -568,7 +560,7 @@ local function tell_rows()
     end
   end
 
-  -- Row 85 in the Overview's header, which is the window's.
+  -- Row 85, the Overview's last line.
   print(("sysmon: row 85 overview: The header, since the machine started = %s"):format(pages.network:since()))
 
   print("sysmon: core temperatures " .. pages.cpu:temperatures())
@@ -624,7 +616,7 @@ end
 function sampler:tick()
   S:take()
   pages.processes:tick(showing == "processes")
-  if showing == "processes" or showing == "overview" then header_for(showing) end
+  if showing == "processes" then header_for(showing) end
 
   -- The sidebar's numbers, and its rows when a part came or went.
   local items = side_items()

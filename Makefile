@@ -3696,7 +3696,7 @@ build/avatars/.made: tools/avatars.py
 $(AVATAR_FILES): build/avatars/.made ;
 
 $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
-                 assets/images/test-screen.jpg \
+                 assets/images/test-screen.jpg assets/images/test-texture.jpg \
                  $(ASSET_FILES) $(ASSET_LIST) LICENSE \
                  docs/cheatsheet.html tools/assets2c.py $(SCENE_FILES) $(TUTORIAL_FILES) \
                  $(IDE_TUTORIAL_FILES) $(BOOK_FILES) \
@@ -3704,7 +3704,7 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	@mkdir -p $(dir $@)
 	python3 tools/assets2c.py assets_table $@ \
 	        assets/images/test-pattern.png assets/images/test-quads.jpg \
-	        assets/images/test-screen.jpg \
+	        assets/images/test-screen.jpg assets/images/test-texture.jpg \
 	        $(ICON_FILES) $(ART_FILES) LICENSE \
 	        docs/cheatsheet.html \
 	        --prefix=16x16/ $(ICON16_FILES) \

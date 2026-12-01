@@ -112,6 +112,96 @@ unblocks.
 
 ### Being built now
 
+**The UI in plain words - AGREED on 1 December 2026, being built.**
+Diego, looking at the screenshots: "the AI language is also present in the
+UI. the pills, the way the things are written", and then "i agree with the
+suggestions so do them". `docs/uireview.md` is the review - eight rules and
+about 250 rows, every window's label, button and menu - and every row is
+agreed as suggested, with the eight layout changes (Write's File menu,
+Tracker's one menu, Home without the system's folders, This Machine without
+its count tiles, Heat and power in one line, windows above the dock, Reader
+kept with an empty state, a window when a game's file is missing). The kit
+first (`ui.fitted` leaves no stubs, `ui.status`, no `:upper()`), then the
+applications in six lanes; the rules go into `ui.md` §16.33.
+
+**The desktop, asked for the same day - AGREED on 1 December 2026, being
+built.** Each of these is something Diego asked for that evening:
+- **The lock screen fills in the name**, as there is one person: "lets make
+  the username pre filled as there is only 1 user now" (`login.md` D16).
+- **The dock in glass under any look**: "can we add an option for the dock
+  bar to have the glass effect we worked on?" - Appearance's Dock group,
+  Glass (`dock_glass`).
+- **Only Kosmos's own wallpapers**: "remove the curent pictures which are
+  from other people and leave just the new kosmos abstract ones and the
+  solid colors" - the six `kosmos-*` pictures, 3840 by 2160.
+- **Six looks**: "starlight / endeavor / aurora / studio / liquid glass
+  night (which we need to rename to night) / meadow"; Amethyst, Classic,
+  Ember, Liquid Glass, the old Night, Plex, Plex Night and Sakura removed,
+  and a saved look that is gone falls back to the default.
+- **The launcher pad's chosen tile visible in a light look**: "in meadow
+  and endeavor we need more contrast when hovering apps".
+- **Packages, Xavier and Music on the desktop**, beside Terminal, JetSki
+  and System Monitor.
+- **The version in the corner, on two lines**: "move the kosmos OS version
+  text to the bottom corner of the screen and in 2 so it occupies less
+  width".
+- **Colour schemes in Terminal**: "create 6 themes for the terminal app so
+  i can change color schemes", taken from terminalcolors.com - Dracula,
+  Nord, Gruvbox Dark, Catppuccin Mocha, Solarized Light and GitHub High
+  Contrast, in `termschemes.lua` so the IDE's console can use them.
+- **File types: every extension's application chosen in Preferences**:
+  "i need to be able to select each extension with what program to be
+  opened", "some are already set by default but i want to be able to
+  change every one of it".
+
+**The date and time set by a time server, and the time zone from where the
+machine is - asked for on 1 December 2026** ("i want date and time to be
+able to be set automatically via a time server based on location"). SNTP
+over UDP at boot and every few hours, on by default in Preferences > Date &
+Time, and the zone from the machine's location. **Designed in
+`docs/timesync.md`, ten decisions for Diego**, steps T1 to T7; the packet
+and its arithmetic built ahead of them (`user/lib/sntp.lua`, 46 checks in
+`tools/test_sntp.lua`, not yet in the gate or wired in).
+
+**Two sound suites made steady - noticed 1 December 2026.** `x86-player`
+hears the album's tone at 983 to 994 Hz rather than 997, and
+`x86-film-load` runs dry once in four seconds, in about one run in three
+since 0.12.114, alone as well as under the gate. Find what the guest
+misses, then hold the suites to it.
+
+**`ui.cards` owns its scrolling - noticed 1 December 2026.** Servers,
+This Machine and Preferences each scroll a column of cards with their own
+copy of the same offset, wheel and scrollbar code; the kit should do it
+once.
+
+**A keyboard's media keys over USB - asked for on 1 December 2026** ("why
+does the volume keys on the keboard wont work in kosmos?"). The second HID
+interface read for the Consumer page, and an Apple keyboard's F7 to F12;
+play, next, previous and stop sent to the window making sound, or Music
+(Diego: "yes"). **Built** (`usb.md` 9d, `run_mediakeys.py`); proved on a
+real keyboard at the M700's next boot.
+
+**A screensaver of the solar system as it is now - AGREED on 1 December
+2026** ("i love the screensaver mockup!"), the whole system and a round of
+close-ups of the Sun and every planet, to be built in steps S1-S6. "a live screensaver with the design of the
+wallpaper with the planets in which the planets are positioned exactly as
+they are currently in space", "as real as possible with textures from real
+planets", "so you look at the screensaver and it looks as if you are
+looking at space!". A tour planet by planet with Solar System Scope's
+maps (CC BY 4.0), real positions, lighting and rotation, the Moon and the
+Milky Way; the 3D Kit grows the planet pieces Solar would share, and `wm`
+a saver layer. Feature set, decisions and steps S1-S6: `screensaver.md`;
+the window: `screensaver.html`; the diagram:
+`screensaver-architecture.png`.
+
+**The IDE for large projects - analysed on 1 December 2026, for Diego to
+decide.** "analyze kosmos ide and see all is missing to be a really
+powerful IDE with lua and c compiling with big projects". What is missing
+and seven steps in order - stale builds after a header changes, the window
+waiting on builds and searches, a project file, incremental C builds, a
+project-wide index, C crash reports, the debugger - are in `ide-gaps.md`,
+beside the agreed plan in `ide.md`.
+
 **Mail and the office applications, less basic - AGREED on 17 November
 2026, Write first.** Diego: "i want to work on the email and office
 productivity tools as they are too basic now", worked as a lane beside
@@ -1173,7 +1263,7 @@ actions, with the files it names):
 
 **Twenty solid colours for the desktop - ASKED and built 1 December 2026** (Diego: "add solid color selection to the background to kosmos. lets add 20 solid colors to choose from like mac os"): `settings.COLOURS`, twenty from black and the greys round the wheel to two pale ones, each `colour:RRGGBB` as the wallpaper's value; the Wallpaper row's cards after the pictures, and the window manager drawing the desk in the colour; `x86-wallpapers` holds a colour to the screen. **And two faults he saw the same day**: the launcher pad 600 pixels tall while its column needs about 680 for All, Recently used and nine sections, so System was under the power row - the panel now as tall as its sections need (`launchgrid.height`, `test_launchgrid`); and JetSki's icon right in the menu and on the desktop and the generic one in the dock - the dock asked the filesystem for a program's icon, which only the image's programs answer, and now reads a disk program's header as the menu does.
 
-**The website refreshed and made better - ASKED 1 December 2026** (Diego: "now we need to update our website screenshots with the new screens, colors, icons, etc", "lets review our kosmos website and make it super cool"): its scenes and every application's picture taken again (`tools/site_shots.py`, `make book-shots`) with Kosmos's own icons, the nine sections and the desktop's launchers; then the site reviewed and redesigned with Diego, page by page. **Published to GitHub Pages when done** (Diego, the same day: "once done push the website to github pages", https://dcibils-neuratek.github.io/kosmos/). **The landing page, as he set it out** ("the website needs to feel human and technical", "dont get into technicallities in this landing page, here is to give a brief overview"): what Kosmos is, why it exists, what it can do, how to run it, how it was built - the measurements and the internals on the pages behind it. **And a film of Kosmos in action** ("can we do a video of kosmos in action using the major apps, browsing the web, rendering 3d, audio player, system monitor, 3d games or demos"): a scripted tour on a running Kosmos, its frames captured and made into a film on the host, said honestly where and on what it was recorded.
+**The website refreshed and made better - ASKED 1 December 2026** (Diego: "now we need to update our website screenshots with the new screens, colors, icons, etc", "lets review our kosmos website and make it super cool"): its scenes and every application's picture taken again (`tools/site_shots.py`, `make book-shots`) with Kosmos's own icons, the nine sections and the desktop's launchers; then the site reviewed and redesigned with Diego, page by page. **Published to GitHub Pages when done** (Diego, the same day: "once done push the website to github pages", https://dcibils-neuratek.github.io/kosmos/). **The landing page, as he set it out** ("the website needs to feel human and technical", "dont get into technicallities in this landing page, here is to give a brief overview"): what Kosmos is, why it exists, what it can do, how to run it, how it was built - the measurements and the internals on the pages behind it. **And a film of Kosmos in action** ("can we do a video of kosmos in action using the major apps, browsing the web, rendering 3d, audio player, system monitor, 3d games or demos"): a scripted tour on a running Kosmos, its frames captured and made into a film on the host, said honestly where and on what it was recorded. **Its fonts** (Diego, the same day: "make sure we dont use fixed width fonts in the website, we need stylyzed fonts and non-ai fonts!"): no fixed-width face anywhere, commands included - Unbounded for titles, Literata for reading, Schibsted Grotesk for small print. **Three ways to run it, x86-64 only for now** (Diego: "the website needs the 3 ways of running kosmos", "1 on a mac (via qemu) 2 on windows (via qemu) 3 download and make usb drive", "for now just focus on x86-64 architecture", "we will add arm afterwards"): the home page's How to run it as three tabs and `install.html` rewritten for them; a Windows twin of the launcher, `run-kosmos-x86.ps1`, that checks the sums and unpacks the disk itself; and a release, 0.12.187, carrying the stick's image as `kosmos-usb-<version>.img.gz` (an empty `/Home`, `RELEASE=1`) and that script beside the QEMU files. ARM's ways come back to the site later. **Diego sees the design before any push.** **Its opening line** (Diego, the same day: "a new operating system built from scratch, inspired by many other OSes like BeOS, QNX, MacOs"): "A new operating system, built from scratch and inspired by many others: BeOS, QNX, macOS and more." **Up early, on 0.12.185** (Diego: "push it sooner pointing at 185 and then keep working on 187"): published that evening from `gh-pages` by `tools/site_publish.sh`, its downloads on v0.12.185, the Windows script served by the site and the stick promised with the next release; published again when 0.12.187 is out. **Screenshots open large, the Features page gone, Applications rearranged** (Diego, the same evening: "we need to be able to click a screenshot in the website and it will popup in real size", "the features page in the website is unnecesary, that is all in the book", "the applications page is good but the layout is boring", "we shoudl make it nicer to read and naviagate"): a click on any screenshot opens it over the page, a second click shows its real pixels, the arrows move between them; `features.html` removed and its links sent to the book; Applications with an index that follows the reader, a box that finds an application by name, and each application as a card, the first of a group beside its description. **Still to do: the Flight scene** - `site_shots.py` crops the Flight window wrong, taking in the desktop's icons and cutting its right side off, in the picture of 29 November and its retake alike.
 Diego: "i know we are using haiku icon set but is there a chance we design
 our own icon set for kosmos?", then "yes draw the icon sheet after the
 servers rework". In this order: a sheet of about a dozen icons - Tracker,

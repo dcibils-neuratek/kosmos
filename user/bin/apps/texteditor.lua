@@ -123,15 +123,15 @@ end
 
 local header, format, note
 
--- What the header says beside the name: the format, how long, and whether
--- it is saved - or, until the next change, what the last thing done did.
+-- What the header says beside the name: how long, and Edited when it is -
+-- or, until the next change, what the last thing done did.
 local function describe(page)
   if note then return note end
 
-  local state = page.dirty and "edited" or (path and "saved" or "not saved")
+  local words = page:words()
+  local said = ("%d word%s"):format(words, words == 1 and "" or "s")
 
-  return ("%s \u{b7} %d words \u{b7} %s"):format(markdown and "Markdown" or "Text",
-                                                 page:words(), state)
+  return page.dirty and (said .. " \u{b7} Edited") or said
 end
 
 --
@@ -327,7 +327,7 @@ local nextb = ui.iconbutton{ x = 310, y = L.head + 8, icon = "forward" }
 local with_field = ui.field{ x = 348, y = L.head + 8, w = 170, text = "",
                              hint = "Replace with" }
 local replace_one = ui.button{ x = 526, y = L.head + 8, text = "Replace" }
-local replace_every = ui.button{ x = 526, y = L.head + 8, text = "All" }
+local replace_every = ui.button{ x = 526, y = L.head + 8, text = "Replace All" }
 local close_find = ui.iconbutton{ x = W - 38, y = L.head + 8, icon = "close",
                                   follow = { "right", "top" } }
 
@@ -344,7 +344,7 @@ local function counted()
   local n = page:match_count()
 
   if find_field.text == "" then return "" end
-  if n == 0 then return "none" end
+  if n == 0 then return "No results" end
 
   return ("%d of %d"):format(page.current or 0, n)
 end
@@ -393,7 +393,7 @@ end
 replace_every.on_click = function()
   local n = page:replace_all(with_field.text)
 
-  note = ("replaced %d"):format(n)
+  note = ("Replaced %d"):format(n)
   header.sub = note
   count.text = counted()
 end
@@ -433,32 +433,31 @@ local function recent_items()
   return recentdocs.items(settings.recent, function(p) open_document(p) end)
 end
 
-local function on_off(b) return b and "On" or "Off" end
-
 -- What the dots open, said as the button's `menu` so it is also
 -- `menu/more/<item>` under the window's controls (`docs/automations.md` A1).
 more.menu = function()
   return {
-    { text = "New window",   hint = "Ctrl N", on_choose = function() launch(nil) end },
-    { text = "Open...",      hint = "Ctrl O", on_choose = function() open_file() end },
-    { text = "Open recent",  submenu = recent_items() },
-    { text = "Save as...",   on_choose = function() save_as() end },
+    { text = "New Window",   hint = "Ctrl N", on_choose = function() launch(nil) end },
+    { text = "Open\u{2026}",  hint = "Ctrl O", on_choose = function() open_file() end },
+    { text = "Open Recent",  submenu = recent_items() },
+    { text = "Save",         hint = "Ctrl S", on_choose = function() save() end },
+    { text = "Save As\u{2026}", on_choose = function() save_as() end },
     { separator = true },
-    { text = "Find and replace", hint = "Ctrl F",
+    { text = "Find and Replace", hint = "Ctrl F",
       on_choose = function() show_bar(true) end },
     { separator = true },
-    { text = "Wrap long lines", hint = on_off(page.wrap),
+    { text = "Wrap Long Lines", mark = page.wrap,
       on_choose = function()
         page.wrap = not page.wrap
         settings.wrap = page.wrap
         keep_settings()
       end },
-    { text = "Monospaced text", hint = on_off(mono),
+    { text = "Monospaced Text", mark = mono,
       on_choose = function()
         mono = not mono
         keep_face()
       end },
-    { text = "Text size", submenu = size:items() },
+    { text = "Text Size", submenu = size:items() },
     { separator = true },
     { text = "Show in Tracker", disabled = (path == nil),
       on_choose = show_in_tracker },
@@ -521,7 +520,7 @@ function page:on_context(x, y)
     items[#items + 1] = { text = "Format", submenu = format_items() }
   end
 
-  items[#items + 1] = { text = "Select all", hint = "Ctrl A",
+  items[#items + 1] = { text = "Select All", hint = "Ctrl A",
                         on_choose = function() page:edit("selectall") end }
 
   win:open_menu(win.origin_x + self.x + x, win.origin_y + self.y + y, items)

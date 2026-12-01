@@ -57,11 +57,10 @@ end
 --------------------------------------------------------------------------
 
 local KINDS = { smb = "Shared folders", wifi = "Wi-Fi", web = "Websites", mail = "Mail",
-                sharing = "This machine's sharing", vpn = "VPN" }
+                sharing = "File sharing", vpn = "VPN" }
 local KIND_ICON = { smb = "folder", wifi = "wifi", web = "globe", mail = "comment",
                     sharing = "network", vpn = "lock" }
-local USERS = { smbfs = "smbfs, the SMB client", smbd = "smbd, the file sharing server",
-                wgd = "wgd, the VPN" }
+local USERS = { smbfs = "Shared folders", smbd = "File sharing", wgd = "VPN" }
 local SORTS = { "Last changed", "Title", "Kind", "Last used" }
 
 local entries, shown = {}, {}
@@ -163,10 +162,6 @@ function side_ground:draw(g)
   g:fill(self.w - 1, 0, 1, self.h, theme.line_soft)
   g:text(L.head_in, (L.head - 1 - gfx.height("title")) // 2, "Passwords",
          theme.text, nil, "title")
-  g:text(L.head_in, self.h - FOOT - 2 * gfx.height(), "This machine",
-         theme.text_dim, nil, "ui")
-  g:text(L.head_in, self.h - FOOT - gfx.height(), "Opened with the machine",
-         theme.text_dim, nil, "ui")
 end
 
 local side                          -- made by `sides`, as the counts change
@@ -211,8 +206,8 @@ local foot = ui.view{ x = SIDE, y = H - FOOT, w = W - SIDE, h = FOOT,
 
 -- The entry's controls: placed by `place_detail` beside what they belong to.
 local show = ui.button{ text = "Show" }
-local title_field = ui.field{ w = 300, text = "", hint = "a title" }
-local notes = ui.field{ w = 300, text = "", hint = "your own words" }
+local title_field = ui.field{ w = 300, text = "", hint = "Title" }
+local notes = ui.field{ w = 300, text = "", hint = "Notes" }
 local at_start = ui.switch{ on = false }
 local again = ui.button{ text = "Sign in again\u{2026}" }
 local delete = ui.button{ text = "Delete\u{2026}" }
@@ -257,7 +252,7 @@ function list:draw(g)
   end
 
   if #shown == 0 then
-    g:text(16, 16, query ~= "" and "Nothing kept matches." or "Nothing is kept yet.",
+    g:text(16, 16, query ~= "" and "No matches" or "No passwords",
            theme.text_dim, nil, "ui")
   end
 end
@@ -284,9 +279,9 @@ local function detail_rows(e)
     { "Modified", date(e.modified) },
     { "Used", e.uses > 0 and ("%d %s, last %s"):format(e.uses,
         e.uses == 1 and "time" or "times", clock.relative(e.used, now_epoch()))
-        or "not yet" },
+        or "Never" },
     { "By", e.uses > 0 and (USERS[e.used_by_name] or e.used_by_name) or "" },
-    { "Shares", #shares > 0 and table.concat(shares, ", ") or "none yet" },
+    { "Shares", #shares > 0 and table.concat(shares, ", ") or "None" },
     { "Connect at start", "" },
     { "Notes", "" },
   }
@@ -298,7 +293,7 @@ function detail:draw(g)
   local e = chosen_entry()
 
   if not e then
-    g:text(24, 24, "Choose an entry to see what is kept.", theme.text_dim, nil, "ui")
+    g:text(24, 24, "Nothing selected", theme.text_dim, nil, "ui")
     return
   end
 
@@ -320,13 +315,12 @@ function foot:draw(g)
   g:fill(0, 0, self.w, self.h, "panel")
   g:fill(0, 0, self.w, 1, theme.line_soft)
 
-  local words = ("%d %s \u{00b7} sealed \u{00b7} key kept by this machine"):format(
-    #entries, #entries == 1 and "entry" or "entries")
+  local words = ("%d %s"):format(#entries, #entries == 1 and "entry" or "entries")
 
   if file == "set aside" then
-    words = words .. " \u{00b7} an older keyring did not open and is kept aside"
+    words = words .. " \u{00b7} An older keyring could not be opened"
   elseif file == "no disk" then
-    words = "No disk: this machine has nowhere to keep a password"
+    words = "No disk to keep passwords on"
   end
 
   if said ~= "" then words = said end
@@ -350,9 +344,8 @@ function veil:draw(g)
   g:text(cx + 24, cy + 20, ("Delete %s?"):format(ui.fitted(title_of(e), cw - 120, "title")),
          theme.text, nil, "title")
 
-  local lines = ui.wrapped(("Forget the password for %s on %s? %sThe next sign-in "
-    .. "will ask for the password, and nothing will connect when Kosmos starts. "
-    .. "This cannot be undone. The server's own account is not changed."):format(
+  local lines = ui.wrapped(("The password for %s on %s is forgotten. %sThe next sign-in "
+    .. "will ask for it. This cannot be undone."):format(
       e.account, e.service,
       shares ~= "" and (shares .. " stay open until they are disconnected. ") or ""),
     cw - 48, "ui")

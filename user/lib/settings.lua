@@ -73,8 +73,9 @@ settings.CATEGORIES = {
   { id = "startup",    name = "Startup",     icon = "startup" },
   --
   -- **File types** (`roadmap.md` 6z): what opens what, whose rows are not
-  -- here - every type an application says it opens, from the applications
-  -- themselves (`filetypes.page`), so a new one brings its own.
+  -- here - every type the system knows, each with what opens it and a
+  -- choice of every application (`filetypes.page`), so a new one brings
+  -- its own.
   --
   { id = "filetypes",  name = "File types",  icon = "document",
     from_applications = true },
@@ -149,14 +150,14 @@ end
 -- address that said "Not yet", a startup list printed as `table:`, a time
 -- zone printed as a number of minutes - and three said "Needs a restart"
 -- about options set on a boot line. What a boot line sets is shown now as
--- what the machine *is* running, a `fact`, with the option in the note.
+-- what the machine *is* running, a `fact`.
 --
 local function item(t) return t end
 
 settings.ITEMS = {
   --------------------------------------------------------------- appearance
   item{ category = "appearance", group = "Look",
-        label = "Theme", note = "The colours and faces every window uses",
+        label = "Theme",
         kind = "choice", file = settings.APPEARANCE, key = "palette",
         -- `themes.order[1]`, which `test_settings.lua` holds this to.
         -- Starlight since 29 November 2026 (Diego: "the default desktop is
@@ -191,20 +192,31 @@ settings.ITEMS = {
         --
         keep_default = true, clears = { "fonts" } },
 
+  item{ category = "appearance", group = "Look",
+        label = "Wallpaper",
+        kind = "choice", file = settings.APPEARANCE, key = "wallpaper",
+        default = "", choices = nil },   -- filled at run time from the image
+
+  item{ category = "appearance", group = "Look",
+        label = "Wallpaper size",
+        kind = "choice", file = settings.APPEARANCE, key = "wallpaper_fit",
+        default = "fill",
+        choices = { { "fill", "Fill the screen" }, { "centre", "Centred" } } },
+
   --
   -- **Where the bar is** (`roadmap.md`, a dock at the bottom; Diego, 3
   -- October: "1. two" - the bar's place and the look are two settings - and
   -- "make it an option but defaults to floating"). Told to the Deskbar as it
   -- changes, which starts itself again in its new place (`preferences.lua`).
   --
-  item{ category = "appearance", group = "Look",
-        label = "The bar", note = "Across the top, or a dock at the foot of the screen",
+  item{ category = "appearance", group = "Dock",
+        label = "Position",
         kind = "choice", file = settings.APPEARANCE, key = "bar",
         default = "dock",           -- Diego, 12 October: the bottom by default
-        choices = { { "top", "Top" }, { "dock", "Bottom, centred" } } },
+        choices = { { "top", "Top" }, { "dock", "Bottom" } } },
 
-  item{ category = "appearance", group = "Look",
-        label = "The dock", note = "Floating above the edge, or the whole width",
+  item{ category = "appearance", group = "Dock",
+        label = "Style",
         kind = "choice", file = settings.APPEARANCE, key = "dock",
         default = "floating",       -- Diego, 29 November: "floating dock"
         choices = { { "floating", "Floating" }, { "whole", "Whole width" } } },
@@ -214,9 +226,8 @@ settings.ITEMS = {
   -- 100% to 0% for the dock bar", 25% unless said); its icons stay as they
   -- are. Told to the Deskbar as it moves (`preferences.lua`).
   --
-  item{ category = "appearance", group = "Look",
-        label = "The dock's transparency",
-        note = "How much of what is behind shows through; its icons stay as they are",
+  item{ category = "appearance", group = "Dock",
+        label = "Transparency",
         kind = "percent", file = settings.APPEARANCE, key = "dock_transparency",
         default = 25 },
 
@@ -226,9 +237,19 @@ settings.ITEMS = {
   -- and large (a slider)"): 0 not at all, 100 twice their size. Told to the
   -- Deskbar as it moves (`preferences.lua`).
   --
-  item{ category = "appearance", group = "Look",
-        label = "The dock's magnification",
-        note = "How much an icon grows under the pointer; 0 is off",
+  --
+  -- **The dock in glass under any look** (Diego, 1 December 2026: "can we
+  -- add an option for the dock bar to have the glass effect we worked
+  -- on?"): the wallpaper frosted under the dock's pill. Night is glass
+  -- already. Told to the window manager and the Deskbar at once.
+  --
+  item{ category = "appearance", group = "Dock",
+        label = "Glass",
+        kind = "switch", file = settings.APPEARANCE, key = "dock_glass",
+        default = false },
+
+  item{ category = "appearance", group = "Dock",
+        label = "Magnification",
         kind = "percent", file = settings.APPEARANCE, key = "dock_magnify",
         default = 50 },
 
@@ -238,28 +259,15 @@ settings.ITEMS = {
   -- together (`dock.SIZES`). Told to the Deskbar, which starts itself again
   -- at it, as it does for where the bar is.
   --
-  item{ category = "appearance", group = "Look",
-        label = "The dock's size",
-        note = "How tall the dock is, and its icons with it",
+  item{ category = "appearance", group = "Dock",
+        label = "Size",
         kind = "choice", file = settings.APPEARANCE, key = "dock_size",
         default = "medium",
         choices = { { "small", "Small" }, { "medium", "Medium" },
                     { "large", "Large" }, { "larger", "Larger" } } },
 
-  item{ category = "appearance", group = "Look",
-        label = "Wallpaper", note = "A picture in /Home/Wallpapers, or one Kosmos carries",
-        kind = "choice", file = settings.APPEARANCE, key = "wallpaper",
-        default = "", choices = nil },   -- filled at run time from the image
-
-  item{ category = "appearance", group = "Look",
-        label = "Wallpaper size", note = "Filling the screen, its middle kept, or as it is in the middle",
-        kind = "choice", file = settings.APPEARANCE, key = "wallpaper_fit",
-        default = "fill",
-        choices = { { "fill", "Fill the screen" }, { "centre", "Centred" } } },
-
   item{ category = "appearance", group = "Size",
         label = "Scale",
-        note = "Everything larger, for a small screen at a high resolution",
         kind = "choice", file = settings.APPEARANCE, key = "scale",
         default = 100,
         choices = { { 100, "100%" }, { 125, "125%" }, { 150, "150%" },
@@ -279,13 +287,13 @@ settings.ITEMS = {
   -- fall out of step with that one.
   --
   item{ category = "appearance", group = "Windows",
-        label = "Rounded corners", note = "The four corners of every window",
+        label = "Rounded corners",
         kind = "switch", file = settings.APPEARANCE, key = "corner",
         default = true },
 
   item{ category = "appearance", group = "Windows",
         label = "Drop shadows",
-        note = "A soft edge under every window. Costly on a slow machine",
+        note = "Slower on old machines",
         kind = "switch", file = settings.APPEARANCE, key = "shadow",
         default = false },
 
@@ -297,8 +305,8 @@ settings.ITEMS = {
   -- manager at once.
   --
   item{ category = "appearance", group = "Windows",
-        label = "Glass shows what is behind",
-        note = "The dock and menus blur the windows under them. Costly on a slow machine",
+        label = "Blur behind menus and dock",
+        note = "Slower on old machines",
         kind = "switch", file = settings.APPEARANCE, key = "live_glass",
         default = false },
 
@@ -312,12 +320,11 @@ settings.ITEMS = {
   --
   item{ category = "appearance", group = "Windows",
         label = "Focus follows the pointer",
-        note = "A window the pointer rests on comes to the front",
         kind = "switch", file = settings.APPEARANCE, key = "focus_follows",
         default = false },
 
   item{ category = "appearance", group = "Windows",
-        label = "After resting for", note = "How long before it comes forward",
+        label = "Focus delay",
         kind = "choice", file = settings.APPEARANCE, key = "focus_delay_ms",
         default = 1000,
         -- Diego, 8 October: "use these options: 0ms, 100ms, 250ms, 500ms,
@@ -327,13 +334,13 @@ settings.ITEMS = {
                     { 2000, "2 seconds" } } },
 
   item{ category = "appearance", group = "Icons",
-        label = "On the desktop", note = "Small 16, Normal 32, Large 64",
+        label = "Desktop",
         kind = "choice", file = settings.TRACKER, key = "desktop_icon_px",
         default = 32,
         choices = { { 16, "Small" }, { 32, "Normal" }, { 64, "Large" } } },
 
   item{ category = "appearance", group = "Icons",
-        label = "In a Tracker window",
+        label = "Tracker windows",
         kind = "choice", file = settings.TRACKER, key = "window_icon_px",
         default = 32,
         choices = { { 16, "Small" }, { 32, "Normal" }, { 64, "Large" } } },
@@ -341,11 +348,10 @@ settings.ITEMS = {
   ----------------------------------------------------------------- displays
   item{ category = "displays", group = "Screen",
         label = "Resolution",
-        note = "The largest the firmware offers, or video=WxH at boot",
         kind = "fact", fact = "resolution" },
 
   item{ category = "displays", group = "Screen",
-        label = "Scale", note = "The same setting Appearance has, here too",
+        label = "Scale",
         kind = "choice", file = settings.APPEARANCE, key = "scale",
         default = 100,
         choices = { { 100, "100%" }, { 125, "125%" }, { 150, "150%" },
@@ -360,13 +366,13 @@ settings.ITEMS = {
   -- kept only when it is confirmed. The list is drawn by Preferences from
   -- `rendering.lua`; the numbers under it are the mode in use, measured.
   --
-  item{ category = "displays", group = "Rendering - how the desktop is drawn",
+  item{ category = "displays", group = "Rendering",
         label = "Mode", note = "Tried at once; kept when you say so",
         kind = "rendering", file = settings.APPEARANCE, key = "rendering",
         default = 2 },
 
-  item{ category = "displays", group = "Rendering - how the desktop is drawn",
-        label = "Now", note = "The mode in use, the last few seconds",
+  item{ category = "displays", group = "Rendering",
+        label = "Now",
         kind = "rendering_now" },
 
   ------------------------------------------------------------ notifications
@@ -378,18 +384,18 @@ settings.ITEMS = {
   --
   item{ category = "notifications", group = "Notifications",
         label = "Do Not Disturb",
-        note = "Silences every banner and alert; the history still keeps them",
+        note = "Banners are hidden; history keeps them",
         kind = "switch", file = settings.NOTIFICATIONS, key = "dnd",
         default = false },
 
   item{ category = "notifications", group = "Notifications",
-        label = "A banner stays", note = "How long one shows before it goes by itself",
+        label = "Show banners for",
         kind = "choice", file = settings.NOTIFICATIONS, key = "seconds",
         default = 5,
         choices = { { 3, "3 seconds" }, { 5, "5 seconds" }, { 10, "10 seconds" } } },
 
   item{ category = "notifications", group = "Notifications",
-        label = "Keep in the history", note = "The oldest go past it",
+        label = "Keep in history",
         kind = "choice", file = settings.NOTIFICATIONS, key = "keep",
         default = 200,
         choices = { { 50, "50" }, { 200, "200" }, { 0, "All" } } },
@@ -400,7 +406,7 @@ settings.ITEMS = {
   item{ category = "sound", group = "Output",
         label = "Volume", kind = "volume" },
   item{ category = "sound", group = "Output",
-        label = "Mute", note = "Everything, until it is switched back",
+        label = "Mute",
         kind = "mute" },
 
   -------------------------------------------------------------------- power
@@ -419,16 +425,16 @@ settings.ITEMS = {
   item{ category = "lock", group = "Password",
         label = "Sign in automatically", kind = "lock_at_boot" },
   item{ category = "lock", group = "Password",
-        label = "Lock after", note = "No key pressed and the pointer still",
+        label = "Lock when idle for",
         kind = "choice", file = settings.LOCK, key = "idle_minutes",
-        live = "lock_idle", default = 10,
+        live = "lock_idle", default = 0,
         choices = { { 0, "Never" }, { 1, "1 minute" }, { 5, "5 minutes" },
                     { 10, "10 minutes" }, { 30, "30 minutes" }, { 60, "1 hour" } } },
   item{ category = "lock", group = "Checking a password",
         label = "Checking a password", kind = "lock_cost" },
   item{ category = "lock", group = "Checking a password",
         label = "If it is forgotten",
-        note = "The keyring's passwords stay sealed; /Home stays",
+        note = "Saved passwords stay locked; files are kept",
         kind = "value", value = "" },
 
   ------------------------------------------------------------------ network
@@ -439,30 +445,27 @@ settings.ITEMS = {
   item{ category = "network", group = "Connection",
         label = "Gateway", kind = "fact", fact = "net_gateway" },
   item{ category = "network", group = "Connection",
-        label = "Addresses by hand", note = "In the Network window",
+        label = "Set addresses by hand",
         kind = "open", program = "network" },
 
   ----------------------------------------------------------------- keyboard
-  item{ category = "keyboard", group = "The Super key",
+  item{ category = "keyboard", group = "Super key",
         label = "Pressed alone", kind = "choice",
         file = settings.KEYBOARD, key = "super", default = "menu",
         choices = { { "menu", "Opens the menu" },
                     { "nothing", "Does nothing" } } },
   item{ category = "keyboard", group = "Shortcuts",
-        label = "Every shortcut",
-        note = "Each key the desktop keeps, and what it does",
+        label = "All shortcuts",
         kind = "open", program = "shortcuts" },
 
   ------------------------------------------------------------------- mouse
   item{ category = "mouse", group = "Pointer", label = "Speed",
-        note = "How far the arrow goes for a move of a mouse, a TrackPoint or a touchpad",
         kind = "pointer_speed", file = settings.MOUSE, key = "speed", default = 32 },
-  item{ category = "mouse", group = "Double click", label = "Speed",
-        note = "How soon the second click has to come to make one double click",
+  item{ category = "mouse", group = "Double-click", label = "Speed",
         kind = "double_click", file = settings.MOUSE, key = "double_click_ms",
         default = 1000 },
-  item{ category = "mouse", group = "Double click", label = "Try it",
-        note = "Double-click the folder; it opens only at the speed chosen",
+  item{ category = "mouse", group = "Double-click", label = "Try it",
+        note = "Double-click the folder to test",
         kind = "try_double_click" },
 
   ------------------------------------------------------------------ startup
@@ -474,13 +477,12 @@ settings.ITEMS = {
         label = "Now", kind = "fact", fact = "now" },
   item{ category = "datetime", group = "Clock",
         label = "Time zone",
-        note = "The board keeps UTC; this is the offset from it",
         kind = "stepper", file = settings.CLOCK, key = "offset", default = 0,
         choices = nil },   -- filled at run time from `clock.OFFSETS`
 
   ------------------------------------------------------------------- system
   item{ category = "system", group = "Processors",
-        label = "In use", note = "opt/kosmos/smp=N at boot narrows it",
+        label = "In use",
         kind = "fact", fact = "processors" },
 
   item{ category = "system", group = "About", label = "Kosmos",
@@ -490,7 +492,7 @@ settings.ITEMS = {
   item{ category = "system", group = "About", label = "Memory",
         kind = "fact", fact = "memory" },
   item{ category = "system", group = "About",
-        label = "Licences", note = "What is in this image and under what terms",
+        label = "Licences",
         kind = "open", program = "about" },
   ------------------------------------------------------------------ magnet
   --
@@ -501,26 +503,26 @@ settings.ITEMS = {
   -- Super with an arrow at all.
   --
   item{ category = "magnet", group = "Magnet",
-        label = "Magnet", note = "Windows snap into halves, quarters and the whole room",
+        label = "Magnet", note = "Snap windows to halves, quarters or full screen",
         kind = "switch", file = settings.MAGNET, key = "on", default = true, live = "magnet" },
   item{ category = "magnet", group = "Magnet",
-        label = "Snap when dragged", note = "A window dragged to an edge or a corner",
+        label = "Snap when dragged",
         kind = "switch", file = settings.MAGNET, key = "drag", default = true, live = "magnet" },
   item{ category = "magnet", group = "Magnet",
-        label = "Show where it will land", note = "An outline, before letting go",
+        label = "Show an outline",
         kind = "switch", file = settings.MAGNET, key = "outline", default = true, live = "magnet" },
   item{ category = "magnet", group = "Magnet",
-        label = "Back to its size", note = "When it is dragged out again",
+        label = "Restore size when dragged out",
         kind = "switch", file = settings.MAGNET, key = "back", default = true, live = "magnet" },
   item{ category = "magnet", group = "Magnet",
-        label = "Space between snapped windows", note = "Round each, and between two",
+        label = "Gap",
         kind = "choice", file = settings.MAGNET, key = "gap", default = 6, live = "magnet",
         choices = { { 0, "None" }, { 4, "4 points" }, { 6, "6 points" }, { 10, "10 points" } } },
   item{ category = "magnet", group = "Keys",
-        label = "From the keyboard", note = "Super with the arrows: halves, the whole room and back",
+        label = "Keyboard", note = "Super and the arrow keys",
         kind = "switch", file = settings.MAGNET, key = "keys", default = true, live = "magnet" },
   item{ category = "magnet", group = "Keys",
-        label = "Every key", note = "Super+Alt with the arrows for quarters, with 1 to 5 for thirds",
+        label = "All shortcuts",
         kind = "open", program = "shortcuts" },
 }
 
@@ -641,11 +643,9 @@ end
 -- `colour:RRGGBB` - and ""
 -- for the look's own desk. The name is what a person reads.
 --
--- **A carried picture is named from its file**: `wallpaper/glass-wave.jpg`
--- is Glass Wave - the words between the hyphens, each capitalised. The
--- pictures were Unsplash photographs named for their photographers until 12
--- October 2026, and the name was the photographer's; Diego replaced them
--- with abstract pictures of his own choosing, named for what they show.
+-- **A carried picture is named from its file**: `wallpaper/kosmos-orbit.jpg`
+-- is Kosmos Orbit - the words between the hyphens, each capitalised. The
+-- pictures are Kosmos's own since 1 December 2026, named for what they show.
 --
 function settings.wallpaper_name(name)
   local stem = tostring(name or ""):match("^wallpaper/(.+)%.[jJ][pP][eE]?[gG]$")

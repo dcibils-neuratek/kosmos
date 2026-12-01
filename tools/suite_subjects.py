@@ -267,6 +267,8 @@ suite("x86-switcher", "core", [WM, "app:calc", "app:preferences"],
       "run_switcher.py: Super+Tab panel (lib/wm/switcher.lua) and Alt+Tab, with Calculator/Preferences")
 suite("x86-shortcuts", "core", [WM, "lib:prefs.lua", "app:terminal", "app:calc", "app:shortcuts"],
       "run_shortcuts.py: the person's global keys from /Home/Preferences/shortcuts, listening windows")
+suite("x86-mediakeys", "core", [WM, "app:terminal", "lib:ui.lua"],
+      "run_mediakeys.py: play, next and stop from the keyboard sent to the window making sound or called Music")
 suite("x86-desktops", "core", [WM, SHELL, "app:loading", "app:tracker", "lib:startup.lua",
                                "lib:prefs.lua"],
       "run_desktops.py: Astra at boot, in its own style, its loading screen and startup items")
@@ -466,6 +468,10 @@ suite("arm-record x86-record", "app",
       ["app:camera", "lib:camera.lua", "kit:record", "driver:usb/uvc_decode", "driver:usb/xhci",
        "lib:video.lua", "kit:media", "program:frames"],
       "run_record.py: Camera records the test pattern to /Home/Captures; MP4 read and decoded")
+suite("x86-record-screen", "app",
+      ["program:record-screen", "lib:recording.lua", "kit:record", "kit:media", "lib:video.lua",
+       "program:screenshot"],
+      "run_record_screen.py: five seconds of the screen to /Home/Captures beside a screenshot; read and decoded")
 
 # ---------------------------------------------------------------------------
 # Applications.
@@ -595,7 +601,7 @@ suite("x86-models", "app", ["program:models", "lib:models.lua", "lib:download.lu
       "run_models.py: models search/files/get from a Hugging Face stand-in, cut off and resumed")
 suite("x86-modelspage", "app", ["app:assistant", "lib:models.lua", "lib:download.lua", "lib:xavierbox.lua",
                                 LLM, TLS],
-      "run_modelspage.py: Xavier's Models page - search, Get, Pause, Go on, Load")
+      "run_modelspage.py: Xavier's Models page - search, Get, Pause, Resume, Load")
 
 # ---------------------------------------------------------------------------
 # Sandboxes (ARM, at EL2).

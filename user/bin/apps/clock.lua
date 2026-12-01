@@ -39,18 +39,14 @@ if not ok then
   return
 end
 
-local win = ui.window{ title = "clock", w = 260, h = 130, x = 70, y = 90 }
+local win = ui.window{ title = "Clock", w = 260, h = 64, x = 70, y = 90 }
 
 if not win then
   print("clock: no window")
   return
 end
 
-win:add(ui.label{ x = 12, y = 10, text = "a replicant lives here" })
-win:add(ui.label{ x = 12, y = 26, text = "and is offered in /Temporary",
-                  color = "text_dim" })
-
-local view, why = ui.replicant{ x = 12, y = 52, w = 236, h = 40,
+local view, why = ui.replicant{ x = 12, y = 12, w = 236, h = 40,
                                 source = description.source,
                                 state = description.state,
                                 needs = description.needs }

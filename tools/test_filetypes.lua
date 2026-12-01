@@ -96,7 +96,23 @@ fs = {
     local dir, name = path:match("^(.*)/([^/]+)$")
     local file = STORE[dir] and STORE[dir][name]
 
-    return file and { opens = opens_of(file) } or nil
+    if file == true then return { kind = "directory" } end
+    if not file then return nil end
+
+    -- And what binfs says of it besides: an application or a program, its
+    -- section and its name, from the same opening comment.
+    local f = io.open(file)
+    local source = f:read("a")
+
+    f:close()
+
+    local windowed = types.declares(source, "application")
+
+    return { opens = opens_of(file),
+             kind = windowed and "application" or "program",
+             section = windowed and (types.declared(source, "section")
+                                     or "applications") or nil,
+             title = types.declared(source, "name") }
   end,
   read = function(path)
     local file = INSTALLED[path]
@@ -360,17 +376,68 @@ check(types.choose("mp4", "play") and types.opener("/Home/film.mp4") == "play"
 check(types.choose("mp4", "video") and types.opener("/Home/film.mp4") == "video"
       and saved[CHOICES_AT].mp4 == nil,
       "choosing the default back did not take the choice out of the file")
-check(not types.choose("mp4", "doom"),
-      "Doom was allowed to be what opens a film, which it says nothing of")
 
--- A choice for a program that no longer opens the type is not followed.
+-- **Any application may be chosen** (Diego, 1 December 2026: "i want to be
+-- able to change every one of it"), whether or not it says it opens the
+-- type - and a name that is no application here may not.
+check(types.choose("mp4", "doom") and types.opener("/Home/film.mp4") == "doom"
+      and saved[CHOICES_AT].mp4 == "doom",
+      "an application that says nothing of films could not be chosen for one")
+check(types.reset("mp4") and types.opener("/Home/film.mp4") == "video"
+      and saved[CHOICES_AT].mp4 == nil,
+      "Use Default did not bring Video back and take the choice out")
+check(not types.choose("mp4", "nosuchthing") and saved[CHOICES_AT].mp4 == nil,
+      "a name that is no application was kept for a film")
+
+-- A type only one application opens can be changed too: a .jpg was a
+-- name at the right, not a choice, until 1 December 2026.
+check(types.choose("jpg", "paint") and types.opener("/Home/a.jpg") == "paint"
+      and types.opener("/Home/a.png") == "photo",
+      "a picture's one opener could not be changed, or the change spread")
+types.reset("jpg")
+
+-- A type nothing opens opens in what is chosen for it, and in nothing
+-- again once that is taken out.
+check(types.opener("/Home/data.xyz") == nil
+      and types.choose("xyz", "texteditor")
+      and types.opener("/Home/data.xyz") == "texteditor"
+      and types.reset("xyz") and types.opener("/Home/data.xyz") == nil
+      and saved[CHOICES_AT].xyz == nil,
+      "a type nothing opens did not follow a choice, or kept it after Use Default")
+
+-- And what opens a file follows the file the choice is kept in, read each
+-- time: Tracker, opening the next file, sees a choice made a moment ago.
+saved[CHOICES_AT] = { mp4 = "play" }
+check(types.how_to_open("/Home/film.mp4").program == "play",
+      "opening a film did not follow the choice kept for it")
+
+-- A choice for a program that is not here any more is not followed.
 saved[CHOICES_AT] = { mp4 = "gone" }
 check(types.opener("/Home/film.mp4") == "video",
-      "a choice naming a program that does not open the type was followed")
+      "a choice naming a program that is not here was followed")
 saved[CHOICES_AT] = nil
 
+-- Every application, by name, each once, with the Deskbar's section.
+do
+  local apps, seen, twice = types.applications(), {}, nil
+  local by = {}
+
+  for _, app in ipairs(apps) do
+    if seen[app.program] then twice = app.program end
+    seen[app.program] = true
+    by[app.program] = app
+  end
+
+  check(twice == nil, "an application is offered twice: " .. tostring(twice))
+  check(by.paint and by.jetski and by.doom and by.play and by.launcheredit,
+        "Paint, JetSki, Doom, Play and the launcher editor are not all offered")
+  check(by.deskbar == nil, "the Deskbar is offered as something to open a file in")
+  check(by.doom and by.doom.section == "Games",
+        "Doom is not offered in the Deskbar's Games")
+end
+
 -- The File types page: the drawing's groups, a row a type - two spellings
--- of one sharing it - and a choice only where there is one.
+-- of one sharing it - and every row a choice.
 local page = types.page()
 local group_names, by = {}, {}
 
@@ -380,21 +447,55 @@ for _, g in ipairs(page) do
   for _, r in ipairs(g.items) do by[r.tag] = r end
 end
 
-check(table.concat(group_names, ",") == "Documents,Pictures,Sound and film,Games,Kosmos",
-      "the page's groups are not the drawing's: " .. table.concat(group_names, ","))
-check(by[".jpg"] and by[".jpg"].note == ".jpeg the same" and not by[".jpeg"]
-      and by[".jpg"].kind == "value" and by[".jpg"].value == "Photo",
-      "a .jpeg is not in the .jpg's row, which names Photo")
-check(by[".sfc"] and by[".sfc"].note == ".smc the same"
-      and by[".sfc"].value == "Super Nintendo",
+check(table.concat(group_names, ",") == "Documents,Pictures,Sound and film,Games,Kosmos,Other",
+      "the page's groups are not the drawing's, then Other: " .. table.concat(group_names, ","))
+
+local plain = true
+
+for tag, r in pairs(by) do
+  if r.kind ~= "choice" or #r.choices < 2 then plain = tag end
+end
+
+check(plain == true, "a row is not a choice anybody can change: " .. tostring(plain))
+check(by[".jpg"] and by[".jpg"].note == "Also .jpeg" and not by[".jpeg"]
+      and by[".jpg"].value == "photo" and by[".jpg"].choices[1][2] == "Photo"
+      and by[".jpg"].offered == 1,
+      "a .jpeg is not in the .jpg's row, whose default is Photo")
+check(by[".sfc"] and by[".sfc"].note == "Also .smc"
+      and by[".sfc"].default == "snes",
       "a cartridge's two spellings are not one row, the Super Nintendo's")
-check(by[".mp4"] and by[".mp4"].kind == "choice"
-      and by[".mp4"].note == "Play can open it too"
-      and by[".mp4"].choices[1][1] == "video" and by[".mp4"].choices[2][2] == "Play",
-      "a film's row is not a choice of Video, then Play, saying Play can too")
-check(by[".lua"] and by[".lua"].note == "Opening runs it; this is what Edit uses",
+check(by[".mp4"] and by[".mp4"].offered == 2 and by[".mp4"].note == nil
+      and by[".mp4"].choices[1][1] == "video" and by[".mp4"].choices[2][2] == "Play"
+      and by[".mp4"].choices[3].section ~= nil,
+      "a film's row is not Video, then Play, then every other application")
+check(by[".mp3"] and by[".flac"] and by[".mp3"] ~= by[".flac"],
+      "a song's two formats share a row, so they cannot be chosen apart")
+check(by[".lua"] and by[".lua"].note == "Opening runs it; Edit uses this",
       "a Lua file's row does not say that opening one runs it")
+check(by[".xyz"] == nil and by[".theme"] and by[".theme"].choices[1][2] == "None",
+      "a type with a name and nothing opening it is not listed, opening in None")
+
+-- A choice made in the row is kept for both spellings, said under it, and
+-- Use Default takes it out of both.
+check(by[".jpg"].set("paint") and saved[CHOICES_AT].jpg == "paint"
+      and saved[CHOICES_AT].jpeg == "paint" and types.opener("/Home/b.jpeg") == "paint",
+      "a choice in the .jpg row was not kept for both spellings")
+
+local again = {}
+
+for _, g in ipairs(types.page()) do
+  for _, r in ipairs(g.items) do again[r.tag] = r end
+end
+
+check(again[".jpg"].changed and again[".jpg"].value == "paint"
+      and again[".jpg"].note == "Also .jpeg · Default: Photo",
+      "a changed row does not say what it would otherwise be: "
+      .. tostring(again[".jpg"].note))
+check(again[".jpg"].reset() and saved[CHOICES_AT].jpg == nil
+      and saved[CHOICES_AT].jpeg == nil and types.opener("/Home/b.jpeg") == "photo",
+      "Use Default in the row did not bring Photo back for both spellings")
 check(by[".mp4"].set("play") and saved[CHOICES_AT].mp4 == "play"
+      and by[".mp4"].get() == "play"
       and by[".mp4"].set("video") and saved[CHOICES_AT].mp4 == nil,
       "a choice made in the row is not the one kept, or the default not "
       .. "taken back out")
@@ -408,6 +509,16 @@ end
 
 check(table.concat(tags, ",") == ".png,.jpg,.gif,.webp",
       "finding \"photo\" is not the four rows Photo opens: " .. table.concat(tags, ","))
+
+-- Find reads what a row opens with now, as well as its default.
+saved[CHOICES_AT] = { wad = "paint" }
+tags = {}
+for _, g in ipairs(types.page(nil, nil, "paint")) do
+  for _, r in ipairs(g.items) do tags[#tags + 1] = r.tag end
+end
+check(table.concat(tags, ","):find(".wad", 1, true) ~= nil,
+      "finding \"paint\" does not find a row Paint was chosen for: " .. table.concat(tags, ","))
+saved[CHOICES_AT] = nil
 
 -- What a kind of file is called, for Info (`roadmap.md` 6za): words, and
 -- the extension named by itself where there are none.

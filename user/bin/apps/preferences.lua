@@ -8,7 +8,7 @@
 --
 --   wm preferences
 --   wm preferences:sound                 opened on one category
---   wm preferences:--theme plexnight     a look, as a press on its swatch
+--   wm preferences:--theme night     a look, as a press on its swatch
 --   wm preferences:--scale 150           a size, as the dropdown's choice
 --   wm preferences:filetypes --find mp4  File types, found as by typing
 --
@@ -416,6 +416,16 @@ local APPLY = {
 
   live_glass = function(on)
     return fs.send("/Running/wm", { type = "theme", live_glass = on })
+  end,
+
+  -- The dock in glass: the window manager frosts under it, the Deskbar
+  -- draws its pill as glass.
+  dock_glass = function(on)
+    local ok, why = fs.write("/Running/Deskbar/glass", tostring(on))
+
+    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
+
+    return fs.send("/Running/wm", { type = "theme", dock_glass = on })
   end,
 
   -- Where the bar is, and how wide the dock: told to the Deskbar, which
@@ -907,8 +917,8 @@ local function rendering_now()
   local last, last_gpu = nil, nil
 
   v.below = true
-  v.cells = { { "Frames shown a second", "-" }, { "Processor, a frame", "-" },
-              { "The blitter, busy", "-" }, { "GPU memory", "-" } }
+  v.cells = { { "Frame rate", "-" }, { "CPU per frame", "-" },
+              { "Blitter busy", "-" }, { "GPU memory", "-" } }
 
   -- The window manager's count started fresh; read from now on.
   fs.send("/Running/wm", { type = "profile", on = true })
@@ -978,7 +988,7 @@ end
 -- Diego, 10 October 2026: "yes to small preview of the picture is great as
 -- now is impossible to tell which is which"). None, the desk's own colour;
 -- the pictures in `/Home/Wallpapers`, newest first; the ones Kosmos
--- carries; and Choose a picture... last - also a button at the row's right,
+-- carries; and Choose Picture… last - also a button at the row's right,
 -- there whichever way the row is scrolled. One click sets it at once.
 --
 local function wallpaper_cards(current)
@@ -988,11 +998,11 @@ local function wallpaper_cards(current)
     local card = { value = c[1], name = c[2] }
 
     if c[1] == "" then
-      card.colour, card.note = theme.desktop, "the desk's own colour"
+      card.colour, card.note = theme.desktop, "Theme colour"
     elseif c.colour then
-      card.colour, card.note = settings.wallpaper_colour(c[1]), "a solid colour"
+      card.colour, card.note = settings.wallpaper_colour(c[1]), "Solid colour"
     else
-      card.picture, card.note = c[1], c.mine and "in Wallpapers" or "comes with Kosmos"
+      card.picture, card.note = c[1], c.mine and "Yours" or "Built in"
     end
 
     listed = listed or c[1] == current
@@ -1003,10 +1013,10 @@ local function wallpaper_cards(current)
   -- desktop's, so still shown, second.
   if not listed and current ~= "" then
     table.insert(cards, 2, { value = current, name = current:match("([^/]+)$") or current,
-                             picture = current, note = "chosen before" })
+                             picture = current, note = "Chosen before" })
   end
 
-  cards[#cards + 1] = { add = true, name = "Choose a picture...", note = "from anywhere" }
+  cards[#cards + 1] = { add = true, name = "Choose Picture…" }
   return cards
 end
 
@@ -1017,7 +1027,7 @@ local function is_picture(name)
 end
 
 --
--- **Choose a picture...**: the Open window, pictures only, starting in
+-- **Choose Picture…**: the Open window, pictures only, starting in
 -- Photos. What it chooses is set, and copied into `/Home/Wallpapers` - so it
 -- is in the row next time and stays when the original goes - unless it is
 -- there already. A file of the same name there that is not the same file
@@ -1088,7 +1098,7 @@ local function wallpaper_row(it)
   row.below = true
   row:show_chosen()
 
-  local said = "Choose a picture..."
+  local said = "Choose Picture…"
 
   row.aside = ui.button{ w = gfx.measure(said) + 28, h = 26, text = said,
                          on_click = function() choose_wallpaper(it, row) end }
@@ -1133,8 +1143,7 @@ end
 --
 local function ssh_group()
   return { name = "Over the network", items = {
-    { label = "SSH keys", kind = "ssh_open",
-      note = "This machine's key and the keys let in are in Servers" } } }
+    { label = "SSH keys", kind = "ssh_open" } } }
 end
 
 local function lock_buttons(list)
@@ -1155,6 +1164,97 @@ local function lock_buttons(list)
   return row
 end
 
+--
+-- **What opens a file type, for every type** (Diego, 1 December 2026: "i
+-- need to be able to select each extension with what program to be
+-- opened", "i want to be able to change every one of it"). The kit's
+-- dropdown, with its menu made here: the applications that say they open
+-- the type, the default marked; Other, every other application in the
+-- Deskbar's sections - fifty in one list would be taller than the screen;
+-- and Use Default on a row that has been changed. The row's `set` and
+-- `reset` keep the choice (`filetypes.page`), and the page is built again
+-- so the note under it says what changed.
+--
+local function section_name(s)
+  s = tostring(s or "")
+
+  return s:sub(1, 1):upper() .. s:sub(2)
+end
+
+local function opener_for(it, x, y)
+  local v = ui.dropdown{ x = x, y = y, choices = it.choices,
+                         value = settings.get(it) }
+
+  local function kept(program, ok, why)
+    -- What a file type now opens with, said: the display harness chooses
+    -- one and reads this.
+    print(("preferences: %s opens with %s%s"):format(it.tag,
+          program == nil and "the default" or tostring(program),
+          ok and "" or (" - not kept: " .. tostring(why))))
+    rebuild()
+  end
+
+  v.on_change = function(_, program)
+    kept(program, settings.set(it, program))
+  end
+
+  function v:open()
+    local items, sections, order = {}, {}, {}
+
+    local function pick(c)
+      return { text = tostring(c[2]) .. ((c[1] == it.default) and " (Default)" or ""),
+               mark = (c[1] == self.value),
+               on_choose = function()
+                 self.value = c[1]
+                 self.on_change(self, c[1])
+               end }
+    end
+
+    for i, c in ipairs(it.choices) do
+      if i <= it.offered then
+        items[#items + 1] = pick(c)
+      else
+        local s = c.section or "applications"
+
+        if not sections[s] then sections[s] = {} order[#order + 1] = s end
+        sections[s][#sections[s] + 1] = pick(c)
+      end
+    end
+
+    if #order > 0 then
+      table.sort(order)
+
+      local other = {}
+
+      for _, s in ipairs(order) do
+        other[#other + 1] = { text = section_name(s), submenu = sections[s] }
+      end
+
+      items[#items + 1] = { separator = true }
+      items[#items + 1] = { text = "Other", submenu = other }
+    end
+
+    if it.changed then
+      items[#items + 1] = { separator = true }
+      items[#items + 1] = { text = "Use Default",
+                            on_choose = function()
+                              kept(nil, it.reset())
+                            end }
+    end
+
+    local wx, wy, win = self:where()
+
+    if win and win.open_menu then
+      win:open_menu(wx, wy + self.h, items)
+      return true
+    end
+
+    return false
+  end
+
+  return v
+end
+
 local function control_for(it, x, y, changed)
   --
   -- **The Lock page's own rows.** The password's buttons are the window
@@ -1166,12 +1266,11 @@ local function control_for(it, x, y, changed)
     local r = lock_now
 
     if r.state == "none" then
-      it.note = "None: anyone at this keyboard has the desktop"
-      return lock_buttons({ { "Set Password...", "set" } })
+      it.note = "No password"
+      return lock_buttons({ { "Set Password…", "set" } })
     elseif r.state then
-      it.note = r.named and "Asked at start, after Super+L and when idle"
-                or "Asked at start, after Super+L and when idle; no name"
-      return lock_buttons({ { "Change Password...", "change" }, { "Remove...", "remove" } })
+      it.note = "Asked at start, on lock and when idle"
+      return lock_buttons({ { "Change Password…", "change" }, { "Remove Password…", "remove" } })
     end
 
     it.note = "The keyring did not answer"
@@ -1197,12 +1296,12 @@ local function control_for(it, x, y, changed)
     local r = lock_now
 
     if not (r.state and r.state ~= "none" and r.named) then
-      it.note = "Needs a password and a person's name"
+      it.note = "Needs a password and a name"
       return nil
     end
 
-    it.note = r.at_boot and "On: anyone with this disk can read the keyring"
-              or "The password is asked every time Kosmos starts"
+    it.note = r.at_boot and "Anyone with this disk can read saved passwords"
+              or nil
     return ui.switch{ x = x, y = y, on = r.at_boot == true,
                       on_change = function()
                         lock_sheet(r.at_boot and "at_boot_off" or "at_boot_on")
@@ -1214,11 +1313,11 @@ local function control_for(it, x, y, changed)
     local r = lock_now
 
     if not r.passes or r.passes == 0 then
-      it.note = "Argon2id, when a password is set"
+      it.note = nil
       return nil
     end
 
-    it.note = ("Argon2id, %d MB, %d passes, measured on this machine"):format(
+    it.note = ("Argon2id, %d MB, %d passes"):format(
               (r.memory_kib or 0) // 1024, r.passes)
     if (r.check_ms or 0) == 0 then
       return lock_buttons({ { "Measure", "measure" } })
@@ -1481,6 +1580,8 @@ local function control_for(it, x, y, changed)
                     end }
   end
 
+  if it.kind == "choice" and it.offered then return opener_for(it, x, y) end
+
   if it.kind == "choice" and it.choices then
     return ui.dropdown{ x = x, y = y, choices = it.choices,
                         value = settings.get(it),
@@ -1543,12 +1644,12 @@ local function facts()
   local using = info.cpus or 1
 
   out.processors = (present == using)
-                   and ("%d, all given work"):format(present)
-                   or ("%d of %d given work"):format(using, present)
+                   and ("%d"):format(present)
+                   or ("%d of %d"):format(using, present)
 
   out.now = clock.now() and ("%s · %s"):format(clock.date_string(clock.now()),
                                                 clock.time_string(clock.now()))
-            or "this machine has no clock"
+            or "No clock"
 
   --
   -- The card as the bus names it, and its address and gateway as the stack
@@ -1572,11 +1673,9 @@ end
 local fact = facts()
 
 local function value_text(it)
-  -- The option's name is in the note; this is the part that is not obvious
-  -- from reading the row, and the part a long note must not squeeze out.
   if it.kind == "fact" then return fact[it.fact] or "-" end
 
-  -- A file type only one application opens: its name, not a choice.
+  -- A row that only says something: its words, not a choice.
   if it.kind == "value" then return tostring(it.value or "") end
   if it.kind == "lock_cost" and (lock_now.check_ms or 0) > 0 then
     return ("%.2f s"):format(lock_now.check_ms / 1000)
@@ -1791,7 +1890,7 @@ rebuild = function()
         page:add(c)
 
         -- And what it keeps at the row's right, on its words' line - the
-        -- Wallpaper row's Choose a picture...
+        -- Wallpaper row's Choose Picture…
         if c.aside then
           c.aside.x = right - c.aside.w
           c.aside.y = y + ROW_PAD + (words - c.aside.h) // 2
@@ -1937,14 +2036,14 @@ rebuild = function()
           first and (", a choice at %d,%d"):format(
             SIDE + first.x + first.w // 2, first.y + first.h // 2) or ""))
 
-    local words = use("/Kosmos/Libraries/prefs.lua").path(types.CHOICES) .. " - only the choices that differ from "
-                  .. "the default"
-
-    if #groups == 0 then words = "No type is called that." end
-
-    page:add(ui.label{ x = cx + 4, y = y + 6, w = width,
-                       text = words, color = theme.text_dim, role = "ui" })
-    y = y + 6 + gfx.height()
+    -- Where the choices are kept is not said on the page (`uireview.md`,
+    -- rule 8: no paths); only that a search found nothing.
+    if #groups == 0 then
+      page:add(ui.label{ x = cx + 4, y = y + 6, w = width,
+                         text = "No matching file types", color = theme.text_dim,
+                         role = "ui" })
+      y = y + 6 + gfx.height()
+    end
   end
 
   page_h = y + scroll + BODY_TOP
@@ -2110,7 +2209,7 @@ end
 --------------------------------------------------------------------------
 -- The command line: a choice made the way a click makes it.
 --
---   wm preferences:--theme plexnight     a look, as a press on its swatch
+--   wm preferences:--theme night     a look, as a press on its swatch
 --   wm preferences:--scale 150           a size, as the dropdown's choice
 --
 -- **Inherited from the Appearance panel with the panel's job** (`roadmap.md`

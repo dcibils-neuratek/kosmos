@@ -524,10 +524,10 @@ local function history()
     spans = {}
     g:fill(0, 0, self.w, self.h, face)
 
-    -- The heading, and Clear all.
+    -- The heading, and Clear All.
     g:text(P + 6, P, "Notifications", p.ink, face, HEAD)
 
-    local clear = "Clear all"
+    local clear = "Clear All"
     local cx = self.w - P - 6 - gfx.measure(clear, SMALL)
 
     g:text(cx, P + 4, clear, theme.accent, face, SMALL)
@@ -543,7 +543,7 @@ local function history()
     g:line_icon(P + 12 + 6, dy + 11 + 6, "moon", 0xffffffff, 19)
     g:text(P + 54, dy + 8, "Do Not Disturb", p.ink, p.card, TITLE)
     g:text(P + 54, dy + 8 + gfx.height(TITLE),
-           r.dnd and "Banners held; everything still kept here" or "Banners shown as they come",
+           r.dnd and "Banners hidden" or "Banners shown",
            p.muted, p.card, SMALL)
 
     local tw, th = 44, 24
@@ -558,7 +558,7 @@ local function history()
     local bottom = self.h - P
 
     if #groups == 0 then
-      g:text(P + 6, y + 6, "Nothing has been said", p.muted, face, BODY)
+      g:text(P + 6, y + 6, "No notifications", p.muted, face, BODY)
     end
 
     for _, gr in ipairs(groups) do

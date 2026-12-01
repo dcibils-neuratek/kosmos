@@ -135,17 +135,17 @@ local made = 0                          -- MB of its disk made so far
 -- showing the disk creation process", "a modal window", "from the linux
 -- app", "to show the progress of the filesystem being created"): a panel
 -- over the picture while it is set up, a step a row - its disk, its
--- filesystem, Alpine and the browser - each with a bar, as the mockup's
+-- filesystem, Linux and the browser - each with a bar, as the mockup's
 -- setup page draws it (`docs/linux.html`).
 -- Each step says what it is doing now, under its bar (Diego: "why dont the
 -- setting up linux says what is doing in every step").
 local steps = {
-  { name = "Linux's disk", done = 0, of = 1, said = "",
+  { name = "Create disk", done = 0, of = 1, said = "",
     detail = ("Reserving %d MB on %s"):format(DISK_MB, DISK:match("^(/[^/]+)") or DISK) },
-  { name = "Its filesystem", done = 0, of = 1, said = "",
+  { name = "Format disk", done = 0, of = 1, said = "",
     detail = "Waiting for the disk" },
-  { name = "Alpine and the browser", done = 0, of = 100, said = "",
-    detail = "Downloaded from Alpine's servers and installed onto Linux's disk" },
+  { name = "Install Linux and browser", done = 0, of = 100, said = "",
+    detail = "Waiting" },
 }
 
 local function panel(surface)
@@ -197,15 +197,17 @@ local whole = 2
 -- 2026: "lets make the measurements and understand if its a real thing").
 -- Each second: the frames Linux handed over, the longest wait between two
 -- of them while it was drawing, and the time from each key handed to Linux
--- to the next frame it drew - shown in the header, and with `--tell` said.
+-- to the next frame it drew - said with `--tell`.
 -- A frame after a key is not proof it was the key's (a cursor blinks), so
 -- the key's time is an upper bound only when nothing else is drawing.
 --
 local meter = { seen = -1, frames = 0, last_at = nil, gap = 0, key_at = nil,
                 keys = {}, second_at = 0, shown = "" }
 
+-- The meter is said with `--tell` and kept off the window
+-- (`docs/uireview.md`, rule 8).
 local function header_text()
-  return meter.shown ~= "" and (state .. "  ·  " .. meter.shown) or state
+  return state
 end
 
 local function draw_all()
@@ -285,7 +287,7 @@ local function start(how)
   local got, why = sandboxes.start(s)
 
   if not got then
-    say("Linux would not start: " .. tostring(why))
+    say("Linux didn't start: " .. tostring(why))
     return false
   end
 
@@ -424,9 +426,9 @@ local function make_disk()
 
     if not reply or not reply.ok then
       stage = "failed"
-      say("Linux's disk could not be made: " .. tostring(why or (reply and reply.error)))
+      say("Couldn't create the disk: " .. tostring(why or (reply and reply.error)))
     else
-      say("Making Linux's disk")
+      say("Creating disk")
     end
 
     return
@@ -444,7 +446,7 @@ local function make_disk()
 
   if failed then
     stage = "failed"
-    say("Linux's disk could not be made: " .. failed)
+    say("Couldn't create the disk: " .. failed)
     return
   end
 
@@ -454,13 +456,13 @@ local function make_disk()
 
   made = done
   steps[1].done, steps[1].said = made, ("%d of %d MB"):format(made, DISK_MB)
-  steps[1].detail = ("Writing zeroes, so Linux never reads what was on the drive")
-  say(("Making Linux's disk, %d of %d MB"):format(made, DISK_MB))
+  steps[1].detail = "Clearing the disk"
+  say(("Creating disk, %d of %d MB"):format(made, DISK_MB))
 
   if made >= DISK_MB then
     stage = "setup"
-    steps[1].detail = ("%d MB on %s, made"):format(DISK_MB, DISK:match("^(/[^/]+)") or DISK)
-    steps[2].said, steps[2].detail = "waiting", "Starting Linux to make it"
+    steps[1].detail = "Done"
+    steps[2].said, steps[2].detail = "", "Starting Linux"
     if start("setup") then say("Setting up Linux") end
   end
 end
@@ -480,23 +482,23 @@ local function heard_setup(line)
     say("Setting up Linux " .. what)
   elseif what == "preparing the disk" then
     -- ext4 being made: the filesystem's step, half way while it runs.
-    steps[2].done, steps[2].said = 0.5, "making ext4"
-    steps[2].detail = "Making an ext4 filesystem on Linux's disk"
-    say("Making Linux's filesystem")
+    steps[2].done, steps[2].said = 0.5, ""
+    steps[2].detail = "Formatting"
+    say("Formatting disk")
   elseif what:match("^package ") then
     -- The package apk is on: downloaded, then unpacked onto the disk.
     local name, n, of = what:match("^package (%S+) (%d+) (%d+)")
 
     if name then
-      steps[2].done, steps[2].said, steps[2].detail = 1, "ext4", "Made"
-      steps[3].detail = ("Downloading and installing %s - %s of %s packages"):format(name, n, of)
+      steps[2].done, steps[2].said, steps[2].detail = 1, "ext4", "Done"
+      steps[3].detail = ("Installing %s, %s of %s"):format(name, n, of)
     end
   else
     local percent = math.tointeger(tonumber(what:match("^(%d+)%%$") or ""))
 
     -- Installing begins once the filesystem is made.
     if what:match("^installing") or percent then
-      steps[2].done, steps[2].said, steps[2].detail = 1, "ext4", "Made"
+      steps[2].done, steps[2].said, steps[2].detail = 1, "ext4", "Done"
     end
 
     if percent then
@@ -514,8 +516,7 @@ if not draw_all() then return end
 
 if stage == "console" or stage == "run" then
   if start(stage) then
-    say(stage == "console" and ("Alpine Linux, " .. s.screen)
-        or ("Alpine Linux, " .. APP))
+    say(stage == "console" and "Console" or "Web browser")
   end
 elseif stage == "disk" and fs.getattr(DISK) then
   -- A disk there from a setup that did not finish. Whole: set up again on
@@ -525,8 +526,8 @@ elseif stage == "disk" and fs.getattr(DISK) then
   if (there.size or 0) >= DISK_MB * 1024 * 1024 then
     made, stage = DISK_MB, "setup"
     steps[1].done, steps[1].of, steps[1].said = DISK_MB, DISK_MB, DISK_MB .. " MB"
-    steps[1].detail = "Made already"
-    steps[2].detail = "Starting Linux to make it"
+    steps[1].detail = "Done"
+    steps[2].detail = "Starting Linux"
     if start("setup") then say("Setting up Linux") end
   else
     fs.send(DISK, { type = "delete" })
@@ -664,9 +665,9 @@ while win.running do
       if stage == "setup" and fs.getattr(READY) then
         stage = "run"
         sys.sleep(25)
-        if start("run") then say("Alpine Linux, " .. APP) end
+        if start("run") then say("Web browser") end
       elseif stage ~= "failed" then
-        say("Linux has stopped")
+        say("Linux stopped")
         tell("stopped")
       end
     end

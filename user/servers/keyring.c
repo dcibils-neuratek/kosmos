@@ -2159,6 +2159,9 @@ static void describe(struct lock_reply *rp, bool login, uint32_t ipv4)
     if (rp->named) {
         memcpy(rp->picture, person.picture, sizeof rp->picture);
         rp->picture[sizeof rp->picture - 1] = '\0';
+        _Static_assert(sizeof person.short_name <= sizeof rp->name, "a user name fits");
+        memcpy(rp->name, person.short_name, sizeof person.short_name);
+        rp->name[sizeof rp->name - 1] = '\0';
     }
     rp->tries = keyboard.tries;
     rp->wait_seconds = wait_left(&keyboard);

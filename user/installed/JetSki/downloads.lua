@@ -54,7 +54,8 @@ return function(J)
   local function dl_open(d)
     local how = filetypes.how_to_open(d.path)
     if not how then
-      J.say(("nothing opens %s - it is in %s"):format(d.name, DL_FOLDER))
+      J.say(("nothing opens %s - it is in %s"):format(d.name, DL_FOLDER),
+            ("Nothing opens %s"):format(d.name))
       return
     end
     print(("jetski: opening download %s with %s"):format(d.path, how.program))
@@ -82,7 +83,7 @@ return function(J)
     g:text(clear_x - 16 - gfx.measure(into), 14, into, theme.text_dim)
     g:fill(1, DL_HEAD - 4, self.w - 2, 1, theme.line_soft)
     if dl_n == 0 then
-      g:text(14, DL_HEAD + 10, "Nothing downloaded yet. A file a page cannot show comes here.", theme.text_dim)
+      g:text(14, DL_HEAD + 10, "No downloads", theme.text_dim)
       return
     end
     local y = DL_HEAD
@@ -180,7 +181,8 @@ return function(J)
           J.say(("downloaded %s, %d bytes, into %s"):format(d.name, d.received, d.path))
           notify.post{ title = "Downloaded", body = d.name, open = d.path }
         elseif d.state == "failed" then
-          J.say(("download of %s failed: %s"):format(d.name, dl_words(d)))
+          J.say(("download of %s failed: %s"):format(d.name, dl_words(d)),
+                ("Download failed: %s"):format(d.name))
         end
       end
     end

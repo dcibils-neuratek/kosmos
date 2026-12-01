@@ -43,6 +43,10 @@ end
 
 local png = gfx.encode_png(screen.surface)
 
+-- The picture is had; the copy is let go now, so the window manager stops
+-- filling it while a viewer or a recording goes on watching.
+wmproto.unwatch(screen)
+
 local t = clock.now()
 local stamp = t and clock.stamp(t) or tostring(sys.ticks())
 local folder = "/Home/Captures"

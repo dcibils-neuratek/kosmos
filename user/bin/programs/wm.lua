@@ -90,7 +90,7 @@ local KEY_PREFIX = 23      -- Control-W
 -- this one, `EDIT_BINDINGS`, which a key added here would have missed.
 --------------------------------------------------------------------------
 local EDIT_BINDINGS = {
-  { code = 1,  kind = "selectall", keys = "Ctrl+A", what = "Select everything" },
+  { code = 1,  kind = "selectall", keys = "Ctrl+A", what = "Select All" },
   { code = 3,  kind = "copy",      keys = "Ctrl+C", what = "Copy" },
   { code = 24, kind = "cut",       keys = "Ctrl+X", what = "Cut" },
   { code = 22, kind = "paste",     keys = "Ctrl+V", what = "Paste" },
@@ -491,6 +491,10 @@ function OUT.find_theme(name)
   -- (`themes.lua`): a file there named like one that ships is that look.
   local ok, looks = pcall(use, "/Kosmos/Libraries/themes.lua")
 
+  if ok and type(looks) == "table" and type(looks.renamed) == "table" then
+    name = looks.renamed[name] or name
+  end
+
   if ok and type(looks) == "table" and type(looks[name]) == "string" then
     return theme.install(name, (theme.read(looks[name], "dark")))
   end
@@ -515,6 +519,7 @@ local function load_appearance()
   if saved.corner ~= nil then OUT.want_corner = saved.corner and true end
   if saved.shadow ~= nil then OUT.want_shadow = saved.shadow and true end
   if saved.live_glass ~= nil then OUT.want_live_glass = saved.live_glass and true end
+  if saved.dock_glass ~= nil then OUT.want_dock_glass = saved.dock_glass and true end
 
   -- The rendering mode (`docs/rendering.md`), applied once the window
   -- server and the pointer are set up.
@@ -566,6 +571,9 @@ local function load_appearance()
     else
       print("wm: theme " .. tostring(saved.palette) .. " would not load: "
             .. tostring(why))
+      -- A look that was retired (1 December 2026): the default's, not
+      -- the compiled-in dark the desktop would otherwise fall back to.
+      default_appearance()
     end
   end
   if saved.desktop then theme.override { desktop = saved.desktop } end
@@ -765,9 +773,25 @@ end
 --
 OUT.wall_glass, OUT.wall_glass_of = nil, nil
 
+--
+-- **The dock in glass under any look** (Diego, 1 December 2026: "can we add
+-- an option for the dock bar to have the glass effect we worked on?"):
+-- Appearance's `dock_glass`. A look with no glass of its own then gets the
+-- wallpaper's glass at Night's reach, 24 points, for the dock alone.
+--
+OUT.DOCK_GLASS_BLUR = 24
+
+function OUT.glass_blur()
+  if theme.glass and theme.glass ~= "none" and (theme.glass_blur or 0) > 0 then
+    return theme.glass_blur
+  end
+  return OUT.want_dock_glass and OUT.DOCK_GLASS_BLUR or 0
+end
+
 function OUT.glass_wallpaper()
-  local glassy = theme.glass and theme.glass ~= "none" and (theme.glass_blur or 0) > 0
-  local r = glassy and math.max(1, scale.px(theme.glass_blur) // 3) or 0
+  local blur = OUT.glass_blur()
+  local glassy = blur > 0
+  local r = glassy and math.max(1, scale.px(blur) // 3) or 0
   -- The Starlight look's nebula (S3): a gradient and its dust, baked in with the
   -- blur, so a look that changes only them makes the glass again.
   local top, bottom, grain = theme.glass_top or 0, theme.glass_bottom or 0, theme.grain or 0
@@ -1219,8 +1243,13 @@ local b = sys.build()
 -- ASCII only. The font is the 8x16 one from `assets/`, which has glyphs for
 -- 0x20 to 0x7e and a box for everything else - so a middot separator came
 -- out as a row of boxes, which is the font saying exactly what it should.
-local stamp = ("%s %s  |  %s  |  %s  |  %s")
-              :format(b.name, b.version, b.build, b.date, b.platform)
+--
+-- Two lines, so it takes half the width (Diego, 1 December 2026: "move the
+-- kosmos OS version text to the bottom corner of the screen and in 2 so it
+-- occupies less width"): the build on the first, the machine on the second.
+--
+local stamp = ("%s %s  |  %s  |  %s"):format(b.name, b.version, b.build, b.date)
+OUT.stamp_machine = b.platform
 
 --------------------------------------------------------------------------
 -- Windows, back to front. The last one is on top and has the focus.
@@ -1685,7 +1714,7 @@ end
 local function bottom_changed(was)
   if was == reserved_bottom then return end
 
-  local band = math.max(was, reserved_bottom) + gfx.font.h + 16
+  local band = math.max(was, reserved_bottom) + gfx.font.h * 2 + 18
 
   add_damage(0, H - band, W, band)
 end
@@ -2319,7 +2348,7 @@ end
 -- somewhere in the desktop, perhaps beside the kernel version".
 --
 local rendering = use("/Kosmos/Libraries/rendering.lua")
-local stamp_base = stamp
+local stamp_base = OUT.stamp_machine
 
 do
   local ok, gpu = pcall(use, "/Kosmos/Libraries/gpu.lua")
@@ -2371,7 +2400,7 @@ function OUT.set_rendering(mode)
 
   OUT.rendering_most = top
 
-  stamp = stamp_base .. "  |  GPU: " .. OUT.gpu_model .. " - "
+  OUT.stamp_machine = stamp_base .. "  |  GPU: " .. OUT.gpu_model .. " - "
           .. rendering.name(OUT.rendering_now):lower()
   add_damage(0, 0, W, H)
   print(("wm: rendering %d, %s - asked %s"):format(OUT.rendering_now,
@@ -2425,16 +2454,21 @@ local osd = use("/Kosmos/Libraries/wm/osd.lua"){
 -- Control by message, data by shared memory: the pixels never travel, and
 -- what a message carries is where they changed.
 --
--- One watcher, and nothing copied while there is none: a region not asked
--- about for five seconds is let go, which is also what happens when the
--- watcher dies. `vncd` watches again when a viewer comes.
+-- **Several at once** (`docs/screenrecord.md`, R2): `vncd`, `screenshot`
+-- and the Screen Recorder can each hold a copy, and a screenshot taken
+-- while a viewer watches no longer takes the screen from the viewer. Each
+-- watcher has a number, which `watch` answers with and `watched` names.
+-- Every copy is a blit of each composed rectangle, so there are at most
+-- four. Nothing is copied while there is none, and a region not
+-- asked about for five seconds is let go, which is also what happens when
+-- its watcher dies.
 --------------------------------------------------------------------------
 
-local watcher = nil         -- { cap, surface, rects, asked }
+local watchers = {}         -- [number] = { cap, surface, rects, asked }
 local WATCH_RECTS = 32
 local WATCH_LAPSE = 5 * COUNTER_HZ
 
-local function watch_add(x, y, w, h)
+local function watch_add(watcher, x, y, w, h)
   local list = watcher.rects
 
   --
@@ -2469,23 +2503,25 @@ local function watch_add(x, y, w, h)
   end
 end
 
-local function unwatch(why)
+local function unwatch(number, why)
+  local watcher = watchers[number]
+
   if not watcher then return end
 
   -- The surface is a view of the region, not its owner; the release is
   -- what unmaps it, and nothing may draw into it after.
   watcher.surface = nil
   sys.release(watcher.cap)
-  watcher = nil
-  print("wm: the screen is no longer watched (" .. why .. ")")
+  watchers[number] = nil
+  print(("wm: the screen is no longer watched (%s) by %d"):format(why, number))
 end
 
--- After a rectangle is composed: into the watcher's copy as well.
+-- After a rectangle is composed: into every watcher's copy as well.
 local function mirror(r)
-  if not watcher then return end
-
-  watcher.surface:blit(back, r.x, r.y, r.w, r.h, r.x, r.y)
-  watch_add(r.x, r.y, r.w, r.h)
+  for _, watcher in pairs(watchers) do
+    watcher.surface:blit(back, r.x, r.y, r.w, r.h, r.x, r.y)
+    watch_add(watcher, r.x, r.y, r.w, r.h)
+  end
 end
 
 -- Compositing - `/Kosmos/Libraries/wm/compose.lua` (`roadmap.md` 6zn).
@@ -2528,20 +2564,38 @@ end
 --
 local stamp_picture, stamp_made = nil, {}
 
+--
+-- **In the corner of the screen**, each line flush right, and above the
+-- dock only when the dock reaches the corner - a bar the screen's width, or
+-- a dock that floats wide enough to run under it.
+--
 local function stamp_now()
-  local fg, bg, w = stamp_colour(), desktop_colour(), gfx.measure(stamp)
+  local fg, bg = stamp_colour(), desktop_colour()
+  local w1, w2 = gfx.measure(stamp), gfx.measure(OUT.stamp_machine)
+  local w, fh = math.max(w1, w2), gfx.font.h
+  local h = fh * 2 + 2
 
   if not stamp_picture or stamp_made.fg ~= fg or stamp_made.bg ~= bg or stamp_made.w ~= w
-     or stamp_made.h ~= gfx.font.h then
+     or stamp_made.h ~= fh or stamp_made.one ~= stamp or stamp_made.two ~= OUT.stamp_machine then
     if stamp_picture then stamp_picture:free() end
 
-    stamp_picture = gfx.surface{ w = math.max(1, w), h = gfx.font.h, shared = true }
-    stamp_picture:fill(0, 0, w, gfx.font.h, bg)
-    stamp_picture:text(0, 0, stamp, fg, bg)
-    stamp_made.fg, stamp_made.bg, stamp_made.w, stamp_made.h = fg, bg, w, gfx.font.h
+    stamp_picture = gfx.surface{ w = math.max(1, w), h = h, shared = true }
+    stamp_picture:fill(0, 0, w, h, bg)
+    stamp_picture:text(w - w1, 0, stamp, fg, bg)
+    stamp_picture:text(w - w2, fh + 2, OUT.stamp_machine, fg, bg)
+    stamp_made.fg, stamp_made.bg, stamp_made.w, stamp_made.h = fg, bg, w, fh
+    stamp_made.one, stamp_made.two = stamp, OUT.stamp_machine
   end
 
-  return stamp_picture, W - w - 10, H - reserved_bottom - gfx.font.h - 8
+  local x, lift = W - w - 10, 0
+
+  for _, win in ipairs(windows) do
+    if win.strip == "bottom" and not win.hidden and win.x + win.w > x - 10 then
+      lift = reserved_bottom
+    end
+  end
+
+  return stamp_picture, x, H - lift - h - 8
 end
 
 --
@@ -2568,13 +2622,15 @@ end
 -- glass.
 --
 OUT.want_live_glass = false
+OUT.want_dock_glass = OUT.want_dock_glass or false
 
 function OUT.live_glass_radius()
-  if not (OUT.want_live_glass and wallpaper and OUT.wall_glass and theme.glassy()) then
+  if not (OUT.want_live_glass and wallpaper and OUT.wall_glass
+          and (theme.glassy() or OUT.want_dock_glass)) then
     return nil
   end
-  if theme.glass == "clear" then return 0 end
-  return math.max(1, scale.px(theme.glass_blur or 0) // 3)
+  if theme.glassy() and theme.glass == "clear" then return 0 end
+  return math.max(1, scale.px(OUT.glass_blur()) // 3)
 end
 
 function OUT.describe()
@@ -2660,7 +2716,10 @@ function OUT.describe()
     -- saw About through the lens's pill, sharp: it said "the dock, its
     -- lens" here and asked for strips and banners only.
     --
-    if win.blend and (win.strip or win.tip) and OUT.wall_glass then
+    -- Under a look with no glass, only the dock, when Appearance asks
+    -- (`OUT.want_dock_glass`).
+    if win.blend and (win.strip or win.tip) and OUT.wall_glass
+       and (theme.glassy() or (win.strip and OUT.want_dock_glass)) then
       flags = flags | 4096
       -- And live (LG6, `SC_LIVE`): the floating ones over what is really
       -- under them, when Appearance asks - never the desktop's own window,
@@ -2730,7 +2789,7 @@ function OUT.describe()
 
   for k, m in ipairs(menus) do
     scene:menu(k, m.x, m.y, m.w, m.h, pic(m.shared and m.shared[m.shared.live] or m.surface),
-               (m.blend and OUT.wall_glass) and (4096 | 8192) or 0)
+               (m.blend and OUT.wall_glass and theme.glassy()) and (4096 | 8192) or 0)
   end
 
   local o = PT.outline
@@ -3370,25 +3429,39 @@ remote.handlers.watch = function(req, who, cap)
                   :format(W, H, bytes, (pages or 0) * 4096))
   end
 
+  local count = 0
+
+  for _ in pairs(watchers) do count = count + 1 end
+
+  if count >= 4 then
+    return refuse(("the screen is lent to %d already"):format(count))
+  end
+
   local at, why = sys.memory_map(cap)
 
   if not at then return refuse("could not map it: " .. tostring(why)) end
 
-  unwatch("another asked")
-  watcher = { cap = cap, surface = gfx.wrap{ at = at, w = W, h = H },
-              rects = {}, asked = sys.ticks() }
-  watcher.surface:blit(back, 0, 0, W, H, 0, 0)
-  watch_add(0, 0, W, H)
-  print(("wm: the screen is watched, %dx%d"):format(W, H))
+  remote.watch_number = (remote.watch_number or 0) + 1
 
-  return { ok = true, w = W, h = H }
+  local number = remote.watch_number
+  local watcher = { cap = cap, surface = gfx.wrap{ at = at, w = W, h = H },
+                    rects = {}, asked = sys.ticks() }
+
+  watchers[number] = watcher
+  watcher.surface:blit(back, 0, 0, W, H, 0, 0)
+  watch_add(watcher, 0, 0, W, H)
+  print(("wm: the screen is watched by %d, %dx%d"):format(number, W, H))
+
+  return { ok = true, w = W, h = H, number = number }
 end
 
 --
 -- `watched`: the rectangles since last asked, eight bytes each - x, y, w, h
 -- as big-endian sixteen-bit numbers - and a new list begun.
 --
-remote.handlers.watched = function()
+remote.handlers.watched = function(req)
+  local watcher = watchers[tonumber(req.number) or -1]
+
   if not watcher then return { ok = false, error = "nothing is watched" } end
 
   local parts = {}
@@ -3401,6 +3474,17 @@ remote.handlers.watched = function()
   watcher.asked = sys.ticks()
 
   return { ok = true, rects = table.concat(parts) }
+end
+
+-- `unwatch`: a copy let go now, by the watcher that is done with it -
+-- `screenshot`, once it has its picture - rather than five seconds on.
+remote.handlers.unwatch = function(req)
+  local number = tonumber(req.number) or -1
+
+  if not watchers[number] then return { ok = false, error = "nothing is watched" } end
+
+  unwatch(number, "let go")
+  return { ok = true }
 end
 
 --
@@ -3591,6 +3675,16 @@ handlers.open = function(req, who, cap)
     w_, h_ = W, H
   end
 
+  --
+  -- **Above the dock** (`docs/uireview.md`, *Windows open above the dock*):
+  -- an ordinary window opens in the room the dock leaves, so its bottom
+  -- row is never under it. Not a strip, a tip, a menu or a banner, which
+  -- are placed where they ask - the dock's own lens covers it on purpose.
+  --
+  local ordinary = not (strip or req.tip or req.popup or req.banner
+                        or req.kind == "menu" or req.backdrop)
+  local foot = H - (ordinary and reserved_bottom or 0)
+
   local win = {
     handle  = next_handle,
     title   = tostring(req.title or "window"),
@@ -3610,9 +3704,10 @@ handlers.open = function(req, who, cap)
                           W - w_ - OUT.EDGE),
     y       = req.centre
               and math.max(top_limit(),
-                           top_limit() + (H - top_limit() - h_) // 2)
-              or math.min(math.max(tonumber(req.y) or 40, top_limit()),
-                          H - h_ - OUT.EDGE),
+                           top_limit() + (foot - top_limit() - h_) // 2)
+              or math.max(top_limit(),
+                          math.min(math.max(tonumber(req.y) or 40, top_limit()),
+                                   foot - h_ - OUT.EDGE)),
     w       = w_,
     h       = h_,
     pct     = pct,
@@ -3865,7 +3960,7 @@ handlers.open = function(req, who, cap)
       --
       local top = top_limit()
       local midx = OUT.EDGE + (W - OUT.EDGE * 2) // 2
-      local midy = top + (H - OUT.EDGE - top) // 2
+      local midy = top + (foot - OUT.EDGE - top) // 2
 
       local placed = false
 
@@ -3909,7 +4004,7 @@ handlers.open = function(req, who, cap)
         -- Pulled back to fit rather than skipped: a window taller than half
         -- the screen still belongs in the left half of it.
         local x = math.min(slot[1], W - OUT.EDGE - win.w)
-        local y = math.min(slot[2], H - OUT.EDGE - win.h)
+        local y = math.min(slot[2], foot - OUT.EDGE - win.h)
 
         if x >= OUT.EDGE and y >= top and slot_ok(x, y) then
           win.x, win.y = x, y
@@ -3926,7 +4021,7 @@ handlers.open = function(req, who, cap)
           win.y = win.y + OUT.cascade
 
           -- Back to the top left rather than off the bottom right.
-          if win.x + win.w > W - OUT.EDGE or win.y + win.h > H - OUT.EDGE then
+          if win.x + win.w > W - OUT.EDGE or win.y + win.h > foot - OUT.EDGE then
             win.x, win.y = OUT.EDGE + OUT.cascade, top + OUT.cascade
             break
           end
@@ -7120,6 +7215,13 @@ handlers.theme = function(req)
     add_damage(0, 0, W, H)
   end
 
+  if req.dock_glass ~= nil then
+    OUT.want_dock_glass = req.dock_glass and true or false
+    OUT.glass_wallpaper()
+    print("wm: the dock in glass " .. (OUT.want_dock_glass and "on" or "off"))
+    add_damage(0, 0, W, H)
+  end
+
   if req.shadow ~= nil then
     OUT.want_shadow = req.shadow and true or false
     scale.outside()
@@ -7407,6 +7509,89 @@ local function volume_key(code, down)
 end
 
 --
+-- **Play, next and previous go to whatever is making sound** (Diego, 1
+-- December 2026: yes to "Should play, next and previous go to whatever is
+-- playing?"). A keyboard's media keys are the system's, as the volume keys
+-- are: a game holding the focus must not swallow them, and the window in
+-- front is usually not the one playing. So the window that gets them is
+-- the one whose stream the audio server hears making a noise - a stream is
+-- named by its program, `Music` or `Video`, which is matched against the
+-- windows' titles and program names - then one with a stream at all, then
+-- Music if it is open, and the focused window last.
+--
+-- It arrives as `{ type = "media", action = "play" | "next" | "previous" |
+-- "stop" }`, on the press only, and the UI kit hands it to `win:on_media`.
+-- The same call to the audio server as the volume's, so the same reason it
+-- cannot deadlock.
+--
+do
+  local MEDIA_ACTIONS = { [164] = "play", [163] = "next", [165] = "previous",
+                          [166] = "stop" }
+
+  local function stem(path)
+    return (tostring(path or ""):match("([^/]+)$") or ""):gsub("%.lua$", ""):lower()
+  end
+
+  local function window_named(name)
+    name = tostring(name or ""):lower()
+    if name == "" then return nil end
+
+    for i = #windows, 1, -1 do
+      local w = windows[i]
+
+      if not w.tip and not w.backdrop
+         and (tostring(w.title or ""):lower() == name or stem(w.program) == name) then
+        return w
+      end
+    end
+
+    return nil
+  end
+
+  function D.media_key(code, down)
+    local action = MEDIA_ACTIONS[code]
+
+    if not action then return false end
+    if not down then return true end
+
+    local streams = have_audio and audio.streams() or {}
+    local target, why
+
+    for _, st in ipairs(streams) do
+      if (st.peak or 0) > 0 and not st.muted then
+        target = window_named(st.name)
+        if target then why = "playing"; break end
+      end
+    end
+
+    if not target then
+      for _, st in ipairs(streams) do
+        target = window_named(st.name)
+        if target then why = "its sound"; break end
+      end
+    end
+
+    if not target then
+      target, why = window_named("music"), "open"
+    end
+
+    if not target then
+      target, why = focused_window(), "in front"
+    end
+
+    if not target then
+      print("wm: media " .. action .. " - no window to take it")
+      return true
+    end
+
+    print(("wm: media %s to %s, %s"):format(action, tostring(target.title), why))
+    post(target, { type = "media", action = action })
+    return true
+  end
+end
+
+
+--
 -- **The keys the firmware reports rather than the keyboard**: the
 -- brightness keys and the power button, which `hal/pc/ec.c` hears as ACPI
 -- events once the machine is in ACPI mode and hands on as key codes - F5
@@ -7687,8 +7872,8 @@ local function collect_closing()
       --
       pcall(function()
         use("/Kosmos/Libraries/notify.lua").post{
-          title = tostring(win.title) .. " stopped answering",
-          body = "It was asked to close and did not, so it was ended.",
+          title = tostring(win.title) .. " was not responding",
+          body = "It was closed.",
           alert = true }
       end)
     end
@@ -8157,7 +8342,8 @@ remote.handlers.key = function(req)
       OUT.release_capture("Super")
     end
 
-    if not volume_key(code, down) and not machine_keys.take(code, down)
+    if not volume_key(code, down) and not D.media_key(code, down)
+       and not machine_keys.take(code, down)
        and not capture_key(code, down) then
       raw_to_focused(code, down)
     end
@@ -8421,6 +8607,7 @@ while OUT.running do
     end
 
     if not volume_key(ev.code, ev.down)
+       and not D.media_key(ev.code, ev.down)
        and not machine_keys.take(ev.code, ev.down)
        and not capture_key(ev.code, ev.down) then
       raw_to_focused(ev.code, ev.down)
@@ -8670,8 +8857,10 @@ while OUT.running do
   osd.tick()
   OUT.lock.tick()
 
-  if watcher and sys.ticks() - watcher.asked > WATCH_LAPSE then
-    unwatch("not asked for five seconds")
+  for number, watcher in pairs(watchers) do
+    if sys.ticks() - watcher.asked > WATCH_LAPSE then
+      unwatch(number, "not asked for five seconds")
+    end
   end
 
   -- 6. The picture, cursor included.

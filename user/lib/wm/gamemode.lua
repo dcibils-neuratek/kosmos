@@ -62,7 +62,7 @@ return function(ctx)
     print("wm: game mode off for " .. tostring(title))
 
     if not quiet then
-      notify("Game mode off", tostring(title) .. " runs as every program does again.")
+      notify("Game mode off", tostring(title))
     end
   end
 
@@ -72,8 +72,7 @@ return function(ctx)
     G.stop(true)
     G.pid, G.program, G.title, G.granted, G.seen = pid, program, title or program, false, false
     print(("wm: game mode on for %s (%s)"):format(tostring(G.title), tostring(pid)))
-    notify("Game mode on for " .. tostring(G.title),
-           "It comes before every other program while it is in front. Super+G turns it off.")
+    notify("Game mode on", tostring(G.title) .. ". Super+G to turn off.")
   end
 
   -- Super+G: the application in front into game mode, or out of it.

@@ -11,6 +11,12 @@
  *   r:camera(ring, last)      -- the newest frame, recorded: its number,
  *                             -- or false and "same", "waiting", "stopped",
  *                             -- "mjpeg", or why it could not be
+ *   r:screen(at, pitch, w, h, rects)
+ *                             -- a frame of the screen, from a copy the
+ *                             -- window manager fills (`wmproto.watch`):
+ *                             -- only `rects`, a list of { x, y, w, h },
+ *                             -- converted, all of it when nil; the frames
+ *                             -- so far, or false and why
  *   r:bytes(), r:frames()     -- how far it has got
  *   r:close()                 -- the file's length in `out`, or nil and why
  *
@@ -119,6 +125,14 @@ static int l_open(lua_State *L)
     return 1;
 }
 
+/* The counter now, in microseconds. */
+static uint64_t now_us(const struct rec *rec)
+{
+    uint64_t now = kosmos_ticks();
+
+    return (now / rec->hz) * 1000000u + (now % rec->hz) * 1000000u / rec->hz;
+}
+
 static int l_camera(lua_State *L)
 {
     struct rec *rec = check(L);
@@ -128,7 +142,6 @@ static int l_camera(lua_State *L)
         (volatile struct camera_ring *)(uintptr_t)at;
     uint32_t slot = 0, sequence = 0;
     const char *why = NULL;
-    uint64_t now, us;
     bool ok;
 
     if (rec->r == NULL || rec->closed) {
@@ -166,9 +179,7 @@ static int l_camera(lua_State *L)
         return 2;
     }
 
-    now = kosmos_ticks();
-    us = (now / rec->hz) * 1000000u + (now % rec->hz) * 1000000u / rec->hz;
-    ok = recorder_yuy2(rec->r, camera_slot(ring, slot), us, &why);
+    ok = recorder_yuy2(rec->r, camera_slot(ring, slot), now_us(rec), &why);
     camera_done(ring, sequence);
 
     if (!ok) {
@@ -178,6 +189,88 @@ static int l_camera(lua_State *L)
     }
 
     lua_pushinteger(L, (lua_Integer)sequence);
+    return 1;
+}
+
+/*
+ * A frame of the screen (`docs/screenrecord.md`, R3). The changed
+ * rectangles come as Lua's list and go to the core as a fixed array: at
+ * most `RECT_MOST`, past which the frame is converted whole, as the window
+ * manager's own list becomes one rectangle past its length.
+ */
+#define RECT_MOST 64
+
+static int l_screen(lua_State *L)
+{
+    struct rec *rec = check(L);
+    lua_Integer at = luaL_checkinteger(L, 2);
+    lua_Integer pitch = luaL_checkinteger(L, 3);
+    lua_Integer w = luaL_checkinteger(L, 4);
+    lua_Integer h = luaL_checkinteger(L, 5);
+    struct recorder_rect rects[RECT_MOST];
+    unsigned count = 0;
+    const char *why = NULL;
+
+    if (rec->r == NULL || rec->closed) {
+        lua_pushboolean(L, 0);
+        lua_pushliteral(L, "the recording has stopped");
+        return 2;
+    }
+
+    if (at == 0 || w <= 0 || h <= 0 || pitch < w * 4) {
+        return luaL_error(L, "that is not a copy of the screen");
+    }
+
+    if (lua_istable(L, 6)) {
+        lua_Integer n = (lua_Integer)lua_rawlen(L, 6), i;
+
+        for (i = 1; i <= n && n <= RECT_MOST; i++) {
+            lua_Integer v[4];
+            int k;
+
+            lua_rawgeti(L, 6, i);
+
+            for (k = 0; k < 4; k++) {
+                lua_rawgeti(L, -1 - k, k + 1);
+            }
+
+            for (k = 0; k < 4; k++) {
+                v[k] = luaL_optinteger(L, -4 + k, 0);
+            }
+
+            lua_pop(L, 5);
+
+            if (v[0] < 0 || v[1] < 0 || v[2] <= 0 || v[3] <= 0) {
+                continue;
+            }
+
+            rects[count].x = (uint32_t)v[0];
+            rects[count].y = (uint32_t)v[1];
+            rects[count].w = (uint32_t)v[2];
+            rects[count].h = (uint32_t)v[3];
+            count++;
+        }
+
+        /* Too many is the whole screen; none changed is the frame before
+         * again, which still says how long it lasted. */
+        if (n > RECT_MOST) {
+            count = 0;
+        } else if (n == 0) {
+            rects[0].x = rects[0].y = 0;
+            rects[0].w = rects[0].h = 0;
+            count = 1;
+        }
+    }
+
+    if (!recorder_bgra(rec->r, (const uint32_t *)(uintptr_t)at,
+                       (unsigned long)pitch, (unsigned)w, (unsigned)h,
+                       count ? rects : NULL, count, now_us(rec), &why)) {
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, why);
+        return 2;
+    }
+
+    lua_pushinteger(L, (lua_Integer)recorder_frames(rec->r));
     return 1;
 }
 
@@ -218,6 +311,7 @@ void kosmos_record_kit(lua_State *L)
 {
     static const luaL_Reg methods[] = {
         { "camera", l_camera },
+        { "screen", l_screen },
         { "bytes",  l_bytes },
         { "frames", l_frames },
         { "close",  l_close },

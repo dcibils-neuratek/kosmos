@@ -58,10 +58,10 @@ check(find(filemenu.items{ what = "folder", pinned = true }, "unpin")
       and not find(filemenu.items{ what = "folder", pinned = true }, "pin"),
       "a folder already in the sidebar offers Unpin, not Pin")
 
-check(find(folder, "delete").hint == "to the Trash"
+check(find(folder, "delete").text == "Move to Trash"
       and find(filemenu.items{ what = "folder", in_trash = true },
-               "delete").hint == "for good",
-      "Delete says where it goes: the Trash, or for good inside it")
+               "delete").text == "Delete Permanently",
+      "Delete says where it goes: Move to Trash, or Delete Permanently inside it")
 
 --------------------------------------------------------------------------
 -- Files.
@@ -74,7 +74,7 @@ check(find(film, "open").hint == "Video" and not find(film, "open").off,
 
 local odd = filemenu.items{ what = "file" }
 
-check(find(odd, "open").off == true,
+check(find(odd, "open").off == true and not find(odd, "open").hint,
       "a file nothing opens has Open, dim - not missing")
 
 local lua = filemenu.items{ what = "lua" }
@@ -114,7 +114,7 @@ check(find(filemenu.items{ what = "lua",
 local zipped = filemenu.items{ what = "zip", stem = "renders" }
 
 check(ids(zipped) == "extract - rename cut copy - delete - info"
-      and find(zipped, "extract").hint == "into renders",
+      and find(zipped, "extract").text == "Extract Here",
       "a zip is not Extract, into its folder, then the rest: " .. ids(zipped))
 check(not find(filemenu.items{ what = "file", opener = "Video", in_trash = true },
                "compress")
@@ -128,7 +128,7 @@ check(filemenu.what_of({ name = "Renders.ZIP" }, "/Home/Renders.ZIP", "/T")
 local launcher = filemenu.items{ what = "launcher" }
 
 check(find(launcher, "open") and find(launcher, "edit")
-      and find(launcher, "edit").hint == "Launcher editor",
+      and find(launcher, "edit").text == "Edit Launcher…",
       "a launcher: Open, and Edit in the launcher editor")
 
 --------------------------------------------------------------------------
@@ -138,8 +138,8 @@ check(find(launcher, "open") and find(launcher, "edit")
 local three = filemenu.items{ what = "several", count = 3 }
 
 check(ids(three) == "compress - cut copy - delete - info"
-      and find(three, "delete").text == "Delete 3 items"
-      and find(three, "compress").text == "Compress 3 items",
+      and find(three, "delete").text == "Move 3 Items to Trash"
+      and find(three, "compress").text == "Compress 3 Items",
       "several: Compress 3 items, Cut, Copy, Delete 3 items, Info - the count "
       .. "in the words: "
       .. ids(three))
@@ -176,8 +176,8 @@ check(find(space, "paste").off == true
                    "paste").off,
       "Paste is dim with nothing to paste, and lit with something")
 
-check(find(space, "info").text == "Info on Home",
-      "Info on the empty space says which folder it is about")
+check(find(space, "info").text == "Get Info",
+      "Get Info on the empty space is Get Info")
 
 check(not find(filemenu.items{ what = "space", icons = false }, "icon_sizes"),
       "a list has no icon sizes, since a list has no icons")

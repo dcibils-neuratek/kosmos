@@ -185,7 +185,7 @@ end
 -- smallest form.
 --
 local LAYOUT = {
-  { { "C", 2 }, { "⌫" }, { "/" } },
+  { { "C", 2 }, { "Del" }, { "/" } },
   { { "7" }, { "8" }, { "9" }, { "*" } },
   { { "4" }, { "5" }, { "6" }, { "-" } },
   { { "1" }, { "2" }, { "3" }, { "+" } },
@@ -195,7 +195,7 @@ local LAYOUT = {
 local function press(label)
   if label:match("^[0-9.]$") then digit(label)
   elseif label == "C" then clear()
-  elseif label == "⌫" then rub()
+  elseif label == "Del" then rub()
   elseif label == "=" then apply()
   else operator(label) end
 
@@ -209,7 +209,7 @@ end
 --
 local function key(x, y, w, label)
   local k = ui.view{ x = x, y = y, w = w, h = KEY_H }
-  local op = SIGN[label] or label == "⌫" or label == "C"
+  local op = SIGN[label] or label == "Del" or label == "C"
   local eq = (label == "=")
 
   -- A button by its face, `button/7` or `button/×`, pressed as a click is.

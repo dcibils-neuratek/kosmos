@@ -257,15 +257,23 @@ local function grid_mode(ax, ay)
     print("launchpad: power " .. table.concat(said, "; "))
   end
 
-  -- "Kosmos 0.11.56 · up 1:49", from the build and the counter.
+  -- "Kosmos 0.11.56", from the build.
   local build = sys.build() or {}
 
   about_machine = function()
-    local text = "Kosmos " .. tostring(build.version or "")
-    local seconds = sys.ticks() // counter_hz
-    local minutes = seconds // 60
+    return "Kosmos " .. tostring(build.version or "")
+  end
 
-    return text .. ("  \u{b7}  up %d:%02d"):format(minutes // 60, minutes % 60)
+  -- A name broken at its last space that leaves the first line fitting.
+  local function two_lines(text, room)
+    local best = nil
+
+    for at in text:gmatch("() ") do
+      if gfx.measure(text:sub(1, at - 1), small) <= room then best = at end
+    end
+
+    if not best then return { text } end
+    return { text:sub(1, best - 1), text:sub(best + 1) }
   end
 
   local function power(name)
@@ -330,21 +338,24 @@ local function grid_mode(ax, ay)
       end
     end
 
-    -- What the grid holds, and in what order.
-    local head = (typed ~= "") and ("%d of %d"):format(#list, #apps)
-                 or (category == grid.ALL) and ("Every application, %d"):format(#apps)
-                 or ("%s, %d"):format(category, #list)
-
-    local order = (category == grid.RECENT and typed == "") and "Newest first" or "A to Z"
-
-    g:text(grid.GX + 8, grid.HEAD_Y, head, theme.text_dim, face, "ui", SMALL)
-    g:text(self.w - P - 8 - gfx.measure(order, small), grid.HEAD_Y, order,
-           theme.text_dim, face, "ui", SMALL)
+    -- How many match, while searching.
+    if typed ~= "" then
+      g:text(grid.GX + 8, grid.HEAD_Y, ("%d of %d"):format(#list, #apps), theme.text_dim, face, "ui", SMALL)
+    end
 
     -- The tiles that show: a round tile, its picture, its name under it -
     -- and the row after the last whole one, cut by the panel's edge, which
     -- says there is more below without anything to say it.
     local tile, chosen = mix(face, 0xffd6e4ff, 102), mix(face, 0xffffffff, 78)
+
+    -- **On a light panel the chosen cell is the accent's tint** (Diego, 1
+    -- December 2026, of Meadow and Endeavour: "you cant tell now what app
+    -- is being selected"): white over a near-white panel is no change.
+    local fr, fg_, fb = (face >> 16) & 0xff, (face >> 8) & 0xff, face & 0xff
+
+    if 0.2126 * fr + 0.7152 * fg_ + 0.0722 * fb > 150 then
+      chosen = mix(face, theme.accent, 230)
+    end
 
     for i = top * grid.COLS + 1, math.min(#list, (top + rows + 1) * grid.COLS) do
       local item = list[i]
@@ -368,25 +379,36 @@ local function grid_mode(ax, ay)
       -- mark, and what a click brings under the name (`docs/onrequest.html`).
       if item.install then g:install_mark(ix, iy, grid.ICON, item.install) end
 
-      -- A name as wide as its cell allows, cut with an ellipsis if not.
-      local name = ui.fitted(grid.title(item), cw - 8, small)
-
-      g:text(cx + (cw - gfx.measure(name, small)) // 2, cy + 6 + grid.TILE + 6, name,
-             theme.text, behind, "ui", SMALL)
-
       local under = item.install == "offered" and item.hint
-                    or item.install == "stale" and "update" or nil
+                    or item.install == "stale" and "Update" or nil
+
+      -- A name as wide as its cell allows: on two lines, centred, when it
+      -- does not fit on one and nothing else wants the second, and only
+      -- then cut.
+      local ny = cy + 6 + grid.TILE + 6
+      local lines = { grid.title(item) }
+
+      if gfx.measure(lines[1], small) > cw - 8 and not under then
+        lines = two_lines(lines[1], cw - 8)
+      end
+
+      for k, line in ipairs(lines) do
+        local name = ui.fitted(line, cw - 8, small)
+
+        g:text(cx + (cw - gfx.measure(name, small)) // 2, ny + (k - 1) * (SMALL + 1), name,
+               theme.text, behind, "ui", SMALL)
+      end
 
       if under then
         g:text(cx + (cw - gfx.measure(under, small)) // 2,
-               cy + 6 + grid.TILE + 6 + SMALL + 1, under,
+               ny + SMALL + 1, under,
                item.install == "offered" and (ui.MARK_OFFERED) or theme.text_dim,
                behind, "ui", SMALL)
       end
     end
 
     if #list == 0 then
-      g:text(grid.GX + 8, grid.TOP + 8, "Nothing here is called that", theme.text_dim, face)
+      g:text(grid.GX + 8, grid.TOP + 8, "No matches", theme.text_dim, face)
     end
 
     -- The scrollbar, when there is more than shows: a thumb along the
@@ -556,13 +578,13 @@ local function grid_mode(ax, ay)
   --
   function view:on_context(x, y)
     --
-    -- **Recently used's right press**: Clear Recently used (agreed 8
+    -- **Recent's right press**: Clear Recent (agreed 8
     -- October), the one thing a person would want to do to it. The list
     -- emptied, the row gone, and All shown if it was what was showing.
     --
     if grid.side_hit(side, x, y) == grid.RECENT then
       win:open_menu(win.origin_x + x, win.origin_y + (win.head_h or 0) + y, {
-        { text = "Clear Recently used", on_choose = function()
+        { text = "Clear Recent", on_choose = function()
           prefs.write(recent.NAME, {})
           recently = {}
           held[grid.RECENT] = 0

@@ -895,10 +895,23 @@ def main():
         # Connected for a few seconds, which is what has `vncd` ask what
         # changed on every pass; a still screen sends no frame to wait for.
         time.sleep(4)
+        # **A screenshot while the viewer watches** (`docs/screenrecord.md`,
+        # R2): the screen is lent to both, the screenshot's copy is let go
+        # when it has its picture, and the viewer's is kept - it used to be
+        # taken from the viewer ("another asked").
+        # By Print Screen, as a person takes one: the window manager lends
+        # the screen only to what it starts.
+        guest.sendkey("print")
+        shot = guest.wait_for_line("screenshot: ", "a screenshot while a viewer watched", mark)
+        time.sleep(2)
+        guest._read_available()
+        during = guest.seen[mark:]
         viewer.close()
         time.sleep(1)
         guest._read_available()
-        seen["edge"] = (moved, guest.seen[mark:].count("(another asked)"))
+        seen["edge"] = (moved, during.count("wm: the screen is watched by"))
+        seen["shot"] = (shot, during.count("no longer watched (let go)"),
+                        during.count("no longer watched ("))
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the second boot stopped: %s: %s" % (type(e).__name__, e))
     finally:
@@ -929,9 +942,18 @@ def main():
 
     edge = seen.get("edge", ("", -1))
 
-    if "is now -60" not in edge[0] or edge[1] != 0:
+    # Watched twice: the viewer, once, and the screenshot.
+    if "is now -60" not in edge[0] or edge[1] != 2:
         fails.append("a window past the screen's left edge, watched by a viewer, made the screen "
-                     "be watched again %d times: %r" % (edge[1], edge[0][:80]))
+                     "be watched %d times, not the viewer's and the screenshot's: %r"
+                     % (edge[1], edge[0][:80]))
+
+    shot = seen.get("shot", ("", -1, -1))
+
+    # `wait_for_line` gives the rest of the line, after "screenshot: ".
+    if not shot[0].startswith("/Home/Captures/") or shot[1] != 1 or shot[2] != 1:
+        fails.append("a screenshot taken while a viewer watched did not leave the viewer "
+                     "watching: let go %d, copies ended %d: %r" % (shot[1], shot[2], shot[0][:160]))
 
     # ---- 3: the same disk on a network that gives no address ----
     #

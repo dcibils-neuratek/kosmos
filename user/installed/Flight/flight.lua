@@ -1807,8 +1807,20 @@ local function draw_place(w)
   if credit_view == S.view then return end
   local words = ("Imagery %s \u{b7} Elevation %s"):format(whose(settings.imagery),
                                                           whose(settings.elevation))
+  -- Only a source with a name is credited: a bare address is not a credit
+  -- (`docs/uireview.md`), and is left off the picture.
+  local function known(url) return WHO[url:match("^%a+://([^/:]+)") or url] ~= nil end
+  local img, elev = known(settings.imagery), known(settings.elevation)
+  if not img and not elev then
+    if not credit_view then say(("credit %s not laid: no source to name"):format(words)) end
+    credit_view = S.view
+    return
+  end
+  local shown = (img and elev) and words
+                or img and ("Imagery " .. whose(settings.imagery))
+                or ("Elevation " .. whose(settings.elevation))
   local face = gfx.face("ibmplexsans", 11) or gfx.face("ibmplexsans", 12)
-  local cw, ch = gfx.measure(words, face) + 12, 17
+  local cw, ch = gfx.measure(shown, face) + 12, 17
   local foot = S.view == 2 and 0 or STRIP_H
   if cw + 16 > width or ch + foot + 8 > height then
     if not credit_view then say(("credit %s not laid: %d wide"):format(words, width)) end
@@ -1818,7 +1830,7 @@ local function draw_place(w)
   if not credit then
     credit = gfx.surface{ w = cw, h = ch }
     credit:fill(0, 0, cw, ch, CREDIT_BAND)
-    credit:text(6, 1, words, CREDIT_WORDS, nil, face)
+    credit:text(6, 1, shown, CREDIT_WORDS, nil, face)
   end
   local cx, cy = width - cw - 8, height - foot - ch - 4
   local ok, why = w:overlay(credit, cx, cy, 4)
@@ -1869,7 +1881,7 @@ local function on_view_chip(cx, cy)
 end
 
 -- **The pause sheet** (F5i): where in the world and from where. `P`
--- opens it and pauses; `Escape` or Fly on closes it and flies on from
+-- opens it and pauses; `Escape` or Resume closes it and flies on from
 -- where it stopped; Restart starts again with what it says - another city,
 -- a place searched for, another start. Its rows, as the mockup draws
 -- them: the search field, what the search found, Recent - the five cities
@@ -2030,7 +2042,7 @@ local function sheet_rows()
   rows[#rows + 1] = { kind = "weathers", label = "Weather", items = DECK.choices }
   rows[#rows + 1] = { kind = "winds", label = "Wind", items = WIND.strengths }
   rows[#rows + 1] = { kind = "froms", label = "From", items = WIND.froms }
-  rows[#rows + 1] = { kind = "buttons", items = { { name = "Keys" }, { name = "Restart" }, { name = "Fly on" } } }
+  rows[#rows + 1] = { kind = "buttons", items = { { name = "Keys" }, { name = "Restart" }, { name = "Resume" } } }
   return rows
 end
 
@@ -2054,7 +2066,7 @@ local function chosen(row, item)
   if row.kind == "weathers" then return item.key == settings.weather end
   if row.kind == "winds" then return item.key == settings.wind end
   if row.kind == "froms" then return item.key == settings.wind_from end
-  return item.name == "Fly on"
+  return item.name == "Resume"
 end
 
 local function sheet_open()
@@ -2284,8 +2296,6 @@ local function draw_sheet(w)
   local s = sheet_surface
   s:fill(0, 0, sw, sh, GLASS)
   s:text(18, 14, "Paused", BRIGHT, nil, sheet_title)
-  s:text(18, 42, "Where in the world, and from where. Fly on goes on from here.", DIM, nil,
-         sheet_face)
   local hits, y = {}, 70
   for ri, r in ipairs(rows) do
     local focused_row = ri == SHEET.focus
@@ -2315,7 +2325,7 @@ local function draw_sheet(w)
         x = x - wide
         local focused = focused_row and SHEET.cols[r.kind] == i
         if focused then s:fill_round(x - 2, y + 4, wide + 4, 36, BRIGHT, 11) end
-        s:fill_round(x, y + 6, wide, 32, item.name == "Fly on" and ACCENT or RAISED, 9)
+        s:fill_round(x, y + 6, wide, 32, item.name == "Resume" and ACCENT or RAISED, 9)
         s:text(x + 16, y + 13, item.name, ON, nil, sheet_bold)
         hits[#hits + 1] = { x, y + 6, wide, 32, ri, i }
         x = x - 8

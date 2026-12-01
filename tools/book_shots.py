@@ -71,7 +71,7 @@ APPS = [
     ("pdfview", "pdfview"), ("reader", "reader"), ("mail", "mail"),
     ("JetSki:http://10.0.2.2:%d/book/index.html" % WEB, "jetski"), ("maps", "maps"), ("assistant", "xavier"),
     ("automations", "automations"), ("calc", "calc"), ("shortcuts", "shortcuts"),
-    ("photo:/Home/Pictures/night-bloom.jpg", "photo"), ("camera", "camera"),
+    ("photo:/Home/Pictures/kosmos-nebula.jpg", "photo"), ("camera", "camera"),
     ("Music", "music"), ("Video", "video"), ("groove:--play", "groove"),
     ("cafesa3d:--rendered", "cafesa3d"), ("paint", "paint"), ("mixer", "mixer"),
     ("flight", "flight"),
@@ -121,7 +121,14 @@ CLEAR = (
     'print("BOOKCLEAR " .. left .. " PIDS " .. table.concat(pids, " ") .. " .")\n')
 
 WINDOW = re.compile(r"wm: window (.+?) at (-?\d+),(-?\d+) (\d+)x(\d+)")
-IGNORE = {"Deskbar", "desktop", "nil", "window", "tip"}
+IGNORE = {"Deskbar", "desktop", "nil", "window", "tip", "Notifications"}
+
+# The desktop's picture in every capture, brighter than the dark looks'
+# windows so that they stand apart from it (Diego, 1 December 2026: "the background is
+# dark and the apps are dark", "lets use the new Bands wallpaper"). Carried
+# on the disk, so it needs nothing in the system's image.
+WALLPAPER = os.path.join(ROOT, "docs/wallpapers/kosmos-bands.jpg")
+WALLPAPER_AT = "/Home/Pictures/kosmos-bands.jpg"
 
 
 def home_disk(apps, extra=()):
@@ -138,8 +145,10 @@ def home_disk(apps, extra=()):
         f.write(G.FLIGHT_SETUP)
 
     pairs += ["%s:%s" % (setup, G.FLIGHT + "/setup.lua"),
-              "%s:/Home/Pictures/night-bloom.jpg" % os.path.join(ROOT, "assets/wallpapers/night-bloom.jpg"),
-              "%s:/Home/Pictures/glass-wave.jpg" % os.path.join(ROOT, "assets/wallpapers/glass-wave.jpg")]
+              "%s:/Home/Pictures/kosmos-nebula.jpg" % os.path.join(ROOT, "assets/wallpapers/kosmos-nebula.jpg"),
+              "%s:/Home/Pictures/kosmos-orbit.jpg" % os.path.join(ROOT, "assets/wallpapers/kosmos-orbit.jpg")]
+    if os.path.exists(WALLPAPER):
+        pairs.append("%s:%s" % (WALLPAPER, WALLPAPER_AT))
     pairs += list(extra)
     total = sum(os.path.getsize(p.split(":", 1)[0]) for p in pairs)
     disk = os.path.join(work, "home.img")
@@ -148,6 +157,18 @@ def home_disk(apps, extra=()):
                    check=True, capture_output=True, cwd=ROOT)
     run_screenshot.X86_ARGS += ["-drive", "file=%s,format=raw,if=none,id=disk" % disk,
                                 "-device", "virtio-blk-pci,drive=disk"]
+
+
+def paper(session, path=WALLPAPER_AT):
+    """The desktop's picture set to `path`; nothing for an empty one."""
+    if not path:
+        return
+    session.put(('local r = fs.send("/Running/wm", { type = "wallpaper", path = %r }) '
+                 'print("BOOKPAPER " .. tostring(r and r.ok) .. " " .. tostring(r and r.error))'
+                 % path).replace("'", '"').encode(), "/Temporary/paper.lua")
+    said = session.run("/Temporary/paper.lua").decode(errors="replace")
+    if "BOOKPAPER true" not in said:
+        raise Failure("the wallpaper %s was not set: %s" % (path, said.strip()))
 
 
 def wear(session, look):
@@ -209,6 +230,8 @@ def main():
     ap.add_argument("--only", default="", help="comma-separated pictures' names")
     ap.add_argument("--settle", type=int, default=12)
     ap.add_argument("--look", default="", help="a look to wear instead of the default, e.g. night")
+    ap.add_argument("--wallpaper", default=WALLPAPER_AT,
+                    help="the desktop's picture; empty for the look's own")
     args = ap.parse_args()
 
     only = set(filter(None, args.only.split(",")))
@@ -255,6 +278,7 @@ def main():
         session = S.connect(telnet)
         session.put(CLEAR.encode(), "/Temporary/clear.lua")
         wear(session, args.look)
+        paper(session, args.wallpaper)
         pump(5)
 
         for program, name in todo:

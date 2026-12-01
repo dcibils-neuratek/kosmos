@@ -312,7 +312,7 @@ return function(ctx)
   local SUPER_BINDINGS = {
     {
       key = 126, shown = "Super", action = "menu", group = "desktop", fixed = true,
-      what = "Open the Kosmos menu",
+      what = "Open Kosmos Menu",
       run = function()
         --
         -- **Posted, and that word is the whole of what was wrong twice.**
@@ -344,7 +344,7 @@ return function(ctx)
     },
 
     { key = 32, shown = "Super+Space", action = "launchpad", group = "desktop",
-      what = "Start something by typing part of its name",
+      what = "Open Launcher",
       run = function() open_launchpad() end },
 
     --
@@ -353,11 +353,11 @@ return function(ctx)
     -- time, as the launcher pad is.
     --
     { key = 120, shown = "Super+X", action = "xavier", group = "desktop",
-      what = "Ask Xavier, over whatever is in front",
+      what = "Ask Xavier",
       run = function() handlers.launch{ program = "assistant", args = "--ask" } end },
 
     { key = 47, shown = "Super+/", action = "shortcuts", group = "desktop",
-      what = "Shortcuts, this window",
+      what = "Show Shortcuts",
       run = function() handlers.launch{ program = "shortcuts" } end },
 
     --
@@ -367,11 +367,11 @@ return function(ctx)
     -- that: the same key whatever is printed on it.
     --
     { key = 35, shown = "Super+Shift+3", action = "capture", group = "screen",
-      what = "A picture of the whole screen, into Captures",
+      what = "Take Screenshot",
       run = function() handlers.launch{ program = "screenshot" } end },
 
     { key = 96, shown = "Super+º", action = "shortcuts_over", group = "desktop",
-      what = "Every shortcut, over everything until Escape",
+      what = "Show All Shortcuts",
       run = function() handlers.launch{ program = "shortcuts", args = "--modal" } end },
 
     --
@@ -381,7 +381,7 @@ return function(ctx)
     -- the window. Alt+Tab steps the windows, which Super+Tab used to.
     --
     { key = 9, shown = "Super+Tab", action = "switcher", group = "desktop", fixed = true,
-      what = "Show the running applications", note = "the app switcher",
+      what = "Switch Apps",
       run = function() end },
 
     --
@@ -390,22 +390,22 @@ return function(ctx)
     -- one they stop using.
     --
     { key = 108, shown = "Super+L", action = "lock", group = "desktop", fixed = true,
-      what = "Lock the screen",
+      what = "Lock Screen",
       run = function() OUT.lock.show("key") end },
 
     { key = 113, shown = "Super+Q", action = "close", group = "desktop",
-      what = "Close the window in front",
+      what = "Close Window",
       run = function() close_focused() end },
 
     { key = 104, shown = "Super+H", action = "hide", group = "desktop",
-      what = "Get the window in front out of the way",
+      what = "Hide Window",
       run = function() minimise_focused() end },
 
     -- **Game mode for the application in front**, or off again (Diego, 11
     -- October: "Windows has this super+g key shortcut that sets game mode
     -- for the app in front"; `docs/scheduler.md` G3).
     { key = 103, shown = "Super+G", action = "game_mode", group = "desktop",
-      what = "Game mode for the application in front, or off",
+      what = "Game Mode",
       run = function() OUT.game.toggle_front() end },
 
     --
@@ -416,52 +416,52 @@ return function(ctx)
     -- with a number is the browser's tabs; Shortcuts moves any of them.
     --
     { key = keys.LEFT, shown = "Super+Left", action = "snap_left", group = "windows",
-      what = "The window in front on the left half",
+      what = "Snap Left",
       run = function() OUT.magnet_key("left") end },
     { key = keys.RIGHT, shown = "Super+Right", action = "snap_right", group = "windows",
-      what = "The window in front on the right half",
+      what = "Snap Right",
       run = function() OUT.magnet_key("right") end },
     { key = keys.UP, shown = "Super+Up", action = "snap_whole", group = "windows",
-      what = "The window in front over the whole room",
+      what = "Maximise",
       run = function() OUT.magnet_key("whole") end },
     { key = keys.DOWN, shown = "Super+Down", action = "snap_back", group = "windows",
-      what = "The window in front back as it was",
+      what = "Restore",
       run = function() OUT.magnet_key("back") end },
     { key = keys.with(keys.UP, keys.ALT), shown = "Super+Alt+Up", action = "snap_quarter_up",
-      group = "windows", what = "The window in front in the upper quarter on its side",
+      group = "windows", what = "Snap to Top Quarter",
       run = function() OUT.magnet_key("quarter_up") end },
     { key = keys.with(keys.DOWN, keys.ALT), shown = "Super+Alt+Down", action = "snap_quarter_down",
-      group = "windows", what = "The window in front in the lower quarter on its side",
+      group = "windows", what = "Snap to Bottom Quarter",
       run = function() OUT.magnet_key("quarter_down") end },
     { key = keys.with(keys.LEFT, keys.ALT), shown = "Super+Alt+Left", action = "snap_quarter_left",
-      group = "windows", what = "The window in front in the left quarter of its half",
+      group = "windows", what = "Snap to Left Quarter",
       run = function() OUT.magnet_key("quarter_left") end },
     { key = keys.with(keys.RIGHT, keys.ALT), shown = "Super+Alt+Right", action = "snap_quarter_right",
-      group = "windows", what = "The window in front in the right quarter of its half",
+      group = "windows", what = "Snap to Right Quarter",
       run = function() OUT.magnet_key("quarter_right") end },
     { key = keys.with(keys.UP, keys.SHIFT), shown = "Super+Shift+Up", action = "snap_top",
-      group = "windows", what = "The window in front on the top half",
+      group = "windows", what = "Snap Top",
       run = function() OUT.magnet_key("top") end },
     { key = keys.with(keys.DOWN, keys.SHIFT), shown = "Super+Shift+Down", action = "snap_bottom",
-      group = "windows", what = "The window in front on the bottom half",
+      group = "windows", what = "Snap Bottom",
       run = function() OUT.magnet_key("bottom") end },
     { key = keys.with(49, keys.ALT), shown = "Super+Alt+1", action = "snap_third_1", group = "windows",
-      what = "The window in front in the left third",
+      what = "Snap to Left Third",
       run = function() OUT.magnet_key("third_1") end },
     { key = keys.with(50, keys.ALT), shown = "Super+Alt+2", action = "snap_third_2", group = "windows",
-      what = "The window in front in the middle third",
+      what = "Snap to Middle Third",
       run = function() OUT.magnet_key("third_2") end },
     { key = keys.with(51, keys.ALT), shown = "Super+Alt+3", action = "snap_third_3", group = "windows",
-      what = "The window in front in the right third",
+      what = "Snap to Right Third",
       run = function() OUT.magnet_key("third_3") end },
     { key = keys.with(52, keys.ALT), shown = "Super+Alt+4", action = "snap_two_thirds_left",
-      group = "windows", what = "The window in front in the left two thirds",
+      group = "windows", what = "Snap to Left Two Thirds",
       run = function() OUT.magnet_key("two_thirds_left") end },
     { key = keys.with(53, keys.ALT), shown = "Super+Alt+5", action = "snap_two_thirds_right",
-      group = "windows", what = "The window in front in the right two thirds",
+      group = "windows", what = "Snap to Right Two Thirds",
       run = function() OUT.magnet_key("two_thirds_right") end },
     { key = 99, shown = "Super+C", action = "snap_middle", group = "windows",
-      what = "The window in front in the middle, its size kept",
+      what = "Centre Window",
       run = function() OUT.magnet_key("middle") end },
   }
 
@@ -476,19 +476,19 @@ return function(ctx)
   local PREFIX_BINDINGS = {
     -- And Alt+Tab, dispatched in `alt_tab` and named here for the same
     -- reason as the prefix's.
-    { shown = "Alt+Tab",         group = "windows", what = "Go round the open windows" },
-    { shown = "Alt+Shift+Tab",   group = "windows", what = "Back round the open windows" },
-    { shown = "Ctrl+W,Q",        group = "desktop", what = "End the desktop" },
-    { shown = "Ctrl+W,Tab",      group = "windows", what = "Go round the open windows" },
-    { shown = "Ctrl+W,Arrows",   group = "windows", what = "Move the window in front" },
-    { shown = "Ctrl+W,C",        group = "windows", what = "Send a real Control-C through" },
-    { shown = "Ctrl+W,Ctrl+W",   group = "windows", what = "Send a real Control-W through" },
+    { shown = "Alt+Tab",         group = "windows", what = "Next Window" },
+    { shown = "Alt+Shift+Tab",   group = "windows", what = "Previous Window" },
+    { shown = "Ctrl+W,Q",        group = "desktop", what = "Quit Desktop" },
+    { shown = "Ctrl+W,Tab",      group = "windows", what = "Next Window" },
+    { shown = "Ctrl+W,Arrows",   group = "windows", what = "Move Window" },
+    { shown = "Ctrl+W,C",        group = "windows", what = "Send Ctrl+C" },
+    { shown = "Ctrl+W,Ctrl+W",   group = "windows", what = "Send Ctrl+W" },
 
     -- And a capture's other two keys (`capture_key` in `wm.lua`): Print
     -- Screen, a full-size keyboard's, and Control Alt 1, Diego's of 22
     -- September for a keyboard without one.
-    { shown = "PrtSc",           group = "screen",  what = "A picture of the whole screen, into Captures" },
-    { shown = "Ctrl+Alt+1",      group = "screen",  what = "The same, for a keyboard without Print Screen" },
+    { shown = "PrtSc",           group = "screen",  what = "Take Screenshot" },
+    { shown = "Ctrl+Alt+1",      group = "screen",  what = "Take Screenshot" },
   }
 
   --
@@ -745,7 +745,7 @@ return function(ctx)
     end
 
     -- Not a key's, so not in the table keys are looked up in: the pointer's.
-    rows[#rows + 1] = { keys = "Super+Ctrl+Drag", what = "Move a window from anywhere in it",
+    rows[#rows + 1] = { keys = "Super+Ctrl+Drag", what = "Move Window",
                         group = "windows", fixed = true }
 
     for _, b in ipairs(PREFIX_BINDINGS) do

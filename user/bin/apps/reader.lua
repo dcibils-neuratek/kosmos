@@ -5,7 +5,7 @@
 -- kosmos: section Work
 -- A markdown viewer: manuals and tutorials, inside the system they describe.
 --
---   wm reader                     the guide that ships in the image
+--   wm reader                     an empty window, and Open
 --   wm reader:/Home/notes.md      any file
 --
 --   arrows, PageUp/PageDown       move
@@ -51,8 +51,8 @@ local L = ui.layout
 -- document and holds Open, and the page is the rest of the window - white,
 -- edge to edge, with the drawings' 26 of margin inside it rather than a
 -- framed box with a label above and a status line below. What the status
--- line said - how many blocks and lines - is the header's `sub`, beside
--- the document's name.
+-- line said - how many blocks and lines - is gone: the header names the
+-- document and nothing more.
 --
 local header                          -- made below, once `open_one` exists
 
@@ -116,27 +116,53 @@ function page:mouse(action, x, y)
   return action == "press"
 end
 
+local empty = path == nil           -- nothing opened yet: the empty state
+
+local open_one
+local open_here = ui.button{ text = "Open\u{2026}", go = true, hidden = not empty,
+                             on_click = function() open_one() end }
+
+page:add(open_here)
+
+local draw_page = page.draw
+
+function page:draw(g)
+  if not empty then return draw_page(self, g) end
+
+  g:fill(0, 0, self.w, self.h, theme.sunken)
+
+  local words = "Open a Markdown file"
+
+  g:text((self.w - gfx.measure(words, "label")) // 2, self.h // 2 - 30, words,
+         theme.text, theme.sunken, "label")
+  open_here.x = (self.w - open_here.w) // 2
+  open_here.y = self.h // 2
+end
+
 local function load(from)
   local body, why = fs.read(from)
+  local name = tostring(from):match("([^/]+)$") or tostring(from)
 
   if not body then
-    header.sub = "could not read " .. tostring(from) .. ": " .. tostring(why)
+    print("reader: could not read " .. tostring(from) .. ": " .. tostring(why))
+    header.sub = "Can't read " .. name
     return
   end
 
   if type(body) ~= "string" then
-    header.sub = tostring(from) .. " is not text"
+    header.sub = name .. " is not text"
     return
   end
 
   blocks = markdown.parse(body)
   relayout()
 
-  header.title = from:match("([^/]+)$") or from
-  header.sub = ("%d blocks, %d lines"):format(#blocks, #lines)
+  empty, open_here.hidden = false, true
+  header.title = name
+  header.sub = ""
 end
 
-local function open_one()
+function open_one()
   local chooser = panel.open{
     start = path and path:match("^(.*)/") or "/Home",
     on_choose = function(chosen) load(chosen) end,
@@ -145,51 +171,13 @@ local function open_one()
   if chooser then chooser:run() end
 end
 
-header = ui.header{ x = 0, y = 0, w = W, title = "Reader",
-                    sub = "the built-in page",
-                    right = { ui.button{ text = "Open", on_click = open_one } },
+header = ui.header{ x = 0, y = 0, w = W, title = "Reader", sub = "",
+                    right = { ui.button{ text = "Open\u{2026}", on_click = open_one } },
                     title_bar = true }
 
 win:add(header)
 win:add(page)
 
-if path then
-  load(path)
-else
-  -- Something to read on an empty machine, so that opening this with no
-  -- argument shows what it is for rather than an empty window.
-  blocks = markdown.parse([[
-# Reader
-
-A markdown viewer, written for the manuals this system will carry.
-
-## What it renders
-
-- headings, at any level
-- paragraphs, wrapped to the window
-- bullet and numbered lists
-- block quotes
-- horizontal rules
-
-Inline `code` keeps its backticks, and a fenced block is shown whole:
-
-```
-local ui = use("/Kosmos/Libraries/ui.lua")
-print("hello from Kosmos")
-```
-
-> Headings are brighter rather than larger. The font has one size, and
-> pretending otherwise would be a worse lie than saying so.
-
----
-
-## Reading a file
-
-Press Open and choose one. `wm reader:/Home/notes.md` opens it directly.
-]])
-  relayout()
-  header.sub = ("the built-in page · %d blocks, %d lines")
-               :format(#blocks, #lines)
-end
+if path then load(path) end
 
 win:run()

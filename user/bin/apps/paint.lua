@@ -10,7 +10,7 @@
 --   drag on the canvas    draw
 --   click a colour        pick it
 --   click a size          thin, medium, thick
---   c                     clear
+--   Smooth edges, Clear   the two buttons under them; a and c do the same
 --
 -- `gfx.md` 19.7 walks through "Paint drawing a brush stroke" as the example
 -- of the whole graphics path, and `docs/` carried an `example-paint.lua`
@@ -133,14 +133,21 @@ local function draw_palette(s)
     s:disc(46, y + 15, r, 0xffe0e0e0, smooth)
   end
 
+  -- Smooth edges, lit while on; and Clear (`docs/uireview.md`).
   local foot = top + 3 * 34 + 8
+  local lit = smooth and 0xff30404e or 0xff182028
 
-  s:fill(8, foot, 76, 22, smooth and 0xff30404e or 0xff182028)
-  s:text(14, foot + 4, smooth and "smooth" or "hard", 0xffe0e0e0,
-         smooth and 0xff30404e or 0xff182028)
+  s:fill(8, foot, 76, 40, lit)
+  s:text(14, foot + 4, "Smooth", 0xffe0e0e0, lit)
+  s:text(14, foot + 20, "edges", 0xffe0e0e0, lit)
 
-  s:text(8, foot + 32, "a smooths", 0xff8b949e, 0xff202830)
-  s:text(8, foot + 48, "c clears", 0xff8b949e, 0xff202830)
+  s:fill(8, foot + 48, 76, 22, 0xff182028)
+  s:text(14, foot + 52, "Clear", 0xffe0e0e0, 0xff182028)
+end
+
+local function clear()
+  canvas:fill(0, 0, CANVAS_W, CANVAS_H, 0xffffffff)
+  full = 2
 end
 
 local function present(s)
@@ -149,9 +156,6 @@ local function present(s)
     draw_palette(s)
     s:blit(canvas, 0, 0, CANVAS_W, CANVAS_H, PAL_W, 0)
     s:fill(0, H - BAR_H, W, BAR_H, 0xff202830)
-    s:text(PAL_W + 8, H - BAR_H + 5,
-           ("%d x %d, drag to draw"):format(CANVAS_W, CANVAS_H),
-           0xff8b949e, 0xff202830)
     return { x = 0, y = 0, w = W, h = H }
   end
 
@@ -210,8 +214,12 @@ local function palette_at(x, y)
 
   local foot = top + 3 * 34 + 8
 
-  if y >= foot and y < foot + 22 then
+  if y >= foot and y < foot + 40 then
     return "smooth", function() smooth = not smooth end
+  end
+
+  if y >= foot + 48 and y < foot + 70 then
+    return "clear", clear
   end
 end
 
@@ -254,8 +262,7 @@ while win.running do
       elseif ev.code == string.byte("a") or ev.code == string.byte("A") then
         smooth = not smooth
       elseif ev.code == string.byte("c") or ev.code == string.byte("C") then
-        canvas:fill(0, 0, CANVAS_W, CANVAS_H, 0xffffffff)
-        full = 2
+        clear()
       end
     elseif ev.type == "mouse" then
       local x, y = ev.x, ev.y

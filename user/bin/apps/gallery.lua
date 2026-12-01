@@ -32,13 +32,13 @@ local L = ui.layout
 
 local W = 460
 local LIST_ROWS = 3                      -- of five, so the list scrolls
-local ITEMS = { "threads", "address spaces", "endpoints", "capabilities",
-                "and nothing else" }
+local ITEMS = { "Threads", "Address spaces", "Endpoints", "Capabilities",
+                "Nothing else" }
 
-local header                             -- where `say` writes
+local foot                               -- where `say` writes
 
 local function say(text)
-  if header then header.sub = text end
+  if foot then foot.text = text end
 end
 
 --
@@ -55,16 +55,16 @@ local function page()
   local c = {}
 
   c.press = ui.button{ text = "Press me",
-                       on_click = function() say("the button was pressed") end }
+                       on_click = function() say("Button pressed") end }
   c.verb = ui.button{ text = "And me", go = true,
-                      on_click = function() say("the verb") end }
+                      on_click = function() say("Default button pressed") end }
   c.switch = ui.switch{ on = true,
                         on_change = function(_, on)
-                          say(on and "switched on" or "switched off")
+                          say(on and "Switched on" or "Switched off")
                         end }
   c.tick = ui.checkbox{ text = "", h = 25,
                         on_change = function(_, on)
-                          say(on and "ticked" or "not ticked")
+                          say(on and "Checked" or "Not checked")
                         end }
 
   local choices = {}
@@ -73,27 +73,27 @@ local function page()
 
   c.choice = ui.dropdown{ choices = choices, value = ITEMS[1],
                           on_change = function(_, value)
-                            say("chose " .. value)
+                            say("Chose " .. value)
                           end }
   c.level = ui.slider{ value = 60,
                        on_change = function(_, value)
-                         say(("at %d of 100"):format(value))
+                         say(("%d of 100"):format(value))
                        end }
-  c.words = ui.field{ w = 220, text = "editable text",
-                      on_enter = function(_, t) say("entered: " .. t) end }
+  c.words = ui.field{ w = 220, text = "Some text",
+                      on_enter = function(_, t) say("Entered " .. t) end }
 
   c.cards = ui.cards{
     x = 0, y = L.head, w = W, h = 1,
     follow = { "left", "right", "top" },
     groups = {
       { name = "Controls", rows = {
-          { label = "A button", control = c.press },
-          { label = "The verb", control = c.verb },
-          { label = "A switch", control = c.switch },
-          { label = "A tick", control = c.tick },
-          { label = "A choice", control = c.choice },
-          { label = "A level", control = c.level },
-          { label = "Some words", control = c.words } } },
+          { label = "Button", control = c.press },
+          { label = "Default button", control = c.verb },
+          { label = "Switch", control = c.switch },
+          { label = "Checkbox", control = c.tick },
+          { label = "Menu", control = c.choice },
+          { label = "Slider", control = c.level },
+          { label = "Text field", control = c.words } } },
     },
   }
 
@@ -124,18 +124,16 @@ local c = page()
 
 local more = ui.iconbutton{ icon = "more" }
 
-header = ui.header{ x = 0, y = 0, w = W, title = "Widgets",
-                    sub = "the kit's vocabulary", right = { more },
-                    title_bar = true }
+local header = ui.header{ x = 0, y = 0, w = W, title = "Widgets", right = { more },
+                         title_bar = true }
 
 local list = ui.list{ x = L.page_side, y = list_y, w = W - 2 * L.page_side,
                       h = list_h, items = ITEMS,
-                      on_select = function(_, item) say("chose " .. item) end }
+                      on_select = function(_, item) say("Chose " .. item) end }
 
-local foot = ui.label{ x = L.page_side + 3, y = foot_y,
-                       w = W - 2 * L.page_side - 3,
-                       text = "Click, or Tab and Enter.", color = "text_dim",
-                       role = "ui" }
+foot = ui.label{ x = L.page_side + 3, y = foot_y,
+                 w = W - 2 * L.page_side - 3,
+                 text = "", color = "text_dim", role = "ui" }
 
 --
 -- Everything back as it opened: the menu the dots open, and the kit's menu
@@ -143,12 +141,12 @@ local foot = ui.label{ x = L.page_side + 3, y = foot_y,
 --
 more.on_click = function()
   win:open_menu(win.origin_x + more.x, win.origin_y + L.head, {
-    { text = "Put everything back", on_choose = function()
+    { text = "Reset", on_choose = function()
         c.switch.on, c.tick.checked = true, false
         c.choice.value, c.level.value = ITEMS[1], 60
-        c.words.text = "editable text"
+        c.words.text = "Some text"
         list.selected = 1
-        say("the kit's vocabulary")
+        say("")
       end },
   })
 end
@@ -163,7 +161,7 @@ end
 win:add(c.cards)
 win:add(ui.label{ x = L.page_side + 3,
                   y = list_name_y + (L.group - gfx.height("heading")) // 2,
-                  w = 200, text = "A list", role = "heading" })
+                  w = 200, text = "List", role = "heading" })
 win:add(list)
 win:add(foot)
 win:add(header)
@@ -184,7 +182,8 @@ local vx, vy = centre(c.verb)
 local fx, fy = centre(c.words)
 
 print(("gallery: %dx%d, list at %d,%d %dx%d, buttons at %d,%d %d,%d, "
-       .. "field at %d,%d")
-      :format(W, H, list.x, list.y, list.w, list.h, px, py, vx, vy, fx, fy))
+       .. "field at %d,%d, status at %d,%d %dx%d")
+      :format(W, H, list.x, list.y, list.w, list.h, px, py, vx, vy, fx, fy,
+              foot.x, foot.y, foot.w, foot.h or L.line))
 
 win:run()

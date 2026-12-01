@@ -282,8 +282,8 @@ def main(out):
 
     for rel in ("assets/images/test-quads.jpg",
                 "assets/images/test-screen.jpg",
-                "assets/wallpapers/cloud-pigment.jpg",
-                "assets/wallpapers/white-turbine.jpg"):
+                "assets/wallpapers/kosmos-orbit.jpg",
+                "assets/wallpapers/kosmos-mosaic.jpg"):
         name = "asset-" + os.path.basename(rel)[:-4]
         bmp = os.path.join(out, name + ".bmp")
         subprocess.run(["sips", "-s", "format", "bmp",

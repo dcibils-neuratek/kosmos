@@ -23,11 +23,10 @@
 -- on the die has no sensor of its own, so the package's stands in and the
 -- page says it is the package's. Where the machine measures neither -
 -- QEMU's processor, the T14's Tiger Lake for the plane - the page says
--- "not measured on this machine" in its place, never a nought.
+-- "No sensor" or a dash in its place, never a nought.
 --
--- **No GPU** (row 59): the card says "No GPU this driver knows" with the
--- driver's own sentence, and the page "Under QEMU there is no Intel GPU to
--- watch.", as GPU Monitor did. The page is there for `sysmon gpu` and for
+-- **No GPU** (row 59): the card says "No supported GPU", and `--tell`
+-- adds the driver's own sentence. The page is there for `sysmon gpu` and for
 -- the suites; the sidebar and the Overview have no row and no tile for a
 -- part the machine does not have.
 
@@ -69,8 +68,7 @@ local STAGE_COLOUR = { cpu = 0xff4f7fd6, gpu = 0xff9d74e8, display = 0xff4fb878,
 local ENGINES = { "Render", "Blitter", "Video", "Video enhance" }
 local HOLDER_COLS = { 0, 0.30, 0.52, 0.70 }
 
-local NO_GPU = "No GPU this driver knows"
-local NO_GPU_HERE = "Under QEMU there is no Intel GPU to watch."
+local NO_GPU = "No supported GPU"
 
 local function mb(bytes) return ("%.1f MB"):format(bytes / 1048576) end
 
@@ -148,8 +146,7 @@ function M.new(spec)
     y = y + L.group + 4
     m.holders = y
     y = y + (ROWS + 1) * ROW_H
-    m.foot = y + 10
-    self.h = m.foot + gfx.height() + L.page_foot
+    self.h = y + L.page_foot
     self.m = m
     return self.h
   end
@@ -232,6 +229,7 @@ function M.new(spec)
     x = x + 18
 
     local function fact(label, value, colour, why)
+      if value == UNMEASURED then value = "-" end
       g:text(x, y, label, theme.text_dim, ground, "label")
       y = y + gfx.height("label") + 2
       g:text(x, y, ui.fitted(value, SIDE_W - 36, "heading"), colour or theme.text, ground, "heading")
@@ -247,10 +245,8 @@ function M.new(spec)
                                                                          r.blitter * 100) or "-")
     fact("Clock", s and (clock_words(s) .. " / " .. s.max_mhz .. " MHz") or "-", GPU_COLOUR)
     fact("Asleep (RC6)", r and ("%.0f%%"):format(r.asleep * 100) or "-")
-    fact("Power", watts_words(), S.gpu_lib and S.gpu.watts and WATT_COLOUR or nil,
-         S.gpu_lib and S.gpu.watts and "RAPL's graphics plane, PP1" or nil)
-    fact("Temperature", temperature_words(), nil,
-         S.hot.heat and S.hot.heat.temp_c and "an Intel GPU on the die has no sensor of its own" or nil)
+    fact("Power", watts_words(), S.gpu_lib and S.gpu.watts and WATT_COLOUR or nil)
+    fact("Temperature", temperature_words())
     fact("Memory", s and mb(buffer_bytes(s)) .. " in " .. #s.buffers .. " buffers" or "-", MEM_COLOUR)
     fact("Display", s and s.width > 0 and ("%d x %d, %.0f Hz"):format(s.width, s.height, r and r.frames or 0)
          or "-", DISP_COLOUR)
@@ -286,8 +282,8 @@ function M.new(spec)
     y = y + 14
 
     -- Vulkan is Mesa's `anv` in an application's own image, on every GPU
-    -- this driver serves (`docs/gpu3d.md` G7). GL ES is G8's.
-    for _, kv in ipairs({ { "Vulkan", s and "1.4, Mesa anv" or "-" }, { "OpenGL ES", "not yet" },
+    -- this driver serves (`docs/gpu3d.md` G7).
+    for _, kv in ipairs({ { "Vulkan", s and "1.4, Mesa anv" or "-" },
                           { "Device", s and ("%04x:%04x"):format(vendor(s.device), s.device) or "-" } }) do
       g:text(x, y, kv[1], theme.text_dim, ground, "label")
       g:text(x + 84, y, kv[2], theme.text, ground, "label")
@@ -303,24 +299,24 @@ function M.new(spec)
     local cells = {
       { "Clock", r and ("%s \u{b7} asleep %.0f%%"):format(clock_words(s), r.asleep * 100), GPU_COLOUR,
         function(cx, cy) graph(g, cx, cy, cw, CELL_H, S.gpu_clock_h, GPU_COLOUR, s.max_mhz .. " MHz") end },
-      { "Power", S.gpu.watts and ("%.1f W now"):format(S.gpu.watts) or nil, WATT_COLOUR,
+      { "Power", S.gpu.watts and ("%.1f W"):format(S.gpu.watts) or nil, WATT_COLOUR,
         function(cx, cy)
           if S.gpu.watts then
             local top = watts_top(S.gpu_watts_h, S.span)
 
             graph(g, cx, cy, cw, CELL_H, S.gpu_watts_h, WATT_COLOUR, top .. " W", { mode = "line", most = top })
           else
-            note(g, cx, cy, cw, CELL_H, UNMEASURED)
+            note(g, cx, cy, cw, CELL_H, "No sensor")
           end
         end },
-      { "Temperature", heat and heat.temp_c and ("%d °C, the package's"):format(heat.temp_c) or nil, HEAT_COLOUR,
+      { "Temperature", heat and heat.temp_c and ("%d °C (package)"):format(heat.temp_c) or nil, HEAT_COLOUR,
         function(cx, cy)
           if heat and heat.temp_c then
             local top = heat.limit_c or 100
 
             graph(g, cx, cy, cw, CELL_H, S.heat_h, HEAT_COLOUR, top .. " °C", { mode = "line", most = top })
           else
-            note(g, cx, cy, cw, CELL_H, UNMEASURED)
+            note(g, cx, cy, cw, CELL_H, "No sensor")
           end
         end },
       { "Memory", ("%s in %d buffers"):format(mb(buffer_bytes(s)), #s.buffers), MEM_COLOUR,
@@ -345,18 +341,16 @@ function M.new(spec)
       ui.meter_card(g, x, m.card, m.inner, CARD_H, {
         picture = function(pg, px, py) ui.processor_chip(pg, px, py, CHIP, "", "GPU") end,
         size = CHIP, maker = "", model = NO_GPU,
-        facts = S.gpu_why or "asking the GPU's driver",
       })
-      note(g, x, m.busy, m.inner, BUSY_H, NO_GPU_HERE)
       side(g, m.main, self.h)
       return
     end
 
-    local rates = { { ("%d%%"):format(math.floor((S.gpu.busy or 0) * 100 + 0.5)), "busy, now", GPU_COLOUR },
-                    { clock_words(s), "clock, now" },
+    local rates = { { ("%d%%"):format(math.floor((S.gpu.busy or 0) * 100 + 0.5)), "busy", GPU_COLOUR },
+                    { clock_words(s), "clock" },
                     { r and ("%.0f%%"):format(r.asleep * 100) or "-", "asleep" } }
 
-    if S.gpu.watts then rates[#rates + 1] = { ("%.1f W"):format(S.gpu.watts), "now", WATT_COLOUR } end
+    if S.gpu.watts then rates[#rates + 1] = { ("%.1f W"):format(S.gpu.watts), "power", WATT_COLOUR } end
 
     ui.meter_card(g, x, m.card, m.inner, CARD_H, {
       picture = function(pg, px, py) ui.processor_chip(pg, px, py, CHIP, "intel", "GPU") end,
@@ -365,22 +359,21 @@ function M.new(spec)
       rates = rates,
     })
 
-    heading(g, x, m.busy_heading, m.inner, "Busy", "each engine by its own clock")
+    heading(g, x, m.busy_heading, m.inner, "Busy")
     engines(g, x, m.engines)
     graph(g, x, m.busy, m.inner, BUSY_H, S.gpu_h, GPU_COLOUR, "100%")
 
     grid(g, x, m, s, r)
 
-    heading(g, x, m.disp_heading, m.inner, "The display",
-            r and ("%.0f flips a second of %.0f frames%s"):format(r.flips, r.frames,
-                                                                 s.underrun and ", an underrun seen" or ""),
+    heading(g, x, m.disp_heading, m.inner, "Display",
+            r and ("%.0f flips/s, %.0f frames/s%s"):format(r.flips, r.frames,
+                                                         s.underrun and ", underrun" or ""),
             DISP_COLOUR)
-    graph(g, x, m.disp, m.inner, DISP_H, S.gpu_disp_h, DISP_COLOUR, "every frame")
+    graph(g, x, m.disp, m.inner, DISP_H, S.gpu_disp_h, DISP_COLOUR)
 
-    heading(g, x, m.holders_heading, m.inner, "Who holds its memory", ("%d buffers"):format(#s.buffers))
+    heading(g, x, m.holders_heading, m.inner, "Buffers", ("%d"):format(#s.buffers))
     holders(g, x, m.holders, m.inner)
 
-    g:text(x + 3, m.foot, pace().foot, theme.text_dim, theme.window, "ui")
     side(g, m.main, self.h)
   end
 
@@ -451,7 +444,7 @@ function M.new(spec)
       { 57, "Side: the rendering mode", S.render_mode and rendering.name(S.render_mode) or "-" },
       { 58, "Side: Vulkan, OpenGL ES, the device", s and ("1.4, Mesa anv | not yet | %04x:%04x"):format(
                                                        vendor(s.device), s.device) or "- | not yet | -" },
-      { 59, "No GPU", s and "a GPU is here" or (NO_GPU .. "; " .. why .. "; " .. NO_GPU_HERE) },
+      { 59, "No GPU", s and "a GPU is here" or (NO_GPU .. "; " .. why) },
       { 60, "--tell", "a line a sample while the page shows: " .. prefix .. " ..." },
     }
   end

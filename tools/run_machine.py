@@ -8,8 +8,8 @@ Opened on the desktop, under QEMU:
   so many devices, so many driven, so many with no driver, and each group
   with its count - and the counts add up, the processor first, the
   machine's bridges in Other with no driver;
-- **drawn**: the window's picture holds the green of a "Driven by" pill
-  and the grey of a "Detected, no driver" one;
+- **the counts in the filter**: "All 10 | Driven 7 | No driver 3", the
+  same numbers the window says it shows, and nowhere else;
 - **By connection**, pressed: the same devices as a tree;
 - **No driver**, pressed: only those, every group's count adding up to the
   window's own "with no driver";
@@ -35,8 +35,6 @@ import run_screenshot as R                                   # noqa: E402
 
 LINE = re.compile(r"machine: (by kind|by connection|the report), (all|driven|no driver|usb) - "
                   r"(\d+) devices, (\d+) driven, (\d+) with no driver; (.*)")
-DRIVEN = (0x4f, 0xb8, 0x78)      # machine.lua's DRIVEN_C
-NONE = (0x8b, 0x93, 0xa3)        # and NONE_C
 
 
 def main():
@@ -108,36 +106,7 @@ def main():
               "This Machine's groups were not the processor first and Other with "
               "the bridges: %r" % names)
 
-        # The window's picture: green pills and grey ones.
-        placed = said(re.compile(r"wm: window This Machine at (\d+),(\d+) (\d+)x(\d+)"), mark, 10)
-        width, height, px = R.parse_ppm(guest.screendump())
-        wx, wy, ww, wh = (int(v) for v in placed.groups()) if placed else (0, 0, width, height)
-
-        def count(colour):
-            want, n = bytes(colour), 0
-            for yy in range(wy, min(height, wy + wh)):
-                row = px[(yy * width + wx) * 3:(yy * width + min(width, wx + ww)) * 3]
-                for o in range(0, len(row), 3):
-                    if row[o:o + 3] == want:
-                        n += 1
-            return n
-
-        # Looked for until they are there: the line above is said as the
-        # window draws, a moment before its picture reaches the screen.
-        deadline = time.monotonic() + 15
-        green = grey = 0
-
-        while True:
-            green, grey = count(DRIVEN), count(NONE)
-
-            if (green > 40 and grey > 40) or time.monotonic() > deadline:
-                break
-
-            time.sleep(1)
-            width, height, px = R.parse_ppm(guest.screendump())
-
-        check(green > 40, "This Machine drew no green \"Driven by\" pill")
-        check(grey > 40, "This Machine drew no grey \"no driver\" pill")
+        width, height, _ = R.parse_ppm(guest.screendump())
 
         # The two choices, where the window said they are.
         def where(items):
@@ -146,7 +115,8 @@ def main():
             return tuple(int(v) for v in m.groups()) if m else None
 
         kind_seg = where("By kind | By connection")
-        filter_seg = where("All | Driven | No driver")
+        # The counts are said once, in the filter's own words (`uireview.md` 4).
+        filter_seg = where("All %d | Driven %d | No driver %d" % (total, driven, none))
         segs = (kind_seg, filter_seg)
         check(kind_seg is not None and filter_seg is not None,
               "This Machine did not say where its choices are: %r" % (segs,))
@@ -178,7 +148,7 @@ def main():
               "the Deskbar did not say the USB ports hold nothing: %r" % (bar and bar.group(0)))
 
         time.sleep(1)
-        check("machine.lua:" not in guest.seen[mark:] and "About This Machine stopped" not in guest.seen[mark:],
+        check("machine.lua:" not in guest.seen[mark:] and "This Machine stopped" not in guest.seen[mark:],
               "This Machine said an error: %r" % guest.seen[mark:][-800:])
     finally:
         guest.close()
@@ -212,7 +182,7 @@ def report(failed, checks):
         return 1
 
     print("PASS: %d checks on This Machine (every device a card in its group, the "
-          "counts adding up; green and grey pills drawn; By connection and No driver "
+          "counts adding up and said in the filter; By connection and No driver "
           "pressed and shown)" % checks)
     return 0
 

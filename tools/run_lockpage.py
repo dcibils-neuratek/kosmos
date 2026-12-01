@@ -135,7 +135,8 @@ def main():
         return K.wait_line(guest, r"preferences lock: " + pattern, since, seconds)
 
     try:
-        # The password, set on the sheet at boot - no tick.
+        # The password, set on the sheet at boot - the tick taken off, which
+        # comes on since D19, so the page starts from *at boot off*.
         guest.wait_for("wm: the first-password sheet (boot)", "the first-password sheet")
         time.sleep(2)
         mark = len(guest.seen)
@@ -148,6 +149,8 @@ def main():
         K.typed(guest, PASSWORD)
         guest.sendkey("tab")
         K.typed(guest, HINT)
+        guest.sendkey("tab")
+        guest.sendkey("spc")
         guest.sendkey("ret")
         set_ = K.wait_line(guest, r"wm: a password set for this machine, for ([^,\s]+)", mark, 90)
         check(set_ is not None, "the sheet did not set a password", guest.seen[mark:])
@@ -210,9 +213,7 @@ def main():
         K.chord(guest, "meta_l", "l")
         K.wait_line(guest, r"wm: locked \(key\), a password", mark, 20)
         time.sleep(1)
-        K.typed(guest, USER)
-        guest.sendkey("tab")
-        K.typed(guest, NEW)
+        K.typed(guest, NEW)                        # the name comes filled in (D16)
         guest.sendkey("ret")
         opened = K.wait_line(guest, r"wm: unlocked", mark, 90)
         check(opened is not None, "the new password did not open the lock", guest.seen[mark:])
@@ -382,7 +383,7 @@ def main():
         time.sleep(1.5)
         mark = len(guest.seen)
         rekey = spress(r"servers: ssh button rekey at (\d+),(\d+)", 0)
-        sure = place(r"servers: sheet rekey button Make a new key at (\d+),(\d+)", mark, 20)
+        sure = place(r"servers: sheet rekey button Make New Key at (\d+),(\d+)", mark, 20)
         if sure:
             time.sleep(0.5)
             sclick(*sure)

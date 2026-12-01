@@ -12,7 +12,7 @@
 --   image does not carry and fall back to the bitmap in silence;
 --   every look (`docs/looks.html`) names the faces the kit ships
 --   with and paint words that can be read on their windows and Deskbar;
---   Plex is the colours and faces `docs/plex.html` lists, value for value;
+--   Plex was the colours and faces `docs/plex.html` lists, until 1 December 2026;
 --   a line that is not a face and a size is told, and a role a file leaves
 --   out comes from the defaults - which a theme setting a role never
 --   changes, because the tables are copied;
@@ -141,7 +141,13 @@ end
 -- Diego, "Let's call it Liquid Glass", "Love the Liquid Glass!"
 -- (`docs/astra.md`, *Liquid Glass*, L1).
 --
-check(#themes.order == 14, "there are " .. #themes.order .. " looks, not fourteen")
+--
+-- **Six since 1 December 2026**: Starlight, Endeavour, Aurora, Studio,
+-- Night and Meadow. Diego: "we will leave just 6 theme looks to select",
+-- with Liquid Glass Night renamed Night. Amethyst, Classic, Ember, Liquid
+-- Glass, the old Night, Plex, Plex Night and Sakura went.
+--
+check(#themes.order == 6, "there are " .. #themes.order .. " looks, not six")
 
 for _, name in ipairs(themes.order) do
   local p = theme.read(themes[name], "dark")
@@ -167,11 +173,11 @@ for _, name in ipairs(themes.order) do
         name .. "'s title words are too close to its focused tab to read")
 end
 
--- 2b. The glass (`docs/astra.md`, *Liquid Glass*, LG1): Liquid Glass's two
--- looks say every glass key, within its range; every other look is not
+-- 2b. The glass (`docs/astra.md`, *Liquid Glass*, LG1): Night, the glass
+-- look left, says every glass key, within its range; every other look is not
 -- glass, and says so with noughts rather than by leaving the keys out.
 do
-  local glassy = { liquidglass = true, liquidglassnight = true }
+  local glassy = { night = true }
   -- Starlight's nebula glass (S3): its floating surfaces glass, its
   -- windows not, no rim, and the gradient, the dust and the horizon.
   local nebula = { starlight = true }
@@ -241,16 +247,16 @@ glass_windows = maybe
         "glass_windows = maybe was told as: " .. tostring(said[7]))
 
   -- Applied after a glass look, a look without glass is not glass.
-  theme.apply(theme.read(themes.liquidglass, "dark"))
-  check(theme.glass == "frosted" and theme.bevel > 0, "Liquid Glass applied is not glass")
-  check(theme.glassy(), "Liquid Glass applied is not glassy")
-  check(theme.glass_window(), "Liquid Glass's windows are not glass")
+  theme.apply(theme.read(themes.night, "dark"))
+  check(theme.glass == "frosted" and theme.bevel > 0, "Night applied is not glass")
+  check(theme.glassy(), "Night applied is not glassy")
+  check(theme.glass_window(), "Night's windows are not glass")
   theme.apply(theme.read(themes.starlight, "dark"))
   check(theme.glassy() and not theme.glass_window(),
         "Starlight applied is not glass, or its windows are")
-  theme.apply(theme.read(themes.liquidglass, "dark"))
+  theme.apply(theme.read(themes.night, "dark"))
   check(theme.glass_window() and theme.horizon == 0 and theme.grain == 0,
-        "Liquid Glass after Starlight kept its windows solid or its nebula")
+        "Night after Starlight kept its windows solid or its nebula")
 
   -- A window's glass: the tint's colour, its alpha halfway to opaque.
   local ground = theme.glass_ground()
@@ -259,16 +265,16 @@ glass_windows = maybe
         and math.abs(a - (ta + 255) / 2) <= 1,
         ("a window's glass is %08x over a tint of %08x"):format(ground, theme.glass_tint))
   theme.apply(theme.read(themes.endeavour, "dark"))
-  check(not theme.glassy(), "Endeavour after Liquid Glass is glassy")
+  check(not theme.glassy(), "Endeavour after Night is glassy")
   check(theme.glass == "none" and theme.bevel == 0 and theme.glass_tint == 0,
-        "Endeavour after Liquid Glass kept its glass: " .. tostring(theme.glass))
+        "Endeavour after Night kept its glass: " .. tostring(theme.glass))
   -- The plate, the star and the cut went with the Starlight desktop on 29
   -- November 2026: a look that still says one is told it has no such token.
   theme.style = nil
   local _, told = theme.read("star = yes\nplate = yes\ncut = no\n", "dark")
   check(#told == 3 and (told[1] or ""):find("no token called", 1, true),
         "a look saying star, plate and cut was told as: " .. table.concat(told, "; "))
-  theme.apply(theme.read(themes.liquidglassnight, "dark"))
+  theme.apply(theme.read(themes.night, "dark"))
 
   -- A panel - a sidebar, a foot - is derived for every look, the same
   -- thousandths from its window to its soft line that the panels each
@@ -278,57 +284,18 @@ glass_windows = maybe
     check(theme.panel == theme.mix(theme.window, theme.line_soft, 330),
           name .. "'s panel is " .. ("%08x"):format(theme.panel or 0))
   end
-  theme.apply(theme.read(themes.liquidglassnight, "dark"))
+  theme.apply(theme.read(themes.night, "dark"))
 
   -- A built-in palette is not glass because the look before it was.
   theme.apply("dark")
   check(theme.glass == "none", "a built-in palette after a glass look kept the glass")
 end
 
--- 3. Plex, value for value against `docs/plex.html`.
-do
-  local p = theme.read(themes.plex, "dark")
-  local colours = {
-    -- The application mockups' surfaces since 24 September (`roadmap.md`
-    -- 5zp): `docs/preferences.html` and `docs/tracker2.html`.
-    desktop = 0xff3d63b8, window = 0xfffafafb, raised = 0xffffffff,
-    sunken = 0xffffffff, line = 0xff777777, line_soft = 0xffe0e2e6,
-    edge_light = 0xffffffff, edge_dark = 0xff9a9a94, text = 0xff1d1f24,
-    text_dim = 0xff74787f, text_on = 0xffffffff, tab = 0xfff2c230,
-    tab_idle = 0xffe7e7e3, tab_text = 0xff3a2e00, desktop_text = 0xffffffff,
-    console = 0xff1c1c1e, console_text = 0xffececec, accent = 0xff2a55c9,
-    good = 0xff2f8a3e, bad = 0xffb3261e, ring = 0xff2a55c9,
-    stamp = 0xff8fa9df,
-  }
-
-  for k, v in pairs(colours) do
-    check(p[k] == v, ("plex's %s is %08x, not %08x"):format(k, p[k] or 0, v))
-  end
-
-  local faces = {
-    -- The mockups' sizes through Plex's 1.30 (`roadmap.md` 5zp): 13.5 for
-    -- words and 14 semibold for a title - and controls and a group's name
-    -- a size above the drawings' 12.5, at Diego's asking (5zz).
-    ui      = { "ibmplexsans", 18 },
-    title   = { "ibmplexsans-semibold", 18 },
-    heading = { "ibmplexsans-semibold", 18 },
-    text    = { "ibmplexsans", 18 },
-    mono    = { "ibmplexmono", 16 },
-    label   = { "ibmplexsans-medium", 18 },
-  }
-
-  for role, f in pairs(faces) do
-    local got = p.fonts[role]
-
-    check(got.font == f[1] and got.px == f[2],
-          "plex's " .. role .. " is " .. got.font .. " " .. got.px
-          .. ", not " .. f[1] .. " " .. f[2])
-  end
-
-  -- Chosen for its weight: an exact face, not a prefix standing in for one.
-  check(resolves("ibmplexsans-semibold") == "ibmplexsans-semibold",
-        "Plex Sans SemiBold is not a face the image carries")
-end
+-- 3. A face chosen for its weight is an exact face the image carries, not
+-- a prefix standing in for one. Plex, which this held value for value to
+-- `docs/plex.html`, went with the looks on 1 December 2026.
+check(resolves("ibmplexsans-semibold") == "ibmplexsans-semibold",
+      "Plex Sans SemiBold is not a face the image carries")
 
 -- 4. What a file somebody writes can get wrong, and what it leaves out.
 do
@@ -406,17 +373,17 @@ end
 do
   local before = theme.fonts
   local ui_before = theme.fonts.ui.font .. " " .. theme.fonts.ui.px
-  local p = theme.read(themes.plex, "dark")
+  local p = theme.read(themes.studio, "dark")
 
   theme.apply(p)
 
-  check(theme.desktop == 0xff3d63b8, "applying Plex did not paint its desktop")
+  check(theme.desktop == p.desktop, "applying Studio did not paint its desktop")
   check(theme.current().bar_h == nil,
         "current() still carries a Deskbar height to other windows, which "
         .. "is the fixed layout's since roadmap 5v")
   check(theme.fonts == before
         and theme.fonts.ui.font .. " " .. theme.fonts.ui.px == ui_before,
-        "applying Plex replaced the faces in force with its own, without "
+        "applying Studio replaced the faces in force with its own, without "
         .. "loading one")
 end
 
@@ -490,7 +457,7 @@ do
     end
     if d then
       theme.wear(d)
-      for _, look in ipairs({ "night", "plex", "classic", "liquidglass" }) do
+      for _, look in ipairs({ "night", "studio", "endeavour", "meadow" }) do
         theme.apply(theme.read(themes[look], "dark"))
         for k, v in pairs(w) do
           check(theme[k] == v, ("%s in %s: %s is %s, not %s"):format(
@@ -540,7 +507,7 @@ do
   local folder = "/Home/Preferences/Themes"
   local files = {
     ["Night.theme"] = "desktop = #123456\n",
-    ["Plex Night.theme"] = "desktop = #654321\n",
+    ["Studio.theme"] = "desktop = #654321\n",
     ["My Night.theme"] = "desktop = #abcdef\n",
     ["notes.txt"] = "not a look",
   }
@@ -575,11 +542,11 @@ do
   check(own.file("night") == folder .. "/Night.theme" and own.night == files["Night.theme"]
         and own.titles.night == "Night" and own.own("night"),
         "Night.theme in the folder is not Night: " .. tostring(own.file("night")))
-  check(own.file("plexnight") == folder .. "/Plex Night.theme"
-        and own.plexnight == files["Plex Night.theme"],
-        "Plex Night.theme, spaced, did not find PlexNight: " .. tostring(own.file("plexnight")))
-  check(own.file("plex") == "/Kosmos/Themes/Plex.theme" and not own.own("plex"),
-        "Plex, which nobody copied, is not the system's: " .. tostring(own.file("plex")))
+  check(own.file("studio") == folder .. "/Studio.theme"
+        and own.studio == files["Studio.theme"],
+        "Studio.theme in the folder is not Studio: " .. tostring(own.file("studio")))
+  check(own.file("aurora") == "/Kosmos/Themes/Aurora.theme" and not own.own("aurora"),
+        "Aurora, which nobody copied, is not the system's: " .. tostring(own.file("aurora")))
   check(own.order[1] == themes.order[1], "the default moved: " .. tostring(own.order[1]))
 
   local p = theme.read(own.mynight, "dark")
@@ -590,7 +557,7 @@ end
 
 if fails == 0 then
   print(("PASS: %d checks on the themes that ship (every face carried, the "
-         .. "the looks sharing their faces, legible and fitting the fixed layout, Plex as docs/plex.html has it, a bad "
+         .. "the looks sharing their faces, legible and fitting the fixed layout, a bad "
          .. "line told, a palette applied without its faces, and one corner for every look, and flat, title bars and the shadow a desktop's)."):format(checks))
   os.exit(0)
 end

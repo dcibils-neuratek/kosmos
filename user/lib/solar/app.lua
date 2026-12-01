@@ -68,7 +68,7 @@ function App.new(host)
   self:resize(host.width, host.height, host.fb)
   self.cam = { yaw = 0.7, pitch = 0.45, dist = 95, distGoal = 95, fov = 50 * RAD,
                tx = 0, ty = 0, tz = 0, ox = 0, oy = 0, oz = 0 }
-  self.showOrbits, self.showLabels, self.showHelp = true, true, true
+  self.showOrbits, self.showLabels, self.showHelp = true, true, false
   self.drag = { active = false, moved = 0 }
   self.mx, self.my = -1, -1
   self.focus = self.sim.sun
@@ -459,14 +459,18 @@ function App:drawHUD()
   text(fl, string.format("%04d-%02d-%02d", yy, mo, dd), 24 * u, 17 * u, 235, 242, 255, 1)
   text(fs, string.format("%02d:%02d UTC", hh, mi), 292 * u, 28 * u, 153, 184, 230, 1, "right")
   if sim.paused then
-    text(fs, "paused", 24 * u, 56 * u, 255, 178, 89, 1)
+    text(fs, "Paused", 24 * u, 56 * u, 255, 178, 89, 1)
   else
     text(fs, (sim.dir < 0 and "<< " or ">> ") .. Sim.speeds[sim.speedIdx][1], 24 * u, 56 * u, 140, 230, 178, 1)
   end
-  text(fs, sim.scaleGoal == Sim.P_REAL and "true distances" or "compressed", 292 * u, 56 * u, 128, 148, 178, 1, "right")
-  local gfx = string.format("gfx %d/10%s", self.quality, self.auto and string.format(" auto %.0fms", self.avgDt * 1000) or "")
-  text(fs, gfx, 24 * u, 74 * u, 128, 148, 178, 1)
-  text(fs, string.format("%dx%d", W, H), 292 * u, 74 * u, 128, 148, 178, 1, "right")
+  text(fs, sim.scaleGoal == Sim.P_REAL and "True distances" or "Compressed scale", 292 * u, 56 * u, 128, 148, 178, 1, "right")
+  -- The graphics level and the frame time, only with the keys (H): the
+  -- numbers stay off otherwise (`docs/uireview.md`, rule 8).
+  if self.showHelp then
+    local gfx = string.format("Graphics %d of 10%s", self.quality, self.auto and string.format(", auto, %.0f ms", self.avgDt * 1000) or "")
+    text(fs, gfx, 24 * u, 74 * u, 128, 148, 178, 1)
+    text(fs, string.format("%dx%d", W, H), 292 * u, 74 * u, 128, 148, 178, 1, "right")
+  end
 
   -- focused body
   local b = self.focus
@@ -491,7 +495,7 @@ function App:drawHUD()
   local x0, y0 = W - pw - 12 * u, 12 * u
   panel(x0, y0, pw, ph)
   text(fl, b.name, x0 + 14 * u, y0 + 5 * u, 242, 247, 255, 1)
-  text(fs, string.upper(b.class or ""), x0 + 14 * u, y0 + 38 * u, 140, 173, 230, 1)
+  text(fs, b.class or "", x0 + 14 * u, y0 + 38 * u, 140, 173, 230, 1)
   local y = y0 + 62 * u
   for _, ln in ipairs(lines) do
     text(fs, ln[1], x0 + 14 * u, y, 140, 158, 189, 1)
@@ -506,13 +510,13 @@ function App:drawHUD()
 
   if self.showHelp then
     local help = {
-      { "drag", "orbit camera" }, { "wheel / up down", "zoom" }, { "click", "focus body" },
-      { "0-9 / tab", "Sun, planets / cycle" }, { "space", "pause" }, { "left right", "time speed" },
-      { "/", "reverse time" }, { "N", "jump to now" }, { "R", "true / compressed scale" },
-      { "O  L", "orbits / labels" }, { "[  ]", "graphics level 1-10" }, { "A", "auto graphics level" },
+      { "Drag", "Orbit the camera" }, { "Wheel, Up, Down", "Zoom" }, { "Click", "Focus a body" },
+      { "0-9, Tab", "Sun, planets, next" }, { "Space", "Pause" }, { "Left, Right", "Time speed" },
+      { "/", "Reverse time" }, { "N", "Jump to now" }, { "R", "True or compressed scale" },
+      { "O, L", "Orbits, labels" }, { "[, ]", "Graphics level" }, { "A", "Automatic graphics level" },
     }
     for _, ln in ipairs(self.host.help or {}) do help[#help + 1] = ln end      -- host-specific keys
-    help[#help + 1] = { "H", "hide help" }
+    help[#help + 1] = { "H", "Hide keys" }
     local hh2 = (#help * 16 + 16) * u
     panel(12 * u, H - hh2 - 12 * u, 330 * u, hh2)
     for i, ln in ipairs(help) do

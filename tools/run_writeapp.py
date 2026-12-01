@@ -185,7 +185,7 @@ def main():
     with open(sea, "wb") as f:
         f.write(sea_bytes)
 
-    kfs("put", disk, sea, "/Home/Pictures/sea.png")
+    kfs("put", disk, sea, "/Home/Photos/sea.png")
     kfs("put", disk, sea, "/Home/My Pictures/sea photo.png")
 
     opens = os.path.join(work, "opens.lua")
@@ -450,7 +450,7 @@ def main():
 
             pages = last_report(mark)
             check(pages is not None and pages.startswith("2 pages"),
-                  "Add Page did not make a second page: %r" % pages)
+                  "Page Break did not make a second page: %r" % pages)
 
             tabs = control("tabs")
 
@@ -541,7 +541,7 @@ def main():
             press(*letters("Item one"), "ret", *letters("Item two"), "ret", "ret",
                   *letters("After"))
 
-            # A picture (W5): Media, the Open panel at /Home/Pictures with
+            # A picture (W5): Picture, the Open panel at /Home/Photos with
             # the one picture there chosen, Return, and a caption.
             media = tool("media")
             mark = len(guest.seen)
@@ -567,7 +567,7 @@ def main():
 
             put_in = said("writer: picture ", mark, 30)
             check(put_in is not None and put_in.startswith("pictures/1.png, 160x100 px"),
-                  "Media did not put the picture in: %r" % put_in)
+                  "Picture did not put the picture in: %r" % put_in)
             press(*letters("A sea"))
 
             # A table (W5b): the Table tool, its cells typed into with Tab -
@@ -746,7 +746,7 @@ def main():
             check(said('writer: comment 1 says "Check this"', mark, 15) is not None,
                   "the comment's words were not typed into its field")
 
-            # Export's list, its third item: Word's DOCX (W6).
+            # Export's list, its second item: Word's DOCX (W6).
             export_tool = tool("export")
             mark = len(guest.seen)
 
@@ -755,7 +755,7 @@ def main():
                 listed = re.search(r"writer: menu export at (\d+),(\d+)", guest.seen[mark:])
 
                 if listed:
-                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 2 * 30 + 15)
+                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 1 * 30 + 15)
 
             docx_said = said("writer: exported /Home/Untitled.docx, ", mark, 30)
             check(docx_said is not None and docx_said.startswith("16 paragraphs"),
@@ -842,13 +842,23 @@ def main():
                   "a triple press did not choose the paragraph")
             press("ctrl-end")
 
-            # **Recent documents** in Export's list, after its three.
-            if export_tool:
+            # **Recent documents**: File's Open Recent, its third item, lists
+            # the one document opened before this.
+            file_tool = tool("file")
+            if file_tool:
                 mark = len(guest.seen)
-                press_at(export_tool[0] + export_tool[2] // 2, export_tool[1] + 20)
-                listed = said("writer: menu export at ", mark, 15)
-                check(listed is not None and listed.endswith("4 items"),
-                      "Export's list did not offer a recent document: %r" % listed)
+                press_at(file_tool[0] + file_tool[2] // 2, file_tool[1] + 20)
+                # Over View's thumbnails, which are still shown: File is
+                # above them, and the press is File's.
+                listed = said("writer: menu file at ", mark, 15)
+                listed = listed and re.match(r"(\d+),(\d+)", listed)
+
+                if listed:
+                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 2 * 30 + 15)
+
+                listed = said("writer: menu recent at ", mark, 15)
+                check(listed is not None and listed.endswith("1 items"),
+                      "File's Open Recent did not offer a recent document: %r" % listed)
                 press("esc")
                 time.sleep(0.5)
 

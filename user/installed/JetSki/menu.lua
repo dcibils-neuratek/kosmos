@@ -19,7 +19,7 @@ return function(J)
   --
   local function save_page()
     if not J.page.address or J.page.address == "" or J.page.address:match("^about:") then
-      J.say("there is no page here to save")
+      J.say("there is no page here to save", "No page to save")
       return
     end
 
@@ -34,10 +34,10 @@ return function(J)
     if stem == "" then stem = J.page.address:match("^%a+://([^/:]+)") or "page" end
 
     local chooser = use("/Kosmos/Libraries/panel.lua").save{
-      start = folder, title = "Save page as",
+      start = folder, title = "Save Page As",
       name = files.free_name(folder, stem .. ".mhtml"),
-      as = { { "complete", "A web page, complete - one file, with its pictures", "mhtml" },
-             { "html", "The page's HTML only", "html" } },
+      as = { { "complete", "Web Page, Complete (.mhtml)", "mhtml" },
+             { "html", "HTML Only", "html" } },
       on_choose = function(path, as)
         J.win:focus_on(J.view)
         J.web.focus(true)
@@ -64,7 +64,7 @@ return function(J)
       J.say(("saved %s, %d bytes, as %s"):format(s.path, bytes, s.as))
       use("/Kosmos/Libraries/notify.lua").post{ title = "Saved", body = s.path:match("[^/]+$") or s.path, open = s.path }
     else
-      J.say(("could not save %s: %s"):format(s.path, tostring(why)))
+      J.say(("could not save %s: %s"):format(s.path, tostring(why)), "Couldn't save the page")
     end
 
     return true
@@ -75,7 +75,7 @@ return function(J)
     local chooser = use("/Kosmos/Libraries/panel.lua").open{
       -- Where the page shown is, when it is a file; /Home otherwise.
       start = (J.page.address or ""):match("^file://(/.*)/[^/]*$") or "/Home",
-      title = "Open a web page",
+      title = "Open File",
       filter = function(name)
         local n = name:lower()
         return n:match("%.html?$") ~= nil or n:match("%.mhtm?l?$") ~= nil
@@ -111,13 +111,11 @@ return function(J)
   -- **The menu** (`docs/webkit.html`, *The menu*): everything JetSki does,
   -- under the drawing's headings, each with its key - one door to each, so
   -- the row and the key do the same thing. A row whose feature is not built
-  -- yet is drawn greyed, which says it is coming where a missing row says
-  -- nothing; *Bookmark this page* is *Add to favorites*, since on Kosmos
-  -- they are (`webkit.md`, *Doubts*).
+  -- is not shown (Print, Page Source, History); *Bookmark this page* is *Add
+  -- to Favorites*, since on Kosmos they are (`webkit.md`, *Doubts*).
   function MENU.items()
     local function heading(text) return { text = text, heading = true } end
     local function row(text, hint, fn) return { text = text, hint = hint, on_choose = fn } end
-    local function later(text, hint) return { text = text, hint = hint, disabled = true } end
     local sep = { separator = true }
 
     local zooms = {}
@@ -128,21 +126,18 @@ return function(J)
 
     local items = {
       heading("File"),
-      row("New tab", "Ctrl T", J.new_tab),
-      row("New private window", "Ctrl Shift N", function() J.PRIVATE.open() end),
-      row("Close tab", "Super W", function() J.close_tab(J.web.shown_id()) end),
-      row("Open a file...", "Ctrl O", MENU.open_file),
-      row("Save page as...", "Ctrl S", save_page),
-      later("Print...", "Ctrl P"),
+      row("New Tab", "Ctrl T", J.new_tab),
+      row("New Private Window", "Ctrl Shift N", function() J.PRIVATE.open() end),
+      row("Close Tab", "Super W", function() J.close_tab(J.web.shown_id()) end),
+      row("Open File\u{2026}", "Ctrl O", MENU.open_file),
+      row("Save Page As\u{2026}", "Ctrl S", save_page),
       sep, heading("Edit"),
-      row("Find on the page...", "Ctrl F", function() J.F.open() end),
+      row("Find\u{2026}", "Ctrl F", function() J.F.open() end),
       sep, heading("View"),
       { text = ("Zoom: %d%%"):format(J.setting.zoom), hint = "Ctrl + - 0", submenu = zooms },
-      later("Page source", "Ctrl U"),
       row("Downloads", "Ctrl Shift J", function() J.downloads.toggle() end),
-      sep, heading("History and favorites"),
-      later("History", "Ctrl Y"),
-      row(J.FAV.star.lit and "Remove from favorites" or "Add to favorites", "Ctrl D", J.FAV.toggle),
+      sep, heading("Favorites"),
+      row(J.FAV.star.lit and "Remove from Favorites" or "Add to Favorites", "Ctrl D", J.FAV.toggle),
       sep,
       row("Settings", "Ctrl ,", J.open_settings),
     }

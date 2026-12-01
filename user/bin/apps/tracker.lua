@@ -90,7 +90,7 @@ local FOOT_H    = 26               -- the status line, when there is one
 --
 -- **The sidebar, as `docs/tracker2.html` draws it** (`roadmap.md` 5zt): 200
 -- wide on the sidebar's own colour with a rule down its right edge, a head
--- of its own 46 tall - the search, "Files", a menu - and the places under
+-- of its own 46 tall - "Tracker" - and the places under
 -- it, 33 apart, grouped by hairlines. The header is the file pane's only,
 -- and the files sit on the pane with nothing drawn round them. It was a
 -- tree of Places, System and Drives in a framed well 210 wide, with the
@@ -213,7 +213,8 @@ if backdrop then
   -- are there from the first boot (Diego, 1 December 2026: "can we add to
   -- the desltop the most used apps so they are available right away" -
   -- Terminal, the browser, the Trash and System Monitor; the Trash was
-  -- already there). Each is made only when what it opens is on this
+  -- already there - and the same day Packages, Xavier and Music). Each is
+  -- made only when what it opens is on this
   -- machine: JetSki is installed on the disk, not carried in the image.
   --
   local function launcher(name, attrs, needs)
@@ -235,6 +236,9 @@ if backdrop then
   launcher("Terminal", { program = "/Kosmos/Apps/terminal.lua", icon = "terminal" })
   launcher("JetSki", { program = "/Kosmos/Apps/JetSki/jetski.lua", icon = "jetski" })
   launcher("System Monitor", { program = "/Kosmos/Apps/sysmon.lua", icon = "sysmon" })
+  launcher("Packages", { program = "/Kosmos/Apps/packages.lua", icon = "packages" })
+  launcher("Xavier", { program = "/Kosmos/Apps/assistant.lua", icon = "xavier" })
+  launcher("Music", { program = "/Kosmos/Apps/Music/music.lua", icon = "music" })
 
   made, why = files.make_folder(files.TRASH)
 
@@ -1202,7 +1206,7 @@ cols = ui.columns{
       if col.key == "name" then
         text = files.label(e)
       elseif col.key == "size" then
-        text = (e.kind == "directory") and "--" or files.size(e.size)
+        text = (e.kind == "directory") and "" or files.size(e.size)
       elseif col.key == "kind" then
         text = e.kind_words or types.describe(e.name, e.attrs)
       elseif col.key == "modified" then
@@ -1265,14 +1269,14 @@ local function columns_menu(sx, sy)
   local own = columns_from == where
 
   win:open_menu(sx, sy, cols:menu({
-    { text = "The same for every folder", mark = not own, on_choose = function()
+    { text = "Use for All Folders", mark = not own, on_choose = function()
         if own then
           fs.setattr(where, { columns = "" })
           columns_from = nil
           columns_save(cols)
         end
       end },
-    { text = "This folder keeps its own", mark = own, on_choose = function()
+    { text = "Only This Folder", mark = own, on_choose = function()
         if not own then
           columns_from = where
           columns_save(cols)
@@ -1310,7 +1314,7 @@ local BANNER_H = 64
 local banner = ui.view{ x = SIDE_W, y = CONTENT_Y, w = W - SIDE_W, h = BANNER_H,
                         hidden = true, follow = { "left", "right", "top" } }
 
-local try_now = ui.button{ text = "Try now" }
+local try_now = ui.button{ text = "Try Now" }
 local let_go = ui.button{ text = "Disconnect" }
 
 banner.title, banner.words = "", ""
@@ -1384,7 +1388,7 @@ let_go.on_click = function()
   if not s then return end
 
   net.pending = { op = "disconnect", address = s.address }
-  status.text = "letting " .. ((s.name ~= "" and s.name) or s.address) .. " go"
+  status.text = "Disconnecting from " .. ((s.name ~= "" and s.name) or s.address) .. "\u{2026}"
   win.poll_wait_ticks = 1
   win.dirty = true
 end
@@ -1415,7 +1419,7 @@ end
 local seen_card = ui.view{ x = SIDE_W, y = CONTENT_Y, w = W - SIDE_W,
                            h = H - CONTENT_Y - FOOT_H, hidden = true,
                            follow = { "left", "right", "top", "bottom" } }
-local sign_in = ui.button{ text = "Sign in\u{2026}", go = true }
+local sign_in = ui.button{ text = "Sign In\u{2026}", go = true }
 local forget = ui.button{ text = "Forget" }
 
 seen_card:add(sign_in)
@@ -1426,18 +1430,15 @@ local CARD_W, CARD_H = 420, 300
 local function seen_facts(s)
   local host, port = tostring(s.address):match("^(.-):(%d+)$")
   local out = {
-    { "Address", host or s.address },
-    { "Speaks", "SMB, port " .. (port or "445") },
-    { "Shares", "listed once signed in" },
-    { "Guests", "this machine does not try them" },
+    { "Address", (host and port ~= "445") and s.address or host or s.address },
   }
 
   if s.discovered and s.discovered.host then
-    table.insert(out, 1, { "Calls itself", s.discovered.host })
+    table.insert(out, 1, { "Name", s.discovered.host })
   end
 
   if s.rec and s.rec.why and s.rec.why ~= "" then
-    out[#out + 1] = { "Last said", s.rec.why }
+    out[#out + 1] = { "Error", s.rec.why }
   end
 
   return out
@@ -1463,7 +1464,7 @@ function seen_card:draw(g)
   g:text(cx + (CARD_W - gfx.measure(title, "heading")) // 2, cy + 58, title,
          theme.text, theme.raised, "heading")
 
-  local sub = s.screen_only and "Screen sharing \u{b7} Remote Screen will open it"
+  local sub = s.screen_only and "Screen sharing only"
               or s.remembered and "Remembered \u{b7} not signed in"
               or s.discovered and "Seen on the network \u{b7} not signed in"
               or "Not signed in"
@@ -1526,6 +1527,11 @@ machines.chosen = nil           -- the address of the card chosen
 machines.said = nil
 machines.last = nil             -- the last press: { address, at }
 
+local connect_button = ui.button{ text = "Connect to Server\u{2026}", hidden = true,
+                                  on_click = function() open_connect() end }
+
+machines:add(connect_button)
+
 function machines.groups()
   local net_here, by_address = {}, {}
 
@@ -1549,13 +1555,11 @@ function machines:draw(g)
 
   self.places = {}
 
-  local function group(title, sub, list)
+  local function group(title, list)
     if #list == 0 then return end
 
     g:text(24, y, title, theme.text, nil, "label")
-    y = y + gfx.height("label") + 2
-    g:text(24, y, sub, theme.text_dim)
-    y = y + gfx.height() + 12
+    y = y + gfx.height("label") + 12
 
     for i, c in ipairs(list) do
       local col, row = (i - 1) % cols, (i - 1) // cols
@@ -1592,15 +1596,17 @@ function machines:draw(g)
     y = y + ((#list + cols - 1) // cols) * (MCARD_H + MGAP) + 18
   end
 
-  group("On this network", "Seen by their own announcements, as Finder sees them", here)
-  group("Connected by address", "Servers you typed an address for", by_address)
+  group("Nearby", here)
+  group("Added by Address", by_address)
 
-  if #here + #by_address == 0 then
-    local a, b = "No computers seen yet",
-                 "A Mac shows here when its File Sharing or Screen Sharing is on"
+  connect_button.hidden = #here + #by_address > 0
+
+  if not connect_button.hidden then
+    local a = "No computers found"
 
     g:text((self.w - gfx.measure(a, "label")) // 2, self.h // 2 - 20, a, theme.text, nil, "label")
-    g:text((self.w - gfx.measure(b)) // 2, self.h // 2 + 4, b, theme.text_dim)
+    connect_button.x = (self.w - connect_button.w) // 2
+    connect_button.y = self.h // 2 + 6
   end
 
   -- What it shows, said once a change - for whoever reads the log, and the
@@ -2088,7 +2094,7 @@ function rows:draw(g)
 
     if name_x then files.icon(g, name_x, ry + (LROW - 16) // 2, e, path_of(e), 16) end
 
-    cols:cell(g, "size", y, (e.kind == "directory") and "--" or files.size(e.size), fg, bg, CELL)
+    cols:cell(g, "size", y, (e.kind == "directory") and "" or files.size(e.size), fg, bg, CELL)
     --
     -- The attributes go with the name, or the Kind column can only ever
     -- read an extension.
@@ -2179,8 +2185,8 @@ local function open_selected()
                                   type(source) == "string" and source or nil)
 
     if not how then
-      status.text = e.name .. ": nothing claims a ."
-                    .. tostring(types.kind_of(full, e.attrs) or "?") .. " file"
+      status.text = "No app opens ."
+                    .. tostring(types.kind_of(full, e.attrs) or "?") .. " files"
       return
     end
 
@@ -2483,8 +2489,8 @@ function rows:drop(kind, payload, x, y)
   -- which is a place the person is not looking at.
   --
   if found then
-    ui.dropped(win, false, 0, "a query is not a folder to drop into")
-    status.text = "a query is not a folder to drop into"
+    ui.dropped(win, false, 0, "Can't move items into search results")
+    status.text = "Can't move items into search results"
     return true
   end
 
@@ -2628,13 +2634,10 @@ local function look_at()
   attrs.kind, attrs.size = e.kind, e.size
 
   local shown = looking.view:show(path_of(e), attrs)
-  local opener = looking.view.opener
 
   looking.sheet.title = e.name
-  looking.open.text = e.kind == "directory" and "Open"
-                      or ("Open with " .. (opener or "Text Editor"))
-  looking.foot.text = ("%s     %d of %d · ↑ ↓ the others · Space closes"):format(
-                      looking.view.facts, selected, #rows.shown)
+  looking.open.text = "Open"
+  looking.foot.text = ("%s     %d of %d"):format(looking.view.facts, selected, #rows.shown)
 
   -- For the display harness: what is shown, and where the button is.
   print(("tracker: quick look %s - %s, %s; open at %d,%d; middle at %d,%d"):format(
@@ -2836,6 +2839,8 @@ local function folder_changed(path)
   win:paint()
 end
 
+local SYSTEM_IN_HOME = { Cache = true, Deskbar = true, Preferences = true }
+
 function show(path)
   local listed, why = files.entries(path)
 
@@ -2847,6 +2852,22 @@ function show(path)
   -- Tracker is for files: at the root, the names that hold none are not
   -- shown (`places.holds_files`).
   listed = placelib.files_only(path, listed)
+
+  -- Home shows a person's folders: the ones the system keeps there are
+  -- left out of the view, and only of the view.
+  if path == "/Home" then
+    local kept = {}
+
+    for k, v in pairs(listed) do
+      if type(k) ~= "number" then kept[k] = v end
+    end
+
+    for _, e in ipairs(listed) do
+      if not SYSTEM_IN_HOME[e.name] then kept[#kept + 1] = e end
+    end
+
+    listed = kept
+  end
 
   --
   -- **Every file's dates, in words**, once a listing here rather than in
@@ -2996,7 +3017,7 @@ end
 function go_back()
   local to = table.remove(went)
 
-  if not to then status.text = "nowhere back" return end
+  if not to then return end
 
   local from = where
 
@@ -3007,7 +3028,7 @@ end
 function go_forward()
   local to = table.remove(ahead)
 
-  if not to then status.text = "nowhere forward" return end
+  if not to then return end
 
   local from = where
 
@@ -3192,6 +3213,17 @@ end
 local back_button = ui.iconbutton{ icon = "back", on_click = go_back }
 local forward_button = ui.iconbutton{ icon = "forward", on_click = go_forward }
 
+-- Dimmed when there is nowhere to go, asked as they are drawn.
+for _, b in ipairs{ { back_button, function() return went end },
+                    { forward_button, function() return ahead end } } do
+  local draw = b[1].draw
+
+  b[1].draw = function(self, g)
+    self.disabled = #b[2]() == 0
+    return draw(self, g)
+  end
+end
+
 function go_up()
   if where ~= "/" then visit(files.parent(where)) end
 end
@@ -3216,8 +3248,6 @@ place_button.on_click = function()
   win:open_menu(win.origin_x + SIDE_W + place_button.x, win.origin_y + L.head,
                 trail_menu())
 end
-
-local side_menu                    -- the sidebar's menu, below
 
 --
 -- The right of the header: what makes something, what changes how it is
@@ -3258,15 +3288,11 @@ header = ui.header{
 }
 
 --
--- **The sidebar's head**: "Files" in the title face at the left, 18 in as
--- every header's title is, and a menu at the right - of what concerns
--- Tracker and its places rather than the files in front of you, which is
--- the dots'. The search is the header's field now. The drawing centred the word between
--- the two icons; Diego, of Preferences' the same: "it should be aligned to
--- the left to the content as the rest of the apps".
+-- **The sidebar's head**: "Tracker" in the title face at the left, 18 in as
+-- every header's title is. Its menu went into the header's `...` one. The
+-- drawing centred the word; Diego, of Preferences' the same: "it should be
+-- aligned to the left to the content as the rest of the apps".
 --
-side_menu = ui.iconbutton{ x = SIDE_W - 8 - 26 - 1, y = 10, icon = "menu" }
-
 
 local side_ground = ui.view{ x = 0, y = 0, w = SIDE_W, h = H,
                              follow = { "left", "top", "bottom" } }
@@ -3282,7 +3308,7 @@ local side_head = ui.view{ x = 0, y = 0, w = SIDE_W, h = L.head,
                            moves_window = true }
 
 function side_head:draw(g)
-  local word = "Files"
+  local word = "Tracker"
 
   g:text(L.head_in, (self.h - 1 - gfx.height("title")) // 2, word,
          theme.text, nil, "title")
@@ -3575,7 +3601,7 @@ function do_rename()
   if #list == 0 then status.text = "nothing is selected" return end
 
   if #list > 1 then
-    status.text = "rename takes one thing at a time"
+    status.text = "Select one item to rename"
     return
   end
 
@@ -3805,7 +3831,7 @@ local function net_pending()
   elseif p.op == "disconnect" then
     local ok, why = fs.share_disconnect(p.address)
 
-    status.text = ok and (p.address .. " is let go") or tostring(why)
+    status.text = ok and ("Disconnected from " .. p.address) or tostring(why)
 
     if ok and netshares.under(where) then
       net.servers = {}
@@ -4075,18 +4101,21 @@ end
 -- that does not offer it.
 --
 function view_menu()
+  local sorts = {}
+
+  for _, s in ipairs{ { "Name", "name" }, { "Size", "size" },
+                      { "Kind", "kind" }, { "Date Modified", "modified" } } do
+    sorts[#sorts + 1] = { text = s[1], mark = (sort_by == s[2]),
+                          on_choose = function() sort_on(s[2]) end }
+  end
+
   local items = {
-    { text = "as icons", mark = (mode == "icons"),
+    { text = "Icons", mark = (mode == "icons"),
       on_choose = function() mode, scroll = "icons", 1 end },
-    { text = "as list", mark = (mode == "list"),
+    { text = "List", mark = (mode == "list"),
       on_choose = function() mode, scroll = "list", 1 end },
     { separator = true },
-    { text = "By name", mark = (sort_by == "name"),
-      on_choose = function() sort_on("name") end },
-    { text = "By size", mark = (sort_by == "size"),
-      on_choose = function() sort_on("size") end },
-    { text = "By kind", mark = (sort_by == "kind"),
-      on_choose = function() sort_on("kind") end },
+    { text = "Sort By", submenu = sorts },
   }
 
   if mode == "icons" then
@@ -4128,18 +4157,21 @@ end
 -- are, and pressing it opens the same segments as a menu.
 --
 local more_items = {
+  { text = "New Window",  on_choose = function()
+      fs.send("/Running/wm", { type = "launch", program = "tracker",
+                               args = files.quote(where) })
+    end },
+  { text = "New Folder",  on_choose = function() new_folder() end },
+  { separator = true },
   { text = "Open",        on_choose = do_open },
-  { text = "Edit",        on_choose = do_edit },
   { text = "Rename",      on_choose = function() do_rename() end },
   { separator = true },
   { text = "Cut",         on_choose = do_cut },
   { text = "Copy",        on_choose = do_copy },
   { text = "Paste",       on_choose = do_paste },
+  { text = "Select All",  on_choose = select_all },
   { separator = true },
-  { text = "Select all",  on_choose = select_all },
-  { text = "Select none", on_choose = select_none },
-  { separator = true },
-  { text = "Delete",      on_choose = function() delete_selected() end },
+  { text = "Move to Trash", on_choose = function() delete_selected() end },
   { text = "Empty Trash", on_choose = function() empty_trash() end },
   { separator = true },
   { text = "Refresh",     on_choose = function() refresh_places() show(where) end },
@@ -4148,10 +4180,10 @@ local more_items = {
 -- **Connect to Server...**, when this machine has an SMB client - where the
 -- drawing puts it beside the Network group's link.
 if net.on then
-  table.insert(more_items, #more_items, { separator = true })
   table.insert(more_items, #more_items,
                { text = "Connect to Server\u{2026}",
                  on_choose = function() open_connect() end })
+  table.insert(more_items, #more_items, { separator = true })
 end
 
 --
@@ -4523,7 +4555,7 @@ local function name_place(field, text)
   end
 
   if text:find("/") then
-    status.text = "a name cannot contain a slash"
+    status.text = "A name can't contain /"
     return
   end
 
@@ -4559,7 +4591,7 @@ function rename_field:on_enter(text)
   end
 
   if text:find("/") then
-    status.text = "a name cannot contain a slash"
+    status.text = "A name can't contain /"
     return
   end
 
@@ -4621,18 +4653,6 @@ end
 -- sidebar's head and the header. And in the order they are drawn: the
 -- grounds under everything, the status line over the pane's foot.
 --
--- The sidebar's menu: here, because `empty_trash` is defined above it.
-side_menu.on_click = function()
-  win:open_menu(win.origin_x + side_menu.x, win.origin_y + L.head, {
-    { text = "New window", on_choose = function()
-        fs.send("/Running/wm", { type = "launch", program = "tracker",
-                             args = files.quote(where) })
-      end },
-    { separator = true },
-    { text = "Empty Trash", on_choose = function() empty_trash() end },
-  })
-end
-
 chrome(side_ground)
 chrome(pane_ground)
 win:add(rows)
@@ -4641,7 +4661,6 @@ chrome(seen_card)
 chrome(machines)
 chrome(places)
 chrome(side_head)
-chrome(side_menu)
 chrome(header)
 chrome(rename_field)
 chrome(status)

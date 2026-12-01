@@ -52,11 +52,20 @@ end
 local here = tostring(sys.program or ""):match("^(.*)/[^/]+$") or "/Home/Apps/Doom"
 local path = files.words(args)[1] or (here .. "/doom1.wad")
 
+--
+-- **A missing WAD, said in a window** as well as printed
+-- (`docs/uireview.md`, item 8): started from the dock, a print reaches
+-- nobody. Without a desktop there is no window, and the print is all.
+--
+local function tell(sentence) ui.notice("Doom", sentence) end
+
 local attrs, why = fs.getattr(path)
 
 if not attrs then
   print("doom: no " .. path .. ": " .. tostring(why))
   print("      put one beside doom.lua: " .. here .. "/doom1.wad")
+  tell(files.words(args)[1] and ("Doom can't find " .. path .. ".")
+       or ("Doom needs doom1.wad in " .. here .. "."))
   return
 end
 
@@ -64,6 +73,7 @@ local size = attrs.size or 0
 
 if size < 12 then
   print("doom: " .. path .. " is " .. size .. " bytes, which is not a WAD")
+  tell(path .. " is not a Doom WAD.")
   return
 end
 

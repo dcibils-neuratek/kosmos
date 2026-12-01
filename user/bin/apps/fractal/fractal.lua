@@ -160,10 +160,10 @@ seg = ui.segments{ items = { "GPU", "Processor" }, on = mode == "gpu" and 1 or 2
                      win:paint()
                    end }
 
-kernel_button = ui.button{ text = "Kernel", on_click = function()
+kernel_button = ui.button{ text = "Show Code", on_click = function()
   showing_kernel = not showing_kernel
   code_view.hidden = not showing_kernel
-  kernel_button.text = showing_kernel and "Times" or "Kernel"
+  kernel_button.text = showing_kernel and "Hide Code" or "Show Code"
   print("fractal: " .. (showing_kernel and "the kernel shown" or "the times shown"))
   win:paint()
 end }
@@ -189,8 +189,7 @@ function picture_view:draw(g)
   local ms = times[mode]
   local big = ui.sized("title", 18)
   local line = ms and ("%.1f ms"):format(ms) or "\u{2014}"
-  local note = mode == "gpu" and "a frame, on the GPU's execution units"
-               or "a frame, on one of the processor's cores"
+  local note = mode == "gpu" and "a frame, on the GPU" or "a frame, on the processor"
   local bw = math.max(gfx.measure(line, big), gfx.measure(note, "label")) + 24
   local bh = gfx.height(big) + gfx.height("label") + 14
 
@@ -198,12 +197,6 @@ function picture_view:draw(g)
   g:frame_round(12, 12, bw, bh, theme.line_soft, 9)
   g:text(24, 18, line, mode == "gpu" and GPU_C or CPU_C, nil, big)
   g:text(24, 18 + gfx.height(big), note, theme.text_dim, nil, "label")
-
-  local hint = "drag to move \u{b7} scroll to zoom"
-  local hw = gfx.measure(hint, "label") + 18
-
-  g:fill_round(self.w - hw - 12, self.h - gfx.height("label") - 18, hw, gfx.height("label") + 6, 0xb0141820, 6)
-  g:text(self.w - hw - 3, self.h - gfx.height("label") - 15, hint, theme.text_dim, nil, "label")
 end
 
 function picture_view:mouse(action, x, y)
@@ -243,7 +236,7 @@ win:add(picture_view)
 side = ui.view{ x = VW, y = L.head, w = SIDE, h = VH }
 
 local function heading(g, y, text)
-  g:text(16, y, text:upper(), theme.text_dim, theme.raised, "label")
+  g:text(16, y, text, theme.text_dim, theme.raised, "label")
   return y + gfx.height("label") + 6
 end
 
@@ -264,9 +257,8 @@ function side:draw(g)
   local y = heading(g, 14, "This frame")
   local most = math.max(times.gpu or 0, times.cpu or 0, 0.001)
 
-  for _, row in ipairs { { "GPU", times.gpu, GPU_C, gpu_surface and "" or "no Intel GPU here" },
-                         { "Processor", times.cpu, CPU_C, "" } } do
-    local label, ms, colour, none = row[1], row[2], row[3], row[4]
+  for _, row in ipairs { { "GPU", times.gpu, GPU_C }, { "Processor", times.cpu, CPU_C } } do
+    local label, ms, colour = row[1], row[2], row[3]
     local tw = self.w - 16 - 84 - 70
 
     g:text(16, y, label, theme.text, theme.raised, "ui")
@@ -276,35 +268,34 @@ function side:draw(g)
       g:fill_round(100, y + 4, math.max(4, math.floor(tw * ms / most)), 10, colour, 5)
     end
 
-    local value = ms and (ms < 10 and ("%.1f ms"):format(ms) or ("%.0f ms"):format(ms)) or (none ~= "" and "none" or "\u{2014}")
+    local value = ms and (ms < 10 and ("%.1f ms"):format(ms) or ("%.0f ms"):format(ms)) or "\u{2014}"
 
     g:text(self.w - 16 - gfx.measure(value, "ui"), y, value, theme.text_dim, theme.raised, "ui")
     y = y + gfx.height("ui") + 8
   end
 
   if times.gpu and times.cpu and times.gpu > 0 then
-    g:text(16, y, ("%.0f times as fast - the last processor frame"):format(times.cpu / times.gpu),
+    g:text(16, y, ("The GPU is %.0f times as fast"):format(times.cpu / times.gpu),
            theme.text, theme.raised, "label")
   elseif not gpu_surface then
-    g:text(16, y, ui.fitted("GPU: " .. tostring(gpu_why), self.w - 32, "label"), theme.text_dim, theme.raised, "label")
+    g:text(16, y, "No GPU found", theme.text_dim, theme.raised, "label")
   end
 
   y = y + gfx.height("label") + 18
 
   if showing_kernel then
-    heading(g, y, ("The kernel \u{b7} %d instructions"):format(kernel and kernel.instructions or 0))
+    heading(g, y, ("Code, %d instructions"):format(kernel and kernel.instructions or 0))
     return
   end
 
-  y = heading(g, y, "The run")
+  y = heading(g, y, "Run")
 
   local n = iterations()
   local facts = {
-    { "Grid", ("%d \u{d7} %d groups, 16 pixels each"):format(VW // 16, VH) },
-    { "Threads", ("%d, sixteen lanes each"):format(VW // 16 * VH) },
+    { "Grid", ("%d \u{d7} %d groups"):format(VW // 16, VH) },
+    { "Threads", tostring(VW // 16 * VH) },
     { "Iterations", ("up to %d"):format(n) },
-    { "Buffer", ("%.1f MB, shared, shown as is"):format(VW * VH * 4 / 1048576) },
-    { "Each frame", "one message, one paint" },
+    { "Buffer", ("%.1f MB"):format(VW * VH * 4 / 1048576) },
   }
 
   for _, f in ipairs(facts) do
@@ -332,11 +323,6 @@ function foot:draw(g)
 
   g:text(16, y, ("Centre %.6f, %.6f      Scale 1 : %.0f"):format(view.x, view.y, START.d / view.d),
          theme.text_dim, theme.raised, "label")
-
-  local right = gpu_surface and "Kosmos Compute Kit \u{b7} the GPU's execution units"
-                or "Kosmos Compute Kit \u{b7} no Intel GPU here"
-
-  g:text(self.w - 16 - gfx.measure(right, "label"), y, right, theme.text_dim, theme.raised, "label")
 end
 
 win:add(foot)

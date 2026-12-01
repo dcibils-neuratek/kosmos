@@ -6,7 +6,7 @@ Driven by name - through `automate`, the window's own controls published as
 any application's are - on a machine with a disk for /Home:
 
   1. It opens on the automations written, each in the list.
-  2. **Run now** on the chosen one: `autod` started, the run lit and done,
+  2. **Run Now** on the chosen one: `autod` started, the run lit and done,
      and the row saying so; its **History** sheet with the run.
   3. Its **switch** off: kept in the file, and `autod` says it is off.
   4. **+ New** makes one; **Change** gives it a trigger - every 15 minutes -
@@ -110,17 +110,17 @@ def main():
         opened = line("automations: window at ", mark)
         check(opened is not None and ", 2 listed" in opened, "it did not list the two: %r" % opened)
         out = step("controls Automations")
-        for want in ("row/Answer", "row/Good morning", "switch/Answer", "button/Run now",
+        for want in ("row/Answer", "row/Good morning", "switch/Answer", "button/Run Now",
                      "button/+ New", "button/Change", "button/Add a step", "button/History"):
             check(re.search("^" + re.escape(want) + r"\s", out, re.M) is not None,
                   "the window did not publish %s: %r" % (want, out[-500:]))
 
-        # ---- 2: Run now, lit and done ----
+        # ---- 2: Run Now, lit and done ----
         mark = len(guest.seen)
         step("press Automations row/Answer")
         check(line("automations: chose Answer", mark) is not None, "Answer was not chosen")
-        out = step('press Automations "Run now"')
-        check("button/Run now" in out, "Run now was not pressed: %r" % out)
+        out = step('press Automations "Run Now"')
+        check("button/Run Now" in out, "Run Now was not pressed: %r" % out)
         ran = line("automations: Answer ran - ", mark, 60)
         check(ran == "done", "the window did not see the run done: %r" % ran)
         out = step("read Automations row/Answer")

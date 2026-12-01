@@ -1068,6 +1068,12 @@ as recommended.
 
 **Built in 0.12.163** (`testing.md` 18.1070).
 
+**The name is filled in, 1 December 2026.** Diego: "lets make the username
+pre filled as there is only 1 user now". The keyring's `lock_reply` carries
+the person's user name beside their picture, and the lock puts it in the
+name's field with the password's focused; the name can still be changed.
+When `multiuser.md` brings a second person, the lock goes back to asking.
+
 Diego, the morning L3 was built: "it should also ask the user for a user
 name", "not only the password", "so we already prepare for the multi user
 mode in kosmos", "so every home directory lives under its username for each
@@ -1172,3 +1178,26 @@ passwords. But you can opt in or opt out for that feature." This corrects
 - **Suite `x86-autologin`**, three boots of one disk: ticked on the sheet;
   the next boot opens the desktop with nothing typed, and Super+L still
   asks; turned off with the password; the boot after asks again.
+
+## D19. Signed in at boot unless asked, and no idle lock (1 December 2026)
+
+Diego: "i realized that by default i dont want kosmos to ask for user and
+pass, it should auto login with the created user by default", "the user can
+opt out and select to login every reboot, lock screen, etc". This turns
+D18's default round; everything D18 built stays as it is.
+
+- **The first-password sheet comes with *Sign in automatically* ticked.**
+  The person still chooses a name and a password there - the keyring is
+  sealed under it, and Super+L, changing the password and the network ask
+  it - and from the next boot on the desktop opens with nothing typed.
+  Space unticks it, and Preferences' Lock page turns it off later, asking
+  the password, as before. The sentence about the disk shows under the box
+  from the start, since the box is ticked.
+- **Lock when idle for: Never unless chosen.** It was 10 minutes. A person
+  who wants the lock screen after a while away picks the minutes on the
+  Lock page; Super+L locks whenever asked.
+- **What it costs is D18's**, now by default: the keyring's key is kept on
+  the disk, so anyone holding the disk can read the saved passwords. That
+  is what Diego chose for a machine at home, and the sheet says it.
+- **Suite `x86-autologin`** leaves the box as it comes; its control
+  unticks it with Space and the second boot locks.

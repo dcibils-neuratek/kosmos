@@ -840,8 +840,10 @@ local page = { title = "", address = HOME, said = "", loading = false, going = "
                progress = 0, can_back = false, can_forward = false, crash_asks = 0,
                naming = false, under = { link = "", label = "", image = "", selected = "" } }
 
-local function say(text)
-  page.said = text
+-- What happened, to the log; `shown`, the few words the foot shows, given
+-- only when something went wrong - a success shows nothing.
+local function say(text, shown)
+  page.said = shown or ""
   print("jetski: " .. text)
 end
 
@@ -879,7 +881,7 @@ end
 function FAV.toggle()
   local address = page.address
   if not FAV.keepable(address) then
-    say("only a page can be a favorite")
+    say("only a page can be a favorite", "This page can't be a favorite")
     return
   end
   if FAV.known[address] then
@@ -890,7 +892,8 @@ function FAV.toggle()
     if path then
       say(("a favorite, %s as %s"):format(address, path))
     else
-      say(("could not keep %s as a favorite: %s"):format(address, tostring(why)))
+      say(("could not keep %s as a favorite: %s"):format(address, tostring(why)),
+          "Couldn't add to Favorites")
     end
   end
   FAV.read()
@@ -1033,8 +1036,7 @@ local function lock_words()
   local c = page.came or {}
   local head, under
   if kind == "secure" then
-    head = ("The connection to %s is secure"):format(host)
-    under = "Encrypted, and its certificate checked out"
+    head, under = "Connection is secure", host
   elseif c.came == "anyway" then
     head = ("The connection to %s is not secure"):format(host)
     under = "Opened anyway: its certificate did not check out, so this may not be " .. host
@@ -1045,11 +1047,11 @@ local function lock_words()
     head = ("The connection to %s is not encrypted"):format(host)
     under = "Anyone on the way can read what is sent, and change it"
   elseif kind == "drive" then
-    head, under = "This page is a file of this machine's", "No network had a part in it"
+    head, under = "File on this computer", ""
   elseif kind == "refused" then
     head, under = ("JetSki did not open %s"):format(host_of(refusal.address)), refusal.why
   else
-    head, under = "One of JetSki's own pages", "Nothing of it came from a network"
+    head, under = "JetSki page", ""
   end
   local rows = {}
   if c.chain and c.chain > 0 then
@@ -1096,7 +1098,8 @@ local function lock_open()
   lockpanel.x = field.x
   lockpanel.y = HEAD + 2
   lockpanel.hidden = false
-  print(("jetski: the padlock pressed: %s"):format((lock_words())))
+  local head, under = lock_words()
+  print(("jetski: the padlock pressed: %s, %s"):format(head, under))
 end
 
 function lock:draw() end
@@ -1477,10 +1480,10 @@ end
 
 refused_page = ui.view{ x = 0, y = VIEW_Y, w = W, h = VIEW_H, hidden = true }
 
-local refused_back = ui.button{ text = "Go back", go = true, on_click = function()
+local refused_back = ui.button{ text = "Go Back", go = true, on_click = function()
   web.back()
 end }
-local refused_anyway = ui.button{ text = "Open anyway, in this tab", on_click = function()
+local refused_anyway = ui.button{ text = "Continue Anyway", on_click = function()
   if refusal then
     print("jetski: opened anyway: " .. refusal.address)
     web.anyway()
@@ -1502,10 +1505,7 @@ function refused_page:draw(g)
   y = y + 30
   centred(("JetSki did not open %s"):format(host_of(refusal.address)), theme.text, "ui", 18, y)
   y = y + 32
-  centred("The server answered with a certificate this machine cannot check, so JetSki",
-          theme.text_dim, nil, nil, y)
-  y = y + 20
-  centred(("cannot tell whether it is talking to %s or to someone pretending to be it.")
+  centred(("Its certificate can't be checked, so this may not be %s.")
           :format(host_of(refusal.address)), theme.text_dim, nil, nil, y)
   y = y + 30
   centred(refusal.why, theme.bad, nil, nil, y)
@@ -1795,13 +1795,13 @@ function view:on_context(x, y)
   local function add(text, fn) items[#items + 1] = { text = text, on_choose = fn } end
 
   if u.link ~= "" then
-    add("Open link in a new tab", function() in_new_tab(u.link) end)
-    add("Open link in a private window", function() PRIVATE.open(u.link) end)
-    add("Copy link", function() copy_text(u.link) say("copied " .. u.link) end)
+    add("Open Link in New Tab", function() in_new_tab(u.link) end)
+    add("Open Link in Private Window", function() PRIVATE.open(u.link) end)
+    add("Copy Link", function() copy_text(u.link) say("copied " .. u.link) end)
   end
   if u.image ~= "" then
-    add("Open image in a new tab", function() in_new_tab(u.image) end)
-    add("Copy image address", function() copy_text(u.image) say("copied " .. u.image) end)
+    add("Open Image in New Tab", function() in_new_tab(u.image) end)
+    add("Copy Image Address", function() copy_text(u.image) say("copied " .. u.image) end)
   end
   if u.selected:match("%S") then
     add("Copy", function() copy_text(u.selected) say("copied the selection") end)
@@ -1841,7 +1841,7 @@ end
 local function status_text()
   -- Followed and not begun: where to, by its host, from the first frame.
   if page.loading and page.going ~= "" then
-    return "Opening " .. (page.going:match("^%a[%w+.%-]*://([^/?#]+)") or page.going) .. "..."
+    return "Opening " .. (page.going:match("^%a[%w+.%-]*://([^/?#]+)") or page.going) .. "\u{2026}"
   end
 
   if page.loading then
@@ -2176,7 +2176,8 @@ win.on_frame = function()
   if st.committed then say("") end
 
   if st.failed then
-    say(("could not load %s: error %d"):format(page.address, st.error))
+    say(("could not load %s: error %d"):format(page.address, st.error),
+        ("Can't reach %s"):format(host_of(page.address or "")))
     changed = true
   end
 
@@ -2188,7 +2189,8 @@ win.on_frame = function()
       refusal = { address = st.refused_address, code = st.certificate_error,
                   why = refusal_why(st.certificate_error, st.refused_reason) }
       say(("refused %s: %s (curl's %d, OpenSSL's %d: %s)"):format(host_of(refusal.address),
-          refusal.why, st.error, st.certificate_error, st.refused_reason))
+          refusal.why, st.error, st.certificate_error, st.refused_reason),
+          ("Can't reach %s"):format(host_of(refusal.address)))
     end
   else
     refusal = nil
@@ -2387,7 +2389,8 @@ function win:on_drop(kind, payload)
   if kind ~= "files" then return false end
   local first = payload:match("^[^\n]+")
   if not first or not (first:lower():match("%.html?$") or first:lower():match("%.mhtm?l?$")) then
-    say("only a web page opens here - an .html or .mhtml file")
+    say("only a web page opens here - an .html or .mhtml file",
+        "Only .html and .mhtml files open here")
     return first ~= nil
   end
   print("jetski: dropped " .. first)

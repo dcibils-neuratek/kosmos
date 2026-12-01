@@ -4288,8 +4288,8 @@ def machine_report(image, check):
           "the two xHCI controllers the USB driver took were not both listed "
           "as driven:\n    " + shown)
 
-    counted = re.search(r"(\d+) devices? found, (\d+) driven, (\d+) without "
-                        r"a driver\.", report)
+    counted = re.search(r"(\d+) devices? found, (\d+) driven, (\d+) with "
+                        r"no driver\.", report)
 
     check(counted is not None and int(counted.group(1)) == len(listed)
           and int(counted.group(2)) == driven,

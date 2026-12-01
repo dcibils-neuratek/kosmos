@@ -102,37 +102,31 @@ function why.explain(f)
     out.title = name .. " could not be installed"
 
     if said:find("did not answer", 1, true) or said:find("no package server", 1, true) then
-      out.why = "The package server did not answer, so it could not be brought. "
-                .. "When the server is running again, try once more."
+      out.why = "Couldn't reach the package server."
     else
-      out.why = "It could not be brought from the package server"
-                .. (f.server and (" at " .. f.server) or "") .. "."
+      out.why = "Couldn't download it from the package server."
     end
 
     out.buttons = { { text = "Cancel", action = "close" },
-                    { text = "Try again", action = "retry", go = true } }
+                    { text = "Try Again", action = "retry", go = true } }
   elseif said:find("built for another Kosmos", 1, true) then
     if f.package and f.server then
-      out.why = ("It was made for another version of Kosmos, and has to be updated to "
-                 .. "run on this one. The package server has a copy for this one, %s.")
-                :format(size(f.bytes))
+      out.why = ("This app needs an update (%s)."):format(size(f.bytes))
       out.buttons = { { text = "Cancel", action = "close" },
-                      { text = "Update and open", action = "update", go = true } }
+                      { text = "Update and Open", action = "update", go = true } }
     else
-      out.why = "It was made for another version of Kosmos, and this machine has no "
-                .. "package server to update it from. Write the stick again from this "
-                .. "build, or boot the machine from the Mac."
+      out.why = "This app needs an update, and there is no package server to get it from."
       out.buttons = { ok }
     end
   elseif f.kind == "stopped" then
     out.title = name .. " stopped while starting"
-    out.why = "It stopped before it opened a window. The log has what it said last."
-    out.buttons = { { text = "Show the log", action = "log", left = true }, ok }
+    out.why = "It quit while starting."
+    out.buttons = { { text = "Show Log", action = "log", left = true }, ok }
   elseif said:find("no such program", 1, true) or said:find("no such file", 1, true) then
     out.why = "Its program is not on this machine any more."
     out.buttons = { { text = "Show in Tracker", action = "tracker", left = true }, ok }
   else
-    out.why = said ~= "" and said or "The system did not say why."
+    out.why = said ~= "" and said or "No reason given."
     out.buttons = { ok }
   end
 

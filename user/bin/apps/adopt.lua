@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon clock
 -- kosmos: name Adopt Test
--- kosmos: section Development
+-- kosmos: section none
 -- Adopts whatever replicant was left in /Temporary, and runs it.
 --
 -- Called `tracker` until it was pointed out that Tracker is BeOS's *file

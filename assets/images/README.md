@@ -48,3 +48,9 @@ in RAM for the whole run, and decoding one costs its pixels twice over -
 once for the inflated rows and once for the surface. A 1280x853 photograph
 is about four and a half megabytes of surface. That is affordable and it is
 not free, and it is the reason M8's filesystem exists.
+
+`test-texture.jpg` is made by `tools/mktexture.py`: slow waves of colour
+with grain over them, 960 by 540, for the glass suite. A blur shows only
+over something it smooths, and Kosmos's own wallpapers are smooth shapes,
+so `tools/run_glass.py` sets this as the wallpaper to measure frost
+against. Committed, like the quadrants, so its bytes never move.

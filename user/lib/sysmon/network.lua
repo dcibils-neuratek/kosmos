@@ -57,7 +57,7 @@ function M.card(S)
 
   local info = S.net_info or {}
   local facts = info.card and ("%s \u{b7} MTU %d"):format(sample.address(info.address), info.mtu or 0)
-                or "not on a network"
+                or "Not connected"
 
   return maker, model, facts
 end
@@ -96,8 +96,7 @@ function M.new(spec)
     y = y + L.group + 8
     m.conns = y
     y = y + (ROWS + 1) * ROW_H
-    m.foot = y + 10
-    self.h = m.foot + gfx.height() + L.page_foot
+    self.h = y + L.page_foot
     self.m = m
     return self.h
   end
@@ -169,7 +168,7 @@ function M.new(spec)
     end
 
     if #rows == 0 then
-      g:text(col(1), y + ROW_H + (ROW_H - gfx.height()) // 2, "No connections open.",
+      g:text(col(1), y + ROW_H + (ROW_H - gfx.height()) // 2, "No connections",
              theme.text_dim, theme.window, "ui")
     end
   end
@@ -183,13 +182,12 @@ function M.new(spec)
   local function conns_heading()
     local open = S.net_open or 0
 
-    return open > ROWS and ("%d open, the busiest %d"):format(open, ROWS) or ("%d open"):format(open)
+    return open > ROWS and ("%d open, top %d"):format(open, ROWS) or ("%d open"):format(open)
   end
 
-  -- "Since the machine started 2 h 14 min ago" (row 85): the foot's, and
-  -- the Overview's header's.
+  -- "Up 2 h 14 min" (row 85): the Overview's last line.
   function page:since()
-    return "Since the machine started " .. sample.since(up()) .. " ago."
+    return "Up " .. sample.since(up())
   end
 
   function page:draw(g)
@@ -199,7 +197,7 @@ function M.new(spec)
     ui.meter_card(g, x, m.card, m.inner, CARD_H, {
       picture = port, size = PORT, maker = MAKER, model = MODEL,
       facts = S:slow("network") and "slow to answer" or FACTS,
-      rates = { { rate(S.net.rin), "in, now", theme.io_in }, { rate(S.net.rout), "out, now", theme.io_out } },
+      rates = { { rate(S.net.rin), "in", theme.io_in }, { rate(S.net.rout), "out", theme.io_out } },
     })
 
     local most_in, most_out = peaks()
@@ -221,8 +219,6 @@ function M.new(spec)
     draw_totals(g, x, m.totals)
     heading(g, x, m.conns_heading, "Connections", conns_heading())
     draw_conns(g, x, m.conns)
-
-    g:text(x + 3, m.foot, pace().foot .. " " .. self:since(), theme.text_dim, theme.window, "ui")
   end
 
   --------------------------------------------------------------------------

@@ -64,10 +64,8 @@ end
 local cameras, why_none = camera.all()
 local chosen = 1                        -- in `cameras`
 
--- Where a camera's frames come from (`CAMERA_SOURCE_*`): in the log line,
--- and in the foot after the rate - "over USB" only when they are.
+-- Where a camera's frames come from (`CAMERA_SOURCE_*`), in the log line.
 local FROM = { usb = "over USB", pattern = "drawn by the driver" }
-local FOOT_FROM = { usb = " over USB", pattern = ", drawn by the driver" }
 local stream, size, picture = nil, nil, nil
 local mirror = true                     -- as a Mac's own preview is
 local recording = nil                   -- { path, name, started } while it is
@@ -80,7 +78,7 @@ local retry_at = 0
 local function sub_line()
   local cam = cameras[chosen]
 
-  if not cam then return "no camera" end
+  if not cam then return nil end
 
   if not size then return cam.name end
 
@@ -146,7 +144,7 @@ local function start_recording()
   local ok, why = stream:record_start()
 
   if not ok then
-    notice = { text = "Cannot record: " .. tostring(why),
+    notice = { text = "Can't record: " .. tostring(why),
                until_ = sys.ticks() + 6 * counter_hz }
     print("camera: cannot record: " .. tostring(why))
     return
@@ -174,8 +172,7 @@ local function open_at(new_size)
   trouble = nil
 
   if not cam or not new_size then
-    trouble = { "No camera", "Plug in a USB camera. Most webcams are",
-                "USB Video Class, which is what Kosmos drives." }
+    trouble = { "No camera", "Plug in a USB camera." }
     return false
   end
 
@@ -185,7 +182,7 @@ local function open_at(new_size)
     if why == camera.IN_USE then
       trouble = { "In use", "Another Camera window has it." }
     else
-      trouble = { "The camera would not start", tostring(why) }
+      trouble = { "The camera didn't start", tostring(why) }
     end
 
     return false
@@ -296,13 +293,11 @@ local function draw_foot(s)
   local x = 18
 
   if stream and size then
-    local a = ("%d frames a second"):format(fps)
-    local rate = size.width * size.height * 2 * math.max(fps, 0)
-    local from = cameras[chosen] and FOOT_FROM[cameras[chosen].source]
-    local b = ("YUY2, %.1f MB a second%s"):format(rate / 1e6, from or "")
+    -- Where a recording is going, and how big it is so far; the folder is
+    -- always /Home/Captures, so the name is what is said. The rates stay
+    -- off the window (`docs/uireview.md`, rule 8) and in the log.
+    local b
 
-    -- Where it is going, and how big it is so far; the folder is always
-    -- /Home/Captures, so the name is what is said.
     if recording then
       local bytes = stream:record_progress() or 0
 
@@ -311,9 +306,7 @@ local function draw_foot(s)
       b = notice.text
     end
 
-    s:text(x, ty, a, theme.text_dim, nil, "ui")
-    x = x + gfx.measure(a) + 18
-    s:text(x, ty, b, theme.text_dim, nil, "ui")
+    if b then s:text(x, ty, b, theme.text_dim, nil, "ui") end
   end
 
   if mirror then
@@ -440,8 +433,7 @@ end
 if #cameras > 0 then
   open_at(camera.pick(cameras[chosen], want_w, want_h))
 else
-  trouble = { "No camera", "Plug in a USB camera. Most webcams are",
-              "USB Video Class, which is what Kosmos drives." }
+  trouble = { "No camera", "Plug in a USB camera." }
   print("camera: no camera - " .. tostring(why_none))
 end
 
@@ -488,8 +480,7 @@ while win.running do
         if cameras[chosen] then
           open_at(camera.pick(cameras[chosen], want_w, want_h))
         else
-          trouble = { "No camera", "Plug in a USB camera. Most webcams are",
-                      "USB Video Class, which is what Kosmos drives." }
+          trouble = { "No camera", "Plug in a USB camera." }
         end
       end
 

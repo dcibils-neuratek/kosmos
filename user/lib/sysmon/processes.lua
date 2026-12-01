@@ -101,7 +101,7 @@ function M.holdings(S, id)
     connections = #conns > 0 and ("%d, %s in, %s out (%s)"):format(#conns, files.rate(cin), files.rate(cout),
                                                                   table.concat(conns, ", ")) or "none",
     buffers = #bufs > 0 and ("%d, %s"):format(#bufs, files.size(bytes))
-              or (S.gpu_lib and "none" or "no GPU here"),
+              or (S.gpu_lib and "none" or "No GPU"),
   }
 end
 
@@ -233,8 +233,7 @@ function M.new(spec)
                 + gfx.height("label") + gfx.height("ui") + 12
     y = y + m.strip_h
 
-    m.foot = y + 10
-    self.h = m.foot + gfx.height() + L.page_foot
+    self.h = y + L.page_foot
     view.w, view.h = self.w, self.h
     list.view.w = self.w - 2 * L.page_side
     self.m = m
@@ -254,7 +253,7 @@ function M.new(spec)
     g:frame_round(x, y, w, h, theme.line_soft, L.card_r)
 
     if not r then
-      g:text(x + 14, y + 12, "Choose a process to see its minute", theme.text_dim, theme.raised, "ui")
+      g:text(x + 14, y + 12, "No process selected", theme.text_dim, theme.raised, "ui")
       return
     end
 
@@ -262,7 +261,7 @@ function M.new(spec)
     local now = r.exited and "gone" or ("%d%% \u{b7} %s"):format(r.pct or 0, memory_of(r))
 
     -- The strip keeps the pace's minute alone, whatever span the pages show.
-    g:text(x + 14, y + 12, (pace().minute or pace()).heading:upper(), theme.text_dim, theme.raised, "label")
+    g:text(x + 14, y + 12, (pace().minute or pace()).heading, theme.text_dim, theme.raised, "label")
     g:text(x + 14, y + 12 + lh, ui.fitted(what, w // 2, "ui"), theme.text, theme.raised, "ui")
     g:text(x + w - 14 - gfx.measure(now, "ui"), y + 12 + lh, now, theme.text_dim, theme.raised, "ui")
 
@@ -282,8 +281,8 @@ function M.new(spec)
     local hy = gy + STRIP_GRAPH + 10
     local cw = (w - 28 - 2 * 12) // 3
 
-    for i, part in ipairs({ { "DRIVES", held.drives }, { "CONNECTIONS", held.connections },
-                            { "GPU BUFFERS", held.buffers } }) do
+    for i, part in ipairs({ { "Drives", held.drives }, { "Connections", held.connections },
+                            { "GPU buffers", held.buffers } }) do
       local hx = x + 14 + (i - 1) * (cw + 12)
 
       g:text(hx, hy, part[1], theme.text_dim, theme.raised, "label")
@@ -308,7 +307,6 @@ function M.new(spec)
     proctable.level(g, x + 3 * step, m.band, each, BAND_H, "Endpoints", t.endpoints, t.endpoints_max)
 
     draw_strip(g, x, m.strip, inner, m.strip_h)
-    g:text(x + 3, m.foot, pace().foot, theme.text_dim, theme.window, "ui")
   end
 
   --------------------------------------------------------------------------

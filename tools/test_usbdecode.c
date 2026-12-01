@@ -1117,13 +1117,155 @@ int main(void)
         check(n == 2, "three presses into room for two did not stop at two");
     }
 
+
+    /*
+     * **A keyboard's media keys** (`usb.md` 9e): its second interface's
+     * Report descriptor, read for the Consumer page - as an array of
+     * usages, which most keyboards send, and as a bit for each key - and
+     * Apple's Fn; then reports against what is held.
+     */
+    {
+        /* The array kind, as a Logitech or Dell keyboard declares it: Report
+         * ID 2, one 16-bit usage from 0 to 23Ch (HUT 1.4 15). */
+        static const uint8_t arrayed[] = {
+            0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x02,
+            0x19, 0x00, 0x2A, 0x3C, 0x02, 0x15, 0x00, 0x26, 0x3C, 0x02,
+            0x75, 0x10, 0x95, 0x01, 0x81, 0x00, 0xC0,
+        };
+        /* The bit kind, with a system control before it under ID 1 and
+         * Apple's Fn after the keys under ID 3. */
+        static const uint8_t bits[] = {
+            0x05, 0x01, 0x09, 0x80, 0xA1, 0x01, 0x85, 0x01,
+            0x19, 0x81, 0x29, 0x83, 0x15, 0x00, 0x25, 0x01,
+            0x75, 0x01, 0x95, 0x03, 0x81, 0x02, 0x95, 0x05, 0x81, 0x01, 0xC0,
+            0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x03,
+            0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x03,
+            0x09, 0xE2, 0x09, 0xE9, 0x09, 0xEA, 0x81, 0x02,
+            0x95, 0x04, 0x81, 0x01,
+            0x06, 0xFF, 0x00, 0x09, 0x03, 0x95, 0x01, 0x81, 0x02, 0xC0,
+        };
+        static const uint8_t broken[] = { 0x05, 0x0C, 0x85, 0x00, 0xC0 };
+        static struct usb_media_report layout;
+        struct usb_media_held held;
+        struct usb_key_change ch[8];
+        uint8_t r[3];
+        unsigned n;
+
+        usb_decode_media_report(arrayed, sizeof(arrayed), &layout);
+        check(layout.ok && layout.ids && layout.narrays == 1 && layout.nkeys == 0,
+              "a Consumer array under an ID was not laid out");
+        check(layout.arrays[0].id == 2 && layout.arrays[0].bits == 16
+              && layout.arrays[0].usage_max == 0x23C,
+              "the Consumer array's ID, size or range is wrong");
+
+        memset(&held, 0, sizeof(held));
+        r[0] = 2; r[1] = 0xE9; r[2] = 0x00;
+        n = usb_decode_media_changes(&layout, r, 3, &held, ch, 8);
+        check(n == 1 && ch[0].code == 115 && ch[0].down == 1,
+              "Volume Increment did not go down as evdev's 115");
+        n = usb_decode_media_changes(&layout, r, 3, &held, ch, 8);
+        check(n == 0, "Volume Increment held was sent again");
+        r[1] = 0xE2;
+        n = usb_decode_media_changes(&layout, r, 3, &held, ch, 8);
+        check(n == 2 && ch[0].code == 115 && ch[0].down == 0
+              && ch[1].code == 113 && ch[1].down == 1,
+              "one key for another was not an up and a down");
+        r[1] = 0x00;
+        n = usb_decode_media_changes(&layout, r, 3, &held, ch, 8);
+        check(n == 1 && ch[0].code == 113 && ch[0].down == 0 && held.n == 0,
+              "nothing down did not let Mute go");
+        r[1] = 0x30;                    /* Power: not a key read here */
+        n = usb_decode_media_changes(&layout, r, 3, &held, ch, 8);
+        check(n == 0, "a Consumer usage this does not read was sent");
+        check(held.unknown == 0x30, "a usage with no key was not kept to be named");
+        held.unknown = 0;
+        r[1] = 0x6F; r[2] = 0x00;       /* Display Brightness Increment */
+        n = usb_decode_media_changes(&layout, r, 3, &held, ch, 8);
+        check(n == 1 && ch[0].code == 225 && held.unknown == 0,
+              "brightness up was not evdev's 225");
+        r[1] = 0x21; r[2] = 0x02;       /* AC Search, 0x221 */
+        n = usb_decode_media_changes(&layout, r, 3, &held, ch, 8);
+        check(n == 2 && ch[1].code == 217, "AC Search was not evdev's 217");
+        r[1] = 0x00; r[2] = 0x00;
+        (void)usb_decode_media_changes(&layout, r, 3, &held, ch, 8);
+        r[0] = 5; r[1] = 0xE9;
+        n = usb_decode_media_changes(&layout, r, 3, &held, ch, 8);
+        check(n == 0, "a report under another ID was read as the array's");
+
+        usb_decode_media_report(bits, sizeof(bits), &layout);
+        check(layout.ok && layout.nkeys == 3 && layout.narrays == 0,
+              "three Consumer bits were not laid out");
+        check(layout.keys[0].id == 3 && layout.keys[0].at == 0
+              && layout.keys[0].code == 113 && layout.keys[1].at == 1
+              && layout.keys[1].code == 115 && layout.keys[2].code == 114,
+              "the Consumer bits' places or codes are wrong");
+        check(layout.fn && layout.fn_id == 3 && layout.fn_at == 7,
+              "Apple's Fn was not found after the keys");
+
+        memset(&held, 0, sizeof(held));
+        r[0] = 3; r[1] = 0x06;          /* Volume Increment and Decrement */
+        n = usb_decode_media_changes(&layout, r, 2, &held, ch, 8);
+        check(n == 2 && ch[0].code == 115 && ch[1].code == 114,
+              "two Consumer bits did not go down together");
+        r[0] = 1; r[1] = 0x01;          /* the system control's report */
+        n = usb_decode_media_changes(&layout, r, 2, &held, ch, 8);
+        check(n == 0 && held.n == 2,
+              "a report under the system control's ID let the volume go");
+        r[0] = 3; r[1] = 0x80;          /* Fn, and the keys up */
+        n = usb_decode_media_changes(&layout, r, 2, &held, ch, 8);
+        check(n == 2 && ch[0].down == 0 && ch[1].down == 0 && held.fn,
+              "Fn held with the keys let go was not read");
+        r[1] = 0x00;
+        (void)usb_decode_media_changes(&layout, r, 2, &held, ch, 8);
+        check(!held.fn, "Fn let go was not read");
+
+        usb_decode_media_report(broken, sizeof(broken), &layout);
+        check(!layout.ok, "Report ID 0 was not refused");
+        usb_decode_media_report(qemu_report, sizeof(qemu_report), &layout);
+        check(!layout.ok, "a mouse was read as media keys");
+
+        check(usb_decode_apple_fkey(68) == 113 && usb_decode_apple_fkey(87) == 114
+              && usb_decode_apple_fkey(88) == 115 && usb_decode_apple_fkey(66) == 164
+              && usb_decode_apple_fkey(65) == 165 && usb_decode_apple_fkey(67) == 163,
+              "an Apple top-row key is not the media key printed on it");
+        check(usb_decode_apple_fkey(59) == 0 && usb_decode_apple_fkey(30) == 0,
+              "F1 or A was taken for a media key");
+    }
+
+    /* And the interfaces: a keyboard's boot interface and its second. */
+    {
+        static const uint8_t two[] = {
+            0x09, 0x02, 0x3B, 0x00, 0x02, 0x01, 0x00, 0xA0, 0x32,
+            0x09, 0x04, 0x00, 0x00, 0x01, 0x03, 0x01, 0x01, 0x00,
+            0x09, 0x21, 0x11, 0x01, 0x00, 0x01, 0x22, 0x41, 0x00,
+            0x07, 0x05, 0x81, 0x03, 0x08, 0x00, 0x0A,
+            0x09, 0x04, 0x01, 0x00, 0x01, 0x03, 0x00, 0x00, 0x00,
+            0x09, 0x21, 0x11, 0x01, 0x00, 0x01, 0x22, 0x19, 0x00,
+            0x07, 0x05, 0x82, 0x03, 0x04, 0x00, 0x0A,
+        };
+        struct usb_hid_interface hid[4];
+        unsigned n = usb_decode_hid_interfaces(two, sizeof(two), hid, 4);
+
+        check(n == 2, "a keyboard's two HID interfaces were not both found");
+        check(n == 2 && hid[0].interface == 0 && hid[0].protocol == 1
+              && hid[0].endpoint == 1 && hid[0].report_length == 0x41,
+              "the boot interface's endpoint or Report length is wrong");
+        check(n == 2 && hid[1].interface == 1 && hid[1].protocol == 0
+              && hid[1].endpoint == 2 && hid[1].packet == 4
+              && hid[1].report_length == 0x19,
+              "the second interface's endpoint or Report length is wrong");
+        check(usb_decode_hid_interfaces(two, sizeof(two) - 1, hid, 4) == 0,
+              "a configuration longer than what arrived was walked");
+    }
+
     if (fails == 0) {
         printf("PASS: %d checks on USB configuration and report descriptors "
                "(QEMU's mouse, HID 1.11's examples, a sixteen-button mouse, "
                "Report IDs, sticks at high speed and SuperSpeed, an Ethernet "
                "adapter's two configurations, its MAC address and what it "
                "says on its interrupt endpoint, a boot keyboard's reports "
-               "against the one before, and the lengths a device can get "
+               "against the one before, a keyboard's media keys and its two "
+               "interfaces, and the lengths a device can get "
                "wrong).\n",
                checks);
         return 0;

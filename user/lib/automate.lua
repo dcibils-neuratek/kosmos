@@ -8,7 +8,7 @@
 --   calc:press("7"); calc:press("×"); calc:press("6"); calc:press("=")
 --   calc:read("Result")                           -> "42"
 --   local notes = auto.app("Text Editor", { file = "notes.md" })
---   notes:menu("more", "Find and replace")
+--   notes:menu("more", "Find and Replace")
 --   auto.mail{ to = "ana@example.com", subject = "Hi", text = "..." }
 --   local page = auto.check("https://example.com", { has = "Example" })
 --   auto.copy("/Home/Documents/a.txt", "/Drives/STICK")

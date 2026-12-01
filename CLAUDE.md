@@ -140,6 +140,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Writing to a stick - FAT and exFAT written, Eject, deleting there - designed 28 November for Diego to agree, not built: `docs/drivewrite.md`, `docs/drivewrite.html`, `docs/drivewrite-architecture.png`
 - Kosmos Write as drawn: `docs/write.html`; its kits - the document, its file, pages, PDF - written before they were built, and built by 5 October: `docs/write.md`
 - What a target is, and what a new machine costs: `docs/targets.md`
+- The UI in plain words - every window's labels, buttons and menus reviewed, eight rules, agreed 1 December 2026 and being built: `docs/uireview.md`
 - UI kit and window manager: `docs/ui.md`
 - The path pixels take: `docs/gfx.md`
 - How a frame is composed, without the GPU and with it - who does each stage, and what it cost on the M700: `docs/composing.png`, drawn from `docs/composing.html`

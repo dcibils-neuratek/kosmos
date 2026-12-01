@@ -1,20 +1,20 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
 -- kosmos: icon machine
--- kosmos: name About This Machine
+-- kosmos: name This Machine
 -- kosmos: section System
 -- What this machine turned out to be.
 --
 -- **Every device, driven or not, as a card** (`docs/machine.md` M3, drawn
 -- in `docs/machine.html`; Diego, 18 October 2026: "lets redesign the about
 -- this machine app to show all hardware components detected, driven and
--- not driven in a visual and nice way"). The machine in a header with
--- three counts; every device a card in its group - drawn as what it is,
--- named, placed, and a pill for whether Kosmos drives it and with what;
+-- not driven in a visual and nice way"). The machine in a header; every
+-- device a card in its group - drawn as what it is, named, placed, and
+-- which driver Kosmos drives it with, or "No driver" on a dimmed card;
 -- By connection the same devices as a tree from the processor down; a
--- filter for what has no driver. The list is `devices.lua`'s, the one
--- `lsdev` prints, asked again every two seconds so a stick plugged in
--- shows.
+-- filter with the counts in it, "All 10", "Driven 7", "No driver 3".
+-- The list is `devices.lua`'s, the one `lsdev` prints, asked again every
+-- two seconds so a stick plugged in shows.
 --
 --   machine          the cards
 --   machine tree     By connection first
@@ -41,10 +41,10 @@
 -- That last part is the point of a window like this. A hardware inventory
 -- that quietly omits what it does not know is worse than none: it reads
 -- as "this machine has no such thing" when it means "nobody asked". So
--- the memory's speed, the graphics accelerator and the USB tree are
--- listed as unanswerable, with the reason.
+-- what cannot be asked is listed as not read.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local hardware = use("/Kosmos/Libraries/hardware.lua")
 local devices = use("/Kosmos/Libraries/devices.lua")
 
@@ -163,10 +163,10 @@ out((b.kernel or "Nebula") .. " " .. (b.version or "?") ..
     "   " .. (b.build or "?") .. "   " .. (b.date or "?"))
 
 if named then
-  out(("named by %s; the image was built for %s")
+  out(("Named by %s; built for %s")
       :format(info.machine_source or "the firmware", b.platform or "?"))
 else
-  out(("not named by the firmware: %s")
+  out(("Not named by the firmware: %s")
       :format(info.machine_source or "no reason given"))
 end
 
@@ -211,7 +211,7 @@ if cpu.counter_hz and cpu.counter_hz > 0 then
 end
 if cpu.cache_line then row("Cache line", cpu.cache_line .. " bytes") end
 if cpu.pa_bits   then row("Addresses",  cpu.pa_bits .. "-bit physical") end
-if cpu.el        then row("Privilege",  "the kernel runs at level " .. cpu.el) end
+if cpu.el        then row("Exception level", "EL" .. cpu.el) end
 
 -- The feature bits, as one line of what is there rather than a column of
 -- yes and no. Absent is said once at the end instead of six times.
@@ -245,15 +245,14 @@ if screen then
   row("Colour", "32-bit XRGB")
   -- The pitch is worth showing precisely because it is not width * 4 here,
   -- and every drawing bug this system has had came from assuming it was.
-  row("Bytes a row", ("%d  (%d x 4 is %d)"):format(
-        screen.pitch or 0, screen.width or 0, (screen.width or 0) * 4))
+  row("Stride", ("%d bytes"):format(screen.pitch or 0))
   -- Where the pixels come from, as the board tells its own boot log. This
   -- said "ramfb" on every machine, and on the ThinkPad the screen is the
   -- loader's.
   row("Framebuffer", ((info.screen_source or "") ~= "") and info.screen_source
-                     or "linear, and the board did not say from where")
+                     or "linear")
 else
-  absent("Display", "none attached; this machine is serial-only")
+  absent("Display", "none")
 end
 
 --------------------------------------------------------------------------
@@ -262,7 +261,7 @@ head("Input")
 if keyb then
   row("Keyboard", "present")
 else
-  absent("Keyboard", "none; input comes over the serial line")
+  absent("Keyboard", "none")
 end
 
 -- The pointer is deliberately not here, and is in the last section
@@ -291,7 +290,7 @@ if disk then
     row("Filesystem", "none (" .. tostring(sb.why) .. ")")
   end
 else
-  absent("Disk", "none attached; /Home is in memory and will not survive")
+  absent("Disk", "none; /Home is in memory")
 end
 
 --------------------------------------------------------------------------
@@ -334,16 +333,16 @@ if (info.net_mtu or 0) > 0 then
     end
     row("Hardware address", table.concat(mac, ":"))
   else
-    row("Hardware address", "not shown; this program was not granted the card")
+    row("Hardware address", "not available")
   end
 
-  row("Stack", "TCP/IP, in a process (see the Network preference)")
+  row("Stack", "TCP/IP")
 elseif undriven[1] then
   for _, card in ipairs(undriven) do
-    row("Card", card.name .. " at " .. card.place .. ", with no driver")
+    row("Card", card.name .. " at " .. card.place .. ", no driver")
   end
 else
-  absent("Network", "no card; this machine is on its own")
+  absent("Network", "none")
 end
 
 --------------------------------------------------------------------------
@@ -367,13 +366,13 @@ if (info.audio_rate or 0) > 0 then
         info.audio_period or 0, info.audio_periods or 0))
 elseif sound[1] then
   row("Device", sound[1].name .. " at " .. sound[1].place
-                .. ", driven, and nothing playing through it")
+                .. ", driven, idle")
 elseif silent[1] then
   for _, card in ipairs(silent) do
-    row("Device", card.name .. " at " .. card.place .. ", with no driver")
+    row("Device", card.name .. " at " .. card.place .. ", no driver")
   end
 else
-  absent("Audio", "no device; this machine is silent")
+  absent("Audio", "none")
 end
 
 --------------------------------------------------------------------------
@@ -393,7 +392,7 @@ do
     end
   end
 
-  if not any then absent("GPU", "none on the bus") end
+  if not any then absent("GPU", "none") end
 end
 
 --------------------------------------------------------------------------
@@ -410,17 +409,17 @@ do
     end
   end
 
-  if not any then absent("USB devices", "nothing plugged in, or no USB driver") end
+  if not any then absent("USB devices", "none") end
 end
 
 --------------------------------------------------------------------------
 head("Clock and timer")
 
-row("Tick", (timer.hz or info.tick_hz or 0) .. " Hz, the scheduler's")
+row("Scheduler tick", (timer.hz or info.tick_hz or 0) .. " Hz")
 if clock.epoch and clock.epoch > 0 then
-  row("Wall clock", "set, from the board's RTC (UTC)")
+  row("Wall clock", "set from the RTC (UTC)")
 else
-  absent("Wall clock", "not set; there is no battery-backed clock here")
+  absent("Wall clock", "not set")
 end
 
 --------------------------------------------------------------------------
@@ -430,10 +429,6 @@ row("Threads", (kern.threads or 0) .. " of " .. (kern.threads_max or 0))
 row("Processes", (kern.processes or 0) .. " of " .. (kern.processes_max or 0))
 row("Endpoints", (kern.endpoints or 0) .. " of " .. (kern.endpoints_max or 0))
 row("Address spaces", (kern.spaces or 0) .. " of " .. (kern.spaces_max or 0))
-out("")
-out("  Pools, because the kernel keeps its objects in no heap: each grows")
-out("  by a slab when it is full and never gives one back, up to a")
-out("  ceiling the machine's memory sets.")
 
 --------------------------------------------------------------------------
 head("On the bus")
@@ -490,47 +485,36 @@ if bus and #bus > 0 then
   end
 
   out("")
-  out(("  %d device%s found, %d driven, %d without a driver."):format(
+  out(("  %d device%s found, %d driven, %d with no driver."):format(
       found, (found == 1) and "" or "s", #bus - undriven, undriven))
 
   if found > #bus then
-    out(("  The first %d are listed; the kernel's answer has room for no"
-         .. " more."):format(#bus))
-  end
-
-  if undriven > 0 then
-    out("  A device with no driver is not a fault. It is hardware this")
-    out("  system has not been taught.")
+    out(("  Only the first %d are listed."):format(#bus))
   end
 else
-  absent("Bus", "this board reports no enumerable bus")
+  absent("Bus", "none")
 end
 
 --------------------------------------------------------------------------
 head("Heat")
 
 if info.package_c then
-  row("Temperature", ("%d °C, the package; it slows to cool at %d °C"):format(
+  row("Temperature", ("%d °C (package), throttles at %d °C"):format(
                      info.package_c, info.limit_c or 0))
 else
-  absent("Temperature", "this processor's sensor is not one the kernel reads")
+  absent("Temperature", "not read")
 end
 
 --------------------------------------------------------------------------
-head("What this machine cannot be asked")
+-- What this machine cannot be asked: listed rather than left out, because
+-- a blank line reads as "there is none" when it means "nobody asked".
+-- SMBIOS is read for the machine's name only, and `sys.pointer` answers
+-- nil for a window whatever the board has.
+head("Not read")
 
-out("  Listed rather than left out, because a blank line reads as")
-out("  \"there is none\" when it means \"nobody asked\".")
-out("")
-
-absent("Memory speed", "SMBIOS is read for the machine's name and nothing " ..
-                       "else; the firmware knows and is not asked")
-absent("Slots and DIMMs", "the same - a count of modules is in that table, " ..
-                          "unread")
-absent("Pointer", "sys.pointer answers nil both for a board with none and " ..
-                  "for a program not granted one, and a window never is - " ..
-                  "the window manager holds the console. sysinfo carries " ..
-                  "has_keyboard and no has_pointer to ask instead")
+absent("Memory speed", "not read")
+absent("Slots and DIMMs", "not read")
+absent("Pointer", "not read")
 
 --------------------------------------------------------------------------
 -- Where it goes.
@@ -563,6 +547,13 @@ local showing_report = START == "report"
 local FILTERS = { "All", "Driven", "No driver" }
 local filter = 1
 
+-- The filter's words with the counts in them: "All 10", "Driven 7",
+-- "No driver 3" - the one place the counts are said (`uireview.md` 4).
+local function filter_items()
+  return { ("All %d"):format(counts.total), ("Driven %d"):format(counts.driven),
+           ("No driver %d"):format(counts.undriven) }
+end
+
 -- Opened from the Deskbar's USB indicator (`machine usb`): the devices on
 -- the ports alone, until a filter is pressed.
 local usb_only = START == "usb"
@@ -578,21 +569,19 @@ end
 --------------------------------------------------------------------------
 
 local CARD_H, PIC, GAP = 118, 44, 10
-local HERO_H, BAR_H = 104, 48
-local DRIVEN_C, NONE_C, BUSY_C = 0xff4fb878, 0xff8b93a3, 0xff4f9fe6
+local HERO_H, BAR_H = 96, 48
 
-local cards, editor, hint, view_seg, filter_seg
+local cards, editor, copy_button, view_seg, filter_seg
 local toggle
 
 local report_button = ui.button{ text = showing_report and "Devices" or "Full report",
                                  on_click = function() toggle() end }
 
 win:add(ui.header{ x = 0, y = 0, w = W, title = "This Machine",
-                   sub = (b.kernel or "Nebula") .. " " .. (b.version or "?"),
                    right = { report_button }, title_bar = true })
 
 --------------------------------------------------------------------------
--- The machine in a header: what it is, and three counts.
+-- The machine in a header: what it is, and where it came from.
 --------------------------------------------------------------------------
 
 local hero = ui.view{ x = 0, y = L.head, w = W, h = HERO_H,
@@ -630,38 +619,19 @@ function hero:draw(g)
   if maker:upper() == "LENOVO" and version ~= "" then model, other = version, product end
   if model == "" then model, other = b.platform or "This machine", "" end
 
-  local facts = ("%sKosmos %s, %s on %s%s"):format(other ~= "" and (other .. " \u{b7} ") or "",
-                 b.version or "?", b.kernel or "Nebula", cpu.arch or "?",
-                 named and (" \u{b7} named by " .. (info.machine_source or "the firmware")) or "")
-  local counts_w = 3 * 104
-  local room = self.w - tx - counts_w - L.page_side - 12
-  local y = (self.h - gfx.height("label") - gfx.height(ui.sized("title", 24)) - gfx.height()) // 2
+  -- The maker on the model's line, in its own case but for a name written
+  -- all in capitals past an acronym's length: "LENOVO" is "Lenovo".
+  if maker == maker:upper() and #maker > 4 then maker = maker:sub(1, 1) .. maker:sub(2):lower() end
+  if maker ~= "" and model:lower():find(maker:lower(), 1, true) ~= 1 then model = maker .. " " .. model end
 
-  if maker ~= "" then g:text(tx, y, ui.fitted(maker:upper(), room, "label"), theme.text_dim, theme.raised, "label") end
-  y = y + gfx.height("label")
-  g:text(tx, y, ui.fitted(model, room, ui.sized("title", 24)), theme.text, theme.raised, ui.sized("title", 24))
-  y = y + gfx.height(ui.sized("title", 24))
+  local facts = ("%s%s"):format(other ~= "" and (other .. " \u{b7} ") or "", cpu.arch or "?")
+  local room = self.w - tx - L.page_side
+  local face = ui.sized("title", 24)
+  local y = (self.h - gfx.height(face) - gfx.height()) // 2
+
+  g:text(tx, y, ui.fitted(model, room, face), theme.text, theme.raised, face)
+  y = y + gfx.height(face)
   g:text(tx, y, ui.fitted(facts, room, "ui"), theme.text_dim, theme.raised, "ui")
-
-  -- The three counts against the right.
-  local cx = self.w - L.page_side - counts_w + 8
-  local big = ui.sized("title", 22)
-
-  for _, c in ipairs { { counts.total, "devices", theme.text }, { counts.driven, "driven", DRIVEN_C },
-                       { counts.undriven, "no driver yet", NONE_C } } do
-    local bw, bh = 96, gfx.height(big) + gfx.height("label") + 14
-    local by = (self.h - bh) // 2
-
-    g:fill_round(cx, by, bw, bh, theme.window, 9)
-    g:frame_round(cx, by, bw, bh, theme.line_soft, 9)
-
-    local n = tostring(c[1])
-
-    g:text(cx + (bw - gfx.measure(n, big)) // 2, by + 6, n, c[3], theme.window, big)
-    g:text(cx + (bw - gfx.measure(c[2], "label")) // 2, by + 6 + gfx.height(big), c[2],
-           theme.text_dim, theme.window, "label")
-    cx = cx + 104
-  end
 end
 
 win:add(hero)
@@ -720,7 +690,7 @@ view_seg = ui.segments{ x = L.page_side, y = L.head + HERO_H + 10,
 filter_seg = ui.segments{ x = L.page_side + 250, y = L.head + HERO_H + 10,
                           -- None chosen while the USB devices alone are
                           -- shown, so pressing All is a change too.
-                          items = FILTERS, on = usb_only and 0 or filter,
+                          items = filter_items(), on = usb_only and 0 or filter,
                           on_change = function(_, i)
                             filter, usb_only = i, false
                             cards.top = 0
@@ -744,30 +714,21 @@ cards.top = 0
 local small = ui.sized("label", 13)
 local kind_face = ui.sized("label", 12, "semibold")
 
--- A card is as tall as what is in it: the kind, the name, the place, the
--- pill and the line of what it is doing.
-CARD_H = 12 + gfx.height(kind_face) + gfx.height("label") + gfx.height(small) + 6
-         + gfx.height(small) + 4 + 8 + gfx.height("ui") + 12
+-- A card is as tall as what is in it: the name, the place, the driver and
+-- the line of what it is doing.
+CARD_H = 12 + gfx.height("label") + gfx.height(small) + 6
+         + gfx.height(small) + 6 + gfx.height("ui") + 12
 
--- A pill: words in a rounded rule, in their colour.
-local function pill(g, x, y, text, colour, ground)
-  local w = gfx.measure(text, small) + 16
-  local h = gfx.height(small) + 4
+--
+-- **Whom it is driven by, in plain words** (`uireview.md`, rule 1):
+-- "Driver: ahci", or nothing where the device's name already says it -
+-- virtio-blk driven by virtio-blk - and "No driver" for one nothing drives.
+--
+local function driver_words(d)
+  if not d.driven then return "No driver" end
+  if not d.driver or d.name:lower():find(d.driver:lower(), 1, true) then return nil end
 
-  g:frame_round(x, y, w, h, colour, h // 2)
-  g:text(x + 8, y + 2, text, colour, ground, small)
-
-  return w
-end
-
-local function state_pill(g, x, y, d, ground)
-  local w = pill(g, x, y, d.driven and ("Driven" .. (d.driver and (" by " .. d.driver) or ""))
-                          or "Detected, no driver",
-                 d.driven and DRIVEN_C or NONE_C, ground)
-
-  if d.busy then w = w + 6 + pill(g, x + w + 6, y, d.busy, BUSY_C, ground) end
-
-  return w
+  return "Driver: " .. d.driver
 end
 
 local function card(g, x, y, w, d)
@@ -781,14 +742,15 @@ local function card(g, x, y, w, d)
   local tx, room = x + 14 + PIC + 12, w - (14 + PIC + 12) - 14
   local ty = y + 12
 
-  g:text(tx, ty, d.group:upper(), theme.text_dim, ground, kind_face)
-  ty = ty + gfx.height(kind_face)
   g:text(tx, ty, ui.fitted(d.name, room, "label"), d.driven and theme.text or theme.text_dim, ground, "label")
   ty = ty + gfx.height("label")
   g:text(tx, ty, ui.fitted(d.place or "", room, small), theme.text_dim, ground, small)
   ty = ty + gfx.height(small) + 6
-  state_pill(g, tx, ty, d, ground)
-  ty = ty + gfx.height(small) + 10
+
+  local words = driver_words(d)
+
+  if words then g:text(tx, ty, ui.fitted(words, room, small), theme.text_dim, ground, small) end
+  ty = ty + gfx.height(small) + 6
 
   if d.detail then
     g:text(tx, ty, ui.fitted(d.detail, room, "ui"), theme.text_dim, ground, "ui")
@@ -835,11 +797,12 @@ function cards:draw(g)
       g:text(px, y + (row_h - gfx.height(small)) // 2, ui.fitted(d.place or "", math.max(0, x0 + inner - 300 - px), small),
              theme.text_dim, ground, small)
 
-      local right = x0 + inner
-      local pw = gfx.measure(d.driven and ("Driven" .. (d.driver and (" by " .. d.driver) or "")) or "Detected, no driver", small) + 16
-                 + (d.busy and (gfx.measure(d.busy, small) + 22) or 0)
+      local words = driver_words(d)
 
-      state_pill(g, right - pw, y + (row_h - gfx.height(small) - 4) // 2, d, ground)
+      if words then
+        g:text(x0 + inner - gfx.measure(words, small), y + (row_h - gfx.height(small)) // 2, words,
+               theme.text_dim, ground, small)
+      end
 
       local top_y = y
       local middle = y + row_h // 2
@@ -901,7 +864,7 @@ function cards:draw(g)
         y = y + band
       end
 
-      g:text(x0 + col * (cw + GAP), y, name:upper(), theme.text_dim, theme.window, kind_face)
+      g:text(x0 + col * (cw + GAP), y, name, theme.text_dim, theme.window, kind_face)
 
       for _, d in ipairs(list) do
         if col == cols then
@@ -920,8 +883,7 @@ function cards:draw(g)
     local group = any or nil
 
     if not group then
-      g:text(x0, y, filter == 3 and "Every device on this machine has a driver."
-                    or "Nothing to show.", theme.text_dim, theme.window, "ui")
+      g:text(x0, y, "No devices", theme.text_dim, theme.window, "ui")
     end
   end
 
@@ -951,26 +913,27 @@ win:add(cards)
 -- The full report, behind its button.
 --
 -- **Pinned to all four edges**, like the Log window, so a bigger window is
--- a bigger report. Read-only and selectable: drag to select, Control-C.
+-- a bigger report. Read-only and selectable, and Copy puts all of it on
+-- the clipboard.
 --------------------------------------------------------------------------
 
 editor = ui.editor{ x = 8, y = L.head + 8, w = W - 32, h = H - L.head - 74,
                     text = report, gutter = false, read_only = true,
                     follow = { left = true, right = true, top = true, bottom = true } }
 
--- Said rather than left to be discovered. There are no modifier keys on
--- this machine, so the clipboard lives behind the window manager's prefix,
--- and a prefix nobody mentions is a feature nobody has.
-hint = ui.label{ x = 10, y = H - 60,
-                 text = "Drag to select, or Control-A for all.   Control-C copies it.",
-                 color = "text_dim", follow = { left = true, bottom = true } }
+copy_button = ui.button{ x = 8, y = H - 58, text = "Copy", follow = { left = true, bottom = true },
+                         on_click = function()
+                           local bytes = wmproto.copy(report)
+
+                           print(("machine: report copied, %s bytes"):format(tostring(bytes)))
+                         end }
 
 win:add(editor)
-win:add(hint)
+win:add(copy_button)
 
 local function show()
   for _, v in ipairs { hero, bar, view_seg, filter_seg, cards } do v.hidden = showing_report end
-  editor.hidden, hint.hidden = not showing_report, not showing_report
+  editor.hidden, copy_button.hidden = not showing_report, not showing_report
   report_button.text = showing_report and "Devices" or "Full report"
 end
 
@@ -1008,6 +971,8 @@ function watcher:tick()
 
   if sig ~= was then
     was, devs, counts = sig, now, n
+    filter_seg.items = filter_items()
+    filter_seg:fit()
     say()
     win:paint()
   end

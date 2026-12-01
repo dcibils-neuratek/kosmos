@@ -76,6 +76,17 @@
 #define KEY_VOLUMEDOWN     114
 #define KEY_VOLUMEUP       115
 
+/* And the media keys beside them, raw events only for the same reason. The
+ * window manager sends them to whatever is making sound (`usb.md` 9d). */
+#define KEY_NEXTSONG       163
+#define KEY_PLAYPAUSE      164
+#define KEY_PREVIOUSSONG   165
+#define KEY_STOPCD         166
+
+/* Print Screen, evdev's SysRq - a screenshot (`user/bin/programs/wm.lua`).
+ * A raw event only, like the volume keys. */
+#define KEY_SYSRQ           99
+
 /* And the keys a laptop's firmware reports rather than its keyboard: the
  * power button, a fixed ACPI event, and brightness down and up, which the
  * ThinkPad's embedded controller raises as queries 15h and 14h

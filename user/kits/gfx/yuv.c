@@ -594,3 +594,256 @@ void gfx_i420_scalar(uint32_t *dst, unsigned long pitch, const uint8_t *y,
     planar(dst, pitch, y, u, v, y_stride, u_stride, v_stride, width, height,
            m, false);
 }
+
+/*
+ * **The screen's pixels into planes** (`yuv.h`, `gfx_bgra_i420`).
+ *
+ * Written with GCC's vector types, as `pack.c` is, so one source is NEON
+ * and SSE2: eight pixels a step, every sum in a sixteen-bit lane. The
+ * coefficients are BT.709's and BT.601's (Rec. ITU-R BT.709-6 and
+ * BT.601-7) for studio range, times 256 and rounded so that each colour
+ * row sums to nought - grey stays grey:
+ *
+ *   Y = (yr R + yg G + yb B + 16 * 256 + 128) >> 8
+ *   U = (112 B - ur R - ug G + 128 * 256 + 128) >> 8
+ *   V = (112 R - vg G - vb B + 128 * 256 + 128) >> 8
+ *
+ * U and V are written as a positive part less a negative one, both
+ * non-negative and the difference too (the least is 128 * 256 + 128 -
+ * 112 * 255 = 4336), so the lanes can be unsigned.
+ */
+struct to_yuv { uint16_t yr, yg, yb, ur, ug, vg, vb; };
+
+static const struct to_yuv to_bt709 = { 47, 157, 16, 26, 86, 102, 10 };
+static const struct to_yuv to_bt601 = { 66, 129, 25, 38, 74, 94, 18 };
+
+/* Each byte the rounded half of two: (a + b + 1) >> 1, four at a time. */
+static inline uint32_t avg4(uint32_t a, uint32_t b)
+{
+    return (a | b) - (((a ^ b) >> 1) & 0x7f7f7f7fu);
+}
+
+static inline uint8_t luma(uint32_t p, const struct to_yuv *k)
+{
+    unsigned r = (p >> 16) & 0xffu, g = (p >> 8) & 0xffu, b = p & 0xffu;
+
+    return (uint8_t)((k->yr * r + k->yg * g + k->yb * b + 4224u) >> 8);
+}
+
+static inline uint8_t chroma_u(uint32_t p, const struct to_yuv *k)
+{
+    unsigned r = (p >> 16) & 0xffu, g = (p >> 8) & 0xffu, b = p & 0xffu;
+
+    return (uint8_t)((112u * b + 32896u - k->ur * r - k->ug * g) >> 8);
+}
+
+static inline uint8_t chroma_v(uint32_t p, const struct to_yuv *k)
+{
+    unsigned r = (p >> 16) & 0xffu, g = (p >> 8) & 0xffu, b = p & 0xffu;
+
+    return (uint8_t)((112u * r + 32896u - k->vg * g - k->vb * b) >> 8);
+}
+
+typedef uint32_t yq_u32x8 __attribute__((vector_size(32)));
+typedef uint32_t yq_u32x4 __attribute__((vector_size(16)));
+typedef uint16_t yq_u16x8 __attribute__((vector_size(16)));
+typedef uint16_t yq_u16x4 __attribute__((vector_size(8)));
+typedef uint8_t  yq_u8x8  __attribute__((vector_size(8)));
+typedef uint8_t  yq_u8x4  __attribute__((vector_size(4)));
+
+/*
+ * Two rows of `n` pixels, `n` even, into two rows of Y and one of U and V.
+ * `from` is where the scalar loop starts; the vector one goes as far as
+ * eight at a time reaches and says how far that was.
+ */
+static void rows_scalar(uint8_t *y0, uint8_t *y1, uint8_t *u, uint8_t *v,
+                        const uint32_t *p0, const uint32_t *p1, unsigned from,
+                        unsigned n, const struct to_yuv *k)
+{
+    unsigned i;
+
+    for (i = from; i < n; i += 2u) {
+        uint32_t c = avg4(avg4(p0[i], p1[i]), avg4(p0[i + 1], p1[i + 1]));
+
+        y0[i] = luma(p0[i], k);
+        y0[i + 1] = luma(p0[i + 1], k);
+        y1[i] = luma(p1[i], k);
+        y1[i + 1] = luma(p1[i + 1], k);
+        u[i / 2u] = chroma_u(c, k);
+        v[i / 2u] = chroma_v(c, k);
+    }
+}
+
+static unsigned rows_vector(uint8_t *y0, uint8_t *y1, uint8_t *u,
+                            uint8_t *v, const uint32_t *p0,
+                            const uint32_t *p1, unsigned n,
+                            const struct to_yuv *k)
+{
+    const yq_u32x8 m7f = (yq_u32x8){ 0 } + 0x7f7f7f7fu;
+    const yq_u32x4 n7f = (yq_u32x4){ 0 } + 0x7f7f7f7fu;
+    unsigned i;
+
+    for (i = 0; i + 8u <= n; i += 8u) {
+        yq_u32x8 a, b, m;
+        yq_u32x4 e, o, c;
+        yq_u16x8 r, g, bl;
+        yq_u16x4 cr, cg, cb;
+        yq_u8x8 ya, yb;
+        yq_u8x4 uu, vv;
+
+        __builtin_memcpy(&a, p0 + i, sizeof(a));
+        __builtin_memcpy(&b, p1 + i, sizeof(b));
+
+        /* Brightness, a row at a time; the same sums as `luma`. */
+        r = __builtin_convertvector((a >> 16) & 0xffu, yq_u16x8);
+        g = __builtin_convertvector((a >> 8) & 0xffu, yq_u16x8);
+        bl = __builtin_convertvector(a & 0xffu, yq_u16x8);
+        ya = __builtin_convertvector((r * k->yr + g * k->yg + bl * k->yb
+                                      + 4224u) >> 8, yq_u8x8);
+
+        r = __builtin_convertvector((b >> 16) & 0xffu, yq_u16x8);
+        g = __builtin_convertvector((b >> 8) & 0xffu, yq_u16x8);
+        bl = __builtin_convertvector(b & 0xffu, yq_u16x8);
+        yb = __builtin_convertvector((r * k->yr + g * k->yg + bl * k->yb
+                                      + 4224u) >> 8, yq_u8x8);
+
+        /* Colour: the two rows' average, then each pair's. */
+        m = (a | b) - (((a ^ b) >> 1) & m7f);
+        e = __builtin_shufflevector(m, m, 0, 2, 4, 6);
+        o = __builtin_shufflevector(m, m, 1, 3, 5, 7);
+        c = (e | o) - (((e ^ o) >> 1) & n7f);
+
+        cr = __builtin_convertvector((c >> 16) & 0xffu, yq_u16x4);
+        cg = __builtin_convertvector((c >> 8) & 0xffu, yq_u16x4);
+        cb = __builtin_convertvector(c & 0xffu, yq_u16x4);
+        uu = __builtin_convertvector((cb * 112u + 32896u - cr * k->ur
+                                      - cg * k->ug) >> 8, yq_u8x4);
+        vv = __builtin_convertvector((cr * 112u + 32896u - cg * k->vg
+                                      - cb * k->vb) >> 8, yq_u8x4);
+
+        __builtin_memcpy(y0 + i, &ya, sizeof(ya));
+        __builtin_memcpy(y1 + i, &yb, sizeof(yb));
+        __builtin_memcpy(u + i / 2u, &uu, sizeof(uu));
+        __builtin_memcpy(v + i / 2u, &vv, sizeof(vv));
+    }
+
+    return i;
+}
+
+/* Two source rows' `2n` pixels into `n`, each two by two's average:
+ * rows first, then the pair - the order the vector path takes too. */
+static void halve_scalar(uint32_t *out, const uint32_t *s0,
+                         const uint32_t *s1, unsigned from, unsigned n)
+{
+    unsigned i;
+
+    for (i = from; i < n; i++) {
+        out[i] = avg4(avg4(s0[2u * i], s1[2u * i]),
+                      avg4(s0[2u * i + 1u], s1[2u * i + 1u]));
+    }
+}
+
+static unsigned halve_vector(uint32_t *out, const uint32_t *s0,
+                             const uint32_t *s1, unsigned n)
+{
+    const yq_u32x8 m7f = (yq_u32x8){ 0 } + 0x7f7f7f7fu;
+    const yq_u32x4 n7f = (yq_u32x4){ 0 } + 0x7f7f7f7fu;
+    unsigned i;
+
+    for (i = 0; i + 4u <= n; i += 4u) {
+        yq_u32x8 a, b, m;
+        yq_u32x4 e, o, c;
+
+        __builtin_memcpy(&a, s0 + 2u * i, sizeof(a));
+        __builtin_memcpy(&b, s1 + 2u * i, sizeof(b));
+        m = (a | b) - (((a ^ b) >> 1) & m7f);
+        e = __builtin_shufflevector(m, m, 0, 2, 4, 6);
+        o = __builtin_shufflevector(m, m, 1, 3, 5, 7);
+        c = (e | o) - (((e ^ o) >> 1) & n7f);
+        __builtin_memcpy(out + i, &c, sizeof(c));
+    }
+
+    return i;
+}
+
+/* A half-size row is made in pieces this long, on the stack. */
+#define HALF_PIECE 128u
+
+static void bgra_i420(uint8_t *y, uint8_t *u, uint8_t *v, unsigned y_stride,
+                      unsigned uv_stride, const uint32_t *src,
+                      unsigned long pitch, unsigned x, unsigned y0,
+                      unsigned w, unsigned h, bool half, bool bt709,
+                      bool vectors)
+{
+    const struct to_yuv *k = bt709 ? &to_bt709 : &to_bt601;
+    unsigned row, at;
+
+    x &= ~1u;
+    y0 &= ~1u;
+    w &= ~1u;
+    h &= ~1u;
+
+    for (row = y0; row < y0 + h; row += 2u) {
+        uint8_t *ya = y + (size_t)row * y_stride;
+        uint8_t *yb = ya + y_stride;
+        uint8_t *uo = u + (size_t)(row / 2u) * uv_stride;
+        uint8_t *vo = v + (size_t)(row / 2u) * uv_stride;
+
+        if (!half) {
+            const uint32_t *p0 = (const uint32_t *)(const void *)
+                ((const uint8_t *)src + (size_t)row * pitch) + x;
+            const uint32_t *p1 = (const uint32_t *)(const void *)
+                ((const uint8_t *)p0 + pitch);
+            unsigned done = vectors ? rows_vector(ya + x, yb + x, uo + x / 2u,
+                                                  vo + x / 2u, p0, p1, w, k)
+                                    : 0;
+
+            rows_scalar(ya + x, yb + x, uo + x / 2u, vo + x / 2u, p0, p1,
+                        done, w, k);
+            continue;
+        }
+
+        for (at = 0; at < w; at += HALF_PIECE) {
+            uint32_t q0[HALF_PIECE], q1[HALF_PIECE];
+            unsigned n = w - at < HALF_PIECE ? w - at : HALF_PIECE;
+            const uint8_t *base = (const uint8_t *)src
+                                + (size_t)(2u * row) * pitch
+                                + (size_t)(2u * (x + at)) * 4u;
+            const uint32_t *s0 = (const uint32_t *)(const void *)base;
+            const uint32_t *s1 = (const uint32_t *)(const void *)(base + pitch);
+            const uint32_t *s2 = (const uint32_t *)(const void *)(base + 2u * pitch);
+            const uint32_t *s3 = (const uint32_t *)(const void *)(base + 3u * pitch);
+            unsigned d0 = vectors ? halve_vector(q0, s0, s1, n) : 0;
+            unsigned d1 = vectors ? halve_vector(q1, s2, s3, n) : 0;
+            unsigned done;
+
+            halve_scalar(q0, s0, s1, d0, n);
+            halve_scalar(q1, s2, s3, d1, n);
+            done = vectors ? rows_vector(ya + x + at, yb + x + at,
+                                         uo + (x + at) / 2u,
+                                         vo + (x + at) / 2u, q0, q1, n, k)
+                           : 0;
+            rows_scalar(ya + x + at, yb + x + at, uo + (x + at) / 2u,
+                        vo + (x + at) / 2u, q0, q1, done, n, k);
+        }
+    }
+}
+
+void gfx_bgra_i420(uint8_t *y, uint8_t *u, uint8_t *v, unsigned y_stride,
+                   unsigned uv_stride, const uint32_t *src,
+                   unsigned long pitch, unsigned x, unsigned y0, unsigned w,
+                   unsigned h, bool half, bool bt709)
+{
+    bgra_i420(y, u, v, y_stride, uv_stride, src, pitch, x, y0, w, h, half,
+              bt709, true);
+}
+
+void gfx_bgra_i420_scalar(uint8_t *y, uint8_t *u, uint8_t *v,
+                          unsigned y_stride, unsigned uv_stride,
+                          const uint32_t *src, unsigned long pitch,
+                          unsigned x, unsigned y0, unsigned w, unsigned h,
+                          bool half, bool bt709)
+{
+    bgra_i420(y, u, v, y_stride, uv_stride, src, pitch, x, y0, w, h, half,
+              bt709, false);
+}

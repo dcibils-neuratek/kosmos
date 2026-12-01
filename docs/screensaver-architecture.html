@@ -1,0 +1,144 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The screensaver and what it stands on: space.lua over sky.lua and Solar's
+  sim.lua, the 3D Kit on Vulkan drawing the planets with Solar System
+  Scope's maps, and the window manager starting it and waking from it.
+  Drawn on 1 December 2026, before it is built; docs/screensaver.md is the
+  argument and docs/screensaver.html the window.
+
+  Rendered to docs/screensaver-architecture.png by headless Chrome at twice
+  its size, as docs/playback-architecture.png is.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos screensaver architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.later { background: var(--later); }
+  .later-box { border-style: dashed !important; opacity: .85; }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font-weight: 600; font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+</head>
+<body>
+<h1>The screensaver - what it stands on</h1>
+<p class="sub">The solar system as it is this minute: real planets from spacecraft maps, lit by the Sun from where it really is, turned as they really are, the Moon beside Earth and the Milky Way behind. The whole system, then a flight in to the Sun and to every planet in turn. The 3D Kit draws it on the GPU; the window manager starts it when the machine has been left alone.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>application</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers and drivers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">F</span><span>a frame</span><span class="f">S</span><span>starting and waking</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>the screensaver - <code>/Kosmos/Screensavers/space.lua</code></b><p>the round: the whole system, a close-up of the Sun and each planet, the flights between, the corner line <span class="f">F1</span>; started by <code>wm</code> <span class="f">S2</span></p></div>
+        <div class="box"><b>Preferences</b><p>Appearance, <i>Screensaver</i>: Start After, Preview <span class="f">S1</span></p></div>
+        <div class="box later-box"><span class="tag later">LATER</span><b>Solar</b><p>the same pictures and the same planet drawing, instead of its procedural shading</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries (in the caller's process)</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>sky.lua</code> - where everything is</b><p>for a time: the planets (from <code>sim.lua</code>), the Moon (Meeus), each body's pole and turn (IAU), the Sun's direction <span class="f">F2</span></p></div>
+        <div class="box"><b><code>solar/sim.lua</code></b><p>Solar's simulator, untouched: JPL's J2000 elements and Kepler's equation</p></div>
+        <div class="box"><b><code>settings.lua</code>, <code>prefs.lua</code></b><p>the <i>Screensaver</i> group, kept in Appearance's file</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C, in the caller's process)</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>the 3D Kit on Vulkan - <code>/Kosmos/Kits/3d</code></b><p>a sphere with an equirectangular map; Earth's night lights where the Sun is not; a cloud shell; an atmosphere's rim; Saturn's rings with their shadows both ways; the Milky Way on the sky's inside; the Sun and its glare <span class="f">F3</span>. Flight's textures and pipelines underneath</p></div>
+        <div class="box"><b>gfx</b><p>the JPEG and PNG decoders, once, at the start <span class="f">S3</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box"><b>the Vulkan Kit</b><p><code>anv</code> on the M700 and the T14; <code>lavapipe</code> on the processors in QEMU <span class="f">F4</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>the pictures - a package</b><p>Solar System Scope's maps, CC BY 4.0: fourteen files, 8.3 MB, on the disk, shared with Solar later</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers and drivers</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>the window manager</b><p>idle minutes, as the lock counts them; a <i>saver</i> layer over everything but the lock; a key or a move closes it and goes nowhere <span class="f">S2</span> <span class="f">S4</span></p></div>
+        <div class="box"><b><code>/Home</code>, packages</b><p>the pictures, read once <span class="f">S3</span></p></div>
+        <div class="box"><b>the GPU's driver</b><p>Intel's, as Flight uses it</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>regions</b><p>the window's picture, which the window manager composes</p></div>
+        <div class="box"><b>the counter</b><p>the time the positions are for, and the frame's clock</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>S - starting and waking</h3>
+      <ol><li><b>S1</b> Preferences tells <code>wm</code> the minutes; 5 unless changed, Never as a choice.</li>
+          <li><b>S2</b> That long without a key or a move, and nothing holding it off: <code>wm</code> starts the screensaver, its window over the whole screen.</li>
+          <li><b>S3</b> It reads its pictures from the package, decodes them and uploads them to the GPU, behind a black screen.</li>
+          <li><b>S4</b> A key or a move: <code>wm</code> closes it, and that first key goes nowhere. If the lock's time came meanwhile, the lock is what shows.</li></ol></div>
+    <div class="card"><h3>F - a frame, 30 a second</h3>
+      <ol><li><b>F1</b> The round says which shot it is and where the camera is along it, or along the flight to the next.</li>
+          <li><b>F2</b> <code>sky.lua</code>: where everything is and how each body is turned, for now. A few hundred operations.</li>
+          <li><b>F3</b> The 3D Kit draws the sky, the Sun, the planet, its clouds, rim and rings, the Moon and the other planets as points.</li>
+          <li><b>F4</b> On the GPU; without one, the same on the processors.</li></ol></div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>The pictures</td><td>the disk to the process once, to the GPU once</td></tr>
+        <tr><td>A frame</td><td>the window's picture, composed by <code>wm</code></td></tr>
+        <tr><td>Start, wake</td><td>one message each</td></tr>
+      </table></div>
+    <div class="card"><h3>True on screen</h3>
+      <table>
+        <tr><td>Positions</td><td>JPL's elements, a fraction of a degree</td></tr>
+        <tr><td>The Moon</td><td>Meeus's series, a tenth of a degree</td></tr>
+        <tr><td>Day and night</td><td>Earth's sidereal turn: the Sun over the place it is over</td></tr>
+        <tr><td>Sizes, distances</td><td>enlarged and shortened, one rule for all</td></tr>
+      </table></div>
+  </div>
+</div>
+</body>
+</html>

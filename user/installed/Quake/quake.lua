@@ -43,11 +43,20 @@ end
 local here = tostring(sys.program or ""):match("^(.*)/[^/]+$") or "/Home/Apps/Quake"
 local path = files.words(args)[1] or (here .. "/id1/pak0.pak")
 
+--
+-- **A missing pak, said in a window** as well as printed
+-- (`docs/uireview.md`, item 8): started from the dock, a print reaches
+-- nobody. Without a desktop there is no window, and the print is all.
+--
+local function tell(sentence) ui.notice("Quake", sentence) end
+
 local attrs, why = fs.getattr(path)
 
 if not attrs then
   print("quake: no " .. path .. ": " .. tostring(why))
   print("       put one beside quake.lua: " .. here .. "/id1/pak0.pak")
+  tell(files.words(args)[1] and ("Quake can't find " .. path .. ".")
+       or ("Quake needs pak0.pak in " .. here .. "/id1."))
   return
 end
 
@@ -55,6 +64,7 @@ local size = attrs.size or 0
 
 if size < 12 then
   print("quake: " .. path .. " is " .. size .. " bytes, which is not a pak")
+  tell(path .. " is not a Quake pak.")
   return
 end
 

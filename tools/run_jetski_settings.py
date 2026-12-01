@@ -259,11 +259,11 @@ def main():
         menu = until(guest, r"jetski: start page's menu for [^\r\n]* at (-?\d+),(-?\d+): ([^\r\n]*)",
                      "the tile's menu", mark)
         rows = dict((n.strip(), int(y)) for n, y in re.findall(r"([^;]+?) at (\d+)(?:;|$)", menu.group(3)))
-        if "Remove from favorites" not in rows:
-            raise RuntimeError("the tile's menu has no Remove from favorites: " + menu.group(3))
+        if "Remove from Favorites" not in rows:
+            raise RuntimeError("the tile's menu has no Remove from Favorites: " + menu.group(3))
         time.sleep(0.6)
         mark = len(guest.seen)
-        press_screen(int(menu.group(1)) + 40, int(menu.group(2)) + rows["Remove from favorites"])
+        press_screen(int(menu.group(1)) + 40, int(menu.group(2)) + rows["Remove from Favorites"])
         until(guest, r"jetski: start page, [^\r\n]* to the Trash as ", "the favorite to the Trash", mark)
         gone = until(guest, START, "the start page after the removal", mark)
         if gone.group(1) != "23":

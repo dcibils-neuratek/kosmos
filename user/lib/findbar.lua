@@ -91,10 +91,10 @@ function findbar.into(ui, pk)
     parts[#parts + 1] = { key = "find", box = find }
     x = x + find.w + 8
 
-    -- How many, and which: "3 of 11", "None", or nothing before a word.
+    -- How many, and which: "3 of 11", "No results", or nothing before a word.
     local count = ""
     if b.needle and b.needle ~= "" then
-      count = (b.count or 0) == 0 and "None"
+      count = (b.count or 0) == 0 and "No results"
               or ("%d of %d"):format(b.current or 0, b.count)
     end
 
@@ -112,7 +112,7 @@ function findbar.into(ui, pk)
       x = x + with.w + 8
 
       button("replace", "Replace", false)
-      button("all", "All", false)
+      button("all", "Replace All", false)
       x = x + 8
     end
 

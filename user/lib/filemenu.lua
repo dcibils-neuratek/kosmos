@@ -37,8 +37,8 @@
 --   "builtin"   Home, Desktop, a standard folder, in the sidebar
 --   "drive"     a drive in the sidebar         `pinned`
 --
--- `in_trash` on a file, folder or several: Delete there is for good, and
--- the hint says so.
+-- `in_trash` on a file, folder or several: Delete Permanently there, and
+-- Move to Trash elsewhere.
 
 local filemenu = {}
 
@@ -48,7 +48,7 @@ local function item(id, text, hint, off)
   return { id = id, text = text, hint = hint, off = off or nil }
 end
 
--- Rename, Cut and Copy, then Delete, then Info: what every file and folder
+-- Rename, Cut and Copy, then Move to Trash, then Get Info: what every file and folder
 -- ends with, in that order, so the hand learns one place for each.
 local function tail(t)
   return {
@@ -57,9 +57,9 @@ local function tail(t)
     item("cut", "Cut"),
     item("copy", "Copy"),
     SEP,
-    item("delete", "Delete", t.in_trash and "for good" or "to the Trash"),
+    item("delete", t.in_trash and "Delete Permanently" or "Move to Trash"),
     SEP,
-    item("info", "Info"),
+    item("info", "Get Info"),
   }
 end
 
@@ -73,8 +73,8 @@ local function joined(head, rest)
 end
 
 local function pin_item(t)
-  return t.pinned and item("unpin", "Unpin from sidebar")
-         or item("pin", "Pin to sidebar")
+  return t.pinned and item("unpin", "Remove from Sidebar")
+         or item("pin", "Add to Sidebar")
 end
 
 local MENUS = {}
@@ -98,12 +98,11 @@ end
 
 --
 -- A zip opens by extracting it, beside it, into a folder named after it
--- (`docs/rightclick.html`, answer 1) - so Extract is the first thing on it
--- and says where the files go.
+-- (`docs/rightclick.html`, answer 1) - so Extract Here is the first thing
+-- on it.
 --
 function MENUS.zip(t)
-  return joined({ item("extract", "Extract",
-                       t.stem and ("into " .. t.stem) or nil) }, tail(t))
+  return joined({ item("extract", "Extract Here") }, tail(t))
 end
 
 --
@@ -123,15 +122,14 @@ local function open_with(t)
 
   if #sub == 0 then return nil end
 
-  return { id = "open_with", text = "Open with", submenu = sub }
+  return { id = "open_with", text = "Open With", submenu = sub }
 end
 
 -- Open names what it will open the file in, so there is no guessing; with
--- nothing that opens it, Open is there and dim - the file exists, and
--- saying nothing claims it is the menu's job.
+-- nothing that opens it, Open is there and dim.
 function MENUS.file(t)
   local open = t.opener and item("open", "Open", t.opener)
-               or item("open", "Open", "nothing opens it", true)
+               or item("open", "Open", nil, true)
   local head = { open }
 
   head[#head + 1] = open_with(t)
@@ -141,12 +139,12 @@ function MENUS.file(t)
   return joined(head, tail(t))
 end
 
--- Opening a Lua file runs it, so the menu says Run; Edit beside it is the
+-- Opening a Lua file runs it, so the menu says Run; Open in IDE beside it is the
 -- only way to change one - in the IDE, since 28 September (`roadmap.md`
 -- 6zs) - and is offered only here and on a launcher, where it does
 -- something Open does not.
 function MENUS.lua(t)
-  local head = { item("open", "Run"), item("edit", "Edit", "Kosmos IDE") }
+  local head = { item("open", "Run"), item("edit", "Open in IDE") }
 
   head[#head + 1] = open_with(t)
   head[#head + 1] = SEP
@@ -157,7 +155,7 @@ end
 
 function MENUS.launcher(t)
   return joined({ item("open", "Open"),
-                  item("edit", "Edit", "Launcher editor") }, tail(t))
+                  item("edit", "Edit Launcher…") }, tail(t))
 end
 
 -- The count is in the words, so what is about to happen is on the item.
@@ -165,16 +163,16 @@ function MENUS.several(t)
   local n = tostring(t.count or 2)
 
   local head = t.in_trash and {}
-               or { item("compress", "Compress " .. n .. " items"), SEP }
+               or { item("compress", "Compress " .. n .. " Items"), SEP }
 
   return joined(head, {
     item("cut", "Cut"),
     item("copy", "Copy"),
     SEP,
-    item("delete", "Delete " .. n .. " items",
-         t.in_trash and "for good" or "to the Trash"),
+    item("delete", t.in_trash and ("Delete " .. n .. " Items Permanently")
+                   or ("Move " .. n .. " Items to Trash")),
     SEP,
-    item("info", "Info"),
+    item("info", "Get Info"),
   })
 end
 
@@ -182,7 +180,7 @@ end
 -- in these menus that cannot be taken back.
 function MENUS.trash()
   return { item("open", "Open"), item("empty_trash", "Empty Trash"),
-           SEP, item("info", "Info") }
+           SEP, item("info", "Get Info") }
 end
 
 -- The window itself. The icon sizes stay, marked as they were: on the
@@ -190,10 +188,10 @@ end
 -- is where the caller puts them, since it owns what is in force.
 function MENUS.space(t)
   local out = {
-    item("new_folder", "New folder"),
+    item("new_folder", "New Folder"),
     item("paste", "Paste", nil, not t.paste),
     SEP,
-    item("select_all", "Select all"),
+    item("select_all", "Select All"),
   }
 
   if t.icons then
@@ -207,25 +205,25 @@ function MENUS.space(t)
   -- Not at the root: Info there would be a walk of every drive plugged in.
   if not t.root then
     out[#out + 1] = SEP
-    out[#out + 1] = item("info", t.here and ("Info on " .. t.here) or "Info")
+    out[#out + 1] = item("info", "Get Info")
   end
 
   return out
 end
 
--- A place is a shortcut: Unpin takes the shortcut, never the folder, and a
+-- A place is a shortcut: Remove from Sidebar takes the shortcut, never the folder, and a
 -- menu asks first where the right click used to take it at once.
 function MENUS.place()
-  return { item("open", "Open"), SEP, item("unpin", "Unpin from sidebar"),
-           SEP, item("info", "Info") }
+  return { item("open", "Open"), SEP, item("unpin", "Remove from Sidebar"),
+           SEP, item("info", "Get Info") }
 end
 
 function MENUS.builtin()
-  return { item("open", "Open"), SEP, item("info", "Info") }
+  return { item("open", "Open"), SEP, item("info", "Get Info") }
 end
 
 function MENUS.drive(t)
-  return { item("open", "Open"), SEP, pin_item(t), SEP, item("info", "Info") }
+  return { item("open", "Open"), SEP, pin_item(t), SEP, item("info", "Get Info") }
 end
 
 --

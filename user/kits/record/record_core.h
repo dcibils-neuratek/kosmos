@@ -43,6 +43,25 @@ struct recorder *recorder_open(void *work, size_t work_bytes, uint8_t *out,
 bool recorder_yuy2(struct recorder *r, const uint8_t *yuy2, uint64_t time_us,
                    const char **why);
 
+/*
+ * **One frame of the screen** (`docs/screenrecord.md`, R1): `screen_w` by
+ * `screen_h` pixels of 0xffRRGGBB, `pitch` bytes a row - half size when
+ * the screen is at least twice the recording each way. Only `rects`, in the
+ * screen's pixels, are converted; the rest of the frame is the one before.
+ * NULL or none is the whole screen, and so is the first frame.
+ *
+ * BT.709 when the recording is 720 lines or more, BT.601 below: the rule
+ * the Media Kit reads an unmarked film by.
+ */
+struct recorder_rect {
+    uint32_t x, y, w, h;
+};
+
+bool recorder_bgra(struct recorder *r, const uint32_t *pixels,
+                   unsigned long pitch, unsigned screen_w, unsigned screen_h,
+                   const struct recorder_rect *rects, unsigned count,
+                   uint64_t time_us, const char **why);
+
 /* How far it has got: the file's bytes so far, and the frames in it. */
 size_t   recorder_bytes(const struct recorder *r);
 unsigned recorder_frames(const struct recorder *r);

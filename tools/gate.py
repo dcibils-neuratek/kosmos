@@ -747,6 +747,9 @@ SUITES = [
     Suite("x86-mdns", ["python3", "tools/run_mdns.py", X86], x86=True),
     Suite("x86-switcher", ["python3", "tools/run_switcher.py", X86], x86=True),
     Suite("x86-shortcuts", ["python3", "tools/run_shortcuts.py", X86], x86=True),
+    # A keyboard's play, next and stop sent to the window making sound, or
+    # called Music (`docs/usb.md` 9d).
+    Suite("x86-mediakeys", ["python3", "tools/run_mediakeys.py", X86], x86=True),
     # The desktop at boot (`docs/pewter.md` P1): the loading screen a bare
     # `wm` starts, told of each piece, and Astra in its own style.
     Suite("x86-desktops", ["python3", "tools/run_desktops.py", X86], x86=True),
@@ -832,6 +835,12 @@ SUITES = [
     Suite("arm-record", ["python3", "tools/run_record.py", ARM, "build/user-test/apps"]),
     Suite("x86-record", ["python3", "tools/run_record.py", X86,
                          "build/user-x86_64-test/apps"], x86=True),
+    # **The Screen Recorder filmed the screen** (`docs/screenrecord.md` R3):
+    # Plasma and five seconds of it, a screenshot taken beside the
+    # recording, and the film read back and decoded. x86-64 only, as the
+    # whole gate is for now.
+    Suite("x86-record-screen", ["python3", "tools/run_record_screen.py", X86,
+                                "build/user-x86_64-test/apps"], x86=True),
 
     # **System Monitor on AArch64** - what `arm-sysapps` held of Processes
     # and Monitor until `docs/sysmonitor.md` S9 retired Process Viewer:

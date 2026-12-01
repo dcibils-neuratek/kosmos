@@ -33,7 +33,7 @@ grid.SIDE_TOP = 82      -- its first row, under the search
 grid.ROW_H    = 46      -- a section's row: a menu's row, not a pill
 grid.ROW_IN   = 10      -- a row's lit band, in from the column's edges
 grid.SEP_H    = 13      -- the rule under All
-grid.HEAD_Y   = 90      -- "Every application" and "A to Z", beside it
+grid.HEAD_Y   = 90      -- "3 of 53" while searching
 grid.TOP      = 114     -- where the first row of tiles starts
 grid.COLS     = 5
 grid.CELL_H   = 96      -- a tile and its name under it
@@ -108,7 +108,7 @@ end
 -- `order` does not name comes after, as the items have it.
 --
 grid.ALL = "All"
-grid.RECENT = "Recently used"     -- under All, while it holds anything
+grid.RECENT = "Recent"            -- under All, while it holds anything
 
 function grid.categories(items, order, recent)
   local has, out, seen = {}, { grid.ALL }, {}

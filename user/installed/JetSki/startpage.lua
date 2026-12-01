@@ -239,7 +239,7 @@ return function(J)
   local function answered(kind, entry, first, second)
     if kind == "add" then
       local address = as_address(first)
-      if not address then J.say("that is not an address") return end
+      if not address then J.say("that is not an address", "Not a web address") return end
       -- No name typed: the site's host, as `favorites.name_for` makes one.
       local path, why = lib.add(address, second ~= "" and second or nil, dir())
       print(("jetski: start page, added %s%s"):format(address,
@@ -252,7 +252,7 @@ return function(J)
             ok and "" or (": " .. tostring(why))))
     elseif kind == "address" then
       local address = as_address(first)
-      if not address then J.say("that is not an address") return end
+      if not address then J.say("that is not an address", "Not a web address") return end
       fs.setattr(entry.path, { address = address })
       print(("jetski: start page, %s now keeps %s"):format(entry.path, address))
     end
@@ -279,17 +279,17 @@ return function(J)
       { text = "Open", on_choose = function() open(e) end },
     }
     if not e.folder then
-      items[#items + 1] = { text = "Open in a new tab", on_choose = function() open(e, true) end }
-      items[#items + 1] = { text = "Copy the address", on_choose = function() copy(e.address) end }
+      items[#items + 1] = { text = "Open in New Tab", on_choose = function() open(e, true) end }
+      items[#items + 1] = { text = "Copy Address", on_choose = function() copy(e.address) end }
     end
     items[#items + 1] = { separator = true }
-    items[#items + 1] = { text = "Rename...", on_choose = function() ask("rename", e) end }
+    items[#items + 1] = { text = "Rename\u{2026}", on_choose = function() ask("rename", e) end }
     if not e.folder then
-      items[#items + 1] = { text = "Change the address...", on_choose = function() ask("address", e) end }
+      items[#items + 1] = { text = "Change Address\u{2026}", on_choose = function() ask("address", e) end }
     end
     items[#items + 1] = { text = "Show in Tracker", on_choose = function() show_in_tracker(e) end }
     items[#items + 1] = { separator = true }
-    items[#items + 1] = { text = e.folder and "Remove the folder" or "Remove from favorites",
+    items[#items + 1] = { text = e.folder and "Remove Folder" or "Remove from Favorites",
                           on_choose = function() remove(e) end }
     local wx, wy = self:in_window()
     local m = J.win:open_menu((J.win.origin_x or 0) + wx + x, (J.win.origin_y or 0) + wy + y, items)
@@ -416,13 +416,13 @@ return function(J)
     g:text(left, HEAD_Y - view.scroll, folder_name(), theme.text, nil, "title")
     local n = 0
     for _, r in ipairs(HP.rects) do if r.entry then n = n + 1 end end
-    local count = HP.edit and "drag to change the order; x to remove; a name, to rename it" or tostring(n)
+    local count = HP.edit and "" or tostring(n)
     g:text(left + gfx.measure(folder_name(), "title") + 12,
            HEAD_Y - view.scroll + (gfx.height("title") - gfx.height()) // 2, count, theme.text_dim)
 
     if n == 0 and not HP.edit then
       g:text(left, top() - view.scroll,
-             "No favorites yet - the star in the address field keeps the page shown", theme.text_dim)
+             "No favorites", theme.text_dim)
     end
 
     local d = HP.drag and HP.drag.moved and HP.drag
@@ -535,7 +535,7 @@ return function(J)
 
     local add_top
     if #list == 0 and not HP.folder then
-      add_top = ui.button{ text = "Add the top sites", go = true }
+      add_top = ui.button{ text = "Add Top Sites", go = true }
       add_top.x, add_top.y = left, top() + 30 - view.scroll
       add_top.on_click = function()
         HP.add_top()

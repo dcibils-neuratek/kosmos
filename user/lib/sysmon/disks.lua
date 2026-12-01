@@ -52,7 +52,7 @@ local function inner_at(w) return w - LIST_W - 2 * L.page_side end
 
 M.LIST_W, M.LIST_TOP, M.DEV_H = LIST_W, LIST_TOP, DEV_H
 
-local KIND = { disk = "Disk", usb = "USB stick", share = "Share", mem = "Memory" }
+local KIND = { disk = "Disk", usb = "USB stick", share = "Share", mem = "RAM disk" }
 
 --
 -- **A drive's picture**, as the drawing has each kind: an SSD, a stick, a
@@ -151,12 +151,11 @@ function M.new(spec)
     y = y + L.group + 8
     m.progs = y
     y = y + (ROWS + 1) * ROW_H
-    m.foot = y + 10
 
     -- And at least as tall as the list of drives.
     local list_h = LIST_TOP + #S.drives * DEV_H + L.page_foot
 
-    self.h = math.max(m.foot + gfx.height() + L.page_foot, list_h)
+    self.h = math.max(y + L.page_foot, list_h)
     self.m = m
     self.drawn_drives = #S.drives
     return self.h
@@ -197,9 +196,9 @@ function M.new(spec)
       g:text(tx, y + 8 + gfx.height("heading"), ui.fitted(d.sub or "", room, "label"),
              theme.text_dim, theme.sunken, "label")
 
-      local said = S:slow(d.key) and "slow to answer"
+      local said = S:slow(d.key) and "Slow to answer"
                    or s.counts and ("%s read \u{b7} %s write"):format(rate(s.rin), rate(s.rout))
-                   or "says nothing of its reading and writing"
+                   or "No data"
 
       g:text(tx, y + 8 + gfx.height("heading") + gfx.height("label"), ui.fitted(said, room, "label"),
              theme.text_dim, theme.sunken, "label")
@@ -209,7 +208,7 @@ function M.new(spec)
       ui.history.draw(g, tx, y + DEV_H - 30, room, 20, s.history or {}, {
         mode = "mirrored", columns = S.columns, ground = theme.raised, radius = 4,
         colours = { theme.io_in, theme.io_out }, span = S.span,
-        names = { "reading", "writing" }, say = rate,
+        names = { "read", "write" }, say = rate,
       })
     end
   end
@@ -245,9 +244,9 @@ function M.new(spec)
     local cache = s.cache or ((hits + misses) > 0 and hits * 100 // (hits + misses) or nil)
 
     return {
-      { "A read takes", ms(s.read_ms or overall_read) },
-      { "A write takes", ms(s.write_ms or overall_write) },
-      { "Cache answered", cache and (cache .. "%") or "-" },
+      { "Read latency", ms(s.read_ms or overall_read) },
+      { "Write latency", ms(s.write_ms or overall_write) },
+      { "Cache hits", cache and (cache .. "%") or "-" },
       { "Read \u{b7} written", amount(c.read_bytes) .. " \u{b7} " .. amount(c.write_bytes) },
     }
   end
@@ -278,8 +277,8 @@ function M.new(spec)
     local hy = y + (ROW_H - gfx.height("label")) // 2
 
     g:text(col(1), hy, "Program", theme.text_dim, theme.window, "label")
-    g:text(col(3) - 12 - gfx.measure("Reading", "label"), hy, "Reading", theme.text_dim, theme.window, "label")
-    g:text(col(4) - 12 - gfx.measure("Writing", "label"), hy, "Writing", theme.text_dim, theme.window, "label")
+    g:text(col(3) - 12 - gfx.measure("Read", "label"), hy, "Read", theme.text_dim, theme.window, "label")
+    g:text(col(4) - 12 - gfx.measure("Write", "label"), hy, "Write", theme.text_dim, theme.window, "label")
     g:text(col(4), hy, "Last file", theme.text_dim, theme.window, "label")
     g:fill(x, y + ROW_H - 1, w, 1, theme.line_soft)
 
@@ -297,7 +296,7 @@ function M.new(spec)
     end
 
     if #list == 0 then
-      g:text(col(1), y + ROW_H + (ROW_H - gfx.height()) // 2, "Nothing has read or written it yet.",
+      g:text(col(1), y + ROW_H + (ROW_H - gfx.height()) // 2, "No activity",
              theme.text_dim, theme.window, "ui")
     end
   end
@@ -329,28 +328,27 @@ function M.new(spec)
     ui.meter_card(g, x, m.card, INNER, CARD_H, {
       picture = M.picture(d.kind, PIC), size = PIC, maker = KIND[d.kind] or "", model = d.name,
       facts = d.sub or d.path,
-      rates = { { rate(s.rin or 0), "reading, now", theme.io_in }, { rate(s.rout or 0), "writing, now", theme.io_out } },
+      rates = { { rate(s.rin or 0), "read", theme.io_in }, { rate(s.rout or 0), "write", theme.io_out } },
     })
 
     local most_in, most_out = peaks(s)
 
-    heading(g, x, m.heading, pace().heading, ("peak %s reading, %s writing"):format(rate(most_in), rate(most_out)))
+    heading(g, x, m.heading, pace().heading, ("peak %s read, %s write"):format(rate(most_in), rate(most_out)))
 
     local scale = ui.history.draw(g, x, m.graph, INNER, GRAPH_H, s.history or {}, {
       mode = "mirrored", columns = S.columns, ground = GROUND, span = S.span,
-      colours = { theme.io_in, theme.io_out }, names = { "reading", "writing" }, say = rate,
+      colours = { theme.io_in, theme.io_out }, names = { "read", "write" }, say = rate,
     })
 
     if scale > 0 then
-      g:text(x + 10, m.graph + 6, rate(scale) .. " reading", FAINT, GROUND, "label")
-      g:text(x + 10, m.graph + GRAPH_H - 6 - gfx.height("label"), rate(scale) .. " writing",
+      g:text(x + 10, m.graph + 6, rate(scale) .. " read", FAINT, GROUND, "label")
+      g:text(x + 10, m.graph + GRAPH_H - 6 - gfx.height("label"), rate(scale) .. " write",
              FAINT, GROUND, "label")
     end
 
     draw_totals(g, x, m.totals, s)
     heading(g, x, m.progs_heading, "Programs using it", programs_heading())
     draw_programs(g, x, m.progs)
-    g:text(x + 3, m.foot, pace().foot, theme.text_dim, theme.window, "ui")
   end
 
   --------------------------------------------------------------------------

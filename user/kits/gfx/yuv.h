@@ -94,4 +94,30 @@ void gfx_i420_scalar(uint32_t *dst, unsigned long pitch, const uint8_t *y,
                      long u_stride, long v_stride, unsigned width,
                      unsigned height, const struct gfx_yuv_matrix *m);
 
+/*
+ * **The screen's pixels into three planes, 4:2:0** - the Screen Recorder's
+ * frames for the encoder (`docs/screenrecord.md`, R1). `src` is 0xffRRGGBB,
+ * `pitch` bytes a row; the rectangle `x`, `y`, `w`, `h` is in the planes'
+ * pixels, every one even, and `half` takes each from two by two of the
+ * source's, so the source's rectangle is twice as wide and tall.
+ *
+ * BT.709 in studio range when `bt709`, BT.601 otherwise: the Media Kit
+ * reads a film without a colour description as 709 from 720 lines up, so
+ * the recorder asks for what it will be read as. Averages are bytes'
+ * rounded halves - two rows, then two columns - and colour is taken from a
+ * pixel's average, so every sum fits sixteen bits and a vector lane. The
+ * scalar path is the specification and `tools/test_record.c` holds the
+ * vector one to it.
+ */
+void gfx_bgra_i420(uint8_t *y, uint8_t *u, uint8_t *v, unsigned y_stride,
+                   unsigned uv_stride, const uint32_t *src,
+                   unsigned long pitch, unsigned x, unsigned y0, unsigned w,
+                   unsigned h, bool half, bool bt709);
+
+void gfx_bgra_i420_scalar(uint8_t *y, uint8_t *u, uint8_t *v,
+                          unsigned y_stride, unsigned uv_stride,
+                          const uint32_t *src, unsigned long pitch,
+                          unsigned x, unsigned y0, unsigned w, unsigned h,
+                          bool half, bool bt709);
+
 #endif /* KOSMOS_GFX_YUV_H */

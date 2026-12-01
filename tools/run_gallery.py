@@ -88,10 +88,10 @@ def with_telnet():
 GLASS = (
     'local theme = use("/Kosmos/Libraries/theme.lua")\n'
     'local themes = use("/Kosmos/Libraries/themes.lua")\n'
-    'local look = theme.read(themes.liquidglass, "light")\n'
+    'local look = theme.read(themes.night, "dark")\n'
     'local colours = {}\n'
     'for _, k in ipairs(theme.tokens) do colours[k] = look[k] end\n'
-    'fs.send("/Running/wm", { type = "wallpaper", path = "wallpaper/paint-storm.jpg" })\n'
+    'fs.send("/Running/wm", { type = "wallpaper", path = "wallpaper/kosmos-nebula.jpg" })\n'
     'fs.send("/Running/wm", { type = "wallpaper_fit", fit = "fill" })\n'
     'local r = fs.send("/Running/wm", { type = "theme", palette = colours })\n'
     'print("GALLERYGLASS " .. tostring(r and r.ok))\n')
@@ -420,7 +420,7 @@ def main():
 
         if "wm: the wallpaper's glass, " not in guest.seen[mark:]:
             print(guest.seen[mark:][-3000:], file=sys.stderr)
-            raise Failure("the desktop in Liquid Glass made no glass in two minutes")
+            raise Failure("the desktop in Night made no glass in two minutes")
 
         time.sleep(args.settle)
         guest.mouse_to((width - 30) * ABS // width, (height - 30) * ABS // height)

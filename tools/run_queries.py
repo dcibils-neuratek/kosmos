@@ -208,7 +208,7 @@ def main():
             'local n, flat = 0, 0 for _, x in ipairs(fs.list("/Kosmos/Libraries") or {}) do '
             'if x == "luacheck" then n = n + 1 end if x:find("/") then flat = flat + 1 end end '
             'print("K-THEMES", table.concat(fs.list("/Kosmos/Themes") or {}, ","), '
-            'kind("/Kosmos/Themes/Plex.theme"), kind("/Kosmos/Libraries/ui.lua"), '
+            'kind("/Kosmos/Themes/Studio.theme"), kind("/Kosmos/Libraries/ui.lua"), '
             'kind("/Kosmos/Libraries/luacheck"), n, flat)',
 
             'local n = 0 for _, x in ipairs(fs.list("/Kosmos/Kits") or {}) do '
@@ -392,7 +392,7 @@ def main():
              "its title, a picture read whole - or it took a write"),
             ("K-DESKBAR", "Demos,Development,Games,Graphics & 3D,Internet,Media,Preferences,System,Work launcher "
                           "/Kosmos/Apps/tracker.lua tracker directory "
-                          "launcher true true true true [System Monitor] [true] [About This Machine] "
+                          "launcher true true true true [System Monitor] [true] [This Machine] "
                           "/Kosmos/Apps/JetSki/jetski.lua /Kosmos/Documentation/cheatsheet.html [Cheat Sheet]",
              "/Kosmos/Deskbar was not the shipped menu - its nine sections, "
              "Tracker a launcher of its own path and picture, Documentation a "

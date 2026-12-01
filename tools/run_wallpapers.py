@@ -8,7 +8,7 @@ in /home/wallpapers and the ones added by the user". A `/Home` holding a
 picture in `/Home/Wallpapers` and another in `/Home/Photos`, Preferences
 opened on Appearance, and:
 
-  - the row's cards: None, the folder's picture, the twelve Kosmos carries,
+  - the row's cards: None, the folder's picture, the six Kosmos carries,
     and Choose a picture... last;
   - thumbnails made by the window manager, each once, at 150 by 94;
   - a click on the folder's picture making it the wallpaper;
@@ -54,8 +54,8 @@ def main():
     os.makedirs(os.path.join(folder, "Wallpapers"))
     os.makedirs(os.path.join(folder, "Photos"))
     walls = os.path.join(ROOT, "assets", "wallpapers")
-    shutil.copy(os.path.join(walls, "cloud-pigment.jpg"), os.path.join(folder, "Wallpapers", "mine.jpg"))
-    shutil.copy(os.path.join(walls, "dusk-ribbon.jpg"), os.path.join(folder, "Photos", "sunset.jpg"))
+    shutil.copy(os.path.join(walls, "kosmos-orbit.jpg"), os.path.join(folder, "Wallpapers", "mine.jpg"))
+    shutil.copy(os.path.join(walls, "kosmos-horizon.jpg"), os.path.join(folder, "Photos", "sunset.jpg"))
     sunset_size = os.path.getsize(os.path.join(folder, "Photos", "sunset.jpg"))
     made = subprocess.run([sys.executable, os.path.join(HERE, "homeimage.py"), folder, disk, "64"],
                           capture_output=True, text=True)
@@ -117,7 +117,7 @@ def main():
                                r"(\d+),(\d+); choose at (\d+),(\d+)", guest.seen[mark:]))[-1]
         rx, ry, count, sx, sy, cx, cy = (int(v) for v in row.groups())
         wx, wy = int(win.group(1)), int(win.group(2))
-        check(count == 35, "the row did not hold None, the folder's one, the twelve carried, "
+        check(count == 29, "the row did not hold None, the folder's one, the six carried, "
               "the twenty colours and Choose a picture...: %d cards" % count)
 
         # The thumbnails of the cards in view, each made once, at 150 by 94.

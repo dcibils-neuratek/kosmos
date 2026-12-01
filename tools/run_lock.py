@@ -190,7 +190,7 @@ def main():
         typed(guest, HINT)
         guest.sendkey("ret")
         set_ = wait_line(guest, r"wm: a password set for this machine, for ([^,\s]+), "
-                                r"with the picture (\S+)", mark, 90)
+                                r"with the picture ([^,\s]+)", mark, 90)
         check(set_ is not None and set_.group(1) == USER,
               "the sheet did not set a password for the user name its full name makes",
               guest.seen[mark:])
@@ -235,9 +235,8 @@ def main():
         check(fur > 500, "the lock does not show the person's picture (%d pixels of the cat)" % fur)
 
         # 4. Keys to the lock: a wrong password, and capture keys.
+        # The name comes filled in, the password field focused (D16).
         mark = len(guest.seen)
-        typed(guest, USER)
-        guest.sendkey("tab")
         typed(guest, "wrong-one")
         guest.sendkey("ret")
         first = wait_line(guest, r"wm: the lock: a wrong password, (\d+) in a row", mark, 90)

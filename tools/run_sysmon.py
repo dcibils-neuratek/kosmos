@@ -23,9 +23,8 @@ shows, and a process for its End to end.
   contract made into a check that is never deleted; each later step widens
   `ROWS`.
 - **QEMU's absences**: no GPU tile and no GPU row in the sidebar, in the
-  driver's words; the GPU page's "No GPU this driver knows" and "Under
-  QEMU there is no Intel GPU to watch." (row 59, GPU Monitor's words,
-  moved here from `run_gpumon.py`) and its power and temperature not
+  driver's words; the GPU page's "No supported GPU" with the driver's
+  "no GPU this driver knows" (row 59) and its power and temperature not
   measured; no battery; and "not measured on this machine" for every heat
   and speed row, on the CPU page, the Overview and Heat and power, for
   each core's temperature, and for TjMax, PL1, its window and PL2, which
@@ -299,8 +298,7 @@ def first_wrong(page, got):
     return ["the %s page was not shown: %r" % (page, got)]
 
 
-NO_GPU = "No GPU this driver knows"
-NO_GPU_HERE = "Under QEMU there is no Intel GPU to watch."
+NO_GPU = "No supported GPU"
 
 
 def gpu_absent_wrong(said, side, gpu_temperature):
@@ -309,7 +307,7 @@ def gpu_absent_wrong(said, side, gpu_temperature):
     out = []
     v = said.get((59, "gpu")) or ""
 
-    if NO_GPU not in v or "no GPU this driver knows" not in v or NO_GPU_HERE not in v:
+    if NO_GPU not in v or "no GPU this driver knows" not in v:
         out.append("the GPU page did not say there is no GPU in GPU Monitor's words: %r" % v)
 
     if said.get((54, "gpu")) != UNMEASURED:
@@ -796,7 +794,7 @@ def history_wrong(one, ten, spans):
         if (b - a) % 86400 != 10:
             wrong.append("ten minutes' column spans %d s, not 10: %r" % ((b - a) % 86400, ten))
 
-    want = ["10 min, the last 10 minutes", "1 hour, the last hour", "1 min, the last minute"]
+    want = ["10 min, last 10 minutes", "1 hour, last hour", "1 min, last minute"]
 
     if spans != want:
         wrong.append("the history's choices said %r, not %r" % (spans, want))
@@ -858,7 +856,7 @@ def controls(text, said, doc, temperatures, tiles, gpu_why, battery, cost, pace_
             bitten.append("game mode never heard was not caught")
 
     for page, got in firsts:
-        other = "4 processors · 23% busy"
+        other = "4 cores · 23% busy"
         if not first_wrong(page, other):
             bitten.append("the CPU page shown for %s was not caught" % page)
 
@@ -883,7 +881,7 @@ def controls(text, said, doc, temperatures, tiles, gpu_why, battery, cost, pace_
     # The GPU's absence, each part of it broken.
     if gpu_temperature is not None:
         broken = dict(said)
-        broken[(59, "gpu")] = (said.get((59, "gpu")) or "").replace(NO_GPU_HERE, "")
+        broken[(59, "gpu")] = (said.get((59, "gpu")) or "").replace(NO_GPU, "")
         if not gpu_absent_wrong(broken, side, gpu_temperature):
             bitten.append("the GPU page without QEMU's sentence was not caught")
 
@@ -985,7 +983,7 @@ def selftest():
         if n == 54:
             value = UNMEASURED
         if n == 59:
-            value = "%s: no GPU this driver knows. %s" % (NO_GPU, NO_GPU_HERE)
+            value = "%s; no GPU this driver knows." % NO_GPU
         if n == 96:
             value = "4 lanes, 4 read, 512 ticks each"
         if n == 97:
@@ -1062,7 +1060,7 @@ def selftest():
     # number missing, a choice the window never said.
     one = "14:02:31 \u00b7 kernel 3%, user 21%"
     ten = "14:02:30 to 14:02:40 \u00b7 kernel 4%, user 18% \u00b7 busiest 92%"
-    spans = ["10 min, the last 10 minutes", "1 hour, the last hour", "1 min, the last minute"]
+    spans = ["10 min, last 10 minutes", "1 hour, last hour", "1 min, last minute"]
     failed += history_wrong(one, ten, spans)
     for bad in ((ten, ten, spans),
                 (one, "14:02:00 to 14:03:00 \u00b7 kernel 4%, user 18%", spans),
@@ -1233,7 +1231,7 @@ def main():
             mark = len(guest.seen)
             click(ox + x + w // 2, oy + y + 20)
             got = said("sysmon: page cpu shown: ", mark, 10)
-            check(got is not None and re.fullmatch(r"\d+ processors? · \d+% busy", got),
+            check(got is not None and re.fullmatch(r"\d+ cores? · \d+% busy", got),
                   "a click on the CPU tile did not show the CPU page: %r" % got)
 
         # The Memory and Heat and power pages (S6): each by its tile on the
@@ -1275,7 +1273,7 @@ def main():
                 check(False, "the sidebar has no %s row" % page)
 
         for page, want in (("overview", r"tiles cpu, .*busiest"),
-                           ("cpu", r"\d+ processors? · \d+% busy")):
+                           ("cpu", r"\d+ cores? · \d+% busy")):
             if page not in side:
                 continue
 
@@ -1315,9 +1313,9 @@ def main():
         time.sleep(6)
         at = menu(1)
 
-        for row, pace, words, wait in ((0, 0.5, "update every 0.5 s, the last 30 seconds", 6),
-                                       (2, 2, "update every 2 s, the last 2 minutes", 12),
-                                       (1, 1, "update every 1 s, the last minute", 8)):
+        for row, pace, words, wait in ((0, 0.5, "update every 0.5 s, last 30 seconds", 6),
+                                       (2, 2, "update every 2 s, last 2 minutes", 12),
+                                       (1, 1, "update every 1 s, last minute", 8)):
             if at is None:
                 break
 
@@ -1333,7 +1331,7 @@ def main():
         # The processor said once and whole, its chip 64 square with the
         # maker's word on the lid, and its features without what QEMU has not.
         named = said("sysmon: processor ", start, 5)
-        check(named is not None and named.count("|") == 2 and "processor" in named,
+        check(named is not None and named.count("|") == 2 and "core" in named,
               "System Monitor did not name its processor in a card: %r" % named)
 
         chip = said("sysmon: chip ", start, 5)

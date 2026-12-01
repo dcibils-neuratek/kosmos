@@ -83,7 +83,7 @@ local function folder_items(items, how)
     end
   end
 
-  if #out == 0 then out[1] = { text = "(nothing here)" } end
+  if #out == 0 then out[1] = { text = "Empty", disabled = true } end
 
   return out
 end
@@ -136,7 +136,7 @@ function M.items(sections, how)
   end
 
   if #items == 0 then
-    items[1] = { text = "(no " .. menudata.HOME .. ")" }
+    items[1] = { text = "Empty", disabled = true }
   end
 
   --

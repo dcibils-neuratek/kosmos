@@ -278,7 +278,7 @@ local function also(list, now, say)
     if x ~= now then out[#out + 1] = say(x) end
   end
 
-  return #out > 0 and ("also " .. table.concat(out, ", ")) or "only"
+  return #out > 0 and ("Also " .. table.concat(out, ", ")) or ""
 end
 
 local TILE_GAP = 8
@@ -331,7 +331,7 @@ local function tiles()
     end
 
     if fmt.rate > 0 and d.rate and d.rate ~= fmt.rate then
-      g:text(0, TILE_H + 6, ("Mixed at %s, converted to %s here"):format(khz(fmt.rate), khz(d.rate)),
+      g:text(0, TILE_H + 6, ("Resampled %s \u{2192} %s"):format(khz(fmt.rate):gsub(" kHz", ""), khz(d.rate)),
              theme.text_dim, nil, "ui")
     end
   end
@@ -382,7 +382,7 @@ local header = ui.header{
     -- giving it a voice of its own would make it a participant in what it
     -- is meant to be showing.
     --
-    ui.button{ text = "Test tone", hidden = (fmt.period == 0),
+    ui.button{ text = "Test Tone", hidden = (fmt.period == 0),
                on_click = function()
                  fs.send("/Running/wm", { type = "launch", program = "beep",
                                       args = "440 3000" })
@@ -459,8 +459,7 @@ local function rebuild()
   for _, row in ipairs(playing) do row.name_w = name_w end
 
   if #playing == 0 then
-    playing[1] = { label = "Nothing is playing",
-                   note = "Test tone plays three seconds of A." }
+    playing[1] = { label = "Nothing is playing" }
   end
 
   local output = {}
@@ -520,9 +519,7 @@ if fmt.period == 0 then
   -- No device is a sentence in the middle of the page, as Video's empty
   -- state is - not a card with nothing in it.
   --
-  local lines = { { "No sound device", "label", "text" },
-                  { "This machine has nothing the system can play through.",
-                    "text", "text_dim" } }
+  local lines = { { "No sound device", "label", "text" } }
   local step = gfx.height("text") + 6
   local y = L.head + (H - L.head - #lines * step) // 2
 

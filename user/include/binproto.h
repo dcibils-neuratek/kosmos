@@ -72,7 +72,7 @@
 #define BIN_NEEDS_MAX   20u       /* authorities one program may declare */
 #define BIN_ICON_MAX    32u       /* `notifications` is thirteen */
 #define BIN_OPENS_MAX   40u       /* `kosmos: opens`, a line of types */
-#define BIN_TITLE_MAX   32u       /* `kosmos: name`, "About This Machine" */
+#define BIN_TITLE_MAX   32u       /* `kosmos: name`, "This Machine" */
 #define BIN_CHUNK     1568u       /* source bytes, or 24 names, per reply */
 
 struct bin_request {

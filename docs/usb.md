@@ -787,8 +787,8 @@ So does `usb_decode_mouse_report` now, and it is the whole of the change:
   Minimum is negative (5.8).
 - **Report IDs**: once one appears every report starts with its ID, so
   offsets are kept for each ID, and the mouse is the first report with both
-  X and Y. A report under another ID - a consumer control's volume keys, say -
-  is skipped when it arrives.
+  X and Y. A report under another ID is skipped when it arrives; a
+  keyboard's volume keys are read from an interface of their own (9d).
 - **Refused rather than guessed**: an item running past the end, a Pop with
   nothing pushed or a Push too deep, ID 0, a report over 65535 bits, and X or
   Y that is absolute - a tablet, which the pointer takes from no driver - or
@@ -2008,6 +2008,100 @@ driver.
   typed on it**, a key at a time through QEMU's monitor, and running.
   **Controls**, two: the keyboard interface walked past gives a mouse again;
   and a pushed key that makes no character types nothing at the prompt.
+
+### 9d: its media keys
+
+**Diego, 1 December 2026: "why does the volume keys on the keboard wont
+work in kosmos?"** Because 9c read one interface. A keyboard sends its
+letters on the boot interface and its mute, volume, play and next keys on a
+second HID interface, as Consumer page usages (HID Usage Tables 15), and
+the driver never looked at the second one. The Apple keyboard at the top of
+9c is the same shape, and so is a keyboard with a Mac and a Windows mode in
+either mode.
+
+**The second interface is read by its Report descriptor**, since nothing
+about it is fixed the way the boot report is. `usb_decode_hid_interfaces`
+lists a configuration's HID interfaces with their IN endpoints; once the
+keyboard is running, each of the others has its Report descriptor asked
+for, printed (so a keyboard whose keys are not found shows why), and handed
+to `usb_decode_media_report`. The first that lays out a Consumer usage, or
+Apple's Fn (vendor page 0xFF, usage 3), is used.
+
+**A descriptor lays its keys out one of two ways**, and both are read:
+
+- **as bits**, one per usage, a key down while its bit is 1;
+- **as a list**, Usage Minimum to Maximum with a logical range, each slot
+  holding the usage of a key that is down, as a boot keyboard's six do.
+
+The usages Kosmos has a key for go out as the key codes the window manager
+already handles: mute 113, volume down 114, up 115, play/pause 164, next
+163, previous 165, stop 166. The report is compared with the one before it,
+as the typing is, and what is held is let go when the keyboard goes.
+
+**Its endpoint is added with a second Configure Endpoint** (xHCI 4.6.6):
+the slot context's last endpoint raised if it must be, the new endpoint's
+context filled the way the first one's was, and only the slot and that
+endpoint flagged in the input control context. Its ring and its reports
+use the two device pages a keyboard otherwise leaves empty, the ones an
+Xbox One pad uses for what it sends.
+
+**An Apple keyboard's top row** sends F7 to F12, and on a Mac the computer
+decides they are media keys unless Fn is held. For a keyboard whose vendor
+is Apple's, 05ac, the driver does the same: F7 previous, F8 play, F9 next,
+F10 mute, F11 and F12 the volume. What a key went down as is what it comes
+up as, whatever Fn did in between. Any other keyboard's F-keys are F-keys.
+
+**Unplugging a keyboard now lets go of its keys** in `detach`, which until
+this only a failed report did.
+
+**Brightness, search, back, home, voice command and "every window"** are
+read as well (Consumer 6F, 70, 221, 224, 223, CF and 29F), as evdev's 225,
+224, 217, 158, 172, 582 and 120. They reach the window manager, which does
+nothing with them yet; a monitor's brightness would need DDC/CI. **A usage
+with no key of ours is named once** in the log, `a media key Kosmos has no
+code for, Consumer usage 0x...`, so one boot with a keyboard says what its
+unmarked keys send.
+
+#### Where play, next and previous go
+
+Diego, 1 December 2026: yes to "Should play, next and previous go to
+whatever is playing?". The window manager takes 163 to 166 before any
+window, as it takes the volume, and sends a `media` event - `play`,
+`next`, `previous` or `stop` - to one window:
+
+1. the one whose audio stream is making a noise, by the stream's name
+   (`Music`, `Video`) against the windows' titles and program names;
+2. then one that has a stream at all;
+3. then Music, if it is open;
+4. then the window in front.
+
+The UI kit calls `win:on_media(action)`. Music plays, pauses, skips and
+goes back; Video plays and pauses, and moves ten seconds for next and
+previous. A stream's name is the program's own word and nothing checks
+it, so a program could take the keys by naming its stream `Music`. What
+it gets is four key presses, which the window in front would otherwise
+have had.
+
+The PS/2 keyboard sends the same keys, e0 19, e0 10, e0 22 and e0 24
+(`hal/pc/i8042.c`), which is how a suite presses them.
+
+### How it is tested
+
+- `test_usbdecode`, on the host: a Consumer list under report ID 2 with
+  16-bit slots; a descriptor of bits with System Control under ID 1 and the
+  Consumer keys and Apple's Fn under ID 3; ID 0 refused; QEMU's mouse
+  descriptor read as no media keys; the Apple F-key table; and a two-
+  interface keyboard's configuration listed. 166 checks.
+- `run_x86.py`'s `usb_keyboard` still passes: QEMU's `usb-kbd` has one
+  interface, so the driver says it found no media keys and types as before.
+  No QEMU device sends Consumer usages, so the media endpoint itself is
+  proved on the M700, from the descriptor the driver prints.
+- `run_mediakeys.py`, six: next and play from QEMU's keyboard reach a
+  window called Music behind a Terminal, and the window manager says it
+  chose it as the one open; stop reaches it too; none arrives as a raw key
+  as well; and with Music closed, play goes to the window in front. The
+  choice by a stream making a noise needs a sound device the suite does not
+  give the machine.
 
 ## 10. Step 7: Ethernet
 

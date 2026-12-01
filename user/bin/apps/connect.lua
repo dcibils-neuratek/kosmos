@@ -122,7 +122,7 @@ end
 
 local address = ui.field{ x = PAD, y = 0, w = W - 2 * PAD,
                           text = files.words(args)[1] or "",
-                          hint = "smb://192.168.1.38/Projects" }
+                          hint = "smb://server/share" }
 
 local half = (W - 2 * PAD - GAP) // 2
 local account = ui.field{ x = PAD, y = 0, w = half, text = "", hint = "name" }
@@ -132,7 +132,7 @@ local password = ui.field{ x = PAD + half + GAP, y = 0, w = half, text = "",
 -- Ticked unless it is unticked: once the server takes the password, the
 -- keyring keeps it and the share connects when Kosmos starts (K5).
 local remember = ui.checkbox{ x = PAD, y = 0,
-                              text = "Remember in this machine\u{2019}s keyring",
+                              text = "Remember password",
                               checked = true }
 
 -- What the keyring keeps for the address that answered: its account, or
@@ -163,10 +163,7 @@ local body = ui.view{ x = 0, y = 0, w = W, h = H }
 local layout = {}
 local said_who, said_who_lines = nil, nil   -- the remembered account, wrapped
 
-local NOTE = "An address, or a name: 192.168.1.38, diego-mac. A share after "
-             .. "the slash, or choose one once it answers."
-local KEYRING = "Kept sealed, and shown in Passwords. The share connects "
-                .. "when Kosmos starts."
+local KEYRING = "Connects again when Kosmos starts."
 
 function place()
   local y = 16
@@ -175,10 +172,7 @@ function place()
   layout.server = y
   y = y + gfx.height("text") + 6
   address.y = y
-  y = y + address.h + 6
-  layout.note = y
-  layout.note_lines = ui.wrapped(NOTE, W - 2 * PAD)
-  y = y + #layout.note_lines * lh + 12
+  y = y + address.h + 12
 
   local shown = math.min(#recent, 3)
 
@@ -267,9 +261,6 @@ function body:draw(g)
 
   dim(PAD, layout.server, "Server", "text")
 
-  for i, line in ipairs(layout.note_lines) do
-    dim(PAD, layout.note + (i - 1) * gfx.height(), line)
-  end
 
   -- The recent ones: a card of rows, each the address and when.
   if layout.recent then
@@ -336,8 +327,7 @@ function body:draw(g)
   -- Wrapped when the account it names changes, not on every paint.
   if who and who ~= said_who then
     said_who = who
-    said_who_lines = ui.wrapped("Remembered: signs in as " .. who
-                                .. " with nothing to type.", W - 2 * PAD - 26)
+    said_who_lines = ui.wrapped("Password saved for " .. who, W - 2 * PAD - 26)
   end
 
   local lines = who and said_who_lines or layout.keyring_lines or { KEYRING }
@@ -360,7 +350,7 @@ local function begin_connect(share)
   local server, typed_share = netshares.split(address.text)
 
   if not server then
-    say("refused", "Type an address first: smb://192.168.1.38/Projects")
+    say("refused", "Type an address first.")
     return
   end
 
@@ -372,7 +362,7 @@ local function begin_connect(share)
   server = reach(server)
 
   if account.text == "" then
-    say("refused", "A name is needed: guests are not let in.")
+    say("refused", "Type a name. Guests are not allowed.")
     win:focus_on(account)
     return
   end

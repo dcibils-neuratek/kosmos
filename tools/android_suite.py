@@ -154,7 +154,7 @@ def open_android(guest, port, app, screen):
 def set_up(guest, at, check, app):
     """The window's first run, said as it goes: its disk made, Alpine and
     Waydroid installed, and Linux booted from the disk into `cage`."""
-    check(until(guest, r"linux: Making Linux's disk, %d of %d MB" % (DISK_MB, DISK_MB), at, 1200)
+    check(until(guest, r"linux: Creating disk, %d of %d MB" % (DISK_MB, DISK_MB), at, 1200)
           is not None, "the window did not make Android's disk: %r" % guest.seen[-800:])
     check(until(guest, r"linux: set up", at, 3600) is not None,
           "Alpine and Waydroid were not installed onto Android's disk: %r" % guest.seen[-2000:])

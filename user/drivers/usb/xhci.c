@@ -433,10 +433,34 @@ struct mouse {
      */
     bool          keyboard;
     uint8_t       was[8];
-    uint16_t      held[8];
+    uint16_t      held[16];
     unsigned      holding;
     unsigned long keys;                 /* changes pushed, for its last line */
     unsigned long refused;              /* of them, refused by a full queue */
+
+    /*
+     * **And its media keys** (`usb.md` 9d): the keyboard's second HID
+     * interface, read on an endpoint of its own beside the typing - mute,
+     * the volume, play, next and previous, laid out by its Report
+     * descriptor. `media_dci` is 0 when it has none this reads.
+     *
+     * **An Apple keyboard's top row** is its media keys unless Fn is held,
+     * as a Mac has it: the keyboard sends F7 to F12 and the computer decides.
+     * `apple_sent` is what each of those six went down as, so it comes up as
+     * the same key even if Fn changed in between.
+     */
+    unsigned      media_dci;
+    unsigned      media_length;
+    bool          media_reading;
+    unsigned long media_keys;
+    struct ring   media_ring;
+    uint8_t      *media;
+    uint64_t      media_bus;
+    struct usb_media_report media_layout;
+    struct usb_media_held media_held;
+    bool          apple;
+    uint16_t      apple_sent[6];
+    uint16_t      media_named[8];       /* unknown usages already said */
 
     /*
      * **An Xbox One or Series pad** (`xone`) is spoken to as well: its
@@ -2476,6 +2500,8 @@ static void keyboard_release(struct mouse *m)
 
     m->holding = 0;
     memset(m->was, 0, sizeof(m->was));
+    memset(&m->media_held, 0, sizeof(m->media_held));
+    memset(m->apple_sent, 0, sizeof(m->apple_sent));
 }
 
 static void keyboard_hold(struct mouse *m, uint16_t code, bool down)
@@ -2495,6 +2521,38 @@ static void keyboard_hold(struct mouse *m, uint16_t code, bool down)
     if (down && m->holding < sizeof(m->held) / sizeof(m->held[0])) {
         m->held[m->holding++] = code;
     }
+}
+
+/*
+ * **An Apple keyboard's F7 to F12, as the media keys printed on them**,
+ * unless Fn is held (`usb_decode_apple_fkey`). What a key went down as is
+ * what it comes up as.
+ */
+static unsigned apple_slot(uint16_t code)
+{
+    return code >= 65u && code <= 68u ? code - 65u     /* F7 to F10 */
+         : code == 87u ? 4u : code == 88u ? 5u : 6u;    /* F11, F12 */
+}
+
+static uint16_t apple_top_row(struct mouse *m, uint16_t code, bool down)
+{
+    uint16_t media = usb_decode_apple_fkey(code);
+    unsigned k = apple_slot(code);
+    uint16_t sent;
+
+    if (media == 0 || k >= 6u) {
+        return code;
+    }
+
+    if (down) {
+        sent = m->media_held.fn ? code : media;
+        m->apple_sent[k] = sent;
+        return sent;
+    }
+
+    sent = m->apple_sent[k] != 0 ? m->apple_sent[k] : code;
+    m->apple_sent[k] = 0;
+    return sent;
 }
 
 /*
@@ -2519,6 +2577,11 @@ static void keyboard_report(struct controller *c, unsigned slot, unsigned got)
                         changes, sizeof(changes) / sizeof(changes[0]));
 
     for (i = 0; i < n; i++) {
+        if (m->apple) {
+            changes[i].code = apple_top_row(m, changes[i].code,
+                                            changes[i].down != 0);
+        }
+
         keyboard_hold(m, changes[i].code, changes[i].down != 0);
 
         /* Refused when the kernel's queue of key events is full: said, the
@@ -2572,6 +2635,115 @@ static void keyboard_report(struct controller *c, unsigned slot, unsigned got)
  */
 static bool mouse_fault;
 
+/* A request for one media report, as `ask_for_report` is for the typing. */
+static void ask_for_media(struct controller *c, unsigned slot)
+{
+    struct mouse *m = &c->mouse[slot];
+
+    (void)ring_push(&m->media_ring, (uint32_t)m->media_bus,
+                    (uint32_t)(m->media_bus >> 32), m->media_length,
+                    TRB_TYPE(TRB_NORMAL) | TRB_ISP | TRB_IOC);
+    mmio_write32(c->doorbells + 4u * slot, m->media_dci);
+}
+
+/*
+ * **A media key Kosmos has no code for, named once**, so one boot with a
+ * keyboard says what its unmarked keys send (`usb.md` 9d).
+ */
+static void unknown_media(struct controller *c, struct mouse *m,
+                          uint16_t usage, struct say_line *line)
+{
+    unsigned i;
+
+    for (i = 0; i < 8u; i++) {
+        if (m->media_named[i] == usage) {
+            return;
+        }
+
+        if (m->media_named[i] == 0) {
+            m->media_named[i] = usage;
+            break;
+        }
+    }
+
+    about(line, c);
+    say_text(line, " port ");
+    say_dec(line, m->port);
+    say_text(line, ": a media key Kosmos has no code for, Consumer usage ");
+    say_text(line, "0x");
+    say_hex(line, usage, 3);
+    say_send(console, line);
+}
+
+/*
+ * **A media report, as key changes** (`usb_decode_media_changes`), pushed as
+ * the typing's are and held with them, so an unplugged keyboard lets go of
+ * its volume key too. A report that fails stops the media keys, and says so;
+ * the typing goes on.
+ */
+static void media_report(struct controller *c, unsigned slot,
+                         const uint32_t *event)
+{
+    struct mouse *m = &c->mouse[slot];
+    struct usb_key_change changes[USB_MEDIA_HELD * 2u];
+    struct say_line line;
+    uint32_t code = TRB_CODE_OF(event[2]), left = TRB_LEFT_OF(event[2]);
+    unsigned n, i;
+
+    if (!m->media_reading) {
+        return;
+    }
+
+    if (code != CC_SUCCESS && code != CC_SHORT_PACKET) {
+        m->media_reading = false;
+
+        for (i = 0; i < m->media_held.n; i++) {
+            keyboard_hold(m, m->media_held.code[i], false);
+            (void)kosmos_key_push(m->media_held.code[i], 0);
+        }
+
+        memset(&m->media_held, 0, sizeof(m->media_held));
+        about(&line, c);
+        say_text(&line, " port ");
+        say_dec(&line, m->port);
+        say_text(&line, ": the media keys' report failed: ");
+        say_text(&line, completion_name(code));
+        say_text(&line, "; they are not read again until it is plugged in again");
+        say_send(console, &line);
+        return;
+    }
+
+    if (left < m->media_length) {
+        n = usb_decode_media_changes(&m->media_layout, m->media,
+                                     m->media_length - left, &m->media_held,
+                                     changes, sizeof(changes) / sizeof(changes[0]));
+
+        for (i = 0; i < n; i++) {
+            keyboard_hold(m, changes[i].code, changes[i].down != 0);
+            (void)kosmos_key_push(changes[i].code, changes[i].down);
+        }
+
+        if (n > 0 && m->media_keys == 0) {
+            about(&line, c);
+            say_text(&line, " port ");
+            say_dec(&line, m->port);
+            say_text(&line, ": the first media key: ");
+            say_dec(&line, changes[0].code);
+            say_text(&line, changes[0].down ? " down" : " up");
+            say_send(console, &line);
+        }
+
+        m->media_keys += n;
+
+        if (m->media_held.unknown != 0) {
+            unknown_media(c, m, m->media_held.unknown, &line);
+            m->media_held.unknown = 0;
+        }
+    }
+
+    ask_for_media(c, slot);
+}
+
 static void take_report(struct controller *c, const uint32_t *event)
 {
     unsigned slot = TRB_SLOT_OF(event[3]);
@@ -2586,6 +2758,12 @@ static void take_report(struct controller *c, const uint32_t *event)
     }
 
     m = &c->mouse[slot];
+
+    if (m->keyboard && m->media_dci != 0
+        && TRB_ENDPOINT_OF(event[3]) == m->media_dci) {
+        media_report(c, slot, event);
+        return;
+    }
 
     if (!m->reading || TRB_ENDPOINT_OF(event[3]) != m->dci) {
         return;
@@ -7799,6 +7977,117 @@ static bool usable(enum usb_config_kind kind)
  * **A stick** - mass storage, SCSI over Bulk-Only - goes to `use_stick`, and
  * mass storage it cannot speak to is said.
  */
+/*
+ * **A keyboard's media keys** (`usb.md` 9d): its other HID interfaces, in
+ * order, each Report descriptor asked for and read until one lays out the
+ * Consumer page or Apple's Fn - then that interface's endpoint added to the
+ * configured device with a second Configure Endpoint (4.6.6: the slot and the
+ * new endpoint added, nothing dropped), its ring and its reports on the two
+ * pages of the device's own a keyboard does not use. Every descriptor read
+ * is said, so a keyboard whose keys are not found shows why.
+ */
+static void use_media(struct controller *c, struct device *d,
+                      const struct usb_hid_interface *hid, unsigned nhid,
+                      unsigned keyboard, uintptr_t page, struct say_line *line)
+{
+    struct mouse *m = &c->mouse[d->slot];
+    uint32_t done[4];
+    uint32_t *icc, *slot, *ep;
+    unsigned i, dci, last, payload;
+    const struct usb_hid_interface *h = NULL;
+
+    for (i = 0; i < nhid; i++) {
+        if (hid[i].interface == keyboard || hid[i].report_length == 0
+            || hid[i].report_length > PAGE || hid[i].packet > PAGE
+            || !control_in(c, d, GET_HID_DESCRIPTOR, DESC_REPORT,
+                           hid[i].interface, hid[i].report_length)) {
+            continue;
+        }
+
+        say_descriptor(c, d->port, "its other interface's Report descriptor",
+                       d->buffer, hid[i].report_length, 128u, line);
+        usb_decode_media_report(d->buffer, hid[i].report_length,
+                                &m->media_layout);
+
+        if (m->media_layout.ok) {
+            h = &hid[i];
+            break;
+        }
+    }
+
+    if (h == NULL) {
+        about(line, c);
+        say_text(line, " port ");
+        say_dec(line, d->port);
+        say_text(line, m->apple ? ": no media keys of its own; F7 to F12 are"
+                                  " them, as on a Mac"
+                                : ": no media keys this reads");
+        say_send(console, line);
+        return;
+    }
+
+    dci = 2u * h->endpoint + 1u;
+    payload = h->packet * (h->extra + 1u);
+    m->media_dci = dci;
+    m->media_length = h->packet;
+    m->media = (uint8_t *)(c->mem + (page + DEVICE_PAGE_PAD_SAY) * PAGE);
+    m->media_bus = c->bus + (page + DEVICE_PAGE_PAD_SAY) * PAGE;
+    ring_start(&m->media_ring,
+               (uint32_t *)(c->mem + (page + DEVICE_PAGE_PAD_OUT) * PAGE),
+               c->bus + (page + DEVICE_PAGE_PAD_OUT) * PAGE);
+
+    icc = context(c, d->input, 0);
+    slot = context(c, d->input, 1);
+    ep = context(c, d->input, dci + 1u);
+
+    icc[0] = 0;
+    icc[1] = 1u | (1u << dci);
+    last = (slot[0] >> 27) & 0x1Fu;
+
+    if (dci > last) {
+        slot[0] = (slot[0] & ~(0x1Fu << 27)) | (dci << 27);
+    }
+
+    memset(ep, 0, c->context);
+    ep[0] = interval_for(d->speed, h->interval) << 16;
+    ep[1] = ((uint32_t)h->packet << 16) | ((uint32_t)h->extra << 8)
+          | (7u << 3) | (3u << 1);
+    ep[2] = (uint32_t)m->media_ring.bus | 1u;
+    ep[3] = (uint32_t)(m->media_ring.bus >> 32);
+    ep[4] = (payload << 16) | m->media_length;
+
+    if (!command(c, (uint32_t)d->input_bus, (uint32_t)(d->input_bus >> 32),
+                 TRB_TYPE(TRB_CONFIGURE) | TRB_SLOT(d->slot), done)) {
+        m->media_dci = 0;
+        say_failure(c, d->port, "Configure Endpoint for the media keys",
+                    "; they are not read", line);
+        return;
+    }
+
+    m->media_reading = true;
+    ask_for_media(c, d->slot);
+
+    about(line, c);
+    say_text(line, " port ");
+    say_dec(line, d->port);
+    say_text(line, ": its media keys, read from endpoint ");
+    say_dec(line, h->endpoint);
+    say_text(line, " of interface ");
+    say_dec(line, h->interface);
+    say_text(line, ": ");
+    say_dec(line, m->media_layout.nkeys);
+    say_text(line, " keys and ");
+    say_dec(line, m->media_layout.narrays);
+    say_text(line, m->media_layout.narrays == 1 ? " list" : " lists");
+    if (m->media_layout.fn) {
+        say_text(line, ", and Fn");
+    }
+    if (m->apple) {
+        say_text(line, "; F7 to F12 are them unless Fn is held, as on a Mac");
+    }
+    say_send(console, line);
+}
+
 static void use_device(struct controller *c, struct device *d,
                        struct say_line *line)
 {
@@ -8155,6 +8444,9 @@ static void use_device(struct controller *c, struct device *d,
      * the same step a mouse takes and is not this one.
      */
     if (found.kind == USB_CONFIG_BOOT_KEYBOARD) {
+        struct usb_hid_interface hid[4];
+        unsigned nhid = usb_decode_hid_interfaces(d->buffer, total, hid, 4);
+
         if (!control_nodata(c, d, SET_PROTOCOL, PROTOCOL_BOOT,
                             found.interface)) {
             say_failure(c, d->port, "SET_PROTOCOL for the boot protocol",
@@ -8177,6 +8469,9 @@ static void use_device(struct controller *c, struct device *d,
         say_dec(line, found.interval);
         say_text(line, " ms; its keys are the machine's");
         say_send(console, line);
+
+        m->apple = c->vendor[d->slot] == 0x05ACu;
+        use_media(c, d, hid, nhid, found.interface, page, line);
         return;
     }
 
@@ -8562,6 +8857,13 @@ static void detach(struct controller *c, unsigned port, struct say_line *line)
         if (m->pad) {
             pad_keys(c, m, 0);          /* a pad unplugged mid-press */
             pad_unpublish(m);
+        }
+
+        /* A keyboard unplugged with a key down lets go of it, media keys
+         * and all - `keyboard_release`'s reason, which until now only a
+         * failed report reached. */
+        if (m->keyboard) {
+            keyboard_release(m);
         }
 
         memset(m, 0, sizeof(*m));

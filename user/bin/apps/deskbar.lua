@@ -352,6 +352,14 @@ end
 
 local transparency = transparency_of(appearance.dock_transparency)
 
+-- **The dock in glass under any look** (Diego, 1 December 2026: "can we
+-- add an option for the dock bar to have the glass effect we worked on?"):
+-- Appearance's `dock_glass`. The window manager frosts what is under the
+-- pill; this draws the pill as a look with glass would, in the window's
+-- colour at the glass's alpha when the look has no tint of its own.
+local dock_glass = appearance.dock_glass == true
+local DOCK_GLASS_ALPHA = 0x8c
+
 -- **How much the icon under the pointer grows** (Diego, 8 November: "a
 -- setting in preferences that allow to magnify between off and large (a
 -- slider)"): Appearance's `dock_magnify`, a percentage - 0 none, 100 twice
@@ -543,6 +551,15 @@ win:publish("transparency",
     transparency = transparency_of(v)
     win.dirty = true
     print(("deskbar: the dock %d%% transparent"):format(transparency))
+  end)
+
+-- And its glass, as Appearance's switch moves.
+win:publish("glass",
+  function() return tostring(dock_glass) end,
+  function(v)
+    dock_glass = v == true or v == "true" or v == "on"
+    win.dirty = true
+    print("deskbar: the dock in glass " .. (dock_glass and "on" or "off"))
   end)
 
 -- And its magnification, as Appearance's slider moves.
@@ -1054,6 +1071,7 @@ local function kosmos_w()
 end
 local TASK_W = 190              -- a button per window, at most this wide
 local GAP = 4
+local TASK_TITLE_W = 60          -- narrower than this, the icon alone
 
 --
 -- The three shades the bar is made of, as a ladder rather than three
@@ -1495,32 +1513,29 @@ function bar:draw(g)
 
       if w_.installing and not w_.failed then g:install_mark(s.x + 4, iy, ICON, w_.installing) end
       if w_.badge then g:badge_mark(s.x + 4, iy, ICON, w_.badge) end
+      if w_.failed then g:fill_round(s.x + ICON - 4, iy + ICON - 8, 9, 9, theme.bad or 0xffe04848, 4) end
     end
 
     --
-    -- The title, cut to what is left, with `...` where it was cut. Measured
-    -- rather than counted, because the font is proportional and a count
-    -- would cut "Web browser" and "MMMMMMMMMM" in the same place - which is
-    -- `ui.fitted`, and this cut a byte at a time before it was.
+    -- The title, cut to what is left (`ui.fitted`) - and none at all on a
+    -- button narrower than `TASK_TITLE_W`, which is the icon alone with
+    -- the title in its tip (`strip_tip`). A failure or an install is the
+    -- icon's mark and the tip's words, never the button's.
     --
     local room = s.w - ICON - 12
     local text = tostring(w_.title or "")
     local ink = (theme.strip_text or theme.tab_text)
 
-    -- A starting name dimmed halfway to the button's face; a failure says
-    -- so, in the colour this bar already uses for a battery running out.
     if w_.failed then
-      text = text .. " did not start"
       ink = theme.bad or 0xffe04848
-    elseif w_.installing then
-      text = ("%s, installing %d%%"):format(text, math.floor(w_.installing * 100))
-      ink = halfway((theme.strip_text or theme.tab_text), face)
-    elseif w_.starting then
+    elseif w_.installing or w_.starting then
       ink = halfway((theme.strip_text or theme.tab_text), face)
     end
 
-    if room >= gfx.font.w then
-      g:text(s.x + ICON + 8, ty, ui.fitted(text, room), ink)
+    if s.w >= TASK_TITLE_W and room >= gfx.font.w then
+      local fitted = ui.fitted(text, room)
+
+      if fitted ~= "" then g:text(s.x + ICON + 8, ty, fitted, ink) end
     end
   end
 end
@@ -1894,6 +1909,9 @@ if DOCKED then
       ground = theme.glass_tint
       fill = ((theme.glass_tint >> 24) * (100 - transparency) + 50) // 100
       edge = (0x60 * (100 - transparency) + 50) // 100
+    elseif dock_glass then
+      fill = (DOCK_GLASS_ALPHA * (100 - transparency) + 50) // 100
+      edge = (0x60 * (100 - transparency) + 50) // 100
     end
 
     if FLOATING then
@@ -2223,7 +2241,7 @@ if DOCKED then
     local name = tip_name(it)
 
     if it.offered then
-      name = ("%s - click to install (%s)"):format(name,
+      name = ("Install %s (%s)"):format(name,
              menudata.size_of(packages.to_bring(it.offered)))
     elseif it.absent then
       name = name .. " is not installed"
@@ -2746,6 +2764,77 @@ win:add(bar)
 -- started at boot, once its programs have arrived, and the loader lists
 -- them as they start.
 --------------------------------------------------------------------------
+
+-- **A task button's tip**, on the bar without a dock: the window's title
+-- when the button is too narrow for it, and what went wrong or how far an
+-- install has come, which the button shows only as a mark.
+if not DOCKED then
+  local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+  local tip, tip_text = nil, nil
+  local TIP_H, TIP_IN = 24, 10
+
+  local function hide()
+    if tip then tip:close() end
+    tip, tip_text = nil, nil
+  end
+
+  local function words(s)
+    local w_ = s.w_
+    local title = tostring(w_.title or "")
+
+    if w_.failed then return title .. " did not start" end
+    if w_.installing then
+      return ("Installing %s, %d%%"):format(title, math.floor(w_.installing * 100))
+    end
+    if s.w < TASK_TITLE_W or ui.fitted(title, s.w - ICON - 12) ~= title then return title end
+    return nil
+  end
+
+  local function show(text, centre)
+    if tip and tip_text == text then return end
+    hide()
+
+    local w = gfx.measure(text) + 2 * TIP_IN
+    local y = (win.origin_y > 0) and (win.origin_y - TIP_H - 4) or (win.origin_y + win.h + 4)
+
+    tip = ui.window{ title = "Deskbar tip", w = w, h = TIP_H, x = centre - w // 2, y = y, tip = true }
+    if not tip then return end
+    tip_text = text
+
+    local face = ui.view{ x = 0, y = 0, w = w, h = TIP_H }
+
+    function face:draw(g)
+      g:fill_round(0, 0, self.w, self.h, 0xf0202227, 6)
+      g:text(TIP_IN, (TIP_H - gfx.font.h) // 2, text, 0xffffffff, 0xf0202227)
+    end
+
+    tip:add(face)
+    tip:paint()
+  end
+
+  win.on_hover = function(_, x, _)
+    if x >= 0 then
+      for _, s in ipairs(task_spans()) do
+        if x >= s.x and x < s.x + s.w then
+          local text = words(s)
+
+          if text then show(text, win.origin_x + s.x + s.w // 2) else hide() end
+          return false
+        end
+      end
+    end
+
+    hide()
+    return false
+  end
+
+  wmproto.track(win.handle, true)
+
+  function dock_frame()
+    if tip then wmproto.poll(tip.handle, 0) end
+    return false
+  end
+end
 
 -- Repainted every pass while a program breathes on the bar - the passes
 -- themselves come twelve times a second then (`pace_breathing`) - and on

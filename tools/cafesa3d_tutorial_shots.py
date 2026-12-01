@@ -44,7 +44,7 @@ from run_gallery import png                                  # noqa: E402
 PAGE = 860          # the widest a picture is, to fit the browser's page
 
 KEYNAME = {".": "dot", "-": "minus"}
-MESH = {"Cube": 1, "UV Sphere": 3, "Cylinder": 5}           # rows of Add, Mesh
+MESH = {"Cube": 1, "UV Sphere": 2, "Cylinder": 4}           # rows of Add, Mesh
 
 
 def halved(rows, w):

@@ -463,6 +463,8 @@ static int push_reply(lua_State *L, long called, struct message *back)
     lua_setfield(L, -2, "at_boot");
     lua_pushlstring(L, rp->picture, strnlen(rp->picture, sizeof rp->picture));
     lua_setfield(L, -2, "picture");
+    lua_pushlstring(L, rp->name, strnlen(rp->name, sizeof rp->name));
+    lua_setfield(L, -2, "name");
     lua_pushlstring(L, rp->hint, rp->hint_bytes <= LOCK_HINT_MAX ? rp->hint_bytes : 0);
     lua_setfield(L, -2, "hint");
 

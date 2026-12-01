@@ -657,7 +657,7 @@ def info_badge(cx, cy, r):
     return INFO % (cx, cy, r, BLUE[1], cx, cy - r * 0.45, r * 0.16, cx - r * 0.14, cy - r * 0.18, r * 0.28, r * 0.68, r * 0.1)
 
 
-icon("machine", "About This Machine", SHADOW
+icon("machine", "This Machine", SHADOW
      + '<rect x="9" y="8" width="30" height="21" rx="2" fill="%s"/>' % DARK[1]
      + '<rect x="11.5" y="10.5" width="25" height="16" rx="1" fill="#3a6ab8"/>'
      + '<path d="M12 23c4-3 8-5 13-3s8 1 11-1v7.5H12z" fill="#5f8fd8" stroke="none"/>'

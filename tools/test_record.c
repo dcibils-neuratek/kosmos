@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "../user/kits/record/record_core.h"
 #include "../user/kits/gfx/yuv.h"
@@ -276,6 +277,268 @@ static double duration(const char *path)
     return s;
 }
 
+
+/*
+ * **The screen** (`docs/screenrecord.md`, R1): a desktop made up here - a
+ * gradient, a few flat windows, text-like stripes - and a square that moves
+ * across it, so a frame changes in one place.
+ */
+static void desktop(uint32_t *px, unsigned w, unsigned h, unsigned phase)
+{
+    unsigned x, y, side = h / 6u;
+    unsigned at = 40u + (phase * 12u) % (w - side - 80u);
+
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+            uint32_t c = 0xff000000u | ((x * 255u / w) << 16)
+                       | ((y * 255u / h) << 8) | 0x60u;
+
+            if (x > w / 8u && x < w / 2u && y > h / 8u && y < h / 2u) {
+                c = (y % 18u < 12u && x % 9u < 6u && y > h / 8u + 30u)
+                    ? 0xff202020u : 0xfff4f4f4u;
+            }
+
+            if (x >= at && x < at + side && y >= h * 2u / 3u
+                && y < h * 2u / 3u + side) {
+                c = 0xffd04020u;
+            }
+
+            px[(size_t)y * w + x] = c;
+        }
+    }
+}
+
+static uint64_t now_us(void)
+{
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000u + (uint64_t)t.tv_nsec / 1000u;
+}
+
+static unsigned rnd_seed = 7u;
+
+static uint32_t rnd(void)
+{
+    rnd_seed = rnd_seed * 1103515245u + 12345u;
+    return rnd_seed >> 8;
+}
+
+static void screen_checks(int ff)
+{
+    enum { W = 1920, H = 1080, F = 45 };
+    uint32_t *a = malloc((size_t)W * H * 4), *b = malloc((size_t)W * H * 4);
+    size_t plane = (size_t)W * H * 3 / 2;
+    uint8_t *p1 = malloc(plane), *p2 = malloc(plane);
+    char msg[256];
+    unsigned i, half;
+
+    /* Known colours, BT.709: white, black, grey, red. */
+    {
+        static const struct { uint32_t c; uint8_t y, u, v; } K[] = {
+            { 0xffffffffu, 235, 128, 128 }, { 0xff000000u, 16, 128, 128 },
+            { 0xff808080u, 126, 128, 128 }, { 0xffff0000u, 63, 102, 240 },
+        };
+        uint32_t px[16];
+        uint8_t yy[16], uu[4], vv[4];
+
+        for (i = 0; i < sizeof K / sizeof K[0]; i++) {
+            unsigned j;
+
+            for (j = 0; j < 16; j++) px[j] = K[i].c;
+            gfx_bgra_i420(yy, uu, vv, 4, 2, px, 16, 0, 0, 4, 4, false, true);
+            snprintf(msg, sizeof msg, "0x%08x is Y %u U %u V %u (wanted %u "
+                     "%u %u)", K[i].c, yy[0], uu[0], vv[0], K[i].y, K[i].u,
+                     K[i].v);
+            check(yy[0] == K[i].y && uu[0] == K[i].u && vv[0] == K[i].v, msg);
+        }
+    }
+
+    /* The vector path is the scalar one, to the bit, at both sizes and in
+     * both matrices, over noise and over rectangles anywhere. */
+    for (i = 0; i < (size_t)W * H; i++) a[i] = 0xff000000u | rnd();
+
+    for (half = 0; half < 2; half++) {
+        unsigned pw = half ? W / 2 : W, ph = half ? H / 2 : H, m;
+
+        for (m = 0; m < 2; m++) {
+            unsigned k, same = 1;
+            size_t n = (size_t)pw * ph * 3 / 2;
+
+            memset(p1, 0, n);
+            memset(p2, 0, n);
+            gfx_bgra_i420(p1, p1 + (size_t)pw * ph, p1 + (size_t)pw * ph * 5 / 4,
+                          pw, pw / 2, a, W * 4u, 0, 0, pw, ph, half, m);
+            gfx_bgra_i420_scalar(p2, p2 + (size_t)pw * ph,
+                                 p2 + (size_t)pw * ph * 5 / 4, pw, pw / 2, a,
+                                 W * 4u, 0, 0, pw, ph, half, m);
+            same = memcmp(p1, p2, n) == 0;
+
+            for (k = 0; k < 200 && same; k++) {
+                unsigned x = rnd() % pw, y = rnd() % ph;
+                unsigned rw = 1 + rnd() % (pw - x), rh = 1 + rnd() % (ph - y);
+
+                x &= ~1u; y &= ~1u;
+                rw = (rw + 1) & ~1u; rh = (rh + 1) & ~1u;
+                if (x + rw > pw) rw = (pw - x) & ~1u;
+                if (y + rh > ph) rh = (ph - y) & ~1u;
+                gfx_bgra_i420(p1, p1 + (size_t)pw * ph,
+                              p1 + (size_t)pw * ph * 5 / 4, pw, pw / 2, a,
+                              W * 4u, x, y, rw, rh, half, m);
+                gfx_bgra_i420_scalar(p2, p2 + (size_t)pw * ph,
+                                     p2 + (size_t)pw * ph * 5 / 4, pw, pw / 2,
+                                     a, W * 4u, x, y, rw, rh, half, m);
+                same = memcmp(p1, p2, n) == 0;
+            }
+
+            snprintf(msg, sizeof msg, "%s, %s: the vector conversion is the "
+                     "scalar one, whole and over 200 rectangles",
+                     half ? "half size" : "full size", m ? "BT.709" : "BT.601");
+            check(same, msg);
+        }
+    }
+
+    /*
+     * The recorder itself: 45 frames of the made-up desktop with only the
+     * square's rectangle said to change, against each frame converted
+     * whole - which is what the planes must be, if a changed rectangle is
+     * enough. Then decoded by FFmpeg, at both sizes.
+     */
+    for (half = 0; half < 2; half++) {
+        unsigned pw = half ? W / 2 : W, ph = half ? H / 2 : H;
+        size_t wb = recorder_work_bytes(pw, ph), ob = 64u << 20;
+        void *work = malloc(wb);
+        uint8_t *out = malloc(ob);
+        const char *why = "";
+        struct recorder *r = recorder_open(work, wb, out, ob, pw, ph, 30, &why);
+        struct take t;
+        uint64_t spent = 0, worst = 0;
+        unsigned side = H / 6u, done = 0;
+        const char *path = half ? "build/host/test_record_screen_half.mp4"
+                                : "build/host/test_record_screen.mp4";
+        FILE *f;
+
+        memset(&t, 0, sizeof t);
+        t.sources = calloc(F, sizeof(uint8_t *));
+
+        for (i = 0; r && i < F; i++) {
+            /* The square was at the last phase's place and is at this one's:
+             * both are what changed. */
+            unsigned was = 40u + ((i ? i - 1 : 0) * 12u) % (W - side - 80u);
+            unsigned is = 40u + (i * 12u) % (W - side - 80u);
+            struct recorder_rect rect = { was < is ? was : is, H * 2u / 3u,
+                                          (was < is ? is - was : was - is) + side,
+                                          side };
+            uint64_t t0, dt;
+
+            desktop(a, W, H, i);
+            t.sources[i] = malloc((size_t)pw * ph * 3 / 2);
+            gfx_bgra_i420_scalar(t.sources[i], t.sources[i] + (size_t)pw * ph,
+                                 t.sources[i] + (size_t)pw * ph * 5 / 4, pw,
+                                 pw / 2, a, W * 4u, 0, 0, pw, ph, half,
+                                 ph >= 720);
+            t0 = now_us();
+
+            if (!recorder_bgra(r, a, W * 4u, W, H, &rect, 1,
+                               (uint64_t)i * 33333u, &why)) {
+                break;
+            }
+
+            dt = now_us() - t0;
+            spent += dt;
+            if (dt > worst) worst = dt;
+            done++;
+        }
+
+        t.frames = recorder_frames(r);
+        t.bytes = recorder_close(r, &why);
+        snprintf(msg, sizeof msg, "%ux%u from a %ux%u screen: %u frames "
+                 "recorded, %zu bytes (%s)", pw, ph, W, H, done, t.bytes,
+                 done == F ? "all" : why);
+        check(done == F && t.bytes > 1000, msg);
+        printf("  %ux%u on this Mac: %.1f ms a frame, the worst %.1f ms - "
+               "converted and encoded, one thread\n", pw, ph,
+               done ? (double)spent / done / 1000.0 : 0.0,
+               (double)worst / 1000.0);
+
+        if (t.bytes > 0 && (f = fopen(path, "wb")) != NULL) {
+            fwrite(out, 1, t.bytes, f);
+            fclose(f);
+        }
+
+        if (ff && t.bytes > 0) {
+            decoded(path, pw, ph, F, &t, half ? "the screen at half size"
+                                              : "the screen");
+        }
+
+        for (i = 0; i < F; i++) free(t.sources[i]);
+        free(t.sources);
+        free(work);
+        free(out);
+    }
+
+    /* And the hard case, timed: every pixel changes every frame - the
+     * desktop scrolled under itself - which is a film's cost rather than a
+     * desktop's. Said, not checked: this Mac is not the machine. */
+    for (half = 0; half < 2; half++) {
+        unsigned pw = half ? W / 2 : W, ph = half ? H / 2 : H, k;
+        size_t wb = recorder_work_bytes(pw, ph), ob = 128u << 20;
+        void *work = malloc(wb);
+        uint8_t *out = malloc(ob);
+        const char *why = "";
+        struct recorder *r = recorder_open(work, wb, out, ob, pw, ph, 30, &why);
+        uint64_t spent = 0;
+        unsigned done = 0;
+
+        desktop(b, W, H, 0);
+
+        for (k = 0; r && k < 20; k++) {
+            uint64_t t0;
+            unsigned row, by = (k * 24u) % H;
+
+            for (row = 0; row < H; row++) {
+                memcpy(a + (size_t)row * W, b + (size_t)((row + by) % H) * W,
+                       (size_t)W * 4);
+            }
+
+            t0 = now_us();
+            if (!recorder_bgra(r, a, W * 4u, W, H, NULL, 0,
+                               (uint64_t)k * 33333u, &why)) break;
+            spent += now_us() - t0;
+            done++;
+        }
+
+        check(done == 20, half ? "twenty scrolling frames at half size"
+                               : "twenty scrolling frames at full size");
+        printf("  %ux%u, every pixel changing: %.1f ms a frame on this "
+               "Mac\n", pw, ph, done ? (double)spent / done / 1000.0 : 0.0);
+        if (r) (void)recorder_close(r, &why);
+        free(work);
+        free(out);
+    }
+
+    /* The first frame is the whole screen even when only a corner is said
+     * to have changed, and a screen too small is refused. */
+    {
+        size_t wb = recorder_work_bytes(640, 360), ob = 4u << 20;
+        void *work = malloc(wb);
+        uint8_t *out = malloc(ob);
+        const char *why = "";
+        struct recorder *r = recorder_open(work, wb, out, ob, 640, 360, 30, &why);
+
+        check(r && !recorder_bgra(r, a, 320 * 4u, 320, 180, NULL, 0, 0, &why)
+              && strstr(why, "smaller") != NULL,
+              "a screen smaller than the recording is refused, and why said");
+        free(work);
+        free(out);
+    }
+
+    free(a);
+    free(b);
+    free(p1);
+    free(p2);
+}
+
 int main(void)
 {
     enum { N = 60 };
@@ -401,6 +664,8 @@ int main(void)
         free(frame);
     }
 
+    screen_checks(ff);
+
     if (!ff) {
         printf("SKIP: FFmpeg's decoding, because %s is not built here\n",
                FFMPEG);
@@ -411,7 +676,8 @@ int main(void)
         return 1;
     }
 
-    printf("PASS: %d checks on a camera recorded to H.264 in an MP4%s\n",
+    printf("PASS: %d checks on a camera and a screen recorded to H.264 in "
+           "an MP4%s\n",
            checks, ff ? ", read back by FFmpeg" : "");
     return 0;
 }

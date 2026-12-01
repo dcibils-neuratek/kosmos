@@ -866,9 +866,7 @@ local function lay_out_html(pw, ph)
   end
 
   message.bar = (far > 0 and not message.loading and not message.wants_pictures)
-                and ("%d %s from the network not loaded, so its sender cannot see it was read")
-                    :format(far, far == 1 and "picture" or "pictures")
-                or nil
+                and "Pictures not loaded" or nil
 
   print(("mail: html laid out at %d in %.1f ms, %d px tall, %d wide, fitted at %d%%, %d sent inside, %d on the network")
         :format(pw, (sys.ticks() - t0) * 1000 / counter_hz, message.html_h, tonumber(wide) or pw,
@@ -1311,7 +1309,7 @@ end
 local function draw_header(s)
   local sub = current and ("%s \u{00b7} %d unread"):format(current.box.label or current.box.title,
                                                        current.box.unseen or 0)
-              or "No account yet"
+              or ""
 
   sub = outbox_said() or sub
 
@@ -1361,10 +1359,6 @@ local function draw_sidebar(s)
   s:fill(SIDE_W - 1, L.head, 1, H - STAT - L.head, theme.line_soft)
 
   local y = L.head + 10 - side_scroll
-
-  if #accounts == 0 then
-    s:text(18, y + 8, "No account yet", theme.text_dim, nil, "ui")
-  end
 
   -- One mailbox's row: its picture, its name, its unread count.
   local function box_row(a, b)
@@ -1418,10 +1412,8 @@ local function draw_sidebar(s)
   end
 
   for _, a in ipairs(accounts) do
-    -- An account's heading: its name and what it is, "Lena · Gmail".
-    local words = ("%s \u{00b7} %s"):format(a.name or a.address,
-                                             a.kind == "google" and "Gmail"
-                                             or a.kind == "pop3" and "POP3" or "IMAP"):upper()
+    -- An account's heading: its name, "Lena".
+    local words = a.name or a.address
 
     if y + 8 >= L.head then
       s:text(16, y + 8, ui.fitted(words, SIDE_W - 32, "label"), theme.text_dim, nil, "label")
@@ -1498,7 +1490,7 @@ local function draw_list(s)
   local title = current and (current.box.label or current.box.title) or "Mail"
   local line = said ~= "" and said
                or current and ("%d messages \u{00b7} %d unread"):format(#rows, current.box.unseen or 0)
-               or "Add an account from the dots in the header"
+               or ""
 
   s:text(x0 + 12, y0 + 8, ui.fitted(title, LIST_W - 24, "title"), theme.text, nil, "title")
   s:text(x0 + 12, y0 + 8 + gfx.height("title"), ui.fitted(line, LIST_W - 24, "ui"),
@@ -1594,11 +1586,11 @@ local function disc_of(name)
 end
 
 local attachment_chips = {}
-local said_chips = nil
 local paper_at = nil
 local load_button = nil
 local always_button = nil
-local said_load = nil
+local add_button = nil
+local said_at = {}                 -- where the bar's buttons and the chips were last said to be
 
 local function draw_message(s)
   local x, y, w, h = pane()
@@ -1606,6 +1598,17 @@ local function draw_message(s)
   attachment_chips = {}
   paper_at = nil
   s:fill(x, y, w, h, theme.window)
+
+  add_button = nil
+
+  if #accounts == 0 then
+    s:text(x + 24, y + 24, "No mail account", theme.text, nil, "title")
+    add_button = { text = "Add Account\u{2026}", h = 24 }
+    add_button.w = pk.button_width(add_button.text)
+    add_button.x, add_button.y = x + 24, y + 24 + gfx.height("title") + 12
+    pk.button(s, add_button)
+    return
+  end
 
   if not message then
     local words = current and #shown > 0 and "Choose a message to read it." or ""
@@ -1651,7 +1654,7 @@ local function draw_message(s)
   end
 
   if message.as_html or message.bar then
-    local words = message.bar or "Written in HTML, shown as its text: this Kosmos has no browser engine"
+    local words = message.bar or "Shown as plain text"
 
     s:fill_round(x + 20, ay, w - 40, 28, theme.sunken, 8)
 
@@ -1689,8 +1692,8 @@ local function draw_message(s)
                                                        always_button.y + always_button.h // 2)
       end
 
-      if where ~= said_load then
-        said_load = where
+      if where ~= said_at.load then
+        said_at.load = where
         print("mail: load pictures at " .. where)
       end
     end
@@ -1722,8 +1725,8 @@ local function draw_message(s)
     local where = ("%d of message %d, the first at %d,%d"):format(#attachment_chips, message.uid or 0,
                                                                   first.x + 20, first.y + 16)
 
-    if where ~= said_chips then
-      said_chips = where
+    if where ~= said_at.chips then
+      said_at.chips = where
       print("mail: attachments " .. where)
     end
   end
@@ -1813,10 +1816,9 @@ local function draw_sheet(s)
   s:frame_round(cx, cy, cw, ch, theme.line_soft, 12)
   s:text(cx + 22, cy + 16, "Add Account", theme.text, nil, "title")
 
-  -- The kinds: Google, any IMAP server, and POP3, whose mail is kept here.
-  local kinds = { { id = "google", t = "Google", d = "Gmail, with an app password" },
-                  { id = "imap", t = "Other IMAP", d = "any server, by its address" },
-                  { id = "pop3", t = "POP3", d = "mail fetched and kept here" } }
+  -- The kinds: Gmail, any IMAP server, and POP3, whose mail is kept here.
+  local kinds = { { id = "google", t = "Gmail" }, { id = "imap", t = "IMAP" },
+                  { id = "pop3", t = "POP" } }
   local kw = (cw - 44 - 20) // 3
 
   for i, k in ipairs(kinds) do
@@ -1826,9 +1828,7 @@ local function draw_sheet(s)
     s:fill_round(kx, ky, kw, 52, theme.raised, 10)
     s:frame_round(kx, ky, kw, 52, on and theme.accent or theme.line_soft, 10)
 
-    s:text(kx + 12, ky + 8, k.t, theme.text, nil, "title")
-    s:text(kx + 12, ky + 8 + gfx.height("title"), ui.fitted(k.d, kw - 20, "ui"), theme.text_dim,
-           nil, "ui")
+    s:text(kx + 12, ky + (52 - gfx.height("title")) // 2, k.t, theme.text, nil, "title")
 
     sheet_boxes[#sheet_boxes + 1] = { x = kx, y = ky, w = kw, h = 52, kind = k.id }
   end
@@ -1860,15 +1860,6 @@ local function draw_sheet(s)
              cw - 44 - 130, "ui"), theme.text_dim, nil, "ui")
       y = y + gfx.height() + 4
     end
-  end
-
-  if sheet.kind == "google" then
-    s:fill(cx + 22, y, cw - 44, 1, theme.line_soft)
-    s:text(cx + 22, y + 10, "Incoming", theme.text_dim, nil, "ui")
-    s:text(cx + 22 + 130, y + 10, "imap.gmail.com \u{00b7} 993 \u{00b7} TLS", theme.text, nil, "ui")
-    s:text(cx + 22, y + 10 + gfx.height() + 4, "Outgoing", theme.text_dim, nil, "ui")
-    s:text(cx + 22 + 130, y + 10 + gfx.height() + 4, "smtp.gmail.com \u{00b7} 587 \u{00b7} STARTTLS",
-           theme.text, nil, "ui")
   end
 
   if sheet.said then
@@ -1935,10 +1926,10 @@ function statusbar.words()
   if #busy > 0 then return busy[1] .. "\u{2026}", false end
   if broken then return broken, true end
 
-  if not fs.getattr("/Running/maild") then return "Not checking: maild is not running", false end
-  if #(status.accounts or {}) == 0 then return "No accounts yet", false end
+  if #accounts == 0 then return "", false end
+  if not fs.getattr("/Running/maild") then return "Not checking for mail", false end
 
-  return #status.accounts == 1 and "Up to date" or "Every account up to date", false
+  return "Up to date", false
 end
 
 function statusbar.draw(s)
@@ -2474,6 +2465,11 @@ local function press(x, y)
 
         return
       end
+    end
+
+    if add_button and pk.inside(add_button, x, y) then
+      pk.hold(add_button, open_sheet)
+      return
     end
 
     if load_button and pk.inside(load_button, x, y) then

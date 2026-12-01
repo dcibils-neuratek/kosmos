@@ -18,9 +18,9 @@
 -- the differences, and this draws. **The address spaces' pool is drawn for
 -- the first time**: Process Viewer's header counted spaces and drew no bar.
 --
--- **What is not measured says so.** What `/Temporary` holds is no reply's:
--- its server keeps it and nothing asks (`sysmonitor.md`, *Sensors*), so the
--- page says "not measured on this machine" in its place, never a nought.
+-- **What is not measured is left out.** What `/Temporary` holds is no
+-- reply's: its server keeps it and nothing asks (`sysmonitor.md`,
+-- *Sensors*), so Other shows only the GPU's buffers and the disk caches.
 --
 -- **Nothing here asks anything.** The page draws what the sample last
 -- heard, and the largest ten are the sample's (`S.largest`), sorted where
@@ -36,7 +36,6 @@ local L = ui.layout
 
 local M = {}
 
-local UNMEASURED = cpu_page.UNMEASURED
 local GROUND = cpu_page.GRAPH_GROUND
 local MEM_COL = 0xff4fb3ff              -- the Overview's memory, the same in every look
 local NEBULA_COL = 0xff2f7fc0           -- Nebula's part, under the rest
@@ -131,8 +130,7 @@ function M.new(spec)
     m.elsewhere = y
     y = y + L.group + 2 * (LH + UH + 8)
 
-    m.foot = y + 10
-    self.h = m.foot + gfx.height() + L.page_foot
+    self.h = y + L.page_foot
     self.m = m
     return m
   end
@@ -154,7 +152,7 @@ function M.new(spec)
     heading(g, x, y, w, pace().heading, right)
     ui.history.draw(g, x, y + L.group, w, GRAPH_H, S.memory_h, {
       mode = "stacked", columns = S.columns, ground = GROUND, radius = 6, span = S.span,
-      colours = { NEBULA_COL, MEM_COL }, names = { "Nebula", "the rest" } })
+      colours = { NEBULA_COL, MEM_COL }, names = { "Nebula", "Programs" } })
 
     -- What the two colours are, on the graph's ground.
     local ly = y + L.group + 8
@@ -162,7 +160,7 @@ function M.new(spec)
     local nb = nebula_bytes()
 
     for _, part in ipairs({ { NEBULA_COL, "Nebula " .. (nb and files.size(nb) or "-") },
-                            { MEM_COL, "the rest spoken for" } }) do
+                            { MEM_COL, "Programs" } }) do
       g:fill_round(lx, ly + (LH - 9) // 2, 9, 9, part[1], 2)
       g:text(lx + 13, ly, part[2], theme.text_dim, GROUND, "label")
       lx = lx + 13 + gfx.measure(part[2], "label") + 14
@@ -174,7 +172,7 @@ function M.new(spec)
     local gap = 24
     local each = (w - gap) // 2
 
-    heading(g, x, y, w, "The pools", "each of the most there can be")
+    heading(g, x, y, w, "Kernel objects")
 
     for i, p in ipairs(POOLS) do
       local col, row = (i - 1) % 2, (i - 1) // 2
@@ -190,7 +188,7 @@ function M.new(spec)
     local nb = nebula_bytes()
     local most = math.max(1, nb or 0, list[1] and list[1].bytes or 0)
 
-    heading(g, x, y, w, "Who holds the most", ("the %d largest and Nebula"):format(math.min(MOST, #list)))
+    heading(g, x, y, w, "Top programs")
 
     local ty = y + L.group
 
@@ -211,7 +209,7 @@ function M.new(spec)
       local by = ry + (ROW_H - 6) // 2
 
       g:text(x + L.row_in, ry + (ROW_H - UH) // 2,
-             ui.fitted(("%s \u{b7} %d"):format(r.name, r.id), bx - x - 2 * L.row_in, "ui"),
+             ui.fitted(r.id == 0 and "Nebula" or ("%s \u{b7} %d"):format(r.name, r.id), bx - x - 2 * L.row_in, "ui"),
              r.id == 0 and theme.text_dim or theme.text, theme.raised, "ui")
       g:fill_round(bx, by, bar_w, 6, theme.track, 3)
       g:fill_round(bx, by, math.max(6, bar_w * r.bytes // most), 6, r.id == 0 and NEBULA_COL or MEM_COL, 3)
@@ -221,28 +219,28 @@ function M.new(spec)
     end
   end
 
-  -- What the GPU's buffers, `/Temporary` and the drives' caches hold.
+  -- What the GPU's buffers and the drives' caches hold, each only where
+  -- this machine has one.
   local function draw_elsewhere(g, x, y, w)
-    heading(g, x, y, w, "Elsewhere")
+    heading(g, x, y, w, "Other")
 
-    local cells = {
-      { "THE GPU'S BUFFERS", gpu_words() },
-      { "WHAT /TEMPORARY HOLDS", UNMEASURED },
-      { "THE DRIVES' CACHES ANSWERED", cache_words() },
-    }
-    local cw = (w - 2 * 12) // #cells
+    local cells = {}
+
+    if S.gpu_lib and S.gpu.now then cells[#cells + 1] = { "GPU buffers", gpu_words() } end
+    if #(S.drives or {}) > 0 then cells[#cells + 1] = { "Disk cache hits", cache_words() } end
+
+    local cw = (w - 2 * 12) // 3
     local cy = y + L.group
 
     for i, c in ipairs(cells) do
       local cx = x + (i - 1) * (cw + 12)
 
       g:text(cx + 3, cy, ui.fitted(c[1], cw - 6, "label"), theme.text_dim, theme.window, "label")
-      g:text(cx + 3, cy + LH, ui.fitted(c[2], cw - 6, "ui"),
-             c[2] == UNMEASURED and theme.text_dim or theme.text, theme.window, "ui")
+      g:text(cx + 3, cy + LH, ui.fitted(c[2], cw - 6, "ui"), theme.text, theme.window, "ui")
     end
 
     -- The GPU's buffers against the GPU page's scale, where there is one.
-    if S.gpu_lib then
+    if S.gpu_lib and S.gpu.now then
       local bw = cw - 6
       local filled = math.min(bw, bw * (S.gpu.bytes or 0) // sample.GPU_MEMORY)
 
@@ -259,7 +257,6 @@ function M.new(spec)
     draw_pools(g, x, m.pools, m.inner)
     draw_holders(g, x, m.holders, m.inner)
     draw_elsewhere(g, x, m.elsewhere, m.inner)
-    g:text(x + 3, m.foot, pace().foot, theme.text_dim, theme.window, "ui")
   end
 
   --------------------------------------------------------------------------

@@ -249,11 +249,10 @@ local function holder(chord, except)
   return nil
 end
 
--- What the keys do now, in words, for a sentence about them.
+-- What the keys do now: the command's own name ("Close Window"), as the
+-- list shows it and as a sentence about them names it.
 local function does(r)
-  local what = tostring(r.what or "")
-
-  return what:sub(1, 1):lower() .. what:sub(2)
+  return tostring(r.what or "")
 end
 
 local function spaced(chord)
@@ -310,7 +309,7 @@ local function verdict(r, chord)
   if not other then return "free", ("%s is free."):format(spaced(chord)) end
 
   if other.fixed or not changeable(other) then
-    return "fixed", ("%s is for %s, which stays."):format(spaced(chord), does(other))
+    return "fixed", ("%s is used by %s and cannot change."):format(spaced(chord), does(other))
   end
 
   -- "Super M already opens Mail, one of yours" - the drawing's sentence.
@@ -319,7 +318,7 @@ local function verdict(r, chord)
                                                               name_of(other.program)), other
   end
 
-  return "taken", ("%s is already for %s."):format(spaced(chord), does(other)), other
+  return "taken", ("%s is already used by %s."):format(spaced(chord), does(other)), other
 end
 
 local function stop_editing()
@@ -1037,7 +1036,7 @@ win.cheat_sheet = function()
       if r.group == id and tostring(r.keys or "") ~= "" then
         table_rows[#table_rows + 1] = {
           { runs = { { text = keys_words(r.keys), weight = "SemiBold" } } },
-          { runs = { { text = (does(r):gsub("^%l", string.upper)) } } } }
+          { runs = { { text = does(r) } } } }
         printed = printed + 1
       end
     end

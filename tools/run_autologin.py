@@ -2,9 +2,9 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """Signing in at boot (`docs/login.md` D18), over three boots of one disk.
 
-  1. **The sheet, with *Sign in automatically* ticked**: a full name, the
-     user name made from it, the password twice and a hint, then Tab to the
-     tick box and Space, and Return. The window manager says the password
+  1. **The sheet, with *Sign in automatically* left as it comes - ticked
+     since D19**: a full name, the user name made from it, the password
+     twice and a hint, then Tab to the tick box, and Return. The window manager says the password
      is set and the person signed in at boot; the disk then holds the lock
      and the machine key both.
   2. **The next boot asks nothing**: the keyring says its person is signed
@@ -15,8 +15,8 @@
      machine key is gone from the disk.
   3. **The boot after asks again**: the lock at boot, sealed, no Deskbar.
 
-Its control is `--no-tick`: the sheet answered without the tick, so the
-second boot locks and step 2 fails.
+Its control is `--no-tick`: Space unticks the box, so the second boot locks
+and step 2 fails.
 
 Usage: run_autologin.py IMAGE [--no-tick]
 """
@@ -94,7 +94,7 @@ def main():
         guest.sendkey("tab")
         K.typed(guest, HINT)
         guest.sendkey("tab")
-        if not control:
+        if control:                    # ticked unless untouched (D19)
             guest.sendkey("spc")
         guest.sendkey("ret")
         set_ = K.wait_line(guest, r"wm: a password set for this machine, for ([^,\s]+), "

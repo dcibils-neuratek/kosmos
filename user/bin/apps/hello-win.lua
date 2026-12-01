@@ -52,12 +52,9 @@ local function draw()
 
   s:fill(0, 0, W, H, 0xff101820)
   s:fill(0, 0, W, 28, 0xff1f6feb)
-  s:text(10, 7, "A window of my own", 0xffffffff, 0xff1f6feb)
-  s:text(10, 48, "The pixels are here, in this process:", 0xffc9d1d9, 0xff101820)
-  s:text(10, 64, "it draws them and hands them over,", 0xffc9d1d9, 0xff101820)
-  s:text(10, 80, "and the window manager shows them.", 0xffc9d1d9, 0xff101820)
-  s:text(10, 120, ("keys received: %d"):format(presses), 0xff7ee787, 0xff101820)
-  s:text(10, 150, "Tab switches windows, arrows move one.", 0xff8b949e, 0xff101820)
+  s:text(10, 7, "Hello Window", 0xffffffff, 0xff1f6feb)
+  s:text(10, 64, "Hello", 0xffc9d1d9, 0xff101820, "heading")
+  s:text(10, 120, ("Keys pressed: %d"):format(presses), 0xff7ee787, 0xff101820)
 
   local r = fs.send("/Running/wm", { type = "commit", window = handle })
 

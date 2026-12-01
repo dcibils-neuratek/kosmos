@@ -223,9 +223,9 @@ function drivelist.monitored()
   if home_on then
     home.kind, home.name, home.sub = "usb", home_on.name, "USB stick \u{b7} /Home"
   elseif type(disk) == "table" and (disk.bytes or 0) > 0 then
-    home.name, home.sub = "Internal drive", "the machine's disk \u{b7} /Home"
+    home.sub = "Internal disk \u{b7} /Home"
   else
-    home.kind, home.name, home.sub = "mem", "Home", "in memory \u{b7} /Home"
+    home.kind, home.sub = "mem", "RAM disk \u{b7} /Home"
   end
 
   table.insert(out, 1, home)
@@ -241,13 +241,13 @@ function drivelist.monitored()
         local where = netshares().ROOT .. "/" .. s.label .. "/" .. share
 
         out[#out + 1] = { key = where, path = where, kind = "share", name = share,
-                          sub = "a share on " .. tostring(s.name) .. " \u{b7} SMB" }
+                          sub = tostring(s.name) .. " \u{b7} SMB" }
       end
     end
   end
 
   out[#out + 1] = { key = "/Temporary", path = "/Temporary", kind = "mem",
-                    name = "Memory", sub = "/Temporary" }
+                    name = "RAM disk", sub = "/Temporary" }
   return out
 end
 
