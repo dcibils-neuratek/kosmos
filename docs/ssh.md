@@ -315,12 +315,33 @@ next is written.
   (it answers KEXINIT as an unknown message), so the rekey against it is
   S4's.
 - **S3. The keyring's `ssh` door**: the host key made and kept, signing,
-  the keys let in. In `x86-lock-keyring`'s shape.
+  the keys let in. **Built on 30 November**, with S4 (`sshkeyproto.h`,
+  `keyring.c`'s `answer_ssh`): HOST, SIGN of 32 bytes, ALLOWED for a key
+  and a user name (decision 8, checked here for keys as `login`'s CHECK
+  checks it for a password), LIST, ADD and REMOVE. The seed is
+  `/Keyring/ssh-host-key` and the keys `/Keyring/ssh-keys`, both beside
+  the seal (decision 4). This said `x86-lock-keyring`'s shape; it is held
+  by `x86-sshd` instead, through real sign-ins, since every op is one a
+  sign-in or `ssh-keys` makes.
 - **S4. `sshd`, a shell and a command**: user authentication by password
-  and by key, `remoteshell.lua` out of `telnetd`. A suite, `x86-sshd`,
-  drives it with the Mac's own `/usr/bin/ssh`: a key the suite makes, a
-  password through `SSH_ASKPASS`, a command and its exit code, Control-C,
-  and a wrong password and its wait.
+  and by key, `remoteshell.lua` out of `telnetd`. **Built on 30
+  November.** The kit's connection layer is `ssh_conn.c` (RFC 4252 and
+  4254: `password`, `publickey`, `session` channels, windows), held in
+  `tools/test_ssh.c` in memory and against OpenSSH both ways - a key and a
+  password, a command's output, stderr and exit status, 64 MB through the
+  window with rekeys from each side, and against OpenSSH 16 MB and 4 MB
+  with its own rekeys every megabyte. Its Lua door, `ssh_kosmos.c`, calls
+  the Network Kit connection's `read` and `write` itself, as the TLS Kit
+  does, so a program sees channel text and events and never the
+  connection's bytes. `sshd.lua` is telnetd's loop on it, with a line
+  discipline for a terminal; `ssh-keys` lists, adds and removes keys;
+  `opt/kosmos/sshd=22` starts it at boot. **A machine with no password**
+  lets in only a key somebody added - the decisions did not say, and that
+  is the reading that lets nobody in by default. The suite `x86-sshd`
+  drives it with the Mac's `/usr/bin/ssh`: the host key, a key, a command
+  and its exit status, stdin, a terminal with Backspace and Control-C, the
+  password right and wrong, the wait after three wrong while a key still
+  signs in, and a key removed.
 - **S5. SFTP**: the Mac's `scp` and `sftp` both ways, a file with every
   byte value, a folder with `-r`, through regions. In `x86-sshd`.
 - **S6. The Servers window and the Lock page**: the Command line row for

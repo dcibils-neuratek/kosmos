@@ -411,8 +411,12 @@ suite("x86-smbd", "core", ["server:smbd", "files:user/servers/smbrpc*", "files:u
 suite("x86-tiles", "core", ["server:tiles", "program:tiles", "lib:tiles.lua", "kit:map", "lib:json.lua",
                             "kit:compress"],
       "run_tiles.py: /Tiles with several sources at once, cache folders, formats, slow server")
-suite("arm-telnetd x86-telnetd", "app", ["program:telnetd", "files:tools/kosmos_telnet.py", "app:tracker"],
+suite("arm-telnetd x86-telnetd", "app", ["program:telnetd", "lib:remoteshell.lua",
+                                          "files:tools/kosmos_telnet.py", "app:tracker"],
       "run_telnetd.py: telnetd and the Mac's client - output, cd, get, input, exit codes, Control-C")
+suite("x86-sshd", "app", ["program:sshd", "program:ssh-keys", "kit:ssh", "lib:remoteshell.lua",
+                          "server:keyring", "program:locktest"],
+      "run_sshd.py: sshd and the Mac's ssh - keys, password, commands, exit codes, a terminal, waits")
 suite("arm-servers x86-servers", "app",
       ["app:servers", "lib:netprogram.lua", "program:telnetd", "program:httpd", "program:vncd",
        "files:tools/kosmos_vnc.py", "app:calc", "app:about", "app:groove", "app:terminal"],

@@ -587,6 +587,671 @@ static void openssh_server(void)
     }
 }
 
+/* ---- S4: user authentication and channels ------------------------------ */
+
+static const char PASSWORD[] = "correct horse";
+static const char WHO[] = "diego";
+
+struct cend {
+    struct ssh_conn c;
+    int fd;
+    uint8_t *wire;
+    size_t wire_n, wire_cap;
+    uint8_t seed[32], pub[32];      /* a server's host key */
+    uint8_t allowed[32];            /* a server: the key it lets in */
+    int has_allowed;
+    int authed, auth_failed, opened, closed_chans, eof, exit_code, exited;
+    int pty_cols, pty_rows;
+    char cmd[256];
+    int pw_asked, pw_ok_pending;
+    int chan;
+    uint8_t *got;                   /* what arrived on channels */
+    size_t got_n, got_cap;
+    char why[128];
+    int ended;
+    uint64_t pending_reply;         /* a server: a command's reply to write */
+    size_t big;                     /* a server: write this many bytes back */
+    size_t big_sent;
+};
+
+static void ce_send(void *ctx, const uint8_t *b, size_t n)
+{
+    struct cend *e = ctx;
+    if (e->fd >= 0) {
+        while (n) {
+            ssize_t w = write(e->fd, b, n);
+            if (w <= 0) {
+                if (errno == EINTR)
+                    continue;
+                return;
+            }
+            b += w;
+            n -= (size_t)w;
+        }
+        return;
+    }
+    if (e->wire_cap - e->wire_n < n) {
+        e->wire_cap = (e->wire_n + n) * 2;
+        e->wire = realloc(e->wire, e->wire_cap);
+    }
+    memcpy(e->wire + e->wire_n, b, n);
+    e->wire_n += n;
+}
+
+static int ce_sign(void *ctx, const uint8_t *data, size_t n, uint8_t sig[64])
+{
+    struct cend *e = ctx;
+    ed25519_sign(sig, data, n, e->seed, e->pub);
+    return 0;
+}
+
+static int ce_host_key(void *ctx, const uint8_t pub[32])
+{
+    (void)ctx;
+    (void)pub;
+    return 0;
+}
+
+static void ce_closed(void *ctx, unsigned reason, const char *why)
+{
+    struct cend *e = ctx;
+    (void)reason;
+    e->ended = 1;
+    snprintf(e->why, sizeof e->why, "%s", why);
+}
+
+static void got_bytes(struct cend *e, const uint8_t *d, size_t n)
+{
+    if (e->got_cap - e->got_n < n) {
+        e->got_cap = (e->got_n + n) * 2 + 64;
+        e->got = realloc(e->got, e->got_cap);
+    }
+    memcpy(e->got + e->got_n, d, n);
+    e->got_n += n;
+}
+
+/* The server's reply to a command: pushed while the window lets it. */
+static void serve_big(struct cend *e)
+{
+    static uint8_t block[65536];
+    while (e->big_sent < e->big) {
+        size_t n = e->big - e->big_sent;
+        if (n > sizeof block)
+            n = sizeof block;
+        for (size_t i = 0; i < n; i++)
+            block[i] = (uint8_t)((e->big_sent + i) * 7);
+        long took = ssh_conn_write(&e->c, (uint32_t)e->chan, block, n, 0);
+        if (took <= 0)
+            return;
+        e->big_sent += (size_t)took;
+    }
+    if (e->big && e->big_sent == e->big) {
+        e->big = 0;
+        ssh_conn_exit(&e->c, (uint32_t)e->chan, 0);
+    }
+}
+
+static int ce_event(void *ctx, const struct ssh_event *ev)
+{
+    struct cend *e = ctx;
+    switch (ev->type) {
+    case SSH_EV_AUTH_OK:
+        e->authed = 1;
+        return 0;
+    case SSH_EV_AUTH_FAILED:
+        e->auth_failed++;
+        return 0;
+    case SSH_EV_PASSWORD:
+        e->pw_asked++;
+        /* Answered later, as the keyring would. */
+        e->pw_ok_pending = 1 + (ev->user_n == strlen(WHO) && !memcmp(ev->user, WHO, ev->user_n) &&
+                                ev->n == strlen(PASSWORD) && !memcmp(ev->data, PASSWORD, ev->n));
+        return 0;
+    case SSH_EV_KEY:
+        return e->has_allowed && !memcmp(ev->key, e->allowed, 32) &&
+               ev->user_n == strlen(WHO) && !memcmp(ev->user, WHO, ev->user_n);
+    case SSH_EV_OPEN:
+        e->opened++;
+        e->chan = (int)ev->chan;
+        return 0;
+    case SSH_EV_PTY:
+        e->pty_cols = (int)ev->cols;
+        e->pty_rows = (int)ev->rows;
+        return 0;
+    case SSH_EV_SHELL:
+        return 0;               /* this server runs commands alone */
+    case SSH_EV_EXEC: {
+        size_t n = ev->n < sizeof e->cmd - 1 ? ev->n : sizeof e->cmd - 1;
+        memcpy(e->cmd, ev->data, n);
+        e->cmd[n] = 0;
+        e->chan = (int)ev->chan;
+        e->pending_reply = 1;
+        return 1;
+    }
+    case SSH_EV_DATA:
+        got_bytes(e, ev->data, ev->n);
+        return 0;
+    case SSH_EV_EOF:
+        e->eof++;
+        return 0;
+    case SSH_EV_CLOSE:
+        e->closed_chans++;
+        return 0;
+    case SSH_EV_EXIT:
+        e->exited = 1;
+        e->exit_code = (int)ev->code;
+        return 0;
+    case SSH_EV_WRITABLE:
+        if (e->big)
+            serve_big(e);
+        return 0;
+    }
+    return 0;
+}
+
+/* What a server does between inputs: a command answered, a password's
+ * verdict given. */
+static void ce_after(struct cend *e)
+{
+    if (e->pw_ok_pending) {
+        int ok = e->pw_ok_pending == 2;
+        e->pw_ok_pending = 0;
+        ssh_conn_auth(&e->c, ok);
+    }
+    if (e->pending_reply) {
+        e->pending_reply = 0;
+        if (!strncmp(e->cmd, "big ", 4)) {
+            e->big = (size_t)strtoul(e->cmd + 4, NULL, 10);
+            e->big_sent = 0;
+            serve_big(e);
+        } else {
+            char out[300];
+            int n = snprintf(out, sizeof out, "kosmos ran: %s\n", e->cmd);
+            ssh_conn_write(&e->c, (uint32_t)e->chan, (const uint8_t *)out, (size_t)n, 0);
+            ssh_conn_write(&e->c, (uint32_t)e->chan, (const uint8_t *)"to stderr\n", 10, 1);
+            ssh_conn_exit(&e->c, (uint32_t)e->chan, 3);
+        }
+    }
+}
+
+static void ce_init(struct cend *e, int role, int fd)
+{
+    struct ssh_io io = { e, ce_send, random_bytes, ce_sign, ce_host_key, NULL, ce_closed };
+    memset(e, 0, sizeof *e);
+    e->fd = fd;
+    e->chan = -1;
+    if (role == SSH_SERVER) {
+        drbg_generate(&gen, e->seed, 32);
+        ed25519_public(e->pub, e->seed);
+    }
+    ssh_conn_init(&e->c, role, &io, e->pub, ce_event, e);
+}
+
+static int ce_pass(struct cend *from, struct cend *to)
+{
+    if (!from->wire_n)
+        return 0;
+    uint8_t *b = from->wire;
+    size_t n = from->wire_n;
+    from->wire = NULL;
+    from->wire_n = from->wire_cap = 0;
+    ssh_conn_input(&to->c, b, n);
+    free(b);
+    ce_after(to);
+    return 1;
+}
+
+static void ce_converse(struct cend *a, struct cend *b)
+{
+    for (int i = 0; i < 100000; i++) {
+        ce_after(a);
+        ce_after(b);
+        if (!ce_pass(a, b) && !ce_pass(b, a))
+            return;
+    }
+}
+
+static void ce_free(struct cend *e)
+{
+    free(e->wire);
+    free(e->got);
+    e->wire = e->got = NULL;
+}
+
+static void conn_in_memory(void)
+{
+    static struct cend c, s;
+    uint8_t seed[32] = { 2 };
+    drbg_seed(&gen, seed);
+
+    /* A wrong password, then the right one; a command, its output, its
+     * stderr and its exit status. */
+    ce_init(&s, SSH_SERVER, -1);
+    ce_init(&c, SSH_CLIENT, -1);
+    ssh_conn_auth_password(&c.c, WHO, (const uint8_t *)"wrong", 5);
+    ce_converse(&c, &s);
+    check(c.auth_failed == 1 && !c.authed && s.pw_asked == 1, "a wrong password refused");
+    ssh_conn_auth_password(&c.c, WHO, (const uint8_t *)PASSWORD, strlen(PASSWORD));
+    ce_converse(&c, &s);
+    check(c.authed && s.authed && s.pw_asked == 2, "the right one let in");
+    ssh_conn_open(&c.c, "xterm-256color", 100, 30, "uname -a");
+    ce_converse(&c, &s);
+    check(s.pty_cols == 100 && s.pty_rows == 30, "the terminal's size arrived");
+    check(!strcmp(s.cmd, "uname -a"), "the command arrived");
+    check(c.got_n == strlen("kosmos ran: uname -a\nto stderr\n") &&
+          !memcmp(c.got, "kosmos ran: uname -a\nto stderr\n", c.got_n), "its output, then stderr");
+    check(c.exited && c.exit_code == 3, "its exit status");
+    check(c.closed_chans == 1 && s.closed_chans == 1, "the channel closed both ways");
+    if (c.closed_chans != 1 || s.closed_chans != 1)
+        printf("  closed: client %d, server %d\n", c.closed_chans, s.closed_chans);
+
+    /* Twenty commands one after another: more than there are channels, so
+     * each closed channel has to have been freed on both sides. */
+    int all = 1;
+    for (int i = 0; i < 20; i++) {
+        c.exited = 0;
+        ssh_conn_open(&c.c, NULL, 0, 0, "true");
+        ce_converse(&c, &s);
+        all &= c.exited;
+    }
+    check(all && c.closed_chans == 21 && s.closed_chans == 21, "twenty commands, every channel freed");
+
+    /* 64 megabytes back, through the window, with a rekey from each side
+     * in the middle. */
+    c.got_n = 0;
+    c.exited = 0;
+    ssh_conn_open(&c.c, NULL, 0, 0, "big 67108864");
+    ce_after(&s);
+    ce_pass(&c, &s);
+    ce_pass(&s, &c);
+    ssh_rekey(&c.c.s);
+    for (int round = 0; round < 3; round++) {   /* the client's exchange ends */
+        ce_after(&s);
+        ce_pass(&c, &s);
+        ce_pass(&s, &c);
+    }
+    check(c.c.s.exchanges == 2 && !c.exited, "the client's rekey done while data flows");
+    ssh_rekey(&s.c.s);
+    ce_converse(&c, &s);
+    int same = c.got_n == 67108864;
+    for (size_t i = 0; same && i < c.got_n; i++)
+        same = c.got[i] == (uint8_t)(i * 7);
+    check(same, "64 megabytes through the window, byte for byte");
+    check(c.exited && c.exit_code == 0, "and the command's end");
+    check(c.c.s.exchanges == 3 && s.c.s.exchanges == 3, "two rekeys in the middle of it");
+    if (c.c.s.exchanges != 3 || s.c.s.exchanges != 3)
+        printf("  exchanges: client %u, server %u, got %zu\n", c.c.s.exchanges, s.c.s.exchanges, c.got_n);
+    check(!c.ended && !s.ended, "nobody hung up");
+    ce_free(&c);
+    ce_free(&s);
+
+    /* A key: let in when it is the one; refused when it is not; and a
+     * signature made for another session refused. */
+    ce_init(&s, SSH_SERVER, -1);
+    ce_init(&c, SSH_CLIENT, -1);
+    uint8_t kseed[32], kpub[32];
+    drbg_generate(&gen, kseed, 32);
+    ed25519_public(kpub, kseed);
+    memcpy(s.allowed, kpub, 32);
+    s.has_allowed = 1;
+    uint8_t other_seed[32], other_pub[32];
+    drbg_generate(&gen, other_seed, 32);
+    ed25519_public(other_pub, other_seed);
+    ssh_conn_auth_key(&c.c, WHO, other_seed, other_pub);
+    ce_converse(&c, &s);
+    check(c.auth_failed == 1 && !s.authed, "a key not let in is refused");
+    ssh_conn_auth_key(&c.c, "root", kseed, kpub);
+    ce_converse(&c, &s);
+    check(c.auth_failed == 2 && !s.authed, "the right key under another name is refused");
+    ssh_conn_auth_key(&c.c, WHO, kseed, kpub);
+    ce_converse(&c, &s);
+    check(c.authed && s.authed, "the key let in");
+    ce_free(&c);
+    ce_free(&s);
+
+    /* A signature over another session's id: the session id is in what is
+     * signed, so it does not hold here. */
+    ce_init(&s, SSH_SERVER, -1);
+    ce_init(&c, SSH_CLIENT, -1);
+    memcpy(s.allowed, kpub, 32);
+    s.has_allowed = 1;
+    ce_converse(&c, &s);
+    c.c.s.session_id[0] ^= 1;           /* the client signs for another session */
+    ssh_conn_auth_key(&c.c, WHO, kseed, kpub);
+    ce_converse(&c, &s);
+    check(!s.authed && c.auth_failed == 1, "a signature for another session is refused");
+    ce_free(&c);
+    ce_free(&s);
+
+    /* Six wrong passwords end it. */
+    ce_init(&s, SSH_SERVER, -1);
+    ce_init(&c, SSH_CLIENT, -1);
+    for (int i = 0; i < 6; i++) {
+        ssh_conn_auth_password(&c.c, WHO, (const uint8_t *)"nope", 4);
+        ce_converse(&c, &s);
+    }
+    check(s.ended && !s.authed, "six wrong passwords end the connection");
+    ce_free(&c);
+    ce_free(&s);
+}
+
+/* OpenSSH's form of a public key: "ssh-ed25519 <base64 of the blob>". */
+static void openssh_pub(const uint8_t pub[32], char *out, size_t cap)
+{
+    static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    uint8_t blob[51];
+    size_t n = ssh_ed25519_blob(pub, blob), o = 0;
+    o += (size_t)snprintf(out, cap, "ssh-ed25519 ");
+    for (size_t i = 0; i < n; i += 3) {
+        uint32_t v = (uint32_t)blob[i] << 16 | (i + 1 < n ? (uint32_t)blob[i + 1] << 8 : 0) |
+                     (i + 2 < n ? blob[i + 2] : 0);
+        out[o++] = b64[v >> 18 & 63];
+        out[o++] = b64[v >> 12 & 63];
+        out[o++] = i + 1 < n ? b64[v >> 6 & 63] : '=';
+        out[o++] = i + 2 < n ? b64[v & 63] : '=';
+    }
+    out[o] = 0;
+}
+
+/* An OpenSSH private key file holding this seed: the format of
+ * PROTOCOL.key, unencrypted. */
+static void openssh_private(const uint8_t seed[32], const uint8_t pub[32], const char *path)
+{
+    static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    uint8_t blob[51], priv[256], all[512];
+    size_t blob_n = ssh_ed25519_blob(pub, blob);
+    struct ssh_wr w, k;
+    ssh_wr_init(&k, priv, sizeof priv);
+    ssh_put_u32(&k, 0x4b4f534d);
+    ssh_put_u32(&k, 0x4b4f534d);
+    ssh_put_cstr(&k, "ssh-ed25519");
+    ssh_put_str(&k, pub, 32);
+    uint8_t sk[64];
+    memcpy(sk, seed, 32);
+    memcpy(sk + 32, pub, 32);
+    ssh_put_str(&k, sk, 64);
+    ssh_put_cstr(&k, "test");
+    for (uint8_t pad = 1; k.n % 8; pad++)
+        ssh_put_u8(&k, pad);
+    ssh_wr_init(&w, all, sizeof all);
+    ssh_put_raw(&w, "openssh-key-v1", 15);
+    ssh_put_cstr(&w, "none");
+    ssh_put_cstr(&w, "none");
+    ssh_put_cstr(&w, "");
+    ssh_put_u32(&w, 1);
+    ssh_put_str(&w, blob, blob_n);
+    ssh_put_str(&w, priv, k.n);
+    FILE *f = fopen(path, "w");
+    fprintf(f, "-----BEGIN OPENSSH PRIVATE KEY-----\n");
+    int col = 0;
+    for (size_t i = 0; i < w.n; i += 3) {
+        uint32_t v = (uint32_t)all[i] << 16 | (i + 1 < w.n ? (uint32_t)all[i + 1] << 8 : 0) |
+                     (i + 2 < w.n ? all[i + 2] : 0);
+        char q[4] = { b64[v >> 18 & 63], b64[v >> 12 & 63],
+                      i + 1 < w.n ? b64[v >> 6 & 63] : '=', i + 2 < w.n ? b64[v & 63] : '=' };
+        fwrite(q, 1, 4, f);
+        if ((col += 4) == 70) {
+            fputc('\n', f);
+            col = 0;
+        }
+    }
+    fprintf(f, "%s-----END OPENSSH PRIVATE KEY-----\n", col ? "\n" : "");
+    fclose(f);
+    chmod(path, 0600);
+}
+
+static int ce_pump(struct cend *e, int (*done)(struct cend *), int seconds)
+{
+    time_t until = time(NULL) + seconds;
+    while (!done(e) && !e->ended && time(NULL) < until) {
+        struct pollfd pf = { e->fd, POLLIN, 0 };
+        if (poll(&pf, 1, 100) <= 0) {
+            ce_after(e);
+            continue;
+        }
+        uint8_t b[65536];
+        ssize_t n = read(e->fd, b, sizeof b);
+        if (n <= 0)
+            break;
+        ssh_conn_input(&e->c, b, (size_t)n);
+        ce_after(e);
+    }
+    return done(e);
+}
+
+static int never(struct cend *e)
+{
+    (void)e;
+    return 0;
+}
+
+/* The Mac's ssh against the kit's server: `ssh -i key cmd`, and with a
+ * password through SSH_ASKPASS; its stdout, stderr and exit status. */
+static int openssh_run(const char *how, const char *cmd, char *out, size_t cap, int *status,
+                       struct cend *s)
+{
+    int port, lfd = listen_on(&port);
+    char line[2048], file[300];
+    snprintf(file, sizeof file, "%s/run.out", dir);
+    snprintf(line, sizeof line,
+             "/usr/bin/ssh -F none -p %d -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
+             "-o ConnectTimeout=20 -o KexAlgorithms=curve25519-sha256 %s %s@127.0.0.1 '%s' "
+             "> %s 2>&1", port, how, WHO, cmd, file);
+    pid_t pid = fork();
+    if (pid == 0) {
+        execl("/bin/sh", "sh", "-c", line, (char *)NULL);
+        _exit(127);
+    }
+    int fd = accept(lfd, NULL, NULL);
+    struct cend keep = *s;
+    ce_init(s, SSH_SERVER, fd);
+    memcpy(s->seed, keep.seed, 32);
+    memcpy(s->pub, keep.pub, 32);
+    memcpy(s->allowed, keep.allowed, 32);
+    s->has_allowed = keep.has_allowed;
+    memcpy(s->c.s.host_pub, s->pub, 32);
+    ce_pump(s, never, 60);
+    int st = 0;
+    waitpid(pid, &st, 0);
+    *status = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    close(fd);
+    close(lfd);
+    FILE *f = fopen(file, "r");
+    size_t n = f ? fread(out, 1, cap - 1, f) : 0;
+    out[n] = 0;
+    if (f)
+        fclose(f);
+    return 0;
+}
+
+static void conn_openssh_client(void)
+{
+    static struct cend s;
+    char out[8192], key[300], askpass[300], how[900];
+    int status;
+    memset(&s, 0, sizeof s);
+    drbg_generate(&gen, s.seed, 32);
+    ed25519_public(s.pub, s.seed);
+
+    /* A key of the test's own, written as OpenSSH writes one. */
+    uint8_t kseed[32], kpub[32];
+    drbg_generate(&gen, kseed, 32);
+    ed25519_public(kpub, kseed);
+    snprintf(key, sizeof key, "%s/id_test", dir);
+    openssh_private(kseed, kpub, key);
+    memcpy(s.allowed, kpub, 32);
+    s.has_allowed = 1;
+
+    snprintf(how, sizeof how, "-i %s -o IdentitiesOnly=yes -o BatchMode=yes "
+             "-o PreferredAuthentications=publickey", key);
+    openssh_run(how, "echo hello", out, sizeof out, &status, &s);
+    check(strstr(out, "kosmos ran: echo hello\n") != NULL, "ssh -i: the command's output");
+    check(strstr(out, "to stderr\n") != NULL, "ssh -i: its stderr");
+    check(status == 3, "ssh -i: its exit status, 3");
+    if (status != 3)
+        printf("  ssh said: %s\n", out);
+
+    /* A password, typed by SSH_ASKPASS. */
+    snprintf(askpass, sizeof askpass, "%s/askpass", dir);
+    FILE *f = fopen(askpass, "w");
+    fprintf(f, "#!/bin/sh\necho '%s'\n", PASSWORD);
+    fclose(f);
+    chmod(askpass, 0700);
+    setenv("SSH_ASKPASS", askpass, 1);
+    setenv("SSH_ASKPASS_REQUIRE", "force", 1);
+    setenv("DISPLAY", ":0", 1);
+    snprintf(how, sizeof how, "-o PreferredAuthentications=password -o PubkeyAuthentication=no "
+             "-o NumberOfPasswordPrompts=1");
+    openssh_run(how, "id", out, sizeof out, &status, &s);
+    check(strstr(out, "kosmos ran: id\n") != NULL && status == 3, "ssh: a password let in");
+
+    /* A wrong one. */
+    f = fopen(askpass, "w");
+    fprintf(f, "#!/bin/sh\necho 'not it'\n");
+    fclose(f);
+    openssh_run(how, "id", out, sizeof out, &status, &s);
+    check(status == 255 && strstr(out, "Permission denied") != NULL, "ssh: a wrong one refused");
+    unsetenv("SSH_ASKPASS");
+    unsetenv("SSH_ASKPASS_REQUIRE");
+
+    /* Sixteen megabytes back, with OpenSSH rekeying every megabyte. */
+    snprintf(how, sizeof how, "-i %s -o IdentitiesOnly=yes -o BatchMode=yes "
+             "-o PreferredAuthentications=publickey -o RekeyLimit=1M", key);
+    char cmd[400];
+    snprintf(cmd, sizeof cmd, "big 16777216");
+    int port, lfd = listen_on(&port);
+    char line[2048], file[300];
+    snprintf(file, sizeof file, "%s/big.out", dir);
+    snprintf(line, sizeof line,
+             "/usr/bin/ssh -F none -p %d -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
+             "%s %s@127.0.0.1 '%s' > %s 2>/dev/null", port, how, WHO, cmd, file);
+    pid_t pid = fork();
+    if (pid == 0) {
+        execl("/bin/sh", "sh", "-c", line, (char *)NULL);
+        _exit(127);
+    }
+    int fd = accept(lfd, NULL, NULL);
+    struct cend keep = s;
+    ce_init(&s, SSH_SERVER, fd);
+    memcpy(s.seed, keep.seed, 32);
+    memcpy(s.pub, keep.pub, 32);
+    memcpy(s.allowed, keep.allowed, 32);
+    s.has_allowed = 1;
+    memcpy(s.c.s.host_pub, s.pub, 32);
+    ce_pump(&s, never, 120);
+    int st;
+    waitpid(pid, &st, 0);
+    close(fd);
+    close(lfd);
+    f = fopen(file, "r");
+    size_t n = 0;
+    int same = 1;
+    for (int ch; f && (ch = fgetc(f)) != EOF; n++)
+        if ((uint8_t)ch != (uint8_t)(n * 7))
+            same = 0;
+    if (f)
+        fclose(f);
+    check(n == 16777216 && same, "ssh: sixteen megabytes, byte for byte");
+    check(s.c.s.exchanges >= 4, "ssh: rekeyed by OpenSSH as it went");
+    if (s.c.s.exchanges < 4)
+        printf("  exchanges %u, %zu bytes\n", s.c.s.exchanges, n);
+    free(s.got);
+}
+
+static int c_authed(struct cend *e) { return e->authed || e->auth_failed; }
+static int c_exited(struct cend *e) { return e->closed_chans > 0; }
+
+/* The kit's client against the Mac's sshd: the key let in through an
+ * authorized_keys of the test's own, a command run by this user's shell. */
+static void conn_openssh_server(void)
+{
+    static struct cend c;
+    char cfg[300], key[300], cmd[1400], log[300], ak[300];
+    const char *me = getenv("USER");
+    if (!me)
+        me = "nobody";
+    snprintf(key, sizeof key, "%s/host2_ed25519", dir);
+    snprintf(cfg, sizeof cfg, "%s/sshd2_config", dir);
+    snprintf(log, sizeof log, "%s/sshd2.log", dir);
+    snprintf(ak, sizeof ak, "%s/authorized_keys", dir);
+    snprintf(cmd, sizeof cmd, "/usr/bin/ssh-keygen -q -t ed25519 -N '' -f %s", key);
+    run(cmd);
+    uint8_t kseed[32], kpub[32];
+    drbg_generate(&gen, kseed, 32);
+    ed25519_public(kpub, kseed);
+    char line[200];
+    openssh_pub(kpub, line, sizeof line);
+    FILE *f = fopen(ak, "w");
+    fprintf(f, "%s kosmos-test\n", line);
+    fclose(f);
+    int port, probe = listen_on(&port);
+    close(probe);
+    f = fopen(cfg, "w");
+    fprintf(f, "Port %d\nListenAddress 127.0.0.1\nHostKey %s\nPidFile %s/sshd2.pid\n"
+               "UsePAM no\nStrictModes no\nAuthorizedKeysFile %s\nPasswordAuthentication no\n"
+               "KbdInteractiveAuthentication no\nLogLevel DEBUG1\nRekeyLimit 1M\n",
+            port, key, dir, ak);
+    fclose(f);
+    snprintf(cmd, sizeof cmd, "exec /usr/sbin/sshd -D -e -f %s > %s 2>&1", cfg, log);
+    pid_t pid = fork();
+    if (pid == 0) {
+        execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+        _exit(127);
+    }
+    int fd = -1;
+    for (int i = 0; i < 100 && fd < 0; i++) {
+        usleep(100000);
+        fd = socket(AF_INET, SOCK_STREAM, 0);
+        struct sockaddr_in a = { 0 };
+        a.sin_family = AF_INET;
+        a.sin_port = htons((uint16_t)port);
+        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (connect(fd, (struct sockaddr *)&a, sizeof a)) {
+            close(fd);
+            fd = -1;
+        }
+    }
+    if (fd < 0) {
+        check(0, "sshd took a connection");
+        kill(pid, SIGTERM);
+        waitpid(pid, NULL, 0);
+        return;
+    }
+    ce_init(&c, SSH_CLIENT, fd);
+    ssh_conn_auth_key(&c.c, me, kseed, kpub);
+    check(ce_pump(&c, c_authed, 20) && c.authed, "sshd: the kit's key let in");
+
+    ssh_conn_open(&c.c, NULL, 0, 0, "echo kosmos was here; exit 7");
+    check(ce_pump(&c, c_exited, 20), "sshd: a command ran and its channel closed");
+    check(c.got_n >= 16 && !memcmp(c.got, "kosmos was here\n", 16), "sshd: its output");
+    check(c.exited && c.exit_code == 7, "sshd: its exit status, 7");
+
+    /* Four megabytes back, sshd rekeying every megabyte, and a rekey of the
+     * kit's own on the way. */
+    c.got_n = 0;
+    c.closed_chans = 0;
+    c.exited = 0;
+    ssh_rekey(&c.c.s);
+    ssh_conn_open(&c.c, NULL, 0, 0, "head -c 4194304 /dev/zero");
+    check(ce_pump(&c, c_exited, 60), "sshd: four megabytes, and the channel closed");
+    size_t zeros = 0;
+    for (size_t i = 0; i < c.got_n; i++)
+        zeros += c.got[i] == 0;
+    check(c.got_n == 4194304 && zeros == c.got_n && c.exit_code == 0, "sshd: all of them zero");
+    check(c.c.s.exchanges >= 4, "sshd: rekeyed by both");
+    if (c.c.s.exchanges < 4 || !c.authed)
+        printf("  exchanges %u, %zu bytes, why '%s'\n", c.c.s.exchanges, c.got_n, c.why);
+    ssh_disconnect(&c.c.s, SSH_DISCONNECT_BY_APPLICATION, "done");
+    close(fd);
+    kill(pid, SIGTERM);
+    waitpid(pid, NULL, 0);
+    if (failures) {
+        snprintf(cmd, sizeof cmd, "tail -15 %s", log);
+        run(cmd);
+    }
+    free(c.got);
+}
+
 int main(void)
 {
     signal(SIGPIPE, SIG_IGN);
@@ -599,6 +1264,13 @@ int main(void)
     openssh_client();
     openssh_server();
     printf("ssh: against OpenSSH, %d checks\n", checks - before);
+    before = checks;
+    conn_in_memory();
+    printf("ssh: sign-in and channels in memory, %d checks\n", checks - before);
+    before = checks;
+    conn_openssh_client();
+    conn_openssh_server();
+    printf("ssh: sign-in and channels against OpenSSH, %d checks\n", checks - before);
     char cmd[300];
     if (!failures) {
         snprintf(cmd, sizeof cmd, "rm -rf %s", dir);

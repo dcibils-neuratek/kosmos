@@ -1001,6 +1001,9 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/servers/mdnsd.c \
              user/servers/wgd.c \
              user/kits/wireguard/wireguard.c \
+             user/kits/ssh/ssh.c \
+             user/kits/ssh/ssh_conn.c \
+             user/kits/ssh/ssh_kosmos.c \
              user/servers/vmm.c \
              user/servers/vmm_arm.c \
              user/servers/vmm_x86.c \
@@ -2225,7 +2228,7 @@ $(HOSTDIR)/test_wireguard_x86: $(TEST_WIREGUARD_DEPS)
 # to `/usr/sbin/sshd` run as this user on a port of its own. Natively and
 # through Rosetta, as the Crypto Kit is. Ed25519 stands on BearSSL's
 # SHA-512, built here with the codec it needs.
-TEST_SSH_SRCS := tools/test_ssh.c user/kits/ssh/ssh.c \
+TEST_SSH_SRCS := tools/test_ssh.c user/kits/ssh/ssh.c user/kits/ssh/ssh_conn.c \
                  user/kits/crypto/crypto.c user/kits/crypto/ed25519.c
 TEST_SSH_BEARSSL := $(addprefix runtime/upstream/bearssl/src/, \
                  hash/sha2big.c codec/dec64be.c codec/enc64be.c)

@@ -45555,3 +45555,69 @@ last time this happened only a restart cleared it. So the Rosetta builds
 compile and are not run here; `host`, which runs them, fails until then -
 the likely cause of its failure in 0.12.166's gate as well.
 
+
+## 18.1077 sshd: a key or the password, a command, a terminal - SSH S3 and S4
+
+**In short.** The Mac signs in to Kosmos with its own `ssh`, by a key or
+by the machine's password, runs a command and gets its exit status, or
+gets a terminal with the prompt; the host key and the keys let in are the
+keyring's. 17 checks in a new suite, `x86-sshd`, and 66 in
+`tools/test_ssh.c`, 32 of them new.
+
+**The connection layer** (`user/kits/ssh/ssh_conn.c`, RFC 4252 and 4254)
+is held in memory - a wrong password then the right one, a key refused
+under another name and for another session's id, six wrong ending the
+connection, a command's output, stderr and exit status, twenty commands
+in a row, 64 MB through the window with a rekey from each side - and
+against OpenSSH both ways: the Mac's `ssh` with a key file the test
+writes in OpenSSH's format, with a password through `SSH_ASKPASS` and a
+wrong one, and 16 MB back with `RekeyLimit=1M`; the kit's client to
+`sshd` with an `authorized_keys` of the test's, a command's output and
+`exit 7`, and 4 MB of zeros with rekeys from both. **OpenSSH checks its
+limit between reads**, so 16 MB at 1 MB is five or six rekeys, not
+sixteen; the check asks for four.
+
+**Two faults the tests found in the kit**, each failing before its fix:
+
+- *A channel closed first by this side was never freed.* Its CLOSE
+  answered nothing back, and `ssh_conn_close` returned early on
+  `close_sent`, so the slot stayed taken: a server would have refused its
+  seventeenth command. `twenty commands, every channel freed` holds it.
+- *A writer refused during a key exchange was never told to go on.* The
+  transport queues up to 96 KB while an exchange runs and refuses past
+  it; nothing woke the writer when the exchange ended, since the peer's
+  window had not changed, and 64 MB stalled at 64 KB. `ssh_writable` and
+  a WRITABLE sent once the exchange is over are the fix.
+
+**`x86-sshd`** (`tools/run_sshd.py`): the guest started with
+`opt/kosmos/sshd=22`, `ssh-keys add` given the key the suite made, and
+`locktest` setting a password. The Mac's `known_hosts` holds the
+fingerprint `sshd` printed; the key signs in and runs `hello`; `pwd` is
+`/Home`; a failing program's status reaches `ssh`; stdin reaches a
+program's read; no such program is 127; `ssh -tt` gets the prompt, an
+edited line, Control-C reaching `spin.lua`, and `exit` ending it with 0;
+the password signs in, a wrong one is refused, and after three wrong from
+the address the next is told to wait - while the key still signs in; a
+key removed is refused. **Its first run failed one**: the wait was given,
+but sshd sent a refusal before the disconnect saying why, and `ssh`, out
+of tries, exited on the refusal without reading it. The last wrong
+password and a wait now hang up with the reason alone.
+
+**And init died at boot, once**: the shell's capabilities are a
+positional list where only the last may be nil, and `SANDBOXES_EP` was
+nil on every machine without `/Sandboxes` - harmless while it was last,
+a hole once the `ssh` door came after it. Its endpoint is made on every
+machine now, as `/Models`' is.
+
+`telnetd` stands on `remoteshell.lua` now - its sessions, moved, with
+`get` and `put` as its own words - and is held by `x86-telnetd`.
+
+**The gate caught what the move broke** - `x86-servers`, 21 of 36: a
+`put` over Telnet sent while a session's first `neofetch` ran had its
+base64 lines run as programs. telnetd handed the shell a line on every
+pass, and lines handed while a program ran and read nothing waited in
+the shell's queue past the `put` that should have taken them. It hands
+one now only when the shell takes it at once - a program reading, or
+nothing running. `x86-formats`, `x86-mediakit` and `x86-skia` hung for
+the reason `host` does: each builds and runs a Mac program for x86-64,
+which is Rosetta, wedged on this Mac until it restarts.

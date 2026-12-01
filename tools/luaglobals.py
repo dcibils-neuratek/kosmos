@@ -74,7 +74,7 @@ ENVIRONMENTS = {
     # gave it (`files.input`, `docs/shell.md`), nil otherwise.
     "user/bin/": {"sys", "gfx", "fs", "args", "cwd", "run",
                   "interrupted", "use", "write", "pad", "pad_write", "piped",
-                  "lock_door", "login_door"},
+                  "lock_door", "login_door", "ssh_door"},
 
     # An installed application (`docs/elf.md` step 5) is a program like
     # any other, run from `/Home/Apps` rather than served from the image.

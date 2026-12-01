@@ -406,7 +406,15 @@ lock.
   November** (an empty x86 program hangs in state U): the `_x86` host
   tests cannot run until the Mac is restarted, which is also the likely
   cause of `host` failing in 0.12.166's gate. 18.1076.
-- **Next**: SSH's S3 to S8; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
+- **0.12.171, `sshd`** (SSH S3, S4): the keyring's `ssh` door (host key,
+  keys let in), the kit's connection layer and Lua door, `sshd`,
+  `ssh-keys`, `opt/kosmos/sshd=22`, and telnetd's sessions moved into
+  `remoteshell.lua`. `x86-sshd`, 17 checks with the Mac's own `ssh`. The
+  gate found a `put` over Telnet broken by the move, fixed; and init dying
+  on machines without `/Sandboxes`, fixed before it left this Mac. The
+  gate's `host`, `x86-formats`, `x86-mediakit` and `x86-skia` fail on
+  Rosetta alone. 18.1077.
+- **Next**: SSH's S5 to S8; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
   when Diego wants to try the login there.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about

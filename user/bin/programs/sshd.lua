@@ -1,0 +1,445 @@
+-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: needs network profile processes audio services login ssh
+-- sshd: this machine's command line over SSH (`docs/ssh.md`, S4).
+--
+--   sshd            on port 22
+--   sshd 2222       on that one
+--
+-- From the Mac: `ssh diego@<address>`, or `ssh diego@<address> uname` for
+-- one command and its exit code.
+--
+-- **What telnetd is, encrypted.** The same sessions - `remoteshell.lua`, a
+-- console per session that its programs are handed, `cd` and `pwd`, a
+-- program's exit code - over the SSH Kit, which takes the connection's
+-- bytes from the Network Kit and gives this program a channel's text and
+-- nothing under it. The host key is the keyring's, on its `ssh` door, and
+-- never leaves it.
+--
+-- **Signing in** (decision 3): the machine's password, checked by the
+-- keyring on its `login` door on a thread of the Crypto Kit's, as telnetd's
+-- is - the same waits per address - or a key in the keyring's list, which
+-- the kit asks about itself. The user name is the person's (decision 8),
+-- checked in the keyring for both. **A machine with no password** lets in
+-- only a key somebody added (`ssh-keys`); a password is refused until one
+-- is set in Preferences' Lock page, and with neither nobody is let in.
+--
+-- **A terminal, or a command.** With a terminal (`ssh` with no command)
+-- this is the line discipline a terminal's other end expects: a key typed
+-- is echoed, Backspace takes one back, Return sends the line, Control-C
+-- interrupts and Control-D on an empty line ends it - Kosmos's console is
+-- lines, and the grid `vi` needs is S7's. With a command, what is written
+-- goes back as it is and the command's exit code ends the channel.
+
+local remoteshell = use("/Kosmos/Libraries/remoteshell.lua")
+local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
+local crypto = use("/Kosmos/Kits/crypto")
+local ssh = use("/Kosmos/Kits/ssh")
+
+local words = {}
+
+for w in tostring(args or ""):gmatch("%S+") do words[#words + 1] = w end
+
+local port = tonumber(words[1]) or 22
+
+if not ssh_door then
+  print("sshd: not handed the keyring's ssh door - started by something "
+        .. "that was not given it")
+  return
+end
+
+local fingerprint, why = ssh.host(ssh_door)
+
+if not fingerprint then
+  print("sshd: " .. tostring(why))
+  return
+end
+
+local net = use("/Kosmos/Libraries/netprogram.lua").open{
+  name = "sshd", port = port, wait = true, named = true, neighbours = true,
+}
+
+if not net then return end
+
+print(("sshd: on port %d, at %s, host key %s"):format(port, net:address(), fingerprint))
+
+-- The keyring's `login` door (`lockproto.h`), as telnetd asks it.
+local OP_CHECK = 8
+local ERR_NO_PASSWORD, ERR_WAIT, ERR_BUSY, ERR_WRONG = 3, 5, 6, 11
+local TRIES = 3                     -- wrong passwords before it hangs up
+
+local PROMPT = "kosmos> "
+
+local connections = {}
+local orphans = {}                  -- checks a closed connection left
+
+local function publish()
+  local list = {}
+
+  for _, c in ipairs(connections) do
+    for _, ch in pairs(c.chans) do
+      list[#list + 1] = { from = ipv4.text(c.from), cwd = ch.sh and ch.sh.cwd,
+                          running = ch.sh and ch.sh.running_name }
+    end
+  end
+
+  net:publish{ sessions = list }
+end
+
+--------------------------------------------------------------------------
+-- A channel's output: queued, and given to the kit as its window allows.
+--------------------------------------------------------------------------
+
+local function flush(c, ch)
+  while #ch.out > 0 do
+    local took = c.ssh:write(ch.id, ch.out)
+
+    if took == 0 then return end
+
+    ch.out = ch.out:sub(took + 1)
+  end
+
+  -- Ended and all said: the exit status, then the channel closed.
+  if ch.ending and not ch.ended then
+    ch.ended = true
+    c.ssh:exit(ch.id, ch.ending_code or 0)
+  end
+end
+
+local function say(c, ch, text)
+  if ch.pty then text = text:gsub("\r?\n", "\r\n") end
+  ch.out = ch.out .. text
+  flush(c, ch)
+end
+
+local function finish(c, ch, code)
+  ch.ending, ch.ending_code = true, code
+  flush(c, ch)
+end
+
+local function shell_for(c, ch, interactive)
+  ch.sh = remoteshell.new{
+    send = function(text) say(c, ch, text) end,
+    prompt = interactive and PROMPT or false,
+    ran = function(_, line)
+      net:note(ipv4.text(c.from) .. "  " .. line)
+      publish()
+    end,
+    ended = function(code) finish(c, ch, code) end,
+  }
+
+  return ch.sh
+end
+
+--------------------------------------------------------------------------
+-- Keys typed into a terminal: echoed, edited, gathered into lines.
+--------------------------------------------------------------------------
+
+local function typed(c, ch, text)
+  local sh = ch.sh
+
+  if not sh then return end
+
+  if not ch.pty then
+    -- A command's input, or a shell's with no terminal: lines as they come.
+    ch.partial = ch.partial .. text
+    for line in ch.partial:gmatch("([^\n]*)\n") do sh:typed((line:gsub("\r$", ""))) end
+    ch.partial = ch.partial:match("[^\n]*$")
+    return
+  end
+
+  local i = 1
+
+  while i <= #text do
+    local b = text:byte(i)
+
+    if ch.escape then
+      -- An escape sequence - an arrow, a function key - is not a line's:
+      -- what follows ESC [ up to its final byte, or the one byte after ESC.
+      if ch.escape == "csi" then
+        if b >= 0x40 and b <= 0x7e then ch.escape = nil end
+      elseif b == 0x5b or b == 0x4f then
+        ch.escape = "csi"
+      else
+        ch.escape = nil
+      end
+    elseif b == 27 then
+      ch.escape = "esc"
+    elseif b == 13 or b == 10 then
+      if not (b == 10 and ch.last == 13) then
+        say(c, ch, "\n")
+        sh:typed(ch.partial)
+        ch.partial = ""
+      end
+    elseif b == 127 or b == 8 then
+      if #ch.partial > 0 then
+        -- One character back, which may be several bytes of UTF-8.
+        local cut = #ch.partial
+
+        while cut > 1 and (ch.partial:byte(cut) & 0xc0) == 0x80 do cut = cut - 1 end
+        ch.partial = ch.partial:sub(1, cut - 1)
+        say(c, ch, "\b \b")
+      end
+    elseif b == 3 then
+      say(c, ch, "^C\n")
+      ch.partial = ""
+      if sh.child then sh:interrupt() else sh:prompt() end
+    elseif b == 4 then
+      if ch.partial == "" and not sh.child then
+        say(c, ch, "bye\n")
+        finish(c, ch, 0)
+      end
+    elseif b == 21 then
+      -- Control-U: the line so far, gone.
+      say(c, ch, ("\b \b"):rep(utf8.len(ch.partial) or #ch.partial))
+      ch.partial = ""
+    elseif b >= 32 then
+      local stop = (text:find("[%c\127]", i) or (#text + 1)) - 1
+      local run = text:sub(i, stop)
+
+      ch.partial = ch.partial .. run
+      -- Echoed while the line is the session's or its program reads one.
+      say(c, ch, run)
+      i = stop
+      b = text:byte(i)
+    end
+
+    ch.last = b
+    i = i + 1
+  end
+end
+
+--------------------------------------------------------------------------
+-- A password, to the keyring; its answer, back to the kit.
+--------------------------------------------------------------------------
+
+local function check(c, user, password)
+  if not login_door then
+    c.ssh:auth(false)
+    return
+  end
+
+  local secret = crypto.secret()
+
+  if not secret:add(password) then
+    c.ssh:auth(false)
+    return
+  end
+
+  local from = #c.from == 4 and string.unpack(">I4", c.from) or 0
+  local call = secret:send_later(login_door, OP_CHECK, { from = from, name = user })
+
+  if not call then
+    c.ssh:auth(false)
+    return
+  end
+
+  c.call = call
+end
+
+local function checked(c)
+  local r = c.call:result()
+
+  if r == nil then return end
+
+  c.call = nil
+
+  if type(r) ~= "table" then
+    c.ssh:auth(false)
+  elseif r.error == 0 then
+    c.ssh:auth(true)
+  elseif r.error == ERR_WRONG then
+    c.tries = c.tries + 1
+    print(("sshd: %s: a wrong password, %d"):format(ipv4.text(c.from), c.tries))
+    -- The last wrong one is answered by hanging up with the reason alone:
+    -- a refusal first, and a client with no tries left exits on it
+    -- without reading why.
+    if c.tries >= TRIES or r.wait > 0 then
+      c.ssh:disconnect("too many wrong passwords")
+    else
+      c.ssh:auth(false)
+    end
+  elseif r.error == ERR_WAIT then
+    print(("sshd: %s: asked to wait %d s"):format(ipv4.text(c.from), r.wait))
+    c.ssh:disconnect(("too many wrong tries from here; try again in %d seconds")
+                     :format(r.wait))
+  elseif r.error == ERR_NO_PASSWORD then
+    -- No password on this machine: only a key lets anybody in.
+    c.ssh:auth(false)
+  elseif r.error == ERR_BUSY then
+    c.ssh:auth(false)
+  else
+    c.ssh:auth(false)
+  end
+end
+
+--------------------------------------------------------------------------
+-- What the kit says happened on a connection.
+--------------------------------------------------------------------------
+
+local function happened(c, ev)
+  local ch = c.chans[ev.chan]
+
+  if ev.type == "password" then
+    check(c, ev.user, ev.password)
+  elseif ev.type == "signed_in" then
+    c.user = ev.user
+    print(("sshd: %s signed in as %s, by %s%s"):format(ipv4.text(c.from), ev.user, ev.how,
+          ev.key and (" (" .. ev.key .. ")") or ""))
+    net:note(ipv4.text(c.from) .. "  signed in, by " .. ev.how)
+  elseif ev.type == "open" then
+    c.chans[ev.chan] = { id = ev.chan, out = "", partial = "" }
+    publish()
+  elseif not ch then
+    return
+  elseif ev.type == "terminal" then
+    ch.pty = true
+  elseif ev.type == "shell" then
+    local sh = shell_for(c, ch, true)
+
+    if not sh then return finish(c, ch, 1) end
+
+    -- What machine this is, as a Terminal starts; the prompt when it ends.
+    sh:run("neofetch")
+  elseif ev.type == "command" then
+    local sh = shell_for(c, ch, false)
+
+    if not sh then return finish(c, ch, 1) end
+
+    sh:run(ev.text)
+  elseif ev.type == "data" then
+    typed(c, ch, ev.text)
+  elseif ev.type == "eof" then
+    if ch.sh and ch.partial ~= "" then
+      ch.sh:typed(ch.partial)
+      ch.partial = ""
+    end
+  elseif ev.type == "signal" then
+    if ch.sh and ev.text == "INT" then ch.sh:interrupt() end
+  elseif ev.type == "writable" then
+    flush(c, ch)
+  elseif ev.type == "close" then
+    if ch.sh then ch.sh:close() end
+    c.chans[ev.chan] = nil
+    publish()
+  end
+end
+
+local function open(conn, from)
+  local s, why = ssh.server(conn, ssh_door)
+
+  if not s then
+    print("sshd: " .. tostring(why))
+    conn:close()
+    return
+  end
+
+  connections[#connections + 1] = { conn = conn, from = from, ssh = s, chans = {}, tries = 0 }
+  net:note(ipv4.text(from) .. "  connected")
+  net:tell_connected(from, "Command line opened from " .. ipv4.text(from),
+                     "by SSH - it can run programs on this machine")
+  publish()
+end
+
+local function close(at)
+  local c = connections[at]
+
+  if c.call then orphans[#orphans + 1] = c.call end
+  for _, ch in pairs(c.chans) do
+    if ch.sh then ch.sh:close() end
+  end
+  c.conn:close()
+  table.remove(connections, at)
+  net:note(ipv4.text(c.from) .. "  gone" .. (c.why and (": " .. c.why) or ""))
+  publish()
+end
+
+local function disconnect(from)
+  local ended = 0
+
+  for _, c in ipairs(connections) do
+    if ipv4.text(c.from) == from then
+      c.ssh:disconnect("disconnected from this machine")
+      ended = ended + 1
+    end
+  end
+
+  return ended
+end
+
+--------------------------------------------------------------------------
+-- The loop: connections, channels and programs, in one process.
+--------------------------------------------------------------------------
+
+while true do
+  local reading, writing, running = {}, {}, false
+
+  for _, c in ipairs(connections) do
+    reading[#reading + 1] = c.conn
+    if c.ssh:waiting() then writing[#writing + 1] = c.conn end
+    if c.call then running = true end
+    for _, ch in pairs(c.chans) do
+      if ch.sh and ch.sh.child then running = true end
+    end
+  end
+
+  for i = #orphans, 1, -1 do
+    if orphans[i]:result() ~= nil then table.remove(orphans, i) end
+  end
+  if #orphans > 0 then running = true end
+
+  local ready, arrived, lost = net:poll(reading, writing, running and 1 or 25)
+
+  if not ready then
+    print("sshd: poll: " .. tostring(arrived))
+    break
+  end
+
+  if lost then
+    for at = #connections, 1, -1 do close(at) end
+  end
+
+  if arrived then
+    local conn, from = net:accept(1)
+
+    if conn then open(conn, from) end
+  end
+
+  for at = #connections, 1, -1 do
+    local c = connections[at]
+    local events = c.ssh:pump()
+
+    for _, ev in ipairs(events or {}) do happened(c, ev) end
+
+    if c.call then checked(c) end
+
+    for _, ch in pairs(c.chans) do
+      if ch.sh then
+        local was = ch.sh.child
+        ch.sh:step()
+        if ch.sh.child ~= was then publish() end
+        if ch.sh.leaving and not ch.ending then finish(c, ch, 0) end
+      end
+      flush(c, ch)
+    end
+
+    c.why = c.ssh:ended()
+
+    if c.why or c.conn:closed() then close(at) end
+  end
+
+  net:disconnects(disconnect)
+
+  local id, code = sys.wait(true)
+
+  while id do
+    for _, c in ipairs(connections) do
+      for _, ch in pairs(c.chans) do
+        if ch.sh and ch.sh:finished(id, code) then publish() end
+      end
+    end
+
+    id, code = sys.wait(true)
+  end
+end
+
+for at = #connections, 1, -1 do close(at) end

@@ -74,16 +74,18 @@
 #include "diskask.h"
 #include "keyproto.h"
 #include "lockproto.h"
+#include "sshkeyproto.h"
 #include "peopleproto.h"
 
 #include "../init/say.h"
 #include "../kits/crypto/argon2.h"
+#include "crypto.h"
 #include "clock_epoch.h"
 #include "keyfile.h"
 
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
-                    long lock_door, long login_door);
+                    long lock_door, long login_door, long ssh_door);
 
 static const char KEY_PATH[] = "/Keyring/machine-key";
 static const char FILE_PATH[] = "/Keyring/keyring";
@@ -201,7 +203,7 @@ struct job {
     struct lockfile made;       /* the new lock's; `passes` 0 is measured first */
     uint64_t sender;            /* CHECK's caller, held */
     uint32_t from_ipv4;
-    bool     name_wrong;        /* UNLOCK: not this machine's person; answered as wrong */
+    bool     name_wrong;        /* UNLOCK, CHECK: not this machine's person; answered as wrong */
     bool     with_person;       /* SET, FORGOT: `person` is the first person to keep */
     bool     at_boot;           /* AT_BOOT: on or off (D18) */
     struct person person;
@@ -276,10 +278,11 @@ static size_t held_count, held_room;
  * `sharing` (`docs/sharing.md` N12c), smbd's, the same for the account
  * a visitor signs in to this machine with; and `vpn` (`docs/vpn.md` V4),
  * wgd's, the same for a WireGuard interface's private key; and the lock's
- * two, `lock` and `login` (`lockproto.h`), which speak a shape of their own.
- * The first endpoint is `smb`'s, untagged.
+ * two, `lock` and `login` (`lockproto.h`), which speak a shape of their own;
+ * and `ssh` (`sshkeyproto.h`, `docs/ssh.md` S3), sshd's: the host key and
+ * the keys let in. The first endpoint is `smb`'s, untagged.
  */
-enum { DOOR_KEYS, DOOR_LOCK, DOOR_LOGIN };
+enum { DOOR_KEYS, DOOR_LOCK, DOOR_LOGIN, DOOR_SSH };
 
 struct door {
     const char *name;
@@ -297,6 +300,7 @@ static struct door doors[] = {
     { "vpn",     -1, 0, false, KEY_KIND_VPN, DOOR_KEYS },
     { "lock",    -1, 0, false, 0, DOOR_LOCK },
     { "login",   -1, 0, false, 0, DOOR_LOGIN },
+    { "ssh",     -1, 0, false, 0, DOOR_SSH },
 };
 
 #define DOORS (sizeof doors / sizeof doors[0])
@@ -2125,6 +2129,11 @@ static bool login_op(const struct lock_request *rq, struct lock_reply *rp, uint6
     job.sender = sender;
     job.from_ipv4 = rq->from_ipv4;
     hand_secret(rq);
+    /* A name with it - SSH's user name (`docs/ssh.md`, decision 8) - that
+     * is not this machine's person: the same hash, and a wrong password's
+     * answer, so neither says which part was wrong. Telnet sends none. */
+    job.name_wrong = rq->name_bytes > 0 && have_person
+                     && !name_is_theirs(rq->name, rq->name_bytes);
     post();
     return true;
 }
@@ -2314,6 +2323,240 @@ static void start(void)
          0, false, NULL);
 }
 
+/*
+ * ------------------------------------------------------------------------
+ * The `ssh` door (`sshkeyproto.h`, `docs/ssh.md` S3): the host key, and
+ * the keys let in. Both are kept beside the seal rather than in it, so a
+ * sealed keyring answers this door as an open one does.
+ * ------------------------------------------------------------------------
+ */
+
+static const char SSH_HOST_PATH[] = "/Keyring/ssh-host-key";
+static const char SSH_KEYS_PATH[] = "/Keyring/ssh-keys";
+static const char SSH_KEYS_MAGIC[8] = { 'K', 'S', 'S', 'H', 'K', 'E', 'Y', '1' };
+
+struct ssh_allowed {
+    uint8_t key[32];
+    char    name[SSHKEY_NAME_MAX];
+};
+
+static uint8_t ssh_seed[32], ssh_pub[32];
+static bool ssh_have_host;
+static struct ssh_allowed *ssh_keys;
+static size_t ssh_keys_n, ssh_keys_room;
+static bool ssh_keys_read;
+
+/* The host key: read, or made and written the first time. */
+static bool ssh_host(void)
+{
+    long size;
+
+    if (ssh_have_host) {
+        return true;
+    }
+    if (!disk_ok) {
+        return false;
+    }
+
+    size = file_size(SSH_HOST_PATH);
+    if (size == (long)sizeof ssh_seed
+        && diskask(&disk, DISK_OP_READ, SSH_HOST_PATH, 0, 0, sizeof ssh_seed, -1, NULL, 0) == 0
+        && diskask_said(&disk)->length == sizeof ssh_seed) {
+        memcpy(ssh_seed, diskask_said(&disk)->u.data, sizeof ssh_seed);
+        memset(disk.rep.data, 0, sizeof disk.rep.data);
+    } else {
+        if (size >= 0) {
+            set_aside(SSH_HOST_PATH, "is not a host key");
+        }
+        if (kosmos_entropy(ssh_seed, sizeof ssh_seed) != (long)sizeof ssh_seed
+            || diskask(&disk, DISK_OP_WRITE, SSH_HOST_PATH, 0, 0, 0, -1, ssh_seed,
+                       sizeof ssh_seed) != 0) {
+            memset(ssh_seed, 0, sizeof ssh_seed);
+            tell("no SSH host key could be made", 0, false, NULL);
+            return false;
+        }
+        tell("an SSH host key made for this machine, at ", 0, false, SSH_HOST_PATH);
+    }
+
+    ed25519_public(ssh_pub, ssh_seed);
+    ssh_have_host = true;
+    return true;
+}
+
+static bool ssh_keys_grow(size_t want)
+{
+    struct ssh_allowed *more;
+    size_t room = ssh_keys_room ? ssh_keys_room : 8;
+
+    while (room < want) {
+        room *= 2;
+    }
+    if (room == ssh_keys_room) {
+        return true;
+    }
+    more = realloc(ssh_keys, room * sizeof *more);
+    if (!more) {
+        return false;
+    }
+    ssh_keys = more;
+    ssh_keys_room = room;
+    return true;
+}
+
+/* The keys let in, read once. A file that is not the list is set aside. */
+static void ssh_keys_load(void)
+{
+    struct region r;
+    size_t bytes;
+
+    if (ssh_keys_read || !disk_ok) {
+        return;
+    }
+    ssh_keys_read = true;
+    if (file_size(SSH_KEYS_PATH) < 0 || !file_read(SSH_KEYS_PATH, &r, &bytes)) {
+        return;
+    }
+    if (bytes < sizeof SSH_KEYS_MAGIC || memcmp(r.at, SSH_KEYS_MAGIC, sizeof SSH_KEYS_MAGIC) != 0
+        || (bytes - sizeof SSH_KEYS_MAGIC) % sizeof(struct ssh_allowed) != 0) {
+        region_free(&r);
+        set_aside(SSH_KEYS_PATH, "is not a list of keys");
+        return;
+    }
+    size_t n = (bytes - sizeof SSH_KEYS_MAGIC) / sizeof(struct ssh_allowed);
+    if (ssh_keys_grow(n)) {
+        memcpy(ssh_keys, r.at + sizeof SSH_KEYS_MAGIC, n * sizeof(struct ssh_allowed));
+        for (size_t i = 0; i < n; i++) {
+            ssh_keys[i].name[SSHKEY_NAME_MAX - 1] = '\0';
+        }
+        ssh_keys_n = n;
+    }
+    region_free(&r);
+}
+
+static bool ssh_keys_save(void)
+{
+    struct region r;
+    size_t bytes = sizeof SSH_KEYS_MAGIC + ssh_keys_n * sizeof(struct ssh_allowed);
+    uint32_t e;
+
+    if (!disk_ok || !region_make(&r, bytes)) {
+        return false;
+    }
+    memcpy(r.at, SSH_KEYS_MAGIC, sizeof SSH_KEYS_MAGIC);
+    if (ssh_keys_n) {
+        memcpy(r.at + sizeof SSH_KEYS_MAGIC, ssh_keys, ssh_keys_n * sizeof(struct ssh_allowed));
+    }
+    e = diskask(&disk, DISK_OP_WRITE, SSH_KEYS_PATH, DISK_REGION, 0, (uint64_t)bytes, r.cap, NULL, 0);
+    region_free(&r);
+    return e == 0;
+}
+
+static long ssh_key_at(const uint8_t key[32])
+{
+    for (size_t i = 0; i < ssh_keys_n; i++) {
+        if (memcmp(ssh_keys[i].key, key, 32) == 0) {
+            return (long)i;
+        }
+    }
+    return -1;
+}
+
+static void answer_ssh(struct message *msg, uint64_t sender)
+{
+    static struct message out;
+    const struct sshkey_request *rq = (const struct sshkey_request *)msg->data;
+    struct sshkey_reply *rp = (struct sshkey_reply *)out.data;
+    long at;
+
+    memset(&out, 0, sizeof out);
+    out.length = sizeof *rp;
+    if (msg->cap_plus_one) {
+        kosmos_cap_drop((long)msg->cap_plus_one - 1);
+    }
+
+    if (msg->length != sizeof *rq) {
+        rp->error = SSHKEY_ERR_BAD_OP;
+    } else if (!disk_ok) {
+        rp->error = SSHKEY_ERR_NO_DISK;
+    } else {
+        ssh_keys_load();
+        switch (rq->op) {
+        case SSHKEY_OP_HOST:
+            if (!ssh_host()) rp->error = SSHKEY_ERR_DISK;
+            else memcpy(rp->key, ssh_pub, 32);
+            break;
+        case SSHKEY_OP_SIGN:
+            if (!ssh_host()) rp->error = SSHKEY_ERR_DISK;
+            else ed25519_sign(rp->sig, rq->data, sizeof rq->data, ssh_seed, ssh_pub);
+            break;
+        case SSHKEY_OP_ALLOWED:
+            /* `name` is the user name asked for: on a machine with a
+             * person, theirs or nobody's (decision 8). */
+            at = ssh_key_at(rq->key);
+            if (at >= 0 && have_person
+                && !name_is_theirs(rq->name, strnlen(rq->name, sizeof rq->name))) {
+                at = -1;
+            }
+            rp->count = at >= 0;
+            if (at >= 0) {
+                memcpy(rp->name, ssh_keys[at].name, SSHKEY_NAME_MAX);
+            }
+            break;
+        case SSHKEY_OP_LIST:
+            rp->count = (uint32_t)ssh_keys_n;
+            if (rq->index >= ssh_keys_n) {
+                rp->error = SSHKEY_ERR_NONE;
+            } else {
+                memcpy(rp->key, ssh_keys[rq->index].key, 32);
+                memcpy(rp->name, ssh_keys[rq->index].name, SSHKEY_NAME_MAX);
+            }
+            break;
+        case SSHKEY_OP_ADD: {
+            char name[SSHKEY_NAME_MAX];
+            memcpy(name, rq->name, sizeof name);
+            name[sizeof name - 1] = '\0';
+            at = ssh_key_at(rq->key);
+            if (at < 0) {
+                if (!ssh_keys_grow(ssh_keys_n + 1)) {
+                    rp->error = SSHKEY_ERR_DISK;
+                    break;
+                }
+                at = (long)ssh_keys_n++;
+                memcpy(ssh_keys[at].key, rq->key, 32);
+            }
+            memset(ssh_keys[at].name, 0, SSHKEY_NAME_MAX);
+            memcpy(ssh_keys[at].name, name, strlen(name));
+            if (!ssh_keys_save()) {
+                rp->error = SSHKEY_ERR_DISK;
+            }
+            rp->count = (uint32_t)ssh_keys_n;
+            break;
+        }
+        case SSHKEY_OP_REMOVE:
+            at = ssh_key_at(rq->key);
+            if (at < 0) {
+                rp->error = SSHKEY_ERR_NONE;
+                break;
+            }
+            memmove(&ssh_keys[at], &ssh_keys[at + 1],
+                    (ssh_keys_n - (size_t)at - 1) * sizeof *ssh_keys);
+            ssh_keys_n--;
+            if (!ssh_keys_save()) {
+                rp->error = SSHKEY_ERR_DISK;
+            }
+            rp->count = (uint32_t)ssh_keys_n;
+            break;
+        default:
+            rp->error = SSHKEY_ERR_BAD_OP;
+            break;
+        }
+    }
+
+    memset(msg->data, 0, sizeof msg->data);
+    (void)kosmos_reply(sender, &out);
+    memset(out.data, 0, sizeof out.data);
+}
+
 static void answer(struct message *msg, uint64_t sender)
 {
     static struct message out;
@@ -2340,6 +2583,10 @@ static void answer(struct message *msg, uint64_t sender)
         }
     }
 
+    if (role == DOOR_SSH) {
+        answer_ssh(msg, sender);
+        return;
+    }
     if (role != DOOR_KEYS) {
         answer_lock(msg, sender, role == DOOR_LOGIN);
         return;
@@ -2455,6 +2702,9 @@ static void door_main(unsigned long which)
             if (d->role == DOOR_KEYS) {
                 back[which].length = sizeof(struct key_reply);
                 ((struct key_reply *)back[which].data)->error = KEY_ERR_BAD_OP;
+            } else if (d->role == DOOR_SSH) {
+                back[which].length = sizeof(struct sshkey_reply);
+                ((struct sshkey_reply *)back[which].data)->error = SSHKEY_ERR_BAD_OP;
             } else {
                 back[which].length = sizeof(struct lock_reply);
                 ((struct lock_reply *)back[which].data)->error = LOCK_ERR_BAD_OP;
@@ -2469,7 +2719,7 @@ static void door_main(unsigned long which)
 
 void keyring_server(long smb_door, long manage_door, long disk_door, long devices_ep,
                     long console_ep, long mail_door, long sharing_door, long vpn_door,
-                    long lock_door, long login_door)
+                    long lock_door, long login_door, long ssh_door)
 {
     struct sysinfo info;
 
@@ -2480,6 +2730,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
     doors[3].ep = vpn_door;
     doors[4].ep = lock_door;
     doors[5].ep = login_door;
+    doors[6].ep = ssh_door;
     disk.ep = disk_door;
     devices = devices_ep;
     console = console_ep;

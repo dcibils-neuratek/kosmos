@@ -4684,10 +4684,21 @@ end
 -- The keyring's `login` door (`docs/login.md` L5): to `telnetd`, which asks
 -- a connection for the machine's password and has the keyring CHECK it, and
 -- to the window manager only to pass on, since the Servers window starts
--- `telnetd` through it. `vncd` joins with L6. A yes on this door unseals
+-- `telnetd` through it. `vncd` joins with L6, and `sshd`, which checks a
+-- password the same way (`docs/ssh.md` S4). A yes on this door unseals
 -- nothing; the window manager already holds `lock`, which does.
 local function login_grant(path)
   return path == "/Kosmos/Programs/telnetd.lua" or path == "/Kosmos/Programs/wm.lua"
+      or path == "/Kosmos/Programs/sshd.lua"
+end
+
+-- The keyring's `ssh` door (`docs/ssh.md` S3): to `sshd`, which has the
+-- host key sign and asks whether a key is let in; to `ssh-keys`, which
+-- changes that list; and to the window manager, whose Lock page shows the
+-- fingerprint and the keys, and whose Servers window starts `sshd`.
+local function ssh_grant(path)
+  return path == "/Kosmos/Programs/sshd.lua" or path == "/Kosmos/Programs/ssh-keys.lua"
+      or path == "/Kosmos/Programs/wm.lua"
 end
 
 local function keyring_grant(path)
@@ -4777,6 +4788,8 @@ local SPAWN_GRANTED = {
   -- And `login`, Telnet's (L5): held as `logintest`, the name it had when
   -- `locktest` was its only user.
   login = { "logintest", login_grant },
+  -- And `ssh`, the host key and the keys let in (`docs/ssh.md` S3).
+  ssh = { "sshkeys", ssh_grant },
   pad = { "pad", windowserver_grant },                     -- the desktop's (F7)
   ["pad-test"] = { "padtest", padtest_grant },             -- the suite's (F7)
 }
@@ -4899,7 +4912,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           mail_keys_cap, window_cap, mdns_cap, sharing_cap,
                           usb_cap, gpu_cap, bluetooth_cap, models_cap, disks_cap,
                           pad_cap, padtest_cap, tunnel_cap, vpn_cap, services_cap,
-                          locktest_cap, logintest_cap, sandboxes_cap)
+                          locktest_cap, logintest_cap, sandboxes_cap, sshkeys_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -5882,6 +5895,7 @@ query. `find` and `watch` are built on exactly these two calls.
       usb = usb_cap, disks = disks_cap, pad = pad_cap, padtest = padtest_cap,
       locktest = locktest_cap, logintest = logintest_cap, lock = locktest_cap,
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
+      sshkeys = sshkeys_cap,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -5909,6 +5923,7 @@ query. `find` and `watch` are built on exactly these two calls.
       bluetooth = at.bluetooth, pad = at.pad, padtest = at.padtest,
       locktest = at.locktest, logintest = at.logintest, lock = at.lock,
       tunnel = at.tunnel, vpn = at.vpn, services = at.services,
+      sshkeys = at.sshkeys,
       home_in_memory = home_in_memory or nil,
       protostamp = sys.protostamp,
     })
@@ -6284,6 +6299,19 @@ query. `find` and `watch` are built on exactly these two calls.
 
     if not ok then
       out("boot: telnetd: " .. tostring(why) .. "\n")
+    end
+  end
+
+  -- And over SSH, the same way: `opt/kosmos/sshd=22` (`docs/ssh.md`, S4).
+  local ssh_port = sys.boot("opt/kosmos/sshd")
+
+  if ssh_port and ssh_port ~= "" then
+    out("starting sshd on port " .. ssh_port .. "\n")
+
+    local ok, why = run_program("sshd", ssh_port, true)
+
+    if not ok then
+      out("boot: sshd: " .. tostring(why) .. "\n")
     end
   end
 
@@ -6777,8 +6805,12 @@ if role == ROLE_INIT then
   local MDNS_EP = sys.endpoint()
   -- `/Sandboxes` (`docs/linux.md` L1): its own disk server, on the partition
   -- `opt/kosmos/sandboxes` names, and only on a machine started with one.
-  local SANDBOXES_EP = sys.boot and sys.boot("opt/kosmos/sandboxes")
-                       and sys.endpoint() or nil
+  -- Its endpoint is made on every machine, as `/Models`' is below: the
+  -- shell's list is positional, and a nil here left a hole once the `ssh`
+  -- door came after it (`testing.md` 18.1077). Nothing receives on it
+  -- without the word.
+  local SANDBOXES_WORD = sys.boot and sys.boot("opt/kosmos/sandboxes")
+  local SANDBOXES_EP = sys.endpoint()
   -- `/Models` (`docs/xavier.md`, *Where the models live*): the same, on the
   -- partition `opt/kosmos/models` names. Its endpoint is made on every
   -- machine, since the shell's list is positional and only its last may be
@@ -6805,6 +6837,10 @@ if role == ROLE_INIT then
   local KEYRING_LOGIN_EP = sys.endpoint()
   local LOCK_TEST_EP = KEYRING_LOCK_EP
   local LOGIN_TEST_EP = KEYRING_LOGIN_EP
+  -- The keyring's `ssh` door (`docs/ssh.md` S3): this machine's SSH host
+  -- key, which signs and never leaves, and the keys let in. Held by the
+  -- shell to pass on to `sshd`, `ssh-keys` and the window manager.
+  local KEYRING_SSH_EP = sys.endpoint()
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
 
@@ -7009,7 +7045,7 @@ if role == ROLE_INIT then
   -- No disk grant: it is a stick's partition or nothing, and the kernel's
   -- disk is `/Home`'s.
   --
-  if SANDBOXES_EP then
+  if SANDBOXES_WORD then
     start("the sandboxes drive", ROLE_SANDBOXFS,
           { SANDBOXES_EP, BLOCKS_EP, BLOCKS_WRITE_EP, DISKS_EP, DISKS_WRITE_EP,
             DEVICES_EP, CONSOLE_EP }, 0)
@@ -7260,7 +7296,7 @@ if role == ROLE_INIT then
                                        KEYRING_DISK_EP, DEVICES_EP, CONSOLE_EP,
                                        KEYRING_MAIL_EP, KEYRING_SHARING_EP,
                                        KEYRING_VPN_EP, KEYRING_LOCK_EP,
-                                       KEYRING_LOGIN_EP })
+                                       KEYRING_LOGIN_EP, KEYRING_SSH_EP })
 
   --
   -- And the keyring's `smb` door, the one that answers passwords (K5): a
@@ -7673,7 +7709,9 @@ if role == ROLE_INIT then
                         -- The keyring's `lock` and `login` doors for
                         -- `locktest`, in the suite's mode (`docs/login.md`).
                         LOCK_TEST_EP, LOGIN_TEST_EP,
-                        SANDBOXES_EP },
+                        SANDBOXES_EP,
+                        -- The keyring's `ssh` door (`docs/ssh.md` S3).
+                        KEYRING_SSH_EP },
                       -- The screen, and authority over processes.
                       --
                       -- The shell needs the second in order to *pass it
@@ -7956,7 +7994,7 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35)
   return
 end
 
@@ -8291,6 +8329,7 @@ if role == ROLE_RUNNER then
       usb = req.usb, disks = req.disks, pad = req.pad, padtest = req.padtest,
       locktest = req.locktest, logintest = req.logintest, lock = req.lock,
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
+      sshkeys = req.sshkeys,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -8321,7 +8360,7 @@ if role == ROLE_RUNNER then
       gpu = at.gpu, usb = at.usb, disks = at.disks, bluetooth = at.bluetooth,
       pad = at.pad, padtest = at.padtest, tunnel = at.tunnel, vpn = at.vpn,
       services = at.services, locktest = at.locktest, logintest = at.logintest,
-      lock = at.lock,
+      lock = at.lock, sshkeys = at.sshkeys,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others
@@ -8370,8 +8409,11 @@ if role == ROLE_RUNNER then
     -- for the window manager, whose lock screen it is (L3).
     lock_door = (locktest_grant(req.path) and req.locktest)
                 or (windowserver_grant(req.path) and req.lock) or nil,
-    login_door = (locktest_grant(req.path) or req.path == "/Kosmos/Programs/telnetd.lua")
+    login_door = (locktest_grant(req.path) or req.path == "/Kosmos/Programs/telnetd.lua"
+                  or req.path == "/Kosmos/Programs/sshd.lua")
                  and req.logintest or nil,
+    -- The keyring's `ssh` door, to the programs `ssh_grant` names.
+    ssh_door = ssh_grant(req.path) and req.sshkeys or nil,
 
     -- Where the caller thought it was. The working directory is the
     -- shell's idea and servers know nothing about it, so it travels with

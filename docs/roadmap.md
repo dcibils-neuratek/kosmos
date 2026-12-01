@@ -13433,7 +13433,10 @@ a roadmap question; nothing decided. What it would take, honestly:
   console's size (6, step S7). **S1, Ed25519, built in 0.12.168**
   (18.1075), on BearSSL's SHA-512 rather than a second one. **S2, the SSH
   Kit's transport, built in 0.12.170** (18.1076), held to the Mac's own
-  `ssh` and `sshd` both ways.
+  `ssh` and `sshd` both ways. **S3 and S4, the keyring's `ssh` door and
+  `sshd`, built in 0.12.171** (18.1077): a key or the password, a command
+  and its exit status, a terminal, `ssh-keys`, `remoteshell.lua` shared
+  with telnetd, and the suite `x86-sshd` with the Mac's `ssh`.
 - **Get Info**, and editing attributes from the desktop. The query engine
   works and nothing writes an attribute, so the search box finds only what
   `attr` put there.

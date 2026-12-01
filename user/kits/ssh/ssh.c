@@ -767,7 +767,7 @@ static void dispatch(struct ssh *s, const uint8_t *p, size_t n, unsigned packets
         return;
     }
     if (s->io.packet)
-        s->io.packet(s->io.ctx, p, n);
+        s->io.packet(s->packet_ctx ? s->packet_ctx : s->io.ctx, p, n);
 }
 
 /* The peer's version line, from what has arrived: RFC 4253 4.2 lets a
@@ -909,6 +909,11 @@ void ssh_input(struct ssh *s, const uint8_t *bytes, size_t n)
 int ssh_ready(const struct ssh *s)
 {
     return s->first_done && !s->closed;
+}
+
+int ssh_writable(const struct ssh *s)
+{
+    return !s->closed && !tx_held(s);
 }
 
 void ssh_rekey(struct ssh *s)

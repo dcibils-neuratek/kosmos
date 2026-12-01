@@ -2971,6 +2971,7 @@ void kosmos_synth_kit(lua_State *L);
 void kosmos_playback_kit(lua_State *L);
 void kosmos_net_kit(lua_State *L);
 void kosmos_crypto_kit(lua_State *L);
+void kosmos_ssh_kit(lua_State *L);
 void kosmos_compute_kit(lua_State *L);
 void kosmos_fractal_kit(lua_State *L);
 void kosmos_window_kit(lua_State *L);
@@ -3060,6 +3061,9 @@ static const struct {
     { "crypto",   kosmos_crypto_kit, 0 },
     /* TLS, BearSSL's, on a Network Kit connection (`user/kits/tls/`). */
     { "tls",      kosmos_tls_kit, 0 },
+    /* SSH, a server's and a client's, on a Network Kit connection
+     * (`docs/ssh.md`). */
+    { "ssh",      kosmos_ssh_kit, 0 },
     /* Programs of their own on the GPU's execution units (`docs/compute.md`). */
     { "compute",  kosmos_compute_kit, 0 },
     /* GPU Fractal's processor half, beside the GPU's (`docs/compute.md` C4). */

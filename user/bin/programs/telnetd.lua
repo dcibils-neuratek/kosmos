@@ -47,7 +47,7 @@
 -- to it - and one port serving both is simpler than a second server beside
 -- this one. `kosmos_telnet.py get` undoes it; `put` is the other way.
 
-local con = use("/Kosmos/Kits/console")
+local remoteshell = use("/Kosmos/Libraries/remoteshell.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
 local compress = use("/Kosmos/Kits/compress")   -- base64, for `get` and `put`
 local files = use("/Kosmos/Libraries/files.lua")
@@ -130,8 +130,8 @@ local function publish()
   local list = {}
 
   for _, s in ipairs(sessions) do
-    list[#list + 1] = { from = ipv4.text(s.from), cwd = s.cwd,
-                        running = s.running_name }
+    list[#list + 1] = { from = ipv4.text(s.from), cwd = s.sh.cwd,
+                        running = s.sh.running_name }
   end
 
   net:publish{ sessions = list }
@@ -143,7 +143,7 @@ local function send(s, text)
 end
 
 local function prompt(s)
-  send(s, PROMPT)
+  s.sh:prompt()
 end
 
 --
@@ -215,11 +215,11 @@ local function take(s, bytes)
         s.iac = "sub"
         i = i + 1
       else
-        if command == IP then s.interrupts = s.interrupts + 1 end
+        if command == IP then s.sh:interrupt() end
         i = i + 1
       end
     elseif b == 3 then
-      s.interrupts = s.interrupts + 1
+      s.sh:interrupt()
     elseif b == 10 or b == 13 then
       -- CR LF, CR NUL or LF: one end of line, however it came.
       if not (b == 10 and s.last == 13) then
@@ -337,163 +337,48 @@ local function put_done(s)
 end
 
 --------------------------------------------------------------------------
--- A line typed: a word this process answers, or a program.
+-- What a line typed reaches: the session's own words and programs are
+-- `remoteshell.lua`'s; `get` and `put` are this server's, since a file
+-- carried as base64 is Telnet's way and not SSH's.
 --------------------------------------------------------------------------
 
--- A path typed in a session is from where that session is, made whole by
--- `files.abs` - which walks `.` and `..` as this once did for itself.
-local function launch(s, text)
-  -- The first word, quoted when it has a space, and the rest exactly as
-  -- typed for the program to read the same way (`files.words`).
-  local first, rest = files.words(text, 1)
-  local name = first[1]
+local WORDS = {}
 
-  if not name then return prompt(s) end
-
-  if name == "exit" or name == "logout" then
-    send(s, "bye\n")
-    s.leaving = true
-    return
-  end
-
-  if name == "cd" then
-    local target = files.abs(files.words(rest)[1], s.cwd)
-
-    if fs.list(target) then
-      s.cwd = target
-    else
-      send(s, "cd: " .. target .. ": not a folder\n")
-    end
-
-    return prompt(s)
-  end
-
-  if name == "pwd" then
-    send(s, s.cwd .. "\n")
-    return prompt(s)
-  end
-
-  if name == "help" then
-    local out = {}
-
-    for _, dir in ipairs({ "/Kosmos/Programs", "/Kosmos/Apps" }) do
-      for _, f in ipairs(fs.list(dir) or {}) do
-        out[#out + 1] = f:gsub("%.lua$", "")
-      end
-    end
-
-    send(s, "this session's own: cd pwd get put help exit\n"
-            .. "programs, and applications to `open`:\n  "
-            .. table.concat(out, "  ") .. "\n")
-    return prompt(s)
-  end
-
-  if name == "get" then
-    get(s, files.abs(files.words(rest)[1], s.cwd))
-    return prompt(s)
-  end
-
-  if name == "put" then
-    local said = files.words(rest)
-    local where, size = said[1], tonumber(said[2] or "")
-
-    if #said ~= 2 or not size or size ~= math.floor(size) or size < 0 then
-      send(s, "put: put <path> <size>, then the file in base64, then END\n")
-      return prompt(s)
-    end
-
-    -- **What fits, from the machine** and not a number compiled in: while
-    -- it arrives a put holds its lines, their concatenation and the bytes
-    -- decoded - about 3.3 times the file - so a file is taken when four
-    -- times it is free. It was 64 MB, and dEQP-VK on `anv` is 80
-    -- (`testing.md` 18.934).
-    local room = ((sys.info() or {}).pages_free or 65536) * 4096 // 4
-
-    if size > room then
-      send(s, ("put: %d bytes is more than this machine has room to take (%d)\n")
-                :format(size, room))
-      return prompt(s)
-    end
-
-    -- The lines that follow are the file's, until END.
-    s.receiving = { path = files.abs(where, s.cwd), size = tonumber(size), parts = {} }
-    return
-  end
-
-  local path
-
-  if name:match("%.lua$") or name:find("/", 1, true) then
-    path = files.abs(name, s.cwd)
-  else
-    local page
-
-    path, page = fs.program(name)
-
-    -- A retired window's name: System Monitor on its page (`ns.program`).
-    if page then rest = page .. ((rest and rest ~= "") and (" " .. rest) or "") end
-  end
-
-  if not path or not fs.getattr(path) then
-    send(s, name .. ": no such program\n")
-    return prompt(s)
-  end
-
-  -- Handed this session as its console, detached, as the Terminal does;
-  -- its output arrives as `write`s, and its end through `sys.wait`.
-  local ok, err, id = run(path, rest, true,
-                          { ["/Devices/console"] = { cap = s.ep, proto = "console" } },
-                          s.cwd)
-
-  if ok then
-    s.child = id
-    s.running_name = name
-    net:note(ipv4.text(s.from) .. "  " .. text:match("^%s*(.-)%s*$"))
-    publish()
-  else
-    send(s, name .. ": " .. tostring(err) .. "\n")
-    prompt(s)
-  end
+function WORDS.get(sh, rest)
+  get(sh.owner, files.abs(files.words(rest)[1], sh.cwd))
+  sh:prompt()
 end
 
---------------------------------------------------------------------------
--- The console protocol, answered for each session's programs.
---------------------------------------------------------------------------
+function WORDS.put(sh, rest)
+  local s = sh.owner
+  local said = files.words(rest)
+  local where, size = said[1], tonumber(said[2] or "")
 
-local function serve_console(s)
-  while true do
-    local bytes, who = sys.receive_raw(s.ep, true)
-
-    if not bytes then return end
-
-    local req = con.decode_request(bytes)
-    local reply
-
-    if not req then
-      reply = { error = con.ERR_BAD_OP }
-    elseif req.op == con.WRITE then
-      send(s, req.text)
-      reply = {}
-    elseif req.op == con.READ then
-      -- A line typed while the program runs is its; none yet, and the reply
-      -- waits for one rather than saying there is nothing.
-      if #s.lines > 0 then
-        reply = { line = table.remove(s.lines, 1) }
-      else
-        s.reader = who
-      end
-    elseif req.op == con.POLL then
-      reply = { seen = s.interrupts > 0 and 1 or 0 }
-      s.interrupts = 0
-    elseif req.op == con.KEYS then
-      reply = {}
-    else
-      reply = { error = con.ERR_BAD_OP }
-    end
-
-    if reply then
-      pcall(sys.reply_raw, who, con.encode_reply(reply))
-    end
+  if #said ~= 2 or not size or size ~= math.floor(size) or size < 0 then
+    send(s, "put: put <path> <size>, then the file in base64, then END\n")
+    return sh:prompt()
   end
+
+  -- **What fits, from the machine** and not a number compiled in: while
+  -- it arrives a put holds its lines, their concatenation and the bytes
+  -- decoded - about 3.3 times the file - so a file is taken when four
+  -- times it is free. It was 64 MB, and dEQP-VK on `anv` is 80
+  -- (`testing.md` 18.934).
+  local room = ((sys.info() or {}).pages_free or 65536) * 4096 // 4
+
+  if size > room then
+    send(s, ("put: %d bytes is more than this machine has room to take (%d)\n")
+              :format(size, room))
+    return sh:prompt()
+  end
+
+  -- The lines that follow are the file's, until END.
+  s.receiving = { path = files.abs(where, sh.cwd), size = tonumber(size), parts = {} }
+end
+
+local function launch(s, text)
+  s.sh:run(text)
+  publish()
 end
 
 -- `Password:`, with the client's echo turned off for its one line.
@@ -508,14 +393,25 @@ end
 local orphans = {}
 
 local function open(conn, from)
-  local s = { conn = conn, from = from, ep = sys.endpoint(), cwd = "/Home",
-              out = "", partial = "", lines = {}, interrupts = 0, tries = 0 }
+  local s = { conn = conn, from = from, out = "", partial = "", lines = {}, tries = 0 }
 
-  if not s.ep then
+  s.sh = remoteshell.new{
+    send = function(text) send(s, text) end,
+    prompt = PROMPT,
+    words = WORDS,
+    ran = function(name, line)
+      net:note(ipv4.text(from) .. "  " .. line)
+      publish()
+    end,
+  }
+
+  if not s.sh then
     conn:write("telnetd: no endpoint for a console\r\n")
     conn:close()
     return
   end
+
+  s.sh.owner = s
 
   sessions[#sessions + 1] = s
   net:note(ipv4.text(from) .. "  connected")
@@ -632,7 +528,7 @@ local function close(at)
 
   if s.call then orphans[#orphans + 1] = s.call end
   s.conn:close()
-  sys.destroy(s.ep)
+  s.sh:close()
   table.remove(sessions, at)
   net:note(ipv4.text(s.from) .. "  gone")
   publish()
@@ -665,7 +561,7 @@ while true do
     reading[#reading + 1] = s.conn
 
     if #s.out > 0 then writing[#writing + 1] = s.conn end
-    if s.child or s.call then running = true end
+    if s.sh.child or s.call then running = true end
   end
 
   -- A closed connection's check, collected when the keyring answers it.
@@ -705,7 +601,7 @@ while true do
       piece = s.conn:read()
     end
 
-    serve_console(s)
+    s.sh:serve()
 
     -- A file coming in takes every line until its END, in one pass over
     -- what has arrived. It took them one `table.remove(s.lines, 1)` at a
@@ -747,12 +643,19 @@ while true do
       -- still asking
     elseif s.receiving then
       -- still arriving
-    elseif s.reader and #s.lines > 0 then
-      pcall(sys.reply_raw, s.reader,
-            con.encode_reply({ line = table.remove(s.lines, 1) }))
-      s.reader = nil
-    elseif not s.child and not s.leaving and #s.lines > 0 then
-      launch(s, table.remove(s.lines, 1))
+    else
+      -- The rest are the shell's: for its program, or to run - one line,
+      -- and only when it takes it now. A line handed while a program runs
+      -- and reads nothing would wait in the shell's queue, past a `put`
+      -- that should have taken it as the file's (`testing.md` 18.1077).
+      if #s.lines > 0 and not s.sh.leaving and #s.sh.lines == 0
+         and (s.sh.reader or not s.sh.child) then
+        s.sh:typed(table.remove(s.lines, 1))
+      end
+      local was = s.sh.child
+      s.sh:step()
+      if s.sh.child ~= was then publish() end
+      if s.sh.leaving then s.leaving = true end
     end
 
     while #s.out > 0 do
@@ -776,21 +679,7 @@ while true do
 
   while id do
     for _, s in ipairs(sessions) do
-      if s.child == id then
-        serve_console(s)
-        s.child = nil
-        s.running_name = nil
-        publish()
-
-        if s.reader then
-          pcall(sys.reply_raw, s.reader, con.encode_reply({ error = con.ERR_BAD_OP }))
-          s.reader = nil
-        end
-
-        if code and code ~= 0 then send(s, ("(exit code %d)\n"):format(code)) end
-
-        prompt(s)
-      end
+      if s.sh:finished(id, code) then publish() end
     end
 
     id, code = sys.wait(true)

@@ -617,6 +617,12 @@ SUITES = [
     Suite("arm-telnetd", ["python3", "tools/run_telnetd.py", ARM]),
     Suite("x86-telnetd", ["python3", "tools/run_telnetd.py", X86], x86=True),
 
+    # **The Mac signs in over SSH** (`docs/ssh.md`, S4): `sshd` started by
+    # the boot line and the Mac's own `/usr/bin/ssh` - a key, the password,
+    # a command and its exit status, a terminal and Control-C, the wait
+    # after three wrong, a key removed.
+    Suite("x86-sshd", ["python3", "tools/run_sshd.py", X86], x86=True),
+
     # **Randomness, from every source a machine can have and none** (HTTPS
     # step 1): virtio-rng on both boards, RDRAND on x86's `max` processor,
     # and a machine with neither refusing rather than pretending.

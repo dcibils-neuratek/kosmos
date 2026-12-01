@@ -118,7 +118,7 @@ void llm_server(long running_cap, long models_disk_ep, long console_ep, long mod
 void windowserver_server(long endpoint, long console_ep, long gpu_ep);
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
-                    long lock_door, long login_door);
+                    long lock_door, long login_door, long ssh_door);
 
 /* /Notifications (`roadmap.md`, *Notifications*): its own endpoint, the
  * console's to say what it was told, and the page its numbering is kept in
@@ -1995,7 +1995,8 @@ int main(unsigned long arg)
                        kosmos_cap_check(6) == 0 ? 6 : -1,
                        kosmos_cap_check(7) == 0 ? 7 : -1,
                        kosmos_cap_check(8) == 0 ? 8 : -1,
-                       kosmos_cap_check(9) == 0 ? 9 : -1);
+                       kosmos_cap_check(9) == 0 ? 9 : -1,
+                       kosmos_cap_check(10) == 0 ? 10 : -1);
     }
 
     if (arg == ROLE_TILES) {
