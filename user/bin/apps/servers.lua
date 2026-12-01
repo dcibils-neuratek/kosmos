@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Poorman
 -- kosmos: name Servers
--- kosmos: section system
+-- kosmos: section System
 -- kosmos: needs processes sharing
 -- Every network server this machine can run, in one window.
 --

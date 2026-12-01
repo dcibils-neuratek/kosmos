@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Clock
 -- kosmos: name Clock
--- kosmos: section applications
+-- kosmos: section Development
 -- A window with a clock in it, and an offer to give the clock away.
 --
 --   wm clock

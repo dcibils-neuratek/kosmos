@@ -3,7 +3,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Quake III Arena
--- kosmos: section applications
+-- kosmos: section Games
 -- kosmos: kind game
 -- kosmos: about id Software's Quake III Arena, as Quake3e plays it, drawn by Vulkan
 -- kosmos: image quake3.elf

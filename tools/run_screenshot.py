@@ -8354,7 +8354,7 @@ def check_deskbar(guest):
     if said:
         top_w = int(said.group(1))
 
-    # Applications is the first row; hovering it opens its submenu, which
+    # Media is the first row; hovering it opens its submenu, which
     # the window manager forwards because a menu is open.
     guest.mouse_to(*_to_tablet(menu_x + 40, menu_y + 2 + row_h // 2,
                                width, height))
@@ -8403,7 +8403,7 @@ def check_deskbar(guest):
 
     if opened is None:
         raise Failure(
-            "choosing the first item of the Kosmos menu's Applications "
+            "choosing the first item of the Kosmos menu's first "
             "section opened no window. Either the menu did not open, or its "
             "submenu did not (the window manager forwards pointer movement "
             "only while a menu is open - see `pointer_pass`), or the item "
@@ -8479,8 +8479,8 @@ def check_deskbar_layers(guest):
 
     A home with a person's own menu in it - a Demos holding a note that
     hides Plasma, a Games of their own and their own Processes - and the
-    Deskbar started over it: its menu, read back, has Applications from the
-    menu that ships, the Cube shipped, no Plasma, their Games and their
+    Deskbar started over it: its menu, read back, has Work from the menu
+    that ships, Falling Blocks in the shipped Games, the Cube shipped, no Plasma, their Games and their
     Processes, marked theirs.
 
     (Until 0.11.512 this home also held what the September Deskbar had
@@ -8544,18 +8544,20 @@ def check_deskbar_layers(guest):
     def rows(name):
         return [r.strip() for r in sections.get(name, "").split(",")]
 
-    apps, demo_rows, games, system = (rows("Applications"), rows("Demos"),
+    # The nine sections of 1 December: Calculator and Tracker are Work's,
+    # and Falling Blocks ships in Games, beside the person's own.
+    apps, demo_rows, games, system = (rows("Work"), rows("Demos"),
                                       rows("Games"), rows("System"))
 
     if not ("calc" in apps and "tracker" in apps):
-        raise Failure("Applications in the menu is not the one that ships: %r"
-                      % sections.get("Applications"))
+        raise Failure("Work in the menu is not the one that ships: %r"
+                      % sections.get("Work"))
 
     if "cube3d" not in demo_rows or any(r.startswith("plasma") for r in demo_rows):
         raise Failure("Demos in the menu kept Plasma or lost the shipped Cube: "
                       "%r" % sections.get("Demos"))
 
-    if games != ["mine*"] or "procs*" not in system:
+    if "mine*" not in games or "blocks" not in games or "procs*" not in system:
         raise Failure("the person's own Games and Processes are not in the menu "
                       "as theirs: Games %r, System %r"
                       % (sections.get("Games"), sections.get("System")))
@@ -8585,12 +8587,12 @@ def check_deskbar_layers(guest):
         finally:
             stop()
 
-    edit("Applications/calc", "save")
-    edit("Demos/blocks", "hide")
+    edit("Work/calc", "save")
+    edit("Games/blocks", "hide")
 
     guest.type(
-        'local c = fs.getattr("/Home/Deskbar/Applications/calc") or {} '
-        'local b = fs.getattr("/Home/Deskbar/Demos/blocks") or {} '
+        'local c = fs.getattr("/Home/Deskbar/Work/calc") or {} '
+        'local b = fs.getattr("/Home/Deskbar/Games/blocks") or {} '
         'print("layers" .. "-edit", c.kind, c.program, b.kind, b.type)')
     edited = guest.wait_for_line("layers-edit\t", "the edits read back")
 

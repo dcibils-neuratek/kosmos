@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Pulse
 -- kosmos: name System Monitor
--- kosmos: section system
+-- kosmos: section System
 -- kosmos: needs network processes
 -- Every monitor Kosmos has, in one window: the whole machine at a glance,
 -- and a page for each part of it (`docs/sysmonitor.md`, drawn in

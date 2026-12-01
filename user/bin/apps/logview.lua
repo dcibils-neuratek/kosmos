@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon Server_Syslog
 -- kosmos: name Log Viewer
--- kosmos: section system
+-- kosmos: section System
 -- The system log, in a window.
 --
 --   wm logview

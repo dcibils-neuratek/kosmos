@@ -1136,6 +1136,11 @@ actions, with the files it names):
   Demos, Development, System, Preferences - `SECTION_ORDER`, every
   header's `kosmos: section`, the Book's gallery and the tests that list
   them; folders a person made under the old names left as they are.
+  **Built in 0.12.179**: every header refiled, `SECTION_ORDER` the nine,
+  and the suites that read the menu moved; an application naming no
+  section is still filed under Applications, which sorts after the nine.
+  The Book's applications chapter is re-sectioned once, after R5, so it
+  describes the menu as it ends up.
 - **R2. The eight TinyGL demos out of the menu** (`gl*.lua`,
   `gldemo.lua`); the IDE's examples keep them, and one *GL Demos* entry
   returns on Zink after G4.

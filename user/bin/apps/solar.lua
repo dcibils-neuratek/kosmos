@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_GLDirectMode
 -- kosmos: name Solar System
--- kosmos: section demos
+-- kosmos: section Demos
 --
 -- Solar System: the Kosmos host for the portable simulator.
 --

@@ -45779,3 +45779,28 @@ time, all passed but `x86-player`, whose tone broke 0.34 s in with three
 machines beside it; alone it passed, 25 checks at 997.00 Hz. Music's
 pitch under a loaded Mac is now three gates running, and worth a look of
 its own.
+
+## 18.1083 Nine sections in the menu - the app review's R1
+
+**In short.** The Kosmos menu and the launcher pad have nine sections, in
+the order the review proposed and Diego agreed: Media, Graphics & 3D,
+Work, Internet, Games, Demos, Development, System, Preferences. Every
+application's header names its new one; a program that names none is
+still filed under Applications, which now sorts after the nine as any
+folder a person made does.
+
+- **`host`**: the Deskbar menu's 26 checks, one changed - in a person's
+  own layer, Games is now one of Diego's and an old Applications folder
+  follows the nine.
+- **`x86-queries`, 38 checks**: `/Kosmos/Deskbar` lists the nine, Tracker
+  a launcher in Work.
+- **`x86-dock-1`, 53 checks**: the launcher pad's rows are All, Recently
+  used and the nine in order; Down from Demos goes to Development.
+- **`x86-display-3`**: a person's own menu read back over the shipped one
+  - Calculator and Tracker in Work, Falling Blocks in the shipped Games
+  beside the person's own; Save and Hide in the launcher editor on
+  `Work/calc` and `Games/blocks`.
+- **`x86-onrequest`, `x86-dock-2`** unchanged and passing.
+- **One fault on the way**: JetSki's private window, a page the menu
+  opens (`user/pages/jetski-private.page`), still said `applications`, so
+  a tenth section shipped with one item in it. It is in Internet.

@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon Prefs_Appearance
 -- kosmos: name Launcher Editor
--- kosmos: section preferences
+-- kosmos: section Preferences
 -- kosmos: needs screen
 -- kosmos: opens launcher
 -- Edit a launcher: what it starts, with what arguments, under what picture.

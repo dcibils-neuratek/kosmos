@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon Misc_Book
 -- kosmos: name Reader
--- kosmos: section applications
+-- kosmos: section Work
 -- kosmos: opens md
 -- A markdown viewer: manuals and tutorials, inside the system they describe.
 --

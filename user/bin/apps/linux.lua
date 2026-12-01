@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Linux
--- kosmos: section applications
+-- kosmos: section System
 -- **Linux in a Kosmos window** (`docs/linux.md`, `docs/linux.html`): Alpine
 -- in a sandbox, a web browser on it, its screen in this window.
 --

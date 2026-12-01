@@ -3,7 +3,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Quake
--- kosmos: section applications
+-- kosmos: section Games
 -- kosmos: kind game
 -- kosmos: about id Software's Quake, the shareware episode
 -- kosmos: image quake.elf

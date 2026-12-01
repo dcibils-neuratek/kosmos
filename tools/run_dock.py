@@ -662,7 +662,8 @@ def main():
                     V.png(os.path.join(ROOT, "build", "dock", "launcher.png"), lw, len(rows_),
                           b"".join(rows_))
                 guest.sendkey("down")
-                said["tabbed"] = guest.wait_for_line("launchpad: Preferences, ", "Down to the next section", mark)
+                # Demos is followed by Development in the nine of 1 December.
+                said["tabbed"] = guest.wait_for_line("launchpad: Development, ", "Down to the next section", mark)
 
             click(*kosmos_button(), width, height)
             time.sleep(3)
@@ -1199,9 +1200,9 @@ def main():
         # words - and Recently used is under All once anything was started.
         order = [re.sub(r" -?\d+,\d+ .*$", "", p) for p in said.get("pills", "").split("; ")]
 
-        if order != ["All", "Recently used", "Applications", "System", "Development", "Demos",
-                     "Preferences"]:
-            fails.append("the sections' rows were not All, Recently used and the five in Diego's order: %r"
+        if order != ["All", "Recently used", "Media", "Graphics & 3D", "Work", "Internet", "Games",
+                     "Demos", "Development", "System", "Preferences"]:
+            fails.append("the sections' rows were not All, Recently used and the nine in Diego's order: %r"
                          % said.get("pills"))
 
         demos = re.match(r"(\d+)", said.get("demos", ""))
@@ -1212,7 +1213,7 @@ def main():
                          % (said.get("demos"), every))
 
         if not said.get("tabbed"):
-            fails.append("Down did not step from Demos to Preferences")
+            fails.append("Down did not step from Demos to Development")
 
         if not said.get("modal") or not said.get("modal closed"):
             fails.append("Super and the key left of 1 did not open the shortcuts "

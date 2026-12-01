@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon Prefs_Locale
 -- kosmos: name Maps
--- kosmos: section applications
+-- kosmos: section Internet
 -- kosmos: needs tiles
 --
 -- Maps: OpenStreetMap's world as shapes, drawn by Kosmos (`docs/maps.md`,

@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon Prefs_Devices
 -- kosmos: name About This Machine
--- kosmos: section system
+-- kosmos: section System
 -- What this machine turned out to be.
 --
 -- **Every device, driven or not, as a card** (`docs/machine.md` M3, drawn

@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Terminal
 -- kosmos: name Terminal
--- kosmos: section applications
+-- kosmos: section Development
 -- kosmos: needs profile
 -- A terminal, in a window.
 --

@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name LLM Monitor
--- kosmos: section system
+-- kosmos: section System
 -- **What the LLM server is doing** (`docs/xavier.md`, *The LLM Monitor*;
 -- drawn in `docs/xavier.html`, *What the engine is doing*): which model is
 -- in and where it runs, how fast it writes and reads and how long a person

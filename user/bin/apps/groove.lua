@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon File_Audio
 -- kosmos: name Groove
--- kosmos: section applications
+-- kosmos: section Media
 -- kosmos: needs audio midi
 -- Groove: making music - eight tracks of drums and synthesisers, clips
 -- launched in scenes, a song arranged from them with automation, and a WAV

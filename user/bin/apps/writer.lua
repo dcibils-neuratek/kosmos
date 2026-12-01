@@ -1,7 +1,7 @@
 -- kosmos: application
 -- kosmos: icon File_Text
 -- kosmos: name Kosmos Write
--- kosmos: section applications
+-- kosmos: section Work
 -- kosmos: opens write
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 --

@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Calculator
 -- kosmos: name Calculator
--- kosmos: section applications
+-- kosmos: section Work
 -- A calculator.
 --
 --   wm calc

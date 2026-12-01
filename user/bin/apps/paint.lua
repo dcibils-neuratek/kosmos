@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Wonderbrush
 -- kosmos: name Paint
--- kosmos: section demos
+-- kosmos: section Graphics & 3D
 -- Paint.
 --
 --   wm paint

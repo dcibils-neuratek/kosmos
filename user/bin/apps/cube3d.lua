@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_GLDirectMode
 -- kosmos: name 3D Cube
--- kosmos: section demos
+-- kosmos: section Demos
 -- A rotating solid cube, rendered in software.
 --
 --   wm cube3d

@@ -3,7 +3,7 @@
 -- kosmos: application
 -- kosmos: icon Device_Harddisk
 -- kosmos: name Drives
--- kosmos: section system
+-- kosmos: section System
 --
 -- USB step 6e, drawn first in `docs/drives.html` and approved on 14
 -- September: "Tracker is for your files. Drives is for the drives

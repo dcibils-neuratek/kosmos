@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Mail
 -- kosmos: name Mail
--- kosmos: section applications
+-- kosmos: section Internet
 -- kosmos: needs keyring-mail
 --
 -- Kosmos Mail: mailboxes down the side, the messages in the middle, the one

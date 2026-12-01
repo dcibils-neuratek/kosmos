@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Sandboxes
--- kosmos: section system
+-- kosmos: section System
 -- Small operating systems - Linux first - started for a task or kept as a
 -- service, each given only what is chosen for it.
 --

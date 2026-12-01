@@ -1,7 +1,7 @@
 -- kosmos: application
 -- kosmos: icon System_Kernel
 -- kosmos: name Scheduler
--- kosmos: section preferences
+-- kosmos: section System
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 --
 -- How Kosmos shares its processors, shown so a person can see it.

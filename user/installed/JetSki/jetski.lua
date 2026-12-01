@@ -3,7 +3,7 @@
 -- kosmos: application
 -- kosmos: icon App_NetSurf
 -- kosmos: name JetSki
--- kosmos: section applications
+-- kosmos: section Internet
 -- kosmos: needs network
 -- kosmos: about WebKit on Kosmos: the web as Safari draws it
 -- kosmos: image webkit

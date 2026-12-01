@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon Misc_Book
 -- kosmos: name The Kosmos Book
--- kosmos: section system
+-- kosmos: section System
 -- The Kosmos Book, opened in JetSki.
 --
 --   book                 the contents

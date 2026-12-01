@@ -208,7 +208,10 @@ local names = {}
 
 for _, section in ipairs(merged) do names[#names + 1] = section.name end
 
-check(table.concat(names, ",") == "Applications,System,Demos,Games",
+-- In the nine of 1 December, Games is one of Diego's sections, and
+-- Applications - the name of a section before them - is a folder like any
+-- other a person kept, after the nine.
+check(table.concat(names, ",") == "Games,Demos,System,Applications",
       "the sections are both trees', each once, in Diego's order and a "
       .. "person's own after: " .. table.concat(names, ","))
 

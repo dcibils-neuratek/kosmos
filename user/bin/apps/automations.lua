@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Clock
 -- kosmos: name Automations
--- kosmos: section applications
+-- kosmos: section Work
 -- kosmos: opens automation
 --
 -- Automations: tasks strung together and run on a trigger, as drawn in

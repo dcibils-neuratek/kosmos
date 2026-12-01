@@ -124,7 +124,7 @@ end
 -- and the trade was taken deliberately: a name somebody can change is worth
 -- more than an order they cannot see. **Diego took it back on 3 October
 -- 2026** - "i want my order" - when the menu became five folders:
--- `merge_sections` puts the five in `SECTION_ORDER` first, and only a
+-- `merge_sections` puts the nine in `SECTION_ORDER` first, and only a
 -- person's own folders still follow their names.
 --
 -- A file directly under the root is not a section. A launcher belongs in
@@ -332,11 +332,16 @@ end
 -- The same for the sections, which are the two roots' folders.
 --
 -- **The order the sections come in: Diego's** (3 October 2026, "i want my
--- order"): Applications, System, Development, Demos, Preferences, and any
--- folder a person made after them, A to Z. `menu.sections` says why the
--- order was a folder's name until then, and what changed.
+-- order"), and since 1 December nine of them, what the machine is for
+-- first (`docs/apps-review.md`; Diego, "go with all the review
+-- suggestions"): Media, Graphics & 3D, Work, Internet, Games, Demos,
+-- Development, System, Preferences, and any folder a person made after
+-- them, A to Z - Applications among them, where a program that names no
+-- section is still filed. `menu.sections` says why the order was a
+-- folder's name until October, and what changed.
 --
-menu.SECTION_ORDER = { "Applications", "System", "Development", "Demos", "Preferences" }
+menu.SECTION_ORDER = { "Media", "Graphics & 3D", "Work", "Internet", "Games", "Demos",
+                       "Development", "System", "Preferences" }
 
 local section_rank = {}
 

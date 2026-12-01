@@ -3,7 +3,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Super Nintendo
--- kosmos: section applications
+-- kosmos: section Games
 -- kosmos: kind emulator
 -- kosmos: about a Super Nintendo, for the ROMs in /Home/roms/snes
 -- kosmos: opens sfc smc

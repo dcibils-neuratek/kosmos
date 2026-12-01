@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Pe
 -- kosmos: name Kosmos IDE
--- kosmos: section development
+-- kosmos: section Development
 -- kosmos: opens lua
 --
 -- **Kosmos IDE**: where Lua for Kosmos is written and run.

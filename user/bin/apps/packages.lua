@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Packages
--- kosmos: section system
+-- kosmos: section System
 -- kosmos: needs network
 -- Every package the server offers: what is installed, what has another
 -- version, what is not installed yet - and Install, Update and Remove.

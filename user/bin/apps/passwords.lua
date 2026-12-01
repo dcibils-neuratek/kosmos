@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Passwords
--- kosmos: section system
+-- kosmos: section System
 -- kosmos: needs keyring
 --
 -- Passwords: what this machine remembers, so nothing is typed twice

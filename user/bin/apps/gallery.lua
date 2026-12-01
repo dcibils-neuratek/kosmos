@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Playground
 -- kosmos: name Widget Gallery
--- kosmos: section development
+-- kosmos: section Development
 -- The widget gallery. Every control the kit has, in one window.
 --
 --   wm gallery

@@ -232,21 +232,21 @@ def main():
 
             # **The Deskbar's menu as it ships** (`roadmap.md` 6zd): a folder
             # a section, laid out from each application's header - Tracker a
-            # launcher in Applications, starting its whole path with its own
+            # launcher in Work, starting its whole path with its own
             # picture; a group a submenu; neither the Deskbar nor Info, whose
             # section is none; and nothing can be written into it.
             'local function a(p) return fs.getattr(p) or {} end '
-            'local t = a("/Kosmos/Deskbar/Applications/tracker") '
-            'local wrote = fs.write("/Kosmos/Deskbar/Applications/mine", "") '
+            'local t = a("/Kosmos/Deskbar/Work/tracker") '
+            'local wrote = fs.write("/Kosmos/Deskbar/Work/mine", "") '
             'print("K-DESKBAR", table.concat(fs.list("/Kosmos/Deskbar") or {}, ","), '
             't.kind, t.program, t.icon, a("/Kosmos/Deskbar/Demos/GL Demos").kind, '
             'a("/Kosmos/Deskbar/Demos/GL Demos/glgears").kind, '
-            'fs.getattr("/Kosmos/Deskbar/Applications/deskbar") == nil, '
-            'fs.getattr("/Kosmos/Deskbar/Applications/info") == nil, not wrote, '
+            'fs.getattr("/Kosmos/Deskbar/Work/deskbar") == nil, '
+            'fs.getattr("/Kosmos/Deskbar/Work/info") == nil, not wrote, '
             # Each one's name for a person (`kosmos: name`, 3 October): the
             # launcher's title, with the file's name still its own.
             '"[" .. tostring(a("/Kosmos/Deskbar/System/sysmon").title) .. "]", '
-            '"[" .. tostring(fs.getattr("/Kosmos/Deskbar/Applications/machine") == nil) .. "]", '
+            '"[" .. tostring(fs.getattr("/Kosmos/Deskbar/Work/machine") == nil) .. "]", '
             '"[" .. tostring(a("/Kosmos/Apps/machine.lua").title) .. "]", '
             # A page the menu opens (`user/pages`): JetSki, at its address -
             # the old browser's until 17 November 2026.
@@ -385,11 +385,11 @@ def main():
              "/Kosmos/Documentation did not hold the book, the cheat sheet and both "
              "tutorials as files JetSki can open - folders listed, a page with "
              "its title, a picture read whole - or it took a write"),
-            ("K-DESKBAR", "Applications,Demos,Development,Preferences,System launcher "
+            ("K-DESKBAR", "Demos,Development,Games,Graphics & 3D,Internet,Media,Preferences,System,Work launcher "
                           "/Kosmos/Apps/tracker.lua App_Tracker directory "
                           "launcher true true true [System Monitor] [true] [About This Machine] "
                           "/Kosmos/Apps/JetSki/jetski.lua /Kosmos/Documentation/cheatsheet.html [Cheat Sheet]",
-             "/Kosmos/Deskbar was not the shipped menu - its five sections, "
+             "/Kosmos/Deskbar was not the shipped menu - its nine sections, "
              "Tracker a launcher of its own path and picture, GL Demos a "
              "submenu, no Deskbar and no Info, nothing written into it, and "
              "each application's name for a person carried as its title"),

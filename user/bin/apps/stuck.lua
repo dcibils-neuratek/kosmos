@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon Misc_Bug
 -- kosmos: name Stuck Window
--- kosmos: section development
+-- kosmos: section Development
 -- An application that hangs, on purpose.
 --
 -- It opens a window, draws it once, and then stops answering for ever.

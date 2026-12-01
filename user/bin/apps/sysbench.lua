@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Chart
 -- kosmos: name System Benchmark
--- kosmos: section development
+-- kosmos: section System
 -- System Benchmark. What this machine can do, as one number and its parts.
 --
 --   wm sysbench

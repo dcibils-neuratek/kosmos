@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_StyledEdit
 -- kosmos: name Text Editor
--- kosmos: section applications
+-- kosmos: section Work
 -- kosmos: opens txt md conf log
 --
 -- **Text Editor**: documents, in plain text or Markdown (`roadmap.md` 6zs,

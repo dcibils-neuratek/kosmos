@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_About
 -- kosmos: name About Kosmos
--- kosmos: section system
+-- kosmos: section System
 -- About Kosmos.
 --
 -- BeOS's About box: the machine down the left, and text down the right. In

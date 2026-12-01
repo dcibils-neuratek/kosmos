@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_MediaPlayer
 -- kosmos: name Video Player
--- kosmos: section applications
+-- kosmos: section Media
 -- kosmos: opens mp4 m4v mov webm mkv
 -- kosmos: needs audio
 -- kosmos: image media

@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Window Latency
--- kosmos: section development
+-- kosmos: section Development
 -- How long the window manager takes to answer when it has nothing to do.
 --
 --   wm wmlatency

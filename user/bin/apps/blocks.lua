@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Falling Blocks
--- kosmos: section demos
+-- kosmos: section Games
 -- Falling Blocks.
 --
 --   wm blocks

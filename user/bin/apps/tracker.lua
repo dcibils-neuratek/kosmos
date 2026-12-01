@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Tracker
 -- kosmos: name Tracker
--- kosmos: section applications
+-- kosmos: section Work
 -- kosmos: opens zip
 -- Tracker: the file manager.
 --

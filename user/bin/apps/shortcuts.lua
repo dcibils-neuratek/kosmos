@@ -1,5 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
+-- kosmos: section Preferences
 -- kosmos: icon Misc_Book
 -- kosmos: name Shortcuts
 -- kosmos: needs screen
