@@ -45621,3 +45621,26 @@ one now only when the shell takes it at once - a program reading, or
 nothing running. `x86-formats`, `x86-mediakit` and `x86-skia` hung for
 the reason `host` does: each builds and runs a Mac program for x86-64,
 which is Rosetta, wedged on this Mac until it restarts.
+
+## 18.1078 SFTP: scp, scp -r and sftp from the Mac - SSH S5
+
+**In short.** The Mac's `scp` and `sftp` copy files to and from Kosmos
+over SSH. `x86-sshd` grew from 17 checks to 21: a megabyte with every
+byte value and a tail off a boundary, there and back with `scp`; a
+folder with a file, an empty file and a subfolder, there and back with
+`scp -r`; and an `sftp` batch of mkdir, put, rename, `ls -l`, get, rm,
+rmdir and `ls`, the file got back the same and the folder gone after.
+
+**Three faults on the way, each a run of the suite:**
+
+- *The sessions never ended.* Every operation of the `sftp` batch had
+  been answered - its `ls -l` showed the renamed file at 1048653 bytes -
+  and the client then waited for the channel to close after its EOF,
+  which sshd never did. A channel ends now when its client says EOF.
+- *`scp` exited 1 after every byte had arrived* (`-v`: "Exit status -1"):
+  the channel closed with no exit status. OpenSSH's `sftp-server` ends
+  with 0, and so does this.
+- And one caught before a run: a WRITE's data is moved to the region's
+  start for `fs.write_from_at`, which writes from there, so a write
+  larger than the read area could have overlapped itself; the kit
+  refuses one over 256 KB (OpenSSH writes 32 KB).

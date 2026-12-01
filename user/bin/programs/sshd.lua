@@ -31,6 +31,8 @@
 -- goes back as it is and the command's exit code ends the channel.
 
 local remoteshell = use("/Kosmos/Libraries/remoteshell.lua")
+local regions = use("/Kosmos/Libraries/regions.lua")
+local files = use("/Kosmos/Libraries/files.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
 local crypto = use("/Kosmos/Kits/crypto")
 local ssh = use("/Kosmos/Kits/ssh")
@@ -272,6 +274,146 @@ local function checked(c)
   end
 end
 
+
+--------------------------------------------------------------------------
+-- SFTP (S5): the Mac's `scp` and `sftp`, answered from the namespace - so
+-- they reach what a program at the prompt reaches, and a path that is not
+-- absolute is from `/Home`. A file's bytes go from the namespace into the
+-- connection's region and from there to the kit, and the other way, and
+-- are never a Lua string.
+--------------------------------------------------------------------------
+
+local SFTP_OK, SFTP_EOF, SFTP_NO_SUCH_FILE, SFTP_FAILURE = 0, 1, 2, 4
+local FXF_WRITE, FXF_CREAT, FXF_TRUNC = 0x02, 0x08, 0x10
+local REGION = 1280 * 1024         -- a read's 256 KB and the writes after it
+
+local function sftp_path(path)
+  return files.abs(path ~= "" and path or ".", "/Home")
+end
+
+local function attrs_of(attrs)
+  return { size = math.type(attrs.size) == "integer" and attrs.size or nil,
+           kind = attrs.kind, mtime = attrs.mtime or attrs.modified }
+end
+
+local function longname(name, attrs)
+  local dir = attrs.kind == "directory"
+  return ("%s 1 kosmos kosmos %10d %s"):format(dir and "drwxr-xr-x" or "-rw-r--r--",
+                                              math.type(attrs.size) == "integer" and attrs.size or 0,
+                                              name)
+end
+
+local function sftp(c, ev)
+  local s, chan, id = c.ssh, ev.chan, ev.id
+  local op = ev.op
+  local function status(code, why) s:sftp_status(chan, id, code, why) end
+  local function handle_of()
+    local h = c.handles[ev.handle or ""]
+    if not h then status(SFTP_FAILURE, "no such handle") end
+    return h
+  end
+
+  if op == "realpath" then
+    local path = sftp_path(ev.path)
+    local attrs = fs.getattr(path) or { kind = "directory" }
+    s:sftp_name(chan, id, { { name = path, long = path, kind = attrs.kind } })
+  elseif op == "stat" then
+    local attrs = fs.getattr(sftp_path(ev.path))
+    if not attrs then return status(SFTP_NO_SUCH_FILE, "no such file") end
+    s:sftp_attrs(chan, id, attrs_of(attrs))
+  elseif op == "fstat" then
+    local h = handle_of()
+    if not h then return end
+    local attrs = fs.getattr(h.path)
+    if not attrs then return status(SFTP_NO_SUCH_FILE, "gone") end
+    s:sftp_attrs(chan, id, attrs_of(attrs))
+  elseif op == "setstat" then
+    -- A file's times and permissions are not Kosmos's to keep: agreed with.
+    status(SFTP_OK)
+  elseif op == "opendir" then
+    local path = sftp_path(ev.path)
+    local names = fs.list(path)
+    if not names then return status(SFTP_NO_SUCH_FILE, "not a folder") end
+    c.next_handle = c.next_handle + 1
+    local h = "d" .. c.next_handle
+    c.handles[h] = { path = path, names = names, at = 1 }
+    s:sftp_handle(chan, id, h)
+  elseif op == "readdir" then
+    local h = handle_of()
+    if not h then return end
+    if not h.names or h.at > #h.names then return status(SFTP_EOF, "") end
+    local list = {}
+    while h.at <= #h.names and #list < 64 do
+      local name = h.names[h.at]
+      local attrs = fs.getattr(files.join(h.path, name)) or {}
+      list[#list + 1] = { name = name, long = longname(name, attrs), size = attrs.size,
+                          kind = attrs.kind, mtime = attrs.mtime or attrs.modified }
+      h.at = h.at + 1
+    end
+    s:sftp_name(chan, id, list)
+  elseif op == "open" then
+    local path = sftp_path(ev.path)
+    local writing = ev.pflags & FXF_WRITE ~= 0
+    local attrs = fs.getattr(path)
+    if writing then
+      if attrs and attrs.kind == "directory" then
+        return status(SFTP_FAILURE, "a folder")
+      end
+      if not attrs or ev.pflags & FXF_TRUNC ~= 0 then
+        if ev.pflags & (FXF_CREAT | FXF_TRUNC) == 0 and not attrs then
+          return status(SFTP_NO_SUCH_FILE, "no such file")
+        end
+        local ok, why = fs.write(path, "")
+        if not ok then return status(SFTP_FAILURE, tostring(why)) end
+      end
+    elseif not attrs or attrs.kind == "directory" then
+      return status(SFTP_NO_SUCH_FILE, "no such file")
+    end
+    c.next_handle = c.next_handle + 1
+    local h = "f" .. c.next_handle
+    c.handles[h] = { path = path, writing = writing }
+    s:sftp_handle(chan, id, h)
+  elseif op == "read" then
+    local h = handle_of()
+    if not h then return end
+    local got, size = fs.read_into(h.path, c.region.cap, ev.offset, ev.len)
+    if got and got > 0 then
+      s:sftp_data(chan, id, got)
+    elseif got == 0 or (size and ev.offset >= size) then
+      status(SFTP_EOF, "")
+    else
+      status(SFTP_FAILURE, tostring(size or "could not read"))
+    end
+  elseif op == "write" then
+    local h = handle_of()
+    if not h then return end
+    if not h.writing then return status(SFTP_FAILURE, "not opened for writing") end
+    -- Laid down past the read's place by the kit; brought to the start,
+    -- which is where a write from a region begins.
+    sys.region_copy(c.region.cap, 0, c.region.cap, ev.at, ev.n)
+    local wrote, why = fs.write_from_at(h.path, c.region.cap, ev.offset, ev.n, true)
+    if wrote == ev.n then status(SFTP_OK) else status(SFTP_FAILURE, tostring(why)) end
+  elseif op == "close" then
+    if c.handles[ev.handle or ""] then
+      c.handles[ev.handle] = nil
+      status(SFTP_OK)
+    else
+      status(SFTP_FAILURE, "no such handle")
+    end
+  elseif op == "mkdir" then
+    local ok, why = fs.send(sftp_path(ev.path), { type = "mkdir" })
+    if ok then status(SFTP_OK) else status(SFTP_FAILURE, tostring(why)) end
+  elseif op == "remove" or op == "rmdir" then
+    local ok, why = fs.send(sftp_path(ev.path), { type = "delete" })
+    if ok then status(SFTP_OK) else status(SFTP_FAILURE, tostring(why)) end
+  elseif op == "rename" then
+    local ok, why = files.move(sftp_path(ev.path), sftp_path(ev.path2))
+    if ok then status(SFTP_OK) else status(SFTP_FAILURE, tostring(why)) end
+  else
+    status(8, "not here")
+  end
+end
+
 --------------------------------------------------------------------------
 -- What the kit says happened on a connection.
 --------------------------------------------------------------------------
@@ -279,7 +421,13 @@ end
 local function happened(c, ev)
   local ch = c.chans[ev.chan]
 
-  if ev.type == "password" then
+  if ev.type == "sftp" then
+    sftp(c, ev)
+  elseif ev.type == "subsystem" then
+    c.chans[ev.chan] = c.chans[ev.chan] or { id = ev.chan, out = "", partial = "" }
+    c.chans[ev.chan].sftp = true
+    net:note(ipv4.text(c.from) .. "  files, by SFTP")
+  elseif ev.type == "password" then
     check(c, ev.user, ev.password)
   elseif ev.type == "signed_in" then
     c.user = ev.user
@@ -308,6 +456,11 @@ local function happened(c, ev)
     sh:run(ev.text)
   elseif ev.type == "data" then
     typed(c, ch, ev.text)
+  elseif ev.type == "eof" and ch.sftp then
+    -- The client has sent its last request: SFTP's channel ends with it,
+    -- as a session's does with its program - with a status of 0, which
+    -- `scp` takes as success and the lack of one as failure.
+    c.ssh:exit(ev.chan, 0)
   elseif ev.type == "eof" then
     if ch.sh and ch.partial ~= "" then
       ch.sh:typed(ch.partial)
@@ -333,7 +486,13 @@ local function open(conn, from)
     return
   end
 
-  connections[#connections + 1] = { conn = conn, from = from, ssh = s, chans = {}, tries = 0 }
+  -- A region for SFTP's file bytes, given back when the connection ends.
+  local region = regions.make(REGION)
+
+  if region then s:sftp_region(region.at, region.size) end
+
+  connections[#connections + 1] = { conn = conn, from = from, ssh = s, chans = {}, tries = 0,
+                                    region = region, handles = {}, next_handle = 0 }
   net:note(ipv4.text(from) .. "  connected")
   net:tell_connected(from, "Command line opened from " .. ipv4.text(from),
                      "by SSH - it can run programs on this machine")
@@ -348,6 +507,9 @@ local function close(at)
     if ch.sh then ch.sh:close() end
   end
   c.conn:close()
+  c.ssh = nil                         -- the kit's state, before its region goes
+  collectgarbage()
+  regions.free(c.region)
   table.remove(connections, at)
   net:note(ipv4.text(c.from) .. "  gone" .. (c.why and (": " .. c.why) or ""))
   publish()

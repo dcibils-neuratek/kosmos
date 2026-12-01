@@ -20,6 +20,9 @@ Each check is something Diego will do from the Mac:
   - the machine's password, through `SSH_ASKPASS`: the right one let in, a
     wrong one refused, and after three wrong from this address the next
     connection told to wait - while a key still signs in;
+  - files (S5): `scp` of a megabyte with every byte value there and back,
+    `scp -r` of a folder, and `sftp`'s mkdir, put, rename, ls, get, rm and
+    rmdir;
   - a key removed with `ssh-keys remove` no longer let in;
   - and nothing dead.
 
@@ -79,6 +82,75 @@ def with_password(port, password, tries=1, *more):
     return ssh_args(port, "-o", "PreferredAuthentications=password",
                     "-o", "PubkeyAuthentication=no",
                     "-o", "NumberOfPasswordPrompts=%d" % tries, *more)
+
+
+def scp_args(port, *more):
+    return ["/usr/bin/scp", "-F", "none", "-P", str(port),
+            "-o", "UserKnownHostsFile=" + os.path.join(WORK, "known_hosts"),
+            "-o", "StrictHostKeyChecking=accept-new", "-o", "IdentityAgent=none",
+            "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+            "-i", os.path.join(WORK, "id_ed25519"), *more]
+
+
+# Every byte value, a megabyte of it, and a tail that ends off a boundary.
+BLOB = bytes(range(256)) * 4096 + bytes(range(77))
+
+
+def files_part(port):
+    """S5: scp both ways, a folder with -r, and sftp's own commands."""
+    import shutil
+
+    up = os.path.join(WORK, "up.bin")
+    back = os.path.join(WORK, "back.bin")
+
+    with open(up, "wb") as f:
+        f.write(BLOB)
+    if os.path.exists(back):
+        os.remove(back)
+
+    results["scp_up"] = run(scp_args(port, up, "%s@127.0.0.1:/Home/up.bin" % USER))
+    results["scp_down"] = run(scp_args(port, "%s@127.0.0.1:/Home/up.bin" % USER, back))
+    results["scp_same"] = os.path.exists(back) and open(back, "rb").read() == BLOB
+
+    tree = os.path.join(WORK, "tree")
+    shutil.rmtree(tree, ignore_errors=True)
+    os.makedirs(os.path.join(tree, "inner"))
+    wanted = {"a.txt": b"first\n", "inner/b.bin": bytes(reversed(BLOB[:70000])),
+              "inner/empty": b""}
+    for name, data in wanted.items():
+        with open(os.path.join(tree, name), "wb") as f:
+            f.write(data)
+
+    fetched = os.path.join(WORK, "fetched")
+    shutil.rmtree(fetched, ignore_errors=True)
+    results["scp_r_up"] = run(scp_args(port, "-r", tree, "%s@127.0.0.1:/Home/" % USER))
+    results["scp_r_down"] = run(scp_args(port, "-r", "%s@127.0.0.1:/Home/tree" % USER, fetched))
+    same = True
+    for name, data in wanted.items():
+        path = os.path.join(fetched, name)
+        same = same and os.path.exists(path) and open(path, "rb").read() == data
+    results["scp_r_same"] = same
+
+    batch = os.path.join(WORK, "batch")
+    got = os.path.join(WORK, "got.bin")
+    if os.path.exists(got):
+        os.remove(got)
+    with open(batch, "w") as f:
+        f.write("mkdir /Home/made\n"
+                "put %s /Home/made/x.bin\n"
+                "rename /Home/made/x.bin /Home/made/y.bin\n"
+                "ls -l /Home/made\n"
+                "get /Home/made/y.bin %s\n"
+                "rm /Home/made/y.bin\n"
+                "rmdir /Home/made\n"
+                "ls /Home\n" % (up, got))
+    argv = ["/usr/bin/sftp", "-F", "none", "-P", str(port), "-b", batch,
+            "-o", "UserKnownHostsFile=" + os.path.join(WORK, "known_hosts"),
+            "-o", "StrictHostKeyChecking=accept-new", "-o", "IdentityAgent=none",
+            "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+            "-i", os.path.join(WORK, "id_ed25519"), "%s@127.0.0.1" % USER]
+    results["sftp"] = run(argv)
+    results["sftp_same"] = os.path.exists(got) and open(got, "rb").read() == BLOB
 
 
 def run(argv, stdin=b"", seconds=120):
@@ -179,6 +251,8 @@ def talk(port, guest_log):
                                                                   "hello"])
     results["waited"] = run(with_password(port, PASSWORD) + ["%s@127.0.0.1" % USER, "hello"])
     results["key_after"] = run(with_key(port, "%s@127.0.0.1" % USER, "hello"))
+
+    files_part(port)
 
     results["removed"] = run(with_key(port, "%s@127.0.0.1" % USER, "ssh-keys remove mac"))
     results["key_gone"] = run(with_key(port, "%s@127.0.0.1" % USER, "hello"))
@@ -312,10 +386,29 @@ def main():
     if code != 255 or "Permission denied" not in text:
         fails.append("a removed key still signed in: %r %r" % (code, text))
 
+    code, text = results.get("scp_up", (None, ""))
+    if code != 0:
+        fails.append("scp to the guest: %r %r" % (code, text))
+    code, text = results.get("scp_down", (None, ""))
+    if code != 0 or not results.get("scp_same"):
+        fails.append("scp back from the guest did not bring the same %d bytes: %r %r"
+                     % (len(BLOB), code, text))
+
+    if (results.get("scp_r_up", (None,))[0] != 0 or results.get("scp_r_down", (None,))[0] != 0
+            or not results.get("scp_r_same")):
+        fails.append("scp -r of a folder there and back: %r %r"
+                     % (results.get("scp_r_up"), results.get("scp_r_down")))
+
+    code, text = results.get("sftp", (None, ""))
+    listed = text.split("ls /Home")[-1] if "ls /Home" in text else ""
+    if (code != 0 or "y.bin" not in text or not results.get("sftp_same")
+            or "made" in listed.replace("/Home/made", "")):
+        fails.append("sftp's mkdir, put, rename, ls, get, rm and rmdir: %r %r" % (code, text))
+
     if " died: " in out:
         fails.append("something died: " + out[out.find(" died: ") - 80:][:400])
 
-    checks = 17
+    checks = 21
 
     if fails:
         print("FAIL: %d of %d checks on sshd:" % (len(fails), checks))
@@ -335,7 +428,9 @@ def main():
           "read; no such program, 127; a terminal's prompt, echo, Backspace, "
           "a program's output and Control-C, and exit; the right password; a "
           "wrong one refused; the wait after three wrong; a key while "
-          "passwords wait; a key removed and refused; nothing dead)." % checks)
+          "passwords wait; scp of %d bytes there and back; scp -r of a folder; "
+          "sftp's mkdir, put, rename, ls, get, rm and rmdir; a key removed and "
+          "refused; nothing dead)." % (checks, len(BLOB)))
     return 0
 
 

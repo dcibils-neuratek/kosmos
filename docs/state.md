@@ -414,7 +414,10 @@ lock.
   on machines without `/Sandboxes`, fixed before it left this Mac. The
   gate's `host`, `x86-formats`, `x86-mediakit` and `x86-skia` fail on
   Rosetta alone. 18.1077.
-- **Next**: SSH's S5 to S8; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
+- **0.12.172, SFTP** (SSH S5): `scp`, `scp -r` and `sftp` from the Mac,
+  a file's bytes through a region and never a Lua string. `x86-sshd`, 21
+  checks. 18.1078.
+- **Next**: SSH's S6 to S8; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
   when Diego wants to try the login there.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about

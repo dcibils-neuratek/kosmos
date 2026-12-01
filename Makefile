@@ -1004,6 +1004,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/ssh/ssh.c \
              user/kits/ssh/ssh_conn.c \
              user/kits/ssh/ssh_kosmos.c \
+             user/kits/ssh/sftp.c \
              user/servers/vmm.c \
              user/servers/vmm_arm.c \
              user/servers/vmm_x86.c \

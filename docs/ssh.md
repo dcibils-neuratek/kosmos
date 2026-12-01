@@ -343,7 +343,18 @@ next is written.
   password right and wrong, the wait after three wrong while a key still
   signs in, and a key removed.
 - **S5. SFTP**: the Mac's `scp` and `sftp` both ways, a file with every
-  byte value, a folder with `-r`, through regions. In `x86-sshd`.
+  byte value, a folder with `-r`, through regions. In `x86-sshd`. **Built
+  on 1 December.** The packets are `user/kits/ssh/sftp.c` (`sftp.h`),
+  framing and replies only, so the client in S8 has them too; the binding
+  takes the `sftp` subsystem once `sshd` has given the connection a region,
+  and hands each request up as an event. A READ lands in the region's
+  first 256 KB by `fs.read_into` and goes out from there; a WRITE's data
+  is laid down after it by the kit, one after another through a pump, and
+  written out with `fs.write_from_at` - so a file's bytes are never a Lua
+  string. Paths not absolute are from `/Home`; times and permissions sent
+  by `scp -p` are agreed with and not kept. **The channel ends with exit
+  status 0 when the client sends EOF**, as OpenSSH's `sftp-server` does:
+  without the status `scp` reported failure after every byte had arrived.
 - **S6. The Servers window and the Lock page**: the Command line row for
   SSH, the fingerprint and the keys let in on the Lock page.
 - **S7. A terminal in the Terminal**: the VT Kit, held to sessions of
