@@ -45508,3 +45508,50 @@ moved.
 `host` (where `test_crypto` runs), `x86-tun` (WireGuard's X25519 on a
 machine), `x86-tls`, `x86-keyring` and `x86-lock-keyring` passed, in 144 s
 side by side; both images build.
+
+## 18.1076 The SSH Kit's transport - SSH S2
+
+0.12.170 (`docs/ssh.md` S2). `user/kits/ssh/ssh.c` is SSH's transport and
+nothing that reaches a socket: handed what arrived, it hands back what to
+send through `struct ssh_io`, as the WireGuard Kit does. The version lines,
+the binary packet protocol, curve25519-sha256 under both its names,
+ssh-ed25519, chacha20-poly1305@openssh.com on the Crypto Kit's RFC 8439
+ChaCha20 with the nonce's first word zero - no second ChaCha20 - and
+OpenSSH's strict kex against Terrapin. A server never holds its private
+key: it asks `sign` for a signature of the exchange hash, which S3's
+keyring will give. Packets sent during an exchange wait in a queue.
+
+`tools/test_ssh.c`, 34 checks in 1.5 s. In memory, a client and a server:
+the exchange, both sides' keys crossed and equal, a packet queued before
+the keys arriving after them, numbering started again at NEWKEYS, a
+hundred packets of every length from one byte, the bytes cut into pieces
+of one to seven, a rekey begun by each side with packets crossing it, and
+the session id kept. Refused: a flipped byte (MAC error), a replayed
+packet, an IGNORE put ahead of the KEXINIT under strict kex (Terrapin's
+move), a host key the client says no to, a signature of the wrong hash,
+and two thousand streams of garbage without a crash. Against OpenSSH
+10.3p1: `/usr/bin/ssh -vvv` to the kit's server, which prints our key's
+fingerprint exactly, curve25519-sha256 and chacha20-poly1305 chosen,
+strict kex seen, SERVICE_ACCEPT received and the failure that ends user
+authentication; and the kit's client to `/usr/sbin/sshd` as this user, no
+PAM, its key made by `ssh-keygen` and its fingerprint the one the kit
+was shown, the service accepted and authentication answered.
+
+The S2 plan was a recorded conversation and values from `-vvv`; OpenSSH
+prints neither the exchange hash nor the keys, and a live OpenSSH checks
+both harder. **OpenSSH takes no rekey before a user is signed in**, either
+side - `input_userauth_error: bad message during authentication: type 20`
+from `ssh`, `dispatch_protocol_error: type 20` from `sshd` - so a rekey
+against it waits for S4.
+
+Two controls, each against OpenSSH: K_1 and K_2 swapped on both sides of
+the kit - its in-memory checks all still pass, talking to itself, and
+OpenSSH refuses it both ways; the server's version line hashed a byte
+short - OpenSSH says "incorrect signature".
+
+**Rosetta wedged on this Mac on 30 November**: `test_ssh_x86`, and an
+empty `int main(void){return 0;}` built for x86_64, hang in state U; the
+last time this happened only a restart cleared it. So the Rosetta builds
+compile and are not run here; `host`, which runs them, fails until then -
+the likely cause of its failure in 0.12.166's gate as well.
+

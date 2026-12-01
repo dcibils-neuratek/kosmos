@@ -13431,8 +13431,9 @@ a roadmap question; nothing decided. What it would take, honestly:
   to remove it (5); and **`vi` works** - "i want vi to work as well" - so
   the Terminal becomes a terminal, through a new VT Kit, a grid and the
   console's size (6, step S7). **S1, Ed25519, built in 0.12.168**
-  (18.1075), on BearSSL's SHA-512 rather than a second one; S2, the SSH
-  Kit's transport, next.
+  (18.1075), on BearSSL's SHA-512 rather than a second one. **S2, the SSH
+  Kit's transport, built in 0.12.170** (18.1076), held to the Mac's own
+  `ssh` and `sshd` both ways.
 - **Get Info**, and editing attributes from the desktop. The query engine
   works and nothing writes an attribute, so the search box finds only what
   `attr` put there.

@@ -301,9 +301,19 @@ next is written.
   8032's vectors in `tools/test_crypto.c`. **Built on 30 November.**
 - **S2. The SSH Kit's transport**: version exchange, the binary packet
   protocol, `curve25519-sha256`, `chacha20-poly1305@openssh.com`, key
-  derivation. A host test replays a conversation recorded from OpenSSH,
-  and checks the exchange hash and the keys against values OpenSSH
-  printed with `-vvv`'s debugging.
+  derivation, strict kex. **Built on 30 November** (`user/kits/ssh/ssh.c`,
+  `user/include/ssh.h`). This said a recorded conversation and values
+  printed by `-vvv`; OpenSSH prints neither the exchange hash nor the keys,
+  so `tools/test_ssh.c` talks to OpenSSH itself instead, both ways - the
+  Mac's `/usr/bin/ssh` to the kit's server, and the kit's client to
+  `/usr/sbin/sshd` run as this user on a port of its own - which checks the
+  same things harder: a wrong hash is OpenSSH's "incorrect signature", a
+  wrong key its MAC error. In memory, against itself: rekeys from either
+  side with packets crossing them, a flipped byte, a replay, a packet
+  ahead of a strict KEXINIT, a refused host key and a forged signature.
+  **OpenSSH takes no rekey before a user is signed in**, from either side
+  (it answers KEXINIT as an unknown message), so the rekey against it is
+  S4's.
 - **S3. The keyring's `ssh` door**: the host key made and kept, signing,
   the keys let in. In `x86-lock-keyring`'s shape.
 - **S4. `sshd`, a shell and a command**: user authentication by password

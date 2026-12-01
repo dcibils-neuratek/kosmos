@@ -400,8 +400,13 @@ lock.
 - **0.12.168, Ed25519** (SSH S1): in the Crypto Kit on X25519's field
   arithmetic, now `fe25519.h`, and BearSSL's SHA-512 - no second SHA-512.
   RFC 8032's vectors, one of OpenSSL's, five forgeries refused. 18.1075.
-- **Next**: SSH's S2, the SSH Kit's transport, held to a conversation
-  recorded from OpenSSH; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
+- **0.12.170, the SSH Kit's transport** (SSH S2): curve25519-sha256,
+  ssh-ed25519, chacha20-poly1305@openssh.com and strict kex, held to the
+  Mac's own `ssh` and `sshd`. **Rosetta wedged on this Mac on 30
+  November** (an empty x86 program hangs in state U): the `_x86` host
+  tests cannot run until the Mac is restarted, which is also the likely
+  cause of `host` failing in 0.12.166's gate. 18.1076.
+- **Next**: SSH's S3 to S8; then the clipboard (C1-C10) and multiuser U1-U2. G4, `needs microphone`, and a netboot for the M700
   when Diego wants to try the login there.
 
 **27 November 2026: S9 built, JetSki on the M700, and a question about
