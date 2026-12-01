@@ -390,10 +390,19 @@ end
 -- **Where the panel goes**, given the Deskbar's anchor - the point above
 -- the dock its bottom edge is centred on - and the screen: centred on it,
 -- `GAP` above it, as tall as fits below the strip at the top, and on the
--- screen. Its x, y, w, h.
+-- screen. Its x, y, w, h. `sections`, the number of rows in the sections'
+-- column, makes it taller than `H` when they need it: nine sections, All
+-- and Recently used are 650 pixels of column, and at 600 the last of them,
+-- System, was under the power row (Diego, 1 December 2026).
 --
-function grid.panel(ax, ay, sw, top_strip)
-  local h = math.min(grid.H, ay - grid.GAP - (top_strip or 0) - grid.GAP)
+function grid.height(sections)
+  local last = grid.SIDE_TOP + (sections or 0) * (grid.ROW_H + 2) + grid.SEP_H
+
+  return math.max(grid.H, last + grid.PAD // 2 + grid.FOOT_H)
+end
+
+function grid.panel(ax, ay, sw, top_strip, sections)
+  local h = math.min(grid.height(sections), ay - grid.GAP - (top_strip or 0) - grid.GAP)
   local w = math.min(grid.W, sw - 2 * grid.GAP)
   local x = math.max(0, math.min(sw - w, ax - w // 2))
 

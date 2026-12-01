@@ -1,0 +1,154 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The Screen Recorder, and what it stands on, as one picture: the window and
+  `record-screen` on top, the Record Kit's new BGRA door, the window
+  manager's watch lent to several, and Nebula at the bottom. The busiest
+  path - a frame recorded (F) - and starting (S) drawn through it. Drawn on
+  1 December 2026, before any of it is built; `docs/screenrecord.md` is the
+  argument and `docs/screenrecord.html` the window.
+
+  Rendered to docs/screenrecord-architecture.png by headless Chrome at twice
+  its size, as docs/shortcuts-architecture.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/screenrecord-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/screenrecord-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Screen Recorder architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.later { background: var(--later); }
+  .later-box { border-style: dashed !important; opacity: .85; }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font-weight: 600; font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+</head>
+<body>
+<h1>Screen Recorder - what it stands on</h1>
+<p class="sub">The whole screen into an MP4 in /Home/Captures. The recorder is two thin layers: a window that starts and stops it, and <code>record-screen</code>, a program with no window that does the recording at the normal priority, below the desktop it films. The screen comes from the window manager's copy, which <code>vncd</code> and <code>screenshot</code> already borrow; the pictures go to the Record Kit, which records the camera's films today.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>application and program</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>C kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">F</span><span>a frame recorded</span>
+  <span class="f">S</span><span>starting and stopping</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Application and program</h2>
+      <div class="row" style="grid-template-columns:1fr 1.2fr">
+        <div class="box new"><span class="tag">NEW</span><b>Screen Recorder - <code>screenrec.lua</code></b><p>The window as drawn: Record with its count, size and rate, the films recorded. Starts and stops <code>record-screen</code> <span class="f">S1</span>. In the display band, as every window is; does no recording itself.</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>record-screen</code></b><p>No window, so the normal band: below the compositor it films. Borrows the screen <span class="f">S2</span>; each frame asks what changed <span class="f">F1</span>, hands it to the Record Kit <span class="f">F2</span>, sleeps until the next is due <span class="f">F4</span>. Writes the film in one <code>write_from</code> as it stops <span class="f">S4</span>.</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box"><b>wmproto.lua</b><p><code>screen</code>, <code>watch</code>, <code>watched</code> as <code>vncd</code> uses them</p></div>
+        <div class="box new"><span class="tag">NEW</span><b>indicators.lua</b><p>the red dot and its time in the Deskbar <span class="f">S3</span></p></div>
+        <div class="box"><b>notifications.lua</b><p>Saved: Open, Show in Tracker</p></div>
+        <div class="box"><b>clock.lua, files.lua</b><p>the file's name; Captures made</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>C kits (in record-screen's process)</h2>
+      <div class="row" style="grid-template-columns:1.4fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Record Kit - <code>recorder_bgra</code></b><p>The changed rectangles of the borrowed copy into the I420 planes it keeps, halved when asked; vector types, held to the scalar loop by <code>tools/test_record.c</code> <span class="f">F2</span>. Then <code>minih264e</code> (SSE2, NEON) encodes <span class="f">F3</span> and <code>minimp4</code> writes into a region. The camera keeps <code>recorder_yuy2</code>.</p></div>
+        <div class="box"><b>gfx</b><p>the window's drawing; the films' first frames as thumbnails, through the Media Kit</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:1.4fr 1fr">
+        <div class="box new"><span class="tag">CHANGED</span><b>window manager</b><p><code>watch</code> keeps a list: <code>vncd</code>, <code>screenshot</code> and the recorder each with a region and their own changed rectangles, where a second watcher used to take the copy from the first. After each rectangle is composed, it is copied into every watcher's region <span class="f">F0</span>. Super Shift 5 starts or stops <code>record-screen</code>.</p></div>
+        <div class="box"><b>diskfs</b><p><code>/Home/Captures/screen-&hellip;.mp4</code>, one write</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr"><div class="box"><b>threads, address spaces, IPC, capabilities</b><p>the screen's copy and the film are regions; the messages carry where and how much</p></div></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>F - a frame, at 1720 by 1440</h3>
+      <ol>
+        <li><b>F0</b> The window manager composes and copies what changed into the region: paid already for <code>vncd</code>.</li>
+        <li><b>F1</b> <code>watched</code>: the rectangles since last asked. None, and nothing is encoded.</li>
+        <li><b>F2</b> Those rectangles into I420: about 2 ms for the whole screen.</li>
+        <li><b>F3</b> Encoded, timed by the counter at F1: <b>the cost</b>, measured in R1.</li>
+        <li><b>F4</b> Asleep until the next frame is due.</li>
+      </ol>
+    </div>
+    <div class="card"><h3>S - starting and stopping</h3>
+      <ol>
+        <li><b>S1</b> Record, Super Shift 5 or <code>record-screen</code> at a prompt.</li>
+        <li><b>S2</b> A region the screen's size, lent and filled.</li>
+        <li><b>S3</b> The dot in the Deskbar, clicked to stop.</li>
+        <li><b>S4</b> The film written; a notification.</li>
+      </ol>
+    </div>
+    <div class="card"><h3>Data and messages</h3>
+      <table>
+        <tr><td>The screen's copy</td><td>a region, lent to the window manager</td></tr>
+        <tr><td>The film</td><td>a region, written once</td></tr>
+        <tr><td>What changed</td><td>a message: eight bytes a rectangle</td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>C or Lua</h3>
+      <table>
+        <tr><td>Pixels, encoding</td><td>C, in the Record Kit</td></tr>
+        <tr><td>Timing, files, the window</td><td>Lua</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

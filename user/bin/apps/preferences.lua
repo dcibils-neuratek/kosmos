@@ -989,6 +989,8 @@ local function wallpaper_cards(current)
 
     if c[1] == "" then
       card.colour, card.note = theme.desktop, "the desk's own colour"
+    elseif c.colour then
+      card.colour, card.note = settings.wallpaper_colour(c[1]), "a solid colour"
     else
       card.picture, card.note = c[1], c.mine and "in Wallpapers" or "comes with Kosmos"
     end

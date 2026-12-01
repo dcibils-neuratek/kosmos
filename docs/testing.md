@@ -45921,3 +45921,25 @@ now, investigate after).
   and Maps busy, the compositor has no band of its own and the servers
   at 2 wait. Proving it needs what each blocked thread waits on, which
   `sys.processes()` does not say.
+
+## 18.1090 Twenty colours, the launcher pad's height, and JetSki's dock icon
+
+**In short.** Three things Diego asked for or saw on 1 December, in one
+revision. The whole gate ran: 154 of 156 suites passed, and both failures
+were sound under load. `x86-player` (the album's tone at 992 Hz, not 997)
+passed alone. `x86-film-load` ran dry once in four seconds alone too, then
+passed on the next run of the same build: flaky, and it fails the same way
+under the gate's load before this change, which touches no sound.
+
+- **Twenty solid colours** for the desktop (`settings.COLOURS`): the
+  Wallpaper row holds 35 cards, and `x86-wallpapers` sends `colour:0a5fb4`
+  and reads the screen's right edge back as that blue.
+- **The launcher pad as tall as its sections** (`launchgrid.height`):
+  eleven rows end above the power row; `test_launchgrid`, 66 checks.
+- **JetSki's icon in the dock**: the dock asked `/Kosmos/Apps/JetSki/jetski.lua`'s
+  attributes for its icon, which a disk does not keep, so it drew "app";
+  it reads the header now, as the menu does. **Not seen on a screen**: no
+  suite runs the Deskbar beside an installed JetSki, and a fresh `/Home`
+  stops at the first-password sheet. To look at on the M700.
+- `wm.lua` reached Lua's 200 locals in its main chunk with one more, and
+  the colour is kept in `OUT`.

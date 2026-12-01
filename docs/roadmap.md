@@ -1170,6 +1170,10 @@ actions, with the files it names):
   that describe the old drawing path** corrected.
 
 **Kosmos's own icon set - ASKED 1 December 2026, the sheet drawn the same day** (`docs/iconsheet.html`: twelve icons, A Enamel, B Line, C Tile, beside today's Haiku ones). **Style A, Enamel, chosen the same day** (Diego: "lets go with A, enamel"): flat colour inside a dark outline, front on, one yellow or white accent. Then, Diego: "i would expect some extra detail as they are very basic" - so each icon is two drawings: a detailed one on a 48-unit grid for 32 px and up (three tones of its colour, a shadow, the parts that make it read: papers in the folder, a letter in the envelope, vents and lights on the servers), and the simple one for 16 and 24, both on the sheet beside Haiku's - and Diego, of those: "enamel is much better now!". **Applied the same day** (Diego: "apply all the new icons and remove the haiku set"): 71 icons, every application, file kind, place and Astra window, drawn in `tools/icons.py`, which writes their SVGs to `assets/icons/drawn/`, renders the PNGs at 16, 32 and 64, signs each as Kosmos's, and writes `docs/icons.html`; every `kosmos: icon` header and `files.lua`'s table renamed to them, the dock's rocket drawn anew, and the 51 Haiku icons and their licence removed (`testing.md` 18.1087). Still his: a colour for each application or one accent, and any drawing to change. Diego also asked, the same day, about the icons as SVG with an SVG renderer in Kosmos, because SVG scales; the answer (libsvgtiny and `gfx`'s rasteriser are here, SVG as a `gfx` picture format and a cache of each size are not) waits on his word.
+
+**Twenty solid colours for the desktop - ASKED and built 1 December 2026** (Diego: "add solid color selection to the background to kosmos. lets add 20 solid colors to choose from like mac os"): `settings.COLOURS`, twenty from black and the greys round the wheel to two pale ones, each `colour:RRGGBB` as the wallpaper's value; the Wallpaper row's cards after the pictures, and the window manager drawing the desk in the colour; `x86-wallpapers` holds a colour to the screen. **And two faults he saw the same day**: the launcher pad 600 pixels tall while its column needs about 680 for All, Recently used and nine sections, so System was under the power row - the panel now as tall as its sections need (`launchgrid.height`, `test_launchgrid`); and JetSki's icon right in the menu and on the desktop and the generic one in the dock - the dock asked the filesystem for a program's icon, which only the image's programs answer, and now reads a disk program's header as the menu does.
+
+**The website refreshed and made better - ASKED 1 December 2026** (Diego: "now we need to update our website screenshots with the new screens, colors, icons, etc", "lets review our kosmos website and make it super cool"): its scenes and every application's picture taken again (`tools/site_shots.py`, `make book-shots`) with Kosmos's own icons, the nine sections and the desktop's launchers; then the site reviewed and redesigned with Diego, page by page. **Published to GitHub Pages when done** (Diego, the same day: "once done push the website to github pages", https://dcibils-neuratek.github.io/kosmos/). **The landing page, as he set it out** ("the website needs to feel human and technical", "dont get into technicallities in this landing page, here is to give a brief overview"): what Kosmos is, why it exists, what it can do, how to run it, how it was built - the measurements and the internals on the pages behind it. **And a film of Kosmos in action** ("can we do a video of kosmos in action using the major apps, browsing the web, rendering 3d, audio player, system monitor, 3d games or demos"): a scripted tour on a running Kosmos, its frames captured and made into a film on the host, said honestly where and on what it was recorded.
 Diego: "i know we are using haiku icon set but is there a chance we design
 our own icon set for kosmos?", then "yes draw the icon sheet after the
 servers rework". In this order: a sheet of about a dozen icons - Tracker,
@@ -8247,7 +8251,14 @@ under QEMU does not have:
    before, which costs almost nothing - so a desktop with a moving pointer
    and one busy window records for the price of that window. SIMD in the
    encoder's inner loops (6l) and a smaller size or rate when the whole
-   screen is not needed come after.
+   screen is not needed come after. **Chosen on 1 December 2026, and
+   designed the same day** (Diego, offered four ways to film Kosmos on the
+   M700 for the website: "Build the screen recorder"): `docs/screenrecord.md`
+   (the feature set, the architecture, steps R1-R6), `docs/screenrecord.html`
+   and `docs/screenrecord-architecture.png` - the window manager's `watch`
+   lent to several at once, `record-screen` with no window below the
+   desktop it films, the Record Kit taking BGRA, Super Shift 5 and a dot in
+   the Deskbar. For Diego to agree before any of it is built.
 
 6w. **WANTED on 27 September - Tracker's places for what a person keeps.**
    Diego: "tracker needs places like photos, documents, movies, captures,

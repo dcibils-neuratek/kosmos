@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-11-30, at 0.12.162. Pushed to 0.12.0; 0.12.1 to
-0.12.162 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-12-01, at 0.12.186. Pushed to 0.12.185; 0.12.186 is
+committed on `main`, and goes out with `make prepush`.
 
 ---
 
@@ -709,3 +709,16 @@ a glass look; and the suites that fail only under the gate's load
   build, push it to releases and send me the command line to launch it
   from this imac"): `run-kosmos-x86.sh`, the kernel and a `/Home` disk
   made from an empty home, on GitHub as v0.12.185. Telnet off.
+- **0.12.186, twenty colours, the launcher pad and JetSki's dock icon**
+  (`testing.md` 18.1090): solid colours for the desktop as wallpapers;
+  the launcher pad tall enough for all nine sections; the dock reading a
+  disk program's header for its icon, not yet seen on a screen.
+  `x86-film-load` is flaky alone as well as under load.
+- **Next, in order** (Diego, 1 December): the **Screen Recorder**, designed
+  and waiting for his word (`docs/screenrecord.md`, `.html`,
+  `-architecture.png`), so the website's film is recorded on the M700;
+  then the **website** - new pictures, a landing page of what Kosmos is,
+  why it exists, what it can do, how to run it and how it was built, the
+  film, then `make prepush` and GitHub Pages
+  (https://dcibils-neuratek.github.io/kosmos/, Diego: "once done push the
+  website to github pages"). The stall of 18.1089 after that.

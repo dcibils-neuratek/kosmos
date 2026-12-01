@@ -630,13 +630,15 @@ end
 --
 -- **The wallpapers there are to choose from**, as `{ value, name }` pairs
 -- for the Wallpaper row: none, then the pictures in `/Home/Wallpapers`,
--- newest first, then the pictures the image carries (`docs/wallpapers.html`;
+-- newest first, then the pictures the image carries, then the twenty solid
+-- colours (`COLOURS`, above; `docs/wallpapers.html`;
 -- Diego, 10 October 2026: "yes to /home/wallpapers"). It read the top of
 -- `/Home`; a picture chosen from there before is still a path, and still
 -- the desktop's, though the row no longer lists it.
 --
 -- The value is what `/Home/Preferences/appearance` keeps and what the window manager
--- is sent - a path in `/Home`, or `wallpaper/<file>` in the image - and ""
+-- is sent - a path in `/Home`, `wallpaper/<file>` in the image, or
+-- `colour:RRGGBB` - and ""
 -- for the look's own desk. The name is what a person reads.
 --
 -- **A carried picture is named from its file**: `wallpaper/glass-wave.jpg`
@@ -660,6 +662,30 @@ function settings.wallpaper_name(name)
 end
 
 settings.WALLPAPERS = "/Home/Wallpapers"
+
+--
+-- **The solid colours** a desktop can be instead of a picture (Diego, 1
+-- December 2026: "lets add 20 solid colors to choose from like mac os"),
+-- each `colour:RRGGBB` as the wallpaper's value, which the window manager
+-- draws the desk in. Darks and greys first, then round the wheel, then two
+-- pale ones; each deep enough for the desktop's white labels to read on.
+--
+settings.COLOURS = {
+  { "1c1c1e", "Black" },     { "3a3a3c", "Graphite" },  { "636366", "Space Grey" },
+  { "8e8e93", "Silver" },    { "2c3e50", "Slate" },     { "1f3a5f", "Navy" },
+  { "0a5fb4", "Blue" },      { "3a86c8", "Sky" },       { "1b8a8f", "Teal" },
+  { "2e7d4f", "Green" },     { "6b8e23", "Moss" },      { "b8860b", "Gold" },
+  { "c8681e", "Orange" },    { "a0442c", "Rust" },      { "b3261e", "Red" },
+  { "c2416f", "Pink" },      { "7b2d5e", "Plum" },      { "5e3a8c", "Purple" },
+  { "8a7fb8", "Lavender" },  { "7a6a58", "Stone" },
+}
+
+-- The colour a `colour:RRGGBB` wallpaper names, as 0xffRRGGBB, or nil.
+function settings.wallpaper_colour(value)
+  local hex = tostring(value or ""):match("^colour:(%x%x%x%x%x%x)$")
+
+  return hex and (0xff000000 | tonumber(hex, 16)) or nil
+end
 
 function settings.wallpapers()
   local out, seen, mine = { { "", "None" } }, {}, {}
@@ -694,6 +720,10 @@ function settings.wallpapers()
       out[#out + 1] = { name, called }
       seen[called] = true
     end
+  end
+
+  for _, c in ipairs(settings.COLOURS) do
+    out[#out + 1] = { "colour:" .. c[1], c[2], colour = true }
   end
 
   return out

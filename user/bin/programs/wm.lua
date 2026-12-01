@@ -303,7 +303,15 @@ end
 -- copying it into constants here, which is what lets the theme change
 -- without restarting anything. See `theme.lua`: the palette table is
 -- mutated in place and never replaced, so these functions see the change.
-local function desktop_colour()  return theme.desktop end
+--
+-- **A solid colour chosen as the wallpaper** (Diego, 1 December 2026: "add
+-- solid color selection to the background", "20 solid colors to choose
+-- from like mac os"): `colour:RRGGBB` in the wallpaper's place, kept here
+-- while it is the desktop's, and the desk drawn in it instead of the look's
+-- own colour. nil is the look's. In `OUT`, where wm keeps what its main
+-- chunk would otherwise hold past Lua's 200 locals.
+--
+local function desktop_colour()  return OUT.wall_colour or theme.desktop end
 local function focused_colour()  return theme.tab end
 local function stamp_colour()    return theme.stamp end
 
@@ -659,9 +667,12 @@ local wall_filled = nil           -- the picture as shown, in a region
 local picture_from = use("/Kosmos/Libraries/pictures.lua").from
 
 local function wallpaper_load(path)
-  if path == nil or path == "" then
+  local hex = tostring(path or ""):match("^colour:(%x%x%x%x%x%x)$")
+
+  if path == nil or path == "" or hex then
     if wallpaper then wallpaper:free() end
     wallpaper = nil
+    OUT.wall_colour = hex and (0xff000000 | tonumber(hex, 16)) or nil
     return true
   end
 
@@ -673,7 +684,7 @@ local function wallpaper_load(path)
   -- should leave the desktop it had rather than clearing it.
   if wallpaper then wallpaper:free() end
 
-  wallpaper = made
+  wallpaper, OUT.wall_colour = made, nil
   return true
 end
 

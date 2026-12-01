@@ -36,7 +36,7 @@ import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
 import scratch                                              # noqa: E402
 
-CHECKS = 7
+CHECKS = 8
 
 OPEN = ('local r = fs.send("/Running/wm", { type = "launch", program = "preferences", '
         'args = "appearance --row wallpaper" })\n'
@@ -117,8 +117,8 @@ def main():
                                r"(\d+),(\d+); choose at (\d+),(\d+)", guest.seen[mark:]))[-1]
         rx, ry, count, sx, sy, cx, cy = (int(v) for v in row.groups())
         wx, wy = int(win.group(1)), int(win.group(2))
-        check(count == 15, "the row did not hold None, the folder's one, the twelve carried and "
-              "Choose a picture...: %d cards" % count)
+        check(count == 35, "the row did not hold None, the folder's one, the twelve carried, "
+              "the twenty colours and Choose a picture...: %d cards" % count)
 
         # The thumbnails of the cards in view, each made once, at 150 by 94.
         thumbs = line(r"ui: thumbnail 150x94 of /Home/Wallpapers/mine.jpg, from (\d+)x(\d+), in (\d+) ms",
@@ -174,6 +174,18 @@ def main():
                   "/Home/Wallpapers/sunset.jpg is not the picture, whole: %r" % copied.strip()[-80:])
         else:
             check(False, "nothing was chosen")
+
+        # A solid colour, as the row's colour cards send it: the desk drawn
+        # in it, seen at the screen's right edge, half way down, where
+        # nothing else is.
+        session.put(b'local r = fs.send("/Running/wm", { type = "wallpaper", path = "colour:0a5fb4" })\n'
+                    b'print("SET " .. tostring(r and r.ok))\n', "/Temporary/colour.lua")
+        said = session.run("/Temporary/colour.lua").decode(errors="replace")
+        time.sleep(1.5)
+        width, height, at = R.pixel_reader(guest.screendump())
+        seen_at = at(width - 6, height // 2)
+        check("SET true" in said and seen_at == (0x0a, 0x5f, 0xb4),
+              "the colour Blue was not the desk's: %r, %r at the right edge" % (said.strip()[-40:], seen_at))
     except Exception as e:                  # noqa: BLE001 - said below
         fails.append("the machine stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0]))
     finally:
@@ -196,9 +208,9 @@ def main():
         return 1
 
     times = ", ".join("%s ms" % t for t in re.findall(r"ui: thumbnail 150x94 of \S+, from \S+, in (\d+) ms", seen))
-    print("PASS: %d checks on the Wallpaper row (Wallpapers beside Photos; the row's 15 cards; "
+    print("PASS: %d checks on the Wallpaper row (Wallpapers beside Photos; the row's 35 cards; "
           "thumbnails made once each - %s; a click choosing; Choose a picture... setting one "
-          "from Photos and copying it into Wallpapers whole)" % (CHECKS, times))
+          "from Photos and copying it into Wallpapers whole; a solid colour drawn as the desk)" % (CHECKS, times))
     return 0
 
 

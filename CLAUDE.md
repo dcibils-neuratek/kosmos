@@ -115,6 +115,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Music in the system's own look - its feature set and architecture, the window, the diagram - agreed, to be built (the page after VOX it replaces was built on 15 September): `docs/music.md`, `docs/music.html`, `docs/music-architecture.png`
 - What Tracker's right click offers - Pin to sidebar, Compress, Info, Open with, File types - drawn first, and built on 27 and 28 September: `docs/rightclick.html`
 - The Servers app - Web, Command line by Telnet, Screen by VNC - as drawn and then built (the screen looked at; keys and the pointer next): `docs/servers.html`
+- The Screen Recorder - the whole screen into an MP4 in `/Home/Captures`, chosen 1 December 2026 to film Kosmos on the M700 for the website; its feature set and architecture, the window, the diagram - designed, for Diego to agree, not built: `docs/screenrecord.md`, `docs/screenrecord.html`, `docs/screenrecord-architecture.png`
 - Remote Screen, a VNC client - another computer's screen in a Kosmos window - agreed, to be built: `docs/screens.md`, `docs/screens.html`, `docs/screens-architecture.png`
 - Restarting what dies - init starting a server again, `service`, and each server made to come back - step 2 built, the rest to be: `docs/restart.md`
 - Pulses, one-way messages in Nebula, and Tracker live - agreed, P1 to P4 built in 0.11.227-0.11.230: `docs/pulses.md`

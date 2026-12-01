@@ -76,6 +76,7 @@ local ui = use("/Kosmos/Libraries/ui.lua")
 local menudata = use("/Kosmos/Libraries/deskbarmenu.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local packages = use("/Kosmos/Libraries/packages.lua")
+local filetypes = use("/Kosmos/Libraries/filetypes.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
 -- The *kit's* palette, not a copy of it.
 --
@@ -669,7 +670,18 @@ local function picture(program)
       if p and p.icon ~= "" then return p.icon end
     end
 
-    icon_of[program] = (attrs and attrs.icon) or "app"
+    -- A program the image serves has its header read for it (`binfs`);
+    -- one on a disk - JetSki, Doom - is a plain file there, so its header
+    -- is read here, as the menu reads it (`filetypes.declared`). Without
+    -- that a running JetSki drew as "app" in the dock and as itself in the
+    -- menu (Diego, 1 December 2026).
+    local icon = attrs and attrs.icon
+
+    if attrs and (icon == nil or icon == "") then
+      icon = filetypes.declared(fs.read(program), "icon")
+    end
+
+    icon_of[program] = (icon ~= nil and icon ~= "") and icon or "app"
     print(("deskbar: %s draws as %s"):format(program, icon_of[program]))
   end
 

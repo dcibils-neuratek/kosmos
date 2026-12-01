@@ -1,0 +1,163 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Screen Recorder: what is on the screen, into an MP4 in /Home/Captures.
+  Drawn on 1 December 2026 for Diego to change, before any of it is built;
+  docs/screenrecord.md is the feature set and the architecture. Diego chose
+  it that day as the way to film Kosmos on the M700 for the website ("Build
+  the screen recorder"). Three states: the window ready, the Deskbar while
+  it records, and the notification when it stops. Every file name, size and
+  time on it is an example.
+-->
+<title>Kosmos Screen Recorder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    --desk: #1f3a5f;
+    --w-body: #fafafb; --w-card: #fff; --w-line: #e0e2e6; --w-ink: #1d1f24;
+    --w-dim: #74787f; --w-accent: #2a55c9; --w-head: #fff;
+    --rec: #d23a2c; --rec-ground: #fbe9e7;
+    --bar: rgba(20, 24, 32, .78); --bar-ink: #eef1f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--ground); color: var(--ink); font: 15px/1.55 var(--body); padding: 40px 24px 80px; }
+  main { max-width: 1120px; margin: 0 auto; display: grid; gap: 56px; }
+  header h1 { font: 600 34px/1.1 var(--display); letter-spacing: .01em; }
+  header p { color: var(--muted); max-width: 70ch; margin-top: 10px; }
+  section h2 { font: 600 13px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  section > p { color: var(--muted); max-width: 72ch; margin-bottom: 18px; }
+  .desk { background: var(--desk); border-radius: 10px; padding: 48px; position: relative; overflow: hidden; min-height: 420px; }
+  .desk.short { min-height: 220px; }
+
+  /* The window, in the kit's look. */
+  .win { width: 440px; background: var(--w-body); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.35); overflow: hidden; color: var(--w-ink); }
+  .head { height: 38px; background: var(--w-head); border-bottom: 1px solid var(--w-line); display: flex; align-items: center; gap: 10px; padding: 0 12px; font-weight: 600; font-size: 14px; }
+  .dots { display: flex; gap: 6px; } .dots i { width: 12px; height: 12px; border-radius: 50%; background: #d8dadf; display: block; }
+  .body { padding: 22px; display: grid; gap: 18px; }
+  .big { display: flex; align-items: center; gap: 18px; }
+  .recbtn { width: 76px; height: 76px; border-radius: 50%; border: 4px solid #e3e5ea; display: grid; place-items: center; background: #fff; flex: none; }
+  .recbtn::after { content: ""; width: 42px; height: 42px; border-radius: 50%; background: var(--rec); }
+  .big b { font: 600 22px/1.2 var(--display); display: block; }
+  .big span { color: var(--w-dim); font-size: 13.5px; }
+  .row { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 12px; font-size: 14px; }
+  .row > span { color: var(--w-dim); }
+  .seg { display: inline-flex; border: 1px solid var(--w-line); border-radius: 7px; overflow: hidden; background: #fff; }
+  .seg em { font-style: normal; padding: 5px 12px; font-size: 13.5px; border-right: 1px solid var(--w-line); }
+  .seg em:last-child { border-right: 0; } .seg em.on { background: var(--w-accent); color: #fff; }
+  .films { border-top: 1px solid var(--w-line); padding-top: 14px; display: grid; gap: 8px; }
+  .films h3 { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--w-dim); font-weight: 600; }
+  .film { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; font-size: 13.5px; }
+  .thumb { height: 40px; border-radius: 5px; background: linear-gradient(135deg, #2c4a77, #1b2a44); position: relative; }
+  .thumb::after { content: "▶"; color: #fff; font-size: 12px; position: absolute; inset: 0; display: grid; place-items: center; opacity: .85; }
+  .film small { color: var(--w-dim); display: block; font-family: var(--mono); font-size: 12px; }
+  .film .len { font-family: var(--mono); color: var(--w-dim); font-size: 12.5px; }
+  .note { font-size: 12.5px; color: var(--w-dim); }
+
+  /* The count, drawn over the window. */
+  .count { position: absolute; right: 48px; top: 48px; width: 220px; height: 220px; border-radius: 24px; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; font: 600 120px/1 var(--display); }
+  .count small { position: absolute; bottom: 18px; font: 500 13px/1 var(--body); opacity: .8; }
+
+  /* The Deskbar, floating at the foot, with the recording indicator. */
+  .bar { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--bar); color: var(--bar-ink); border-radius: 14px; padding: 8px 14px; display: flex; gap: 18px; align-items: center; font-size: 13.5px; backdrop-filter: blur(8px); }
+  .bar .apps { display: flex; gap: 8px; } .bar .apps i { width: 30px; height: 30px; border-radius: 8px; background: rgba(255,255,255,.14); display: block; }
+  .rec-ind { display: inline-flex; align-items: center; gap: 7px; background: var(--rec); color: #fff; padding: 4px 10px 4px 8px; border-radius: 999px; font-family: var(--mono); font-size: 12.5px; outline: 3px solid rgba(255,255,255,.25); }
+  .rec-ind::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #fff; }
+  .tip { position: absolute; bottom: 74px; left: 50%; transform: translateX(10px); background: #fff; color: var(--w-ink); border-radius: 8px; padding: 8px 12px; font-size: 13px; box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+  .busy { position: absolute; left: 60px; top: 40px; width: 520px; height: 300px; border-radius: 10px; background: linear-gradient(160deg, #f6f7f9, #e7ebf1); box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+  .busy::before { content: "JetSki - Wikipedia"; display: block; height: 34px; border-bottom: 1px solid #dde1e7; padding: 8px 12px; font-size: 13px; font-weight: 600; color: #333; }
+
+  /* The notification. */
+  .notif { position: absolute; right: 26px; top: 26px; width: 360px; background: #fff; color: var(--w-ink); border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.35); padding: 14px 16px; display: grid; grid-template-columns: 40px 1fr; gap: 12px; }
+  .notif .ic { width: 40px; height: 40px; border-radius: 10px; background: var(--rec-ground); display: grid; place-items: center; }
+  .notif .ic::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--rec); }
+  .notif b { font-size: 14px; } .notif p { font-size: 13px; color: var(--w-dim); }
+  .notif .acts { grid-column: 2; display: flex; gap: 8px; margin-top: 4px; }
+  .notif .acts em { font-style: normal; font-size: 13px; border: 1px solid var(--w-line); border-radius: 6px; padding: 4px 10px; }
+  .notif .acts em:first-child { background: var(--w-accent); color: #fff; border-color: var(--w-accent); }
+  ul.points { color: var(--muted); max-width: 72ch; margin: 0 0 18px 18px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Screen Recorder</h1>
+    <p>What is on the screen, recorded to an MP4 in <code>/Home/Captures</code>. Three states:
+    the window ready to record, the desktop while it records, and the notification when it stops.
+    The feature set and the architecture are in <code>docs/screenrecord.md</code>.</p>
+  </header>
+
+  <section>
+    <h2>1 · Ready</h2>
+    <p>One big Record button. Pressed, the window counts three, two, one and hides itself, so the
+    first frame is the desktop. The size and the rate are remembered. The films already recorded
+    are under it, newest first; a click plays one in the Video Player.</p>
+    <div class="desk">
+      <div class="win">
+        <div class="head"><div class="dots"><i></i><i></i><i></i></div>Screen Recorder</div>
+        <div class="body">
+          <div class="big">
+            <div class="recbtn" aria-label="Record"></div>
+            <div><b>Record the screen</b><span>Or press Super Shift 5 anywhere. Press it again, or the red dot in the Deskbar, to stop.</span></div>
+          </div>
+          <div class="row"><span>Size</span><div class="seg"><em class="on">1720 × 1440, the screen's</em><em>860 × 720, half</em></div></div>
+          <div class="row"><span>Frames</span><div class="seg"><em class="on">30 a second</em><em>60 a second</em></div></div>
+          <div class="row"><span>Count in</span><div class="seg"><em class="on">3 seconds</em><em>None</em></div></div>
+          <p class="note">The whole screen, without sound. Saved in Captures as it stops.</p>
+          <div class="films">
+            <h3>Recorded</h3>
+            <div class="film"><div class="thumb"></div><div>screen-2026-12-01-163012.mp4<small>1720 × 1440 · 30 fps · 48.2 MB</small></div><span class="len">1:04</span></div>
+            <div class="film"><div class="thumb"></div><div>screen-2026-12-01-160455.mp4<small>860 × 720 · 30 fps · 9.6 MB</small></div><span class="len">0:21</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="count">2<small>hiding the window…</small></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2 · Recording</h2>
+    <p>Nothing on the screen but a red pill in the Deskbar with the time, so the film shows the
+    desktop. A click on it stops; its tip says what is being made.</p>
+    <div class="desk">
+      <div class="busy"></div>
+      <div class="tip">Recording the screen, 1720 × 1440 · 27 fps · 31 MB · click to stop</div>
+      <div class="bar"><div class="apps"><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="rec-ind">0:42</span><span>16:31</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>3 · Saved</h2>
+    <p>A notification, as a screenshot's is: where the film went, Open in the Video Player, and Show
+    in Tracker. When the memory for the film fills up it stops by itself and says so here instead.</p>
+    <div class="desk short">
+      <div class="notif">
+        <div class="ic"></div>
+        <div><b>Screen recorded, 1:04</b><p>screen-2026-12-01-163012.mp4 in Captures, 48.2 MB</p></div>
+        <div class="acts"><em>Open</em><em>Show in Tracker</em></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>From a prompt, or from the Mac</h2>
+    <p>The same recorder, started without a window. This is how the website's film is made on the
+    M700 while the tour is driven over Telnet.</p>
+    <ul class="points">
+      <li><code>record-screen</code> starts it, with <code>--half</code> and <code>--fps 60</code> if wanted;</li>
+      <li><code>record-screen stop</code> stops it and prints the file's name;</li>
+      <li><code>record-screen</code> while recording says how long, how many frames and how big.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

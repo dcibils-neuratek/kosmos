@@ -113,10 +113,8 @@ local function grid_mode(ax, ay)
   local theme = ui.theme
   local screen = gfx.screen()
   local sw = screen and (screen:size()) or 1920
-  local px, py, pw, ph = grid.panel(ax, ay, sw, dock.STRIP_H)
   local apps = grid.everything(all)
   local typed, list, sel, top = "", apps, (#apps > 0) and 1 or nil, 0
-  local rows = grid.rows_shown(ph)
 
   --
   -- **Recently used** (`docs/launcher.html`, agreed 8 October): what the
@@ -128,6 +126,10 @@ local function grid_mode(ax, ay)
   local recently = grid.recent_items(apps, recent.parse(prefs.read(recent.NAME)))
   local cats = grid.categories(apps, section_order, recently)
   local category = grid.ALL
+  -- As tall as its sections need, so the last of them is never under the
+  -- power row.
+  local px, py, pw, ph = grid.panel(ax, ay, sw, dock.STRIP_H, #cats)
+  local rows = grid.rows_shown(ph)
 
   local win, err = ui.window{ title = "Open", w = pw, h = ph, x = px, y = py,
                               popup = true }

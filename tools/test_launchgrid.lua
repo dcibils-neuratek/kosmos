@@ -138,6 +138,12 @@ check(ph == 644 - grid.GAP - 32 - grid.GAP and py == 32 + grid.GAP,
       ("on a short screen the panel is %d tall at %d"):format(ph, py))
 px = grid.panel(100, 1364, 1720, 32)
 check(px == 0, "a panel near the left edge went off the screen")
+-- Eleven sections - All, Recently used and nine - fit above the power row.
+px, py, pw, ph = grid.panel(860, 1364, 1720, 32, 11)
+local rows11 = grid.side_rows({ "All", grid.RECENT, "a", "b", "c", "d", "e", "f", "g", "h", "i" })
+local bottom = rows11[11].y + rows11[11].h
+check(ph > 600 and bottom <= ph - grid.FOOT_H,
+      ("eleven sections end at %d in a panel %d tall, under the power row"):format(bottom, ph))
 
 -- 11. Recently used (`recent.lua`): the file read and written, a start
 -- moved to the top rather than added twice, fifteen at most, and only an
