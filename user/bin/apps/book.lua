@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon Misc_Book
+-- kosmos: icon book
 -- kosmos: name The Kosmos Book
 -- kosmos: section System
 -- The Kosmos Book, opened in JetSki.

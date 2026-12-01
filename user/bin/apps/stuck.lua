@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon Misc_Bug
+-- kosmos: icon bug
 -- kosmos: name Stuck Window
 -- kosmos: section none
 -- An application that hangs, on purpose.

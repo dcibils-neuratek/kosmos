@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Deskbar
+-- kosmos: icon launcher
 -- kosmos: name Launcher
 -- kosmos: section none
 -- kosmos: needs screen
@@ -152,7 +152,7 @@ local function grid_mode(ax, ay)
     if icon_of[program] == nil then
       local attrs = fs.getattr(program)
 
-      icon_of[program] = (attrs and attrs.icon) or "App_Generic"
+      icon_of[program] = (attrs and attrs.icon) or "app"
     end
 
     return icon_of[program]
@@ -213,10 +213,10 @@ local function grid_mode(ax, ay)
   -- click (`on_hover` below), as the right-click Kosmos menu is.
   --
   local side = grid.side_rows(cats)
-  local SECTION_ICON = { All = "Misc_Deskbar_Group", Applications = "App_Tracker",
-                         System = "App_Pulse", Development = "App_Pe",
-                         Demos = "App_GLDirectMode", Preferences = "Prefs_Appearance",
-                         [grid.RECENT] = "App_Clock" }
+  local SECTION_ICON = { All = "launcher", Media = "music", ["Graphics & 3D"] = "cafesa3d",
+                         Work = "writer", Internet = "jetski", Games = "snes",
+                         Demos = "solar", Development = "ide", System = "sysmon",
+                         Preferences = "preferences", [grid.RECENT] = "clock" }
   local held = { [grid.ALL] = #apps, [grid.RECENT] = #recently }
 
   for _, item in ipairs(apps) do
@@ -314,7 +314,7 @@ local function grid_mode(ax, ay)
         g:fill_round(RI - 6, r.y + 12, 3, r.h - 24, theme.accent, 1)
       end
 
-      g:icon(RI + 12, r.y + (r.h - 26) // 2, (SECTION_ICON[r.name] or "Folder_generic") .. ".png", 26)
+      g:icon(RI + 12, r.y + (r.h - 26) // 2, (SECTION_ICON[r.name] or "folder") .. ".png", 26)
       g:text(RI + 12 + 26 + 12, r.y + (r.h - gfx.height(row_face)) // 2, r.name,
              theme.text, back, "ui", ROW)
 

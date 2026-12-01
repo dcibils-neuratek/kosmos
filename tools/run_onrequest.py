@@ -43,7 +43,7 @@ import run_screenshot as R                                   # noqa: E402
 TOY = """-- kosmos: application
 -- kosmos: name Toy
 -- kosmos: section applications
--- kosmos: icon App_Generic
+-- kosmos: icon app
 local lib = fs.read("/Home/Apps/Toylib/lib.txt")
 local report = fs.read("/Temporary/onrequest-toy.txt") or ""
 print(("toy: ran, toylib %s, report progress %s, done %s"):format(

@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon Prefs_Locale
+-- kosmos: icon maps
 -- kosmos: name Maps
 -- kosmos: section Internet
 -- kosmos: needs tiles

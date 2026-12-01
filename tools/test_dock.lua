@@ -36,10 +36,10 @@ check(dock.name(nil) == nil and dock.name("") == nil, "nothing has a name")
 -- unpinned in the order it started - an application once, whatever its
 -- windows.
 local running = {
-  { handle = 4, title = "Terminal", icon = "App_Terminal", program = "/Kosmos/Apps/terminal.lua" },
-  { handle = 7, title = "Log", icon = "Server_Syslog", program = "/Kosmos/Apps/logview.lua", focused = true },
-  { handle = 9, title = "Terminal", icon = "App_Terminal", program = "/Kosmos/Apps/terminal.lua", hidden = true },
-  { handle = 11, title = "Monitor", icon = "App_Pulse", program = "/Kosmos/Apps/sysmon.lua" },
+  { handle = 4, title = "Terminal", icon = "terminal", program = "/Kosmos/Apps/terminal.lua" },
+  { handle = 7, title = "Log", icon = "logview", program = "/Kosmos/Apps/logview.lua", focused = true },
+  { handle = 9, title = "Terminal", icon = "terminal", program = "/Kosmos/Apps/terminal.lua", hidden = true },
+  { handle = 11, title = "Monitor", icon = "sysmon", program = "/Kosmos/Apps/sysmon.lua" },
 }
 local asked = {}
 local items = dock.items({ "tracker", "terminal", "groove" }, running,
@@ -50,7 +50,7 @@ check(kinds(items) == "kosmos,tracker,terminal,groove,separator,logview,sysmon",
 check(#items[3].windows == 2 and items[3].running, "Terminal's two windows were not one running cell")
 check(not items[2].running and items[2].icon == "Icon_tracker",
       "a pinned application that is not running did not ask for its picture")
-check(items[3].icon == "App_Terminal", "a running application did not wear its windows' picture")
+check(items[3].icon == "terminal", "a running application did not wear its windows' picture")
 check(items[6].front and not items[3].front, "the focused window's application was not in front")
 
 -- No separator with nothing unpinned running.

@@ -70,7 +70,7 @@
 #define BIN_NAME_MAX    64u
 #define BIN_WORD_MAX    16u       /* a kind, a section, one `needs` word */
 #define BIN_NEEDS_MAX   20u       /* authorities one program may declare */
-#define BIN_ICON_MAX    32u       /* `Misc_Deskbar_Group` is eighteen */
+#define BIN_ICON_MAX    32u       /* `notifications` is thirteen */
 #define BIN_OPENS_MAX   40u       /* `kosmos: opens`, a line of types */
 #define BIN_TITLE_MAX   32u       /* `kosmos: name`, "About This Machine" */
 #define BIN_CHUNK     1568u       /* source bytes, or 24 names, per reply */
@@ -98,9 +98,9 @@ struct bin_reply {
     char     section[BIN_WORD_MAX];
     char     needs[BIN_NEEDS_MAX][BIN_WORD_MAX];
 
-    /* The picture the Deskbar draws beside it - `kosmos: icon App_Tracker`,
-     * an asset's name without its `.png`. Wider than a word because Haiku's
-     * names are, and blank when a program declares none. */
+    /* The picture the Deskbar draws beside it - `kosmos: icon tracker`,
+     * an asset's name without its `.png`. Wider than a word because a name
+     * like `trash-full` is, and blank when a program declares none. */
     char     icon[BIN_ICON_MAX];
 
     /* What it opens - `kosmos: opens png jpg jpeg`, the types a file of

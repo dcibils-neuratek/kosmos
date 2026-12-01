@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon Prefs_Devices
+-- kosmos: icon preferences
 -- kosmos: name Preferences
 -- kosmos: section Preferences
 -- kosmos: needs network

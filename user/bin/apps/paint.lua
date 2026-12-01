@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Wonderbrush
+-- kosmos: icon paint
 -- kosmos: name Paint
 -- kosmos: section Graphics & 3D
 -- Paint.

@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Terminal
+-- kosmos: icon terminal
 -- kosmos: name Terminal
 -- kosmos: section Development
 -- kosmos: needs profile

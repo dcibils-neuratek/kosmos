@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_GLDirectMode
+-- kosmos: icon cafesa3d
 -- kosmos: name 3D Cube
 -- kosmos: section Demos
 -- A rotating solid cube, rendered in software.

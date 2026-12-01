@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Generic
+-- kosmos: icon blocks
 -- kosmos: name Falling Blocks
 -- kosmos: section Games
 -- Falling Blocks.

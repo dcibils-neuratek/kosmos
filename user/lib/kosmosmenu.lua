@@ -40,7 +40,7 @@ local M = {}
 local function launcher(item, how)
   return {
     text = menudata.shown(item),
-    icon = item.icon or "App_Generic",
+    icon = item.icon or "app",
     path = item.path,
     -- Not quite here: offered by the package server, or made for another
     -- Kosmos - its mark, and what a click brings (`docs/packages.md` P6).
@@ -75,7 +75,7 @@ local function folder_items(items, how)
 
   for _, item in ipairs(items) do
     if item.folder then
-      out[#out + 1] = { text = item.name, icon = "Folder_generic",
+      out[#out + 1] = { text = item.name, icon = "folder",
                         folder = true, path = item.path,
                         submenu = folder_items(item.items, how) }
     else
@@ -131,7 +131,7 @@ function M.items(sections, how)
     -- The folder's own name, which is what the menu shows: `seed` made it
     -- once, when a program's lower-case `kosmos: section` became a folder,
     -- and from then on the name on the screen is the name on the disk.
-    items[#items + 1] = { text = section.name, icon = "Folder_generic",
+    items[#items + 1] = { text = section.name, icon = "folder",
                           submenu = folder_items(section.items, how) }
   end
 
@@ -152,7 +152,7 @@ function M.items(sections, how)
   -- show, since only it owns every key.
   items[#items + 1] = {
     text = "Lock Screen",
-    icon = "App_Generic",
+    icon = "passwords",
     on_choose = function()
       how.say("locking")
       fs.send("/Running/wm", { type = "lock" })
@@ -161,7 +161,7 @@ function M.items(sections, how)
 
   items[#items + 1] = {
     text = "Restart",
-    icon = "App_Generic",   -- the three cubes (Diego: "like the ones used for demos like snes")
+    icon = "power",
     on_choose = function()
       how.say("restarting")
       fs.send("/Running/wm", { type = "power", action = "restart" })
@@ -170,7 +170,7 @@ function M.items(sections, how)
 
   items[#items + 1] = {
     text = "Shut Down",
-    icon = "App_Generic",
+    icon = "power",
     on_choose = function()
       how.say("shutting down")
       fs.send("/Running/wm", { type = "power", action = "off" })

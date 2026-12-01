@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- JetSki.
 -- kosmos: application
--- kosmos: icon App_NetSurf
+-- kosmos: icon jetski
 -- kosmos: name JetSki
 -- kosmos: section Internet
 -- kosmos: needs network

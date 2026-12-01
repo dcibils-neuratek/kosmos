@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Deskbar
+-- kosmos: icon deskbar
 -- kosmos: name Deskbar
 -- kosmos: needs screen network vpn
 -- The Deskbar: the strip across the top, and everything you reach from it.
@@ -209,7 +209,7 @@ read_sections()
 -- scaled one; then 36, 44 or 52, chosen in Appearance. Diego, 22 September,
 -- on the ThinkPad: "Taskbar size should not be changeable let's make it
 -- fixed at 32". A 32-pixel icon in a 32-pixel bar touches both edges, so
--- the icons are 24, averaged down from Haiku's 64-pixel ones (`gc:icon`),
+-- the icons are 24, averaged down from the 64-pixel ones (`gc:icon`),
 -- with four pixels above and below.
 --
 -- Drawn as one view rather than as widgets, which is `topbar.lua`'s
@@ -656,7 +656,7 @@ end
 local icon_of = {}
 
 local function picture(program)
-  if not program then return "App_Generic" end
+  if not program then return "app" end
 
   if icon_of[program] == nil then
     local attrs = fs.getattr(program)
@@ -669,7 +669,7 @@ local function picture(program)
       if p and p.icon ~= "" then return p.icon end
     end
 
-    icon_of[program] = (attrs and attrs.icon) or "App_Generic"
+    icon_of[program] = (attrs and attrs.icon) or "app"
     print(("deskbar: %s draws as %s"):format(program, icon_of[program]))
   end
 
@@ -949,7 +949,7 @@ local function kosmos_context_menu()
                 {
                   {
                     text = "Reload Menus",
-                    icon = "Prefs_Appearance",
+                    icon = "preferences",
                     on_choose = function()
                       read_sections()
 
@@ -964,7 +964,7 @@ local function kosmos_context_menu()
                   },
                   {
                     text = "Open Deskbar Folder",
-                    icon = "Folder_generic",
+                    icon = "folder",
                     on_choose = function()
                       local ok, why = fs.send("/Running/wm",
                                               { type = "launch",
@@ -1197,7 +1197,7 @@ function bar:draw(g)
            lit(lit(theme.tab, FACE), PRESSED))
   end
 
-  g:icon(12, iy, "App_Deskbar.png", ICON)
+  g:icon(12, iy, "deskbar.png", ICON)
 
   g:text(12 + ICON + 8, ty, "Kosmos",
          plated and theme.tab_text or (theme.strip_text or theme.tab_text))
@@ -1255,7 +1255,7 @@ function bar:draw(g)
   --
   -- **Line glyphs, in the bar's own words' colour** (`roadmap.md` 6zl,
   -- `docs/statusicons.html`, agreed 27 September): Lucide's, 19 pixels in
-  -- the 32-pixel bar, where Haiku's coloured pictures were 24. A muted
+  -- the 32-pixel bar, where the coloured pictures were 24. A muted
   -- speaker is crossed, which the picture could not say.
   --
   local ly = (self.h - LINE) // 2
@@ -1831,10 +1831,10 @@ if DOCKED then
       local bh = dock.KOSMOS_H
 
       g:fill_round(x, cy - bh // 2, it.w, bh, open and theme.accent or theme.raised, bh // 2)
-      -- The rocket (Haiku's Launchbox), as `docs/sandboxes.html` drew the
+      -- The rocket (`rocket` in `tools/icons.py`), as `docs/sandboxes.html` drew the
       -- dock; Diego, 11 October: "can we use the rocket icon for the
       -- kosmos button in the dock?"
-      g:icon(x + dock.KOSMOS_IN, cy - dock.MARK // 2, "App_Launchbox.png", dock.MARK)
+      g:icon(x + dock.KOSMOS_IN, cy - dock.MARK // 2, "rocket.png", dock.MARK)
       g:text(x + dock.KOSMOS_IN + dock.MARK + 8, cy - gfx.font.h // 2, "Kosmos",
              open and theme.text_on or theme.text)
     elseif it.kind == "separator" then

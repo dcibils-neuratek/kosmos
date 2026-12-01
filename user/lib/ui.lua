@@ -458,7 +458,7 @@ end
 -- **At a size, since 22 September.** `size` was how much of a 32-pixel
 -- icon to show, so anything else was a crop - Music's speaker at 14 would
 -- have been its top-left corner - and a 32-pixel Deskbar could only have
--- held its icons edge to edge (`roadmap.md` 5v). Haiku's icons come at 16,
+-- held its icons edge to edge (`roadmap.md` 5v). The icons come at 16,
 -- 32 and 64 (`assets/icons/README.md`), so those three are drawn as
 -- exported, pixel for pixel, and any other size is the 64 averaged down to
 -- it (`stretch`'s `smooth`), which keeps an outline a nearest-neighbour
@@ -3286,7 +3286,7 @@ function ui.sidebar(spec)
   -- never chosen, by a press or an arrow - and its `action`, words at its
   -- right in the accent, calls `on_action(self, id)` when pressed.
   --
-  -- **`picture`**, an icon of the shipped set (its file, `Misc_Book.png`)
+  -- **`picture`**, an icon of the shipped set (its file, `book.png`)
   -- drawn in its own colours
   -- where `icon` is a line icon in the look's, and **`filled = true`** on
   -- the sidebar, the chosen row filled with the accent and its words white

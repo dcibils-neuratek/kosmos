@@ -125,10 +125,6 @@ Vendored third-party code keeps its own licence, which travels beside it:
       Bemis; the vendoring is recorded in README.kosmos.md, and the line
       icons rendered from them into assets/icons/line/ carry the same terms
 
-  The Haiku icons, by Haiku, Inc., MIT
-      assets/icons/, under the LICENSE beside them. The Haiku logo and
-      leaf are Haiku, Inc.'s trademarks, and neither is among them
-
   Mozilla's root certificates, as curl publishes them, MPL 2.0
       assets/ca/cacert.pem, the roots the TLS Kit trusts; where it came
       from, its hash and its licence are in the README beside it

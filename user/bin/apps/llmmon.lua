@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Generic
+-- kosmos: icon sysmon
 -- kosmos: name LLM Monitor
 -- kosmos: section System
 -- **What the LLM server is doing** (`docs/xavier.md`, *The LLM Monitor*;

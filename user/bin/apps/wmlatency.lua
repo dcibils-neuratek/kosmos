@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Generic
+-- kosmos: icon app
 -- kosmos: name Window Latency
 -- kosmos: section none
 -- How long the window manager takes to answer when it has nothing to do.

@@ -45855,3 +45855,29 @@ what moved and were rewritten to test the same thing another way.
 - **Whole gate over R1 to R4**: every suite passed, with these two run
   again after their fix (2:19). `x86-player`'s pitch and underrun checks
   failed once under the gate's load and passed alone (2:17), as before.
+
+## 18.1087 Kosmos's own icons, and the Haiku set removed
+
+**In short.** Every picture the system draws for an application, a file,
+a place or an Astra window is now Kosmos's own: 71 icons in Enamel, drawn
+in `tools/icons.py` twice each (a detailed drawing for 32 and 64, a
+simple one for 16), rendered to PNG, and signed as Kosmos's inside each
+file. The 51 Haiku icons, their licence files and their `LICENSE` entry
+are gone. The pictures are drawn by the same `gc:icon`, so what the
+suites check is that every name now points at a picture that exists, and
+that the checks which read colours read the new ones.
+
+- **The whole gate**: 180 of 183 suites passed (14:03). The three that
+  failed passed alone (2:46):
+  - **`host`, `test_lineicons.py`**: it told a line icon's name from
+    Haiku's by case, and the new names are lowercase as Lucide's are, so
+    a menu's `icon = "preferences"` read as a line icon that did not
+    exist. A name the coloured set holds is now a name. 1859 checks.
+  - **`x86-dock-1`, the rocket**: the dock's Kosmos button wears the new
+    rocket, whose window is sky blue - 8 pixels the check counted as the
+    generic picture's blue, against a limit of 4. The limit is 16; the
+    generic `app` picture has about thirty and no red. 53 checks.
+  - **`x86-film-load`**: the film's sound ran dry once under the gate's
+    load and passed alone, as `x86-player` does (18.1086).
+- **`assets2c.py`**: every icon is attributed to `LICENSE`, the
+  project's own, by the line in its PNG; none is reported unlicensed.

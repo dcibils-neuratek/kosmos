@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Generic
+-- kosmos: icon launchfail
 -- kosmos: name Did Not Start
 -- kosmos: section none
 -- The window Astra shows in place of an application that did not start
@@ -90,7 +90,7 @@ function body:draw(g)
   local y = PAD
 
   g:fill(0, 0, self.w, self.h, face)
-  g:icon(PAD, PAD, (facts.icon and facts.icon ~= "" and facts.icon or "App_Generic") .. ".png", ICON)
+  g:icon(PAD, PAD, (facts.icon and facts.icon ~= "" and facts.icon or "app") .. ".png", ICON)
 
   -- The badge: a ! when there is something to do, a cross when not.
   local bad = facts.kind == "stopped" or (said.said or ""):find("no such program", 1, true)

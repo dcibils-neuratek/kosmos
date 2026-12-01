@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Poorman
+-- kosmos: icon servers
 -- kosmos: name Servers
 -- kosmos: section System
 -- kosmos: needs processes sharing

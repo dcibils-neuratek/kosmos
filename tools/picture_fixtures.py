@@ -274,7 +274,7 @@ def main(out):
 
     # The pictures the system carries.
     for rel in ("assets/images/test-pattern.png", "assets/images/image00.png",
-                "assets/icons/App_About.png", "assets/icons/App_Clock.png"):
+                "assets/icons/about.png", "assets/icons/clock.png"):
         width, height, words = read_png(os.path.join(ROOT, rel))
         name = "asset-" + os.path.basename(rel)[:-4]
         write_argb(os.path.join(out, name + ".argb"), words)

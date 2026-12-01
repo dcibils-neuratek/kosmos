@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Pe
+-- kosmos: icon ide
 -- kosmos: name Kosmos IDE
 -- kosmos: section Development
 -- kosmos: opens lua

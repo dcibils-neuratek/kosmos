@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_About
+-- kosmos: icon about
 -- kosmos: name About Kosmos
 -- kosmos: section System
 -- About Kosmos.

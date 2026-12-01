@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
 -- kosmos: section Preferences
--- kosmos: icon Misc_Book
+-- kosmos: icon shortcuts
 -- kosmos: name Shortcuts
 -- kosmos: needs screen
 --
@@ -73,13 +73,13 @@ W, H = win.w, win.h
 
 -- The sidebar's groups, as the drawing has them, each with its picture.
 local GROUPS = {
-  { id = "all",     name = "All",         picture = "Misc_Book.png" },
-  { id = "desktop", name = "The desktop", picture = "App_Launchbox.png" },
-  { id = "windows", name = "Windows",     picture = "Misc_Deskbar_Group.png" },
-  { id = "screen",  name = "The screen",  picture = "App_ShowImage.png" },
-  { id = "text",    name = "Text",        picture = "File_Text.png" },
+  { id = "all",     name = "All",         picture = "shortcuts.png" },
+  { id = "desktop", name = "The desktop", picture = "desktop.png" },
+  { id = "windows", name = "Windows",     picture = "app.png" },
+  { id = "screen",  name = "The screen",  picture = "photo.png" },
+  { id = "text",    name = "Text",        picture = "text.png" },
 }
-local YOURS = { id = "yours", name = "Yours", picture = "Misc_Book.png" }
+local YOURS = { id = "yours", name = "Yours", picture = "home.png" }
 local GROUP = { yours = YOURS }
 
 for _, g in ipairs(GROUPS) do GROUP[g.id] = g end
@@ -335,10 +335,10 @@ end
 -- The window.
 --------------------------------------------------------------------------
 
--- The book before the title, as the drawing has it.
+-- The application's own picture before the title.
 local mark = ui.view{ x = 0, y = 0, w = 22, h = 22 }
 
-function mark:draw(g) g:icon(0, 0, "Misc_Book.png", 22) end
+function mark:draw(g) g:icon(0, 0, "shortcuts.png", 22) end
 
 local main             -- the keys, drawn below
 local search = ui.field{ w = 340, text = "", hint = "Search every shortcut", icon = "search",

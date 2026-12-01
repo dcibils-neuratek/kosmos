@@ -138,6 +138,14 @@ def main():
         used |= set(re.findall(r'line_icon\([^)\n]*?"([a-z_]+)"', text))
         used |= set(re.findall(r'\bicon\s*=\s*"([a-z][a-z_]*)"', text))
 
+    # An `icon = "..."` field names either a line icon or, in a menu's
+    # items and a launcher's attributes, a picture of the coloured set in
+    # `assets/icons/`. They were told apart by case while that set was
+    # Haiku's (`App_Generic`); since 1 December it is Kosmos's own, named
+    # in lowercase as Lucide's are, so a name either set holds is a name.
+    coloured = {os.path.basename(p)[:-4] for p in glob.glob(os.path.join(ROOT, "assets", "icons", "*.png"))}
+    used -= coloured - set(icons)
+
     for name in sorted(used):
         check(name in icons, "the Lua names a line icon %r that tools/lineicons.py "
               "does not render" % name)

@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon Prefs_Devices
+-- kosmos: icon machine
 -- kosmos: name About This Machine
 -- kosmos: section System
 -- What this machine turned out to be.

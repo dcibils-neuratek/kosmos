@@ -1,5 +1,5 @@
 -- kosmos: application
--- kosmos: icon System_Kernel
+-- kosmos: icon scheduler
 -- kosmos: name Scheduler
 -- kosmos: section System
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
@@ -282,7 +282,7 @@ local function sub()
 end
 
 local icon = ui.view{ x = 0, y = 0, w = 26, h = 26 }
-function icon:draw(g) g:icon(0, 0, "System_Kernel.png", 26) end
+function icon:draw(g) g:icon(0, 0, "scheduler.png", 26) end
 
 local head = ui.header{ x = 0, y = 0, w = W, title = "Scheduler", sub = sub(), left = { icon }, title_bar = true }
 

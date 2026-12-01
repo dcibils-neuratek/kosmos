@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Teapot
+-- kosmos: icon cafesa3d
 -- kosmos: name Cafesa3D
 -- kosmos: section Graphics & 3D
 -- Cafesa3D: scenes of spheres, cubes and cylinders, arranged in a 3D view,

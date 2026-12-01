@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Clock
+-- kosmos: icon automations
 -- kosmos: name Automations
 -- kosmos: section Work
 -- kosmos: opens automation

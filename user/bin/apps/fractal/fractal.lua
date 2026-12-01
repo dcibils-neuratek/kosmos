@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Mandelbrot
+-- kosmos: icon fractal
 -- kosmos: name GPU Fractal
 -- kosmos: section Demos
 -- The Mandelbrot set, computed by the GPU's execution units - a kernel

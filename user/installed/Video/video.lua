@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_MediaPlayer
+-- kosmos: icon video
 -- kosmos: name Video Player
 -- kosmos: section Media
 -- kosmos: opens mp4 m4v mov webm mkv

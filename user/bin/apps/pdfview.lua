@@ -1,5 +1,5 @@
 -- kosmos: application
--- kosmos: icon File_PDF
+-- kosmos: icon pdfview
 -- kosmos: name PDF Viewer
 -- kosmos: section Work
 -- kosmos: opens pdf

@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Calculator
+-- kosmos: icon calculator
 -- kosmos: name Calculator
 -- kosmos: section Work
 -- A calculator.

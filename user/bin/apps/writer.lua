@@ -1,5 +1,5 @@
 -- kosmos: application
--- kosmos: icon File_Text
+-- kosmos: icon writer
 -- kosmos: name Kosmos Write
 -- kosmos: section Work
 -- kosmos: opens write

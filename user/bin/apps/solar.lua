@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_GLDirectMode
+-- kosmos: icon solar
 -- kosmos: name Solar System
 -- kosmos: section Demos
 --

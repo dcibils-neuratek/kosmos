@@ -559,9 +559,10 @@ def main():
             _, _, at = R.pixel_reader(guest.screendump())
             said["unlit"] = at(bx, by)
 
-            # The button wears the rocket (Haiku's Launchbox; Diego, 11
-            # October), not the three cubes: red where its picture is, and none
-            # of the cubes' strong blue.
+            # The button wears the rocket (Diego, 11 October; Kosmos's own
+            # `rocket` since 1 December), not the generic `app` picture: red
+            # fins where its picture is, and of blue only its small window -
+            # eight pixels at this size, where `app`'s diamond is about thirty.
             left = button_left(at, said["dock"], said["unlit"])
             said["rocket"] = [0, 0]
             if left is not None:
@@ -1141,7 +1142,7 @@ def main():
                          % (said.get("menu"), said.get("button")))
 
         blue, red = said.get("rocket", [0, 0])
-        if blue > 4 or red < 10:
+        if blue > 16 or red < 10:
             fails.append("the dock's Kosmos button does not wear the rocket: %d blue "
                          "pixels where its picture is, %d red" % (blue, red))
 

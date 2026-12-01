@@ -175,7 +175,7 @@ local shipped_store = store_of({
   ["/K/Applications"] = DIR,
   ["/K/Applications/calc"] = launcher("/Kosmos/Apps/calc.lua", "", "App_Calc"),
   ["/K/Applications/tracker"] = launcher("/Kosmos/Apps/tracker.lua", "",
-                                         "App_Tracker"),
+                                         "tracker"),
   ["/K/Demos"] = DIR,
   ["/K/Demos/quake"] = launcher("/Kosmos/Apps/quake.lua", ""),
   ["/K/Demos/doom"] = launcher("/Kosmos/Apps/doom.lua", ""),
@@ -250,7 +250,7 @@ check(table.concat(rows, ",") == "glgears,mine",
 local tracker_m = named(named(merged, "Applications").items, "tracker")
 
 check(tracker_m and tracker_m.path == "/K/Applications/tracker"
-      and tracker_m.icon == "App_Tracker",
+      and tracker_m.icon == "tracker",
       "an item only the menu that ships has is that one, with its picture")
 
 check(named(merged, "Games") and #named(merged, "Games").items == 1,
@@ -353,7 +353,7 @@ check(prefs_l and #prefs_l.items == 1 and prefs_l.items[1].name == "mine",
 -- installed copy of the same name shown rather than the offer.
 local offered = menu.offered({
   { name = "jetski", folder = "JetSki", program = "/Kosmos/Apps/JetSki/jetski.lua",
-    title = "JetSki", icon = "App_NetSurf", section = "applications",
+    title = "JetSki", icon = "jetski", section = "applications",
     bytes = 78852096 },
   { name = "wobble", folder = "Wobble", program = "/Home/Apps/Wobble/wobble.lua",
     title = "Wobble", icon = "", section = "applications/Toys", bytes = 3 * 1048576 },
@@ -370,7 +370,7 @@ local toys = apps_o and named(apps_o.items, "Toys")
 local wob = toys and named(toys.items, "Wobble")
 
 check(jet and jet.install == "offered" and jet.hint == "75 MB"
-      and jet.program == "/Kosmos/Apps/JetSki/jetski.lua" and jet.icon == "App_NetSurf",
+      and jet.program == "/Kosmos/Apps/JetSki/jetski.lua" and jet.icon == "jetski",
       "an offered application is not in the menu with its mark, its size and its program")
 check(wob and wob.install == "stale" and toys and #toys.items == 1,
       "an installed copy of an offered application is not shown in its place, "

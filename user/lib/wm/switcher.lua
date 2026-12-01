@@ -81,10 +81,10 @@ return function(ctx)
       if a.program and icon_of[a.program] == nil then
         local attrs = fs.getattr(a.program)
 
-        icon_of[a.program] = (attrs and attrs.icon) or "App_Generic"
+        icon_of[a.program] = (attrs and attrs.icon) or "app"
       end
 
-      a.icon = (a.program and icon_of[a.program]) or "App_Generic"
+      a.icon = (a.program and icon_of[a.program]) or "app"
     end
 
     return out
@@ -94,7 +94,7 @@ return function(ctx)
   local function icon(name)
     if icons[name] == nil then
       icons[name] = picture_from("64x64/" .. name .. ".png")
-                    or picture_from("64x64/App_Generic.png") or false
+                    or picture_from("64x64/app.png") or false
     end
 
     return icons[name] or nil

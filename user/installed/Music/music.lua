@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_MediaPlayer
+-- kosmos: icon music
 -- kosmos: name Music
 -- kosmos: section Media
 -- kosmos: opens mp3 flac m4a wav aif aiff ogg oga opus

@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Generic
+-- kosmos: icon sandboxes
 -- kosmos: name Sandboxes
 -- kosmos: section System
 -- Small operating systems - Linux first - started for a task or kept as a
@@ -37,8 +37,8 @@ local GREEN, BLUE, GREY = 0xff2e9e5b, 0xff2f6fdc, 0xff6b7280
 
 -- The drawing's pictures (`docs/sandboxes.html`), from the shipped set: a
 -- sandbox, an image, a folder, a network.
-local ICON_SANDBOX, ICON_IMAGE = "App_Playground.png", "Device_Harddisk.png"
-local ICON_FOLDER, ICON_NETWORK = "Folder_generic.png", "Prefs_Network.png"
+local ICON_SANDBOX, ICON_IMAGE = "sandboxes.png", "drive.png"
+local ICON_FOLDER, ICON_NETWORK = "folder.png", "network.png"
 
 --------------------------------------------------------------------------
 -- What there is, asked on the window's own clock.

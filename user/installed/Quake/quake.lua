@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- Quake.
 -- kosmos: application
--- kosmos: icon App_Generic
+-- kosmos: icon quake
 -- kosmos: name Quake
 -- kosmos: section Games
 -- kosmos: kind game

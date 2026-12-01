@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- Mixer: a fader for every program making a noise.
 -- kosmos: application
--- kosmos: icon Misc_Speaker
+-- kosmos: icon mixer
 -- kosmos: name Sound Mixer
 -- kosmos: section Media
 --

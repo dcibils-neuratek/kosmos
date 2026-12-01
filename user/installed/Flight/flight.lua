@@ -4,7 +4,7 @@
 --
 -- kosmos: application
 -- kosmos: name Flight
--- kosmos: icon App_Generic
+-- kosmos: icon flight
 -- kosmos: section Games
 -- kosmos: kind game
 -- kosmos: needs tiles audio

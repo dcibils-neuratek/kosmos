@@ -64,11 +64,12 @@ def licence_for(path):
     # Failing that, a licence that covers the whole directory.
     #
     # `assets/fonts/` holds several unrelated fonts under different terms,
-    # so each one names its own; `assets/icons/` holds one release of one
-    # icon set under a single notice, and asking Haiku to ship forty-eight
+    # so each one names its own; a vendored icon set holds one release
+    # under a single notice, and asking its authors to ship forty-eight
     # copies of the same sentence - one per file, named after the file -
-    # would mean renaming what it released, which is the one thing the rule
-    # about vendored data forbids.
+    # would mean renaming what they released, which is the one thing the
+    # rule about vendored data forbids. (Kosmos's own icons, in
+    # `assets/icons/`, say whose they are inside each PNG instead.)
     #
     # So: exactly one LICENSE* in the directory covers everything in it.
     # Two, and it is ambiguous and this says nothing rather than guessing.

@@ -12,8 +12,8 @@
 -- to select icon size on desktop, tracker icon view and else", and of which
 -- sizes: "16,32,64 are the correct ones".
 --
--- **Those three and no others**, because those are the three Haiku exports
--- the image carries (`assets/icons/README.md`), so at 100 per cent every
+-- **Those three and no others**, because those are the three sizes each icon
+-- is rendered at (`assets/icons/README.md`), so at 100 per cent every
 -- icon is drawn pixel for pixel with nothing averaged. A fourth size would
 -- be the 64 shrunk, which is what `gc:icon` does for the Deskbar's 24 and
 -- is right there and wrong here: a size somebody *chooses* should be the
@@ -35,7 +35,7 @@
 
 local iconsize = {}
 
--- In points. The three Haiku exports, smallest first, which is the order a
+-- In points. The three rendered sizes, smallest first, which is the order a
 -- menu lists them in.
 iconsize.SIZES = { 16, 32, 64 }
 
@@ -123,8 +123,8 @@ end
 -- arithmetic of *a size* rather than of a file manager - and because here
 -- it is a function over two numbers, which `tools/test_iconsize.lua` can
 -- hold exactly. On a screen it cannot be: the width is read off where an
--- icon's ink begins and ends, and Haiku's 64 and 32 do not fill their
--- squares to the same fraction, so the middle of a block moved 14 pixels
+-- icon's ink begins and ends, and an icon's 64 and 32 need not fill their
+-- squares to the same fraction (Haiku's did not), so the middle of a block moved 14 pixels
 -- where the cell moved 16 (`testing.md` 18.148).
 --
 -- **The width is the icon with 40 pixels either side, and never under 112**

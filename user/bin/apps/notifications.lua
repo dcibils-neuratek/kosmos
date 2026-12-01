@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Generic
+-- kosmos: icon notifications
 -- kosmos: name Notifications
 -- kosmos: section none
 -- kosmos: needs screen
@@ -90,8 +90,8 @@ local function sender(e)
   local name = notify.who(e, names)
 
   got = { name = name,
-          icon = (name == "System" or e.from == "") and "System_Kernel"
-                 or (attrs and attrs.icon) or "App_Generic" }
+          icon = (name == "System" or e.from == "") and "about"
+                 or (attrs and attrs.icon) or "app" }
   known[key] = got
   return got
 end

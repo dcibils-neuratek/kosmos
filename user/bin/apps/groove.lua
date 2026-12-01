@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon File_Audio
+-- kosmos: icon groove
 -- kosmos: name Groove
 -- kosmos: section Media
 -- kosmos: needs audio midi

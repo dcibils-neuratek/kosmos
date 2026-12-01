@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Tracker
+-- kosmos: icon connect
 -- kosmos: name Connect to Server
 -- kosmos: section none
 -- Connect to Server: a share on another machine, signed into from a window

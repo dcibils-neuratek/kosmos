@@ -3538,19 +3538,21 @@ export KOSMOS_BUILD KOSMOS_DATE
 # value there is, including the ones that would end a Lua long string early.
 #
 # assets/icons/ rides in the same table, and they are the file manager's
-# icons. Vendored PNGs rather than shapes drawn from `g:fill`, which is what
-# was there first: eleven hand-drawn rectangles per icon that looked exactly
-# as hand-drawn as they were, and could not say what a script was.
+# icons - Kosmos's own, drawn in `tools/icons.py` and rendered to PNG there,
+# by hand, so the build needs no browser (they were Haiku's until 1 December
+# 2026). PNGs rather than shapes drawn from `g:fill`, which is what was
+# there first: eleven hand-drawn rectangles per icon that looked exactly as
+# hand-drawn as they were, and could not say what a script was.
 #
 # There is nothing to convert. The system already decodes PNG (`gfx.png`, in
 # C because it is a pixel loop) and already composites alpha (`surface:blend`,
-# source-over), so the release's own bytes go in and 32x32 RGBA comes out.
+# source-over), so the rendered bytes go in and 32x32 RGBA comes out.
 # The alternative - a host script turning them into C arrays, the way
 # `bdf2c.py` handles the bitmap font - would have been a build step written
 # to avoid using a decoder this system needs anyway.
 ICON_FILES := $(sort $(wildcard assets/icons/*.png))
 
-# The same icons at 16 and at 64, as the same release exports them, in the
+# The same icons at 16 and at 64, as `tools/icons.py` renders them, in the
 # image as `16x16/<name>` and `64x64/<name>` (`assets/icons/README.md`).
 # `gc:icon` draws each size it has as it is, and any other size from the 64
 # averaged down - the Deskbar's 24 today, and every icon at a scale later.

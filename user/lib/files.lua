@@ -657,14 +657,13 @@ end
 -- distinctly would have meant drawing a script, and then an image, and
 -- then a font, each in eleven rectangles, by hand.
 --
--- So: `assets/icons/`, which is Haiku's icons at the size they were
--- exported, MIT, byte for byte as the repository has them. Nothing converts
--- them. `gfx.png` decodes PNG already and `surface:blend` composites
--- source-over already, both in C because both are pixel loops, so the
--- export's own bytes are what the system carries.
+-- So: `assets/icons/`, Kosmos's own icons, drawn in `tools/icons.py` and
+-- rendered at 16, 32 and 64 (they were Haiku's until 1 December 2026).
+-- Nothing converts them at run time. `gfx.png` decodes PNG already and
+-- `surface:blend` composites source-over already, both in C because both
+-- are pixel loops, so the rendered bytes are what the system carries.
 --
--- The names are Haiku's. `ICONS` below maps what Kosmos knows about a file
--- onto one of them, and a program names its own in its header, so this
+-- `ICONS` below maps what Kosmos knows about a file onto one of them, and a program names its own in its header, so this
 -- table is the one place a different set of pictures would have to change.
 --------------------------------------------------------------------------
 
@@ -673,35 +672,35 @@ end
 -- what it knows - which is the same rule `kosmos: opens` in a header follows
 -- and for the same reason.
 local ICONS = {
-  directory = "Folder_generic",
+  directory = "folder",
 
-  lua  = "File_SourceCode",
-  txt  = "File_Text",
-  conf = "File_Text",
-  md   = "File_Text",
+  lua  = "source",
+  txt  = "text",
+  conf = "text",
+  md   = "text",
 
-  png  = "File_Image_1",
-  pdf  = "File_PDF",
-  html = "File_HTML",
+  png  = "image",
+  pdf  = "pdf",
+  html = "html",
 
-  mp3  = "File_Audio",
-  wav  = "File_Audio",
+  mp3  = "audio",
+  wav  = "audio",
 
-  ttf  = "Prefs_Fonts",
-  otf  = "Prefs_Fonts",
-  bdf  = "Prefs_Fonts",
+  ttf  = "font",
+  otf  = "font",
+  bdf  = "font",
 
   -- A type a file's attributes give rather than its name: a browser's
   -- favorite is an empty file with no extension (`favorites.lua`).
-  favorite = "File_HTML",
+  favorite = "html",
 }
 
 -- Two directories that are not just directories. Every desktop since the
 -- Macintosh has drawn home and a volume differently from a folder, because
 -- they are places rather than containers, and Haiku draws both.
 local BY_PATH = {
-  ["/Home"] = "Folder_home",
-  ["/Temporary"] = "Device_Ramdisk",
+  ["/Home"] = "home",
+  ["/Temporary"] = "ramdisk",
 }
 
 --
@@ -723,7 +722,7 @@ function files.icon(g, x, y, entry, path, size)
   local name
 
   if path == files.TRASH then
-    name = entry.full and "Trash_Full" or "Trash_Empty"
+    name = entry.full and "trash-full" or "trash"
   elseif path and BY_PATH[path] then
     name = BY_PATH[path]
   elseif entry.kind == "directory" then
@@ -735,7 +734,7 @@ function files.icon(g, x, y, entry, path, size)
     -- a picture that is not there.
     local said = tostring(entry.attrs and entry.attrs.icon or "")
 
-    name = said:match("^[%w_%-]+$") and said or "App_Generic"
+    name = said:match("^[%w_%-]+$") and said or "app"
   else
     -- The type its attributes give first, as `filetypes.kind_of` reads
     -- it, and then its name's extension.
@@ -743,7 +742,7 @@ function files.icon(g, x, y, entry, path, size)
     local ext = tostring(entry.name):sub(2):match("%.([%w]+)$")
 
     name = (said and ICONS[tostring(said)])
-           or (ext and ICONS[ext:lower()]) or "File_Generic"
+           or (ext and ICONS[ext:lower()]) or "file"
   end
 
   g:icon(x, y, name .. ".png", size)

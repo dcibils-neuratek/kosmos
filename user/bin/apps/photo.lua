@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_ShowImage
+-- kosmos: icon photo
 -- kosmos: name Photo Viewer
 -- kosmos: section Graphics & 3D
 -- kosmos: opens png jpg jpeg gif webp

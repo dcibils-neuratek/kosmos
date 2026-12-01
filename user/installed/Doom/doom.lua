@@ -1,7 +1,7 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- Doom.
 -- kosmos: application
--- kosmos: icon App_Generic
+-- kosmos: icon doom
 -- kosmos: name Doom
 -- kosmos: section Games
 -- kosmos: kind game

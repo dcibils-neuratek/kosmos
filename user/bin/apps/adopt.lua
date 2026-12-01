@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon Misc_Dragger
+-- kosmos: icon clock
 -- kosmos: name Adopt Test
 -- kosmos: section Development
 -- Adopts whatever replicant was left in /Temporary, and runs it.

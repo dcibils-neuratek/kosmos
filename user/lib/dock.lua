@@ -124,7 +124,7 @@ function dock.items(pins, running, icon_of)
              running = #rows > 0 and not (starting and #rows == 1 and rows[1].starting),
              starting = starting, installing = installing,
              front = front, pinned = pinned_name[name] or nil,
-             icon = icon or (icon_of and icon_of(name)) or "App_Generic",
+             icon = icon or (icon_of and icon_of(name)) or "app",
              title = title or name }
   end
 

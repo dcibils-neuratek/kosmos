@@ -3,7 +3,7 @@
 --
 --   launcher /Home/Desktop/Drive tracker /
 --   launcher /Home/Desktop/Doom doom
---   launcher --icon App_StyledEdit /Home/Desktop/Notes editor /Home/notes.txt
+--   launcher --icon texteditor /Home/Desktop/Notes editor /Home/notes.txt
 --
 -- The first word after the path is what to start - a whole path like
 -- `/Kosmos/Apps/tracker.lua`, or a short name like `tracker`, which is stored as

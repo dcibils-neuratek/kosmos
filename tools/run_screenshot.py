@@ -9003,7 +9003,7 @@ def check_focus_shown(guest):
     # before their windows arrived. A window says the file it runs now, and
     # the Deskbar says, once a program, which picture it drew it with.
     #
-    wanted = {"clock": "App_Clock", "calc": "App_Calculator"}
+    wanted = {"clock": "clock", "calc": "calculator"}
     drawn = {}
     seen_by = time.monotonic() + 15
 
@@ -9794,7 +9794,7 @@ def check_icon_sizes(guest):
 
     That formula is the reason this is measured at the *bottom* rather than
     at an icon. Every icon-shaped test - is this box mostly ink, how wide is
-    the picture - depends on what Haiku drew inside a transparent square, and
+    the picture - depends on what an icon draws inside a transparent square, and
     on a desktop of stacked cells each icon's neighbours are a few pixels
     away. The last row of ink in a column is none of that.
 
@@ -9824,7 +9824,7 @@ def check_icon_sizes(guest):
     # And the menu is pressed clear of the widest, 144 at 64.
     #
     # How wide a cell is, this does not try to measure. It would have to be
-    # read off where an icon's ink begins and ends, and Haiku's 64 and 32 do
+    # read off where an icon's ink begins and ends, and an icon's 64 and 32 need
     # not fill their squares to the same fraction: the middle of the first
     # block moved 14 pixels where the cell moved 16. `iconsize.cell` holds
     # the arithmetic and `tools/test_iconsize.lua` holds it exactly.
@@ -10679,7 +10679,7 @@ def check_desktop(guest):
 
     settle(guest, trash_changed,
            "the Trash's picture did not change when Drive was dragged onto "
-           "it. `files.icon` draws Trash_Full while anything is in it.")
+           "it. `files.icon` draws trash-full while anything is in it.")
     checks += 1
 
     back = len(guest.seen)

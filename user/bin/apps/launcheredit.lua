@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon Prefs_Appearance
+-- kosmos: icon launcher
 -- kosmos: name Launcher Editor
 -- kosmos: section none
 -- kosmos: needs screen
@@ -143,7 +143,7 @@ local chosen = tostring(attrs.icon or "")
 -- the Deskbar draws it.
 --
 -- `g:icon` takes the asset's own name, so the `.png` goes back on here: the
--- launcher's attribute is `App_Generic` and the file is `App_Generic.png`,
+-- launcher's attribute is `app` and the file is `app.png`,
 -- and every other reader of a launcher does the same join.
 --------------------------------------------------------------------------
 

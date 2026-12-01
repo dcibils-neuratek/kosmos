@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Tracker
+-- kosmos: icon tracker
 -- kosmos: name Tracker
 -- kosmos: section Work
 -- kosmos: opens zip
@@ -212,7 +212,7 @@ if backdrop then
     if ok then
       ok, why = fs.setattr(drive, { kind = "launcher", type = "launcher",
                                     program = "/Kosmos/Apps/tracker.lua",
-                                    args = "/", icon = "Device_Harddisk" })
+                                    args = "/", icon = "drive" })
     end
 
     if not ok then print("tracker: no Drive: " .. tostring(why)) end
@@ -232,7 +232,7 @@ if backdrop then
     if ok then
       ok, why = fs.setattr(book, { kind = "launcher", type = "launcher",
                                    program = "/Kosmos/Apps/book.lua",
-                                   icon = "Misc_Book" })
+                                   icon = "book" })
     end
 
     if not ok then print("tracker: no Kosmos Book: " .. tostring(why)) end

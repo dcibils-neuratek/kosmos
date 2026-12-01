@@ -391,7 +391,7 @@ def main():
              "tutorials as files JetSki can open - folders listed, a page with "
              "its title, a picture read whole - or it took a write"),
             ("K-DESKBAR", "Demos,Development,Games,Graphics & 3D,Internet,Media,Preferences,System,Work launcher "
-                          "/Kosmos/Apps/tracker.lua App_Tracker directory "
+                          "/Kosmos/Apps/tracker.lua tracker directory "
                           "launcher true true true true [System Monitor] [true] [About This Machine] "
                           "/Kosmos/Apps/JetSki/jetski.lua /Kosmos/Documentation/cheatsheet.html [Cheat Sheet]",
              "/Kosmos/Deskbar was not the shipped menu - its nine sections, "

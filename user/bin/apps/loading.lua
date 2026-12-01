@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon Prefs_Backgrounds
+-- kosmos: icon loading
 -- kosmos: name Loading
 -- kosmos: section none
 --

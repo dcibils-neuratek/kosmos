@@ -1,6 +1,6 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon App_Mail
+-- kosmos: icon mail
 -- kosmos: name Mail
 -- kosmos: section Internet
 -- kosmos: needs keyring-mail

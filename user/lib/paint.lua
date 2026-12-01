@@ -249,8 +249,8 @@ end
 -- not whole; text at its place, since its face is already loaded at the
 -- scale (`apply_fonts`, `sized`); a triangle's corners, which `gfx` takes
 -- as doubles; and a picture drawn at its scaled size, averaged - an icon
--- from its 64-pixel export when there is one, which is every icon Haiku's
--- set gives, so it is shrunk rather than blown up.
+-- from its 64-pixel export when there is one, which is every icon the
+-- set has, so it is shrunk rather than blown up.
 --
 function paint.scale(o, pct, picture_named)
   local kind = o.op

@@ -3,7 +3,7 @@
 --
 --   local pictures = use("/Kosmos/Libraries/pictures.lua")
 --   local s, why = pictures.from("/Home/Captures/screenshot.png")   -- a file
---   local s, why = pictures.from("64x64/App_Mail.png")              -- an asset
+--   local s, why = pictures.from("64x64/mail.png")              -- an asset
 --   local keep = pictures.kept(4)      -- files decoded once, four at most
 --   local s = keep:get(name)
 --   local name = pictures.part(path, offset, bytes, mime)  -- a picture inside a file
