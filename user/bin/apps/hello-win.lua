@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Generic
 -- kosmos: name Hello Window
--- kosmos: section Development
+-- kosmos: section none
 -- An application with a window.
 --
 -- Started by `wm`, which hands it the window manager under /Running/wm and

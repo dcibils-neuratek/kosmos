@@ -76,6 +76,9 @@
   .desk .cap { font: 500 11px var(--mono); color: #ffffffb0; letter-spacing: .04em; }
 
   .today .grid { background: transparent; border-style: dashed; }
+  .grid.big { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+  .pair { display: flex; align-items: flex-end; gap: 10px; }
+  .pair img { width: 64px; height: 64px; opacity: .9; }
 
   ol.q { padding-left: 20px; max-width: 80ch; }
   ol.q li { margin-bottom: 8px; }
@@ -84,6 +87,7 @@
 <body>
 <main>
   <h1>Kosmos's own icons</h1>
+  <p><strong>Chosen: A, Enamel</strong> (Diego, 1 December 2026).</p>
   <p class="lede">Twelve icons in three styles, to choose one. Each icon is
   drawn once on a 24-unit grid. The three styles are three ways of painting
   the same drawing, so whichever is chosen, the source stays the same and
@@ -98,8 +102,23 @@
   </section>
 
   <section class="style">
-    <div class="head"><h2>A. Enamel</h2><span class="tag">colour, dark outline</span></div>
-    <p class="rules">Flat colour inside a dark outline, front on, with a
+    <div class="head"><h2>A. Enamel, detailed</h2><span class="tag">32 px and up, a 48-unit grid</span></div>
+    <p class="rules">Enamel as chosen, drawn for the sizes people look at:
+    three tones of each colour for light from the upper left and shade on
+    the lower right, a soft shadow under each, and the parts that make an
+    icon read as a thing: papers in the folder, a letter in the envelope,
+    the record behind the note, vents and lights on the servers. Still flat
+    fills inside a dark outline, so the renderer needs no gradients. Below
+    32 pixels the simple drawing in the next section is used, because detail
+    at 16 pixels is noise. Haiku's own at 64, beside each, for comparison.</p>
+    <div class="grid big" id="detailed"></div>
+    <div class="sizes" id="detailed-sizes"></div>
+  </section>
+
+  <section class="style">
+    <div class="head"><h2>A. Enamel, simple</h2><span class="tag">16 and 24 px</span></div>
+    <p class="rules">The same icons drawn simply, for the Deskbar's rows and
+    lists: flat colour inside a dark outline, front on, with a
     single yellow or white accent. BeOS's colour and weight without Haiku's
     tilt and gradients, so it stays crisp at 16 pixels and costs nothing to
     draw.</p>
@@ -294,6 +313,174 @@ function render() {
     el.innerHTML = desk("light", "#ffffff") + desk("dark", "#e7eaf0");
   }
 }
+/*
+ * **The detailed drawings**, on a 48-unit grid. Every shape is outlined
+ * by the group around it unless it says stroke="none"; colours are three
+ * tones of the icon's own (light, base, shade) and one accent.
+ */
+const O = OUTLINE;
+function gear(cx, cy, r1, r2, teeth) {
+  const pts = [];
+  for (let i = 0; i < teeth * 2; i++) {
+    const a = (Math.PI * i) / teeth, r = i % 2 ? r1 : r2;
+    const w = Math.PI / teeth * 0.42;
+    pts.push([cx + r * Math.cos(a - w), cy + r * Math.sin(a - w)]);
+    pts.push([cx + r * Math.cos(a + w), cy + r * Math.sin(a + w)]);
+  }
+  return "M" + pts.map(p => p[0].toFixed(2) + " " + p[1].toFixed(2)).join("L") + "Z";
+}
+const SHADOW = '<ellipse cx="24" cy="44" rx="17" ry="2.4" fill="#000" opacity=".18" stroke="none"/>';
+const FOLDER = (light, base, shade) => `
+  <path d="M5 12.5a2 2 0 0 1 2-2h11l4 4h19a2 2 0 0 1 2 2V39a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="${shade}"/>
+  <rect x="9.5" y="13" width="27" height="20" rx="1" fill="#eef2f7" transform="rotate(-4 23 23)"/>
+  <rect x="11" y="15" width="27" height="20" rx="1" fill="#fff"/>
+  <path d="M14.5 19.5h14M14.5 23h18M14.5 26.5h11" stroke="#b8c0cc" stroke-width="1.2" fill="none"/>
+  <path d="M3.5 21a1.5 1.5 0 0 1 1.5-1.5h38a1.5 1.5 0 0 1 1.5 1.7l-2 18A2 2 0 0 1 40.5 41h-33a2 2 0 0 1-2-1.8z" fill="${base}"/>
+  <path d="M5.2 21.2h37.6l-.3 3H5.5z" fill="${light}" stroke="none"/>
+  <path d="M8 38.5h32" stroke="${shade}" stroke-width="1.2" fill="none"/>`;
+
+const DETAILED = {
+  "Tracker": SHADOW + FOLDER("#8fb0f0", "#4a7fe0", "#2b57b0") + `
+  <path d="M35.5 35.5l6.5 6.5" stroke="${O}" stroke-width="5" fill="none"/>
+  <path d="M35.5 35.5l6.5 6.5" stroke="#9a6a35" stroke-width="2.6" fill="none"/>
+  <circle cx="30" cy="30" r="8.2" fill="#ffd24a"/>
+  <circle cx="30" cy="30" r="5.8" fill="#d8efff"/>
+  <path d="M26.6 28.2a4 4 0 0 1 3.4-2.6" stroke="#fff" stroke-width="1.6" fill="none"/>`,
+
+  "Terminal": SHADOW + `
+  <rect x="4" y="6" width="40" height="34" rx="3.5" fill="#4a505b"/>
+  <path d="M4 12.5V9.5A3.5 3.5 0 0 1 7.5 6h33A3.5 3.5 0 0 1 44 9.5v3z" fill="#6b727e"/>
+  <circle cx="9" cy="9.3" r="1.3" fill="#ffd24a" stroke="none"/>
+  <circle cx="13" cy="9.3" r="1.3" fill="#c3c8cf" stroke="none"/>
+  <rect x="7.5" y="15" width="33" height="21.5" rx="1.5" fill="#12161c"/>
+  <path d="M11 19.5h9M11 23h14" stroke="#5f6b78" stroke-width="1.4" fill="none"/>
+  <path d="M11 27l3.4 2.6L11 32.2" stroke="#7ee08a" stroke-width="1.8" fill="none"/>
+  <rect x="17" y="30.6" width="5" height="1.8" fill="#7ee08a" stroke="none"/>
+  <path d="M5.5 38.5h37" stroke="#30353d" stroke-width="1" fill="none"/>`,
+
+  "Music": SHADOW + `
+  <circle cx="19" cy="21" r="15" fill="#23262d"/>
+  <circle cx="19" cy="21" r="11.5" fill="none" stroke="#3b3f48" stroke-width="1"/>
+  <circle cx="19" cy="21" r="8.5" fill="none" stroke="#3b3f48" stroke-width="1"/>
+  <path d="M9 13a13 13 0 0 1 8-5" stroke="#5a606b" stroke-width="1.4" fill="none"/>
+  <circle cx="19" cy="21" r="4.6" fill="#ff8a9a"/>
+  <circle cx="19" cy="21" r="1.2" fill="#23262d" stroke="none"/>
+  <path d="M30 15.5L43 12v4.6L30 20z" fill="#e0475f"/>
+  <path d="M30.6 16v19.5M42.4 12.5v17.5" stroke="${O}" stroke-width="2.6" fill="none"/>
+  <path d="M30.6 16v19.5M42.4 12.5v17.5" stroke="#e0475f" stroke-width="1.2" fill="none"/>
+  <ellipse cx="27.5" cy="36.5" rx="4.4" ry="3.3" transform="rotate(-20 27.5 36.5)" fill="#e0475f"/>
+  <ellipse cx="39.3" cy="31" rx="4.4" ry="3.3" transform="rotate(-20 39.3 31)" fill="#e0475f"/>
+  <ellipse cx="26.4" cy="35.4" rx="1.6" ry="1" transform="rotate(-20 26.4 35.4)" fill="#ffb3bf" stroke="none"/>
+  <ellipse cx="38.2" cy="29.9" rx="1.6" ry="1" transform="rotate(-20 38.2 29.9)" fill="#ffb3bf" stroke="none"/>`,
+
+  "Mail": SHADOW + `
+  <rect x="5" y="15" width="38" height="25" rx="2" fill="#1f7fb5"/>
+  <rect x="10" y="7" width="28" height="22" rx="1" fill="#fff"/>
+  <path d="M14 12h14M14 15.5h20M14 19h17M14 22.5h10" stroke="#b8c0cc" stroke-width="1.2" fill="none"/>
+  <path d="M5 21l19 12 19-12v17a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#3fb0ea"/>
+  <path d="M6.5 38.8L19.5 29.5M41.5 38.8L28.5 29.5" stroke="#1f7fb5" stroke-width="1.3" fill="none"/>
+  <path d="M7 23.5l17 10.8 17-10.8" stroke="#8fd4f6" stroke-width="1.2" fill="none"/>
+  <circle cx="40" cy="10" r="5.2" fill="#ff5a4f"/>
+  <path d="M38 8.4a2.4 2.4 0 0 1 2-1.3" stroke="#ffc2bd" stroke-width="1.3" fill="none"/>`,
+
+  "JetSki": SHADOW + `
+  <circle cx="24" cy="21" r="16" fill="#2fb8d8"/>
+  <path d="M13 11c3-2.6 8-3 10.5-.6 1 1.8-.8 3.8-3 3.8-2.2.1-2.4 3.4-4.6 3.4-2.2 0-3.6-3.2-2.9-6.6z" fill="#4fbf6a"/>
+  <path d="M28 9c3.6 0 7.4 2.4 8.6 6-2.4 1.2-3.6 3.4-6 2.4-2.4-1.2-4.6-4.8-2.6-8.4z" fill="#4fbf6a"/>
+  <path d="M21 24.5c2.4-1.2 6 0 7.2 2.4 0 3.6-2.4 6.6-4.8 7.8-2.4-2.4-3.6-6.6-2.4-10.2z" fill="#4fbf6a"/>
+  <path d="M10.5 14.5a15 15 0 0 1 7-6.5" stroke="#bdf0fb" stroke-width="1.6" fill="none"/>
+  <path d="M5 34.5c3.6-3 7.6-3 11.4 0s7.6 3 11.4 0 7.6-3 11.4 0 2.8 2 3.8 2V41H5z" fill="#1f8fb8"/>
+  <path d="M6.5 34c3.2-2.4 6.6-2.4 9.9 0s7.6 2.6 11.4 0 7.4-2.4 10.6 0" stroke="#fff" stroke-width="1.5" fill="none"/>`,
+
+  "Servers": SHADOW + `
+  <path d="M10 40.5v2.5M38 40.5v2.5" stroke="${O}" stroke-width="2.4"/>
+  <rect x="7" y="6" width="34" height="15.5" rx="2.2" fill="#6b5bd6"/>
+  <path d="M7.6 8.4A2.2 2.2 0 0 1 9.2 6.6h29.6a2.2 2.2 0 0 1 1.6 1.8z" fill="#9b8ef0" stroke="none"/>
+  <rect x="7" y="24" width="34" height="15.5" rx="2.2" fill="#6b5bd6"/>
+  <path d="M7.6 26.4A2.2 2.2 0 0 1 9.2 24.6h29.6a2.2 2.2 0 0 1 1.6 1.8z" fill="#9b8ef0" stroke="none"/>
+  <rect x="11" y="11.2" width="13" height="4.6" rx="1" fill="#2d2470"/>
+  <rect x="11" y="29.2" width="13" height="4.6" rx="1" fill="#2d2470"/>
+  <path d="M27 11v6M29.5 11v6M27 29v6M29.5 29v6" stroke="#4b3db0" stroke-width="1.1" fill="none"/>
+  <circle cx="34" cy="13.5" r="1.6" fill="#7ee08a"/>
+  <circle cx="37.6" cy="13.5" r="1.6" fill="#ffd24a"/>
+  <circle cx="34" cy="31.5" r="1.6" fill="#7ee08a"/>
+  <circle cx="37.6" cy="31.5" r="1.6" fill="#4b3db0"/>`,
+
+  "Preferences": SHADOW + `
+  <rect x="4" y="7" width="31" height="31" rx="3" fill="#8a94a1"/>
+  <path d="M4.6 9.6A2.6 2.6 0 0 1 7 7.6h25a2.6 2.6 0 0 1 2.4 2z" fill="#b7c0ca" stroke="none"/>
+  <path d="M9 15.5h21M9 22.5h21M9 29.5h21" stroke="#3a414b" stroke-width="2.4" fill="none"/>
+  <rect x="12" y="12.4" width="5" height="6.2" rx="1.2" fill="#ffd24a"/>
+  <rect x="22" y="19.4" width="5" height="6.2" rx="1.2" fill="#ffd24a"/>
+  <rect x="15" y="26.4" width="5" height="6.2" rx="1.2" fill="#ffd24a"/>
+  <path d="${gear(34.5, 33.5, 7.4, 10, 9)}" fill="#c3c9d1"/>
+  <circle cx="34.5" cy="33.5" r="4.2" fill="#6e7883"/>
+  <circle cx="34.5" cy="33.5" r="1.8" fill="#c3c9d1"/>
+  <path d="M28 29.5a7.4 7.4 0 0 1 4-3.4" stroke="#fff" stroke-width="1.3" fill="none"/>`,
+
+  "Folder": SHADOW + FOLDER("#ffd88a", "#f2b84b", "#c98a1f"),
+
+  "Document": SHADOW + `
+  <path d="M10 4.5h20l9.5 9.5v27.5a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-35a2 2 0 0 1 2-2z" fill="#fbfaf6"/>
+  <path d="M30 4.5V12a2 2 0 0 0 2 2h7.5z" fill="#dcd8cc"/>
+  <path d="M9.6 6.5v34.5" stroke="#ffffff" stroke-width="1.4" fill="none"/>
+  <rect x="13" y="14" width="13" height="2.6" rx=".6" fill="#3f74d8" stroke="none"/>
+  <path d="M13 21h21M13 24.5h21M13 28h14" stroke="#b8c0cc" stroke-width="1.2" fill="none"/>
+  <rect x="13" y="31.5" width="11" height="7.5" rx=".6" fill="#cfe9fb" stroke="#8aa3bd" stroke-width="1"/>
+  <path d="M13.5 38.5l3.4-3.6 2.4 2.2 1.6-1.4 3 2.8" fill="#4fbf6a" stroke="none"/>
+  <circle cx="21.5" cy="33.6" r="1" fill="#ffd24a" stroke="none"/>
+  <path d="M27 33h7M27 36h5" stroke="#b8c0cc" stroke-width="1.2" fill="none"/>`,
+
+  "Drive": SHADOW + `
+  <path d="M6 21l5-7.5h26l5 7.5z" fill="#c3c9d1"/>
+  <rect x="5" y="21" width="38" height="17.5" rx="2.4" fill="#9aa3af"/>
+  <path d="M5.6 23.4A2.4 2.4 0 0 1 7.4 21.6h33.2a2.4 2.4 0 0 1 1.8 1.8z" fill="#b8c0ca" stroke="none"/>
+  <rect x="9.5" y="27.5" width="18" height="3.4" rx="1.2" fill="#3a414b"/>
+  <path d="M9.5 34.5h12" stroke="#6e7883" stroke-width="1.2" fill="none"/>
+  <circle cx="36.5" cy="29.2" r="2" fill="#7ee08a"/>
+  <circle cx="8.4" cy="35.4" r=".9" fill="#6e7883" stroke="none"/>
+  <circle cx="39.6" cy="35.4" r=".9" fill="#6e7883" stroke="none"/>`,
+
+  "Trash": SHADOW + `
+  <path d="M10.5 15.5l2.6 24.6a2 2 0 0 0 2 1.8h17.8a2 2 0 0 0 2-1.8l2.6-24.6z" fill="#7b8794"/>
+  <path d="M13.4 17.5l2.3 22h3.4l-1.3-22z" fill="#a8b2bd" stroke="none"/>
+  <path d="M33.6 17.5l-2.3 22h-2.4l1.4-22z" fill="#5f6a76" stroke="none"/>
+  <path d="M21 19.5l.4 18M27 19.5l-.4 18" stroke="#56606b" stroke-width="1.4" fill="none"/>
+  <rect x="7" y="10" width="34" height="5.5" rx="1.8" fill="#9aa5b0"/>
+  <path d="M8 11.6h32" stroke="#c6ced6" stroke-width="1.2" fill="none"/>
+  <path d="M18.5 10V7.5a1.5 1.5 0 0 1 1.5-1.5h8a1.5 1.5 0 0 1 1.5 1.5V10" fill="none" stroke="${O}" stroke-width="2.4"/>
+  <path d="M18.5 10V7.5a1.5 1.5 0 0 1 1.5-1.5h8a1.5 1.5 0 0 1 1.5 1.5V10" fill="none" stroke="#9aa5b0" stroke-width="1"/>`,
+
+  "System Monitor": SHADOW + `
+  <rect x="20.5" y="33" width="7" height="6" fill="#6b727d"/>
+  <rect x="13" y="38.5" width="22" height="3.4" rx="1.6" fill="#8a919b"/>
+  <rect x="4" y="5.5" width="40" height="29" rx="3" fill="#4a505b"/>
+  <path d="M4.6 8A2.6 2.6 0 0 1 7 6.1h34A2.6 2.6 0 0 1 43.4 8z" fill="#6b727e" stroke="none"/>
+  <rect x="7.5" y="9" width="33" height="21.5" rx="1.2" fill="#0f241a"/>
+  <path d="M7.5 16h33M7.5 23h33M16 9v21.5M24.5 9v21.5M33 9v21.5" stroke="#1d3b2b" stroke-width=".8" fill="none"/>
+  <path d="M8 27l5-5 4 3 5-8 5 6 4-4 4 2 5-6v15.5H8z" fill="#2fae5d" opacity=".35" stroke="none"/>
+  <path d="M8 27l5-5 4 3 5-8 5 6 4-4 4 2 5-6" stroke="#7ee08a" stroke-width="1.6" fill="none"/>
+  <circle cx="40" cy="15" r="1.4" fill="#ffd24a" stroke="none"/>`,
+};
+
+function detailed(name, size) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" role="img" aria-label="${name}">
+    <g stroke="${O}" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">${DETAILED[name]}</g></svg>`;
+}
+
+function render_detailed() {
+  document.getElementById("detailed").innerHTML = ICONS.map(i => `<div class="cell">
+      <div class="pair">${detailed(i.name, 96)}<img src="${TODAY[i.today]}" alt="Haiku's ${i.name}"></div>
+      <span>${i.name}, 96 px, and Haiku's at 64</span></div>`).join("");
+  const desk = kind => `<div class="desk ${kind}">
+      <div class="cap">64 px, ${kind} desktop</div>
+      <div class="row">${ICONS.map(i => detailed(i.name, 64)).join("")}</div>
+      <div class="cap">32 px</div>
+      <div class="row">${ICONS.map(i => detailed(i.name, 32)).join("")}</div></div>`;
+  document.getElementById("detailed-sizes").innerHTML = desk("light") + desk("dark");
+}
+render_detailed();
+
 render();
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 </script>

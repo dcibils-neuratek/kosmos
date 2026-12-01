@@ -45835,3 +45835,23 @@ Reader becomes its read view in R5.
   menu.
 - **`x86-display-3`**: the launcher editor's Save and Hide, opened on a
   launcher, as before.
+
+## 18.1086 The test windows out of the menu - the app review's R4
+
+**In short.** Plasma, Hello Window, WM Latency and Stuck are programs the
+suites open to measure and break things, and the menu no longer lists
+them (`section none`); they still open by name. Two checks leaned on
+what moved and were rewritten to test the same thing another way.
+
+- **`x86-display-1`, File types**: the phase needed a type with two
+  openers, and the one it used lost its second with R3. It now takes
+  `.conf`, which Text Editor and Network both open: Preferences finds it,
+  sets Network as its opener, opens `/Home/hosts.conf` through it, and
+  puts Text Editor back. 74 checks pass.
+- **`x86-glass`, the menu frosted**: the row it read behind the menu was
+  a flat one once the test windows left, spread 6 against the 8 the check
+  asks for. It now picks the row with the most spread under the menu's
+  right half, skipping rows the menu's own text roughens. 18 checks pass.
+- **Whole gate over R1 to R4**: every suite passed, with these two run
+  again after their fix (2:19). `x86-player`'s pitch and underrun checks
+  failed once under the gate's load and passed alone (2:17), as before.

@@ -1152,7 +1152,10 @@ actions, with the files it names):
   Shortcuts' section came with R1; held by `test_filetypes.lua` (Flight a
   game, Text Editor alone for `.md`) and `x86-queries`.
 - **R4. The fixtures out of the menu** - Plasma, Hello Window, Window
-  Latency, Stuck Window, `section none` - and a suite for Stuck Window.
+  Latency, Stuck Window, `section none` - and a suite for Stuck Window. **Built in
+  0.12.182**: the four are `section none`; Stuck Window had its suite all
+  along, `x86-display-4`'s window-manager phase (`wm hello-win,stuck`, the
+  hung window dragged), which the review missed.
 - **R5. The merges**: Reader into Text Editor; Clock and Adopt into one
   Replicants example; 3D Cube into the IDE's examples; Linux into
   Sandboxes; LLM Monitor a page of System Monitor.
@@ -1166,7 +1169,7 @@ actions, with the files it names):
 - **R10. Icons** for the seventeen on the generic one, and **the comments
   that describe the old drawing path** corrected.
 
-**Kosmos's own icon set - ASKED 1 December 2026, the sheet drawn the same day** (`docs/iconsheet.html`: twelve icons, A Enamel, B Line, C Tile, beside today's Haiku ones; four questions on it are Diego's).
+**Kosmos's own icon set - ASKED 1 December 2026, the sheet drawn the same day** (`docs/iconsheet.html`: twelve icons, A Enamel, B Line, C Tile, beside today's Haiku ones). **Style A, Enamel, chosen the same day** (Diego: "lets go with A, enamel"): flat colour inside a dark outline, front on, one yellow or white accent. Then, Diego: "i would expect some extra detail as they are very basic" - so each icon is two drawings: a detailed one on a 48-unit grid for 32 px and up (three tones of its colour, a shadow, the parts that make it read: papers in the folder, a letter in the envelope, vents and lights on the servers), and the simple one for 16 and 24, both on the sheet beside Haiku's - and Diego, of those: "enamel is much better now!". Still his on the sheet: a colour for each application or one accent, and any drawing to change. Diego also asked, the same day, about the icons as SVG with an SVG renderer in Kosmos, because SVG scales; the answer (libsvgtiny and `gfx`'s rasteriser are here, SVG as a `gfx` picture format and a cache of each size are not) waits on his word.
 Diego: "i know we are using haiku icon set but is there a chance we design
 our own icon set for kosmos?", then "yes draw the icon sheet after the
 servers rework". In this order: a sheet of about a dozen icons - Tracker,

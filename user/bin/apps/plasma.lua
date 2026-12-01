@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon App_Mandelbrot
 -- kosmos: name Plasma
--- kosmos: section Demos
+-- kosmos: section none
 -- Pixels, drawn by the application itself, thirty times a second.
 --
 --   wm plasma

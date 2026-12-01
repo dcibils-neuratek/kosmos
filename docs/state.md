@@ -440,6 +440,8 @@ lock.
 - **0.12.180, the GL demos out of the menu** (R2). 18.1084.
 - **0.12.181, three header faults** (R3): Launcher Editor out of the menu,
   Flight a game, Text Editor alone for `.md`. 18.1085.
+- **0.12.182, the test windows out of the menu** (R4). 18.1086. R1 to R4
+  have passed the whole gate.
 - **After it, agreed 1 December**: the icon sheet (a dozen icons in two or
   three styles, for Diego to choose), then the app review R1-R10
   (`docs/apps-review.md`), one revision each, R9 designed first.

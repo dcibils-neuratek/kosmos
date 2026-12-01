@@ -268,8 +268,32 @@ def menu_frosted(guest, screen, mark, fails):
         ax, ay, aw, ah = (int(v) for v in about[-1])
         if ay <= my + 5 < ay + ah:
             right = max(right, ax + aw)
-    return frosted(guest, "menu", "at %d,%d %dx%d" % (mx, my, mw, mh),
-                   mx + mw // 2, mx + mw - 12, my + 5, my - 8, 0.4, fails,
+    # **Which row**: the one of the menu's right half, clear of its words,
+    # that drifts the most with the wallpaper under it. Row 5 was enough
+    # while the menu was short; with nine sections (the app review's R1, 1
+    # December 2026) it opens higher, and row 5 lies over a stretch of
+    # wallpaper the blur leaves 6 apart end to end - glass, and too even to
+    # tell from a solid fill. A word's row is rough and is passed over; a
+    # solid menu has no row that drifts, so it still fails.
+    shot = guest.screendump()
+    head = shot.split(b"\n", 3)
+    sw_ = int(head[1].split()[0])
+    data = head[3]
+
+    def at(px, py):
+        o = (py * sw_ + px) * 3
+        return tuple(data[o:o + 3])
+
+    best, best_spread = my + 5, -1
+    for yy in range(my + 9, my + mh - 6):
+        if roughness(at, mx + mw // 2, mx + mw - 12, yy) >= 0.6:
+            continue
+        px = [at(xx, yy) for xx in range(mx + mw // 2, mx + mw - 12)]
+        spread = max(max(p[c] for p in px) - min(p[c] for p in px) for c in range(3))
+        if spread > best_spread:
+            best, best_spread = yy, spread
+    return frosted(guest, "menu", "at %d,%d %dx%d, its row %d down" % (mx, my, mw, mh, best - my),
+                   mx + mw // 2, mx + mw - 12, best, my - 8, 0.4, fails,
                    beside=(right + 24, right + 24 + mw // 2 - 12))
 
 
