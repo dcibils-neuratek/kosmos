@@ -1108,8 +1108,8 @@ cant be activated on kosmos for some reason" - it wanted an account name.
 A refusal belongs to the page and the switch it came from, said beside
 that switch, and cleared when the page changes.
 
-**The Servers window reworked - ASKED 1 December 2026, drawn, waiting for
-Diego's word.** Diego, finding SSH and Telnet both under *Command line*:
+**The Servers window reworked - ASKED 1 December 2026, drawn, AGREED as
+drawn the same day** (Diego: "go with all as drawn, build it"). Diego, finding SSH and Telnet both under *Command line*:
 "we need a separate panel in servers for SSH and for Telenet", "Every
 server should have its configuration panel in the servers config app",
 "also it should say what protocol it uses", and "the keys for the ssh
@@ -1120,6 +1120,38 @@ on SSH's page this machine's key with *Make a new key*, the keys let in with
 *Remove*, *Add a key* from a paste or a `.pub` file, and *Make a key for
 another machine* (`ssh_make` and `ssh_rekey` at the keyring, new); the Lock
 page's SSH card moved here. Five questions on the page are his.
+
+**Every application reviewed and re-sorted - AGREED 1 December 2026.**
+Diego: "we need to resort and review all current apps in kosmos", "some
+are obsolete like the opengl demos are old demos that dont use vulkan",
+then, of `docs/apps-review.md`'s suggestions: "go with all the review
+suggestions". After the Servers rework, in this order (the review's
+actions, with the files it names):
+
+- **R1. Nine sections**: Media, Graphics & 3D, Work, Internet, Games,
+  Demos, Development, System, Preferences - `SECTION_ORDER`, every
+  header's `kosmos: section`, the Book's gallery and the tests that list
+  them; folders a person made under the old names left as they are.
+- **R2. The eight TinyGL demos out of the menu** (`gl*.lua`,
+  `gldemo.lua`); the IDE's examples keep them, and one *GL Demos* entry
+  returns on Zink after G4.
+- **R3. The header bugs**: Launcher Editor out of the menu (it opens
+  nothing without a launcher), Flight `kind game` for game mode,
+  Shortcuts a section, one application for `.md`.
+- **R4. The fixtures out of the menu** - Plasma, Hello Window, Window
+  Latency, Stuck Window, `section none` - and a suite for Stuck Window.
+- **R5. The merges**: Reader into Text Editor; Clock and Adopt into one
+  Replicants example; 3D Cube into the IDE's examples; Linux into
+  Sandboxes; LLM Monitor a page of System Monitor.
+- **R6. GPU Fractal on Vulkan compute**, the processor's half kept to
+  compare - a GPU demo on every machine.
+- **R7. Cafesa3D's viewport on the 3D Kit's Vulkan renderer**, then its
+  tracer on Vulkan compute.
+- **R8. Solar System on the GPU.**
+- **R9. A Vulkan showcase in Demos** - the KOSMOS letters of 8 October -
+  designed first, as every application is.
+- **R10. Icons** for the seventeen on the generic one, and **the comments
+  that describe the old drawing path** corrected.
 
 **One door to the Trash - found 8 November 2026, half done.** Xavier's
 Delete failed on a home Tracker had never opened, because putting a file
