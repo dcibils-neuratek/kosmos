@@ -432,6 +432,8 @@ suite("arm-servers x86-servers", "app",
 suite("x86-bluetooth", "core", ["driver:bluetooth", "driver:usb/btusb_decode", "driver:usb/xhci",
                                 "program:bt", "lib:bluetooth.lua"],
       "run_bluetooth.py: the host stack over btsim through the USB driver's ring; bt scan")
+suite("x86-btapp", "app", ["app:bluetooth", "driver:bluetooth", "lib:bluetooth.lua", KEYRING],
+      "run_btapp.py: the Bluetooth window - Add with the digits, Forget, the switch")
 suite("x86-wifi", "core", ["server:wifid", "files:user/servers/wifi/*", "driver:net/wifisim",
                            "files:user/kits/crypto/wpa.*", "files:user/include/wifiproto.h",
                            "program:wifi", "lib:wifi.lua"],

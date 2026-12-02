@@ -2045,6 +2045,13 @@ is drawn as agreed with its switches disabled until the server side exists,
 and Connect to Server's "Remember in this machine's keyring" is a disabled
 box until there is a keyring.
 
+**A switch flips on Space, and Return does not** (2 December 2026). A
+window's first control has the keys from the moment the window opens, so
+a switch that took Return flipped on a Return meant for something else:
+the one a keyboard being paired sends after its digits turned Bluetooth
+off from its own window (`testing.md` 18.1100). Return is the window's
+default button, as on the Mac and in GNOME.
+
 **`ui.sidebar` items that are not places**: `heading = true` names a group
 (24 tall, dim, never chosen by a press or an arrow) and may carry an
 `action` - words at its right in the accent, which call

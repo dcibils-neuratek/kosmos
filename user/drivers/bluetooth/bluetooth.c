@@ -147,6 +147,17 @@ static struct {
     unsigned long    keys_tried;    /* the counter, at the last try */
     bool             keys_asking;   /* the keeper has the question */
     unsigned         keeps_out;     /* keys handed to the keeper, unsaid */
+    bool             off;           /* turned off with POWER (B7) */
+
+    /* A paired device's name and kind, kept beside its key so My devices
+     * can name a keyboard that is not near: from what was heard when it
+     * paired, and from the keyring's title after a restart. */
+    struct {
+        bool    used;
+        uint8_t address[6];
+        uint8_t kind;
+        char    name[BT_NAME_BYTES];
+    }                named[CLASSIC_KEYS_KEPT];
     unsigned long    keys_pushed;   /* key changes the kernel took */
     unsigned long    keys_refused;  /* ... and refused */
 
@@ -512,8 +523,8 @@ static void apply(const struct classic_out *out, struct say_line *line)
  * **A paired device's link key, kept** (`docs/bluetooth.md` B7): in the
  * keyring, through its `bluetooth` door, which sees this kind and no other.
  * One entry a device - service "bluetooth", account its address as a person
- * reads it - and the secret seventeen bytes: the key's type (7.7.24), then
- * the key. Sealed beside every other secret, so a keyboard paired once is
+ * reads it, title its name - and the secret eighteen bytes: the key's type
+ * (7.7.24), the key, and the device's kind. Sealed beside every other secret, so a keyboard paired once is
  * let back in after Kosmos starts again, and Passwords can forget it.
  *
  * Asked of the keyring at start and kept here: a controller's Link Key
@@ -528,7 +539,7 @@ static void apply(const struct classic_out *out, struct say_line *line)
  * the gate a keyring held up behind the disk server held the whole stack -
  * no adapter named for thirty seconds (`testing.md` 18.1098).
  */
-#define KEY_SECRET_BT   (1u + CLASSIC_LINK_KEY)
+#define KEY_SECRET_BT   (1u + CLASSIC_LINK_KEY + 1u)   /* type, key, kind */
 #define KEYS_RETRY_MS   5000u
 #define KEEPER_LOOK_MS  50u             /* while the keeper has a question */
 
@@ -538,6 +549,8 @@ struct kept_key {
     uint8_t address[6];
     uint8_t type;
     uint8_t key[CLASSIC_LINK_KEY];
+    uint8_t kind;                       /* gap_decode.h's GAP_KIND_* */
+    char    name[BT_NAME_BYTES];        /* "" when none was heard */
     bool    forget;                     /* the keep queue: drop it instead */
 };
 
@@ -675,14 +688,25 @@ static bool keys_fetch(struct kept_key *out, unsigned *count)
 
         if (rp->entry.kind != KEY_KIND_BLUETOOTH || !address_read(account, address)
             || key_ask(KEY_OP_GET, 0, account, NULL, NULL) != 0
-            || rp->secret_bytes != KEY_SECRET_BT) {
+            || rp->secret_bytes < KEY_SECRET_BT - 1u) {
             continue;
         }
 
         if (*count < CLASSIC_KEYS_KEPT) {
-            memcpy(out[*count].address, address, 6);
-            out[*count].type = rp->secret[0];
-            memcpy(out[*count].key, rp->secret + 1, CLASSIC_LINK_KEY);
+            struct kept_key *k = &out[*count];
+            size_t n = strnlen(rp->entry.title, KEY_TITLE_MAX);
+
+            memset(k, 0, sizeof(*k));
+            memcpy(k->address, address, 6);
+            k->type = rp->secret[0];
+            memcpy(k->key, rp->secret + 1, CLASSIC_LINK_KEY);
+            k->kind = rp->secret_bytes >= KEY_SECRET_BT ? rp->secret[1 + CLASSIC_LINK_KEY] : 0;
+
+            /* The title is the name, unless it is the "Bluetooth ADDRESS"
+             * kept for a device that never said one. */
+            if (!(n == 10 + 17 && memcmp(rp->entry.title, "Bluetooth ", 10) == 0)) {
+                memcpy(k->name, rp->entry.title, n < BT_NAME_BYTES - 1 ? n : BT_NAME_BYTES - 1);
+            }
             (*count)++;
         }
 
@@ -697,14 +721,22 @@ static uint32_t key_put(const struct kept_key *k)
 {
     uint8_t secret[KEY_SECRET_BT];
     char account[18];
-    char title[40];
+    char title[KEY_TITLE_MAX];
     uint32_t error;
 
     address_text(account, k->address);
-    memcpy(title, "Bluetooth ", 10);
-    memcpy(title + 10, account, 18);
+    if (k->name[0] != '\0') {
+        size_t n = strnlen(k->name, sizeof(k->name));
+
+        memset(title, 0, sizeof(title));
+        memcpy(title, k->name, n < sizeof(title) - 1 ? n : sizeof(title) - 1);
+    } else {
+        memcpy(title, "Bluetooth ", 10);
+        memcpy(title + 10, account, 18);
+    }
     secret[0] = k->type;
     memcpy(secret + 1, k->key, CLASSIC_LINK_KEY);
+    secret[1 + CLASSIC_LINK_KEY] = k->kind;
     error = key_ask(KEY_OP_PUT, 0, account, secret, title);
     memset(secret, 0, sizeof(secret));
     return error;
@@ -867,16 +899,79 @@ static void key_said(const uint8_t address[6], uint32_t error, bool forget,
     say_send(console, line);
 }
 
+/* A paired device's name and kind: its place, made when `make`. */
+static int named_at(const uint8_t address[6], bool make)
+{
+    unsigned i;
+    int free_at = -1;
+
+    for (i = 0; i < CLASSIC_KEYS_KEPT; i++) {
+        if (bt.named[i].used && memcmp(bt.named[i].address, address, 6) == 0) {
+            return (int)i;
+        }
+        if (!bt.named[i].used && free_at < 0) {
+            free_at = (int)i;
+        }
+    }
+
+    if (!make || free_at < 0) {
+        return -1;
+    }
+
+    memset(&bt.named[free_at], 0, sizeof(bt.named[free_at]));
+    bt.named[free_at].used = true;
+    memcpy(bt.named[free_at].address, address, 6);
+    return free_at;
+}
+
+static void named_set(const uint8_t address[6], uint8_t kind, const char *name)
+{
+    int at = named_at(address, true);
+    size_t n = strnlen(name, BT_NAME_BYTES - 1);
+
+    if (at < 0) {
+        return;
+    }
+    if (kind != 0) {
+        bt.named[at].kind = kind;
+    }
+    if (n > 0) {
+        memset(bt.named[at].name, 0, sizeof(bt.named[at].name));
+        memcpy(bt.named[at].name, name, n);
+    }
+}
+
+/* What was heard of a Classic device: its name and kind, or none. */
+static const struct heard *heard_classic(const uint8_t address[6])
+{
+    unsigned i;
+
+    for (i = 0; i < DEVICES_KEPT; i++) {
+        if (bt.heard[i].used && bt.heard[i].found.transport == GAP_CLASSIC
+            && memcmp(bt.heard[i].found.address, address, 6) == 0) {
+            return &bt.heard[i];
+        }
+    }
+    return NULL;
+}
+
 /* A key the stack was just given, handed to the keeper - or said, if it
  * cannot be kept, so a person knows the pairing lasts only until a
  * restart. */
 static void key_keep(const uint8_t address[6], struct say_line *line)
 {
     const struct classic_key *k = classic_key_for(&bt.classic, address);
+    const struct heard *h = heard_classic(address);
     bool queued = false;
 
     if (k == NULL) {
         return;
+    }
+
+    if (h != NULL) {
+        named_set(address, (uint8_t)gap_kind(&h->found), h->found.name);
+    } else {
+        (void)named_at(address, true);
     }
 
     if (keeper.running) {
@@ -888,6 +983,15 @@ static void key_keep(const uint8_t address[6], struct say_line *line)
             to->type = k->type;
             memcpy(to->key, k->key, CLASSIC_LINK_KEY);
             to->forget = false;
+            {
+                int at = named_at(address, false);
+
+                to->kind = at >= 0 ? bt.named[at].kind : 0;
+                memset(to->name, 0, sizeof(to->name));
+                if (at >= 0) {
+                    memcpy(to->name, bt.named[at].name, sizeof(to->name) - 1);
+                }
+            }
             queued = true;
         }
         kosmos_unlock(&keeper.lock);
@@ -980,6 +1084,7 @@ static void keeper_collect(struct say_line *line)
 
     for (i = 0; i < count; i++) {
         if (classic_key_add(&bt.classic, got[i].address, got[i].key, got[i].type)) {
+            named_set(got[i].address, got[i].kind, got[i].name);
             added++;
         }
     }
@@ -996,7 +1101,7 @@ static void keeper_collect(struct say_line *line)
     say_text(line, " from the keyring");
     say_send(console, line);
 
-    if (bt.ready) {
+    if (bt.ready && !bt.off) {
         struct classic_out out;
 
         classic_out_clear(&out);
@@ -1174,7 +1279,11 @@ static void configure(void)
         struct classic_out out;
 
         classic_out_clear(&out);
-        classic_setup(&out);
+        if (bt.off) {
+            classic_quiet(&bt.classic, &out);   /* turned off: nobody calls */
+        } else {
+            classic_setup(&out);
+        }
         apply(&out, NULL);
     }
 }
@@ -1595,6 +1704,26 @@ static void fill_device(struct bt_device *d, const struct heard *h,
                   (unsigned)strlen(f->name));
 }
 
+/* A paired device not heard lately: what was kept beside its key. */
+static void fill_paired(struct bt_device *d, const uint8_t address[6])
+{
+    const struct classic_link *k = classic_link_to(&bt.classic, address);
+    int at = named_at(address, false);
+
+    memset(d, 0, sizeof(*d));
+    memcpy(d->address, address, 6);
+    d->transport = GAP_CLASSIC;
+    d->kind = at >= 0 ? bt.named[at].kind : 0;
+    d->rssi = 127;
+    d->heard_ms = BT_NEVER_HEARD;
+    d->flags = (uint8_t)(BT_DEVICE_PAIRED
+                         | (k != NULL ? BT_DEVICE_CONNECTED : 0u)
+                         | (k != NULL && k->hid_up ? BT_DEVICE_TYPING : 0u));
+    if (at >= 0) {
+        memcpy(d->name, bt.named[at].name, sizeof(d->name) - 1);
+    }
+}
+
 static void fill_list(struct bt_reply *rep, uint32_t first)
 {
     const struct heard *order[DEVICES_KEPT];
@@ -1617,11 +1746,28 @@ static void fill_list(struct bt_reply *rep, uint32_t first)
         order[j] = h;
     }
 
-    rep->devices = n;
-    rep->first = first;
+    /* Then every paired device not heard: My devices names it from what
+     * was kept beside its key. */
+    {
+        const uint8_t *quiet[CLASSIC_KEYS_KEPT];
+        unsigned q = 0;
 
-    for (i = first; i < n && rep->count < BT_LIST_PAGE; i++) {
-        fill_device(&rep->list[rep->count++], order[i], now);
+        for (i = 0; i < CLASSIC_KEYS_KEPT; i++) {
+            if (bt.classic.keys[i].used && heard_classic(bt.classic.keys[i].address) == NULL) {
+                quiet[q++] = bt.classic.keys[i].address;
+            }
+        }
+
+        rep->devices = n + q;
+        rep->first = first;
+
+        for (i = first; i < n + q && rep->count < BT_LIST_PAGE; i++) {
+            if (i < n) {
+                fill_device(&rep->list[rep->count++], order[i], now);
+            } else {
+                fill_paired(&rep->list[rep->count++], quiet[i - n]);
+            }
+        }
     }
 }
 
@@ -1647,6 +1793,12 @@ static void fill_state(struct bt_reply *rep)
     rep->pair_status = bt.classic.pair.status;
     rep->passkey = bt.classic.pair.passkey;
     rep->typed = bt.classic.pair.typed;
+    rep->off = bt.off ? 1u : 0u;
+    rep->paired = 0;
+
+    for (i = 0; i < CLASSIC_KEYS_KEPT; i++) {
+        rep->paired += bt.classic.keys[i].used ? 1u : 0u;
+    }
 
     if (!rep->present) {
         return;
@@ -1696,6 +1848,8 @@ static void serve(const struct message *msg, uint64_t sender)
             rep.error = BT_ERR_NONE;
         } else if (!bt.ready) {
             rep.error = BT_ERR_NOT_READY;
+        } else if (bt.off) {
+            rep.error = BT_ERR_OFF;
         } else {
             unsigned long ms = req.arg < BT_SCAN_MOST ? req.arg : BT_SCAN_MOST;
             unsigned long until = kosmos_ticks()
@@ -1729,6 +1883,8 @@ static void serve(const struct message *msg, uint64_t sender)
         } else if (!bt.ready || !can_classic()
                    || !hci_feature(bt.features, HCI_FEATURE_SSP)) {
             rep.error = BT_ERR_NOT_READY;
+        } else if (bt.off) {
+            rep.error = BT_ERR_OFF;
         } else {
             struct classic_out out;
             struct say_line line;
@@ -1761,6 +1917,58 @@ static void serve(const struct message *msg, uint64_t sender)
             say_send(console, &line);
             apply(&out, &line);
             key_forget(req.address, &line);
+            {
+                int at = named_at(req.address, false);
+
+                if (at >= 0) {
+                    memset(&bt.named[at], 0, sizeof(bt.named[at]));
+                }
+            }
+        }
+        fill_state(&rep);
+        break;
+    }
+
+    case BT_OP_POWER: {
+        struct classic_out out;
+        struct say_line line;
+        bool off = req.arg == 0;
+
+        say_begin(&line);
+        classic_out_clear(&out);
+
+        if (off != bt.off) {
+            bt.off = off;
+            if (off) {
+                scan_stop();
+            }
+            if (bt.ready && can_classic() && hci_feature(bt.features, HCI_FEATURE_SSP)) {
+                if (off) {
+                    classic_quiet(&bt.classic, &out);
+                } else {
+                    classic_setup(&out);
+                }
+                apply(&out, &line);
+            }
+            say_text(&line, off ? "bluetooth: turned off; every link ended"
+                                : "bluetooth: turned on");
+            say_send(console, &line);
+        }
+        fill_state(&rep);
+        break;
+    }
+
+    case BT_OP_DISCONNECT: {
+        struct classic_out out;
+        struct say_line line;
+
+        say_begin(&line);
+        classic_out_clear(&out);
+
+        if (!classic_disconnect(&bt.classic, req.address, &out)) {
+            rep.error = BT_ERR_UNKNOWN;
+        } else {
+            apply(&out, &line);
         }
         fill_state(&rep);
         break;

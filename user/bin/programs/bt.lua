@@ -8,7 +8,9 @@
 --   bt stop               stop looking
 --   bt pair ADDRESS       pair with a Classic keyboard or mouse (B5): the
 --                         passkey to type on it, then how it went
+--   bt disconnect ADDRESS let a device go until it calls again (B7)
 --   bt forget ADDRESS     forget a paired device (B7): it must pair again
+--   bt on, bt off         Bluetooth on or off (B7)
 --
 -- The smallest thing that uses `/Devices/bluetooth` end to end, through
 -- `bluetooth.lua`, as `midi` is for MIDI. It is `bt` rather than
@@ -34,13 +36,14 @@ local function say_state(s)
   print(("bt: %s adapter, Bluetooth %s from %s, %s: %s%s; %s"):format(
     s.bus == "usb" and ("USB port " .. s.port) or s.bus, s.version, s.maker,
     s.address, can, s.ssp and ", SSP" or "",
-    s.scanning and "looking" or "not looking"))
+    not s.on and "turned off" or s.scanning and "looking" or "not looking"))
 end
 
 local function say_device(d)
   print(("bt:   %-24s %-18s %-7s %s  %s"):format(
     d.name ~= "" and d.name or "(no name yet)", d.kind, d.transport,
-    d.address, d.rssi and (d.rssi .. " dBm") or "no RSSI"))
+    d.address, not d.heard_ms and (d.connected and "paired, connected" or "paired, not near")
+               or d.rssi and (d.rssi .. " dBm") or "no RSSI"))
 end
 
 local s, why = bt.state()
@@ -53,9 +56,11 @@ end
 if words[1] == nil then
   say_state(s)
 
-  local all = bt.devices()
+  local all, heard = bt.devices(), 0
 
-  print(("bt: %d %s heard"):format(#all, #all == 1 and "device" or "devices"))
+  for _, d in ipairs(all) do heard = heard + (d.heard_ms and 1 or 0) end
+
+  print(("bt: %d %s heard"):format(heard, heard == 1 and "device" or "devices"))
 
   for _, d in ipairs(all) do say_device(d) end
 elseif words[1] == "scan" then
@@ -90,7 +95,11 @@ elseif words[1] == "scan" then
 
   local all = bt.devices()
 
-  print(("bt: done, %d %s heard"):format(#all, #all == 1 and "device" or "devices"))
+  local heard = 0
+
+  for _, d in ipairs(all) do heard = heard + (d.heard_ms and 1 or 0) end
+
+  print(("bt: done, %d %s heard"):format(heard, heard == 1 and "device" or "devices"))
 elseif words[1] == "stop" then
   s, why = bt.stop()
   print(s and "bt: stopped" or ("bt: " .. tostring(why)))
@@ -134,6 +143,17 @@ elseif words[1] == "pair" then
   end
 
   print("bt: still " .. s.pairing .. " after thirty seconds")
+elseif words[1] == "on" or words[1] == "off" then
+  s, why = bt.power(words[1] == "on")
+  print(s and ("bt: Bluetooth " .. words[1]) or ("bt: " .. tostring(why)))
+elseif words[1] == "disconnect" then
+  if not words[2] then
+    print("bt: disconnect which device? bt disconnect 02:4B:53:00:03:80")
+    return
+  end
+
+  s, why = bt.disconnect(words[2])
+  print(s and ("bt: let go of " .. words[2]:upper()) or ("bt: " .. tostring(why)))
 elseif words[1] == "forget" then
   if not words[2] then
     print("bt: forget which device? bt forget 02:4B:53:00:03:80")
@@ -143,6 +163,6 @@ elseif words[1] == "forget" then
   s, why = bt.forget(words[2])
   print(s and ("bt: forgot " .. words[2]:upper()) or ("bt: " .. tostring(why)))
 else
-  print("bt: say `bt`, `bt scan [seconds]`, `bt stop`, `bt pair ADDRESS` "
-        .. "or `bt forget ADDRESS`")
+  print("bt: say `bt`, `bt scan [seconds]`, `bt stop`, `bt on`, `bt off`, "
+        .. "`bt pair ADDRESS`, `bt disconnect ADDRESS` or `bt forget ADDRESS`")
 end

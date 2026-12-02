@@ -285,6 +285,19 @@ bool classic_forget(struct classic *c, const uint8_t address[6],
     return had || k != 0;
 }
 
+bool classic_disconnect(struct classic *c, const uint8_t address[6],
+                        struct classic_out *out)
+{
+    struct classic_link *k = by_address(c, address);
+
+    if (k == 0 || k->state != CLASSIC_UP) {
+        return false;
+    }
+
+    disconnect(k, 0x13u, out);
+    return true;
+}
+
 /* Keys that changed, into `out`. */
 static void keys(struct classic_out *out, const struct usb_key_change *k,
                  unsigned n)
@@ -443,6 +456,20 @@ void classic_setup(struct classic_out *out)
 
     command(out, HCI_WRITE_SSP_MODE, &on, 1);
     command(out, HCI_WRITE_SCAN_ENABLE, &scan, 1);
+}
+
+void classic_quiet(struct classic *c, struct classic_out *out)
+{
+    uint8_t none = 0;
+    unsigned i;
+
+    for (i = 0; i < CLASSIC_LINKS; i++) {
+        if (c->link[i].state == CLASSIC_UP) {
+            disconnect(&c->link[i], 0x13u, out);
+        }
+    }
+
+    command(out, HCI_WRITE_SCAN_ENABLE, &none, 1);
 }
 
 static void authenticate(struct classic *c, struct classic_link *k,

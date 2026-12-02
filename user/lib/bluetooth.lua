@@ -10,6 +10,8 @@
 --   bt.stop()
 --   bt.pair("02:4B:53:00:03:80")   -- a Classic keyboard or mouse (B5)
 --   bt.forget("02:4B:53:00:03:80") -- and let go of it (B7)
+--   bt.disconnect("02:4B:53:00:03:80") -- until it calls again (B7)
+--   bt.power(false)                -- Bluetooth off, and on again (B7)
 --
 -- `/Devices/bluetooth` speaks a declared struct (`btproto.h`), and this is
 -- the one place in Lua that knows its shape - the Bluetooth app, `bt`,
@@ -30,7 +32,13 @@
 --              "other"
 --   transport  "classic" or "le"
 --   rssi       dBm, -40 near and -90 far, or nil when it did not say
---   heard_ms   how long ago it was last heard
+--   heard_ms   how long ago it was last heard; nil for a paired device
+--              not heard since Kosmos started
+--   paired, connected, typing   true or false
+--
+-- `bt.devices()` gives the devices heard, nearest first, and then every
+-- paired one not heard: the Bluetooth app's My devices and Nearby are two
+-- views of one list.
 
 local bluetooth = {}
 
@@ -41,12 +49,13 @@ local REQUEST = "<I4I4c6c2"
 -- struct bt_reply's header: error, present, bus, scanning, flags, port,
 -- version, reserved, manufacturer, acl_length, acl_packets, reserved,
 -- address, reserved, devices, first, count, maker, and the pairing (B5):
--- pair_address, pairing, pair_why, passkey, pair_status, typed, reserved
-local HEADER = "<I4BBBBI2BBI2I2I2I2c6c2I4I4I4c24c6BBI4BBc2"
+-- pair_address, pairing, pair_why, passkey, pair_status, typed, and B7's
+-- off and paired
+local HEADER = "<I4BBBBI2BBI2I2I2I2c6c2I4I4I4c24c6BBI4BBBB"
 local HEADER_SIZE = 80
 
 assert(#string.pack(HEADER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", "", 0, 0, 0, "",
-                    "", 0, 0, 0, 0, 0, "") == HEADER_SIZE,
+                    "", 0, 0, 0, 0, 0, 0, 0) == HEADER_SIZE,
        "bluetooth: the reply's header does not match btproto.h")
 
 -- struct bt_device: address, transport, kind, rssi, flags, appearance, cod,
@@ -55,7 +64,8 @@ local DEVICE = "<c6BBbBI2I4I4c52"
 local DEVICE_SIZE = 72
 local REPLY_SIZE = HEADER_SIZE + 24 * DEVICE_SIZE
 
-local OP = { state = 1, scan = 2, stop = 3, list = 4, pair = 5, forget = 6 }
+local OP = { state = 1, scan = 2, stop = 3, list = 4, pair = 5, forget = 6,
+             power = 7, disconnect = 8 }
 
 local ERRORS = {
   [1] = "the Bluetooth stack did not understand that",
@@ -63,6 +73,7 @@ local ERRORS = {
   [3] = "the Bluetooth adapter is not ready",
   [4] = "another pairing is under way",
   [5] = "that device is not paired",
+  [6] = "Bluetooth is off",
 }
 
 -- `btproto.h`'s BT_PAIR_* and BT_WHY_*, in their order.
@@ -137,7 +148,7 @@ end
 local function state_of(reply)
   local _, present, bus, scanning, flags, port, version, _, manufacturer,
         acl_length, acl_packets, _, raw, _, devices, first, count, maker,
-        pair_raw, pairing, pair_why, passkey, pair_status, typed =
+        pair_raw, pairing, pair_why, passkey, pair_status, typed, off, paired =
     string.unpack(HEADER, reply)
 
   return {
@@ -164,6 +175,8 @@ local function state_of(reply)
     pair_status = pair_status,
     passkey = passkey,
     typed = typed,
+    on = off == 0,
+    paired = paired,
   }
 end
 
@@ -216,7 +229,7 @@ function bluetooth.devices()
         rssi = rssi ~= 127 and rssi or nil,
         appearance = appearance,
         cod = cod,
-        heard_ms = heard_ms,
+        heard_ms = heard_ms ~= 0xFFFFFFFF and heard_ms or nil,
         paired = flags & 1 ~= 0,
         connected = flags & 2 ~= 0,
         typing = flags & 4 ~= 0,
@@ -263,6 +276,29 @@ function bluetooth.forget(addr)
   if not raw then return nil, bad end
 
   local reply, why = ask(OP.forget, 0, raw)
+
+  if not reply then return nil, why end
+
+  return state_of(reply)
+end
+
+-- Let the device at `addr` go until it calls again; its key is kept.
+function bluetooth.disconnect(addr)
+  local raw, bad = address_bytes(addr)
+
+  if not raw then return nil, bad end
+
+  local reply, why = ask(OP.disconnect, 0, raw)
+
+  if not reply then return nil, why end
+
+  return state_of(reply)
+end
+
+-- Bluetooth on (true) or off (false). Off ends every link and stops
+-- listening; scanning and pairing are refused until it is on.
+function bluetooth.power(on)
+  local reply, why = ask(OP.power, on and 1 or 0)
 
   if not reply then return nil, why end
 

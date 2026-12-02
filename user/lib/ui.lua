@@ -2208,9 +2208,16 @@ function ui.switch(spec)
                  or KNOB_WHITE, KNOB // 2)
   end
 
+  --
+  -- **Space flips a switch, and Return does not.** A window's first control
+  -- has the keys from the moment it opens, so a Return meant for something
+  -- else - the one a keyboard being paired sends after its digits - turned
+  -- Bluetooth off from its own window (`testing.md` 18.1100). Return is the
+  -- window's default button, as on the Mac and in GNOME.
+  --
   function v:key(c)
     if self.disabled then return false end
-    if c == 32 or c == 10 or c == 13 then flip(self) return true end
+    if c == 32 then flip(self) return true end
     return false
   end
 

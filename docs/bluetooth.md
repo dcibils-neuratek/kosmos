@@ -118,7 +118,8 @@ Mac, a simulated controller for the suites, and the Bluetooth app.
 Diego, 20 October: "Also we neeed a Bluetooth app to add and manage
 devices". Its window is `docs/bluetooth.html`, its diagram
 `docs/bluetooth-architecture.png`. **Agreed** the same day - Diego: "Mockup
-is perfect" - and built at B7 as drawn.
+is perfect" - and built at B7 as drawn, on 2 December
+(`user/bin/apps/bluetooth.lua`, `testing.md` 18.1100).
 
 **What a person does in it**, one window:
 
@@ -276,11 +277,18 @@ QEMU dropped its Bluetooth dongle years ago, and this Mac's QEMU has no
   again when it dies, and the USB driver gives the adapter to the new one.
   `x86-bluetooth` kills the stack and the K380 types again. **Forget**
   followed the same day: `bt forget ADDRESS` drops the key here and from
-  the keyring and ends the link, and the Bluetooth app's Forget button will
-  ask the same door. Still to do in B7: reconnecting on wake, the passkey
-  shown on the desktop, the Bluetooth app - its mockup `docs/bluetooth.html` and its diagram
-  `docs/bluetooth-architecture.png` drawn and agreed before it is built -
-  This Machine and the devices indicator.
+  the keyring and ends the link. **The Bluetooth app** came next, as
+  drawn in `docs/bluetooth.html`: the switch in the header (`BT_OP_POWER`
+  ends every link and stops listening, and scanning and pairing are refused
+  while it is off), My devices from the paired list - a paired device the
+  stack has not heard is in `BT_OP_LIST` too, with the name the keyring
+  kept for it - with Disconnect and Forget... on its row, Nearby with Add,
+  and the sheet with the six digits while a keyboard is added. `bt on`,
+  `bt off` and `bt disconnect` are the same doors at the prompt.
+  `x86-btapp` drives the window with the pointer. Still to do in B7:
+  reconnecting on wake, the passkey shown on the desktop when pairing
+  starts somewhere else, an icon of the app's own, This Machine and the
+  devices indicator.
 
 - **B8, sound to headphones.** Diego, 20 October: "I also have AirPods
   and google airbuds that use Bluetooth for audio". Both play over

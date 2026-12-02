@@ -46340,3 +46340,50 @@ door.
 - The suites the change reaches: `x86-bluetooth`, `host`, `x86-radio`,
   `x86-usb-1`, `x86-usb-3` and the smoke tier, 8 of 8 in 203 s.
 
+
+## 18.1100 The Bluetooth app, and a switch Return no longer flips
+
+**In short.** 2 December 2026. The Bluetooth app is built as
+`docs/bluetooth.html` drew it: a switch to turn Bluetooth on or off, My
+devices with Disconnect and Forget..., Nearby with Add, and a sheet with
+the six digits while a keyboard is added. Driving it with the pointer
+found a bug in the UI kit. A switch flipped on Return, and a window's first
+control has the keys from the moment it opens, so the Return the keyboard
+sends after its digits turned Bluetooth off from its own window. A switch
+now flips on Space only, and Return is left for the window's default
+button.
+
+**What.**
+- `btproto.h`: `BT_OP_POWER` (1 on, 0 off), `BT_OP_DISCONNECT`,
+  `BT_ERR_OFF`, `BT_NEVER_HEARD`; the reply says `off` and how many
+  devices are `paired`.
+- `classic.c`: `classic_disconnect` ends one link with 0x13;
+  `classic_quiet` ends every link and stops page and inquiry scan.
+- `bluetooth.c`: off ends every link, stops scanning and refuses SCAN and
+  PAIR with `BT_ERR_OFF`; on puts the setup back. LIST appends paired
+  devices that were not heard, with `BT_NEVER_HEARD` and the name the
+  keyring kept. A key's secret carries its kind and its title the
+  device's name, so My devices can name a keyboard the stack has not
+  heard since it started.
+- `bluetooth.lua`: `power`, `disconnect`, `state.on`, `state.paired`.
+  `bt on`, `bt off`, `bt disconnect ADDRESS`; the listing says "paired,
+  connected" or "paired, not near".
+- `user/bin/apps/bluetooth.lua`, the window. It says where its switch,
+  its rows and its sheets' buttons are, and what changed, so a suite can
+  press them.
+- `ui.lua`: `ui.switch` takes Space and no longer Return.
+- The "Bluetooth is off" note covered Nearby and took its clicks while it
+  drew nothing. It is hidden while Bluetooth is on.
+
+**Measured and held.**
+- `x86-btapp`, 16 checks, new: the window names the adapter, on, nothing
+  paired; Nearby offers the K380, Add starts adding it, the stack gives
+  the digits, the sheet says it is done, and Done closes it; My devices
+  shows it connected; its menu's Forget... asks first, Forget empties My
+  devices and the keyring loses the key; the switch turns Bluetooth off,
+  and the stack ends every link, then on again. The simulated K380 types
+  its digits at once, faster than the sheet looks, so the digits are held
+  in the stack's line. **Control**: Return put back on the switch - 2
+  checks failed, off and on again, because the K380's Return had already
+  turned Bluetooth off.
+- `ui.lua` is shared, so the whole gate.

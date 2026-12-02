@@ -24,6 +24,15 @@
  *   FORGET the device at `address` forgotten (B7): its link key dropped
  *          here and from the keyring, and its link ended if one is up.
  *          BT_ERR_UNKNOWN when it was neither paired nor connected.
+ *   POWER  Bluetooth on (`arg` 1) or off (0), for this run of the stack:
+ *          off ends every link and stops listening, so nothing connects,
+ *          and SCAN and PAIR answer BT_ERR_OFF until it is on again.
+ *   DISCONNECT the device at `address` let go until it calls again; its
+ *          key kept. BT_ERR_UNKNOWN when no link to it is up.
+ *
+ * LIST gives the devices heard, nearest first, then every paired device
+ * not heard lately, with the name and kind kept beside its key and
+ * `heard_ms` BT_NEVER_HEARD: what the app's My devices shows.
  *
  * **Answered from memory, never from the radio.** What is nearby arrives
  * when it arrives; the stack keeps it, and a request takes what it has
@@ -39,6 +48,8 @@ enum {
     BT_OP_LIST  = 4,
     BT_OP_PAIR  = 5,
     BT_OP_FORGET = 6,
+    BT_OP_POWER  = 7,
+    BT_OP_DISCONNECT = 8,
 };
 
 enum {
@@ -47,7 +58,8 @@ enum {
     BT_ERR_NONE     = 2,    /* there is no adapter */
     BT_ERR_NOT_READY = 3,   /* the adapter is still being set up, or failed */
     BT_ERR_BUSY     = 4,    /* PAIR: another pairing is under way */
-    BT_ERR_UNKNOWN  = 5,    /* FORGET: not a device this stack knows */
+    BT_ERR_UNKNOWN  = 5,    /* FORGET, DISCONNECT: not a device it knows */
+    BT_ERR_OFF      = 6,    /* SCAN, PAIR: Bluetooth is turned off */
 };
 
 /* Where a pairing has got to: `pairing` in the reply. The stack's
@@ -99,6 +111,7 @@ enum {
 #define BT_SCAN_MOST        30000u  /* ms: the longest lease one SCAN gives */
 #define BT_NAME_BYTES       52u
 #define BT_LIST_PAGE        24u
+#define BT_NEVER_HEARD      0xFFFFFFFFu   /* `heard_ms`: paired, not heard */
 
 struct bt_request {                 /* 16 bytes */
     uint32_t op;
@@ -144,7 +157,8 @@ struct bt_reply {                   /* 80 + 24 * 72 = 1808 bytes */
     uint32_t passkey;               /* BT_PAIR_PASSKEY: 0 to 999999 */
     uint8_t  pair_status;           /* the HCI error, where there was one */
     uint8_t  typed;                 /* digits typed on the keyboard so far */
-    uint8_t  reserved4[2];
+    uint8_t  off;                   /* turned off with POWER */
+    uint8_t  paired;                /* how many devices are paired */
     struct bt_device list[BT_LIST_PAGE];
 };
 

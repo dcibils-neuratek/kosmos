@@ -97,8 +97,11 @@ Control-click on a link never built.
   Passwords). The stack reads them back on a thread of its own, the
   keeper, so it never waits on the keyring. init restarts the stack, and
   `xhci.c` gives the adapter to the new one. **Forget** too, the same day
-  (`bt forget`, 18.1099). **NEXT in B7**: the passkey sheet on the
-  desktop, the Bluetooth app, reconnecting on wake.
+  (`bt forget`, 18.1099). **The Bluetooth app**, as drawn (18.1100):
+  on and off, My devices with Disconnect and Forget..., Nearby with Add,
+  the passkey sheet; `x86-btapp` drives it. **NEXT in B7**: the passkey
+  sheet on the desktop when pairing starts elsewhere, reconnecting on
+  wake, a device's battery in My devices, the app's own icon.
 - **OPEN, 2 December - the display suites' boot-screen check counts
   lines**: `check_boot_screen` looks for the kernel's blue stage lines in
   a screendump taken at the prompt, and they are one line from scrolling
@@ -13482,7 +13485,8 @@ paired and connected and its battery, forget one. Designed before it is
 written, as every app is: its feature set and architecture in
 `docs/bluetooth.md`, its mockup `docs/bluetooth.html`, its diagram
 `docs/bluetooth-architecture.png` - **agreed** 20 October ("Mockup is
-perfect"), and built at B7 as drawn. It
+perfect"), and **BUILT** at B7 as drawn on 2 December (`testing.md`
+18.1100), less the battery, which waits on a device that reports it. It
 speaks `/Devices/bluetooth` (`btproto.h`, B4) through
 `user/lib/bluetooth.lua`, so the `bt` program and the app are two users of
 one door.
