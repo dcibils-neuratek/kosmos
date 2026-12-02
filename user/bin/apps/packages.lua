@@ -117,7 +117,11 @@ local function about_of(p)
 end
 
 local function icon_of(p)
-  return (p.icon or "") ~= "" and p.icon or "app"
+  -- A file in the icon set, as `gc:icon` takes it: a bare name drew
+  -- nothing, so every row and the details stood without their icon.
+  local name = (p.icon or "") ~= "" and p.icon or "app"
+
+  return name:match("%.png$") and name or name .. ".png"
 end
 
 --------------------------------------------------------------------------
@@ -1120,20 +1124,23 @@ function detail:draw(g)
     local box_h = 12 + #hl * gfx.height("label") + 2 + #bl * gfx.height() + 10 + 28 + 12
                   + (#pl > 0 and (#pl * gfx.height("label") + 18) or 0)
 
-    g:fill_round(x, y, w, box_h, 0xff3a2529, L.card_r)
-    g:frame_round(x, y, w, box_h, 0xff6b3a40, L.card_r)
+    -- The look's own colours, so it reads on a light look and a dark
+    -- one: its raised surface, edged and titled in its colour for wrong.
+    -- The mockup's fixed dark red left a dark title on a dark card.
+    g:fill_round(x, y, w, box_h, theme.raised, L.card_r)
+    g:frame_round(x, y, w, box_h, theme.bad, L.card_r)
 
     local by = y + 12
 
     for _, line in ipairs(hl) do
-      g:text(x + 12, by, line, "text", 0xff3a2529, "label")
+      g:text(x + 12, by, line, theme.bad, theme.raised, "label")
       by = by + gfx.height("label")
     end
 
     by = by + 2
 
     for _, line in ipairs(bl) do
-      g:text(x + 12, by, line, 0xffe9c6c6, 0xff3a2529, "ui")
+      g:text(x + 12, by, line, "text", theme.raised, "ui")
       by = by + gfx.height()
     end
 
@@ -1144,10 +1151,10 @@ function detail:draw(g)
     if #pl > 0 then
       local ph = #pl * gfx.height("label") + 12
 
-      g:fill_round(x + 12, by, w - 24, ph, 0xff14171e, 6)
+      g:fill_round(x + 12, by, w - 24, ph, theme.console, 6)
 
       for i, line in ipairs(pl) do
-        g:text(x + 20, by + 6 + (i - 1) * gfx.height("label"), line, 0xffc9cfda, 0xff14171e, "label")
+        g:text(x + 20, by + 6 + (i - 1) * gfx.height("label"), line, theme.console_text, theme.console, "label")
       end
     end
 

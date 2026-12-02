@@ -326,6 +326,10 @@ def main():
                   "made %d wide, Packages' list is %d wide at %d and its details %d wide at %d"
                   % (ww, nlw, nlx, dw, dx))
 
+        # The picture once the window has painted at its new size: the
+        # line above is said as the kit lays it out, before the paint, and
+        # a picture taken then showed the old layout in the larger frame.
+        time.sleep(1.5)
         shot = guest.screendump()
         with open(os.path.join("build", "gate", "x86-packages.ppm"), "wb") as f:
             f.write(shot)

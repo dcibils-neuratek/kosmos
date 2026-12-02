@@ -46613,4 +46613,13 @@ manner of macOS's About, and the Packages window redrawn.
     run again alone.
 - **On the host**: `test_smbiosdecode` 33 checks, `test_devices` 61,
   `test_clock` 34, `test_settings` 304.
+- **Found in its picture, after the gate, in 0.12.202**: the failure card
+  was drawn in the mockup's fixed dark red, and its title in the look's
+  text colour on it, unreadable on a light look; it is the look's raised
+  surface now, edged and titled in its `bad` colour. Every icon was
+  missing, since `gc:icon` takes a file name and the window passed `app`
+  bare. And the suite took its picture as the window said its new size,
+  before it painted, so the picture showed the old layout in the larger
+  frame; it waits for the paint now. None of the three was something a
+  check read, which is why the pictures are looked at.
 
