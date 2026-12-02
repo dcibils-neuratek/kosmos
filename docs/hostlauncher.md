@@ -27,7 +27,7 @@ released as `launcher-v0.1.0` the same day; on Diego's iMac, "the launcher
 works perfectly!". Then "yes do the windows version": C# on .NET 8 and
 WPF in `host/launcher-windows/`, the same core's shapes, QEMU the person's
 own, WHPX when Windows Hypervisor Platform is on; first tried on the T14
-under Windows 11 Pro. The mockup is `docs/hostlauncher.html` and the diagram is
+under Windows 11 Pro. Released as `launcher-windows-v0.1.0`, not latest. The mockup is `docs/hostlauncher.html` and the diagram is
 `docs/hostlauncher-architecture.png`, drawn from
 `docs/hostlauncher-architecture.html`.
 

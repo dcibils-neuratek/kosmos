@@ -1,0 +1,29 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Kosmos Launcher for Windows: the WPF window over LauncherCore, in the
+  Windows look of docs/hostlauncher.html. Built on a Mac with
+  EnableWindowsTargeting, published self-contained for win-x64 by
+  Scripts/publish.sh, so the person installs no .NET runtime.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>Kosmos.Launcher.Windows</RootNamespace>
+    <AssemblyName>Kosmos Launcher</AssemblyName>
+    <Product>Kosmos Launcher</Product>
+    <Version>0.1.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(KosmosBuild)icon/kosmos.ico')">
+    <ApplicationIcon>$(KosmosBuild)icon/kosmos.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LauncherCore/LauncherCore.csproj" />
+  </ItemGroup>
+</Project>

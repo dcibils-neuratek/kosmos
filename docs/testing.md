@@ -46794,3 +46794,18 @@ guest's lines partway through, and the harness waits on the serial line.
 reading the serial line. The picture: `2026-12-02-1549-fcd14103.png`, all
 twenty-two windows tiled, and its Liquid Glass twin. Why the serial line
 goes quiet is on the roadmap (*The serial line goes quiet under load*).
+
+## 18.1112 Kosmos Launcher for Windows 0.1.0
+
+C# on .NET 8 and WPF in `host/launcher-windows/`, built on this Mac with
+the SDK fetched into `build/hostlauncher-win/` by Microsoft's install
+script, and published as one self-contained `Kosmos Launcher.exe` for
+win-x64 (66 MB; the zip 60.5 MB). `dotnet test`: 59 tests. The command
+line is held to the Mac launcher's own Swift core, compiled to produce the
+expected arguments, with Windows's differences named and nothing else
+allowed: WHPX falling back to TCG, gtk, dsound, and QMP over TCP.
+`run-kosmos-x86.sh` itself is run beside a fake QEMU for six option sets,
+`machine.json` round-trips in the Mac's format, and downloads are held to
+a local server through resume, 416, a redirect, a stall, a wrong size and
+a wrong sum. Nothing has run on Windows: the window, QEMU's log file being
+read while QEMU writes it, and Kosmos under WHPX are the T14's first try.

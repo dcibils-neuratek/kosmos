@@ -1,0 +1,19 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Everything in Kosmos Launcher for Windows that is not a window: the QEMU
+  command line, finding QEMU, the newest release, downloads and their sums,
+  the machines on disk, QMP and a running machine. It is plain net8.0, so
+  its tests run on any computer with `dotnet test`; what only Windows has
+  (the hypervisor check, sparse files, the Recycle Bin) is asked for at
+  run time and answered "not here" elsewhere.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Kosmos.Launcher</RootNamespace>
+    <AssemblyName>LauncherCore</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LauncherCore.Tests" />
+  </ItemGroup>
+</Project>
