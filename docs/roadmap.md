@@ -102,6 +102,23 @@ Control-click on a link never built.
   the passkey sheet; `x86-btapp` drives it. **NEXT in B7**: the passkey
   sheet on the desktop when pairing starts elsewhere, reconnecting on
   wake, a device's battery in My devices, the app's own icon.
+- **AGREED, 2 December - Preferences' System page, the whole machine.**
+  Diego: "i want to rework the system panel in preferences", "righ tnow is
+  too basic", "I want to show the entire system specs, devices, etc", with
+  macOS's About page as the reference. Designed in `docs/prefsystem.md`,
+  `.html` and the architecture diagram, its facts from the same door This
+  Machine reads; Diego, on the mockup: "the new preferences system page is
+  perfect!" - its seven questions as recommended, the choices the mockup
+  shows. Steps S1-S3, after Wi-Fi and Bluetooth (`release1.md`).
+- **AGREED, 2 December - Packages in the current look.** Diego: "the
+  packages app looks outdated based on our cuirent UI and UX
+  improvements". Redesigned in `docs/packages-redesign.html` and `.md`,
+  against `uireview.md`'s rules and the newest windows; the kits and
+  servers under it unchanged but for one word `pkg` writes before a
+  failure. Diego, on the mockup: "packages app new design is perfect" -
+  its ten questions as recommended. After Wi-Fi and Bluetooth
+  (`release1.md`). Found while drawing it and fixed at once: the window
+  showed `Connecting'+E+'` while the index loaded.
 - **AGREED, 2 December - a Log Viewer that filters and searches.** Diego:
   "the log viewer now is basically a text output", "a log viewer that can
   filter errors, debug, info, etc", "a way yo search for a specific device,
@@ -132,12 +149,20 @@ Control-click on a link never built.
   `ibt-19-0-4` in the image, against `btsim`'s Intel chip; and Apple's
   and Broadcom's vendor-specific HCI interface. **NEXT**: the development
   stick for the T14 and the Mac Pro, and what they say; then W8.
-- **OPEN, 2 December - the display suites' boot-screen check counts
-  lines**: `check_boot_screen` looks for the kernel's blue stage lines in
-  a screendump taken at the prompt, and they are one line from scrolling
-  off. Any new line said at every boot fails seven suites
-  (`testing.md` 18.1098). It should take its picture when the display
-  stage finishes, or look for the progress bar alone.
+  **W8a and W8b BUILT** (`testing.md` 18.1102, 18.1103): the AX201's
+  firmware read, and the driver up to the chip's alive, which only the
+  T14 can prove - the next stick carries it. **NEXT**: W8c, the init
+  commands and the NVM.
+- **OPEN, 2 December - `ROLE_VMTEST` dispatched twice in
+  `user/init/main.c`.** Two identical `if (arg == ROLE_VMTEST)` blocks,
+  one after the other; harmless, since the first exits, and the second
+  one to delete.
+- **DONE in 0.12.199 - the display suites' boot-screen check counted
+  lines**: `check_boot_screen` looked for the kernel's blue stage lines in
+  a screendump taken at the prompt, one line from scrolling off, and the
+  Wi-Fi driver's two boot lines failed six suites. It now checks the blue
+  in a picture taken as the kernel says `[12/12] userland`
+  (`testing.md` 18.1103).
 - **OPEN, from the same night**: `x86-player` hears its tone a few hertz
   off under a whole gate's load, three gates running (passes alone); `wpa.c` has no PSK-SHA256 key derivation
   yet (the station knows the AKM, the Crypto Kit cannot derive its PTK);

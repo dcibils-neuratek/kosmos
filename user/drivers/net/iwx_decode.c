@@ -445,6 +445,19 @@ unsigned iwx_firmware_cmd_version(const struct iwx_firmware *f,
     return 0;
 }
 
+unsigned iwx_firmware_notif_version(const struct iwx_firmware *f,
+                                    uint8_t group, uint8_t cmd)
+{
+    unsigned i;
+
+    for (i = 0; i < f->cmd_count; i++) {
+        if (f->cmd_versions[i].group == group && f->cmd_versions[i].cmd == cmd) {
+            return f->cmd_versions[i].notif_version;
+        }
+    }
+    return 0;
+}
+
 /*----------------------------------------------------------- context info */
 
 #define CTXT_TFD_FORMAT_LONG    (1u << 8)
@@ -513,4 +526,93 @@ void iwx_version_text(uint32_t major, uint32_t minor, uint32_t api,
         snprintf(out, room, "%u.%u.%u", (unsigned)major, (unsigned)minor,
                  (unsigned)api);
     }
+}
+
+/*------------------------------------------------------ what comes back */
+
+#define RX_FRAME_SIZE_MASK  0x00003fffu     /* IWX_FH_RSCSR_FRAME_SIZE_MSK */
+
+bool iwx_rx_packet(const uint8_t *buffer, size_t room, size_t *offset,
+                   struct iwx_rx_packet_view *out)
+{
+    size_t at = *offset;
+    uint32_t len_n_flags, length;
+
+    if (at + IWX_RX_HEADER > room) {
+        return false;
+    }
+
+    len_n_flags = get_le32(buffer + at);
+    out->code  = buffer[at + 4];
+    out->group = buffer[at + 5];
+    out->idx   = buffer[at + 6];
+    out->qid   = buffer[at + 7];
+
+    /* `iwx_rx_pkt_valid`: an empty header, the queue's top bit aside. */
+    if (len_n_flags == IWX_RX_FRAME_INVALID ||
+        ((out->qid & 0x7fu) == 0 && out->idx == 0 && out->code == 0 &&
+         out->group == 0)) {
+        return false;
+    }
+
+    /* The length counts the header; the first word is outside it. */
+    length = len_n_flags & RX_FRAME_SIZE_MASK;
+
+    if (length < 4u || at + 4u + length > room) {
+        return false;
+    }
+
+    out->payload = buffer + at + IWX_RX_HEADER;
+    out->payload_length = length - 4u;
+    *offset = at + ((4u + length + IWX_RX_FRAME_ALIGN - 1u) &
+                    ~(size_t)(IWX_RX_FRAME_ALIGN - 1u));
+    return true;
+}
+
+/*
+ * `struct iwx_alive_resp_v4` and after, counted by hand: status and flags,
+ * two `iwx_lmac_alive`s of 48 bytes from 4 (major, minor, four bytes of
+ * type, a timestamp, then eight words of debug addresses, the error table
+ * first and the event log second), an `iwx_umac_alive` of 16 at 100
+ * (major, minor, the error log's address), the SKU's three words at 116,
+ * and the IMR's 16 bytes at 128.
+ */
+#define ALIVE_V4_BYTES  116u
+#define ALIVE_V5_BYTES  128u
+#define ALIVE_V6_BYTES  144u
+#define LMAC_ALIVE      48u
+
+int iwx_alive_read(const uint8_t *p, uint32_t length, struct iwx_alive *out)
+{
+    unsigned i;
+
+    memset(out, 0, sizeof(*out));
+
+    if (length == ALIVE_V4_BYTES) {
+        out->version = 4;
+    } else if (length == ALIVE_V5_BYTES) {
+        out->version = 5;
+    } else if (length == ALIVE_V6_BYTES) {
+        out->version = 6;
+    } else {
+        return IWX_ERR_MALFORMED;
+    }
+
+    out->status     = get_le16(p);
+    out->lmac_major = get_le32(p + 4);
+    out->lmac_minor = get_le32(p + 8);
+    for (i = 0; i < 2u; i++) {
+        out->lmac_error[i] = get_le32(p + 4 + i * LMAC_ALIVE + 16);
+    }
+    out->log_event  = get_le32(p + 4 + 16 + 4);
+    out->umac_major = get_le32(p + 100);
+    out->umac_minor = get_le32(p + 104);
+    out->umac_error = get_le32(p + 108);
+
+    if (out->version >= 5u) {
+        for (i = 0; i < 3u; i++) {
+            out->sku[i] = get_le32(p + 116 + i * 4u);
+        }
+    }
+    return IWX_OK;
 }

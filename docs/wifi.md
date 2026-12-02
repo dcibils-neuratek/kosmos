@@ -263,11 +263,18 @@ the driver translates, so `station.c` does not change:
   two separators, the capability and API bits, the command versions, the
   scan channel count - held to the real file by `tools/test_iwx.c`. The
   file in `assets/firmware/iwlwifi/` with its licence.
-- **W8b. Alive** (M). `user/drivers/net/iwx.c`, a driver process: the PCI
-  device claimed, BAR 0 and MSI-X, the NIC's power-up (`iwx_apm_init`), the
-  firmware's sections in memory the chip can reach, the *context info*
-  that points at them, and the chip's word that it is alive. Proved on the
-  T14 by a line in `log iwx`.
+- **W8b. Alive** (M). BUILT in 0.12.199, to be proved on the T14.
+  `user/drivers/net/iwx.c`, a driver process, init's role 41: the radio
+  found as a device kind of its own (`DEV_INTEL_WIFI`, PCI's "other
+  network" subclass, Intel's), BAR 0 and MSI, the NIC's power-up
+  (`iwx_start_hw`), the firmware's sections each copied to a page of its
+  own, the *context info* that points at them, the CPU started, and the
+  chip's ALIVE read off the receive ring (`iwx_decode.c`'s
+  `iwx_rx_packet` and `iwx_alive_read`, the T14's file saying version 6).
+  Proved on the T14 by `iwx: alive, firmware 77.3cda2a2c.0` in `log
+  iwx`; every way it can stop says where, with four registers. Once the
+  firmware runs the process keeps its memory and stays, since the chip
+  may still write to it.
 - **W8c. A controller** (M). After alive: the init sequence
   (`iwx_run_init_mvm_ucode`, `iwx_init_hw`) - the NVM read for the MAC
   address and the bands, PHY configuration, antennas, Bluetooth

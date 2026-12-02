@@ -1,0 +1,132 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<!--
+  Preferences' System page, reworked, and what it stands on: the page as
+  rows in settings.lua with two new kinds; devices.lua, the list This
+  Machine draws, read in two halves; two functions moved out of
+  applications into the libraries; and the chassis byte, if Diego wants
+  it. Drawn on 2 December 2026, before any of it is built; docs/prefsystem.md
+  is the argument and docs/prefsystem.html the page. Rendered to
+  docs/prefsystem-architecture.png by headless Chrome at twice its size.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos System page architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .row + .row { margin-top: 12px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code, li code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.later { background: var(--later); }
+  .later-box { border-style: dashed !important; opacity: .85; }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+</head>
+<body>
+<h1>Preferences' System page - what it stands on</h1>
+<p class="sub">The page reads nothing This Machine does not. Its devices come from the same list in <code>devices.lua</code>, read in two halves so the page paints from what Nebula knows before any driver is asked. Two pieces of code move out of applications into libraries, where the page and the applications share them; one byte more from the firmware draws the right picture of the machine.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries and the UI kit</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers and drivers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula and the HAL</span>
+  <span class="f">O</span><span>the page opened</span><span class="f">T</span><span>the next tick</span><span class="f">R</span><span>every two seconds</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications</h2>
+      <div class="row" style="grid-template-columns:1.4fr 1fr 1fr">
+        <div class="box new"><span class="tag">REWORKED</span><b>Preferences - the System page</b><p>rows in <code>settings.lua</code>, category <code>system</code>: the machine at the top, Processor, Memory, Graphics, Battery, Up for; Kosmos; Displays; Storage; Network; Devices; buttons to the pages and windows that hold the rest <span class="f">O1</span> <span class="f">T1</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>This Machine - <code>machine.lua</code></b><p>the full report, opened by This Machine...; its header now calls <code>hardware.model</code> and <code>ui.device_picture</code></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>neofetch</code></b><p>its uptime words moved to <code>clock.span</code></p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries and the UI kit</h2>
+      <div class="row" style="grid-template-columns:1.25fr 1fr 1fr">
+        <div class="box new"><span class="tag">+ read("kernel")</span><b>devices.lua</b><p>the one list of devices This Machine draws; <code>read("kernel")</code> stops before the drivers' doors <span class="f">O2</span>, <code>read()</code> asks them as today <span class="f">T2</span>; its processor name from <code>pulse.split_name</code></p></div>
+        <div class="box new"><span class="tag">+ model</span><b>hardware.lua</b><p><code>hardware.model(info)</code>: the model and the maker line, moved out of This Machine's header</p></div>
+        <div class="box new"><span class="tag">+ span</span><b>clock.lua</b><p><code>clock.span(seconds)</code>: "2 hours, 14 minutes", moved out of <code>neofetch</code></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1.25fr">
+        <div class="box new"><span class="tag">+ 2 KINDS</span><b>preferences.lua and settings.lua</b><p><code>machine</code>, the top; <code>room</code>, a value with a bar; <code>open</code> with its own words, or a <code>page</code> to turn to</p></div>
+        <div class="box new"><span class="tag">+ PICTURES</span><b>ui.device_picture</b><p>a laptop, a desktop, a small desktop, a tower</p></div>
+        <div class="box"><b>pulse, drivelist, wifi, bluetooth, ipv4</b><p>the processor's name, the drives and free space, Wi-Fi and Bluetooth state, the address - as they are <span class="f">T3</span></p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers and drivers</h2>
+      <div class="row" style="grid-template-columns:1fr 1.3fr 1fr">
+        <div class="box"><b>devices - <code>/Devices</code></b><p>cpu, memory, battery, screen; answers from what it holds <span class="f">O3</span> <span class="f">R1</span></p></div>
+        <div class="box"><b>xhci, intelgpu, amdgpu, diskfs, net, wifi, bluetooth</b><p>each answering its own door from what it already knows - as they are <span class="f">T2</span> <span class="f">T3</span></p></div>
+        <div class="box later-box"><span class="tag later">LATER</span><b>display.lua and wm</b><p>the monitor's own name (<code>displaymodes.md</code> D4)</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula and the HAL</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1.2fr">
+        <div class="box"><b>sys.bus()</b><p>every PCI device and whether a driver claimed it <span class="f">O2</span></p></div>
+        <div class="box"><b>sys.info(), sys.build(), sys.ticks()</b><p>the machine's names, processors, battery; the version; the counter <span class="f">O2</span></p></div>
+        <div class="box new"><span class="tag">QUESTION 2</span><b>SMBIOS type 3 - <code>smbios_decode.c</code></b><p>the chassis byte: laptop, desktop, mini, tower - as <code>machine_chassis</code></p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>O - the page opened</h3><ol>
+      <li><span class="f">O1</span> the rows are built and drawn at once.</li>
+      <li><span class="f">O2</span> <code>devices.read("kernel")</code>: system calls into Nebula - the bus, the machine's names, the processors - so the machine at the top, Processor, Graphics by the bus's name, the adapters and the device counts.</li>
+      <li><span class="f">O3</span> <code>/Devices</code>: memory, battery, the screen.</li></ol></div>
+    <div class="card"><h3>T - the page's next tick</h3><ol>
+      <li><span class="f">T1</span> rows with a better answer drawn again, the rest left.</li>
+      <li><span class="f">T2</span> <code>devices.read()</code>: the GPU's model, the USB devices, the drives and their free space, the address.</li>
+      <li><span class="f">T3</span> <code>wifi.state()</code>, <code>bluetooth.state()</code>.</li></ol></div>
+    <div class="card"><h3>R - every two seconds, while it shows</h3><ol>
+      <li><span class="f">R1</span> memory in use, the battery, Up for. Nothing while another page shows.</li></ol></div>
+    <div class="card"><h3>What crosses where</h3><table>
+      <tr><td>Everything</td><td>one-shot replies on the doors that exist; nothing recurs by the hardware's clock, so no region</td></tr>
+      <tr><td>C</td><td>only the chassis byte, in the HAL's decoder</td></tr></table></div>
+    <div class="card"><h3>Who else uses what is new</h3><table>
+      <tr><td><code>hardware.model</code></td><td>This Machine's header, <code>neofetch</code>'s Host row</td></tr>
+      <tr><td><code>clock.span</code></td><td><code>neofetch</code>, and any window that says how long something has run</td></tr>
+      <tr><td><code>read("kernel")</code></td><td>the Deskbar's devices indicator, This Machine's first paint</td></tr>
+      <tr><td>the pictures</td><td>This Machine's header</td></tr></table></div>
+  </div>
+</div>
+</body>
+</html>

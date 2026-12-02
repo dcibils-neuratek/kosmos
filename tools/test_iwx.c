@@ -297,6 +297,82 @@ static void test_context_info(void)
     free(a);
 }
 
+/*
+ * A receive buffer as the chip writes one at alive: the notification, a
+ * second packet 64 bytes on, and the end. The alive's bytes are laid out
+ * here from `struct iwx_alive_resp_v6` field by field, so a field read
+ * from the wrong place reads the wrong number.
+ */
+static void test_alive(const uint8_t *file, size_t length)
+{
+    static uint8_t buffer[4096];
+    static struct iwx_firmware fw;
+    struct iwx_rx_packet_view v;
+    struct iwx_alive a;
+    uint8_t *p;
+    size_t at = 0;
+
+    memset(buffer, 0, sizeof(buffer));
+    put32(buffer, 4u + 144u);                   /* the header and v6 */
+    buffer[4] = IWX_ALIVE_CMD;                  /* code; group 0 */
+    p = buffer + 8;
+    p[0] = 0xFE; p[1] = 0xCA;                   /* status 0xCAFE */
+    put32(p + 4, 77);                           /* lmac[0].ucode_major */
+    put32(p + 8, 0x3cda2a2cu);                  /* ...ucode_minor */
+    put32(p + 4 + 16, 0x004a0000u);             /* lmac[0] error table */
+    put32(p + 4 + 20, 0x004a1000u);             /* lmac[0] event log */
+    put32(p + 4 + 48 + 16, 0x004b0000u);        /* lmac[1] error table */
+    put32(p + 100, 77);                         /* umac major */
+    put32(p + 104, 0x12345678u);
+    put32(p + 108, 0x00c0ffeeu);                /* umac error log */
+    put32(p + 116, 1); put32(p + 120, 2); put32(p + 124, 3);
+    put32(buffer + 192, 4u + 8u);               /* the next, at 64 * 3 */
+    buffer[196] = 0x0f; buffer[197] = 0x04;
+
+    check(iwx_rx_packet(buffer, sizeof(buffer), &at, &v) &&
+          v.code == IWX_ALIVE_CMD && v.group == 0 && v.payload_length == 144u &&
+          v.payload == buffer + 8, "the alive packet: code 1, 144 bytes");
+    check(at == 192u, "the next packet 64-byte aligned, at 192");
+    check(iwx_alive_read(v.payload, v.payload_length, &a) == IWX_OK &&
+          a.version == 6 && a.status == IWX_ALIVE_STATUS_OK,
+          "alive v6, status 0xCAFE");
+    check(a.lmac_major == 77 && a.lmac_minor == 0x3cda2a2cu &&
+          a.umac_major == 77 && a.umac_minor == 0x12345678u,
+          "the LMAC's and UMAC's versions");
+    check(a.lmac_error[0] == 0x004a0000u && a.lmac_error[1] == 0x004b0000u &&
+          a.log_event == 0x004a1000u && a.umac_error == 0x00c0ffeeu,
+          "the three error logs and the event log, each from its place");
+    check(a.sku[0] == 1 && a.sku[2] == 3, "the SKU's three words");
+    check(iwx_rx_packet(buffer, sizeof(buffer), &at, &v) && v.code == 0x0f &&
+          v.group == 4 && v.payload_length == 8u && at == 256u,
+          "the second packet, group 4");
+    check(!iwx_rx_packet(buffer, sizeof(buffer), &at, &v),
+          "an empty header ends the buffer");
+    put32(buffer + 256, IWX_RX_FRAME_INVALID);
+    buffer[260] = 1;
+    check(!iwx_rx_packet(buffer, sizeof(buffer), &at, &v),
+          "0x55550000 ends it too");
+
+    at = 4000;
+    put32(buffer + 4000, 200);
+    buffer[4004] = 1;
+    check(!iwx_rx_packet(buffer, sizeof(buffer), &at, &v),
+          "control: a length past the buffer refused");
+    check(iwx_alive_read(v.payload, 120, &a) == IWX_ERR_MALFORMED,
+          "control: an alive of 120 bytes is no version");
+    check(iwx_alive_read(buffer + 8, 116, &a) == IWX_OK && a.version == 4 &&
+          a.sku[0] == 0, "116 bytes is v4, with no SKU");
+
+    if (file != NULL && iwx_firmware_read(file, length, &fw) == IWX_OK) {
+        unsigned notif = iwx_firmware_notif_version(&fw, 0, IWX_ALIVE_CMD);
+
+        printf("  the AX201's file gives ALIVE notification version %u\n",
+               notif);
+        check(notif == 0 || (notif >= 4 && notif <= 7),
+              "the file's ALIVE version is one this reads, or unsaid");
+    }
+}
+
 int main(void)
 {
     size_t length = 0;
@@ -311,6 +387,9 @@ int main(void)
         check(length == 1406720u, "the file is 1,406,720 bytes");
         test_firmware(file, length);
         test_controls(file, length);
+    }
+    test_alive(file, length);
+    if (file != NULL) {
         free(file);
     }
 
@@ -321,6 +400,6 @@ int main(void)
     }
     printf("PASS: %d checks on Intel's Wi-Fi radios (the device table, the "
            "AX201's firmware file read and split, its damaged copies "
-           "refused, and the context info laid out)\n", checks);
+           "refused, the context info laid out, and the alive packet read)\n", checks);
     return 0;
 }

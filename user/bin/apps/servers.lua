@@ -893,10 +893,10 @@ local function page_ssh(s)
 
   keys[#keys + 1] = { label = "A key for another machine",
                       note = "Private key saved in " .. KEYS_FOLDER,
-                      control = button("make", "Make Key'+E+'", make_sheet) }
+                      control = button("make", "Make Key…", make_sheet) }
   keys[#keys + 1] = { label = "A key from another machine",
                       note = "Paste or choose its .pub file",
-                      control = button("add", "Add Key'+E+'", add_sheet) }
+                      control = button("add", "Add Key…", add_sheet) }
 
   return {
     { name = "", rows = {
@@ -918,7 +918,7 @@ local function page_ssh(s)
           end) or nil },
         { label = "New host key",
           note = "Machines that connected before will warn",
-          control = button("rekey", "New Key'+E+'", rekey_sheet) } } },
+          control = button("rekey", "New Key…", rekey_sheet) } } },
     { name = "Keys let in", rows = keys },
     { name = "Sessions", rows = session_rows(s, status) },
   }
@@ -1147,7 +1147,7 @@ local function page_sharing(s)
 
   -- The folder window runs as the Open window always does, until it is
   -- closed - this window waits behind it.
-  share_button = ui.button{ text = "Share Folder'+E+'", on_click = function()
+  share_button = ui.button{ text = "Share Folder…", on_click = function()
     local chooser = panel.folder{ start = "/Home", title = "Share a folder of /Home",
                                   button = "Share",
                                   on_choose = function(path)

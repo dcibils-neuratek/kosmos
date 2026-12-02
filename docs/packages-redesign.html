@@ -1,0 +1,418 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Packages, redrawn on 2 December 2026 after Diego said "the packages app
+  looks outdated based on our current UI and UX improvements". The window
+  only: the same library, the same pkg and the same server underneath
+  (docs/packages-redesign.md). The packages, their titles, about lines and
+  sizes are the real index's (build/packages/index.txt); which ones are
+  installed, the versions and the server's address are made up.
+-->
+<title>Packages, redrawn</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6;
+  --accent: #2f6bdc; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* Astra's dark look, as Bluetooth and the Log Viewer are drawn. */
+  --a-win: #1f2430; --a-raised: #262c39; --a-sunk: #191d26; --a-line: #333b4a; --a-ink: #e9ecf1;
+  --a-dim: #9aa3b2; --a-faint: #6b7486; --a-blue: #4f8df7; --a-ok: #4cc27a;
+  --a-warn: #d29922; --a-bad: #ef5b5b; --a-sel: #2d3a55;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #6d9cf5; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #6d9cf5; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 28px; max-width: 72ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+p, li { max-width: 76ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 12px 0 0; max-width: 84ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 780px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.stage { display: flex; gap: 24px; align-items: flex-start; }
+
+/* Old and new, at half size. */
+.pair { display: flex; gap: 20px; align-items: flex-start; }
+.thumb { flex: none; overflow: hidden; }
+.thumb > .win { transform: scale(.48); transform-origin: top left; }
+.thumb-old { width: 519px; height: 330px; }
+.thumb-new { width: 471px; height: 330px; }
+.label { font-family: var(--display); font-weight: 600; font-size: 15px; margin: 0 0 6px; }
+.label span { color: var(--muted); font-family: var(--body); font-weight: 400; font-size: 13px; }
+
+/* The window. */
+.win { background: var(--a-win); color: var(--a-ink); border: 1px solid var(--a-line); border-radius: 12px;
+       box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; position: relative; overflow: hidden; }
+.head { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; border-bottom: 1px solid var(--a-line); }
+.head .t { font-weight: 600; font-size: 14px; flex: 1; }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.more { color: var(--a-dim); font-weight: 700; letter-spacing: 1px; padding: 0 4px; }
+.search { display: flex; align-items: center; gap: 7px; width: 230px; background: #171b24; border: 1px solid #3c4557; border-radius: 7px; padding: 4px 10px; color: var(--a-faint); }
+.search svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; flex: none; }
+.btn { border: 1px solid #4a5468; background: #323a4b; color: var(--a-ink); border-radius: 7px; padding: 4px 12px; font-size: 12.5px; font-weight: 500; white-space: nowrap; display: inline-block; }
+.btn.primary { background: var(--a-blue); border-color: var(--a-blue); color: #fff; }
+.btn.danger { color: #ff8a80; }
+
+.main { display: grid; grid-template-columns: 172px 1fr 300px; min-height: 560px; }
+.side { background: var(--a-sunk); border-right: 1px solid var(--a-line); padding: 10px 8px; }
+.side div { padding: 5px 10px; border-radius: 7px; color: var(--a-ink); }
+.side div.on { background: var(--a-sel); }
+.side hr { border: 0; border-top: 1px solid var(--a-line); margin: 8px 6px; }
+.lst { padding: 0 14px 14px; overflow: hidden; }
+.heading { display: flex; justify-content: space-between; align-items: center; margin: 14px 2px 6px; min-height: 26px; }
+.heading b { font-family: var(--display); font-size: 15px; font-weight: 600; }
+.heading b small { color: var(--a-dim); font-family: var(--body); font-weight: 400; font-size: 12px; margin-left: 6px; }
+.heading span { color: var(--a-dim); font-size: 12px; }
+.list { background: var(--a-raised); border: 1px solid var(--a-line); border-radius: 10px; }
+.pk { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; padding: 8px 12px; min-height: 48px; }
+.pk + .pk { border-top: 1px solid var(--a-line); }
+.pk.sel { background: var(--a-sel); }
+.pk .n { font-weight: 500; font-size: 13.5px; }
+.pk .s { color: var(--a-dim); font-size: 12px; line-height: 1.35; }
+.pk .r { display: flex; align-items: center; gap: 10px; color: var(--a-dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ico { width: 34px; height: 34px; border-radius: 8px; background: #323a4b center / cover no-repeat; position: relative; display: grid;
+       place-items: center; color: var(--a-faint); font: 600 15px var(--display); }
+.ico.big { width: 64px; height: 64px; border-radius: 14px; font-size: 28px; }
+/* gc:install_mark, as the dock and the launcher pad draw it. */
+.ico .mk { position: absolute; right: -4px; bottom: -4px; width: 15px; height: 15px; border-radius: 50%; background: var(--a-blue);
+           border: 2px solid var(--a-raised); display: grid; place-items: center; }
+.ico .mk svg { width: 9px; height: 9px; stroke: #fff; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ico .ring { position: absolute; inset: -4px; border-radius: 11px; border: 2px solid rgba(255,255,255,.18); }
+.ico .ring::after { content: ""; position: absolute; inset: -2px; border-radius: 11px; border: 2px solid transparent;
+                    border-top-color: var(--a-blue); border-right-color: var(--a-blue); }
+.st { display: inline-flex; align-items: center; gap: 6px; }
+.st i { width: 8px; height: 8px; border-radius: 50%; display: block; background: var(--a-ok); }
+.st.warn i { background: var(--a-warn); } .st.bad i { background: var(--a-bad); }
+.st.off i { background: none; border: 1.5px solid var(--a-faint); }
+.st.bad { color: #ff9b94; }
+.bar { width: 120px; height: 5px; border-radius: 3px; background: #3a4253; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--a-blue); }
+.prog { display: grid; gap: 4px; justify-items: end; }
+
+.det { border-left: 1px solid var(--a-line); padding: 18px 16px; overflow: hidden; }
+.det .top { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+.det h3 { font-family: var(--display); font-size: 20px; font-weight: 600; margin: 0 0 2px; line-height: 1.2; }
+.det .about { color: var(--a-ink); margin: 0 0 12px; }
+.det .acts { display: flex; gap: 8px; margin: 0 0 16px; }
+.facts { background: var(--a-raised); border: 1px solid var(--a-line); border-radius: 10px; }
+.facts div { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 7px 12px; font-size: 12.5px; }
+.facts div + div { border-top: 1px solid var(--a-line); }
+.facts dt { color: var(--a-dim); margin: 0; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts dd .st { font-size: 12px; color: var(--a-dim); margin-left: 6px; }
+.err { background: #3a2529; border: 1px solid #6b3a40; border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; }
+.err b { display: block; font-size: 13.5px; margin-bottom: 2px; }
+.err p { color: #e9c6c6; margin: 0 0 10px; font-size: 12.5px; }
+.err .acts { margin: 0; }
+.err pre { margin: 10px 0 0; padding: 8px 10px; background: #14171e; border-radius: 6px; font: 11.5px/1.5 var(--mono); color: #c9cfda; white-space: pre-wrap; }
+
+.banner { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin: 14px 0 0; padding: 10px 12px;
+          background: var(--a-raised); border: 1px solid var(--a-line); border-radius: 10px; }
+.empty { display: grid; place-items: center; text-align: center; height: 100%; color: var(--a-dim); padding: 30px; }
+.empty b { display: block; color: var(--a-ink); font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+
+.menu { position: absolute; background: #2a3140; border: 1px solid #485165; border-radius: 9px; padding: 5px;
+        box-shadow: 0 10px 28px rgba(0,0,0,.4); font-size: 13px; min-width: 160px; z-index: 2; }
+.menu div { padding: 5px 12px; border-radius: 5px; }
+.menu div.hl { background: var(--a-blue); color: #fff; }
+.menu hr { border: 0; border-top: 1px solid #485165; margin: 4px 6px; }
+.menu .danger { color: #ff8a80; }
+
+.dim { opacity: .35; }
+.sheet { position: absolute; left: 50%; top: 92px; width: 420px; margin-left: -210px; background: #2a3140; border: 1px solid #485165;
+         border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.5); padding: 18px 20px 16px; z-index: 3; }
+.sheet h4 { margin: 0 0 4px; font-family: var(--display); font-size: 18px; font-weight: 600; }
+.sheet p { color: var(--a-dim); margin: 0 0 12px; font-size: 13px; }
+.sheet .list { margin-bottom: 12px; }
+.sheet .pk { min-height: 40px; padding: 6px 10px; }
+.sheet .row { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* The window as it is built: packages.lua, 0.12.198. */
+.old .main { grid-template-columns: 200px 1fr 340px; height: 600px; }
+.old .side div { display: flex; justify-content: space-between; }
+.old .side div span { color: var(--a-dim); }
+.old .side div span.up { color: #e39b4b; }
+.old .side .grp { color: var(--a-dim); font-size: 12px; padding: 14px 10px 4px; }
+.old .lst { padding: 0; }
+.old .row { display: grid; grid-template-columns: 44px 1fr 110px; gap: 12px; align-items: center; padding: 0 16px; height: 74px; border-bottom: 1px solid #2a303d; }
+.old .row.sel { background: var(--a-raised); }
+.old .tile { width: 44px; height: 44px; border-radius: 9px; display: grid; place-items: center; color: #fff; font: 600 20px var(--display); }
+.old .tile.big { width: 64px; height: 64px; border-radius: 13px; font-size: 30px; }
+.old .row b { font-family: var(--display); font-size: 15px; font-weight: 600; display: block; }
+.old .row .a { color: var(--a-dim); white-space: nowrap; overflow: hidden; }
+.old .row .m { color: var(--a-dim); font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+.old .row .b { text-align: right; }
+.old .ok { color: var(--a-ok); }
+.old .det .facts2 { display: grid; grid-template-columns: 100px 1fr; gap: 6px 0; font-size: 13px; }
+.old .det .facts2 span:nth-child(odd) { color: var(--a-dim); font-size: 12px; }
+.old .foot { display: flex; justify-content: space-between; margin-left: 200px; padding: 0 16px; height: 34px; align-items: center;
+             border-top: 1px solid var(--a-line); color: var(--a-dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Packages, redrawn</h1>
+<p class="sub">The same window, in the look Bluetooth, Wi-Fi and Preferences have now. It still lists what the package server offers and still installs, updates and removes through <code>pkg</code>. What changes is how it reads: sections where the list had filters, the apps' own icons, a progress bar while something comes in, questions in a sheet, and errors in plain words with a way out. For Diego to change until it is right. <code>docs/packages-redesign.md</code> has the reasons, line by line.</p>
+
+<div class="q"><b>Diego, 2 December:</b> "the packages app looks outdated based on our current UI and UX improvements".</div>
+
+<h2>Before and after</h2>
+<div class="scroller"><div class="pair">
+  <div><p class="label">As built <span>0.12.198</span></p><div class="thumb thumb-old"><div class="win old" id="old" style="width:1080px"></div></div></div>
+  <div><p class="label">Redrawn</p><div class="thumb thumb-new"><div class="win" id="n0" style="width:980px"></div></div></div>
+</div></div>
+<p class="cap">The icons are Kosmos's own, read from <code>assets/icons/64x64/</code> beside this page; a letter shows where one does not load. On the left, the window as <code>packages.lua</code> draws it today: letters on coloured squares, counts in three places (the sidebar, the button and the foot), every row's version and the raw name of what it depends on, a foot that ticks the seconds since it looked and repeats <code>pkg</code>'s last line. On the right, the same packages in the newer look.</p>
+
+<h2>The list</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w1" style="width:980px"></div></div></div>
+<p class="cap"><b>All</b> is three sections, the way Bluetooth has <b>My devices</b> and <b>Nearby</b>: what has an update, what is installed, and what is not installed yet. Each count is in its heading and nowhere else, and <b>Update All</b> sits on the section it updates. An installed row has nothing on the right but its <b>&middot;&middot;&middot;</b>, because the heading already says it is installed. A row that can be installed has its size and <b>Install</b>, and its icon carries the blue arrow the dock and the launcher pad draw for the same thing. The sidebar picks a kind and has no counts. The search field finds a package by its name or its description.</p>
+
+<h2>A package's details</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w2" style="width:980px"></div></div></div>
+<p class="cap">JetSki chosen. Its state is a dot and a word under its name. What it needs is said by title, with that package's own state beside it, so "Requires WebKit, not installed" is read without going to look. <b>Uses</b> is the powers its manifest asks for, in words (<code>network</code> is Network, <code>audio</code> Sound, <code>tiles</code> Map tiles). A row with nothing to say is left out, where today it says "Nothing" five times.</p>
+
+<h2>Installing what it depends on</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w3" style="width:980px"></div></div></div>
+<p class="cap">Install on JetSki asks first, because WebKit comes with it. The question is a sheet over the window, as Bluetooth, Wi-Fi and closing a window ask, where today it is drawn inside the details column. The button says what it does: <b>Install Both</b>, where today it reads <b>Install 2</b>. A package with nothing else to bring installs at once without a sheet.</p>
+
+<h2>Installing, with progress</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w4" style="width:980px"></div></div></div>
+<p class="cap">The row shows how far it has come, from the <code>progress</code> lines <code>pkg</code> already writes into its report for the dock's ring. The icon gets that same ring. Once the bytes are in, the row says <b>Installing&hellip;</b> while the files are checked and moved into place, then the package moves to Installed. Today the row and the details both read "Working&hellip;", and the foot shows the report's raw line, <code>progress 33554432 79603342</code>.</p>
+
+<h2>Updating several at once</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w5" style="width:980px"></div></div></div>
+<p class="cap">Update All runs one <code>pkg update</code>, as now. The window knows the plan's order and each zip's size, so the report's running total says which package is coming in and how far it is: Flight done, Quake III Arena on its way, NTFS waiting its turn. The heading says how far the whole update is.</p>
+
+<h2>When something goes wrong</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w6" style="width:980px"></div></div></div>
+<p class="cap">The error sits on the package it belongs to. The row says it in two words and offers <b>Try Again</b>. The details say what happened and what it means: the download was damaged, so nothing was changed, and 0.12.188 is still the one installed. <code>pkg</code>'s own words are under <b>Show Details</b>, shown open here, and closed until asked for. Flight was updated before it and has moved to Installed. <code>pkg</code> stops at the first package that fails, so NTFS was never tried and keeps its <b>Update</b> (question 5 asks whether it should go on).</p>
+
+<h2>Removing what others need, and nothing to update</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w7" style="width:980px"></div></div></div>
+<p class="cap">Remove&hellip; on Media. Music and Video Player stand on it, so the sheet says they go too, and the button names how many. Behind it, the list after the updates: no Updates section at all, and the Installed heading says <b>Up to date</b> once.</p>
+
+<h2>A package's menu</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w8" style="width:980px"></div></div></div>
+<p class="cap">The <b>&middot;&middot;&middot;</b> on an installed row, or a right click on any row. <b>Open</b> is there only for a package with a program (Doom, Music); WebKit and Media have none.</p>
+
+<h2>Offline, and with no package server</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w9" style="width:980px"></div></div></div>
+<p class="cap">The server does not answer. Today the window says so and shows nothing else, though Remove asks nothing of the server and what is installed is on the disk. Redrawn, it shows the installed packages from <code>/Home/Packages</code>, Remove works, and one line at the top says what is missing with <b>Try Again</b>. A boot that names no server at all, which is every stranger's machine until Release 1's R1-9, shows the same list under the line "No package server", with no button, because there is nothing to press yet.</p>
+</div>
+
+<script>
+const ICONS = "../assets/icons/64x64/";
+const P = {
+  doom:      { t: "Doom", a: "id Software's Doom, the shareware episode, at the screen's size", i: "doom", dl: "13 MB", disk: "37 MB", into: "/Home/Apps/Doom", k: "Game", prog: true },
+  flight:    { t: "Flight", a: "", i: "flight", dl: "72 MB", disk: "195 MB", into: "/Home/Apps/Flight", k: "Game", uses: "Map tiles, Sound", prog: true },
+  jsc:       { t: "JSC", a: "", i: "terminal", dl: "36 MB", disk: "101 MB", into: "/Home/Apps/JSC", k: "Application", prog: true },
+  jetski:    { t: "JetSki", a: "WebKit on Kosmos: the web as Safari draws it", i: "jetski", dl: "57 KB", disk: "170 KB", into: "/Home/System/Apps/JetSki", k: "System", uses: "Network", req: ["webkit"], prog: true },
+  music:     { t: "Music", a: "Your music as a library, played at each file's own resolution", i: "music", dl: "17 KB", disk: "57 KB", into: "/Home/System/Apps/Music", k: "System", uses: "Sound", req: ["media"], prog: true },
+  quake:     { t: "Quake", a: "id Software's Quake, the shareware episode", i: "quake", dl: "20 MB", disk: "52 MB", into: "/Home/Apps/Quake", k: "Game", prog: true },
+  quake3:    { t: "Quake III Arena", a: "id Software's Quake III Arena, as Quake3e plays it, drawn by Vulkan", i: "quake3", dl: "105 MB", disk: "266 MB", into: "/Home/Apps/Quake3", k: "Game", prog: true },
+  snes:      { t: "Super Nintendo", a: "a Super Nintendo, for the ROMs in /Home/roms/snes", i: "snes", dl: "11 MB", disk: "32 MB", into: "/Home/Apps/SNES", k: "Emulator", prog: true },
+  video:     { t: "Video Player", a: "Films in every format the Media Kit reads", i: "video", dl: "8 KB", disk: "23 KB", into: "/Home/System/Apps/Video", k: "System", uses: "Sound", req: ["media"], prog: true },
+  webkit:    { t: "WebKit", a: "The web engine JetSki and Mail draw pages with", i: "app", dl: "80 MB", disk: "233 MB", into: "/Home/System/WebKit", k: "System" },
+  media:     { t: "Media", a: "The image Video and the media applications play in", i: "app", dl: "14 MB", disk: "43 MB", into: "/Home/System/Media", k: "System" },
+  ntfs:      { t: "NTFS", a: "Windows' NTFS volumes read at /Drives, through libntfs-3g", i: "drive", dl: "11 MB", disk: "32 MB", into: "/Home/System/NTFS", k: "System" },
+  llm:       { t: "LLM on Vulkan", a: "The language model server's forward pass on the GPU", i: "xavier", dl: "57 MB", disk: "176 MB", into: "/Home/System/LLM", k: "System" },
+  developer: { t: "Developer files", a: "what New Project builds a C program with: the runtime and the headers", i: "ide", dl: "12 MB", disk: "33 MB", into: "/Home/Developer", k: "Developer" },
+  alpine:    { t: "Alpine Linux", a: "Alpine Linux 3.24.2 for a sandbox on a PC: Linux 6.18 and Alpine's userland", i: "sandboxes", dl: "40 MB", disk: "49 MB", into: "/Home/Sandboxes/Images/alpine", k: "Sandbox" },
+};
+const UPDATES = ["flight", "quake3", "ntfs"];
+const INSTALLED = ["doom", "quake", "snes", "media", "music", "video", "developer"];
+const ABSENT = ["jetski", "webkit", "llm", "alpine", "jsc"];
+const NEW_V = "0.12.198", OLD_V = "0.12.188";
+const REQ_BY = { media: ["music", "video"], webkit: ["jetski"] };
+
+const ARROW = '<svg viewBox="0 0 10 10"><path d="M5 1.5v7M2 5.5l3 3 3-3"/></svg>';
+const LENS = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+const LIGHTS = '<span class="lights"><i style="background:#ee5048"></i><i style="background:#f2b233"></i><i style="background:#3fbf4f"></i></span>';
+
+function ico(n, o = {}) {
+  return `<span class="ico${o.big ? " big" : ""}" style="background-image:url(${ICONS}${P[n].i}.png)">${P[n].t[0]}` +
+    (o.ring ? '<span class="ring"></span>' : o.mark ? `<span class="mk">${ARROW}</span>` : "") + `</span>`;
+}
+const st = (tone, word) => `<span class="st ${tone}"><i></i>${word}</span>`;
+const about = n => P[n].a || P[n].k;
+
+function head(search) {
+  return `<div class="head">${LIGHTS}<span class="t">Packages</span>
+    <span class="search">${LENS}${search || "Search"}</span><span class="more">&middot;&middot;&middot;</span></div>`;
+}
+
+function side(on) {
+  const items = ["All", "hr", "Games", "Emulators", "Applications", "System", "Developer", "Sandboxes"];
+  return `<div class="side">` + items.map(i => i === "hr" ? "<hr>" : `<div${i === on ? ' class="on"' : ""}>${i}</div>`).join("") + `</div>`;
+}
+
+// A row: mode is installed, update, absent, or an object for one in motion.
+function row(n, mode, sel) {
+  let right = "", mark = false, ring = false;
+  if (mode === "installed") right = '<span class="more">&middot;&middot;&middot;</span>';
+  else if (mode === "update") right = `${P[n].dl}<span class="btn">Update</span>`;
+  else if (mode === "absent") { right = `${P[n].dl}<span class="btn primary">Install</span>`; mark = true; }
+  else if (mode.got) { right = `<div class="prog"><span>${mode.got} of ${P[n].dl}</span><span class="bar"><i style="width:${mode.pct}%"></i></span></div>`; ring = true; }
+  else if (mode.word === "installing") { right = "Installing&hellip;"; ring = true; }
+  else if (mode.word === "waiting") right = "Waiting";
+  else if (mode.word === "updated") right = st("", "Updated");
+  else if (mode.word === "failed") right = `${st("bad", "Not updated")}<span class="btn">Try Again</span>`;
+  return `<div class="pk${sel ? " sel" : ""}">${ico(n, { mark, ring })}
+    <div><div class="n">${P[n].t}</div><div class="s">${about(n)}</div></div><div class="r">${right}</div></div>`;
+}
+
+function section(title, count, right, rows) {
+  return `<div class="heading"><b>${title}${count ? `<small>${count}</small>` : ""}</b>${right || ""}</div><div class="list">${rows}</div>`;
+}
+
+function facts(n, o = {}) {
+  const p = P[n], f = [];
+  if (o.update) { f.push(["Installed", OLD_V], ["Available", NEW_V]); }
+  else f.push(["Version", NEW_V]);
+  f.push(["Download", p.dl], ["On disk", p.disk]);
+  if (!o.absent) f.push(["Location", p.into]);
+  if (p.uses) f.push(["Uses", p.uses]);
+  if (p.req) f.push(["Requires", p.req.map(r => P[r].t + (ABSENT.includes(r) ? st("off", "Not installed") : "")).join(", ")]);
+  if (REQ_BY[n] && !o.absent) f.push(["Required by", REQ_BY[n].map(r => P[r].t).join(", ")]);
+  return `<dl class="facts">` + f.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("") + `</dl>`;
+}
+
+function detail(n, o = {}) {
+  const p = P[n];
+  const state = o.state || st("", "Installed");
+  const acts = o.acts === undefined ? `${p.prog ? '<span class="btn">Open</span>' : ""}<span class="btn danger">Remove&hellip;</span>` : o.acts;
+  return `<div class="det"><div class="top">${ico(n, { big: true, ring: o.ring })}<div><h3>${p.t}</h3>${state}</div></div>
+    <p class="about">${p.a || p.k}</p>${o.err || ""}${acts ? `<div class="acts">${acts}</div>` : ""}${facts(n, o)}</div>`;
+}
+
+function win(sideOn, list, det, search) {
+  return head(search) + `<div class="main">${side(sideOn)}<div class="lst">${list}</div>${det}</div>`;
+}
+
+const UPD_ALL = '<span class="btn primary">Update All</span>';
+const rows = (names, mode, sel) => names.map(n => row(n, mode, n === sel)).join("");
+
+// The list, as it opens.
+const listAll = (sel) =>
+  section("Updates", 3, UPD_ALL, rows(UPDATES, "update", sel)) +
+  section("Installed", 7, "", rows(INSTALLED, "installed", sel)) +
+  section("Not installed", 5, "", rows(ABSENT, "absent", sel));
+
+const updDetail = detail("quake3", { update: true, state: st("warn", "Update available"),
+  acts: '<span class="btn primary">Update</span><span class="btn">Open</span><span class="btn danger">Remove&hellip;</span>' });
+
+document.getElementById("n0").innerHTML = win("All", listAll("quake3"), updDetail);
+document.getElementById("w1").innerHTML = win("All", listAll("quake3"), updDetail);
+
+// JetSki chosen.
+const jetDetail = detail("jetski", { absent: true, state: st("off", "Not installed"), acts: '<span class="btn primary">Install</span>' });
+document.getElementById("w2").innerHTML = win("All", listAll("jetski"), jetDetail);
+
+// The install sheet.
+document.getElementById("w3").innerHTML = `<div class="dim">${win("All", listAll("jetski"), jetDetail)}</div>
+  <div class="sheet"><h4>Install JetSki?</h4><p>JetSki needs WebKit, which is installed with it.</p>
+  <div class="list">${["jetski", "webkit"].map(n => `<div class="pk">${ico(n)}<div><div class="n">${P[n].t}</div></div><div class="r">${P[n].dl}</div></div>`).join("")}</div>
+  <p>80 MB to download.</p><div class="row"><span class="btn">Cancel</span><span class="btn primary">Install Both</span></div></div>`;
+
+// Installing: WebKit comes first, then JetSki.
+document.getElementById("w4").innerHTML = win("All",
+  section("Updates", 3, UPD_ALL, rows(UPDATES, "update")) +
+  section("Installed", 7, "", rows(INSTALLED, "installed")) +
+  section("Not installed", 5, "", [
+    row("jetski", { word: "waiting" }, true),
+    row("webkit", { got: "33 MB", pct: 41 }),
+    row("llm", "absent"), row("alpine", "absent"), row("jsc", "absent")].join("")),
+  detail("jetski", { absent: true, ring: true, state: '<span class="st"><i style="background:var(--a-blue)"></i>Installing with WebKit</span>', acts: "" }));
+
+// Update All under way.
+document.getElementById("w5").innerHTML = win("All",
+  section("Updates", 3, '<span>Updating 2 of 3</span>', [
+    row("flight", { word: "updated" }),
+    row("quake3", { got: "44 MB", pct: 42 }, true),
+    row("ntfs", { word: "waiting" })].join("")) +
+  section("Installed", 7, "", rows(INSTALLED, "installed")) +
+  section("Not installed", 5, "", rows(ABSENT, "absent")),
+  detail("quake3", { update: true, ring: true, state: '<span class="st"><i style="background:var(--a-blue)"></i>Updating</span>', acts: "" }));
+
+// It failed.
+const errBox = `<div class="err"><b>Quake III Arena couldn't be updated</b>
+  <p>The download was damaged, so nothing was changed. Version ${OLD_V} is still installed.</p>
+  <div class="acts"><span class="btn primary">Try Again</span><span class="btn">Hide Details</span></div>
+  <pre>quake3 - not installed: baseq3/pak0.pk3 is not what was made: its SHA-256 differs</pre></div>`;
+document.getElementById("w6").innerHTML = win("All",
+  section("Updates", 2, UPD_ALL, [
+    row("quake3", { word: "failed" }, true),
+    row("ntfs", "update")].join("")) +
+  section("Installed", 8, "", rows(["doom", "flight", "quake", "snes", "media", "music", "video", "developer"], "installed")),
+  detail("quake3", { update: true, state: st("bad", "Not updated"), err: errBox, acts: "" }));
+
+// Nothing to update, and the remove sheet.
+const ALL_INST = ["doom", "flight", "quake", "quake3", "snes", "media", "music", "ntfs", "video", "developer"];
+document.getElementById("w7").innerHTML = `<div class="dim">${win("All",
+  section("Installed", 10, "<span>Up to date</span>", rows(ALL_INST, "installed", "media")) +
+  section("Not installed", 5, "", rows(ABSENT, "absent")),
+  detail("media", { acts: '<span class="btn danger">Remove&hellip;</span>' }))}</div>
+  <div class="sheet"><h4>Remove Media?</h4><p>Music and Video Player need it, so they are removed too.</p>
+  <div class="list">${["media", "music", "video"].map(n => `<div class="pk">${ico(n)}<div><div class="n">${P[n].t}</div></div><div class="r">${P[n].disk}</div></div>`).join("")}</div>
+  <p>Files you made with them are kept.</p><div class="row"><span class="btn">Cancel</span><span class="btn danger">Remove 3 Packages</span></div></div>`;
+
+// The row menu.
+document.getElementById("w8").innerHTML = win("Games",
+  section("Installed", 5, "<span>Up to date</span>", rows(["doom", "flight", "quake", "quake3", "snes"], "installed", "doom")),
+  detail("doom")) +
+  `<div class="menu" style="left:560px;top:140px"><div class="hl">Open</div><div>Show in Tracker</div><hr><div class="danger">Remove&hellip;</div></div>`;
+
+// Offline.
+document.getElementById("w9").innerHTML = win("All",
+  `<div class="banner"><span>Couldn't reach the package server.</span><span class="btn">Try Again</span></div>` +
+  section("Installed", 10, "", rows(ALL_INST, "installed", "doom")),
+  detail("doom"));
+
+// The window as built, drawn from packages.lua.
+const KIND = { Game: "#7a3b8f", Emulator: "#2f7a6b", Developer: "#3b5a8f" };
+const DEP_RAW = { jetski: "webkit", music: "media", video: "media" };
+function oldRow(n, s, sel) {
+  const p = P[n];
+  let meta = `${p.dl} &middot; ${NEW_V}`;
+  if (s === "update") meta = `${p.dl} &middot; ${OLD_V} installed, ${NEW_V} here`;
+  if (DEP_RAW[n]) meta += ` &middot; depends on ${DEP_RAW[n]}`;
+  const b = s === "installed" ? '<span class="ok">&#10003; Installed</span>'
+          : s === "update" ? '<span class="btn" style="width:84px;text-align:center">Update</span>'
+          : '<span class="btn primary" style="width:84px;text-align:center">Install</span>';
+  return `<div class="row${sel ? " sel" : ""}"><span class="tile" style="background:${KIND[p.k] || "#4a5468"}">${p.t[0]}</span>
+    <div><b>${p.t}</b><div class="a">${p.a}</div><div class="m">${meta}</div></div><div class="b">${b}</div></div>`;
+}
+const ORDER = ["doom", "flight", "jsc", "jetski", "music", "quake", "quake3", "snes"];
+const oldState = n => UPDATES.includes(n) ? "update" : INSTALLED.includes(n) ? "installed" : "absent";
+document.getElementById("old").innerHTML =
+  `<div class="head">${LIGHTS}<span class="t">Packages</span><span class="btn primary">Update All (3)</span><span class="more">&middot;&middot;&middot;</span></div>
+  <div class="main"><div class="side">
+    <div class="on">All <span>15</span></div><div>Installed <span>10</span></div><div>Updates <span class="up">3</span></div><div>Not installed <span>5</span></div>
+    <div class="grp">Kinds</div><div>Application <span>1</span></div><div>Developer <span>1</span></div><div>Emulator <span>1</span></div>
+    <div>Game <span>4</span></div><div>Sandbox <span>1</span></div><div>System <span>7</span></div></div>
+  <div class="lst">${ORDER.map(n => oldRow(n, oldState(n), n === "quake3")).join("")}</div>
+  <div class="det"><div class="top"><span class="tile big" style="background:#7a3b8f">Q</span><div><h3>Quake III Arena</h3><span style="color:var(--a-dim)">game</span></div></div>
+    <p class="about">${P.quake3.a}</p>
+    <div class="acts"><span class="btn primary">Update to ${NEW_V}</span><span class="btn">Remove</span></div>
+    <div class="facts2"><span>Installed</span><span>${OLD_V}, in /Home/Apps/Quake3</span><span>Available</span><span>${NEW_V}</span>
+      <span>Size</span><span>266 MB, 23 files</span><span>Needs</span><span>Nothing</span><span>Depends on</span><span>Nothing</span><span>Needed by</span><span>Nothing</span></div></div></div>
+  <div class="foot"><span>15 packages &middot; 10 installed, 3 with updates &middot; from 192.168.1.38:47701, looked 14 s ago</span><span>flight - ${OLD_V} -&gt; ${NEW_V} in /Home/Apps/Flight, 6.3 s</span></div>`;
+</script>
+</body>
+</html>

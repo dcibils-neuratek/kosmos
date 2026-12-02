@@ -884,6 +884,8 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/servers/wifi/station.c \
              user/drivers/net/wifisim.c \
              user/drivers/net/rtl8xxxu_decode.c \
+             user/drivers/net/iwx.c \
+             user/drivers/net/iwx_decode.c \
              user/drivers/firmware.c \
              user/drivers/usb/storage_decode.c \
              user/drivers/display/backlight.c \

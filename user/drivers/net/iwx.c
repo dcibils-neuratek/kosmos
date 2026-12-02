@@ -1,0 +1,948 @@
+/* Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. */
+/*
+ * **Intel's Wi-Fi 6 radios, driven from a process** (`docs/wifi.md` W8):
+ * the ThinkPad T14's AX201 first, on OpenBSD's `iwx(4)` model.
+ *
+ *   the radio  <--- registers, three rings, the context info ---  this
+ *
+ * **W8b: as far as the chip saying it is alive.** The 22000 family loads
+ * its own firmware: the driver copies every section of the file into
+ * memory the chip can reach, writes one page - the *context info* - saying
+ * where each is and where the receive ring and the command queue are, and
+ * tells the chip to start. The chip then reads it all, runs it, and puts an
+ * ALIVE notification on the receive ring. That notification, read and
+ * logged, is the proof this step asks for, on the T14 through `log iwx`.
+ *
+ * Every register write and its order is `iwx`'s - `iwx_start_hw`,
+ * `iwx_start_fw`, `iwx_ctxt_info_init` and `iwx_intr` in `if_iwx.c` at
+ * master on 2 December 2026 - named beside each, since Intel publishes no
+ * datasheet and those functions are the description there is. What is in
+ * bytes rather than registers - the device table, the firmware file, the
+ * context info, a receive buffer's packets - is `iwx_decode.c`, held on the
+ * Mac by `tools/test_iwx.c` against the real file.
+ *
+ * **Once the firmware runs, this process does not exit.** The chip writes
+ * into the pages it was handed whenever it has something to say, and pages
+ * a process gave back are somebody else's; so from the moment the CPU is
+ * started the process keeps its memory and answers the chip's interrupts,
+ * for W8c's commands to go on from. Before that moment it may stop at any
+ * point and does, with a line saying where.
+ */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "kosmos.h"
+#include "mmio.h"
+#include "init/say.h"
+#include "bytes.h"
+#include "../firmware.h"
+#include "iwx_decode.h"
+
+/*------------------------------------------------------------------ registers
+ *
+ * `if_iwxreg.h`, by its names without the IWX_ prefix. Only what this step
+ * writes or reads.
+ */
+#define CSR_HW_IF_CONFIG_REG        0x000u
+#define CSR_INT_COALESCING          0x004u      /* one byte */
+#define CSR_INT                     0x008u
+#define CSR_INT_MASK                0x00Cu
+#define CSR_FH_INT_STATUS           0x010u
+#define CSR_RESET                   0x020u
+#define CSR_GP_CNTRL                0x024u
+#define CSR_HW_REV                  0x028u
+#define CSR_GIO_REG                 0x03Cu
+#define CSR_CTXT_INFO_BA            0x040u
+#define CSR_UCODE_DRV_GP1_CLR       0x05Cu
+#define CSR_MBOX_SET_REG            0x088u
+#define CSR_HW_RF_ID                0x09Cu
+#define CSR_MAC_SHADOW_REG_CTRL     0x0A8u
+#define CSR_GIO_CHICKEN_BITS        0x100u
+#define CSR_DBG_HPET_MEM_REG        0x240u
+#define CSR_DBG_LINK_PWR_MGMT_REG   0x250u
+#define HBUS_TARG_PRPH_WADDR        0x444u
+#define HBUS_TARG_PRPH_RADDR        0x448u
+#define HBUS_TARG_PRPH_WDAT         0x44Cu
+#define HBUS_TARG_PRPH_RDAT         0x450u
+#define RFH_Q0_FRBDCB_WIDX_TRG      0x1C80u
+
+#define HW_IF_CONFIG_MAC_DASH       0x00000003u
+#define HW_IF_CONFIG_MAC_STEP       0x0000000Cu
+#define HW_IF_CONFIG_MAC_SI         0x00000100u
+#define HW_IF_CONFIG_RADIO_SI       0x00000200u
+#define HW_IF_CONFIG_PHY_TYPE       0x00000C00u
+#define HW_IF_CONFIG_PHY_DASH       0x00003000u
+#define HW_IF_CONFIG_PHY_STEP       0x0000C000u
+#define HW_IF_CONFIG_HAP_WAKE_L1A   0x00080000u
+#define HW_IF_CONFIG_NIC_READY      0x00400000u
+#define HW_IF_CONFIG_PREPARE        0x08000000u
+
+#define INT_ALIVE                   (1u << 0)
+#define INT_SW_RX                   (1u << 3)
+#define INT_RF_KILL                 (1u << 7)
+#define INT_SW_ERR                  (1u << 25)
+#define INT_HW_ERR                  (1u << 29)
+#define INT_FH_RX                   (1u << 31)
+#define FH_INT_RX_MASK              ((1u << 30) | (1u << 17) | (1u << 16))
+
+#define RESET_SW_RESET              0x00000080u
+#define RESET_LINK_PWR_MGMT_DISABLED 0x80000000u
+
+#define GP_CNTRL_MAC_CLOCK_READY    0x00000001u
+#define GP_CNTRL_INIT_DONE          0x00000004u
+#define GP_CNTRL_MAC_ACCESS_REQ     0x00000008u
+#define GP_CNTRL_GOING_TO_SLEEP     0x00000010u
+#define GP_CNTRL_RFKILL_WAKE_L1A_EN 0x04000000u
+#define GP_CNTRL_HW_RF_KILL_SW      0x08000000u
+
+#define GIO_L0S_DISABLED            0x00000002u
+#define GIO_CHICKEN_L1A_NO_L0S_RX   0x00800000u
+#define DBG_HPET_MEM_VAL            0xFFFF0000u
+#define MBOX_OS_ALIVE               0x20u
+#define UCODE_SW_BIT_RFKILL         0x00000002u
+#define UCODE_BIT_CMD_BLOCKED       0x00000004u
+#define HOST_INT_TIMEOUT_DEF        0x40u
+
+/* Peripheral registers, reached through HBUS_TARG_PRPH_*. */
+#define PRPH_MASK                   0x000FFFFFu     /* the 22000 family's */
+#define HPM_DEBUG                   0xA03440u
+#define PERSISTENCE_BIT             (1u << 12)
+#define PREG_PRPH_WPROT_22000       0xA04D00u
+#define PREG_WFPM_ACCESS            (1u << 12)
+#define HPM_HIPM_GEN_CFG            0xA03458u
+#define HIPM_CR_PG_EN               (1u << 0)
+#define HIPM_CR_SLP_EN              (1u << 1)
+#define HIPM_CR_FORCE_ACTIVE        (1u << 10)
+#define HPM_UMAC_LTR                0xA03480u
+#define HPM_MAC_LTR_CSR             0xA0348Cu
+#define HPM_MAC_LTR_ENABLE_ALL      0xFu
+#define UREG_CHICK                  0xA05C00u
+#define UREG_CHICK_MSI_ENABLE       (1u << 24)
+#define UREG_CPU_INIT_RUN           0xA05C44u
+
+/* `iwx_set_ltr`'s value: 250 microseconds, snooped and not. */
+#define LTR_250_US                  0x88FA80FAu
+
+/* IWX_FW_PHY_CFG_RADIO_*: the PHY_SKU TLV's radio type, step and dash. */
+#define PHY_RADIO_TYPE(v)           ((v) & 0x3u)
+#define PHY_RADIO_STEP(v)           (((v) >> 2) & 0x3u)
+#define PHY_RADIO_DASH(v)           (((v) >> 4) & 0x3u)
+
+/*---------------------------------------------------------------- memory
+ *
+ * Three regions, each one physical run: the rings - the context info, the
+ * receive ring's three parts and the command queue - in one; the 512
+ * receive buffers in a second; and the firmware's sections, each at the
+ * start of a page as `iwx_dma_contig_alloc` gives them, in a third.
+ */
+#define PAGE                4096u
+#define AT_CONTEXT          (0u * PAGE)
+#define AT_RX_FREE          (1u * PAGE)     /* 512 eight-byte descriptors */
+#define AT_RX_USED          (2u * PAGE)     /* 512 four-byte ones */
+#define AT_RX_STATUS        (3u * PAGE)     /* struct iwx_rb_status */
+#define AT_CMD_QUEUE        (4u * PAGE)     /* 256 TFDs of 256 bytes */
+#define TFD_BYTES           256u
+#define RINGS_PAGES         (4u + IWX_TX_QUEUE_SIZE * TFD_BYTES / PAGE)
+
+#define RX_BUFFERS          IWX_RX_QUEUE_SIZE
+#define ALIVE_WAIT_MS       1000u           /* `iwx_load_firmware`'s second */
+#define LOOK_MS             10u             /* how often the registers are read */
+
+struct region {
+    uintptr_t mem;
+    uint64_t  bus;
+};
+
+static long console = -1;
+
+static struct {
+    uintptr_t regs;
+    uint64_t  hz;                   /* the counter's */
+    uint64_t  tick_hz;              /* the scheduler's */
+    struct iwx_device device;
+    uint32_t  hw_rev;               /* as `iwx_attach` keeps it */
+    uint32_t  hw_rev_raw;
+    uint32_t  rf_id;
+    uint32_t  intmask;
+    long      irq;
+    struct region rings, rx, fw;
+    unsigned  rx_cur;
+    bool      alive;
+    struct iwx_alive alive_says;
+} radio;
+
+static struct iwx_firmware firmware;
+static uint8_t context[IWX_CONTEXT_INFO_BYTES];
+static struct iwx_context_addrs addrs;
+
+/*------------------------------------------------------------- the bus */
+
+static uint32_t rd(unsigned at)
+{
+    return mmio_read32(radio.regs + at);
+}
+
+static void wr(unsigned at, uint32_t value)
+{
+    mmio_write32(radio.regs + at, value);
+}
+
+static void set_bits(unsigned at, uint32_t bits)
+{
+    wr(at, rd(at) | bits);
+}
+
+static void clear_bits(unsigned at, uint32_t bits)
+{
+    wr(at, rd(at) & ~bits);
+}
+
+/* At least `us` microseconds, on the counter: `DELAY`. */
+static void delay_us(unsigned us)
+{
+    uint64_t until = kosmos_ticks() + radio.hz * us / 1000000u + 1u;
+
+    while (kosmos_ticks() < until) {
+    }
+}
+
+/* `iwx_poll_bit`: true once `(reg & mask) == (bits & mask)`, within `us`. */
+static bool poll_bit(unsigned at, uint32_t bits, uint32_t mask, unsigned us)
+{
+    uint64_t until = kosmos_ticks() + radio.hz * us / 1000000u + 1u;
+
+    for (;;) {
+        if ((rd(at) & mask) == (bits & mask)) {
+            return true;
+        }
+        if (kosmos_ticks() >= until) {
+            return false;
+        }
+    }
+}
+
+/* `iwx_read_prph_unlocked` and `iwx_write_prph_unlocked`: through the
+ * HBUS window, the address masked and three in its top byte. The barrier
+ * between the address and the data is inside `mmio_write32`. */
+static uint32_t prph_read(uint32_t addr)
+{
+    wr(HBUS_TARG_PRPH_RADDR, (addr & PRPH_MASK) | (3u << 24));
+    return rd(HBUS_TARG_PRPH_RDAT);
+}
+
+static void prph_write(uint32_t addr, uint32_t value)
+{
+    wr(HBUS_TARG_PRPH_WADDR, (addr & PRPH_MASK) | (3u << 24));
+    wr(HBUS_TARG_PRPH_WDAT, value);
+}
+
+/*
+ * `iwx_nic_lock`: ask the MAC to stay awake for the host, and wait until
+ * its clock is up and it is not on its way to sleep. Held only across a
+ * few writes here, never nested, so there is no count.
+ */
+static bool nic_lock(void)
+{
+    set_bits(CSR_GP_CNTRL, GP_CNTRL_MAC_ACCESS_REQ);
+    delay_us(2);
+    return poll_bit(CSR_GP_CNTRL, GP_CNTRL_MAC_CLOCK_READY,
+                    GP_CNTRL_MAC_CLOCK_READY | GP_CNTRL_GOING_TO_SLEEP, 150000);
+}
+
+static void nic_unlock(void)
+{
+    clear_bits(CSR_GP_CNTRL, GP_CNTRL_MAC_ACCESS_REQ);
+}
+
+/* `iwx_set_bits_mask_prph`, under the lock. */
+static bool prph_change(uint32_t addr, uint32_t set, uint32_t keep)
+{
+    if (!nic_lock()) {
+        return false;
+    }
+    prph_write(addr, (prph_read(addr) & keep) | set);
+    nic_unlock();
+    return true;
+}
+
+/*------------------------------------------------------------ the log */
+
+static void say_reg(struct say_line *line, const char *name, uint32_t value)
+{
+    say_text(line, name);
+    say_hex(line, value, 8);
+}
+
+/* Where it stopped, and the four registers that say how far the chip got. */
+static void say_stop(const char *what)
+{
+    struct say_line line;
+
+    say_begin(&line);
+    say_text(&line, "iwx: ");
+    say_text(&line, what);
+    say_reg(&line, " (GP_CNTRL ", rd(CSR_GP_CNTRL));
+    say_reg(&line, " HW_IF_CONFIG ", rd(CSR_HW_IF_CONFIG_REG));
+    say_reg(&line, " INT ", rd(CSR_INT));
+    say_reg(&line, " RESET ", rd(CSR_RESET));
+    say_text(&line, ")");
+    say_send(console, &line);
+}
+
+static void say_pci(const struct dev_info *dev)
+{
+    struct say_line line;
+
+    say_begin(&line);
+    say_text(&line, "iwx: ");
+    say_text(&line, radio.device.model);
+    say_text(&line, " (8086:");
+    say_hex(&line, dev->line, 4);
+    say_text(&line, ") at ");
+    say_hex(&line, dev->where >> 8, 2);
+    say_text(&line, ":");
+    say_hex(&line, (dev->where >> 3) & 0x1Fu, 2);
+    say_text(&line, ".");
+    say_dec(&line, dev->where & 0x7u);
+    say_text(&line, ", revision ");
+    say_hex(&line, radio.hw_rev, 4);
+    say_text(&line, ", RF ");
+    say_hex(&line, radio.rf_id, 8);
+    say_text(&line, radio.device.integrated ? ", in the chipset" : ", on a card");
+    say_send(console, &line);
+}
+
+/*---------------------------------------------------------- start_hw */
+
+/* `iwx_set_hw_ready` */
+static bool hw_ready(void)
+{
+    set_bits(CSR_HW_IF_CONFIG_REG, HW_IF_CONFIG_NIC_READY);
+
+    if (!poll_bit(CSR_HW_IF_CONFIG_REG, HW_IF_CONFIG_NIC_READY,
+                  HW_IF_CONFIG_NIC_READY, 50)) {
+        return false;
+    }
+    set_bits(CSR_MBOX_SET_REG, MBOX_OS_ALIVE);
+    return true;
+}
+
+/* `iwx_prepare_card_hw`: ready, or woken and asked again for 1.5 s. */
+static bool prepare_card(void)
+{
+    unsigned tries, waited;
+
+    if (hw_ready()) {
+        return true;
+    }
+
+    set_bits(CSR_DBG_LINK_PWR_MGMT_REG, RESET_LINK_PWR_MGMT_DISABLED);
+    delay_us(1000);
+
+    for (tries = 0, waited = 0; tries < 10u; tries++) {
+        set_bits(CSR_HW_IF_CONFIG_REG, HW_IF_CONFIG_PREPARE);
+
+        do {
+            if (hw_ready()) {
+                return true;
+            }
+            delay_us(200);
+            waited += 200;
+        } while (waited < 150000u);
+
+        delay_us(25000);
+    }
+    return false;
+}
+
+/* `iwx_clear_persistence_bit`: the 22000s keep some state across a
+ * reset unless this is cleared, which a write-protected chip refuses. */
+static bool clear_persistence(void)
+{
+    uint32_t hpm = prph_read(HPM_DEBUG);
+
+    if (hpm != 0xA5A5A5A0u && (hpm & PERSISTENCE_BIT) != 0) {
+        if ((prph_read(PREG_PRPH_WPROT_22000) & PREG_WFPM_ACCESS) != 0) {
+            return false;
+        }
+        prph_write(HPM_DEBUG, hpm & ~PERSISTENCE_BIT);
+    }
+    return true;
+}
+
+/* `iwx_sw_reset`, for the families before BZ. */
+static void sw_reset(void)
+{
+    set_bits(CSR_RESET, RESET_SW_RESET);
+    delay_us(5000);
+}
+
+/* `iwx_apm_init` with `iwx_apm_config`: L0s off, the clock up. */
+static bool apm_init(void)
+{
+    set_bits(CSR_GIO_CHICKEN_BITS, GIO_CHICKEN_L1A_NO_L0S_RX);
+    set_bits(CSR_DBG_HPET_MEM_REG, DBG_HPET_MEM_VAL);
+    set_bits(CSR_HW_IF_CONFIG_REG, HW_IF_CONFIG_HAP_WAKE_L1A);
+    set_bits(CSR_GIO_REG, GIO_L0S_DISABLED);
+    set_bits(CSR_GP_CNTRL, GP_CNTRL_INIT_DONE);
+
+    return poll_bit(CSR_GP_CNTRL, GP_CNTRL_MAC_CLOCK_READY,
+                    GP_CNTRL_MAC_CLOCK_READY, 25000);
+}
+
+/* `iwx_start_hw` */
+static bool start_hw(void)
+{
+    if (!prepare_card()) {
+        say_stop("the chip never said it was ready");
+        return false;
+    }
+
+    if (!clear_persistence()) {
+        say_stop("its persistence bit is write-protected");
+        return false;
+    }
+
+    sw_reset();
+
+    if (radio.device.integrated) {
+        /* `iwx_force_power_gating`, between two resets. */
+        set_bits(CSR_GP_CNTRL, GP_CNTRL_INIT_DONE);
+        delay_us(20);
+
+        if (!poll_bit(CSR_GP_CNTRL, GP_CNTRL_MAC_CLOCK_READY,
+                      GP_CNTRL_MAC_CLOCK_READY, 25000)) {
+            say_stop("its clock did not settle before power gating");
+            return false;
+        }
+
+        if (!prph_change(HPM_HIPM_GEN_CFG, HIPM_CR_FORCE_ACTIVE, ~0u)) {
+            say_stop("the MAC would not wake for power gating");
+            return false;
+        }
+        delay_us(20);
+        (void)prph_change(HPM_HIPM_GEN_CFG, HIPM_CR_PG_EN | HIPM_CR_SLP_EN, ~0u);
+        delay_us(20);
+        (void)prph_change(HPM_HIPM_GEN_CFG, 0, ~HIPM_CR_FORCE_ACTIVE);
+
+        sw_reset();
+    }
+
+    if (!apm_init()) {
+        say_stop("its clock did not settle");
+        return false;
+    }
+
+    /* `iwx_conf_msix_hw` without MSI-X: tell the chip it raises MSI. */
+    if (nic_lock()) {
+        prph_write(UREG_CHICK, UREG_CHICK_MSI_ENABLE);
+        nic_unlock();
+    }
+
+    /* `iwx_enable_rfkill_int` */
+    radio.intmask = INT_RF_KILL;
+    wr(CSR_INT_MASK, radio.intmask);
+    set_bits(CSR_GP_CNTRL, GP_CNTRL_RFKILL_WAKE_L1A_EN);
+    return true;
+}
+
+/*---------------------------------------------------------- memory */
+
+static bool region_make(unsigned pages, struct region *out)
+{
+    long region = kosmos_mem_create_flags(pages, MEM_CONTIGUOUS);
+    long mapped = region < 0 ? region : kosmos_mem_map(region);
+    long bus = mapped < 0 ? mapped : kosmos_mem_phys(region);
+
+    if (region < 0 || mapped < 0 || bus <= 0) {
+        return false;
+    }
+    out->mem = (uintptr_t)mapped;
+    out->bus = (uint64_t)bus;
+    return true;
+}
+
+static unsigned pages_of(uint32_t bytes)
+{
+    return (bytes + PAGE - 1u) / PAGE;
+}
+
+/* `iwx_update_rx_desc`: a buffer's address, its index in the low 12 bits. */
+static void rx_desc_fill(void)
+{
+    unsigned i;
+
+    for (i = 0; i < RX_BUFFERS; i++) {
+        put_le64((uint8_t *)(radio.rings.mem + AT_RX_FREE) + i * 8u,
+                 (radio.rx.bus + (uint64_t)i * PAGE) | (i & 0xFFFu));
+    }
+}
+
+/*
+ * The rings, the buffers, and every section of the runtime image copied to
+ * the start of a page of its own (`iwx_init_fw_sec`) - the LMAC's, the
+ * UMAC's and the paging, without the two separators between them - and the
+ * context info written over the lot.
+ */
+static bool memory_make(void)
+{
+    const struct iwx_firmware *f = &firmware;
+    unsigned i, part, pages = 0, at = 0;
+
+    if (!region_make(RINGS_PAGES, &radio.rings) ||
+        !region_make(RX_BUFFERS, &radio.rx)) {
+        return false;
+    }
+
+    for (i = 0; i < f->lmac; i++) {
+        pages += pages_of(f->sections[i].length);
+    }
+    for (i = 0; i < f->umac; i++) {
+        pages += pages_of(f->sections[f->umac_at + i].length);
+    }
+    for (i = 0; i < f->paging; i++) {
+        pages += pages_of(f->sections[f->paging_at + i].length);
+    }
+
+    if (!region_make(pages, &radio.fw)) {
+        return false;
+    }
+
+    memset(&addrs, 0, sizeof(addrs));
+
+    for (part = 0; part < 3u; part++) {
+        unsigned first = part == 0 ? 0 : part == 1 ? f->umac_at : f->paging_at;
+        unsigned count = part == 0 ? f->lmac : part == 1 ? f->umac : f->paging;
+        uint64_t *to = part == 0 ? addrs.lmac : part == 1 ? addrs.umac : addrs.paging;
+
+        for (i = 0; i < count; i++) {
+            const struct iwx_section *s = &f->sections[first + i];
+
+            memcpy((void *)(radio.fw.mem + at), s->data, s->length);
+            to[i] = radio.fw.bus + at;
+            at += pages_of(s->length) * PAGE;
+        }
+    }
+
+    addrs.lmac_count   = f->lmac;
+    addrs.umac_count   = f->umac;
+    addrs.paging_count = f->paging;
+    addrs.mac_id       = (uint16_t)radio.hw_rev_raw;
+    addrs.rx_free      = radio.rings.bus + AT_RX_FREE;
+    addrs.rx_used      = radio.rings.bus + AT_RX_USED;
+    addrs.rx_status    = radio.rings.bus + AT_RX_STATUS;
+    addrs.cmd_queue    = radio.rings.bus + AT_CMD_QUEUE;
+
+    if (iwx_context_info(&addrs, context) != IWX_OK) {
+        return false;
+    }
+    memcpy((void *)(radio.rings.mem + AT_CONTEXT), context, sizeof(context));
+    rx_desc_fill();
+    return true;
+}
+
+/*---------------------------------------------------------- start_fw */
+
+/* `iwx_nic_config`: the MAC's step and dash, and the radio the file names. */
+static void nic_config(void)
+{
+    uint32_t phy = firmware.phy_sku;
+    uint32_t mask = HW_IF_CONFIG_MAC_DASH | HW_IF_CONFIG_MAC_STEP |
+                    HW_IF_CONFIG_PHY_STEP | HW_IF_CONFIG_PHY_DASH |
+                    HW_IF_CONFIG_PHY_TYPE | HW_IF_CONFIG_RADIO_SI |
+                    HW_IF_CONFIG_MAC_SI;
+    uint32_t value = ((radio.hw_rev >> 2) & 0x3u) << 2 |   /* MAC step */
+                     (radio.hw_rev & 0x3u) |               /* MAC dash */
+                     PHY_RADIO_TYPE(phy) << 10 |
+                     PHY_RADIO_STEP(phy) << 14 |
+                     PHY_RADIO_DASH(phy) << 12;
+
+    wr(CSR_HW_IF_CONFIG_REG, (rd(CSR_HW_IF_CONFIG_REG) & ~mask) | value);
+}
+
+/* `iwx_start_fw` up to `iwx_ctxt_info_init`'s kick. */
+static bool start_fw(void)
+{
+    wr(CSR_INT, ~0u);
+    wr(CSR_INT_MASK, 0);                            /* `iwx_disable_interrupts` */
+    wr(CSR_INT, ~0u);
+    wr(CSR_FH_INT_STATUS, ~0u);
+
+    wr(CSR_UCODE_DRV_GP1_CLR, UCODE_SW_BIT_RFKILL);
+    wr(CSR_UCODE_DRV_GP1_CLR, UCODE_BIT_CMD_BLOCKED);
+    wr(CSR_INT, ~0u);
+
+    /* `iwx_nic_init` */
+    if (!apm_init()) {
+        say_stop("its clock did not settle a second time");
+        return false;
+    }
+    nic_config();
+    mmio_write8(radio.regs + CSR_INT_COALESCING, HOST_INT_TIMEOUT_DEF);
+    set_bits(CSR_MAC_SHADOW_REG_CTRL, 0x800FFFFFu);
+
+    /* `iwx_enable_fwload_interrupt` */
+    radio.intmask = INT_ALIVE | INT_FH_RX;
+    wr(CSR_INT_MASK, radio.intmask);
+
+    /* `iwx_ctxt_info_init`: two 32-bit writes, which the AX201 needs. */
+    wr(CSR_CTXT_INFO_BA, (uint32_t)(radio.rings.bus + AT_CONTEXT));
+    wr(CSR_CTXT_INFO_BA + 4u, (uint32_t)((radio.rings.bus + AT_CONTEXT) >> 32));
+
+    if (!nic_lock()) {
+        say_stop("the MAC would not wake to start the firmware");
+        return false;
+    }
+
+    /* `iwx_set_ltr`, then the kick: the chip loads itself from here. */
+    if (radio.device.integrated) {
+        prph_write(HPM_MAC_LTR_CSR, HPM_MAC_LTR_ENABLE_ALL);
+        prph_write(HPM_UMAC_LTR, LTR_250_US);
+    } else {
+        wr(0x0D4u, LTR_250_US);                     /* CSR_LTR_LONG_VAL_AD */
+    }
+    prph_write(UREG_CPU_INIT_RUN, 1);
+    nic_unlock();
+    return true;
+}
+
+/*---------------------------------------------------------- what it says */
+
+static void say_alive(void)
+{
+    const struct iwx_alive *a = &radio.alive_says;
+    struct say_line line;
+    char text[32];
+
+    iwx_version_text(a->lmac_major, a->lmac_minor, 0, text, sizeof(text));
+    say_begin(&line);
+    say_text(&line, "iwx: alive, firmware ");
+    say_text(&line, text);
+    say_text(&line, " (notification v");
+    say_dec(&line, a->version);
+    say_text(&line, "), UMAC ");
+    say_dec(&line, a->umac_major);
+    say_text(&line, ".");
+    say_hex(&line, a->umac_minor, 8);
+    say_reg(&line, ", error logs at ", a->lmac_error[0]);
+    say_reg(&line, " and ", a->umac_error);
+    say_send(console, &line);
+}
+
+static void say_packet(const struct iwx_rx_packet_view *v)
+{
+    struct say_line line;
+
+    say_begin(&line);
+    say_text(&line, "iwx: the chip says group ");
+    say_hex(&line, v->group, 2);
+    say_text(&line, " code ");
+    say_hex(&line, v->code, 2);
+    say_text(&line, ", ");
+    say_dec(&line, v->payload_length);
+    say_text(&line, " bytes");
+    say_send(console, &line);
+}
+
+/* One receive buffer's packets: the alive, read; anything else, named. */
+static void rx_buffer(unsigned index)
+{
+    const uint8_t *buffer = (const uint8_t *)(radio.rx.mem + (uintptr_t)index * PAGE);
+    struct iwx_rx_packet_view v;
+    size_t at = 0;
+
+    while (iwx_rx_packet(buffer, PAGE, &at, &v)) {
+        if (v.group == 0 && v.code == IWX_ALIVE_CMD) {
+            if (iwx_alive_read(v.payload, v.payload_length, &radio.alive_says)
+                != IWX_OK) {
+                say_packet(&v);
+                say(console, "iwx: an alive of a size no version has");
+            } else if (radio.alive_says.status != IWX_ALIVE_STATUS_OK) {
+                struct say_line line;
+
+                say_begin(&line);
+                say_text(&line, "iwx: alive, but its status is ");
+                say_hex(&line, radio.alive_says.status, 4);
+                say_text(&line, " where 0xcafe is good");
+                say_send(console, &line);
+            } else {
+                radio.alive = true;
+                say_alive();
+            }
+        } else {
+            say_packet(&v);
+        }
+    }
+}
+
+/* `iwx_notif_intr`: every buffer the chip has closed, and the write
+ * index handed back one short and a multiple of eight, as it wants. */
+static void rx_drain(void)
+{
+    const uint8_t *status = (const uint8_t *)(radio.rings.mem + AT_RX_STATUS);
+    unsigned hw = get_le16(status) & 0xFFFu & (RX_BUFFERS - 1u);
+
+    while (radio.rx_cur != hw) {
+        rx_buffer(radio.rx_cur);
+        radio.rx_cur = (radio.rx_cur + 1u) % RX_BUFFERS;
+    }
+
+    hw = hw == 0 ? RX_BUFFERS - 1u : hw - 1u;
+    wr(RFH_Q0_FRBDCB_WIDX_TRG, hw & ~7u);
+}
+
+/*
+ * `iwx_intr` without the ICT, which comes after alive (`iwx_post_alive`):
+ * the causes read, acknowledged, and acted on. False on an error the chip
+ * cannot go on from.
+ */
+static bool service(void)
+{
+    uint32_t r1, r2;
+
+    wr(CSR_INT_MASK, 0);
+    r1 = rd(CSR_INT);
+
+    if (r1 == 0xFFFFFFFFu || (r1 & 0xFFFFFFF0u) == 0xA5A5A5A0u) {
+        say_stop("the chip went away");
+        return false;
+    }
+
+    r2 = rd(CSR_FH_INT_STATUS);
+
+    if (r1 == 0 && r2 == 0) {
+        wr(CSR_INT_MASK, radio.intmask);
+        return true;
+    }
+
+    wr(CSR_INT, r1 | ~radio.intmask);
+
+    if ((r1 & INT_ALIVE) != 0) {
+        /* The firmware has configured the receive ring: hand it over. */
+        rx_desc_fill();
+        wr(RFH_Q0_FRBDCB_WIDX_TRG, 8);
+    }
+
+    if ((r1 & INT_RF_KILL) != 0) {
+        say(console, (rd(CSR_GP_CNTRL) & GP_CNTRL_HW_RF_KILL_SW) == 0
+                     ? "iwx: the radio's switch is off"
+                     : "iwx: the radio's switch is on");
+    }
+
+    if ((r1 & INT_SW_ERR) != 0) {
+        say_stop("the firmware stopped with an error");
+        return false;
+    }
+
+    if ((r1 & INT_HW_ERR) != 0) {
+        say_stop("the chip reported a hardware error");
+        return false;
+    }
+
+    if ((r1 & (INT_FH_RX | INT_SW_RX)) != 0) {
+        wr(CSR_FH_INT_STATUS, FH_INT_RX_MASK);
+        rx_drain();
+    }
+
+    wr(CSR_INT_MASK, radio.intmask);
+    return true;
+}
+
+static unsigned long ticks_of_ms(unsigned ms)
+{
+    return (ms * radio.tick_hz + 999u) / 1000u + 1u;
+}
+
+/*
+ * Wait for the interrupt, and look at the registers anyway every
+ * `LOOK_MS`: an MSI that never arrives is then a line in the log rather
+ * than a radio that appears to have said nothing.
+ */
+static bool wait_turn(void)
+{
+    long got = radio.irq >= 0 ? kosmos_irq_wait_for(radio.irq, ticks_of_ms(LOOK_MS))
+                              : (kosmos_sleep(ticks_of_ms(LOOK_MS)), SYS_NO_INTERRUPT);
+    bool ok = service();
+
+    if (got != SYS_NO_INTERRUPT && radio.irq >= 0) {
+        (void)kosmos_irq_ack(radio.irq);
+    }
+    return ok;
+}
+
+/* From the kick until there is nothing left to do but answer the chip. */
+static void run(void)
+{
+    uint64_t start = kosmos_ticks();
+    bool waiting = true;
+
+    for (;;) {
+        if (!wait_turn()) {
+            break;
+        }
+
+        if (waiting && radio.alive) {
+            waiting = false;
+        } else if (waiting &&
+                   (kosmos_ticks() - start) * 1000u / radio.hz > ALIVE_WAIT_MS) {
+            say_stop("no alive within a second of starting the firmware");
+            waiting = false;
+            break;
+        }
+    }
+
+    /*
+     * The chip may still write into these pages, so they are kept, and so
+     * is the process: it waits here for ever, answering nothing, until W8c
+     * gives it something to do or a reset stops the chip's DMA.
+     */
+    sw_reset();
+    for (;;) {
+        kosmos_sleep(ticks_of_ms(60000));
+    }
+}
+
+/*------------------------------------------------------------- the role */
+
+static bool find(struct dev_info *dev)
+{
+    struct sysinfo info;
+
+    if (kosmos_dev_find(DEV_INTEL_WIFI, 0, dev) != 0) {
+        return false;
+    }
+
+    radio.regs = (uintptr_t)kosmos_dev_map(dev->base, (dev->size + PAGE - 1u) / PAGE);
+
+    if ((long)radio.regs < 0) {
+        say(console, "iwx: the radio's registers could not be mapped");
+        return false;
+    }
+
+    radio.hz = 62500000u;
+    radio.tick_hz = 250u;
+
+    if (kosmos_sysinfo(&info) == 0) {
+        if (info.counter_hz != 0) {
+            radio.hz = info.counter_hz;
+        }
+        if (info.tick_hz != 0) {
+            radio.tick_hz = info.tick_hz;
+        }
+    }
+    return true;
+}
+
+/*
+ * **The driver**: false at once when this machine has no Intel radio, and
+ * otherwise never returns once the firmware has been started. `console` is
+ * the only capability it is handed.
+ */
+bool iwx_server(long console_cap)
+{
+    struct dev_info dev;
+    const uint8_t *file;
+    size_t length = 0;
+    char text[32];
+    struct say_line line;
+    int err;
+
+    console = console_cap;
+    radio.irq = -1;
+
+    if (!find(&dev)) {
+        return false;
+    }
+
+    /* `iwx_attach`: interrupts quiet, then what the chip is. */
+    wr(CSR_INT_MASK, 0);
+    wr(CSR_INT, ~0u);
+    wr(CSR_FH_INT_STATUS, ~0u);
+    radio.hw_rev_raw = rd(CSR_HW_REV);
+    radio.rf_id = rd(CSR_HW_RF_ID);
+    radio.hw_rev = iwx_hw_rev(radio.hw_rev_raw);
+
+    if (!iwx_device_find((uint16_t)dev.line, radio.hw_rev, radio.rf_id,
+                         &radio.device)) {
+        say_begin(&line);
+        say_text(&line, "iwx: Intel 8086:");
+        say_hex(&line, dev.line, 4);
+        say_text(&line, " is not a radio this driver knows");
+        say_send(console, &line);
+        return true;
+    }
+
+    say_pci(&dev);
+
+    if (radio.device.family != IWX_FAMILY_22000) {
+        say(console, radio.device.family == IWX_FAMILY_NONE
+                     ? "iwx: a revision iwx itself refuses; left alone"
+                     : "iwx: an AX210 or later, which wants the third context "
+                       "info and a PNVM; left alone");
+        return true;
+    }
+
+    file = firmware_find(radio.device.firmware, &length);
+
+    if (file == NULL) {
+        say_begin(&line);
+        say_text(&line, "iwx: the image carries no ");
+        say_text(&line, radio.device.firmware);
+        say_send(console, &line);
+        return true;
+    }
+
+    err = iwx_firmware_read(file, length, &firmware);
+
+    if (err != IWX_OK) {
+        say_begin(&line);
+        say_text(&line, "iwx: ");
+        say_text(&line, radio.device.firmware);
+        say_text(&line, " was refused, error ");
+        say_dec(&line, (unsigned long)-err);
+        say_send(console, &line);
+        return true;
+    }
+
+    iwx_version_text(firmware.major, firmware.minor, firmware.api, text, sizeof(text));
+    say_begin(&line);
+    say_text(&line, "iwx: firmware ");
+    say_text(&line, text);
+    say_text(&line, ", ");
+    say_dec(&line, firmware.lmac);
+    say_text(&line, " LMAC, ");
+    say_dec(&line, firmware.umac);
+    say_text(&line, " UMAC and ");
+    say_dec(&line, firmware.paging);
+    say_text(&line, " paging sections");
+    say_send(console, &line);
+
+    if (!memory_make()) {
+        say(console, "iwx: no memory the radio can reach for its firmware and rings");
+        return true;
+    }
+
+    if (!start_hw()) {
+        return true;
+    }
+
+    if ((rd(CSR_GP_CNTRL) & GP_CNTRL_HW_RF_KILL_SW) == 0) {
+        say(console, "iwx: the radio's switch is off; starting it anyway");
+    }
+
+    radio.irq = kosmos_irq_claim(dev.intid);
+
+    if (radio.irq < 0) {
+        say(console, "iwx: its interrupt could not be claimed; looking every 10 ms");
+    }
+
+    if (!start_fw()) {
+        return true;
+    }
+
+    run();                          /* never returns */
+    return true;
+}

@@ -382,7 +382,7 @@ function list:draw(g)
   if not index then
     g:text(16, 16, (not server) and "No package server set."
                    or problem and "The package server did not answer."
-                   or "Connecting'+E+'", theme.text_dim, theme.window, "ui")
+                   or "Connecting…", theme.text_dim, theme.window, "ui")
     return
   end
 

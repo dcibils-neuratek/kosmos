@@ -7249,6 +7249,19 @@ if role == ROLE_INIT then
     end
   end
 
+  --
+  -- **An Intel Wi-Fi radio** (`docs/wifi.md` W8): the T14's AX201. Gone at
+  -- once on a machine without one; with one, W8b brings it as far as its
+  -- firmware saying it is alive, in `log iwx`. Only the console yet: the
+  -- station's door to it is W8e.
+  --
+  do
+    local _, err = spawned("the Intel Wi-Fi driver", 41, -- ROLE_IWX in main.c
+                           { CONSOLE_EP }, SPAWN_DEVICES)
+
+    if err then line("init: no Intel Wi-Fi driver: " .. tostring(err)) end
+  end
+
   local usb_driver = false
 
   --

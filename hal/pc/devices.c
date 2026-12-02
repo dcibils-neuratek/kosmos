@@ -252,6 +252,83 @@ static bool nth_intel_ethernet(unsigned index, struct pci_device *out)
 }
 
 /*
+ * **Intel's Wi-Fi radios** (`docs/wifi.md` W8): PCI's "other network"
+ * subclass, Intel's. The T14's AX201 is 8086:a0f0 there, a CNVi radio whose
+ * MAC is in the chipset; `iwx_decode.c` decides which of them the driver
+ * knows, so this finds every one and names none.
+ */
+#define SUBCLASS_NETWORK_OTHER 0x80u
+#define WIFI_KEPT           1u
+
+static struct hal_device wifi_kept[WIFI_KEPT];
+static bool wifi_known[WIFI_KEPT];
+
+static bool nth_intel_wifi(unsigned index, struct pci_device *out)
+{
+    unsigned from = 0, at, seen = 0;
+
+    while (pci_find_class(CLASS_NETWORK, SUBCLASS_NETWORK_OTHER, from, out, &at)) {
+        if (out->vendor == INTEL) {
+            if (seen == index) {
+                return true;
+            }
+
+            seen++;
+        }
+
+        from = at + 1;
+    }
+
+    return false;
+}
+
+/*
+ * **A device found by its first BAR, enabled and sized once, and kept** -
+ * what the Ethernet controllers and the Wi-Fi radio share: `pci_enable`
+ * switches the device to MSI and `pci_bar_size` writes all ones into a BAR
+ * with decoding off, and neither is a thing to do twice to a device a
+ * driver is already using. One copy of it, since there were two and a
+ * third was coming.
+ */
+static bool keep_bar0(bool (*nth)(unsigned, struct pci_device *),
+                      struct hal_device *kept, bool *known, unsigned index,
+                      struct hal_device *out)
+{
+    unsigned long flags;
+    bool found = false;
+
+    flags = spin_lock(&devices_lock);
+
+    if (!known[index]) {
+        struct pci_device pci;
+        uint64_t size;
+
+        if (nth(index, &pci) && pci.bar[0] != 0
+            && (size = pci_bar_size(&pci, 0)) != 0) {
+            pci_enable(&pci);
+
+            kept[index].base  = (unsigned long)pci.bar[0];
+            kept[index].size  = (unsigned long)size;
+            kept[index].intid = pci.irq;
+            kept[index].line  = pci.device;
+            kept[index].where = ((unsigned)pci.bus << 8)
+                              | ((unsigned)pci.slot << 3)
+                              | (unsigned)pci.function;
+            kept[index].id    = ((unsigned)pci.vendor << 16) | pci.device;
+            known[index] = true;
+        }
+    }
+
+    if (known[index]) {
+        *out = kept[index];
+        found = true;
+    }
+
+    spin_unlock(&devices_lock, flags);
+    return found;
+}
+
+/*
  * Asked afresh each time, and nothing kept: three configuration reads, and
  * nothing is enabled or sized that a second answer could spend twice.
  */
@@ -401,82 +478,18 @@ bool hal_device_find(unsigned kind, unsigned index, struct hal_device *out)
         return got;
     }
 
-    /*
-     * **Enabled and sized once, and kept**, for the reason the controllers
-     * above are: `pci_enable` switches the device to MSI and `pci_bar_size`
-     * writes all ones into a BAR with decoding off, and neither is a thing
-     * to do twice to a device a driver is already using.
-     */
-    if (out != NULL && kind == HAL_DEV_INTEL_ETHERNET
-        && index < ETHERNET_KEPT) {
-        bool found = false;
-
-        flags = spin_lock(&devices_lock);
-
-        if (!ether_known[index]) {
-            struct pci_device pci;
-            uint64_t size;
-
-            if (nth_intel_ethernet(index, &pci) && pci.bar[0] != 0
-                && (size = pci_bar_size(&pci, 0)) != 0) {
-                pci_enable(&pci);
-
-                ether_kept[index].base  = (unsigned long)pci.bar[0];
-                ether_kept[index].size  = (unsigned long)size;
-                ether_kept[index].intid = pci.irq;
-                ether_kept[index].line  = pci.device;
-                ether_kept[index].where = ((unsigned)pci.bus << 8)
-                                        | ((unsigned)pci.slot << 3)
-                                        | (unsigned)pci.function;
-                ether_kept[index].id    = ((unsigned)pci.vendor << 16)
-                                        | pci.device;
-                ether_known[index] = true;
-            }
-        }
-
-        if (ether_known[index]) {
-            *out = ether_kept[index];
-            found = true;
-        }
-
-        spin_unlock(&devices_lock, flags);
-        return found;
+    /* Enabled and sized once, and kept: `keep_bar0`. */
+    if (out != NULL && kind == HAL_DEV_INTEL_ETHERNET && index < ETHERNET_KEPT) {
+        return keep_bar0(nth_intel_ethernet, ether_kept, ether_known, index, out);
     }
 
-    if (out != NULL && kind == HAL_DEV_BROADCOM_ETHERNET
-        && index < BROADCOM_KEPT) {
-        bool found = false;
+    if (out != NULL && kind == HAL_DEV_BROADCOM_ETHERNET && index < BROADCOM_KEPT) {
+        return keep_bar0(nth_broadcom_ethernet, broadcom_kept, broadcom_known,
+                         index, out);
+    }
 
-        flags = spin_lock(&devices_lock);
-
-        if (!broadcom_known[index]) {
-            struct pci_device pci;
-            uint64_t size;
-
-            if (nth_broadcom_ethernet(index, &pci) && pci.bar[0] != 0
-                && (size = pci_bar_size(&pci, 0)) != 0) {
-                pci_enable(&pci);
-
-                broadcom_kept[index].base  = (unsigned long)pci.bar[0];
-                broadcom_kept[index].size  = (unsigned long)size;
-                broadcom_kept[index].intid = pci.irq;
-                broadcom_kept[index].line  = pci.device;
-                broadcom_kept[index].where = ((unsigned)pci.bus << 8)
-                                           | ((unsigned)pci.slot << 3)
-                                           | (unsigned)pci.function;
-                broadcom_kept[index].id    = ((unsigned)pci.vendor << 16)
-                                           | pci.device;
-                broadcom_known[index] = true;
-            }
-        }
-
-        if (broadcom_known[index]) {
-            *out = broadcom_kept[index];
-            found = true;
-        }
-
-        spin_unlock(&devices_lock, flags);
-        return found;
+    if (out != NULL && kind == HAL_DEV_INTEL_WIFI && index < WIFI_KEPT) {
+        return keep_bar0(nth_intel_wifi, wifi_kept, wifi_known, index, out);
     }
 
     /* The same for a SATA controller, from its ABAR rather than BAR0. */
@@ -569,6 +582,9 @@ static bool kept_where(unsigned kind, unsigned index, unsigned *where)
     } else if (kind == HAL_DEV_BROADCOM_ETHERNET && index < BROADCOM_KEPT
                && broadcom_known[index]) {
         *where = broadcom_kept[index].where;
+        return true;
+    } else if (kind == HAL_DEV_INTEL_WIFI && index < WIFI_KEPT && wifi_known[index]) {
+        *where = wifi_kept[index].where;
         return true;
     }
 

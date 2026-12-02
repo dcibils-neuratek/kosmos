@@ -202,6 +202,62 @@ struct iwx_context_addrs {
 int iwx_context_info(const struct iwx_context_addrs *a,
                      uint8_t out[IWX_CONTEXT_INFO_BYTES]);
 
+/*------------------------------------------------------ what comes back */
+
+/*
+ * **A receive buffer's packets** (`iwx_rx_pkt`, `struct iwx_rx_packet`):
+ * the chip writes one or more into each 4 KB buffer, each a word of length
+ * and flags, a four-byte header, and its payload, the next one 64 bytes on
+ * (`IWX_FH_RSCSR_FRAME_ALIGN`). A packet whose header is all zeros, or whose
+ * first word is 0x55550000, marks the end.
+ */
+#define IWX_RX_FRAME_INVALID   0x55550000u
+#define IWX_RX_FRAME_ALIGN     0x40u
+#define IWX_RX_HEADER          8u       /* len_n_flags and the header */
+
+struct iwx_rx_packet_view {
+    uint8_t        code, group;         /* IWX_WIDE_ID's two halves */
+    uint8_t        idx, qid;            /* the command it answers, if any */
+    const uint8_t *payload;
+    uint32_t       payload_length;
+};
+
+/*
+ * The packet at `*offset` in a buffer of `room` bytes, and `*offset` moved
+ * to the next one: false at the end of the buffer's packets, or for a
+ * length that would run past the buffer.
+ */
+bool iwx_rx_packet(const uint8_t *buffer, size_t room, size_t *offset,
+                   struct iwx_rx_packet_view *out);
+
+/* The version the file gives a notification, or 0 (`iwx_lookup_notif_ver`). */
+unsigned iwx_firmware_notif_version(const struct iwx_firmware *f,
+                                    uint8_t group, uint8_t cmd);
+
+/*
+ * **The alive notification** (`IWX_ALIVE`, group 0 command 1): the chip
+ * loaded its firmware and says so, with where its error logs are. Its
+ * version is told apart by its size, as `iwx`'s own comment says it must be
+ * before version 5: 116 bytes is v4, 128 v5, 144 v6 and v7.
+ */
+#define IWX_ALIVE_CMD          0x01u
+#define IWX_ALIVE_STATUS_OK    0xCAFEu
+
+struct iwx_alive {
+    unsigned version;                   /* 4 to 7; 6 for v6 and v7 alike */
+    uint16_t status;                    /* IWX_ALIVE_STATUS_OK */
+    uint32_t lmac_major, lmac_minor;
+    uint32_t umac_major, umac_minor;
+    uint32_t lmac_error[2];             /* error_event_table_ptr, each CPU */
+    uint32_t log_event;
+    uint32_t umac_error;                /* error_info_addr */
+    uint32_t sku[3];                    /* zero before v5 */
+};
+
+/* IWX_OK, or IWX_ERR_MALFORMED for a size no version has. */
+int iwx_alive_read(const uint8_t *payload, uint32_t length,
+                   struct iwx_alive *out);
+
 /* The firmware's version as `iwx_fw_version_str` writes it: from major 35
  * the minor in hexadecimal, "77.3cda2a2c.0". */
 void iwx_version_text(uint32_t major, uint32_t minor, uint32_t api,

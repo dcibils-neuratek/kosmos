@@ -46486,3 +46486,50 @@ real file before any of it meets the hardware.
   DQA's bit clear in capability word 0, 0x9def037f.
 - `host`, `images`, `x86-uefi` and `x86-wifi` pass, the image now carrying
   the file.
+
+## 18.1103 W8b: the AX201 brought up to alive
+
+**In short.** 2 December 2026. The second step of the T14's Wi-Fi driver:
+a process that finds the Intel radio, powers it up, hands it its firmware
+and waits for the chip to say it is alive. QEMU has no model of this chip,
+so the bytes are proved on the Mac and the registers only on the T14.
+
+**What.**
+- `DEV_INTEL_WIFI` (10): PCI class 02, subclass 80, vendor Intel, found,
+  sized and switched to MSI once and kept. The Ethernet controllers had
+  two copies of that block in `hal/pc/devices.c`; the three kinds now
+  share one, `keep_bar0`.
+- `user/drivers/net/iwx.c`, init's role 41, started on every PC with the
+  console only. Without a radio it is gone at once. With one it follows
+  `iwx_start_hw` and `iwx_start_fw` register by register: ready, the
+  persistence bit, a reset, power gating for a radio in the chipset, the
+  clock, MSI, then the context info written and the CPU started. On
+  ALIVE it hands the chip its 512 receive buffers and reads the
+  notification off the ring.
+- `iwx_decode.c` gains `iwx_rx_packet`, a receive buffer's packets one by
+  one, and `iwx_alive_read`, the alive told apart by its size.
+- Found while the Packages mockup was drawn, and fixed with this:
+  `Connecting'+E+'` in Packages and four `'+E+'`s in Servers' buttons,
+  from 0.12.187, now an ellipsis.
+
+**Measured and held.** `test_iwx` is 66 checks:
+- a v6 alive laid out field by field reads back its versions, its three
+  error logs and event log, and its SKU; v4's 116 bytes read with no SKU;
+- the second packet in the buffer found 64-byte aligned, an empty header
+  and 0x55550000 each ending the buffer;
+- controls: a length past the buffer and an alive of 120 bytes refused.
+  On the module, the UMAC error log read from 4 bytes on: 1 check failed.
+- The T14's file gives the ALIVE notification version 6, the 144-byte
+  layout.
+- Both architectures build. The whole gate ran for the kernel and HAL
+  change, and failed 7 of 187: the six display suites (`x86-display-1` to
+  `-5`, `x86-virtio-gpu`), "no blue pixels", and `x86-player`, which
+  passed alone. The driver's two lines at every boot - `process 12 (iwx)
+  ended` and `init: the Intel Wi-Fi driver exited cleanly` - pushed the
+  kernel's last blue stage line off the top of the screen at the prompt,
+  where `check_boot_screen` looked for it (the roadmap had named this the
+  day before). Widening the search to the whole screen changed nothing,
+  since no blue was left anywhere. So the harness now takes a second
+  picture as the kernel says `[12/12] userland`, and checks the blue in
+  that one; the background, the text and the full bar are still checked
+  at the prompt.

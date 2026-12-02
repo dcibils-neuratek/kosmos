@@ -1,0 +1,470 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Preferences' System page, reworked. Drawn on 2 December 2026 after Diego
+  asked for "the entire system specs, devices, etc", with macOS's General >
+  About beside it as the reference. docs/prefsystem.md is the feature set
+  and the architecture. The window, sidebar and cards are docs/preferences.html's.
+-->
+<title>Kosmos Preferences - System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7;
+    --ink: #1b2330;
+    --muted: #5b6677;
+    --rule: #dde2ea;
+    --accent: #2a55c9;
+    --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    --w-desk: #3d63b8;
+    --w-side: #f1f2f4;
+    --w-body: #fafafb;
+    --w-card: #ffffff;
+    --w-line: #e0e2e6;
+    --w-ink: #1d1f24;
+    --w-dim: #74787f;
+    --w-sel: #dfe3ea;
+    --w-accent: #2a55c9;
+    --w-head: #ffffff;
+    --w-driven: #2e8b57;
+    --w-none: #9aa0ab;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 16px 80px; }
+
+  h1 { font-family: var(--display); font-size: 30px; letter-spacing: .2px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 30px; max-width: 70ch; }
+  h2 {
+    font-family: var(--display); font-size: 19px;
+    margin: 42px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule);
+  }
+  p { max-width: 74ch; }
+  code { font-family: var(--mono); font-size: .88em; }
+
+  .note {
+    background: var(--card); border: 1px solid var(--rule);
+    border-left: 3px solid var(--accent); border-radius: 8px;
+    padding: 14px 18px; margin: 18px 0;
+  }
+  .note p { margin: 0 0 8px; }
+  .note p:last-child { margin-bottom: 0; }
+
+  /* ---------------------------------------------------- the window */
+
+  .stage {
+    background: var(--w-desk);
+    background-image: radial-gradient(120% 90% at 30% 10%, #5679cc 0%, #3d63b8 45%, #2f4e99 100%);
+    padding: 34px 24px; border-radius: 12px;
+    display: flex; justify-content: center;
+  }
+
+  .win {
+    width: 840px; max-width: 100%;
+    background: var(--w-body); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.2);
+    display: grid; grid-template-columns: 216px 1fr;
+    font-size: 13.5px; color: var(--w-ink);
+  }
+
+  .side {
+    background: var(--w-side); border-right: 1px solid var(--w-line);
+    display: flex; flex-direction: column;
+  }
+  .side-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 12px; height: 46px; }
+  .side-title { font-weight: 600; font-size: 14px; flex: 1; text-align: center; }
+
+  .ico {
+    width: 26px; height: 26px; border-radius: 6px;
+    display: grid; place-items: center; color: var(--w-dim); flex: none;
+  }
+  .ico svg { width: 15px; height: 15px; }
+
+  .cats { padding: 2px 8px 10px; }
+  .cat {
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 10px; border-radius: 7px; color: var(--w-ink); user-select: none;
+  }
+  .cat.on { background: var(--w-sel); font-weight: 500; }
+  .cat svg { width: 15px; height: 15px; flex: none; color: var(--w-dim); }
+  .cat.on svg { color: var(--w-accent); }
+  .cat-gap { height: 12px; }
+
+  .pane { display: flex; flex-direction: column; background: var(--w-body); min-width: 0; }
+  .head {
+    height: 46px; background: var(--w-head); border-bottom: 1px solid var(--w-line);
+    display: flex; align-items: center; padding: 0 10px 0 18px; gap: 8px;
+  }
+  .head .t { flex: 1; font-weight: 600; font-size: 14px; }
+
+  .body { padding: 22px 26px 30px; }
+  .body-inner { max-width: 470px; margin: 0 auto; }
+
+  .grouplabel { font-weight: 600; font-size: 12.5px; margin: 20px 0 7px 3px; }
+
+  .group {
+    background: var(--w-card); border: 1px solid var(--w-line);
+    border-radius: 10px; overflow: hidden;
+  }
+
+  .row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 11px 14px; border-bottom: 1px solid var(--w-line); min-height: 48px;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row .label { flex: 1; min-width: 0; }
+  .row .label b { font-weight: 500; display: block; }
+  .row .label span { color: var(--w-dim); font-size: 12px; display: block; line-height: 1.4; }
+
+  .value { color: var(--w-dim); font-size: 12.5px; text-align: right; flex: none; max-width: 62%; }
+  .value b { color: var(--w-ink); font-weight: 500; display: block; }
+  .value span { display: block; font-size: 12px; }
+
+  .btn {
+    padding: 4px 11px; border: 1px solid var(--w-line); border-radius: 7px;
+    background: #fff; color: var(--w-ink); font-size: 12.5px; flex: none;
+    box-shadow: 0 1px 1px rgba(0,0,0,.04); white-space: nowrap;
+  }
+  .row.buttons { justify-content: flex-end; gap: 8px; min-height: 44px; padding: 8px 14px; }
+
+  .pill {
+    display: inline-block; font-size: 11px; border-radius: 999px;
+    padding: 0 8px; border: 1px solid; line-height: 18px; white-space: nowrap;
+  }
+  .pill.driven { color: var(--w-driven); border-color: var(--w-driven); }
+  .pill.none { color: var(--w-none); border-color: #cfd3da; }
+
+  .thumb { width: 30px; height: 30px; flex: none; display: grid; place-items: center; color: var(--w-dim); }
+  .thumb svg { width: 26px; height: 26px; }
+
+  /* the machine at the top */
+  .hero { text-align: center; padding: 4px 0 18px; }
+  .hero svg { width: 150px; height: 104px; display: block; margin: 0 auto 8px; }
+  .hero .model { font-family: var(--display); font-weight: 600; font-size: 25px; line-height: 1.15; }
+  .hero .maker { color: var(--w-dim); font-size: 12.5px; margin-top: 2px; }
+
+  /* a bar: free space, devices driven */
+  .bar { height: 6px; border-radius: 3px; background: #e6e8ec; overflow: hidden; display: flex; margin-top: 7px; }
+  .bar i { display: block; height: 100%; }
+  .bar .used { background: var(--w-accent); }
+  .bar .drv { background: var(--w-driven); }
+  .bar .nodrv { background: #c9cdd4; }
+
+  .mark {
+    width: 30px; height: 30px; border-radius: 8px; flex: none;
+    background: linear-gradient(135deg, #2a55c9, #6a3fc4);
+    color: #fff; font: 600 15px var(--display); display: grid; place-items: center;
+  }
+
+  .foot { text-align: center; margin-top: 22px; }
+  .foot .btn { display: inline-block; padding: 5px 16px; }
+
+  .callout { font-family: var(--mono); font-size: 10.5px; color: #9aa0ab; padding: 5px 4px 0; }
+
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-family: var(--display); font-weight: 600; }
+
+  @media (max-width: 760px) {
+    .win { grid-template-columns: 1fr; }
+    .side { display: none; }
+    .stage { padding: 16px 8px; }
+    .body { padding: 16px 12px 22px; }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Preferences - System</h1>
+<p class="sub">The System page reworked, after macOS's General &gt; About: the machine at the top, then what
+it is made of, Kosmos, the displays, the storage, the network and the devices, each card with a button to
+where it is set or seen in full. Drawn on 2 December 2026, not built. <code>prefsystem.md</code> has the
+feature set, the architecture and the questions.</p>
+
+<h2>On the ThinkPad T14</h2>
+<p>A laptop, so there is a battery row and its Power... button. The model, processor, memory, graphics,
+Wi-Fi and NVMe are the T14's own (<code>thinkpad.md</code>); the free space, the charge, the uptime and the
+counts of devices are examples.</p>
+
+<div class="stage">
+<div class="win">
+  <div class="side">
+    <div class="side-head">
+      <div class="ico"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg></div>
+      <div class="side-title">Preferences</div>
+      <div class="ico"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg></div>
+    </div>
+    <div class="cats" data-cats></div>
+  </div>
+
+  <div class="pane">
+    <div class="head">
+      <div class="t">System</div>
+      <div class="ico"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8"/></svg></div>
+    </div>
+    <div class="body"><div class="body-inner">
+
+      <div class="hero">
+        <svg viewBox="0 0 150 104" data-pic="laptop"></svg>
+        <div class="model">ThinkPad T14 Gen 2i</div>
+        <div class="maker">Lenovo · 20W1S1Y500</div>
+      </div>
+
+      <div class="group">
+        <div class="row"><div class="label"><b>Name</b></div>
+          <div class="value"><b>KOSMOS</b></div></div>
+        <div class="row"><div class="label"><b>Processor</b></div>
+          <div class="value"><b>Intel Core i5-1145G7</b><span>8 processors · 2.60 GHz</span></div></div>
+        <div class="row"><div class="label"><b>Memory</b></div>
+          <div class="value"><b>16 GB</b><span>3.4 GB in use</span></div></div>
+        <div class="row"><div class="label"><b>Graphics</b></div>
+          <div class="value"><b>Intel Iris Xe Graphics</b><span>the firmware's screen</span></div></div>
+        <div class="row"><div class="label"><b>Battery</b></div>
+          <div class="value"><b>84%, charging</b></div><div class="btn">Power...</div></div>
+        <div class="row"><div class="label"><b>Up for</b></div>
+          <div class="value"><b>2 hours, 14 minutes</b></div></div>
+      </div>
+
+      <div class="grouplabel">Kosmos</div>
+      <div class="group">
+        <div class="row"><div class="mark">K</div>
+          <div class="label"><b>Kosmos 0.12.197</b><span>Nebula on x86-64 · Astra</span></div>
+          <div class="value"><span>build 9d6a9c1e</span><span>2 December 2026</span></div></div>
+        <div class="row buttons"><div class="btn">Licences...</div><div class="btn">About Kosmos...</div></div>
+      </div>
+
+      <div class="grouplabel">Displays</div>
+      <div class="group">
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="20" height="13" rx="1.5"/><path d="M10 22h6M13 18v4"/></svg></div>
+          <div class="label"><b>Built-in screen</b><span>the firmware's screen</span></div>
+          <div class="value"><b>1920 × 1080</b></div></div>
+        <div class="row buttons"><div class="btn">Display Settings...</div></div>
+      </div>
+
+      <div class="grouplabel">Storage</div>
+      <div class="group">
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7l9-4 9 4v12l-9 4-9-4z"/><path d="M4 7l9 4 9-4M13 11v12"/></svg></div>
+          <div class="label"><b>Home</b><span>USB stick, a partition of its own</span>
+            <div class="bar"><i class="used" style="width:19.5%"></i></div></div>
+          <div class="value"><b>1.61 GB free</b><span>of 2 GB</span></div></div>
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="8" width="20" height="10" rx="1.5"/><path d="M6 13h6M17 13h.01M20 13h.01"/></svg></div>
+          <div class="label"><b>Micron CT500P1SSD8</b><span>NVMe · 500 GB</span></div>
+          <div class="value"><span class="pill none">No driver yet</span></div></div>
+        <div class="row buttons"><div class="btn">Drives...</div></div>
+      </div>
+
+      <div class="grouplabel">Network</div>
+      <div class="group">
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10a14 14 0 0120 0M6.5 13.5a9 9 0 0113 0M10 17a4 4 0 016 0M13 20.5h.01"/></svg></div>
+          <div class="label"><b>Intel Wi-Fi 6 AX201</b><span>Wi-Fi</span></div>
+          <div class="value"><span class="pill none">No driver yet</span></div></div>
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 8l10 10-5 4V4l5 4L8 18"/></svg></div>
+          <div class="label"><b>Intel Bluetooth</b><span>Bluetooth</span></div>
+          <div class="value"><b>On</b><span>1 device connected</span></div></div>
+        <div class="row buttons"><div class="btn">Network Settings...</div></div>
+      </div>
+
+      <div class="grouplabel">Devices</div>
+      <div class="group">
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="7" width="12" height="12" rx="1.5"/><path d="M10 3v4M13 3v4M16 3v4M10 19v4M13 19v4M16 19v4M3 10h4M3 13h4M3 16h4M19 10h4M19 13h4M19 16h4"/></svg></div>
+          <div class="label"><b>41 devices</b><span>14 driven · 27 without a driver</span>
+            <div class="bar"><i class="drv" style="width:34%"></i><i class="nodrv" style="width:66%"></i></div></div></div>
+      </div>
+
+      <div class="foot"><div class="btn">This Machine...</div></div>
+
+    </div></div>
+  </div>
+</div>
+</div>
+
+<h2>On the Mac Pro 2013</h2>
+<p>A desktop with no battery: the Battery row is not there at all, and nothing says "no battery". The
+processor, memory, screen and counts are what the Mac Pro showed on 12 November (<code>boot.md</code>); the
+network's address and the free space are examples. The model's name is question 3: Apple's firmware calls it
+MacPro6,1.</p>
+
+<div class="stage">
+<div class="win">
+  <div class="side">
+    <div class="side-head">
+      <div class="ico"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg></div>
+      <div class="side-title">Preferences</div>
+      <div class="ico"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg></div>
+    </div>
+    <div class="cats" data-cats></div>
+  </div>
+
+  <div class="pane">
+    <div class="head">
+      <div class="t">System</div>
+      <div class="ico"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8"/></svg></div>
+    </div>
+    <div class="body"><div class="body-inner">
+
+      <div class="hero">
+        <svg viewBox="0 0 150 104" data-pic="desktop"></svg>
+        <div class="model">Mac Pro (Late 2013)</div>
+        <div class="maker">Apple · MacPro6,1</div>
+      </div>
+
+      <div class="group">
+        <div class="row"><div class="label"><b>Name</b></div>
+          <div class="value"><b>KOSMOS</b></div></div>
+        <div class="row"><div class="label"><b>Processor</b></div>
+          <div class="value"><b>Intel Xeon E5-1620 v2</b><span>8 processors · 3.70 GHz</span></div></div>
+        <div class="row"><div class="label"><b>Memory</b></div>
+          <div class="value"><b>32 GB</b><span>2.9 GB in use</span></div></div>
+        <div class="row"><div class="label"><b>Graphics</b></div>
+          <div class="value"><b>AMD graphics, 2 cards</b><span>the firmware's screen</span></div></div>
+        <div class="row"><div class="label"><b>Up for</b></div>
+          <div class="value"><b>38 minutes</b></div></div>
+      </div>
+
+      <div class="grouplabel">Kosmos</div>
+      <div class="group">
+        <div class="row"><div class="mark">K</div>
+          <div class="label"><b>Kosmos 0.12.197</b><span>Nebula on x86-64 · Astra</span></div>
+          <div class="value"><span>build 9d6a9c1e</span><span>2 December 2026</span></div></div>
+        <div class="row buttons"><div class="btn">Licences...</div><div class="btn">About Kosmos...</div></div>
+      </div>
+
+      <div class="grouplabel">Displays</div>
+      <div class="group">
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="20" height="13" rx="1.5"/><path d="M10 22h6M13 18v4"/></svg></div>
+          <div class="label"><b>Screen</b><span>the firmware's screen</span></div>
+          <div class="value"><b>1720 × 1440</b></div></div>
+        <div class="row buttons"><div class="btn">Display Settings...</div></div>
+      </div>
+
+      <div class="grouplabel">Storage</div>
+      <div class="group">
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 7l9-4 9 4v12l-9 4-9-4z"/><path d="M4 7l9 4 9-4M13 11v12"/></svg></div>
+          <div class="label"><b>Home</b><span>USB stick, a partition of its own</span>
+            <div class="bar"><i class="used" style="width:31%"></i></div></div>
+          <div class="value"><b>1.38 GB free</b><span>of 2 GB</span></div></div>
+        <div class="row buttons"><div class="btn">Drives...</div></div>
+      </div>
+
+      <div class="grouplabel">Network</div>
+      <div class="group">
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="6" width="16" height="13" rx="1.5"/><path d="M9 19v-4h8v4M10 10h1M13 10h1M16 10h1"/></svg></div>
+          <div class="label"><b>Broadcom BCM57762</b><span>Ethernet · driven by tg3</span></div>
+          <div class="value"><b>192.168.1.52</b></div></div>
+        <div class="row buttons"><div class="btn">Network Settings...</div></div>
+      </div>
+
+      <div class="grouplabel">Devices</div>
+      <div class="group">
+        <div class="row"><div class="thumb"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="7" width="12" height="12" rx="1.5"/><path d="M10 3v4M13 3v4M16 3v4M10 19v4M13 19v4M16 19v4M3 10h4M3 13h4M3 16h4M19 10h4M19 13h4M19 16h4"/></svg></div>
+          <div class="label"><b>68 devices</b><span>8 driven · 60 without a driver</span>
+            <div class="bar"><i class="drv" style="width:12%"></i><i class="nodrv" style="width:88%"></i></div></div></div>
+      </div>
+
+      <div class="foot"><div class="btn">This Machine...</div></div>
+
+    </div></div>
+  </div>
+</div>
+</div>
+
+<h2>What each button does</h2>
+<table>
+<tr><th>Button</th><th>What it does</th></tr>
+<tr><td>Power...</td><td>turns this window to the Power page; only on a machine with a battery</td></tr>
+<tr><td>Display Settings...</td><td>turns this window to the Displays page</td></tr>
+<tr><td>Network Settings...</td><td>turns this window to the Network page</td></tr>
+<tr><td>Drives...</td><td>opens the Drives window</td></tr>
+<tr><td>Licences..., About Kosmos...</td><td>open About, at its licences or at the top, as the Licences row does today</td></tr>
+<tr><td>This Machine...</td><td>opens This Machine, every device as a card - the report this page summarises</td></tr>
+</table>
+
+<div class="note">
+<p><b>As it opens</b>, before any driver has answered, Graphics says what the bus calls the card ("Intel display
+controller") and the network rows the bus's names for the adapters; the GPU's model, the free space, the address
+and Bluetooth's state fill their rows on the page's next tick. A row is never empty while it waits.</p>
+<p><b>The Name row</b> is question 1: Kosmos has a machine name only inside the file sharing server today.</p>
+</div>
+
+</div>
+
+<script>
+/* The sidebar, as settings.CATEGORIES has it today. */
+const CATS = [
+  ["Appearance", "M8 2a6 6 0 100 12c1 0 1.5-.6 1.5-1.3 0-.8-.7-1.1-.7-1.8 0-.5.4-.9 1-.9H11a3 3 0 003-3c0-2.8-2.7-5-6-5z"],
+  ["Wallpaper & Screensaver", "M2 3h12v10H2zM2 11l4-4 3 3 2-2 3 3"],
+  ["Magnet", "M2 3h12v10H2zM8 3v10"],
+  ["Displays", "M2 3h12v9H2zM6 14h4"],
+  ["Notifications", "M4 11V7a4 4 0 018 0v4l1 1H3zM7 14h2"],
+  ["Sound", "M3 6v4h2.5L9 13V3L5.5 6zM11.5 6a3 3 0 010 4"],
+  ["Lock", "M4 7h8v7H4zM6 7V5a2 2 0 014 0v2"],
+  ["Power", "M8 2v6M5 4a5 5 0 106 0"],
+  null,
+  ["Network", "M2 6a9 9 0 0112 0M4.5 8.5a5.5 5.5 0 017 0M8 12h.01"],
+  ["Keyboard", "M2 4h12v8H2zM4.5 6.5h.01M7 6.5h.01M9.5 6.5h.01M12 6.5h.01M5 9.5h6"],
+  ["Mouse", "M8 2a4 4 0 014 4v4a4 4 0 01-8 0V6a4 4 0 014-4zM8 2v4"],
+  ["Startup", "M8 2l5 3v6l-5 3-5-3V5z"],
+  ["File types", "M4 2h5l3 3v9H4zM9 2v3h3"],
+  ["Date & Time", "M8 2a6 6 0 100 12A6 6 0 008 2zM8 5v3.2l2 1.2"],
+  null,
+  ["System", "M5 5h6v6H5zM8 2v2M8 12v2M2 8h2M12 8h2"],
+];
+
+document.querySelectorAll("[data-cats]").forEach(el => {
+  el.innerHTML = CATS.map(c => c === null ? `<div class="cat-gap"></div>` :
+    `<div class="cat${c[0] === "System" ? " on" : ""}"><svg viewBox="0 0 16 16" fill="none"
+      stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="${c[1]}"/></svg>${c[0]}</div>`).join("");
+});
+
+/* The machine's picture, as ui.device_picture would draw it: a laptop, or a
+   desktop when the firmware's chassis byte says so (question 2). */
+const PICS = {
+  laptop: `<rect x="27" y="10" width="96" height="62" rx="5" fill="#2b2f36"/>
+           <rect x="32" y="15" width="86" height="52" rx="2" fill="#2a55c9"/>
+           <path d="M38 58 L64 34 L80 48 L92 38 L112 58Z" fill="#5679cc"/>
+           <path d="M12 76 H138 L132 86 H18Z" fill="#3a3f48"/>
+           <rect x="64" y="76" width="22" height="3" rx="1.5" fill="#22262c"/>
+           <circle cx="111" cy="81" r="1.6" fill="#d8323c"/>`,
+  desktop: `<rect x="50" y="8" width="50" height="86" rx="7" fill="#3a3f48"/>
+            <rect x="55" y="13" width="40" height="76" rx="4" fill="#2b2f36"/>
+            <circle cx="75" cy="26" r="5" fill="none" stroke="#8e98aa" stroke-width="1.5"/>
+            <rect x="63" y="40" width="24" height="2" rx="1" fill="#5b6677"/>
+            <rect x="63" y="45" width="24" height="2" rx="1" fill="#5b6677"/>
+            <rect x="63" y="50" width="24" height="2" rx="1" fill="#5b6677"/>
+            <circle cx="75" cy="80" r="1.6" fill="#7fbf7f"/>
+            <rect x="44" y="94" width="62" height="4" rx="2" fill="#8e98aa"/>`,
+};
+document.querySelectorAll("[data-pic]").forEach(s => { s.innerHTML = PICS[s.dataset.pic]; });
+</script>
+</body>
+</html>

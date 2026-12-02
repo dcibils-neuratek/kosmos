@@ -1999,6 +1999,15 @@ void syscall_dispatch(struct syscall_frame *sc);
 #define DEV_AMD_GPU          8u
 #define DEV_AMD_VRAM         9u
 
+/*
+ * **An Intel Wi-Fi radio** (`docs/wifi.md` W8): `base` and `size` its
+ * first BAR, `intid` the interrupt it raises (MSI), `where` its place on
+ * PCI, `line` its device identifier and `id` vendor << 16 | device. The
+ * T14's AX201 is 8086:a0f0; which chip that is, and its firmware, is
+ * `iwx_decode.c`'s to say.
+ */
+#define DEV_INTEL_WIFI      10u
+
 struct dev_info {
     uint32_t kind;
     uint32_t intid;         /* for SYS_IRQ_CLAIM */

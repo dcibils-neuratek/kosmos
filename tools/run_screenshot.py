@@ -1059,7 +1059,7 @@ def started(guest, windows=1, seconds=25):
     raise Failure(f"waited {seconds}s and {windows} window(s) never appeared.")
 
 
-def check_boot_screen(geometry, data):
+def check_boot_screen(geometry, data, stages):
     """Phase one: what the kernel drew while booting.
 
     The kernel narrates its ten stages onto the framebuffer through the same
@@ -1096,17 +1096,20 @@ def check_boot_screen(geometry, data):
         )
     checks += 1
 
-    # Blue text somewhere in the log: the banner if it is still on screen,
-    # and the [n/12] on every stage line regardless.
+    # Blue text in the stage lines, `[n/12]`, in `stages`: a picture taken
+    # as the kernel says its last stage, while they are still on the screen.
     #
-    # Not "on the first row" any more. The boot narration outgrew the screen
-    # when every stage started explaining what it is for, so it scrolls and
-    # the banner is gone by the time the prompt appears - which is correct
-    # behaviour and used to fail this check.
-    if find_colour(at, title, 0, 0, 200, 400) is None:
+    # It used to look in the picture taken at the prompt, and the stage lines
+    # are one line from scrolling out of that one (`roadmap.md`, `testing.md`
+    # 18.1103): any new line said at every boot - the Intel Wi-Fi driver
+    # starting and finding no card - failed seven suites. The rest of the
+    # checks stay on the prompt's picture, where the bar is full.
+    _, _, stage_at = pixel_reader(stages)
+    if find_colour(stage_at, title, 0, 0, width, height - 48) is None:
         raise Failure(
-            "no blue pixels anywhere in the boot log. Either the console "
-            "never attached to the screen or the channel order is wrong."
+            "no blue pixels in the stage lines as the last stage began. "
+            "Either the console never attached to the screen or the "
+            "channel order is wrong."
         )
     checks += 1
 
@@ -11530,9 +11533,12 @@ def main():
     try:
         guest = Guest(args.image, args.timeout)
 
-        # The prompt, not the display stage: the progress bar is only full
-        # once every stage has run, and the point of checking it is that it
-        # reaches the end.
+        # The stage lines' picture first, as the last stage begins, while
+        # they are on the screen; then the prompt, because the progress bar
+        # is only full once every stage has run, and the point of checking
+        # it is that it reaches the end.
+        guest.wait_for("[12/12] userland", "reached the last boot stage")
+        stages = guest.screendump()
         guest.wait_for(PROMPT, "reached the shell prompt")
 
         found = GEOMETRY.search(guest.seen)
@@ -11545,7 +11551,7 @@ def main():
             )
 
         reported = f"{found.group(1)}x{found.group(2)}"
-        splash_checks = check_boot_screen(reported, guest.screendump())
+        splash_checks = check_boot_screen(reported, guest.screendump(), stages)
 
         guest.type(DRAW)
 
