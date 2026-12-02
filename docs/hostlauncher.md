@@ -22,7 +22,12 @@ first, this Mac has Swift and no Rust, and the core - settings to a QEMU
 command line, finding QEMU, releases and downloads - is plain Swift with
 no window in it, so a Windows version can follow its shapes. Unsigned
 while it is tried (decision 4 as recommended), a universal binary in a
-zip on a GitHub release of its own. Being built. The mockup is `docs/hostlauncher.html` and the diagram is
+zip on a GitHub release of its own. Built as Kosmos Launcher 0.1.0 and
+released as `launcher-v0.1.0` the same day; on Diego's iMac, "the launcher
+works perfectly!". Then "yes do the windows version": C# on .NET 8 and
+WPF in `host/launcher-windows/`, the same core's shapes, QEMU the person's
+own, WHPX when Windows Hypervisor Platform is on; first tried on the T14
+under Windows 11 Pro. The mockup is `docs/hostlauncher.html` and the diagram is
 `docs/hostlauncher-architecture.png`, drawn from
 `docs/hostlauncher-architecture.html`.
 

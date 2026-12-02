@@ -46774,3 +46774,23 @@ still feeding sound at 559 of 775 periods: the margin was always this thin
 (`roadmap.md`, *Video's sound fed by its window*). `make shot` failed as it
 has since 20 November (*`make shot` arranges no windows*). Pushed with both
 recorded, for the launcher's release.
+
+Diego, the same evening, on his iMac from the release: "the launcher works
+perfectly!" - the first time a person pressed its buttons.
+
+## 18.1111 The dated screenshot again, and a serial line that goes quiet
+
+0.12.207. `make shot` had failed since 20 November: "tile did not arrange
+all 22 windows: it said nothing in five minutes". It looked like a hang in
+the window manager at a different start each time - after Maps, after
+Sandboxes when Maps was taken out, after Servers when a 28-byte argument
+was shortened. So it was not a length or a count. A probe added to the
+failure path asked the machine over Telnet: every window was open, Flight's
+included, `tile` had run and gone, the window manager was running and the
+rest blocked as they should be. The serial line had stopped carrying the
+guest's lines partway through, and the harness waits on the serial line.
+
+`run_gallery.py` now asks `log tile` by Telnet every five seconds as well as
+reading the serial line. The picture: `2026-12-02-1549-fcd14103.png`, all
+twenty-two windows tiled, and its Liquid Glass twin. Why the serial line
+goes quiet is on the roadmap (*The serial line goes quiet under load*).

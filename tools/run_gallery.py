@@ -21,6 +21,7 @@ Usage: run_gallery.py <image> --out <file.png> [--geometry 1920x1080]
 
 import argparse
 import os
+import re
 import struct
 import sys
 import time
@@ -335,17 +336,43 @@ def main():
         # polled for - six checks that go stale independently - so the settle
         # stays, after the arrangement rather than instead of it.
         #
+        #
+        # **And `tile`'s answer asked of the machine's log, as well as read off
+        # the serial line.** On 2 December 2026 the serial line stopped
+        # carrying the guest's lines partway through the starts - every window
+        # open, `tile` done and gone, and its "tile: 22" in the log and never
+        # on the serial - so the picture had failed since 20 November as "it
+        # said nothing in five minutes" (`roadmap.md`, *The serial line goes
+        # quiet*). Telnet asks `log tile` every few seconds.
+        #
         deadline = time.monotonic() + 300
+        told, asked, probe = "", 0.0, None
 
-        while "tile: " not in guest.seen and time.monotonic() < deadline:
+        while ("tile: " not in guest.seen and "tile: " not in told
+               and time.monotonic() < deadline):
             time.sleep(1.0)
             guest._read_available()
 
-        arranged = [int(l.split()[1]) for l in guest.seen.splitlines()
+            if time.monotonic() - asked > 5:
+                asked = time.monotonic()
+                try:
+                    import run_servers as S
+                    probe = probe or S.connect(telnet, seconds=5)
+                    said = probe.run("log tile").decode(errors="replace")
+                    told = "\n".join(re.sub(r"^\[[\d.]+\]\s*", "", l)
+                                     for l in said.replace("\r", "").splitlines())
+                except Exception:
+                    probe = None
+
+        if probe:
+            probe.close()
+
+        lines = guest.seen.splitlines() + told.splitlines()
+        arranged = [int(l.split()[1]) for l in lines
                     if l.startswith("tile: ") and l.split()[1].isdigit()]
 
         if not arranged or arranged[-1] < len(GALLERY) - 1:
-            said = [l for l in guest.seen.splitlines() if l.startswith("tile: ")]
+            said = [l for l in lines if l.startswith("tile: ")]
             opened = [l.split(" at ")[0][len("wm: window "):] for l in guest.seen.splitlines()
                       if l.startswith("wm: window ") and " at " in l]
             trouble = [l for l in guest.seen.splitlines()

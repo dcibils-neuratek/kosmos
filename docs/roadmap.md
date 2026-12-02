@@ -14089,12 +14089,17 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   on a small rented Linux machine at port 6697, which Diego sets up (C5);
   Cloudflare would need our own ircd and WebSocket-only clients (W1, only
   if chosen). C1-C5 in Release 1; the home server, `ircd` (S1-S3), after.
-- **`make shot` arranges no windows** (found 2 December 2026, at 0.12.206):
-  the gallery starts every window up to Maps, and Sandboxes, Automations,
-  Fractal, Flight and `tile` never start, so `tile` "said nothing in five
-  minutes". No dated screenshot has been made since 20 November; the
-  pushes since went without one. To be found and fixed before the next
-  push.
+- DONE 0.12.207: **`make shot` arranges no windows** (found 2 December
+  2026): nothing hung. Probed over Telnet at the "hang", every window was
+  open and `tile` had finished; its "tile: 22" was in the log and never on
+  the serial line, which had stopped carrying the guest's lines. The
+  gallery asks `log tile` by Telnet as well now, and the first picture
+  since 20 November was taken.
+- **The serial line goes quiet under load** (found 2 December 2026, by the
+  above): with twenty-two windows starting, the x86 guest's serial output
+  stops partway while the machine runs on and its log keeps everything.
+  Every suite that waits on a serial line is exposed to it. Find where the
+  console's copy to the UART stops.
 - **Video's sound fed by its window, under load** (found 2 December 2026):
   `x86-film-load` fails or passes with an 11-byte change to `video.lua`,
   whatever the bytes say. The window keeps handing the kit sound until
