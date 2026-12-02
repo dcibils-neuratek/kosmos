@@ -191,18 +191,26 @@ bool smbios_system(const uint8_t *table, size_t length,
 {
     const uint8_t *at = table;
     const uint8_t *end;
+    bool named = false;
 
     if (table == NULL || out == NULL) {
         return false;
     }
 
     end = table + length;
+    out->chassis = 0;
 
     /*
      * Structure by structure. Each is a four-byte header - type, length of
      * the formatted area, handle - then the formatted area, then its string
      * set. The length covers only the formatted area, so the only way to the
      * next structure is to find the NUL pair that ends this one's strings.
+     *
+     * **On past System Information, for the chassis**: type 3 usually
+     * follows type 1 and may come before it, so the walk stops only when it
+     * has both, at the end-of-table structure, or at the end of the bytes.
+     * A malformed structure stops it too, and what was found before it
+     * stands.
      */
     while (end - at >= 4) {
         uint8_t type      = at[0];
@@ -211,7 +219,7 @@ bool smbios_system(const uint8_t *table, size_t length,
         const uint8_t *s;
 
         if (formatted < 4 || formatted > end - at) {
-            return false;
+            return named;
         }
 
         set = at + formatted;
@@ -220,7 +228,7 @@ bool smbios_system(const uint8_t *table, size_t length,
         }
 
         if (end - s < 2) {
-            return false;               /* strings with no end, in reach */
+            return named;               /* strings with no end, in reach */
         }
 
         /*
@@ -229,23 +237,37 @@ bool smbios_system(const uint8_t *table, size_t length,
          * hold a field has no string for it; 2.0's type 1 is eight bytes and
          * has all three.
          */
-        if (type == 1) {
+        if (type == 1 && !named) {
             string_at(set, s + 1, formatted > 0x04 ? at[0x04] : 0,
                       out->manufacturer, sizeof(out->manufacturer));
             string_at(set, s + 1, formatted > 0x05 ? at[0x05] : 0,
                       out->product, sizeof(out->product));
             string_at(set, s + 1, formatted > 0x06 ? at[0x06] : 0,
                       out->version, sizeof(out->version));
+            named = true;
+        }
+
+        /*
+         * Chassis Information. Its type at 05h, a byte: bits 6:0 the kind
+         * of case, 01h-24h (DSP0134 7.4.1), and bit 7 whether it has a lock,
+         * which is not the kind and is taken off. The first type 3 is the
+         * machine's; a second describes a chassis inside or beside it.
+         */
+        if (type == 3 && out->chassis == 0 && formatted > 0x05) {
+            out->chassis = (uint8_t)(at[0x05] & 0x7F);
+        }
+
+        if (named && out->chassis != 0) {
             return true;
         }
 
         /* End-of-table, type 127: whatever follows is not the table's. */
         if (type == 127) {
-            return false;
+            return named;
         }
 
         at = s + 2;
     }
 
-    return false;
+    return named;
 }

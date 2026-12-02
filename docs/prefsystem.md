@@ -11,7 +11,7 @@ Report... at the bottom.
 
 This is the feature set and the architecture. `prefsystem.html` is the page
 as it would look, on the ThinkPad T14 and on the Mac Pro 2013, and
-`prefsystem-architecture.png` is what it stands on. Nothing here is built.
+`prefsystem-architecture.png` is what it stands on. Built in 0.12.201 (`testing.md` 18.1105).
 
 ## What the page shows today
 

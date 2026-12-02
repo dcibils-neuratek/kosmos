@@ -5358,6 +5358,14 @@ end
 --   usb       a USB socket            mouse     a mouse
 --   keyboard  a keyboard              plug      a plug
 --
+-- and the machine itself, with no tile behind it - This Machine's header
+-- and Preferences' System page (`docs/prefsystem.md`), which choose one by
+-- `hardware.kind`:
+--
+--   screen    a screen on its stand   laptop    a laptop, open
+--   desktop   an upright case         tower     a tall case, its bays
+--   small     a small box on the desk
+--
 -- and anything else - a device with no driver, a kind with no picture - a
 -- dim chip with `label` on it, the short word its card gives it ("ME",
 -- "SMB"). Drawn at any size; the proportions are the drawing's at 44.
@@ -5372,6 +5380,80 @@ function ui.device_picture(g, x, y, size, kind, label, maker)
   local function tile()
     g:fill_round(x, y, s, s, PICTURE_TILE, at(9))
     g:frame_round(x, y, s, s, PICTURE_EDGE, at(9))
+  end
+
+  if kind == "screen" then
+    -- This Machine's screen on its stand, moved here from its header.
+    g:fill_round(x, y + s // 10, s, s * 6 // 10, 0xff3c4556, 6)
+    g:fill_round(x + 4, y + s // 10 + 4, s - 8, s * 6 // 10 - 8, 0xff1f3554, 3)
+    g:fill(x + s * 4 // 10, y + s * 7 // 10, s * 2 // 10, s // 8, 0xff6b768a)
+    g:fill_round(x + s * 3 // 10, y + s * 8 // 10, s * 4 // 10, s // 12, 0xff8e98aa, 2)
+    return
+  end
+
+  if kind == "laptop" then
+    -- The lid, its screen and a hill on it; then the base, a row at a
+    -- time, narrower towards the front, with its notch and TrackPoint.
+    g:fill_round(x + at(7), y + at(5), at(30), at(21), 0xff2b2f36, at(2))
+    g:fill_round(x + at(9), y + at(7), at(26), at(17), 0xff2a55c9, 1)
+
+    -- A hill on the screen, widening a row at a time.
+    local rows = math.max(1, at(9))
+
+    for i = 0, rows - 1 do
+      local half = (i + 1) * at(10) // rows
+      g:fill(x + at(20) - half, y + at(15) + i, 2 * half, 1, 0xff5679cc)
+    end
+
+    local deep = math.max(2, at(4))
+
+    for i = 0, deep - 1 do
+      local inset = at(2) * i // deep
+      g:fill(x + at(2) + inset, y + at(26) + i, s - at(4) - 2 * inset, 1, 0xff3a3f48)
+    end
+
+    g:fill_round(x + at(19), y + at(26), at(6), math.max(1, at(1)), 0xff22262c, 1)
+    g:fill_round(x + at(32), y + at(27), math.max(2, at(1)), math.max(2, at(1)), 0xffd8323c, at(1))
+    return
+  end
+
+  if kind == "desktop" or kind == "tower" then
+    -- An upright case: narrower for a desktop, wider and with drive bays
+    -- for a tower, a power button at the top and a light at the foot.
+    local wide = kind == "tower" and at(22) or at(16)
+    local left = x + (s - wide) // 2
+    local top, tall = y + at(2), at(37)
+
+    g:fill_round(left, top, wide, tall, 0xff3a3f48, at(3))
+    g:fill_round(left + at(2), top + at(2), wide - at(4), tall - at(4), 0xff2b2f36, at(2))
+    g:frame_round(left + wide // 2 - at(2), top + at(4), at(4), at(4), 0xff8e98aa, at(2))
+
+    if kind == "tower" then
+      for i = 0, 1 do
+        g:fill_round(left + at(4), top + at(11) + i * at(5), wide - at(8), at(3), 0xff4a5160, 1)
+      end
+    end
+
+    for i = 0, 2 do
+      g:fill(left + at(5), top + at(22) + i * at(3), wide - at(10), math.max(1, at(1)), 0xff5b6677)
+    end
+
+    g:fill_round(left + wide // 2 - 1, top + tall - at(5), math.max(2, at(1)), math.max(2, at(1)),
+                 0xff7fbf7f, at(1))
+    g:fill_round(left - at(2), top + tall, wide + at(4), math.max(2, at(2)), 0xff8e98aa, at(1))
+    return
+  end
+
+  if kind == "small" then
+    -- A small box on the desk: low and wide, its button and its light.
+    g:fill_round(x + at(6), y + at(15), at(32), at(14), 0xff3a3f48, at(3))
+    g:fill_round(x + at(8), y + at(17), at(28), at(10), 0xff2b2f36, at(2))
+    g:frame_round(x + at(10), y + at(20), at(4), at(4), 0xff8e98aa, at(2))
+    g:fill(x + at(17), y + at(21), at(12), math.max(1, at(1)), 0xff5b6677)
+    g:fill(x + at(17), y + at(23), at(12), math.max(1, at(1)), 0xff5b6677)
+    g:fill_round(x + at(32), y + at(21), math.max(2, at(1)), math.max(2, at(1)), 0xff7fbf7f, at(1))
+    g:fill_round(x + at(9), y + at(29), at(26), math.max(2, at(1)), 0xff8e98aa, at(1))
+    return
   end
 
   if kind == "cpu" or kind == "gpu" then

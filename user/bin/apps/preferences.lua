@@ -39,6 +39,7 @@ local clock = use("/Kosmos/Libraries/clock.lua")
 local types = use("/Kosmos/Libraries/filetypes.lua")
 local notify = use("/Kosmos/Libraries/notify.lua")
 local backlight_ok, backlight = pcall(use, "/Kosmos/Libraries/backlight.lua")
+local devices = use("/Kosmos/Libraries/devices.lua")
 local theme = ui.theme
 
 --
@@ -254,6 +255,7 @@ local rebuild                      -- forward, so the list can call it
 -- How far down the page is scrolled, and how tall it is (`page:wheel`).
 local scroll, page_h = 0, 0
 local row_at = {}                   -- each row's top on the page, by its key
+local pinned_row                    -- the row `--row` keeps at the top (below)
 
 -- Taken hold of like the header beside it, in a look with no title bars:
 -- one band across the top of the window, as `docs/nochrome.html` draws it.
@@ -1202,6 +1204,50 @@ local function opener_for(it, x, y)
   return v
 end
 
+--
+-- **A button that goes somewhere** (`docs/prefsystem.md`): it opens the
+-- window its row is about - `program`, with `args` - or, with `page`,
+-- turns this window to that page, as the sidebar would, so Display
+-- Settings… on the System page is the Displays page and not a second copy.
+--
+local function turn_to(id)
+  showing, scroll = id, 0
+  side.selected = id
+  print("preferences: turned to " .. tostring(id))
+  rebuild()
+end
+
+local function go(b)
+  print("preferences: pressed " .. tostring(b[1] or b.text))
+
+  if b.page then
+    turn_to(b.page)
+  else
+    fs.send("/Running/wm", { type = "launch", program = b.program, args = b.args })
+  end
+end
+
+-- A row of such buttons, right to left as they are listed: the System
+-- page's Licences… and About Kosmos…, its Display Settings… and Drives….
+local function page_buttons(list)
+  local row = ui.view{ x = 0, y = 0, w = 0, h = 26 }
+  local bx = 0
+
+  row.pressed = {}
+
+  for _, b in ipairs(list) do
+    local btn = ui.button{ x = bx, y = 0, w = gfx.measure(b[1]) + 28, h = 26,
+                           text = b[1], on_click = function() go(b) end }
+
+    row:add(btn)
+    row.pressed[#row.pressed + 1] = { text = b[1], view = btn }
+    bx = bx + btn.w + 8
+  end
+
+  row.w = bx - 8
+  return row
+end
+
 local function control_for(it, x, y, changed)
   --
   -- **The Lock page's own rows.** The password's buttons are the window
@@ -1438,14 +1484,22 @@ local function control_for(it, x, y, changed)
                       on_change = function(_, v) backlight.set(v) end }
   end
 
-  -- A button that opens the window a row is about.
-  if it.kind == "open" then
-    return ui.button{ x = x, y = y, text = "Open",
-                      on_click = function()
-                        fs.send("/Running/wm", { type = "launch",
-                                             program = it.program })
-                      end }
+  --
+  -- A button that opens the window a row is about - "Open", or the words
+  -- the row gives it ("Power…") - or turns to the page it names.
+  --
+  if it.kind == "open" or it.kind == "foot" then
+    local text = it.button or "Open"
+    local btn = ui.button{ x = x, y = y, text = text,
+                           on_click = function()
+                             go{ text, program = it.program, page = it.page, args = it.args }
+                           end }
+
+    btn.pressed = { { text = text, view = btn, self = true } }
+    return btn
   end
+
+  if it.kind == "buttons" then return page_buttons(it.buttons or {}) end
 
   --
   -- **The time zone, as a stepper**: thirty-seven offsets are a menu taller
@@ -1556,25 +1610,13 @@ end
 -- the word a `boot` setting needs.
 --
 --
--- What the machine is, read once: the About rows and nothing else.
---
--- `sys.build()` for the version, `hardware.name(sys.info())` for what the
--- machine calls itself and `/Devices/memory` for its size - the same three doors
--- `neofetch` reads, so the two programs cannot disagree about what this
--- machine is. A second way of asking would be a second answer eventually.
+-- The facts the other pages show, read at each build of a page: the
+-- screen's size, the sound, the time, the network card. The System page's
+-- are `read_machine`'s, below, which keeps them on the window's tick.
 --
 local function facts()
-  local b = sys.build() or {}
-  local mem = fs.read("/Devices/memory") or {}
-  local info = sys.info() or {}
   local screen = fs.read("/Devices/screen") or {}
-  local out = {
-    version = tostring(b.version or "?"),
-    -- The firmware's name for it, or the board's where there is no
-    -- firmware table to ask - as About and `neofetch` fall back.
-    machine = tostring(hardware.name(info) or b.platform or "this machine"),
-    memory = ("%d MB, %d free"):format(mem.total_mb or 0, mem.free_mb or 0),
-  }
+  local out = {}
 
   out.resolution = (screen.width and screen.width > 0)
                    and ("%d × %d"):format(screen.width, screen.height)
@@ -1586,13 +1628,6 @@ local function facts()
               or ("%d Hz · %s"):format(fmt.rate, (fmt.channels == 2)
                                         and "stereo"
                                         or (fmt.channels .. " channels"))
-
-  local present = info.cpus_present or info.cpus or 1
-  local using = info.cpus or 1
-
-  out.processors = (present == using)
-                   and ("%d"):format(present)
-                   or ("%d of %d"):format(using, present)
 
   out.now = clock.now() and ("%s · %s"):format(clock.date_string(clock.now()),
                                                 clock.time_string(clock.now()))
@@ -1615,6 +1650,330 @@ local function facts()
   out.net_gateway = card and ipv4.given(net.gateway) and ipv4.text(net.gateway) or "none"
 
   return out
+end
+
+--
+-- **The System page's facts: what this machine is** (`docs/prefsystem.md`).
+--
+-- Read here, from the doors This Machine reads - `devices.read` for every
+-- device and whether a driver has it, `hardware.model` for the machine's
+-- name, `drivelist` for the drives - so the page and the report cannot
+-- call a thing two names. Returns `{ facts, rows, ... }`: `facts` the
+-- fixed rows' values (Processor, Memory, Graphics, Up for), `rows` one
+-- list for each `kind = "rows"` place holder in `settings.lua`, each row
+-- `{ label, note, text, sub, thumb, chip, bar, dim, button, page }`.
+--
+-- **In two passes**, because a window draws what it has already heard
+-- (CLAUDE.md): `"kernel"` asks only Nebula and `/Devices`, which answer
+-- from what they hold, and paints the page as it opens; `"full"`, on the
+-- page's first tick and every ten seconds after, asks the drivers too -
+-- the GPU's model, the drives and their free space, the address, Wi-Fi's
+-- and Bluetooth's state. `"light"`, every two seconds between, reads again
+-- only what moves: the memory in use, the battery and the uptime.
+--
+local machine                       -- the last reading, nil until the page is shown
+local machine_full_at, machine_light_at = 0, 0
+
+local function optional(path)
+  local ok, m = pcall(use, path)
+
+  return ok and type(m) == "table" and m or nil
+end
+
+-- Memory as a person says it: 16 GB, 3.4 GB, 512 MB.
+local function memory_words(mb)
+  if mb >= 1024 then
+    local g = mb / 1024
+
+    return (g >= 10 or g == math.floor(g)) and ("%.0f GB"):format(g)
+           or ("%.1f GB"):format(g)
+  end
+
+  return ("%d MB"):format(mb)
+end
+
+--
+-- What draws the screen: a GPU's driver where one has it, or where the
+-- board's own words say it came from - virtio-gpu, QEMU's ramfb, or the
+-- screen the firmware handed over.
+--
+local GPU_DRIVERS = { intelgpu = "the Intel driver", amdgpu = "the AMD driver" }
+
+local function drawn_by(info, gpus)
+  for _, d in ipairs(gpus or {}) do
+    if d.driven and GPU_DRIVERS[d.driver] then return GPU_DRIVERS[d.driver] end
+  end
+
+  local source = tostring(info.screen_source or "")
+
+  if source:find("^virtio%-gpu") then return "virtio-gpu" end
+  if source:find("^ramfb") then return "QEMU's ramfb" end
+  if source ~= "" then return "the firmware's screen" end
+
+  return nil
+end
+
+local ARCH_WORDS = { ["x86-64"] = "x86-64", aarch64 = "AArch64" }
+
+local function build_date(text)
+  local y, m, d = tostring(text or ""):match("^(%d+)-(%d+)-(%d+)$")
+
+  if not y then return text end
+
+  return ("%d %s %d"):format(tonumber(d), clock.FULL_MONTHS[tonumber(m)] or m, tonumber(y))
+end
+
+-- The rows that move, read again on every pass.
+local function moving(m)
+  local mem = fs.read("/Devices/memory") or {}
+  local battery = fs.read("/Devices/battery")
+  local hz = m.counter_hz
+
+  m.facts.memory = mem.total_mb
+                   and { text = memory_words(mem.total_mb),
+                         sub = memory_words(mem.total_mb - (mem.free_mb or 0)) .. " in use" }
+                   or { text = "Not known" }
+  m.facts.uptime = { text = (hz and hz > 0) and clock.span(sys.ticks() // hz) or "Not known" }
+
+  -- The battery, only where there is one: no row says there is none.
+  m.rows.battery = {}
+
+  if battery and battery.present == 1 and battery.percent then
+    m.rows.battery[1] = { label = "Battery",
+                          text = ("%d%%%s"):format(battery.percent,
+                                                   battery.charging and ", charging" or ""),
+                          button = "Power…", page = "power" }
+  end
+
+  m.battery = battery
+end
+
+local function read_machine(pass, before)
+  if pass == "light" and before then
+    moving(before)
+    return before
+  end
+
+  local full = pass == "full"
+  local info = sys.info() or {}
+  local b = sys.build() or {}
+  local cpu = fs.read("/Devices/cpu") or {}
+  local list, counts = devices.read(not full and "kernel" or nil)
+  local m = { pass = pass, facts = {}, rows = {}, counter_hz = cpu.counter_hz }
+  local by = {}
+
+  for _, d in ipairs(list) do
+    by[d.group] = by[d.group] or {}
+    table.insert(by[d.group], d)
+  end
+
+  moving(m)
+
+  -- The machine at the top: its picture, its model, its maker and code.
+  local named = hardware.model(info) or {}
+
+  m.kind = hardware.kind(info, m.battery)
+  m.chassis = info.machine_chassis or 0
+  m.model = (named.model and named.model ~= "") and named.model
+            or tostring(b.platform or "This machine")
+
+  local maker = {}
+
+  if named.maker and named.maker ~= "" then maker[#maker + 1] = named.maker end
+  if named.code and named.code ~= "" then maker[#maker + 1] = named.code end
+  m.maker = table.concat(maker, " \u{b7} ")
+
+  -- Processor: its name, how many are in use, and its rated speed.
+  local p = (by.Processor or {})[1] or {}
+  local present = info.cpus_present or p.present or 1
+  local using = info.cpus or present
+  local count = (using == present)
+                and ("%d processor%s"):format(present, present == 1 and "" or "s")
+                or ("%d of %d processors"):format(using, present)
+
+  m.facts.processor = { text = p.name or "Processor",
+                        sub = p.rated and (count .. " \u{b7} " .. p.rated) or count }
+
+  -- Graphics: the GPU by its model, and what draws the desktop.
+  local gpus = by.Graphics or {}
+  local drawer = drawn_by(info, gpus)
+
+  if #gpus > 1 then
+    local first = gpus[1].maker
+
+    m.facts.graphics = { text = ("%s, %d cards"):format(first and (first .. " graphics") or "Graphics", #gpus),
+                         sub = drawer }
+  elseif #gpus == 1 then
+    m.facts.graphics = { text = gpus[1].name, sub = drawer }
+  else
+    m.facts.graphics = { text = "None found", sub = drawer }
+  end
+
+  -- Kosmos: the version, Nebula on which architecture, the build.
+  m.rows.kosmos = { {
+    label = "Kosmos " .. tostring(b.version or "?"),
+    note = ("Nebula on %s \u{b7} Astra"):format(ARCH_WORDS[cpu.arch] or tostring(cpu.arch or "?")),
+    thumb = "kosmos", dim = true,
+    text = "build " .. tostring(b.build or "?"), sub = build_date(b.date),
+  } }
+
+  -- Displays: the screen, its size and what drives it.
+  local screen = fs.read("/Devices/screen") or {}
+
+  m.rows.displays = {}
+  if screen.width and screen.width > 0 then
+    m.rows.displays[1] = { label = m.kind == "laptop" and "Built-in screen" or "Screen",
+                           note = drawer, thumb = "screen",
+                           text = ("%d \u{d7} %d"):format(screen.width, screen.height) }
+  else
+    m.rows.displays[1] = { label = "No screen" }
+  end
+
+  --
+  -- Storage: Home and its free space as a bar, then every other drive,
+  -- then a disk controller Kosmos has no driver for. The drives are the
+  -- drivers' to say, so they arrive on the full pass.
+  --
+  m.rows.storage = {}
+
+  local undriven_storage = {}
+
+  for _, d in ipairs(by.Storage or {}) do
+    if not d.driven and d.id:match("^pci:") then
+      undriven_storage[#undriven_storage + 1] = { label = d.name, note = d.detail, chip = d.label,
+                                                  text = "No driver yet", dim = true }
+    end
+  end
+
+  if full then
+    local drivelist = optional("/Kosmos/Libraries/drivelist.lua")
+    local drives = drivelist and drivelist.drives() or {}
+    local home_drive
+
+    for _, drive in ipairs(drives) do
+      for _, v in ipairs(drive.volumes or {}) do
+        if drivelist.is_home(v) then home_drive = drive end
+      end
+    end
+
+    -- A /Home on no partition a boot word names is the machine's own disk.
+    if not home_drive then
+      for _, drive in ipairs(drives) do
+        if drive.kind == "Internal drive" then home_drive = drive end
+      end
+    end
+
+    local sb = fs.read("/Home/.super")
+    local home = { label = "Home", thumb = (home_drive and home_drive.kind == "USB stick") and "stick" or "ssd",
+                   note = home_drive and home_drive.kind or nil }
+
+    if sb and sb.present and sb.formatted and (sb.blocks or 0) > 0 then
+      local block = sb.block_size or 4096
+      local bytes = sb.blocks * block
+
+      if sb.free_blocks then
+        local free = sb.free_blocks * block
+
+        home.text = files.size(free) .. " free"
+        home.sub = "of " .. files.size(bytes)
+        home.bar = { { (bytes - free) / bytes, "used" } }
+      else
+        home.text = files.size(bytes)
+      end
+    else
+      home.note, home.text, home.dim = "In memory", "Not kept", true
+    end
+
+    m.rows.storage[1] = home
+
+    for _, drive in ipairs(drives) do
+      if drive ~= home_drive then
+        m.rows.storage[#m.rows.storage + 1] = {
+          label = drive.name, thumb = drive.kind == "USB stick" and "stick" or "ssd",
+          note = ("%s \u{b7} %s"):format(drive.kind, files.size(drive.bytes or 0)) }
+      end
+    end
+  end
+
+  for _, r in ipairs(undriven_storage) do m.rows.storage[#m.rows.storage + 1] = r end
+
+  --
+  -- Network: every adapter the bus has, its state - its address, Wi-Fi's
+  -- network - or "No driver yet"; and Bluetooth, On or Off. The address
+  -- and the radios are the drivers' to say, on the full pass.
+  --
+  m.rows.network = {}
+
+  local wifi_state = full and optional("/Kosmos/Libraries/wifi.lua")
+
+  wifi_state = wifi_state and wifi_state.state() or nil
+
+  for _, d in ipairs(by.Network or {}) do
+    local wireless = d.label == "WLAN"
+    local r = { label = d.name, thumb = (not wireless) and d.driven and "port" or nil,
+                chip = wireless and "WLAN" or d.label,
+                note = (wireless and "Wi-Fi" or "Ethernet")
+                       .. ((d.driven and d.driver) and (" \u{b7} driven by " .. d.driver) or "") }
+
+    if not d.driven then
+      r.text, r.dim = "No driver yet", true
+    elseif wireless and wifi_state then
+      r.text = (wifi_state.joined and wifi_state.joined.ssid ~= "") and wifi_state.joined.ssid
+               or "Not connected"
+    elseif d.busy == "in use" then
+      r.text = d.detail
+    elseif full then
+      r.text = "Not connected"
+    end
+
+    m.rows.network[#m.rows.network + 1] = r
+  end
+
+  local bt = full and optional("/Kosmos/Libraries/bluetooth.lua")
+  local bt_state = bt and bt.state() or nil
+
+  if type(bt_state) == "table" and bt_state.present then
+    local maker = tostring(bt_state.maker or ""):match("^(%S+)")
+
+    m.rows.network[#m.rows.network + 1] = {
+      label = (maker and not maker:find("^company") and (maker .. " ") or "") .. "Bluetooth",
+      note = "Bluetooth", chip = "BT", text = bt_state.on and "On" or "Off",
+      sub = (tonumber(bt_state.paired) or 0) > 0 and ("%d paired"):format(bt_state.paired) or nil }
+  end
+
+  if #m.rows.network == 0 then m.rows.network[1] = { label = "No network adapter" } end
+
+  -- Devices: how many, how many Kosmos drives, as a line and a bar.
+  local total = math.max(1, counts.total)
+
+  m.rows.devices = { {
+    label = ("%d device%s"):format(counts.total, counts.total == 1 and "" or "s"),
+    note = ("%d driven \u{b7} %d without a driver"):format(counts.driven, counts.undriven),
+    thumb = "cpu",
+    bar = { { counts.driven / total, "driven" }, { counts.undriven / total, "undriven" } },
+  } }
+  m.counts = counts
+
+  return m
+end
+
+-- Everything the page would show, as one string: what decides a rebuild.
+local function machine_said(m)
+  local out = { m.pass, m.kind, m.model, m.maker }
+
+  for _, k in ipairs { "processor", "memory", "graphics", "uptime" } do
+    local f = m.facts[k] or {}
+    out[#out + 1] = k .. "=" .. tostring(f.text) .. "/" .. tostring(f.sub)
+  end
+
+  for _, k in ipairs { "battery", "kosmos", "displays", "storage", "network", "devices" } do
+    for _, r in ipairs(m.rows[k] or {}) do
+      out[#out + 1] = ("%s:%s|%s|%s|%s"):format(k, tostring(r.label), tostring(r.note),
+                                                tostring(r.text), tostring(r.sub))
+    end
+  end
+
+  return table.concat(out, "\n")
 end
 
 local fact = facts()
@@ -1653,6 +2012,8 @@ end
 -- is drawn after the page, so what goes up passes under it.
 --
 function page:wheel(n)
+  pinned_row = nil
+
   local most = math.max(0, page_h - self.h)
   local to = math.max(0, math.min(most, scroll - n * ui.WHEEL_ROWS * 16))
 
@@ -1721,6 +2082,162 @@ find.on_change = function(_, text)
   win:focus_on(find)
 end
 
+--------------------------------------------------------------------------
+-- The System page's own pieces (`docs/prefsystem.md`): the machine at the
+-- top, a row's picture, a bar under its words, a value in two lines, and
+-- the button under the last card.
+--------------------------------------------------------------------------
+
+local THUMB = 30                    -- a row's picture, the drawing's 30
+local HERO_PIC = 104                -- the machine's, the drawing's 150 by 104
+local system_said                   -- what the page last said, for its harness
+local said_buttons = {}             -- where its buttons are, said with it
+
+-- The value of a row that has more than a word: a fact read as a table,
+-- or one of the rows the machine made.
+local function shown_of(it)
+  if it.shown then return it.shown end
+  if it.kind == "fact" and type(fact[it.fact]) == "table" then return fact[it.fact] end
+
+  return nil
+end
+
+--
+-- Every place holder made a row each, from what the machine has; a group
+-- left with nothing in it goes.
+--
+local function machine_rows(groups, m)
+  local out = {}
+
+  for _, g in ipairs(groups) do
+    local items = {}
+
+    for _, it in ipairs(g.items) do
+      if it.kind == "rows" then
+        for k, r in ipairs(m.rows[it.rows] or {}) do
+          items[#items + 1] = {
+            category = it.category, group = it.group,
+            heading = (#items == 0) and it.heading or nil,
+            kind = r.button and "open" or "fact", label = r.label or "",
+            button = r.button, page = r.page, program = r.program,
+            shown = r, row = it.rows .. ":" .. k,
+          }
+        end
+      else
+        items[#items + 1] = it
+      end
+    end
+
+    if #items > 0 then out[#out + 1] = { name = g.name, items = items } end
+  end
+
+  return out
+end
+
+--
+-- The value at a row's right, its first line in the ink and the second
+-- dim - or both dim, the Kosmos row's build - right-aligned to `right` and
+-- centred in the row.
+--
+local function value_lines(lines, sh, right, y, h)
+  local lh = gfx.height()
+  local top = y + (h - #lines * lh) // 2
+
+  for i, l in ipairs(lines) do
+    local w = gfx.measure(l)
+
+    page:add(ui.label{ x = right - w, y = top + (i - 1) * lh, w = w + 2, text = l, role = "ui",
+                       color = (i == 1 and not sh.dim) and theme.text or theme.text_dim })
+  end
+end
+
+-- A row's picture: a device as the kit draws one, a dim chip with its
+-- short word, or Kosmos's mark.
+local function thumb_view(sh, x, y)
+  local v = ui.view{ x = x, y = y, w = THUMB, h = THUMB }
+
+  function v:draw(g)
+    if sh.thumb == "kosmos" then
+      g:fill_round(0, 0, THUMB, THUMB, theme.accent, 8)
+
+      local face = ui.sized("title", 15)
+
+      g:text((THUMB - gfx.measure("K", face)) // 2, (THUMB - gfx.height(face)) // 2, "K",
+             0xffffffff, nil, face)
+    else
+      ui.device_picture(g, 0, 0, THUMB, sh.thumb, sh.chip)
+    end
+  end
+
+  return v
+end
+
+-- A bar under a row's words: `{ { fraction, "used" | "driven" | "undriven" } }`.
+local BAR_TONES = { used = "accent", driven = "good", undriven = "text_dim" }
+
+local function bar_view(parts, x, y, w)
+  local v = ui.view{ x = x, y = y, w = w, h = 6 }
+
+  function v:draw(g)
+    g:fill_round(0, 0, self.w, self.h, theme.track, 3)
+
+    local at = 0
+
+    for i, p in ipairs(parts) do
+      local tone = theme[BAR_TONES[p[2]] or "accent"] or theme.accent
+      local part = math.floor(self.w * math.max(0, math.min(1, p[1])) + 0.5)
+
+      if i == #parts and p[2] ~= "used" then part = self.w - at end
+      if part > 0 then g:fill_round(at, 0, part, self.h, tone, 3) end
+      at = at + part
+    end
+  end
+
+  return v
+end
+
+--
+-- **The machine at the top and the button at the foot**, the two rows
+-- with no card: its picture, chosen by what kind of machine it is
+-- (`hardware.kind`), its model large and its maker and code under it;
+-- and This Machine…, centred under the last card. Returns where the page
+-- goes on.
+--
+local function bare_row(it, cx, y, width)
+  if it.kind == "foot" then
+    local c = control_for(it, 0, 0, nil)
+
+    y = y + 2
+    c.x, c.y = cx + (width - c.w) // 2, y
+    page:add(c)
+    if it.row then row_at[it.row] = y + scroll end
+    said_buttons[#said_buttons + 1] = ("%s at %d,%d"):format(it.button,
+          SIDE + c.x + c.w // 2, c.y + c.h // 2)
+
+    return y + c.h + 4
+  end
+
+  local m = machine or {}
+  local face = ui.sized("title", 25)
+  local h = 4 + HERO_PIC + 8 + gfx.height(face) + gfx.height() + 18
+  local v = ui.view{ x = cx, y = y, w = width, h = h }
+
+  function v:draw(g)
+    ui.device_picture(g, (self.w - HERO_PIC) // 2, 4, HERO_PIC, m.kind or "desktop")
+
+    local ty = 4 + HERO_PIC + 8
+    local model = ui.fitted(m.model or "", self.w, face)
+    local maker = ui.fitted(m.maker or "", self.w, "ui")
+
+    g:text((self.w - gfx.measure(model, face)) // 2, ty, model, theme.text, nil, face)
+    g:text((self.w - gfx.measure(maker)) // 2, ty + gfx.height(face), maker, theme.text_dim, nil, "ui")
+  end
+
+  page:add(v)
+
+  return y + h - CARD_NEXT
+end
+
 --
 -- Build the page for `showing`.
 --
@@ -1776,171 +2293,283 @@ rebuild = function()
     if g then groups[#groups + 1] = g end
   end
 
+  --
+  -- **The System page's rows, from what the machine is**: its facts read
+  -- once as the page opens and kept on the window's tick, and every place
+  -- holder made a row each (`machine_rows`).
+  --
+  if showing == "system" then
+    if not machine then
+      machine = read_machine("kernel")
+      machine_light_at = sys.ticks()
+    end
+
+    for k, v in pairs(machine.facts) do fact[k] = v end
+    groups = machine_rows(groups, machine)
+  end
+
+  local said_rows = showing == "system" and {} or nil
+
+  said_buttons = {}
+
   for gi, group in ipairs(groups) do
     if gi > 1 then y = y + CARD_NEXT end
 
-    -- The group's name, 3 in from the card's edge as the drawing sets it,
-    -- centred in its line.
-    page:add(ui.label{ x = cx + 3,
-                       y = y + (GROUP_LINE - gfx.height("heading")) // 2,
-                       w = width, text = group.name, role = "heading" })
+    local first = group.items[1]
+    local bare = first.kind == "machine" or first.kind == "foot"
 
-    y = y + GROUP_CARD
+    if bare then
+      y = bare_row(first, cx, y, width)
+    else
 
-    local card = { y = y, h = 0, rules = {} }
-    local n = #group.items
+      -- The group's name, 3 in from the card's edge as the drawing sets it,
+      -- centred in its line - unless its first row says it has none.
+      if first.heading ~= false then
+        page:add(ui.label{ x = cx + 3,
+                           y = y + (GROUP_LINE - gfx.height("heading")) // 2,
+                           w = width, text = group.name, role = "heading" })
 
-    y = y + 1                           -- the card's top edge
-
-    for i, it in ipairs(group.items) do
-      local right = cx + width - 1 - ROW_IN
-      local c = control_for(it, 0, 0, nil)
-      local taken, ch = 0, 0
-
-      if c then
-        taken, ch = c.w, c.h
-      else
-        local t = value_text(it)
-
-        if t ~= "" then
-          taken, ch = gfx.measure(t), gfx.height()
-        end
+        y = y + GROUP_CARD
       end
 
-      --
-      -- **As tall as its tallest part plus 11 each side, and 48 at the
-      -- least** - where the last row's 48 is all its own and every other
-      -- row gives one of its pixels to the rule under it, which is how the
-      -- drawing's border-box rows come out.
-      --
-      local words = LINE_LABEL + (it.note and LINE_NOTE or 0)
-      local least = (i == n) and ROW_MIN or (ROW_MIN - 1)
+      local card = { y = y, h = 0, rules = {} }
+      local n = #group.items
 
-      if it.key then row_at[it.key] = y + scroll end
-      local h = math.max(least, 2 * ROW_PAD + math.max(words, ch))
+      y = y + 1                           -- the card's top edge
 
-      -- A control that goes under the row's words, across the card - the
-      -- looks' gallery - rather than beside them at the right.
-      local below = c and c.below
+      for i, it in ipairs(group.items) do
+        local right = cx + width - 1 - ROW_IN
+        local c = control_for(it, 0, 0, nil)
+        local taken, ch = 0, 0
 
-      if below then
-        h = 2 * ROW_PAD + words + ROW_PAD + c.h
+        --
+        -- **A value in two lines** - the System page's "Intel Core i5-1145G7"
+        -- over "8 processors · 2.60 GHz" - and beside a button where a row has
+        -- both, as Battery has Power….
+        --
+        local sh = shown_of(it)
+        local lines = {}
 
-        -- Its words stop short of what it keeps at their right, or the
-        -- label, added after, lies over that button and takes its press.
-        taken = c.aside and c.aside.w or 0
-      end
-
-      if below then
-        c.x = cx + 1 + ROW_IN
-        c.y = y + ROW_PAD + words + ROW_PAD
-        page:add(c)
-
-        -- And what it keeps at the row's right, on its words' line - the
-        -- Wallpaper row's Choose Picture…
-        if c.aside then
-          c.aside.x = right - c.aside.w
-          c.aside.y = y + ROW_PAD + (words - c.aside.h) // 2
-          page:add(c.aside)
+        if sh then
+          if sh.text and sh.text ~= "" then lines[#lines + 1] = sh.text end
+          if sh.sub and sh.sub ~= "" then lines[#lines + 1] = sh.sub end
         end
 
-        -- Where the wallpapers' cards are, for a harness.
-        if it.key == "wallpaper" and c.card_middle then
-          local mx, my = c:card_middle(2)
+        local vw = 0
 
-          print(("preferences wallpapers: at %d,%d, %d cards, the second at %d,%d; choose at %d,%d"):format(
-                SIDE + c.x, c.y, #c.cards, SIDE + c.x + mx, c.y + my,
-                SIDE + c.aside.x + c.aside.w // 2, c.aside.y + c.aside.h // 2))
-        end
-      elseif c then
-        c.x = right - c.w
-        c.y = y + (h - c.h) // 2
-        page:add(c)
+        for _, l in ipairs(lines) do vw = math.max(vw, gfx.measure(l)) end
 
-        -- A slider's place, in the window's points, for a harness - which
-        -- can press and cannot aim.
-        if it.kind == "percent" then
-          print(("preferences slider: %s at %d,%d, %d wide"):format(
-                it.key, SIDE + c.x, c.y + c.h // 2, 200))
-        elseif it.kind == "pointer_speed" or it.kind == "double_click" then
-          print(("preferences slider: %s at %d,%d, %d wide"):format(
-                it.key, SIDE + c.x, c.y + 10, 200))
-        elseif it.kind == "try_double_click" then
-          print(("preferences folder at %d,%d"):format(SIDE + c.x + 19, c.y + 17))
-        elseif c.named then
-          -- The Lock page's buttons, by the sheet each asks for.
-          for _, b in ipairs(c.named) do
-            print(("preferences lock button: %s at %d,%d"):format(b.what,
-                  SIDE + c.x + b.view.x + b.view.w // 2, c.y + b.view.y + b.view.h // 2))
+        if c then
+          taken, ch = c.w, c.h
+
+          if vw > 0 then
+            taken = taken + 12 + vw
+            ch = math.max(ch, #lines * gfx.height())
           end
-        elseif it.kind == "lock_at_boot" then
-          print(("preferences lock switch at %d,%d"):format(SIDE + c.x + c.w // 2,
-                c.y + c.h // 2))
-        elseif c.ssh_open then
-          print(("preferences ssh open servers at %d,%d"):format(SIDE + c.x + c.w // 2,
-                c.y + c.h // 2))
+        elseif sh then
+          taken, ch = vw, #lines * gfx.height()
+        else
+          local t = value_text(it)
+
+          if t ~= "" then
+            taken, ch = gfx.measure(t), gfx.height()
+          end
         end
-      elseif taken > 0 then
-        local shown = ui.label{ x = right - taken, y = y + (h - ch) // 2,
-                                w = taken + 2, text = value_text(it),
-                                color = theme.text_dim, role = "ui" }
 
-        page:add(shown)
+        local label = sh and sh.label or it.label
+        local note = sh and sh.note or it.note
+        local bar_h = (sh and sh.bar) and 13 or 0
+        local thumb = sh and (sh.thumb or sh.chip) and true or false
 
-        -- The clock's row is kept right on the window's tick, from the
-        -- right edge it was placed against.
-        if it.fact == "now" then now_label, shown.right = shown, right end
+        --
+        -- **As tall as its tallest part plus 11 each side, and 48 at the
+        -- least** - where the last row's 48 is all its own and every other
+        -- row gives one of its pixels to the rule under it, which is how the
+        -- drawing's border-box rows come out.
+        --
+        local words = LINE_LABEL + (note and LINE_NOTE or 0) + bar_h
+        local least = (i == n) and ROW_MIN or (ROW_MIN - 1)
+
+        if it.key then row_at[it.key] = y + scroll end
+        if it.row then row_at[it.row] = y + scroll end
+        local h = math.max(least, 2 * ROW_PAD + math.max(words, ch, thumb and THUMB or 0))
+
+        -- A control that goes under the row's words, across the card - the
+        -- looks' gallery - rather than beside them at the right.
+        local below = c and c.below
+
+        if below then
+          h = 2 * ROW_PAD + words + ROW_PAD + c.h
+
+          -- Its words stop short of what it keeps at their right, or the
+          -- label, added after, lies over that button and takes its press.
+          taken = c.aside and c.aside.w or 0
+        end
+
+        if below then
+          c.x = cx + 1 + ROW_IN
+          c.y = y + ROW_PAD + words + ROW_PAD
+          page:add(c)
+
+          -- And what it keeps at the row's right, on its words' line - the
+          -- Wallpaper row's Choose Picture…
+          if c.aside then
+            c.aside.x = right - c.aside.w
+            c.aside.y = y + ROW_PAD + (words - c.aside.h) // 2
+            page:add(c.aside)
+          end
+
+          -- Where the wallpapers' cards are, for a harness.
+          if it.key == "wallpaper" and c.card_middle then
+            local mx, my = c:card_middle(2)
+
+            print(("preferences wallpapers: at %d,%d, %d cards, the second at %d,%d; choose at %d,%d"):format(
+                  SIDE + c.x, c.y, #c.cards, SIDE + c.x + mx, c.y + my,
+                  SIDE + c.aside.x + c.aside.w // 2, c.aside.y + c.aside.h // 2))
+          end
+        elseif c then
+          c.x = right - c.w
+          c.y = y + (h - c.h) // 2
+          page:add(c)
+
+          if #lines > 0 then
+            value_lines(lines, sh, c.x - 12, y, h)
+          end
+
+          -- Where each of the System page's buttons is, in the window's
+          -- points, for a harness.
+          if said_rows and c.pressed then
+            for _, p in ipairs(c.pressed) do
+              local bx = p.self and c.x or (c.x + p.view.x)
+              local by = p.self and c.y or (c.y + p.view.y)
+
+              said_buttons[#said_buttons + 1] = ("%s at %d,%d"):format(p.text,
+                    SIDE + bx + p.view.w // 2, by + p.view.h // 2)
+            end
+          end
+
+          -- A slider's place, in the window's points, for a harness - which
+          -- can press and cannot aim.
+          if it.kind == "percent" then
+            print(("preferences slider: %s at %d,%d, %d wide"):format(
+                  it.key, SIDE + c.x, c.y + c.h // 2, 200))
+          elseif it.kind == "pointer_speed" or it.kind == "double_click" then
+            print(("preferences slider: %s at %d,%d, %d wide"):format(
+                  it.key, SIDE + c.x, c.y + 10, 200))
+          elseif it.kind == "try_double_click" then
+            print(("preferences folder at %d,%d"):format(SIDE + c.x + 19, c.y + 17))
+          elseif c.named then
+            -- The Lock page's buttons, by the sheet each asks for.
+            for _, b in ipairs(c.named) do
+              print(("preferences lock button: %s at %d,%d"):format(b.what,
+                    SIDE + c.x + b.view.x + b.view.w // 2, c.y + b.view.y + b.view.h // 2))
+            end
+          elseif it.kind == "lock_at_boot" then
+            print(("preferences lock switch at %d,%d"):format(SIDE + c.x + c.w // 2,
+                  c.y + c.h // 2))
+          elseif c.ssh_open then
+            print(("preferences ssh open servers at %d,%d"):format(SIDE + c.x + c.w // 2,
+                  c.y + c.h // 2))
+          end
+        elseif sh and #lines > 0 then
+          value_lines(lines, sh, right, y, h)
+        elseif taken > 0 then
+          local shown = ui.label{ x = right - taken, y = y + (h - ch) // 2,
+                                  w = taken + 2, text = value_text(it),
+                                  color = theme.text_dim, role = "ui" }
+
+          page:add(shown)
+
+          -- The clock's row is kept right on the window's tick, from the
+          -- right edge it was placed against.
+          if it.fact == "now" then now_label, shown.right = shown, right end
+        end
+
+        local lx = cx + 1 + ROW_IN
+
+        -- A picture before the row's words: a drive, a screen, Kosmos's mark.
+        if thumb then
+          page:add(thumb_view(sh, lx, y + (h - THUMB) // 2))
+          lx = lx + THUMB + 14
+        end
+
+        -- A file type's own column before its name, in the fixed face.
+        if it.tag then
+          page:add(ui.label{ x = lx, y = y + (h - LINE_LABEL) // 2
+                                     + (LINE_LABEL - gfx.height("mono")) // 2,
+                             w = TAG_W, text = it.tag, role = "mono" })
+          lx = lx + TAG_W
+        end
+
+        local room = right - (taken > 0 and taken + ROW_IN or 0) - lx
+
+        --
+        -- The name and its note as one block, centred in the row: each in a
+        -- line of the drawing's height, the face centred in its line.
+        --
+        local top = below and (y + ROW_PAD) or (y + (h - words) // 2)
+
+        -- The row's name in `label`: the drawing's 13.5 at weight 500.
+        if label ~= "" then
+          page:add(ui.label{
+            x = lx,
+            y = top + (LINE_LABEL - gfx.height("label")) // 2,
+            w = room, text = sh and ui.fitted(label, room, "label") or label, role = "label" })
+        end
+
+        --
+        -- **The note is a control's size, not a label's**: the drawing's 12
+        -- against its 13.5 for the name. It was drawn in `text` for one build
+        -- and read as a second label.
+        --
+        if note then
+          page:add(ui.label{
+            x = lx,
+            y = top + LINE_LABEL + (LINE_NOTE - gfx.height("ui")) // 2,
+            w = room, text = sh and ui.fitted(note, room, "ui") or note,
+            color = theme.text_dim, role = "ui" })
+        end
+
+        -- And a bar under them: Home's free space, the devices driven.
+        if bar_h > 0 then
+          page:add(bar_view(sh.bar, lx, top + LINE_LABEL + (note and LINE_NOTE or 0) + 5, room))
+        end
+
+        if said_rows and label ~= "" then
+          said_rows[#said_rows + 1] = ("%s = %s"):format(label,
+                                      #lines > 0 and table.concat(lines, " / ") or "-")
+        end
+
+        y = y + h
+
+        if i < n then
+          card.rules[#card.rules + 1] = y
+          y = y + 1
+        end
       end
 
-      -- A file type's own column before its name, in the fixed face.
-      local lx = cx + 1 + ROW_IN
-
-      if it.tag then
-        page:add(ui.label{ x = lx, y = y + (h - LINE_LABEL) // 2
-                                   + (LINE_LABEL - gfx.height("mono")) // 2,
-                           w = TAG_W, text = it.tag, role = "mono" })
-        lx = lx + TAG_W
-      end
-
-      local room = right - (taken > 0 and taken + ROW_IN or 0) - lx
-
-      --
-      -- The name and its note as one block, centred in the row: each in a
-      -- line of the drawing's height, the face centred in its line.
-      --
-      local top = below and (y + ROW_PAD) or (y + (h - words) // 2)
-
-      -- The row's name in `label`: the drawing's 13.5 at weight 500.
-      if it.label ~= "" then
-        page:add(ui.label{
-          x = lx,
-          y = top + (LINE_LABEL - gfx.height("label")) // 2,
-          w = room, text = it.label, role = "label" })
-      end
-
-      --
-      -- **The note is a control's size, not a label's**: the drawing's 12
-      -- against its 13.5 for the name. It was drawn in `text` for one build
-      -- and read as a second label.
-      --
-      if it.note then
-        page:add(ui.label{
-          x = lx,
-          y = top + LINE_LABEL + (LINE_NOTE - gfx.height("ui")) // 2,
-          w = room, text = it.note, color = theme.text_dim, role = "ui" })
-      end
-
-      y = y + h
-
-      if i < n then
-        card.rules[#card.rules + 1] = y
-        y = y + 1
-      end
+      y = y + 1                           -- the card's bottom edge
+      card.h = y - card.y
+      cards[#cards + 1] = card
     end
+  end
 
-    y = y + 1                           -- the card's bottom edge
-    card.h = y - card.y
-    cards[#cards + 1] = card
+  --
+  -- What the System page says, row by row, when it changed: what its
+  -- harness reads (`tools/run_prefsystem.py`).
+  --
+  if said_rows then
+    local text = ("preferences system: %s pass, %s, chassis %d, %s | %s; %s"):format(
+                 machine.pass, machine.kind, machine.chassis, machine.model, machine.maker,
+                 table.concat(said_rows, "; "))
+
+    text = text .. "\npreferences system buttons: " .. table.concat(said_buttons, "; ")
+                .. (" (scrolled %d)"):format(scroll)
+
+    if text ~= system_said then
+      system_said = text
+      print(text)
+    end
   end
 
   --
@@ -2021,16 +2650,26 @@ rebuild()
 -- the page so that row is at its top - what a harness needs to reach the
 -- Wallpaper row, and what a "Change the wallpaper..." on the desktop would.
 --
-do
-  local key = tostring(args or ""):match("%-%-row%s+(%S+)")
+--
+-- **And kept there on the System page**, whose rows grow once the drivers
+-- have answered: the row asked for is put at the top again after each of
+-- its rebuilds, until the page is scrolled by hand.
+--
+pinned_row = tostring(args or ""):match("%-%-row%s+(%S+)")
 
-  if key and row_at[key] then
-    local most = math.max(0, page_h - page.h)
+local function to_pinned_row()
+  if not pinned_row or not row_at[pinned_row] then return end
 
-    scroll = math.max(0, math.min(most, row_at[key] - HEAD - 12))
+  local most = math.max(0, page_h - page.h)
+  local to = math.max(0, math.min(most, row_at[pinned_row] - HEAD - 12))
+
+  if to ~= scroll then
+    scroll = to
     rebuild()
   end
 end
+
+to_pinned_row()
 
 --
 -- **The time, kept**: twice a second the clock's row says it again, placed
@@ -2048,6 +2687,31 @@ function ticker:tick()
 
     lock_read_at = sys.ticks()
     if lock_key(read_lock()) ~= was then rebuild() end
+  end
+
+  --
+  -- **The System page, kept true while it is shown**: the drivers asked on
+  -- its first tick and every ten seconds - the GPU's model, the drives,
+  -- the address, the radios - and the memory in use, the battery and the
+  -- uptime every two. Built again only when what it says changed; nothing
+  -- is asked while another page is showing.
+  --
+  if showing == "system" and machine then
+    local t = sys.ticks()
+    local before = machine_said(machine)
+
+    if machine.pass == "kernel" or t - machine_full_at >= 10 * HZ then
+      machine = read_machine("full")
+      machine_full_at, machine_light_at = t, t
+    elseif t - machine_light_at >= 2 * HZ then
+      machine = read_machine("light", machine)
+      machine_light_at = t
+    end
+
+    if machine_said(machine) ~= before then
+      rebuild()
+      to_pinned_row()
+    end
   end
 
   if not now_label then return end

@@ -5,7 +5,7 @@ Diego, 2 December 2026: "the packages app looks outdated based on our
 current UI and UX improvements". The mockup is `docs/packages-redesign.html`,
 with the window as built beside the new one at the top. This page says what
 is outdated, what changes and why, and what stays. It changes the window
-only. Nothing here is built.
+only. Built in 0.12.201 (`testing.md` 18.1105).
 
 What I measured it against:
 

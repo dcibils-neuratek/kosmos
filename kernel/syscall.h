@@ -1648,6 +1648,15 @@ struct sysinfo {
      * guest can run, before VT-x is written (`docs/sandboxes.md`, S5).
      */
     uint32_t virt;
+
+    /*
+     * **What kind of case the machine is**, from `hal_machine_ident`: the
+     * firmware's chassis type, 01h-24h as SMBIOS numbers it (DSP0134
+     * 7.4.1), or 0 when it did not say. Not decoded here; Preferences draws
+     * its picture of the machine from it (`hardware.kind`). At the end, so
+     * every field before it stays where it was.
+     */
+    uint32_t machine_chassis;
 };
 
 #define VIRT_NONE      0u   /* nothing to run a guest with */

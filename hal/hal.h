@@ -373,6 +373,12 @@ bool hal_device_config_write(unsigned kind, unsigned index, unsigned offset,
  * the names empty. Nothing past the strings is decoded, which is
  * `hal_bus_scan`'s rule - what a name means is userland's business.
  *
+ * `chassis` is the one number beside them: what kind of case the machine is,
+ * SMBIOS's Chassis Information type with its lock bit off (DSP0134 7.4.1:
+ * 03h Desktop, 09h Laptop, 23h Mini PC...), or 0 when the firmware did not
+ * say. Passed on as the firmware numbers it, for Preferences' picture of the
+ * machine (`docs/prefsystem.md`, question 2).
+ *
  * Captured once, early in boot while firmware memory is still mapped, so this
  * answers from a copy and may be asked from anywhere.
  *
@@ -385,6 +391,7 @@ struct hal_machine {
     char product[HAL_MACHINE_TEXT];
     char version[HAL_MACHINE_TEXT];
     char source[HAL_MACHINE_TEXT];
+    uint32_t chassis;
 };
 
 bool hal_machine_ident(struct hal_machine *out);

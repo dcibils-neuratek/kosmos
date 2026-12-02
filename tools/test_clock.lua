@@ -131,10 +131,22 @@ check(clock.day_word(NOW - 60, NOW, 0) == "today"
       and clock.day_word(NOW - 6 * 86400, NOW, 0) == "22 Sep",
       "a recent server's day: " .. clock.day_word(NOW - 6 * 86400, NOW, 0))
 
+-- How long the machine has been up, as Preferences' Up for and neofetch say it.
+for _, case in ipairs {
+  { 0, "0 seconds" }, { 1, "1 second" }, { 59, "59 seconds" }, { 60, "1 minute" },
+  { 38 * 60 + 12, "38 minutes" }, { 3600, "1 hour, 0 minutes" },
+  { 2 * 3600 + 14 * 60 + 5, "2 hours, 14 minutes" }, { 3600 + 60, "1 hour, 1 minute" },
+  { 86400, "1 day, 0 hours" }, { 3 * 86400 + 2 * 3600 + 59, "3 days, 2 hours" },
+  { -5, "0 seconds" }, { 90.7, "1 minute" },
+} do
+  check(clock.span(case[1]) == case[2],
+        ("%s seconds up are %q, not %q"):format(case[1], case[2], clock.span(case[1])))
+end
+
 if failed == 0 then
   print(("PASS: %d checks on the local time of a moment (UTC and west of "
          .. "it, across midnight, now, and none; the calendar both ways, the "
-         .. "stamps in a file's name, a length of time, and a file's "
+         .. "stamps in a file's name, a length of time, how long up, and a file's "
          .. "Modified and a recent day as a list says them)."):format(checks))
 else
   print(("FAIL: %d of %d checks"):format(failed, checks))

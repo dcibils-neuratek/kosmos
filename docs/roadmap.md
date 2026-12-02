@@ -163,6 +163,11 @@ Control-click on a link never built.
   Wi-Fi driver's two boot lines failed six suites. It now checks the blue
   in a picture taken as the kernel says `[12/12] userland`
   (`testing.md` 18.1103).
+- **DONE in 0.12.201 - Preferences' System page and the Packages
+  redesign**, as agreed (`prefsystem.md`, `packages-redesign.md`,
+  `testing.md` 18.1105). Open from them: the machine's own name (question
+  1), a red button in the kit for Remove, the sidebar's inset without
+  icons, and a stick's JetSki and WebKit missing from Packages offline.
 - **DONE in 0.12.200 - netboot for every machine, the T14's first**
   (Diego, 2 December: "cant the t14 boot from network as well? so i dont
   need to write a usb?", "go ahead, make the netboot work for the t14

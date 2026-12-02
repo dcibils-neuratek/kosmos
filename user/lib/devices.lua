@@ -7,6 +7,9 @@
 --   local devices = use("/Kosmos/Libraries/devices.lua")
 --
 --   devices.read()          the machine now: { list, counts }
+--   devices.read("kernel")  the same from what Nebula and `/Devices`
+--                           answer alone - no driver asked - for a
+--                           window's first paint (`docs/prefsystem.md`)
 --   devices.gather(src)     the same from sources handed in - what the
 --                           host test feeds, and what `read` calls
 --
@@ -42,6 +45,7 @@ local function lib(path)
 end
 
 local hardware = use("/Kosmos/Libraries/hardware.lua")
+local pulse = use("/Kosmos/Libraries/pulse.lua")
 
 -- The groups By kind shows, in this order.
 devices.GROUPS = { "Processor", "Graphics", "Memory", "Storage", "Network",
@@ -162,16 +166,24 @@ function devices.gather(src)
 
   local cpu, mem, info = src.cpu or {}, src.memory or {}, src.info or {}
 
-  -- The processor is the root of the tree, and driven by Nebula itself.
-  local model = cpu.name
-    or cpu.implementer and (("%s %s"):format(cpu.implementer, cpu.part or ""))
-    or cpu.arch or "Processor"
+  --
+  -- The processor is the root of the tree, and driven by Nebula itself -
+  -- named as CPU Monitor, About and `neofetch` name it (`pulse.split_name`):
+  -- "Intel(R) Core(TM) i7-6700 CPU @ 3.40GHz" is an Intel Core i7-6700,
+  -- and its rated speed, 3.40 GHz, is kept beside it as `rated`.
+  --
+  local model, rated
 
-  -- CPUID's brand string as CPU Monitor says it: "Intel(R) Core(TM)
-  -- i7-6700 CPU @ 3.40GHz" is an Intel Core i7-6700, its speed said where
-  -- speeds are.
-  model = model:gsub("%(R%)", ""):gsub("%(TM%)", ""):gsub("%s*@.*$", "")
-               :gsub(" CPU$", ""):gsub(" CPU ", " "):gsub("%s+", " "):match("^%s*(.-)%s*$")
+  if cpu.name or cpu.implementer then
+    local split_maker, split_model
+
+    split_maker, split_model, rated = pulse.split_name(cpu.name, cpu)
+    split_maker = split_maker:gsub(" \u{b7} .*$", "")
+    model = ((split_maker ~= "" and (split_maker .. " ") or "") .. split_model)
+            :match("^%s*(.-)%s*$")
+  end
+
+  if not model or model == "" then model = cpu.arch or "Processor" end
   local present = cpu.cores_present or cpu.cores or info.cpus_present or 1
 
   -- CPUID's vendor strings, said as the makers' names - which is also what
@@ -180,7 +192,7 @@ function devices.gather(src)
   maker = ({ GenuineIntel = "Intel", AuthenticAMD = "AMD" })[maker] or maker
 
   add { id = "cpu", group = "Processor", picture = "cpu", label = "CPU",
-        name = model, maker = maker,
+        name = model, maker = maker, rated = rated, present = present,
         place = cpu.arch, driven = true, driver = "Nebula",
         detail = ("%d core%s"):format(present, present == 1 and "" or "s") }
 
@@ -397,7 +409,14 @@ end
 -- The machine now.
 --------------------------------------------------------------------------
 
-function devices.read()
+--
+-- **In two halves** (`docs/prefsystem.md`, *The busiest path*):
+-- `devices.read("kernel")` asks only Nebula and `/Devices`, which answer
+-- from what they hold - so a window can paint with it before any driver
+-- has said a word. With nothing, the drivers are asked as well: the USB
+-- ports, the GPU's model, the drives and the network's address.
+--
+function devices.read(which)
   local src = {
     info = sys.info and sys.info() or nil,
     cpu = fs.read("/Devices/cpu"),
@@ -405,6 +424,8 @@ function devices.read()
     battery = fs.read("/Devices/battery"),
     bus = sys.bus and sys.bus() or nil,
   }
+
+  if which == "kernel" then return devices.gather(src) end
 
   local usb = lib("/Kosmos/Libraries/usb.lua")
   if usb then src.usb = usb.devices() end

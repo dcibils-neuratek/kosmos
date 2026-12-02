@@ -759,6 +759,7 @@ SUITES = [
     Suite("x86-tracker", ["python3", "tools/run_tracker.py", X86], x86=True),
     Suite("x86-trackerlist", ["python3", "tools/run_trackerlist.py", X86], x86=True),
     Suite("x86-wallpapers", ["python3", "tools/run_wallpapers.py", X86], x86=True),
+    Suite("x86-prefsystem", ["python3", "tools/run_prefsystem.py", X86], x86=True),
     Suite("x86-magnet", ["python3", "tools/run_magnet.py", X86], x86=True),
     Suite("x86-ahci", ["python3", "tools/run_ahci.py", X86], x86=True),
     Suite("x86-satahome", ["python3", "tools/run_sata_home.py", X86], x86=True),

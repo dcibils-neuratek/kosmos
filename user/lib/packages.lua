@@ -287,7 +287,7 @@ function packages.install(p, server, progress)
   local quarter = ((fs.read("/Devices/cpu") or {}).counter_hz or 4) // 4
   local told = sys.ticks()
 
-  local ok, a, b = pcall(packages.install_held, p, server, function(got)
+  local ok, a, b, c = pcall(packages.install_held, p, server, function(got)
     -- The bytes, for anyone waiting - at most four times a second - and
     -- the note's time with them, which is what says this one is alive.
     if sys.ticks() - told >= quarter then
@@ -300,9 +300,25 @@ function packages.install(p, server, progress)
 
   packages.let_go(p.name, word)
 
-  if not ok then return nil, tostring(a) end
+  if not ok then return nil, tostring(a), "other" end
 
-  return a, b
+  return a, b, c
+end
+
+--
+-- **Why an install failed, in one word** (`docs/packages-redesign.md`,
+-- question 4), the third thing `install` returns beside its sentence - so
+-- the Packages window chooses what to say by a word and never by reading
+-- this file's English:
+--
+--   unreachable     the download did not come
+--   damaged         it came, and would not open or is not what was made
+--   other-version   it was made for another Kosmos's protocols
+--   space           the disk had no room for it
+--   other           anything else: a folder that would not move
+--
+local function written(oops)
+  return tostring(oops):lower():find("full", 1, true) and "space" or "other"
 end
 
 function packages.install_held(p, server, progress)
@@ -325,7 +341,8 @@ function packages.install_held(p, server, progress)
     -- A server's refusal ends at its status: the page it sent with it is
     -- HTML, and was said whole on a button and in a window.
     oops = tostring(oops)
-    return nil, oops:match("^(.-answered %d+)") or oops
+    return nil, oops:match("^(.-answered %d+)") or oops,
+           oops:find("could not be written", 1, true) and written(oops) or "unreachable"
   end
 
   -- Leftovers of an install that stopped halfway, first.
@@ -335,16 +352,17 @@ function packages.install_held(p, server, progress)
   ok, oops = lib("zip").extract{ from = archive, into = fresh }
   files.remove(archive)
 
-  if not ok then return nil, "it would not open: " .. tostring(oops) end
+  if not ok then return nil, "it would not open: " .. tostring(oops), "damaged" end
 
   -- **Its manifest, held to this build and to its files.**
   local text = fs.read(files.join(fresh, "package.txt"))
   local manifest = type(text) == "string" and packages.parse(text)[1] or nil
-  local refused
+  local refused, word = nil, "damaged"
 
   if not manifest or manifest.name ~= p.name then
     refused = "it carries no manifest of its own"
   elseif sys.protostamp and manifest.protocols ~= sys.protostamp then
+    word = "other-version"
     refused = ("it was made for other protocols (%s; this is %s) - build its "
                .. "package again from this tree"):format(tostring(manifest.protocols),
                                                          tostring(sys.protostamp))
@@ -356,19 +374,22 @@ function packages.install_held(p, server, progress)
 
   if refused then
     files.remove(fresh)
-    return nil, refused
+    return nil, refused, word
   end
 
   if fs.getattr(p.into) then
     ok, oops = files.move(p.into, old)
-    if not ok then files.remove(fresh) return nil, "the installed one would not move: " .. tostring(oops) end
+    if not ok then
+      files.remove(fresh)
+      return nil, "the installed one would not move: " .. tostring(oops), written(oops)
+    end
   end
 
   ok, oops = files.move(fresh, p.into)
 
   if not ok then
     if fs.getattr(old) then files.move(old, p.into) end
-    return nil, "the new one would not go in place: " .. tostring(oops)
+    return nil, "the new one would not go in place: " .. tostring(oops), written(oops)
   end
 
   if fs.getattr(old) then files.remove(old) end
@@ -644,7 +665,20 @@ end
 --
 -- `note`, when given, is told what only a report wants: `progress GOT OF`,
 -- the bytes of the whole plan, at most a hundred times - how an icon fills
--- while its application comes in (P6).
+-- while its application comes in (P6) - and `failed NAME WORD` for each
+-- package that did not go, its word `install`'s (`unreachable`, `damaged`,
+-- `other-version`, `space`, `other`) or `skipped`, for one an update left
+-- because what it depends on failed. The Packages window says a sentence
+-- for each word (`docs/packages-redesign.md`, question 4).
+--
+-- **That line comes before the package's own sentence, never after**: the
+-- window manager and Launch Failed show a report's last line before `done`
+-- as what went wrong, and that is to stay this file's sentence.
+--
+-- **An update goes on past a failure** (question 5): every package that
+-- does not depend on the one that failed is still updated, and the end
+-- says which were not. An install stops, since what comes after a
+-- dependency that failed could not work.
 --
 function packages.command(words, say, note)
   local server, rest = packages.server(), {}
@@ -690,6 +724,7 @@ function packages.command(words, say, note)
       if ok then
         say(("%s - removed from %s"):format(name, why.into))
       else
+        if note then note(("failed %s other"):format(name)) end
         say(("%s - not removed: %s"):format(name, tostring(why)))
         all = false
       end
@@ -780,22 +815,48 @@ function packages.command(words, say, note)
     end
   end
 
+  local failed, left = {}, {}
+
   for _, p in ipairs(plan) do
-    local before = packages.installed(p.name)
-    local started = sys.ticks()
-    local ok, err = packages.install(p, server, progress)
+    local after = nil
 
-    done = done + (p.zip or 0)
-
-    if ok then
-      say(("%s - %s%s in %s, %.1f s"):format(p.name,
-          before and (before.version .. " -> ") or "", p.version, p.into,
-          (sys.ticks() - started) / hz))
-    else
-      say(("%s - not installed: %s"):format(p.name, tostring(err)))
-      all = false
-      break
+    for _, dep in ipairs(words_of(p.depends)) do
+      if failed[dep] then after = dep end
     end
+
+    if after then
+      -- An update's package whose dependency did not go: left as it is.
+      failed[p.name] = true
+      left[#left + 1] = p.name
+      done = done + (p.zip or 0)
+      if note then note(("failed %s skipped"):format(p.name)) end
+      say(("%s - not updated: it needs %s, which was not"):format(p.name, after))
+    else
+      local before = packages.installed(p.name)
+      local started = sys.ticks()
+      local ok, err, word = packages.install(p, server, progress)
+
+      done = done + (p.zip or 0)
+
+      if ok then
+        say(("%s - %s%s in %s, %.1f s"):format(p.name,
+            before and (before.version .. " -> ") or "", p.version, p.into,
+            (sys.ticks() - started) / hz))
+      else
+        all = false
+        if note then note(("failed %s %s"):format(p.name, word or "other")) end
+        say(("%s - not installed: %s"):format(p.name, tostring(err)))
+
+        if verb ~= "update" then break end
+
+        failed[p.name] = true
+        left[#left + 1] = p.name
+      end
+    end
+  end
+
+  if #left > 0 and #left < #plan then
+    say("not updated: " .. table.concat(left, ", "))
   end
 
   return all

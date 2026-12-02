@@ -1397,6 +1397,9 @@ static int l_info(lua_State *L)
     SET("guests", info.guests);
     SET("virt", info.virt);
 
+    /* The firmware's chassis type, 0 when it gave none (`hardware.kind`). */
+    SET("machine_chassis", info.machine_chassis);
+
     /*
      * What the firmware says the machine is. `machine_source` is always
      * there: where the three names were read, or why there are none.

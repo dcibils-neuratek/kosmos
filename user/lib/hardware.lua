@@ -4,6 +4,9 @@
 --   local hardware = use("/Kosmos/Libraries/hardware.lua")
 --
 --   hardware.name(sys.info())      "LENOVO 20W000T9US ThinkPad T14 Gen 2i"
+--   hardware.model(sys.info())     { model = "ThinkPad T14 Gen 2i",
+--                                    maker = "Lenovo", code = "20W000T9US" }
+--   hardware.kind(sys.info(), bat) "laptop", "desktop", "small" or "tower"
 --   hardware.network(sys.bus())    network controllers, driven and not
 --   hardware.audio(sys.bus())      sound controllers, driven and not
 --
@@ -51,6 +54,92 @@ function hardware.name(info)
   if #words == 0 then return nil end
 
   return table.concat(words, " ")
+end
+
+--
+-- **The machine as a person names it**: its model, its maker and the
+-- firmware's own code for it - Preferences' System page and This Machine's
+-- header, which had this rule inside it (`docs/prefsystem.md`).
+--
+-- **The model is the product, except on a Lenovo**, which writes its
+-- machine type in the product - "10J0S1CK00" - and the name a person
+-- knows it by in the version: "ThinkCentre M700". QEMU's version is its
+-- machine type's, "pc-q35-11.1", and is the code.
+--
+-- **And Apple's codes, for the Macs Kosmos has booted on** (question 3):
+-- the firmware calls a Mac Pro "MacPro6,1", which says nothing to a
+-- person. Every other machine keeps the firmware's words.
+--
+-- The maker in its own case, but for a name written all in capitals past
+-- an acronym's length: "LENOVO" is "Lenovo", "QEMU" stays. Returns nil
+-- when the firmware named nothing.
+--
+hardware.APPLE_MODELS = {
+  ["MacPro6,1"] = "Mac Pro (Late 2013)",
+}
+
+local function trimmed(text)
+  return (type(text) == "string") and text:match("^%s*(.-)%s*$") or ""
+end
+
+function hardware.model(info)
+  local maker = trimmed(info and info.machine_vendor)
+  local product = trimmed(info and info.machine_product)
+  local version = trimmed(info and info.machine_version)
+
+  if maker == "" and product == "" and version == "" then return nil end
+
+  local model, code = product, version
+
+  if maker:upper() == "LENOVO" and version ~= "" then model, code = version, product end
+
+  if hardware.APPLE_MODELS[product] then
+    model, code = hardware.APPLE_MODELS[product], product
+  end
+
+  if model == "" then model, code = code, "" end
+
+  if maker == maker:upper() and #maker > 4 then
+    maker = maker:sub(1, 1) .. maker:sub(2):lower()
+  end
+
+  -- "Apple Inc." is Apple, as a person says the maker.
+  maker = maker:gsub(",?%s+Inc%.?$", "")
+
+  return { model = model, maker = maker, code = code }
+end
+
+--
+-- **What kind of computer it is, for its picture**: "laptop", "desktop",
+-- "small" or "tower". From the firmware's chassis type (`machine_chassis`,
+-- SMBIOS's Chassis Information with its lock bit off), numbered as DSP0134
+-- 7.4.1 and dmidecode's `dmi_chassis_type` number it:
+--
+--   03h Desktop  04h Low Profile Desktop  05h Pizza Box  06h Mini Tower
+--   07h Tower    08h Portable  09h Laptop  0Ah Notebook  0Bh Hand Held
+--   0Dh All In One  0Eh Sub Notebook  0Fh Space-saving  10h Lunch Box
+--   11h Main Server Chassis  1Eh Tablet  1Fh Convertible  20h Detachable
+--   22h Embedded PC  23h Mini PC  24h Stick PC
+--
+-- Without one - a board with no SMBIOS, a firmware that wrote 02h,
+-- Unknown - a battery says laptop and anything else is a desktop.
+--
+hardware.CHASSIS = {
+  [0x03] = "desktop", [0x04] = "desktop", [0x0D] = "desktop",
+  [0x06] = "tower", [0x07] = "tower", [0x11] = "tower",
+  [0x05] = "small", [0x0F] = "small", [0x10] = "small", [0x22] = "small",
+  [0x23] = "small", [0x24] = "small",
+  [0x08] = "laptop", [0x09] = "laptop", [0x0A] = "laptop", [0x0B] = "laptop",
+  [0x0E] = "laptop", [0x1E] = "laptop", [0x1F] = "laptop", [0x20] = "laptop",
+}
+
+function hardware.kind(info, battery)
+  local said = hardware.CHASSIS[(info and info.machine_chassis) or 0]
+
+  if said then return said end
+  if battery and battery.present == 1 then return "laptop" end
+
+  return "desktop"
 end
 
 --------------------------------------------------------------------------

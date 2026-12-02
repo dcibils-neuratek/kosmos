@@ -158,6 +158,107 @@ local bare = devices.gather {}
 
 check(#bare == 1 and bare[1].id == "cpu", "an empty machine was not one processor")
 
+--
+-- The processor named by `pulse.split_name`, as CPU Monitor names it, and
+-- its rated speed kept beside it: the T14's brand string, a generation
+-- before the maker.
+--
+local t14 = devices.gather { cpu = { name = "11th Gen Intel(R) Core(TM) i5-1145G7 @ 2.60GHz",
+                                     vendor = "GenuineIntel", cores = 8 } }
+
+check(t14[1].name == "Intel Core i5-1145G7" and t14[1].rated == "2.60 GHz"
+      and t14[1].present == 8,
+      "the T14's processor was " .. tostring(t14[1].name) .. " at " .. tostring(t14[1].rated))
+check(by.cpu.rated == "3.40 GHz", "the M700's rated speed was not kept")
+
+local arm = devices.gather { cpu = { implementer = "ARM", part = "Cortex-A72", arch = "AArch64" } }
+
+check(arm[1].name == "ARM Cortex-A72", "an ARM core without a brand string was " .. tostring(arm[1].name))
+
+--
+-- **`devices.read("kernel")` asks no driver**: a `use` of the USB, GPU,
+-- drive or address libraries would be a driver asked, so the libraries
+-- are counted as they are loaded.
+--
+do
+  local asked = {}
+  local plain_use = use
+
+  use = function(path)
+    asked[#asked + 1] = path
+    return plain_use(path)
+  end
+  fs.read = function(path)
+    if path == "/Devices/cpu" then return { name = "Intel(R) Core(TM) i7-6700 CPU @ 3.40GHz" } end
+    if path == "/Devices/memory" then return { total_mb = 16384, free_mb = 12000 } end
+    return nil
+  end
+  sys.info = function() return { cpus = 4, cpus_present = 4 } end
+  sys.bus = function() return bus end
+
+  local list, counts = devices.read("kernel")
+
+  check(#asked == 0, "read(\"kernel\") asked " .. table.concat(asked, ", "))
+  check(list[1].name == "Intel Core i7-6700" and counts.total == #bus + 2,
+        "read(\"kernel\") did not give the processor, the memory and the bus: "
+        .. tostring(counts.total))
+
+  use = plain_use
+  fs.read = function() return nil end
+  sys.info, sys.bus = nil, nil
+end
+
+--
+-- **The machine as a person names it** (`hardware.model`), from the
+-- firmware's strings on the three machines and QEMU: a Lenovo's name is
+-- its version, Apple's code is looked up, everyone else's product is it.
+--
+local hardware = dofile("user/lib/hardware.lua")
+
+local function named(vendor, product, version)
+  local m = hardware.model { machine_vendor = vendor, machine_product = product,
+                             machine_version = version }
+
+  return m and ("%s | %s | %s"):format(m.model, m.maker, m.code) or "nil"
+end
+
+for _, case in ipairs {
+  { "LENOVO", "20W1S1Y500", "ThinkPad T14 Gen 2i", "ThinkPad T14 Gen 2i | Lenovo | 20W1S1Y500" },
+  { "LENOVO", "10J0S1CK00", "ThinkCentre M700", "ThinkCentre M700 | Lenovo | 10J0S1CK00" },
+  { "Apple Inc.", "MacPro6,1", "1.0", "Mac Pro (Late 2013) | Apple | MacPro6,1" },
+  { "QEMU", "Standard PC (Q35 + ICH9, 2009)", "pc-q35-11.1",
+    "Standard PC (Q35 + ICH9, 2009) | QEMU | pc-q35-11.1" },
+  { "  LENOVO ", " 20W1S1Y500", "", "20W1S1Y500 | Lenovo | " },
+  { "", "", "", "nil" },
+} do
+  local got = named(case[1], case[2], case[3])
+
+  check(got == case[4], ("%q, %q, %q named %q"):format(case[1], case[2], case[3], got))
+end
+
+check(hardware.model(nil) == nil, "a machine with no firmware names was named")
+
+--
+-- And what kind of machine it is, for its picture: the chassis byte as
+-- DSP0134 7.4.1 numbers it, and a battery where the firmware said nothing.
+--
+for _, case in ipairs {
+  { 0x09, nil, "laptop" }, { 0x0A, nil, "laptop" }, { 0x1F, nil, "laptop" },
+  { 0x03, nil, "desktop" }, { 0x0D, nil, "desktop" },
+  { 0x07, nil, "tower" }, { 0x06, nil, "tower" },
+  { 0x23, nil, "small" }, { 0x10, nil, "small" },
+  { 0x03, { present = 1 }, "desktop" },
+  { 0, { present = 1 }, "laptop" }, { 0x02, { present = 1 }, "laptop" },
+  { 0, { present = 0 }, "desktop" }, { 0, nil, "desktop" },
+} do
+  local got = hardware.kind({ machine_chassis = case[1] }, case[2])
+
+  check(got == case[3], ("chassis %02xh%s is %s, not %s"):format(case[1],
+        case[2] and " with a battery" or "", case[3], got))
+end
+
+check(hardware.kind(nil, nil) == "desktop", "a machine that said nothing was not a desktop")
+
 if #fails > 0 then
   print(("FAIL: %d of %d devices checks"):format(#fails, checks))
   for _, why in ipairs(fails) do print("  " .. why) end

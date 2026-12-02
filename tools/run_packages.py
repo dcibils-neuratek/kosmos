@@ -2,18 +2,27 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """Packages, the window: install, update and remove by the pointer.
 
-`docs/packages.md` step P3. A server on this Mac offers three packages in
+`docs/packages.md` step P3, redrawn as `docs/packages-redesign.html` on 2
+December 2026. A server on this Mac offers three packages in
 `tools/packages.py`'s shape - `hello`, `base`, and `addon`, which depends on
 `base` - and the guest installs `hello` 1.0 at the prompt before the server
 offers 2.0 of it. Then the window, opened beside, is held to:
 
-  * **its list**: three packages from the boot's server;
+  * **its list**: three packages from the boot's server, `hello` under
+    Updates with Update, `base` and `addon` under Not installed with
+    Install, and Update All on the Updates heading;
   * **Update** on `hello`'s row: `pkg` run in a process of its own, its
-    report followed to "done ok", and the file the new version's;
-  * **Install** on `addon`'s row: asked first, since `base` comes with it -
-    "Install 2" - and both installed;
-  * **Remove** of `base` in the details: asked first, since `addon` needs
-    it - "Remove 2" - and both gone.
+    report followed to "done ok", and the row then installed, with no button;
+  * **Install** on `addon`'s row: asked first in a sheet, since `base` comes
+    with it - "Install Both" - and both installed;
+  * **Remove...** of `base` in the details: asked in a sheet, since `addon`
+    needs it - "Remove Both" - and both gone;
+  * **a damaged update**: `hello` 3.0 offered with a file that is not what
+    its manifest says, Update pressed, and the failure on its row - "failed
+    hello damaged" from `pkg`'s report, Try Again on the row, Try Again and
+    Show Details in the details - with 2.0 still installed;
+  * **made larger**, the list takes the width and the details stay 300 wide
+    at the right edge.
 
 Usage: run_packages.py <image>
 """
@@ -115,13 +124,13 @@ def main():
         start = len(guest.seen)
         guest.type("wm packages:--tell")
         opened = said("packages: window at ", start, 90)
-        m = re.match(r"(\d+),(\d+); list at (\d+),(\d+), (\d+) wide, rows of (\d+)", opened or "")
+        m = re.match(r"(-?\d+),(-?\d+)$", opened or "")
 
         if m is None:
             print("FAIL: Packages never opened its window: %r\n%s" % (opened, guest.seen[-1500:]))
             return 1
 
-        ox, oy, lx, ly, lw, row = (int(v) for v in m.groups())
+        ox, oy = (int(v) for v in m.groups())
         listed = said("packages: listed ", start, 30)
         check(listed == "3 from 10.0.2.2:%d" % port, "the window did not list three packages: %r" % listed)
 
@@ -134,8 +143,36 @@ def main():
             time.sleep(0.2)
             guest.mouse_button(False)
 
-        def row_button(i):
-            click(ox + lx + lw - 16 - 42, oy + ly + i * row + row // 2)
+        def parse_rows(line):
+            """`name@x,y` or `name@x,y=Button@x,y`, each: {name: (row, label, button)}."""
+            found = {}
+            for part in line.split(" | "):
+                rm = re.match(r"([^@\s]+)@(\d+),(\d+)(?:=(.+)@(\d+),(\d+))?$", part)
+                if rm:
+                    g = rm.groups()
+                    found[g[0]] = ((int(g[1]), int(g[2])), g[3],
+                                   (int(g[4]), int(g[5])) if g[3] else None)
+            return found
+
+        def rows(since, ok, seconds=30):
+            """The list's rows, once `ok(rows)` holds for the last that were said."""
+            deadline = time.monotonic() + seconds
+            last = {}
+            while time.monotonic() < deadline:
+                said_rows = re.findall(r"packages: rows ([^\r\n]*)", guest.seen[since:])
+                if said_rows:
+                    last = parse_rows(said_rows[-1])
+                    if ok(last):
+                        return last
+                time.sleep(0.2)
+                guest._read_available()
+            return last
+
+        def label(r, name):
+            return r.get(name, (None, None, None))[1]
+
+        def button_at(r, name):
+            return r.get(name, (None, None, None))[2]
 
         def buttons(since, want, seconds=20):
             """The details' buttons, once one of them is `want`: {text: (x, y)}."""
@@ -154,46 +191,76 @@ def main():
                 guest._read_available()
             return {}
 
+        def sheet(since, title, seconds=20):
+            """The sheet called `title`'s two buttons: {text: (x, y)}."""
+            line = said("packages: sheet %s: " % title, since, seconds)
+            found = {}
+            for part in (line or "").split(" | "):
+                bm = re.match(r"(.+)@(\d+),(\d+)$", part)
+                if bm:
+                    found[bm.group(1)] = (int(bm.group(2)), int(bm.group(3)))
+            return found
+
         def done(since, seconds=60):
             return said("packages: done ", since, seconds)
 
-        # **Update**, on hello's row: the first.
+        # **The list as it opens**: hello under Updates, the others to install,
+        # and Update All on the Updates heading.
+        first = rows(start, lambda r: all(n in r for n in ("hello", "base", "addon", "updates")))
+        check(label(first, "hello") == "Update" and label(first, "base") == "Install"
+              and label(first, "addon") == "Install" and label(first, "updates") == "Update All",
+              "the list did not open with Update on hello, Install on base and addon, and Update "
+              "All on the Updates heading: %r" % first)
+
+        # **Update**, on hello's row.
         mark = len(guest.seen)
-        row_button(0)
+        if button_at(first, "hello"):
+            click(ox + button_at(first, "hello")[0], oy + button_at(first, "hello")[1])
         check(said("packages: pressed ", mark, 10) == "Update on hello",
-              "the first row's button was not Update on hello")
+              "the button on hello's row was not Update")
         finished = done(mark)
         check(finished is not None and finished.startswith("ok") and "1.0 -> 2.0" in finished,
               "updating hello from the window did not finish well: %r" % finished)
         relisted = said("packages: listed ", mark, 30)
         check(relisted is not None, "the window did not look again after the update")
+        now = rows(mark, lambda r: "hello" in r and label(r, "hello") is None and "updates" not in r)
+        check("hello" in now and label(now, "hello") is None and "updates" not in now,
+              "after the update hello still has a button, or Updates is still there: %r" % now)
 
-        # **Install** addon: asked, since base comes with it.
+        # **Install** addon: asked in a sheet, since base comes with it.
         mark = len(guest.seen)
-        row_button(2)
+        if button_at(now, "addon"):
+            click(ox + button_at(now, "addon")[0], oy + button_at(now, "addon")[1])
         check(said("packages: pressed ", mark, 10) == "Install on addon",
-              "the third row's button was not Install on addon")
-        asked = buttons(mark, "Install 2")
-        check("Install 2" in asked and "Cancel" in asked,
+              "the button on addon's row was not Install")
+        asked = sheet(mark, "Install Addon?")
+        check("Install Both" in asked and "Cancel" in asked,
               "installing addon did not ask first, with base beside it: %r" % asked)
-        if "Install 2" in asked:
-            click(ox + asked["Install 2"][0], oy + asked["Install 2"][1])
+        if "Install Both" in asked:
+            click(ox + asked["Install Both"][0], oy + asked["Install Both"][1])
             finished = done(mark)
             check(finished is not None and finished.startswith("ok"),
                   "installing addon and base did not finish well: %r" % finished)
             said("packages: listed ", mark, 30)
 
-        # **Remove** base, in its details: asked, since addon needs it.
+        # **Remove...** base, in its details: asked, since addon needs it.
+        here = rows(mark, lambda r: "base" in r and label(r, "base") is None)
         mark = len(guest.seen)
-        click(ox + lx + 80, oy + ly + 1 * row + row // 2)
-        check(said("packages: chose ", mark, 10) == "base", "a click on the second row did not choose base")
-        have = buttons(mark, "Remove")
-        if "Remove" in have:
-            click(ox + have["Remove"][0], oy + have["Remove"][1])
-        asked = buttons(mark, "Remove 2")
-        check("Remove 2" in asked, "removing base did not ask to take addon with it: %r" % asked)
-        if "Remove 2" in asked:
-            click(ox + asked["Remove 2"][0], oy + asked["Remove 2"][1])
+        if "base" in here:
+            click(ox + here["base"][0][0], oy + here["base"][0][1])
+        check(said("packages: chose ", mark, 10) == "base", "a click on base's row did not choose it")
+        remove = "Remove…"
+        have = buttons(mark, remove)
+        if remove in have:
+            click(ox + have[remove][0], oy + have[remove][1])
+        asked = sheet(mark, "Remove Base?")
+        check("Remove Both" in asked, "removing base did not ask to take addon with it: %r" % asked)
+        if "Remove Both" in asked:
+            # A damaged hello 3.0, for the look the window takes after this.
+            offer("hello", *I.package("Hello", {"hello.txt": "the third\n"},
+                                      dict(I.facts("hello", "Hello", "/Home/Apps/Hello"), version="3.0"),
+                                      tamper=True))
+            click(ox + asked["Remove Both"][0], oy + asked["Remove Both"][1])
             finished = done(mark)
             check(finished is not None and finished.startswith("ok"),
                   "removing base and addon did not finish well: %r" % finished)
@@ -204,14 +271,35 @@ def main():
             # "the others still installed" (testing.md 18.589, 18.615).
             after = guest.seen.find("packages: done ", mark)
             states = said("packages: states ", after if after >= 0 else mark, 30)
-            check(states == "hello=installed 2.0, base=absent, addon=absent",
-                  "after removing, the window does not read hello 2.0 installed and the "
-                  "others absent: %r" % states)
+            check(states == "hello=update 2.0, base=absent, addon=absent",
+                  "after removing, the window does not read hello 2.0 installed with 3.0 offered "
+                  "and the others absent: %r" % states)
+
+        # **A damaged update**: the failure on hello's row, in pkg's one word.
+        offered_now = rows(mark, lambda r: label(r, "hello") == "Update")
+        mark = len(guest.seen)
+        if button_at(offered_now, "hello"):
+            click(ox + button_at(offered_now, "hello")[0], oy + button_at(offered_now, "hello")[1])
+        finished = done(mark)
+        check(finished is not None and finished.startswith("failed"),
+              "the damaged hello 3.0 did not fail: %r" % finished)
+        check(said("packages: failed hello ", mark, 10) == "damaged",
+              "pkg's report did not name hello's failure as damaged")
+        failed_rows = rows(mark, lambda r: label(r, "hello") == "Try Again")
+        check(label(failed_rows, "hello") == "Try Again",
+              "hello's row does not offer Try Again after its update failed: %r" % failed_rows)
+        have = buttons(mark, "Try Again")
+        check("Try Again" in have and "Show Details" in have,
+              "hello's details do not offer Try Again and Show Details: %r" % have)
+        at = guest.seen.find("packages: done ", mark)
+        states = said("packages: states ", at if at >= 0 else mark, 30)
+        check(states is not None and states.startswith("hello=update 2.0"),
+              "after the failed update hello is not still 2.0: %r" % states)
 
         # **Made larger, the window lays itself out at its new size** (Diego,
         # 1 December 2026: "packages app still wont resize correctly when
-        # maiximized"): the list takes the width, the details stay at the
-        # right edge 340 wide, and the foot runs to the edge.
+        # maiximized"): the list takes the width and the details stay at the
+        # right edge, 300 wide.
         # Dragged by its corner, as a person would: a line typed now would
         # go to Packages, which has the focus.
         placed = re.search(r"wm: window Packages at (-?\d+),(-?\d+) (\d+)x(\d+)", guest.seen)
@@ -229,16 +317,14 @@ def main():
             time.sleep(0.4)
             guest.mouse_button(False)
             laid = said("packages: laid out at ", mark, 20)
-        lm = re.match(r"(\d+)x(\d+); list at (\d+), (\d+) wide; details at (\d+), (\d+) wide; "
-                      r"foot (\d+) wide", laid or "")
+        lm = re.match(r"(\d+)x(\d+); list at (\d+), (\d+) wide; details at (\d+), (\d+) wide", laid or "")
         if lm is None:
             check(False, "made larger, Packages did not lay itself out: %r" % laid)
         else:
-            ww, _, nlx, nlw, dx, dw, fw = (int(v) for v in lm.groups())
-            check(ww >= lx + lw + 340 + 200 and nlx == lx and nlw == ww - nlx - dw and dw == 340
-                  and dx + dw == ww and fw == ww - nlx,
-                  "made %d wide, Packages' list is %d wide at %d, its details %d wide at %d "
-                  "and its foot %d wide" % (ww, nlw, nlx, dw, dx, fw))
+            ww, _, nlx, nlw, dx, dw = (int(v) for v in lm.groups())
+            check(ww >= 980 + 200 and nlx == 172 and nlw == ww - nlx - dw and dw == 300 and dx + dw == ww,
+                  "made %d wide, Packages' list is %d wide at %d and its details %d wide at %d"
+                  % (ww, nlw, nlx, dw, dx))
 
         shot = guest.screendump()
         with open(os.path.join("build", "gate", "x86-packages.ppm"), "wb") as f:
@@ -255,10 +341,12 @@ def main():
         print("--- the guest said ---\n" + transcript[-3000:])
         return 1
 
-    print("PASS: %d checks on Packages (three listed from the boot's server; Update on "
-          "a row ran pkg in its own process and followed its report to 2.0; Install "
-          "asked first with the dependency beside it and installed both; Remove in the "
-          "details asked to take what needs it and removed both; made larger, it laid itself out at the new size)" % checks)
+    print("PASS: %d checks on Packages (three listed from the boot's server in their "
+          "sections; Update on a row ran pkg in its own process and followed its report to "
+          "2.0; Install asked in a sheet with the dependency beside it and installed both; "
+          "Remove... in the details asked to take what needs it and removed both; a damaged "
+          "update failed as damaged with Try Again on its row; made larger, it laid itself "
+          "out at the new size)" % checks)
     return 0
 
 

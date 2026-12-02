@@ -4,16 +4,19 @@
 -- kosmos: name Packages
 -- kosmos: section System
 -- kosmos: needs network
--- Every package the server offers: what is installed, what has another
--- version, what is not installed yet - and Install, Update and Remove.
+-- Every package the server offers: what has an update, what is installed,
+-- what is not installed yet - and Install, Update, Open and Remove.
 --
 --   wm packages
 --
 -- Diego, 12 October 2026: "where we can see all installed packages, remove
 -- them, install new ones, update packages to new versions", "and packages
 -- might have dependencies?", "like an APT package system?". Drawn in
--- `docs/packages.html` and agreed; `docs/packages.md` is what it is made of,
--- and this is step P3.
+-- `docs/packages.html`, built as step P3 of `docs/packages.md`, and redrawn
+-- on 2 December 2026 as `docs/packages-redesign.html` ("packages app new
+-- design is perfect"), the way Bluetooth reads: sections with their counts,
+-- 48-pixel rows in a rounded card, a dot and a word for a state, a menu on
+-- a row, and questions in a sheet.
 --
 -- **It shows and asks; `packages.lua` does the rest.** The index is read in
 -- a coroutine stepped between the window's passes, so the window draws while
@@ -22,6 +25,12 @@
 -- what it says into a report file (`--report`), which this reads on its own
 -- clock - nothing on the desktop waits on a server, and a package that takes
 -- seconds to unpack and check never holds the window still.
+--
+-- **Progress is the report's**: `progress GOT OF` is the bytes of the whole
+-- plan, and the window knows the plan's order and each zip's size, so it
+-- says which package is coming in and how far. `failed NAME WORD` names a
+-- package that did not go and why in one word, and the window has one
+-- sentence for each word, with `pkg`'s own line under Show Details.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local http = use("/Kosmos/Libraries/http.lua")
@@ -34,28 +43,94 @@ local counter_hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 local TELL = (tostring(args or "")):find("%-%-tell") ~= nil
 local FROM = (tostring(args or "")):match("%-%-from%s+(%S+)")
 
-local W, H = 1080, 640
-local SIDE_W, DETAIL_W = 200, 340
-local ROW_H = 74
-local TILE = 44
+local W, H = 980, 640
+local SIDE_W, DETAIL_W = 172, 300
+local ROW = 48                       -- a row at its shortest
+local ICON = 32
+local PAD = 14                       -- the list, in from its edges
+local HEADING = 40                   -- a section's heading, above its card
+local BAR_W = 120
 
 local server = FROM or packages.server()
-local index, by_name, looked_at, problem = nil, {}, nil, nil
-local filter, chosen, top_row = "all", nil, 0
-local running = nil                 -- { what, name, report, started }
-local last_said = nil
-local asking = nil                  -- a question in the details: { title, lines, verb, names, go }
+local index, by_name, problem = nil, {}, nil
+local on_disk = {}                   -- what /Home/Packages has, while there is no index
+local kind, query, chosen, top = "all", "", nil, 0
+local states = {}                    -- name -> { state, manifest }
+local running = nil                  -- the action being followed
+local failures = {}                  -- name -> { word, verb, line, was }
+local opened = {}                    -- name -> Show Details is open
+local sheet = nil
+
+--------------------------------------------------------------------------
+-- Words.
+--------------------------------------------------------------------------
+
+-- A kind, as the sidebar says it, in the drawing's order.
+local KINDS = {
+  { "game", "Games" }, { "emulator", "Emulators" }, { "application", "Applications" },
+  { "system", "System" }, { "developer", "Developer" }, { "sandbox", "Sandboxes" },
+}
+local KIND_WORD = {
+  game = "Game", emulator = "Emulator", application = "Application",
+  system = "System", developer = "Developer", sandbox = "Sandbox",
+}
+
+-- What a manifest's `needs` asks for, in words.
+local USES = { network = "Network", audio = "Sound", tiles = "Map tiles", gpu = "Graphics",
+               bluetooth = "Bluetooth", camera = "Camera", microphone = "Microphone" }
+
+-- One sentence for each word `pkg` fails with (`packages.lua`).
+local WHY = {
+  damaged = "The download was damaged, so nothing was changed.",
+  unreachable = "Couldn't reach the package server, so nothing was changed.",
+  ["other-version"] = "It was made for another version of Kosmos, so nothing was changed.",
+  space = "There isn't enough room on the disk, so nothing was changed.",
+  skipped = "It needs a package that couldn't be updated, so it was left as it was.",
+  other = "Nothing was changed.",
+}
+
+local function words_of(text)
+  local out = {}
+
+  for w in tostring(text or ""):gmatch("%S+") do out[#out + 1] = w:lower() end
+
+  return out
+end
+
+local function title_of(name)
+  local p = by_name[name]
+
+  return p and p.title or name
+end
+
+-- "Music and Video Player", "A, B and C".
+local function joined(list)
+  if #list <= 1 then return list[1] or "" end
+
+  return table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
+end
+
+local function about_of(p)
+  if (p.about or "") ~= "" then return p.about end
+
+  return KIND_WORD[p.kind] or "Package"
+end
+
+local function icon_of(p)
+  return (p.icon or "") ~= "" and p.icon or "app"
+end
 
 --------------------------------------------------------------------------
 -- The index, fetched without holding the window.
 --------------------------------------------------------------------------
 
 local fetching = nil
-local state
+local recount
 
 local function fetch_index()
   if not server or fetching then return end
 
+  problem = nil
   fetching = coroutine.create(function()
     local reply, why = http.get("http://" .. server .. "/index.txt",
                                 { pause = function(conn) coroutine.yield(conn) end })
@@ -82,27 +157,27 @@ local function step_fetch()
   if not ok or not a then
     problem = tostring(ok and b or a)
     print("packages: the server did not answer: " .. problem)
+    recount()
     return true
   end
 
   index, by_name, problem = packages.parse(a), {}, nil
-  looked_at = sys.ticks()
 
   for _, p in ipairs(index) do by_name[p.name] = p end
 
-  if not chosen or not by_name[chosen] then chosen = index[1] and index[1].name end
+  recount()
 
   if TELL then
-    local states = {}
+    local said = {}
 
     for _, p in ipairs(index) do
-      local s, m = state(p)
+      local s, m = states[p.name][1], states[p.name][2]
 
-      states[#states + 1] = p.name .. "=" .. s .. (m and (" " .. m.version) or "")
+      said[#said + 1] = p.name .. "=" .. s .. (m and (" " .. m.version) or "")
     end
 
     print(("packages: listed %d from %s"):format(#index, server))
-    print("packages: states " .. table.concat(states, ", "))
+    print("packages: states " .. table.concat(said, ", "))
   end
 
   return true
@@ -112,40 +187,112 @@ end
 -- What each package is here.
 --------------------------------------------------------------------------
 
-function state(p)
-  local m = packages.installed(p.name)
-
-  if not m then return "absent", nil end
-  if packages.current(p) then return "installed", m end
-
-  return "update", m
+-- The packages the window knows: the server's, or with no index what is
+-- installed, from the manifests kept in /Home/Packages - so Remove still
+-- works with the server gone.
+local function known()
+  return index or on_disk
 end
 
-local function counts()
-  local c = { all = 0, installed = 0, update = 0, absent = 0, kinds = {} }
+-- Each package's state, worked out again when something changed rather
+-- than on every paint: an index arrived, or an action finished.
+function recount()
+  states = {}
 
-  for _, p in ipairs(index or {}) do
-    local s = state(p)
+  if not index then
+    on_disk, by_name = packages.all_installed(), {}
 
-    c.all = c.all + 1
-    c[s] = c[s] + 1
-    if s == "update" then c.installed = c.installed + 1 end
-    c.kinds[p.kind or "other"] = (c.kinds[p.kind or "other"] or 0) + 1
+    table.sort(on_disk, function(a, b) return (a.title or a.name) < (b.title or b.name) end)
+
+    for _, m in ipairs(on_disk) do
+      m.title = m.title or m.name
+      m.bytes, m.zip = tonumber(m.bytes) or 0, tonumber(m.zip) or 0
+      m.depends, m.needs = m.depends or "", m.needs or ""
+      by_name[m.name] = m
+      states[m.name] = { "installed", m }
+    end
+  else
+    for _, p in ipairs(index) do
+      local m = packages.installed(p.name)
+
+      if not m then
+        states[p.name] = { "absent" }
+      elseif packages.current(p) then
+        states[p.name] = { "installed", m }
+      else
+        states[p.name] = { "update", m }
+      end
+    end
   end
 
-  return c
+  if chosen and not by_name[chosen] then chosen = nil end
+
+  if not chosen then
+    for _, p in ipairs(known()) do
+      if states[p.name][1] == "update" then chosen = p.name break end
+    end
+
+    chosen = chosen or (known()[1] and known()[1].name)
+  end
 end
 
-local function shown()
+local function state(p)
+  local s = states[p.name]
+
+  return s and s[1] or "absent", s and s[2]
+end
+
+local function matches(p)
+  if kind ~= "all" and p.kind ~= kind then return false end
+  if query == "" then return true end
+
+  local hay = ((p.title or p.name) .. " " .. (p.about or "") .. " " .. p.name):lower()
+
+  return hay:find(query, 1, true) ~= nil
+end
+
+-- What each plan member is doing, from the report: "waiting", "coming"
+-- (with how many bytes of its own), "installing", "done", "failed".
+local function progress_of(p)
+  local r = running
+
+  if not r or not r.at[p.name] then return nil end
+  if r.failed[p.name] then return "failed" end
+  if r.finished[p.name] then return "done" end
+  if r.verb == "remove" then return "removing" end
+
+  local from, size = r.at[p.name], p.zip or 0
+
+  if r.got >= from + size then return "installing" end
+  if r.got > from then return "coming", r.got - from end
+
+  return "waiting"
+end
+
+-- The sections of the list: Updates, Installed, Not installed - each
+-- package where it was when an action began, until the action ends, so a
+-- row being updated does not jump to Installed halfway through.
+local function sections()
+  local ups, ins, abs = {}, {}, {}
+
+  for _, p in ipairs(known()) do
+    if matches(p) then
+      local s = (running and running.was[p.name]) or state(p)
+
+      if s == "update" then ups[#ups + 1] = p
+      elseif s == "installed" then ins[#ins + 1] = p
+      else abs[#abs + 1] = p end
+    end
+  end
+
   local out = {}
 
-  for _, p in ipairs(index or {}) do
-    local s = state(p)
-    local keep = filter == "all" or (filter == "installed" and s ~= "absent")
-                 or filter == s or filter == "kind:" .. (p.kind or "other")
-
-    if keep then out[#out + 1] = p end
+  if #ups > 0 then out[#out + 1] = { key = "update", title = "Updates", rows = ups } end
+  if #ins > 0 then
+    out[#out + 1] = { key = "installed", title = "Installed", rows = ins,
+                      note = (index and #ups == 0 and query == "" and kind == "all") and "Up to date" or nil }
   end
+  if #abs > 0 then out[#out + 1] = { key = "absent", title = "Not installed", rows = abs } end
 
   return out
 end
@@ -154,7 +301,12 @@ end
 -- An action: `pkg` in a process of its own, followed by its report.
 --------------------------------------------------------------------------
 
-local function run(verb, names)
+local function close_sheet()
+  if sheet then sheet:close() end
+  sheet = nil
+end
+
+local function run(verb, names, plan)
   if running then return end
 
   local report = ("/Temporary/packages-%d.txt"):format(sys.ticks() % 1000000007)
@@ -165,78 +317,102 @@ local function run(verb, names)
   local reply, why = fs.send("/Running/wm", { type = "launch", program = "pkg", args = words, wait = false })
 
   if not reply or not reply.ok then
-    last_said = "pkg would not start: " .. tostring(why or (reply and reply.error))
+    print("packages: pkg would not start: " .. tostring(why or (reply and reply.error)))
     return
   end
 
-  running = { verb = verb, names = names or {}, report = report, started = sys.ticks() }
-  last_said = nil
+  --
+  -- **The plan, as `pkg` will follow it**: each package's first byte in the
+  -- report's running total, and the state it had, so its row stays in its
+  -- section and the report's bytes say which one is coming in.
+  --
+  local r = { verb = verb, report = report, plan = {}, at = {}, was = {},
+              got = 0, total = 0, failed = {}, finished = {}, lines = {} }
+
+  if verb == "remove" then
+    for _, n in ipairs(names) do if by_name[n] then r.plan[#r.plan + 1] = by_name[n] end end
+  else
+    if not plan then
+      local asked = names
+
+      if verb == "update" then
+        asked = {}
+        for _, p in ipairs(index or {}) do
+          if state(p) == "update" then asked[#asked + 1] = p.name end
+        end
+      end
+
+      plan = packages.plan(asked, by_name) or {}
+    end
+
+    r.plan = plan
+  end
+
+  for _, p in ipairs(r.plan) do
+    r.at[p.name] = r.total
+    r.was[p.name] = state(p)
+    r.total = r.total + (p.zip or 0)
+    failures[p.name] = nil
+  end
+
+  running = r
   print(("packages: running pkg %s"):format(words:gsub(" %-%-report .*$", "")))
 end
 
 local function follow()
-  if not running then return false end
+  local r = running
 
-  local text = fs.read(running.report)
+  if not r then return false end
+
+  local text = fs.read(r.report)
 
   if type(text) ~= "string" or text == "" then return false end
 
-  local lines = {}
+  local lines, final = {}, nil
 
   for l in text:gmatch("[^\n]+") do lines[#lines + 1] = l end
 
-  local final = lines[#lines]
+  for i, l in ipairs(lines) do
+    local got = l:match("^progress (%d+) %d+$")
+    local name, word = l:match("^failed (%S+) (%S+)$")
+
+    if got then
+      r.got = math.max(r.got, tonumber(got))
+    elseif name then
+      -- The package's own sentence is the next line (`packages.lua`).
+      r.failed[name] = { word = word, line = lines[i + 1] }
+    end
+  end
+
+  -- Which have gone in, by what is on the disk: the kept manifest is the
+  -- last thing an install writes.
+  for _, p in ipairs(r.plan) do
+    if not r.finished[p.name] and not r.failed[p.name] and r.verb ~= "remove"
+       and r.got >= r.at[p.name] + (p.zip or 0) and packages.current(p) then
+      r.finished[p.name] = true
+    end
+  end
+
+  final = lines[#lines]
 
   if final == "done ok" or final == "done failed" then
-    last_said = lines[#lines - 1] or final
-    print(("packages: %s - %s"):format(final, tostring(last_said)))
-    files.remove(running.report)
+    for name, f in pairs(r.failed) do
+      local was = r.was[name]
+      local m = packages.installed(name)
+
+      failures[name] = { word = f.word, line = f.line, was = m and m.version,
+                         verb = r.verb == "remove" and "remove" or was == "update" and "update" or "install" }
+      print(("packages: failed %s %s"):format(name, f.word))
+    end
+
+    print(("packages: %s - %s"):format(final, tostring(lines[#lines - 1] or final)))
+    files.remove(r.report)
     running = nil
+    recount()
     return true
   end
 
-  last_said = final
   return true
-end
-
--- Install, with what it depends on asked about first.
-local function ask_install(p)
-  local plan, why = packages.plan({ p.name }, by_name)
-
-  if not plan then last_said = why return end
-
-  if #plan > 1 then
-    local also, total = {}, 0
-
-    for _, q in ipairs(plan) do
-      if q.name ~= p.name then also[#also + 1] = q.title end
-      total = total + q.zip
-    end
-
-    asking = { title = "Install " .. p.title .. "?",
-               note = ("Also installs: %s (%s in total)."):format(table.concat(also, ", "), files.size(total)),
-               lines = {}, go = "Install " .. #plan, verb = "install", names = { p.name } }
-  else
-    run("install", { p.name })
-  end
-end
-
-local function ask_remove(p)
-  local needs = packages.needed_by(p.name)
-
-  if #needs > 0 then
-    local names = { p.name }
-
-    for _, n in ipairs(needs) do names[#names + 1] = n end
-
-    asking = { title = "Remove " .. p.title .. "?",
-               note = ("Also removes: %s, which need it."):format(table.concat(needs, ", ")),
-               lines = {}, go = "Remove " .. #names, verb = "remove", names = names }
-  else
-    asking = { title = "Remove " .. p.title .. "?",
-               note = "Files you added beside it are kept.",
-               lines = { p.title .. " - " .. tostring(p.into) }, go = "Remove", verb = "remove", names = { p.name } }
-  end
 end
 
 --------------------------------------------------------------------------
@@ -250,339 +426,797 @@ if not win then
   return
 end
 
-local update_all = ui.button{ text = "Update All", go = true }
+local search = ui.field{ w = 230, text = "", hint = "Search", icon = "search", name = "Search" }
 
-update_all.on_click = function()
-  if not running and counts().update > 0 then run("update") end
+search.on_change = function(_, text)
+  query, top = tostring(text or ""):lower(), 0
 end
 
 local more = ui.iconbutton{ icon = "more" }
 
 more.on_click = function()
   local m = win:open_menu(win.origin_x + more.x, win.origin_y + L.head, {
-    { text = "Check Again", on_choose = function() fetch_index() end },
+    { text = "Check for Updates", on_choose = function() fetch_index() end },
   })
 
   if m and TELL then print("packages: more menu") end
 end
 
-local head = ui.header{ x = 0, y = 0, w = W, title = "Packages", right = { update_all, more }, title_bar = true }
-
-win:add(head)
+local head = ui.header{ x = 0, y = 0, w = W, title = "Packages", right = { search, more }, title_bar = true }
 
 local BODY_H = H - L.head
 local LIST_X, LIST_W = SIDE_W, W - SIDE_W - DETAIL_W
 local DETAIL_X = W - DETAIL_W
 
 --
--- **The sidebar**: what to look at.
---
-local FILTERS = { { "all", "All" }, { "installed", "Installed" }, { "update", "Updates" }, { "absent", "Not installed" } }
-
---
 -- **Each part follows the window's edges** (`ui.md` 16.4's follow modes):
--- the sidebar its left, the list both sides, the details its right, the foot
--- the bottom. They were placed once at 1080 by 640 and stayed there, so a
--- maximised window kept its first layout in one corner (Diego, 1 December
--- 2026: "packages app still wont resize correctly when maiximized"). What
--- draws reads its own view's width, never the size it opened at.
+-- the sidebar its left, the list both sides, the details its right (Diego,
+-- 1 December 2026: "packages app still wont resize correctly when
+-- maiximized"). What draws reads its own view's width, never the size it
+-- opened at.
 --
-local side = ui.view{ x = 0, y = L.head, w = SIDE_W, h = BODY_H,
-                      follow = { "left", "top", "bottom" } }
+-- **The sidebar is kinds only**, with no counts: what has an update and
+-- what is installed are the list's sections, and each count is said once,
+-- in its section's heading (`uireview.md` rule 5).
+--
+local side_ground = ui.view{ x = 0, y = L.head, w = SIDE_W, h = BODY_H,
+                             follow = { "left", "top", "bottom" } }
 
-local function side_rows()
-  local rows, c = {}, counts()
-
-  for _, f in ipairs(FILTERS) do rows[#rows + 1] = { key = f[1], text = f[2], n = c[f[1]] } end
-
-  local kinds = {}
-
-  for k in pairs(c.kinds) do kinds[#kinds + 1] = k end
-  table.sort(kinds)
-
-  if #kinds > 0 then rows[#rows + 1] = { group = "Kinds" } end
-
-  for _, k in ipairs(kinds) do
-    rows[#rows + 1] = { key = "kind:" .. k, text = k:sub(1, 1):upper() .. k:sub(2), n = c.kinds[k] }
-  end
-
-  return rows
-end
-
-function side:draw(g)
+function side_ground:draw(g)
   g:fill(0, 0, self.w, self.h, theme.sunken)
   g:fill(self.w - 1, 0, 1, self.h, theme.line_soft)
+end
 
-  local y = 12
+local side = ui.sidebar{ x = 0, y = L.head + 10, w = SIDE_W - 1, h = BODY_H - 10,
+                         follow = { "left", "top", "bottom" }, items = {}, selected = "all" }
 
-  for _, r in ipairs(side_rows()) do
-    if r.group then
-      y = y + 10
-      g:text(18, y, r.group, theme.text_dim, theme.sunken, "label")
-      y = y + 24
-    else
-      if r.key == filter then g:fill_round(8, y, self.w - 16, 30, theme.raised, 7) end
+local side_said = nil
 
-      g:text(18, y + (30 - gfx.height()) // 2, r.text, theme.text, theme.sunken, "ui")
+-- The kinds there are packages of, and nothing for a kind with none.
+local function side_items()
+  local have = {}
 
-      local n = tostring(r.n or 0)
+  for _, p in ipairs(known()) do have[p.kind or ""] = true end
 
-      g:text(self.w - 18 - gfx.measure(n), y + (30 - gfx.height()) // 2, n,
-             (r.key == "update" and (r.n or 0) > 0) and theme.io_out or theme.text_dim, theme.sunken, "ui")
-      r.y = y
-      y = y + 32
+  local items, said = { { id = "all", name = "All" } }, "all"
+
+  for _, k in ipairs(KINDS) do
+    if have[k[1]] then
+      if #items == 1 then items[#items + 1] = { gap = true, rule = true } end
+      items[#items + 1] = { id = k[1], name = k[2] }
+      said = said .. " " .. k[1]
     end
+  end
+
+  if said ~= side_said then
+    side_said = said
+    side.items = items
+    if kind ~= "all" and not have[kind] then kind, side.selected = "all", "all" end
   end
 end
 
-function side:mouse(action, x, y)
-  return ui.click(self, action, x, y, function(_, py)
-    local at = 12
-
-    for _, r in ipairs(side_rows()) do
-      if r.group then
-        at = at + 34
-      else
-        if py >= at and py < at + 30 then
-          return r.key, function() filter, top_row = r.key, 0 print("packages: showing " .. r.key) end
-        end
-
-        at = at + 32
-      end
-    end
-  end)
+side.on_select = function(_, id)
+  kind, top = id, 0
+  print("packages: showing " .. tostring(id))
 end
 
-win:add(side)
-
 --
--- **The list**: each package, its state, and its button.
+-- **The list**: a banner when the server is away, then the sections, each
+-- a heading with its count and a rounded card of rows.
 --
-local list = ui.view{ x = LIST_X, y = L.head, w = LIST_W, h = BODY_H - 34,
+local list = ui.view{ x = LIST_X, y = L.head, w = LIST_W, h = BODY_H,
                       follow = { "left", "right", "top", "bottom" } }
-local KIND_COLOUR = { game = 0xff7a3b8f, emulator = 0xff2f7a6b, developer = 0xff3b5a8f }
+local targets = {}                   -- what a press can land on, from the last paint
+local tall = 0                       -- how tall the content is, for the wheel
+local told_rows = nil
 
-local function tile(g, x, y, size, p)
-  g:fill_round(x, y, size, size, KIND_COLOUR[p.kind] or 0xff4a5468, size // 5)
+local ask_install, ask_remove, row_menu
 
-  local letter = (p.title or p.name):sub(1, 1):upper()
-  local face = ui.sized("title", size // 2)
+-- A button drawn in a row or on a heading, its right edge at `x`.
+local function row_button(g, x, y, text, primary)
+  local w, h = gfx.measure(text) + 24, 26
 
-  g:text(x + (size - gfx.measure(letter, face)) // 2, y + (size - gfx.height(face)) // 2,
-         letter, 0xffffffff, KIND_COLOUR[p.kind] or 0xff4a5468, face)
+  g:fill_round(x - w, y, w, h, primary and "accent" or "raised", 6)
+  if not primary then g:frame_round(x - w, y, w, h, "line_soft", 6) end
+  g:text(x - w + 12, y + (h - gfx.height()) // 2, text, primary and "text_on" or "text")
+
+  return x - w, w, h
 end
 
-local function button_box(row_y)
-  return list.w - 16 - 84, row_y + (ROW_H - 28) // 2, 84, 28
+-- A dot in the accent and a word: something under way.
+local function busy_status(g, x, y, text, bg)
+  local d, fh = 8, gfx.height()
+
+  g:fill_round(x, y + (fh - d) // 2, d, d, theme.accent, d // 2)
+  g:text(x + d + 6, y, text, theme.text_dim, bg, "ui")
+  return d + 6 + gfx.measure(text)
+end
+
+local function status_width(text) return 14 + gfx.measure(text) end
+
+local function choose(p)
+  chosen = p.name
+  print("packages: chose " .. p.name)
+end
+
+-- What sits at a row's right, as a width and a drawing: the progress of an
+-- action, a failure, or the row's own control.
+local function row_right(p, s)
+  local doing, got = progress_of(p)
+  local size = files.size(p.zip or 0)
+
+  if doing == "coming" then
+    local words = files.size(got) .. " of " .. size
+
+    return math.max(BAR_W, gfx.measure(words)), function(g, x, y, rh)
+      local ty = y + (rh - gfx.height() - 9) // 2
+      local w = math.max(BAR_W, gfx.measure(words))
+
+      g:text(x + w - gfx.measure(words), ty, words, "text_dim")
+      g:fill_round(x + w - BAR_W, ty + gfx.height() + 4, BAR_W, 5, theme.line, 3)
+      g:fill_round(x + w - BAR_W, ty + gfx.height() + 4,
+                   math.max(5, BAR_W * got // math.max(1, p.zip or 1)), 5, theme.accent, 3)
+    end, nil, (got / math.max(1, p.zip or 1))
+  elseif doing == "installing" or doing == "removing" then
+    local words = doing == "removing" and "Removing\u{2026}" or "Installing\u{2026}"
+
+    return gfx.measure(words), function(g, x, y, rh)
+      g:text(x, y + (rh - gfx.height()) // 2, words, "text_dim")
+    end, nil, doing == "installing" and 1 or nil
+  elseif doing == "waiting" then
+    return gfx.measure("Waiting"), function(g, x, y, rh)
+      g:text(x, y + (rh - gfx.height()) // 2, "Waiting", "text_dim")
+    end
+  elseif doing == "done" then
+    local words = running.was[p.name] == "update" and "Updated" or "Installed"
+
+    return status_width(words), function(g, x, y, rh)
+      ui.status(g, x, y + (rh - gfx.height()) // 2, { tone = "ok", text = words })
+    end
+  end
+
+  local f = failures[p.name] or (doing == "failed" and running.failed[p.name])
+
+  if f then
+    local words = (f.verb or (s == "update" and "update" or "install")) == "update" and "Not updated"
+                  or s == "absent" and "Not installed" or "Not removed"
+    local again = not running and "Try Again" or nil
+    local bw = again and (gfx.measure(again) + 24 + 10) or 0
+
+    return status_width(words) + bw, function(g, x, y, rh)
+      ui.status(g, x, y + (rh - gfx.height()) // 2, { tone = "bad", text = words })
+    end, again
+  end
+
+  if s == "installed" then
+    return 24, function(g, x, y, rh)
+      g:text(x, y + (rh - gfx.height()) // 2, "\u{b7}\u{b7}\u{b7}", "text_dim")
+    end, "more"
+  end
+
+  local verb = (not running) and (s == "update" and "Update" or "Install") or nil
+  local bw = verb and (gfx.measure(verb) + 24 + 10) or 0
+
+  return gfx.measure(size) + bw, function(g, x, y, rh)
+    g:text(x, y + (rh - gfx.height()) // 2, size, "text_dim")
+  end, verb
+end
+
+local function press_row_button(p, verb)
+  print(("packages: pressed %s on %s"):format(verb, p.name))
+  chosen = p.name
+
+  if verb == "Update" then
+    run("install", { p.name })
+  elseif verb == "Install" then
+    ask_install(p)
+  elseif verb == "Try Again" then
+    local f = failures[p.name]
+
+    if f and f.verb == "remove" then ask_remove(p)
+    elseif f and f.verb == "update" then run("install", { p.name })
+    else ask_install(p) end
+  end
 end
 
 function list:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
+  targets = {}
+  side_items()
 
-  if not index then
-    g:text(16, 16, (not server) and "No package server set."
-                   or problem and "The package server did not answer."
-                   or "Connecting…", theme.text_dim, theme.window, "ui")
-    return
+  local x0, w = PAD, self.w - 2 * PAD
+  local y = 14 - top
+  local said = {}
+
+  local function target(tx, ty, tw, th, key, act)
+    targets[#targets + 1] = { x = tx, y = ty, w = tw, h = th, key = key, act = act }
   end
 
-  local rows = shown()
+  --
+  -- **The server away, in one line**: what is installed still shows, from
+  -- the disk, and Remove still works, because removing asks the server
+  -- nothing (`uireview.md` rule 8).
+  --
+  if not index then
+    local words = (not server) and "No package server"
+                  or problem and "Couldn't reach the package server."
+                  or "Connecting\u{2026}"
+    local bh = 44
 
-  for i, p in ipairs(rows) do
-    local y = (i - 1) * ROW_H - top_row
+    g:fill_round(x0, y, w, bh, theme.raised, L.card_r)
+    g:frame_round(x0, y, w, bh, theme.line_soft, L.card_r)
+    g:text(x0 + 12, y + (bh - gfx.height()) // 2, words, "text", theme.raised, "ui")
 
-    if y > -ROW_H and y < self.h then
-      local s, m = state(p)
+    if server and problem then
+      local bx, bw, bh2 = row_button(g, x0 + w - 9, y + (bh - 26) // 2, "Try Again", false)
 
-      if p.name == chosen then g:fill(0, y, self.w, ROW_H, theme.raised) end
+      target(bx, y + (bh - 26) // 2, bw, bh2, "try again", function()
+        print("packages: pressed Try Again on the server")
+        fetch_index()
+      end)
+      said[#said + 1] = ("server@%d,%d=Try Again@%d,%d"):format(self.x + x0 + w // 2, self.y + y + bh // 2,
+                                                                 self.x + bx + bw // 2, self.y + y + bh // 2)
+    end
 
-      tile(g, 16, y + (ROW_H - TILE) // 2, TILE, p)
+    y = y + bh + 4
+  end
 
-      local tx, room = 16 + TILE + 12, self.w - 16 - TILE - 12 - 110
+  local secs = sections()
 
-      g:text(tx, y + 12, ui.fitted(p.title, room, "heading"), theme.text, theme.window, "heading")
-      g:text(tx, y + 12 + gfx.height("heading"), ui.fitted(p.about or "", room, "ui"), theme.text_dim, theme.window, "ui")
+  if #secs == 0 then
+    local words = query ~= "" and "No matches" or index and "No packages" or nil
 
-      local meta = files.size(p.zip) .. " \u{b7} " .. (p.version or "")
+    if words then
+      g:text((self.w - gfx.measure(words)) // 2, y + 40, words, "text_dim", theme.window, "ui")
+    end
+  end
 
-      if s == "update" then
-        meta = ("%s \u{b7} %s installed, %s here"):format(files.size(p.zip), m.version or "?", p.version or "?")
+  for _, sec in ipairs(secs) do
+    -- The heading: its name, its count, and what it does or says.
+    local hy = y + HEADING - 8 - gfx.height("heading")
+
+    g:text(x0 + 2, hy, sec.title, "text", theme.window, "heading")
+
+    local count = tostring(#sec.rows)
+    local cx = x0 + 2 + gfx.measure(sec.title, "heading") + 8
+
+    g:text(cx, hy + gfx.height("heading") - gfx.height(), count, "text_dim", theme.window, "ui")
+
+    if sec.key == "update" then
+      if running and running.verb == "update" then
+        local n, at = #running.plan, 0
+
+        for i, p in ipairs(running.plan) do
+          local d = progress_of(p)
+          if d ~= "done" and d ~= "failed" then at = i break end
+        end
+
+        local words = ("Updating %d of %d"):format(at > 0 and at or n, n)
+
+        g:text(x0 + w - 2 - gfx.measure(words), hy + gfx.height("heading") - gfx.height(),
+               words, "text_dim", theme.window, "ui")
+      elseif not running and index then
+        local by = y + HEADING - 32
+        local bx, bw, bh = row_button(g, x0 + w, by, "Update All", true)
+
+        target(bx, by, bw, bh, "update all", function()
+          print("packages: pressed Update All")
+          run("update")
+        end)
+        said[#said + 1] = ("updates@%d,%d=Update All@%d,%d"):format(self.x + x0 + w // 2, self.y + by + bh // 2,
+                                                                    self.x + bx + bw // 2, self.y + by + bh // 2)
       end
-      if p.depends ~= "" then meta = meta .. " \u{b7} depends on " .. p.depends end
+    elseif sec.note then
+      g:text(x0 + w - 2 - gfx.measure(sec.note), hy + gfx.height("heading") - gfx.height(),
+             sec.note, "text_dim", theme.window, "ui")
+    end
 
-      g:text(tx, y + 12 + gfx.height("heading") + gfx.height("ui"), ui.fitted(meta, room, "label"),
-             theme.text_dim, theme.window, "label")
+    y = y + HEADING
 
-      local bx, by, bw, bh = button_box(y)
-      local busy = running and ((running.verb == "update" and s == "update")
-                                or (" " .. table.concat(running.names, " ") .. " "):find(" " .. p.name .. " ", 1, true))
+    -- The card, and its rows.
+    local rows, card_h = {}, 0
 
-      if busy then
-        g:text(bx, by + (bh - gfx.height()) // 2, "Working…", theme.text_dim, theme.window, "ui")
-      elseif s == "installed" then
-        g:text(bx + bw - gfx.measure("\u{2713} Installed"), by + (bh - gfx.height()) // 2,
-               "\u{2713} Installed", theme.good, theme.window, "ui")
-      else
-        local word = s == "update" and "Update" or "Install"
+    for _, p in ipairs(sec.rows) do
+      local s = state(p)
+      local rw, paint, button, ring = row_right(p, s)
+      local bw = button and button ~= "more" and (gfx.measure(button) + 24 + 10) or 0
+      local room = w - 12 - ICON - 12 - rw - 12 - 12
+      local lines = ui.wrapped(about_of(p), room, "ui", 2)
+      local rh = math.max(ROW, 8 + gfx.height("label") + #lines * gfx.height() + 8)
 
-        g:fill_round(bx, by, bw, bh, s == "update" and theme.raised or theme.accent, 7)
-        g:frame_round(bx, by, bw, bh, theme.line, 7)
-        g:text(bx + (bw - gfx.measure(word)) // 2, by + (bh - gfx.height()) // 2, word,
-               s == "update" and theme.text or 0xffffffff, s == "update" and theme.raised or theme.accent, "ui")
+      rows[#rows + 1] = { p = p, s = s, rw = rw, paint = paint, button = button, bw = bw,
+                          ring = ring, lines = lines, h = rh, room = room }
+      card_h = card_h + rh
+    end
+
+    card_h = card_h + math.max(0, #rows - 1)
+
+    g:fill_round(x0, y, w, card_h, theme.raised, L.card_r)
+    g:frame_round(x0, y, w, card_h, theme.line_soft, L.card_r)
+
+    for i, r in ipairs(rows) do
+      local p, rh = r.p, r.h
+
+      if i > 1 then
+        g:fill(x0 + 1, y, w - 2, 1, theme.line_soft)
+        y = y + 1
       end
 
-      g:fill(0, y + ROW_H - 1, self.w, 1, theme.line_soft)
+      if y + rh > 0 and y < self.h then
+        local bg = theme.raised
+
+        if p.name == chosen then
+          bg = theme.line_soft
+
+          if i == 1 or i == #rows then
+            g:fill_round(x0 + 1, y, w - 2, rh, bg, L.card_r - 1)
+          else
+            g:fill(x0 + 1, y, w - 2, rh, bg)
+          end
+        end
+
+        local ix, iy = x0 + 12, y + (rh - ICON) // 2
+
+        g:icon(ix, iy, icon_of(p), ICON)
+
+        if r.ring then
+          g:install_mark(ix, iy, ICON, r.ring)
+        elseif r.s == "absent" and not progress_of(p) then
+          g:install_mark(ix, iy, ICON, "offered")
+        end
+
+        local tx = ix + ICON + 12
+        local ty = y + (rh - gfx.height("label") - #r.lines * gfx.height()) // 2
+
+        g:text(tx, ty, ui.fitted(p.title or p.name, r.room, "label"), "text", bg, "label")
+        ty = ty + gfx.height("label")
+
+        for _, line in ipairs(r.lines) do
+          g:text(tx, ty, line, "text_dim", bg, "ui")
+          ty = ty + gfx.height()
+        end
+
+        local right = x0 + w - 12
+
+        if r.button and r.button ~= "more" then
+          local by = y + (rh - 26) // 2
+          local bx, bw, bh = row_button(g, right, by, r.button, r.button == "Install")
+          local verb = r.button
+
+          target(bx, by, bw, bh, "button " .. p.name, function() press_row_button(p, verb) end)
+          said[#said + 1] = ("%s@%d,%d=%s@%d,%d"):format(p.name, self.x + x0 + w // 3, self.y + y + rh // 2,
+                                                          verb, self.x + bx + bw // 2, self.y + by + bh // 2)
+          right = bx - 10
+        else
+          said[#said + 1] = ("%s@%d,%d"):format(p.name, self.x + x0 + w // 3, self.y + y + rh // 2)
+        end
+
+        r.paint(g, right - r.rw + r.bw, y, rh)
+
+        if r.button == "more" then
+          local mx = right - 24
+          target(mx - 6, y, 36, rh, "more " .. p.name, function()
+            chosen = p.name
+            row_menu(p, self.x + mx, self.y + y + rh - 6)
+          end)
+        end
+
+        target(x0, y, w, rh, "row " .. p.name, function() choose(p) end)
+      end
+
+      y = y + rh
+    end
+
+    y = y + 6
+  end
+
+  tall = y + top + 14
+
+  if TELL then
+    local line = table.concat(said, " | ")
+
+    if line ~= told_rows then
+      told_rows = line
+      print("packages: rows " .. line)
     end
   end
 end
 
 function list:wheel(n)
-  local most = math.max(0, #shown() * ROW_H - self.h)
+  local most = math.max(0, tall - self.h)
 
-  top_row = math.max(0, math.min(most, top_row + n * ROW_H))
+  top = math.max(0, math.min(most, top + n * ROW))
   return true
 end
 
-function list:mouse(action, x, y)
-  return ui.click(self, action, x, y, function(px, py)
-    local rows = shown()
-    local i = (py + top_row) // ROW_H + 1
-    local p = rows[i]
-
-    if not p then return nil end
-
-    local bx, by, bw, bh = button_box((i - 1) * ROW_H - top_row)
-
-    if px >= bx and px < bx + bw and py >= by and py < by + bh and not running then
-      local s = state(p)
-
-      if s ~= "installed" then
-        return "button " .. p.name, function()
-          chosen = p.name
-          print(("packages: pressed %s on %s"):format(s == "update" and "Update" or "Install", p.name))
-          if s == "update" then run("install", { p.name }) else ask_install(p) end
-        end
-      end
-    end
-
-    return "row " .. p.name, function()
-      chosen, asking = p.name, nil
-      print("packages: chose " .. p.name)
-    end
-  end)
+local function target_at(px, py)
+  for _, t in ipairs(targets) do
+    if px >= t.x and px < t.x + t.w and py >= t.y and py < t.y + t.h then return t.key, t.act end
+  end
 end
 
-win:add(list)
+function list:mouse(action, x, y)
+  return ui.click(self, action, x, y, target_at)
+end
+
+-- A right click on any row: its menu.
+function list:on_context(x, y)
+  for _, t in ipairs(targets) do
+    local name = t.key:match("^row (.+)$")
+
+    if name and x >= t.x and x < t.x + t.w and y >= t.y and y < t.y + t.h then
+      chosen = name
+      row_menu(by_name[name], self.x + x, self.y + y)
+      return true
+    end
+  end
+
+  return false
+end
 
 --
--- **The details**: the chosen package's manifest, its actions, and any
--- question being asked about them.
+-- **A package's menu**: Open for one with a program, Show in Tracker for
+-- one that is installed, and Remove…; Install or Update first where that
+-- is what the row offers.
 --
-local detail = ui.view{ x = DETAIL_X, y = L.head, w = DETAIL_W, h = BODY_H - 34,
+local function program_here(p)
+  local program = packages.program_of(p)
+
+  return program and fs.getattr(program) and program or nil
+end
+
+local function open(p)
+  local program = program_here(p)
+
+  if not program then return end
+
+  print("packages: opening " .. program)
+  fs.send("/Running/wm", { type = "launch", program = program, wait = false })
+end
+
+local function show_in_tracker(p)
+  local m = packages.installed(p.name)
+  local into = (m and m.into) or p.into
+
+  if not into then return end
+
+  fs.send("/Running/wm", { type = "launch", program = "tracker", args = files.quote(into), wait = false })
+end
+
+function row_menu(p, x, y)
+  if not p then return end
+
+  local s = state(p)
+  local items = {}
+
+  if not running and s == "absent" and index then
+    items[#items + 1] = { text = "Install", on_choose = function() ask_install(p) end }
+  elseif not running and s == "update" then
+    items[#items + 1] = { text = "Update", on_choose = function() run("install", { p.name }) end }
+  end
+
+  if s ~= "absent" then
+    if program_here(p) then items[#items + 1] = { text = "Open", on_choose = function() open(p) end } end
+    items[#items + 1] = { text = "Show in Tracker", on_choose = function() show_in_tracker(p) end }
+
+    if not running then
+      items[#items + 1] = { separator = true }
+      items[#items + 1] = { text = "Remove\u{2026}", on_choose = function() ask_remove(p) end }
+    end
+  end
+
+  if #items == 0 then return end
+
+  win:open_menu(win.origin_x + x, win.origin_y + y, items)
+  if TELL then print("packages: " .. p.name .. "'s menu") end
+end
+
+--
+-- **The details**: the chosen package, its state, what went wrong if
+-- something did, its buttons, and its facts as rows in a card.
+--
+local detail = ui.view{ x = DETAIL_X, y = L.head, w = DETAIL_W, h = BODY_H,
                         follow = { "right", "top", "bottom" } }
-local detail_buttons = {}
+local detail_buttons = {}            -- { button, text }
+local detail_said = nil
+local told_buttons = nil
+
+-- The facts, by title and in words; a fact with nothing to say left out.
+local function facts_of(p, s, m)
+  local out = {}
+
+  if s == "update" then
+    out[#out + 1] = { "Installed", m and m.version or "" }
+    out[#out + 1] = { "Available", p.version or "" }
+  else
+    out[#out + 1] = { "Version", (m and m.version) or p.version or "" }
+  end
+
+  if (p.zip or 0) > 0 then out[#out + 1] = { "Download", files.size(p.zip) } end
+  if (p.bytes or 0) > 0 then out[#out + 1] = { "On disk", files.size(p.bytes) } end
+  if s ~= "absent" and (m and m.into or p.into) then out[#out + 1] = { "Location", m and m.into or p.into, keep_end = true } end
+
+  local uses = {}
+
+  for _, n in ipairs(words_of(p.needs)) do
+    uses[#uses + 1] = USES[n] or (n:sub(1, 1):upper() .. n:sub(2))
+  end
+
+  if #uses > 0 then out[#out + 1] = { "Uses", table.concat(uses, ", ") } end
+
+  local needs = {}
+
+  for _, n in ipairs(words_of(p.depends)) do
+    local q = by_name[n]
+    needs[#needs + 1] = { title_of(n), (q and state(q) == "absent") and "Not installed" or nil }
+  end
+
+  if #needs > 0 then out[#out + 1] = { "Requires", list = needs } end
+
+  if s ~= "absent" then
+    local by = {}
+
+    for _, n in ipairs(packages.needed_by(p.name)) do by[#by + 1] = { title_of(n) } end
+    if #by > 0 then out[#out + 1] = { "Required by", list = by } end
+  end
+
+  return out
+end
+
+-- The buttons a package offers now, in order: the first is the verb.
+local function actions_of(p, s)
+  local out = {}
+  local f = failures[p.name]
+
+  if running then
+    if s ~= "absent" and program_here(p) and not running.at[p.name] then
+      out[#out + 1] = { "Open", function() open(p) end }
+    end
+    return out, f
+  end
+
+  if f then
+    out[#out + 1] = { "Try Again", function() press_row_button(p, "Try Again") end, go = true, err = true }
+    out[#out + 1] = { opened[p.name] and "Hide Details" or "Show Details",
+                      function() opened[p.name] = not opened[p.name] end, err = true }
+  end
+
+  if s == "absent" then
+    if index and not f then out[#out + 1] = { "Install", function() ask_install(p) end, go = true } end
+  else
+    if s == "update" and not f then
+      out[#out + 1] = { "Update", function() run("install", { p.name }) end, go = true }
+    end
+    if program_here(p) then out[#out + 1] = { "Open", function() open(p) end } end
+    out[#out + 1] = { "Remove\u{2026}", function() ask_remove(p) end }
+  end
+
+  return out, f
+end
+
+local function place_buttons(self, acts, ax, ay, ex, ey)
+  -- Built again only when what they say changes; moved every paint.
+  local said = {}
+
+  for _, a in ipairs(acts) do said[#said + 1] = a[1] end
+  said = table.concat(said, "|") .. "@" .. tostring(chosen)
+
+  if said ~= detail_said then
+    detail_said = said
+
+    for _, b in ipairs(detail_buttons) do self:remove(b.button) end
+    detail_buttons = {}
+
+    for _, a in ipairs(acts) do
+      local b = ui.button{ text = a[1], go = a.go }
+      local act, text = a[2], a[1]
+
+      b.on_click = function()
+        print("packages: pressed " .. text)
+        act()
+      end
+
+      self:add(b)
+      detail_buttons[#detail_buttons + 1] = { button = b, text = text, err = a.err }
+    end
+  end
+
+  for _, b in ipairs(detail_buttons) do
+    local bt = b.button
+
+    if b.err then
+      bt.x, bt.y = ex, ey
+      ex = ex + bt.w + 8
+    else
+      bt.x, bt.y = ax, ay
+      ax = ax + bt.w + 8
+    end
+  end
+end
 
 function detail:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
   g:fill(0, 0, 1, self.h, theme.line_soft)
-  detail_buttons = {}
 
   local p = chosen and by_name[chosen]
 
-  if not p then return end
-
-  local s, m = state(p)
-  local x, y = 18, 18
-
-  tile(g, x, y, 64, p)
-  g:text(x + 78, y + 8, ui.fitted(p.title, self.w - x - 96, "title"), theme.text, theme.window, "title")
-  g:text(x + 78, y + 8 + gfx.height("title"), (p.kind or "package"), theme.text_dim, theme.window, "ui")
-  y = y + 82
-
-  for _, line in ipairs(ui.wrapped(p.about or "", self.w - 36, "ui", 3)) do
-    g:text(x, y, line, theme.text, theme.window, "ui")
-    y = y + gfx.height("ui")
-  end
-
-  y = y + 10
-
-  local function button(text, go, act)
-    local bw = gfx.measure(text) + 28
-
-    g:fill_round(x, y, bw, 30, go and theme.accent or theme.raised, 7)
-    g:frame_round(x, y, bw, 30, theme.line, 7)
-    g:text(x + 14, y + (30 - gfx.height()) // 2, text, go and 0xffffffff or theme.text,
-           go and theme.accent or theme.raised, "ui")
-    detail_buttons[#detail_buttons + 1] = { x = x, y = y, w = bw, h = 30, text = text, act = act }
-    x = x + bw + 8
-  end
-
-  if asking then
-    g:text(x, y, asking.title, theme.text, theme.window, "heading")
-    y = y + gfx.height("heading") + 4
-
-    for _, line in ipairs(ui.wrapped(asking.note, self.w - 36, "ui", 4)) do
-      g:text(x, y, line, theme.text_dim, theme.window, "ui")
-      y = y + gfx.height("ui")
-    end
-
-    for _, line in ipairs(asking.lines) do
-      g:text(x + 8, y + 2, "\u{2022} " .. line, theme.text, theme.window, "ui")
-      y = y + gfx.height("ui") + 2
-    end
-
-    y = y + 10
-    button("Cancel", false, function() asking = nil end)
-    button(asking.go, true, function()
-      local a = asking
-
-      asking = nil
-      run(a.verb, a.names)
-    end)
+  if not p then
+    place_buttons(self, {}, 0, 0, 0, 0)
     return
   end
 
-  if not running then
-    if s == "absent" then
-      button("Install", true, function() ask_install(p) end)
-    elseif s == "update" then
-      button("Update to " .. p.version, true, function() run("install", { p.name }) end)
-    end
+  local s, m = state(p)
+  local x, y, w = 16, 18, self.w - 32
+  local doing, got = progress_of(p)
 
-    if s ~= "absent" then button("Remove", false, function() ask_remove(p) end) end
-  else
-    g:text(x, y + 6, "Working…", theme.text_dim, theme.window, "ui")
+  -- The icon, the title, and its state under it.
+  g:icon(x, y, icon_of(p), 64)
+
+  if doing == "coming" or doing == "installing" then
+    g:install_mark(x, y, 64, doing == "installing" and 1 or got / math.max(1, p.zip or 1))
+  elseif s == "absent" and not doing then
+    g:install_mark(x, y, 64, "offered")
   end
 
-  x, y = 18, y + 46
+  local tx, room = x + 64 + 14, w - 64 - 14
+  local ty = y + (64 - gfx.height("title") - gfx.height()) // 2
 
-  local facts = {
-    { "Installed", m and (m.version .. (m.into and (", in " .. m.into) or "")) or "No" },
-    { "Available", (p.version or "") .. ((sys.protostamp and p.protocols == sys.protostamp)
-                                         and "" or " - for another system version") },
-    { "Size", files.size(p.bytes) .. (m and m.files and #m.files > 0 and (", " .. #m.files .. " files") or "") },
-    { "Needs", p.needs ~= "" and p.needs or "Nothing" },
-    { "Depends on", p.depends ~= "" and p.depends or "Nothing" },
-  }
-  local needed = packages.needed_by(p.name)
+  g:text(tx, ty, ui.fitted(p.title or p.name, room, "title"), "text", theme.window, "title")
+  ty = ty + gfx.height("title")
 
-  facts[#facts + 1] = { "Needed by", #needed > 0 and table.concat(needed, ", ") or "Nothing" }
+  local f = failures[p.name]
 
-  for _, f in ipairs(facts) do
-    g:text(x, y, f[1], theme.text_dim, theme.window, "label")
-    g:text(x + 100, y, ui.fitted(f[2], self.w - x - 118, "ui"), theme.text, theme.window, "ui")
-    y = y + gfx.height("ui") + 6
+  if doing and doing ~= "done" and doing ~= "failed" then
+    local words = running.verb == "remove" and "Removing"
+                  or running.was[p.name] == "update" and "Updating" or "Installing"
+
+    busy_status(g, tx, ty, words, theme.window)
+  elseif doing == "done" then
+    ui.status(g, tx, ty, { tone = "ok", text = running.was[p.name] == "update" and "Updated" or "Installed" },
+              theme.window)
+  elseif f then
+    ui.status(g, tx, ty, { tone = "bad", text = f.verb == "update" and "Not updated"
+                                               or f.verb == "remove" and "Not removed" or "Not installed" },
+              theme.window)
+  else
+    local tone, words = "ok", "Installed"
+
+    if s == "update" then tone, words = "warn", "Update available"
+    elseif s == "absent" then tone, words = "off", "Not installed" end
+
+    ui.status(g, tx, ty, { tone = tone, text = words }, theme.window)
+  end
+
+  y = y + 64 + 12
+
+  for _, line in ipairs(ui.wrapped(about_of(p), w, "ui", 4)) do
+    g:text(x, y, line, "text", theme.window, "ui")
+    y = y + gfx.height()
+  end
+
+  y = y + 12
+
+  local acts = actions_of(p, s)
+  local ex, ey = 0, 0
+
+  --
+  -- **What went wrong, on the package it belongs to** (`uireview.md` rule
+  -- 8): what happened and what it means, Try Again, and `pkg`'s own words
+  -- under Show Details, closed until asked for.
+  --
+  if f then
+    local heading = ("%s couldn't be %s"):format(p.title or p.name,
+                      f.verb == "update" and "updated" or f.verb == "remove" and "removed" or "installed")
+    local body = f.verb == "remove" and "Some of its files may still be there."
+                 or (WHY[f.word] or WHY.other)
+
+    if f.verb == "update" and f.was and f.word ~= "skipped" then
+      body = body .. (" Version %s is still installed."):format(f.was)
+    end
+
+    local hl = ui.wrapped(heading, w - 24, "label", 2)
+    local bl = ui.wrapped(body, w - 24, "ui", 4)
+    local pl = opened[p.name] and ui.wrapped(f.line or "", w - 40, "label", 6) or {}
+    local box_h = 12 + #hl * gfx.height("label") + 2 + #bl * gfx.height() + 10 + 28 + 12
+                  + (#pl > 0 and (#pl * gfx.height("label") + 18) or 0)
+
+    g:fill_round(x, y, w, box_h, 0xff3a2529, L.card_r)
+    g:frame_round(x, y, w, box_h, 0xff6b3a40, L.card_r)
+
+    local by = y + 12
+
+    for _, line in ipairs(hl) do
+      g:text(x + 12, by, line, "text", 0xff3a2529, "label")
+      by = by + gfx.height("label")
+    end
+
+    by = by + 2
+
+    for _, line in ipairs(bl) do
+      g:text(x + 12, by, line, 0xffe9c6c6, 0xff3a2529, "ui")
+      by = by + gfx.height()
+    end
+
+    by = by + 10
+    ex, ey = x + 12, by
+    by = by + 28 + 10
+
+    if #pl > 0 then
+      local ph = #pl * gfx.height("label") + 12
+
+      g:fill_round(x + 12, by, w - 24, ph, 0xff14171e, 6)
+
+      for i, line in ipairs(pl) do
+        g:text(x + 20, by + 6 + (i - 1) * gfx.height("label"), line, 0xffc9cfda, 0xff14171e, "label")
+      end
+    end
+
+    y = y + box_h + 14
+  end
+
+  local has_row = false
+
+  for _, a in ipairs(acts) do if not a.err then has_row = true end end
+
+  place_buttons(self, acts, x, y, ex, ey)
+
+  if has_row then y = y + 28 + 16 end
+
+  -- The facts, as rows in a card.
+  local facts = facts_of(p, s, m)
+  local label_w, fh = 92, gfx.height()
+  local rows_h = {}
+  local card_h = 0
+
+  for i, fact in ipairs(facts) do
+    local n = fact.list and #fact.list or 1
+
+    rows_h[i] = 14 + n * fh
+    card_h = card_h + rows_h[i] + (i > 1 and 1 or 0)
+  end
+
+  if #facts > 0 then
+    g:fill_round(x, y, w, card_h, theme.raised, L.card_r)
+    g:frame_round(x, y, w, card_h, theme.line_soft, L.card_r)
+
+    local vx, vroom = x + 12 + label_w, w - 24 - label_w
+
+    for i, fact in ipairs(facts) do
+      if i > 1 then
+        g:fill(x + 1, y, w - 2, 1, theme.line_soft)
+        y = y + 1
+      end
+
+      g:text(x + 12, y + 7, fact[1], "text_dim", theme.raised, "ui")
+
+      if fact.list then
+        for j, item in ipairs(fact.list) do
+          local iy = y + 7 + (j - 1) * fh
+          local words = ui.fitted(item[1], vroom - (item[2] and status_width(item[2]) + 8 or 0), "ui")
+
+          g:text(vx, iy, words, "text", theme.raised, "ui")
+
+          if item[2] then
+            ui.status(g, vx + gfx.measure(words) + 8, iy, { tone = "off", text = item[2] }, theme.raised)
+          end
+        end
+      else
+        g:text(vx, y + 7, ui.fitted(tostring(fact[2]), vroom, "ui", fact.keep_end), "text", theme.raised, "ui")
+      end
+
+      y = y + rows_h[i]
+    end
   end
 end
 
 -- For its suite: where the details' buttons are, each time they change.
-local told_buttons = nil
-
 local function tell_buttons()
   local said = {}
 
   for _, b in ipairs(detail_buttons) do
-    said[#said + 1] = ("%s@%d,%d"):format(b.text, detail.x + b.x + b.w // 2, L.head + b.y + b.h // 2)
+    local bt = b.button
+
+    said[#said + 1] = ("%s@%d,%d"):format(b.text, detail.x + bt.x + bt.w // 2, detail.y + bt.y + bt.h // 2)
   end
 
   local line = tostring(chosen) .. ": " .. table.concat(said, " | ")
@@ -593,19 +1227,6 @@ local function tell_buttons()
   end
 end
 
-function detail:mouse(action, x, y)
-  return ui.click(self, action, x, y, function(px, py)
-    for _, b in ipairs(detail_buttons) do
-      if px >= b.x and px < b.x + b.w and py >= b.y and py < b.y + b.h then
-        return "button " .. b.text, function()
-          print("packages: pressed " .. b.text)
-          b.act()
-        end
-      end
-    end
-  end)
-end
-
 local draw_detail = detail.draw
 
 function detail:draw(g)
@@ -613,61 +1234,199 @@ function detail:draw(g)
   if TELL then tell_buttons() end
 end
 
-win:add(detail)
+--------------------------------------------------------------------------
+-- The questions, in a sheet: what comes with an install, what goes with a
+-- removal - the button saying what it does (`uireview.md` rule 7).
+--------------------------------------------------------------------------
 
---
--- **The foot**: how many, and what the last action said.
---
-local foot = ui.view{ x = SIDE_W, y = L.head + BODY_H - 34, w = W - SIDE_W, h = 34,
-                      follow = { "left", "right", "bottom" } }
+local SHEET_W = 420
 
-function foot:draw(g)
-  g:fill(0, 0, self.w, self.h, theme.window)
-  g:fill(0, 0, self.w, 1, theme.line_soft)
+-- A list of packages in a sheet: each icon, title, and a size at the right.
+local function sheet_rows(list_of, size_of, y)
+  local v = ui.view{ x = 20, y = y, w = SHEET_W - 40, h = #list_of * 40 + math.max(0, #list_of - 1) }
 
-  local c = counts()
-  local left = index and ("%d packages \u{b7} %d installed, %d with updates"):format(c.all, c.installed, c.update)
-               or "No packages"
+  function v:draw(g)
+    g:fill_round(0, 0, self.w, self.h, theme.window, L.card_r)
+    g:frame_round(0, 0, self.w, self.h, theme.line_soft, L.card_r)
 
-  if looked_at then
-    left = left .. (" \u{b7} from %s, looked %d s ago"):format(server, (sys.ticks() - looked_at) // counter_hz)
+    local ry = 0
+
+    for i, q in ipairs(list_of) do
+      if i > 1 then g:fill(1, ry, self.w - 2, 1, theme.line_soft) ry = ry + 1 end
+
+      g:icon(10, ry + 4, icon_of(q), ICON)
+      g:text(10 + ICON + 10, ry + (40 - gfx.height("label")) // 2, ui.fitted(q.title or q.name, self.w - 140, "label"),
+             "text", theme.window, "label")
+
+      local size = size_of(q)
+
+      g:text(self.w - 10 - gfx.measure(size), ry + (40 - gfx.height()) // 2, size, "text_dim", theme.window, "ui")
+      ry = ry + 40
+    end
   end
 
-  g:text(16, (self.h - gfx.height()) // 2, left, theme.text_dim, theme.window, "ui")
+  return v
+end
 
-  if last_said then
-    local right = ui.fitted(last_said, self.w // 2, "ui")
+-- A sheet: a title, a sentence, the packages, a line under them, Cancel and
+-- the verb.
+local function ask(title, sentence, list_of, size_of, under, verb, go)
+  close_sheet()
 
-    g:text(self.w - 16 - gfx.measure(right), (self.h - gfx.height()) // 2, right, theme.text_dim, theme.window, "ui")
+  local y = 46
+  local said = ui.wrapped(sentence, SHEET_W - 40, "ui", 3)
+  local parts = {}
+
+  for _, line in ipairs(said) do
+    parts[#parts + 1] = ui.label{ x = 20, y = y, w = SHEET_W - 40, text = line, color = "text_dim", role = "ui" }
+    y = y + gfx.height() + 2
   end
 
-  if TELL and not self.told and more.x then
-    print(("packages: window at %d,%d; list at %d,%d, %d wide, rows of %d")
-          :format(win.origin_x or 0, win.origin_y or 0, list.x, L.head, list.w, ROW_H))
-    self.told = true
+  y = y + 8
+
+  if #list_of > 0 then
+    parts[#parts + 1] = sheet_rows(list_of, size_of, y)
+    y = y + parts[#parts].h + 10
+  end
+
+  if under then
+    parts[#parts + 1] = ui.label{ x = 20, y = y, w = SHEET_W - 40, text = under, color = "text_dim", role = "ui" }
+    y = y + gfx.height() + 12
+  end
+
+  local yes = ui.button{ text = verb, go = true }
+  local no = ui.button{ text = "Cancel" }
+  local h = y + yes.h + 18
+
+  yes.x, yes.y = SHEET_W - 20 - yes.w, y
+  no.x, no.y = yes.x - 8 - no.w, y
+
+  sheet = ui.sheet{ title = title, w = SHEET_W, h = h }
+
+  for _, part in ipairs(parts) do sheet:put(part) end
+  sheet:put(no)
+  sheet:put(yes)
+
+  no.on_click = function()
+    print("packages: pressed Cancel")
+    close_sheet()
+  end
+  yes.on_click = function()
+    print("packages: pressed " .. verb)
+    close_sheet()
+    go()
+  end
+
+  win:add(sheet)
+
+  if TELL then
+    local px, py = sheet.panel.x, sheet.panel.y
+
+    print(("packages: sheet %s: Cancel@%d,%d | %s@%d,%d"):format(title,
+          px + no.x + no.w // 2, py + no.y + no.h // 2, verb, px + yes.x + yes.w // 2, py + yes.y + yes.h // 2))
   end
 end
 
-win:add(foot)
+-- "Install Both", "Install 3 Packages".
+local function counted(verb, n)
+  if n == 1 then return verb end
+  if n == 2 then return verb .. " Both" end
+
+  return ("%s %d Packages"):format(verb, n)
+end
+
+-- Install, with what it depends on asked about first; a package with
+-- nothing to bring installs at once.
+function ask_install(p)
+  local plan, why = packages.plan({ p.name }, by_name)
+
+  if not plan then
+    print("packages: " .. tostring(why))
+    failures[p.name] = { word = "other", verb = "install", line = why }
+    return
+  end
+
+  if #plan <= 1 then
+    run("install", { p.name }, plan)
+    return
+  end
+
+  local also, total = {}, 0
+
+  for _, q in ipairs(plan) do
+    if q.name ~= p.name then also[#also + 1] = q.title or q.name end
+    total = total + (q.zip or 0)
+  end
+
+  local title = p.title or p.name
+  local sentence = ("%s needs %s, which %s installed with it."):format(title, joined(also),
+                                                                      #also == 1 and "is" or "are")
+
+  -- The one asked for first, as the drawing has it.
+  local shown_plan = { p }
+
+  for _, q in ipairs(plan) do if q.name ~= p.name then shown_plan[#shown_plan + 1] = q end end
+
+  ask("Install " .. title .. "?", sentence, shown_plan, function(q) return files.size(q.zip or 0) end,
+      files.size(total) .. " to download.", counted("Install", #plan),
+      function() run("install", { p.name }, plan) end)
+end
+
+function ask_remove(p)
+  local needs = packages.needed_by(p.name)
+  local names, going = { p.name }, { p }
+
+  for _, n in ipairs(needs) do
+    names[#names + 1] = n
+    going[#going + 1] = by_name[n] or { name = n, title = n, bytes = 0 }
+  end
+
+  local title = p.title or p.name
+  local sentence, under
+
+  if #needs > 0 then
+    local them = {}
+
+    for _, n in ipairs(needs) do them[#them + 1] = title_of(n) end
+
+    sentence = ("%s %s it, so %s removed too."):format(joined(them), #needs == 1 and "needs" or "need",
+                                                       #needs == 1 and "it is" or "they are")
+    under = "Files you made with them are kept."
+  else
+    sentence, going, under = "Files you made with it are kept.", {}, nil
+  end
+
+  ask("Remove " .. title .. "?", sentence, going, function(q) return files.size(q.bytes or 0) end,
+      under, counted("Remove", #names), function() run("remove", names) end)
+end
+
+win:add(head)
+win:add(side_ground)
+win:add(side)
+win:add(list)
+win:add(detail)
 
 --------------------------------------------------------------------------
--- The clock: the index, the action being followed, and the button's count.
+-- The clock: the index, and the action being followed.
 --------------------------------------------------------------------------
 
 local clock = ui.view{ x = 0, y = 0, w = 0, h = 0 }
 local was_running = false
+local told_window = false
 
 function clock:tick()
   step_fetch()
   follow()
+  side_items()
 
   -- An action finished: the index again, since what is installed changed.
   if was_running and not running then fetch_index() end
   was_running = running ~= nil
 
-  local n = counts().update
-
-  update_all.text = n > 0 and ("Update All (%d)"):format(n) or "Update All"
+  if TELL and not told_window and more.x then
+    told_window = true
+    print(("packages: window at %d,%d"):format(win.origin_x or 0, win.origin_y or 0))
+  end
 end
 
 win:add(clock)
@@ -675,8 +1434,8 @@ win:add(clock)
 -- A new size, said for a harness: what the kit's follow modes made of it.
 function win:on_resize(w, h)
   if TELL then
-    print(("packages: laid out at %dx%d; list at %d, %d wide; details at %d, %d wide; foot %d wide")
-          :format(w, h, list.x, list.w, detail.x, detail.w, foot.w))
+    print(("packages: laid out at %dx%d; list at %d, %d wide; details at %d, %d wide")
+          :format(w, h, list.x, list.w, detail.x, detail.w))
   end
 end
 
@@ -684,6 +1443,7 @@ if not server then
   problem = "no package server"
 end
 
+recount()
 fetch_index()
 win.tick_every = counter_hz // 4
 win:run()

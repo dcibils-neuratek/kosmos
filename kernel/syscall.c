@@ -988,6 +988,7 @@ static long sys_sysinfo(struct process *p, uintptr_t out_ptr)
         info.machine_product[sizeof(info.machine_product) - 1] = '\0';
         info.machine_version[sizeof(info.machine_version) - 1] = '\0';
         info.machine_source[sizeof(info.machine_source) - 1]   = '\0';
+        info.machine_chassis = m.chassis;
     }
 
     /*

@@ -121,6 +121,22 @@ static void bios_info(struct table *t)
     structure(t, 0, 0x18, fields, strings, 3);
 }
 
+/* Chassis Information as 2.1 lays it out: 0Dh bytes - the manufacturer's
+ * string at 04h, the type at 05h (bit 7 the lock), version, serial and asset
+ * tag strings at 06h-08h, then four state bytes. `formatted` shorter than
+ * 0Dh cuts it, as a 2.0 table's 09h-byte type 3 is. */
+static void chassis_info(struct table *t, uint8_t type, uint8_t formatted)
+{
+    static const char *const strings[] = { "LENOVO" };
+    uint8_t fields[0x0D - 4];
+
+    memset(fields, 0, sizeof(fields));
+    fields[0] = 1;
+    fields[1] = type;
+
+    structure(t, 3, formatted, fields, strings, 1);
+}
+
 static void set_le(uint8_t *p, uint64_t v, int bytes)
 {
     int i;
@@ -368,6 +384,106 @@ int main(void)
         check(strlen(sys.product) == SMBIOS_TEXT - 1
               && sys.product[0] == 'x',
               "a hundred-byte product was not cut to fit");
+    }
+
+    /*
+     * 11. The chassis byte, after System Information as tables write it.
+     *     DSP0134 7.4.1 (and dmidecode's `dmi_chassis_type`): 01h-24h in
+     *     bits 6:0 of the byte at 05h, bit 7 the lock - 09h Laptop, 0Ah
+     *     Notebook, 03h Desktop, 07h Tower, 23h Mini PC.
+     */
+    {
+        static const char *const strings[] = {
+            "LENOVO", "20W1S1Y500", "ThinkPad T14 Gen 2i",
+        };
+        static const uint8_t kinds[] = { 0x03, 0x07, 0x09, 0x0A, 0x23, 0x24, 0x01 };
+        size_t i;
+
+        for (i = 0; i < sizeof(kinds); i++) {
+            struct table t = { .n = 0 };
+
+            bios_info(&t);
+            system_info(&t, 1, 2, 3, strings, 3);
+            chassis_info(&t, kinds[i], 0x0D);
+            end_of_table(&t);
+
+            memset(&sys, 0x55, sizeof(sys));
+            check(smbios_system(t.b, t.n, &sys) && sys.chassis == kinds[i]
+                  && strcmp(sys.version, "ThinkPad T14 Gen 2i") == 0,
+                  "a chassis type after System Information was not read");
+        }
+    }
+
+    /* 12. The lock bit is not the kind. */
+    {
+        static const char *const strings[] = { "Apple Inc.", "MacPro6,1", "1.0" };
+        struct table t = { .n = 0 };
+
+        system_info(&t, 1, 2, 3, strings, 3);
+        chassis_info(&t, 0x80 | 0x07, 0x0D);
+        end_of_table(&t);
+
+        check(smbios_system(t.b, t.n, &sys) && sys.chassis == 0x07,
+              "the lock bit reached the chassis type");
+    }
+
+    /* 13. Before System Information, and only the first type 3 counts. */
+    {
+        static const char *const strings[] = { "LENOVO", "10J0S1CK00", "ThinkCentre M700" };
+        struct table t = { .n = 0 };
+
+        chassis_info(&t, 0x23, 0x0D);
+        chassis_info(&t, 0x12, 0x0D);      /* a sub chassis, not the machine */
+        system_info(&t, 1, 2, 3, strings, 3);
+        end_of_table(&t);
+
+        check(smbios_system(t.b, t.n, &sys) && sys.chassis == 0x23
+              && strcmp(sys.version, "ThinkCentre M700") == 0,
+              "a chassis before System Information, or the first of two, was lost");
+    }
+
+    /* 14. None, or one too short to hold the byte: zero. */
+    {
+        static const char *const strings[] = { "QEMU", "Standard PC", "pc-q35-11.1" };
+        struct table t = { .n = 0 };
+
+        system_info(&t, 1, 2, 3, strings, 3);
+        end_of_table(&t);
+
+        check(smbios_system(t.b, t.n, &sys) && sys.chassis == 0,
+              "a table with no Chassis Information gave a chassis");
+
+        t.n = 0;
+        system_info(&t, 1, 2, 3, strings, 3);
+        chassis_info(&t, 0x09, 0x05);      /* ends before 05h */
+        end_of_table(&t);
+
+        check(smbios_system(t.b, t.n, &sys) && sys.chassis == 0,
+              "a type 3 too short for its type byte was read past its end");
+
+        t.n = 0;
+        system_info(&t, 1, 2, 3, strings, 3);
+        end_of_table(&t);
+        chassis_info(&t, 0x09, 0x0D);      /* after the end */
+
+        check(smbios_system(t.b, t.n, &sys) && sys.chassis == 0,
+              "a type 3 after end-of-table was believed");
+    }
+
+    /* 15. Broken after System Information: the names stand. */
+    {
+        static const char *const strings[] = { "ACME", "Box", "1" };
+        struct table t = { .n = 0 };
+
+        system_info(&t, 1, 2, 3, strings, 3);
+        put8(&t, 3);
+        put8(&t, 0x40);                     /* longer than what is left */
+        put8(&t, 0);
+        put8(&t, 0);
+
+        check(smbios_system(t.b, t.n, &sys) && strcmp(sys.product, "Box") == 0
+              && sys.chassis == 0,
+              "a malformed structure after System Information lost its names");
     }
 
     if (fails > 0) {

@@ -587,41 +587,27 @@ win:add(ui.header{ x = 0, y = 0, w = W, title = "This Machine",
 local hero = ui.view{ x = 0, y = L.head, w = W, h = HERO_H,
                       follow = { left = true, right = true, top = true } }
 
--- A computer, drawn as the cards draw a device: a screen on its stand.
-local function computer(g, x, y, s)
-  g:fill_round(x, y + s // 10, s, s * 6 // 10, 0xff3c4556, 6)
-  g:fill_round(x + 4, y + s // 10 + 4, s - 8, s * 6 // 10 - 8, 0xff1f3554, 3)
-  g:fill(x + s * 4 // 10, y + s * 7 // 10, s * 2 // 10, s // 8, 0xff6b768a)
-  g:fill_round(x + s * 3 // 10, y + s * 8 // 10, s * 4 // 10, s // 12, 0xff8e98aa, 2)
-end
-
 function hero:draw(g)
   local x = L.page_side
   local s = 64
 
   g:fill(0, 0, self.w, self.h, theme.raised)
   g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
-  computer(g, x, (self.h - s) // 2, s)
+
+  -- A computer, drawn as the cards draw a device: a screen on its stand.
+  ui.device_picture(g, x, (self.h - s) // 2, s, "screen")
 
   local tx = x + s + 18
-  local function trim(t) return (tostring(t or "")):match("^%s*(.-)%s*$") end
-  local maker, product, version = trim(info.machine_vendor), trim(info.machine_product),
-                                  trim(info.machine_version)
 
   --
-  -- **The model is the product, except on a Lenovo**, which writes its
-  -- machine type in the product - "10J0S1CK00" - and the name a person
-  -- knows it by in the version: "ThinkCentre M700". QEMU's version is its
-  -- machine type's, "pc-q35-11.1", and goes with the facts.
+  -- **The model, its maker and the firmware's code for it**, by the rule
+  -- Preferences' System page names the machine with (`hardware.model`):
+  -- the maker on the model's line, the code with the facts.
   --
-  local model, other = product, version
+  local named = hardware.model(info) or {}
+  local model, maker, other = named.model or "", named.maker or "", named.code or ""
 
-  if maker:upper() == "LENOVO" and version ~= "" then model, other = version, product end
   if model == "" then model, other = b.platform or "This machine", "" end
-
-  -- The maker on the model's line, in its own case but for a name written
-  -- all in capitals past an acronym's length: "LENOVO" is "Lenovo".
-  if maker == maker:upper() and #maker > 4 then maker = maker:sub(1, 1) .. maker:sub(2):lower() end
   if maker ~= "" and model:lower():find(maker:lower(), 1, true) ~= 1 then model = maker .. " " .. model end
 
   local facts = ("%s%s"):format(other ~= "" and (other .. " \u{b7} ") or "", cpu.arch or "?")

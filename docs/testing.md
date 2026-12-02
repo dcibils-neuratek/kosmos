@@ -46564,3 +46564,53 @@ netboot work for the t14 too".
   file and 2 checks failed (the tail never arrived, no machine file named).
 - `x86-uefi` passes, 45 checks, with the loader on every test stick.
 
+## 18.1105 The System page and the Packages redesign, built
+
+**In short.** 2 December 2026. The two designs Diego agreed this morning
+are built: Preferences' System page, a page about the machine in the
+manner of macOS's About, and the Packages window redrawn.
+
+**What.**
+- **The System page** (`prefsystem.md` S1-S3). It shows the machine at the
+  top, drawn as a laptop, desktop, small desktop or tower from SMBIOS type
+  3's chassis byte, now in `sys.info().machine_chassis`. Under it are cards
+  for the processor, memory, graphics, battery, uptime, Kosmos, the
+  displays, storage, network and devices, each with a button to where that
+  thing is set or seen in full. The first paint reads only Nebula and
+  `/Devices`; the drivers are asked on the next tick.
+  - `hardware.model` and `clock.span` are new, moved out of This Machine
+    and `neofetch`, which now use them.
+  - `devices.read("kernel")` reads without the drivers, and `devices.lua`
+    names the processor through `pulse.split_name`.
+  - The chassis numbers come from dmidecode's table.
+  - `struct sysinfo` grew by 8 bytes, so the installed applications have
+    to be relinked.
+- **Packages** (`packages-redesign.md`). It has a search, kinds in a
+  sidebar, and Updates, Installed and Not installed sections. Progress and
+  failures show on the package's own row; a sheet asks before an install
+  or a removal that takes another package with it. `pkg --report` says
+  `failed NAME WORD`, and `update` goes on past a failure.
+- **Fixed on the way** by the gate:
+  - Servers missed a key's first use. The page remade as an SSH session
+    ended had read the keys a moment before the keyring stamped the key.
+    Its clock now watches the keys' dates while the SSH page shows.
+
+**Measured and held.**
+- **`x86-prefsystem`, new, 10 checks**:
+  - the first paint and the drivers' pass, row by row;
+  - QEMU's chassis 01h drawn as a desktop with no battery;
+  - Display Settings… turning the window to Displays;
+  - This Machine… opening This Machine.
+- **`x86-packages`, 19 checks**, now with a damaged update failing as
+  `damaged`, with Try Again on its row.
+- **The whole gate failed 6 of 194** the first time:
+  - three were harness bugs, all fixed. Packages' row parser was greedy
+    and read `hello@x,y=Update@x,y` as one name. The System page's foot had
+    no row for `--row` to keep in view. A button was read before the page's
+    last rebuild had moved it.
+  - one was the Servers race above, fixed.
+  - `x86-display-3`, `x86-usb-3` and `arm-sandbox-linuxwin` passed when
+    run again alone.
+- **On the host**: `test_smbiosdecode` 33 checks, `test_devices` 61,
+  `test_clock` 34, `test_settings` 304.
+

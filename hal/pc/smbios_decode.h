@@ -64,11 +64,24 @@ struct smbios_system {
     char manufacturer[SMBIOS_TEXT];
     char product[SMBIOS_TEXT];
     char version[SMBIOS_TEXT];
+
+    /*
+     * What kind of case the machine is, from Chassis Information, the type
+     * 3 structure: its byte at 05h with the lock bit (bit 7) taken off, so
+     * 01h-24h as DSP0134 7.4.1 numbers them - 03h Desktop, 07h Tower, 09h
+     * Laptop, 23h Mini PC and the rest. Zero when the firmware wrote no
+     * type 3, or one too short to hold the byte. The number is passed on
+     * as it is: what it is drawn as is userland's (`hardware.kind`).
+     */
+    uint8_t chassis;
 };
 
 /*
- * System Information out of a structure table of `length` bytes.
+ * System Information out of a structure table of `length` bytes, and the
+ * chassis byte from Chassis Information when the table has one.
  *
+ * True once System Information is found, whatever follows it: a malformed
+ * structure after it ends the walk for the chassis byte and nothing else.
  * False when there is none before the end-of-table structure or the end of
  * the bytes, and false when a structure before it is malformed - a length
  * too short to be a header, or a string set with no end - because the walk

@@ -241,4 +241,26 @@ function clock.duration(seconds)
   return ("%d:%02d"):format(whole // 60, whole % 60)
 end
 
+
+--
+-- **How long something has been going, in words**: "2 hours, 14 minutes",
+-- "38 minutes", "12 seconds", and past a day "3 days, 2 hours" - the two
+-- largest units and no more. Preferences' Up for and `neofetch`'s Uptime,
+-- which had it inside it (`docs/prefsystem.md`).
+--
+function clock.span(seconds)
+  local s = math.max(0, math.floor(tonumber(seconds) or 0))
+  local function n(count, word)
+    return ("%d %s%s"):format(count, word, count == 1 and "" or "s")
+  end
+
+  local minutes, hours, days = s // 60, s // 3600, s // 86400
+
+  if days > 0 then return n(days, "day") .. ", " .. n(hours % 24, "hour") end
+  if hours > 0 then return n(hours, "hour") .. ", " .. n(minutes % 60, "minute") end
+  if minutes > 0 then return n(minutes, "minute") end
+
+  return n(s, "second")
+end
+
 return clock

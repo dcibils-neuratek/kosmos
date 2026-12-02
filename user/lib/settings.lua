@@ -489,19 +489,71 @@ settings.ITEMS = {
         choices = nil },   -- filled at run time from `clock.OFFSETS`
 
   ------------------------------------------------------------------- system
-  item{ category = "system", group = "Processors",
-        label = "In use",
-        kind = "fact", fact = "processors" },
+  --
+  -- **The System page: what this machine is** (`docs/prefsystem.md`, drawn
+  -- in `docs/prefsystem.html`; Diego, 2 December 2026: "I want to show the
+  -- entire system specs, devices, etc", after macOS's General > About). The
+  -- machine at the top, then what it is made of, Kosmos, its displays, its
+  -- storage, its network and its devices, each card with a button to where
+  -- that thing is set or seen in full. It sets nothing.
+  --
+  -- The facts are Preferences' to read (`preferences.lua`, `machine_facts`),
+  -- from the doors This Machine reads - `devices.lua`, `hardware.lua` - so
+  -- the two windows cannot name a thing differently. A row of `kind =
+  -- "rows"` is a place holder for one row per thing the machine has:
+  -- every screen, every drive, every network adapter. `heading = false` on
+  -- a group's first row leaves its name off the page; the name stays here,
+  -- for whoever reads this list.
+  --
+  -- **No Name row yet** (question 1): one name for the machine, kept in
+  -- the preferences and used by file sharing, is a step of its own after
+  -- this page; until then the row would show a name nothing else uses.
+  --
+  item{ category = "system", group = "This machine", heading = false,
+        label = "", kind = "machine" },
 
-  item{ category = "system", group = "About", label = "Kosmos",
-        kind = "fact", fact = "version" },
-  item{ category = "system", group = "About", label = "Machine",
-        kind = "fact", fact = "machine" },
-  item{ category = "system", group = "About", label = "Memory",
-        kind = "fact", fact = "memory" },
-  item{ category = "system", group = "About",
-        label = "Licences",
-        kind = "open", program = "about" },
+  item{ category = "system", group = "What it is made of", heading = false,
+        label = "Processor", kind = "fact", fact = "processor" },
+  item{ category = "system", group = "What it is made of",
+        label = "Memory", kind = "fact", fact = "memory" },
+  item{ category = "system", group = "What it is made of",
+        label = "Graphics", kind = "fact", fact = "graphics" },
+  item{ category = "system", group = "What it is made of",
+        label = "Battery", kind = "rows", rows = "battery" },
+  item{ category = "system", group = "What it is made of",
+        label = "Up for", kind = "fact", fact = "uptime" },
+
+  item{ category = "system", group = "Kosmos",
+        label = "Kosmos", kind = "rows", rows = "kosmos" },
+  item{ category = "system", group = "Kosmos",
+        label = "", kind = "buttons",
+        buttons = { { "Licences…", program = "about" },
+                    { "About Kosmos…", program = "about" } } },
+
+  item{ category = "system", group = "Displays",
+        label = "Displays", kind = "rows", rows = "displays" },
+  item{ category = "system", group = "Displays",
+        label = "", kind = "buttons",
+        buttons = { { "Display Settings…", page = "displays" } } },
+
+  item{ category = "system", group = "Storage",
+        label = "Storage", kind = "rows", rows = "storage" },
+  item{ category = "system", group = "Storage",
+        label = "", kind = "buttons",
+        buttons = { { "Drives…", program = "drives" } } },
+
+  item{ category = "system", group = "Network",
+        label = "Network", kind = "rows", rows = "network" },
+  item{ category = "system", group = "Network",
+        label = "", kind = "buttons",
+        buttons = { { "Network Settings…", page = "network" } } },
+
+  item{ category = "system", group = "Devices",
+        label = "Devices", kind = "rows", rows = "devices" },
+
+  item{ category = "system", group = "The full report", heading = false,
+        label = "", kind = "foot", button = "This Machine…", program = "machine",
+        row = "full_report" },
   ------------------------------------------------------------------ magnet
   --
   -- **Magnet** (`docs/magnet.html`, `ui.md` 16.31): kept in

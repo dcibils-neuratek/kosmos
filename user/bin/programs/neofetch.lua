@@ -177,17 +177,7 @@ row("Desktop", ("Astra %s"):format(b.version or "?"))
 local hz = cpu.counter_hz
 
 if hz and hz > 0 then
-  local seconds = sys.ticks() // hz
-  local minutes = seconds // 60
-  local hours   = minutes // 60
-
-  row("Uptime", (hours > 0)
-      and ("%d hour%s, %d minute%s"):format(hours, hours == 1 and "" or "s",
-                                            minutes % 60,
-                                            minutes % 60 == 1 and "" or "s")
-      or (minutes > 0)
-      and ("%d minute%s"):format(minutes, minutes == 1 and "" or "s")
-      or ("%d second%s"):format(seconds, seconds == 1 and "" or "s"))
+  row("Uptime", use("/Kosmos/Libraries/clock.lua").span(sys.ticks() // hz))
 else
   row("Uptime", "unknown; the counter did not answer")
 end

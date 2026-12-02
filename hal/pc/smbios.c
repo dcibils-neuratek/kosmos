@@ -280,6 +280,7 @@ void pc_capture_machine(void)
     memcpy(machine.vendor, sys.manufacturer, sizeof(machine.vendor));
     memcpy(machine.product, sys.product, sizeof(machine.product));
     memcpy(machine.version, sys.version, sizeof(machine.version));
+    machine.chassis = sys.chassis;
 
     say("SMBIOS ");
     append_number(machine.source, sizeof(machine.source), where.major);

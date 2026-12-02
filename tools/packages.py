@@ -54,13 +54,13 @@ OUT = os.path.join(ROOT, "build", "packages")
 ALPINE = {
     "name": "alpine", "title": "Alpine Linux", "kind": "sandbox",
     "about": "Alpine Linux 3.24.2 for a sandbox on a PC: Linux 6.18 and Alpine's userland",
-    "icon": "", "needs": "", "depends": "",
+    "icon": "sandboxes", "needs": "", "depends": "",
 }
 
 DEVELOPER = {
     "name": "developer", "title": "Developer files", "kind": "developer",
-    "about": "what New Project builds a C program with: the runtime and the headers",
-    "icon": "", "needs": "", "depends": "",
+    "about": "The runtime and headers New Project builds C programs with",
+    "icon": "ide", "needs": "", "depends": "",
 }
 
 
@@ -160,7 +160,7 @@ def webkit_facts():
     return {"version": version(), "build": build_name(), "protocols": stamp(),
             "name": "webkit", "title": "WebKit", "kind": "system",
             "about": "The web engine JetSki and Mail draw pages with",
-            "into": I.WEBKIT, "icon": "", "needs": "", "depends": ""}
+            "into": I.WEBKIT, "icon": "app", "needs": "", "depends": ""}
 
 
 def media_facts():
@@ -168,8 +168,8 @@ def media_facts():
     its own, so no header to read them from."""
     return {"version": version(), "build": build_name(), "protocols": stamp(),
             "name": "media", "title": "Media", "kind": "system",
-            "about": "The image Video and the media applications play in",
-            "into": I.MEDIA, "icon": "", "needs": "", "depends": ""}
+            "about": "Video and audio decoders for Music and Video Player",
+            "into": I.MEDIA, "icon": "app", "needs": "", "depends": ""}
 
 
 def ntfs_facts():
@@ -177,8 +177,8 @@ def ntfs_facts():
     header to read them from (`ntfsproto.h`)."""
     return {"version": version(), "build": build_name(), "protocols": stamp(),
             "name": "ntfs", "title": "NTFS", "kind": "system",
-            "about": "Windows' NTFS volumes read at /Drives, through libntfs-3g",
-            "into": I.NTFS, "icon": "", "needs": "", "depends": ""}
+            "about": "Reads Windows drives formatted as NTFS",
+            "into": I.NTFS, "icon": "drive", "needs": "", "depends": ""}
 
 
 def llm_facts():
@@ -186,8 +186,8 @@ def llm_facts():
     program, so no header to read them from."""
     return {"version": version(), "build": build_name(), "protocols": stamp(),
             "name": "llm", "title": "LLM on Vulkan", "kind": "system",
-            "about": "The language model server's forward pass on the GPU",
-            "into": I.LLM, "icon": "", "needs": "", "depends": ""}
+            "about": "Runs Xavier's language model on the graphics card",
+            "into": I.LLM, "icon": "xavier", "needs": "", "depends": ""}
 
 
 def manifest(facts, pairs):

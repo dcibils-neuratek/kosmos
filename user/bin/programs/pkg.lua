@@ -24,7 +24,9 @@ local packages = use("/Kosmos/Libraries/packages.lua")
 -- **`--report FILE`**: everything said written to FILE as well, a line at a
 -- time, and `done ok` or `done failed` last - how the Packages window follows
 -- an install it started in a process of its own and does not wait for
--- (`docs/packages.md`; nothing on the desktop waits on a server).
+-- (`docs/packages.md`; nothing on the desktop waits on a server). Only the
+-- report has `progress GOT OF` and `failed NAME WORD`, which `packages.lua`
+-- explains.
 --
 local words, report, announce = files.words(args), nil, false
 

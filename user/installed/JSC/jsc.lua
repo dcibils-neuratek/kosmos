@@ -1,6 +1,8 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- jsc: run JavaScript, with WebKit's JavaScriptCore.
 -- kosmos: image jsc.elf
+-- kosmos: about Runs JavaScript with WebKit's JavaScriptCore
+-- kosmos: icon terminal
 --
 --   jsc script.js           the script in that file
 --   jsc -e "print(6 * 7)"   the script given

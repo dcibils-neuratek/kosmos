@@ -1358,6 +1358,21 @@ function win:on_frame()
     visitors = "|" .. table.concat(seen, ",")
   end
 
+  -- **And when each key was last used, on SSH's page**: the keyring
+  -- stamps a key as its session signs in, and the page made as the
+  -- session count changed can have read the keys a moment before - so a
+  -- key used once said "never" until something else moved (`testing.md`
+  -- 18.1105). Asked on this clock, while that page is showing.
+  if showing == "ssh" and running(BY_ID.ssh) then
+    local seen = {}
+
+    for _, k in ipairs(read_ssh(true).keys or {}) do
+      seen[#seen + 1] = ("%s/%s"):format(tostring(k.name), tostring(k.used))
+    end
+
+    visitors = visitors .. "|" .. table.concat(seen, ",")
+  end
+
   local state = states() .. said .. visitors
   local changed = false
 

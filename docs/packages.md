@@ -120,6 +120,12 @@ a second adds a fraction of that.
    own clock, and runs `pkg --report` in a process of its own for every
    action, following the report - nothing in the window waits on the server.
    **Done in 0.11.179** (`testing.md` 18.574).
+   **Redrawn in 0.12.201** (`packages-redesign.md`): sections, a search,
+   kinds in a sidebar, progress and failures on the package's own row. The
+   report gained `failed NAME WORD` before pkg's own sentence - `unreachable`,
+   `damaged`, `other-version`, `space`, `other` or `skipped` - so the window
+   knows which row failed and why, and `update` now goes on past a failure,
+   skipping what depends on it and naming what was not updated at the end.
 4. **P4 - powers asked for**, with Automations' consent step.
 5. **P5 - installed applications kept current at boot** (Diego, 22
    November 2026, after Quake III would not start on the M700 because its

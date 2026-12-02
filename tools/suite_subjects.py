@@ -533,6 +533,10 @@ suite("x86-quicklook", "app", ["app:tracker", "lib:preview.lua", "lib:pictures.l
 suite("x86-wallpapers", "app", ["app:preferences", "lib:prefs.lua", "lib:wm", "lib:panel.lua",
                                 "app:tracker", "lib:places.lua", "files:assets/wallpapers/*"],
       "run_wallpapers.py: Preferences' wallpaper carousel, wm's thumbnails, Choose a picture")
+suite("x86-prefsystem", "app", ["app:preferences", "lib:settings.lua", "lib:devices.lua",
+                                "lib:hardware.lua", "lib:clock.lua", "lib:wm",
+                                "files:hal/pc/smbios*"],
+      "run_prefsystem.py: Preferences' System page, both passes, its buttons")
 suite("x86-pdfkit", "core", ["kit:pdf", "lib:pdf.lua", "lib:pdfpage.lua", "files:tools/mkpdf.py"],
       "run_pdfkit.py: the PDF Kit's text, outline, render and boxes, with controls")
 suite("x86-pdfview", "app", ["app:pdfview", "kit:pdf", "lib:pdf.lua", "lib:pdfpage.lua",
