@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-02, at 0.12.191. Pushed to 0.12.185; 0.12.186 to
-0.12.191 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-12-02, at 0.12.196. Pushed to 0.12.185; 0.12.186 to
+0.12.196 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -337,6 +337,21 @@ Two narrow kernel rights, `SPAWN_INPUT` and `SPAWN_WIRE`. W9's window is
 drawn in `docs/wifi.html` with four questions for Diego. Next: W1's
 firmware package and W7, `rtl8xxxu` on Diego's dongle; W2, two links at
 once; Bluetooth's ACL on a real adapter in `xhci.c`, then B7 and B6.
+
+**2 December, 0.12.192 to 0.12.196** (`testing.md` 18.1096 to 18.1100).
+A pulled cable hands the machine to Wi-Fi; the dongles' firmware is in the
+image. **B7, the person's side of Bluetooth**: link keys kept in the
+keyring and read back by a thread of the stack's own, so the stack never
+waits on it; init restarts the stack and the USB driver gives it the
+adapter; `bt forget`; and **the Bluetooth app** as drawn, held by
+`x86-btapp`. Driving the app found a kit bug: a switch flipped on Return,
+and a window's first control has the keys, so a keyboard's Return after
+its passkey turned Bluetooth off - `ui.switch` takes Space only now (README
+row). Whole gate at 0.12.196: 187 suites. Next: B6, Low Energy HID against
+`btsim`; reconnecting on wake; the passkey sheet on the desktop when
+pairing starts elsewhere; W7 on Diego's dongle; W9 once `wifi.html`'s
+questions are answered. The display suites' boot-screen check is one line
+from failing (roadmap, OPEN).
 
 ## Next
 
