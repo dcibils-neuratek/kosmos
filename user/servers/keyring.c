@@ -85,7 +85,8 @@
 
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
-                    long lock_door, long login_door, long ssh_door);
+                    long lock_door, long login_door, long ssh_door,
+                    long bluetooth_door);
 
 static const char KEY_PATH[] = "/Keyring/machine-key";
 static const char FILE_PATH[] = "/Keyring/keyring";
@@ -301,6 +302,7 @@ static struct door doors[] = {
     { "lock",    -1, 0, false, 0, DOOR_LOCK },
     { "login",   -1, 0, false, 0, DOOR_LOGIN },
     { "ssh",     -1, 0, false, 0, DOOR_SSH },
+    { "bluetooth", -1, 0, false, KEY_KIND_BLUETOOTH, DOOR_KEYS },
 };
 
 #define DOORS (sizeof doors / sizeof doors[0])
@@ -2771,7 +2773,8 @@ static void door_main(unsigned long which)
 
 void keyring_server(long smb_door, long manage_door, long disk_door, long devices_ep,
                     long console_ep, long mail_door, long sharing_door, long vpn_door,
-                    long lock_door, long login_door, long ssh_door)
+                    long lock_door, long login_door, long ssh_door,
+                    long bluetooth_door)
 {
     struct sysinfo info;
 
@@ -2783,6 +2786,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
     doors[4].ep = lock_door;
     doors[5].ep = login_door;
     doors[6].ep = ssh_door;
+    doors[7].ep = bluetooth_door;
     disk.ep = disk_door;
     devices = devices_ep;
     console = console_ep;

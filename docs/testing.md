@@ -46246,3 +46246,59 @@ memory it already has mapped: no server, no namespace, no wait.
 - `x86-wifi`: `sys.asset` gives both files at 15262 and 31136 bytes.
 - The gate, since `sys_user.c` and `binfs.c` changed: 186 of 186 in
   1034 s.
+
+## 18.1098 A paired keyboard comes back after the stack restarts
+
+**In short.** 2 December 2026. When a Bluetooth keyboard pairs, its link
+key now goes into the keyring, under a kind of its own that only the
+Bluetooth stack can reach. When the stack starts, it reads the keys back,
+and a keyboard that calls is let in without a new passkey. The suite
+proves it by killing the stack: init starts another, and the K380 types
+again with no pairing.
+
+**What.**
+- `keyproto.h`: `KEY_KIND_BLUETOOTH`. The keyring has a `bluetooth` door,
+  handed to the stack alone (`main.c`, init's spawn), and Passwords shows
+  the kind as Bluetooth.
+- `bluetooth.c`: one entry per device. The service is "bluetooth", the
+  account is the address as a person reads it, and the secret is 17 bytes:
+  the key's type, then the key. A keyring still locked under the password
+  is asked again every five seconds. When the keys arrive, page scan is set
+  again, so a keyboard turned away before then calls back.
+- **The stack never waits on the keyring.** A thread of its own, the
+  keeper, makes the calls; the loop posts work and picks up the answers on
+  a later pass. The first version called from the loop, before page scan
+  went on. In the boot with an xHCI controller, the keyring sat behind the
+  disk server and the stack named no adapter for thirty seconds.
+- `classic.c`: `classic_key_add`, `classic_key_for`. `btsim`'s K380 keeps
+  its key and pages the host when page scan goes on (lane 2).
+- init restarts the Bluetooth stack when it dies (`back`).
+- `xhci.c`: the HCI door gives the adapter to a new stack once the one
+  holding it has ended, as e1000 does for the network stack: the old ring
+  is unmapped and its share dropped. Before this, the restarted stack was
+  refused (`HCI_ERR_TAKEN`, 4) and exited. A share the door does not take
+  is dropped too.
+
+**Measured and held.**
+- `test_l2cap`, 86 checks: keys added and found by address, a reconnect
+  answered from a kept key, and a failed one shown as a disconnection.
+- `x86-bluetooth`, 40 checks: a third boot with a disk. Pair the K380 and
+  see "its key kept in the keyring"; `kill bluetooth`; the new stack says
+  "1 paired device's key from the keyring", the K380 connects and types
+  `bt` at the prompt, and no passkey line has a stamp later than the
+  death. **Control**: keys read but not added: 3 checks failed (no key
+  back, no typing, no connection).
+- `x86-keyring`, unchanged, passes with the new door.
+- **The gate found a line.** The first version said "0 paired devices'
+  keys from the keyring" at every boot, and seven display suites failed
+  in two seconds each with "no blue pixels anywhere in the boot log". The
+  harness takes its screendump at the prompt, when the kernel's stage
+  lines have almost scrolled off a screen of later ones, and one more line
+  pushed the last blue one off the top. Searching the whole screen height
+  did not help, which says the stage lines were off the screen entirely.
+  Now nothing is said when no device is paired. **Control**: the line back
+  in, and `x86-display-5` fails alone, every time. That check breaks
+  whenever anyone adds a line at boot; it is on the roadmap as OPEN.
+- The gate: 176 of 183 in 973 s, the seven display suites failing on the
+  line above, and `x86-usb-3` starved and passing alone. With the stack
+  quiet, the seven and `x86-player` pass together in 235 s.

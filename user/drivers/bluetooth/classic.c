@@ -170,6 +170,12 @@ bool classic_paired(const struct classic *c, const uint8_t address[6])
     return key_for((struct classic *)c, address) != 0;
 }
 
+const struct classic_key *classic_key_for(const struct classic *c,
+                                          const uint8_t address[6])
+{
+    return key_for((struct classic *)c, address);
+}
+
 static void forget_key(struct classic *c, const uint8_t address[6])
 {
     struct classic_key *k = key_for(c, address);
@@ -202,6 +208,28 @@ static void keep_key(struct classic *c, const uint8_t address[6],
     memcpy(k->key, key, CLASSIC_LINK_KEY);
     k->type = type;
     k->age = ++c->key_age;
+}
+
+bool classic_key_add(struct classic *c, const uint8_t address[6],
+                     const uint8_t key[CLASSIC_LINK_KEY], uint8_t type)
+{
+    unsigned i;
+
+    if (type != 0x04u && type != 0x05u && type != 0x07u && type != 0x08u) {
+        return false;
+    }
+
+    /* Room: its own place, or a free one - never an older device's. */
+    if (key_for(c, address) == 0) {
+        for (i = 0; i < CLASSIC_KEYS_KEPT && c->keys[i].used; i++) {
+        }
+        if (i == CLASSIC_KEYS_KEPT) {
+            return false;
+        }
+    }
+
+    keep_key(c, address, key, type);
+    return true;
 }
 
 static bool pairing_with(const struct classic *c, const uint8_t address[6])

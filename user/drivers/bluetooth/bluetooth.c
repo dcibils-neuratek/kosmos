@@ -51,6 +51,8 @@
 #include "hci_decode.h"
 #include "gap_decode.h"
 #include "classic.h"
+#include "keyproto.h"
+#include "lockproto.h"
 
 /* How long a command may go unanswered before it is given up on: Reset is
  * the slowest, at a quarter of a second on some chips. */
@@ -103,6 +105,7 @@ struct heard {
 
 static long console = -1;
 static long transport = -1;
+static long keyring = -1;                   /* its `bluetooth` door, or -1 */
 static unsigned tick_hz = 250;              /* scheduler ticks, for waiting */
 static unsigned long counter_hz = 1000000;  /* the counter's, for measuring */
 
@@ -140,6 +143,10 @@ static struct {
 
     /* Classic's links, pairing and keys (B5). */
     struct classic   classic;
+    bool             keys_loaded;   /* the keyring's keys are in `classic` */
+    unsigned long    keys_tried;    /* the counter, at the last try */
+    bool             keys_asking;   /* the keeper has the question */
+    unsigned         keeps_out;     /* keys handed to the keeper, unsaid */
     unsigned long    keys_pushed;   /* key changes the kernel took */
     unsigned long    keys_refused;  /* ... and refused */
 
@@ -378,6 +385,8 @@ static const char *why_name(uint8_t why)
  * passkey are counted in the pairing's state rather than said, a line a
  * digit being noise.
  */
+static void key_keep(const uint8_t address[6], struct say_line *line);
+
 static void say_news(const struct classic_out *out, struct say_line *line)
 {
     const struct classic_pair *p = &bt.classic.pair;
@@ -410,8 +419,8 @@ static void say_news(const struct classic_out *out, struct say_line *line)
         say_text(line, out->key_type == 0x05u || out->key_type == 0x08u
                        ? ": an authenticated link key"
                        : ": an unauthenticated link key");
-        say_text(line, ", kept in memory until Kosmos stops");
         say_send(console, line);
+        key_keep(out->address, line);
     }
     if (out->news & CLASSIC_NEWS_KEYBOARD) {
         say_text(line, "bluetooth: ");
@@ -495,6 +504,416 @@ static void apply(const struct classic_out *out, struct say_line *line)
     say_news(out, line);
     pump();
     pump_acl();
+}
+
+/*------------------------------------------------------------ the keyring */
+
+/*
+ * **A paired device's link key, kept** (`docs/bluetooth.md` B7): in the
+ * keyring, through its `bluetooth` door, which sees this kind and no other.
+ * One entry a device - service "bluetooth", account its address as a person
+ * reads it - and the secret seventeen bytes: the key's type (7.7.24), then
+ * the key. Sealed beside every other secret, so a keyboard paired once is
+ * let back in after Kosmos starts again, and Passwords can forget it.
+ *
+ * Asked of the keyring at start and kept here: a controller's Link Key
+ * Request is answered from memory, never by waiting on a server. A keyring
+ * still locked - the password not yet typed - is asked again every few
+ * seconds until it opens.
+ *
+ * **And the stack never waits on the keyring either.** Its calls are made
+ * by a thread of its own, the keeper: the loop posts "load" or "keep this
+ * key" and goes on, and picks up what came of it on its next pass. The
+ * first version asked from the loop, before page scan went on, and under
+ * the gate a keyring held up behind the disk server held the whole stack -
+ * no adapter named for thirty seconds (`testing.md` 18.1098).
+ */
+#define KEY_SECRET_BT   (1u + CLASSIC_LINK_KEY)
+#define KEYS_RETRY_MS   5000u
+#define KEEPER_LOOK_MS  50u             /* while the keeper has a question */
+
+static struct message kmsg, kout;      /* the keeper's, and nobody else's */
+
+struct kept_key {
+    uint8_t address[6];
+    uint8_t type;
+    uint8_t key[CLASSIC_LINK_KEY];
+};
+
+#define KEEPS_MAX 4u
+
+/* What the loop and the keeper share, under `lock`; `posted` is the word
+ * the keeper sleeps on. */
+static struct {
+    kosmos_lock_t     lock;
+    volatile uint32_t posted;
+    bool              running;              /* the thread started */
+    bool              want_load;            /* the loop asks */
+    bool              load_done;            /* the keeper answers */
+    bool              load_ok;
+    unsigned          load_count;
+    struct kept_key   loaded[CLASSIC_KEYS_KEPT];
+    unsigned          keeps;                /* waiting to be put */
+    struct kept_key   keep[KEEPS_MAX];
+    unsigned          said;                 /* put, and how it went */
+    uint8_t           said_address[KEEPS_MAX][6];
+    uint32_t          said_error[KEEPS_MAX];
+} keeper = { .lock = KOSMOS_LOCK_INIT };
+
+static void address_text(char out[18], const uint8_t address[6])
+{
+    static const char hex[] = "0123456789ABCDEF";
+    unsigned i;
+
+    for (i = 0; i < 6; i++) {
+        uint8_t b = address[5 - i];             /* most significant first */
+
+        out[i * 3] = hex[b >> 4];
+        out[i * 3 + 1] = hex[b & 15];
+        out[i * 3 + 2] = i < 5 ? ':' : '\0';
+    }
+}
+
+static int nibble(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0'
+         : c >= 'A' && c <= 'F' ? c - 'A' + 10
+         : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+/* "02:4B:53:00:03:80" back into least significant first; false for
+ * anything else. */
+static bool address_read(const char *text, uint8_t out[6])
+{
+    unsigned i;
+
+    for (i = 0; i < 6; i++) {
+        int hi = nibble(text[i * 3]), lo = nibble(text[i * 3 + 1]);
+
+        if (hi < 0 || lo < 0 || (i < 5 && text[i * 3 + 2] != ':')) {
+            return false;
+        }
+
+        out[5 - i] = (uint8_t)(hi << 4 | lo);
+    }
+
+    return text[17] == '\0';
+}
+
+/* One question of the door. KEY_ERR_SEALED when there is no door or no
+ * answer; the reply is in `kout`. */
+static uint32_t key_ask(uint32_t op, uint32_t after, const char *account,
+                        const uint8_t *secret, const char *title)
+{
+    struct key_request *rq = (struct key_request *)kmsg.data;
+    const struct key_reply *rp = (const struct key_reply *)kout.data;
+
+    if (keyring < 0) {
+        return KEY_ERR_SEALED;
+    }
+
+    memset(&kmsg, 0, sizeof(kmsg));
+    memset(&kout, 0, sizeof(kout));
+    kmsg.length = sizeof(*rq);
+    rq->op = op;
+    rq->entry.id = after;
+    rq->entry.kind = KEY_KIND_BLUETOOTH;
+    memcpy(rq->entry.service, "bluetooth", sizeof("bluetooth"));
+
+    if (account != NULL) {
+        memcpy(rq->entry.account, account, strlen(account) + 1);
+    }
+    if (title != NULL) {
+        size_t n = strlen(title);
+
+        memcpy(rq->entry.title, title, n < KEY_TITLE_MAX - 1 ? n : KEY_TITLE_MAX - 1);
+    }
+    if (secret != NULL) {
+        memcpy(rq->secret, secret, KEY_SECRET_BT);
+        rq->secret_bytes = KEY_SECRET_BT;
+    }
+
+    if (kosmos_call(keyring, &kmsg, &kout) != 0 || kout.length < sizeof(*rp)) {
+        memset(kmsg.data, 0, sizeof(kmsg.data));
+        return KEY_ERR_SEALED;
+    }
+
+    memset(kmsg.data, 0, sizeof(kmsg.data));
+    return rp->error;
+}
+
+/*
+ * Every key the keyring keeps for this kind, into `out` - on the keeper.
+ * True once the keyring has answered - with keys, with none, or with no
+ * disk to keep any on - and false while it is locked or not there yet, to
+ * be asked again.
+ */
+static bool keys_fetch(struct kept_key *out, unsigned *count)
+{
+    const struct key_reply *rp = (const struct key_reply *)kout.data;
+    uint32_t after = 0;
+
+    *count = 0;
+
+    for (;;) {
+        char account[KEY_ACCOUNT_MAX];
+        uint8_t address[6];
+        uint32_t error = key_ask(KEY_OP_LIST, after, NULL, NULL, NULL);
+
+        if (error == KEY_ERR_NONE) {
+            break;                              /* the last one was the last */
+        }
+        if (error != 0) {
+            return false;                       /* locked, sealed, not there */
+        }
+
+        after = rp->entry.id;
+        memcpy(account, rp->entry.account, sizeof(account));
+        account[sizeof(account) - 1] = '\0';
+
+        if (rp->entry.kind != KEY_KIND_BLUETOOTH || !address_read(account, address)
+            || key_ask(KEY_OP_GET, 0, account, NULL, NULL) != 0
+            || rp->secret_bytes != KEY_SECRET_BT) {
+            continue;
+        }
+
+        if (*count < CLASSIC_KEYS_KEPT) {
+            memcpy(out[*count].address, address, 6);
+            out[*count].type = rp->secret[0];
+            memcpy(out[*count].key, rp->secret + 1, CLASSIC_LINK_KEY);
+            (*count)++;
+        }
+
+        memset(kout.data, 0, sizeof(kout.data));
+    }
+
+    return true;
+}
+
+/* One key into the keyring - on the keeper. */
+static uint32_t key_put(const struct kept_key *k)
+{
+    uint8_t secret[KEY_SECRET_BT];
+    char account[18];
+    char title[40];
+    uint32_t error;
+
+    address_text(account, k->address);
+    memcpy(title, "Bluetooth ", 10);
+    memcpy(title + 10, account, 18);
+    secret[0] = k->type;
+    memcpy(secret + 1, k->key, CLASSIC_LINK_KEY);
+    error = key_ask(KEY_OP_PUT, 0, account, secret, title);
+    memset(secret, 0, sizeof(secret));
+    return error;
+}
+
+/* The keeper: asleep until the loop posts, then every call the loop asked
+ * for, one after another, each answer left under the lock. */
+static void keeper_main(unsigned long unused)
+{
+    static struct kept_key got[CLASSIC_KEYS_KEPT];
+
+    (void)unused;
+
+    for (;;) {
+        bool load;
+
+        while (__atomic_load_n(&keeper.posted, __ATOMIC_ACQUIRE) == 0) {
+            (void)kosmos_futex_wait(&keeper.posted, 0, 0);
+        }
+        __atomic_store_n(&keeper.posted, 0, __ATOMIC_RELEASE);
+
+        kosmos_lock(&keeper.lock);
+        load = keeper.want_load;
+        keeper.want_load = false;
+        kosmos_unlock(&keeper.lock);
+
+        if (load) {
+            unsigned count = 0;
+            bool ok = keys_fetch(got, &count);
+
+            kosmos_lock(&keeper.lock);
+            memcpy(keeper.loaded, got, count * sizeof(got[0]));
+            keeper.load_count = count;
+            keeper.load_ok = ok;
+            keeper.load_done = true;
+            kosmos_unlock(&keeper.lock);
+            memset(got, 0, sizeof(got));
+        }
+
+        for (;;) {
+            struct kept_key k;
+            uint32_t error;
+
+            kosmos_lock(&keeper.lock);
+            if (keeper.keeps == 0) {
+                kosmos_unlock(&keeper.lock);
+                break;
+            }
+            k = keeper.keep[0];
+            memmove(&keeper.keep[0], &keeper.keep[1],
+                    (keeper.keeps - 1u) * sizeof(keeper.keep[0]));
+            keeper.keeps--;
+            memset(&keeper.keep[keeper.keeps], 0, sizeof(keeper.keep[0]));
+            kosmos_unlock(&keeper.lock);
+
+            error = key_put(&k);
+
+            kosmos_lock(&keeper.lock);
+            if (keeper.said < KEEPS_MAX) {
+                memcpy(keeper.said_address[keeper.said], k.address, 6);
+                keeper.said_error[keeper.said] = error;
+                keeper.said++;
+            }
+            kosmos_unlock(&keeper.lock);
+            memset(&k, 0, sizeof(k));
+        }
+    }
+}
+
+static void keeper_post(void)
+{
+    __atomic_store_n(&keeper.posted, 1, __ATOMIC_RELEASE);
+    (void)kosmos_futex_wake(&keeper.posted, 1);
+}
+
+/* The loop's side: the keys asked for, and a key to keep. */
+static void keys_ask(void)
+{
+    if (!keeper.running) {
+        return;
+    }
+
+    bt.keys_tried = kosmos_ticks();
+    bt.keys_asking = true;
+    kosmos_lock(&keeper.lock);
+    keeper.want_load = true;
+    kosmos_unlock(&keeper.lock);
+    keeper_post();
+}
+
+static void key_said(const uint8_t address[6], uint32_t error, struct say_line *line)
+{
+    char account[18];
+
+    address_text(account, address);
+    say_text(line, "bluetooth: ");
+    say_text(line, account);
+    say_text(line, error == 0 ? ": its key kept in the keyring"
+                   : ": its key not kept, so pairing lasts until Kosmos stops (keyring ");
+    if (error != 0) {
+        say_dec(line, error);
+        say_text(line, ")");
+    }
+    say_send(console, line);
+}
+
+/* A key the stack was just given, handed to the keeper - or said, if it
+ * cannot be kept, so a person knows the pairing lasts only until a
+ * restart. */
+static void key_keep(const uint8_t address[6], struct say_line *line)
+{
+    const struct classic_key *k = classic_key_for(&bt.classic, address);
+    bool queued = false;
+
+    if (k == NULL) {
+        return;
+    }
+
+    if (keeper.running) {
+        kosmos_lock(&keeper.lock);
+        if (keeper.keeps < KEEPS_MAX) {
+            struct kept_key *to = &keeper.keep[keeper.keeps++];
+
+            memcpy(to->address, address, 6);
+            to->type = k->type;
+            memcpy(to->key, k->key, CLASSIC_LINK_KEY);
+            queued = true;
+        }
+        kosmos_unlock(&keeper.lock);
+    }
+
+    if (queued) {
+        bt.keeps_out++;
+        keeper_post();
+    } else {
+        key_said(address, KEY_ERR_SEALED, line);
+    }
+}
+
+/*
+ * What the keeper has answered since the last pass: keys into the stack -
+ * and page scan set again, so a keyboard turned away before they arrived
+ * calls back - and each key kept, said.
+ */
+static void keeper_collect(struct say_line *line)
+{
+    static struct kept_key got[CLASSIC_KEYS_KEPT];
+    uint8_t said_address[KEEPS_MAX][6];
+    uint32_t said_error[KEEPS_MAX];
+    unsigned said, count = 0, added = 0, i;
+    bool done, ok = false;
+
+    if (!keeper.running) {
+        return;
+    }
+
+    kosmos_lock(&keeper.lock);
+    done = keeper.load_done;
+    if (done) {
+        ok = keeper.load_ok;
+        count = keeper.load_count;
+        memcpy(got, keeper.loaded, count * sizeof(got[0]));
+        memset(keeper.loaded, 0, sizeof(keeper.loaded));
+        keeper.load_done = false;
+    }
+    said = keeper.said;
+    memcpy(said_address, keeper.said_address, sizeof(said_address));
+    memcpy(said_error, keeper.said_error, sizeof(said_error));
+    keeper.said = 0;
+    kosmos_unlock(&keeper.lock);
+
+    for (i = 0; i < said; i++) {
+        key_said(said_address[i], said_error[i], line);
+    }
+    bt.keeps_out = bt.keeps_out > said ? bt.keeps_out - said : 0;
+
+    if (!done) {
+        return;
+    }
+
+    bt.keys_asking = false;
+
+    if (!ok) {
+        return;                                 /* asked again in a while */
+    }
+
+    for (i = 0; i < count; i++) {
+        if (classic_key_add(&bt.classic, got[i].address, got[i].key, got[i].type)) {
+            added++;
+        }
+    }
+    memset(got, 0, sizeof(got));
+    bt.keys_loaded = true;
+
+    if (added == 0) {
+        return;                                 /* nothing paired: quiet */
+    }
+
+    say_text(line, "bluetooth: ");
+    say_dec(line, added);
+    say_text(line, added == 1 ? " paired device's key" : " paired devices' keys");
+    say_text(line, " from the keyring");
+    say_send(console, line);
+
+    if (bt.ready) {
+        struct classic_out out;
+
+        classic_out_clear(&out);
+        classic_setup(&out);
+        apply(&out, line);
+    }
 }
 
 /*-------------------------------------------------------------- the setup */
@@ -893,6 +1312,12 @@ static void setup_answered(uint16_t opcode, const struct hci_answer *a,
         classic_start(&bt.classic, bt.buffers.acl_length,
                       bt.buffers.acl_packets);
         say_adapter(line);
+
+        /* Asked of the keeper, not waited for: page scan goes on now, and
+         * is set again once the keys are here (`keeper_collect`). */
+        if (!bt.keys_loaded && !bt.keys_asking) {
+            keys_ask();
+        }
         configure();
     }
 }
@@ -1041,14 +1466,12 @@ static void drain(struct say_line *line)
 
 /*------------------------------------------------------ /Devices/bluetooth */
 
-#ifdef BT_DEVICE_PAIRED
 _Static_assert((int)BT_PAIR_FAILED == (int)CLASSIC_PAIR_FAILED
                && (int)BT_PAIR_PASSKEY == (int)CLASSIC_PAIR_PASSKEY
                && (int)BT_PAIR_DONE == (int)CLASSIC_PAIR_DONE
                && (int)BT_WHY_NO_ROOM == (int)CLASSIC_WHY_NO_ROOM
                && (int)BT_WHY_PASSKEY == (int)CLASSIC_WHY_PASSKEY,
                "btproto.h numbers a pairing as classic.h does");
-#endif
 
 /* The order a LIST gives: nearest first, those that gave no RSSI last. */
 static int nearness(const struct heard *h)
@@ -1069,7 +1492,6 @@ static void fill_device(struct bt_device *d, const struct heard *h,
     d->appearance = f->has_appearance ? f->appearance : 0;
     d->cod = f->cod;
     d->heard_ms = (uint32_t)counter_ms(now - h->heard);
-#ifdef BT_DEVICE_PAIRED
     if (f->transport == GAP_CLASSIC) {
         const struct classic_link *k = classic_link_to(&bt.classic,
                                                        f->address);
@@ -1080,7 +1502,6 @@ static void fill_device(struct bt_device *d, const struct heard *h,
                              | (k != NULL && k->hid_up ? BT_DEVICE_TYPING
                                                        : 0u));
     }
-#endif
     gap_copy_name(d->name, sizeof(d->name), (const uint8_t *)f->name,
                   (unsigned)strlen(f->name));
 }
@@ -1130,7 +1551,6 @@ static void fill_state(struct bt_reply *rep)
         rep->devices += bt.heard[i].used ? 1u : 0u;
     }
 
-#ifdef BT_DEVICE_PAIRED
     /* Where a pairing is, for the app's passkey sheet (B5, B7). */
     memcpy(rep->pair_address, bt.classic.pair.address, 6);
     rep->pairing = bt.classic.pair.state;
@@ -1138,7 +1558,6 @@ static void fill_state(struct bt_reply *rep)
     rep->pair_status = bt.classic.pair.status;
     rep->passkey = bt.classic.pair.passkey;
     rep->typed = bt.classic.pair.typed;
-#endif
 
     if (!rep->present) {
         return;
@@ -1213,7 +1632,6 @@ static void serve(const struct message *msg, uint64_t sender)
         fill_list(&rep, req.arg);
         break;
 
-#ifdef BT_DEVICE_PAIRED
     /* Pair with a Classic device: begun, and answered at once; where it
      * has got to is in every reply's pairing fields after. */
     case BT_OP_PAIR:
@@ -1235,7 +1653,6 @@ static void serve(const struct message *msg, uint64_t sender)
             fill_state(&rep);
         }
         break;
-#endif
 
     default:
         rep.error = BT_ERR_REQUEST;
@@ -1275,6 +1692,25 @@ static unsigned long next_wait(void)
         }
     }
 
+    /* The keeper looked at often while it has a question, and a locked
+     * keyring asked again in a few seconds. */
+    if (keeper.running && (bt.keys_asking || bt.keeps_out > 0)) {
+        unsigned long left = ticks_for(KEEPER_LOOK_MS);
+
+        if (left == 0) {
+            left = 1;
+        }
+        if (wait == 0 || left < wait) {
+            wait = left;
+        }
+    } else if (bt.ready && !bt.keys_loaded && keeper.running) {
+        unsigned long left = ticks_for(KEYS_RETRY_MS);
+
+        if (wait == 0 || left < wait) {
+            wait = left;
+        }
+    }
+
     return wait;
 }
 
@@ -1306,16 +1742,33 @@ static void due(struct say_line *line)
     if (bt.scanning && (long)(now - bt.scan_until) >= 0) {
         scan_stop();
     }
+
+    /* What the keeper answered; a keyring that was locked, asked again. */
+    keeper_collect(line);
+
+    if (bt.ready && !bt.keys_loaded && !bt.keys_asking && keeper.running
+        && counter_ms(now - bt.keys_tried) >= KEYS_RETRY_MS) {
+        keys_ask();
+    }
 }
 
-void bluetooth_server(long console_cap, long endpoint, long transport_cap)
+void bluetooth_server(long console_cap, long endpoint, long transport_cap,
+                      long keyring_cap)
 {
     struct sysinfo info = { 0 };
     struct say_line line;
 
     console = console_cap;
     transport = transport_cap;
+    keyring = keyring_cap;
     say_begin(&line);
+
+    /* The keeper, only where there is a keyring to ask. */
+    keeper.running = keyring >= 0 && kosmos_thread_start(keeper_main, 0) >= 0;
+    if (keyring >= 0 && !keeper.running) {
+        say_text(&line, "bluetooth: the keeper would not start; pairings last until Kosmos stops");
+        say_send(console, &line);
+    }
 
     if (kosmos_sysinfo(&info) == 0) {
         tick_hz = info.tick_hz != 0 ? info.tick_hz : tick_hz;

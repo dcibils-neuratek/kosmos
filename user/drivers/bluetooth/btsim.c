@@ -297,6 +297,7 @@ static void k380_fresh(struct btsim_k380 *k)
 {
     k->connected = true;
     k->authenticated = k->encrypted = false;
+    k->self_auth = false;
     k->control_host = k->interrupt_host = 0;
     k->control_ours = k->control_theirs = false;
     k->interrupt_ours = k->interrupt_theirs = false;
@@ -685,6 +686,7 @@ bool btsim_k380_wake(struct btsim *s)
     }
 
     s->k380.calling = true;
+    s->k380.calls++;
     p[0] = (uint8_t)K380_CLASS;
     p[1] = (uint8_t)(K380_CLASS >> 8);
     p[2] = (uint8_t)(K380_CLASS >> 16);
@@ -737,8 +739,17 @@ static bool k380_command(struct btsim *s, uint16_t opcode,
         taken(s, opcode, 0);
         k380_fresh(k);
         connection_complete(s, 0);
+        if (k->lazy) {
+            /* It asks for HID's control channel straight away and leaves
+             * the link's security to the host, which answers pending and
+             * authenticates (Volume 3 Part A 4.3). */
+            k->self_auth = false;
+            k380_connect(s, 0x0011, BTSIM_K380_CONTROL);
+            return true;
+        }
         /* It authenticates with the key it holds: the host's controller
          * asks the host for its half (7.7.23). */
+        k->self_auth = true;
         with_address(s, HCI_EVENT_LINK_KEY_REQUEST, 0, 0, 0, 0);
         return true;
 
@@ -773,6 +784,7 @@ static bool k380_command(struct btsim *s, uint16_t opcode,
             return true;
         }
         taken(s, opcode, 0);
+        k->self_auth = false;
         with_address(s, HCI_EVENT_LINK_KEY_REQUEST, 0, 0, 0, 0);
         return true;
 
@@ -782,6 +794,7 @@ static bool k380_command(struct btsim *s, uint16_t opcode,
             return true;
         }
         if (k->calling) {
+            k->refused_keys++;
             /* It came back with a key the host no longer has. */
             k380_gone(s, HCI_ERROR_AUTH_FAILURE);
         } else if (!s->ssp) {
@@ -797,17 +810,25 @@ static bool k380_command(struct btsim *s, uint16_t opcode,
         if (!ours_address || !k->connected || length < 22u) {
             return true;
         }
+        /* The check a real link makes by challenge and response (Volume
+         * 2 Part H 5): the host's key must be the one it holds. */
         if (!k->paired || memcmp(params + 6, k->key, 16) != 0) {
-            if (k->calling) {
+            k->refused_keys++;
+            if (k->self_auth) {
+                /* Its own authentication failed: it lets the link go. */
                 k380_gone(s, HCI_ERROR_AUTH_FAILURE);
             } else {
-                with_handle(s, HCI_EVENT_AUTH_COMPLETE, HCI_ERROR_KEY_MISSING,
-                            -1);
+                /* The host's failed: no key at all is Key Missing, a key
+                 * that does not answer the challenge Authentication
+                 * Failure (7.7.6). */
+                with_handle(s, HCI_EVENT_AUTH_COMPLETE,
+                            k->paired ? HCI_ERROR_AUTH_FAILURE
+                                      : HCI_ERROR_KEY_MISSING, -1);
             }
             return true;
         }
         k->authenticated = true;
-        if (k->calling) {
+        if (k->self_auth) {
             /* It turns encryption on itself, then opens HID's control
              * channel: how a K380 reconnects. */
             k->encrypted = true;
@@ -877,6 +898,9 @@ static bool k380_command(struct btsim *s, uint16_t opcode,
     case HCI_WRITE_SCAN_ENABLE:
         s->scan = length >= 1u ? params[0] : 0;
         complete(s, opcode, 0, 0, 0);
+        /* The host listens for pages again - started, or restarted - and
+         * a K380 paired with it calls back. */
+        (void)btsim_k380_wake(s);
         return true;
 
     default:

@@ -2643,7 +2643,7 @@ local function new_namespace()
                        "the keyring did not open", "a secret that long",
                        "the keyring is locked until the password is typed" }
   local KEY_FILES = { [0] = "new", "opened", "set aside", "no disk" }
-  local KEY_KINDS = { "smb", "wifi", "web", "mail", "sharing", "vpn" }
+  local KEY_KINDS = { "smb", "wifi", "web", "mail", "sharing", "vpn", "bluetooth" }
   local keyring_cap = nil
   local mail_keys_cap = nil         -- the keyring's `mail` door (`docs/mail.md` M0)
 
@@ -6967,13 +6967,16 @@ if role == ROLE_INIT then
   local BLUETOOTH_EP = sys.endpoint()
 
   --
-  -- **Wi-Fi** (`docs/wifi.md`): the station's door, `/Devices/wifi`, and
-  -- the wire it offers the network stack - attached only while it is
-  -- joined, so a cable plugged in still wins by coming first.
+  -- **The radios.** Wi-Fi (`docs/wifi.md`): the station's door,
+  -- `/Devices/wifi`, and the wire it offers the network stack, last of the
+  -- wires so a cable that carries anything is taken first. And Bluetooth's
+  -- keyring door (`docs/bluetooth.md` B7): a paired device's link key,
+  -- kept sealed beside every other secret, for the Bluetooth stack alone.
   --
   -- One table, since this chunk is at Lua's limit of 200 locals.
-  local WIFI = { on = sys.boot and sys.boot("opt/kosmos/wifi"),
-                 door = sys.endpoint(), frames = sys.endpoint() }
+  local RADIO = { wifi = sys.boot and sys.boot("opt/kosmos/wifi"),
+                  wifi_door = sys.endpoint(), wifi_frames = sys.endpoint(),
+                  bt_keys = sys.endpoint() }
 
   --
   -- **`/Notifications`** (`roadmap.md`, *Notifications*): what applications
@@ -7283,11 +7286,14 @@ if role == ROLE_INIT then
   -- would wait for ever on a door nobody receives on. It touches no
   -- hardware, so it is not given the devices - only `SPAWN_INPUT` (512),
   -- for a keyboard's keys and a mouse's movement (`bluetooth.md` B5). A
-  -- literal: this chunk is at Lua's limit of 200 locals.
+  -- literal: this chunk is at Lua's limit of 200 locals. It comes back
+  -- when it dies: what it knew that matters, the link keys, is in the
+  -- keyring, and its clients ask the door again (B7).
   --
   if usb_driver then
-    local _, err = spawned("the Bluetooth stack", ROLE_BLUETOOTH, { CONSOLE_EP, BLUETOOTH_EP, HCI_EP },
-                           512)
+    local _, err = spawned("the Bluetooth stack", ROLE_BLUETOOTH, { CONSOLE_EP, BLUETOOTH_EP, HCI_EP,
+                                                                RADIO.bt_keys },
+                           512, true)
 
     if err then line("init: no Bluetooth stack: " .. tostring(err)) end
   end
@@ -7297,11 +7303,11 @@ if role == ROLE_INIT then
   -- radio in its own process; a real radio's driver comes with W7. Only
   -- `SPAWN_WIRE` (1024), to wake the stack for a frame in its ring.
   --
-  if WIFI.on then
+  if RADIO.wifi then
     local _, err = spawned("the Wi-Fi station", 40, -- ROLE_WIFI in main.c
-                           { CONSOLE_EP, WIFI.door, WIFI.frames }, 1024)
+                           { CONSOLE_EP, RADIO.wifi_door, RADIO.wifi_frames }, 1024)
 
-    if err then line("init: no Wi-Fi station: " .. tostring(err)); WIFI.on = nil end
+    if err then line("init: no Wi-Fi station: " .. tostring(err)); RADIO.wifi = nil end
   end
 
   --
@@ -7349,7 +7355,7 @@ if role == ROLE_INIT then
   if ether_driver then wires[#wires + 1] = PCI_FRAMES_EP end
   if usb_driver then wires[#wires + 1] = FRAMES_EP end
   -- The radio last: wired is preferred, and the first wire present wins.
-  if WIFI.on then wires[#wires + 1] = WIFI.frames end
+  if RADIO.wifi then wires[#wires + 1] = RADIO.wifi_frames end
 
   local net = start("the network stack", ROLE_NET, wires, SPAWN_NET, true)
 
@@ -7372,7 +7378,8 @@ if role == ROLE_INIT then
                                        KEYRING_DISK_EP, DEVICES_EP, CONSOLE_EP,
                                        KEYRING_MAIL_EP, KEYRING_SHARING_EP,
                                        KEYRING_VPN_EP, KEYRING_LOCK_EP,
-                                       KEYRING_LOGIN_EP, KEYRING_SSH_EP })
+                                       KEYRING_LOGIN_EP, KEYRING_SSH_EP,
+                                       RADIO.bt_keys })
 
   --
   -- And the keyring's `smb` door, the one that answers passwords (K5): a
@@ -7789,7 +7796,7 @@ if role == ROLE_INIT then
                         -- The keyring's `ssh` door (`docs/ssh.md` S3).
                         KEYRING_SSH_EP,
                         -- `/Devices/wifi`, the station's (`docs/wifi.md`).
-                        WIFI.door },
+                        RADIO.wifi_door },
                       -- The screen, and authority over processes.
                       --
                       -- The shell needs the second in order to *pass it

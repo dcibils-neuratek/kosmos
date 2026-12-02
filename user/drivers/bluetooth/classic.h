@@ -44,8 +44,14 @@
  * gives them back - as does a link's disconnection, for whatever it still
  * had in flight (Volume 4 Part E 4.3).
  *
- * **Keys are kept in memory** at B5 (`bluetooth.md`): the keyring, so they
- * survive a restart, is B7's. Nothing here prints one.
+ * **Keys are kept in memory, and the caller keeps them for good** (B7,
+ * `bluetooth.md`): when `CLASSIC_NEWS_PAIRED` is said, `classic_key_for`
+ * reads the key just made, for the caller to store in the keyring; at
+ * start, before `classic_setup`'s page scan lets a keyboard call, the
+ * caller hands back each key it stored with `classic_key_add`. A paired
+ * keyboard that then pages us is let in, its controller asks for the key
+ * and is given it - no passkey - and it opens HID's channels itself.
+ * Nothing here prints one.
  *
  * **Pure**, as `station.h` is for Wi-Fi: handed one event, one ACL packet
  * or one request, it writes the commands to send, the keys and what to say
@@ -294,6 +300,28 @@ void classic_reset(struct classic *c);
 
 /* A kept key, for a device: true and its type, or false. */
 bool classic_paired(const struct classic *c, const uint8_t address[6]);
+
+/*
+ * **A key kept elsewhere, handed back** (B7): the keyring's key for the
+ * device at `address`, of `type` (7.7.24), so a keyboard paired before a
+ * restart is let in when it pages us and answered with it. Only the types
+ * Secure Simple Pairing makes are taken - 4 and 5 for P-192, 7 and 8 for
+ * P-256 - since legacy pairing is refused here and a debug key (3) is no
+ * secret. A key already kept for `address` is replaced. False for another
+ * type, or when every place is taken by another device: a key handed back
+ * never pushes out one kept. Says nothing in news: the caller knows.
+ */
+bool classic_key_add(struct classic *c, const uint8_t address[6],
+                     const uint8_t key[CLASSIC_LINK_KEY], uint8_t type);
+
+/*
+ * The key kept for `address`, or 0. When `CLASSIC_NEWS_PAIRED` is said,
+ * `classic_key_for(c, out->address)` is the key the pairing just made, for
+ * the caller to store; it is the stack's own memory, valid until the next
+ * call into this module.
+ */
+const struct classic_key *classic_key_for(const struct classic *c,
+                                          const uint8_t address[6]);
 
 /* The link to `address`, if one is up. */
 const struct classic_link *classic_link_to(const struct classic *c,

@@ -42,12 +42,15 @@
                              * (`docs/sharing.md` N12c) */
 #define KEY_KIND_VPN    6u  /* a WireGuard interface's private key, through the
                              * `vpn` door, wgd's (`docs/vpn.md` V4) */
+#define KEY_KIND_BLUETOOTH 7u /* a paired device's link key, 16 bytes, through
+                               * the `bluetooth` door, the Bluetooth stack's
+                               * (`docs/bluetooth.md` B7) */
 
 /* The last kind: what the file's reader holds an entry to (`keyfile.c`). A
  * kind added above moves this, or every keyring holding one is set aside at
  * the next boot as "not a keyring this reads" - which is what KEY_KIND_SHARING
  * did on the M700, 11 October 2026, before this existed. */
-#define KEY_KIND_LAST    KEY_KIND_VPN
+#define KEY_KIND_LAST    KEY_KIND_BLUETOOTH
 
 #define KEY_AT_START    1u  /* smb: connect its shares when Kosmos starts */
 

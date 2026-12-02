@@ -261,12 +261,20 @@ QEMU dropped its Bluetooth dongle years ago, and this Mac's QEMU has no
   `/Devices/bluetooth` and `btproto.h`, and `user/lib/bluetooth.lua` over
   them; a `bt` program at the prompt to list, pair and forget.
 - **B5, Classic HID, built on 2 December against `btsim`.** Connection,
-  Secure Simple Pairing, L2CAP, HID's channels; keys. Link keys are kept in
-  memory until B7 puts them in the keyring; a real adapter's ACL in
-  `xhci.c`, report mode and the pointer are still to do.
+  Secure Simple Pairing, L2CAP, HID's channels; keys. A real adapter's ACL
+  in `xhci.c`, report mode and the pointer are still to do.
 - **B6, Low Energy HID.** Connection, SMP Secure Connections, keys in the
   keyring, ATT and GATT, HID over GATT; keys and the pointer.
 - **B7, the person's side.** Reconnecting at start and wake, forgetting;
+  **its first piece built on 2 December**: a link key goes into the
+  keyring as it is made (a kind of its own, `KEY_KIND_BLUETOOTH`, a door
+  only the stack is handed, shown in Passwords as Bluetooth), the stack
+  reads every key back when it starts - again every five seconds while the
+  keyring is still sealed under the password - and a paired keyboard that
+  pages it is let in with no passkey. The keyring is asked by a thread of
+  the stack's own, so the stack never waits on it; init starts the stack
+  again when it dies, and the USB driver gives the adapter to the new one.
+  `x86-bluetooth` kills the stack and the K380 types again;
   the Bluetooth app - its mockup `docs/bluetooth.html` and its diagram
   `docs/bluetooth-architecture.png` drawn and agreed before it is built -
   This Machine and the devices indicator.

@@ -85,8 +85,9 @@ void xhci_server(long console, long blocks, long writes, long frames,
 
 /* The Bluetooth host stack (`bluetooth.md` B2): the console's endpoint,
  * its own - `/Devices/bluetooth`, which its transport pulses too - and the
- * transport's, the USB driver's HCI door. */
-void bluetooth_server(long console, long endpoint, long transport);
+ * transport's, the USB driver's HCI door; and the keyring's `bluetooth`
+ * door, where a paired device's link key is kept (B7), or -1. */
+void bluetooth_server(long console, long endpoint, long transport, long keyring);
 void e1000_server(long console, long frames);
 void wifid_server(long console, long control, long frames);
 bool tg3_server(long console, long frames);        /* false: no Broadcom 57765 class */
@@ -119,7 +120,8 @@ void llm_server(long running_cap, long models_disk_ep, long console_ep, long mod
 void windowserver_server(long endpoint, long console_ep, long gpu_ep);
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
-                    long lock_door, long login_door, long ssh_door);
+                    long lock_door, long login_door, long ssh_door,
+                    long bluetooth_door);
 
 /* /Notifications (`roadmap.md`, *Notifications*): its own endpoint, the
  * console's to say what it was told, and the page its numbering is kept in
@@ -1926,7 +1928,7 @@ int main(unsigned long arg)
 
     if (arg == ROLE_BLUETOOTH) {
         named("bluetooth");
-        bluetooth_server(0, 1, 2);
+        bluetooth_server(0, 1, 2, kosmos_cap_check(3) == 0 ? 3 : -1);
         kosmos_exit(0);             /* never into init's chunk below */
     }
 
@@ -2004,7 +2006,8 @@ int main(unsigned long arg)
                        kosmos_cap_check(7) == 0 ? 7 : -1,
                        kosmos_cap_check(8) == 0 ? 8 : -1,
                        kosmos_cap_check(9) == 0 ? 9 : -1,
-                       kosmos_cap_check(10) == 0 ? 10 : -1);
+                       kosmos_cap_check(10) == 0 ? 10 : -1,
+                       kosmos_cap_check(11) == 0 ? 11 : -1);
     }
 
     if (arg == ROLE_TILES) {

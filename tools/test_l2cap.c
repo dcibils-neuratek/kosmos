@@ -22,6 +22,12 @@
  * security; and the ways it fails: a wrong passkey, a controller left with
  * SSP off, an event mask left at its default, an uninvited device, a page
  * nobody answers.
+ *
+ * **And B7's first piece**: the stack restarted with the keyring's key
+ * handed back, page scan on, and the K380 calling back and typing with no
+ * passkey - whether it secures the link itself or leaves that to us - and
+ * the controls, a stack without the key and one with a wrong key, where no
+ * key arrives.
  */
 
 #include <stdio.h>
@@ -429,6 +435,7 @@ struct host {
     unsigned         passkeys;
     uint8_t          key_type;
     unsigned         unanswered;    /* answers to nothing sent */
+    unsigned         auths;         /* Authentication Requested sent */
 };
 
 static void host_apply(struct host *h, const struct classic_out *out)
@@ -479,6 +486,7 @@ static void run(struct host *h)
             h->count--;
             h->outstanding = true;
             h->sent = k->opcode;
+            h->auths += k->opcode == HCI_AUTH_REQUESTED;
             send_command(h->sim, k->opcode, k->params, k->length);
             any = true;
         }
@@ -522,8 +530,23 @@ static void run(struct host *h)
 /* The stack's setup, as far as Classic is concerned: Reset, the event
  * mask `bluetooth.c` sets - or the default, for the test that leaves it -
  * Secure Simple Pairing and page scan, and the buffers. */
+static void host_start_keyed(struct host *h, struct btsim *s, bool mask,
+                             bool ssp, uint16_t acl_length,
+                             uint16_t acl_packets, const uint8_t *address,
+                             const uint8_t *key, uint8_t type);
+
 static void host_start(struct host *h, struct btsim *s, bool mask, bool ssp,
                        uint16_t acl_length, uint16_t acl_packets)
+{
+    host_start_keyed(h, s, mask, ssp, acl_length, acl_packets, 0, 0, 0);
+}
+
+/* The same, with a key handed back from the keyring between the stack's
+ * start and its setup, as `bluetooth.c` does after a restart (B7). */
+static void host_start_keyed(struct host *h, struct btsim *s, bool mask,
+                             bool ssp, uint16_t acl_length,
+                             uint16_t acl_packets, const uint8_t *address,
+                             const uint8_t *key, uint8_t type)
 {
     static const uint8_t stack_mask[8] = {
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x5F, 0x3F, 0x2C,
@@ -541,6 +564,10 @@ static void host_start(struct host *h, struct btsim *s, bool mask, bool ssp,
     }
 
     classic_start(&h->c, acl_length, acl_packets);
+    if (key != 0) {
+        check(classic_key_add(&h->c, address, key, type),
+              "restart: the keyring's key handed back");
+    }
     classic_out_clear(&out);
     classic_setup(&out);
     for (i = 0; i < out.commands; i++) {
@@ -655,10 +682,13 @@ static void test_pair_and_type(void)
           && !(h.news & CLASSIC_NEWS_REJECTED),
           "wake: let in, encrypted by its key, typing - no passkey again");
     check(typed(&h, before, bt, 3), "wake: it types b t Return");
-    check(h.c.acl_free == BTSIM_ACL_PACKETS && k->l2.refused == 0
+    check(k != 0 && h.c.acl_free == BTSIM_ACL_PACKETS && k->l2.refused == 0
           && s.dropped == 0, "wake: buffers back, nothing refused");
 
     /* It closes its channels: the keys it held let go, the link let go. */
+    if (k == 0) {
+        return;
+    }
     {
         static const uint8_t held[10] = { 0xA1, 0x01, 0, 0, 0x0E, 0, 0, 0, 0, 0 };
         uint8_t packet[64];
@@ -835,6 +865,158 @@ static void test_failures(void)
     }
 }
 
+/*
+ * **A paired keyboard comes back** (B7): paired, then the stack restarted -
+ * a fresh `struct classic`, as a new process has - while btsim, which lives
+ * in the USB driver's process, keeps the K380 and its key. The stack's
+ * setup turns page scan on, and the K380 calls back by itself.
+ */
+static void test_reconnect(void)
+{
+    static struct btsim s;
+    static struct host h, again;
+    static const uint16_t bt[] = { KEY_B, KEY_T, KEY_ENTER };
+    const struct classic_key *kept;
+    const struct classic_link *k;
+    struct classic_out out;
+    uint8_t stored[CLASSIC_LINK_KEY], wrong[CLASSIC_LINK_KEY], type = 0;
+    unsigned calls;
+
+    btsim_start(&s);
+    host_start(&h, &s, true, true, BTSIM_ACL_LENGTH, BTSIM_ACL_PACKETS);
+    check(s.k380.calls == 0, "reconnect: an unpaired K380 does not call");
+    classic_out_clear(&out);
+    classic_pair(&h.c, K380, &out);
+    host_apply(&h, &out);
+    run(&h);
+
+    /* What the caller stores when CLASSIC_NEWS_PAIRED is said. */
+    kept = classic_key_for(&h.c, K380);
+    check(kept != 0 && (h.news & CLASSIC_NEWS_PAIRED) && kept->type == 0x05
+          && kept->type == h.key_type
+          && memcmp(kept->key, s.k380.key, CLASSIC_LINK_KEY) == 0
+          && typed(&h, 0, bt, 3),
+          "reconnect: paired, typing, and the key readable for the keyring");
+    if (kept == 0) {
+        return;
+    }
+    memcpy(stored, kept->key, sizeof stored);
+    type = kept->type;
+    memcpy(wrong, stored, sizeof wrong);
+    wrong[7] ^= 0x01;
+
+    /* The stack restarts, and the keyring hands the key back. */
+    calls = s.k380.calls;
+    host_start_keyed(&again, &s, true, true, BTSIM_ACL_LENGTH,
+                     BTSIM_ACL_PACKETS, K380, stored, type);
+    k = classic_link_to(&again.c, K380);
+    check(s.k380.calls == calls + 1, "reconnect: page scan on, the K380 calls");
+    check(k != 0 && k->authenticated && k->encrypted && k->hid_up
+          && again.passkeys == 0 && again.c.pair.state == CLASSIC_PAIR_NONE
+          && s.k380.refused_keys == 0 && again.auths == 0,
+          "reconnect: let in, its key taken, encrypted - no passkey");
+    check((again.news & (CLASSIC_NEWS_CONNECTED | CLASSIC_NEWS_ENCRYPTED
+                         | CLASSIC_NEWS_KEYBOARD))
+          == (CLASSIC_NEWS_CONNECTED | CLASSIC_NEWS_ENCRYPTED
+              | CLASSIC_NEWS_KEYBOARD)
+          && !(again.news & (CLASSIC_NEWS_REJECTED | CLASSIC_NEWS_PAIRED
+                             | CLASSIC_NEWS_FAILED | CLASSIC_NEWS_PASSKEY)),
+          "reconnect: connected, encrypted, a keyboard - and no new pairing");
+    check(k != 0 && k->hid.control != 0 && k->hid.interrupt != 0
+          && l2cap_channel(&k->l2, k->hid.control) != 0
+          && !l2cap_channel(&k->l2, k->hid.control)->initiator
+          && !l2cap_channel(&k->l2, k->hid.interrupt)->initiator,
+          "reconnect: both HID channels opened by the keyboard");
+    check(typed(&again, 0, bt, 3), "reconnect: its b t Return arrive");
+    check(again.c.acl_refused == 0 && again.c.tx_dropped == 0
+          && again.c.events_refused == 0 && k != 0 && k->l2.refused == 0
+          && again.c.acl_free == BTSIM_ACL_PACKETS && s.dropped == 0
+          && s.masked == 0 && again.unanswered == 0,
+          "reconnect: nothing refused, dropped or masked");
+
+    /* Control: restarted without the key - the keyring empty. */
+    calls = s.k380.calls;
+    host_start(&again, &s, true, true, BTSIM_ACL_LENGTH, BTSIM_ACL_PACKETS);
+    check(s.k380.calls == calls + 1 && (again.news & CLASSIC_NEWS_REJECTED)
+          && classic_link_to(&again.c, K380) == 0 && !s.k380.connected
+          && again.key_count == 0 && !(again.news & CLASSIC_NEWS_KEYBOARD),
+          "no key: the K380 calls and is turned away, no keys");
+
+    /* Control: restarted with the wrong key. */
+    host_start_keyed(&again, &s, true, true, BTSIM_ACL_LENGTH,
+                     BTSIM_ACL_PACKETS, K380, wrong, type);
+    check(s.k380.refused_keys == 1 && !s.k380.connected
+          && classic_link_to(&again.c, K380) == 0 && again.key_count == 0
+          && (again.news & CLASSIC_NEWS_DISCONNECTED)
+          && !(again.news & (CLASSIC_NEWS_KEYBOARD | CLASSIC_NEWS_ENCRYPTED)),
+          "wrong key: authentication fails, the link goes, no keys");
+
+    /* A keyboard that leaves the link's security to us: it opens control
+     * at once, we answer pending, authenticate with the kept key, encrypt,
+     * and only then let the channel open - as Linux does. */
+    s.k380.lazy = true;
+    host_start_keyed(&again, &s, true, true, BTSIM_ACL_LENGTH,
+                     BTSIM_ACL_PACKETS, K380, stored, type);
+    k = classic_link_to(&again.c, K380);
+    check(k != 0 && k->authenticated && k->encrypted && k->hid_up
+          && typed(&again, 0, bt, 3) && s.k380.refused_keys == 1
+          && again.passkeys == 0 && again.auths == 1,
+          "host secures: authenticated by us, encrypted, then it typed");
+
+    host_start_keyed(&again, &s, true, true, BTSIM_ACL_LENGTH,
+                     BTSIM_ACL_PACKETS, K380, wrong, type);
+    check(s.k380.refused_keys == 2 && !s.k380.connected
+          && classic_link_to(&again.c, K380) == 0 && again.key_count == 0
+          && !(again.news & CLASSIC_NEWS_KEYBOARD),
+          "host secures, wrong key: Authentication Failure, no keys");
+    s.k380.lazy = false;
+
+    /* Pairing from scratch still works after all of that. */
+    host_start(&again, &s, true, true, BTSIM_ACL_LENGTH, BTSIM_ACL_PACKETS);
+    classic_out_clear(&out);
+    classic_pair(&again.c, K380, &out);
+    host_apply(&again, &out);
+    run(&again);
+    k = classic_link_to(&again.c, K380);
+    check(k != 0 && k->hid_up && again.passkeys == 1
+          && again.c.pair.state == CLASSIC_PAIR_DONE,
+          "reconnect: pairing again from scratch still works");
+}
+
+/* What `classic_key_add` takes, and what it will not push out. */
+static void test_key_add(void)
+{
+    static struct classic c;
+    static const uint8_t key[CLASSIC_LINK_KEY] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    static const uint8_t other[CLASSIC_LINK_KEY] = { 9, 9, 9 };
+    uint8_t a[6] = { 0x10, 0, 0, 0, 0, 0x02 };
+    const struct classic_key *k;
+    unsigned i, taken = 0;
+
+    classic_start(&c, 64, 4);
+    check(!classic_key_add(&c, a, key, 0x00) && !classic_key_add(&c, a, key, 0x03)
+          && !classic_key_add(&c, a, key, 0x06) && !classic_paired(&c, a),
+          "key add: legacy, debug and changed-combination keys refused");
+    for (i = 0; i < CLASSIC_KEYS_KEPT; i++) {
+        a[0] = (uint8_t)(0x10 + i);
+        taken += classic_key_add(&c, a, key, i % 2 ? 0x05 : 0x08);
+    }
+    a[0] = 0x10;
+    k = classic_key_for(&c, a);
+    check(taken == CLASSIC_KEYS_KEPT && k != 0 && k->type == 0x08
+          && memcmp(k->key, key, sizeof key) == 0, "key add: eight kept");
+    a[0] = 0x30;
+    check(!classic_key_add(&c, a, key, 0x05) && !classic_paired(&c, a),
+          "key add: a ninth device refused, nothing pushed out");
+    a[0] = 0x13;
+    check(classic_key_add(&c, a, other, 0x07)
+          && (k = classic_key_for(&c, a)) != 0 && k->type == 0x07
+          && memcmp(k->key, other, sizeof other) == 0,
+          "key add: a device's key replaced in its own place");
+    classic_start(&c, 64, 4);
+    check(classic_paired(&c, a), "key add: kept across a new adapter");
+}
+
 int main(void)
 {
     test_initiator();
@@ -843,6 +1025,8 @@ int main(void)
     test_small_pieces();
     test_eager();
     test_failures();
+    test_reconnect();
+    test_key_add();
 
     printf("l2cap: %d checks, %d failed\n", checks + fails, fails);
 

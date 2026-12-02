@@ -33,7 +33,13 @@
  * told otherwise, which reach the prompt and run `bt`. Paired, it can be
  * woken (`btsim_k380_wake`): it pages the host, authenticates with its
  * key, turns encryption on and opens the channels itself, as a K380 does
- * when a key is pressed. Its L2CAP is written here byte by byte from the
+ * when a key is pressed. **And it calls back by itself** (B7): it keeps the
+ * key it was paired with - btsim lives in the USB driver's process, so the
+ * key outlives a restart of the stack's - and when the host turns page
+ * scan on while it is paired and not connected, it pages the host at once,
+ * as a K380 does whose host comes back. The host's key is checked against
+ * the one it holds: a wrong one, or none, and the link is let go with
+ * Authentication Failure. Its L2CAP is written here byte by byte from the
  * specification, apart from `l2cap.c`, so the two are not one reading of
  * it agreeing with itself.
  *
@@ -80,7 +86,8 @@ struct btsim_k380 {
     bool     calling;           /* it paged the host, after a wake */
     bool     authenticated;
     bool     encrypted;
-    bool     paired;            /* holds a link key */
+    bool     paired;            /* holds a link key, for this host */
+    bool     self_auth;         /* it began this link's authentication */
     uint8_t  key[16];
     uint8_t  host_auth;         /* the host's authentication requirements */
 
@@ -98,6 +105,11 @@ struct btsim_k380 {
     const char *text;           /* typed once boot protocol is on */
     bool     wrong_passkey;     /* types the wrong digits */
     bool     eager;             /* opens a channel before any security */
+    bool     lazy;              /* calling back, leaves security to the host:
+                                 * opens control at once, and authenticates
+                                 * only when the host asks */
+    unsigned calls;             /* pages it made to the host */
+    unsigned refused_keys;      /* link keys from the host it refused */
     unsigned piece;             /* the longest ACL packet it sends */
     unsigned reports;           /* input reports sent */
 };
@@ -131,7 +143,8 @@ void btsim_start(struct btsim *s);
 void btsim_take(struct btsim *s, const uint8_t *packet, unsigned length);
 
 /* The K380 wakes - a key pressed - and pages the host: true when it can,
- * which is when it is paired, not connected, and the host scans pages. */
+ * which is when it is paired, not connected, and the host scans pages.
+ * Write Scan Enable with page scan on does this by itself. */
 bool btsim_k380_wake(struct btsim *s);
 
 /* The next packet for the stack into `out`, its type byte first; its

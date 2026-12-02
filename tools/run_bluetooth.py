@@ -163,9 +163,104 @@ def boot(with_controller, failed):
     return checks
 
 
+def reconnect(failed):
+    """B7: a pairing that outlives the stack. A disk, so the keyring has a
+    file; pair the K380, kill the stack, and init's new one reads the link
+    key back and lets the keyboard in when it pages - no passkey again."""
+    import run_screenshot as R
+    import scratch
+    import subprocess
+
+    work = scratch.directory("bluetooth")
+    disk = os.path.join(work, "disk.img")
+    root = os.path.dirname(HERE)
+    subprocess.run([os.path.join(root, "build", "host", "lua"),
+                    os.path.join(HERE, "kfs.lua"), "create", disk, "32"],
+                   check=True, capture_output=True)
+    # After the second boot's controller: `extra_args` only appends.
+    R.extra_args(IMAGE, ["-drive", "file=%s,format=raw,if=none,id=disk" % disk,
+                         "-device", "virtio-blk-pci,drive=disk"])
+    guest = R.Guest(IMAGE, 120)
+    checks = 0
+
+    def check(ok, complaint):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failed.append("with a disk: " + complaint)
+
+    def wait(start, text, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and text not in guest.seen[start:]:
+            time.sleep(0.2)
+            guest._read_available()
+        return text in guest.seen[start:]
+
+    try:
+        guest.wait_for("kosmos> ", "reached a prompt")
+        start = len(guest.seen)
+        guest.type("log bluetooth")
+        check(wait(start, READY, 30), "the stack did not start:\n" + guest.seen[-600:])
+        start = len(guest.seen)
+        guest.type("bt pair 02:4B:53:00:03:80")
+        check(wait(start, "bt: paired with 02:4B:53:00:03:80", 40),
+              "the K380 did not pair:\n" + guest.seen[start:][-800:])
+        guest.type("log bluetooth")
+        check(wait(start, "02:4B:53:00:03:80: its key kept in the keyring", 20),
+              "the link key was not kept in the keyring:\n" + guest.seen[start:][-800:])
+
+        # The stack dies; init starts another, which has only the keyring.
+        # `log` replays the whole history, so what the new stack said is
+        # told by its stamp - the innermost one, later than the death - and
+        # what the K380 made the prompt run by a line with no stamp at all.
+        restart = len(guest.seen)
+        guest.type("kill bluetooth")
+        check(wait(restart, "init: the Bluetooth stack died", 20),
+              "the stack did not die:\n" + guest.seen[restart:][-600:])
+        time.sleep(3)
+        guest.type("log bluetooth")
+        check(wait(restart, "1 paired device's key from the keyring", 40),
+              "the new stack did not read the K380's key back:\n"
+              + guest.seen[restart:][-800:])
+
+        # The death's own stamp is known only once `log` has replayed it:
+        # init's first word of it reaches the console with none.
+        def since(pattern):
+            died = re.search(r"\[(\d+\.\d+)\] init: the Bluetooth stack died",
+                             guest.seen[restart:])
+            if not died:
+                return ["(the death was never logged with a stamp)"]
+            died = float(died.group(1))
+            return [l for l in guest.seen[restart:].splitlines()
+                    if re.search(pattern, l)
+                    and float((re.findall(r"\[(\d+\.\d+)\]", l) or ["0"])[-1]) > died]
+
+        # The K380 pages when the stack turns scanning on, and types `bt`.
+        end = time.monotonic() + 40
+        typed = lambda: [l for l in guest.seen[restart:].splitlines()
+                         if not l.startswith("[") and "; not looking" in l]
+        while time.monotonic() < end and not typed():
+            time.sleep(0.2)
+            guest._read_available()
+        check(typed(), "the K380 did not come back and type `bt`:\n"
+              + guest.seen[restart:][-800:])
+        guest.type("log bluetooth")
+        time.sleep(2)
+        guest._read_available()
+        check(since(r"bluetooth: 02:4B:53:00:03:80 is typing")
+              and not since(r"bluetooth: 02:4B:53:00:03:80 is typing")[0].startswith("(the"),
+              "the new stack did not say the K380 is typing:\n" + guest.seen[-800:])
+        asked = since(r"type \d{6} on the keyboard")
+        check(not asked, "the K380 was asked for a passkey again: %r" % asked)
+    finally:
+        guest.close()
+
+    return checks
+
+
 def main():
     failed = []
-    checks = boot(False, failed) + boot(True, failed)
+    checks = boot(False, failed) + boot(True, failed) + reconnect(failed)
 
     if failed:
         for f in failed:
@@ -174,7 +269,8 @@ def main():
         return 1
 
     print("PASS: %d checks on the Bluetooth host stack, on x86-64 (btsim named "
-          "through the ring, with an xHCI controller and without)" % checks)
+          "through the ring, with an xHCI controller and without; a pairing "
+          "kept in the keyring across a restart of the stack)" % checks)
     return 0
 
 

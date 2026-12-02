@@ -95,6 +95,7 @@
 #include "../bluetooth/btsim.h"
 #include "hciproto.h"
 #include "hciring.h"
+#include "ended.h"
 #include "padring.h"
 
 /* Capability registers, from the start of the BAR: Table 5-9. */
@@ -5031,6 +5032,8 @@ static void midi_gone(struct controller *c, unsigned slot,
 static long hci_endpoint = -1;          /* the stack asks on this */
 static long bluetooth_endpoint = -1;    /* and is pulsed on this */
 static struct hci_ring *hci_ring;       /* the stack's, once attached */
+static long hci_ring_cap = -1;          /* the share it came in */
+static uint32_t hci_attacher;           /* the stack's process */
 static uint32_t hci_generation;         /* the last adapter's number */
 static struct controller *hci_on;       /* the USB adapter, or none */
 static unsigned hci_slot;
@@ -5271,9 +5274,26 @@ static void hci_answer(const struct message *msg, uint64_t sender, long cap)
     case HCI_OP_ATTACH: {
         long at;
 
+        /*
+         * One stack - but a stack that has ended attaches no more, and the
+         * one init started in its place (`bluetooth.md` B7) is given the
+         * adapter: the old ring let go and the new one taken, as e1000
+         * does for the network stack.
+         */
         if (hci_ring != NULL) {
-            rep.error = HCI_ERR_TAKEN;
-            break;
+            if (!kosmos_process_ended(hci_attacher)) {
+                rep.error = HCI_ERR_TAKEN;
+                break;
+            }
+
+            if (kosmos_share_unmap((unsigned long)(uintptr_t)hci_ring,
+                                   (HCI_RING_REGION + 4095u) / 4096u) == 0
+                && hci_ring_cap >= 0) {
+                (void)kosmos_cap_drop(hci_ring_cap);
+            }
+
+            hci_ring = NULL;
+            hci_ring_cap = -1;
         }
 
         at = cap < 0 ? -1 : kosmos_mem_map(cap);
@@ -5284,6 +5304,13 @@ static void hci_answer(const struct message *msg, uint64_t sender, long cap)
         }
 
         hci_ring = (struct hci_ring *)(uintptr_t)at;
+        hci_ring_cap = cap;
+
+        {
+            struct sender_info who;
+
+            hci_attacher = kosmos_sender(&who) == 0 ? who.id : 0;
+        }
         hci_about(&rep);
 
         /* Nothing said: the stack says what came of it, and a machine
@@ -5324,8 +5351,13 @@ static void serve_hci(void)
 
     while (hci_endpoint >= 0
            && kosmos_receive(hci_endpoint, &msg, &sender, 1, 0) == 0) {
-        hci_answer(&msg, sender,
-                   msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1);
+        long cap = msg.cap_plus_one > 0 ? (long)msg.cap_plus_one - 1 : -1;
+
+        hci_answer(&msg, sender, cap);
+
+        if (cap >= 0 && cap != hci_ring_cap) {
+            (void)kosmos_cap_drop(cap);         /* a share not taken */
+        }
     }
 }
 

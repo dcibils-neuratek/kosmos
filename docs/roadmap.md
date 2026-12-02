@@ -91,13 +91,26 @@ Control-click on a link never built.
   `SPAWN_WIRE`. **NEXT**: B5's step 5, ACL on a real adapter in `xhci.c`;
   B3 on the T14; B7, link keys into the keyring, Forget, reconnecting at
   start and the passkey sheet; B6, Low Energy HID; report mode and LEDs.
+- **BUILT, 2 December - B7's first piece: a pairing that lasts**
+  (`docs/bluetooth.md`, *B7*; `testing.md` 18.1098). Link keys go into
+  the keyring (`KEY_KIND_BLUETOOTH`, a door for the stack alone, shown in
+  Passwords). The stack reads them back on a thread of its own, the
+  keeper, so it never waits on the keyring. init restarts the stack, and
+  `xhci.c` gives the adapter to the new one. **NEXT in B7**: Forget, the
+  passkey sheet on the desktop, the Bluetooth app, reconnecting on wake.
+- **OPEN, 2 December - the display suites' boot-screen check counts
+  lines**: `check_boot_screen` looks for the kernel's blue stage lines in
+  a screendump taken at the prompt, and they are one line from scrolling
+  off. Any new line said at every boot fails seven suites
+  (`testing.md` 18.1098). It should take its picture when the display
+  stage finishes, or look for the progress bar alone.
 - **OPEN, from the same night**: `x86-player` hears its tone a few hertz
   off under a whole gate's load, three gates running (passes alone); `wpa.c` has no PSK-SHA256 key derivation
   yet (the station knows the AKM, the Crypto Kit cannot derive its PTK);
   `ieee80211.c` should become the one door for an access point's frames
   too, where `wifisim` builds its own; `/Devices/wifi` lets any program
-  join until W9's consent; drop the `#ifdef BT_DEVICE_PAIRED` guards in
-  `bluetooth.c` now that `btproto.h` has the fields.
+  join until W9's consent. (The `#ifdef BT_DEVICE_PAIRED` guards went in
+  0.12.194.)
 - **BUILT, the same night - a release hides Sandboxes, Linux and
   Automations** (`docs/release1.md` question 14): `opt/kosmos/release=1`,
   on a `RELEASE=1` stick and in the QEMU release's scripts, takes them out
