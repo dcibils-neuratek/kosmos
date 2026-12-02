@@ -46834,7 +46834,8 @@ Then: 67 of the 75 ARM suites pass. The eight that do not:
   paused.
 - `arm-display-1` and `arm-display-4`: no cube face drawn, no replicant
   green. Both passed in the morning's first look on a quiet Mac; under this
-  run's load they are to be run again alone before they count.
+  run's load they are to be run again alone before they count - and alone both passed (131 s and
+  156 s), so 69 of 75 hold.
 
 x86 failures in the same run, all suites that passed today alone or in
 `make prepush`: `x86-jetski`, `x86-player`, `x86-usb-3`, `x86-film-load`

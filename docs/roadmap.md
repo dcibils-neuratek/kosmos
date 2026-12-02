@@ -14101,7 +14101,7 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   half-float routines Mesa's JIT names (`testing.md` 18.1113). Left:
   `arm-jsc` (prints nothing), `arm-mediakit` (AAC samples differ),
   `arm-xml` (a section more), `arm-sysmon` (sorting), `arm-media` (hangs),
-  `arm-synth` (Groove's bar), and `arm-display-1`/`-4` to be run alone.
+  `arm-synth` (Groove's bar); `arm-display-1`/`-4` pass alone, so 69 of 75.
   Then what was only built for x86 without a hardware reason: JetSki,
   the video player's image, Quake III and the LLM on lavapipe, packages,
   and PCI on `virt`.
