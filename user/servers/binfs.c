@@ -69,11 +69,7 @@ static bool                       libraries;     /* which store this serves */
  * `cafesa3d/` and `ide/` - so JetSki opens them as files. The bytes are the
  * assets table's own: one copy, a second door.
  */
-struct kosmos_asset {
-    const char          *name;
-    const unsigned char *bytes;
-    size_t               length;
-};
+#include "assets.h"
 
 extern const struct kosmos_asset fonts_table[];
 extern const struct kosmos_asset filters_table[];

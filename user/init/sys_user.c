@@ -1565,11 +1565,7 @@ static int l_processes(lua_State *L)
  *
  * There is no disk. Until M8 this is where a program lives.
  */
-struct kosmos_asset {
-    const char          *name;
-    const unsigned char *bytes;
-    size_t               length;
-};
+#include "assets.h"
 
 extern const struct kosmos_asset assets_table[];
 extern const struct kosmos_asset wallpapers_table[];

@@ -129,6 +129,14 @@ def main():
         said = run("wifi", "kosmos> ")
         check("wifi: joined Kosmos WPA2" in said,
               "the station did not stay joined:\n" + said[-400:])
+
+        # W1: the dongles' firmware is in the image, where their driver
+        # reads it (`user/drivers/firmware.c`), at the sizes vendored.
+        said = run('print("fw " .. #sys.asset("firmware/rtlwifi/rtl8188eufw.bin") '
+                   '.. " " .. #sys.asset("firmware/rtlwifi/rtl8192fufw.bin"))',
+                   "kosmos> ")
+        check("fw 15262 31136" in said,
+              "the image does not carry Realtek's firmware:\n" + said[-400:])
     finally:
         guest.close()
 

@@ -203,6 +203,13 @@ dongle; then W9.
 - **W2a, the link that carries** (0.12.192): a ring per wire, `link` in
   each, the stack on the first that carries; held by `x86-wifi`'s second
   boot, an e1000e whose cable QEMU pulls out and plugs back in.
+- **W1, firmware in the image** (0.12.193, `testing.md` 18.1097):
+  Realtek's two files in `assets/firmware/rtlwifi/` with their licence,
+  read by a driver through `user/drivers/firmware.c` by linux-firmware's
+  path. In the image rather than on the disk, as `bluetooth.md` had it for
+  Bluetooth's: the dongle is how a machine with no cable gets a network,
+  so its firmware cannot wait for one. Intel's files wait on `release1.md`
+  question 9.
 - **W7's first piece**: `user/drivers/net/rtl8xxxu_decode.c`, the RTL8192FU's
   and RTL8188EUS's USB ids, firmware header and descriptors, from Linux's
   `rtl8xxxu`, held by `test_rtl8xxxu`. Next in W7: vendor control transfers

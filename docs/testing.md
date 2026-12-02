@@ -46217,3 +46217,32 @@ firmware header, held on the Mac.
   (QEMU's speaker starved, 111 ms) passed alone. `x86-player` has failed
   under load in three gates running now, always the tone a few hertz off,
   and is on the roadmap to look at.
+
+## 18.1097 The dongles' firmware, in the image
+
+**In short.** 2 December 2026. Realtek's firmware for Diego's two USB
+Wi-Fi dongles is carried in the system's image, so a machine whose only
+network is the dongle can send the chip what it needs before it has any
+network at all. A driver reads a file by linux-firmware's own path, out of
+memory it already has mapped: no server, no namespace, no wait.
+
+**What.**
+- `assets/firmware/rtlwifi/`: `rtl8188eufw.bin` (28.0) and
+  `rtl8192fufw.bin` (7.3) from linux-firmware, unmodified, with
+  `LICENCE.rtlwifi_firmware.txt` beside them and a README with their sums;
+  an entry in `LICENSE`, which the licence test now holds to the tree.
+  Intel's files wait on `release1.md` question 9.
+- `user/drivers/firmware.c`: `firmware_find("rtlwifi/rtl8192fufw.bin",
+  &length)` over the image's asset table.
+- `user/include/assets.h`: the table's shape, which `sys_user.c` and
+  `binfs.c` each wrote out for themselves until now.
+
+**Measured and held.**
+- `test_firmware`, 21 checks: both files found by their paths, a name's
+  beginning and a longer name refused, a file not carried NULL, and each
+  read by `rtl8xxxu_decode.c` as its driver will: versions 28.0 and 7.3,
+  within the eight pages the chip numbers, and the 8188E's file refused for
+  an 8192F. **Control**: a match on a name's beginning - 6 checks failed.
+- `x86-wifi`: `sys.asset` gives both files at 15262 and 31136 bytes.
+- The gate, since `sys_user.c` and `binfs.c` changed: 186 of 186 in
+  1034 s.

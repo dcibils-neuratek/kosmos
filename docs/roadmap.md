@@ -79,8 +79,8 @@ Control-click on a link never built.
   in `docs/wifi.html` with four questions. **And W2a** (0.12.192,
   `testing.md` 18.1096): a ring per wire with a `link` word, so a cable
   pulled out hands the machine to Wi-Fi and plugged in takes it back; and
-  W7's first piece, `rtl8xxxu_decode.c`, held on the Mac. **NEXT**: W1
-  firmware and W7's driver process on Diego's dongle (vendor control
+  W7's first piece, `rtl8xxxu_decode.c`, held on the Mac; and W1
+  (0.12.193), Realtek's firmware in the image. **NEXT**: W7's driver process on Diego's dongle (vendor control
   transfers in `xhci.c`, power-on, efuse, firmware download, the init
   tables); W2b, two links at once; W9 once the page is agreed.
 - **BUILT, the same night - a Bluetooth keyboard pairs and types, B5 in
