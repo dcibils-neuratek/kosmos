@@ -333,3 +333,55 @@ int hci_acl_assemble(struct hci_acl_assembler *a, const struct hci_acl *p)
 
     return HCI_ACL_MORE;
 }
+
+static unsigned usb_acl_wants(const struct hci_usb_acl *a)
+{
+    return a->have < HCI_ACL_HEADER
+         ? HCI_ACL_HEADER
+         : HCI_ACL_HEADER + ((unsigned)a->bytes[2] | (unsigned)a->bytes[3] << 8);
+}
+
+void hci_usb_acl_reset(struct hci_usb_acl *a)
+{
+    a->have = 0;
+}
+
+int hci_usb_acl_take(struct hci_usb_acl *a, const uint8_t *in, unsigned length,
+                     unsigned *used)
+{
+    unsigned taken = 0;
+
+    /* Whole last time: this call starts the next one. */
+    if (a->have >= HCI_ACL_HEADER && a->have == usb_acl_wants(a)) {
+        a->have = 0;
+    }
+
+    while (taken < length) {
+        unsigned want = usb_acl_wants(a);
+
+        if (want > HCI_USB_ACL_MAX) {
+            a->have = 0;
+            a->lost++;
+            *used = length;
+            return HCI_USB_ACL_LOST;
+        }
+
+        if (a->have >= want) {
+            break;
+        }
+
+        a->bytes[a->have++] = in[taken++];
+    }
+
+    *used = taken;
+
+    if (a->have >= HCI_ACL_HEADER && usb_acl_wants(a) > HCI_USB_ACL_MAX) {
+        a->have = 0;
+        a->lost++;
+        *used = length;
+        return HCI_USB_ACL_LOST;
+    }
+
+    return a->have >= HCI_ACL_HEADER && a->have == usb_acl_wants(a)
+         ? HCI_USB_ACL_WHOLE : HCI_USB_ACL_MORE;
+}

@@ -303,9 +303,80 @@ def reconnect(failed):
     return checks
 
 
+INTEL_SENDING = ("bluetooth: Intel variant 19 revision 16 in its "
+                 "bootloader: sending intel/ibt-19-0-4.sfi, build 83 week 7 "
+                 "of 2026, 801412 bytes, boot at 0x00024800")
+INTEL_RUNNING = "bluetooth: Intel firmware running: build 83, week 7 of 2026, loaded in "
+
+
+def intel(failed):
+    """**An Intel chip in its bootloader** (`bluetooth.md` B3): `btsim` as
+    the T14's AX201, under `opt/kosmos/bluetooth=simulated-intel`, holding
+    what the stack sends to the image's own `ibt-19-0-4.sfi` byte for byte.
+    The stack finds the file under the link the chip's version names, sends
+    it, boots it, writes its DDC, and only then sets the chip up as any
+    other - which a scan that finds the K380 proves it is."""
+    import run_screenshot as R
+
+    saved = R.X86_ARGS
+    R.X86_ARGS = R.without_word(R.X86_ARGS, "bluetooth") + [
+        "-fw_cfg", "name=opt/kosmos/bluetooth,string=simulated-intel"]
+    checks = 0
+
+    def check(ok, complaint):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failed.append("an Intel chip: %s" % complaint)
+
+    guest = R.Guest(IMAGE, 120)
+
+    try:
+        guest.wait_for("kosmos> ", "reached a prompt")
+        mark = len(guest.seen)
+        guest.type("log bluetooth")
+        deadline = time.monotonic() + 40
+
+        while time.monotonic() < deadline and READY not in guest.seen[mark:] \
+                and "Intel firmware not loaded" not in guest.seen[mark:]:
+            time.sleep(0.2)
+            guest._read_available()
+
+        said = guest.seen[mark:]
+        check(INTEL_SENDING in said, "the stack did not send the AX201's file "
+              "from its bootloader:\n" + said[-1200:])
+        loaded = re.search(re.escape(INTEL_RUNNING) + r"(\d+) ms", said)
+        check(loaded is not None, "the chip did not say its firmware runs:\n"
+              + said[-1200:])
+        check(READY in said, "the adapter was not set up once it ran:\n"
+              + said[-800:])
+        check("Intel firmware not loaded" not in said
+              and "bluetooth: the adapter did not answer" not in said,
+              "a command failed or went unanswered:\n" + said[-800:])
+        if loaded:
+            print("bluetooth: the AX201's firmware, 801412 bytes, sent and "
+                  "booted in %s ms" % loaded.group(1))
+
+        at = len(guest.seen)
+        guest.type("bt scan 2")
+        end = time.monotonic() + 30
+        while time.monotonic() < end and "bt: done" not in guest.seen[at:]:
+            time.sleep(0.2)
+            guest._read_available()
+        check("Keyboard K380" in guest.seen[at:],
+              "after its firmware, a scan did not find the K380:\n"
+              + guest.seen[at:][-800:])
+    finally:
+        guest.close()
+        R.X86_ARGS = saved
+
+    return checks
+
+
 def main():
     failed = []
-    checks = boot(False, failed) + boot(True, failed) + reconnect(failed)
+    checks = (boot(False, failed) + boot(True, failed) + reconnect(failed)
+              + intel(failed))
 
     if failed:
         for f in failed:
@@ -315,7 +386,8 @@ def main():
 
     print("PASS: %d checks on the Bluetooth host stack, on x86-64 (btsim named "
           "through the ring, with an xHCI controller and without; a pairing "
-          "kept in the keyring across a restart of the stack)" % checks)
+          "kept in the keyring across a restart of the stack; an Intel chip's "
+          "firmware sent and booted)" % checks)
     return 0
 
 

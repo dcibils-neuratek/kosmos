@@ -102,6 +102,21 @@ Control-click on a link never built.
   the passkey sheet; `x86-btapp` drives it. **NEXT in B7**: the passkey
   sheet on the desktop when pairing starts elsewhere, reconnecting on
   wake, a device's battery in My devices, the app's own icon.
+- **AGREED, 2 December - Wi-Fi and Bluetooth on the T14 and the Mac
+  Pro 2013** (Diego: "I will test the Bluetooth and WiFi on the thinkpad
+  t14 as it has both built in and the Mac Pro 2013 as well";
+  `release1.md` §7, question 2). **W8, Intel's AX200 to AX211, is in
+  Release 1.** Order: **B3**, Intel's Bluetooth firmware loader for the
+  AX201 (`8087:0026`), built against an Intel bootloader in `btsim`, then
+  a T14 stick; **a Mac Pro stick** saying what its BCM20702 is and which
+  controller it is behind, and pairing with it (it needs no firmware);
+  **W8**, on OpenBSD's `iwx` model, for the T14. The Mac Pro's BCM4360
+  has no open driver anywhere, so its Wi-Fi is the dongle (W7).
+  **BUILT the same day** (`testing.md` 18.1101): B5's step 5, ACL on a
+  real adapter's bulk endpoints; **B3**, Intel's firmware sent and booted,
+  `ibt-19-0-4` in the image, against `btsim`'s Intel chip; and Apple's
+  and Broadcom's vendor-specific HCI interface. **NEXT**: the development
+  stick for the T14 and the Mac Pro, and what they say; then W8.
 - **OPEN, 2 December - the display suites' boot-screen check counts
   lines**: `check_boot_screen` looks for the kernel's blue stage lines in
   a screendump taken at the prompt, and they are one line from scrolling

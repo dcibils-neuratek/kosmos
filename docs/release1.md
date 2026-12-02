@@ -155,10 +155,11 @@ drawn in `docs/wifi.html`):
   `linux-firmware`, read by drivers through a door. Nothing loads firmware
   today: no driver opens a file, and `bluetooth.c` only asks an Intel
   adapter its version. Bluetooth's B3 and both Wi-Fi drivers need it.
-  `drivers.md` §5 says Intel grants no redistribution rights.
-  `linux-firmware`'s `LICENCE.iwlwifi_firmware` appears to allow
-  redistribution in binary form; to be checked and the paragraph corrected
-  (question 9).
+  `drivers.md` §5 said Intel grants no redistribution rights; checked on
+  2 December, Intel's Bluetooth licence permits binary redistribution,
+  unmodified, with its notice, and the paragraph is corrected. The AX201's
+  Bluetooth file is in the image (`bluetooth.md` B3); `iwlwifi`'s licence
+  is read the same way with W8.
 - **W2. A second card in the stack** (M-L). `net.c` knows one card and,
   since VPN V3, one tunnel: "with no tunnel open it is the card, always"
   (`net.c`, near line 1194). Wi-Fi needs:
@@ -560,6 +561,17 @@ headphones and the installer wait for after; the release is x86-64 only;
 Reader folds into Text Editor; Sandboxes, Linux and Automations are hidden
 in a release build; the time and stick-writing decisions are as their
 documents recommend; and Release 1 is Kosmos 1.0.0, its candidates 0.13.x.
+
+**Question 2 answered on 2 December**: Diego will test Wi-Fi and Bluetooth
+on the ThinkPad T14 and the Mac Pro 2013 ("I will test the Bluetooth and
+WiFi on the thinkpad t14 as it has both built in and the Mac Pro 2013 as
+well"). The T14 is therefore a machine Release 1 is shown on, and by
+question 2's own condition **W8, Intel's AX200 to AX211, is in Release
+1**. The order becomes B3 (Intel's Bluetooth firmware, so the T14's
+AX201 pairs), a Mac Pro stick that reports its BCM20702, then W8. The Mac
+Pro's internal Wi-Fi, a BCM4360, has no open driver anywhere - Linux runs
+it only with Broadcom's closed `wl` - so the Mac Pro's Wi-Fi is the USB
+dongle (W7).
 Two are Diego's hands rather than his word: buying the Bluetooth dongle
 (8), and calling a build stable (18). The shareware terms (11) and the
 Intel firmware licence (9) are checked before anything ships.

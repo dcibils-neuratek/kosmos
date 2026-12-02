@@ -114,6 +114,43 @@ struct btsim_k380 {
     unsigned reports;           /* input reports sent */
 };
 
+/*
+ * **An Intel chip in its bootloader** (`bluetooth.md` B3), when it is told
+ * to be one (`btsim_intel`): hardware variant 19, the AX201's, which says
+ * revision 32 and firmware revision 4 - a name linux-firmware gives as a
+ * link to `ibt-19-0-4`, so the stack must follow it. In its bootloader it
+ * answers Intel Read Version (in the bootloader's variant), Intel Read Boot
+ * Params and Intel Secure Send, and every other command with Unknown HCI
+ * Command. It holds what is sent to **the file it was given byte for
+ * byte**: the header, key and signature each at its place, the data in
+ * order from byte 644, each fragment of the type its part is; and it takes
+ * Secure Send only while the transport is in bootloader mode
+ * (`btsim_intel_transport`), as Secure Send on USB goes on the bulk OUT.
+ * Once the last byte is in, vendor event 0xff 0x06 with result 0, or 1 if
+ * anything differed. Intel Reset with the file's boot address boots it -
+ * vendor event 0xff 0x02 - and it is then a controller like any other,
+ * whose Intel Read Version says the file's build. It stays booted across a
+ * restart of the stack, as a chip does until it loses power.
+ */
+struct btsim_intel {
+    bool           on;              /* this controller is an Intel one */
+    bool           booted;          /* its firmware runs */
+    bool           transport_boot;  /* the transport says bootloader mode */
+    const uint8_t *file;            /* what must be sent */
+    unsigned long  size;
+    uint32_t       boot_address;    /* the file's Write Boot Params */
+    uint8_t        build[3];
+    unsigned       part;            /* 0 header, 1 key, 2 sign, 3 data */
+    unsigned long  part_at;         /* the next byte of that part expected */
+    unsigned long  data_at;         /* the next data byte expected */
+    bool           wrong;           /* a byte or a type that differed */
+    bool           loaded;          /* the result was said */
+    unsigned       fragments;       /* Secure Sends taken */
+    unsigned       refused;         /* ...and refused: not in bootloader mode */
+    unsigned       ddc;             /* Write DDCs taken */
+    unsigned       boots;           /* Intel Resets that booted it */
+};
+
 struct btsim {
     uint8_t  queue[BTSIM_QUEUE][BTSIM_PACKET_MAX];
     uint16_t length[BTSIM_QUEUE];
@@ -133,9 +170,17 @@ struct btsim {
     unsigned acl_taken;             /* ACL packets from the host */
     unsigned acl_refused;           /* ... that were not for the K380 */
     struct btsim_k380 k380;
+    struct btsim_intel intel;
 };
 
 void btsim_start(struct btsim *s);
+
+/* Make it the Intel chip, in its bootloader, expecting `file` - which must
+ * outlive it. False when the file is not one it can read. */
+bool btsim_intel(struct btsim *s, const uint8_t *file, unsigned long size);
+
+/* What the transport says of Intel's bootloader mode. */
+void btsim_intel_transport(struct btsim *s, bool bootloader);
 
 /* One packet from the stack, its type byte first: a command, or ACL data
  * for the K380. Anything malformed is ignored, as a controller drops a

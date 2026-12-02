@@ -258,12 +258,15 @@ QEMU dropped its Bluetooth dongle years ago, and this Mac's QEMU has no
   starts in a bootloader that answers Intel's own commands, and is a
   controller only once its `ibt-` file from `linux-firmware` is sent to it,
   as Linux's `btintel.c` does; Realtek's (`btrtl.c`) for a dongle after.
+  **Intel's built on 2 December** against `btsim`'s Intel chip, waiting
+  for the T14 (*B3* below).
 - **B4, what is nearby.** Inquiry and LE scanning, names and kinds;
   `/Devices/bluetooth` and `btproto.h`, and `user/lib/bluetooth.lua` over
   them; a `bt` program at the prompt to list, pair and forget.
 - **B5, Classic HID, built on 2 December against `btsim`.** Connection,
   Secure Simple Pairing, L2CAP, HID's channels; keys. A real adapter's ACL
-  in `xhci.c`, report mode and the pointer are still to do.
+  in `xhci.c` built the same day (step 5); report mode and the pointer are
+  still to do.
 - **B6, Low Energy HID.** Connection, SMP Secure Connections, keys in the
   keyring, ATT and GATT, HID over GATT; keys and the pointer.
 - **B7, the person's side.** Reconnecting at start and wake, forgetting;
@@ -366,10 +369,9 @@ pulse never waits, so neither process can hold the other.
 **`xhci.c` is the transport and nothing more.** B1's naming left it: it
 configures the three endpoints, keeps an event read always out on the
 interrupt IN, puts each whole event into the ring, and sends each command
-from the ring on the control endpoint. ACL data waits for B5: its
-endpoints are configured, and a packet sent before then is counted and
-dropped. One adapter for the stack; a second plugged in is said and left
-alone.
+from the ring on the control endpoint. ACL data goes on the bulk
+endpoints since B5's step 5. One adapter for the stack; a second plugged
+in is said and left alone.
 
 **`btsim`** (`btsim.c`) is a controller in software, pure C, held on the Mac
 by `test_btdecode` against the decoders the stack reads it with. Under
@@ -378,6 +380,69 @@ would be, so the stack, the ring, the requests and the pulses are the real
 ones. Every boot of the test harness has it, so the stack sets an adapter
 up in every suite; `x86-bluetooth` checks it, with a controller and
 without.
+
+## B3: an Intel chip's firmware
+
+Built 2 December 2026 (`testing.md` 18.1101), against `btsim`'s Intel
+chip; the T14's AX201 is where it is next.
+
+**What Linux does, and this does the same** (6.12's `btintel.c`,
+`btintel_bootloader_setup`, and `btusb.c`'s Intel transport). An Intel
+chip of the "legacy bootloader" family - hardware variants 0x11 to 0x14,
+the AX201 being 0x13, HrP - answers Intel Read Version (0xfc05) with ten
+bytes saying it is in its bootloader (firmware variant 0x06). Then:
+
+1. **Intel Read Boot Params** (0xfc0d): its device revision, and
+   `limited_cce`, which must be 0 - every fragment answered.
+2. **The file**: `intel/ibt-<variant>-<hw revision>-<fw revision>.sfi`.
+   linux-firmware's `WHENCE` makes every variant-19 name a link to one
+   pair, `ibt-19-0-4.sfi` and `.ddc`, and `intelfw.c` follows the same
+   links. Its boot address is read from the Intel Write Boot Params
+   command inside it (0xfc0e) - for this file 0x00024800, build 83 of
+   week 7, 2026.
+3. **Intel Secure Send** (0xfc09), at most 252 bytes after a fragment
+   type: the CSS header's 128 bytes, the public key's 256 from byte 128,
+   the signature's 256 from byte 388, then everything from byte 644 in
+   runs of whole commands four-byte aligned. Each is answered.
+4. **The bootloader's result**: vendor event 0xff, sub-event 0x06,
+   result 0, within five seconds.
+5. **Intel Reset** (0xfc01) with the boot address, which no Command
+   Complete answers; then vendor event 0xff, sub-event 0x02, within a
+   second.
+6. **The DDC file**: each entry one Intel Write DDC (0xfc8b); then the
+   version once more, now variant 0x23, and the ordinary setup - Reset,
+   the version, the address, the features and the buffers - as any
+   controller.
+
+A chip already running - a stack started again, with the chip still
+powered - is used as it is.
+
+**The transport changes while the chip is in its bootloader**: Secure
+Send goes on the bulk OUT and events may come on the bulk IN
+(`btusb_send_frame_intel`, `btusb_recv_bulk_intel`). The stack says so
+with `HCI_OP_BOOTLOADER`, and `xhci.c` routes 0xfc09 and reads the bulk
+IN as events until it is told otherwise.
+
+**The pieces.** `intelfw.c` is pure, as `classic.c` is: it says the next
+command and takes the answers, the events and the time. `bluetooth.c`
+runs it before the ordinary setup when the adapter's vendor is Intel. The
+file is in the image, `assets/firmware/intel/`, with Intel's licence
+beside it: binary redistribution permitted, unmodified, with its notice -
+which `drivers.md` §5 had wrong.
+
+**`btsim`'s Intel chip** (`opt/kosmos/bluetooth=simulated-intel`) says
+variant 19, revision 32, firmware revision 4 - a link, on purpose - and
+holds what it is sent to the image's own `ibt-19-0-4.sfi` byte for byte:
+each part at its place and of its type, the data in order. It refuses
+Secure Send unless bootloader mode was said, refuses ordinary commands
+until it has booted, and boots only on the file's boot address. In the
+guest, the 801,412 bytes are sent and booted in about 520 ms.
+
+**Apple's and Broadcom's form, the same day.** The Mac Pro 2013's
+Bluetooth is a Broadcom BCM20702, which needs no firmware to be a
+controller; inside a Mac its HCI interface may call itself vendor-specific
+(FFh, 01h, 01h), which Linux takes as Bluetooth for Apple's and Broadcom's
+vendor IDs only. `btusb_decode.c` now does the same.
 
 ## B4: what is nearby
 
@@ -479,7 +544,12 @@ B7's.
 `bt pair 02:4B:53:00:03:80` shows the passkey, the K380 types it, and its
 `bt` and Return run at the prompt. The keys reach the kernel through
 `SPAWN_INPUT`, a right of its own, rather than the whole of
-`SPAWN_DEVICES`. Left: step 5, the transport carrying ACL on a real adapter
-(a bulk IN read kept out in `xhci.c`, type-2 packets on bulk OUT); report
-mode and the keyboard's LEDs; and the pointer, which a Classic mouse
-needs.
+`SPAWN_DEVICES`. **Step 5 built the same day** (`testing.md` 18.1101):
+a bulk IN read of 1024 bytes is always out, and `hci_usb_acl_take` puts
+packets back together - a read can cut one or carry two, and a header
+saying more than 1021 bytes loses that read rather than the stream - and
+each ACL packet from the ring goes out on the bulk OUT, synchronously, as
+a command goes on the control endpoint. QEMU has no USB adapter, so the
+bulk path itself waits for a real one; its pieces are held on the Mac.
+Left: report mode and the keyboard's LEDs; and the pointer, which a
+Classic mouse needs.

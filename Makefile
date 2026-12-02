@@ -872,6 +872,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/drivers/usb/btusb_decode.c \
              user/drivers/bluetooth/hci_decode.c \
              user/drivers/bluetooth/btsim.c \
+             user/drivers/bluetooth/intelfw.c \
              user/drivers/bluetooth/gap_decode.c \
              user/drivers/bluetooth/bluetooth.c \
              user/drivers/bluetooth/classic.c \
@@ -2582,13 +2583,13 @@ $(HOSTDIR)/test_mididecode: tools/test_mididecode.c user/drivers/usb/midi_decode
 # A Bluetooth adapter's configuration and HCI's packets (`bluetooth.md`
 # B1): QEMU has no adapter, so the Core specification's layout and answers
 # are the fixtures.
-$(HOSTDIR)/test_btdecode: tools/test_btdecode.c user/drivers/usb/btusb_decode.c user/drivers/usb/btusb_decode.h user/drivers/bluetooth/hci_decode.c user/drivers/bluetooth/hci_decode.h user/drivers/bluetooth/btsim.c user/drivers/bluetooth/btsim.h user/include/hciring.h user/drivers/bluetooth/gap_decode.c user/drivers/bluetooth/gap_decode.h user/drivers/bluetooth/classic.h user/drivers/bluetooth/l2cap.h user/drivers/bluetooth/bthid.h user/drivers/usb/usb_decode.h
+$(HOSTDIR)/test_btdecode: tools/test_btdecode.c user/drivers/bluetooth/intelfw.c user/drivers/bluetooth/intelfw.h assets/firmware/intel/ibt-19-0-4.sfi user/drivers/usb/btusb_decode.c user/drivers/usb/btusb_decode.h user/drivers/bluetooth/hci_decode.c user/drivers/bluetooth/hci_decode.h user/drivers/bluetooth/btsim.c user/drivers/bluetooth/btsim.h user/include/hciring.h user/drivers/bluetooth/gap_decode.c user/drivers/bluetooth/gap_decode.h user/drivers/bluetooth/classic.h user/drivers/bluetooth/l2cap.h user/drivers/bluetooth/bthid.h user/drivers/usb/usb_decode.h
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE -Wall -Wextra \
 	        -Werror -O1 -g -fsanitize=undefined -fno-sanitize-recover=all \
 	        -o $@ tools/test_btdecode.c user/drivers/usb/btusb_decode.c \
 	        user/drivers/bluetooth/hci_decode.c user/drivers/bluetooth/btsim.c \
-	        user/drivers/bluetooth/gap_decode.c
+	        user/drivers/bluetooth/gap_decode.c user/drivers/bluetooth/intelfw.c
 
 # Bluetooth Classic HID (`bluetooth.md` B5): a keyboard's reports as key
 # changes, and L2CAP, pairing and the HID channels against btsim's K380,
@@ -2606,7 +2607,8 @@ $(HOSTDIR)/test_l2cap: tools/test_l2cap.c $(wildcard user/drivers/bluetooth/*.c 
 	        -o $@ tools/test_l2cap.c user/drivers/bluetooth/l2cap.c \
 	        user/drivers/bluetooth/classic.c user/drivers/bluetooth/bthid.c \
 	        user/drivers/bluetooth/hci_decode.c user/drivers/bluetooth/btsim.c \
-	        user/drivers/bluetooth/gap_decode.c user/drivers/usb/usb_decode.c
+	        user/drivers/bluetooth/gap_decode.c user/drivers/bluetooth/intelfw.c \
+	        user/drivers/usb/usb_decode.c
 
 # `depth.h` on the Mac: the rule the Synth Kit keeps its ring by and the audio
 # server the device (`roadmap.md` 4i, `testing.md` 18.269).
@@ -3727,9 +3729,13 @@ HYPH_FILES := $(sort $(wildcard assets/hyphenation/*.txt))
 # needs it is how a machine with no cable gets a network to fetch anything.
 # `firmware/rtlwifi/<file>`, read by drivers through `firmware.c`.
 FIRMWARE_FILES := $(sort $(wildcard assets/firmware/rtlwifi/*.bin))
+# `firmware/intel/<file>`: the AX201's Bluetooth (`docs/bluetooth.md` B3).
+INTEL_FIRMWARE_FILES := $(sort $(wildcard assets/firmware/intel/*.sfi \
+                                          assets/firmware/intel/*.ddc))
 
 ASSET_FILES := $(ICON_FILES) $(ICON16_FILES) $(ICON64_FILES) $(LINE_FILES) \
-               $(ART_FILES) $(NETSURF_SHEETS) $(HYPH_FILES) $(FIRMWARE_FILES)
+               $(ART_FILES) $(NETSURF_SHEETS) $(HYPH_FILES) $(FIRMWARE_FILES) \
+               $(INTEL_FIRMWARE_FILES)
 $(shell mkdir -p $(GEN); [ "$$(cat $(ASSET_LIST) 2>/dev/null)" = '$(ASSET_FILES)' ] \
         || printf '%s' '$(ASSET_FILES)' > $(ASSET_LIST))
 
@@ -3834,7 +3840,8 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        --prefix=ca/ $(ROOT_NAMES) \
 	        --prefix=maps/ $(GEN)/port-alder.pmtiles \
 	        --prefix=avatars/ $(AVATAR_FILES) \
-	        --prefix=firmware/rtlwifi/ $(FIRMWARE_FILES)
+	        --prefix=firmware/rtlwifi/ $(FIRMWARE_FILES) \
+	        --prefix=firmware/intel/ $(INTEL_FIRMWARE_FILES)
 
 # The outline fonts, embedded the same way.
 #
@@ -7419,7 +7426,7 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# it, and every vendored tree named in it - so a library added without
 	@# an entry fails here, by name.
 	$(HOSTDIR)/lua tools/test_licences.lua LICENSE $(wildcard runtime/upstream/*/) lua/upstream/ \
-	        assets/hyphenation/ assets/firmware/rtlwifi/
+	        assets/hyphenation/ assets/firmware/rtlwifi/ assets/firmware/intel/
 	@# And the line icons: every one the list names rendered at every size,
 	@# white with its coverage, nothing stray, and every name the Lua uses
 	@# among them - `tools/lineicons.py` is run by hand, so nothing else

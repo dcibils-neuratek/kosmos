@@ -21,10 +21,17 @@
  * Bluetooth adapter, so `tools/test_btdecode.c` holds this to the layout
  * the specification gives and to the malformed bytes no real adapter sends.
  *
- * Not read: an adapter that calls itself vendor-specific (FFh) and is
- * Bluetooth anyway, which Linux's `btusb.c` knows by vendor and product.
- * One arrives with the adapter that needs it.
+ * **And Apple's and Broadcom's own form**: an interface that calls itself
+ * vendor-specific (FFh) with subclass 1 and protocol 1, which Linux's
+ * `btusb.c` takes as Bluetooth for those two vendors and no others
+ * (`USB_VENDOR_AND_INTERFACE_INFO(0x05ac, 0xff, 0x01, 0x01)` and
+ * `(0x0a5c, ...)`, 6.12) - the Broadcom BCM20702 inside a Mac, the Mac
+ * Pro 2013's among them. It needs no firmware to be a controller
+ * (`bluetooth.md` B3).
  */
+
+#define USB_VENDOR_APPLE    0x05ACu
+#define USB_VENDOR_BROADCOM 0x0A5Cu
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -46,8 +53,9 @@ struct usb_bluetooth {
     bool     malformed;         /* a length that walks off the end, or zero */
 };
 
-/* Nothing outside `bytes[0 .. length)` is read. */
+/* Nothing outside `bytes[0 .. length)` is read. `vendor` is the device
+ * descriptor's idVendor, which decides whether FFh/01h/01h is Bluetooth. */
 void btusb_decode_config(const uint8_t *bytes, unsigned length,
-                         struct usb_bluetooth *out);
+                         uint16_t vendor, struct usb_bluetooth *out);
 
 #endif

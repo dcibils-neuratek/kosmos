@@ -46387,3 +46387,62 @@ button.
   checks failed, off and on again, because the K380's Return had already
   turned Bluetooth off.
 - `ui.lua` is shared, so the whole gate.
+
+## 18.1101 Intel's Bluetooth firmware, and ACL on a real adapter
+
+**In short.** 2 December 2026. The ThinkPad T14's Bluetooth is an Intel
+AX201, and it starts in a bootloader: it is no controller until Intel's
+firmware file is sent to it and booted. The stack now does that, as
+Linux does, and the file is in the image. QEMU has no such chip, so a
+simulated one checks every byte the stack sends against the real file.
+The USB driver also carries a connection's data on a real adapter for
+the first time, which pairing on the T14 or the Mac Pro needs.
+
+**What.**
+- `xhci.c`, B5's step 5: a 1024-byte read always out on the adapter's
+  bulk IN, packets put back together by `hci_usb_acl_take`
+  (`hci_decode.c`), and each ACL packet from the ring sent on the bulk
+  OUT.
+- `intelfw.c`, B3: Intel Read Version, Read Boot Params, the file found
+  by linux-firmware's links, Secure Send in Intel's fragments, the
+  bootloader's result, Intel Reset at the file's boot address, bootup,
+  the DDC, and the version again; `bluetooth.c` runs it before the
+  ordinary setup for an Intel adapter. `HCI_OP_BOOTLOADER` tells
+  `xhci.c` to send Secure Send on the bulk OUT and read events off the
+  bulk IN, as `btusb.c` does.
+- `assets/firmware/intel/`: `ibt-19-0-4.sfi` (801,412 bytes) and `.ddc`
+  from linux-firmware, unmodified, with `LICENCE.ibt_firmware.txt`, in
+  `LICENSE` and the licence test. `drivers.md` §5 said Intel's licence
+  forbade this; it does not.
+- `btsim`'s Intel chip, `opt/kosmos/bluetooth=simulated-intel`.
+- `btusb_decode.c`: Apple's and Broadcom's vendor-specific HCI interface
+  (FFh/01h/01h), as `btusb.c` takes it, for the Mac Pro's BCM20702.
+
+**Measured and held.**
+- `test_btdecode`, 137 checks (from 112):
+  - ACL off a bulk IN at every cut of two packets into two reads, an
+    empty packet, a header past 1021 lost with its read, the longest
+    packet in 64-byte reads;
+  - names and links: `ibt-19-32-4` to `ibt-19-0-4`, an AX200's, SfP's
+    refused;
+  - the file's boot address and build, 0x00024800 and 83/7/2026;
+  - **the whole conversation against `btsim`'s chip with the real file**:
+    sent byte for byte in 3,000-odd fragments, booted, both DDC entries
+    written, the log naming file, build and address; and found running
+    when the stack starts again.
+  - **Controls**: bootloader mode never said, a byte changed inside a
+    command, and the file not carried: each fails, and says why.
+  - **And a control on the module**: the key's and the signature's
+    fragment types swapped - 4 checks failed.
+  - Apple's and Broadcom's FF/01/01 read, another vendor's not, and
+    Apple's FF/FF/01 not.
+- `x86-bluetooth`, 51 checks (from 45): a fourth boot, under
+  `simulated-intel`. The stack sends the AX201's 801,412 bytes from its
+  bootloader and boots them in **521 ms**, sets it up as any adapter,
+  and a scan finds the K380.
+- The first guest run cut the firmware line at the console's 160
+  characters, before its boot address; it is shorter now.
+- The gate, since the image's assets, `xhci.c` and the Makefile changed:
+  **187 suites in 17:34**; `x86-usb-3` said it was starved under the
+  others' load and passed alone, 77 checks.
+

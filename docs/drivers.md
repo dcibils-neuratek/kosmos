@@ -604,10 +604,17 @@ natively for OpenBSD rather than being Linux's driver under two layers, ISC
 licensed, and it does WPA1 and WPA2. Its limits are stated honestly: no
 802.11ac or ax rates. A working network, not a fast one.
 
-**The firmware cannot be vendored.** Intel grants no redistribution rights,
-which is why OpenBSD ships the driver and not the blob. Same rule this
-project already applies to `doom1.wad` and `pak0.pak`: it lives on the disk,
-never in the repository.
+**The firmware can be carried, and this said it could not.** It read
+"Intel grants no redistribution rights", which was never checked. On 2
+December 2026, with the Bluetooth half's firmware needed for B3, it was:
+linux-firmware's `WHENCE` gives Intel's Bluetooth files as
+"Redistributable. See LICENCE.ibt_firmware", and that licence permits
+redistribution in binary form, unmodified, with Intel's notice reproduced
+and no reverse engineering. `ibt-19-0-4.sfi` is in
+`assets/firmware/intel/` with it (`bluetooth.md` B3). The Wi-Fi half's
+`iwlwifi-*` files are under `LICENCE.iwlwifi_firmware`, to be read the
+same way when W8 needs them. OpenBSD fetches its firmware with `fw_update`
+for its own reasons; that is not a licence.
 
 ---
 

@@ -34,6 +34,7 @@
 #include "../user/drivers/bluetooth/hci_decode.h"
 #include "../user/drivers/bluetooth/btsim.h"
 #include "../user/drivers/bluetooth/gap_decode.h"
+#include "../user/drivers/bluetooth/intelfw.h"
 #include "../user/include/hciring.h"
 
 static int checks;
@@ -68,7 +69,7 @@ static void test_adapter(void)
 {
     struct usb_bluetooth b;
 
-    btusb_decode_config(ADAPTER, sizeof ADAPTER, &b);
+    btusb_decode_config(ADAPTER, sizeof ADAPTER, 0, &b);
     check(b.ok, "the adapter: read");
     check(!b.malformed, "the adapter: not malformed");
     check(b.configuration == 1, "the adapter: configuration 1");
@@ -89,7 +90,7 @@ static void test_voice_ignored(void)
     memcpy(c, ADAPTER, sizeof c);
     c[9 + 4] = 2;                                   /* it claims two endpoints */
     memmove(c + 25, c + 32, sizeof c - 32);         /* and the bulk OUT goes */
-    btusb_decode_config(c, sizeof c - 7, &b);
+    btusb_decode_config(c, sizeof c - 7, 0, &b);
     check(!b.ok, "no bulk OUT: not read");
     check(b.acl_out == 0, "no bulk OUT: interface 1's iso OUT is not taken");
 }
@@ -112,7 +113,7 @@ static void test_cut_short(void)
         struct usb_bluetooth b;
 
         memcpy(at, ADAPTER, n);
-        btusb_decode_config(at, n, &b);
+        btusb_decode_config(at, n, 0, &b);
 
         /* A cut inside a descriptor is malformed and refuses the whole,
          * the voice's included; on a boundary, read once the bulk IN is. */
@@ -135,9 +136,9 @@ static void test_malformed(void)
                                     40, 0x04, 0, 0, 3, 0xE0, 1, 1, 0 };
     struct usb_bluetooth b;
 
-    btusb_decode_config(zero, sizeof zero, &b);
+    btusb_decode_config(zero, sizeof zero, 0, &b);
     check(b.malformed && !b.ok, "a descriptor of length zero: malformed");
-    btusb_decode_config(over, sizeof over, &b);
+    btusb_decode_config(over, sizeof over, 0, &b);
     check(b.malformed && !b.ok, "a length past the end: malformed");
 }
 
@@ -152,8 +153,23 @@ static void test_not_bluetooth(void)
     c[9 + 6] = 0xFF;
     c[9 + 7] = 0xFF;
     c[50 + 5] = c[66 + 5] = 0xFF;
-    btusb_decode_config(c, sizeof c, &b);
+    btusb_decode_config(c, sizeof c, 0, &b);
     check(!b.ok && b.event_endpoint == 0, "vendor-specific: not read");
+
+    /* Apple's and Broadcom's form (`btusb.c`'s vendor-and-interface
+     * entries): FFh, subclass 1, protocol 1, from those two vendors only. */
+    memcpy(c, ADAPTER, sizeof c);
+    c[9 + 5] = 0xFF;
+    btusb_decode_config(c, sizeof c, 0x05AC, &b);
+    check(b.ok && b.event_endpoint == 1 && b.acl_in == 2 && b.acl_out == 2,
+          "vendor-specific: Apple's FF/01/01 is Bluetooth");
+    btusb_decode_config(c, sizeof c, 0x0A5C, &b);
+    check(b.ok, "vendor-specific: Broadcom's FF/01/01 is Bluetooth");
+    btusb_decode_config(c, sizeof c, 0x8087, &b);
+    check(!b.ok, "vendor-specific: another vendor's FF/01/01 is not");
+    c[9 + 6] = 0xFF;
+    btusb_decode_config(c, sizeof c, 0x05AC, &b);
+    check(!b.ok, "vendor-specific: Apple's FF/FF/01 is not");
 }
 
 /* Setting 1 of an HCI interface first: only setting 0 is the one. */
@@ -172,7 +188,7 @@ static void test_setting_one_first(void)
     };
     struct usb_bluetooth b;
 
-    btusb_decode_config(c, sizeof c, &b);
+    btusb_decode_config(c, sizeof c, 0, &b);
     check(b.ok && b.event_endpoint == 1 && b.acl_in == 2 && b.acl_out == 2,
           "setting 1 first: setting 0's endpoints");
 }
@@ -192,7 +208,7 @@ static void test_two_radios(void)
     };
     struct usb_bluetooth b;
 
-    btusb_decode_config(c, sizeof c, &b);
+    btusb_decode_config(c, sizeof c, 0, &b);
     check(!b.ok && b.acl_out == 0, "two radios: the second is not mixed in");
 }
 
@@ -890,6 +906,335 @@ static void test_acl(void)
     }
 }
 
+/*
+ * **ACL packets off a bulk IN** (B5 step 5): cut at every place a 64-byte
+ * read can cut them, two in one read, an empty packet, and a header that
+ * says more than any controller may send.
+ */
+static void test_usb_acl(void)
+{
+    uint8_t one[4 + 70], two[4 + 3], stream[sizeof one + sizeof two];
+    unsigned i, cut;
+
+    one[0] = 0x0B; one[1] = 0x20; one[2] = 70; one[3] = 0;
+    for (i = 4; i < sizeof one; i++) one[i] = (uint8_t)i;
+    two[0] = 0x0B; two[1] = 0x20; two[2] = 3; two[3] = 0;
+    two[4] = 0xA1; two[5] = 0x01; two[6] = 0x02;
+    memcpy(stream, one, sizeof one);
+    memcpy(stream + sizeof one, two, sizeof two);
+
+    /* Every cut of the stream into two reads gives both packets, whole. */
+    for (cut = 1; cut < sizeof stream; cut++) {
+        struct hci_usb_acl a;
+        unsigned whole = 0, ok = 1, part;
+
+        memset(&a, 0, sizeof a);
+
+        for (part = 0; part < 2; part++) {
+            const uint8_t *in = part == 0 ? stream : stream + cut;
+            unsigned len = part == 0 ? cut : (unsigned)sizeof stream - cut;
+            unsigned off = 0, used;
+
+            while (off < len) {
+                int r = hci_usb_acl_take(&a, in + off, len - off, &used);
+
+                off += used;
+
+                if (r == HCI_USB_ACL_WHOLE) {
+                    const uint8_t *want = whole == 0 ? one : two;
+                    unsigned n = whole == 0 ? sizeof one : sizeof two;
+
+                    ok &= a.have == n && memcmp(a.bytes, want, n) == 0;
+                    whole++;
+                } else if (r == HCI_USB_ACL_LOST) {
+                    ok = 0;
+                }
+            }
+        }
+
+        if (!(ok && whole == 2 && a.lost == 0)) {
+            check(0, "usb acl: two packets cut in two reads");
+            return;
+        }
+    }
+    check(1, "usb acl: two packets, every cut into two reads");
+
+    /* An empty packet - a header and nothing - is whole on its own. */
+    {
+        struct hci_usb_acl a;
+        uint8_t empty[4] = { 0x0B, 0x20, 0, 0 };
+        unsigned used;
+
+        memset(&a, 0, sizeof a);
+        check(hci_usb_acl_take(&a, empty, 4, &used) == HCI_USB_ACL_WHOLE
+              && used == 4 && a.have == 4, "usb acl: an empty packet");
+    }
+
+    /* A header saying 1022 bytes is lost, the read with it; the next read
+     * starts again. */
+    {
+        struct hci_usb_acl a;
+        uint8_t bad[8] = { 0x0B, 0x20, 0xFE, 0x03, 1, 2, 3, 4 };
+        unsigned used;
+
+        memset(&a, 0, sizeof a);
+        check(hci_usb_acl_take(&a, bad, sizeof bad, &used) == HCI_USB_ACL_LOST
+              && used == sizeof bad && a.lost == 1 && a.have == 0,
+              "usb acl: a header past the most is lost with its read");
+        check(hci_usb_acl_take(&a, two, sizeof two, &used) == HCI_USB_ACL_WHOLE
+              && a.have == sizeof two, "usb acl: the next read starts again");
+    }
+
+    /* The most a controller may send, 1021 bytes, across sixteen reads. */
+    {
+        static uint8_t big[HCI_USB_ACL_MAX];
+        struct hci_usb_acl a;
+        unsigned off = 0, used, whole = 0;
+
+        memset(&a, 0, sizeof a);
+        big[0] = 0x0B; big[1] = 0x20; big[2] = 1021 & 0xFF; big[3] = 1021 >> 8;
+        for (i = 4; i < sizeof big; i++) big[i] = (uint8_t)(i * 7);
+
+        while (off < sizeof big) {
+            unsigned n = sizeof big - off < 64 ? (unsigned)sizeof big - off : 64;
+            unsigned at = 0;
+
+            while (at < n) {
+                if (hci_usb_acl_take(&a, big + off + at, n - at, &used)
+                    == HCI_USB_ACL_WHOLE) {
+                    whole++;
+                }
+                at += used;
+            }
+            off += n;
+        }
+        check(whole == 1 && a.have == sizeof big
+              && memcmp(a.bytes, big, sizeof big) == 0,
+              "usb acl: the longest packet, in 64-byte reads");
+    }
+}
+
+/*
+ * **The AX201's firmware, sent to `btsim`'s Intel chip** (B3): the real
+ * `ibt-19-0-4.sfi`, read from `assets/`, found under the link the chip's
+ * version names, sent fragment by fragment and held byte for byte, booted,
+ * its DDC written; and four controls.
+ */
+static uint8_t *sfi, *ddc, *sfi_bad;
+static size_t sfi_size, ddc_size;
+static int carry_sfi = 1;
+
+static uint8_t *slurp(const char *path, size_t *size)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t *b;
+    long n;
+
+    if (f == NULL) {
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    b = malloc((size_t)n);
+    if (b == NULL || fread(b, 1, (size_t)n, f) != (size_t)n) {
+        fclose(f);
+        free(b);
+        return NULL;
+    }
+    fclose(f);
+    *size = (size_t)n;
+    return b;
+}
+
+static const uint8_t *found_good(const char *path, size_t *length)
+{
+    if (carry_sfi && strcmp(path, "intel/ibt-19-0-4.sfi") == 0) {
+        *length = sfi_size;
+        return sfi;
+    }
+    if (strcmp(path, "intel/ibt-19-0-4.ddc") == 0) {
+        *length = ddc_size;
+        return ddc;
+    }
+    return NULL;
+}
+
+static const uint8_t *found_bad(const char *path, size_t *length)
+{
+    if (strcmp(path, "intel/ibt-19-0-4.sfi") == 0) {
+        *length = sfi_size;
+        return sfi_bad;
+    }
+    return found_good(path, length);
+}
+
+struct walk {
+    int  done, failed;
+    char said[1024];
+};
+
+/* The stack's side, as `bluetooth.c` carries it: each command into the
+ * chip, the transport told of bootloader mode unless `deaf`, and every
+ * packet back into the module. */
+static void walk_intel(struct btsim *sim, intelfw_find find, int deaf,
+                       struct walk *w)
+{
+    static struct intelfw f;
+    struct intelfw_out out;
+    unsigned long now = 1000;
+    unsigned rounds;
+
+    memset(w, 0, sizeof *w);
+    intelfw_start(&f, find, &out);
+
+    for (rounds = 0; rounds < 20000u; rounds++) {
+        uint8_t packet[BTSIM_PACKET_MAX + 4];
+        unsigned n;
+
+        if (out.say[0] != '\0' && strlen(w->said) + strlen(out.say) + 2
+            < sizeof w->said) {
+            strcat(w->said, out.say);
+            strcat(w->said, "\n");
+        }
+        if (out.bootloader >= 0 && !deaf) {
+            btsim_intel_transport(sim, out.bootloader == 1);
+        }
+        if (out.command) {
+            packet[0] = HCI_PACKET_COMMAND;
+            packet[1] = (uint8_t)out.opcode;
+            packet[2] = (uint8_t)(out.opcode >> 8);
+            packet[3] = out.length;
+            memcpy(packet + 4, out.params, out.length);
+            btsim_take(sim, packet, 4u + out.length);
+        }
+
+        if (f.state == INTELFW_DONE) { w->done = 1; return; }
+        if (f.state == INTELFW_FAILED) { w->failed = 1; return; }
+
+        intelfw_out_clear(&out);
+        n = btsim_next(sim, packet, sizeof packet);
+        now += 1;
+
+        if (n == 0) {
+            intelfw_tick(&f, now + 10000u, &out);
+            continue;
+        }
+
+        if (packet[0] == HCI_PACKET_EVENT) {
+            struct hci_event e;
+            struct hci_answer a;
+
+            if (hci_decode_event(packet + 1, n - 1u, &e)) {
+                if (hci_decode_answer(&e, &a)) {
+                    (void)intelfw_answered(&f, &a, now, &out);
+                } else {
+                    (void)intelfw_event(&f, &e, now, &out);
+                }
+            }
+        }
+    }
+}
+
+static void test_intel_firmware(void)
+{
+    static struct btsim sim;
+    struct hci_intel_version v;
+    struct walk w;
+    char name[48];
+    uint32_t address;
+    uint8_t num, ww, yy;
+
+    /* Names, and linux-firmware's links. */
+    memset(&v, 0, sizeof v);
+    v.hw_variant = 0x13; v.hw_revision = 32; v.fw_revision = 4;
+    check(intelfw_file_name(&v, "sfi", name, sizeof name)
+          && strcmp(name, "intel/ibt-19-0-4.sfi") == 0,
+          "intel: ibt-19-32-4 is a link to ibt-19-0-4");
+    v.hw_revision = 0; v.fw_revision = 4;
+    check(intelfw_file_name(&v, "ddc", name, sizeof name)
+          && strcmp(name, "intel/ibt-19-0-4.ddc") == 0,
+          "intel: ibt-19-0-4 is its own name");
+    v.hw_variant = 0x14; v.hw_revision = 1; v.fw_revision = 3;
+    check(intelfw_file_name(&v, "sfi", name, sizeof name)
+          && strcmp(name, "intel/ibt-20-1-3.sfi") == 0,
+          "intel: an AX200's name");
+    v.hw_variant = 0x0b;
+    check(!intelfw_file_name(&v, "sfi", name, sizeof name),
+          "intel: SfP's naming is refused");
+
+    sfi = slurp("assets/firmware/intel/ibt-19-0-4.sfi", &sfi_size);
+    ddc = slurp("assets/firmware/intel/ibt-19-0-4.ddc", &ddc_size);
+    check(sfi != NULL && ddc != NULL, "intel: the firmware files read");
+    if (sfi == NULL || ddc == NULL) {
+        return;
+    }
+
+    check(intelfw_boot_params(sfi, sfi_size, &address, &num, &ww, &yy)
+          && address == 0x00024800u && num == 83 && ww == 7 && yy == 26,
+          "intel: the file's boot address and build");
+
+    /* The whole conversation. */
+    btsim_start(&sim);
+    check(btsim_intel(&sim, sfi, sfi_size), "intel: btsim takes the file");
+    walk_intel(&sim, found_good, 0, &w);
+    check(w.done && sim.intel.booted && !sim.intel.wrong
+          && sim.intel.data_at == sfi_size,
+          "intel: sent byte for byte and booted");
+    check(sim.intel.fragments > 3000u && sim.intel.refused == 0,
+          "intel: every fragment in bootloader mode");
+    check(sim.intel.ddc == 2, "intel: the DDC's two entries written");
+    check(strstr(w.said, "sending intel/ibt-19-0-4.sfi, build 83 week 7 of 2026")
+          != NULL && strstr(w.said, "boot at 0x00024800") != NULL,
+          "intel: the log names the file, its build and boot address");
+    check(strstr(w.said, "Intel firmware running: build 83") != NULL,
+          "intel: the log says it runs");
+    if (!w.done) {
+        printf("%s", w.said);
+    }
+
+    /* A stack that starts again finds it running, and sends nothing. */
+    {
+        unsigned before = sim.intel.fragments;
+
+        walk_intel(&sim, found_good, 0, &w);
+        check(w.done && sim.intel.fragments == before
+              && strstr(w.said, "already running") != NULL,
+              "intel: already running after a restart");
+    }
+
+    /* Control: the transport never told - Secure Send refused. */
+    btsim_start(&sim);
+    (void)btsim_intel(&sim, sfi, sfi_size);
+    walk_intel(&sim, found_good, 1, &w);
+    check(w.failed && !sim.intel.booted && sim.intel.refused == 1
+          && strstr(w.said, "refused a fragment") != NULL,
+          "intel control: no bootloader mode, no firmware");
+
+    /* Control: one byte of the data changed - the bootloader says no. */
+    sfi_bad = malloc(sfi_size);
+    memcpy(sfi_bad, sfi, sfi_size);
+    sfi_bad[700] ^= 0x40;       /* inside the first command's parameters */
+    btsim_start(&sim);
+    (void)btsim_intel(&sim, sfi, sfi_size);
+    walk_intel(&sim, found_bad, 0, &w);
+    check(w.failed && !sim.intel.booted && sim.intel.wrong
+          && strstr(w.said, "refused the firmware") != NULL,
+          "intel control: a changed byte is refused");
+
+    /* Control: the file not carried - said by name. */
+    carry_sfi = 0;
+    btsim_start(&sim);
+    (void)btsim_intel(&sim, sfi, sfi_size);
+    walk_intel(&sim, found_good, 0, &w);
+    carry_sfi = 1;
+    check(w.failed && sim.intel.fragments == 0
+          && strstr(w.said, "intel/ibt-19-0-4.sfi is not carried") != NULL,
+          "intel control: a missing file is named");
+
+    free(sfi_bad);
+}
+
 int main(void)
 {
     test_adapter();
@@ -908,6 +1253,8 @@ int main(void)
     test_nearby();
     test_gap_bytes();
     test_acl();
+    test_usb_acl();
+    test_intel_firmware();
 
     printf("btdecode: %d checks, %d failed\n", checks + fails, fails);
 

@@ -22,6 +22,7 @@
 #define CLASS_WIRELESS      0xE0
 #define SUBCLASS_RF         0x01
 #define PROTOCOL_BLUETOOTH  0x01
+#define CLASS_VENDOR        0xFF        /* Apple's and Broadcom's form */
 
 /* bmAttributes' transfer type (USB 2.0 9.6.6). */
 #define XFER_BULK           2u
@@ -34,8 +35,10 @@
  * interface - an adapter with two radios - is not mixed into the first.
  */
 void btusb_decode_config(const uint8_t *bytes, unsigned length,
-                         struct usb_bluetooth *out)
+                         uint16_t vendor, struct usb_bluetooth *out)
 {
+    bool vendor_form = vendor == USB_VENDOR_APPLE
+                    || vendor == USB_VENDOR_BROADCOM;
     bool inside = false;            /* in the HCI interface's setting 0 */
     bool done = false;              /* it has been read, and is over */
     unsigned at = 0;
@@ -61,7 +64,9 @@ void btusb_decode_config(const uint8_t *bytes, unsigned length,
             if (inside) done = true;
             inside = false;
 
-            if (!done && len >= 9 && d[3] == 0 && d[5] == CLASS_WIRELESS
+            if (!done && len >= 9 && d[3] == 0
+                && (d[5] == CLASS_WIRELESS
+                    || (vendor_form && d[5] == CLASS_VENDOR))
                 && d[6] == SUBCLASS_RF && d[7] == PROTOCOL_BLUETOOTH) {
                 inside = true;
                 out->interface = d[2];

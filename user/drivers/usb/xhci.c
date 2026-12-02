@@ -93,6 +93,8 @@
 #include "btusb_decode.h"
 #include "../bluetooth/hci_decode.h"
 #include "../bluetooth/btsim.h"
+#include "../bluetooth/intelfw.h"
+#include "../firmware.h"
 #include "hciproto.h"
 #include "hciring.h"
 #include "ended.h"
@@ -275,7 +277,14 @@
 #define DEVICE_PAGE_MIDI_OUT 6u         /* a MIDI device's bytes out */
 #define DEVICE_PAGE_MIDI_IN  7u         /* ...and its events in */
 #define DEVICE_PAGE_BT_EVENTS 4u        /* a Bluetooth adapter's event ring */
-#define DEVICE_PAGE_BT_EVENT  5u        /* ...what each event read lands in */
+#define DEVICE_PAGE_BT_EVENT  5u        /* ...what each event read lands in,
+                                         * and ACL in and out after it */
+#define BT_EVENT_BYTES      1024u       /* an event read: one interrupt packet */
+#define BT_ACL_IN_AT        1024u       /* an ACL read lands here, */
+#define BT_ACL_OUT_AT       2560u       /* and a packet goes out from here */
+#define BT_ACL_BYTES        1536u       /* each, in the page */
+#define BT_ACL_READ         1024u       /* one bulk read: a whole number of
+                                         * packets of 64 or 512 */
 #define DEVICE_PAGE_BT_OUT    6u        /* ...its ACL OUT ring */
 #define DEVICE_PAGE_BT_IN     7u        /* ...and its ACL IN ring */
 #define PAD_SAY_SLOT        64u         /* bytes a message, a page of them */
@@ -660,8 +669,18 @@ struct btadapter {
     uint32_t           generation;      /* as the stack's pulses carry it */
     unsigned           event_dci;       /* interrupt IN: HCI events */
     unsigned           event_packet;
-    unsigned           in_dci;          /* bulk IN and OUT: ACL, from B5 */
+    unsigned           in_dci;          /* bulk IN and OUT: ACL (B5 step 5) */
     unsigned           out_dci;
+    bool               acl_receiving;   /* an ACL read is out on the bulk IN */
+    uint8_t           *acl_in_data;     /* where it lands */
+    uint64_t           acl_in_bus;
+    uint8_t           *acl_out_data;    /* and where a packet goes out from */
+    uint64_t           acl_out_bus;
+    struct hci_usb_acl acl;             /* packets put back together */
+    struct hci_assembler boot_events;   /* Intel's bootloader's, on bulk IN */
+    unsigned long      acl_up;          /* whole ACL packets into the ring */
+    unsigned long      acl_sent;        /* and out on the bulk OUT */
+    unsigned long      acl_failed;      /* sends that did not go */
     struct ring        events;
     struct ring        in;
     struct ring        out;
@@ -5021,8 +5040,11 @@ static void midi_gone(struct controller *c, unsigned slot,
  *   endpoint's size: a read is always out, `hci_assemble` puts each event
  *   back together, and a whole one goes into the ring with the stack
  *   pulsed - "more" - which never waits.
- * - **ACL data** is B5's: its endpoints are configured now, and a packet
- *   the stack sends before then is counted and dropped.
+ * - **ACL data** (B5 step 5) goes out on the bulk OUT, one packet a
+ *   transfer and synchronously, as a command does; and comes in on the
+ *   bulk IN, where a read of `BT_ACL_READ` is always out and
+ *   `hci_usb_acl_take` puts packets back together, a read being able to
+ *   cut one or to carry two, as `btusb_recv_bulk` reassembles.
  *
  * **One adapter for the one stack.** A second plugged in beside the first
  * is said and left alone. Under `opt/kosmos/bluetooth=simulated`, `btsim`
@@ -5038,8 +5060,10 @@ static uint32_t hci_generation;         /* the last adapter's number */
 static struct controller *hci_on;       /* the USB adapter, or none */
 static unsigned hci_slot;
 static bool hci_simulated;              /* `btsim` is the adapter */
+static bool hci_intel_sim;              /* ...and it is an Intel chip (B3) */
+static bool hci_bootloader;             /* the stack says: Intel's bootloader */
 static struct btsim hci_sim;
-static unsigned long hci_acl_dropped;   /* ACL sent before B5 reads it */
+static unsigned long hci_acl_dropped;   /* ACL with no adapter to take it */
 
 #define HCI_COMMAND_REQUEST  0x20u      /* class, host to device; bRequest 0 */
 
@@ -5052,11 +5076,21 @@ static void hci_options(void)
     char option[16] = { 0 };
     long n = kosmos_boot_option("opt/kosmos/bluetooth", option, sizeof(option));
 
-    hci_simulated = n == 9 && memcmp(option, "simulated", 9) == 0;
+    hci_simulated = (n == 9 && memcmp(option, "simulated", 9) == 0)
+                 || (n == 15 && memcmp(option, "simulated-intel", 15) == 0);
 
     if (hci_simulated) {
         btsim_start(&hci_sim);
         hci_generation = 1;
+    }
+
+    /* `simulated-intel`: an AX201 in its bootloader, held to the image's
+     * own firmware file (`btsim.h`, `bluetooth.md` B3). */
+    if (n == 15) {
+        size_t size = 0;
+        const uint8_t *file = firmware_find("intel/ibt-19-0-4.sfi", &size);
+
+        hci_intel_sim = btsim_intel(&hci_sim, file, size);
     }
 }
 
@@ -5128,6 +5162,131 @@ static void bt_ask(struct controller *c, unsigned slot)
     mmio_write32(c->doorbells + 4u * slot, a->event_dci);
 }
 
+/* One ACL read out on the bulk IN, for whatever the adapter sends next. */
+static void bt_acl_ask(struct controller *c, unsigned slot)
+{
+    struct btadapter *a = &c->bt[slot];
+
+    if (!a->on || a->in_dci == 0) {
+        return;
+    }
+
+    a->acl_receiving = true;
+    (void)ring_push(&a->in, (uint32_t)a->acl_in_bus,
+                    (uint32_t)(a->acl_in_bus >> 32), BT_ACL_READ,
+                    TRB_TYPE(TRB_NORMAL) | TRB_ISP | TRB_IOC);
+    mmio_write32(c->doorbells + 4u * slot, a->in_dci);
+}
+
+static bool is_bt_acl(const struct controller *c, const uint32_t *event)
+{
+    unsigned slot = TRB_SLOT_OF(event[3]);
+
+    return TRB_TYPE_OF(event[3]) == TRB_TRANSFER && slot != 0
+        && slot <= DEVICES_MAX && c->bt[slot].on && c->bt[slot].acl_receiving
+        && TRB_ENDPOINT_OF(event[3]) == c->bt[slot].in_dci;
+}
+
+/*
+ * **ACL data from the adapter**, put back into packets, each whole one into
+ * the ring with the stack told; and the next read out. A read that failed
+ * leaves the bulk IN alone until the adapter is plugged in again, as an
+ * event read that failed does.
+ */
+static void take_bt_acl(struct controller *c, const uint32_t *event)
+{
+    struct say_line line;
+    struct btadapter *a;
+    unsigned slot, got, off = 0;
+    uint32_t code, left;
+    bool any = false;
+
+    if (!is_bt_acl(c, event)) {
+        return;
+    }
+
+    slot = TRB_SLOT_OF(event[3]);
+    a = &c->bt[slot];
+    a->acl_receiving = false;
+    code = TRB_CODE_OF(event[2]);
+    left = TRB_LEFT_OF(event[2]);
+
+    if (code != CC_SUCCESS && code != CC_SHORT_PACKET) {
+        about(&line, c);
+        say_text(&line, " port ");
+        say_dec(&line, a->port);
+        say_text(&line, ": a Bluetooth ACL read failed: ");
+        say_text(&line, completion_name(code));
+        say_text(&line, " (");
+        say_dec(&line, code);
+        say_text(&line, "); no data is read from it until it is plugged in "
+                        "again");
+        say_send(console, &line);
+        return;
+    }
+
+    got = left < BT_ACL_READ ? BT_ACL_READ - left : 0u;
+
+    /* In Intel's bootloader the bulk IN carries events, as the interrupt
+     * IN does (`btusb_recv_bulk_intel`): there is no link to carry data. */
+    while (hci_bootloader && off < got) {
+        unsigned used;
+
+        if (hci_assemble(&a->boot_events, a->acl_in_data + off, got - off,
+                         &used)
+            && hci_on == c && hci_slot == slot && !hci_simulated
+            && hci_up(HCI_PACKET_EVENT, a->boot_events.bytes,
+                      a->boot_events.have)) {
+            a->events_up++;
+            any = true;
+        }
+        off += used;
+    }
+
+    while (off < got) {
+        unsigned used;
+        int r = hci_usb_acl_take(&a->acl, a->acl_in_data + off, got - off,
+                                 &used);
+
+        if (r == HCI_USB_ACL_WHOLE && hci_on == c && hci_slot == slot
+            && !hci_simulated
+            && hci_up(HCI_PACKET_ACL, a->acl.bytes, a->acl.have)) {
+            a->acl_up++;
+            any = true;
+        }
+        off += used;
+    }
+
+    if (any) {
+        hci_pulse(HCI_PULSE_MORE);
+    }
+
+    bt_acl_ask(c, slot);
+}
+
+/* One ACL packet out on the bulk OUT; false when it did not go. */
+static bool bt_acl_send(struct controller *c, unsigned slot,
+                        const uint8_t *packet, unsigned length)
+{
+    struct btadapter *a = &c->bt[slot];
+    unsigned moved = 0;
+
+    if (!a->on || a->out_dci == 0 || length == 0 || length > BT_ACL_BYTES) {
+        return false;
+    }
+
+    memcpy(a->acl_out_data, packet, length);
+
+    if (!bulk(c, slot, a->out_dci, &a->out, a->acl_out_bus, length, &moved,
+              ANSWER_MS) || moved != length) {
+        a->acl_failed++;
+        return false;
+    }
+
+    a->acl_sent++;
+    return true;
+}
+
 static bool is_bt(const struct controller *c, const uint32_t *event)
 {
     unsigned slot = TRB_SLOT_OF(event[3]);
@@ -5150,6 +5309,11 @@ static void take_bt(struct controller *c, const uint32_t *event)
     unsigned slot, got, off = 0;
     uint32_t code, left;
     bool any = false;
+
+    if (is_bt_acl(c, event)) {
+        take_bt_acl(c, event);
+        return;
+    }
 
     if (!is_bt(c, event)) {
         return;
@@ -5221,11 +5385,21 @@ static void hci_down(void)
             if (hci_simulated) {
                 btsim_take(&hci_sim, packet, length);
             } else if (hci_on != NULL && packet[0] == HCI_PACKET_COMMAND
+                       && length >= 4u && hci_bootloader
+                       && packet[1] == (uint8_t)INTEL_SECURE_SEND
+                       && packet[2] == (uint8_t)(INTEL_SECURE_SEND >> 8)) {
+                /* Intel Secure Send, in the bootloader, goes on the bulk
+                 * OUT (`btusb_send_frame_intel`). */
+                (void)bt_acl_send(hci_on, hci_slot, packet + 1, length - 1u);
+            } else if (hci_on != NULL && packet[0] == HCI_PACKET_COMMAND
                        && length >= 4u) {
                 struct btadapter *a = &hci_on->bt[hci_slot];
 
                 (void)control_out(hci_on, &a->dev, HCI_COMMAND_REQUEST, 0, 0,
                                   packet + 1, (uint16_t)(length - 1u));
+            } else if (hci_on != NULL && packet[0] == HCI_PACKET_ACL
+                       && length > 1u + HCI_ACL_HEADER) {
+                (void)bt_acl_send(hci_on, hci_slot, packet + 1, length - 1u);
             } else if (packet[0] == HCI_PACKET_ACL) {
                 hci_acl_dropped++;
             }
@@ -5248,6 +5422,11 @@ static void hci_about(struct hci_reply *rep)
     if (hci_simulated) {
         rep->present = 1;
         rep->bus = HCI_BUS_SIMULATED;
+
+        if (hci_intel_sim) {
+            rep->vendor = 0x8087u;      /* Intel, the AX201's Bluetooth */
+            rep->product = 0x0026u;
+        }
     } else if (hci_on != NULL) {
         rep->present = 1;
         rep->bus = HCI_BUS_USB;
@@ -5296,6 +5475,10 @@ static void hci_answer(const struct message *msg, uint64_t sender, long cap)
             hci_ring_cap = -1;
         }
 
+        /* A new stack says for itself whether the chip is in its
+         * bootloader. */
+        hci_bootloader = false;
+
         at = cap < 0 ? -1 : kosmos_mem_map(cap);
 
         if (at < 0 || !hci_ring_valid((struct hci_ring *)(uintptr_t)at)) {
@@ -5328,6 +5511,18 @@ static void hci_answer(const struct message *msg, uint64_t sender, long cap)
         break;
 
     case HCI_OP_ABOUT:
+        hci_about(&rep);
+        break;
+
+    case HCI_OP_BOOTLOADER:
+        if (hci_ring == NULL) {
+            rep.error = HCI_ERR_NO_RING;
+            break;
+        }
+        hci_bootloader = req.value != 0;
+        if (hci_simulated) {
+            btsim_intel_transport(&hci_sim, hci_bootloader);
+        }
         hci_about(&rep);
         break;
 
@@ -5393,6 +5588,21 @@ static void use_bluetooth(struct controller *c, struct device *d,
     bool ours;
 
     memset(a, 0, sizeof(*a));
+
+    /* An event read and both ACL buffers share one page: an interrupt
+     * endpoint is 16 or 64 bytes on every adapter seen, and one larger
+     * than its share is said and left alone. */
+    if (info->event_packet > BT_EVENT_BYTES) {
+        about(line, c);
+        say_text(line, " port ");
+        say_dec(line, d->port);
+        say_text(line, ": a Bluetooth adapter whose event endpoint is ");
+        say_dec(line, info->event_packet);
+        say_text(line, " bytes, more than this driver reads; not driven");
+        say_send(console, line);
+        return;
+    }
+
     a->dev = *d;
     d = &a->dev;                        /* the kept device, from here on */
     a->port = d->port;
@@ -5416,6 +5626,10 @@ static void use_bluetooth(struct controller *c, struct device *d,
                c->bus + (page + DEVICE_PAGE_BT_IN) * PAGE);
     a->event_data = (uint8_t *)(c->mem + (page + DEVICE_PAGE_BT_EVENT) * PAGE);
     a->event_bus = c->bus + (page + DEVICE_PAGE_BT_EVENT) * PAGE;
+    a->acl_in_data = a->event_data + BT_ACL_IN_AT;
+    a->acl_in_bus = a->event_bus + BT_ACL_IN_AT;
+    a->acl_out_data = a->event_data + BT_ACL_OUT_AT;
+    a->acl_out_bus = a->event_bus + BT_ACL_OUT_AT;
 
     icc = context(c, d->input, 0);
     slot = context(c, d->input, 1);
@@ -5469,6 +5683,7 @@ static void use_bluetooth(struct controller *c, struct device *d,
     say_send(console, line);
 
     bt_ask(c, d->slot);
+    bt_acl_ask(c, d->slot);
 
     if (ours) {
         hci_pulse(HCI_PULSE_ADAPTER);
@@ -5490,12 +5705,25 @@ static void bluetooth_gone(struct controller *c, unsigned slot,
     say_text(line, ": the Bluetooth adapter gone, after ");
     say_dec(line, a->events_up);
     say_text(line, a->events_up == 1 ? " event" : " events");
+    say_text(line, ", ");
+    say_dec(line, a->acl_up);
+    say_text(line, " ACL packets in and ");
+    say_dec(line, a->acl_sent);
+    say_text(line, " out");
+    if (a->acl_failed != 0 || a->acl.lost != 0) {
+        say_text(line, " (");
+        say_dec(line, a->acl_failed);
+        say_text(line, " sends failed, ");
+        say_dec(line, a->acl.lost);
+        say_text(line, " reads lost)");
+    }
     say_send(console, line);
 
     if (hci_on == c && hci_slot == slot) {
         hci_pulse(HCI_PULSE_GONE);
         hci_on = NULL;
         hci_slot = 0;
+        hci_bootloader = false;
     }
 
     memset(a, 0, sizeof(*a));
@@ -8244,7 +8472,7 @@ static void use_device(struct controller *c, struct device *d,
         {
             struct usb_bluetooth bt;
 
-            btusb_decode_config(d->buffer, total, &bt);
+            btusb_decode_config(d->buffer, total, c->vendor[d->slot], &bt);
 
             if (bt.ok) {
                 c->kind_of[d->slot] = USB_KIND_BLUETOOTH;

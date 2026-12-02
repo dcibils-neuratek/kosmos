@@ -22,5 +22,22 @@ ships it in `LICENSES/`: redistribution in binary form, without
 modification, with Realtek's notice reproduced. Updating one is replacing
 the file and its sum here.
 
-Intel's files - the T14's AX201 for Wi-Fi and Bluetooth - are not here:
-whether their licence lets them be carried is `release1.md` question 9.
+## intel/
+
+Intel's Bluetooth firmware for the AX201 - the ThinkPad T14's - which
+starts in a bootloader and is a controller only once this file is sent to
+it (`docs/bluetooth.md` B3), from linux-firmware, fetched from
+<https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/intel/>
+on 2 December 2026, unmodified:
+
+    2e6a2027b9eeb3aa94255f10752bb828077739104b8be6769c7500322edddfd6  ibt-19-0-4.sfi
+    fe272982577efdc289cfe3e8bedafca607c0b7d6c9df1aab1880e22ef930d077  ibt-19-0-4.ddc
+
+`WHENCE` lists only this pair as a file for hardware variant 19 (0x13,
+HrP); `ibt-19-0-0`, `-0-1`, `-0-3`, `-16-4`, `-32-0`, `-32-1`, `-32-4`,
+`-240-1` and `-240-4` are links to it, and the stack follows the same
+links (`bluetooth.c`). Its licence is "Redistributable. See
+LICENCE.ibt_firmware", beside them as `LICENCE.ibt_firmware.txt`, from
+linux-firmware's `LICENSES/`: binary redistribution, unmodified, with
+Intel's notice reproduced and no reverse engineering. Intel's Wi-Fi
+firmware (`iwlwifi-*`, W8) comes with its driver.

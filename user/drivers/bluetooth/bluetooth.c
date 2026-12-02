@@ -8,7 +8,8 @@
  * - **Setup**, as Linux's `hci_core.c` begins it: Reset, then Read Local
  *   Version, Read BD_ADDR, Read Local Supported Features and Read Buffer
  *   Size, and one line in the log saying what the adapter is. An Intel
- *   adapter is asked Intel Read Version first, as `btintel.c` asks it.
+ *   adapter is first sent its firmware and booted, if it is still in its
+ *   bootloader (B3, `intelfw.c`), as `btintel.c` does.
  *   Then the configuration discovery needs: the event mask, with Low
  *   Energy's events in it, and the inquiry mode that brings names.
  * - **What is nearby** (B4): Classic's inquiry and Low Energy's scan,
@@ -51,6 +52,8 @@
 #include "hci_decode.h"
 #include "gap_decode.h"
 #include "classic.h"
+#include "intelfw.h"
+#include "drivers/firmware.h"
 #include "keyproto.h"
 #include "lockproto.h"
 
@@ -126,6 +129,8 @@ static struct {
     uint16_t         sent_opcode;
     unsigned long    sent_counter;
     bool             failed;        /* a setup command failed: not used */
+    bool             intel;         /* Intel's firmware setup is under way */
+    struct intelfw   ifw;
 
     struct hci_version version;
     uint8_t          address[6];
@@ -188,13 +193,15 @@ static bool can_classic(void)
 /*------------------------------------------------------------- the transport */
 
 /* One request to the transport; the reply in `out`. */
-static bool ask(uint32_t op, long cap, struct hci_reply *out)
+static bool ask_value(uint32_t op, uint32_t value, long cap,
+                      struct hci_reply *out)
 {
     struct hci_request req;
     struct message msg, rep;
 
     memset(&req, 0, sizeof(req));
     req.op = op;
+    req.value = value;
 
     memset(&msg, 0, sizeof(msg));
     msg.length = sizeof(req);
@@ -209,6 +216,11 @@ static bool ask(uint32_t op, long cap, struct hci_reply *out)
 
     memcpy(out, rep.data, sizeof(*out));
     return true;
+}
+
+static bool ask(uint32_t op, long cap, struct hci_reply *out)
+{
+    return ask_value(op, 0, cap, out);
 }
 
 /* The ring made and handed over: once, for the life of the process. */
@@ -320,6 +332,49 @@ static void forget_commands(void)
 {
     bt.count = 0;
     bt.outstanding = false;
+}
+
+/*
+ * **One command now**, past the queue: Intel's firmware setup, whose
+ * Secure Sends are 253 bytes and come one after another's answer. Intel
+ * Reset is answered by nothing (`btusb_send_frame_intel` makes one up), so
+ * it is not waited for.
+ */
+static void send_now(uint16_t opcode, const uint8_t *params, unsigned length,
+                     bool no_answer)
+{
+    struct hci_reply rep;
+    uint32_t write, read;
+    uint8_t *slot;
+    unsigned n;
+
+    if (!bt.present) {
+        return;
+    }
+
+    write = bt.ring->down_write;
+    read = hci_ring_acquire(&bt.ring->down_read);
+
+    if (hci_ring_space(write, read) == 0) {
+        return;
+    }
+
+    slot = hci_ring_down(bt.ring, write);
+    slot[0] = HCI_PACKET_COMMAND;
+    n = hci_command(slot + 1, HCI_RING_SLOT - 1u, opcode, params, length);
+
+    if (n == 0) {
+        return;
+    }
+
+    bt.ring->down_length[write % HCI_RING_SLOTS] = 1u + n;
+    hci_ring_publish(&bt.ring->down_write, write + 1u);
+
+    bt.outstanding = !no_answer;
+    bt.sent_opcode = opcode;
+    bt.sent_counter = kosmos_ticks();
+
+    (void)ask(HCI_OP_SEND, -1, &rep);
 }
 
 /*
@@ -1112,9 +1167,61 @@ static void keeper_collect(struct say_line *line)
 
 /*-------------------------------------------------------------- the setup */
 
+/* The ordinary setup, queued: every adapter's, and an Intel one's once
+ * its firmware runs. */
+static void setup(void)
+{
+    (void)enqueue(HCI_RESET, 0, 0);
+    (void)enqueue(HCI_READ_LOCAL_VERSION, 0, 0);
+    (void)enqueue(HCI_READ_BD_ADDR, 0, 0);
+    (void)enqueue(HCI_READ_LOCAL_FEATURES, 0, 0);
+    (void)enqueue(HCI_READ_BUFFER_SIZE, 0, 0);
+    pump();
+}
+
+/* What `intelfw` said to do: its line, the transport's mode, its command;
+ * and when it is done, the ordinary setup, or the adapter left unused. */
+static void intel_apply(const struct intelfw_out *out, struct say_line *line)
+{
+    struct hci_reply rep;
+
+    if (out->say[0] != '\0') {
+        say_text(line, "bluetooth: ");
+        say_text(line, out->say);
+        say_send(console, line);
+    }
+
+    if (out->bootloader >= 0) {
+        (void)ask_value(HCI_OP_BOOTLOADER, (uint32_t)out->bootloader, -1,
+                        &rep);
+    }
+
+    if (out->command) {
+        send_now(out->opcode, out->params, out->length, out->no_answer);
+    }
+
+    if (bt.ifw.state == INTELFW_DONE) {
+        bt.intel = false;
+        setup();
+    } else if (bt.ifw.state == INTELFW_FAILED) {
+        bt.intel = false;
+        bt.failed = true;
+        forget_commands();
+    }
+}
+
+/* The counter as milliseconds, for `intelfw`'s waits: divided rather
+ * than `counter_ms`'s multiplied, which an absolute count would overflow. */
+static unsigned long now_ms(void)
+{
+    unsigned long per_ms = counter_hz >= 1000u ? counter_hz / 1000u : 1u;
+
+    return kosmos_ticks() / per_ms;
+}
+
 /* An adapter, from the start: what the transport said, and its setup
- * queued - Intel's question first for an Intel one. */
-static void begin(const struct hci_reply *about)
+ * queued - an Intel one's firmware first. */
+static void begin(const struct hci_reply *about, struct say_line *line)
 {
     bt.present = true;
     bt.generation = about->generation;
@@ -1125,16 +1232,18 @@ static void begin(const struct hci_reply *about)
     forget_commands();
     classic_reset(&bt.classic);
 
-    if (about->bus == HCI_BUS_USB && about->vendor == USB_VENDOR_INTEL) {
-        (void)enqueue(HCI_INTEL_READ_VERSION, 0, 0);
+    bt.intel = false;
+
+    if (about->vendor == USB_VENDOR_INTEL) {
+        struct intelfw_out out;
+
+        bt.intel = true;
+        intelfw_start(&bt.ifw, firmware_find, &out);
+        intel_apply(&out, line);
+        return;
     }
 
-    (void)enqueue(HCI_RESET, 0, 0);
-    (void)enqueue(HCI_READ_LOCAL_VERSION, 0, 0);
-    (void)enqueue(HCI_READ_BD_ADDR, 0, 0);
-    (void)enqueue(HCI_READ_LOCAL_FEATURES, 0, 0);
-    (void)enqueue(HCI_READ_BUFFER_SIZE, 0, 0);
-    pump();
+    setup();
 }
 
 /*
@@ -1188,52 +1297,6 @@ static void say_adapter(struct say_line *line)
     say_text(line, " ACL buffers of ");
     say_dec(line, bt.buffers.acl_length);
     say_text(line, " bytes");
-    say_send(console, line);
-}
-
-/*
- * **Intel's own account of the chip**: its answer's bytes as they came, and
- * read, when they are the fixed form, as Linux's `struct intel_version`.
- */
-static void say_intel(const struct hci_answer *a, struct say_line *line)
-{
-    struct hci_intel_version v;
-    unsigned i;
-
-    say_text(line, "bluetooth: Intel Read Version: status ");
-    say_dec(line, a->status);
-    say_text(line, ", ");
-    say_dec(line, a->ret_length);
-    say_text(line, " bytes:");
-    for (i = 0; i < a->ret_length && i < 24u; i++) {
-        say_text(line, " ");
-        say_hex(line, a->ret[i], 2);
-    }
-    say_send(console, line);
-
-    if (!hci_decode_intel_version(a, &v)) {
-        return;
-    }
-
-    say_text(line, "bluetooth: Intel hardware variant ");
-    say_hex(line, v.hw_variant, 2);
-    say_text(line, " revision ");
-    say_hex(line, v.hw_revision, 2);
-    say_text(line, v.fw_variant == HCI_INTEL_BOOTLOADER
-                   ? ", in its bootloader: it waits for firmware"
-                   : v.fw_variant == HCI_INTEL_OPERATIONAL
-                     ? ", its firmware running" : ", firmware variant ");
-    if (v.fw_variant != HCI_INTEL_BOOTLOADER
-        && v.fw_variant != HCI_INTEL_OPERATIONAL) {
-        say_hex(line, v.fw_variant, 2);
-    }
-    say_text(line, " (build ");
-    say_dec(line, v.fw_build_num);
-    say_text(line, ", week ");
-    say_dec(line, v.fw_build_ww);
-    say_text(line, " of 20");
-    say_dec(line, v.fw_build_yy);
-    say_text(line, ")");
     say_send(console, line);
 }
 
@@ -1469,11 +1532,6 @@ static void setup_answered(uint16_t opcode, const struct hci_answer *a,
 {
     bool ok = a->complete && a->status == 0;
 
-    if (opcode == HCI_INTEL_READ_VERSION) {
-        say_intel(a, line);
-        return;
-    }
-
     if (ok) {
         switch (opcode) {
         case HCI_READ_LOCAL_VERSION:
@@ -1527,7 +1585,6 @@ static void answered(uint16_t opcode, const struct hci_answer *a,
     bool ok = a->status == 0;
 
     switch (opcode) {
-    case HCI_INTEL_READ_VERSION:
     case HCI_RESET:
     case HCI_READ_LOCAL_VERSION:
     case HCI_READ_BD_ADDR:
@@ -1580,6 +1637,27 @@ static void take(const struct hci_event *e, struct say_line *line)
     uint8_t status;
 
     bt.events++;
+
+    if (bt.intel) {
+        struct intelfw_out out;
+
+        if (hci_decode_answer(e, &a)) {
+            if (bt.outstanding && a.opcode == bt.sent_opcode) {
+                bt.outstanding = false;
+                if (intelfw_answered(&bt.ifw, &a, now_ms(), &out)) {
+                    intel_apply(&out, line);
+                }
+            } else {
+                bt.unasked++;
+            }
+            return;
+        }
+
+        if (intelfw_event(&bt.ifw, e, now_ms(), &out)) {
+            intel_apply(&out, line);
+            return;
+        }
+    }
 
     if (hci_decode_answer(e, &a)) {
         if (bt.outstanding && a.opcode == bt.sent_opcode) {
@@ -2000,6 +2078,11 @@ static unsigned long next_wait(void)
         wait = passed >= ANSWER_MS ? 1u : ticks_for(ANSWER_MS - passed);
     }
 
+    /* Intel's waits for the bootloader, looked at ten times a second. */
+    if (bt.intel && (wait == 0 || ticks_for(100) < wait)) {
+        wait = ticks_for(100) != 0 ? ticks_for(100) : 1u;
+    }
+
     if (bt.scanning) {
         unsigned long left = (long)(bt.scan_until - now) > 0
                            ? ticks_for(counter_ms(bt.scan_until - now)) : 1u;
@@ -2048,6 +2131,13 @@ static void due(struct say_line *line)
 
         bt.outstanding = false;
 
+        if (bt.intel) {
+            struct hci_reply rep;
+
+            bt.intel = false;
+            (void)ask_value(HCI_OP_BOOTLOADER, 0, -1, &rep);
+        }
+
         if (!bt.ready) {
             bt.failed = true;
             forget_commands();
@@ -2057,6 +2147,15 @@ static void due(struct say_line *line)
             bt.naming = false;
         }
         pump();
+    }
+
+    if (bt.intel) {
+        struct intelfw_out out;
+
+        intelfw_tick(&bt.ifw, now_ms(), &out);
+        if (out.say[0] != '\0' || out.command || out.bootloader >= 0) {
+            intel_apply(&out, line);
+        }
     }
 
     if (bt.scanning && (long)(now - bt.scan_until) >= 0) {
@@ -2097,7 +2196,7 @@ void bluetooth_server(long console_cap, long endpoint, long transport_cap,
     }
 
     if (attach(&line)) {
-        begin(&bt.about);
+        begin(&bt.about, &line);
     }
 
     if (!bt.attached) {
@@ -2121,7 +2220,7 @@ void bluetooth_server(long console_cap, long endpoint, long transport_cap,
                 /* Asked about, for its bus and port. */
                 memset(&rep, 0, sizeof(rep));
                 if (ask(HCI_OP_ABOUT, -1, &rep) && rep.present) {
-                    begin(&rep);
+                    begin(&rep, &line);
                 }
             } else if (p.code == HCI_PULSE_MORE) {
                 drain(&line);
@@ -2131,7 +2230,7 @@ void bluetooth_server(long console_cap, long endpoint, long transport_cap,
                 say_send(console, &line);
                 memset(&bt.version, 0, sizeof(bt.version));
                 memset(bt.heard, 0, sizeof(bt.heard));
-                bt.present = bt.ready = false;
+                bt.present = bt.ready = bt.intel = false;
                 bt.scanning = bt.inquiring = bt.naming = false;
                 forget_commands();
                 classic_reset(&bt.classic);

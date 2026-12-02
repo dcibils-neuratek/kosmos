@@ -11,6 +11,7 @@
 #include "hci_decode.h"
 #include "gap_decode.h"
 #include "classic.h"
+#include "intelfw.h"
 #include "../../include/bytes.h"
 #include "../../include/hciring.h"
 
@@ -908,6 +909,180 @@ static bool k380_command(struct btsim *s, uint16_t opcode,
     }
 }
 
+/*------------------------------------------------------- an Intel chip */
+
+bool btsim_intel(struct btsim *s, const uint8_t *file, unsigned long size)
+{
+    struct btsim_intel *i = &s->intel;
+
+    memset(i, 0, sizeof *i);
+
+    if (file == 0 || size < INTELFW_RSA_HEADER
+        || !intelfw_boot_params(file, size, &i->boot_address, &i->build[0],
+                                &i->build[1], &i->build[2])) {
+        return false;
+    }
+
+    i->on = true;
+    i->file = file;
+    i->size = size;
+    i->data_at = INTELFW_RSA_HEADER;
+    return true;
+}
+
+void btsim_intel_transport(struct btsim *s, bool bootloader)
+{
+    s->intel.transport_boot = bootloader;
+}
+
+/* A vendor event: 0xff, its sub-event, then the rest. */
+static void intel_event(struct btsim *s, uint8_t sub, const uint8_t *rest,
+                        unsigned length)
+{
+    uint8_t p[16];
+
+    p[0] = sub;
+    memcpy(p + 1, rest, length);
+    event(s, INTEL_VENDOR_EVENT, p, 1u + length);
+}
+
+/*
+ * One Secure Send fragment, held to the file. The header, the key and the
+ * signature come whole and in that order, each from its place - 0, 128 and
+ * 388 - and `part_at` is where in the file the next piece of the one being
+ * sent belongs; then the data, in order from byte 644.
+ */
+static void intel_fragment(struct btsim *s, const uint8_t *params,
+                           unsigned length)
+{
+    static const unsigned long starts[3] = {
+        0u, INTELFW_CSS_HEADER, INTELFW_CSS_HEADER + INTELFW_PKEY + 4u };
+    static const unsigned long ends[3] = {
+        INTELFW_CSS_HEADER, INTELFW_CSS_HEADER + INTELFW_PKEY,
+        INTELFW_RSA_HEADER };
+    static const uint8_t types[3] = { 0x00u, 0x03u, 0x02u };
+    struct btsim_intel *i = &s->intel;
+    const uint8_t *bytes = params + 1;
+    unsigned n = length - 1u;
+
+    i->fragments++;
+
+    if (i->part < 3u) {
+        if (i->part_at == 0) {
+            i->part_at = starts[i->part];
+        }
+
+        if (params[0] != types[i->part] || i->part_at + n > ends[i->part]
+            || memcmp(i->file + i->part_at, bytes, n) != 0) {
+            i->wrong = true;
+        }
+
+        i->part_at += n;
+
+        if (i->part_at >= ends[i->part]) {
+            i->part++;
+            i->part_at = 0;
+        }
+    } else if (params[0] == 0x01u) {
+        if (i->data_at + n > i->size
+            || memcmp(i->file + i->data_at, bytes, n) != 0) {
+            i->wrong = true;
+        }
+        i->data_at += n;
+    } else {
+        i->wrong = true;            /* a part again, or out of its order */
+    }
+
+    complete(s, INTEL_SECURE_SEND, 0, 0, 0);
+
+    /* The result once the last byte is in, right or not - a bootloader
+     * checks the signature over the whole image, at its end. */
+    if (!i->loaded && i->data_at >= i->size) {
+        uint8_t result[4] = { i->wrong ? 1u : 0u, 0, 0, 0 };
+
+        put_le16(result + 1, INTEL_SECURE_SEND);
+        i->loaded = true;
+        intel_event(s, INTEL_EVENT_LOADED, result, 4);
+    }
+}
+
+/* What the Intel chip answers itself; false for what goes on to the
+ * ordinary controller, which is everything once it has booted. */
+static bool intel_command(struct btsim *s, uint16_t opcode,
+                          const uint8_t *params, unsigned length)
+{
+    struct btsim_intel *i = &s->intel;
+    uint8_t ret[24];
+
+    if (!i->on) {
+        return false;
+    }
+
+    if (opcode == HCI_INTEL_READ_VERSION) {
+        ret[0] = 0x37;                      /* hw_platform */
+        ret[1] = 0x13;                      /* HrP, the AX201 */
+        ret[2] = 32;                        /* hw_revision */
+        ret[3] = i->booted ? 0x23 : 0x06;   /* running, or its bootloader */
+        ret[4] = 4;                         /* fw_revision */
+        ret[5] = i->booted ? i->build[0] : 0;
+        ret[6] = i->booted ? i->build[1] : 0;
+        ret[7] = i->booted ? i->build[2] : 0;
+        ret[8] = 0;
+        complete(s, opcode, 0, ret, 9);
+        return true;
+    }
+
+    if (i->booted) {
+        if (opcode == INTEL_WRITE_DDC) {
+            i->ddc++;
+            complete(s, opcode, 0, 0, 0);
+            return true;
+        }
+        return false;
+    }
+
+    switch (opcode) {
+    case INTEL_READ_BOOT_PARAMS:
+        memset(ret, 0, sizeof ret);
+        put_le16(ret + 3, 0x0010);          /* dev_revid */
+        ret[5] = 1;                         /* secure_boot */
+        memcpy(ret + 12, ADDRESS, 6);       /* otp_bdaddr */
+        ret[20] = 0;                        /* limited_cce: every fragment */
+        complete(s, opcode, 0, ret, 22);
+        break;
+
+    case INTEL_SECURE_SEND:
+        if (!i->transport_boot || length < 2u) {
+            i->refused++;
+            complete(s, opcode, STATUS_UNKNOWN_COMMAND, 0, 0);
+            break;
+        }
+        intel_fragment(s, params, length);
+        break;
+
+    /* No Command Complete answers it (`btusb_send_frame_intel`); the boot
+     * notification follows, when the address is the file's and the file
+     * went in whole. */
+    case INTEL_RESET:
+        if (length == 8u && i->loaded && !i->wrong
+            && get_le32(params + 4) == i->boot_address) {
+            static const uint8_t bootup[6] = { 0, 1, 0, 0, 0, 0 };
+
+            i->booted = true;
+            i->boots++;
+            intel_event(s, INTEL_EVENT_BOOTUP, bootup, sizeof bootup);
+        }
+        break;
+
+    default:
+        /* The bootloader is no controller yet. */
+        complete(s, opcode, STATUS_UNKNOWN_COMMAND, 0, 0);
+        break;
+    }
+
+    return true;
+}
+
 void btsim_take(struct btsim *s, const uint8_t *packet, unsigned length)
 {
     uint8_t ret[8];
@@ -928,6 +1103,10 @@ void btsim_take(struct btsim *s, const uint8_t *packet, unsigned length)
 
     opcode = get_le16(packet + 1);
     s->commands++;
+
+    if (intel_command(s, opcode, params, packet[3])) {
+        return;
+    }
 
     if (k380_command(s, opcode, params, packet[3])) {
         return;

@@ -26,6 +26,10 @@
 #define HCI_OP_ATTACH   1u      /* a ring capability travels with this one */
 #define HCI_OP_SEND     2u      /* there are packets in the ring's `down` */
 #define HCI_OP_ABOUT    3u      /* which adapter is there now, if any */
+#define HCI_OP_BOOTLOADER 4u    /* `value` 1: an Intel chip is in its
+                                 * bootloader - Secure Send on the bulk OUT,
+                                 * events on the bulk IN too (`btusb.c`);
+                                 * 0: out of it (`bluetooth.md` B3) */
 
 /* Pulse codes, to the stack (`kosmos_pulse`). The value is the adapter's
  * generation: a number the transport gives each adapter as it arrives, so
@@ -47,7 +51,7 @@
 
 struct hci_request {
     uint32_t op;
-    uint32_t reserved;
+    uint32_t value;             /* HCI_OP_BOOTLOADER's; 0 for the rest */
 };
 
 struct hci_reply {

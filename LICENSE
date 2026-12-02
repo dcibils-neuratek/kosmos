@@ -133,6 +133,15 @@ Vendored third-party code keeps its own licence, which travels beside it:
       without its warranties; where they came from and their sums are in
       the README beside them
 
+  Intel's Bluetooth firmware, from linux-firmware, redistributable
+      assets/firmware/intel/: ibt-19-0-4.sfi and .ddc, the AX201's (every
+      ibt-19 name linux-firmware gives links to this pair), unmodified,
+      under the LICENCE.ibt_firmware.txt beside them: Copyright (c) 2014,
+      Intel Corporation, all rights reserved, redistributed in binary form
+      under its conditions - its notice reproduced, no reverse engineering -
+      and without its warranties; where they came from and their sums are
+      in the README beside them
+
   Mozilla's root certificates, as curl publishes them, MPL 2.0
       assets/ca/cacert.pem, the roots the TLS Kit trusts; where it came
       from, its hash and its licence are in the README beside it

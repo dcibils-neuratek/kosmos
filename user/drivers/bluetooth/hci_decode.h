@@ -248,4 +248,40 @@ enum {
  * from `a->bytes`, and the next start lets it go. */
 int hci_acl_assemble(struct hci_acl_assembler *a, const struct hci_acl *p);
 
+/*
+ * **ACL packets off a USB bulk IN** (Core Volume 4 Part B 2.1, `bluetooth.md`
+ * B5 step 5). A bulk read ends short or full, and a packet the adapter sends
+ * may be cut across reads or share one with the next; the header's length
+ * decides, as Linux's `btusb_recv_bulk` reassembles. One level below the
+ * frame assembler above: this hands over whole ACL *packets*, header
+ * included, for the ring.
+ *
+ * A header that says more than `HCI_USB_ACL_MAX` cannot be a packet any
+ * controller here was told it may send, and the stream has lost its place:
+ * that read's bytes are thrown away and counted, and the next read starts
+ * a packet again, as `btusb` drops an URB it cannot parse.
+ */
+#define HCI_USB_ACL_MAX         (HCI_ACL_HEADER + 1021u)
+
+struct hci_usb_acl {
+    uint8_t  bytes[HCI_USB_ACL_MAX];
+    unsigned have;
+    unsigned lost;              /* reads thrown away, all told */
+};
+
+enum {
+    HCI_USB_ACL_MORE  = 0,      /* every byte taken; wants more */
+    HCI_USB_ACL_WHOLE = 1,      /* `bytes[0 .. have)` is one packet */
+    HCI_USB_ACL_LOST  = 2,      /* the rest of this read thrown away */
+};
+
+/* Takes bytes from `in[0 .. length)` until a packet is whole, saying how
+ * many in `*used`; after HCI_USB_ACL_WHOLE call again with what is left.
+ * The next call after a whole packet lets it go. */
+int hci_usb_acl_take(struct hci_usb_acl *a, const uint8_t *in, unsigned length,
+                     unsigned *used);
+
+/* Forget a packet half put together: a new read begins after a lost one. */
+void hci_usb_acl_reset(struct hci_usb_acl *a);
+
 #endif
