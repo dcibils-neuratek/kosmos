@@ -156,6 +156,13 @@ at message 3 with the reason said.
 
 - **W1. Firmware on the disk** (S-M). A Firmware package from
   `linux-firmware`, and the door drivers read a file through.
+- **W2a. The link that carries** (S-M), split out on 2 December: each wire
+  its own ring, a `link` word in it the driver writes (`ethring.h`), and
+  the stack uses the first wire whose link is not down. A laptop with an
+  Ethernet port and no cable plugged in had been holding the empty port and
+  never trying the radio; now pulling the cable hands over to Wi-Fi, and
+  plugging it in takes the machine back. One address at a time still,
+  asked for again on each move.
 - **W2. Two links in the stack** (M-L). `net.c` holds a link per wire:
   MAC, address, netmask, gateway, DHCP, ARP and state each its own. Wired
   preferred for the default route; a connection keeps the link it opened on;
@@ -193,6 +200,15 @@ dongle; then W9.
   radio is used only when no wire before it answers, so a cable and Wi-Fi
   at once is the cable alone. And data frames pass through `wifid` while
   the radio is in its process; with `rtl8xxxu` they stay in the driver.
+- **W2a, the link that carries** (0.12.192): a ring per wire, `link` in
+  each, the stack on the first that carries; held by `x86-wifi`'s second
+  boot, an e1000e whose cable QEMU pulls out and plugs back in.
+- **W7's first piece**: `user/drivers/net/rtl8xxxu_decode.c`, the RTL8192FU's
+  and RTL8188EUS's USB ids, firmware header and descriptors, from Linux's
+  `rtl8xxxu`, held by `test_rtl8xxxu`. Next in W7: vendor control transfers
+  on endpoint 0 in `xhci.c` for the registers, power-on, the efuse (the MAC
+  and TX power), the firmware download, the MAC, baseband and RF tables,
+  and the driver process on the bulk endpoints.
 - **The mockup of W9**, `docs/wifi.html`, with four questions for Diego.
 - **Who may join** is everybody with `/Devices/wifi` for now; the join
   door of its own (*Who may ask*, above) comes with W9's window.

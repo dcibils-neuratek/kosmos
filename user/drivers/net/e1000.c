@@ -1571,6 +1571,12 @@ static void say_link(struct say_line *line)
 
     e1000_decode_link(reg_read(REG_STATUS), &now);
 
+    /* For the stack, whenever it looks (`ethring.h`, `link`): a cable
+     * pulled out hands the machine to the next wire. */
+    if (card.ring != NULL) {
+        card.ring->link = now.up ? ETH_LINK_UP : ETH_LINK_DOWN;
+    }
+
     if (card.link_said && now.up == card.link.up
         && now.mbps == card.link.mbps) {
         return;
@@ -1667,6 +1673,8 @@ static void answer(const struct message *msg, uint64_t sender, long cap,
 
             card.ring = (struct eth_ring *)(uintptr_t)at;
             card.ring_cap = cap;
+            card.ring->link = !card.link_said ? ETH_LINK_UNSAID
+                            : card.link.up ? ETH_LINK_UP : ETH_LINK_DOWN;
 
             {
                 struct sender_info who;
@@ -1698,6 +1706,12 @@ static void answer(const struct message *msg, uint64_t sender, long cap,
             rep.error = ETH_ERR_BAD_OP;
             break;
         }
+    }
+
+    /* A ring not taken is not kept: the stack asks every second for a
+     * wire it does not hold, and each ask brings the capability. */
+    if (cap >= 0 && cap != card.ring_cap) {
+        (void)kosmos_cap_drop(cap);
     }
 
     memset(&out, 0, sizeof(out));

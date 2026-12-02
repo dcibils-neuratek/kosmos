@@ -125,6 +125,7 @@ static bool udp_deliver(const uint8_t *packet, unsigned total);
 static void igmp_receive(const uint8_t *packet, unsigned total);
 static bool joined(const uint8_t *group);
 static void dhcp_receive(const uint8_t *m, unsigned length);
+static void dhcp_start(void);
 
 #define DHCP_SERVER_PORT  67u
 #define DHCP_CLIENT_PORT  68u
@@ -853,25 +854,48 @@ static void arp_learn(const struct net_addr *ip, const uint8_t *mac)
  * **More than one driver may have a wire**, since 23 September. The USB
  * adapter is one and the Intel card on the PCI bus is another, they are
  * different processes, and which of them a machine has is a fact about the
- * machine. So the stack holds an endpoint for each driver it was given and
- * asks them in turn; the first with an adapter gets the ring.
+ * machine. So the stack holds an endpoint for each driver it was given.
+ *
+ * **Each wire with an adapter gets a ring of its own** (`docs/wifi.md` W2,
+ * 2 December), and frames go through one of them: the first, in init's
+ * order, whose link is not down (`ethring.h`, `link`). A cable pulled out
+ * hands the machine to the radio, and plugged in again takes it back. The
+ * rings of the wires not in use are kept, which is how their links are
+ * seen to come back, and whatever arrives on them is let go.
  *
  * In the order init passes them, which is the order they should be
  * preferred: a card on the bus before an adapter in a socket, because the
- * socket is the one somebody may want for something else.
+ * socket is the one somebody may want for something else; and the radio
+ * last, so a cable is taken whenever one carries anything.
+ *
+ * One link at a time still: one address, one lease, one gateway, so a move
+ * from one wire to another asks for an address again on the network it
+ * moved to. Two at once is W2's second half.
  */
 #define WIRES_MAX 3u
+
+struct wire_at {
+    long              region;           /* this wire's ring, or -1 */
+    struct eth_ring  *ring;             /* mapped here */
+    bool              attached;
+    bool              lost;             /* its driver went; attaching again */
+    uint32_t          mtu;
+    uint8_t           mac[6];
+    uint64_t          looked_at;        /* counter, the last SEND */
+};
 
 static struct {
     long              caps[WIRES_MAX];  /* the drivers' endpoints */
     unsigned          count;
-    long              cap;              /* the one that answered, or -1 */
-    long              region;           /* the ring's capability */
-    struct eth_ring  *ring;             /* mapped here */
+    struct wire_at    at[WIRES_MAX];
+    int               active;           /* the one frames go through, or -1 */
+
+    /* The active one's, for the paths that send and receive. */
+    long              cap;
+    struct eth_ring  *ring;
     bool              attached;
-    bool              lost;             /* its driver went; attaching again */
+
     uint64_t          asked_at;         /* counter, for the next attempt */
-    uint64_t          looked_at;        /* counter, the last SEND */
 } wire;
 
 /* Ask a driver something. False when there is none or it refused. */
@@ -904,67 +928,171 @@ static bool wire_ask_at(long cap, uint32_t op, long region,
     return out->error == ETH_OK;
 }
 
+static void wire_empty(struct eth_ring *r)
+{
+    unsigned i;
+
+    r->out_write = 0;
+    r->out_read = 0;
+    r->in_write = 0;
+    r->in_read = 0;
+    r->link = ETH_LINK_UNSAID;
+
+    for (i = 0; i < ETH_RING_SLOTS; i++) {
+        r->out_length[i] = 0;
+        r->in_length[i] = 0;
+    }
+}
+
+static bool wire_carries(unsigned i)
+{
+    return wire.at[i].attached && wire.at[i].ring->link != ETH_LINK_DOWN;
+}
+
+/*
+ * **Which wire frames go through**: the first that carries anything, and
+ * when none does, the one already in use - or the first attached, so a
+ * machine whose only adapter is a radio not yet joined still has it. A
+ * move between two wires is a move between two networks, most likely, so
+ * an address that came from DHCP is asked for again on the new one; an
+ * address given at boot is kept.
+ */
+static void wire_choose(void)
+{
+    struct say_line line;
+    int best = -1;
+    int was = wire.active;
+    unsigned i;
+
+    for (i = 0; i < wire.count && best < 0; i++) {
+        if (wire_carries(i)) {
+            best = (int)i;
+        }
+    }
+
+    if (best < 0 && was >= 0 && wire.at[was].attached) {
+        best = was;
+    }
+
+    for (i = 0; i < wire.count && best < 0; i++) {
+        if (wire.at[i].attached) {
+            best = (int)i;
+        }
+    }
+
+    if (best == was) {
+        return;
+    }
+
+    wire.active = best;
+    wire.attached = best >= 0;
+    wire.cap = best >= 0 ? wire.caps[best] : -1;
+    wire.ring = best >= 0 ? wire.at[best].ring : NULL;
+
+    if (best < 0) {
+        return;
+    }
+
+    net.has_card = true;
+    net.mtu = wire.at[best].mtu > ETH_HEADER ? wire.at[best].mtu - ETH_HEADER
+                                             : wire.at[best].mtu;
+    memcpy(net.mac, wire.at[best].mac, sizeof(net.mac));
+
+    if (was < 0) {
+        return;
+    }
+
+    say_begin(&line);
+    say_text(&line, "net: frames go through wire ");
+    say_dec(&line, (unsigned)best + 1u);
+    say_text(&line, " now; wire ");
+    say_dec(&line, (unsigned)was + 1u);
+    say_text(&line, wire.at[was].attached ? " carries nothing" : " is gone");
+    say_send(net.console, &line);
+
+    memset(net.arp, 0, sizeof(net.arp));
+
+    if (net.dhcp.on) {
+        memset(&net.address, 0, sizeof(net.address));
+        net.configured = false;
+        dhcp_start();
+    }
+}
+
 /*
  * **The card's driver went** (`docs/restart.md`, step 4): it died, and init
  * started it again on the same endpoint, where it answers SEND with "no
  * ring" because nobody has attached to it yet - or the call itself was
  * abandoned, the driver dying with it. So the ring is emptied, the driver
  * forgotten, and attached again on the loop's next turn. Nothing above the
- * card is touched: the address and its lease are this machine's whatever
- * driver carries the frames, so open connections retransmit what was lost
- * and go on.
+ * card is touched when it comes back to the same wire: the address and its
+ * lease are this machine's whatever driver carries the frames, so open
+ * connections retransmit what was lost and go on.
  */
-static void wire_lost(void)
+static void wire_lost(unsigned i)
 {
     struct say_line line;
-    unsigned i;
 
-    wire.attached = false;
-    wire.lost = true;
+    wire.at[i].attached = false;
+    wire.at[i].lost = true;
     wire.asked_at = 0;                  /* at once, not in a second */
-
-    wire.ring->out_write = 0;
-    wire.ring->out_read = 0;
-    wire.ring->in_write = 0;
-    wire.ring->in_read = 0;
-
-    for (i = 0; i < ETH_RING_SLOTS; i++) {
-        wire.ring->out_length[i] = 0;
-        wire.ring->in_length[i] = 0;
-    }
+    wire_empty(wire.at[i].ring);
 
     say_begin(&line);
     say_text(&line, "net: the card's driver is gone; attaching to it again");
     say_send(net.console, &line);
+
+    /* The rest of the stack keeps the wire it had until another is
+     * chosen: a driver that comes straight back is the same wire. */
+    if ((int)i == wire.active) {
+        wire.attached = false;
+    }
 }
 
-/* The one that answered, for everything after the attach. A SEND that
- * finds the driver gone says so (`wire_lost`). */
-static bool wire_ask(uint32_t op, long region, struct eth_reply *out)
+/* Any wire's, by its index. A SEND that finds the driver gone says so
+ * (`wire_lost`). */
+static bool wire_ask_wire(unsigned i, uint32_t op, struct eth_reply *out)
 {
     bool ok;
 
     memset(out, 0, sizeof(*out));
-    ok = wire_ask_at(wire.cap, op, region, out);
+    ok = wire_ask_at(wire.caps[i], op, -1, out);
 
     if (op == ETH_OP_SEND) {
-        wire.looked_at = kosmos_ticks();
+        wire.at[i].looked_at = kosmos_ticks();
 
         /* Refused as a driver with no ring refuses, or never answered: an
          * error of ETH_OK with no answer is the call itself failing. */
         if (!ok && (out->error == ETH_OK || out->error == ETH_ERR_NO_RING
                     || out->error == ETH_ERR_NO_ADAPTER)) {
-            wire_lost();
+            wire_lost(i);
         }
     }
 
     return ok;
 }
 
+/* The active one's, for everything that sends. */
+static bool wire_ask(uint32_t op, long region, struct eth_reply *out)
+{
+    (void)region;
+
+    if (wire.active < 0) {
+        memset(out, 0, sizeof(*out));
+        return false;
+    }
+
+    return wire_ask_wire((unsigned)wire.active, op, out);
+}
+
 /*
  * The region made here and handed over, which is the shape `audioproto.h`
  * uses: the client owns the memory, the server maps what it is given, and a
  * region of the wrong shape is refused rather than read.
+ *
+ * Every driver not attached is asked; a driver with no adapter answers
+ * `ETH_ERR_NO_ADAPTER` and is asked again the next time round, because an
+ * adapter can be plugged in later.
  */
 static bool wire_attach(void)
 {
@@ -972,61 +1100,71 @@ static bool wire_attach(void)
     unsigned i;
     long at;
 
-    if (wire.count == 0 || wire.attached) {
-        return wire.attached;
-    }
+    for (i = 0; i < wire.count; i++) {
+        struct wire_at *w = &wire.at[i];
 
-    if (wire.ring == NULL) {
-        wire.region = kosmos_mem_create(
-            (ETH_RING_REGION + 4095u) / 4096u);
-
-        at = wire.region < 0 ? wire.region : kosmos_mem_map(wire.region);
-
-        if (at < 0) {
-            wire.count = 0;             /* no memory for it; stop asking */
-            return false;
+        if (w->attached) {
+            continue;
         }
 
-        wire.ring = (struct eth_ring *)(uintptr_t)at;
-        memset(wire.ring, 0, sizeof(*wire.ring));
-        wire.ring->magic = ETH_RING_MAGIC;
-        wire.ring->slots = ETH_RING_SLOTS;
-        wire.ring->slot_bytes = ETH_RING_SLOT;
-    }
+        if (w->ring == NULL) {
+            w->region = kosmos_mem_create((ETH_RING_REGION + 4095u) / 4096u);
+            at = w->region < 0 ? w->region : kosmos_mem_map(w->region);
 
-    /*
-     * Each driver in turn, and the first with an adapter keeps the ring.
-     * A driver with none answers `ETH_ERR_NO_ADAPTER` and is asked again the
-     * next time round, because an adapter can be plugged in later.
-     */
-    for (i = 0; i < wire.count; i++) {
+            if (at < 0) {
+                continue;               /* no memory for it this time */
+            }
+
+            w->ring = (struct eth_ring *)(uintptr_t)at;
+            memset(w->ring, 0, sizeof(*w->ring));
+            w->ring->magic = ETH_RING_MAGIC;
+            w->ring->slots = ETH_RING_SLOTS;
+            w->ring->slot_bytes = ETH_RING_SLOT;
+        }
+
         memset(&rep, 0, sizeof(rep));
 
-        if (!wire_ask_at(wire.caps[i], ETH_OP_ATTACH, wire.region, &rep)
+        if (!wire_ask_at(wire.caps[i], ETH_OP_ATTACH, w->region, &rep)
             || rep.present == 0) {
             continue;
         }
 
-        wire.cap = wire.caps[i];
-        wire.attached = true;
-        wire.looked_at = kosmos_ticks();
-        net.has_card = true;
+        w->attached = true;
+        w->looked_at = kosmos_ticks();
+        w->mtu = rep.mtu;
+        memcpy(w->mac, rep.mac, sizeof(w->mac));
 
-        if (wire.lost) {
+        if (w->lost) {
             struct say_line line;
 
-            wire.lost = false;
+            w->lost = false;
             say_begin(&line);
             say_text(&line, "net: the card's driver answers again; frames go through it");
             say_send(net.console, &line);
-        }
 
-        net.mtu = rep.mtu > ETH_HEADER ? rep.mtu - ETH_HEADER : rep.mtu;
-        memcpy(net.mac, rep.mac, sizeof(net.mac));
-        return true;
+            if ((int)i == wire.active) {
+                wire.attached = true;
+            }
+        }
     }
 
-    return false;
+    wire_choose();
+    return wire.attached;
+}
+
+/* What arrived on a wire not in use is let go, so its ring never fills
+ * and the driver never counts it as frames it had no room for. */
+static void wire_let_go(void)
+{
+    unsigned i;
+
+    for (i = 0; i < wire.count; i++) {
+        struct eth_ring *r = wire.at[i].ring;
+
+        if ((int)i != wire.active && wire.at[i].attached) {
+            eth_ring_publish(&r->in_read, eth_ring_acquire(&r->in_write));
+        }
+    }
 }
 
 /*
@@ -5444,7 +5582,11 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
                ceiling_for(sizeof(struct poller), 64));
     net.console = console;
     wire.cap = -1;
-    wire.region = -1;
+    wire.active = -1;
+
+    for (unsigned w = 0; w < WIRES_MAX; w++) {
+        wire.at[w].region = -1;
+    }
 
     /* How many stacks there have been, raised for this one. */
     if (kept_cap >= 0 && kosmos_cap_check(kept_cap) == 0) {
@@ -5781,25 +5923,40 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
          * The call waits for the driver to receive it, which is why it is
          * only made when the kernel had no card to offer.
          */
-        if (wire.count > 0 && !wire.attached) {
+        if (wire.count > 0) {
             uint64_t now = kosmos_ticks();
+            bool all = true;
+            unsigned i;
 
-            if (wire.asked_at == 0 || now - wire.asked_at >= hz) {
+            for (i = 0; i < wire.count; i++) {
+                all = all && wire.at[i].attached;
+            }
+
+            if (!all && (wire.asked_at == 0 || now - wire.asked_at >= hz)) {
                 wire.asked_at = now;
                 (void)wire_attach();
             }
-        }
 
-        /*
-         * **And a driver that went while nothing was sent** is found within
-         * a second: a machine nobody is using sends nothing, and would stay
-         * deaf to a Telnet or a VNC client until it did. A SEND with an
-         * empty ring is "look"; the driver has nothing to do, and answers.
-         */
-        if (wire.attached && kosmos_ticks() - wire.looked_at >= hz) {
-            struct eth_reply rep;
+            /*
+             * **And a driver that went while nothing was sent** is found
+             * within a second: a machine nobody is using sends nothing, and
+             * would stay deaf to a Telnet or a VNC client until it did. A
+             * SEND with an empty ring is "look"; the driver has nothing to
+             * do, and answers. Every wire held, since a wire not in use is
+             * one the machine may move to.
+             */
+            for (i = 0; i < wire.count; i++) {
+                if (wire.at[i].attached
+                    && kosmos_ticks() - wire.at[i].looked_at >= hz) {
+                    struct eth_reply rep;
 
-            (void)wire_ask(ETH_OP_SEND, -1, &rep);
+                    (void)wire_ask_wire(i, ETH_OP_SEND, &rep);
+                }
+            }
+
+            /* A link that went down or came back, read from the rings. */
+            wire_choose();
+            wire_let_go();
         }
 
         drain();

@@ -44,6 +44,22 @@
 #define ETH_RING_MAGIC   0x4b544845u        /* 'ETHK' */
 
 /*
+ * **Whether the wire carries anything** (`docs/wifi.md` W2): `link`, in the
+ * ring, written by the driver and read by the stack. A cable unplugged and
+ * a radio joined to no network are both an adapter that is there and
+ * carries nothing, and the stack moves to the next wire that does. A word in
+ * the region rather than a message because it is a state the stack reads
+ * when it looks, as it reads the indices; nothing is published behind it,
+ * so a plain store is enough.
+ *
+ * UNSAID is a driver that does not report it - taken as up, which is what
+ * every wire was before this word existed.
+ */
+#define ETH_LINK_UNSAID  0u
+#define ETH_LINK_UP      1u
+#define ETH_LINK_DOWN    2u
+
+/*
  * A slot holds any frame an Ethernet adapter will carry: the largest an ECM
  * device claims is 1514, and 2048 is the round number above it with room for
  * a VLAN tag and whatever the next specification adds.
@@ -81,7 +97,7 @@ struct eth_ring {
     uint32_t magic;
     uint32_t slots;                 /* ETH_RING_SLOTS, as the maker built it */
     uint32_t slot_bytes;            /* ETH_RING_SLOT */
-    uint32_t reserved;
+    volatile uint32_t link;         /* ETH_LINK_*, the driver's to write */
 
     /* Written by the stack, read by the driver. */
     volatile uint32_t out_write;

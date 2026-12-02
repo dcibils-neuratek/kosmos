@@ -46169,3 +46169,51 @@ whole of `SPAWN_DEVICES`.
   and `x86-player` (994.45 Hz heard for 997) passed alone, in 138 s:
   load. The 1029 s is past the ten minutes; x86-flight took 425 s and
   x86-cafesa3d-2 327 s, and they are where to look first.
+
+## 18.1096 A cable pulled out hands the machine to Wi-Fi
+
+**In short.** 2 December 2026, the same night. A machine with an Ethernet
+port and no cable in it held the empty port and never tried its radio,
+because a driver could say it had an adapter and nothing about whether
+the adapter carried anything. Now each wire has a ring of its own with a
+`link` word in it, and the network stack uses the first wire whose link
+is up: pull the cable and the machine moves to Wi-Fi, plug it in and it
+moves back. Also the first piece of W7: Realtek's USB Wi-Fi descriptors and
+firmware header, held on the Mac.
+
+**What.**
+- `ethring.h`: `link` where `reserved` was, `ETH_LINK_UNSAID`, `UP`,
+  `DOWN`. A driver that does not write it reads as up, as every wire did.
+- e1000 writes it from `STATUS` each time it looks; `wifid` writes it as
+  the station joins and leaves, and now answers an attach whenever the
+  radio exists rather than only while joined.
+- `net.c`: a ring per wire, every driver with an adapter attached,
+  `wire_choose` each pass (the first wire that carries, else the one in
+  use), and what arrives on a wire not in use let go. A move clears ARP
+  and asks DHCP again on the new network; an address given at boot is
+  kept.
+- e1000, tg3 and xhci drop a ring capability they do not take. The stack
+  now asks a driver with no adapter every second for good, where before
+  it stopped once any wire had answered, and each ask brings a capability.
+- `user/drivers/net/rtl8xxxu_decode.c` (a lane): the USB id table for the
+  RTL8192FU and RTL8188EUS, the firmware header, TX and RX descriptors and
+  the walk through a bulk-in transfer, from Linux's `rtl8xxxu`.
+
+**Measured and held.**
+- `x86-wifi`, 24 checks over two boots, 14 s. The second boot has an
+  e1000e beside the radio: a lease of 10.0.2.15 with the cable in; QEMU's
+  `set_link` pulls it out and the card says its link is down; nothing
+  moves until `wifi join`, then the stack says the move, gets 10.77.0.2 and
+  fetches the page over the radio; `set_link` up and it moves back and gets
+  10.0.2.15 again. **Control**: `wire_carries` ignoring the link word - 5
+  checks failed, the stack staying on the empty port.
+- `test_rtl8xxxu` 140 on the Mac: five descriptors byte for byte against
+  values worked out from Linux, every prefix of each RX buffer against a
+  guard page, three-packet transfers, the real first 32 bytes of both
+  linux-firmware files. Three controls by the lane: the 8192F's checksum
+  un-inverted (3 failed), a length check one byte loose (6), a read one
+  byte past the end (the guard page killed it).
+- The gate: 183 of 185 suites in 911 s; `x86-player` and `x86-usb-3`
+  (QEMU's speaker starved, 111 ms) passed alone. `x86-player` has failed
+  under load in three gates running now, always the tone a few hertz off,
+  and is on the roadmap to look at.

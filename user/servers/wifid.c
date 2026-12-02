@@ -248,6 +248,11 @@ static void act(void)
         case STATION_ACT_LINK_UP:
             w.joined = true;
             memcpy(w.bssid, a->addr, 6);
+
+            if (w.ring != NULL) {
+                w.ring->link = ETH_LINK_UP;
+            }
+
             say_begin(&line);
             say_text(&line, "wifid: joined ");
             say_ssid(&line, station.bss.ssid, station.bss.ssid_length);
@@ -262,6 +267,11 @@ static void act(void)
         case STATION_ACT_LINK_DOWN:
             w.joined = false;
             wifisim_clear_keys(&sim);
+
+            if (w.ring != NULL) {
+                w.ring->link = ETH_LINK_DOWN;
+            }
+
             break;
 
         case STATION_ACT_SCAN_DONE:
@@ -601,11 +611,10 @@ static void answer_frames(const struct message *msg, uint64_t sender, long cap)
         rep.error = ETH_ERR_BAD_OP;
     }
 
-    /* No network joined is no adapter: the stack asks again later. */
-    if (rep.error == ETH_OK && !w.joined) {
-        rep.error = ETH_ERR_NO_ADAPTER;
-    }
-
+    /* **The radio is an adapter whether or not it is joined** (W2): its
+     * link, in the ring, says which, and the stack holds the ring either
+     * way - so a cable unplugged can hand over to a network joined, and
+     * back. Frames sent while joined to nothing are dropped by `to_air`. */
     if (rep.error == ETH_OK) {
         switch (req.op) {
         case ETH_OP_ATTACH: {
@@ -636,6 +645,7 @@ static void answer_frames(const struct message *msg, uint64_t sender, long cap)
 
             w.ring = (struct eth_ring *)(uintptr_t)at;
             w.ring_cap = cap;
+            w.ring->link = w.joined ? ETH_LINK_UP : ETH_LINK_DOWN;
             cap = -1;
             about(&rep);
             say(console, "wifid: the network stack has the radio");

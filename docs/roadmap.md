@@ -76,8 +76,13 @@ Control-click on a link never built.
   `wifi.lua`, the `wifi` program, and the radio as the network stack's
   third wire. `x86-wifi` scans, joins an open network, is refused a wrong
   password, joins WPA2, gets a lease and fetches a page. W9's window drawn
-  in `docs/wifi.html` with four questions. **NEXT**: W1 firmware and W7
-  `rtl8xxxu` on Diego's dongle; W2 two links; W9 once the page is agreed.
+  in `docs/wifi.html` with four questions. **And W2a** (0.12.192,
+  `testing.md` 18.1096): a ring per wire with a `link` word, so a cable
+  pulled out hands the machine to Wi-Fi and plugged in takes it back; and
+  W7's first piece, `rtl8xxxu_decode.c`, held on the Mac. **NEXT**: W1
+  firmware and W7's driver process on Diego's dongle (vendor control
+  transfers in `xhci.c`, power-on, efuse, firmware download, the init
+  tables); W2b, two links at once; W9 once the page is agreed.
 - **BUILT, the same night - a Bluetooth keyboard pairs and types, B5 in
   QEMU** (`docs/bluetooth.md`, *B5*; `testing.md` 18.1095). `classic.c`,
   `l2cap.c` and `bthid.c`: connection, Secure Simple Pairing with a passkey,
@@ -86,7 +91,8 @@ Control-click on a link never built.
   `SPAWN_WIRE`. **NEXT**: B5's step 5, ACL on a real adapter in `xhci.c`;
   B3 on the T14; B7, link keys into the keyring, Forget, reconnecting at
   start and the passkey sheet; B6, Low Energy HID; report mode and LEDs.
-- **OPEN, from the same night**: `wpa.c` has no PSK-SHA256 key derivation
+- **OPEN, from the same night**: `x86-player` hears its tone a few hertz
+  off under a whole gate's load, three gates running (passes alone); `wpa.c` has no PSK-SHA256 key derivation
   yet (the station knows the AKM, the Crypto Kit cannot derive its PTK);
   `ieee80211.c` should become the one door for an access point's frames
   too, where `wifisim` builds its own; `/Devices/wifi` lets any program

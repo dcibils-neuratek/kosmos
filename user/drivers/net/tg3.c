@@ -2056,6 +2056,12 @@ static void answer(const struct message *msg, uint64_t sender, long cap,
         }
     }
 
+    /* A ring not taken is not kept: the stack asks every second for a
+     * wire it does not hold, and each ask brings the capability. */
+    if (cap >= 0 && cap != card.ring_cap) {
+        (void)kosmos_cap_drop(cap);
+    }
+
     memset(&out, 0, sizeof(out));
     out.tag = msg->tag;
     out.length = sizeof(rep);

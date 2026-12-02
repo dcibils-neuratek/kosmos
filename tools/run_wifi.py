@@ -138,10 +138,99 @@ def main():
         print("FAIL: %d of %d checks on Wi-Fi" % (len(failed), checks))
         return 1
 
+    cable_failed, cable_checks = cable()
+
+    if cable_failed:
+        for f in cable_failed:
+            print("wifi: FAIL: with a cable: " + f)
+        print("FAIL: %d of %d checks on Wi-Fi" % (len(cable_failed),
+                                                  checks + cable_checks))
+        return 1
+
     print("PASS: %d checks on Wi-Fi, on x86-64 (wifisim scanned, an open "
           "join, a wrong password refused, WPA2 joined, a lease, a ping and "
-          "a page over it)" % checks)
+          "a page over it; a cable unplugged handing over to the radio and "
+          "plugged in taking it back)" % (checks + cable_checks))
     return 0
+
+
+def cable():
+    """W2's first half: a cable and a radio, one link at a time.
+
+    An Intel card on the PCI bus, whose cable QEMU unplugs and plugs back in
+    (`set_link`), beside the simulated radio. With the cable in, the stack
+    has the card and QEMU's address. Pulled out, nothing moves while the
+    radio has joined nothing; joined, the stack moves to the radio, asks
+    DHCP there and fetches the page. Plugged back in, it moves back and asks
+    again. The `link` word in each ring (`ethring.h`) is what it reads.
+    """
+    import run_screenshot as R
+
+    # Appended to the first boot's: no virtio card, the radio, and this one.
+    R.extra_args(IMAGE, ["-netdev", "user,id=n0",
+                         "-device", "e1000e,netdev=n0,id=card"])
+    guest = R.Guest(IMAGE, 120)
+    failed = []
+    checks = 0
+
+    def check(ok, complaint):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failed.append(complaint)
+
+    def until(text, start, seconds=30):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and text not in guest.seen[start:]:
+            time.sleep(0.3)
+            guest._read_available()
+        return text in guest.seen[start:]
+
+    def run(line, upto, seconds=30):
+        at = len(guest.seen)
+        guest.type(line)
+        until(upto, at, seconds)
+        return guest.seen[at:]
+
+    wired = "net: an address from DHCP: 10.0.2.15"
+    radio = "net: an address from DHCP: 10.77.0.2"
+    moved = re.compile(r"net: frames go through wire \d now; wire \d carries nothing")
+
+    try:
+        guest.wait_for("kosmos> ", "reached a prompt")
+        check(until(wired, 0), "the card gave no lease with its cable in:\n"
+              + guest.seen[-1200:])
+        check("wifid: the network stack has the radio" in guest.seen,
+              "the stack did not hold the radio beside the card:\n"
+              + guest.seen[-1200:])
+
+        # Pulled out: the radio has joined nothing, so nothing moves.
+        at = len(guest.seen)
+        guest._qmp("set_link", {"name": "card", "up": False})
+        check(until("e1000: its link is down", at, 15),
+              "the card did not see its cable go:\n" + guest.seen[at:][-800:])
+        said = run('wifi join "Kosmos WPA2" kosmos-wifi', "kosmos> ", 40)
+        check("wifi: joined Kosmos WPA2, WPA2, channel 6" in said,
+              "WPA2 was not joined:\n" + said[-800:])
+        check(until(radio, at), "the stack did not move to the radio and "
+              "ask there:\n" + guest.seen[at:][-1200:])
+        check(moved.search(guest.seen[at:]),
+              "the move was not said:\n" + guest.seen[at:][-800:])
+        said = run("fetch http://10.77.0.1/", "kosmos> ", 40)
+        check("Hello from Kosmos Wi-Fi" in said,
+              "the page did not come over the radio:\n" + said[-800:])
+
+        # Plugged back in: the cable is first, and the stack goes back.
+        at = len(guest.seen)
+        guest._qmp("set_link", {"name": "card", "up": True})
+        check(until(wired, at, 40), "the stack did not move back to the "
+              "cable:\n" + guest.seen[at:][-1200:])
+        check(moved.search(guest.seen[at:]),
+              "the move back was not said:\n" + guest.seen[at:][-800:])
+    finally:
+        guest.close()
+
+    return failed, checks
 
 
 if __name__ == "__main__":
