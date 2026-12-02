@@ -119,7 +119,7 @@ def suite(names, tier, subjects, why):
 
 suite("host", "core", ["core", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
                        "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
-                       "files:tools/test_wireguard.c", "files:tools/wgpeer/*",
+                       "files:tools/test_wireguard.c", "files:tools/wgpeer/*", "files:tools/test_iwx.c",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
       "make host-check: every decoder, kfs.lua, the crypto, WireGuard against wireguard-go, "
       "the drivers' decode halves, the "

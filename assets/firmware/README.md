@@ -39,5 +39,22 @@ HrP); `ibt-19-0-0`, `-0-1`, `-0-3`, `-16-4`, `-32-0`, `-32-1`, `-32-4`,
 links (`bluetooth.c`). Its licence is "Redistributable. See
 LICENCE.ibt_firmware", beside them as `LICENCE.ibt_firmware.txt`, from
 linux-firmware's `LICENSES/`: binary redistribution, unmodified, with
-Intel's notice reproduced and no reverse engineering. Intel's Wi-Fi
-firmware (`iwlwifi-*`, W8) comes with its driver.
+Intel's notice reproduced and no reverse engineering.
+
+## intel/iwlwifi/
+
+Intel's Wi-Fi firmware for the AX201 on a Tiger Lake chipset - the T14's,
+PCI `8086:a0f0`, a QuZ - which does the radio's 802.11 work once it is
+loaded (`docs/wifi.md` W8), from linux-firmware, fetched from
+<https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/intel/iwlwifi/>
+on 2 December 2026, unmodified:
+
+    8f1b9bb98739a402d8414b7855b2c42256550ede329d06947d0f431f538dde77  iwlwifi-QuZ-a0-hr-b0-77.ucode
+
+API 77, the one OpenBSD's `iwx` asks for (`IWX_QUZ_A_HR_B_FW`), version
+77.1020930604.0. Its licence is "Redistributable. See
+LICENCE.iwlwifi_firmware" (`WHENCE`), beside it as
+`LICENCE.iwlwifi_firmware.txt`, from linux-firmware's `LICENSES/`: binary
+redistribution, unmodified, with Intel's notice reproduced and no reverse
+engineering. The other AX201s' and the AX200's files (`iwx_decode.c`'s
+table) come when there is a machine with one.

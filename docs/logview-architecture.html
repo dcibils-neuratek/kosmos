@@ -1,0 +1,160 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  The Log Viewer and what it stands on: the window and `log` over one C
+  kit, the kit over one syscall, and Nebula's ring holding records with a
+  level and a source the kernel fills in. The busiest path - a log
+  scrolling fast while the window follows - drawn through it (F), and a
+  line written (P). Drawn on 2 December 2026, before any of it is built;
+  `docs/logview.md` is the argument and `docs/logview.html` the window.
+
+  Rendered to docs/logview-architecture.png by headless Chrome at twice
+  its size, as docs/stack.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/logview-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/logview-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Log Viewer architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --changed: #b0671a; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 980px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .changed { border-color: var(--changed) !important; border-style: dashed !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.ch { background: var(--changed); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  pre.rec { font: 12px/1.5 "Plex Mono", monospace; background: #f6f5ff; border: 1px solid var(--kern-line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; color: var(--kern-ink); }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+</head>
+<body>
+<h1>Log Viewer - what it stands on</h1>
+<p class="sub">Every line in Nebula's ring becomes a record with a level and a source. The level is said by the writer; the source is filled in by the kernel from the process whose message the console server is answering, so nobody can sign another's name. One C kit reads the records for the window, for <code>log</code> at the prompt and for anyone else, and the window draws only the rows that fit.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--changed);background:#fff;border-style:dashed"></i>changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers and drivers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">P</span><span>a line written</span><span class="f">F</span><span>the window following</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr 1fr">
+        <div class="box changed"><span class="tag ch">REWRITTEN</span><b>Log Viewer - <code>logview.lua</code></b><p>level toggles, the source list, search, Follow and Held, the rows, a line's detail, Report, Copy and Save. Asks for new records on its own clock <span class="f">F1</span>, draws the rows that fit <span class="f">F4</span></p></div>
+        <div class="box changed"><span class="tag ch">CHANGED</span><b><code>log</code></b><p>the same words at the prompt: <code>log cafesa3d errors</code></p></div>
+        <div class="box"><b>Everyone who writes</b><p>Cafesa3D, Mail, the shell: <code>print</code> is info; <code>log.error</code>, <code>log.warning</code>, <code>log.debug</code> <span class="f">P1</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="box"><b>System Monitor</b><p>a process's <i>Log</i>, opening the window on it</p></div>
+        <div class="box"><b>JetSki's What happened, a crash's notification</b><p>later users of the same kit</p></div>
+        <div class="box"><b><code>diagnose</code>, Telnet</b><p>move off <code>SYS_LOG</code> onto the kit</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries (in the caller's process)</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box"><b>ui.lua, textsize.lua</b><p>the window, the list, the sheet; the rows' text size</p></div>
+        <div class="box"><b>prockind.lua</b><p>driver, server, application or program: the rules the kit takes, so Processes and the log agree</p></div>
+        <div class="box changed"><span class="tag ch">CHANGED</span><b>the born environment</b><p><code>init.lua</code>: <code>log.*</code>, and the runner's error said as an error</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C, in the caller's process)</h2>
+      <div class="row" style="grid-template-columns:2fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>the Log Kit - <code>user/kits/log/</code>, <code>log.h</code></b><p>a copy of the ring and an index of records; <code>pull</code> <span class="f">F2</span>; filters by level, sources and text into an array of record numbers, new records tested as they arrive <span class="f">F3</span>; <code>row(i)</code> for the rows on screen only; the source list with counts; text for Copy and Save; the level guessed for an unsaid line, and marked as a guess</p></div>
+        <div class="box"><b>the Debug Kit</b><p>a C fault's address as a function's name, for Report (<code>docs/debug.md</code>)</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers and drivers</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box changed"><span class="tag ch">CHANGED</span><b>the console server - <code>console.c</code></b><p><code>CON_OP_WRITE</code>'s new <code>level</code> passed to <code>sys_write</code>, with "on the sender's behalf" <span class="f">P2</span>. Its own lines stay its own</p></div>
+        <div class="box changed"><span class="tag ch">CHANGED</span><b>drivers and servers - <code>say.h</code></b><p><code>say_level(&amp;line, LOG_ERROR)</code> before <code>say_send</code>: xhci, bluetooth, wifid, net, diskfs first</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:3fr 2fr">
+        <div class="box changed"><span class="tag ch">CHANGED</span><b>the ring of records - <code>kernel/console.c</code></b><p>a header and the text per line, the process taken from <code>ipc.received_from</code> <span class="f">P3</span>; its own lines as process 0, its lines about a process (<i>ended</i>, <i>died</i>) under that process. The screen and the serial line print what they print today</p>
+<pre class="rec">struct log_record {           /* kernel/syscall.h, the ABI */
+    uint64_t since_ns;  uint32_t process;  uint32_t parent;
+    uint16_t length;    uint8_t level;     uint8_t flags;
+    char     name[16];  /* text follows */
+};</pre></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>SYS_LOG_READ(from, buffer, max)</code></b><p>whole records from a position that only grows; says the next position and the oldest still held, so a reader asks only for what is new and knows what it lost <span class="f">F2</span>. <code>SYS_LOG</code> goes once nothing calls it</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>P - a line written</h3>
+      <ol><li><b>P1</b> Cafesa3D calls <code>log.error(...)</code>: one <code>CON_OP_WRITE</code> with its level.</li>
+          <li><b>P2</b> The console server receives it and calls <code>sys_write</code> with the level, on the sender's behalf.</li>
+          <li><b>P3</b> Nebula writes the record: the time, Cafesa3D's id, parent and name from the process it delivered the message from, then the text. Forty bytes more than today.</li></ol></div>
+    <div class="card"><h3>F - the window following a busy log</h3>
+      <ol><li><b>F1</b> Ten times a second while lines keep coming, twice a second when quiet; never in a repaint.</li>
+          <li><b>F2</b> One syscall copies only the new records: 18 KB at 2,000 lines a second.</li>
+          <li><b>F3</b> The kit appends their offsets and tests each against the filter. Microseconds.</li>
+          <li><b>F4</b> Thirty or forty <code>row(i)</code> calls and their glyphs. That is where the time goes. Today's 64 KB string, cut into a table of rows on every change, is gone.</li></ol></div>
+    <div class="card"><h3>What crosses where</h3>
+      <table>
+        <tr><td>A line and its level</td><td>a console message, as today, with one more field</td></tr>
+        <tr><td>Who it is from</td><td>nobody sends it: the kernel knows</td></tr>
+        <tr><td>Records to a reader</td><td>a syscall copy into the kit's buffer, only what is new</td></tr>
+        <tr><td>Rows to the screen</td><td>the window's surface, as every window draws</td></tr>
+      </table></div>
+    <div class="card"><h3>Who else uses what is new</h3>
+      <table>
+        <tr><td>the record, <code>SYS_LOG_READ</code></td><td>the Log Kit only</td></tr>
+        <tr><td>the Log Kit</td><td>the window, <code>log</code>, <code>diagnose</code>, System Monitor, JetSki, crash reports, Telnet</td></tr>
+        <tr><td>levels on a write</td><td>every driver, server and program that reports a failure</td></tr>
+      </table></div>
+  </div>
+</div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

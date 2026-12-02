@@ -46446,3 +46446,43 @@ the first time, which pairing on the T14 or the Mac Pro needs.
   **187 suites in 17:34**; `x86-usb-3` said it was starved under the
   others' load and passed alone, 77 checks.
 
+
+## 18.1102 W8a: Intel's Wi-Fi firmware, read
+
+**In short.** 2 December 2026. The T14's Wi-Fi is an Intel AX201 (PCI
+`8086:a0f0`), and before it is a radio it has to be given a 1.4 MB
+firmware file and told where each piece of it is. This is the first step
+of its driver, W8, on OpenBSD's `iwx`: the file read and split, and the
+page that tells the chip where the pieces are, held on the Mac against the
+real file before any of it meets the hardware.
+
+**What.**
+- `user/drivers/net/iwx_decode.c`: `iwx_attach`'s device table (which
+  firmware for which PCI id and chip revision), `iwx_read_firmware`'s TLV
+  reader, `iwx_init_fw_sec`'s split into LMAC, UMAC and paging, and
+  `iwx_ctxt_info_init`'s context info.
+- `assets/firmware/intel/iwlwifi/iwlwifi-QuZ-a0-hr-b0-77.ucode` from
+  linux-firmware, unmodified, with `LICENCE.iwlwifi_firmware.txt`, in the
+  image, `LICENSE` and the licence test.
+
+**Measured and held.** `test_iwx`, 53 checks, in `host`:
+- the T14's a0f0 with a QuZ revision takes `QuZ-a0-hr-b0-77`, LTR 200 and
+  500 us; a Jf RF, Qu C0 and Qu B0 each their own file; 02f0 not a QuZ
+  known and refused, as `iwx` refuses it; an AX210 its own family;
+- the file, against numbers read out of it independently by Python:
+  version 77.1020930604.0, 51 sections - 14 LMAC (375,756 bytes), 15 UMAC
+  (393,020), 20 paging (620,152) - two CPUs, 67 scan channels, 192
+  command versions, no IML; UMAC scan, LAR and TLC offload advertised, and
+  DQA not (`iwx` uses it only when it is);
+- the context info at the offsets counted by hand: control 0x990, the
+  command queue's size 5, UMAC from 192, LMAC from 704, paging from 1216,
+  1,792 bytes;
+- controls: a wrong magic, a short file, a TLV longer than the file, an
+  unknown TLV, the CPU1/CPU2 separator moved, 65 paging sections - each
+  refused. And on the module: the paging separator not stopped at, 4
+  checks failed; LMAC written where UMAC goes, 1.
+- Two of the first expectations were wrong and the file was right: 192
+  command versions where 128 had been allowed (`iwx` allows 704), and
+  DQA's bit clear in capability word 0, 0x9def037f.
+- `host`, `images`, `x86-uefi` and `x86-wifi` pass, the image now carrying
+  the file.

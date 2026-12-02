@@ -102,6 +102,21 @@ Control-click on a link never built.
   the passkey sheet; `x86-btapp` drives it. **NEXT in B7**: the passkey
   sheet on the desktop when pairing starts elsewhere, reconnecting on
   wake, a device's battery in My devices, the app's own icon.
+- **AGREED, 2 December - a Log Viewer that filters and searches.** Diego:
+  "the log viewer now is basically a text output", "a log viewer that can
+  filter errors, debug, info, etc", "a way yo search for a specific device,
+  program, app or error text", "if i want to see erros from cafesa3d i cant
+  now", "Lets mockup a nice log viewer". Being designed first, as every
+  application is: `docs/logview.md` (feature set and architecture),
+  `docs/logview.html`, `docs/logview-architecture.png`, for Diego to agree
+  before any code. What a log line carries (a level, a source) is the
+  architecture's question, so `log` at the prompt and the window share one
+  door. **Designed and agreed the same day** - Diego: "go with your
+  recommendations" to all eight of `logview.md`'s questions: records in
+  Nebula's ring with the source filled in by the kernel, levels said by the
+  writer (`log.error`, `log.warning`, `log.debug`), a Log Kit as the one
+  door, a 1 MB ring. **To build**: L1 to L7, after the agreed Wi-Fi and
+  Bluetooth work.
 - **AGREED, 2 December - Wi-Fi and Bluetooth on the T14 and the Mac
   Pro 2013** (Diego: "I will test the Bluetooth and WiFi on the thinkpad
   t14 as it has both built in and the Mac Pro 2013 as well";

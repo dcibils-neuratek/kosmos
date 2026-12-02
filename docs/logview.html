@@ -1,0 +1,334 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The Log Viewer, before it is rewritten. Drawn on 2 December 2026 from
+  Diego's ask: "a log viewer that can filter errors, debug, info, etc / a
+  way to search for a specific device, program, app or error text / if i
+  want to see errors from cafesa3d i cant now". docs/logview.md has its
+  feature set and architecture, and docs/logview-architecture.png what it
+  stands on. The messages are the code's own print and say strings; the
+  times, counts, ids and names of networks and chips are made up.
+-->
+<title>Log Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6;
+  --accent: #2f6bdc; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  /* Astra's dark look, as Bluetooth and Monitor are drawn; the rows on the
+     console's own ground, which is dark in every theme. */
+  --a-win: #1f2430; --a-raised: #262c39; --a-line: #333b4a; --a-ink: #e9ecf1;
+  --a-dim: #9aa3b2; --a-faint: #6b7486; --a-blue: #4f8df7; --a-ok: #4cc27a;
+  --a-warn: #f2b233; --a-err: #ff6b5e; --a-debug: #7b8496;
+  --console: #0f1217; --console-text: #d8d8d8; --sel: #24324d; --hit: #5a4a12;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #6d9cf5; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; --accent: #6d9cf5; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 28px; max-width: 76ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+p, li { max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 12px 0 0; max-width: 86ch; }
+.q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 840px; }
+.q b { font-family: var(--display); }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.stage { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+
+.win { width: 1060px; background: var(--a-win); color: var(--a-ink); border: 1px solid var(--a-line);
+       border-radius: 12px; box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; position: relative; overflow: hidden; }
+.head { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 14px; border-bottom: 1px solid var(--a-line); }
+.head .t { font-weight: 600; font-size: 14px; }
+.head .s { color: var(--a-dim); font-size: 12px; flex: 1; font-variant-numeric: tabular-nums; }
+.head .s b { color: var(--a-ok); font-weight: 500; }
+.head .s b.held { color: var(--a-warn); }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.more { color: var(--a-dim); font-weight: 700; letter-spacing: 1px; padding: 0 4px; }
+
+.tools { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--a-line); }
+.lvl { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #3c4557; background: #283041; color: var(--a-ink);
+       border-radius: 7px; padding: 3px 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.lvl i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+.lvl span { color: var(--a-dim); }
+.lvl.off { background: transparent; color: var(--a-faint); border-color: #333b4a; }
+.lvl.off i { opacity: .35; }
+.lvl.off span { color: var(--a-faint); }
+.gap { flex: 1; }
+.search { display: flex; align-items: center; gap: 7px; width: 270px; background: #171b24; border: 1px solid #3c4557; border-radius: 7px; padding: 4px 10px; color: var(--a-faint); }
+.search.on { border-color: var(--a-blue); color: var(--a-ink); }
+.search svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; flex: none; }
+.search .x { margin-left: auto; color: var(--a-faint); }
+.btn { border: 1px solid #4a5468; background: #323a4b; color: var(--a-ink); border-radius: 7px; padding: 4px 12px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.btn.primary { background: var(--a-blue); border-color: var(--a-blue); color: #fff; }
+.follow { display: inline-flex; align-items: center; gap: 7px; color: var(--a-dim); font-size: 12px; }
+.switch { width: 32px; height: 18px; border-radius: 9px; background: var(--a-blue); position: relative; display: inline-block; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 16px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.switch.off { background: #4a5263; }
+.switch.off::after { left: 2px; }
+
+.main { display: grid; grid-template-columns: 210px 1fr; height: 560px; }
+.side { background: var(--a-raised); border-right: 1px solid var(--a-line); padding: 10px 8px; overflow: hidden; font-size: 12.5px; }
+.side .find { background: #1d222d; border: 1px solid #3c4557; border-radius: 6px; padding: 3px 9px; color: var(--a-faint); margin: 0 2px 8px; }
+.side .h { color: var(--a-faint); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; padding: 8px 8px 3px; }
+.src { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; padding: 3px 8px; border-radius: 6px; }
+.src.on { background: var(--a-blue); color: #fff; }
+.src.on .n { color: #dce7ff; }
+.src .n { color: var(--a-faint); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.src .e { min-width: 18px; text-align: center; border-radius: 9px; font-size: 10.5px; font-weight: 600; padding: 0 5px; background: #5a2420; color: #ffb4ab; }
+.src .w { min-width: 18px; text-align: center; border-radius: 9px; font-size: 10.5px; font-weight: 600; padding: 0 5px; background: #4d3c12; color: #ffd98a; }
+.src .z { min-width: 18px; }
+
+.right { display: grid; grid-template-rows: 1fr auto; min-width: 0; }
+.rows { background: var(--console); font-family: var(--mono); font-size: 12.5px; color: var(--console-text); padding: 6px 0; overflow: hidden; position: relative; }
+.r { display: grid; grid-template-columns: 96px 14px 98px 1fr; gap: 8px; align-items: center; padding: 1.5px 14px; white-space: nowrap; }
+.r .tm { color: var(--a-faint); font-variant-numeric: tabular-nums; }
+.r .dot { width: 8px; height: 8px; border-radius: 50%; display: block; }
+.r .dot.g { background: transparent !important; border: 1.5px solid; }
+.r .so { color: #8fb4ff; overflow: hidden; text-overflow: ellipsis; }
+.r .tx { overflow: hidden; text-overflow: ellipsis; }
+.r .tx .pre { color: #6d7689; }
+.r.err .tx { color: #ffb0a8; }
+.r.warn .tx { color: #ffd98a; }
+.r.dbg .tx { color: #8b93a3; }
+.r.sel { background: var(--sel); }
+.r mark { background: var(--hit); color: #fff3c4; border-radius: 2px; padding: 0 1px; }
+.r .rep { font-family: var(--body); font-size: 11px; border: 1px solid #6a3a35; color: #ffb4ab; border-radius: 5px; padding: 0 7px; margin-left: 8px; }
+.lost { color: var(--a-faint); font-family: var(--body); font-size: 11.5px; padding: 2px 14px 6px; }
+.newbar { position: absolute; left: 50%; transform: translateX(-50%); bottom: 10px; background: var(--a-blue); color: #fff; font-family: var(--body);
+          font-size: 12px; font-weight: 500; border-radius: 999px; padding: 3px 14px; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+
+.detail { border-top: 1px solid var(--a-line); background: var(--a-win); padding: 10px 14px 12px; }
+.detail .full { font-family: var(--mono); font-size: 12.5px; color: var(--a-ink); white-space: pre-wrap; word-break: break-all; margin-bottom: 8px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 22px; color: var(--a-dim); font-size: 12px; margin-bottom: 9px; font-variant-numeric: tabular-nums; }
+.facts b { color: var(--a-ink); font-weight: 500; }
+.facts .guess { color: var(--a-warn); }
+.acts { display: flex; gap: 8px; }
+
+.empty { display: grid; place-items: center; text-align: center; height: 100%; font-family: var(--body); color: var(--a-dim); }
+.empty b { display: block; color: var(--a-ink); font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+.empty .acts { justify-content: center; margin-top: 14px; }
+
+.menu { position: absolute; background: #2a3140; border: 1px solid #485165; border-radius: 9px; padding: 5px;
+        box-shadow: 0 10px 28px rgba(0,0,0,.4); font-size: 13px; min-width: 190px; font-family: var(--body); }
+.menu div { padding: 5px 12px; border-radius: 5px; }
+.menu div.hl { background: var(--a-blue); color: #fff; }
+.menu hr { border: 0; border-top: 1px solid #485165; margin: 4px 6px; }
+
+.sheet { position: absolute; left: 170px; right: 170px; top: 64px; background: #2a3140; border: 1px solid #485165;
+         border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.5); padding: 18px 22px 16px; }
+.sheet h3 { margin: 0 0 2px; font-family: var(--display); font-size: 18px; font-weight: 600; }
+.sheet .why { color: var(--a-dim); margin: 0 0 14px; font-size: 13px; }
+.sheet table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-bottom: 12px; }
+.sheet td { padding: 4px 0; border-bottom: 1px solid #3a4253; vertical-align: top; }
+.sheet td:first-child { color: var(--a-dim); width: 120px; }
+.sheet td code { font-size: 12px; }
+.sheet .last { background: var(--console); border-radius: 8px; padding: 6px 0; margin-bottom: 14px; font-family: var(--mono); font-size: 12px; }
+.sheet .last .r { grid-template-columns: 96px 14px 1fr; }
+.sheet .row { display: flex; justify-content: flex-end; gap: 8px; }
+.dim { opacity: .35; }
+
+pre.prompt { background: #0f1217; color: #d8d8d8; border-radius: 10px; padding: 14px 16px; font: 12.5px/1.6 var(--mono); overflow-x: auto; max-width: 860px; }
+pre.prompt .p { color: #3fb950; }
+pre.prompt .e { color: #ff8a80; }
+pre.prompt .d { color: #8b949e; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Log Viewer</h1>
+<p class="sub">The system log, filtered by level, by source and by text, with a line's detail and an application's crash a click away. Drawn on 2 December 2026, before any of it is built; <code>docs/logview.md</code> has what it is made of and what a line carries today. For Diego to change until it is right.</p>
+
+<div class="q"><b>Diego, 2 December:</b> "a log viewer that can filter errors, debug, info, etc / a way to search for a specific device, program, app or error text / if i want to see errors from cafesa3d i cant now".</div>
+
+<h2>The window, following</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w1"></div></div></div>
+<p class="cap">The <b>levels</b> are the four toggles under the header, each with its count; Debug starts off. The <b>sources</b> are down the side, grouped by what they are, with their line counts and their errors and warnings beside them; one click picks one, Command-click adds more. The source of a line is the process the kernel delivered it from, so a program cannot sign another's name. The <b>search</b> field takes plain words. A row is cut at the window's edge, and the <b>detail</b> under the rows shows the selected one whole, with who it came from and when. The name the writer typed at the start of the text is drawn dimmer when it is the source's own.</p>
+
+<h2>Cafesa3D's errors</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w2"></div></div></div>
+<p class="cap">Cafesa3D picked in the list and only Errors on. A <b>hollow dot</b> is a level Kosmos guessed from the words, because Cafesa3D's <code>print</code> does not say one yet; the detail says so too. A filled dot is a level the writer said. Scrolled up, the window <b>holds</b>: the header says Held and the bar at the bottom counts what arrived meanwhile. The last two rows are the crash: the Lua error from Cafesa3D's runner, then Nebula's line about the process ending, recorded under Cafesa3D since it is about Cafesa3D. Either row has <b>Report</b>.</p>
+
+<h2>Report</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w3"></div></div></div>
+<p class="cap">What stopped it, where, how long it had been running, and its last lines. For a Lua error the file and line come from the message; for a fault in C the Debug Kit turns the instruction's address into a function's name, and the sheet fills it in when the kit answers. <b>Open in IDE</b> opens the file at that line.</p>
+
+<h2>Nothing matches</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w4"></div></div></div>
+<p class="cap">The empty list says what was searched and how far back, and offers the three ways out. The lines older than the ring are gone, and the top of the list says how many when that is the case.</p>
+
+<h2>A row's menu</h2>
+<div class="scroller"><div class="stage"><div class="win" id="w5"></div></div></div>
+<p class="cap">A right click on a row. <b>Show in context</b> drops the filters and keeps the row selected, to see what the rest of the machine was doing around it.</p>
+
+<h2>The same, at the prompt</h2>
+<pre class="prompt"><span class="p">kosmos&gt;</span> log cafesa3d errors
+[14:02:18.006] cafesa3d <span class="e">error?</span> cafesa3d: the GPU cannot be chosen: no GPU here draws in 3D
+[14:02:31.884] cafesa3d <span class="e">error</span>  /Kosmos/Apps/cafesa3d.lua:2754: attempt to index a nil value (field 'surf')
+[14:02:31.890] cafesa3d <span class="e">error</span>  process 57 (cafesa3d) ended, code 1
+<span class="d">-- 3 of 214 lines from cafesa3d; ? is a level guessed from the words</span></pre>
+<p class="cap"><code>log</code> reads the same records through the same kit, so the window and the prompt never answer differently. It takes the same words: a level, a source, any text, in any order.</p>
+
+<h2>Left out, on purpose</h2>
+<ul>
+  <li><b>Deleting lines.</b> <i>Clear</i> hides what came before; the ring keeps it.</li>
+  <li><b>Regular expressions.</b> Plain words, so <code>[7/12]</code> finds the boot stage.</li>
+  <li><b>A previous boot's log.</b> Question 6 in <code>logview.md</code>.</li>
+</ul>
+</div>
+
+<script>
+const C = { error: "var(--a-err)", warning: "var(--a-warn)", info: "#5d8fd8", debug: "var(--a-debug)" };
+const SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+
+function head(sub) {
+  return `<div class="head"><span class="lights"><i style="background:#ee5048"></i><i style="background:#f2b233"></i><i style="background:#3fbf4f"></i></span>
+    <span class="t">Log</span><span class="s">${sub}</span><span class="more">&middot;&middot;&middot;</span></div>`;
+}
+
+function tools(levels, search, follow) {
+  const L = [["error", "Errors"], ["warning", "Warnings"], ["info", "Info"], ["debug", "Debug"]];
+  return `<div class="tools">` + L.map(([k, n]) => {
+      const [on, count] = levels[k];
+      return `<span class="lvl${on ? "" : " off"}"><i style="background:${C[k]}"></i>${n} <span>${count}</span></span>`;
+    }).join("") +
+    `<span class="gap"></span>
+     <span class="search${search ? " on" : ""}">${SEARCH}${search ? search + '<span class="x">&times;</span>' : "Search the log"}</span>
+     <span class="follow">Follow <span class="switch${follow ? "" : " off"}"></span></span>
+     <span class="btn">Clear</span></div>`;
+}
+
+const GROUPS = [
+  ["", [["All sources", "2,418", 4, 11]]],
+  ["Nebula", [["nebula", "412", 0, 0]]],
+  ["Drivers", [["xhci", "96", 1, 0], ["bluetooth", "61", 0, 2], ["e1000", "38", 0, 0], ["ahci", "12", 0, 0], ["powerbutton", "3", 0, 0]]],
+  ["Servers", [["init", "44", 0, 1], ["net", "57", 0, 0], ["wifid", "33", 0, 1], ["diskfs", "21", 0, 0], ["notify", "9", 0, 0], ["console", "6", 0, 0]]],
+  ["Applications", [["Cafesa3D", "214", 3, 0], ["Mail", "40", 0, 4], ["Tracker", "18", 0, 0], ["Deskbar", "7", 0, 0]]],
+  ["Programs", [["shell", "15", 0, 3], ["log", "1", 0, 0]]],
+];
+
+function side(chosen) {
+  return `<div class="side"><div class="find">Find a source</div>` + GROUPS.map(([h, list]) =>
+    (h ? `<div class="h">${h}</div>` : "") + list.map(([n, c, e, w]) =>
+      `<div class="src${n === chosen ? " on" : ""}"><span>${n}</span><span class="n">${c}</span>${
+        e ? `<span class="e">${e}</span>` : w ? `<span class="w">${w}</span>` : '<span class="z"></span>'}</div>`).join("")).join("") + `</div>`;
+}
+
+// time, level, guessed, source, writer's prefix, the rest of the text
+const ALL = [
+  ["14:01:58.410", "info", 0, "wifid", "wifid: ", "a scan heard 7 networks"],
+  ["14:01:58.902", "info", 0, "wifid", "wifid: ", "joined Kosmos WPA2, 10.77.0.23"],
+  ["14:02:00.115", "info", 0, "net", "net: ", "frames go through wire 1"],
+  ["14:02:03.551", "info", 0, "notify", "notify: ", "serving /Notifications, keeping up to 200"],
+  ["14:02:07.019", "info", 0, "bluetooth", "bluetooth: ", "Intel AX211, its firmware loaded"],
+  ["14:02:07.640", "warning", 0, "bluetooth", "bluetooth: ", "the keeper would not start; pairings last until Kosmos stops"],
+  ["14:02:09.330", "error", 0, "xhci", "xhci: ", "00:14.0 port 7: Address Device failed: USB Transaction Error (4)"],
+  ["14:02:09.331", "info", 0, "xhci", "xhci: ", "00:14.0 port 7: trying again, once"],
+  ["14:02:11.204", "info", 0, "nebula", "", "process 61 (texteditor) ended, code 0"],
+  ["14:02:12.775", "info", 0, "Cafesa3D", "cafesa3d: ", "rendering the view, 1180 by 760, the processor"],
+  ["14:02:14.090", "info", 0, "Cafesa3D", "cafesa3d: ", "selected Teapot"],
+  ["14:02:15.402", "info", 0, "Cafesa3D", "cafesa3d: ", "set Base colour of Teapot to #c8553d"],
+  ["14:02:18.006", "error", 1, "Cafesa3D", "cafesa3d: ", "the GPU cannot be chosen: no GPU here draws in 3D"],
+  ["14:02:20.881", "info", 0, "e1000", "e1000: ", "on PCI: 00:1f.6, link down"],
+  ["14:02:24.113", "warning", 0, "Mail", "mail: ", "imap.example.org did not answer in 5 s; asking again in 30"],
+  ["14:02:28.640", "info", 0, "Cafesa3D", "cafesa3d: ", "rendering Teapot through the camera, 1920 by 1080, the processor"],
+  ["14:02:31.884", "error", 0, "Cafesa3D", "", "/Kosmos/Apps/cafesa3d.lua:2754: attempt to index a nil value (field 'surf')"],
+  ["14:02:31.890", "error", 0, "Cafesa3D", "", "process 57 (cafesa3d) ended, code 1"],
+  ["14:02:33.012", "info", 0, "init", "init: ", "cafesa3d ended; its window is closed"],
+  ["14:02:35.507", "info", 0, "wifid", "wifid: ", "a scan heard 8 networks"],
+];
+
+function row([tm, lvl, guessed, so, pre, tx], opts = {}) {
+  const cls = { error: "err", warning: "warn", debug: "dbg", info: "" }[lvl];
+  let text = tx;
+  if (opts.mark) text = text.replace(opts.mark, `<mark>${opts.mark}</mark>`);
+  const crash = opts.report && (tx.startsWith("/Kosmos/Apps") || tx.startsWith("process 57"));
+  return `<div class="r ${cls}${opts.sel ? " sel" : ""}"><span class="tm">${tm}</span>
+    <span class="dot${guessed ? " g" : ""}" style="background:${C[lvl]};border-color:${C[lvl]}"></span>
+    <span class="so">${so}</span><span class="tx"><span class="pre">${pre}</span>${text}${crash ? '<span class="rep">Report</span>' : ""}</span></div>`;
+}
+
+function detail(full, facts, acts) {
+  return `<div class="detail"><div class="full">${full}</div><div class="facts">${facts}</div><div class="acts">${acts}</div></div>`;
+}
+
+/* 1: following, everything but Debug, the USB error selected. */
+const shown1 = ALL.slice(0, 20);
+document.getElementById("w1").innerHTML = head('<b>Following</b> &middot; 2,106 of 2,418 lines') +
+  tools({ error: [1, 4], warning: [1, 11], info: [1, "2,091"], debug: [0, 312] }, "", true) +
+  `<div class="main">${side("All sources")}<div class="right"><div class="rows">` +
+  shown1.map((r, i) => row(r, { sel: i === 6, report: true })).join("") + `</div>` +
+  detail("xhci: 00:14.0 port 7: Address Device failed: USB Transaction Error (4)",
+    `<span><b>Error</b>, said by xhci</span><span>From <b>xhci</b>, process 9, a driver</span><span><b>14:02:09.330</b>, 27.118 s after boot</span>`,
+    `<span class="btn">Copy</span><span class="btn">Only xhci</span><span class="btn">Show in context</span>`) + `</div></div>`;
+
+/* 2: Cafesa3D, Errors only, held, the runner's error selected. */
+const caf = ALL.filter(r => r[3] === "Cafesa3D" && r[1] === "error");
+const earlier = [
+  ["13:58:40.221", "error", 1, "Cafesa3D", "cafesa3d: ", "no memory for a 7680 by 4320 picture"],
+];
+document.getElementById("w2").innerHTML = head('<b class="held">Held</b> &middot; 3 of 214 lines from Cafesa3D') +
+  tools({ error: [1, 3], warning: [0, 0], info: [0, 211], debug: [0, 0] }, "", false) +
+  `<div class="main">${side("Cafesa3D")}<div class="right"><div class="rows">` +
+  earlier.concat(caf).map((r, i) => row(r, { sel: i === 2, report: true })).join("") +
+  `<div class="newbar">41 new lines below</div></div>` +
+  detail("/Kosmos/Apps/cafesa3d.lua:2754: attempt to index a nil value (field 'surf')",
+    `<span><b>Error</b>, said by the application's runner</span><span>From <b>Cafesa3D</b>, process 57, an application</span><span><b>14:02:31.884</b>, 49.672 s after boot</span>`,
+    `<span class="btn primary">Report</span><span class="btn">Copy</span><span class="btn">Show in context</span>`) + `</div></div>`;
+
+/* 3: the report, over 2. */
+const last = [
+  ["14:02:15.402", "info", 0, "", "cafesa3d: ", "set Base colour of Teapot to #c8553d"],
+  ["14:02:18.006", "error", 1, "", "cafesa3d: ", "the GPU cannot be chosen: no GPU here draws in 3D"],
+  ["14:02:28.640", "info", 0, "", "cafesa3d: ", "rendering Teapot through the camera, 1920 by 1080, the processor"],
+  ["14:02:31.884", "error", 0, "", "", "/Kosmos/Apps/cafesa3d.lua:2754: attempt to index a nil value (field 'surf')"],
+];
+function lastRow([tm, lvl, g, so, pre, tx]) {
+  const cls = { error: "err", warning: "warn", debug: "dbg", info: "" }[lvl];
+  return `<div class="r ${cls}"><span class="tm">${tm}</span><span class="dot${g ? " g" : ""}" style="background:${C[lvl]};border-color:${C[lvl]}"></span><span class="tx"><span class="pre">${pre}</span>${tx}</span></div>`;
+}
+document.getElementById("w3").innerHTML = `<div class="dim">${document.getElementById("w2").innerHTML}</div>` +
+  `<div class="sheet"><h3>Cafesa3D stopped</h3><p class="why">On a Lua error, 39.2 seconds after it started.</p>
+   <table>
+     <tr><td>What</td><td>attempt to index a nil value (field 'surf')</td></tr>
+     <tr><td>Where</td><td><code>/Kosmos/Apps/cafesa3d.lua</code>, line 2754</td></tr>
+     <tr><td>Process</td><td>57, started from the Deskbar at 14:01:52, ended with code 1</td></tr>
+   </table>
+   <div class="last">${last.map(lastRow).join("")}</div>
+   <div class="row"><span class="btn">Copy report</span><span class="btn">Open in IDE</span><span class="btn primary">Close</span></div></div>`;
+
+/* 4: nothing matches. */
+document.getElementById("w4").innerHTML = head('<b class="held">Held</b> &middot; 0 of 214 lines from Cafesa3D') +
+  tools({ error: [1, 0], warning: [0, 0], info: [0, 0], debug: [0, 0] }, "vulkan", false) +
+  `<div class="main">${side("Cafesa3D")}<div class="right"><div class="rows"><div class="empty"><div>
+     <b>Nothing from Cafesa3D at Errors matches "vulkan".</b>
+     Searched its 214 lines, from 13:41:07 to now.
+     <div class="acts"><span class="btn">Every level</span><span class="btn">Every source</span><span class="btn">Clear the search</span></div></div></div></div></div></div>`;
+
+/* 5: a row's menu, over 1. */
+document.getElementById("w5").innerHTML = head('<b>Following</b> &middot; 2,106 of 2,418 lines') +
+  tools({ error: [1, 4], warning: [1, 11], info: [1, "2,091"], debug: [0, 312] }, "", true) +
+  `<div class="main">${side("All sources")}<div class="right"><div class="rows">` +
+  `<div class="lost">1,812 older lines were overwritten</div>` +
+  ALL.slice(4, 20).map((r, i) => row(r, { sel: i === 8, report: true })).join("") + `</div>` +
+  detail("cafesa3d: the GPU cannot be chosen: no GPU here draws in 3D",
+    `<span><b>Error</b>, <span class="guess">guessed from the text</span>; Cafesa3D did not say a level</span><span>From <b>Cafesa3D</b>, process 57, an application</span><span><b>14:02:18.006</b>, 35.794 s after boot</span>`,
+    `<span class="btn">Copy</span><span class="btn">Only Cafesa3D</span><span class="btn">Show in context</span>`) + `</div></div>` +
+  `<div class="menu" style="left:520px;top:300px"><div class="hl">Only Cafesa3D</div><div>Hide Cafesa3D</div><hr><div>Copy</div><div>Show in context</div></div>`;
+</script>
+</body>
+</html>

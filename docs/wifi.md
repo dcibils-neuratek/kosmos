@@ -220,6 +220,74 @@ dongle; then W9.
 - **Who may join** is everybody with `/Devices/wifi` for now; the join
   door of its own (*Who may ask*, above) comes with W9's window.
 
+## W8: Intel's AX200 to AX211, on `iwx`'s model
+
+Begun 2 December 2026, for the ThinkPad T14, whose AX201 is PCI `8086:a0f0`
+(OpenBSD's `WL_22500_3`), a CNVi radio inside Tiger Lake. OpenBSD's `iwx`
+(`sys/dev/pci/if_iwx.c`, about 12,000 lines) is the model: it is one file
+that a person can read top to bottom, and Linux's `iwlwifi` says the same
+things across forty.
+
+**What the chip is.** A small computer of its own. Its firmware, from
+linux-firmware, does the 802.11 work itself: it scans when told to, keeps
+the radio on a channel through a *session*, sends management frames it is
+handed, holds stations and keys, and does CCMP. The driver speaks to it in
+commands on a ring and hears notifications and received frames on others.
+For the T14 the file is `iwlwifi-QuZ-a0-hr-b0-77.ucode` (`iwx`'s
+`IWX_QUZ_A_HR_B_FW`), 1,406,720 bytes, version 77.1020930604.0: 14 LMAC
+sections, 15 UMAC, 20 of paging, and no IML, which this family does not
+use. Intel's `LICENCE.iwlwifi_firmware` permits it to be carried,
+unmodified, with its notice, as the Bluetooth file is.
+
+**How it fits the station.** `station.c` is written for a radio that tunes,
+listens and sends whatever it is given. The AX201 is not that radio, and
+the driver translates, so `station.c` does not change:
+
+- *tune to c and listen*, while scanning: a one-channel firmware scan
+  (`UMAC scan`), the beacons and probe responses handed up as heard frames.
+  The firmware sends its own probes; the station's are dropped.
+- *tune to c*, then an authentication frame: the firmware is told the
+  network - a PHY context on that channel, a MAC context for the BSSID in
+  the frame, a binding, the station, a session that keeps the radio there
+  (`iwx_auth`'s order) - and then the frame goes out by the TX command.
+- the association response heard: the MAC context marked associated, with
+  its AID.
+- *install a key*: `ADD_STA_KEY`.
+- data, EAPOL among it: the TX command, and received frames off the RX
+  queue, CCMP undone by the chip.
+
+**Steps**:
+
+- **W8a. The firmware file** (S). `user/drivers/net/iwx_decode.c`: the TLV
+  file read - its version, its LMAC, UMAC and paging sections split at the
+  two separators, the capability and API bits, the command versions, the
+  scan channel count - held to the real file by `tools/test_iwx.c`. The
+  file in `assets/firmware/iwlwifi/` with its licence.
+- **W8b. Alive** (M). `user/drivers/net/iwx.c`, a driver process: the PCI
+  device claimed, BAR 0 and MSI-X, the NIC's power-up (`iwx_apm_init`), the
+  firmware's sections in memory the chip can reach, the *context info*
+  that points at them, and the chip's word that it is alive. Proved on the
+  T14 by a line in `log iwx`.
+- **W8c. A controller** (M). After alive: the init sequence
+  (`iwx_run_init_mvm_ucode`, `iwx_init_hw`) - the NVM read for the MAC
+  address and the bands, PHY configuration, antennas, Bluetooth
+  coexistence, regulatory domain - each command and its answer decoded in
+  `iwx_decode.c` and host-tested.
+- **W8d. A scan** (M). The UMAC scan over every channel the NVM allows,
+  received frames off the multi-queue RX ring, scan complete. Proved on the
+  T14 by `log iwx` naming the networks around it.
+- **W8e. The radio's door** (M), shared with W7: `wifiring.h`, a ring of
+  management and EAPOL frames between a driver process and `wifid`, and
+  messages to tune and install keys - so `wifid` drives a real radio in
+  another process as it drives wifisim in its own.
+- **W8f. Joining** (L). The translation above, then data on an `ethring.h`
+  ring to `net.c`, WPA2's keys in the chip. Proved on the T14 by an
+  address from the router and a page in JetSki.
+- **W8g. iwxsim** (M). The chip's side of the command and notification
+  protocol in software, behind `iwx.c`'s transport, as `btsim` is for
+  Bluetooth: so `x86-wifi` walks W8c to W8f in the gate. The registers and
+  the DMA can only be proved on the T14.
+
 ## The permanent tests
 
 - `tools/test_wpa.c`: the cryptography against the published vectors.

@@ -142,6 +142,15 @@ Vendored third-party code keeps its own licence, which travels beside it:
       and without its warranties; where they came from and their sums are
       in the README beside them
 
+  Intel's Wi-Fi firmware, from linux-firmware, redistributable
+      assets/firmware/intel/iwlwifi/: iwlwifi-QuZ-a0-hr-b0-77.ucode, the
+      AX201's on a Tiger Lake chipset, unmodified, under the
+      LICENCE.iwlwifi_firmware.txt beside it: Copyright (c) 2006-2021,
+      Intel Corporation, all rights reserved, redistributed in binary form
+      under its conditions - its notice reproduced, no reverse engineering -
+      and without its warranties; where it came from and its sum are in
+      assets/firmware/README.md
+
   Mozilla's root certificates, as curl publishes them, MPL 2.0
       assets/ca/cacert.pem, the roots the TLS Kit trusts; where it came
       from, its hash and its licence are in the README beside it
