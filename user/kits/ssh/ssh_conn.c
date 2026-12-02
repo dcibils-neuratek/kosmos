@@ -16,6 +16,7 @@
 
 #include <ssh.h>
 #include <crypto.h>
+#include "sftp_client.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -450,6 +451,19 @@ int ssh_conn_open(struct ssh_conn *c, const char *term, uint32_t cols, uint32_t 
     return id;
 }
 
+/* Client: a session asking for a subsystem - "sftp" - rather than a
+ * shell or a command (`sftp_client.h`): no terminal, and the name where a
+ * command would be, `open_has_cmd` 2 saying which it is. */
+int ssh_conn_open_subsystem(struct ssh_conn *c, const char *name)
+{
+    if (!name || strlen(name) >= sizeof c->open_cmd)
+        return -1;
+    int id = ssh_conn_open(c, NULL, 0, 0, name);
+    if (id >= 0)
+        c->open_has_cmd = 2;
+    return id;
+}
+
 void ssh_conn_resize(struct ssh_conn *c, uint32_t id, uint32_t cols, uint32_t rows)
 {
     struct ssh_chan *ch = chan_at(c, id);
@@ -553,7 +567,10 @@ static void got_open_reply(struct ssh_conn *c, const uint8_t *p, size_t n, int o
         ch->want_reply++;
     }
     ssh_wr_init(&w, q, sizeof q);
-    if (c->open_has_cmd) {
+    if (c->open_has_cmd == 2) {
+        chan_request(c, ch, "subsystem", 1, &w);
+        ssh_put_cstr(&w, c->open_cmd);
+    } else if (c->open_has_cmd) {
         chan_request(c, ch, "exec", 1, &w);
         ssh_put_cstr(&w, c->open_cmd);
     } else {

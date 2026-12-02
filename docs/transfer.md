@@ -111,7 +111,7 @@ something; *new* is written for this.
 | Both sides' listings, asked without the window waiting | `window:ask` (`docs/nowait.md`, N3) | kept, once built |
 | The server's files as a folder for every program | **the `/Network` file server** - `smbfs` today (`user/servers/smbfs.c`), speaking `diskproto.h` | grows |
 | Connecting, a server's state, its key | `shareproto.h`: PROBE, CONNECT, STATUS | grows |
-| SFTP's packets, both halves | the SSH Kit, `user/kits/ssh/sftp.c` (`sftp.h`) | grows |
+| SFTP's packets, both halves | the SSH Kit: the server's `sftp.c` (`sftp.h`), the client's `sftp_client.c` (0.12.205) | built |
 | SSH itself: key exchange, cipher, sign-in, channels | the SSH Kit, `ssh.c` and `ssh_conn.c` | grows: the client's `subsystem` request |
 | FTP and FTPS | **the FTP Kit**, `user/kits/ftp/`, C | new |
 | TLS for FTPS | the TLS Kit's core, `user/kits/tls/tls_core.h` | kept |

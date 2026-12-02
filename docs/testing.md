@@ -46680,3 +46680,46 @@ at 0.58 s under load) and `x86-usb-3` (QEMU starving the USB speaker by
 were rerun alone: `x86-player` passed; `x86-usb-3` starved twice more
 (111 ms), with Spotlight's `mds_stores` holding two cores of the Mac, and
 is to be run again on a quiet host.
+
+## 18.1108 Remote Terminal, and SFTP's client half
+
+0.12.205. Diego wanted two of the three applications to test tonight, so
+two lanes wrote them side by side and the main session folded them in.
+
+**Remote Terminal** (`sshclient.md` R1, `user/bin/apps/remoteterm.lua`):
+saved hosts, one file per host in `/Home/Settings/Hosts` with no secret in
+it (`remotehosts.lua`); a tab per session on a VT Kit grid; the server's key
+checked before anything is sent, with a sheet for a new key and a changed
+key refused; the password asked only after the key is proved; Disconnect,
+Reconnect and Duplicate Session. `known_hosts` is read and written by one
+library now, `knownhosts.lua`, which the `ssh` program uses too. Every
+wait goes through one function, `ask`, that becomes `window:ask` at
+`nowait.md` N3; until then the window draws "Connecting…" first and is
+still while the connection is made.
+
+`x86-remoteterm` drives the window by its controls against the guest's own
+`sshd`: a host added and kept, the new-key sheet carrying sshd's
+fingerprint, the key kept, the password, `hello` run in the session and its
+output in the grid, Disconnect, the recent connection kept, and a changed
+key refused with nobody signed in. 54 checks, 109 s. **Control**
+(`--wrong`): three wrong passwords, nobody let in.
+
+Its first run failed one check, and the cause was the probe: it typed
+`hello` while the welcome's `neofetch` was still drawing, so the line went
+to neofetch. The probe waits for the prompt now. Its second run found the
+probe printing the session's text, whose `kosmos> ` ended the Telnet step
+early; printed disguised now. `test_remotehosts.lua` holds both libraries
+on the host, 53 checks.
+
+**SFTP's client half** (`transfer.md` T1, `user/kits/ssh/sftp_client.c`):
+the subsystem channel, version 3 with `limits@openssh.com` and
+`posix-rename@openssh.com`, every request Transfer needs, and jobs that
+read or write a run of a file straight to or from a caller's buffer, so a
+file's bytes are never copied into the kit or turned into a Lua string. Up
+to 64 requests and 2 MB in flight, the channel's window: eight reads of
+255 KB against OpenSSH. `test_ssh.c` runs it against the Mac's own
+`sftp-server` over pipes and through `subsystem sftp` on the kit's own
+connection to the Mac's `sshd`, and feeds it seven kinds of malformed
+reply: 184 checks, 112 of them new. The Lua door (`s:sftp()` and the
+`sftp_*` calls into a region) compiles for both boards and runs first in
+T3's guest suite.

@@ -506,11 +506,13 @@ be corrected when R5 lands.
 **Before the rest of Wi-Fi and Bluetooth, three applications** (Diego, 2
 December 2026: "can we do these apps before we wrap up wifi and
 bluetooth?" - yes; the radios' next steps wait on his dongles and the T14
-stick). In this order: `nowait.md` N1 to N3 (`window:ask`, which all
-three stand on), Remote Terminal (`sshclient.md`; its key sign-in is what
-Transfer needs), Transfer (`transfer.md`), Mail reworked
-(`mailrework.md`). Then Wi-Fi and Bluetooth as below, and the clipboard
-after N3 as agreed.
+stick), "so i can test them tonight". So the applications first, and
+`window:ask` right after them: Remote Terminal (`sshclient.md` R1) and
+Transfer's SFTP (`transfer.md` T1 onward) the same day, each routing its
+waits through one function that `window:ask` replaces; then `nowait.md`
+N1 to N3; then Mail reworked (`mailrework.md`) and Chat (`irc.md` C1 to
+C5). Then Wi-Fi and Bluetooth as below, and the clipboard after N3 as
+agreed.
 
 **Phase 0: decisions and the tidy-up** (now):
 

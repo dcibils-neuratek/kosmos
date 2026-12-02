@@ -27,6 +27,14 @@
  * A rekey against OpenSSH waits for S4: neither side of it takes one
  * before a user is signed in, so it is tested once the kit can sign in.
  *
+ * **SFTP's client half** (`docs/transfer.md` T1), against the Mac's own
+ * `/usr/libexec/sftp-server` spawned over two pipes, and again through
+ * `subsystem sftp` on the kit's connection to sshd: VERSION and the limits,
+ * REALPATH, MKDIR, a file of every byte value written and read back with
+ * many requests in flight, STAT, SETSTAT, READDIR, both renames, REMOVE,
+ * RMDIR, and each refusal mapped to its error; and replies no server should
+ * send, which must end the conversation.
+ *
  * Neither needs a password, root or the network: everything is on
  * 127.0.0.1, and sshd is told to use no PAM and no privilege separation.
  */
@@ -49,6 +57,7 @@
 
 #include <ssh.h>
 #include <crypto.h>
+#include "../user/kits/ssh/sftp_client.h"
 
 static int failures, checks;
 
@@ -612,7 +621,15 @@ struct cend {
     uint64_t pending_reply;         /* a server: a command's reply to write */
     size_t big;                     /* a server: write this many bytes back */
     size_t big_sent;
+    struct sside *sftp;             /* a client: SFTP on channel `sftp_chan` */
+    int sftp_chan;
 };
+
+/* SFTP's client on a channel of this connection (T1, below). */
+struct sside;
+static void ss_opened(struct sside *ss);
+static void ss_data(struct sside *ss, const uint8_t *d, size_t n);
+static void ss_writable(struct sside *ss);
 
 static void ce_send(void *ctx, const uint8_t *b, size_t n)
 {
@@ -713,6 +730,8 @@ static int ce_event(void *ctx, const struct ssh_event *ev)
     case SSH_EV_OPEN:
         e->opened++;
         e->chan = (int)ev->chan;
+        if (e->sftp && (int)ev->chan == e->sftp_chan)
+            ss_opened(e->sftp);
         return 0;
     case SSH_EV_PTY:
         e->pty_cols = (int)ev->cols;
@@ -729,6 +748,10 @@ static int ce_event(void *ctx, const struct ssh_event *ev)
         return 1;
     }
     case SSH_EV_DATA:
+        if (e->sftp && (int)ev->chan == e->sftp_chan && !ev->ext) {
+            ss_data(e->sftp, ev->data, ev->n);
+            return 0;
+        }
         got_bytes(e, ev->data, ev->n);
         return 0;
     case SSH_EV_EOF:
@@ -742,6 +765,8 @@ static int ce_event(void *ctx, const struct ssh_event *ev)
         e->exit_code = (int)ev->code;
         return 0;
     case SSH_EV_WRITABLE:
+        if (e->sftp && (int)ev->chan == e->sftp_chan)
+            ss_writable(e->sftp);
         if (e->big)
             serve_big(e);
         return 0;
@@ -1158,6 +1183,511 @@ static void conn_openssh_client(void)
     free(s.got);
 }
 
+/* ---- T1: SFTP's client half, against the Mac's own sftp-server ---------- */
+
+/*
+ * One SFTP conversation, run over either of two things: the two pipes of
+ * `/usr/libexec/sftp-server` spawned here as this user - SFTP alone, no
+ * SSH, no network and no password - or a channel of a kit connection to
+ * the Mac's sshd, through `subsystem sftp`. The checks are written once
+ * and run on whichever it is.
+ */
+struct sside {
+    struct sftpc c;
+    uint8_t buf[SFTPC_BUF_MIN];
+    int to, from;               /* the pipes, or -1 */
+    pid_t pid;
+    size_t chunk;               /* the most read from the pipe at once */
+    struct cend *ce;            /* or the connection, and its channel */
+    uint8_t *q;                 /* what the channel's window has not taken */
+    size_t q_n, q_cap;
+    /* The reply waited for. */
+    long want;
+    int got;
+    struct sftpc_reply r;
+    char msg[256];
+    uint8_t handle[SFTPC_HANDLE_MAX];
+    size_t handle_n;
+    char names[600][128];
+    int count;
+    int ready, ended, ended_err;
+    int job_done, job_err;
+    size_t job_n;
+    unsigned peak;              /* the most requests in flight at once */
+};
+
+static void ss_flush(struct sside *ss)
+{
+    size_t at = 0;
+    while (at < ss->q_n) {
+        long took = ssh_conn_write(&ss->ce->c, (uint32_t)ss->ce->sftp_chan, ss->q + at,
+                                   ss->q_n - at, 0);
+        if (took <= 0)
+            break;
+        at += (size_t)took;
+    }
+    memmove(ss->q, ss->q + at, ss->q_n - at);
+    ss->q_n -= at;
+}
+
+static void ss_send(void *ctx, const uint8_t *b, size_t n)
+{
+    struct sside *ss = ctx;
+    if (ss->c.busy > ss->peak)
+        ss->peak = ss->c.busy;
+    if (ss->to >= 0) {
+        while (n) {
+            ssize_t w = write(ss->to, b, n);
+            if (w <= 0) {
+                if (errno == EINTR)
+                    continue;
+                return;
+            }
+            b += w;
+            n -= (size_t)w;
+        }
+        return;
+    }
+    if (!ss->q_n) {
+        long took = ssh_conn_write(&ss->ce->c, (uint32_t)ss->ce->sftp_chan, b, n, 0);
+        if (took > 0) {
+            b += took;
+            n -= (size_t)took;
+        }
+    }
+    if (n) {
+        if (ss->q_cap - ss->q_n < n) {
+            ss->q_cap = (ss->q_n + n) * 2;
+            ss->q = realloc(ss->q, ss->q_cap);
+        }
+        memcpy(ss->q + ss->q_n, b, n);
+        ss->q_n += n;
+    }
+}
+
+/* What the channel takes now without a copy: its window, less the queue. */
+static size_t ss_room(void *ctx)
+{
+    struct sside *ss = ctx;
+    if (ss->to >= 0)
+        return (size_t)-1;
+    if (ss->q_n)
+        return 0;
+    return ssh_conn_room(&ss->ce->c, (uint32_t)ss->ce->sftp_chan);
+}
+
+static void ss_reply(void *ctx, const struct sftpc_reply *r)
+{
+    struct sside *ss = ctx;
+    if (r->req == SFTP_VERSION) {
+        ss->ready = 1;
+        return;
+    }
+    if (r->req == 0) {
+        ss->ended = 1;
+        ss->ended_err = r->err;
+        return;
+    }
+    if (r->job) {
+        ss->job_done = 1;
+        ss->job_err = r->err;
+        ss->job_n = r->data_n;
+        return;
+    }
+    if ((long)r->id != ss->want)
+        return;
+    ss->got = 1;
+    ss->r = *r;
+    snprintf(ss->msg, sizeof ss->msg, "%.*s", (int)r->msg_n, r->msg ? r->msg : "");
+    ss->handle_n = r->handle_n;
+    if (r->handle_n)
+        memcpy(ss->handle, r->handle, r->handle_n);
+    struct sftpc_names it = r->names;
+    struct sftpc_entry e = { 0 };
+    while (ss->count < 600 && sftpc_names_next(&it, &e))
+        snprintf(ss->names[ss->count++], 128, "%.*s", (int)e.name_n, e.name);
+    if (r->count == 1 && ss->count == 1)
+        ss->r.attrs = e.attrs;
+}
+
+static void ss_opened(struct sside *ss)
+{
+    sftpc_init(&ss->c, ss->buf, sizeof ss->buf, ss_send, ss_room, ss_reply, ss);
+}
+
+static void ss_data(struct sside *ss, const uint8_t *d, size_t n)
+{
+    sftpc_input(&ss->c, d, n);
+}
+
+static void ss_writable(struct sside *ss)
+{
+    ss_flush(ss);
+    sftpc_resume(&ss->c);
+}
+
+/* Bytes moved until `*flag` is set, the far end has gone or the time is up. */
+static int ss_wait(struct sside *ss, int *flag, int seconds)
+{
+    time_t until = time(NULL) + seconds;
+    while (!*flag && !ss->ended && time(NULL) < until) {
+        int fd = ss->to >= 0 ? ss->from : ss->ce->fd;
+        struct pollfd pf = { fd, POLLIN, 0 };
+        if (poll(&pf, 1, 100) <= 0)
+            continue;
+        static uint8_t b[65536];
+        size_t most = ss->to >= 0 && ss->chunk ? ss->chunk : sizeof b;
+        ssize_t n = read(fd, b, most);
+        if (n <= 0) {
+            sftpc_end(&ss->c, "the far end went away");
+            break;
+        }
+        if (ss->to >= 0) {
+            sftpc_input(&ss->c, b, (size_t)n);
+        } else {
+            ssh_conn_input(&ss->ce->c, b, (size_t)n);
+            ss_flush(ss);
+            ce_after(ss->ce);
+        }
+    }
+    return *flag;
+}
+
+/* A request made and its answer waited for: SFTPC_OK or the error. */
+static int ss_ask(struct sside *ss, long id)
+{
+    if (id < 0)
+        return (int)id;
+    ss->want = id;
+    ss->got = 0;
+    ss->count = 0;
+    ss->msg[0] = 0;
+    if (!ss_wait(ss, &ss->got, 30))
+        return SFTPC_ENDED;
+    return ss->r.err;
+}
+
+static int ss_job(struct sside *ss, int begun)
+{
+    if (begun)
+        return begun;
+    if (!ss_wait(ss, &ss->job_done, 60))
+        return SFTPC_ENDED;
+    ss->job_done = 0;
+    return ss->job_err;
+}
+
+#define P(s) (s), strlen(s)
+
+/* The checks, on either transport. `big` is the file's size. */
+static void sftp_checks(struct sside *ss, const char *how, size_t big, int full)
+{
+    char what[200], home[1024], path[1200], path2[1200], sub[1200];
+    struct sftpc *c = &ss->c;
+#define CHECK(ok, s) do { snprintf(what, sizeof what, "%s: %s", how, s); check((ok), what); } while (0)
+
+    CHECK(ss_wait(ss, &ss->ready, 20), "VERSION, and ready");
+    if (!ss->ready)
+        return;
+    CHECK(c->version == 3, "version 3");
+    CHECK(c->ext & SFTPC_EXT_POSIX_RENAME, "posix-rename@openssh.com offered");
+    CHECK(c->ext & SFTPC_EXT_LIMITS, "limits@openssh.com offered");
+    CHECK(c->lim_read >= 32768 && c->lim_write >= 32768 && c->lim_packet > c->lim_read,
+          "the limits read");
+    CHECK(c->io_read > SFTPC_IO_DEFAULT && c->io_read <= c->lim_read &&
+          c->io_write <= c->lim_write, "reads and writes as large as the server takes");
+    printf("  %s: limits packet %llu, read %llu, write %llu, handles %llu; reads of %u\n", how,
+           (unsigned long long)c->lim_packet, (unsigned long long)c->lim_read,
+           (unsigned long long)c->lim_write, (unsigned long long)c->lim_handles, c->io_read);
+
+    /* Where the server calls home; the test's folder as the server says it. */
+    CHECK(ss_ask(ss, sftpc_realpath(c, P("."), NULL)) == SFTPC_OK && ss->count == 1 &&
+          ss->names[0][0] == '/', "REALPATH . is a path");
+    CHECK(ss_ask(ss, sftpc_realpath(c, P(dir), NULL)) == SFTPC_OK && ss->count == 1,
+          "REALPATH of the test's folder");
+    snprintf(home, sizeof home, "%s", ss->names[0]);
+    snprintf(sub, sizeof sub, "%s/sftp-%s", home, ss->to >= 0 ? "pipe" : "ssh");
+    snprintf(path, sizeof path, "%s/file.bin", sub);
+    snprintf(path2, sizeof path2, "%s/moved.bin", sub);
+
+    struct sftpc_attrs dirmode = { SFTPC_ATTR_PERMISSIONS, 0, 0, 0, 0755, 0, 0 };
+    CHECK(ss_ask(ss, sftpc_mkdir(c, P(sub), &dirmode, NULL)) == SFTPC_OK, "MKDIR");
+    CHECK(ss_ask(ss, sftpc_mkdir(c, P(sub), &dirmode, NULL)) == SFTPC_FAILED,
+          "MKDIR of what is there refused, as FAILED");
+
+    /* A file of every byte value, written from one buffer, many WRITEs in
+     * flight; read back into another, many READs in flight. */
+    uint8_t *out = malloc(big), *back = malloc(big + 65536);
+    for (size_t i = 0; i < big; i++)
+        out[i] = (uint8_t)(i * 7 + (i >> 9) * 13 + (i >> 17));
+    struct sftpc_attrs mode = { SFTPC_ATTR_PERMISSIONS, 0, 0, 0, 0644, 0, 0 };
+    CHECK(ss_ask(ss, sftpc_open(c, P(path), SFTP_FXF_WRITE | SFTP_FXF_CREAT | SFTP_FXF_TRUNC,
+                                &mode, NULL)) == SFTPC_OK && ss->handle_n > 0, "OPEN to write");
+    uint8_t h[SFTPC_HANDLE_MAX];
+    size_t hn = ss->handle_n;
+    memcpy(h, ss->handle, hn);
+    struct sftpc_job job;
+    ss->peak = 0;
+    CHECK(ss_job(ss, sftpc_put(c, &job, h, hn, 0, out, big, NULL)) == SFTPC_OK &&
+          ss->job_n == big, "the file written, whole");
+    unsigned wpeak = ss->peak;
+    CHECK(wpeak > 1, "WRITEs in flight together");
+    CHECK(ss_ask(ss, sftpc_close(c, h, hn, NULL)) == SFTPC_OK, "CLOSE");
+
+    CHECK(ss_ask(ss, sftpc_stat(c, P(path), 0, NULL)) == SFTPC_OK &&
+          (ss->r.attrs.flags & SFTPC_ATTR_SIZE) && ss->r.attrs.size == big, "STAT: its size");
+    CHECK((ss->r.attrs.permissions & 0170000) == 0100000, "STAT: a regular file");
+    struct stat st;
+    char local[400];
+    snprintf(local, sizeof local, "%s/sftp-%s/file.bin", dir, ss->to >= 0 ? "pipe" : "ssh");
+    CHECK(stat(local, &st) == 0 && (size_t)st.st_size == big, "the Mac sees the file's size");
+
+    CHECK(ss_ask(ss, sftpc_open(c, P(path), SFTP_FXF_READ, NULL, NULL)) == SFTPC_OK,
+          "OPEN to read");
+    hn = ss->handle_n;
+    memcpy(h, ss->handle, hn);
+    memset(back, 0xa5, big + 65536);
+    ss->peak = 0;
+    /* Asked for more than there is: the run ends at EOF, where it is. */
+    CHECK(ss_job(ss, sftpc_fetch(c, &job, h, hn, 0, back, big + 65536, NULL)) == SFTPC_OK,
+          "the file read back");
+    unsigned rpeak = ss->peak;
+    CHECK(ss->job_n == big, "read to its end, and EOF met there");
+    CHECK(memcmp(out, back, big) == 0, "every byte the same");
+    CHECK(back[big] == 0xa5, "nothing past the end written");
+    CHECK(rpeak > 1, "READs in flight together");
+    printf("  %s: %zu bytes, %u WRITEs and %u READs in flight at most\n", how, big, wpeak, rpeak);
+
+    if (full) {
+        /* A run from the middle, and the bytes handed over a few at a time,
+         * as a socket may cut them: one at a time, then seven. */
+        size_t sizes[] = { 1, 7 };
+        for (int k = 0; k < 2; k++) {
+            ss->chunk = sizes[k];
+            memset(back, 0, 70000);
+            CHECK(ss_job(ss, sftpc_fetch(c, &job, h, hn, 12345, back, 70000, NULL)) == SFTPC_OK
+                  && ss->job_n == 70000 && memcmp(back, out + 12345, 70000) == 0,
+                  sizes[k] == 1 ? "a run read a byte at a time" : "a run read seven at a time");
+        }
+        ss->chunk = 0;
+        /* One READ alone, past the end: EOF. */
+        CHECK(ss_ask(ss, sftpc_read(c, h, hn, big + 10, back, 100, NULL)) == SFTPC_EOF,
+              "a READ past the end: EOF");
+        CHECK(ss_ask(ss, sftpc_read(c, h, hn, big - 10, back, 100, NULL)) == SFTPC_OK &&
+              ss->r.data_n == 10 && memcmp(back, out + big - 10, 10) == 0,
+              "a READ over the end: what there is");
+        CHECK(ss_ask(ss, sftpc_fstat(c, h, hn, NULL)) == SFTPC_OK && ss->r.attrs.size == big,
+              "FSTAT");
+        CHECK(sftpc_read(c, h, hn, 0, back, c->io_read + 1, NULL) == SFTPC_TOO_LONG,
+              "a READ larger than the server takes, refused here");
+    }
+    CHECK(ss_ask(ss, sftpc_close(c, h, hn, NULL)) == SFTPC_OK, "CLOSE");
+
+    /* SETSTAT: the date, as Transfer keeps a file's. */
+    struct sftpc_attrs when = { SFTPC_ATTR_ACMODTIME, 0, 0, 0, 0, 1000000000u, 1234567890u };
+    CHECK(ss_ask(ss, sftpc_setstat(c, P(path), &when, NULL)) == SFTPC_OK, "SETSTAT a date");
+    CHECK(ss_ask(ss, sftpc_stat(c, P(path), 1, NULL)) == SFTPC_OK &&
+          (ss->r.attrs.flags & SFTPC_ATTR_ACMODTIME) && ss->r.attrs.mtime == 1234567890u,
+          "LSTAT: the date kept");
+
+    /* The folder listed: OPENDIR, READDIR until EOF. */
+    CHECK(ss_ask(ss, sftpc_opendir(c, P(sub), NULL)) == SFTPC_OK, "OPENDIR");
+    hn = ss->handle_n;
+    memcpy(h, ss->handle, hn);
+    int seen = 0, rounds = 0, e;
+    while ((e = ss_ask(ss, sftpc_readdir(c, h, hn, NULL))) == SFTPC_OK && rounds++ < 100)
+        for (int i = 0; i < ss->count; i++)
+            seen += strcmp(ss->names[i], "file.bin") == 0;
+    CHECK(e == SFTPC_EOF, "READDIR to its end");
+    CHECK(seen == 1, "the file in its folder's listing");
+    CHECK(ss_ask(ss, sftpc_close(c, h, hn, NULL)) == SFTPC_OK, "CLOSE the folder");
+
+    /* Renamed; a plain RENAME onto a file refused; posix-rename replaces. */
+    CHECK(ss_ask(ss, sftpc_rename(c, P(path), P(path2), 0, NULL)) == SFTPC_OK, "RENAME");
+    CHECK(ss_ask(ss, sftpc_stat(c, P(path), 0, NULL)) == SFTPC_NOT_FOUND,
+          "the old name gone: NOT_FOUND");
+    CHECK(ss_ask(ss, sftpc_open(c, P(path), SFTP_FXF_WRITE | SFTP_FXF_CREAT, &mode, NULL))
+          == SFTPC_OK, "a second file");
+    CHECK(ss_ask(ss, sftpc_close(c, ss->handle, ss->handle_n, NULL)) == SFTPC_OK, "CLOSE it");
+    CHECK(ss_ask(ss, sftpc_rename(c, P(path), P(path2), 0, NULL)) == SFTPC_FAILED,
+          "RENAME onto a file refused");
+    CHECK(ss_ask(ss, sftpc_rename(c, P(path), P(path2), 1, NULL)) == SFTPC_OK,
+          "posix-rename onto it");
+    CHECK(ss_ask(ss, sftpc_stat(c, P(path2), 0, NULL)) == SFTPC_OK && ss->r.attrs.size == 0,
+          "and it was replaced");
+
+    /* Refusals, each mapped to its error. */
+    char missing[1300];
+    snprintf(missing, sizeof missing, "%s/no-such-file", sub);
+    CHECK(ss_ask(ss, sftpc_open(c, P(missing), SFTP_FXF_READ, NULL, NULL)) == SFTPC_NOT_FOUND,
+          "OPEN of a missing file: NOT_FOUND");
+    CHECK(ss->msg[0] != 0, "with the server's line");
+    CHECK(ss_ask(ss, sftpc_remove(c, P(missing), NULL)) == SFTPC_NOT_FOUND,
+          "REMOVE of a missing file: NOT_FOUND");
+    CHECK(ss_ask(ss, sftpc_rmdir(c, P(sub), NULL)) == SFTPC_FAILED,
+          "RMDIR of a folder with a file in it refused");
+    CHECK(ss_ask(ss, sftpc_open(c, P("/private/etc/master.passwd"), SFTP_FXF_READ, NULL, NULL))
+          == SFTPC_DENIED, "OPEN of a file this user may not read: DENIED");
+
+    CHECK(ss_ask(ss, sftpc_remove(c, P(path2), NULL)) == SFTPC_OK, "REMOVE");
+    CHECK(ss_ask(ss, sftpc_rmdir(c, P(sub), NULL)) == SFTPC_OK, "RMDIR");
+    CHECK(ss_ask(ss, sftpc_stat(c, P(sub), 0, NULL)) == SFTPC_NOT_FOUND, "and it is gone");
+    CHECK(!ss->ended, "the conversation still going");
+    free(out);
+    free(back);
+#undef CHECK
+}
+
+/* The Mac's sftp-server, spawned over two pipes. */
+static void sftp_pipes(void)
+{
+    static struct sside ss;
+    int in[2], out[2];
+    memset(&ss, 0, sizeof ss);
+    if (pipe(in) || pipe(out)) {
+        check(0, "pipes for sftp-server");
+        return;
+    }
+    pid_t pid = fork();
+    if (pid == 0) {
+        dup2(in[0], 0);
+        dup2(out[1], 1);
+        int null = open("/dev/null", O_WRONLY);
+        dup2(null, 2);
+        close(in[1]);
+        close(out[0]);
+        if (chdir(dir) != 0)
+            _exit(126);
+        execl("/usr/libexec/sftp-server", "sftp-server", (char *)NULL);
+        _exit(127);
+    }
+    close(in[0]);
+    close(out[1]);
+    ss.to = in[1];
+    ss.from = out[0];
+    ss.pid = pid;
+    ss_opened(&ss);
+    sftp_checks(&ss, "sftp-server", 3u * 1024 * 1024 + 12345, 1);
+    close(ss.to);
+    close(ss.from);
+    int st;
+    waitpid(pid, &st, 0);
+    check(WIFEXITED(st) && WEXITSTATUS(st) == 0, "sftp-server: ended cleanly when its input closed");
+}
+
+/* The client fed what no server should send: each must end the
+ * conversation, and answer what was in flight. */
+static uint8_t fake_buf[SFTPC_BUF_MIN];
+static int fake_ended, fake_err, fake_answered, fake_answer_err;
+
+static void fake_send(void *ctx, const uint8_t *b, size_t n)
+{
+    (void)ctx;
+    (void)b;
+    (void)n;
+}
+
+static void fake_reply(void *ctx, const struct sftpc_reply *r)
+{
+    (void)ctx;
+    if (r->req == 0) {
+        fake_ended = 1;
+        fake_err = r->err;
+    } else if (r->req != SFTP_VERSION) {
+        fake_answered++;
+        fake_answer_err = r->err;
+    }
+}
+
+static void fake_server(const uint8_t *bytes, size_t n, int ask_first, const char *what)
+{
+    static struct sftpc c;
+    static const uint8_t version[] = { 0, 0, 0, 5, SFTP_VERSION, 0, 0, 0, 3 };
+    static uint8_t dst[64];
+    fake_ended = fake_err = fake_answered = fake_answer_err = 0;
+    sftpc_init(&c, fake_buf, sizeof fake_buf, fake_send, NULL, fake_reply, NULL);
+    sftpc_input(&c, version, sizeof version);
+    if (ask_first)
+        (void)sftpc_read(&c, (const uint8_t *)"h", 1, 0, dst, 16, NULL);   /* id 1 */
+    int r = sftpc_input(&c, bytes, n);
+    char line[200];
+    snprintf(line, sizeof line, "refused: %s", what);
+    check(r == -1 && fake_ended && fake_err == SFTPC_PROTOCOL &&
+          (!ask_first || (fake_answered == 1 && fake_answer_err == SFTPC_ENDED)), line);
+    check(sftpc_stat(&c, P("/"), 0, NULL) == SFTPC_ENDED, "and nothing asked after it");
+}
+
+static void sftp_refusals(void)
+{
+    /* DATA longer than the READ asked (16): a write past its buffer. */
+    static const uint8_t longer[] = { 0, 0, 0, 9 + 17, SFTP_DATA, 0, 0, 0, 1, 0, 0, 0, 17,
+                                      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 };
+    fake_server(longer, sizeof longer, 1, "DATA longer than its READ");
+    /* DATA whose length disagrees with its packet's. */
+    static const uint8_t disagree[] = { 0, 0, 0, 9 + 8, SFTP_DATA, 0, 0, 0, 1, 0, 0, 0, 4 };
+    fake_server(disagree, sizeof disagree, 1, "DATA's length not its packet's");
+    /* An answer to an id never used. */
+    static const uint8_t stray[] = { 0, 0, 0, 13, SFTP_STATUS, 0, 0, 0, 77, 0, 0, 0, 0,
+                                     0, 0, 0, 0 };
+    fake_server(stray, sizeof stray, 1, "an answer to nothing asked");
+    /* A reply larger than the client's buffer. */
+    static const uint8_t huge[] = { 0x7f, 0xff, 0xff, 0xff, SFTP_NAME, 0, 0, 0, 1 };
+    fake_server(huge, sizeof huge, 1, "a reply of two gigabytes");
+    /* A handle past 256 bytes, to an OPEN. */
+    static struct sftpc c;
+    static const uint8_t version[] = { 0, 0, 0, 5, SFTP_VERSION, 0, 0, 0, 3 };
+    uint8_t handle[4 + 1 + 4 + 4 + 300] = { 0, 0, 0, 0, SFTP_HANDLE, 0, 0, 0, 1, 0, 0, 1, 44 };
+    handle[2] = (uint8_t)((9 + 300) >> 8);
+    handle[3] = (uint8_t)(9 + 300);
+    fake_ended = 0;
+    sftpc_init(&c, fake_buf, sizeof fake_buf, fake_send, NULL, fake_reply, NULL);
+    sftpc_input(&c, version, sizeof version);
+    (void)sftpc_open(&c, P("/x"), SFTP_FXF_READ, NULL, NULL);
+    check(sftpc_input(&c, handle, sizeof handle) == -1 && fake_err == SFTPC_PROTOCOL,
+          "refused: a handle of 300 bytes");
+    /* A NAME claiming more entries than its bytes hold. */
+    static const uint8_t names[] = { 0, 0, 0, 13, SFTP_NAME, 0, 0, 0, 1, 0x10, 0, 0, 0,
+                                     0, 0, 0, 0 };
+    sftpc_init(&c, fake_buf, sizeof fake_buf, fake_send, NULL, fake_reply, NULL);
+    sftpc_input(&c, version, sizeof version);
+    (void)sftpc_realpath(&c, P("."), NULL);
+    check(sftpc_input(&c, names, sizeof names) == -1 && fake_err == SFTPC_PROTOCOL,
+          "refused: a NAME of 268 million entries in four bytes");
+    /* A version other than 3. */
+    static const uint8_t v6[] = { 0, 0, 0, 5, SFTP_VERSION, 0, 0, 0, 6 };
+    sftpc_init(&c, fake_buf, sizeof fake_buf, fake_send, NULL, fake_reply, NULL);
+    check(sftpc_input(&c, v6, sizeof v6) == -1 && fake_err == SFTPC_PROTOCOL,
+          "refused: a server speaking version 6");
+    /* The control: the same bytes well formed are taken. */
+    static const uint8_t fine[] = { 0, 0, 0, 9 + 16, SFTP_DATA, 0, 0, 0, 1, 0, 0, 0, 16,
+                                    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+    static uint8_t dst[64];
+    fake_ended = fake_answered = 0;
+    sftpc_init(&c, fake_buf, sizeof fake_buf, fake_send, NULL, fake_reply, NULL);
+    sftpc_input(&c, version, sizeof version);
+    (void)sftpc_read(&c, (const uint8_t *)"h", 1, 0, dst, 16, NULL);
+    check(sftpc_input(&c, fine, sizeof fine) == 0 && !fake_ended && fake_answered == 1 &&
+          fake_answer_err == SFTPC_OK && dst[15] == 16 && dst[16] == 0,
+          "control: a well-formed DATA is taken, into its READ's place and no further");
+}
+
+/* Over the kit's own connection to the Mac's sshd: `subsystem sftp`. */
+static void sftp_over_ssh(struct cend *ce)
+{
+    static struct sside ss;
+    memset(&ss, 0, sizeof ss);
+    ss.to = ss.from = -1;
+    ss.ce = ce;
+    ce->sftp = &ss;
+    ce->sftp_chan = ssh_conn_open_subsystem(&ce->c, "sftp");
+    check(ce->sftp_chan >= 0, "sshd: a channel for the sftp subsystem");
+    if (ce->sftp_chan < 0)
+        return;
+    sftp_checks(&ss, "sshd sftp", 2u * 1024 * 1024 + 777, 0);
+    ce->sftp = NULL;
+    free(ss.q);
+}
+
 static int c_authed(struct cend *e) { return e->authed || e->auth_failed; }
 static int c_exited(struct cend *e) { return e->closed_chans > 0; }
 
@@ -1189,7 +1719,8 @@ static void conn_openssh_server(void)
     f = fopen(cfg, "w");
     fprintf(f, "Port %d\nListenAddress 127.0.0.1\nHostKey %s\nPidFile %s/sshd2.pid\n"
                "UsePAM no\nStrictModes no\nAuthorizedKeysFile %s\nPasswordAuthentication no\n"
-               "KbdInteractiveAuthentication no\nLogLevel DEBUG1\nRekeyLimit 1M\n",
+               "KbdInteractiveAuthentication no\nLogLevel DEBUG1\nRekeyLimit 1M\n"
+               "Subsystem sftp /usr/libexec/sftp-server\n",
             port, key, dir, ak);
     fclose(f);
     snprintf(cmd, sizeof cmd, "exec /usr/sbin/sshd -D -e -f %s > %s 2>&1", cfg, log);
@@ -1241,6 +1772,10 @@ static void conn_openssh_server(void)
     check(c.c.s.exchanges >= 4, "sshd: rekeyed by both");
     if (c.c.s.exchanges < 4 || !c.authed)
         printf("  exchanges %u, %zu bytes, why '%s'\n", c.c.s.exchanges, c.got_n, c.why);
+
+    /* SFTP on the same connection (T1): the subsystem asked for, and the
+     * checks the pipes ran, on a file of two megabytes. */
+    sftp_over_ssh(&c);
     ssh_disconnect(&c.c.s, SSH_DISCONNECT_BY_APPLICATION, "done");
     close(fd);
     kill(pid, SIGTERM);
@@ -1340,6 +1875,10 @@ int main(void)
     before = checks;
     key_files();
     printf("ssh: a key pair's files, read by ssh-keygen, %d checks\n", checks - before);
+    before = checks;
+    sftp_refusals();
+    sftp_pipes();
+    printf("ssh: SFTP's client against the Mac's sftp-server, %d checks\n", checks - before);
     char cmd[300];
     if (!failures) {
         snprintf(cmd, sizeof cmd, "rm -rf %s", dir);

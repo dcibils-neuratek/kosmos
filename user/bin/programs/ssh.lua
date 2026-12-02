@@ -14,9 +14,10 @@
 -- a line typed goes as a line and what comes back is printed.
 --
 -- **The server's key** is checked against `/Home/Settings/SSH/known_hosts`,
--- a line a server: `host:port` and its key in hex. The first time, its
--- fingerprint is shown and the person is asked; a key that has changed is
--- refused, and the line to take out is named.
+-- a line a server: `host:port` and its key in hex, read and written through
+-- `knownhosts.lua`, the one door Remote Terminal uses too. The first time,
+-- its fingerprint is shown and the person is asked; a key that has changed
+-- is refused, and the line to take out is named.
 --
 -- **The password** is read with no echo and handed to the SSH Kit, which
 -- keeps it only until it is sent. It is a Lua string here for that moment,
@@ -30,10 +31,10 @@
 local ssh = use("/Kosmos/Kits/ssh")
 local netstream = use("/Kosmos/Libraries/netstream.lua")
 local files = use("/Kosmos/Libraries/files.lua")
+local knownhosts = use("/Kosmos/Libraries/knownhosts.lua")
 
 local C = "/Devices/console"
-local KNOWN_DIR = "/Home/Settings/SSH"
-local KNOWN = KNOWN_DIR .. "/known_hosts"
+local KNOWN = knownhosts.FILE
 local TRIES = 3
 
 -- The words up to `user@host` are ours; whatever follows is the command,
@@ -112,28 +113,14 @@ end
 -- The server's key, as this machine knows it.
 --------------------------------------------------------------------------
 
-local here = host .. ":" .. port
+local here = knownhosts.name(host, port)
 
 local function known_key()
-  local text = fs.read(KNOWN)
-
-  for line in tostring(type(text) == "string" and text or ""):gmatch("[^\n]+") do
-    local name, key = line:match("^(%S+)%s+(%x+)%s*$")
-
-    if name == here and #key == 64 then return key end
-  end
-
-  return nil
+  return knownhosts.key(here)
 end
 
 local function remember(key)
-  local text = fs.read(KNOWN)
-
-  files.make_folder(KNOWN_DIR)
-  text = type(text) == "string" and text or ""
-  if text ~= "" and not text:match("\n$") then text = text .. "\n" end
-
-  local ok, why = fs.write(KNOWN, text .. here .. " " .. key .. "\n")
+  local ok, why = knownhosts.remember(here, key)
 
   if not ok then say("ssh: the key was not kept: " .. tostring(why) .. "\n") end
 end

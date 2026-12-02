@@ -1019,6 +1019,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/ssh/ssh_conn.c \
              user/kits/ssh/ssh_kosmos.c \
              user/kits/ssh/sftp.c \
+             user/kits/ssh/sftp_client.c \
              user/kits/vt/vt.c \
              user/kits/vt/vt_kosmos.c \
              user/servers/vmm.c \
@@ -2309,10 +2310,12 @@ $(HOSTDIR)/test_wireguard_x86: $(TEST_WIREGUARD_DEPS)
 # through Rosetta, as the Crypto Kit is. Ed25519 stands on BearSSL's
 # SHA-512, built here with the codec it needs.
 TEST_SSH_SRCS := tools/test_ssh.c user/kits/ssh/ssh.c user/kits/ssh/ssh_conn.c \
+                 user/kits/ssh/sftp.c user/kits/ssh/sftp_client.c \
                  user/kits/crypto/crypto.c user/kits/crypto/ed25519.c
 TEST_SSH_BEARSSL := $(addprefix runtime/upstream/bearssl/src/, \
                  hash/sha2big.c codec/dec64be.c codec/enc64be.c)
-TEST_SSH_DEPS := $(TEST_SSH_SRCS) $(TEST_SSH_BEARSSL) user/include/ssh.h user/include/crypto.h
+TEST_SSH_DEPS := $(TEST_SSH_SRCS) $(TEST_SSH_BEARSSL) user/include/ssh.h user/include/crypto.h \
+                 user/include/sftp.h user/kits/ssh/sftp_client.h
 
 $(HOSTDIR)/test_ssh: $(TEST_SSH_DEPS)
 	@mkdir -p $(dir $@)
@@ -7078,6 +7081,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# The documents opened lately and where each was left, one library
 	@# for the Text Editor and the PDF Viewer (`docs/pdfview.md` step 5).
 	$(HOSTDIR)/lua tools/test_recentdocs.lua
+	@# Saved hosts and known server keys, the libraries Remote Terminal and
+	@# ssh share (`docs/sshclient.md` R1).
+	$(HOSTDIR)/lua tools/test_remotehosts.lua
 	@# And its settings: read back as written, false included, and what is
 	@# not one of the choices the default (6zz d5).
 	$(HOSTDIR)/lua tools/test_browserprefs.lua

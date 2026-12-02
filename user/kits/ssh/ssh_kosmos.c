@@ -30,6 +30,24 @@
  *   s:open(term, cols, rows [, command])  -- a session; its channel
  *   s:resize(chan, cols, rows)            -- the window changed
  *
+ * **SFTP from the client** (`docs/transfer.md` T1), on `sftp_client.c`:
+ * every request answers an id at once, and its `sftp_reply` event - `id`,
+ * `op`, `ok`, and `error` when it is not - comes from a later `s:pump()`.
+ * A file's bytes go between the server and the region `s:sftp_region`
+ * gave, never through a string.
+ *
+ *   s:sftp()                              -- a channel; `sftp_ready` once usable
+ *   s:sftp_realpath(chan, path)           -- { path }
+ *   s:sftp_stat(chan, path [, nofollow])  -- { size, kind, permissions, mtime }
+ *   s:sftp_list(chan, path)               -- { entries = { {name, size, ...} } }
+ *   s:sftp_mkdir / sftp_rmdir / sftp_remove (chan, path)
+ *   s:sftp_rename(chan, from, to [, replace])
+ *   s:sftp_setdate(chan, path, mtime)
+ *   s:sftp_fopen(chan, path, "r"|"w"|"rw") -- { handle }
+ *   s:sftp_read(chan, handle, offset, at, n)   -- into the region; { n }
+ *   s:sftp_write(chan, handle, offset, at, n)  -- from the region; { n }
+ *   s:sftp_fclose(chan, handle)
+ *
  * **The connection's bytes never reach the program.** The kit calls the
  * connection's own `read` and `write`, as the TLS Kit does, so what is
  * encrypted goes from the Network Kit to the SSH Kit inside C, and the
@@ -65,6 +83,7 @@
 #include "ssh.h"
 #include "sshkeyproto.h"
 #include "sftp.h"
+#include "sftp_client.h"
 
 #define SSH_MT "kosmos.ssh"
 
@@ -103,6 +122,7 @@ struct lssh {
     size_t region_size;
     size_t write_at;        /* the next WRITE's place in it, this pump */
     struct sftp_chan *sftp[SSH_CHANNELS];
+    struct csftp *csftp[SSH_CHANNELS];  /* a client's SFTP channels (T1) */
     char key_name[SSHKEY_NAME_MAX];
     uint8_t key[32];        /* the key that was let in, told USED once it signs in */
     /* A client's: the server's key as this machine knows it, if it does. */
@@ -463,6 +483,548 @@ static void sftp_request(void *ctx, const struct sftp_req *q)
     lua_rawseti(L, s->events, (lua_Integer)lua_rawlen(L, s->events) + 1);
 }
 
+/* ---- SFTP's client (T1) -------------------------------------------------- */
+
+/*
+ * One per channel the program opened with `s:sftp()`. A request from Lua
+ * is an operation (`struct cop`), which may be several SFTP requests in a
+ * row - a listing is OPENDIR, READDIRs until EOF, and CLOSE - and is
+ * answered once, as a `sftp_reply` event from `s:pump()`. Reads land in
+ * the program's region and writes are sent from it (`sftpc_fetch`,
+ * `sftpc_put`), so a file's bytes never become a Lua string.
+ */
+static struct lssh *check_ssh(lua_State *L);
+
+enum { COP_SIMPLE, COP_OPEN, COP_LIST, COP_JOB };
+
+struct cop {
+    int used;
+    int kind;
+    const char *op;             /* the event's `op` */
+    lua_Integer lid;            /* the id the program was handed */
+    int list;                   /* COP_LIST: the entries, in the registry */
+    int listing;                /* COP_LIST: past OPENDIR, the handle is open */
+    int closing;                /* COP_LIST: CLOSE sent */
+    int err;                    /* COP_LIST: what went wrong before CLOSE */
+    uint8_t h[SFTPC_HANDLE_MAX];
+    size_t hn;
+    struct sftpc_job job;
+};
+
+struct csftp {
+    struct sftpc c;
+    struct lssh *s;
+    uint32_t chan;
+    uint8_t *buf;               /* SFTPC_BUF_MIN, for replies other than DATA */
+    uint8_t *q;                 /* what the channel's window has not taken */
+    size_t q_n, q_cap;
+    int lost;                   /* a queue that could not grow: the end */
+    lua_Integer next_lid;
+    struct cop op[SFTPC_SLOTS];
+};
+
+static void csftp_flush(struct csftp *f)
+{
+    size_t at = 0;
+    while (at < f->q_n && f->s->pending_n < PENDING_MOST) {
+        long took = ssh_conn_write(&f->s->c, f->chan, f->q + at, f->q_n - at, 0);
+        if (took <= 0)
+            break;
+        at += (size_t)took;
+    }
+    memmove(f->q, f->q + at, f->q_n - at);
+    f->q_n -= at;
+}
+
+static void csftp_send(void *ctx, const uint8_t *b, size_t n)
+{
+    struct csftp *f = ctx;
+    if (f->lost)
+        return;
+    if (!f->q_n && f->s->pending_n < PENDING_MOST) {
+        long took = ssh_conn_write(&f->s->c, f->chan, b, n, 0);
+        if (took > 0) {
+            b += took;
+            n -= (size_t)took;
+        }
+    }
+    if (!n)
+        return;
+    if (f->q_cap - f->q_n < n) {
+        size_t cap = (f->q_n + n) * 2;
+        uint8_t *p = realloc(f->q, cap);
+        if (!p) {
+            /* A hole in the stream would be read as other requests. */
+            f->lost = 1;
+            ssh_conn_close(&f->s->c, f->chan);
+            return;
+        }
+        f->q = p;
+        f->q_cap = cap;
+    }
+    memcpy(f->q + f->q_n, b, n);
+    f->q_n += n;
+}
+
+static size_t csftp_room(void *ctx)
+{
+    struct csftp *f = ctx;
+    if (f->q_n || f->s->pending_n >= PENDING_MOST)
+        return 0;
+    return ssh_conn_room(&f->s->c, f->chan);
+}
+
+static const char *kind_of(uint32_t permissions)
+{
+    switch (permissions & 0170000) {
+    case 0100000: return "file";
+    case 0040000: return "directory";
+    case 0120000: return "link";
+    default:      return "other";
+    }
+}
+
+/* Attributes into the table on top of the stack, the names `attrs_of`
+ * reads on the server's side. */
+static void set_attrs(lua_State *L, const struct sftpc_attrs *a)
+{
+    if (a->flags & SFTPC_ATTR_SIZE)
+        set_int(L, "size", (lua_Integer)a->size);
+    if (a->flags & SFTPC_ATTR_PERMISSIONS) {
+        set_int(L, "permissions", a->permissions & 07777);
+        lua_pushstring(L, kind_of(a->permissions));
+        lua_setfield(L, -2, "kind");
+    }
+    if (a->flags & SFTPC_ATTR_ACMODTIME) {
+        set_int(L, "mtime", a->mtime);
+        set_int(L, "atime", a->atime);
+    }
+}
+
+static void cop_free(struct csftp *f, struct cop *o)
+{
+    if (o->list != LUA_NOREF && o->list != 0)
+        luaL_unref(f->s->L, LUA_REGISTRYINDEX, o->list);
+    memset(o, 0, sizeof *o);
+}
+
+/* The event for a finished operation, on top of the stack when there is a
+ * list to put it in; NULL when there is not (the program is not pumping). */
+static int cop_event(struct csftp *f, struct cop *o, int err, const char *msg, size_t msg_n)
+{
+    struct lssh *s = f->s;
+    lua_State *L = s->L;
+    if (!s->events)
+        return 0;
+    lua_createtable(L, 0, 8);
+    lua_pushstring(L, "sftp_reply");
+    lua_setfield(L, -2, "type");
+    set_int(L, "chan", f->chan);
+    set_int(L, "id", o->lid);
+    lua_pushstring(L, o->op);
+    lua_setfield(L, -2, "op");
+    lua_pushboolean(L, err == SFTPC_OK);
+    lua_setfield(L, -2, "ok");
+    if (err != SFTPC_OK) {
+        lua_pushstring(L, sftpc_error_text(err));
+        lua_setfield(L, -2, "error");
+        set_int(L, "code", err);
+        if (msg && msg_n)
+            set_str(L, "says", msg, msg_n);     /* the server's own line */
+    }
+    return 1;
+}
+
+static void cop_push(struct csftp *f)
+{
+    lua_State *L = f->s->L;
+    lua_rawseti(L, f->s->events, (lua_Integer)lua_rawlen(L, f->s->events) + 1);
+}
+
+/* A listing's next step, after its handle is open: READDIR, or CLOSE once
+ * the names are all in or something failed. */
+static void list_next(struct csftp *f, struct cop *o)
+{
+    long id;
+    if (!o->err && !o->closing)
+        id = sftpc_readdir(&f->c, o->h, o->hn, o);
+    else {
+        o->closing = 1;
+        id = sftpc_close(&f->c, o->h, o->hn, o);
+    }
+    if (id < 0) {
+        /* Not even asked: the conversation is over. */
+        if (cop_event(f, o, (int)id, NULL, 0))
+            cop_push(f);
+        cop_free(f, o);
+    }
+}
+
+static void list_names(struct csftp *f, struct cop *o, const struct sftpc_reply *r)
+{
+    lua_State *L = f->s->L;
+    struct sftpc_names it = r->names;
+    struct sftpc_entry e;
+    lua_rawgeti(L, LUA_REGISTRYINDEX, o->list);
+    while (sftpc_names_next(&it, &e)) {
+        if ((e.name_n == 1 && e.name[0] == '.') ||
+            (e.name_n == 2 && e.name[0] == '.' && e.name[1] == '.'))
+            continue;
+        lua_createtable(L, 0, 6);
+        set_str(L, "name", e.name, e.name_n);
+        set_attrs(L, &e.attrs);
+        lua_rawseti(L, -2, (lua_Integer)lua_rawlen(L, -2) + 1);
+    }
+    lua_pop(L, 1);
+}
+
+static void csftp_reply(void *ctx, const struct sftpc_reply *r)
+{
+    struct csftp *f = ctx;
+    struct lssh *s = f->s;
+    lua_State *L = s->L;
+    struct cop *o = r->tag;
+
+    if (r->req == SFTP_VERSION) {
+        if (!s->events)
+            return;
+        lua_createtable(L, 0, 6);
+        lua_pushstring(L, "sftp_ready");
+        lua_setfield(L, -2, "type");
+        set_int(L, "chan", f->chan);
+        set_int(L, "read", f->c.io_read);
+        set_int(L, "write", f->c.io_write);
+        lua_pushboolean(L, (f->c.ext & SFTPC_EXT_POSIX_RENAME) != 0);
+        lua_setfield(L, -2, "replaces");
+        cop_push(f);
+        return;
+    }
+    if (r->req == 0) {
+        if (!s->events)
+            return;
+        lua_createtable(L, 0, 3);
+        lua_pushstring(L, "sftp_ended");
+        lua_setfield(L, -2, "type");
+        set_int(L, "chan", f->chan);
+        lua_pushstring(L, sftpc_error_text(r->err));
+        lua_setfield(L, -2, "error");
+        cop_push(f);
+        return;
+    }
+    if (!o || !o->used)
+        return;
+
+    if (o->kind == COP_LIST) {
+        if (!o->listing) {                      /* OPENDIR answered */
+            if (r->err) {
+                if (cop_event(f, o, r->err, r->msg, r->msg_n))
+                    cop_push(f);
+                cop_free(f, o);
+                return;
+            }
+            memcpy(o->h, r->handle, r->handle_n);
+            o->hn = r->handle_n;
+            o->listing = 1;
+            lua_createtable(L, 0, 0);
+            o->list = luaL_ref(L, LUA_REGISTRYINDEX);
+            list_next(f, o);
+            return;
+        }
+        if (!o->closing) {                      /* READDIR answered */
+            if (r->err == SFTPC_OK)
+                list_names(f, o, r);
+            else if (r->err != SFTPC_EOF)
+                o->err = r->err;
+            else
+                o->closing = 1;
+            if (r->err)
+                o->closing = 1;
+            list_next(f, o);
+            return;
+        }
+        /* CLOSE answered: the listing, or what stopped it. */
+        int err = o->err ? o->err : r->err;
+        if (cop_event(f, o, err, r->msg, r->msg_n)) {
+            if (err == SFTPC_OK) {
+                lua_rawgeti(L, LUA_REGISTRYINDEX, o->list);
+                lua_setfield(L, -2, "entries");
+            }
+            cop_push(f);
+        }
+        cop_free(f, o);
+        return;
+    }
+
+    if (cop_event(f, o, r->err, r->msg, r->msg_n)) {
+        if (r->err == SFTPC_OK) {
+            if (o->kind == COP_OPEN)
+                set_str(L, "handle", r->handle, r->handle_n);
+            else if (o->kind == COP_JOB)
+                set_int(L, "n", (lua_Integer)r->data_n);
+            else if (r->req == SFTP_STAT || r->req == SFTP_LSTAT || r->req == SFTP_FSTAT)
+                set_attrs(L, &r->attrs);
+            else if (r->req == SFTP_REALPATH) {
+                struct sftpc_names it = r->names;
+                struct sftpc_entry e;
+                if (sftpc_names_next(&it, &e))
+                    set_str(L, "path", e.name, e.name_n);
+            }
+        }
+        cop_push(f);
+    }
+    cop_free(f, o);
+}
+
+static void csftp_free(struct lssh *s, uint32_t chan)
+{
+    struct csftp *f = s->csftp[chan];
+    if (!f)
+        return;
+    for (int i = 0; i < SFTPC_SLOTS; i++)
+        if (f->op[i].used)
+            cop_free(f, &f->op[i]);
+    free(f->buf);
+    free(f->q);
+    free(f);
+    s->csftp[chan] = NULL;
+}
+
+/* `s:sftp()`: a session asking for the `sftp` subsystem; its channel. The
+ * `sftp_ready` event says when requests may be made. */
+static int l_sftp(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    struct csftp *f;
+    if (s->c.role != SSH_CLIENT)
+        return luaL_error(L, "SFTP's client is a client's");
+    f = calloc(1, sizeof *f);
+    if (!f || !(f->buf = malloc(SFTPC_BUF_MIN))) {
+        free(f);
+        lua_pushnil(L);
+        lua_pushstring(L, "no memory for SFTP");
+        return 2;
+    }
+    s->L = L;
+    int chan = ssh_conn_open_subsystem(&s->c, "sftp");
+    flush(s);
+    if (chan < 0) {
+        free(f->buf);
+        free(f);
+        lua_pushnil(L);
+        lua_pushstring(L, "no channel free");
+        return 2;
+    }
+    f->s = s;
+    f->chan = (uint32_t)chan;
+    s->csftp[chan] = f;
+    lua_pushinteger(L, chan);
+    return 1;
+}
+
+static struct csftp *csftp_arg(lua_State *L, struct lssh *s)
+{
+    lua_Integer chan = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, chan >= 0 && chan < SSH_CHANNELS && s->csftp[chan], 2,
+                  "no SFTP client on that channel");
+    s->L = L;
+    return s->csftp[chan];
+}
+
+static struct cop *cop_new(struct csftp *f, int kind, const char *op)
+{
+    for (int i = 0; i < SFTPC_SLOTS; i++)
+        if (!f->op[i].used) {
+            struct cop *o = &f->op[i];
+            memset(o, 0, sizeof *o);
+            o->used = 1;
+            o->kind = kind;
+            o->op = op;
+            o->list = LUA_NOREF;
+            o->lid = ++f->next_lid;
+            return o;
+        }
+    return NULL;
+}
+
+/* A request made: the operation's id, or nil and why. */
+static int cop_asked(lua_State *L, struct csftp *f, struct cop *o, long id)
+{
+    flush(f->s);
+    if (id < 0) {
+        cop_free(f, o);
+        lua_pushnil(L);
+        lua_pushstring(L, sftpc_error_text((int)id));
+        return 2;
+    }
+    lua_pushinteger(L, o->lid);
+    return 1;
+}
+
+static int no_op(lua_State *L)
+{
+    lua_pushnil(L);
+    lua_pushstring(L, sftpc_error_text(SFTPC_BUSY));
+    return 2;
+}
+
+/* The path at `at`, refused past what SFTP is sent. */
+static const char *path_arg(lua_State *L, int at, size_t *n)
+{
+    const char *p = luaL_checklstring(L, at, n);
+    luaL_argcheck(L, *n <= SFTPC_PATH_MAX, at, "a path of 4096 bytes at most");
+    return p;
+}
+
+static const uint8_t *handle_arg(lua_State *L, int at, size_t *n)
+{
+    const char *h = luaL_checklstring(L, at, n);
+    luaL_argcheck(L, *n > 0 && *n <= SFTPC_HANDLE_MAX, at, "not a handle");
+    return (const uint8_t *)h;
+}
+
+/* realpath, stat, lstat, mkdir, rmdir, remove: one path each. */
+static int path_op(lua_State *L, const char *op)
+{
+    struct lssh *s = check_ssh(L);
+    struct csftp *f = csftp_arg(L, s);
+    size_t n;
+    const char *path = path_arg(L, 3, &n);
+    struct cop *o = cop_new(f, COP_SIMPLE, op);
+    long id;
+    if (!o)
+        return no_op(L);
+    if (!strcmp(op, "realpath"))
+        id = sftpc_realpath(&f->c, path, n, o);
+    else if (!strcmp(op, "stat"))
+        id = sftpc_stat(&f->c, path, n, lua_toboolean(L, 4), o);
+    else if (!strcmp(op, "mkdir")) {
+        struct sftpc_attrs a = { SFTPC_ATTR_PERMISSIONS, 0, 0, 0, 0755, 0, 0 };
+        id = sftpc_mkdir(&f->c, path, n, &a, o);
+    } else if (!strcmp(op, "rmdir"))
+        id = sftpc_rmdir(&f->c, path, n, o);
+    else
+        id = sftpc_remove(&f->c, path, n, o);
+    return cop_asked(L, f, o, id);
+}
+
+/* `s:sftp_realpath(chan, path)`: { path = } */
+static int l_sftp_realpath(lua_State *L) { return path_op(L, "realpath"); }
+/* `s:sftp_stat(chan, path [, nofollow])`: { size, kind, permissions, mtime, atime } */
+static int l_sftp_stat(lua_State *L)     { return path_op(L, "stat"); }
+static int l_sftp_mkdir(lua_State *L)    { return path_op(L, "mkdir"); }
+static int l_sftp_rmdir(lua_State *L)    { return path_op(L, "rmdir"); }
+static int l_sftp_remove(lua_State *L)   { return path_op(L, "remove"); }
+
+/* `s:sftp_rename(chan, from, to [, replace])`: `replace` asks for
+ * posix-rename@openssh.com, which replaces what is at `to`. */
+static int l_sftp_rename(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    struct csftp *f = csftp_arg(L, s);
+    size_t fn, tn;
+    const char *from = path_arg(L, 3, &fn), *to = path_arg(L, 4, &tn);
+    struct cop *o = cop_new(f, COP_SIMPLE, "rename");
+    if (!o)
+        return no_op(L);
+    return cop_asked(L, f, o, sftpc_rename(&f->c, from, fn, to, tn, lua_toboolean(L, 5), o));
+}
+
+/* `s:sftp_setdate(chan, path, mtime)`: the file's date, its access the same. */
+static int l_sftp_setdate(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    struct csftp *f = csftp_arg(L, s);
+    size_t n;
+    const char *path = path_arg(L, 3, &n);
+    lua_Integer t = luaL_checkinteger(L, 4);
+    luaL_argcheck(L, t >= 0 && t <= 0xffffffffll, 4, "a date SFTP v3 cannot hold");
+    struct sftpc_attrs a = { SFTPC_ATTR_ACMODTIME, 0, 0, 0, 0, (uint32_t)t, (uint32_t)t };
+    struct cop *o = cop_new(f, COP_SIMPLE, "setdate");
+    if (!o)
+        return no_op(L);
+    return cop_asked(L, f, o, sftpc_setstat(&f->c, path, n, &a, o));
+}
+
+/* `s:sftp_list(chan, path)`: { entries = { { name, size, kind, mtime, ... } } },
+ * without "." and "..". */
+static int l_sftp_list(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    struct csftp *f = csftp_arg(L, s);
+    size_t n;
+    const char *path = path_arg(L, 3, &n);
+    struct cop *o = cop_new(f, COP_LIST, "list");
+    if (!o)
+        return no_op(L);
+    return cop_asked(L, f, o, sftpc_opendir(&f->c, path, n, o));
+}
+
+/* `s:sftp_fopen(chan, path, mode)`: "r"; "w", made or emptied; "rw", made
+ * when missing and kept when not, for a copy taken up again. { handle = } */
+static int l_sftp_fopen(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    struct csftp *f = csftp_arg(L, s);
+    size_t n;
+    const char *path = path_arg(L, 3, &n);
+    const char *mode = luaL_optstring(L, 4, "r");
+    uint32_t flags;
+    struct sftpc_attrs a = { SFTPC_ATTR_PERMISSIONS, 0, 0, 0, 0644, 0, 0 };
+    if (!strcmp(mode, "r"))
+        flags = SFTP_FXF_READ;
+    else if (!strcmp(mode, "w"))
+        flags = SFTP_FXF_WRITE | SFTP_FXF_CREAT | SFTP_FXF_TRUNC;
+    else if (!strcmp(mode, "rw"))
+        flags = SFTP_FXF_READ | SFTP_FXF_WRITE | SFTP_FXF_CREAT;
+    else
+        return luaL_argerror(L, 4, "\"r\", \"w\" or \"rw\"");
+    struct cop *o = cop_new(f, COP_OPEN, "fopen");
+    if (!o)
+        return no_op(L);
+    return cop_asked(L, f, o, sftpc_open(&f->c, path, n, flags,
+                                         flags & SFTP_FXF_CREAT ? &a : NULL, o));
+}
+
+static int l_sftp_fclose(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    struct csftp *f = csftp_arg(L, s);
+    size_t hn;
+    const uint8_t *h = handle_arg(L, 3, &hn);
+    struct cop *o = cop_new(f, COP_SIMPLE, "fclose");
+    if (!o)
+        return no_op(L);
+    return cop_asked(L, f, o, sftpc_close(&f->c, h, hn, o));
+}
+
+/* `s:sftp_read(chan, handle, offset, at, n)`: the file from `offset` into
+ * the region at `at`, `n` bytes, many READs in flight; { n = } is what
+ * landed, fewer at the file's end. `s:sftp_write` the same the other way. */
+static int job_op(lua_State *L, int put)
+{
+    struct lssh *s = check_ssh(L);
+    struct csftp *f = csftp_arg(L, s);
+    size_t hn;
+    const uint8_t *h = handle_arg(L, 3, &hn);
+    lua_Integer offset = luaL_checkinteger(L, 4);
+    lua_Integer at = luaL_checkinteger(L, 5), n = luaL_checkinteger(L, 6);
+    luaL_argcheck(L, offset >= 0, 4, "an offset in the file");
+    luaL_argcheck(L, s->region, 5, "no region: s:sftp_region first");
+    luaL_argcheck(L, at >= 0 && n > 0 && (lua_Unsigned)at <= s->region_size &&
+                  (lua_Unsigned)n <= s->region_size - (size_t)at, 6, "outside the region");
+    struct cop *o = cop_new(f, COP_JOB, put ? "write" : "read");
+    if (!o)
+        return no_op(L);
+    int e = put ? sftpc_put(&f->c, &o->job, h, hn, (uint64_t)offset, s->region + at,
+                            (size_t)n, o)
+                : sftpc_fetch(&f->c, &o->job, h, hn, (uint64_t)offset, s->region + at,
+                              (size_t)n, o);
+    return cop_asked(L, f, o, e ? e : 0);
+}
+
+static int l_sftp_read(lua_State *L)  { return job_op(L, 0); }
+static int l_sftp_write(lua_State *L) { return job_op(L, 1); }
+
 static int on_event(void *ctx, const struct ssh_event *ev)
 {
     struct lssh *s = ctx;
@@ -503,7 +1065,18 @@ static int on_event(void *ctx, const struct ssh_event *ev)
         record(s, ev);
         return 1;
     }
+    case SSH_EV_OPEN:
+        record(s, ev);
+        if (s->csftp[ev->chan]) {
+            struct csftp *f = s->csftp[ev->chan];
+            sftpc_init(&f->c, f->buf, SFTPC_BUF_MIN, csftp_send, csftp_room, csftp_reply, f);
+        }
+        return 0;
     case SSH_EV_DATA:
+        if (s->csftp[ev->chan] && !ev->ext) {
+            sftpc_input(&s->csftp[ev->chan]->c, ev->data, ev->n);
+            return 0;
+        }
         if (s->sftp[ev->chan]) {
             struct sftp_got g = { s, ev->chan };
             if (sftp_take(&s->sftp[ev->chan]->in, ev->data, ev->n, sftp_request, &g))
@@ -513,6 +1086,11 @@ static int on_event(void *ctx, const struct ssh_event *ev)
         record(s, ev);
         return 0;
     case SSH_EV_WRITABLE:
+        if (s->csftp[ev->chan]) {
+            csftp_flush(s->csftp[ev->chan]);
+            sftpc_resume(&s->csftp[ev->chan]->c);
+            return 0;
+        }
         if (s->sftp[ev->chan]) {
             sftp_flush(s, ev->chan);
             return 0;
@@ -521,6 +1099,10 @@ static int on_event(void *ctx, const struct ssh_event *ev)
         return 0;
     case SSH_EV_CLOSE:
         sftp_free(s, ev->chan);
+        if (s->csftp[ev->chan]) {
+            sftpc_end(&s->csftp[ev->chan]->c, "the channel closed");
+            csftp_free(s, ev->chan);
+        }
         record(s, ev);
         return 0;
     default:
@@ -644,8 +1226,15 @@ static int l_pump(lua_State *L)
     s->events = 2;
     s->write_at = READ_AREA;
     flush(s);
-    for (uint32_t id = 0; id < SSH_CHANNELS; id++)
+    for (uint32_t id = 0; id < SSH_CHANNELS; id++) {
         sftp_flush(s, id);
+        if (s->csftp[id]) {
+            /* A client's writes held back for room go on, now there may be. */
+            csftp_flush(s->csftp[id]);
+            sftpc_resume(&s->csftp[id]->c);
+        }
+    }
+    flush(s);
     while (!s->ended) {
         size_t n = 0;
         /* WRITEs' data lies in the region until the program has written
@@ -831,8 +1420,12 @@ static int l_gc(lua_State *L)
     }
     free(s->pending);
     s->pending = NULL;
-    for (uint32_t id = 0; id < SSH_CHANNELS; id++)
+    s->L = L;
+    s->events = 0;
+    for (uint32_t id = 0; id < SSH_CHANNELS; id++) {
         sftp_free(s, id);
+        csftp_free(s, id);
+    }
     memset(&s->c, 0, sizeof s->c);      /* the session's keys with it */
     return 0;
 }
@@ -1258,6 +1851,19 @@ void kosmos_ssh_kit(lua_State *L)
         { "sftp_data",   l_sftp_data },
         { "sftp_attrs",  l_sftp_attrs },
         { "sftp_name",   l_sftp_name },
+        { "sftp",          l_sftp },
+        { "sftp_realpath", l_sftp_realpath },
+        { "sftp_stat",     l_sftp_stat },
+        { "sftp_list",     l_sftp_list },
+        { "sftp_mkdir",    l_sftp_mkdir },
+        { "sftp_rmdir",    l_sftp_rmdir },
+        { "sftp_remove",   l_sftp_remove },
+        { "sftp_rename",   l_sftp_rename },
+        { "sftp_setdate",  l_sftp_setdate },
+        { "sftp_fopen",    l_sftp_fopen },
+        { "sftp_fclose",   l_sftp_fclose },
+        { "sftp_read",     l_sftp_read },
+        { "sftp_write",    l_sftp_write },
         { NULL, NULL }
     };
     if (luaL_newmetatable(L, SSH_MT)) {

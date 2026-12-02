@@ -14047,6 +14047,14 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   Gmail and Outlook as R6 for Release 1. The kit gains choosing several in
   `ui.list` and rows its owner draws. N2-N5 folded in as the document's
   table says. After Remote Terminal and Transfer.
+- DONE 0.12.205: **Remote Terminal's R1 core** (`remoteterm.lua`,
+  `remotehosts.lua`, `knownhosts.lua`, `x86-remoteterm`, 54 checks) and
+  **Transfer's T1**, SFTP's client half in the SSH Kit (`sftp_client.c`,
+  184 checks in `test_ssh.c` against the Mac's `sftp-server`). Left of R1:
+  Remember in Passwords and key sign-in (a keyring `sshclient` door),
+  keepalive, scrollback, the SSH Kit's bytes straight to the VT Kit,
+  `termview.lua` so the grid is not a second copy of Terminal's, Copy and
+  Log to File, and its own icon (it borrows `connect`).
 - **Remote Terminal - an SSH client in a window** (`docs/sshclient.md`,
   `sshclient.html`, `sshclient-architecture.png`; agreed 2 December 2026,
   every decision as recommended). Diego: "create a ssh client app,
