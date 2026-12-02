@@ -14035,6 +14035,26 @@ copied a phone's home grid and shade, and was redrawn the same hour.
 
 ### Smaller, and wanted
 
+- **DONE in 0.12.203 - Network's Add from file... ran no panel.** Found on
+  the M700 on 2 December 2026: the Open panel opened, never drew, took no
+  events, and the window manager closed it as not responding, Network
+  with it. `panel.open` hands back its window for the caller to run, and
+  Network's `choose_file` alone of twenty callers dropped it.
+  `x86-vpnwin` now presses the button, and a second probe
+  (`tools/vpnwin_panel.lua`) presses the panel's Cancel.
+- **A press that closes its window.** A scripted press (`automate.lua`,
+  `window:property_reply`) on a button that closes its own window - Cancel,
+  Close, a sheet's OK - is never answered: `win:close` destroys the
+  endpoint before the reply leaves, the caller hears "the endpoint was
+  destroyed", looks the name up again and reports "no such path". The
+  press worked and the automation says it failed. The window should
+  answer first and close after (`window:soon`, or the close held until the
+  reply is sent). A kit change, so the whole gate.
+- **The first-person sheet on a machine with no disk.** With `/Home` in
+  memory (the M700, 2 December 2026, given the wrong command line) the
+  sheet asks for a name and a password and only then says "This machine
+  has no disk to keep a password on". It should say so first, and offer
+  Not Now alone.
 - **TRIED AND DROPPED on 13 October - a graph as squares, like a meter's
   lights.** Built and shown on the M700, where a Monitor column is two
   pixels wide and the squares read as dots; Diego: "keep the graphs are

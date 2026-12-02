@@ -33,3 +33,9 @@ for _ = 1, 60 do
 end
 
 say("asked on")
+
+-- **Add from file...** opens the Open panel. The press answers once the
+-- panel is closed, which `vpnwin_panel.lua` does with Cancel - so this
+-- line is said only if the panel's loop ran (the M700, 2 December 2026).
+sys.sleep(200)
+try("press Add from file... and the panel closed", net:press("Add from file..."))

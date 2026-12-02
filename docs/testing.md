@@ -46623,3 +46623,28 @@ manner of macOS's About, and the Packages window redrawn.
   frame; it waits for the paint now. None of the three was something a
   check read, which is why the pictures are looked at.
 
+
+## 18.1106 Network's Add from file..., and the panel it dropped
+
+0.12.203. On the M700, Network's VPN page: Add from file... opened the
+Open panel, which never drew. The window manager's log said it all: "shown
+before it had drawn", then "is not collecting its events" as the pointer
+moved over it, then closed as not responding, and Network went with it.
+
+`panel.open` hands back its window, and the caller runs it. Twenty
+callers do; Network's `choose_file` alone dropped the window, so nothing
+ran its loop. One line.
+
+The gate missed it because `x86-vpnwin` opened Network on the file and
+never pressed the button. It presses it now, and a second probe started
+with the desktop (`tools/vpnwin_panel.lua`) waits for the panel and
+presses its Cancel - which only a running panel can answer. The press on
+Add from file... answers once the panel has closed, and both lines are
+waited for. 17 checks, 82 s. **Control**: the line taken out, the suite
+hangs on the panel and the gate stops it at 180 s.
+
+The probe found a second thing on the way: a scripted press on a button
+that closes its own window is never answered - the endpoint goes before
+the reply - so the press reports "no such path" although it worked. The
+probe judges Cancel by the panel being gone; the kit's fix is on the
+roadmap (*A press that closes its window*).

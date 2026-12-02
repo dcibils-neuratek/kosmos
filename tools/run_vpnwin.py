@@ -19,6 +19,9 @@ each control by its name through the automations' library:
   - its **switch** on: `wgd` up, a handshake with the server, and the
     Network page saying Connected;
   - **the Deskbar's key filled**, beside the network's;
+  - **Add from file...** opening the Open panel and the panel answering -
+    a second probe (`vpnwin_panel.lua`) presses its Cancel - which it did
+    not on the M700 on 2 December 2026, Network never running its loop;
   - and, once the machine is off, the disk read here: the copy kept in
     `/Home/Preferences/VPN` has the server and no private key, and the
     keyring's file is not the `.conf`'s key in the clear.
@@ -43,6 +46,7 @@ import scratch                                              # noqa: E402
 LUA = os.path.join(ROOT, "build", "host", "lua")
 KFS = os.path.join(HERE, "kfs.lua")
 PROBE = os.path.join(HERE, "vpnwin_probe.lua")
+PANEL = os.path.join(HERE, "vpnwin_panel.lua")
 
 
 def kfs(*words):
@@ -93,13 +97,15 @@ def main():
             "",
         ]))
 
-    # The probe starts with the desktop, as a person's own startup item does.
+    # The probe starts with the desktop, as a person's own startup item does,
+    # and beside it the hand at the Open panel (`vpnwin_panel.lua`).
     startup = os.path.join(work, "startup")
     with open(startup, "w") as f:
-        f.write('-- kosmos: table\n{ items = { "/Home/vpnwin_probe.lua" } }\n')
+        f.write('-- kosmos: table\n{ items = { "/Home/vpnwin_probe.lua", "/Home/vpnwin_panel.lua" } }\n')
 
     kfs("put", disk, conf, "/Home/Downloads/provider.conf")
     kfs("put", disk, PROBE, "/Home/vpnwin_probe.lua")
+    kfs("put", disk, PANEL, "/Home/vpnwin_panel.lua")
     kfs("put", disk, startup, "/Home/Preferences/startup")
 
     peer_port = random.randint(30000, 39999)
@@ -153,6 +159,10 @@ def main():
         guest.wait_for("wgd: up, a session with the server", "wgd up")
         guest.wait_for("network: vpn provider up", "the page saying it is up")
         guest.wait_for("deskbar: vpn vpn", "the Deskbar's key, filled")
+        # Add from file...: the Open panel run, so the hand at it can press
+        # Cancel - and the press that opened it answered after.
+        guest.wait_for("vpnwin: done press Cancel in the panel", "the Open panel answering")
+        guest.wait_for("vpnwin: done press Add from file...", "Add from file... answered")
     except Exception as e:                      # noqa: BLE001 - said below
         fails.append("the window did not get there: %s: %s"
                      % (type(e).__name__, str(e).splitlines()[0]))

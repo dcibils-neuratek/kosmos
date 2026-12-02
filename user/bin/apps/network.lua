@@ -479,12 +479,18 @@ local function add_from(path)
   print("network: vpn file read, " .. conf.host .. ":" .. conf.port .. ", " .. through(conf))
 end
 
+-- The panel hands back its window and the caller runs it, as every other
+-- caller does: dropped, nothing collected its events, it never drew, and
+-- the window manager closed it as not answering - Network with it (the
+-- M700, 2 December 2026).
 local function choose_file()
-  use("/Kosmos/Libraries/panel.lua").open{
+  local chooser = use("/Kosmos/Libraries/panel.lua").open{
     start = "/Home/Downloads", title = "Add a VPN from its file",
     filter = function(n) return n:lower():match("%.conf$") end,
     on_choose = function(path) add_from(path) end,
   }
+
+  if chooser then chooser:run() end
 end
 
 --

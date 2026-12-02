@@ -6876,11 +6876,15 @@ x86-usb-image: x86-build $(HOSTDIR)/lua $(EFI_LOADER)
 	@# **Its symbols, beside it** (`tools/profile_report.py`): a profile taken
 	@# on the machine names its addresses from exactly these, and a rebuild
 	@# after the stick was made would name them wrongly. The system's image,
-	@# the kernel and the installed applications, unstripped.
+	@# the kernel and the installed applications, unstripped. **Cloned, on
+	@# a Mac** (`cp -c`, APFS's clonefile): a copy cost 3.1 GB a stick, and
+	@# a clone costs nothing until the build rewrites the file it came
+	@# from; elsewhere `cp -c` fails and it is a plain copy.
 	@S=$(USB_IMG:.img=.symbols); rm -rf $$S && mkdir -p $$S && \
-	cp $(X86_BUILD)/kosmos.elf $$S/kernel.elf && \
-	cp $$($(MAKE) --no-print-directory -s ARCH=x86_64 FULL=$(FULL) ubuild-path)/init.elf $$S/init.elf && \
-	for a in build/user-x86_64/apps/*.elf; do [ -f "$$a" ] && cp "$$a" $$S/; done; \
+	cp -c $(X86_BUILD)/kosmos.elf $$S/kernel.elf 2>/dev/null || cp $(X86_BUILD)/kosmos.elf $$S/kernel.elf; \
+	i=$$($(MAKE) --no-print-directory -s ARCH=x86_64 FULL=$(FULL) ubuild-path)/init.elf; \
+	cp -c $$i $$S/init.elf 2>/dev/null || cp $$i $$S/init.elf; \
+	for a in build/user-x86_64/apps/*.elf; do [ -f "$$a" ] && { cp -c "$$a" $$S/ 2>/dev/null || cp "$$a" $$S/; }; done; \
 	echo "its symbols, for a profile taken on it: $$S"
 
 # **The M700 from here, by Telnet** (`tools/kosmos_telnet.py`): a profile

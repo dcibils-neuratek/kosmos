@@ -392,7 +392,7 @@ suite("x86-lockpage", "core", [WM, KEYRING, "kit:crypto", "program:locktest", "a
       "run_lockpage.py: Preferences' Lock page - Change, signing in at boot, Measure, Remove, by the pointer")
 suite("x86-vpnwin", "core", [NET, KEYRING, WM, SHELL, "server:wgd", "kit:wireguard", "lib:vpn.lua",
                              "lib:wgconf.lua", "lib:indicators.lua", "lib:automate.lua",
-                             "app:network", "files:tools/vpnwin_probe.lua",
+                             "app:network", "files:tools/vpnwin_probe.lua", "files:tools/vpnwin_panel.lua",
                              "files:tools/run_vpn.py", "files:tools/wgpeer/*", "files:tools/run_udp.py"],
       "run_vpnwin.py: Network's VPN page - a provider's file added, switched on, the Deskbar's key")
 suite("x86-mdns", "core", [NET, "server:mdnsd", "program:mdns", "lib:mdns.lua", "program:sharing",
