@@ -46809,3 +46809,34 @@ allowed: WHPX falling back to TCG, gtk, dsound, and QMP over TCP.
 a local server through resume, 416, a redirect, a stall, a wrong size and
 a wrong sum. Nothing has run on Windows: the window, QEMU's log file being
 read while QEMU writes it, and Kosmos under WHPX are the T14's first try.
+
+## 18.1113 Every ARM suite, the first time since 14 October
+
+`make test ARM=1`, 2 December 2026: 258 suites in 1468 s, both boards. The
+first attempt stopped at the link: Mesa's JIT names four half-float
+routines (`__extendhfsf2` and the rest) that AArch64's libgcc refers to and
+never defines, since there the conversion is one FCVT. They are defined
+for AArch64 alone in `runtime/libc/halffloat-aarch64.c`, each compiled to
+that single instruction (objdump: no call).
+
+Then: 67 of the 75 ARM suites pass. The eight that do not:
+
+- `arm-mediakit`: AAC decodes to samples that differ from the Mac's in 3 of
+  40 lines - the same count and times, other bytes. FFmpeg's float path on
+  NEON against the host's; to be compared within a tolerance or found.
+- `arm-xml`: libxml2's `runtest` has 60 sections on Kosmos and 59 on the
+  Mac, the first difference "SVG parsing" where the Mac has "Catalog and
+  Threads". One section more on ARM.
+- `arm-jsc`: never run before; JavaScriptCore printed nothing at all.
+- `arm-sysmon`: 11 of 65 checks; pressing a column did not sort by it.
+- `arm-media`: hung, stopped at 349 s (it failed 4 of 46 on 10 November).
+- `arm-synth`: Groove's bar is not its title bar in Studio, as when ARM was
+  paused.
+- `arm-display-1` and `arm-display-4`: no cube face drawn, no replicant
+  green. Both passed in the morning's first look on a quiet Mac; under this
+  run's load they are to be run again alone before they count.
+
+x86 failures in the same run, all suites that passed today alone or in
+`make prepush`: `x86-jetski`, `x86-player`, `x86-usb-3`, `x86-film-load`
+(the last as in 18.1110's note). Two hundred and fifty-eight suites on ten
+cores is heavier than any gate before it.

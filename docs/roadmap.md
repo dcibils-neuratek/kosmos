@@ -14095,6 +14095,16 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   the serial line, which had stopped carrying the guest's lines. The
   gallery asks `log tile` by Telnet as well now, and the first picture
   since 20 November was taken.
+- **ARM back as a tested board** (2 December 2026, Diego: "how far are we
+  for compiling an arm version of kosmos?"): every ARM suite run for the
+  first time since 14 October, 67 of 75 passing once AArch64 had the
+  half-float routines Mesa's JIT names (`testing.md` 18.1113). Left:
+  `arm-jsc` (prints nothing), `arm-mediakit` (AAC samples differ),
+  `arm-xml` (a section more), `arm-sysmon` (sorting), `arm-media` (hangs),
+  `arm-synth` (Groove's bar), and `arm-display-1`/`-4` to be run alone.
+  Then what was only built for x86 without a hardware reason: JetSki,
+  the video player's image, Quake III and the LLM on lavapipe, packages,
+  and PCI on `virt`.
 - **The serial line goes quiet under load** (found 2 December 2026, by the
   above): with twenty-two windows starting, the x86 guest's serial output
   stops partway while the machine runs on and its log keeps everything.

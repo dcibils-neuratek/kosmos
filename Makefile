@@ -592,6 +592,7 @@ USER_LIBC := runtime/libc/string.c \
              runtime/libc/time.c \
              runtime/libc/setjmp-$(ARCH).S \
              runtime/libc/callstack-$(ARCH).S \
+             $(if $(filter aarch64,$(ARCH)),runtime/libc/halffloat-aarch64.c) \
              user/init/misc_user.c \
              user/init/clock_user.c \
              user/init/panic_user.c
