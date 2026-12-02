@@ -1,7 +1,8 @@
 // Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 //
 // A machine's settings, as `machine.json` keeps them. The defaults are
-// `run-kosmos-x86.sh`'s with no options, and a test holds them to it.
+// `run-kosmos-x86.sh`'s with no options, and a test holds them to it; an
+// AArch64 machine's are `run-kosmos-arm.sh`'s.
 
 import Foundation
 
@@ -48,11 +49,15 @@ public struct MachineSettings: Codable, Equatable, Sendable {
     }
 
     public enum Accelerator: String, Codable, CaseIterable, Sendable {
-        case automatic      // HVF on an Intel Mac, emulation otherwise
+        case automatic      // HVF when the machine is this Mac's own kind
         case emulation      // TCG always
     }
 
     public var name: String
+    /// Chosen when the machine is made and never changed after: the
+    /// applications installed on its /Home were built for it. A machine.json
+    /// from before there was a choice is x86-64, which is all there was.
+    public var architecture: Architecture = .x86_64
     public var memoryGB: Int = 4
     public var processors: Int = 4
     /// nil leaves the size to Kosmos, as the script does without `-r`.
@@ -81,6 +86,7 @@ public struct MachineSettings: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = MachineSettings(name: try c.decode(String.self, forKey: .name))
         name = d.name
+        architecture = try c.decodeIfPresent(Architecture.self, forKey: .architecture) ?? d.architecture
         memoryGB = try c.decodeIfPresent(Int.self, forKey: .memoryGB) ?? d.memoryGB
         processors = try c.decodeIfPresent(Int.self, forKey: .processors) ?? d.processors
         screen = try c.decodeIfPresent(ScreenSize.self, forKey: .screen)

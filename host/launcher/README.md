@@ -45,9 +45,13 @@ it with a double-click the first time. On macOS 14 and 15:
 After that it opens like any other application. On macOS 14 you can also
 Control-click it in the Finder and choose Open, then Open again.
 
-It runs on Apple silicon and Intel Macs, macOS 14 or newer. On Apple silicon
-Kosmos runs emulated, since every release is for x86-64: slower than the
-machine, and fast enough to use.
+It runs on Apple silicon and Intel Macs, macOS 14 or newer. A machine is ARM
+or x86-64, chosen when it is made. On Apple silicon an ARM machine runs on
+the Mac's own cores under HVF, when the release carries an ARM build; an
+x86-64 machine runs emulated there, slower than the machine and fast enough
+to use. On an Intel Mac it is the other way round. ARM machines need
+`qemu-system-aarch64`, which Homebrew's `qemu` installs beside
+`qemu-system-x86_64`.
 
 ## Where it keeps things
 
@@ -55,6 +59,10 @@ machine, and fast enough to use.
 |---|---|
 | Machines | `~/Library/Application Support/Kosmos Launcher/Machines/<name>/`, or the folder chosen on the first run |
 | A machine | `machine.json`, `kernel.bin`, `kernel.previous` after an update, `home.img`, `screen.png` |
+
+`kernel.bin` is the name for both architectures, though an ARM machine's is
+an ELF: QEMU's `-kernel` reads either, and one name keeps the store, updates
+and Go Back the same for both.
 | Downloads | `~/Library/Caches/Kosmos Launcher/<tag>/` |
 | Logs | `~/Library/Logs/Kosmos Launcher/<machine>/<date>.log`, the QEMU command line at the top |
 
@@ -88,7 +96,8 @@ with `ditto`. The version is `Launcher.version` in
   and a running machine (`MachineRun`). A Windows version follows these.
 - `Sources/KosmosLauncher`: the SwiftUI window over it.
 
-The tests hold the command line to `run-kosmos-x86.sh` by running the script
+The tests hold the command line to `run-kosmos-x86.sh`, and an ARM
+machine's to `run-kosmos-arm.sh`, by running the script
 itself against a QEMU that only writes down its arguments, and test
 downloads against a local server: a file cut short, a server that ignores
 the range, a pause, a file whose sum is wrong.
@@ -103,6 +112,7 @@ L="build/hostlauncher/Kosmos Launcher.app/Contents/MacOS/Kosmos Launcher"
 "$L" --check               # the newest release and its files
 "$L" --list                # the machines
 "$L" --new NAME            # download the newest release and make a machine
+"$L" --new NAME --arch aarch64   # the same, ARM (x86_64 for x86-64)
 "$L" --command NAME        # its QEMU command line
 "$L" --start NAME 90       # start, take its picture after 90 s, Stop
 "$L" --update NAME         # the newest kernel into it, /Home kept

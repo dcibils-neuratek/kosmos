@@ -17,12 +17,18 @@ final class ReleasesTests: XCTestCase {
         let r = try Releases.parse(try fixture("release-0.12.185.json"))
         XCTAssertEqual(r.tag, "v0.12.185")
         XCTAssertEqual(r.version, KosmosVersion("0.12.185"))
-        XCTAssertEqual(r.kernel?.name, "kosmos-0.12.185-x86_64.bin")
-        XCTAssertEqual(r.kernel?.size, 49_009_944)
-        XCTAssertEqual(r.home?.name, "kosmos-0.12.185-home.img.gz")
+        XCTAssertEqual(r.kernel(for: .x86_64)?.name, "kosmos-0.12.185-x86_64.bin")
+        XCTAssertEqual(r.kernel(for: .x86_64)?.size, 49_009_944)
+        XCTAssertEqual(r.home(for: .x86_64)?.name, "kosmos-0.12.185-home.img.gz")
         XCTAssertEqual(r.sums?.digest, "sha256:0d83a1868aed2c4944252c58f60c0eb24f29be80b398f49ff91d276f9cf5c3a4")
-        XCTAssertEqual(r.newMachineBytes, 49_009_944 + 359_280_516 + 271)
-        XCTAssertEqual(r.updateBytes, 49_009_944 + 271)
+        XCTAssertEqual(r.newMachineBytes(for: .x86_64), 49_009_944 + 359_280_516 + 271)
+        XCTAssertEqual(r.updateBytes(for: .x86_64), 49_009_944 + 271)
+        // A release from before AArch64 was published: x86-64 only, and a
+        // new machine is x86-64 on any Mac.
+        XCTAssertNil(r.kernel(for: .aarch64))
+        XCTAssertNil(r.home(for: .aarch64))
+        XCTAssertEqual(r.architectures, [.x86_64])
+        XCTAssertEqual(r.newMachineArchitecture(on: HostInfo(cpu: .arm64, memoryBytes: 8 << 30, cores: 8)), .x86_64)
         XCTAssertFalse(r.hasPackages)
         XCTAssertEqual(r.noteItems, ["Remote Terminal, an SSH client in a window.",
                                      "Preferences' System page.",
@@ -103,4 +109,59 @@ final class ReleasesTests: XCTestCase {
         // QEMU is a case the window handles.
         print("this Mac: \(QEMULocator().search())")
     }
+
+    /// 0.12.185's answer with AArch64's two files added, as the release
+    /// after 0.12.208 publishes them.
+    func twoArchitectures() throws -> Release {
+        var r = try Releases.parse(try fixture("release-0.12.185.json"))
+        let base = URL(string: "https://example.invalid/")!
+        r.assets += [
+            ReleaseAsset(name: "kosmos-0.12.185-aarch64.elf", size: 40_000_000,
+                         url: base.appendingPathComponent("kosmos-0.12.185-aarch64.elf"), digest: nil),
+            ReleaseAsset(name: "kosmos-0.12.185-home-aarch64.img.gz", size: 300_000_000,
+                         url: base.appendingPathComponent("kosmos-0.12.185-home-aarch64.img.gz"), digest: nil),
+            ReleaseAsset(name: "run-kosmos-arm.sh", size: 3000,
+                         url: base.appendingPathComponent("run-kosmos-arm.sh"), digest: nil),
+        ]
+        return r
+    }
+
+    func testEachArchitectureHasItsOwnFiles() throws {
+        let r = try twoArchitectures()
+        XCTAssertEqual(r.kernel(for: .aarch64)?.name, "kosmos-0.12.185-aarch64.elf")
+        XCTAssertEqual(r.home(for: .aarch64)?.name, "kosmos-0.12.185-home-aarch64.img.gz")
+        XCTAssertEqual(r.kernel(for: .x86_64)?.name, "kosmos-0.12.185-x86_64.bin")
+        XCTAssertEqual(r.home(for: .x86_64)?.name, "kosmos-0.12.185-home.img.gz")
+        XCTAssertEqual(r.architectures, [.x86_64, .aarch64])
+        XCTAssertEqual(r.newMachineBytes(for: .aarch64), 40_000_000 + 300_000_000 + 271)
+        XCTAssertEqual(r.updateBytes(for: .aarch64), 40_000_000 + 271)
+        XCTAssertEqual(r.updateBytes(for: [.x86_64, .aarch64]), 49_009_944 + 40_000_000 + 271)
+    }
+
+    func testTheARMHomeIsNotTakenForTheX86One() throws {
+        // Put first, so a matcher that took it would find it before the
+        // x86-64 home.
+        var r = try twoArchitectures()
+        r.assets.sort { $0.name.contains("aarch64") && !$1.name.contains("aarch64") }
+        XCTAssertEqual(r.assets.first?.name.contains("aarch64"), true)
+        XCTAssertEqual(r.home(for: .x86_64)?.name, "kosmos-0.12.185-home.img.gz")
+        XCTAssertEqual(r.kernel(for: .x86_64)?.name, "kosmos-0.12.185-x86_64.bin")
+        // And an ARM-only release has no x86-64 home at all.
+        r.assets.removeAll { $0.name.hasSuffix("-home.img.gz") }
+        XCTAssertNil(r.home(for: .x86_64))
+        XCTAssertNotNil(r.home(for: .aarch64))
+    }
+
+    func testANewMachineIsThisMacsOwnKind() throws {
+        let r = try twoArchitectures()
+        let appleSilicon = HostInfo(cpu: .arm64, memoryBytes: 8 << 30, cores: 8)
+        let intel = HostInfo(cpu: .x86_64, memoryBytes: 8 << 30, cores: 4)
+        XCTAssertEqual(r.newMachineArchitecture(on: appleSilicon), .aarch64)
+        XCTAssertEqual(r.newMachineArchitecture(on: intel), .x86_64)
+        XCTAssertFalse(appleSilicon.emulates(.aarch64))
+        XCTAssertTrue(appleSilicon.emulates(.x86_64))
+        XCTAssertFalse(intel.emulates(.x86_64))
+        XCTAssertTrue(intel.emulates(.aarch64))
+    }
+
 }

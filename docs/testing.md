@@ -46881,3 +46881,23 @@ Both faults are of the kind `CLAUDE.md`'s MMIO note warns about for
 `mmio_write32`'s writeback - correct where it was tried, undecodable or
 refused somewhere else - and an Arm core is allowed the first refusal as
 well, so the Pi 5 could have met it.
+
+## 18.1115 The AArch64 release and Kosmos Launcher 0.2.0
+
+`make prepush` at 0.12.208, 2 December 2026: 195 suites in 1157 s, three
+failing. `x86-film-load` is the margin the roadmap already holds (*Video's
+sound fed by its window*). `x86-cafesa3d-1` and `x86-display-1` stopped
+reading a screendump that had no pixels in it, while the disk was down to
+2 GB; alone, with 4 GB free, they passed (72 and 74 checks, 138 s). Then the
+MEGA link and `make shot`, whose picture is
+`docs/screenshots/2026-12-02-1734-0ca293ea.png`.
+
+Kosmos Launcher 0.2.0 runs ARM machines under `hvf` (`docs/hostlauncher.md`
+H11): 52 tests in `swift test`, 13 of them new. Two run
+`run-kosmos-arm.sh` against a QEMU that only writes its arguments down, as
+the x86-64 tests do with `run-kosmos-x86.sh`, so the launcher and the
+release's script cannot drift apart. Sound on an ARM machine is
+`virtio-sound-device,streams=1`: QEMU's default of two streams opens one
+for input, which CoreAudio refuses to a program without microphone
+permission ("Can not open `virtio-sound.in'"); with one the device opens
+and Kosmos finds its card. Kosmos saw 4096 MB under `hvf` with `-m 4G`.

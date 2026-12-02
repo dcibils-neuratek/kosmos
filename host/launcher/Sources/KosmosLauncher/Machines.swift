@@ -147,7 +147,8 @@ struct DetailView: View {
                 KosmosIcon(size: 56)
                 Text("No machines yet").font(.title2.weight(.semibold))
                 if let r = model.latest {
-                    Text("Make one from Kosmos \(r.version.description), a download of \(sizeText(r.newMachineBytes)).")
+                    Text("Make one from Kosmos \(r.version.description), a download of "
+                         + "\(sizeText(r.newMachineBytes(for: model.newMachineArchitecture(r)))).")
                         .foregroundStyle(.secondary)
                 } else if let e = model.releaseError {
                     Text(e).foregroundStyle(.secondary)
@@ -188,7 +189,7 @@ struct MachineView: View {
                 HStack {
                     Image(systemName: "arrow.down.circle")
                     Text("Kosmos \(r.version.description) is out.").fontWeight(.semibold)
-                    Text(sizeText(r.updateBytes)).foregroundStyle(.secondary)
+                    Text(sizeText(model.updateBytes(r))).foregroundStyle(.secondary)
                     Spacer()
                     Button("See What's New") { model.showUpdate = true }
                 }
@@ -217,6 +218,16 @@ struct MachineView: View {
                 }
             }
 
+            if let r = model.latest, model.notCarried.contains(where: { $0.id == machine.id }) {
+                HStack {
+                    Image(systemName: "info.circle")
+                    Text("Kosmos \(r.version.description) is out without an \(settings.architecture.displayName) build, "
+                         + "so there is no update for this machine.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.callout).foregroundStyle(.secondary)
+            }
+
             if machine.canGoBack, let prev = machine.record.previousVersion {
                 HStack {
                     Image(systemName: "clock.arrow.circlepath")
@@ -230,6 +241,7 @@ struct MachineView: View {
             }
 
             VStack(spacing: 0) {
+                row("Processor", settings.architecture.displayName)
                 row("Memory", "\(settings.memoryGB) GB")
                 row("Processors", "\(settings.processors)")
                 row("Screen", screenText)
@@ -273,11 +285,11 @@ struct MachineView: View {
     }
 
     var runsOnText: String {
-        if model.host.emulatesRelease || settings.accelerator == .emulation {
-            return model.host.emulatesRelease
-                ? "Emulation (this Mac's processor is not an x86-64)"
-                : "Emulation (chosen in the settings)"
+        let arch = settings.architecture
+        if model.host.emulates(arch) {
+            return "Emulation (this Mac's processor is not an \(arch.displayName))"
         }
+        if settings.accelerator == .emulation { return "Emulation (chosen in the settings)" }
         return "Hardware acceleration (HVF)"
     }
 

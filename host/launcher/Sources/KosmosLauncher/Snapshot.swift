@@ -54,7 +54,7 @@ enum Snapshot {
         }
         if let r = model.latest {
             shot("update", CGSize(width: 520, height: 520), UpdateSheet(release: r))
-            if let k = r.kernel {
+            if let k = r.kernel(for: model.newMachineArchitecture(r)) {
                 model.transfer = Transfer(purpose: .update([]), release: r, files: [k.name],
                                           progress: FetchProgress(file: k.name, fileIndex: 1, fileCount: 2,
                                                                   current: DownloadProgress(received: 30_000_000,

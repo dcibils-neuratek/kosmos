@@ -5,7 +5,8 @@
 // This is `run-kosmos-x86.sh` written as a function, in the same order and
 // with the same devices, and `QEMUCommandTests` runs the script itself
 // against a QEMU that only writes its arguments down, to hold the two
-// together. What the launcher adds - the serial console into a log file, a
+// together. An AArch64 machine is `run-kosmos-arm.sh` the same way: QEMU's
+// `virt` board, its devices on virtio-mmio, and HVF on Apple silicon. What the launcher adds - the serial console into a log file, a
 // QMP socket for Stop and for the screen's picture, a window title, port
 // forwards - comes from `Console.launcher` and never changes the rest.
 
@@ -22,19 +23,27 @@ public struct QEMUCommand: Equatable, Sendable {
     public var executable: String
     public var arguments: [String]
 
-    /// The arguments for these settings, the kernel and the disk.
+    /// The arguments for these settings, the kernel and the disk. `qemu` is
+    /// the program to run, `qemu-system-x86_64` or `qemu-system-aarch64` by
+    /// the machine's architecture when it is not given.
     public static func make(settings s: MachineSettings, kernel: String, home: String,
                             host: HostInfo, console: Console,
-                            qemu: String = "qemu-system-x86_64") -> QEMUCommand {
+                            qemu: String? = nil) -> QEMUCommand {
+        let program = qemu ?? QEMULocator.program(for: s.architecture)
+        switch s.architecture {
+        case .x86_64: return x86(s, kernel: kernel, home: home, host: host, console: console, qemu: program)
+        case .aarch64: return arm(s, kernel: kernel, home: home, host: host, console: console, qemu: program)
+        }
+    }
+
+    private static func x86(_ s: MachineSettings, kernel: String, home: String,
+                            host: HostInfo, console: Console, qemu: String) -> QEMUCommand {
         var a: [String] = ["-M", "q35", "-m", "\(s.memoryGB)G", "-smp", "\(s.processors)",
                            "-no-reboot", "-vga", "none",
                            "-device", "virtio-tablet-pci", "-device", "virtio-rng-pci"]
 
         if s.network {
-            var netdev = "user,id=n0"
-            if let p = s.vncPort { netdev += ",hostfwd=tcp:127.0.0.1:\(p)-:5900" }
-            if let p = s.sshPort { netdev += ",hostfwd=tcp:127.0.0.1:\(p)-:22" }
-            a += ["-netdev", netdev, "-device", "virtio-net-pci,netdev=n0"]
+            a += ["-netdev", netdev(s), "-device", "virtio-net-pci,netdev=n0"]
         } else {
             // Without this q35 brings a network card of its own.
             a += ["-nic", "none"]
@@ -45,10 +54,76 @@ public struct QEMUCommand: Equatable, Sendable {
 
         // The accelerator. Nothing at all is QEMU's default, TCG, which is
         // what the script gets; HVF only for an x86-64 guest on an Intel Mac.
-        if s.accelerator == .automatic && host.cpu == .x86_64 {
+        if s.accelerator == .automatic && !host.emulates(.x86_64) {
             a += ["-accel", "hvf", "-cpu", "host"]
         }
 
+        a += screenAndConsole(s, console: console, display: s.display == .ramfb ? "ramfb" : "virtio-gpu-pci")
+
+        // The script plays no sound without a window, and neither does this.
+        if s.sound && s.window {
+            a += ["-device", "ich9-intel-hda", "-device", "hda-output,audiodev=a0",
+                  "-audiodev", "coreaudio,id=a0"]
+        }
+
+        a += words(s, console: console)
+        a += ["-kernel", kernel]
+        return QEMUCommand(executable: qemu, arguments: a)
+    }
+
+    /// `run-kosmos-arm.sh`, in its order. The accelerator comes right after
+    /// the board there, and here too, so the test can hold the two lists
+    /// together; QEMU does not mind where it is.
+    private static func arm(_ s: MachineSettings, kernel: String, home: String,
+                            host: HostInfo, console: Console, qemu: String) -> QEMUCommand {
+        // HVF gives a guest the Mac's own processor and a GICv3 and nothing
+        // else, so it needs `-cpu host`; emulated, the Cortex-A72 is what
+        // `make qemu` has always run (testing.md 18.1114).
+        let hvf = s.accelerator == .automatic && !host.emulates(.aarch64)
+        var a: [String] = ["-M", "virt,gic-version=3"]
+        a += hvf ? ["-accel", "hvf", "-cpu", "host"] : ["-cpu", "cortex-a72"]
+        a += ["-m", "\(s.memoryGB)G", "-smp", "\(s.processors)", "-no-reboot",
+              // Without this QEMU's virtio-mmio devices speak the legacy
+              // interface, which Kosmos's drivers do not.
+              "-global", "virtio-mmio.force-legacy=false",
+              "-device", "virtio-keyboard-device", "-device", "virtio-tablet-device",
+              "-device", "virtio-rng-device"]
+
+        if s.network {
+            a += ["-netdev", netdev(s), "-device", "virtio-net-device,netdev=n0"]
+        } else {
+            // virt has a PCIe bus, and QEMU's default network card would go on it.
+            a += ["-nic", "none"]
+        }
+
+        a += ["-drive", "file=\(optionValue(home)),format=raw,if=none,id=d0",
+              "-device", "virtio-blk-device,drive=d0"]
+
+        a += screenAndConsole(s, console: console, display: s.display == .ramfb ? "ramfb" : "virtio-gpu-device")
+
+        // One stream, for output. QEMU's default of two opens an input as
+        // well, and macOS refuses that to a program without permission to
+        // use the microphone.
+        if s.sound && s.window {
+            a += ["-audiodev", "coreaudio,id=a0", "-device", "virtio-sound-device,audiodev=a0,streams=1"]
+        }
+
+        a += words(s, console: console)
+        a += ["-kernel", kernel]
+        return QEMUCommand(executable: qemu, arguments: a)
+    }
+
+    private static func netdev(_ s: MachineSettings) -> String {
+        var netdev = "user,id=n0"
+        if let p = s.vncPort { netdev += ",hostfwd=tcp:127.0.0.1:\(p)-:5900" }
+        if let p = s.sshPort { netdev += ",hostfwd=tcp:127.0.0.1:\(p)-:22" }
+        return netdev
+    }
+
+    /// The window, or none, and where the serial console goes: the same on
+    /// both boards but for the display device's name.
+    private static func screenAndConsole(_ s: MachineSettings, console: Console, display device: String) -> [String] {
+        var a: [String] = []
         if !s.window {
             switch console {
             case .stdio:
@@ -58,7 +133,7 @@ public struct QEMUCommand: Equatable, Sendable {
                 a += serialToLog(log) + monitor(qmp)
             }
         } else {
-            a += ["-device", s.display == .ramfb ? "ramfb" : "virtio-gpu-pci"]
+            a += ["-device", device]
             var display = "cocoa"
             if s.scaleToFit { display += ",zoom-to-fit=on" }
             if s.fullScreen { display += ",full-screen=on" }
@@ -70,13 +145,12 @@ public struct QEMUCommand: Equatable, Sendable {
                 a += serialToLog(log) + monitor(qmp)
             }
         }
+        return a
+    }
 
-        // The script plays no sound without a window, and neither does this.
-        if s.sound && s.window {
-            a += ["-device", "ich9-intel-hda", "-device", "hda-output,audiodev=a0",
-                  "-audiodev", "coreaudio,id=a0"]
-        }
-
+    /// What Kosmos is told through fw_cfg, and the window's title.
+    private static func words(_ s: MachineSettings, console: Console) -> [String] {
+        var a: [String] = []
         if s.startAt == .desktop {
             a += ["-fw_cfg", "name=opt/kosmos/boot,string=wm"]
         }
@@ -90,9 +164,7 @@ public struct QEMUCommand: Equatable, Sendable {
         if case let .launcher(_, _, title) = console {
             a += ["-name", title]
         }
-
-        a += ["-kernel", kernel]
-        return QEMUCommand(executable: qemu, arguments: a)
+        return a
     }
 
     private static func serialToLog(_ path: String) -> [String] {

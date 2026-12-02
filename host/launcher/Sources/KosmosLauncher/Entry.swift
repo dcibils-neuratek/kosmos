@@ -7,7 +7,10 @@
 //   "Kosmos Launcher" --self-test         QEMU found, this Mac, a command line
 //   "Kosmos Launcher" --check             the newest release
 //   "Kosmos Launcher" --list              the machines
-//   "Kosmos Launcher" --new NAME          download the newest release, make a machine
+//   "Kosmos Launcher" --new NAME [--arch x86_64|aarch64]
+//                                         download the newest release, make a
+//                                         machine; this Mac's own architecture
+//                                         when the release has it
 //   "Kosmos Launcher" --command NAME      the machine's QEMU command line
 //   "Kosmos Launcher" --update NAME       the newest kernel into it, /Home kept
 //   "Kosmos Launcher" --go-back NAME      back to the kernel before the update
@@ -70,6 +73,20 @@ enum CLI {
         }
     }
 
+    /// The QEMU program for this machine's architecture.
+    static func qemu(for m: Machine) throws -> String {
+        try QEMULocator().executable(for: m.record.settings.architecture, install: try qemu())
+    }
+
+    /// `--arch WORD` anywhere in the arguments, or nil.
+    static func architecture(_ args: [String]) throws -> Architecture? {
+        guard let i = args.firstIndex(of: "--arch") else { return nil }
+        guard i + 1 < args.count, let a = Architecture(rawValue: args[i + 1]) else {
+            throw StoreError.missing("--arch x86_64 or --arch aarch64")
+        }
+        return a
+    }
+
     static func say(_ s: String) { print(s); fflush(stdout) }
 
     static func dispatch(_ args: [String]) async throws {
@@ -79,36 +96,51 @@ enum CLI {
             say("\(Launcher.name) \(Launcher.version)")
         case "--self-test":
             say("\(Launcher.name) \(Launcher.version)")
-            say("host: \(host.cpu.rawValue), \(host.memoryGB) GB, \(host.cores) cores"
-                + (host.emulatesRelease ? ", releases run emulated" : ""))
+            say("host: \(host.cpu.rawValue), \(host.memoryGB) GB, \(host.cores) cores; "
+                + Architecture.allCases.map { "\($0.rawValue) \(host.emulates($0) ? "emulated" : "native")" }
+                    .joined(separator: ", "))
             switch QEMULocator().search() {
-            case .found(let q): say("qemu: \(q.path), version \(q.version)")
+            case .found(let q):
+                say("qemu: \(q.path), version \(q.version)")
+                for a in Architecture.allCases where a != .x86_64 {
+                    do { say("qemu for \(a.rawValue): \(try QEMULocator().executable(for: a, install: q))") } catch {
+                        say("qemu for \(a.rawValue): \(error.localizedDescription)")
+                    }
+                }
             case .tooOld(let q): say("qemu: \(q.path), version \(q.version), older than \(QEMULocator.minimum)")
             case .missing(let brew): say("qemu: missing; brew is \(brew ?? "missing too")")
             }
             say("machines: \(store.places.machines.path), \(store.machines().count) of them")
-            let c = QEMUCommand.make(settings: MachineSettings(name: "Test"),
-                                     kernel: "kosmos-x86_64.bin", home: "kosmos-home.img",
-                                     host: host, console: .stdio)
-            say("default command: \(c.shellLine)")
+            for a in Architecture.allCases {
+                var s = MachineSettings(name: "Test")
+                s.architecture = a
+                let c = QEMUCommand.make(settings: s, kernel: a == .x86_64 ? "kosmos-x86_64.bin" : "kosmos-aarch64.elf",
+                                         home: "kosmos-home.img", host: host, console: .stdio)
+                say("default \(a.rawValue) command: \(c.shellLine)")
+            }
         case "--check":
             let r = try await Releases.latest()
             say("newest: \(r.tag), \(r.title), published \(r.published.map { "\($0)" } ?? "?")")
+            say("architectures: \(r.architectures.map(\.rawValue).joined(separator: ", "))"
+                + "; a new machine here gets \(r.newMachineArchitecture(on: host).rawValue)")
             for a in r.assets { say("  \(a.name)  \(a.size)  \(a.digest ?? "")") }
             say("packages published: \(r.hasPackages ? "yes" : "no")")
         case "--list":
             for m in store.machines() {
-                say("\(m.name)  \(m.record.version.map { "\($0)" } ?? "?")  \(m.folder.path)")
+                say("\(m.name)  \(m.record.settings.architecture.rawValue)  \(m.record.version.map { "\($0)" } ?? "?")  \(m.folder.path)")
             }
         case "--command":
             guard args.count > 1 else { throw StoreError.missing("A machine's name") }
             let m = try machine(args[1])
-            let run = MachineRun(machine: m, qemu: try qemu().path, host: host, places: store.places)
+            let run = MachineRun(machine: m, qemu: try qemu(for: m), host: host, places: store.places)
             say(run.command.shellLine)
         case "--new":
-            guard args.count > 1 else { throw StoreError.missing("A machine's name") }
+            guard args.count > 1, args[1] != "--arch" else { throw StoreError.missing("A machine's name") }
             let r = try await Releases.latest()
-            guard let k = r.kernel, let h = r.home else { throw StoreError.missing("The release's kernel or disk") }
+            let arch = try architecture(args) ?? r.newMachineArchitecture(on: host)
+            guard let k = r.kernel(for: arch), let h = r.home(for: arch) else {
+                throw StoreError.missing("\(r.tag)'s \(arch.rawValue) kernel or disk")
+            }
             let f = Fetch(release: r, cache: store.places.cache)
             let last = Locked(-1)
             f.progress = { p in
@@ -119,19 +151,24 @@ enum CLI {
             }
             let files = try await f.run([k, h])
             say("checked against \(r.tag)'s SHA256SUMS")
-            let m = try store.create(settings: MachineSettings(name: args[1]), version: r.version,
+            var settings = MachineSettings(name: args[1])
+            settings.architecture = arch
+            let m = try store.create(settings: settings, version: r.version,
                                      kernel: files[k.name]!, homeGz: files[h.name]!)
-            say("made \(m.name) at \(m.folder.path); disk \(m.diskBytes ?? 0) bytes, \(m.diskBytesUsedHere ?? 0) used here")
+            say("made \(m.name), \(arch.rawValue), at \(m.folder.path); disk \(m.diskBytes ?? 0) bytes, \(m.diskBytesUsedHere ?? 0) used here")
         case "--update":
             guard args.count > 1 else { throw StoreError.missing("A machine's name") }
             let m = try machine(args[1])
             let r = try await Releases.latest()
-            guard let k = r.kernel else { throw StoreError.missing("The release's kernel") }
+            guard let k = r.kernel(for: m.record.settings.architecture) else {
+                say("\(r.tag) has no \(m.record.settings.architecture.rawValue) kernel: there is no update for \(m.name)")
+                return
+            }
             guard (m.record.version ?? KosmosVersion("0")!) < r.version else {
                 say("\(m.name) already has \(r.version)"); return
             }
             let files = try await Fetch(release: r, cache: store.places.cache).run([k])
-            let u = try store.update(m, kernel: files[k.name]!, version: r.version)
+            let u = try store.update(m, from: r, files: files)
             say("\(u.name): \(u.record.previousVersion.map { "\($0)" } ?? "?") -> \(r.version), /Home kept; "
                 + (r.hasPackages ? "packages published" : "no packages published: installed applications may need reinstalling"))
         case "--go-back":
@@ -142,7 +179,7 @@ enum CLI {
             guard args.count > 1 else { throw StoreError.missing("A machine's name") }
             let m = try machine(args[1])
             let seconds = args.count > 2 ? Double(args[2]) ?? 90 : 90
-            let run = MachineRun(machine: m, qemu: try qemu().path, host: host, places: store.places)
+            let run = MachineRun(machine: m, qemu: try qemu(for: m), host: host, places: store.places)
             run.onState = { s in say("state: \(s)") }
             say(run.command.shellLine)
             try run.start()

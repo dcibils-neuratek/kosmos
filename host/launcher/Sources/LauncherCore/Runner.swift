@@ -10,7 +10,8 @@
 // or QEMU's window was closed.
 //
 // Stop is QMP `system_powerdown`, which Kosmos takes as the power button
-// (`hal/pc/ec.c`, KEY_POWER). If it has not gone after `stopTimeout`
+// (`hal/pc/ec.c`, KEY_POWER; on an ARM machine `virt`'s PL061 carries it,
+// `user/drivers/power/powerbutton.c`). If it has not gone after `stopTimeout`
 // seconds, QEMU is told to quit, and after that it is ended.
 
 import Foundation

@@ -126,7 +126,7 @@ final class DownloadTests: XCTestCase {
                                          url: server.url("kosmos-9.9.9-x86_64.bin"), digest: nil),
                         ])
         let f = Fetch(release: r, cache: dir)
-        let files = try await f.run([r.kernel!])
+        let files = try await f.run([r.kernel(for: .x86_64)!])
         XCTAssertEqual(try Data(contentsOf: files["kosmos-9.9.9-x86_64.bin"]!), body)
 
         // Wrong on the server: thrown away, fetched once more, then refused.
@@ -135,7 +135,7 @@ final class DownloadTests: XCTestCase {
         changed[0] ^= 1
         server.files["kosmos-9.9.9-x86_64.bin"] = changed
         let before = server.requests.filter { $0.path.hasSuffix(".bin") }.count
-        do { _ = try await Fetch(release: r, cache: dir).run([r.kernel!]); XCTFail("taken") } catch {
+        do { _ = try await Fetch(release: r, cache: dir).run([r.kernel(for: .x86_64)!]); XCTFail("taken") } catch {
             XCTAssertEqual(error as? DownloadError, .wrongSum(name: "kosmos-9.9.9-x86_64.bin"))
         }
         XCTAssertEqual(server.requests.filter { $0.path.hasSuffix(".bin") }.count - before, 2)
@@ -150,7 +150,7 @@ final class DownloadTests: XCTestCase {
                             ReleaseAsset(name: "kosmos-1.0.0-x86_64.bin", size: Int64(body.count),
                                          url: server.url("kernel.bin"), digest: nil),
                         ])
-        do { _ = try await Fetch(release: r, cache: dir).run([r.kernel!]); XCTFail("taken") } catch {
+        do { _ = try await Fetch(release: r, cache: dir).run([r.kernel(for: .x86_64)!]); XCTFail("taken") } catch {
             XCTAssertEqual(error as? DownloadError, .noSum(name: "kosmos-1.0.0-x86_64.bin"))
         }
     }

@@ -121,6 +121,51 @@ final class StoreTests: XCTestCase {
             try? FileManager.default.removeItem(at: where_)   // the test's own leftovers
         }
     }
+
+    func testUpdateTakesTheMachinesOwnArchitecture() throws {
+        let old = try release("0.12.208")
+        var settings = MachineSettings(name: "Arm")
+        settings.architecture = .aarch64
+        let arm = try store.create(settings: settings, version: KosmosVersion("0.12.208")!,
+                                   kernel: old.kernel, homeGz: old.home)
+        let x86 = try store.create(settings: MachineSettings(name: "X86"), version: KosmosVersion("0.12.208")!,
+                                   kernel: old.kernel, homeGz: old.home)
+        XCTAssertEqual(try store.load(arm.folder).record.settings.architecture, .aarch64)
+
+        let armKernel = root.appendingPathComponent("arm.elf")
+        let x86Kernel = root.appendingPathComponent("x86.bin")
+        try Data("arm 0.12.209".utf8).write(to: armKernel)
+        try Data("x86 0.12.209".utf8).write(to: x86Kernel)
+        func asset(_ n: String) -> ReleaseAsset {
+            ReleaseAsset(name: n, size: 1, url: URL(string: "https://example.invalid/\(n)")!, digest: nil)
+        }
+        let both = Release(tag: "v0.12.209", version: KosmosVersion("0.12.209")!, title: "", notes: "",
+                           published: nil,
+                           assets: [asset("kosmos-0.12.209-aarch64.elf"), asset("kosmos-0.12.209-x86_64.bin"),
+                                    asset("kosmos-0.12.209-home-aarch64.img.gz"), asset("kosmos-0.12.209-home.img.gz"),
+                                    asset("SHA256SUMS")])
+        let files = ["kosmos-0.12.209-aarch64.elf": armKernel, "kosmos-0.12.209-x86_64.bin": x86Kernel]
+        XCTAssertEqual(both.kernels(for: [.aarch64, .x86_64, .aarch64]).map(\.name),
+                       ["kosmos-0.12.209-x86_64.bin", "kosmos-0.12.209-aarch64.elf"])
+
+        let a = try store.update(arm, from: both, files: files)
+        XCTAssertEqual(try String(contentsOf: a.kernel, encoding: .utf8), "arm 0.12.209")
+        let x = try store.update(x86, from: both, files: files)
+        XCTAssertEqual(try String(contentsOf: x.kernel, encoding: .utf8), "x86 0.12.209")
+
+        // A release built for x86-64 only has no update for an ARM machine,
+        // and the machine is left as it was.
+        let x86Only = Release(tag: "v0.12.210", version: KosmosVersion("0.12.210")!, title: "", notes: "",
+                              published: nil, assets: [asset("kosmos-0.12.210-x86_64.bin"), asset("SHA256SUMS")])
+        XCTAssertEqual(x86Only.kernels(for: [.aarch64]), [])
+        XCTAssertThrowsError(try store.update(a, from: x86Only, files: ["kosmos-0.12.210-x86_64.bin": x86Kernel])) {
+            XCTAssertEqual(($0 as? StoreError).map { "\($0.localizedDescription)" },
+                           "Kosmos 0.12.210 has no ARM build, so there is no update for this machine.")
+        }
+        XCTAssertEqual(try String(contentsOf: a.kernel, encoding: .utf8), "arm 0.12.209")
+        XCTAssertEqual(try store.load(a.folder).record.version, KosmosVersion("0.12.209"))
+    }
+
 }
 
 final class RunLogTests: XCTestCase {
@@ -137,4 +182,5 @@ final class RunLogTests: XCTestCase {
         try (1...500).map { "line \($0)" }.joined(separator: "\n").write(to: u, atomically: true, encoding: .utf8)
         XCTAssertEqual(MachineRun.tail(of: u, lines: 3), "line 498\nline 499\nline 500")
     }
+
 }

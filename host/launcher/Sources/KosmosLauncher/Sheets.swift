@@ -11,14 +11,30 @@ struct NewMachineSheet: View {
     @EnvironmentObject var model: LauncherModel
     @Environment(\.dismiss) var dismiss
     @State private var name = ""
+    /// nil until the person chooses: then the release's own suggestion.
+    @State private var chosen: Architecture?
+
+    func architecture(_ r: Release) -> Architecture { chosen ?? model.newMachineArchitecture(r) }
+
+    /// "ARM (runs at full speed on this Mac)", "x86-64 (emulated)".
+    func label(_ a: Architecture) -> String {
+        a.displayName + (model.host.emulates(a) ? " (emulated)" : " (runs at full speed on this Mac)")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("New Machine").font(.title2.weight(.semibold))
             TextField("Name", text: $name, prompt: Text(model.machines.isEmpty ? "Everyday" : "Machine"))
                 .textFieldStyle(.roundedBorder)
+            if let r = model.latest, r.architectures.count > 1 {
+                Picker("Processor", selection: Binding(get: { architecture(r) }, set: { chosen = $0 })) {
+                    ForEach(r.architectures, id: \.self) { Text(label($0)).tag($0) }
+                }
+                Text("It cannot be changed later: the applications on a machine's disk are built for its processor.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if let r = model.latest {
-                Text("It gets Kosmos \(r.version.description): a download of \(sizeText(r.newMachineBytes)), "
+                Text("It gets Kosmos \(r.version.description): a download of \(sizeText(r.newMachineBytes(for: architecture(r)))), "
                      + "unless it is already here, checked against the sums the release was published with. "
                      + "Its disk is made from the release's /Home, with nothing of anybody's own on it.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -33,7 +49,9 @@ struct NewMachineSheet: View {
                 Button("Make Machine") {
                     let n = name.trimmingCharacters(in: .whitespaces)
                     dismiss()
-                    model.newMachine(named: n.isEmpty ? (model.machines.isEmpty ? "Everyday" : "Machine") : n)
+                    guard let r = model.latest else { return }
+                    model.newMachine(named: n.isEmpty ? (model.machines.isEmpty ? "Everyday" : "Machine") : n,
+                                     architecture: architecture(r))
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.latest == nil)
@@ -229,9 +247,11 @@ struct SettingsSheet: View {
             Text("Automatic").tag(MachineSettings.Accelerator.automatic)
             Text("Emulation always").tag(MachineSettings.Accelerator.emulation)
         }
-        if host.emulatesRelease {
-            Text("Kosmos runs emulated on this Mac, until there is a native ARM build. "
-                 + "This Mac's processor is not an x86-64, so QEMU emulates one: slower than the machine, and fast enough to use.")
+        LabeledContent("Processor") { Text(s.architecture.displayName) }
+        if host.emulates(s.architecture) {
+            Text("This Mac's processor is not an \(s.architecture.displayName), so QEMU emulates one: "
+                 + "slower than the machine, and fast enough to use. The processor was chosen when the machine "
+                 + "was made, and cannot change: the applications on its disk are built for it.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         } else {
             Text("Automatic uses this Mac's hardware acceleration (HVF), and starts again under emulation if QEMU refuses it.")
@@ -292,7 +312,7 @@ struct UpdateSheet: View {
                      + "Packages once it starts, because this release does not publish them for the launcher.")
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Download: \(sizeText(release.updateBytes)). The old version is kept until the new one has reached the desktop once.")
+            Text("Download: \(sizeText(model.updateBytes(release))). The old version is kept until the new one has reached the desktop once.")
                 .foregroundStyle(.secondary)
             if model.outOfDate.contains(where: model.isRunning) {
                 Text("A machine that is running now is updated after it stops: choose Download and Update again then.")
@@ -352,7 +372,7 @@ struct TransferSheet: View {
     }
 
     func fileRow(_ t: Transfer, _ name: String) -> some View {
-        let label = name.hasSuffix(".bin") ? "The system" : name.hasSuffix(".img.gz") ? "/Home" : name
+        let label = name.hasSuffix(".bin") || name.hasSuffix(".elf") ? "The system" : name.hasSuffix(".img.gz") ? "/Home" : name
         let p = t.progress
         let isCurrent = p?.file == name
         return VStack(alignment: .leading, spacing: 4) {

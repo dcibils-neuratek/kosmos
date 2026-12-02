@@ -4,7 +4,10 @@
 // person chose on the first run:
 //
 //   machine.json      its settings and the version of Kosmos it has
-//   kernel.bin        the kernel and the system
+//   kernel.bin        the kernel and the system; an ELF for an ARM
+//                     machine, under the same name because QEMU's
+//                     `-kernel` reads either and one name keeps updates
+//                     and Go Back the same for both
 //   kernel.previous   the one before an update, until the new one has
 //                     reached the desktop once
 //   home.img          the disk that is /Home
@@ -97,11 +100,15 @@ public struct Machine: Identifiable, Equatable, Sendable {
 public enum StoreError: Error, LocalizedError {
     case missing(String)
     case nothingToGoBackTo
+    /// The release was not built for this machine's processor.
+    case noBuild(Architecture, KosmosVersion)
 
     public var errorDescription: String? {
         switch self {
         case .missing(let what): return "\(what) is missing."
         case .nothingToGoBackTo: return "There is no earlier version to go back to."
+        case let .noBuild(arch, v):
+            return "Kosmos \(v) has no \(arch.displayName) build, so there is no update for this machine."
         }
     }
 }
@@ -220,6 +227,15 @@ public struct Store: Sendable {
         m.record.version = version
         try save(m)
         return m
+    }
+
+    /// H6 from a release's downloaded files: the kernel for the machine's
+    /// own architecture, never another's. `files` is what `Fetch.run` gave.
+    public func update(_ m: Machine, from r: Release, files: [String: URL]) throws -> Machine {
+        let arch = m.record.settings.architecture
+        guard let k = r.kernel(for: arch) else { throw StoreError.noBuild(arch, r.version) }
+        guard let url = files[k.name] else { throw StoreError.missing(k.name) }
+        return try update(m, kernel: url, version: r.version)
     }
 
     /// Back to the kernel before the update.

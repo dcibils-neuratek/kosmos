@@ -27,7 +27,11 @@ released as `launcher-v0.1.0` the same day; on Diego's iMac, "the launcher
 works perfectly!". Then "yes do the windows version": C# on .NET 8 and
 WPF in `host/launcher-windows/`, the same core's shapes, QEMU the person's
 own, WHPX when Windows Hypervisor Platform is on; first tried on the T14
-under Windows 11 Pro. Released as `launcher-windows-v0.1.0`, not latest. The mockup is `docs/hostlauncher.html` and the diagram is
+under Windows 11 Pro. Released as `launcher-windows-v0.1.0`, not latest.
+**"Until we have a native arm build" was met the same day**: from 0.12.208
+Kosmos's AArch64 build boots under `-accel hvf` on Apple silicon
+(`testing.md` 18.1114), and Kosmos Launcher 0.2.0 makes ARM machines that
+run on the Mac's own cores (H11, below). The mockup is `docs/hostlauncher.html` and the diagram is
 `docs/hostlauncher-architecture.png`, drawn from
 `docs/hostlauncher-architecture.html`.
 
@@ -80,9 +84,10 @@ none of that is code:
   release is x86-64. On an Apple-silicon Mac it runs under TCG, QEMU's
   emulator, because HVF only accelerates a guest of the Mac's own
   processor. It is usable, as the 0.12.185 release notes say, and it is not
-  fast. The fast path on those Macs is an AArch64 release under HVF, and no
-  Kosmos kernel boots under HVF on this Mac with QEMU 11.1.1 (`make fast`,
-  noted as broken in the project's notes). On an Intel Mac, HVF should
+  fast. The fast path on those Macs is an AArch64 release under HVF, and
+  when this was written no Kosmos kernel booted under HVF on this Mac with
+  QEMU 11.1.1. From 0.12.208 one does (`testing.md` 18.1114), and the
+  launcher's ARM machines use it (H11). On an Intel Mac, HVF should
   accelerate the x86-64 build; on a Windows PC, WHPX should. **Neither has
   been tried with Kosmos** (not checked). The x86-64 build is known to run
   under KVM (`make KVM=1 x86`).
@@ -249,7 +254,8 @@ decided about signing (decisions 3 and 4).
 | Host | Guest | Accelerator | Known |
 |---|---|---|---|
 | Mac, Apple silicon | x86-64 | TCG, emulation | works: the 0.12.185 release |
-| Mac, Apple silicon | AArch64 | HVF | broken here with QEMU 11.1.1 |
+| Mac, Apple silicon | AArch64 | HVF, `-accel hvf -cpu host` | boots since 0.12.208 (`testing.md` 18.1114) |
+| Mac, Intel | AArch64 | TCG, `-cpu cortex-a72` | `make qemu` |
 | Mac, Intel | x86-64 | HVF, `-accel hvf -cpu host` | not checked |
 | Windows, x86-64 | x86-64 | WHPX, `-accel whpx` | not checked |
 | Linux, x86-64 | x86-64 | KVM | `make KVM=1 x86` |
@@ -353,6 +359,34 @@ Each step is checked before the next starts.
    instructions when it is missing (decision 3). Nothing bundled.
 10. **H10, Windows**: the same codebase built there, the person's own QEMU, WHPX
     tried, signed.
+11. **H11, ARM machines under HVF** (Kosmos Launcher 0.2.0, 2 December
+    2026). A machine is ARM or x86-64, chosen when it is made and kept in
+    `machine.json` as `architecture`; a `machine.json` without it is
+    x86-64, which is all there was. A new machine is the Mac's own kind
+    when the release carries it - ARM on Apple silicon, x86-64 on an Intel
+    Mac - and the new-machine sheet offers the other, said as emulated. It
+    cannot change after: the applications installed on its `/Home` were
+    built for it, so the settings show it and do not offer it.
+
+    A release with AArch64 carries `kosmos-<v>-aarch64.elf` and
+    `kosmos-<v>-home-aarch64.img.gz` beside the x86-64 files, all in one
+    `SHA256SUMS`. The x86-64 home's shape, `-home.img.gz`, does not match
+    the AArch64 one, and a test holds that. An update gives each machine
+    its own architecture's kernel; a release without one says there is no
+    update for that machine and leaves it as it was. The kernel is kept as
+    `kernel.bin` for both, though an ARM one is an ELF: QEMU's `-kernel`
+    reads either, and one name keeps updates and Go Back the same.
+
+    The command line is `run-kosmos-arm.sh`'s, and the test runs that
+    script as it runs the x86-64 one: `virt` with a GICv3, its devices on
+    virtio-mmio with `force-legacy=false`, `-accel hvf -cpu host` on Apple
+    silicon and `-cpu cortex-a72` emulated, and a sound card with
+    `streams=1`, because QEMU's default opens an input stream as well and
+    macOS refuses that to a program without the microphone permission. It
+    runs `qemu-system-aarch64`, looked for beside the `qemu-system-x86_64`
+    that was found, since Homebrew's `qemu` installs both; when it is not
+    there the window says so and how to get it. `--new NAME --arch aarch64`
+    does the same from the terminal.
 
 ---
 
@@ -381,9 +415,11 @@ Each step is checked before the next starts.
    `release.txt` and the packages** to every release from the first
    launcher build. The packages make updates keep a working `/Home`.
 6. **An AArch64 release for Apple silicon.** It would be much faster there
-   under HVF, and HVF does not boot Kosmos with this Mac's QEMU.
+   under HVF, and HVF did not boot Kosmos with this Mac's QEMU.
    **Recommended: x86-64 only for now**, and look at HVF again with a newer
-   QEMU before deciding.
+   QEMU before deciding. **Met on 2 December 2026**: from 0.12.208 Kosmos
+   boots under HVF with the same QEMU (`testing.md` 18.1114). Releases carry AArch64 from the one after, and
+   the launcher makes ARM machines (H11).
 7. **USB pass-through and a shared folder.** **Recommended: neither in the
    first version**; a shared folder by SMB written up as a how-to once it
    is checked.

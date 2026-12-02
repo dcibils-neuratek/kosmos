@@ -4,10 +4,14 @@
 // allows 60 such requests an hour from one address; the launcher asks when
 // it starts and once a day while it is open.
 //
-// What a release has today (0.12.185): `kosmos-<v>-x86_64.bin`, the kernel
+// What a release has (0.12.185 on): `kosmos-<v>-x86_64.bin`, the kernel
 // and the system; `kosmos-<v>-home.img.gz`, the disk that is `/Home`;
-// `run-kosmos-x86.sh`; and `SHA256SUMS`. Nothing here knows those names
-// beyond their shapes, the same rule `get-and-run-kosmos.sh` keeps.
+// `run-kosmos-x86.sh`; and `SHA256SUMS`. From the release after 0.12.208 it
+// may carry AArch64 as well: `kosmos-<v>-aarch64.elf` and
+// `kosmos-<v>-home-aarch64.img.gz`. Nothing here knows those names beyond
+// their shapes, the same rule `get-and-run-kosmos.sh` keeps. The x86-64
+// home's shape, `-home.img.gz`, does not match the AArch64 one's,
+// `-home-aarch64.img.gz`, and a test holds that.
 
 import Foundation
 
@@ -41,13 +45,36 @@ public struct Release: Equatable, Sendable {
         assets.first { match($0.name) }
     }
 
-    public var kernel: ReleaseAsset? {
-        asset { $0.hasPrefix("kosmos-") && $0.hasSuffix("-x86_64.bin") }
+    /// The kernel and the system for a machine of this architecture.
+    public func kernel(for arch: Architecture) -> ReleaseAsset? {
+        let end = arch == .x86_64 ? "-x86_64.bin" : "-aarch64.elf"
+        return asset { $0.hasPrefix("kosmos-") && $0.hasSuffix(end) }
     }
-    public var home: ReleaseAsset? {
-        asset { $0.hasPrefix("kosmos-") && $0.hasSuffix("-home.img.gz") }
+    /// The gzipped /Home a new machine of this architecture starts from.
+    public func home(for arch: Architecture) -> ReleaseAsset? {
+        let end = arch == .x86_64 ? "-home.img.gz" : "-home-aarch64.img.gz"
+        return asset { $0.hasPrefix("kosmos-") && $0.hasSuffix(end) }
     }
     public var sums: ReleaseAsset? { asset { $0 == "SHA256SUMS" } }
+
+    /// True when a new machine of this architecture can be made from it.
+    public func has(_ arch: Architecture) -> Bool { kernel(for: arch) != nil && home(for: arch) != nil }
+
+    /// The kernels that update machines of these architectures: one for
+    /// each, x86-64 first, and none for an architecture it does not carry.
+    public func kernels(for archs: [Architecture]) -> [ReleaseAsset] {
+        Architecture.allCases.filter(archs.contains).compactMap { kernel(for: $0) }
+    }
+
+    /// The architectures it carries, x86-64 first.
+    public var architectures: [Architecture] { Architecture.allCases.filter(has) }
+
+    /// What a new machine gets unless the person chooses: this computer's
+    /// own architecture when the release carries it, since that one runs at
+    /// full speed, and x86-64 otherwise, which every release has.
+    public func newMachineArchitecture(on host: HostInfo) -> Architecture {
+        has(host.native) ? host.native : .x86_64
+    }
 
     /// Packages for an existing /Home (H7). No release publishes them yet,
     /// so this is how the window knows to warn that installed applications
@@ -56,10 +83,17 @@ public struct Release: Equatable, Sendable {
         assets.contains { $0.name == "index.txt" || $0.name.hasPrefix("packages") }
     }
 
-    /// What a new machine downloads.
-    public var newMachineBytes: Int64 { (kernel?.size ?? 0) + (home?.size ?? 0) + (sums?.size ?? 0) }
-    /// What updating a machine downloads: the kernel; /Home is kept.
-    public var updateBytes: Int64 { (kernel?.size ?? 0) + (sums?.size ?? 0) }
+    /// What a new machine of this architecture downloads.
+    public func newMachineBytes(for arch: Architecture) -> Int64 {
+        (kernel(for: arch)?.size ?? 0) + (home(for: arch)?.size ?? 0) + (sums?.size ?? 0)
+    }
+    /// What updating a machine downloads: its architecture's kernel; /Home
+    /// is kept.
+    public func updateBytes(for arch: Architecture) -> Int64 { updateBytes(for: [arch]) }
+    /// Updating machines of several architectures: a kernel each, one sums file.
+    public func updateBytes(for archs: Set<Architecture>) -> Int64 {
+        archs.reduce(sums?.size ?? 0) { $0 + (kernel(for: $1)?.size ?? 0) }
+    }
 
     /// The notes' lines that are list items, for the "New since" list.
     public var noteItems: [String] {

@@ -8,7 +8,7 @@ import Foundation
 public enum Launcher {
     /// The launcher's version. The bundling script reads it from here, so
     /// the zip's name and the About window can never disagree.
-    public static let version = "0.1.0"
+    public static let version = "0.2.0"
     public static let name = "Kosmos Launcher"
     /// The repository the releases come from (`git remote -v`).
     public static let repository = "dcibils-neuratek/kosmos"

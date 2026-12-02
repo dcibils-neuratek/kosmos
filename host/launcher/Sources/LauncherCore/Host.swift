@@ -2,9 +2,26 @@
 //
 // What this computer is: its processor, memory and cores. The processor is
 // what decides the accelerator, since HVF only speeds up a guest of the
-// Mac's own kind and every release today is x86-64.
+// Mac's own kind: an AArch64 machine on Apple silicon, an x86-64 one on an
+// Intel Mac. Anything else is emulated.
 
 import Foundation
+
+/// The processor a machine has. A release carries a kernel and a /Home for
+/// each architecture it was built for; x86-64 since the first, AArch64 since
+/// the release after 0.12.208, when Kosmos first booted under HVF.
+public enum Architecture: String, Codable, CaseIterable, Sendable {
+    case x86_64
+    case aarch64
+
+    /// The word a person reads.
+    public var displayName: String {
+        switch self {
+        case .x86_64: return "x86-64"
+        case .aarch64: return "ARM"
+        }
+    }
+}
 
 public struct HostInfo: Equatable, Sendable {
     public enum CPU: String, Sendable { case arm64, x86_64 }
@@ -31,8 +48,11 @@ public struct HostInfo: Equatable, Sendable {
                         cores: info.processorCount)
     }
 
-    /// True when a release (x86-64) has to be emulated here.
-    public var emulatesRelease: Bool { cpu != .x86_64 }
+    /// The architecture this Mac runs without emulating.
+    public var native: Architecture { cpu == .arm64 ? .aarch64 : .x86_64 }
+
+    /// True when a machine of this architecture has to be emulated here.
+    public func emulates(_ arch: Architecture) -> Bool { arch != native }
 
     public var memoryGB: Int { Int(memoryBytes / (1 << 30)) }
 }

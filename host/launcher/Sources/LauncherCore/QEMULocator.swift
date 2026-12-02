@@ -4,12 +4,40 @@
 // where Homebrew puts it or on PATH, and its version read from
 // `qemu-system-x86_64 --version`. When it is missing the window shows how
 // to install it, with Homebrew's own line when brew is missing too.
+//
+// An AArch64 machine needs `qemu-system-aarch64`. Homebrew's `qemu` puts
+// both programs in one folder, so the one found first is where the other
+// is looked for, and only then everywhere else.
 
 import Foundation
 
 public struct QEMUInstall: Equatable, Sendable {
     public var path: String
     public var version: KosmosVersion
+
+    public init(path: String, version: KosmosVersion) {
+        self.path = path; self.version = version
+    }
+
+    /// Where this install's program for an architecture would be: beside
+    /// the one that was found.
+    public func executable(for arch: Architecture) -> String {
+        ((path as NSString).deletingLastPathComponent as NSString)
+            .appendingPathComponent(QEMULocator.program(for: arch))
+    }
+}
+
+public enum QEMUError: Error, LocalizedError, Equatable {
+    /// QEMU is there, without the program this machine's architecture needs.
+    case noProgram(Architecture, beside: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .noProgram(arch, beside):
+            return "\(QEMULocator.program(for: arch)) is not installed beside \(beside), and an "
+                + "\(arch.displayName) machine needs it. Homebrew's QEMU has both: \(QEMULocator.brewInstall)."
+        }
+    }
 }
 
 public enum QEMUSearch: Equatable, Sendable {
@@ -25,6 +53,10 @@ public struct QEMULocator: Sendable {
     /// append long before; 8.0 is a round number above both.
     public static let minimum = KosmosVersion("8.0.0")!
     public static let program = "qemu-system-x86_64"
+
+    public static func program(for arch: Architecture) -> String {
+        arch == .x86_64 ? "qemu-system-x86_64" : "qemu-system-aarch64"
+    }
 
     /// Homebrew's prefix on Apple silicon, then on an Intel Mac, then
     /// MacPorts'.
@@ -69,6 +101,17 @@ public struct QEMULocator: Sendable {
             return version < Self.minimum ? .tooOld(install) : .found(install)
         }
         return .missing(brew: candidates(named: "brew").first)
+    }
+
+    /// The program that runs a machine of this architecture, given the
+    /// install `search` found: beside it first, then wherever QEMU is
+    /// looked for. Its version is not read again: the two come together.
+    public func executable(for arch: Architecture, install: QEMUInstall) throws -> String {
+        let beside = install.executable(for: arch)
+        if FileManager.default.isExecutableFile(atPath: beside) { return beside }
+        if let elsewhere = candidates(named: Self.program(for: arch)).first { return elsewhere }
+        throw QEMUError.noProgram(arch,
+                                  beside: (install.path as NSString).deletingLastPathComponent)
     }
 
     /// `QEMU emulator version 11.1.1` (Homebrew), or with a suffix such as
