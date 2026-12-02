@@ -208,6 +208,38 @@ def main():
                   "after removing, the window does not read hello 2.0 installed and the "
                   "others absent: %r" % states)
 
+        # **Made larger, the window lays itself out at its new size** (Diego,
+        # 1 December 2026: "packages app still wont resize correctly when
+        # maiximized"): the list takes the width, the details stay at the
+        # right edge 340 wide, and the foot runs to the edge.
+        # Dragged by its corner, as a person would: a line typed now would
+        # go to Packages, which has the focus.
+        placed = re.search(r"wm: window Packages at (-?\d+),(-?\d+) (\d+)x(\d+)", guest.seen)
+        laid = None
+        if placed:
+            px, py, pw, ph = (int(v) for v in placed.groups())
+            cx, cy = px + pw - 6, py + ph - 6
+            mark = len(guest.seen)
+            guest.mouse_to(*R._to_tablet(cx, cy, width, height))
+            time.sleep(0.4)
+            guest.mouse_button(True)
+            for k in range(1, 11):
+                time.sleep(0.08)
+                guest.mouse_to(*R._to_tablet(cx + 36 * k, cy + 14 * k, width, height))
+            time.sleep(0.4)
+            guest.mouse_button(False)
+            laid = said("packages: laid out at ", mark, 20)
+        lm = re.match(r"(\d+)x(\d+); list at (\d+), (\d+) wide; details at (\d+), (\d+) wide; "
+                      r"foot (\d+) wide", laid or "")
+        if lm is None:
+            check(False, "made larger, Packages did not lay itself out: %r" % laid)
+        else:
+            ww, _, nlx, nlw, dx, dw, fw = (int(v) for v in lm.groups())
+            check(ww >= lx + lw + 340 + 200 and nlx == lx and nlw == ww - nlx - dw and dw == 340
+                  and dx + dw == ww and fw == ww - nlx,
+                  "made %d wide, Packages' list is %d wide at %d, its details %d wide at %d "
+                  "and its foot %d wide" % (ww, nlw, nlx, dw, dx, fw))
+
         shot = guest.screendump()
         with open(os.path.join("build", "gate", "x86-packages.ppm"), "wb") as f:
             f.write(shot)
@@ -226,7 +258,7 @@ def main():
     print("PASS: %d checks on Packages (three listed from the boot's server; Update on "
           "a row ran pkg in its own process and followed its report to 2.0; Install "
           "asked first with the dependency beside it and installed both; Remove in the "
-          "details asked to take what needs it and removed both)" % checks)
+          "details asked to take what needs it and removed both; made larger, it laid itself out at the new size)" % checks)
     return 0
 
 

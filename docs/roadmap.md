@@ -46,6 +46,24 @@ list has been checked against the code, item by item**: Text Editor's was
 marked done on 28 September with Control-I, Tab to indent a list item and
 Control-click on a link never built.
 
+- **FOUND on the M700, 1 December - the first Tracker window after a boot
+  is blank for 21 seconds** (Diego: "when i open drive the first time it
+  hangs in there for like 10 seconds until it shows the window
+  contents"). The log: the window at 75.9 s, its listing of `/` drawn at
+  96.7 s; your Mac on the network place 0.3 s after. Opened again it draws
+  in 75 ms, and `/`'s every folder answers in milliseconds, so it is
+  something cold after a boot - the network place is the suspect, not yet
+  shown. **NEXT**: a cold boot instrumented. It breaks *nothing on the
+  desktop waits on a server*, so it is Release 1's.
+- **REVIEWED, 1 December - Text Editor** (`docs/texteditor-review.md`):
+  six agreed items missing, three ways to lose work, Tab leaving the
+  document, no double or triple click, Return in a list mark, and a second
+  search and a second Markdown parser. Its order: never lose work, the
+  agreed keys, the mouse, typing measured, modifiers on a click for every
+  application, Reader folded in. Waiting on Diego to start.
+- **DONE in 0.12.189 - Packages lays itself out when it is made larger**
+  (`testing.md` 18.1093).
+
 ---
 
 ## What is built

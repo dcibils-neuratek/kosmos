@@ -279,7 +279,16 @@ local DETAIL_X = W - DETAIL_W
 --
 local FILTERS = { { "all", "All" }, { "installed", "Installed" }, { "update", "Updates" }, { "absent", "Not installed" } }
 
-local side = ui.view{ x = 0, y = L.head, w = SIDE_W, h = BODY_H }
+--
+-- **Each part follows the window's edges** (`ui.md` 16.4's follow modes):
+-- the sidebar its left, the list both sides, the details its right, the foot
+-- the bottom. They were placed once at 1080 by 640 and stayed there, so a
+-- maximised window kept its first layout in one corner (Diego, 1 December
+-- 2026: "packages app still wont resize correctly when maiximized"). What
+-- draws reads its own view's width, never the size it opened at.
+--
+local side = ui.view{ x = 0, y = L.head, w = SIDE_W, h = BODY_H,
+                      follow = { "left", "top", "bottom" } }
 
 local function side_rows()
   local rows, c = {}, counts()
@@ -349,7 +358,8 @@ win:add(side)
 --
 -- **The list**: each package, its state, and its button.
 --
-local list = ui.view{ x = LIST_X, y = L.head, w = LIST_W, h = BODY_H - 34 }
+local list = ui.view{ x = LIST_X, y = L.head, w = LIST_W, h = BODY_H - 34,
+                      follow = { "left", "right", "top", "bottom" } }
 local KIND_COLOUR = { game = 0xff7a3b8f, emulator = 0xff2f7a6b, developer = 0xff3b5a8f }
 
 local function tile(g, x, y, size, p)
@@ -363,7 +373,7 @@ local function tile(g, x, y, size, p)
 end
 
 local function button_box(row_y)
-  return LIST_W - 16 - 84, row_y + (ROW_H - 28) // 2, 84, 28
+  return list.w - 16 - 84, row_y + (ROW_H - 28) // 2, 84, 28
 end
 
 function list:draw(g)
@@ -468,7 +478,8 @@ win:add(list)
 -- **The details**: the chosen package's manifest, its actions, and any
 -- question being asked about them.
 --
-local detail = ui.view{ x = DETAIL_X, y = L.head, w = DETAIL_W, h = BODY_H - 34 }
+local detail = ui.view{ x = DETAIL_X, y = L.head, w = DETAIL_W, h = BODY_H - 34,
+                        follow = { "right", "top", "bottom" } }
 local detail_buttons = {}
 
 function detail:draw(g)
@@ -571,7 +582,7 @@ local function tell_buttons()
   local said = {}
 
   for _, b in ipairs(detail_buttons) do
-    said[#said + 1] = ("%s@%d,%d"):format(b.text, DETAIL_X + b.x + b.w // 2, L.head + b.y + b.h // 2)
+    said[#said + 1] = ("%s@%d,%d"):format(b.text, detail.x + b.x + b.w // 2, L.head + b.y + b.h // 2)
   end
 
   local line = tostring(chosen) .. ": " .. table.concat(said, " | ")
@@ -607,7 +618,8 @@ win:add(detail)
 --
 -- **The foot**: how many, and what the last action said.
 --
-local foot = ui.view{ x = SIDE_W, y = L.head + BODY_H - 34, w = W - SIDE_W, h = 34 }
+local foot = ui.view{ x = SIDE_W, y = L.head + BODY_H - 34, w = W - SIDE_W, h = 34,
+                      follow = { "left", "right", "bottom" } }
 
 function foot:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
@@ -631,7 +643,7 @@ function foot:draw(g)
 
   if TELL and not self.told and more.x then
     print(("packages: window at %d,%d; list at %d,%d, %d wide, rows of %d")
-          :format(win.origin_x or 0, win.origin_y or 0, LIST_X, L.head, LIST_W, ROW_H))
+          :format(win.origin_x or 0, win.origin_y or 0, list.x, L.head, list.w, ROW_H))
     self.told = true
   end
 end
@@ -659,6 +671,14 @@ function clock:tick()
 end
 
 win:add(clock)
+
+-- A new size, said for a harness: what the kit's follow modes made of it.
+function win:on_resize(w, h)
+  if TELL then
+    print(("packages: laid out at %dx%d; list at %d, %d wide; details at %d, %d wide; foot %d wide")
+          :format(w, h, list.x, list.w, detail.x, detail.w, foot.w))
+  end
+end
 
 if not server then
   problem = "no package server"

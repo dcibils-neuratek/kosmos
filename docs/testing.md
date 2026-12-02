@@ -46038,3 +46038,26 @@ empty once and passed alone with its 76 checks.
   needs - Wi-Fi and Bluetooth among R1-1 to R1-12 - what is cleaned up,
   improved and parked (all 3D work), the order, and eighteen questions for
   Diego. In the roadmap's head and in `CLAUDE.md`.
+
+## 18.1093 Packages lays itself out when it is made larger
+
+**In short.** Diego, 1 December 2026: "packages app still wont resize
+correctly when maiximized". Its sidebar, list, details and foot were placed
+once at 1080 by 640 and asked for no follow mode, so a maximised window
+kept its first layout in one corner. Each now follows the window's edges -
+the sidebar its left, the list both sides, the details its right, the foot
+the bottom - and the list's buttons are placed from the list's own width.
+`x86-packages` drags the window's corner 360 by 140 and holds the layout
+Packages says (`--tell`): the list takes the width, the details stay 340
+wide at the right edge, the foot runs to it. 12 checks. The control bit:
+with the details' follow taken out, "made 1440 wide, ... its details 340
+wide at 740". The first try typed the resize request at the prompt, and
+the line went to Packages, which had the focus.
+
+Also found on the M700 the same evening, not yet fixed: the first Tracker
+window after a boot stayed blank 21 seconds (75.9 s to 96.7 s) while it
+listed `/`; opened again it drew in 75 ms, and every top-level folder
+answers in milliseconds. In the roadmap under Release 1. And
+`docs/texteditor-review.md` (a lane): Text Editor checked against its 28
+September agreement - six agreed items missing - and what else makes it
+bad, with an order to fix it in.
