@@ -46765,3 +46765,12 @@ pressed by a person yet, which is what Diego's iMac is for.
 
 Its release is `launcher-v0.1.0`, published as not the latest, because the
 launcher asks GitHub for the latest release to know Kosmos's newest version.
+
+`make prepush` at 0.12.206: 194 of 195 suites passing. `x86-film-load`
+failed, and kept failing alone; it passes with the 0.12.203 `video.lua`, and
+fails again with that file's old words padded to the new length, so what
+decides it is the file's size, not what it says. A trace showed the window
+still feeding sound at 559 of 775 periods: the margin was always this thin
+(`roadmap.md`, *Video's sound fed by its window*). `make shot` failed as it
+has since 20 November (*`make shot` arranges no windows*). Pushed with both
+recorded, for the launcher's release.

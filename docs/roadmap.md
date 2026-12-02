@@ -14089,6 +14089,19 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   on a small rented Linux machine at port 6697, which Diego sets up (C5);
   Cloudflare would need our own ircd and WebSocket-only clients (W1, only
   if chosen). C1-C5 in Release 1; the home server, `ircd` (S1-S3), after.
+- **`make shot` arranges no windows** (found 2 December 2026, at 0.12.206):
+  the gallery starts every window up to Maps, and Sandboxes, Automations,
+  Fractal, Flight and `tile` never start, so `tile` "said nothing in five
+  minutes". No dated screenshot has been made since 20 November; the
+  pushes since went without one. To be found and fixed before the next
+  push.
+- **Video's sound fed by its window, under load** (found 2 December 2026):
+  `x86-film-load` fails or passes with an 11-byte change to `video.lua`,
+  whatever the bytes say. The window keeps handing the kit sound until
+  about 72% of the film has played, so four display-band spinners can make
+  the kit's input run dry once. The feeding belongs on the sound thread's
+  side (`docs/playback.md`), or ahead of play for a short film; the suite's
+  comment that the window hands over the whole film first is not true.
 - **Kosmos Launcher - Kosmos downloaded, kept up to date and started on a
   Mac or a PC** (`docs/hostlauncher.md`, `hostlauncher.html`,
   `hostlauncher-architecture.png`; designed 2 December 2026). Diego: "a
