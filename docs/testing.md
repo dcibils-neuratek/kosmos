@@ -46901,3 +46901,15 @@ release's script cannot drift apart. Sound on an ARM machine is
 for input, which CoreAudio refuses to a program without microphone
 permission ("Can not open `virtio-sound.in'"); with one the device opens
 and Kosmos finds its card. Kosmos saw 4096 MB under `hvf` with `-m 4G`.
+
+The release, v0.12.209, built from the tagged commit with nothing
+uncommitted in the tree, carries both kinds. Each was booted from its own
+script with only the window and the console redirected: the x86-64 one under
+TCG to the first-run sheet in about 100 s, the AArch64 one under `hvf` to the
+same sheet in 40 s, with four cores, 4096 MB and its sound card. The files
+on GitHub match `SHA256SUMS` by GitHub's own digests. Then Kosmos Launcher
+0.2.0, published not-latest, made an ARM machine from that release in a
+folder of its own (`KOSMOS_LAUNCHER_ROOT`), checked the downloads against the
+sums and started it under `hvf` to the desktop. Asked to power off, Kosmos
+did not within 20 s while the first-run sheet was up, and the launcher quit
+QEMU, as it is written to.

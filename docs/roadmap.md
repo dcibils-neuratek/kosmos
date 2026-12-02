@@ -14115,14 +14115,20 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   18.1114). Next: an AArch64 release, and the launcher choosing it with
   `hvf` on Apple silicon in place of the x86-64 image under TCG
   (`docs/hostlauncher.md`).
-- **An AArch64 release, and the launcher running it under `hvf`** (agreed
-  2 December 2026, Diego: "yes"). The release carries
+- **DONE 2 December 2026 - an AArch64 release, and the launcher running it
+  under `hvf`** (Diego: "yes"; v0.12.209 and launcher-v0.2.0,
+  `testing.md` 18.1115). The release carries
   `kosmos-<v>-aarch64.elf` and `kosmos-<v>-home-aarch64.img.gz` beside the
   x86-64 files - a name the 0.1.0 launcher's `-home.img.gz` cannot take
   for its own. Kosmos Launcher 0.2.0 records each machine's architecture,
   makes new ones ARM on Apple silicon, and starts them with `-accel hvf`
   and an output-only sound device (`streams=1`, since the default asks
   for the microphone).
+- **The power button does nothing while the first-run sheet is up**
+  (found 2 December 2026, by the launcher's test of v0.12.209): asked to
+  power off, a machine showing "Who uses this machine?" stays on, and the
+  launcher quits QEMU after 20 s. Powering off should not wait for a
+  person to be chosen.
 - **The serial line goes quiet under load** (found 2 December 2026, by the
   above): with twenty-two windows starting, the x86 guest's serial output
   stops partway while the machine runs on and its log keeps everything.
