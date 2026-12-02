@@ -103,6 +103,7 @@ if (-not $NoSound) {
 # The desktop, started as typing `wm` at the prompt starts it.
 if (-not $Shell) { $a += @("-fw_cfg", "name=opt/kosmos/boot,string=wm") }
 if ($Size -ne "") { $a += @("-fw_cfg", "name=opt/kosmos/fb,string=$Size") }
+$a += @("-fw_cfg", "name=opt/kosmos/release,string=1")   # a release's menus
 
 $a += @("-kernel", $kernel.FullName)
 & $qemu @a

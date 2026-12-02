@@ -287,8 +287,9 @@ The screenshot that started this. Most of it is captions and eyebrows.
 
 ## Bigger than wording
 
-These change how a window is laid out. All eight were agreed; Reader stays
-an application of its own, with an empty state.
+These change how a window is laid out. All eight were agreed; Reader
+stayed an application of its own, with an empty state, until Release 1's
+decisions folded it into Text Editor (point 7).
 
 1. **Write gets a File menu** with New, Open…, Save, Save As….
 2. **Tracker gets one menu** in place of three.
@@ -299,6 +300,8 @@ an application of its own, with an empty state.
    are no sensors.
 6. **Windows open above the dock.**
 7. **Reader folds into Text Editor's Markdown view**, or stays as it is.
+   **Folds in**: decided with Release 1 on 1 December 2026 (`release1.md`
+   question 13).
 8. **A missing game file opens a window** where today it only prints.
 
 ## Order

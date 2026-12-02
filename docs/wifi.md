@@ -1,0 +1,187 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+# Wi-Fi
+
+Diego, 1 December 2026: "in that release we MUST add Wifi and all it
+requires", and the same night, "Focus on WiFi and Bluetooth / As it needs
+to be built". This is the design `docs/release1.md` R1-3 asks for before
+the code: what a person can do, every piece and what supplies it, and the
+order it is built in. The Network window's Wi-Fi page is drawn in
+`docs/wifi.html` before W9 is written (*How to work here*: an app is drawn
+before it is written); the stack underneath is designed here and built from
+tonight.
+
+Decided with the rest of `release1.md` section 7, as recommended: **the
+USB dongles first** (Realtek's `rtl8xxxu` family, Diego's RTL8192FU and
+TP-Link TL-WN725N), then Intel's AX200 to AX211; **WPA2-Personal first**,
+WPA3 after; **x86-64 only** for the release.
+
+---
+
+## Feature set
+
+A person can:
+
+1. See the networks around the machine, strongest first, each with its
+   signal and a lock when it needs a password.
+2. Join an open network, or a WPA2-Personal one with its password. Mixed
+   WPA2/WPA3 routers are joined over WPA2.
+3. Be told plainly why a join failed: wrong password, no answer from the
+   router, the router refused, out of range.
+4. Have the password kept in the keyring, and known networks joined again
+   at every start, the strongest known one first.
+5. Forget a network.
+6. Use the network as if it were wired: DHCP, DNS, every program's
+   connections. A cable plugged in is preferred; pulling it moves new
+   connections to Wi-Fi.
+7. See Wi-Fi's state in the Deskbar (the arcs agreed in `statusicons.html`,
+   roadmap 6zl) and switch Wi-Fi off and on.
+8. Join a hidden network by typing its name.
+9. Reach a café's sign-in page, opened in JetSki when the network asks for
+   one.
+
+After Release 1: WPA3-Personal (W5), Intel cards (W8), WPA2-Enterprise,
+being an access point, roaming between access points of one network.
+
+---
+
+## The architecture
+
+```
+   Network window's Wi-Fi page, the Deskbar's arcs        (Lua, W9)
+        |  /Devices/wifi: scan, join, forget, state  (a declared shape, wifiproto.h)
+        v
+   wifid  - the station (C server)                         (W3, W4)
+     ieee80211.c  frames read and built
+     station.c    scan -> authenticate -> associate -> handshake -> connected
+     eapol.c      the four-way and group-key handshakes, as the supplicant
+     the Crypto Kit: PBKDF2, the PRF, MICs, key unwrap     (wpa.c)
+        |  management and EAPOL frames: a ring of their own (wifiring.h)
+        |  "tune to 6", "install this key": messages
+        v
+   the Wi-Fi driver - the radio (C driver process)         (W6, W7)
+     a radio: rtl8xxxu over USB (xhci.c's bulk endpoints), or wifisim
+     data frames <-> Ethernet frames, here, in the driver
+        |  data: an ethring.h ring, as e1000's and the USB adapter's
+        v
+   net.c - the stack, two links: the card and the radio    (W2)
+        |
+   every program's connections, as now
+```
+
+### Every piece, and what supplies it
+
+| Piece | Supplied by | New? |
+|---|---|---|
+| Frames read and built: beacons, probes, authentication, association, deauthentication, the RSN element, 802.11 data to Ethernet and back | `user/servers/wifi/ieee80211.c`, pure C, host-tested | new |
+| The station's decisions | `user/servers/wifi/station.c`, a pure state machine fed events and deadlines, answering with actions | new |
+| The supplicant | `user/servers/wifi/eapol.c`, the handshakes over a crypto interface | new |
+| The cryptography | **the Crypto Kit**: `wpa.c` - PBKDF2-HMAC-SHA1, the 802.11 PRF, the PTK, the EAPOL MICs (HMAC-SHA1 and AES-CMAC on the kit's `cmac.c`), AES key wrap (RFC 3394), CCMP in software on `ccm.c` | new in a kit that exists |
+| The station as a server | `wifid`, a C server: the three above, its rings, `/Devices/wifi` | new |
+| What crosses into `/Devices/wifi` | `user/include/wifiproto.h`, a declared shape (CLAUDE.md, *A server receives exactly what it expects*) | new |
+| The radio | a driver process: `rtl8xxxu` (W7) on `xhci.c`'s bulk transfers; Intel's `iwx` model later (W8) | new |
+| A radio in software | `wifisim`, in the driver process where a radio would be, under `opt/kosmos/wifi=simulated`, as `btsim` stands in for an adapter | new |
+| Data | `ethring.h`, the ring every wire already uses | there |
+| Two links in the stack | `net.c`: a link per wire, each with its MAC, address, DHCP lease, ARP table and state; wired preferred | changed |
+| Firmware | the Firmware package (W1), read by drivers through one door; Bluetooth's B3 needs it too | new |
+| Passwords | the keyring (`keyring.c`), under the network's name | there |
+| The person's side | the Network window's Wi-Fi page and the Deskbar's arcs, drawn first in `wifi.html` | new |
+
+**Does another application want this?** The frame code and the
+cryptography are wanted by any later access-point mode, by a packet
+monitor in System Monitor's Network page, and the PBKDF2 and key-wrap
+functions by anything that keeps keys. So they are a kit's and the
+server's own pure modules, each with one door, from the start.
+
+**Does something already supply this?** The ring (`ethring.h`), AES-CCM
+and AES-CMAC (`ccm.c`, `cmac.c`), SHA-1 and HMAC (BearSSL), the keyring,
+the USB bulk path (`xhci.c`), and a simulated radio's pattern (`btsim`).
+None of those is written twice.
+
+### Data: a region or a message
+
+*Control by message, data by shared memory*. Data frames come at the
+radio's rate, so they live in a region: the driver turns each one into an
+Ethernet frame and puts it in its `ethring.h` ring to `net.c`, exactly as
+`e1000.c` does. **The stack never sees 802.11, and no data frame crosses a
+third process.** Management and EAPOL frames are a handful a second during
+a join and a beacon now and then: they go to `wifid` on a ring of their
+own, `wifiring.h`, the same shape with a frame kind beside each slot. What
+`wifid` tells the driver - tune to a channel, install a key, send this
+frame - is a message.
+
+### What is C and what is Lua
+
+Everything below the window is C: it runs on behalf of every program, and a
+cipher is the kind of code whose mistakes are silent (CLAUDE.md, *Encryption
+is C, all of it*). The Wi-Fi page and the arcs are Lua.
+
+### Who may ask
+
+`/Devices/wifi` answers the state to anyone. Join, forget and switching
+off are taken only through a door init hands the Network window's process
+and the Deskbar - the keyring's arrangement - since a program that can join
+networks can move every other program's traffic.
+
+### The busiest path
+
+A download at the radio's full rate. Per frame: the radio's DMA into the
+driver's buffer, the 802.11 header replaced by an Ethernet one in place
+(about 30 bytes moved), CCMP already undone by the hardware, one slot in
+the ring. `wifid` is not on it. With wifisim and CCMP in software, AES-CCM
+over every frame is the cost, which is why the hardware's CCMP is used on a
+real radio.
+
+---
+
+## The simulated access point (W6)
+
+QEMU has no Wi-Fi card, and a suite needs something to join. **wifisim**
+is a radio in software inside the driver process: it answers probe
+requests with a beacon's contents, takes authentication and association,
+and runs the authenticator's half of the four-way handshake. It offers:
+
+- `Kosmos Open`, an open network;
+- `Kosmos WPA2`, WPA2-Personal CCMP with the passphrase `kosmos-wifi`;
+- later `Kosmos WPA3`.
+
+Behind its access point is a small network of its own: a DHCP server that
+hands out `10.77.0.2/24` with itself as router and resolver at `10.77.0.1`,
+and an HTTP responder there, so `x86-wifi` can join, get an address, ping
+the router and fetch a page, and the control - the wrong passphrase - fails
+at message 3 with the reason said.
+
+---
+
+## Steps
+
+- **W1. Firmware on the disk** (S-M). A Firmware package from
+  `linux-firmware`, and the door drivers read a file through.
+- **W2. Two links in the stack** (M-L). `net.c` holds a link per wire:
+  MAC, address, netmask, gateway, DHCP, ARP and state each its own. Wired
+  preferred for the default route; a connection keeps the link it opened on;
+  `NET_OP_INFO` names each link.
+- **W3. The station** (L). `ieee80211.c`, `station.c`, `wifid` and
+  `/Devices/wifi`: scans, open authentication, association, the reasons for
+  a disconnection. Host tests over frames written out byte by byte.
+- **W4. WPA2-Personal** (M). `wpa.c` in the Crypto Kit held to IEEE 802.11
+  Annex J and RFC 3394 and 6070's vectors; `eapol.c`'s handshakes.
+- **W6. wifisim** (M), and `x86-wifi` in the gate.
+- **W7. The first radio** (L). `rtl8xxxu` on USB, proved on the M700 with
+  Diego's dongle, then the Mac Pro.
+- **W9. The person's side** (M), from `wifi.html` once Diego has seen it.
+- After Release 1, or when question 2 says: **W5** WPA3, **W8** Intel.
+
+**Order**: W3's pure modules and W4's cryptography first (they need nothing
+and are held on the Mac), with W2 beside them; then `wifid` and wifisim
+together, so `x86-wifi` joins a network in QEMU; then W1 and W7 on the real
+dongle; then W9.
+
+## The permanent tests
+
+- `tools/test_wpa.c`: the cryptography against the published vectors.
+- `tools/test_ieee80211.c` and `tools/test_station.c`: frames built and
+  read, malformed ones refused, and the station walked through an open
+  join, a WPA2 join and a wrong password.
+- `x86-wifi`: wifisim, a join, a lease, a page; and the wrong password
+  failing with its reason.
+- `x86-net` and the stack's other suites unchanged by the second link.

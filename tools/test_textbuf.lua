@@ -406,6 +406,26 @@ do
   check(b:selected() == "now", "and past the end, the last word: " .. tostring(b:selected()))
 end
 
+--
+-- Windows' line endings: read as breaks, no `\r` left on a line, and
+-- written back the way they came. A file without them stays without.
+--
+do
+  local b = textbuf.new("one\r\ntwo\r\n")
+
+  check(#b.lines == 2 and b.lines[1] == "one" and b.lines[2] == "two",
+        "\\r\\n breaks lines and leaves no \\r on them")
+  check(b.crlf, "and the buffer remembers the file had them")
+  b:place(1, 4, false)
+  b:insert("!")
+  is(b, "one!\r\ntwo\r\n", "an edited file is written back with them")
+
+  b = textbuf.new("a\nb\n")
+  check(not b.crlf, "a file of plain newlines is not taken for one")
+  b:insert("x\r\ny")
+  is(b, "x\nya\nb\n", "and text pasted with them breaks its lines the same way")
+end
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on the text an editor edits"):format(failed,
         passed + failed))
@@ -415,4 +435,5 @@ end
 print(("PASS: %d checks on the text an editor edits (typing and undo a word "
        .. "at a time, redo, Enter keeping the indent, Backspace and Delete "
        .. "gathered, selections by Shift and by words, Home, indent, outdent "
-       .. "and comments as one step each, saved and changed, found and replaced)"):format(passed))
+       .. "and comments as one step each, saved and changed, found and replaced, "
+       .. "Windows' line endings read and written back)"):format(passed))

@@ -218,6 +218,8 @@ local function open(spec, mode)
   if mode == "save" then
     -- The name typed, saved where the list is - by the button, or by
     -- Return in the name.
+    local asking
+
     local function save()
       local chosen = tostring(name.text or ""):match("^%s*(.-)%s*$")
 
@@ -231,7 +233,54 @@ local function open(spec, mode)
         return
       end
 
-      finish(files.join(where, chosen))
+      local target = files.join(where, chosen)
+      local there = fs.getattr(target)
+
+      --
+      -- **A name that is already taken asks first** (`docs/texteditor-review.md`
+      -- b3), for every application that saves through this window: a
+      -- slip of the list - a click on the wrong row puts its name here -
+      -- was a file silently written over.
+      --
+      if type(there) == "table" and there.kind == "directory" then
+        status.text = chosen .. " is a folder"
+        return
+      end
+
+      if there and not asking then
+        local SW, SH = 420, 150
+        local s = ui.sheet{ title = ("Replace %s?"):format(chosen), w = SW, h = SH }
+
+        s:put(ui.label{ x = 18, y = 50, role = "ui", color = "text_dim",
+                        text = "A file with that name is already here. Replacing it" })
+        s:put(ui.label{ x = 18, y = 70, role = "ui", color = "text_dim",
+                        text = "writes over what it holds." })
+
+        local function done()
+          s:close()
+          asking = nil
+          win.dirty = true
+        end
+
+        local yes = ui.button{ x = SW - 18 - 100, y = SH - 50, w = 100, text = "Replace",
+                               go = true, name = "Replace",
+                               on_click = function() done() finish(target) end }
+        local no = ui.button{ x = yes.x - 10 - 90, y = SH - 50, w = 90, text = "Cancel",
+                              name = "Cancel", on_click = done }
+
+        s:put(no)
+        s:put(yes)
+        asking = s
+        win:add(s)
+        print(("panel: replace %s? replace %d,%d cancel %d,%d"):format(chosen,
+              s.panel.x + yes.x + yes.w // 2, s.panel.y + yes.y + yes.h // 2,
+              s.panel.x + no.x + no.w // 2, s.panel.y + no.y + no.h // 2))
+        return
+      end
+
+      if asking then return end
+
+      finish(target)
     end
 
     name = ui.field{ x = 12, y = H - FOOT + 10, w = W - 24 - 2 * 104, h = 24,

@@ -3088,4 +3088,33 @@ new_project = function() show_dialog(true) end
 
 if asked_new then show_dialog(true) end
 
+--
+-- **The window closed with files not saved asks first** (`ui.lua`,
+-- `ask_before_closing`; `docs/release1.md` R1-8): Save saves every one of
+-- them, and the window goes only when none is left unsaved - a file that
+-- could not be written keeps it open with the reason in the log.
+--
+local function unsaved()
+  local n, last = 0, nil
+
+  for _, f in ipairs(open) do
+    if f.editor.dirty then n, last = n + 1, f end
+  end
+
+  return n, last
+end
+
+win:ask_before_closing{
+  changed = function() return unsaved() > 0 end,
+  name = function()
+    local n, last = unsaved()
+
+    return n == 1 and base(last.path) or ("%d files"):format(n)
+  end,
+  save = function(after)
+    save_all()
+    if unsaved() == 0 then after() end
+  end,
+}
+
 win:run()

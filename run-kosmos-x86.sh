@@ -94,4 +94,8 @@ if [ -n "$size" ]; then
     set -- "$@" -fw_cfg "name=opt/kosmos/fb,string=$size"
 fi
 
+# A release: Sandboxes, Linux and Automations left out of the menus
+# (`docs/release1.md`, question 14).
+set -- "$@" -fw_cfg "name=opt/kosmos/release,string=1"
+
 exec qemu-system-x86_64 "$@" -kernel "$kernel"

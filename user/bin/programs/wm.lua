@@ -6724,6 +6724,21 @@ local function answer_waiting()
   waiting = still
 end
 
+--
+-- **A window that was asked to close and is asking back** (`ui.lua`,
+-- `try_close`): it has changes nobody saved and a sheet up asking Save,
+-- Don't Save or Cancel. The second it was given is taken back, because the
+-- person reading that sheet is not a wedged application. Sending it is the
+-- proof of listening the grace was waiting for.
+--
+handlers.keep = function(req)
+  local win = by_handle[req.window]
+  if not win then return { ok = false, error = "no such window" } end
+
+  win.closing = nil
+  return { ok = true }
+end
+
 handlers.close = function(req)
   local win = by_handle[req.window]
   if not win then return { ok = false, error = "no such window" } end

@@ -414,8 +414,25 @@ menu.HOME = "/Home/Deskbar"
 -- opens with a file in it - Info - which has nothing to show opened on its
 -- own from a menu.
 --
+--
+-- **Hidden in a release** (`docs/release1.md`, question 14): Sandboxes and
+-- Linux, which no x86-64 suite runs and QEMU cannot run at all, and
+-- Automations until its consent step (A5) is built. A release is started
+-- with `opt/kosmos/release=1` - the stick's words when built with
+-- `RELEASE=1`, and the QEMU release's scripts - and they leave every menu
+-- and the launcher pad. They stay on the disk and start by name.
+--
+menu.RELEASE_HIDDEN = { sandboxes = true, linux = true, automations = true }
+
+function menu.release()
+  local said = sys and sys.boot and sys.boot("opt/kosmos/release") or nil
+
+  return said ~= nil and said ~= "" and said ~= "0"
+end
+
 function menu.programs(store, root)
   local out = {}
+  local release = menu.release()
 
   root = root or "/Kosmos/Apps"
 
@@ -425,7 +442,8 @@ function menu.programs(store, root)
     if attrs and attrs.kind == "application" then
       local short = file:gsub("%.lua$", "")
 
-      if short ~= "deskbar" and attrs.section ~= "none" then
+      if short ~= "deskbar" and attrs.section ~= "none"
+         and not (release and menu.RELEASE_HIDDEN[short]) then
         out[short] = attrs
       end
     end

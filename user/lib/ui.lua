@@ -10056,6 +10056,99 @@ function window:take_hold(x, y)
                            x = x, y = y })
 end
 
+--
+-- **Asking before a window closes with changes in it** (`docs/release1.md`
+-- R1-8, `docs/texteditor-review.md` b1). Every way a window is closed -
+-- its close box, Super+Q, the switcher, its own Close or Quit - comes to
+-- `try_close`, and a window that said what its changes are asks
+-- Save, Don't Save or Cancel instead of going:
+--
+--   win:ask_before_closing{
+--     changed = function() return page.dirty end,
+--     name    = function() return "Notes.md" end,      -- what is asked about
+--     save    = function(after) ... after() end }      -- once it is written
+--
+-- `save` is handed a function to call once the document is safely written,
+-- because saving can itself ask - a new document has no name yet and opens
+-- Save As - and only the application knows when that is over. Not calling
+-- it leaves the window open, which is right when the save was cancelled
+-- or failed.
+--
+-- One sheet for every application, so the question is worded once and
+-- placed the same way in all of them.
+--
+function window:ask_before_closing(spec)
+  self.close_ask = spec
+end
+
+-- Close now, or ask and say so: true when the window has gone.
+function window:try_close()
+  local ask = self.close_ask
+
+  if ask and ask.changed and ask.changed(self) then
+    if not self.close_sheet then self:show_close_sheet() end
+    return false
+  end
+
+  if self.on_close then self.on_close(self) end
+  if self.running then self:close() end
+
+  return true
+end
+
+function window:show_close_sheet()
+  local ask = self.close_ask
+  local name = ask.name and ask.name(self) or "this document"
+  local SW, SH = 460, 150
+  local s = ui.sheet{ title = ("Save the changes to %s?"):format(name), w = SW, h = SH }
+
+  -- What had the keys before the sheet, given them back when it goes: a
+  -- Cancel that left the focus on a button that no longer exists sent the
+  -- next keys nowhere, and the page looked unedited.
+  local list = self.frame:focusables()
+  local had = list[self.focus or 0]
+
+  s:put(ui.label{ x = 18, y = 50, role = "ui", color = "text_dim",
+                  text = "If you close without saving, the changes are lost." })
+
+  local function done()
+    s:close()
+    self.close_sheet = nil
+    if had then self:focus_on(had) end
+    self.dirty = true
+  end
+
+  local function go()
+    done()
+    if self.on_close then self.on_close(self) end
+    if self.running then self:close() end
+  end
+
+  local save = ui.button{ x = SW - 18 - 90, y = SH - 50, w = 90, text = "Save", go = true,
+                          name = "Save",
+    on_click = function()
+      done()
+      if ask.save then ask.save(go) else go() end
+    end }
+  local cancel = ui.button{ x = save.x - 10 - 90, y = SH - 50, w = 90, text = "Cancel",
+                            name = "Cancel", on_click = done }
+  local drop = ui.button{ x = 18, y = SH - 50, w = 120, text = "Don't Save",
+                          name = "Don't Save", on_click = go }
+
+  s:put(drop)
+  s:put(cancel)
+  s:put(save)
+  self.close_sheet = s
+  self:add(s)
+  self.dirty = true
+
+  -- Where each answer is, for whoever drives the window from outside.
+  print(("ui: asking to save %s; save %d,%d cancel %d,%d don't %d,%d"):format(name,
+        s.panel.x + save.x + save.w // 2, s.panel.y + save.y + save.h // 2,
+        s.panel.x + cancel.x + cancel.w // 2, s.panel.y + cancel.y + cancel.h // 2,
+        s.panel.x + drop.x + drop.w // 2, s.panel.y + drop.y + drop.h // 2))
+end
+
 function window:close()
   if self.closed then return end
 
@@ -11389,11 +11482,17 @@ function window:run()
         -- ended instead, which is the only thing that works on something
         -- that has stopped listening.
         --
-        if self.on_close then self.on_close(self) end
+        -- A window holding changes nobody saved asks first
+        -- (`ask_before_closing`), and tells the desktop to hold its second
+        -- while the person answers: `keep` takes the deadline back, so the
+        -- sheet is not taken down by force halfway through being read. A
+        -- window that has stopped listening never sends it, and is ended
+        -- as before.
+        --
+        if self:try_close() then return end
 
-        if self.running then self:close() end
-
-        return
+        fs.send("/Running/wm", { type = "keep", window = self.handle })
+        changed = true
       elseif ev.type == "media" then
         -- A keyboard's play, next, previous or stop, which the desktop
         -- sends to the window making sound (`wm.lua`, `media_key`).

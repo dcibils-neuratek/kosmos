@@ -355,6 +355,44 @@ and the app should stay a thin layer over them.
 Steps 1 to 3 together are about two days and fix most of what makes it feel
 bad.
 
+### Built, the night of 1 December 2026
+
+Diego: "Go Ahead with all you can build and your recommendations".
+
+- **Step 1, all of it.** b1: closing a window with changes asks Save,
+  Don't Save or Cancel. It is one sheet in the kit for every application
+  (`ui.lua`, `window:ask_before_closing` and `try_close`). The desktop
+  holds its one-second grace while the sheet is up: the window sends
+  `keep` (`wm.lua`). Super+Q used to remove the window at once and now
+  asks the way the close box does (`wm/keys.lua`). Text Editor and the IDE
+  use it. Write draws its own pixels, so a view's sheet cannot go over it;
+  it keeps a recovery copy as you type instead. b2: a file that could not
+  be read sends Save to Save As, and choosing the same name again is
+  refused. The page is not made read-only, which the suggestion asked for.
+  b3: the save panel asks "Replace X?" before writing over a file, and
+  refuses a folder's name.
+- **Step 2.** a1: Tab and Shift-Tab indent and outdent a list, checklist or
+  quotation line, and a selection of lines together. Elsewhere Tab spaces
+  to the next stop. a4: Control-Shift-Z redoes and Control-Shift-S saves
+  as, with the hint shown on Save As. a5: Link (`page:link()`) puts the
+  caret inside the parentheses. b4: Return in a list mark makes an empty
+  line above, and inside a code fence it continues nothing. b9: a file is
+  in Open Recent from its first open.
+- **Step 3, the double and triple click (b5).** Two clicks select a word
+  and three the line. The Open Link menu item (a3's stopgap) is not built
+  yet.
+- **From (c) and (b).** c2: bold, italic and code come off again when the
+  selection already has them. c4: `_italic_`, `\*` escapes, and faces for
+  headings 4 to 6. b10: `\r\n` files read clean and are written back with
+  `\r\n`.
+- Mail's composer uses the same page, so it would now take Tab too. It is
+  given `takes_tab = false`, and Tab still moves between its fields.
+
+Held by `tools/test_docview.lua` (90 checks), `test_mdstyle.lua` (74),
+`test_textbuf.lua` (110), and the editor suite's close sheet: Super+Q on an
+edited page asks, the desktop leaves it standing past its second, Cancel
+keeps the page, Don't Save closes it (`tools/run_editor.py`).
+
 ---
 
 ## 5. Questions for Diego

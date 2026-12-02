@@ -260,8 +260,16 @@ return function(ctx)
   local function close_focused()
     local win = focused_window()
 
+    --
+    -- Asked, as the close box asks (`pointer.lua`): a window with changes
+    -- nobody saved answers with Save, Don't Save or Cancel, and one that
+    -- is not listening is taken by force a second later. Super+Q used to
+    -- take the window away at once, and whatever was typed in it with it
+    -- (`docs/release1.md` R1-8).
+    --
     if win and not win.backdrop and not win.strip then
-      handlers.close{ window = win.handle }
+      win.closing = sys.ticks() + OUT.close_grace
+      post(win, { type = "close" })
     end
   end
 

@@ -55,6 +55,24 @@ Control-click on a link never built.
   something cold after a boot - the network place is the suspect, not yet
   shown. **NEXT**: a cold boot instrumented. It breaks *nothing on the
   desktop waits on a server*, so it is Release 1's.
+- **BUILT, the night of 1 December - Text Editor steps 1 to 3, and closing
+  that asks for every application** (Diego: "Go Ahead with all you can
+  build and your recommendations"). Closing a window with changes asks
+  Save, Don't Save or Cancel from one sheet in the kit
+  (`window:ask_before_closing`). The desktop holds its one-second grace
+  while it is read, and Super+Q asks where it used to remove the window.
+  Text Editor and the IDE use it. A file that could not be read is never
+  saved over, and Save As asks before replacing a file. Tab indents a
+  list, Control-Shift-Z redoes, Control-Shift-S saves as, Link leaves the
+  caret in the parentheses, Return in a list mark or a code block behaves,
+  two clicks pick a word and three a line, the marks toggle off, `_italic_`
+  and `\*` and headings 4 to 6, and `\r\n` files kept as they were
+  (`docs/texteditor-review.md`, *Built*). **NEXT**: Open Link in the right
+  click, then Mail's composer and Paint on the close sheet.
+- **BUILT, the same night - a release hides Sandboxes, Linux and
+  Automations** (`docs/release1.md` question 14): `opt/kosmos/release=1`,
+  on a `RELEASE=1` stick and in the QEMU release's scripts, takes them out
+  of the menus and the launcher pad.
 - **REVIEWED, 1 December - Text Editor** (`docs/texteditor-review.md`):
   six agreed items missing, three ways to lose work, Tab leaving the
   document, no double or triple click, Return in a list mark, and a second

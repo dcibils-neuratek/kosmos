@@ -168,6 +168,77 @@ def main():
 
         check(saved == "2 lines to /Temporary/keys.txt",
               "Control-S in Text Editor did not save two lines: %r" % saved)
+
+        # **Closing with changes asks** (`docs/release1.md` R1-8): Super+Q
+        # on an edited page puts up Save, Don't Save, Cancel; the desktop's
+        # one second is held while it is read; Cancel keeps the window and
+        # what was typed; Don't Save closes it and the file is as saved.
+        if saved is not None:
+            asking_held = cancel_kept = dropped = False
+            opened = guest.seen.rfind("wm: window keys.txt - Text Editor at ")
+            at = said("wm: window keys.txt - Text Editor at ", opened, 5) or ""
+            m = re.match(r"(\d+),(\d+)", at)
+            sw, sh, _ = R.parse_ppm(guest.screendump())
+
+            def chord(*names):
+                # The keys typed before it go through the monitor and the
+                # chord through QMP: a moment, so they arrive in order.
+                time.sleep(0.8)
+                for down, order in ((True, names), (False, tuple(reversed(names)))):
+                    guest._qmp("input-send-event", {"events": [
+                        {"type": "key", "data": {"down": down,
+                                                 "key": {"type": "qcode", "data": n}}}
+                        for n in order]})
+                    time.sleep(0.25)
+
+            def click(x, y):
+                guest.mouse_to(*R._to_tablet(wx + x, wy + y, sw, sh))
+                time.sleep(0.3)
+                guest.mouse_button(True)
+                time.sleep(0.15)
+                guest.mouse_button(False)
+                time.sleep(0.5)
+
+            def asked(mark):
+                got = said("ui: asking to save keys.txt; ", mark, 15)
+                p = [int(v) for v in re.findall(r"\d+", got or "")]
+                return p if len(p) == 6 else None
+
+            if m:
+                wx, wy = int(m.group(1)), int(m.group(2))
+                press(*letters("x"))
+                mark = len(guest.seen)
+                chord("meta_l", "q")
+                p = asked(mark)
+                asking_held = p is not None
+                time.sleep(2.5)
+                asking_held = asking_held and "was not responding" not in guest.seen[mark:] \
+                    and "wm: closed keys.txt" not in guest.seen[mark:]
+
+                if p:
+                    click(p[2], p[3])                    # Cancel
+                    press("backspace")
+                    mark = len(guest.seen)
+                    press("ctrl-s")
+                    cancel_kept = said("texteditor: saved ", mark, 15) == \
+                        "2 lines to /Temporary/keys.txt"
+
+                    # Saved now: Super+Q closes without asking a thing.
+                    press(*letters("z"))
+                    mark = len(guest.seen)
+                    chord("meta_l", "q")
+                    p = asked(mark)
+
+                    if p:
+                        click(p[4], p[5])                # Don't Save
+                        dropped = said("wm: closed keys.txt", mark, 15) is not None
+
+            check(asking_held, "Super+Q on an edited page did not ask, or the desktop "
+                  "took the window while it asked:\n" + guest.seen[opened:][-1200:])
+            check(cancel_kept, "Cancel did not keep the window and its page")
+            check(dropped, "Don't Save did not close the window:\n"
+                  + guest.seen[opened:][-1500:])
+
         to_the_prompt()
 
         # Markdown, in Text Editor again: a new `.md`.

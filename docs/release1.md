@@ -291,6 +291,13 @@ in whichever order question 2 says.
 - **State, verified**: `ui.lua` near line 11350 calls `on_close` and then
   closes, whatever `on_close` did. The Text Editor tracks `page.dirty` and
   shows "Edited" but never asks.
+- **Built, 1 December 2026 (night)**: `window:ask_before_closing` in the
+  kit, one sheet for every application, and a `keep` message that holds the
+  desktop's one-second grace while it is read. Super+Q asks too, where it
+  used to remove the window at once. Text Editor and the IDE use it. Still
+  to do: Paint (it has no file to save yet) and Mail's composer. Write
+  draws its own pixels and keeps a recovery copy as you type, so it is
+  left as it is (`docs/texteditor-review.md`, *Built*).
 - **Size**: S-M. **Depends on**: nothing.
 
 ### R1-9. Packages without Diego's Mac
@@ -358,6 +365,13 @@ left that is not 3D:
 - **LLM Monitor** as a page of System Monitor.
 
 **Hidden in a release** (`section none`, or left off the release disk):
+
+*Built for the first two, 1 December 2026 (night):* a release boots with
+`opt/kosmos/release=1`. A stick built with `RELEASE=1` carries the word
+and `run-kosmos-x86.sh` / `.ps1` pass it. With the word, Sandboxes, Linux
+and Automations leave the menus and the launcher pad
+(`deskbarmenu.lua`, `RELEASE_HIDDEN`). They stay on the disk and start by
+name.
 
 - **Sandboxes and Linux.** Every suite for them is `arm-sandbox-*`, and a
   release is x86-64. On x86-64 a sandbox needs VT-x, which QEMU does not
@@ -538,6 +552,18 @@ each with fixed files and its own host test:
 ---
 
 ## 7. Questions for Diego
+
+**DECIDED on 1 December 2026, every one as recommended.** Diego, going to
+bed: "Go Ahead with all you can build and your recommendations". So
+Wi-Fi starts with the USB dongles; laptops' touchpad and sleep, Bluetooth
+headphones and the installer wait for after; the release is x86-64 only;
+Reader folds into Text Editor; Sandboxes, Linux and Automations are hidden
+in a release build; the time and stick-writing decisions are as their
+documents recommend; and Release 1 is Kosmos 1.0.0, its candidates 0.13.x.
+Two are Diego's hands rather than his word: buying the Bluetooth dongle
+(8), and calling a build stable (18). The shareware terms (11) and the
+Intel firmware licence (9) are checked before anything ships.
+
 
 1. **Which Wi-Fi hardware first?** *Recommended: the USB dongle family
    (`rtl8xxxu`), with your RTL8192FU and TL-WN725N.* It works on the M700,

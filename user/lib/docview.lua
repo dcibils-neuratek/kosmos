@@ -34,7 +34,20 @@
 --
 -- `faces(kind)` gives the face for "body", "bold", "italic", "bolditalic",
 -- "code", "h1", "h2" and "h3", asked on every draw: a sized face is given
--- back when the desktop's faces change.
+-- back when the desktop's faces change. Headings of levels 4 to 6 are
+-- asked for as "h4" to "h6" when `spec.headings` says `faces` has them
+-- (`headings = 6`); otherwise they are drawn in the body's bold, and the
+-- sixth dim, as GitHub draws them.
+--
+-- **Tab is the page's** (`takes_tab`): on a list item, a checklist item or
+-- a quotation it indents the line a level, two spaces, and Shift-Tab takes
+-- one off; anywhere else Tab goes to the next stop with spaces. Control-Tab
+-- still leaves the page, which is the window's (`ui.lua`, `dispatch`).
+-- A page that would rather Tab moved on, as a form's does, says
+-- `takes_tab = false`.
+--
+-- **Clicks**: one places the caret, two select a word, three the whole
+-- line - a paragraph here is a line.
 --
 -- **Pixels, not rows, are what it scrolls by**, since a heading's row is
 -- taller than a paragraph's.
@@ -147,9 +160,12 @@ local PLAIN = { kind = "para", hang = 0, level = 0 }
 
 -- What each kind of line is drawn in, and the space above a heading, in
 -- hundredths of the body's height.
-local BASE = { h1 = "h1", h2 = "h2", h3 = "h3", code = "code", fence = "code",
-               quote = "italic" }
-local ABOVE = { h1 = 40, h2 = 30, h3 = 20 }   -- a blank line is usually above too
+local BASE = { h1 = "h1", h2 = "h2", h3 = "h3", h4 = "h4", h5 = "h5", h6 = "h6",
+               code = "code", fence = "code", quote = "italic" }
+local ABOVE = { h1 = 40, h2 = 30, h3 = 20, h4 = 15, h5 = 10, h6 = 10 }   -- a blank line is usually above too
+
+-- The lines Tab indents rather than spacing over: what has a level.
+local NESTS = { item = true, check = true, number = true, quote = true }
 local LISTS = { item = true, check = true, number = true }
 
 function docview.new(ui, spec)
@@ -166,6 +182,8 @@ function docview.new(ui, spec)
   v.style = spec.style
   v.continue = spec.continue
   v.on_change = spec.on_change
+  v.headings = spec.headings or 3   -- the heading levels `faces` has faces for
+  v.takes_tab = (spec.takes_tab ~= false)   -- false leaves Tab to the window
   v.ground = spec.ground      -- the page's colour; the sunken well when not said
   v.scroll = 0                -- pixels scrolled from the top
   v.hscroll = 0               -- and from the left, when lines do not wrap
@@ -185,6 +203,14 @@ function docview.new(ui, spec)
   local function metrics()
     for _, k in ipairs(KINDS) do
       face_of[k] = (v.faces and v.faces(k)) or "ui"
+    end
+
+    -- The deeper headings, from `faces` when it has them, and otherwise in
+    -- the body's bold.
+    for level = 4, 6 do
+      local k = "h" .. level
+
+      face_of[k] = (level <= v.headings and v.faces and v.faces(k)) or face_of.bold
     end
 
     GH = gfx.height(face_of.body)
@@ -315,6 +341,16 @@ function docview.new(ui, spec)
   end
 
   local function hang_of(r) return r.entry.info.hang or 0 end
+
+  -- What line `n` is, as the last layout read it - with what was open
+  -- above it, so a line inside a fenced block is "code" whatever it says.
+  local function info_of(n)
+    local r = rows[first[n] or 0]
+
+    if r and r.n == n then return r.entry.info end
+
+    return PLAIN
+  end
 
   -- The row a place is on: the last of its line's rows that starts at or
   -- before it, so a place at a break is at the start of the row below; a
@@ -485,21 +521,102 @@ function docview.new(ui, spec)
     return true
   end
 
+  --
+  -- How many of byte `c` run from `x` on line `y`, going by `dir`: 1 to the
+  -- right, -1 to the left.
+  --
+  local function run_of(y, x, c, dir)
+    local line, n = buf.lines[y], 0
+
+    while x >= 1 and x <= #line and line:sub(x, x) == c do
+      n, x = n + 1, x + dir
+    end
+
+    return n
+  end
+
+  --
+  -- Whether a run of `found` marks holds a pair of `m` marks: two stars are
+  -- bold and not a single star's italic, so `*` asked of `**word**` is not
+  -- there, while `**` is there in `***word***`.
+  --
+  local function holds(found, m)
+    return found >= m and not (m == 1 and found == 2)
+  end
+
+  --
   -- The selection, or the caret, between `before` and `after`: a word made
   -- bold is `**word**`, and nothing selected leaves the caret between the
-  -- two, ready for the word.
+  -- two, ready for the word. The words stay selected afterwards, so a
+  -- second format goes on the same words.
+  --
+  -- **Asked again it takes them off.** When `before` and `after` are the
+  -- same mark - `**`, `*`, a backtick - and the selection already has it,
+  -- inside its ends or just outside them, the marks go and the words stay
+  -- selected, as one step to undo.
+  --
   function v:surround(before, after)
+    local y1, x1, y2, x2 = buf:selection()
+
+    if not y1 then
+      local y, x = buf.cy, buf.cx
+
+      buf:replace(y, x, y, x, before .. after)
+      buf.cy, buf.cx = y, x + #before
+      self.followed = nil
+      after_edit(self)
+      return
+    end
+
+    local m, c = #before, before:sub(1, 1)
+    local one_mark = (before == after and m > 0 and before == c:rep(m))
+    local same = (y1 == y2) and m or 0
+
+    -- The marks just inside the selection's ends.
+    if one_mark and (y1 < y2 or x2 - x1 >= 2 * m)
+       and holds(math.min(run_of(y1, x1, c, 1), run_of(y2, x2 - 1, c, -1)), m) then
+      buf:group(function()
+        buf:replace(y2, x2 - m, y2, x2, "")
+        buf:replace(y1, x1, y1, x1 + m, "")
+      end)
+      buf:select(y1, x1, y2, x2 - m - same)
+
+    -- Or just outside them.
+    elseif one_mark and x1 > m
+           and holds(math.min(run_of(y1, x1 - 1, c, -1), run_of(y2, x2, c, 1)), m) then
+      buf:group(function()
+        buf:replace(y2, x2, y2, x2 + m, "")
+        buf:replace(y1, x1 - m, y1, x1, "")
+      end)
+      buf:select(y1, x1 - m, y2, x2 - same)
+
+    else
+      local inside = buf:between(y1, x1, y2, x2)
+
+      buf:replace(y1, x1, y2, x2, before .. inside .. after)
+      buf:select(y1, x1 + m, y2, x2 + same)
+    end
+
+    self.followed = nil
+    after_edit(self)
+  end
+
+  --
+  -- **A link**: the selection becomes its words and the caret waits inside
+  -- the parentheses, ready for the address - `[words](|)`. With nothing
+  -- selected the caret goes between the brackets, for the words first.
+  --
+  function v:link()
     local y1, x1, y2, x2 = buf:selection()
 
     if y1 then
       local inside = buf:between(y1, x1, y2, x2)
 
-      buf:replace(y1, x1, y2, x2, before .. inside .. after)
+      buf:replace(y1, x1, y2, x2, "[" .. inside .. "]()")
+      buf.cy, buf.cx = buf.cy, buf.cx - 1
     else
-      local y, x = buf.cy, buf.cx
-
-      buf:replace(y, x, y, x, before .. after)
-      buf.cy, buf.cx = y, x + #before
+      self:surround("[", "]()")
+      return
     end
 
     self.followed = nil
@@ -513,7 +630,13 @@ function docview.new(ui, spec)
     local line = buf.lines[y]
     local hang = 0
 
-    if self.style then hang = (self.style(line, false).hang or 0) end
+    -- A line inside a fenced block has no mark to replace.
+    metrics()
+    layout(self)
+
+    if self.style and info_of(y).kind ~= "code" then
+      hang = (self.style(line, false).hang or 0)
+    end
 
     if line:sub(1, hang) == lead then lead = "" end   -- asked again: taken off
 
@@ -772,6 +895,7 @@ function docview.new(ui, spec)
         local colour = C[SPAN_COLOUR[sp[3]] or "text"]
 
         if done and sp[3] ~= "mark" then colour = C.done end
+        if e.info.kind == "h6" and sp[3] ~= "mark" then colour = C.dim end
         if e.info.kind == "fence" then colour = C.faint end
 
         if sp[3] == "code" and e.info.kind ~= "code" then
@@ -1008,6 +1132,41 @@ function docview.new(ui, spec)
 
   local CTRL_ENTER = keys.with(13, CTRL)
 
+  -- Redo is Control-Y, and Control-Shift-Z as on a Mac: the board sends a
+  -- letter held with Control and Shift unshifted (`hal/keys.c`), so `z`.
+  local REDO_Z = { [keys.with(122, CTRL | SHIFT)] = true,
+                   [keys.with(90, CTRL | SHIFT)] = true }
+
+  --
+  -- **Tab and Shift-Tab.** On a line with a level - a list item, a
+  -- checklist item, a quotation - Tab indents it two spaces, which is one
+  -- level as `mdstyle` counts it, and Shift-Tab takes one off; a selection
+  -- over several such lines moves them all, as one step to undo. Anywhere
+  -- else Tab goes to the next stop with spaces and Shift-Tab takes the
+  -- line's indent back a step. A list inside a fenced block is code, and
+  -- is spaced over like code.
+  --
+  function v:tab(back)
+    metrics()
+    layout(self)
+
+    local y1 = buf:selected_lines()
+    local nests = self.style and NESTS[info_of(y1).kind]
+
+    if back then
+      buf:outdent()
+    elseif nests then
+      buf:indent()
+    else
+      buf:tab()
+    end
+
+    want = nil
+    self.followed = nil
+    after_edit(self)
+    return true
+  end
+
   function v:key(c)
     metrics()
     layout(self)
@@ -1024,6 +1183,15 @@ function docview.new(ui, spec)
     end
 
     if (mods & ~(SHIFT | CTRL)) ~= 0 then return false end
+
+    if k == keys.TAB and not ctrl then return self:tab(shift) end
+
+    if REDO_Z[c] then
+      buf:redo()
+      want = nil
+      after_edit(self)
+      return true
+    end
 
     if k == keys.UP or k == keys.DOWN then
       if ctrl then
@@ -1094,12 +1262,21 @@ function docview.new(ui, spec)
       -- bullet, the next number, an open box - and Return on an empty one
       -- takes its mark away, which is the way out of a list.
       --
+      -- With the caret in the mark itself, the line goes down and an empty
+      -- one is left above it; inside a fenced block nothing is a list.
       local line = buf.lines[buf.cy]
-      local lead, ends = nil, false
+      local lead, ends, above = nil, false, false
 
-      if self.continue and not buf:selection() then lead, ends = self.continue(line) end
+      if self.continue and not buf:selection() then
+        lead, ends, above = self.continue(line, buf.cx, info_of(buf.cy).kind == "code")
+      end
 
-      if lead and ends then
+      if above then
+        local y, x = buf.cy, buf.cx
+
+        buf:replace(y, 1, y, 1, "\n")
+        buf.cy, buf.cx = y + 1, x
+      elseif lead and ends then
         buf:replace(buf.cy, 1, buf.cy, #line + 1, "")
       elseif lead then
         buf:insert("\n" .. lead)
@@ -1275,13 +1452,36 @@ function docview.new(ui, spec)
       return ui.click(self, action, x, y, box_at)
     end
 
+    --
+    -- **A press soon after another on the same place is the next click of
+    -- a run**, timed as every double click in the system is
+    -- (`ui.double_click_ticks`): the second selects the word there
+    -- (`textbuf:word_at`, as `ui.editor` does), the third the whole line,
+    -- and a fourth starts again with the caret. A drag after a word or a
+    -- line leaves it selected as it is.
+    --
     if action == "press" or action == "move" then
       local n, at = place_at(self, x, y)
 
       if action == "press" then
-        buf:place(n, at, false)
-        buf.anchor = { buf.cy, buf.cx }
-      else
+        local now = sys.ticks()
+        local again = self.pressed_at and now - self.pressed_at < ui.double_click_ticks()
+                      and self.pressed_n == n and self.pressed_x == at
+
+        self.clicks = (again and self.clicks < 3) and self.clicks + 1 or 1
+        self.pressed_at, self.pressed_n, self.pressed_x = now, n, at
+
+        if self.clicks == 2 then
+          buf:word_at(n, at)
+          buf.open = nil
+        elseif self.clicks == 3 then
+          buf:select(n, 1, n, #buf.lines[n] + 1)
+          buf.open = nil
+        else
+          buf:place(n, at, false)
+          buf.anchor = { buf.cy, buf.cx }
+        end
+      elseif (self.clicks or 1) == 1 then
         buf.cy, buf.cx = buf:clamp(n, at)
         buf.open = nil
       end

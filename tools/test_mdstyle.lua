@@ -43,7 +43,10 @@ end
 -- What a line is.
 is("# Grooves", "h1", 2, "Grooves", "a heading, its mark the hash and the space")
 is("## Sound", "h2", 3, "Sound", "a second heading")
-is("#### Deep", "h3", 5, "Deep", "a fourth is shown as the third")
+is("#### Deep", "h4", 5, "Deep", "a fourth heading is a fourth")
+is("##### Deeper", "h5", 6, "Deeper", "a fifth")
+is("###### Deepest", "h6", 7, "Deepest", "a sixth")
+is("####### seven", "para", 0, "####### seven", "seven hashes are not a heading")
 is("#hashtag", "para", 0, "#hashtag", "a hash with no space is not a heading")
 is("- one", "item", 2, "one", "a bullet")
 is("  * two", "item", 4, "two", "a bullet further in")
@@ -78,6 +81,24 @@ is("it gained **`index`** for", "para", 0, "it gained |mark:**`|code:index|mark:
 is("**a `x**y` b**", "para", 0, "mark:**|bold:a |mark:`|code:x**y|mark:`|bold: b|mark:**",
    "a pair of stars inside code closes nothing")
 
+-- Underscores: italic at a word's edge, never inside a name.
+is("an _it_ here", "para", 0, "an |mark:_|italic:it|mark:_| here", "italic between underscores")
+is("a __big__ one", "para", 0, "a |mark:__|bold:big|mark:__| one", "bold between two")
+is("snake_case_name", "para", 0, "snake_case_name", "underscores inside a word are the word's")
+is("_x_y", "para", 0, "_x_y", "an underscore with a letter after it closes nothing")
+is("___both___", "para", 0, "mark:___|bolditalic:both|mark:___", "three underscores, both")
+is("_ a_", "para", 0, "_ a_", "an underscore with a space after it opens nothing")
+
+-- Escapes: a backslash makes a mark only itself.
+is([[\*not\*]], "para", 0, [[mark:\|*not|mark:\|*]], "escaped stars are stars")
+is([[a \*b* c]], "para", 0, [[a |mark:\|*b* c]], "an escaped star pairs with nothing")
+is([[**a\*b**]], "para", 0, [[mark:**|bold:a|mark:\|bold:*b|mark:**]],
+   "an escape inside bold is bold")
+is([[`a\*b`]], "para", 0, [[mark:`|code:a\*b|mark:`]], "inside code a backslash is a backslash")
+is([[a\b]], "para", 0, [[a\b]], "a backslash before a letter is a backslash")
+is([=[[a\_b](u)]=], "para", 0, [=[mark:[|link:a|mark:\|link:_b|mark:](|url:u|mark:)]=],
+   "an escape inside a link's words, linked")
+
 -- Fenced code: the fence is a mark, what is inside is code and nothing else.
 local fence, open = md.line("```lua", false)
 
@@ -104,9 +125,25 @@ lead = md.continue("  * nested")
 check(lead == "  * ", "a bullet keeps its indent")
 check(md.continue("words") == nil, "a paragraph starts nothing")
 
+local above
+
+lead, ends, above = md.continue("- milk", 1)
+check(lead == nil and not ends and above, "the caret before the mark: a line above, not `- - milk`")
+lead, ends, above = md.continue("- milk", 2)
+check(above, "and the caret between the bullet and its space")
+lead, ends, above = md.continue("- milk", 3)
+check(lead == "- " and not above, "the caret at the words continues the list")
+lead, ends, above = md.continue("1. one", 7)
+check(lead == "2. " and not above, "and the caret at the end")
+lead, ends, above = md.continue("- ", 1)
+check(ends and not above, "an empty item ends the list, wherever the caret")
+lead, ends, above = md.continue("- x", 4, true)
+check(lead == nil and not ends and not above, "inside a code block nothing is a list")
+
 -- Every byte after the mark is in exactly one span, in order.
 for _, s in ipairs({ "a **b** *c* `d` [e](f) g", "## x", "- [ ] **y** z",
-                     "***", "`unclosed", "[not](a link" }) do
+                     "***", "`unclosed", "[not](a link", "_a_ __b__ c_d \\* \\",
+                     "###### six", "[x\\]](y) \\_z_" }) do
   local i = md.line(s, false)
   local at = i.hang + 1
 
@@ -180,5 +217,6 @@ end
 
 print(("PASS: %d checks on Markdown as it is written (headings, bullets, numbers, "
        .. "checklists, quotations, rules and fences; bold, italic, code and links "
-       .. "inside a line; what Return starts; every byte in one span) and as "
+       .. "inside a line, underscores and escapes; what Return starts, and "
+       .. "not from a mark or in code; every byte in one span) and as "
        .. "Reader reads it, through the same reader"):format(passed))

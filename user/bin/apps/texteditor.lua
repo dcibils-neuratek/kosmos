@@ -108,6 +108,10 @@ if path then
   end
 end
 
+-- What is opened is in Open Recent from the first time, not only once it
+-- has been saved (`docs/texteditor-review.md` b9).
+if path and not unread then remember(path) end
+
 --------------------------------------------------------------------------
 -- The window.
 --------------------------------------------------------------------------
@@ -147,6 +151,10 @@ local function faces(kind)
   if kind == "h1" then return ui.sized("heading", (px * 160) // 100) end
   if kind == "h2" then return ui.sized("heading", (px * 130) // 100) end
   if kind == "h3" then return ui.sized("heading", px + 1) end
+  if kind == "h4" then return ui.sized(mono and "mono" or "ui", px, "bold") end
+  if kind == "h5" or kind == "h6" then
+    return ui.sized(mono and "mono" or "ui", px - 1, "bold")
+  end
   if kind == "code" then return ui.sized("mono", mono and px or px - 1) end
 
   local variant = (kind ~= "body") and kind or nil
@@ -162,6 +170,7 @@ local page = docview.new(ui, {
   text = body,
   wrap = (settings.wrap ~= false),
   faces = faces,
+  headings = 6,
   style = markdown and md.line or nil,
   continue = markdown and md.continue or nil,
   on_change = function(self)
@@ -190,8 +199,18 @@ end
 
 local save_as
 
-local function save()
-  if not path then return save_as() end
+--
+-- `after`, when given, is called once the document is safely written - the
+-- close sheet's Save hands one in (`ui.lua`, `ask_before_closing`), and a
+-- save that was cancelled or failed never calls it, so the window stays.
+--
+-- **A file that could not be read is never written over**
+-- (`docs/texteditor-review.md` b2): the page is empty because the file
+-- would not read, and saving that over it would turn "could not read" into
+-- "gone". Save goes to Save As instead, and a new name clears it.
+--
+local function save(after)
+  if not path or unread then return save_as(after) end
 
   local ok, why = fs.write(path, page:content())
 
@@ -202,6 +221,7 @@ local function save()
     note = nil
     header.sub = describe(page)
     print(("texteditor: saved %d lines to %s"):format(#page.lines, path))
+    if after then after() end
   else
     note = "could not save: " .. tostring(why)
     header.sub = note
@@ -225,7 +245,7 @@ local function name_to_save()
   return stem .. ".txt"
 end
 
-function save_as()
+function save_as(after)
   --
   -- **`/Home/Documents` first**, made if it is missing, as Tracker makes the
   -- places it keeps: a folder that only exists once somebody thinks to make
@@ -243,7 +263,15 @@ function save_as()
     start = start,
     name = name_to_save(),
     on_choose = function(chosen)
+      -- The file that would not read, chosen again: still not written over.
+      if unread and chosen == path then
+        note = "that file could not be read, so it is not saved over: choose another name"
+        header.sub = note
+        return
+      end
+
       path = chosen
+      unread = nil
 
       -- A name with an ending that says a format decides it; any other
       -- keeps the one chosen.
@@ -255,8 +283,8 @@ function save_as()
 
       format.on = markdown and 2 or 1
       page:restyle(markdown and md.line or nil, markdown and md.continue or nil)
-      save()
       retitle()
+      save(after)
     end,
   }
 
@@ -287,6 +315,7 @@ local function open_document(p)
   end
 
   path = p
+  unread = nil
   markdown = markdown_name(p)
   mono = asked_mono(p)
   format.on = markdown and 2 or 1
@@ -441,7 +470,7 @@ more.menu = function()
     { text = "Open\u{2026}",  hint = "Ctrl O", on_choose = function() open_file() end },
     { text = "Open Recent",  submenu = recent_items() },
     { text = "Save",         hint = "Ctrl S", on_choose = function() save() end },
-    { text = "Save As\u{2026}", on_choose = function() save_as() end },
+    { text = "Save As\u{2026}", hint = "Ctrl Shift S", on_choose = function() save_as() end },
     { separator = true },
     { text = "Find and Replace", hint = "Ctrl F",
       on_choose = function() show_bar(true) end },
@@ -481,7 +510,7 @@ local FORMAT = {
   bold      = function() page:surround("**", "**") end,
   italic    = function() page:surround("*", "*") end,
   code      = function() page:surround("`", "`") end,
-  link      = function() page:surround("[", "]()") end,
+  link      = function() page:link() end,
   heading1  = function() page:set_lead("# ") end,
   heading2  = function() page:set_lead("## ") end,
   heading3  = function() page:set_lead("### ") end,
@@ -534,6 +563,7 @@ end
 
 function win:on_key(c)
   if c == 19 then save() return true end                              -- Ctrl S
+  if c == ui.keywith(115, ui.CTRL | ui.SHIFT) then save_as() return true end -- Ctrl Shift S
   if c == 14 then launch(nil) return true end                         -- Ctrl N
   if c == 15 then open_file() return true end                         -- Ctrl O
   if c == 6 then show_bar(true) return true end                       -- Ctrl F
@@ -553,6 +583,17 @@ function win:on_key(c)
 
   return false
 end
+
+--------------------------------------------------------------------------
+-- Closing with changes asks first: Save, Don't Save or Cancel, the kit's
+-- one sheet (`ui.lua`, `ask_before_closing`) for every way a window closes.
+--------------------------------------------------------------------------
+
+win:ask_before_closing{
+  changed = function() return page.dirty end,
+  name = function() return base(path) end,
+  save = function(after) save(after) end,
+}
 
 win:focus_on(page)
 print(("texteditor: %s, %s, %d lines"):format(path or "a new document",

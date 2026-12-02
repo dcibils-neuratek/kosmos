@@ -46061,3 +46061,54 @@ answers in milliseconds. In the roadmap under Release 1. And
 `docs/texteditor-review.md` (a lane): Text Editor checked against its 28
 September agreement - six agreed items missing - and what else makes it
 bad, with an order to fix it in.
+
+## 18.1094 Closing that asks, Text Editor's keys and clicks, and Wi-Fi's core
+
+**In short.** The night of 1 December 2026 (Diego: "Go Ahead with all you
+can build and your recommendations", then "Focus on WiFi and Bluetooth").
+A window with unsaved changes now asks Save, Don't Save or Cancel before it
+closes, from one sheet in the kit, and Super+Q asks too. Text Editor got
+the keys and clicks its agreement promised. A release hides Sandboxes,
+Linux and Automations. And Wi-Fi's first code exists: WPA2's cryptography
+in the Crypto Kit, and the station's frames, supplicant and decisions, all
+held on the Mac.
+
+**What.**
+- `ui.lua`: `window:ask_before_closing{changed, name, save}`,
+  `try_close`, and the sheet. Every close comes through `try_close`; the
+  window answers the desktop's `close` with `keep` while it asks, and
+  `wm.lua`'s new `keep` handler takes the one-second grace back. After the
+  sheet, the keys go back to what had them.
+- `wm/keys.lua`: Super+Q asks as the close box does. It used to remove the
+  window at once.
+- Text Editor and the IDE ask. A file that could not be read is never saved
+  over; `panel.lua` asks "Replace X?" for every application.
+- docview, mdstyle, textbuf (a lane): Tab indents a list, Control-Shift-Z,
+  Link inside the parentheses, Return in a list mark and a code fence, two
+  and three clicks, marks that toggle off, `_italic_`, escapes, headings 4
+  to 6, `\r\n` kept.
+- `deskbarmenu.lua`: `opt/kosmos/release=1` hides three applications; a
+  `RELEASE=1` stick and the QEMU release's scripts pass it.
+- `user/kits/crypto/wpa.c` (a lane): PBKDF2-HMAC-SHA1, the PMK, the 802.11
+  PRF and PTK, the EAPOL MICs, RFC 3394 key wrap, CCMP.
+- `user/servers/wifi/` (a lane): `ieee80211.c`, `eapol.c`, `station.c`.
+
+**Measured and held.**
+- `x86-editor`, 9 checks: Super+Q on an edited page asks, the window is
+  still there 2.5 s later, Cancel keeps it, Don't Save closes it, and the
+  file is as saved. **Control**: `keep` doing nothing - the desktop takes
+  the window while it asks, and the suite fails.
+- The first run failed on Don't Save. The keys typed before the chord went
+  through QEMU's monitor and the chord through QMP, and the chord arrived
+  first, so the window closed clean. A pause before each chord fixed it.
+- `test_docview` 90, `test_mdstyle` 74, `test_textbuf` 110; each was run
+  against the old library and fails there (28, 13 and 3 failures).
+- `test_wpa` 281 natively and 281 through Rosetta: RFC 6070, 802.11 Annex
+  J.3, J.4 and J.6.4, RFC 3394 and RFC 4493, and aircrack-ng's captured
+  four-way handshake, whose MICs the derived PTK reproduces. Four controls
+  broke it by hand and each failed.
+- `test_ieee80211` 111 and `test_station` 191: every prefix of a beacon
+  read against an unmapped page; open, WPA2, PSK-SHA256, three wrong
+  passwords, KRACK and replay. Three controls failed as they should.
+- The gate: 157 of 161 at first; `x86-lockpage`, `x86-folders` and
+  `x86-player` passed alone (load), `x86-editor` as above.

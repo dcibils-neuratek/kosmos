@@ -14,7 +14,7 @@
 --
 -- `info` is:
 --
---   kind     "h1" "h2" "h3" "para" "item" "number" "check" "quote"
+--   kind     "h1" to "h6" "para" "item" "number" "check" "quote"
 --            "code" "fence" "rule" "blank"
 --   hang     how many bytes at the start are the line's mark - `## `,
 --            `- `, `- [ ] `, `> ` - drawn in the margin; 0 when none
@@ -23,7 +23,9 @@
 --   box      the byte of the ` ` or `x` inside a checklist item's brackets
 --   spans    `{ from, to, style }` over the bytes after the hang, in
 --            order, every byte in one: style nil (plain), "mark", "bold",
---            "italic", "bolditalic", "code", "link" or "url"
+--            "italic", "bolditalic", "code", "link" or "url". The
+--            backslash of an escape, `\*`, is a mark, and the star after
+--            it is only a star
 --
 -- `in_code` is whether a fenced block is open after the line, which the
 -- next line is read with.
@@ -77,7 +79,41 @@ local function styled(s, from)
     at = b + 1
   end
 
-  -- Links, [words](place).
+  -- **Escapes**: a backslash before a mark is the way to write the mark
+  -- itself - `\*` is a star and starts nothing. The backslash is the
+  -- escape's mark, faint like every other, and the character after it is
+  -- taken so nothing below pairs with it. Inside code a backslash is a
+  -- backslash, which is why code goes first.
+  local escaped = {}
+
+  at = from
+
+  while true do
+    local a = s:find("\\", at, true)
+
+    if not a then break end
+
+    local nxt = s:sub(a + 1, a + 1)
+
+    if nxt:match("%p") and free(a, a + 1) then
+      claim(a, a, "mark")
+      taken[a + 1], escaped[a + 1] = true, true
+      at = a + 2
+    else
+      at = a + 1
+    end
+  end
+
+  -- Links, [words](place). Code inside one spoils it; an escape inside its
+  -- words stays an escape, its backslash faint and its character linked.
+  local function linkable(a, e)
+    for i = a, e do
+      if taken[i] and not escaped[i] and style[i] ~= "mark" then return false end
+    end
+
+    return not (taken[a] or taken[e])
+  end
+
   at = from
 
   while true do
@@ -85,11 +121,16 @@ local function styled(s, from)
 
     if not a then break end
 
-    if free(a, e) then
+    if linkable(a, e) then
       local b = a + #words + 1           -- the `]`
 
       claim(a, a, "mark")
-      claim(a + 1, b - 1, "link")
+
+      for i = a + 1, b - 1 do
+        if style[i] ~= "mark" then style[i] = "link" end
+        taken[i] = true
+      end
+
       claim(b, b + 1, "mark")            -- `](`
       claim(b + 2, b + 1 + #place, "url")
       claim(e, e, "mark")
@@ -167,6 +208,51 @@ local function styled(s, from)
     end
   end
 
+  --
+  -- **A single `_` is emphasis too**, but only at a word's edge: it opens
+  -- where no letter or digit is before it and closes where none is after,
+  -- as CommonMark has it - so `snake_case_name` stays a name and
+  -- `_this_` is italic.
+  --
+  i = from
+
+  while i <= n do
+    local a = s:find("_", i, true)
+
+    if not a then break end
+
+    local opens = not (style[a] == "mark" or taken[a])
+                  and not s:sub(a - 1, a - 1):match("[%w]")
+                  and s:sub(a + 1, a + 1):match("%S") ~= nil
+
+    if not opens then
+      i = a + 1
+    else
+      local b = a + 2
+
+      while b <= n do
+        if s:sub(b, b) == "_" and style[b] ~= "mark" and not taken[b]
+           and not s:sub(b - 1, b - 1):match("%s")
+           and not s:sub(b + 1, b + 1):match("[%w]") then
+          break
+        end
+
+        b = b + 1
+      end
+
+      if b <= n then
+        style[a], style[b] = "mark", "mark"
+        taken[a], taken[b] = true, true
+
+        for k = a + 1, b - 1 do italic[k] = true end
+
+        i = b + 1
+      else
+        i = a + 1
+      end
+    end
+  end
+
   -- Runs of one style.
   local spans = {}
 
@@ -229,7 +315,7 @@ function md.line(s, in_code)
   if hashes and #hashes <= 6 then
     local hang = #hashes + #gap
 
-    return { kind = "h" .. math.min(3, #hashes), hang = hang, level = 0,
+    return { kind = "h" .. #hashes, hang = hang, level = 0,
              spans = styled(s, hang + 1) }, false
   end
 
@@ -284,11 +370,26 @@ end
 -- which case Return takes its mark away instead of starting another: the
 -- way out of a list, as every editor has it.
 --
-function md.continue(s)
+-- `at` is the caret's byte in the line, the end when not given, and
+-- `in_code` whether the line is inside a fenced block. In a block nothing
+-- is a list, so Return starts nothing. With the caret in the mark itself -
+-- before the `-` of `- milk` - a new item there would split the mark and
+-- leave `- - milk`, so the third answer, `above`, is true: Return makes a
+-- plain empty line above the item and leaves the item as it was.
+--
+function md.continue(s, at, in_code)
   s = tostring(s or "")
+
+  if in_code then return nil, false, false end
 
   local info = md.line(s, false)
   local empty = (info.hang >= #s)
+  local listed = (info.kind == "check" or info.kind == "item"
+                  or info.kind == "number" or info.kind == "quote")
+
+  if listed and not empty and at and at <= info.hang then
+    return nil, false, true
+  end
 
   if info.kind == "check" then
     local indent, bullet = s:match("^(%s*)([-*+])")

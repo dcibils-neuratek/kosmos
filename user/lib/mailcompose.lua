@@ -169,6 +169,7 @@ function compose.open(spec)
   end
 
   c.page = docview.new(ui, { x = 0, y = 0, w = W, h = H, text = spec.body or "", wrap = true,
+                             takes_tab = false,   -- Tab moves between the fields, as it did
                              column = 400, ground = theme.window,
                              on_change = function() c:edited() end })
   c.book = addresses.gather({ c.account and c.account.address })

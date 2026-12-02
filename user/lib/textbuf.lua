@@ -53,8 +53,21 @@ function textbuf.new(text)
   return b
 end
 
+--
 -- A different text, with nothing to undo back into the one before.
+--
+-- **Windows' line endings** are read as line breaks: a file written with
+-- `\r\n` would otherwise keep a `\r` on every line, drawn, sitting under
+-- the caret at End and taken by a Backspace that shows nothing. Whether
+-- the text had them is kept in `crlf`, and `content` writes them back, so
+-- a file saved goes back to its owner the way it came.
+--
 function textbuf:set(text)
+  text = tostring(text or "")
+  self.crlf = text:find("\r\n", 1, true) ~= nil
+
+  if self.crlf then text = text:gsub("\r\n", "\n") end
+
   self.lines = split(text)
   self.cy, self.cx = 1, 1
   self.anchor = nil
@@ -67,7 +80,11 @@ function textbuf:set(text)
 end
 
 function textbuf:content()
-  return table.concat(self.lines, "\n") .. "\n"
+  local text = table.concat(self.lines, "\n") .. "\n"
+
+  if self.crlf then text = text:gsub("\n", "\r\n") end
+
+  return text
 end
 
 -- Saved: this is the text as it is on disk, and undoing back to here makes
@@ -187,7 +204,8 @@ function textbuf:replace(y1, x1, y2, x2, text, kind)
   y2, x2 = self:clamp(y2, x2)
   if before(y2, x2, y1, x1) then y1, x1, y2, x2 = y2, x2, y1, x1 end
 
-  text = tostring(text or "")
+  -- Pasted text from a Windows file breaks its lines the same way.
+  text = tostring(text or ""):gsub("\r\n", "\n")
 
   local was = { self.cy, self.cx, self.anchor }
   local removed, ey, ex = splice(self, y1, x1, y2, x2, text)
