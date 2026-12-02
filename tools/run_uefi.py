@@ -119,7 +119,14 @@ def damaged_copy(iso):
     kernel = os.path.join(work, "kosmos.bin")
 
     try:
-        shutil.copy(iso, copy)
+        # A clone on APFS (`cp -c`) shares the stick's blocks and costs only
+        # the few the change writes; a 2.3 GB copy failed on a full disk on
+        # 2 December. Anywhere else, or if cloning is refused, a plain copy.
+        cloned = (sys.platform == "darwin" and
+                  subprocess.run(["cp", "-c", iso, copy],
+                                 capture_output=True).returncode == 0)
+        if not cloned:
+            shutil.copy(iso, copy)
 
         with open(copy, "rb") as handle:
             head = handle.read(4096)
