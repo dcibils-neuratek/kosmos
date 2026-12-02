@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon photo
 -- kosmos: name Photo Viewer
--- kosmos: section Graphics & 3D
+-- kosmos: section Media & Graphics
 -- kosmos: opens png jpg jpeg gif webp
 -- A picture, in a window.
 --

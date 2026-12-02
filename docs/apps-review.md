@@ -169,6 +169,8 @@ Columns: **Tests** means a suite in `tools/suite_subjects.py` or `tools/gate.py`
 
 ## A new category scheme
 
+**Seven since 2 December 2026** (0.12.204). Diego: "put the 4 preferences apps (bluetooth, network, pref and shortcuts) into the systems category and remove the preferences category. so all system related things are under 1 category", and "media & graphics should be 1 category as well". Rows 1 and 2 below are one section, **Media & Graphics**, and row 9 is part of System, Bluetooth with it. The table keeps the nine as they were agreed on 1 December.
+
 The aim is BeOS's: the menu should say what the machine is for, and this one is for media. The scheme below has nine sections, each small enough to scan, and puts media and graphics at the top where a person would look first. It keeps the mechanism as it is (folders under `/Kosmos/Deskbar` from each header's `section`). Only the names, `SECTION_ORDER` and the headers change.
 
 | # | Section | Apps | Why |

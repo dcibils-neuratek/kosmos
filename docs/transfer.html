@@ -1,0 +1,373 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Transfer: files to and from other computers by SFTP and FTP, drawn on
+  2 December 2026 before any of it is built. Diego: "create ftp/scp client
+  for kosmos to transfer files from and to other systems". docs/transfer.md
+  is the feature set, the architecture and the decisions; this is how its
+  windows would look. In servers-rework.html's window and style. Every
+  machine name, address, file, key and number on it is an example.
+-->
+<title>Transfer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    /* The window, as preferences.html draws it; the same in either theme. */
+    --w-desk: #3d63b8; --w-side: #f1f2f4; --w-body: #fafafb; --w-card: #ffffff;
+    --w-line: #e0e2e6; --w-ink: #1d1f24; --w-dim: #74787f; --w-sel: #dfe3ea;
+    --w-accent: #2a55c9; --w-head: #ffffff; --w-live: #2f8a55; --w-live-ground: #e8f4ec;
+    --w-warn: #a4570e; --w-warn-ground: #fdf3e6; --w-stop: #b23b2e; --w-track: #e6e8ec;
+    --term: #16181d; --term-ink: #d7dae0; --term-dim: #7d8594; --term-green: #7fd08f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26; --accent: #85a8ff; }
+  }
+  :root[data-theme="dark"] { --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26; --accent: #85a8ff; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+  .sub { color: var(--muted); margin: 0 0 22px; max-width: 74ch; }
+  h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+  p { max-width: 74ch; }
+  code { font-family: var(--mono); font-size: .88em; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+  .cap { color: var(--muted); font-size: 14px; margin: 12px 0 0; max-width: 86ch; }
+  .scroller { overflow-x: auto; max-width: 100%; }
+
+  .stage {
+    background: var(--w-desk);
+    background-image: radial-gradient(120% 90% at 30% 10%, #5679cc 0%, #3d63b8 45%, #2f4e99 100%);
+    padding: 30px 24px; border-radius: 12px; display: flex; justify-content: center; gap: 22px;
+    flex-wrap: wrap; align-items: flex-start; min-width: min-content;
+  }
+
+  /* A window: its title bar, then whatever it holds. */
+  .win { background: var(--w-body); color: var(--w-ink); border-radius: 12px; overflow: hidden; font-size: 13px;
+         box-shadow: 0 18px 40px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.2); flex: none; }
+  .tbar { height: 38px; background: var(--w-head); border-bottom: 1px solid var(--w-line); display: flex; align-items: center; padding: 0 12px; gap: 10px; }
+  .tbar .t { font-weight: 600; font-size: 13.5px; }
+  .tbar .d { color: var(--w-dim); }
+  .tbar .three { margin-left: auto; display: flex; gap: 6px; }
+  .tbar .three i { width: 12px; height: 12px; border-radius: 50%; background: #d4d6db; display: block; }
+
+  .tools { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--w-line); background: #f6f7f9; flex-wrap: wrap; }
+  .tools .gap { flex: 1; }
+  .btn { font: 500 12px var(--body); padding: 5px 11px; border-radius: 7px; border: 1px solid var(--w-line); background: #fff; color: var(--w-ink); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .btn.primary { background: var(--w-accent); border-color: var(--w-accent); color: #fff; }
+  .btn.stop { color: var(--w-stop); border-color: #efc9c3; }
+  .btn svg { width: 13px; height: 13px; }
+  .drop { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--w-line); border-radius: 7px; background: #fff; font-size: 12.5px; }
+  .drop svg { width: 10px; height: 10px; color: var(--w-dim); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: #c3c6cc; flex: none; }
+  .dot.live { background: var(--w-live); }
+  .dot.warn { background: #d4892c; }
+
+  /* The two sides. */
+  .sides { display: grid; grid-template-columns: 1fr 1fr; }
+  .pane { min-width: 0; }
+  .pane + .pane { border-left: 1px solid var(--w-line); }
+  .phead { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--w-line); background: #fff; }
+  .phead b { font-weight: 600; }
+  .trail { color: var(--w-dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trail span { color: var(--w-ink); }
+  .cols, .f { display: grid; grid-template-columns: 22px 1fr 76px 98px; gap: 8px; align-items: center; padding: 0 12px; }
+  .cols { height: 26px; color: var(--w-dim); font-size: 11.5px; border-bottom: 1px solid var(--w-line); }
+  .f { height: 28px; border-bottom: 1px solid #eef0f3; }
+  .f.on { background: #dde6fa; }
+  .f .s, .f .m, .cols .s, .cols .m { text-align: right; font-variant-numeric: tabular-nums; color: var(--w-dim); }
+  .f .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ic { width: 18px; height: 18px; display: block; }
+  .pfoot { padding: 6px 12px; color: var(--w-dim); font-size: 11.5px; border-top: 1px solid var(--w-line); background: #fff; display: flex; gap: 8px; align-items: center; }
+  .pfoot .warnword { color: var(--w-warn); font-weight: 500; }
+
+  /* The copies. */
+  .copies { border-top: 1px solid var(--w-line); background: #fff; }
+  .chead { display: flex; align-items: center; padding: 8px 12px; gap: 10px; border-bottom: 1px solid var(--w-line); }
+  .chead b { font-weight: 600; }
+  .chead .d { color: var(--w-dim); font-size: 12px; }
+  .chead .gap { flex: 1; }
+  .c { display: grid; grid-template-columns: 18px 1fr 210px 150px auto; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #eef0f3; }
+  .c:last-child { border-bottom: 0; }
+  .c .what b { font-weight: 500; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c .what span { color: var(--w-dim); font-size: 11.5px; display: block; }
+  .c .how { color: var(--w-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .c .how.bad { color: var(--w-stop); }
+  .c .acts { display: flex; gap: 6px; justify-content: flex-end; }
+  .bar { height: 6px; border-radius: 3px; background: var(--w-track); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--w-accent); border-radius: 3px; }
+  .bar.done i { background: var(--w-live); }
+  .bar.stopped i { background: #d4892c; }
+  .arrow { width: 16px; height: 16px; color: var(--w-dim); }
+
+  /* Sheets. */
+  .sheet { width: 470px; }
+  .sheet .body { padding: 16px 18px 6px; }
+  .sheet h4 { margin: 0 0 6px; font-size: 14.5px; }
+  .sheet p { color: var(--w-dim); margin: 0 0 12px; font-size: 12.5px; }
+  .sheet .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--w-line); background: #fbfbfc; align-items: center; }
+  .sheet .foot .left { margin-right: auto; color: var(--w-dim); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .form { display: grid; grid-template-columns: 110px 1fr; gap: 9px 12px; align-items: center; margin-bottom: 12px; }
+  .form label { color: var(--w-dim); font-size: 12.5px; text-align: right; }
+  .in { font-family: var(--mono); font-size: 12.5px; padding: 5px 9px; border: 1px solid var(--w-line); border-radius: 7px; background: #fff; color: var(--w-ink); }
+  .in.ph { color: #a2a6ad; }
+  .seg { display: inline-flex; border: 1px solid var(--w-line); border-radius: 7px; overflow: hidden; width: max-content; }
+  .seg span { padding: 4px 11px; font-size: 12px; background: #fff; }
+  .seg span + span { border-left: 1px solid var(--w-line); }
+  .seg span.on { background: var(--w-accent); color: #fff; }
+  .tick { display: inline-flex; gap: 7px; align-items: center; font-size: 12.5px; }
+  .tick i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid #b9bdc4; display: inline-grid; place-items: center; background: #fff; font-style: normal; font-size: 10px; }
+  .tick i.on { background: var(--w-accent); border-color: var(--w-accent); color: #fff; }
+  .answered { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 9px; background: var(--w-live-ground); margin-bottom: 12px; font-size: 12.5px; }
+  .answered.warn { background: var(--w-warn-ground); }
+  .answered.bad { background: #fbeceb; }
+  .answered b { display: block; font-weight: 600; }
+  .answered.warn b { color: var(--w-warn); }
+  .answered.bad b { color: var(--w-stop); }
+  .answered span { color: var(--w-dim); }
+  .key { font-family: var(--mono); font-size: 11.5px; color: var(--w-ink); word-break: break-all; }
+  .keybox { border: 1px solid var(--w-line); border-radius: 8px; padding: 8px 10px; background: var(--w-side); display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .keybox .key { flex: 1; }
+  .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .vs div { border: 1px solid var(--w-line); border-radius: 9px; padding: 10px 12px; background: #fff; }
+  .vs b { display: block; font-size: 12px; color: var(--w-dim); font-weight: 500; }
+  .vs span { display: block; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+  /* Tracker, small. */
+  .tk { width: 760px; display: grid; grid-template-columns: 190px 1fr; }
+  .tk .tbar { grid-column: 1 / -1; }
+  .tk .side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 10px 8px; font-size: 13px; }
+  .tk .side .g { color: var(--w-dim); font-size: 11.5px; font-weight: 600; padding: 10px 10px 4px; }
+  .tk .side .it { display: flex; gap: 8px; align-items: center; padding: 5px 10px; border-radius: 7px; }
+  .tk .side .it.on { background: var(--w-sel); }
+  .tk .side .it .pr { margin-left: auto; color: var(--w-dim); font-size: 11px; font-family: var(--mono); }
+  .tk .main { min-width: 0; }
+  .tk .foot { grid-column: 1 / -1; padding: 6px 12px; border-top: 1px solid var(--w-line); color: var(--w-dim); font-size: 12px; background: #fff; display: flex; gap: 14px; }
+
+  .term { background: var(--term); color: var(--term-ink); border-radius: 10px; font: 12.5px/1.6 var(--mono); padding: 14px 16px; overflow-x: auto; max-width: 860px; }
+  .term pre { margin: 0; font: inherit; white-space: pre; }
+  .term .p { color: #82aaff; }
+  .term .dim { color: var(--term-dim); }
+
+  table.plain { border-collapse: collapse; width: 100%; max-width: 940px; margin: 12px 0; font-size: 14px; }
+  table.plain th, table.plain td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  table.plain th { font-family: var(--display); font-weight: 600; }
+  ol.qs { padding-left: 22px; }
+  ol.qs li { margin: 0 0 10px; max-width: 78ch; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="folder" viewBox="0 0 20 20"><path d="M2 5.5a1.5 1.5 0 0 1 1.5-1.5h4l1.6 1.8h7.4A1.5 1.5 0 0 1 18 7.3v7.2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z" fill="#7fa6ea"/><path d="M2 8h16v6.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z" fill="#9dbcf2"/></symbol>
+    <symbol id="file" viewBox="0 0 20 20"><path d="M5 2h7l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" fill="#fff" stroke="#a9aeb6"/><path d="M12 2v4h4" fill="none" stroke="#a9aeb6"/></symbol>
+    <symbol id="film" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2" fill="#5b6b86"/><path d="M8 7.5v5l4.2-2.5z" fill="#fff"/></symbol>
+    <symbol id="pic" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2" fill="#e9eef7" stroke="#a9aeb6"/><circle cx="7.5" cy="8" r="1.6" fill="#f2b84b"/><path d="M4 15l4.5-4.5 3 3 2-2L16 14v1z" fill="#5fa874"/></symbol>
+    <symbol id="up" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="down" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="chev" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+    <symbol id="globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.8 8h12.4M8 1.8c2 2 2 10.4 0 12.4M8 1.8c-2 2-2 10.4 0 12.4" fill="none" stroke="currentColor" stroke-width="1.1"/></symbol>
+    <symbol id="lock" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="currentColor"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+    <symbol id="home" viewBox="0 0 16 16"><path d="M2.5 7.5L8 3l5.5 4.5V13H9.5v-3h-3v3h-4z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+<div class="wrap">
+  <h1>Transfer</h1>
+  <p class="sub">Files to and from other computers, by SFTP, FTPS and FTP. A server becomes a place under <code>/Network</code>, as an SMB share already is, so Tracker, the Open and Save window and every program reach its files. Transfer is the window for copying: this computer on the left, the server on the right, and the copies underneath. Drawn on 2 December 2026 before any of it is built. <code>docs/transfer.md</code> has the feature set, the architecture and the decisions.</p>
+  <div class="said">Diego, 2 December 2026: "create ftp/scp client for kosmos to transfer files from and to other systems"</div>
+
+  <h2>Connected to a server, copying both ways</h2>
+  <div class="scroller"><div class="stage">
+  <div class="win" style="width:1040px">
+    <div class="tbar"><span class="t">Transfer</span><span class="d">&middot; M700</span><span class="three"><i></i><i></i><i></i></span></div>
+    <div class="tools">
+      <span class="drop"><span class="dot live"></span>M700 &middot; diego@192.168.1.40 &middot; SFTP<svg><use href="#chev"/></svg></span>
+      <span class="btn">Connect&hellip;</span>
+      <span class="gap"></span>
+      <span class="btn primary"><svg><use href="#up"/></svg>Upload</span>
+      <span class="btn"><svg><use href="#down"/></svg>Download</span>
+      <span class="btn">New Folder</span>
+      <span class="btn">Disconnect</span>
+    </div>
+    <div class="sides">
+      <div class="pane">
+        <div class="phead"><svg class="ic" style="color:#74787f"><use href="#home"/></svg><b>This computer</b><span class="trail">/Home/<span>Projects/website</span></span></div>
+        <div class="cols"><span></span><span>Name</span><span class="s">Size</span><span class="m">Modified</span></div>
+        <div class="f"><svg class="ic"><use href="#folder"/></svg><span class="n">images</span><span class="s">14 items</span><span class="m">Today 09:40</span></div>
+        <div class="f"><svg class="ic"><use href="#folder"/></svg><span class="n">styles</span><span class="s">3 items</span><span class="m">Yesterday</span></div>
+        <div class="f on"><svg class="ic"><use href="#file"/></svg><span class="n">index.html</span><span class="s">18 KB</span><span class="m">Today 10:12</span></div>
+        <div class="f on"><svg class="ic"><use href="#file"/></svg><span class="n">install.html</span><span class="s">22 KB</span><span class="m">Today 10:12</span></div>
+        <div class="f"><svg class="ic"><use href="#file"/></svg><span class="n">book.html</span><span class="s">41 KB</span><span class="m">30 Nov</span></div>
+        <div class="f"><svg class="ic"><use href="#pic"/></svg><span class="n">desktop.png</span><span class="s">2.4 MB</span><span class="m">1 Dec</span></div>
+        <div class="f"><svg class="ic"><use href="#file"/></svg><span class="n">notes.txt</span><span class="s">3 KB</span><span class="m">28 Nov</span></div>
+        <div class="pfoot">2 of 7 selected &middot; 40 KB</div>
+      </div>
+      <div class="pane">
+        <div class="phead"><svg class="ic" style="color:#2a55c9"><use href="#globe"/></svg><b>M700</b><span class="trail">/Network/M700/<span>Home/Movies</span></span></div>
+        <div class="cols"><span></span><span>Name</span><span class="s">Size</span><span class="m">Modified</span></div>
+        <div class="f"><svg class="ic"><use href="#folder"/></svg><span class="n">Holidays 2026</span><span class="s">212 items</span><span class="m">12 Aug</span></div>
+        <div class="f on"><svg class="ic"><use href="#film"/></svg><span class="n">magicword.mp4</span><span class="s">1.4 GB</span><span class="m">19 Sep</span></div>
+        <div class="f"><svg class="ic"><use href="#film"/></svg><span class="n">recording-0412.mp4</span><span class="s">640 MB</span><span class="m">4 Dec 2025</span></div>
+        <div class="f"><svg class="ic"><use href="#film"/></svg><span class="n">tour.mp4</span><span class="s">88 MB</span><span class="m">1 Dec</span></div>
+        <div class="f"><svg class="ic"><use href="#file"/></svg><span class="n">subtitles.srt</span><span class="s">61 KB</span><span class="m">19 Sep</span></div>
+        <div class="f"><svg class="ic"><use href="#pic"/></svg><span class="n">poster.jpg</span><span class="s">1.1 MB</span><span class="m">19 Sep</span></div>
+        <div class="f">&nbsp;</div>
+        <div class="pfoot"><svg class="ic" style="width:13px;height:13px;color:#2f8a55"><use href="#lock"/></svg>Encrypted &middot; 1 of 6 selected &middot; 1.4 GB</div>
+      </div>
+    </div>
+    <div class="copies">
+      <div class="chead"><b>Copies</b><span class="d">2 of 5 done &middot; 1.6 GB left</span><span class="gap"></span><span class="btn">Pause All</span><span class="btn">Clear Done</span></div>
+      <div class="c"><svg class="arrow"><use href="#down"/></svg><div class="what"><b>magicword.mp4</b><span>from M700 to /Home/Videos</span></div><div class="bar"><i style="width:43%"></i></div><div class="how">612 MB of 1.4 GB &middot; 48 MB/s &middot; 17 s left</div><div class="acts"><span class="btn">Pause</span><span class="btn stop">Stop</span></div></div>
+      <div class="c"><svg class="arrow"><use href="#up"/></svg><div class="what"><b>index.html, install.html</b><span>to M700, /Home/Sites</span></div><div class="bar"><i style="width:0"></i></div><div class="how">waiting</div><div class="acts"><span class="btn stop">Stop</span></div></div>
+      <div class="c"><svg class="arrow"><use href="#down"/></svg><div class="what"><b>recording-0412.mp4</b><span>from M700 to /Home/Videos</span></div><div class="bar stopped"><i style="width:61%"></i></div><div class="how bad">stopped at 390 MB: M700 stopped answering</div><div class="acts"><span class="btn primary">Resume</span><span class="btn">Remove</span></div></div>
+      <div class="c"><svg class="arrow"><use href="#up"/></svg><div class="what"><b>images</b><span>14 files to M700, /Home/Sites</span></div><div class="bar done"><i style="width:100%"></i></div><div class="how">done &middot; 6.2 MB in 0.4 s</div><div class="acts"><span class="btn">Show</span></div></div>
+      <div class="c"><svg class="arrow"><use href="#down"/></svg><div class="what"><b>poster.jpg</b><span>from M700 to /Home/Pictures</span></div><div class="bar done"><i style="width:100%"></i></div><div class="how">done &middot; 1.1 MB</div><div class="acts"><span class="btn">Show</span></div></div>
+    </div>
+  </div>
+  </div></div>
+  <p class="cap">The left side is this computer, the right side the server, both ordinary folders: the right one is <code>/Network/M700</code>, the same place Tracker shows. Drag between them, or select and press <b>Upload</b> or <b>Download</b>; a folder goes whole. The copies run one after another in a process of their own, so closing the window does not stop them. One that stopped keeps what it had, and <b>Resume</b> goes on from there. The foot of the server's side says whether the connection is encrypted. The servers saved before are in the menu at the top left.</p>
+
+  <h2>Connecting, the first time</h2>
+  <div class="scroller"><div class="stage">
+  <div class="win sheet">
+    <div class="tbar"><span class="t">Connect to Server</span></div>
+    <div class="body">
+      <div class="form">
+        <label>Address</label><span class="in">sftp://diego@192.168.1.40</span>
+        <label>Name</label><span class="in" style="font-family:var(--body)">M700</span>
+        <label>Sign in with</label><span class="seg"><span class="on">This computer's key</span><span>Password</span></span>
+      </div>
+      <div class="answered warn"><svg style="width:16px;height:16px;flex:none;color:#a4570e;margin-top:2px"><use href="#lock"/></svg><div><b>192.168.1.40 answered, and its key is new to this computer</b><span>SFTP &middot; ssh-ed25519 &middot; SHA256:Xk3v9Qm1/0dPz7sR2bW8yHq4LtN6cVfJ5aE1uGoKiM0</span></div></div>
+      <p>Compare it with the key the server shows. On a Kosmos machine it is on the SSH page in Servers. Once connected, this computer remembers it and refuses the server if it ever changes.</p>
+      <p style="margin-bottom:6px;color:var(--w-ink)">This computer's key, for the server's <code>authorized_keys</code>:</p>
+      <div class="keybox"><span class="key">ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM2xq7Vb0eYw3fJpLr8tGk1Hc9nZaD4sQ6uXo5Ri2PjE diego@kosmos</span><span class="btn">Copy</span></div>
+    </div>
+    <div class="foot"><span class="left"><span class="tick"><i class="on">&#10003;</i>Save this server</span></span><span class="btn">Cancel</span><span class="btn primary">Connect</span></div>
+  </div>
+  <div class="win sheet">
+    <div class="tbar"><span class="t">Connect to Server</span></div>
+    <div class="body">
+      <div class="form">
+        <label>Address</label><span class="in">ftp://files.example.org</span>
+        <label>User</label><span class="in">diego</span>
+        <label>Password</label><span class="in ph">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span>
+      </div>
+      <div class="answered bad"><svg style="width:16px;height:16px;flex:none;color:#b23b2e;margin-top:2px"><use href="#globe"/></svg><div><b>files.example.org does not offer encryption</b><span>FTP &middot; it refused AUTH TLS. The password and every file would cross the network as they are.</span></div></div>
+      <p>Use this only on a network you trust. The password is not remembered for a server like this.</p>
+    </div>
+    <div class="foot"><span class="btn">Cancel</span><span class="btn">Connect Without Encryption</span></div>
+  </div>
+  </div></div>
+  <p class="cap">The address is typed as a person types it, <code>sftp://</code>, <code>ftps://</code> or <code>ftp://</code>, or just a name, which tries SFTP. <b>The server answers before anything is sent</b>: for SFTP its key, shown by its fingerprint; for FTPS its certificate's. A key seen before is checked against <code>/Home/Settings/SSH/known_hosts</code>, the file <code>ssh</code> keeps, with nothing asked. Signing in with <b>this computer's key</b> needs its public line on the server once, which <b>Copy</b> is for; with <b>Password</b>, a Remember tick appears, kept in the keyring. A server that offers no encryption says so before the password goes, and the button says what it does.</p>
+
+  <h2>A server whose key changed</h2>
+  <div class="scroller"><div class="stage">
+  <div class="win sheet">
+    <div class="tbar"><span class="t">Connect to Server</span></div>
+    <div class="body">
+      <div class="answered bad"><svg style="width:16px;height:16px;flex:none;color:#b23b2e;margin-top:2px"><use href="#lock"/></svg><div><b>M700's key has changed</b><span>It was SHA256:Xk3v9Qm1/0dP&hellip;KiM0 and is now SHA256:b81Lw0aQ7rT&hellip;3Yc2. This computer did not connect.</span></div></div>
+      <p>If M700 was reinstalled or given a new key, remove its line from known_hosts and connect again. If not, someone may be standing between this computer and M700.</p>
+    </div>
+    <div class="foot"><span class="btn">Show known_hosts</span><span class="btn primary">OK</span></div>
+  </div>
+  </div></div>
+  <p class="cap">Refused, with no button to connect anyway: the same rule <code>ssh</code> follows at the prompt. <b>Show known_hosts</b> opens the file in Text Editor at M700's line.</p>
+
+  <h2>A file that is already there</h2>
+  <div class="scroller"><div class="stage">
+  <div class="win sheet" style="width:520px">
+    <div class="tbar"><span class="t">Transfer</span></div>
+    <div class="body">
+      <h4>index.html is already in /Home/Sites on M700</h4>
+      <div class="vs">
+        <div><b>On M700</b><span>16 KB</span><span>28 Nov 18:02</span></div>
+        <div><b>Copying from this computer</b><span>18 KB</span><span>Today 10:12, newer</span></div>
+      </div>
+    </div>
+    <div class="foot"><span class="left"><span class="tick"><i class="on">&#10003;</i>Do the same for the other 11</span></span><span class="btn">Skip</span><span class="btn">Keep Both</span><span class="btn primary">Replace</span></div>
+  </div>
+  </div></div>
+  <p class="cap">Nothing is replaced without an answer. <b>Keep Both</b> names the new one <code>index 2.html</code>, as Tracker does. The question waits in the copy list; the copies after it go on, and only this one waits.</p>
+
+  <h2>The same server in Tracker</h2>
+  <div class="scroller"><div class="stage">
+  <div class="win tk">
+    <div class="tbar"><span class="t">M700</span><span class="d">&middot; /Network/M700/Home/Movies</span><span class="three"><i></i><i></i><i></i></span></div>
+    <div class="side">
+      <div class="g">Places</div>
+      <div class="it"><svg class="ic" style="width:15px;height:15px;color:#74787f"><use href="#home"/></svg>Home</div>
+      <div class="it">Documents</div>
+      <div class="it">Videos</div>
+      <div class="g">Network</div>
+      <div class="it">Diego's Mac <span class="pr">SMB</span></div>
+      <div class="it on">M700 <span class="pr">SFTP</span></div>
+      <div class="it">files.example.org <span class="pr">FTP</span></div>
+      <div class="it" style="color:#2a55c9">Connect to Server&hellip;</div>
+    </div>
+    <div class="main">
+      <div class="cols"><span></span><span>Name</span><span class="s">Size</span><span class="m">Modified</span></div>
+      <div class="f"><svg class="ic"><use href="#folder"/></svg><span class="n">Holidays 2026</span><span class="s">212 items</span><span class="m">12 Aug</span></div>
+      <div class="f"><svg class="ic"><use href="#film"/></svg><span class="n">magicword.mp4</span><span class="s">1.4 GB</span><span class="m">19 Sep</span></div>
+      <div class="f"><svg class="ic"><use href="#film"/></svg><span class="n">recording-0412.mp4</span><span class="s">640 MB</span><span class="m">4 Dec 2025</span></div>
+      <div class="f"><svg class="ic"><use href="#film"/></svg><span class="n">tour.mp4</span><span class="s">88 MB</span><span class="m">1 Dec</span></div>
+      <div class="f"><svg class="ic"><use href="#file"/></svg><span class="n">subtitles.srt</span><span class="s">61 KB</span><span class="m">19 Sep</span></div>
+      <div class="f"><svg class="ic"><use href="#pic"/></svg><span class="n">poster.jpg</span><span class="s">1.1 MB</span><span class="m">19 Sep</span></div>
+    </div>
+    <div class="foot"><span><span class="dot live"></span> M700 &middot; SFTP &middot; encrypted</span><span>6 items</span></div>
+  </div>
+  </div></div>
+  <p class="cap">A server connected in Transfer is in Tracker's Network group too, beside the SMB shares, with its protocol after its name. Double-click <code>tour.mp4</code> and Video Player plays it from the server; drag it to Videos and it is copied by the same copy job Transfer uses, its bar in Tracker's foot. The files in <code>files.example.org</code> would show <i>Not encrypted</i> in the foot, in the warning colour.</p>
+
+  <h2>At the prompt</h2>
+  <div class="term"><pre><span class="p">kosmos&gt;</span> scp /Home/Projects/website/index.html diego@m700:/Home/Sites/
+scp: m700 by SFTP, signed in with this computer's key
+scp: index.html, 18 KB in 0.1 s
+<span class="p">kosmos&gt;</span> ls /Network/M700/Home/Movies
+Holidays 2026/   magicword.mp4   recording-0412.mp4   tour.mp4   subtitles.srt   poster.jpg
+<span class="p">kosmos&gt;</span> cp /Network/M700/Home/Movies/tour.mp4 /Home/Videos
+<span class="p">kosmos&gt;</span> scp diego@m700:/Home/Movies/magicword.mp4 /Home/Videos/
+scp: magicword.mp4.part is there, 612 MB - going on from it
+scp: magicword.mp4, 1.4 GB in 17 s, 48 MB/s
+<span class="dim"># a server connected once is a folder for cp, ls, mv and rm; scp connects and copies in one line</span></pre></div>
+  <p class="cap"><code>scp</code> is a short program: it connects through the same file server Transfer uses and runs the same copy job, so the two cannot disagree. Once a server is connected, <code>cp</code> and <code>ls</code> on <code>/Network</code> paths need nothing else.</p>
+
+  <h2>What it is made of</h2>
+  <table class="plain">
+    <tr><th>Piece</th><th>Supplied by</th><th></th></tr>
+    <tr><td>The window, its two sides, the copy list, the questions</td><td><code>transfer.lua</code>, on the UI kit; listings through <code>window:ask</code></td><td><b>new</b></td></tr>
+    <tr><td>A server's files as a folder, for every program</td><td>the <code>/Network</code> file server, <code>smbfs</code> today, speaking <code>diskproto.h</code></td><td>grows: SFTP and FTP</td></tr>
+    <tr><td>SFTP</td><td>the SSH Kit: its server half is there, its client half added</td><td>grows</td></tr>
+    <tr><td>FTP and FTPS</td><td><b>the FTP Kit</b>, C, on the TLS Kit's core</td><td><b>new</b></td></tr>
+    <tr><td>Copies queued, resumed, asked about</td><td><code>cp --job</code>, on <code>files.copy</code> and regions</td><td>grows</td></tr>
+    <tr><td>Known servers, this computer's key, remembered passwords</td><td><code>known_hosts</code> through <code>knownhosts.lua</code>; the keyring</td><td>grows</td></tr>
+  </table>
+
+  <h2>What is Diego's to decide</h2>
+  <ol class="qs">
+    <li><b>The name.</b> Recommended: <b>Transfer</b>, in the Internet section.</li>
+    <li><b>A server as a place under <code>/Network</code></b>, with Transfer on top, so every application reaches its files. Recommended: yes.</li>
+    <li><b>One file server for <code>/Network</code></b>: <code>smbfs</code> grows SFTP and FTP, renamed <code>netfs</code>. Recommended: yes.</li>
+    <li><b>Writing to SMB shares in the same step</b> as SFTP's writing. Recommended: yes.</li>
+    <li><b>Plain FTP</b>: allowed, said as not encrypted, TLS tried first, its password never remembered. Recommended: yes.</li>
+    <li><b>This computer's key</b>: one Ed25519 key in the keyring, which signs and never hands it out. Recommended: yes.</li>
+    <li><b>A resumed copy</b> checks the last 64 KB already there against the source. Recommended: yes.</li>
+    <li><b>Test peers on the Mac</b>: OpenSSH's <code>sshd</code>, and <code>pyftpdlib</code> for FTP, a small download. Recommended: yes.</li>
+    <li><b>An <code>scp</code> program</b> at the prompt, and no old scp protocol. Recommended: yes.</li>
+    <li><b>When</b>: after Release 1's Wi-Fi and Bluetooth; SFTP in Tracker could join Release 1. Recommended: after.</li>
+  </ol>
+</div>
+</body>
+</html>

@@ -247,7 +247,7 @@ def main():
             'fs.getattr("/Kosmos/Deskbar/Work/info") == nil, not wrote, '
             # Nor Launcher Editor, which edits a launcher and opens nothing
             # without one (the app review's R3).
-            'fs.getattr("/Kosmos/Deskbar/Preferences/launcheredit") == nil, '
+            'fs.getattr("/Kosmos/Deskbar/System/launcheredit") == nil, '
             # Each one's name for a person (`kosmos: name`, 3 October): the
             # launcher's title, with the file's name still its own.
             '"[" .. tostring(a("/Kosmos/Deskbar/System/sysmon").title) .. "]", '
@@ -390,11 +390,11 @@ def main():
              "/Kosmos/Documentation did not hold the book, the cheat sheet and both "
              "tutorials as files JetSki can open - folders listed, a page with "
              "its title, a picture read whole - or it took a write"),
-            ("K-DESKBAR", "Demos,Development,Games,Graphics & 3D,Internet,Media,Preferences,System,Work launcher "
+            ("K-DESKBAR", "Demos,Development,Games,Internet,Media & Graphics,System,Work launcher "
                           "/Kosmos/Apps/tracker.lua tracker directory "
                           "launcher true true true true [System Monitor] [true] [This Machine] "
                           "/Kosmos/Apps/JetSki/jetski.lua /Kosmos/Documentation/cheatsheet.html [Cheat Sheet]",
-             "/Kosmos/Deskbar was not the shipped menu - its nine sections, "
+             "/Kosmos/Deskbar was not the shipped menu - its seven sections, "
              "Tracker a launcher of its own path and picture, Documentation a "
              "submenu, no Deskbar, Info or Launcher Editor, nothing written into it, and "
              "each application's name for a person carried as its title"),

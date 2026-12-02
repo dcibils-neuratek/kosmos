@@ -264,15 +264,41 @@ end
 -- eighties has done and because a directory is a place rather than a thing
 -- - a list that interleaves them makes you read the whole list to find
 -- where you can go next.
-function files.entries(path)
-  local names, err = fs.list(path)
+--
+-- **A listing that tells which call was slow** (the M700, 2 December 2026:
+-- Tracker opening `/` sat twenty seconds in here once, and nothing in the
+-- log said on what). `slow`, when given, is called with what was asked -
+-- `list /` or `getattr /Network` - and how long it took, for any one call
+-- over a second. The calls are timed on the counter either way; only a
+-- caller that asks hears about it.
+--
+local SLOW_MS = 1000
+local counter_hz
+
+local function timed(slow, what, fn, ...)
+  if not slow then return fn(...) end
+
+  counter_hz = counter_hz or ((fs.read("/Devices/cpu") or {}).counter_hz or 62500000)
+
+  local t0 = sys.ticks()
+  local a, b = fn(...)
+  local ms = (sys.ticks() - t0) * 1000 // counter_hz
+
+  if ms >= SLOW_MS then slow(what, ms) end
+
+  return a, b
+end
+
+function files.entries(path, slow)
+  local names, err = timed(slow, "list " .. tostring(path), fs.list, path)
 
   if not names then return nil, err end
 
   local out = {}
 
   for _, name in ipairs(names) do
-    local attrs = fs.getattr(files.join(path, name))
+    local full = files.join(path, name)
+    local attrs = timed(slow, "getattr " .. full, fs.getattr, full)
 
     out[#out + 1] = {
       name = name,

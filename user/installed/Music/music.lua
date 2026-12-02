@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon music
 -- kosmos: name Music
--- kosmos: section Media
+-- kosmos: section Media & Graphics
 -- kosmos: opens mp3 flac m4a wav aif aiff ogg oga opus
 -- kosmos: needs audio
 -- kosmos: image media

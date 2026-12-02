@@ -1,0 +1,154 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Remote Terminal, an SSH client, and what it stands on: the SSH Kit and the
+  VT Kit the `ssh` program already uses, a hosts library shared with `ssh`
+  and the file transfer client, the Terminal's grid lifted into a view both
+  windows use, and the keyring as the agent that signs. The busiest path -
+  output pouring in from a remote `top` or `cat` - drawn through it (O),
+  and a key typed (K). Drawn on 2 December 2026, before it is built;
+  `docs/sshclient.md` is the argument.
+
+  Rendered to docs/sshclient-architecture.png by headless Chrome at twice
+  its size, as docs/ssh-architecture.png is, at --window-size=1400,H where
+  H is the page's height, which the script at the end puts in the title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Remote Terminal architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-o: #d81b60; --path-k: #00838f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1040px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .later { border-style: dashed !important; border-color: var(--later) !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.l { background: var(--later); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .o { color: var(--path-o); font: 600 13px "Plex Mono", monospace; }
+  .k { color: var(--path-k); font: 600 13px "Plex Mono", monospace; }
+  .pipe { font: 600 12px "Plex Mono", monospace; color: var(--path-o); background: #fff0f5; border: 1px dashed #e98bb0; border-radius: 6px; padding: 5px 8px; text-align: center; margin-top: 10px; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+<body>
+<h1>Remote Terminal - what it stands on</h1>
+<p class="sub">An SSH client in a window: saved hosts in a list, a session in a tab. It brings no second SSH. The SSH Kit and the VT Kit are the ones the <code>ssh</code> program uses, and they sit in the application's own process, so a session's output goes from one to the other in C. What is new is shared: a hosts library the <code>ssh</code> program and the file transfer client read too, the Terminal's grid lifted out into a view both windows draw with, and the keyring holding this computer's key and signing with it, as PuTTY's Pageant does. <code>knownhosts.lua</code>, that key and the SSH Kit's key sign-in are shared with Transfer's design (<code>docs/transfer.md</code>).</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--later);background:#fff;border-style:dashed"></i>later</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>processes and servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="o">O</span><span>output pouring in</span>
+  <span class="k">K</span><span>a key typed</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1.5fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Remote Terminal</b><p>the hosts list, a session window with a tab per session, a host's settings, Keys, and the sheets: a new server key, a changed one, a password. Lua, on its own loop: it decides, the kits do the bytes <span class="o">O4</span> <span class="k">K1</span></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b><code>ssh</code>, the Terminal</b><p><code>ssh</code> reads known keys through <code>knownhosts.lua</code> and saved hosts through <code>remotehosts.lua</code>. The Terminal draws its grid with <code>termview.lua</code> and gains scrollback there</p></div>
+        <div class="box"><b>Transfer</b><p>the file transfer client, designed beside this (<code>transfer.md</code>): the same known keys and this computer's key; the same saved hosts, if Diego agrees</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>remotehosts.lua</code></b><p>saved hosts, a file each in <code>/Home/Settings/Hosts</code>, no secret in any; recent connections. Beside it <code>knownhosts.lua</code>, moved out of <code>ssh.lua</code> by <code>transfer.md</code>, <code>known_hosts</code>'s format kept</p></div>
+        <div class="box new"><span class="tag">MOVED</span><b><code>termview.lua</code></b><p>the Terminal's grid drawing, keys into bytes and resize, lifted out of <code>terminal.lua</code>; selection and scrollback added. Draws only the rows the VT Kit says changed <span class="o">O4</span></p></div>
+        <div class="box"><b><code>ui.lua</code>, <code>prefs.lua</code>, <code>termschemes.lua</code>, <code>netstream.lua</code></b><p>there: the window and its tabs, settings files, the Terminal's colour schemes, the name looked up</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C, in the application's own process)</h2>
+      <div class="row" style="grid-template-columns:1.25fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>the SSH Kit - <code>user/kits/ssh/</code></b><p>there: the client side <code>ssh</code> uses. New: a key sign-in whose signature is asked of a signer (the keyring), <code>keepalive@openssh.com</code>, and a channel bound to a VT Kit terminal, so its data is fed in C and never made a Lua string <span class="o">O2</span> <span class="k">K2</span></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b>the VT Kit - <code>user/kits/vt/</code></b><p>there: xterm's escape sequences into a grid. New: scrollback, which it has none of today, and <code>vt_feed()</code> in <code>vt.h</code> for the SSH Kit to call <span class="o">O3</span></p></div>
+      </div>
+      <div class="pipe">SSH Kit &rarr; vt_feed() &rarr; VT Kit: decrypted bytes, C to C, no Lua string</div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="box"><b>the Crypto Kit</b><p>there: X25519, ChaCha20-Poly1305, Ed25519 <span class="o">O2</span></p></div>
+        <div class="box"><b>the Network Kit</b><p>there: the TCP connection, and a C door, <code>netclient.h</code>, whose bytes sit in a ring shared with the stack. The SSH Kit reads through Lua today, a string per read <span class="o">O1</span></p></div>
+        <div class="box later"><span class="tag l">IF IT CAN</span><b>the SSH Kit on <code>netclient.h</code></b><p>so a read makes no Lua string. If a Lua connection can hand over its ring, not checked (decision 6)</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr;margin-top:10px">
+        <div class="box later"><span class="tag l">LATER</span><b>tunnels in the SSH Kit</b><p><code>direct-tcpip</code> and <code>tcpip-forward</code> channels, for a host's Tunnels tab</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Processes and servers</h2>
+      <div class="row" style="grid-template-columns:1.4fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW DOOR</span><b>the keyring - the agent</b><p>a new kind, <code>KEY_KIND_SSH</code>, and a door, <code>sshclient</code>: passwords kept for a host and user, and this computer's key, <code>KEY_KIND_SSH_ID</code> from <code>transfer.md</code>, <b>signed with</b>. The private half never leaves it. More keys later. Passwords shows them under <i>SSH</i></p></div>
+        <div class="box"><b>a worker</b><p><code>window:ask</code> (<code>nowait.md</code>, agreed, not built): the name looked up, the keyring asked, a log written. The window never waits</p></div>
+        <div class="box"><b><code>net.c</code>, <code>diskfs</code></b><p>unchanged: a TCP connection out; hosts, <code>known_hosts</code> and logs as files</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>endpoints and messages</b><p>each keyring request is one message: a password, or up to 512 bytes to sign and 64 back</p></div>
+        <div class="box"><b>capabilities</b><p>Remote Terminal is handed the <code>sshclient</code> door and nothing else of the keyring. It cannot read another kind's secrets</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>O - output pouring in</h3>
+      <ol><li><b>O1</b> A remote <code>top</code> or <code>cat</code> arrives on the TCP connection; the SSH Kit reads it, up to 64 KB at a time.</li>
+          <li><b>O2</b> The kit checks Poly1305, decrypts and counts the channel window (2 MB ahead at most).</li>
+          <li><b>O3</b> It calls <code>vt_feed()</code> with the bytes. The VT Kit parses them into cells and marks the rows that changed. A log, if on, is appended from a region.</li>
+          <li><b>O4</b> On the next frame the view draws the changed rows. However much arrived, it is one frame's drawing.</li></ol>
+      <p style="font-size:13px;color:var(--dim)">Today, through <code>ssh</code> in the Terminal, the same bytes are a Lua string event, then console messages of 1024 bytes, then a string again. Not measured yet.</p></div>
+    <div class="card"><h3>K - a key typed</h3>
+      <ol><li><b>K1</b> The key reaches the window; the view turns it into what an xterm sends.</li>
+          <li><b>K2</b> The kit encrypts it and sends it at once. The echo comes back as <span class="o">O</span>, so the delay felt is the round trip plus how soon the window looks at the connection again.</li></ol></div>
+    <div class="card"><h3>Signing in</h3>
+      <ol><li>The server's key is checked against <code>known_hosts</code> before anything else is sent.</li>
+          <li>A password is asked only then, or taken from the keyring if kept.</li>
+          <li>With a key, the kit builds what RFC 4252 says is signed and the keyring signs it with this computer's key.</li></ol></div>
+    <div class="card"><h3>What sees what</h3>
+      <table>
+        <tr><td>Remote Terminal</td><td>a password while it is typed; a key's public half only</td></tr>
+        <tr><td>The keyring</td><td>kept passwords and private keys</td></tr>
+        <tr><td>A host's file</td><td>the address, user and settings, never a secret</td></tr>
+        <tr><td>The network</td><td>encrypted packets to the host's port</td></tr>
+      </table></div>
+  </div>
+</div>
+<script>document.title = "H=" + document.documentElement.scrollHeight;</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon network
 -- kosmos: name Network
--- kosmos: section Preferences
+-- kosmos: section System
 -- kosmos: needs network vpn
 -- kosmos: opens conf
 -- What this machine is on the network, and how to change it.

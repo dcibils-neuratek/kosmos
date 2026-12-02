@@ -14035,6 +14035,71 @@ copied a phone's home grid and shade, and was redrawn the same hour.
 
 ### Smaller, and wanted
 
+- **Mail, reworked** (`docs/mailrework.md`, `mailrework.html`,
+  `mailrework-architecture.png`; agreed 2 December 2026, every decision as
+  recommended). Mail rebuilt of the kit's views (it draws every pixel
+  itself today): `ui.sidebar` with each account's state, the next Mail's
+  N1 whole (conversations, choosing several, the right button, Move To,
+  Junk, keys), Load Older past `maild`'s newest 100, the window's worker
+  for every request to `maild`, reading on WebKit (`mailweb.md` W5 in the
+  same step), the composer on `ui.suggestions` with Undo Send and Send
+  Later, Add Account as a sheet, Settings like Preferences, OAuth 2 for
+  Gmail and Outlook as R6 for Release 1. The kit gains choosing several in
+  `ui.list` and rows its owner draws. N2-N5 folded in as the document's
+  table says. After Remote Terminal and Transfer.
+- **Remote Terminal - an SSH client in a window** (`docs/sshclient.md`,
+  `sshclient.html`, `sshclient-architecture.png`; agreed 2 December 2026,
+  every decision as recommended). Diego: "create a ssh client app,
+  inspired by https://putty.org", and of the design, "great!". Saved hosts
+  (one file each, shared with Transfer), a tab per session on the VT Kit,
+  key sign-in signed by the keyring, passwords in Passwords only when
+  ticked, a session's bytes from the SSH Kit straight to the VT Kit, the
+  VT Kit's scrollback, the Terminal's grid shared as `termview.lua`. In
+  Release 1 if there is room after the must-haves, R1 features only.
+  Found on the way and wanted either way: `ssh` cannot sign in with a key;
+  a remote `cat` crosses as console messages; the Terminal redraws every
+  row a frame; Servers' *Make a key for another machine...* writes the
+  private key to `/Home/Keys` in the clear.
+- **Transfer - files to and from other computers by SFTP, FTPS and FTP**
+  (`docs/transfer.md`, `transfer.html`, `transfer-architecture.png`;
+  agreed 2 December 2026, every decision as recommended). Diego: "create
+  ftp/scp client for kosmos to transfer files from and to other systems".
+  A server is a place under `/Network`, as an SMB share is; `smbfs` grows
+  SFTP and FTP and becomes `netfs`; the SSH Kit's client half of SFTP; a
+  new FTP Kit in C on the TLS Kit; the copy job of `sharing.md` with a
+  list, folders, `.part` and resume; one Ed25519 key for this computer in
+  the keyring; a short `scp`. Steps T1-T8, after Release 1's Wi-Fi and
+  Bluetooth.
+- **Chat - an IRC client, and the Kosmos network** (`docs/irc.md`,
+  `irc.html`, `irc-architecture.png`; agreed 2 December 2026, every
+  decision as recommended: "irc chat design is perfect!"). Diego: "what if
+  we do a IRC server and IRC client app for kosmos", and "i will be
+  hosting the kosmos irc server in cloudflare or some other web service".
+  The IRC Kit in C (no I/O, `test_irc.c`), `chatd` holding the
+  connections so the window never waits, the Chat window, SASL with an
+  `irc` keyring door, history in `/Home/Chat`. The Kosmos network is Ergo
+  on a small rented Linux machine at port 6697, which Diego sets up (C5);
+  Cloudflare would need our own ircd and WebSocket-only clients (W1, only
+  if chosen). C1-C5 in Release 1; the home server, `ircd` (S1-S3), after.
+- **Windows that never wait** (`docs/nowait.md`, agreed 2 December 2026:
+  "go ahead with your recommendations" - a worker per window, the gate
+  first, the clipboard after N3). Diego, after Tracker sat blank twenty seconds on the
+  M700: "why is anything slow in kosmos?", "why isnt that running on
+  another thread?". N0 Tracker draws first (0.12.204); N1 the gate fails a
+  window that waits; N2 Lua threads (`threads.md` step 8); N3
+  `window:ask` and Tracker on it; N4 every application audited; N5 the
+  rule in `CLAUDE.md` made true. Three decisions in the document.
+- **DONE in 0.12.204 - seven sections in the menu and the launcher pad.**
+  Diego, 2 December 2026: "put the 4 preferences apps (bluetooth, network,
+  pref and shortcuts) into the systems category and remove the
+  preferences category. so all system related things are under 1
+  category", and "media & graphics should be 1 category as well". So
+  Media & Graphics (Camera, Groove, Mixer, Music, Video, Paint, Photo,
+  Cafesa3D), Work, Internet, Games, Demos, Development, System - the app
+  review's nine (`apps-review.md` R1) made seven.
+- **DONE in 0.12.204 - Tracker draws before it lists** (`nowait.md` N0):
+  the first listing on the window's first pass, "Opening…" until it is
+  there, and any call over a second logged with what it asked.
 - **DONE in 0.12.203 - Network's Add from file... ran no panel.** Found on
   the M700 on 2 December 2026: the Open panel opened, never drew, took no
   events, and the window manager closed it as not responding, Network

@@ -332,16 +332,18 @@ end
 -- The same for the sections, which are the two roots' folders.
 --
 -- **The order the sections come in: Diego's** (3 October 2026, "i want my
--- order"), and since 1 December nine of them, what the machine is for
--- first (`docs/apps-review.md`; Diego, "go with all the review
--- suggestions"): Media, Graphics & 3D, Work, Internet, Games, Demos,
--- Development, System, Preferences, and any folder a person made after
--- them, A to Z - Applications among them, where a program that names no
--- section is still filed. `menu.sections` says why the order was a
--- folder's name until October, and what changed.
+-- order"), what the machine is for first (`docs/apps-review.md`): nine
+-- from 1 December, and seven since 2 December, when Media and Graphics &
+-- 3D became one and Preferences went into System (Diego: "so all system
+-- related things are under 1 category", "media & graphics should be 1
+-- category as well"): Media & Graphics, Work, Internet, Games, Demos,
+-- Development, System, and any folder a person made after them, A to Z -
+-- Applications among them, where a program that names no section is
+-- still filed. `menu.sections` says why the order was a folder's name
+-- until October, and what changed.
 --
-menu.SECTION_ORDER = { "Media", "Graphics & 3D", "Work", "Internet", "Games", "Demos",
-                       "Development", "System", "Preferences" }
+menu.SECTION_ORDER = { "Media & Graphics", "Work", "Internet", "Games", "Demos",
+                       "Development", "System" }
 
 local section_rank = {}
 

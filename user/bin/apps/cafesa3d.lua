@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon cafesa3d
 -- kosmos: name Cafesa3D
--- kosmos: section Graphics & 3D
+-- kosmos: section Media & Graphics
 -- Cafesa3D: scenes of spheres, cubes and cylinders, arranged in a 3D view,
 -- after Blender (`roadmap.md` 4l), as `docs/cafesa3d.html` draws it.
 --

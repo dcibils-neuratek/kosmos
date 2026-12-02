@@ -1,0 +1,207 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<!--
+  Mail, reworked, and what it stands on, as one picture: the window, its
+  composers and Settings on the kit's views; maild beside them; the Lua
+  libraries; the kit's pieces in ui.lua; the C kits; the servers; Nebula.
+  The two busiest paths drawn through it: a mailbox of 10,000 opened (A) and
+  an HTML message with pictures (B). Drawn on 2 December 2026, before any of
+  it is built. `docs/mailrework.md` is the argument and `docs/mailrework.html`
+  the windows; `docs/mail-architecture.html` is Mail as it was designed.
+
+  Rendered to docs/mailrework-architecture.png by headless Chrome at twice its
+  size, as docs/mail-architecture.png is:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+      --disable-gpu --screenshot=docs/mailrework-architecture.png \
+      --window-size=1400,H --hide-scrollbars --force-device-scale-factor=2 \
+      file:///Users/diego/Code/kosmos/docs/mailrework-architecture.html
+
+  where H is the page's height, which the script at the end puts in the
+  title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mail reworked architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --kit: #f3ecfb; --kit-line: #c7b2e6; --kit-ink: #4f2a85;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --grows: #0f7a5a; --moved: #b26a00; --agreed: #8a5cc2;
+    --path-a: #d81b60; --path-b: #1565c0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 20px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; align-items: center; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; }
+  .layer h2 { font-size: 13px; letter-spacing: .04em; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .row + .row { margin-top: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .grow { border-color: var(--grows) !important; border-style: dashed !important; }
+  .mov { border-color: var(--moved) !important; border-style: dotted !important; border-width: 2px !important; }
+  .agr { border-color: var(--agreed) !important; border-style: dashed !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .04em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.g { background: var(--grows); } .tag.m { background: var(--moved); } .tag.ag { background: var(--agreed); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .kit { background: var(--kit); border-color: var(--kit-line); } .kit h2 { color: var(--kit-ink); } .kit .box { border-color: var(--kit-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .a { color: var(--path-a); font: 600 13px "Plex Mono", monospace; }
+  .b { color: var(--path-b); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 7px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; padding-right: 8px; }
+</style>
+</head>
+<body>
+<h1>Mail, reworked - what it stands on</h1>
+<p class="sub">The window, its composers and Settings rebuilt of the kit's views, the message's page from WebKit through an inset,
+and everything that can wait on the window's worker. <code>maild</code> keeps a mailbox's index and conversation keys. Agreed work
+from <code>mail.md</code> (N1-N5), <code>mailweb.md</code>, <code>nowait.md</code>, <code>clipboard.md</code> and
+<code>office.md</code> is marked as such; what this rework adds is marked new.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new in this rework</span>
+  <span><i style="border-color:var(--grows);border-style:dashed;background:#fff"></i>grows</span>
+  <span><i style="border-color:var(--moved);border-style:dotted;border-width:2px;background:#fff"></i>rebuilt or moved</span>
+  <span><i style="border-color:var(--agreed);border-style:dashed;background:#fff"></i>agreed elsewhere, not built</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>application</span>
+  <span><i style="border-color:var(--kit-line);background:var(--kit)"></i>the UI kit</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>C kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="a">A</span><span>a mailbox of 10,000 opened</span>
+  <span class="b">B</span><span>an HTML message with pictures</span>
+</div>
+
+<div class="grid"><div>
+
+<div class="layer app"><h2>Application - Mail, one process; maild, another</h2>
+  <div class="row" style="grid-template-columns:1.3fr 1fr 1fr">
+    <div class="box mov"><span class="tag m">REBUILT</span><b>Mail - the window</b><p>views in place of its own pixels; mailboxes, conversations, several chosen, the right button, Move To, keys in menus; draws what it knows at once <span class="a">A1</span> <span class="b">B1</span>; the page as an inset <span class="b">B5</span></p></div>
+    <div class="box mov"><span class="tag m">REBUILT</span><b>The composer</b><p><code>mailcompose.lua</code> on views; <code>ui.suggestions</code>; styled with <code>textedit</code>; Undo Send, Send Later</p></div>
+    <div class="box new"><span class="tag">NEW</span><b>Mail Settings</b><p>Accounts, Signatures, Composing, Reading, Rules; Change Password that waits for the server's yes</p></div>
+  </div>
+  <div class="row" style="grid-template-columns:1fr">
+    <div class="box grow"><span class="tag g">GROWS</span><b>maild - started with the desktop</b><p>keeps each mailbox's <b style="display:inline;font-size:13px">index</b> and every message's conversation key <span class="a">A0</span>; COPY, junk keywords, server search, older headers on asking; rules before the banner; <code>send_at</code> and <code>unsend</code> in the Outbox; XOAUTH2</p></div>
+  </div>
+</div>
+
+<div class="layer kit"><h2>The UI kit - ui.lua, in the application's own process</h2>
+  <div class="row" style="grid-template-columns:repeat(4,1fr)">
+    <div class="box"><b>ui.header, ui.sidebar</b><p>tools and dots; mailboxes with headings, indents, counts, a state dot</p></div>
+    <div class="box grow"><span class="tag g">GROWS</span><b>ui.list</b><p><code>many</code>: several chosen; <code>draw_row</code>: three-line rows; drag to the sidebar</p></div>
+    <div class="box"><b>ui.sheet, ui.cards, ui.status</b><p>Add Account, Settings, an account's state</p></div>
+    <div class="box"><b>ui.suggestions, ui.segments</b><p>addresses completed; Plain Text or Styled</p></div>
+  </div>
+  <div class="row" style="grid-template-columns:repeat(4,1fr)">
+    <div class="box agr"><span class="tag ag">NOWAIT.MD</span><b>window:ask</b><p>a worker per window: a mailbox grouped <span class="a">A2</span>, the address book, requests to maild</p></div>
+    <div class="box grow"><span class="tag g">GROWS</span><b>window:step</b><p>one pass of <code>run</code>, so one loop drives the window, its composers and Settings</p></div>
+    <div class="box"><b>window:inset, window:soon</b><p>WebKit's picture laid over the window <span class="b">B5</span>; one piece of work a pass</p></div>
+    <div class="box"><b>on_context, open_menu, publish_controls, looks</b><p>the right button; scripts by name; five looks and Liquid Glass</p></div>
+  </div>
+</div>
+
+<div class="layer lua"><h2>Lua libraries</h2>
+  <div class="row" style="grid-template-columns:repeat(4,1fr)">
+    <div class="box grow"><span class="tag g">GROWS</span><b>imap.lua, smtp.lua</b><p>COPY, keywords, SEARCH, older(n); XOAUTH2</p></div>
+    <div class="box new"><span class="tag">NEW</span><b>mailindex.lua</b><p>a mailbox's index, one line a message: written by maild, read on the worker <span class="a">A2</span></p></div>
+    <div class="box agr"><span class="tag ag">N1</span><b>mailthreads.lua</b><p>a conversation's key from the headers, or Gmail's thread number</p></div>
+    <div class="box agr"><span class="tag ag">N4</span><b>mailrules.lua</b><p>conditions and actions, before the banner</p></div>
+  </div>
+  <div class="row" style="grid-template-columns:repeat(4,1fr)">
+    <div class="box new"><span class="tag">NEW</span><b>oauth.lua</b><p>a provider's page in JetSki, the answer on a loopback port, a token refreshed; Calendar will want it</p></div>
+    <div class="box"><b>mailout, mailarrived, addresses, notify</b><p>the Outbox's door; the trigger; completion; the banner</p></div>
+    <div class="box"><b>textedit, richtext, pageset, pagedraw</b><p>the styled body; a plain message set</p></div>
+    <div class="box agr"><span class="tag ag">OFFICE.MD</span><b>richhtml, people, spelling</b><p>O5, O6, O3: the body as HTML, contacts, a word checked</p></div>
+  </div>
+</div>
+
+<div class="layer c"><h2>C kits - in each program's own process</h2>
+  <div class="row" style="grid-template-columns:1.4fr 1.4fr 1fr 1fr">
+    <div class="box grow"><span class="tag g">GROWS</span><b>Mail Kit - /Kosmos/Kits/mail</b><p>a message parsed from a region <span class="b">B2</span>, a part taken out, <code>cid:</code> parts served <span class="b">B3</span>; built with alternative and related parts for styled mail</p></div>
+    <div class="box agr"><span class="tag ag">MAILWEB.MD</span><b>WebKit Kit - views</b><p>a page from a string, scripts off, <code>cid:</code> answered by Mail, every network load held until Load Pictures <span class="b">B4</span>; NetSurf leaves Mail</p></div>
+    <div class="box"><b>TLS Kit, Network Kit</b><p>IMAP, SMTP; the loopback port for OAuth</p></div>
+    <div class="box agr"><span class="tag ag">CLIPBOARD.MD</span><b>clipboard</b><p>text, files, pictures; copied out, pasted in</p></div>
+  </div>
+</div>
+
+<div class="layer srv"><h2>Servers</h2>
+  <div class="row" style="grid-template-columns:repeat(5,1fr)">
+    <div class="box"><b>network</b><p>TCP rings; never waiting</p></div>
+    <div class="box"><b>diskfs</b><p>/Home/Mail: a file a message, its facts and thread as attributes, a mailbox's index</p></div>
+    <div class="box grow"><span class="tag g">GROWS</span><b>keyring</b><p>the mail door keeps a token beside a password</p></div>
+    <div class="box agr"><span class="tag ag">SEARCH.MD</span><b>indexd</b><p>Mail's box and the Search window on one door</p></div>
+    <div class="box"><b>notify, window manager</b><p>the banner; the windows and the inset</p></div>
+  </div>
+</div>
+
+<div class="layer kern"><h2>Nebula - unchanged</h2>
+  <div class="row" style="grid-template-columns:1fr">
+    <div class="box"><b>threads, address spaces, IPC, capabilities</b><p>regions for a message's bytes between C stages and for the inset's two buffers; a thread for the window's worker; pulses for a worker's answer</p></div>
+  </div>
+</div>
+
+</div><div class="side">
+  <div class="card"><h3>A - a mailbox of 10,000 opened</h3><ol>
+    <li><b class="a">A0</b> Earlier, as mail arrived: <code>maild</code> wrote each message's line in the mailbox's index, with its conversation key.</li>
+    <li><b class="a">A1</b> The first frame from what the window has: the mailbox's name and its newest rows. Nothing waits.</li>
+    <li><b class="a">A2</b> On the worker: the index read in one read and grouped by conversation (<code>mailindex</code>).</li>
+    <li><b class="a">A3</b> Back in the loop as one answer, a table copied once; the list redrawn grouped.</li>
+  </ol></div>
+  <div class="card"><h3>B - an HTML message with pictures</h3><ol>
+    <li><b class="b">B1</b> Its head drawn at once from the row's facts.</li>
+    <li><b class="b">B2</b> Its file into a region, parsed by the Mail Kit; the HTML part to the view as a string, once.</li>
+    <li><b class="b">B3</b> WebKit lays it out in its web process and asks for <code>cid:</code> pictures, which Mail answers from the parts.</li>
+    <li><b class="b">B4</b> Every network load refused by the content rule until Load Pictures; then WebKit's network process fetches them.</li>
+    <li><b class="b">B5</b> The page shown as an inset: two buffers the window manager lays over the window, never copied into Mail.</li>
+  </ol></div>
+  <div class="card"><h3>The steps</h3><ol>
+    <li><b>R0</b> measured: a mailbox of 10,000</li>
+    <li><b>R1</b> the window on views, with WebKit's pane (W5)</li>
+    <li><b>R2</b> never waiting; accounts and Change Password</li>
+    <li><b>R3</b> several chosen, right button, Move To, junk, keys</li>
+    <li><b>R4</b> conversations, the index, Load Older</li>
+    <li><b>R5</b> the composer on views, Undo Send, Send Later</li>
+    <li><b>R6</b> OAuth 2 for Google and Microsoft</li>
+    <li><b>R7</b> Settings, rules, the server's search</li>
+    <li><b>R8</b> styled mail, spelling, contacts, PDF, Unsubscribe</li>
+  </ol></div>
+  <div class="card"><h3>What crosses where</h3><table>
+    <tr><td>A message from the network</td><td>the TCP ring to its file; never a message payload</td></tr>
+    <tr><td>A message read</td><td>its file to a region, the Mail Kit, a part in a region</td></tr>
+    <tr><td>The page</td><td>HTML to the view once; pixels back through the inset's region</td></tr>
+    <tr><td>200 messages moved</td><td>one request from the worker, one <code>UID MOVE</code></td></tr>
+    <tr><td>A worker's answer</td><td>a table copied once, a pulse to say it is there</td></tr>
+    <tr><td>Mail arrived</td><td>a notification, and the window reading the status on its own clock</td></tr>
+  </table></div>
+</div></div>
+<script>document.title = document.title + " - " + document.body.scrollHeight;</script>
+</body>
+</html>

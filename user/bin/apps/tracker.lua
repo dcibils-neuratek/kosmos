@@ -2902,7 +2902,19 @@ end
 local SYSTEM_IN_HOME = { Cache = true, Deskbar = true, Preferences = true }
 
 function show(path)
-  local listed, why = files.entries(path)
+  -- Any one call over a second said, with what it asked, and the whole
+  -- listing's time when that is over a second too (the M700, 2 December
+  -- 2026: twenty seconds opening `/`, once, and nothing said on what).
+  local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+  local t0 = sys.ticks()
+  local listed, why = files.entries(path, function(what, ms)
+    print(("tracker: slow - %s took %d ms"):format(what, ms))
+  end)
+  local took = (sys.ticks() - t0) * 1000 // hz
+
+  if took >= 1000 then
+    print(("tracker: listing %s took %d ms"):format(path, took))
+  end
 
   if not listed then
     status.text = tostring(why)
@@ -4745,8 +4757,23 @@ if not backdrop then
   print("tracker: sidebar " .. table.concat(names, ", "))
 end
 
-show(where)
+-- **The window first, then the folder.** The first listing waits for its
+-- servers, and done here it held the window blank until they answered -
+-- twenty seconds once on the M700 (2 December 2026), a frame with nothing
+-- in it. On the first pass instead, so the window has drawn - the sidebar,
+-- the trail, "Opening..." - before anything is asked.
+if backdrop then
+  show(where)
 
-if P.zip then extract_zip(P.zip) end
+  if P.zip then extract_zip(P.zip) end
+else
+  status.text = "Opening…"
+
+  win:soon(function()
+    show(where)
+
+    if P.zip then extract_zip(P.zip) end
+  end)
+end
 
 win:run()

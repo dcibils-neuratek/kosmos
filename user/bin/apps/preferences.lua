@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon preferences
 -- kosmos: name Preferences
--- kosmos: section Preferences
+-- kosmos: section System
 -- kosmos: needs network
 -- One place to configure Kosmos, divided by part.
 --

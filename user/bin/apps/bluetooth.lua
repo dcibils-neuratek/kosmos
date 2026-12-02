@@ -4,7 +4,7 @@
 -- kosmos: application
 -- kosmos: icon app
 -- kosmos: name Bluetooth
--- kosmos: section Preferences
+-- kosmos: section System
 -- kosmos: needs bluetooth
 --
 -- `bluetooth.md` B7, drawn first in `docs/bluetooth.html` and agreed on 20

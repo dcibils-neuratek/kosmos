@@ -215,10 +215,10 @@ local function grid_mode(ax, ay)
   -- click (`on_hover` below), as the right-click Kosmos menu is.
   --
   local side = grid.side_rows(cats)
-  local SECTION_ICON = { All = "launcher", Media = "music", ["Graphics & 3D"] = "cafesa3d",
+  local SECTION_ICON = { All = "launcher", ["Media & Graphics"] = "music",
                          Work = "writer", Internet = "jetski", Games = "snes",
                          Demos = "solar", Development = "ide", System = "sysmon",
-                         Preferences = "preferences", [grid.RECENT] = "clock" }
+                         [grid.RECENT] = "clock" }
   local held = { [grid.ALL] = #apps, [grid.RECENT] = #recently }
 
   for _, item in ipairs(apps) do

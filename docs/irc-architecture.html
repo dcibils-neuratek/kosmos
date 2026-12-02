@@ -1,0 +1,162 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Chat and the Kosmos server, and what they stand on: Chat's window and
+  chatd, the Kosmos server ircd for a home, one IRC Kit in C under all of
+  them, the TLS Kit with a new server side, the keyring's new `irc` door,
+  and the Kosmos network on the internet beside Libera.Chat. The busiest
+  path - a busy channel scrolling in Chat - drawn through it (B). Drawn on
+  2 December 2026, before any of it is built; `docs/irc.md` is the
+  argument and `docs/irc.html` the windows.
+
+  Rendered to docs/irc-architecture.png by headless Chrome at twice its
+  size, as docs/ssh-architecture.png is, at --window-size=1400,H where H
+  is the page's height, which the script at the end puts in the title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --net: #f2f2f0; --net-line: #c9c6bd; --net-ink: #4a4740;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .later { border-style: dashed !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.l { background: var(--later); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .net { background: var(--net); border-color: var(--net-line); } .net h2 { color: var(--net-ink); } .net .box { border-color: var(--net-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 40%; }
+</style>
+<body>
+<h1>Chat and the Kosmos server - what they stand on</h1>
+<p class="sub">IRC, a protocol every chat client on every system speaks. <b>Chat</b> is the window; <b><code>chatd</code></b>, its background half, holds the connections, as <code>maild</code> does for Mail, so the window never waits on the network and a mention reaches the Deskbar with the window closed. <b>One IRC Kit, in C</b>, reads and writes every line for Chat, for the Kosmos server at home, for automations and for Xavier. The Kosmos network on the internet is an existing server, Ergo, on a rented machine; the server on a Kosmos machine comes later, for a home or an office.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--later);background:#fff;border-style:dashed"></i>later than Release 1</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span><i style="border-color:var(--net-line);background:var(--net)"></i>on the internet</span>
+  <span class="f">B</span><span>a busy channel scrolling in Chat</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1fr 1.2fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>Chat</b><p>the window: networks and channels, the conversation, the people, the input line. Draws what it knows at once and asks <code>chatd</code> for new lines on a pulse <span class="f">B5</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>chatd</code></b><p>Chat's background half: a coroutine a connection, one <code>fs.poll</code> loop, every wait here - DNS, TLS, registration, SASL, reconnecting. History files in <code>/Home/Chat</code> <span class="f">B3</span> <span class="f">B4</span></p></div>
+        <div class="box new later"><span class="tag l">LATER</span><b><code>ircd</code></b><p>the Kosmos server for a home, a program as <code>sshd</code> is: policy in Lua, every byte in C. Holds its port and its folder, nothing else</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="box new"><span class="tag">CHANGED</span><b>Automations</b><p>a step, <i>post to a channel</i>, and a trigger, <i>a message mentions me</i>, through <code>chatd</code></p></div>
+        <div class="box new"><span class="tag">CHANGED</span><b>Xavier</b><p>reads a channel's history file; answers in one if Diego wants it</p></div>
+        <div class="box new later"><span class="tag l">LATER</span><b>Servers</b><p>a Chat page, marked IRC: who may join, the certificate, channels, who is here</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box"><b><code>notify.lua</code></b><p>there: a banner for a mention or a private message</p></div>
+        <div class="box"><b><code>weblink.lua</code></b><p>there: a link opened in JetSki</p></div>
+        <div class="box"><b><code>mdns.lua</code></b><p>there: <code>_irc._tcp</code> published by <code>ircd</code>, browsed by Chat</p></div>
+        <div class="box"><b><code>netprogram.lua</code></b><p>there: <code>ircd</code>'s port, status, log and Disconnect</p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C, in the program's own process)</h2>
+      <div class="row" style="grid-template-columns:1.5fr 1fr">
+        <div class="box new"><span class="tag">NEW KIT</span><b>the IRC Kit - <code>user/kits/irc/</code></b><p>lines split and read into tags, source, command and parameters; written back, long ones split at a character; IRCv3 tags escaped; casemapping and 005; mIRC colours as runs; SASL PLAIN from a <code>crypto.secret()</code>; RFC 1459's flood timer. No I/O, so <code>tools/test_irc.c</code> runs it on the Mac <span class="f">B2</span></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b>the TLS Kit</b><p>there: <code>tls.client</code>, BearSSL, nothing blocks <span class="f">B1</span>. New, later, for <code>ircd</code>: <code>tls.server</code> and a self-signed certificate written by the kit</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
+        <div class="box"><b>the Network Kit</b><p>there: <code>connect</code>, <code>listen</code>, <code>poll</code>, <code>resolve</code>; a connection's bytes in rings shared with the stack <span class="f">B1</span></p></div>
+        <div class="box"><b>the Crypto Kit</b><p>there: <code>crypto.secret()</code> for a password, Argon2 for <code>ircd</code>'s listed people</p></div>
+        <div class="box new later"><span class="tag l">ONLY IF CLOUDFLARE</span><b>WebSocket</b><p>RFC 6455's client in the Network Kit, for IRC over WebSocket. Kosmos has none outside JetSki</p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Servers</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW DOOR</span><b>the keyring</b><p>a kind, <code>KEY_KIND_IRC</code>, and an <code>irc</code> door, as Mail has <code>mail</code>: SASL passwords</p></div>
+        <div class="box"><b><code>/Notifications</code></b><p>there: the banners' ledger</p></div>
+        <div class="box"><b><code>mdnsd</code></b><p>there: publish and browse; its TXT records are empty</p></div>
+        <div class="box"><b><code>net.c</code>, <code>diskfs</code></b><p>there, unchanged: 6697 is a port like any other; history is files</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>pulses and endpoints</b><p>there: <code>chatd</code> pulses the window, the window asks <code>/Running/chatd</code> in tables <span class="f">B4</span></p></div>
+        <div class="box"><b>capabilities</b><p><code>ircd</code> is handed its port and its folder; a bug in it reaches a list of nicknames</p></div>
+      </div>
+    </div>
+    <div class="layer net"><h2>On the internet</h2>
+      <div class="row" style="grid-template-columns:1.3fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b>the Kosmos network - Ergo on a rented machine</b><p><code>irc.&lt;domain&gt;</code>, 6697 with a Let's Encrypt certificate. Accounts, SASL, history and WebSocket built in; any IRC client reaches it. Chat's default network. Run by Diego</p></div>
+        <div class="box"><b>Libera.Chat, OFTC, any network</b><p>TLS on 6697, SASL PLAIN</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>B - a busy channel scrolling in Chat</h3>
+      <ol><li><b>B1</b> Lines arrive in the connection's ring, in C, and the TLS Kit decrypts them.</li>
+          <li><b>B2</b> <code>chatd</code> hands the bytes to the IRC Kit, which returns each line's parts. A netsplit arrives as one IRCv3 <code>batch</code>.</li>
+          <li><b>B3</b> <code>chatd</code> adds each line to the conversation and to the history file's batch, written every half second.</li>
+          <li><b>B4</b> It pulses the window, at most once in 50 ms a conversation.</li>
+          <li><b>B5</b> The window asks <code>since</code> on its own loop, from <code>chatd</code>'s memory, and draws the new rows. A netsplit is one row.</li></ol>
+      <p style="font-size:13.5px;color:var(--dim);margin-top:6px">Where the time goes: the small table the kit makes per line, and drawing text. A chat line is made by a person, so it is a message; the connection's bytes are in a region.</p></div>
+    <div class="card"><h3>Signing in</h3>
+      <ol><li><code>CAP LS 302</code>, <code>NICK</code>, <code>USER</code>, <code>CAP REQ</code> for the capabilities Chat wants.</li>
+          <li>The keyring hands <code>chatd</code> the password as a secret; the IRC Kit writes SASL PLAIN's message from it in C.</li>
+          <li><code>CAP END</code>, then 001 to 005; the channels open before are joined again.</li></ol></div>
+    <div class="card"><h3>What sees what</h3>
+      <table>
+        <tr><td>The network</td><td>TLS records, nothing inside them</td></tr>
+        <tr><td>The IRC server</td><td>every line sent to it; the Kosmos network keeps a day in memory</td></tr>
+        <tr><td><code>chatd</code></td><td>the password for one sign-in</td></tr>
+        <tr><td><code>ircd</code></td><td>its port, its folder, the people connected</td></tr>
+        <tr><td>Its log</td><td>who came and went, never what was said</td></tr>
+      </table></div>
+  </div>
+</div>
+<script>document.title = "H=" + document.documentElement.scrollHeight;</script>
+</body>
+</html>

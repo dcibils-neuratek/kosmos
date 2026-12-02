@@ -2,7 +2,7 @@
 -- kosmos: application
 -- kosmos: icon paint
 -- kosmos: name Paint
--- kosmos: section Graphics & 3D
+-- kosmos: section Media & Graphics
 -- Paint.
 --
 --   wm paint

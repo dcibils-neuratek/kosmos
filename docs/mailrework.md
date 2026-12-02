@@ -1,0 +1,538 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+# Mail, reworked
+
+Diego, 2 December 2026: "lets rework and update the mail client app which
+is lacking a lot of updated new features we have been developing in the UX
+toolkit and else." **Agreed the same day**, every decision as recommended:
+"mail and remote terminal are great!", "go ahead with your
+recommendations". Built after Remote Terminal and Transfer
+(`release1.md`, section 6).
+
+This is the rework's feature set and architecture, written before any of
+it is built, under the rule for a new application (`CLAUDE.md`, *And an
+app is designed before it is written*), as Preferences' System page was
+(`prefsystem.md`). The windows are drawn in `mailrework.html`; what Mail
+stands on is drawn in `mailrework-architecture.png`, from
+`mailrework-architecture.html`.
+
+It does not replace `mail.md`. That document is how Mail was built (M0 to
+M8, POP3) and the next version agreed on 17 November (N1 to N5). This one
+says what changed in the system since then, and how Mail is rebuilt to use
+it. *N1 to N5, kept, changed or moved* says what happens to each agreed
+item. Nothing agreed is dropped.
+
+Every name and address here and in the mockup is made up.
+
+---
+
+## What Mail is today
+
+Read from `user/bin/apps/mail.lua` (2684 lines), `user/bin/programs/maild.lua`
+(1416), `user/lib/mailcompose.lua` (1222), `mailout.lua`, `mailarrived.lua`,
+`addresses.lua`, `imap.lua`, `smtp.lua`, `pop3.lua` and the Mail Kit
+(`user/kits/mail/`), as they are at 0.12.203.
+
+### What works
+
+- **Accounts**: Gmail with an app password, any IMAP server, and POP3.
+  Add Account checks the password with the server before it is kept, and
+  the password goes to the keyring's mail door (`fs.mail_password_keep`).
+  Passwords already lists Mail's entries as a kind of their own.
+- **`maild`** runs from the desktop's start: one connection per account,
+  IDLE, CONDSTORE to catch up, each message a file in `/Home/Mail` with its
+  facts as attributes, a notification for each new message (one banner for
+  more than five at once, `SAY_EACH`), the Outbox sent, drafts copied to
+  the server, and the mail trigger for Automations (`mailarrived.lua`).
+- **The window**: mailboxes by their use with unread counts, then the
+  account's folders indented; All Inboxes and Flagged across accounts; the
+  list with its unread dot, flag and clip; a message's HTML drawn by
+  NetSurf's engine with remote pictures held until Load Pictures, and
+  senders whose pictures always load (`prefs` "mail", `pictures_from`);
+  plain text set by Write's engine (`richtext`, `pageset`, `pagedraw`);
+  attachments opened or saved to Downloads; search in one mailbox or in all
+  mail; a status bar.
+- **The header's tools**: New Message, Reply, Reply All, Forward, Archive,
+  Delete, Flag, Mark as Read, Get Mail and the dots. The dots hold Add
+  Account..., Get Mail and Show as Plain Text.
+- **The composer**, `mailcompose.lua`, a window of its own in the same
+  process: To, Cc and Bcc as chips completed from the mail kept, a plain
+  text body in `docview`, files by the paperclip or dropped from Tracker
+  (25 MB in all), the draft kept within two seconds of the last key,
+  Control-Return to send. Closing it keeps the draft.
+- **Its controls are published by name** (`automations.md` A1b), so
+  `mail:press("Send")` works from a script.
+- **The plain-words rows** for Mail in `uireview.md` are done: "No mail
+  account" and Add Account..., "Pictures not loaded", "Shown as plain text",
+  "Couldn't send: ...", "Add a recipient".
+
+### Where it falls behind
+
+Each checked in the code:
+
+- **It draws its own pixels** (`direct = true`, `pixelkit`), so none of
+  the kit's views can be used in it. Its sidebar, list, sheet, fields,
+  buttons and menus are drawn by hand. `ui.sheet`'s own comment says it:
+  "Mail draws one of its own". `shortcuts.md` says the same of Add Account.
+- **No right button.** The loop drops every right press
+  (`ev.button ~= "right"`). The only menus are the dots and an
+  attachment's Open and Save....
+- **One message at a time.** There is one `chosen` path; nothing chooses
+  several.
+- **No conversations.** Nothing reads `References`; there is no thread key.
+- **Nothing can be moved to a mailbox** from the window, though `maild`
+  takes a `move` request. Junk is listed and nothing marks a message as
+  junk.
+- **Hardly any keys**: the arrows, Delete, Space, Page Up and Down, and
+  Control-B for the sidebar. No Control-N, which Diego asked for in October.
+- **The window asks and waits.** Every request to `maild` is an
+  `fs.send` that blocks until `maild` replies. `maild` replies at once and
+  queues the work, so it is quick, but it is still the pattern
+  `nowait.md` exists to remove. Opening a mailbox is an `fs.list` of its
+  folder in the loop, and every row drawn is one `fs.getattr`.
+- **Only the newest 100 of a mailbox are ever kept.** `FIRST_KEEP` in
+  `maild` takes the newest hundred on a first look, and nothing in the
+  window can ask for older mail. A mailbox of five years shows its last
+  hundred messages and new ones.
+- **The composer opens slowly on a big mailbox**: `addresses.gather` does
+  one `getattr` for each message kept, in the window's loop, when a
+  composer opens.
+- **The composer has its own suggestion list** (`draw_suggestions`)
+  where `ui.suggestions` is the kit's, and the roadmap names Mail's as one
+  to move onto it.
+- **No clipboard in the list or the message.** `clipboard.md` lists Mail
+  as P: the composer answers, the list and the reading pane answer
+  nothing, and NetSurf's pane cannot select text.
+- **Settings do not exist.** An account cannot be edited, and the bug in
+  `roadmap.md` stands: a wrong password typed again over an account
+  replaces the right one before the server has said yes.
+- **`mail.lua` is at Lua's limit of 200 locals in one chunk** (its own
+  comment, at `controls.dots.items`). A new feature in that file now means
+  moving an old one into a table first.
+- **HTML is still NetSurf**, with `MAIL_SHEET` and `widths_as_wishes` to
+  make newsletters fit. `mailweb.md` W1, W2 and half of W4 are built;
+  W3, W5 and W6 are not.
+- **Gmail only by app password.** OAuth 2 is not built. Outlook.com, as far
+  as I know, no longer accepts app passwords for IMAP (Microsoft turned
+  them off in 2024). That is from memory and not checked against
+  Microsoft's pages today. `release1.md` section 4 asks for exactly this
+  check.
+
+---
+
+## What the system offers now that Mail does not use
+
+Read from `user/lib/ui.lua` and the applications reworked since October:
+Preferences, Packages, Servers, Network, Bluetooth, Tracker, Passwords and
+System Monitor.
+
+| What | Where it is | Who uses it | What it would give Mail |
+|---|---|---|---|
+| A header of the drawings' measures, with `left`, `after` and `right` controls | `ui.header` | 27 applications | The tools, the dots and the subject line, placed by the kit |
+| A sidebar with headings, indented rows, a dim note at the right, a state dot, scrolling | `ui.sidebar` | Preferences, Packages, Network, Servers, Passwords, Tracker, System Monitor, Shortcuts, Music | The mailboxes column: an account as a heading, a folder indented, its unread count as the note, the account's state as the dot |
+| Cards of rows, each a label and a control | `ui.cards` | Network, Servers, Mixer, Preferences' settings | Mail's Settings, as Preferences is drawn |
+| A sheet over the window, the window dimmed | `ui.sheet` | Network, Packages, Bluetooth, Servers, Tracker and four more | Add Account, Change Password, Move To by name |
+| A state as a dot and a word | `ui.status` | Packages, Sandboxes | "Connected", "Wrong password", "Offline" for each account (rule 1) |
+| Segments, two or three words in one box | `ui.segments` | Servers, the IDE, System Monitor and five more | Plain Text / Styled in the composer; By Conversation / By Message |
+| Suggestions under a field | `ui.suggestions` | JetSki's address field | The composer's address completion |
+| The right button, for any view | `on_context`, and `window:open_menu` | every views window | The right button on a message, a mailbox, an address |
+| Line icons in the look's colour | `gc:line_icon` | Preferences, Bluetooth, Tracker and ten more | The mailboxes' and tools' icons, in every look |
+| The five looks and Liquid Glass | `user/themes/`, `ui.theme`, the glass ground | every views window, without code | Mail in Starlight's colours or the glass with no work of its own |
+| Something to do on the next pass | `window:soon` | Tracker, Music | Older mail, pictures, a mailbox's grouping, one piece a pass |
+| A picture an engine draws, laid over the window | `window:inset` | JetSki | The message's page from WebKit with no copy into the window |
+| Ask before closing | `window:ask_before_closing` | Text Editor, the IDE | The composer, if Diego wants it to ask (decision 5) |
+| A worker for anything that can wait | `window:ask`, `nowait.md` N2-N3 | agreed today, not built | Opening a big mailbox, the address book, a search, all off the window's thread |
+| The clipboard in a region, kinds of text, files and pictures | `clipboard.md` C1-C8 | agreed, next after `nowait.md` N3 | Copy a message's text and an address; files pasted as attachments (C5); pictures pasted into the body (C6) |
+| One door for search | `search.md`, `indexd` | agreed, not built | Mail's search box asking the same index the Search window does, over the words `maild` keeps |
+| Controls by name | `window:publish_controls` | Mail already, Tracker, PDF Viewer | Kept; the list and the mailboxes published as lists (A1b's last part) |
+| Local keys on Control, shown beside menu items | `shortcuts.md`, `uireview.md` rule 7 | the IDE, Terminal | Mail's keys in its menus |
+| WebKit as one door, views with options, content rule lists | `user/kits/webkit/`, `mailweb.md` | JetSki | HTML mail as Safari draws it, text that can be selected, pictures held by WebKit's own rule |
+| Styled typing out of Write | `textedit.lua` (`office.md` O1, built in 0.11.463) | Write | The styled composer of N2 |
+
+What is **not** there yet and Mail would want: the Spelling Kit (O3),
+`richhtml.lua` (O5), the People Kit (O6), and actions on a notification's
+banner. The first three are agreed in `office.md` and Mail waits for them,
+as N2 and N3 already said. Banners with buttons are not agreed anywhere,
+and this design does not ask for them.
+
+---
+
+## What the reworked Mail does
+
+What a person can do, in the order they meet it. **New** is new since
+today; *N1* to *N5* name the agreed item it comes from.
+
+### The window
+
+- **Built of the kit's views**: the header, the mailboxes, the list and
+  the reading pane, so it looks like Preferences, Packages and Tracker in
+  every look, Liquid Glass included, and changes with them. **New.**
+- **The mailboxes column** as Preferences' sidebar draws it: All Inboxes
+  and Flagged at the top, then each account as a heading with its
+  mailboxes under it, their unread counts at the right, and the account's
+  state as a dot when it is not well. Pressing the heading's dot says why:
+  "Wrong password" with Change Password..., or "Offline". **New.**
+- **The list by conversation**, each listed once under its newest message
+  with how many it holds; By Message in the View menu shows them one by
+  one. *N1.*
+- **Several chosen**: Shift and Control with a press, Shift with the
+  arrows, Control-A. Every tool and menu acts on all of them, and the
+  reading pane says "4 messages chosen". *N1.*
+- **The right button** on a message: Reply, Reply All, Forward; Mark as
+  Read or Unread; Flag; Move To; Archive; Junk or Not Junk; Delete; Save as
+  PDF...; Copy Address. On a mailbox: Mark All as Read, Get Mail, and for a
+  folder of the account's, New Folder..., Rename... and Move to Trash.
+  *N1*, and the mailbox's menu is **new**.
+- **Move to a mailbox** by Move To, by dragging the chosen messages onto
+  a mailbox in the column, or by Control-Shift-M and typing its name. *N1.*
+- **Junk and Not Junk**, by the server's Junk and the `$Junk` and
+  `$NotJunk` keywords. *N1.*
+- **The keys are Control's**, shown beside each command in the menus and
+  in the right button's menu (rule 7): Control-N, Control-R,
+  Control-Shift-R, Control-Shift-F, Control-Shift-U, Control-Shift-L,
+  Control-Shift-J, Control-Shift-A, Delete, Control-F, Control-Comma for
+  Settings. *N1*, changed: not in Shortcuts (decision 7).
+- **Older mail when it is wanted**: scrolled to the end of what is kept,
+  the list says "Older messages on the server" with Load Older, and `maild`
+  fetches the next 500 headers. A message's body comes when it is opened.
+  **New.**
+- **It never waits.** The window draws what it already knows at once: the
+  mailboxes, the newest rows, the chosen message's head. A big mailbox's
+  grouping, the address book and a search run on the window's worker
+  (`window:ask`, `nowait.md` N3) and arrive as their answers do. Requests to
+  `maild` go from the worker too, so a busy `maild` never stops the
+  window. While `maild` is fetching, the
+  header's line says "Getting mail..." and nothing else changes. **New.**
+- **Copy** a message's text, a link or an address (`clipboard.md`).
+  **New.**
+
+### Reading
+
+- **HTML by WebKit**, the engine JetSki uses, in a view with scripts off,
+  `cid:` pictures served from the message, and every network load held by
+  WebKit's own content rule until Load Pictures (`mailweb.md` W3 to W6, the
+  main session's). Text can be selected and copied; a link shows its
+  address in the status line before it is pressed and opens in JetSki.
+- **Plain text** as today, by Write's engine.
+- **A conversation opened** as a stack, oldest to newest, the earlier
+  messages folded to a line each and opened by a press. Your own replies
+  from Sent are part of it. *N1.*
+- **Unsubscribe** above a message that carries `List-Unsubscribe`, RFC
+  8058's one-click POST where offered. *N5.*
+- **Save as PDF...** of a message: plain text through `pageset` and
+  `pdf.write`; HTML through WebKit's printing once JetSki has it. *N5.*
+
+### Writing
+
+- **The composer built of views** as well: the address rows with
+  `ui.suggestions` in place of its own list, the body below. **New.**
+- **Styled text** on `textedit` and `richtext`, sent as HTML with a plain
+  text part, Plain Text a segment away. *N2*, waits for `richhtml.lua`.
+- **Signatures**, one or more per account. *N2.*
+- **Undo Send** for ten seconds, and **Send Later**. *N2*, moved earlier:
+  both stand on the Outbox and `maild` alone, and need nothing from
+  `office.md` (step R5).
+- **Paste** files as attachments and pictures into the body
+  (`clipboard.md` C5 and C6). **New.**
+- **Spelling** as it is typed, once the Spelling Kit exists. *N2.*
+- **Closing keeps the draft**, as today (decision 5).
+
+### Accounts and Settings
+
+- **Add Account as a sheet** (`ui.sheet`), with Gmail, iCloud, Outlook,
+  IMAP and POP as its choices; each names what it needs in a few words
+  ("Gmail needs an app password" and where it is made). **New**, from
+  Mail's own sheet.
+- **Sign in with Google**, and with Microsoft for Outlook, by OAuth 2:
+  Google's page opened in JetSki, the answer taken on a loopback address,
+  the token kept by the keyring. *N5*, moved forward for Release 1
+  (decision 6).
+- **Settings**, Control-Comma, a window of Mail's own built as Preferences
+  is: `ui.sidebar` down the left, `ui.cards` on the right. Its pages:
+  Accounts (name, address, servers and ports, Change Password..., Remove
+  Account...), Signatures, Composing, Reading (conversations, when a
+  message counts as read, the senders whose pictures load), Rules, and
+  Notifications as a button that opens Preferences' page for Mail. *N4.*
+- **A password is changed only once the server takes the new one**, which
+  fixes the bug in `roadmap.md`. *N4*, moved into step R2 because it is a
+  bug.
+- **Rules** run in `maild` before the banner. *N4.*
+
+### Finding
+
+- **Search in Mail's own box** as today, as it is typed, in a mailbox or
+  in all mail, and once `indexd` exists through it, so Mail and the Search
+  window find the same thing in the same way (`search.md`).
+- **Search on the server** when what is kept runs out. *N4.*
+
+### People
+
+- **Contacts** from the People Kit: Add to Contacts, a contact's name for
+  their address, groups, `.vcf` cards. *N3*, unchanged, after `office.md`
+  O6.
+
+### Not in this rework
+
+- **Buttons on a banner** (Reply, Archive from the notification). The
+  notification protocol has a title, a body and what a press opens, and
+  nothing else (`notifyproto.h`). A design of its own if Diego wants it.
+- **Encryption** (S/MIME, OpenPGP) and **Calendar's invitations**: as
+  `mail.md` has them, later.
+
+---
+
+## N1 to N5, kept, changed or moved
+
+| Agreed on 17 November | In the rework |
+|---|---|
+| N1 conversations, several chosen, Move To, the right button, keys, junk | **Kept whole**, built on the views window (R3, R4). One line changed: the keys are shown in Mail's menus, and not listed in Shortcuts, because `shortcuts.md` says Shortcuts lists global keys only (decision 7) |
+| N1's conversation key in an attribute and the mailbox's `list` | **Kept**, and the `list` becomes the mailbox's `index`, written by `maild` (decision 4). It is what makes grouping 10,000 messages one read |
+| N2 styled text, signatures, spelling | **Kept**, still waiting for `richhtml.lua` (O5) and the Spelling Kit (O3) |
+| N2 Undo Send, Send Later | **Moved earlier** (R5): they need only the Outbox |
+| N3 contacts | **Kept**, after the People Kit (O6) |
+| N4 the Settings window | **Kept, as its own window**, now drawn with `ui.sidebar` and `ui.cards` |
+| N4 a password changed only when the server takes it | **Moved earlier** (R2): it is a bug |
+| N4 rules, search on the server | **Kept** |
+| N5 Save as PDF, Unsubscribe | **Kept** |
+| N5 OAuth 2 | **Moved forward** to R6, for Release 1, if Diego agrees (decision 6) |
+| N5 invitations, encryption | **Kept** for later |
+| The roadmap's order: N1-N5 after `mailweb.md` W5 | **Kept and joined**: R1 builds the views window and W5 puts WebKit's pane into it, so the pane is written once (decision 2) |
+
+---
+
+## The architecture
+
+### At a glance
+
+Every piece and what supplies it. *Exists* is used as it is; *grows* gains
+something; *new* is new, and a kit wherever another application could
+want it.
+
+| Piece | Supplied by | |
+|---|---|---|
+| The window, its header, tools and dots | `ui.window` (views), `ui.header`, `ui.iconbutton`, `window:open_menu` | exists |
+| The mailboxes column | `ui.sidebar`: `heading` rows for accounts, `indent` for folders, `note` for unread counts, `dot` for an account's state | exists |
+| **The message list: rows of three lines, several chosen, dragged** | **`ui.list` grows `many` (several chosen, Shift and Control) and `draw_row` (a row its owner draws, of a height it names)** | **grows, in the kit** (decision 3) |
+| The right button | `on_context` on the list and the sidebar, `window:open_menu` | exists |
+| Dragging messages onto a mailbox | the list's drag, the sidebar as a drop target | **grows** (`ui.sidebar` takes a drop; not checked whether it does today) |
+| The reading pane, HTML | **the WebKit Kit's view** (`mailweb.md` W3-W5), shown through `window:inset` | grows, the main session's |
+| The reading pane, plain text | `richtext`, `pageset`, `pagedraw`, into a surface shown as an inset | exists |
+| A message parsed, a part taken out, a message built | **the Mail Kit**, `user/kits/mail/` | exists; **grows** `multipart/alternative` and `related` for N2 |
+| A conversation's key | **`mailthreads.lua`**, pure Lua, on the Mac (`mail.md` N1) | **new** |
+| **A mailbox's index**: uid, date, flags, thread, sender, subject, one line a message | **`maild` writes it** beside the folder; **`mailindex.lua`** reads and writes the format, so `maild` and the window share one copy | **new**, Lua |
+| Anything that can wait - a big mailbox's grouping, the address book, a search | **`window:ask`** (`nowait.md` N3) | **new in the kit**, agreed today |
+| Something to do on the next pass | `window:soon` | exists |
+| Several windows in one process (Mail, its composers, Settings) | **`window:step`**, one pass of `window:run`, so one loop drives them | **grows, in the kit** (not checked whether `ui.lua` can drive two windows of views today) |
+| Requests to `maild` | `fs.send` as today, **made on the window's worker** (`window:ask`) so the window never waits on it. A pulse (`pulses.md`) is 16 bytes, too small for a request with 200 UIDs | **moved** off the window's thread |
+| IMAP: COPY, keywords, SEARCH, older headers, OAuth | **`imap.lua`** grows `copy`, `store` keywords, `search`, `older(n)`, `AUTHENTICATE XOAUTH2` | **grows** |
+| SMTP with OAuth | **`smtp.lua`** grows `AUTH XOAUTH2` | **grows** |
+| **OAuth 2: a sign-in page, a loopback answer, a refreshed token** | **`oauth.lua`**, a library: JetSki opened at the provider's page, a listening socket on 127.0.0.1 (the Network Kit), the code exchanged over `http.lua` and the TLS Kit | **new**, Lua; Calendar's Google account will want it (decision 6) |
+| The password and the token | **the keyring's mail door** grows a token beside the password | **grows** |
+| Rules | **`mailrules.lua`** (`mail.md` N4), run by `maild` | **new** |
+| The composer | `mailcompose.lua`, rebuilt on views; `ui.suggestions` for addresses; `textedit` for the body | **grows** |
+| Addresses completed | `addresses.lua`, gathered on the worker | exists, moved off the window's thread |
+| The body as HTML | `richhtml.lua` (`office.md` O5) | new, Write's |
+| Spelling | the Spelling Kit (O3) | new, Write's |
+| Contacts | the People Kit (O6) | new, Write's |
+| Copy and paste | the clipboard (`clipboard.md`): `text`, `files`, `picture` | new, the main session's |
+| Undo Send, Send Later | the Outbox: an entry's `send_at`, which `maild` waits for on its own clock; `unsend` takes it back | **grows** |
+| Settings | `ui.sidebar`, `ui.cards`, `ui.sheet`; kept in the account's folder and `prefs` "mail" | exists |
+| Search | Mail's box today; `indexd` once built (`search.md`) | exists, then the agreed door |
+| A notification | `notify.lua` | exists |
+| Controls by name | `window:publish_controls`; the list and the column published as lists | grows (A1b's last part) |
+| Save as PDF | `pageset` and `pdf.write`; WebKit's printing | exists; later |
+
+**No new server, no new system call, no new kit in C.** The kit pieces
+that grow (`ui.list`'s several chosen, `window:step`, the sidebar's drop)
+are in `ui.lua` because Tracker, Music and the Search window want the same
+things. The libraries that are new (`mailthreads`, `mailindex`,
+`mailrules`) are Mail's; `oauth.lua` is the one another application will
+want, and it is a library from the start.
+
+### C or Lua
+
+All of the rework is Lua: layout, choosing, menus, a conversation's key,
+rules, the index's lines. None of it is a loop over bytes. The byte work
+stays where it is: the Mail Kit in C, the TLS Kit, WebKit in C++, `gfx`.
+
+The one place that needs watching is **reading a mailbox's index**: a line
+per message, parsed in Lua. For 10,000 messages that is about 1 MB of
+lines; it runs on the worker, so the window does not feel it, and step R0
+measures it. If it is slow on the worker as well, the Mail Kit grows a
+reader for the index, and the format stays the same.
+
+### Region or message
+
+- **A message's bytes**: its file into a region, the Mail Kit, a part into
+  another region, as today. Never a Lua string between two C stages.
+- **The HTML page**: the HTML handed to the WebKit view once, as a string,
+  when the message opens (a one-shot payload). WebKit's picture comes back
+  through the inset, two buffers in a region the window manager lays over
+  the window, so nothing copies it into Mail's own pixels.
+- **A request to `maild`**: a small table, a message, sent from the
+  worker. **200 messages moved** is one request with 200 UIDs, sent to the
+  server as one `UID MOVE`.
+- **A worker's answer**: a serialised table copied once over the channel
+  (`nowait.md`). A grouped mailbox of 10,000 is well under a megabyte.
+- **The index**: a file `maild` writes and the worker reads in one read.
+
+### The busiest paths
+
+**Opening a mailbox of 10,000 messages.** Today: one `fs.list` of the
+folder in the window's loop, the names sorted by UID, and one `getattr` for
+each row drawn, about twelve. That is quick for one mailbox and cannot
+group conversations, because grouping needs every row's thread.
+
+After:
+
+1. **The first frame**, from what the window has: the mailbox's name and
+   the newest rows, from the index's last lines if it was read before, or
+   by `fs.list` and `getattr` as today on the first open. Nothing waits.
+2. **On the worker**: the index read in one read, the lines grouped by
+   thread into one table, the newest forty conversations first.
+3. **Back in the loop** as one answer: the list redrawn grouped. While it
+   is not there, the rows show ungrouped, which is right and only less
+   tidy.
+
+Where the time goes: the read and the grouping on the worker, measured in
+R0. The window's part is drawing forty rows.
+
+**An HTML message with pictures.**
+
+1. The message's head (who, when, the subject) drawn at once from the
+   row's facts.
+2. Its file read into a region and parsed by the Mail Kit; the HTML part
+   into a region and then to the view as a string.
+3. WebKit parses, styles and lays it out in its web process, asking for
+   `cid:` pictures, which Mail answers from the Mail Kit's parts. Every
+   `http:` load is refused by the content rule.
+4. The page arrives as an inset. Load Pictures lifts the rule for this
+   view and WebKit's network process fetches the pictures itself, in
+   place of today's `http.get_many` in Mail's loop.
+
+Where the time goes: WebKit's image, read once a boot, 2.3 s on the
+M700's stick (`mailweb.md`); then parsing and layout in the web process,
+which JetSki does for Wikipedia in under a second. The first HTML message
+after a boot pays the image. So the web process starts the first time an
+HTML message is chosen, with "Opening..." where the page goes, and a
+plain message never starts it.
+
+### How it is tested
+
+As M1 to M8 are: against `tools/mailpeer.py` and made-up mail, never a real
+mailbox. `x86-mail`, `x86-mail-2` and `x86-mail-3` keep every check they
+have, on the new window. Each step below adds its own, each with a control
+that fails it alone. `mailthreads.lua`, `mailindex.lua` and `mailrules.lua`
+are held on the Mac. `mailpeer.py` grows `COPY`, keywords, `SEARCH`, a
+mailbox of 10,000 messages, and an OAuth endpoint of its own that hands out
+made-up tokens.
+
+---
+
+## Steps
+
+Each leaves a test that is never deleted.
+
+- **R0. Measured first.** `mailpeer.py` serves a mailbox of 10,000
+  made-up messages. Timed in the guest: `fs.list` and a `getattr` per
+  message, against an index file of the same messages read and grouped
+  in Lua. The numbers decide decision 4. *Test*: the mailbox opens with
+  its newest row on the first frame.
+- **R1. The window on views**, with the reading pane on WebKit
+  (`mailweb.md` W5, the main session's, in the same step). Header,
+  sidebar, list, pane; every look and Liquid Glass; the dots menu with
+  standard names; Add Account as a `ui.sheet`; `mail.lua` split into the
+  window and a file for each pane. Everything Mail does today still works.
+  *Test*: `x86-mail-3`'s checks unchanged, a screenshot in each look,
+  and a script that presses every published control.
+- **R2. Never waiting, and accounts.** The window's worker
+  (`window:ask`) for requests to `maild`, opening a mailbox and gathering
+  addresses; an account's state as a dot; Change Password... that keeps the
+  old password until the server takes the new one. *Test*: `maild`
+  stopped, the window still draws and takes keys; a wrong password does
+  not replace a right one.
+- **R3. N1, first half**: several chosen in `ui.list`, the right button,
+  Move To and dragging onto a mailbox, Junk and Not Junk, the keys.
+  *Test*: 200 messages moved in one `UID MOVE`, checked at the server.
+- **R4. N1, second half**: `mailthreads.lua`, `mailindex.lua`, `maild`
+  keeping the index and the thread attribute, conversations in the list and
+  the pane, older mail by Load Older. *Test*: a conversation of five
+  messages across Inbox and Sent shown as one; two messages with the same
+  subject kept apart; Gmail's thread number used.
+- **R5. The composer on views**, `ui.suggestions`, Undo Send, Send Later,
+  files and pictures pasted once `clipboard.md` C5 and C6 exist. *Test*:
+  a message sent and taken back within ten seconds never reaches the
+  server.
+- **R6. OAuth 2** (decision 6): `oauth.lua`, `imap.lua` and `smtp.lua`
+  with XOAUTH2, the keyring's token, Sign in with Google and with
+  Microsoft. *Test*: against `mailpeer.py`'s own OAuth endpoint; a refused
+  token signs in again.
+- **R7. Settings and rules** (N4): the Settings window, signatures, rules
+  in `maild` before the banner, search on the server. *Test*: a rule that
+  files a message and makes no banner.
+- **R8. The rest as `office.md` delivers**: the styled composer when O5
+  exists, spelling when O3 does, contacts when O6 does, Save as PDF and
+  Unsubscribe (N2, N3, N5).
+
+R1 to R4 need nothing that is not agreed. R2 needs `nowait.md` N3, and R5
+needs the clipboard; both are ahead in the main session's queue.
+
+---
+
+## Decisions for Diego
+
+**All eight taken as recommended**, 2 December 2026.
+
+1. **Rebuild Mail's window of the kit's views**, with the message's page as
+   an inset, in place of drawing every pixel itself. *Recommended: yes.* It
+   is what every other part of this rework stands on: the sidebar, the
+   sheets, the right button, the looks. What stays drawn by Mail is only
+   what an engine draws: the page.
+2. **R1 and `mailweb.md` W5 as one step**, so the reading pane is moved
+   once, onto WebKit and into the new window together. *Recommended: yes.*
+   The roadmap already puts N1-N5 after W5; this joins them instead of
+   writing the pane twice.
+3. **Several chosen, and rows of several lines, in `ui.list`** rather than
+   in Mail. *Recommended: in the kit.* Tracker chooses several on its own
+   today, and the Search window's results and Music's tracks want the same.
+4. **A mailbox's index written by `maild`**, one line a message, read in
+   one read. *Recommended: yes, if R0's numbers say a `getattr` per
+   message is too slow for 10,000.* `mail.md` asked the same question at M4
+   and left it to a measurement; conversations are what make it matter.
+5. **Closing the composer keeps the draft without asking**, as today, with
+   Delete Draft in its dots. Or the kit's Save, Don't Save, Cancel sheet.
+   *Recommended: keep the draft.* Nothing is lost, which is what R1-8 in
+   `release1.md` is for, and a question on every close would be a question
+   whose answer is almost always yes.
+6. **OAuth 2 for Release 1**, for Gmail and Outlook. *Recommended: yes,
+   as R6.* Without it Outlook does not work at all, and Gmail needs
+   two-step verification and an app password, which a stranger will not
+   know how to make. What it costs: a client registered with Google and
+   with Microsoft in Diego's name, and Google treats full mail access as a
+   restricted scope, which for an application that is not verified limits
+   it to people added by hand and makes a token run out after some days.
+   That is from memory and **not checked** against Google's pages today;
+   R6 starts by checking it. If it holds, Release 1 keeps app passwords
+   for Gmail and says how in the sheet, and OAuth comes when the client is
+   verified.
+7. **Mail's keys shown in its menus**, beside each command, and not in the
+   Shortcuts window. *Recommended: yes.* `shortcuts.md` says Shortcuts lists
+   the global keys on Super and not an application's own keys on Control;
+   `mail.md` N1 said Mail's would be listed there, which contradicts it.
+   This corrects N1 rather than Shortcuts.
+8. **Older mail by Load Older**, 500 headers at a time, at the end of the
+   list. Or everything fetched in the background over the first nights.
+   *Recommended: Load Older.* `maild` keeping the newest hundred was decided
+   so a first evening is not a night's download, and that reason still
+   holds.
+
+---
+
+## What was not checked
+
+- Whether `ui.lua` can drive two windows of views from one loop. If not,
+  R1 adds `window:step`.
+- Whether `ui.sidebar` takes a drop today.
+- Outlook.com's and Google's current rules on app passwords and OAuth, as
+  said in decision 6.
+- Any time in this document that is not quoted from another document. R0
+  measures the ones that matter.

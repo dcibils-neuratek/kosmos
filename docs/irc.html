@@ -1,0 +1,402 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Chat, before it is built: the main window, the sheet that adds a network,
+  and the Servers window's Chat page for a server on a Kosmos machine.
+  Drawn on 2 December 2026 from Diego's ask, "what if we do a IRC server
+  and IRC client app for kosmos and we chat with other users over a very
+  known protocol like IRC?". docs/irc.md has the feature set and the
+  architecture, docs/irc-architecture.png what it stands on. In
+  servers-rework.html's window and style. Every name, address, key and
+  line of conversation on it is made up.
+-->
+<title>Chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    /* The window, as servers-rework.html draws it; the same in either theme. */
+    --w-desk: #3d63b8; --w-side: #f1f2f4; --w-body: #fafafb; --w-card: #ffffff;
+    --w-line: #e0e2e6; --w-ink: #1d1f24; --w-dim: #74787f; --w-faint: #a3a7ae;
+    --w-sel: #dfe3ea; --w-accent: #2a55c9; --w-head: #ffffff;
+    --w-live: #2f8a55; --w-warn: #a4570e; --w-stop: #b23b2e;
+    --w-mention: #fff6d6; --w-mention-line: #e8c552;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26; --accent: #85a8ff; }
+  }
+  :root[data-theme="dark"] { --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26; --accent: #85a8ff; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font-family: var(--display); font-size: 30px; margin: 0 0 6px; text-wrap: balance; }
+  .sub { color: var(--muted); margin: 0 0 30px; max-width: 72ch; }
+  h2 { font-family: var(--display); font-size: 19px; margin: 42px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); }
+  p { max-width: 72ch; }
+  code { font-family: var(--mono); font-size: .88em; }
+  .cap { color: var(--muted); font-size: 13.5px; margin: 12px 0 0; max-width: 80ch; }
+  ul.notes { max-width: 76ch; padding-left: 20px; }
+  ul.notes li { margin-bottom: 6px; }
+
+  .stage {
+    background: var(--w-desk);
+    background-image: radial-gradient(120% 90% at 30% 10%, #5679cc 0%, #3d63b8 45%, #2f4e99 100%);
+    padding: 34px 24px; border-radius: 12px; display: flex; overflow-x: auto;
+  }
+  .win {
+    width: 980px; flex: none; margin: 0 auto; background: var(--w-body); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.2);
+    font-size: 13.5px; color: var(--w-ink); position: relative;
+  }
+  .titlebar { height: 38px; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--w-head); border-bottom: 1px solid var(--w-line); }
+  .lights { display: flex; gap: 7px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .titlebar .t { flex: 1; text-align: center; font-weight: 600; font-size: 13.5px; margin-right: 52px; }
+  .menubar { display: flex; gap: 18px; padding: 0 16px; height: 28px; align-items: center; font-size: 12.5px; border-bottom: 1px solid var(--w-line); background: #fbfbfc; }
+
+  /* ---------------------------------------------------------- Chat */
+  .chat { display: grid; grid-template-columns: 220px 1fr 180px; height: 600px; }
+  .side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 8px 6px; overflow: hidden; }
+  .net { display: flex; align-items: center; gap: 7px; padding: 10px 10px 4px; font-weight: 600; font-size: 12.5px; }
+  .net .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--w-live); }
+  .net .dot.warn { background: var(--w-warn); }
+  .net span.state { font-weight: 400; color: var(--w-dim); font-size: 11.5px; margin-left: auto; }
+  .ch { display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 22px; border-radius: 6px; cursor: default; }
+  .ch.on { background: var(--w-sel); }
+  .ch.dim { color: var(--w-dim); }
+  .ch .count { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--w-dim); font-variant-numeric: tabular-nums; }
+  .ch .count.me { color: #fff; background: var(--w-accent); border-radius: 9px; padding: 0 6px; }
+  .ch.unread b { font-weight: 600; }
+  .ch b { font-weight: 400; }
+  .side .add { color: var(--w-accent); padding: 12px 10px 0; font-size: 12.5px; }
+
+  .main { display: flex; flex-direction: column; min-width: 0; background: var(--w-card); }
+  .topic { padding: 9px 16px; border-bottom: 1px solid var(--w-line); display: flex; gap: 12px; align-items: baseline; }
+  .topic b { font-weight: 600; font-size: 14px; flex: none; }
+  .topic span { color: var(--w-dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log { flex: 1; overflow: hidden; padding: 10px 0; display: flex; flex-direction: column; justify-content: flex-end; }
+  .ln { display: grid; grid-template-columns: 54px 96px 1fr; gap: 10px; padding: 2px 16px; line-height: 1.45; }
+  .ln .tm { color: var(--w-faint); font-size: 11.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .ln .nm { text-align: right; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ln.quiet { color: var(--w-faint); font-size: 12px; }
+  .ln.quiet .nm { font-weight: 400; }
+  .ln.me .nm::before { content: "* "; }
+  .ln.me .tx { font-style: italic; }
+  .ln.mention { background: var(--w-mention); box-shadow: inset 3px 0 0 var(--w-mention-line); }
+  .ln.pending .tx { color: var(--w-dim); }
+  .ln a { color: var(--w-accent); text-decoration: underline; text-underline-offset: 2px; }
+  .day { text-align: center; color: var(--w-dim); font-size: 11.5px; margin: 6px 0; }
+  .c1 { color: #b0452a; } .c2 { color: #2a7a5a; } .c3 { color: #6a45b0; } .c4 { color: #a46d0e; } .c5 { color: #2a5fae; } .c6 { color: #9b3a7a; }
+  .input { border-top: 1px solid var(--w-line); padding: 10px 14px; display: flex; gap: 10px; align-items: center; }
+  .input .nick { font-weight: 500; color: var(--w-dim); font-size: 12.5px; }
+  .input .box { flex: 1; border: 1px solid var(--w-line); border-radius: 8px; padding: 7px 10px; font-size: 13.5px; background: #fff; }
+  .input .box .caret { display: inline-block; width: 1px; height: 15px; background: var(--w-ink); vertical-align: -2px; }
+
+  .people { border-left: 1px solid var(--w-line); background: var(--w-side); padding: 10px 8px; overflow: hidden; }
+  .people h4 { margin: 4px 6px 4px; font-size: 12px; font-weight: 600; color: var(--w-dim); }
+  .people .p { padding: 2px 6px; font-size: 13px; white-space: nowrap; }
+  .people .p.away { color: var(--w-faint); }
+  .people .p .rk { display: inline-block; width: 12px; color: var(--w-dim); }
+
+  /* ---------------------------------------------------------- the sheet */
+  .shade { position: absolute; inset: 66px 0 0 0; background: rgba(20,24,32,.18); display: flex; justify-content: center; align-items: flex-start; padding-top: 30px; }
+  .sheet { width: 470px; background: var(--w-card); border: 1px solid var(--w-line); border-radius: 12px; box-shadow: 0 16px 36px rgba(0,0,0,.24); overflow: hidden; }
+  .sheet .sh { padding: 14px 18px 2px; font-weight: 600; font-size: 14.5px; }
+  .sheet .sp { padding: 0 18px 10px; color: var(--w-dim); font-size: 12.5px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 9px 18px; border-top: 1px solid var(--w-line); min-height: 44px; }
+  .row .label { flex: 1; min-width: 0; }
+  .row .label b { font-weight: 500; display: block; }
+  .row .label span { color: var(--w-dim); font-size: 12px; display: block; line-height: 1.4; }
+  .field { font-family: var(--body); font-size: 13px; padding: 5px 9px; border: 1px solid var(--w-line); border-radius: 7px; background: #fff; color: var(--w-ink); width: 200px; }
+  .field.short { width: 72px; text-align: right; font-family: var(--mono); font-size: 12.5px; }
+  .field.mono { font-family: var(--mono); font-size: 12.5px; }
+  .seg { display: inline-flex; border: 1px solid var(--w-line); border-radius: 7px; overflow: hidden; flex: none; }
+  .seg span { font-size: 12px; padding: 4px 10px; background: #fff; border-right: 1px solid var(--w-line); }
+  .seg span:last-child { border-right: 0; }
+  .seg span.on { background: var(--w-sel); font-weight: 500; }
+  .sw { width: 40px; height: 23px; border-radius: 12px; background: #cdd0d6; position: relative; flex: none; }
+  .sw.on { background: var(--w-accent); }
+  .sw::after { content: ""; position: absolute; top: 2.5px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.28); }
+  .sw.on::after { left: 19px; }
+  .btn { font: 500 12px var(--body); padding: 5px 12px; border-radius: 7px; border: 1px solid var(--w-line); background: #fff; color: var(--w-ink); flex: none; }
+  .btn.primary { background: var(--w-accent); border-color: var(--w-accent); color: #fff; }
+  .btn.stop { color: var(--w-stop); border-color: #efc9c3; }
+  .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--w-line); background: #fbfbfc; }
+  .picks { display: flex; gap: 8px; padding: 4px 18px 14px; flex-wrap: wrap; }
+  .pick { border: 1px solid var(--w-line); border-radius: 9px; padding: 8px 12px; min-width: 128px; }
+  .pick.on { border-color: var(--w-accent); box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .pick b { display: block; font-weight: 500; font-size: 13px; }
+  .pick span { color: var(--w-dim); font-size: 11.5px; }
+
+  /* ---------------------------------------------------------- Servers */
+  .srvwin { width: 860px; display: grid; grid-template-columns: 220px 1fr; }
+  .sside { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 10px 8px 14px; min-height: 640px; }
+  .sside-title { font-weight: 600; font-size: 14px; text-align: center; height: 36px; line-height: 26px; }
+  .srv { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 7px; }
+  .srv.on { background: var(--w-sel); }
+  .srv svg { width: 17px; height: 17px; color: var(--w-dim); }
+  .srv.on svg { color: var(--w-accent); }
+  .srv .n b { display: flex; gap: 6px; align-items: center; font-weight: 500; }
+  .srv .n span { display: block; color: var(--w-dim); font-size: 11.5px; line-height: 1.3; }
+  .sdot { width: 8px; height: 8px; border-radius: 50%; background: #c3c6cc; }
+  .sdot.live { background: var(--w-live); box-shadow: 0 0 0 3px rgba(47,138,85,.16); }
+  .pane .head { height: 46px; background: var(--w-head); border-bottom: 1px solid var(--w-line); display: flex; align-items: center; padding: 0 18px; font-weight: 600; font-size: 14px; }
+  .pbody { padding: 20px 26px 28px; }
+  .inner { max-width: 540px; margin: 0 auto; }
+  .hero { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--w-card); border: 1px solid var(--w-line); border-radius: 12px; }
+  .hero .big { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none; background: #eef2fb; color: var(--w-accent); }
+  .hero .big svg { width: 22px; height: 22px; }
+  .hero .what { flex: 1; min-width: 0; }
+  .hero .what b { font-size: 15px; font-weight: 600; }
+  .hero .what span { display: block; color: var(--w-dim); font-size: 12.5px; }
+  .hero .what span.proto, .hero .what span.state { display: inline; }
+  .proto { font: 600 10.5px/1 var(--mono); letter-spacing: .03em; padding: 3px 6px; border-radius: 5px; background: #e9edf7; color: #2a55c9; vertical-align: 1px; margin-left: 6px; }
+  .state { font-size: 12.5px; color: var(--w-live); font-weight: 500; margin-left: 8px; }
+  .state::before { content: "\25CF  "; }
+  .grouplabel { font-weight: 600; font-size: 12.5px; margin: 20px 0 7px 3px; }
+  .group { background: var(--w-card); border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; }
+  .group .row { padding: 10px 14px; }
+  .group .row:first-child { border-top: 0; }
+  .key { font-family: var(--mono); font-size: 11.5px; color: var(--w-ink); word-break: break-all; }
+  .who { width: 30px; height: 30px; border-radius: 8px; flex: none; display: grid; place-items: center; background: #eef2fb; color: var(--w-accent); font-weight: 600; font-size: 12px; }
+  .value { color: var(--w-dim); font-size: 12.5px; flex: none; font-variant-numeric: tabular-nums; }
+  .slog { font: 11.5px/1.6 var(--mono); color: var(--w-ink); background: var(--w-card); border: 1px solid var(--w-line); border-radius: 10px; padding: 10px 12px; white-space: pre; overflow-x: auto; }
+  .slog .d { color: var(--w-dim); }
+
+  table.q { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 14px; }
+  table.q th, table.q td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  table.q th { font-family: var(--display); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Chat</h1>
+<p class="sub">IRC in a Kosmos window: the Kosmos network, Libera.Chat, OFTC or a machine at home, several at
+once. Three pictures - the window, the sheet that adds a network, and the page in Servers for a
+server on a Kosmos machine. Drawn on 2 December 2026 for Diego to change, before any of it is built.
+<code>docs/irc.md</code> is the argument. Every name and line here is made up.</p>
+
+<h2>The window</h2>
+
+<div class="stage">
+<div class="win" aria-label="Chat">
+  <div class="titlebar"><div class="lights"><i style="background:#ee6a5f"></i><i style="background:#f5be4f"></i><i style="background:#62c554"></i></div><div class="t">Chat</div></div>
+  <div class="menubar"><span>Chat</span><span>Edit</span><span>Conversation</span><span>View</span></div>
+  <div class="chat">
+    <div class="side">
+      <div class="net"><i class="dot"></i>Kosmos</div>
+      <div class="ch on"><b>#kosmos</b></div>
+      <div class="ch unread"><b>#builds</b><span class="count">4</span></div>
+      <div class="ch unread"><b>#help</b><span class="count me">1</span></div>
+      <div class="ch unread"><b>orvo</b><span class="count me">2</span></div>
+
+      <div class="net"><i class="dot"></i>Libera.Chat</div>
+      <div class="ch"><b>#osdev</b><span class="count">31</span></div>
+      <div class="ch"><b>#lua</b></div>
+
+      <div class="net"><i class="dot warn"></i>Studio<span class="state">Reconnecting</span></div>
+      <div class="ch dim"><b>#family</b></div>
+
+      <div class="add">Add Network…</div>
+      <div class="add" style="padding-top:6px">Join Channel…</div>
+    </div>
+
+    <div class="main">
+      <div class="topic"><b>#kosmos</b><span>Kosmos, the operating system: talk, questions, screenshots. Rules at kosmos.example/chat - set by marla, 28 November</span></div>
+      <div class="log">
+        <div class="day">Today</div>
+        <div class="ln"><span class="tm">09:12</span><span class="nm c1">tessaly</span><span class="tx">booted the new stick on my desktop, Wi-Fi came up first try</span></div>
+        <div class="ln"><span class="tm">09:12</span><span class="nm c2">bram_k</span><span class="tx">which card?</span></div>
+        <div class="ln"><span class="tm">09:13</span><span class="nm c1">tessaly</span><span class="tx">an Intel AX201, the one in the list</span></div>
+        <div class="ln quiet"><span class="tm">09:14</span><span class="nm">&nbsp;</span><span class="tx">3 joined, 1 left</span></div>
+        <div class="ln me"><span class="tm">09:15</span><span class="nm c3">wren</span><span class="tx">waves from QEMU on a Mac</span></div>
+        <div class="ln"><span class="tm">09:16</span><span class="nm c4">orvo</span><span class="tx">screenshots of the new Servers window: <a>https://pictures.example/k8f2</a></span></div>
+        <div class="ln mention"><span class="tm">09:17</span><span class="nm c5">marla</span><span class="tx">lumi, did the Mail rework land in the last build?</span></div>
+        <div class="ln"><span class="tm">09:18</span><span class="nm c6">lumi</span><span class="tx">not yet, it is still being drawn</span></div>
+        <div class="ln pending"><span class="tm">09:18</span><span class="nm c6">lumi</span><span class="tx">the design is on the website if you want to see it</span></div>
+      </div>
+      <div class="input"><span class="nick">lumi</span><div class="box">/join #desktop<span class="caret"></span></div></div>
+    </div>
+
+    <div class="people">
+      <h4>Operators</h4>
+      <div class="p"><span class="rk">@</span>marla</div>
+      <h4>People</h4>
+      <div class="p"><span class="rk"></span>bram_k</div>
+      <div class="p"><span class="rk"></span>lumi</div>
+      <div class="p"><span class="rk"></span>orvo</div>
+      <div class="p away"><span class="rk"></span>pell</div>
+      <div class="p"><span class="rk"></span>tessaly</div>
+      <div class="p away"><span class="rk"></span>vasko</div>
+      <div class="p"><span class="rk"></span>wren</div>
+      <div class="p"><span class="rk"></span>yara</div>
+      <h4 style="margin-top:10px">9 people</h4>
+    </div>
+  </div>
+</div>
+</div>
+<ul class="notes">
+  <li><b>The sidebar</b> is every network and, under each, its channels and private conversations. A
+    number is unread lines; a blue one has a mention or is a private message. A network that lost its
+    connection says "Reconnecting" with an amber dot, and its channels are dimmed until it is back.</li>
+  <li><b>The conversation</b>: the time, the name in its own colour, the line. Joins and parts are one dim
+    line, folded. A mention of the person's nickname is marked yellow. A line just typed is grey
+    (the last one) until the server sends it back, then black.</li>
+  <li><b>The input line</b> sends text, or a command beginning with <code>/</code>. Tab completes a
+    name. The nickname beside it is the one in use on this network.</li>
+  <li><b>The people</b> by rank, then alphabetically; who is away is lighter. A double-click opens a
+    private conversation.</li>
+  <li><b>Menus</b>: <i>Chat</i> - Add Network…, Settings…, Quit; <i>Conversation</i> - Join Channel…,
+    Leave, Change Topic…, Change Nickname…, Away; <i>View</i> - Show People, Show Joins and Parts.</li>
+</ul>
+
+<h2>Adding a network</h2>
+
+<div class="stage">
+<div class="win" aria-label="Chat, with the sheet open">
+  <div class="titlebar"><div class="lights"><i style="background:#ee6a5f"></i><i style="background:#f5be4f"></i><i style="background:#62c554"></i></div><div class="t">Chat</div></div>
+  <div class="menubar"><span>Chat</span><span>Edit</span><span>Conversation</span><span>View</span></div>
+  <div class="chat" style="height:780px;filter:saturate(.6)">
+    <div class="side"><div class="net"><i class="dot"></i>Kosmos</div><div class="ch on"><b>#kosmos</b></div></div>
+    <div class="main"></div>
+    <div class="people"></div>
+  </div>
+  <div class="shade">
+    <div class="sheet">
+      <div class="sh">Add Network</div>
+      <div class="sp">Choose one, or type a server's address.</div>
+      <div class="picks">
+        <div class="pick"><b>Libera.Chat</b><span>irc.libera.chat</span></div>
+        <div class="pick"><b>OFTC</b><span>irc.oftc.net</span></div>
+        <div class="pick on"><b>Studio</b><span>On this network</span></div>
+        <div class="pick"><b>Other</b><span>An address</span></div>
+      </div>
+      <div class="row"><div class="label"><b>Name</b></div><input class="field" value="Studio" aria-label="Name"></div>
+      <div class="row"><div class="label"><b>Server</b></div><input class="field mono" value="studio.local" aria-label="Server"><input class="field short" value="6697" aria-label="Port"></div>
+      <div class="row"><div class="label"><b>Encrypted (TLS)</b></div><div class="sw on" role="switch" aria-checked="true" aria-label="Encrypted"></div></div>
+      <div class="row"><div class="label"><b>Nickname</b><span>Tried next if it is taken: lumi_, lumi__</span></div><input class="field" value="lumi" aria-label="Nickname"></div>
+      <div class="row"><div class="label"><b>Sign in</b></div><div class="seg"><span>None</span><span>Server password</span><span class="on">Account</span></div></div>
+      <div class="row"><div class="label"><b>Account</b></div><input class="field" value="lumi" aria-label="Account"></div>
+      <div class="row"><div class="label"><b>Password</b><span>Kept in Passwords</span></div><input class="field" type="password" value="xxxxxxxxxx" aria-label="Password"></div>
+      <div class="row"><div class="label"><b>Channels to join</b></div><input class="field mono" value="#family" aria-label="Channels"></div>
+      <div class="row"><div class="label"><b>Connect when Kosmos starts</b></div><div class="sw on" role="switch" aria-checked="true" aria-label="Connect at start"></div></div>
+      <div class="foot"><span class="btn">Cancel</span><span class="btn primary">Connect</span></div>
+    </div>
+  </div>
+</div>
+</div>
+<ul class="notes">
+  <li><b>The picks</b>: the well-known networks by name, every IRC server mDNS has found on this
+    network ("On this network"), and Other. The Kosmos network is already in the list from the first
+    start, so it is not offered here.</li>
+  <li><b>Encrypted</b> is on, and cannot be turned off for an address outside this network. The first
+    time a home server's certificate is seen, Chat shows its fingerprint and asks; a changed one is
+    refused.</li>
+  <li><b>Sign in</b>: <i>Account</i> is SASL, the password going to the keyring and never to a file;
+    <i>Server password</i> is IRC's <code>PASS</code>, which a home server may ask for.</li>
+  <li>The same sheet, filled in, is the network's <b>Settings…</b>.</li>
+</ul>
+
+<h2>The Servers window's Chat page</h2>
+
+<div class="stage">
+<div class="win srvwin" aria-label="Servers, on the Chat page">
+  <div class="sside">
+    <div class="sside-title">Servers</div>
+    <div class="srv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 3h11v4h-11zM2.5 9h11v4h-11zM5 5h.01M5 11h.01"/></svg><div class="n"><b>All servers</b><span>4 of 6 running</span></div><i></i></div>
+    <div style="height:10px"></div>
+    <div class="srv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></svg><div class="n"><b>Web</b><span>HTTP &middot; port 80</span></div><i class="sdot live"></i></div>
+    <div class="srv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5"/><rect x="9" y="8.5" width="3.5" height="3" rx=".5"/></svg><div class="n"><b>SSH</b><span>SSH &middot; port 22</span></div><i class="sdot live"></i></div>
+    <div class="srv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5M8 10h3"/></svg><div class="n"><b>Telnet</b><span>Telnet &middot; port 23</span></div><i class="sdot"></i></div>
+    <div class="srv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v8H2zM5 14h6M8 11v3"/></svg><div class="n"><b>Screen sharing</b><span>VNC &middot; port 5900</span></div><i class="sdot live"></i></div>
+    <div class="srv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 4.5h5l1.5 1.5h6.5v7h-13z"/></svg><div class="n"><b>File sharing</b><span>SMB &middot; port 445</span></div><i class="sdot"></i></div>
+    <div class="srv on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v8H7l-3 2.5V11H2z"/><path d="M5 6h6M5 8h4"/></svg><div class="n"><b>Chat</b><span>IRC &middot; port 6697</span></div><i class="sdot live"></i></div>
+  </div>
+
+  <div class="pane">
+    <div class="head">Chat</div>
+    <div class="pbody"><div class="inner">
+      <div class="hero">
+        <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v8H7l-3 2.5V11H2z"/><path d="M5 6h6M5 8h4"/></svg></div>
+        <div class="what"><b>Chat</b><span class="proto">IRC</span><span class="state" style="display:inline">Running</span>
+          <span>studio.local, port 6697 &middot; 4 people in 3 channels</span></div>
+        <div class="sw on" role="switch" aria-checked="true" aria-label="Run the chat server"></div>
+      </div>
+
+      <div class="grouplabel">Set up</div>
+      <div class="group">
+        <div class="row"><div class="label"><b>Protocol</b></div><div class="value">IRC, encrypted (TLS)</div></div>
+        <div class="row"><div class="label"><b>Port</b></div><input class="field short" value="6697" aria-label="Port"></div>
+        <div class="row"><div class="label"><b>Who may join</b></div><div class="seg"><span>Anyone</span><span class="on">With the password</span><span>People listed</span></div></div>
+        <div class="row"><div class="label"><b>Password</b></div><input class="field mono" value="maple-orbit-seven" aria-label="Password"><span class="btn">Copy</span></div>
+        <div class="row"><div class="label"><b>Only this network</b><span>People on the VPN count as this network</span></div><div class="sw on" role="switch" aria-checked="true" aria-label="Only this network"></div></div>
+        <div class="row"><div class="label"><b>Start with the machine</b></div><div class="sw on" role="switch" aria-checked="true" aria-label="Start with the machine"></div></div>
+      </div>
+
+      <div class="grouplabel">Certificate</div>
+      <div class="group">
+        <div class="row"><div class="label"><b>Fingerprint</b><span class="key">SHA256:4q7cXk2vR9mBn1eTzYwP0sLhUa6dGf3jKoNi8VbQx5c</span></div><span class="btn">Copy</span></div>
+        <div class="row"><div class="label"><b>Make a new certificate…</b><span>Every client will be asked again</span></div><span class="btn">Make…</span></div>
+      </div>
+
+      <div class="grouplabel">Channels</div>
+      <div class="group">
+        <div class="row"><div class="label"><b>#family</b><span>3 people &middot; Weekend plans</span></div><span class="btn">Edit…</span></div>
+        <div class="row"><div class="label"><b>#homework</b><span>2 people</span></div><span class="btn">Edit…</span></div>
+        <div class="row"><div class="label"><b>#printer</b><span>1 person</span></div><span class="btn">Edit…</span></div>
+        <div class="row"><div class="label"><b>Add Channel…</b><span>One that is there even when nobody is</span></div><span class="btn">Add…</span></div>
+      </div>
+
+      <div class="grouplabel">Who is here</div>
+      <div class="group">
+        <div class="row"><div class="who">LU</div><div class="label"><b>lumi</b><span>192.168.0.57 &middot; since 08:02 &middot; Chat on Kosmos</span></div><span class="btn stop">Disconnect</span></div>
+        <div class="row"><div class="who">TE</div><div class="label"><b>tessaly</b><span>192.168.0.61 &middot; since 08:40</span></div><span class="btn stop">Disconnect</span></div>
+        <div class="row"><div class="who">BR</div><div class="label"><b>bram_k</b><span>10.8.0.3, over the VPN &middot; since 09:05</span></div><span class="btn stop">Disconnect</span></div>
+        <div class="row"><div class="who">PE</div><div class="label"><b>pell</b><span>192.168.0.70 &middot; since 09:11 &middot; away</span></div><span class="btn stop">Disconnect</span></div>
+      </div>
+
+      <div class="grouplabel">Log</div>
+      <div class="slog"><span class="d">09:11</span>  pell connected from 192.168.0.70
+<span class="d">09:05</span>  bram_k connected from 10.8.0.3
+<span class="d">08:58</span>  192.168.0.88 refused: wrong password (3), waiting 60 s
+<span class="d">08:40</span>  tessaly connected from 192.168.0.61</div>
+    </div></div>
+  </div>
+</div>
+</div>
+<ul class="notes">
+  <li><b>The page</b> is shaped as SSH's is: whether it runs and where it is reached, Set up, then what is
+    particular to it. It is announced on the network by mDNS as <code>_irc._tcp</code>, so Chat on another
+    Kosmos machine finds it.</li>
+  <li><b>Who may join</b>: <i>Anyone</i> on this network; <i>With the password</i>, the one shown, to hand
+    to people; <i>People listed</i>, each with a name and password, which adds a list of them under Set up.</li>
+  <li><b>Channels</b> are made by whoever joins first, as in any IRC server. The ones listed here exist
+    with nobody in them and keep their topic; Edit… sets the topic and who are its operators.</li>
+  <li><b>The log</b> is who came and went and what was refused. It never holds what anybody said.</li>
+</ul>
+
+<h2>For Diego to decide</h2>
+<table class="q">
+  <tr><th>Question</th><th>Recommended</th></tr>
+  <tr><td>Where the Kosmos network runs</td><td>Ergo on a small rented Linux machine, port 6697 with TLS</td></tr>
+  <tr><td>The application's name</td><td>Chat, marked IRC where a protocol is shown</td></tr>
+  <tr><td>The server at home</td><td>Ours, small, after Release 1; this page then</td></tr>
+  <tr><td>Who may join it by default</td><td>With the password, this network only</td></tr>
+</table>
+<p class="cap">The rest of the decisions, and the reasons, are in <code>docs/irc.md</code>.</p>
+
+</div>
+</body>
+</html>

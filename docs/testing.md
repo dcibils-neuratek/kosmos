@@ -46648,3 +46648,35 @@ that closes its own window is never answered - the endpoint goes before
 the reply - so the press reports "no such path" although it worked. The
 probe judges Cancel by the panel being gone; the kit's fix is on the
 roadmap (*A press that closes its window*).
+
+## 18.1107 Seven sections, and Tracker drawing before it lists
+
+0.12.204. Two changes, one gate.
+
+**Sections.** Diego, 2 December: the four preference applications
+(Bluetooth, Network, Preferences, Shortcuts) go under System, and Media and
+Graphics & 3D become one section, Media & Graphics. That leaves seven:
+Media & Graphics, Work, Internet, Games, Demos, Development, System. Each
+application's `kosmos: section` line changed; `deskbarmenu.lua`'s order and
+the launcher pad's icons followed. `x86-dock` expects the seven rows of the
+launcher pad, and `run_queries.py`'s K-DESKBAR expects the seven folders of
+the Deskbar's menu, with the launcher editor at
+`/Kosmos/Deskbar/System/launcheredit`.
+
+**Tracker draws first** (`nowait.md` N0). On the M700, the Drive icon
+opened a blank Tracker that filled twenty seconds later. The window had
+been listing its folder before its loop started. Now the first listing runs
+on the window's first pass (`win:soon`), with "Opening…" in the status
+line until it arrives. A desktop backdrop still lists at once, because it
+is drawn as the wallpaper. `files.entries` takes a function that hears of
+any call of a second or more, and Tracker logs it: `tracker: slow - getattr
+/Network took N ms`, and the listing's total over a second. The twenty
+seconds did not happen again, so the next time it does, the log says which
+server waited.
+
+Gate: 128 suites in 814 s, all passing except `x86-player` (a tone break
+at 0.58 s under load) and `x86-usb-3` (QEMU starving the USB speaker by
+109 ms: "the host is too busy"). Neither touches what changed, and both
+were rerun alone: `x86-player` passed; `x86-usb-3` starved twice more
+(111 ms), with Spotlight's `mds_stores` holding two cores of the Mac, and
+is to be run again on a quiet host.

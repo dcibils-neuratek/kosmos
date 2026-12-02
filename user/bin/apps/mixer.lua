@@ -3,7 +3,7 @@
 -- kosmos: application
 -- kosmos: icon mixer
 -- kosmos: name Sound Mixer
--- kosmos: section Media
+-- kosmos: section Media & Graphics
 --
 --   wm mixer
 --

@@ -1,0 +1,575 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Remote Terminal, an SSH client, drawn before it is built: the hosts
+  window, a host's settings, the keys, a session window with tabs, and the
+  sheets a connection asks with. Drawn on 2 December 2026 for Diego to
+  change. Diego: "create a ssh client app, inspired by
+  https://putty.org/index.html". PuTTY's ideas in Kosmos's own window, in
+  servers-rework.html's style; docs/sshclient.md is the argument. Every
+  host, address, key and line of output on it is an example.
+-->
+<title>Remote Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    /* The window, as preferences.html draws it; the same in either theme. */
+    --w-desk: #3d63b8; --w-side: #f1f2f4; --w-body: #fafafb; --w-card: #ffffff;
+    --w-line: #e0e2e6; --w-ink: #1d1f24; --w-dim: #74787f; --w-sel: #dfe3ea;
+    --w-accent: #2a55c9; --w-head: #ffffff; --w-live: #2f8a55;
+    --w-warn: #a4570e; --w-warn-ground: #fdf3e6; --w-stop: #b23b2e; --w-stop-ground: #fbeceb;
+
+    /* A session, in the "System" scheme and in Nord. */
+    --term: #16181d; --term-ink: #d7dae0; --term-dim: #7d8594;
+    --t-green: #7fd08f; --t-blue: #7aa7ff; --t-yellow: #e8c66a; --t-red: #ef7f75; --t-cyan: #77d1d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26; --accent: #85a8ff; }
+  }
+  :root[data-theme="dark"] { --ground: #14171c; --ink: #e8eaee; --muted: #9aa2ae; --rule: #2a2f38; --card: #1b1f26; --accent: #85a8ff; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font-family: var(--display); font-size: 30px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 24px; max-width: 72ch; }
+  h2 { font-family: var(--display); font-size: 19px; margin: 42px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); }
+  p { max-width: 72ch; }
+  code { font-family: var(--mono); font-size: .88em; }
+  .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+
+  .views { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .views button {
+    font: 500 13px var(--body); padding: 6px 12px; border-radius: 8px; border: 1px solid var(--rule);
+    background: var(--card); color: var(--ink); cursor: pointer;
+  }
+  .views button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .stage {
+    background: var(--w-desk);
+    background-image: radial-gradient(120% 90% at 30% 10%, #5679cc 0%, #3d63b8 45%, #2f4e99 100%);
+    padding: 34px 24px; border-radius: 12px; display: flex; justify-content: center; position: relative;
+  }
+  .view { display: none; width: 100%; justify-content: center; }
+  .view.on { display: flex; }
+
+  .win {
+    width: 880px; max-width: 100%; background: var(--w-body); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.2);
+    font-size: 13.5px; color: var(--w-ink); position: relative;
+  }
+  .titlebar {
+    height: 36px; display: flex; align-items: center; justify-content: center; position: relative;
+    background: var(--w-head); border-bottom: 1px solid var(--w-line); font-weight: 600; font-size: 13.5px;
+  }
+  .titlebar .lights { position: absolute; left: 12px; display: flex; gap: 7px; }
+  .titlebar .lights i { width: 12px; height: 12px; border-radius: 50%; background: #d4d6da; display: block; }
+  .titlebar .more { position: absolute; right: 12px; color: var(--w-dim); font-size: 18px; line-height: 1; letter-spacing: 1px; }
+
+  .split { display: grid; grid-template-columns: 250px 1fr; min-height: 540px; }
+  .side { background: var(--w-side); border-right: 1px solid var(--w-line); padding: 10px 8px 14px; }
+  .quick {
+    display: flex; gap: 6px; padding: 0 2px 10px;
+  }
+  .quick input {
+    flex: 1; min-width: 0; font: 12.5px var(--mono); padding: 6px 9px; border-radius: 7px;
+    border: 1px solid var(--w-line); background: #fff; color: var(--w-ink);
+  }
+  .search {
+    display: flex; align-items: center; gap: 7px; padding: 5px 9px; margin: 0 2px 8px;
+    border-radius: 7px; background: #e6e8ec; color: var(--w-dim); font-size: 12.5px;
+  }
+  .search svg { width: 13px; height: 13px; }
+  .grouphead { font-weight: 600; font-size: 12px; color: var(--w-dim); margin: 12px 10px 4px; }
+  .host {
+    display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 9px;
+    padding: 7px 10px; border-radius: 7px; cursor: pointer; user-select: none;
+  }
+  .host:hover { background: rgba(0,0,0,.05); }
+  .host.on { background: var(--w-sel); }
+  .host .ic { width: 26px; height: 26px; border-radius: 7px; background: #e4e8f2; color: var(--w-accent); display: grid; place-items: center; }
+  .host .ic svg { width: 15px; height: 15px; }
+  .host b { display: block; font-weight: 500; }
+  .host span { display: block; color: var(--w-dim); font-size: 11.5px; line-height: 1.3; font-family: var(--mono); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: transparent; display: inline-block; }
+  .dot.live { background: var(--w-live); }
+  .dot.off { background: #c3c6cc; }
+  .navrow { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+  .navrow.on { background: var(--w-sel); }
+  .navrow svg { width: 16px; height: 16px; color: var(--w-dim); }
+  .sidefoot { display: flex; gap: 6px; padding: 10px 4px 0; border-top: 1px solid var(--w-line); margin-top: 10px; }
+
+  .pane { padding: 22px 28px 28px; min-width: 0; }
+  .pane-inner { max-width: 540px; margin: 0 auto; }
+  .hero { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .hero .big { width: 48px; height: 48px; border-radius: 12px; background: #e4e8f2; color: var(--w-accent); display: grid; place-items: center; flex: none; }
+  .hero .big svg { width: 26px; height: 26px; }
+  .hero b { display: block; font-size: 18px; font-weight: 600; }
+  .hero span { display: block; color: var(--w-dim); font-family: var(--mono); font-size: 12.5px; }
+  .hero .acts { margin-left: auto; display: flex; gap: 8px; }
+  .hero .acts .btn { font-family: var(--body); color: var(--w-ink); font-size: 12.5px; }
+  .hero .acts .btn.primary { color: #fff; }
+
+  .grouplabel { font-weight: 600; font-size: 12.5px; margin: 18px 0 7px 3px; }
+  .group { background: var(--w-card); border: 1px solid var(--w-line); border-radius: 10px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 9px 14px; border-bottom: 1px solid var(--w-line); min-height: 44px; }
+  .row:last-child { border-bottom: 0; }
+  .row .label { flex: 1; min-width: 0; }
+  .row .label b { font-weight: 500; display: block; }
+  .row .label span { color: var(--w-dim); font-size: 12px; display: block; line-height: 1.4; }
+  .value { color: var(--w-dim); font-size: 12.5px; flex: none; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .field {
+    font: 12.5px var(--mono); padding: 5px 9px; width: 200px; flex: none;
+    border: 1px solid var(--w-line); border-radius: 7px; background: #fff; color: var(--w-ink);
+  }
+  .field.short { width: 72px; text-align: right; }
+  .drop {
+    display: flex; align-items: center; gap: 7px; padding: 5px 9px; border: 1px solid var(--w-line);
+    border-radius: 7px; background: #fff; font-size: 12.5px; flex: none; color: var(--w-ink);
+  }
+  .drop svg { width: 11px; height: 11px; color: var(--w-dim); }
+  .btn {
+    font: 500 12.5px var(--body); padding: 5px 12px; border-radius: 7px; border: 1px solid var(--w-line);
+    background: #fff; color: var(--w-ink); flex: none; cursor: pointer; white-space: nowrap;
+  }
+  .btn.primary { background: var(--w-accent); border-color: var(--w-accent); color: #fff; }
+  .btn.stop { color: var(--w-stop); border-color: #efc9c3; }
+  .sw { width: 40px; height: 23px; border-radius: 12px; background: #cdd0d6; position: relative; flex: none; }
+  .sw.on { background: var(--w-accent); }
+  .sw::after { content: ""; position: absolute; top: 2.5px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.28); }
+  .sw.on::after { left: 19px; }
+  .check { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #b9bdc4; background: #fff; flex: none; display: grid; place-items: center; }
+  .check.on { background: var(--w-accent); border-color: var(--w-accent); }
+  .check.on::after { content: ""; width: 8px; height: 4px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px,-1px); }
+  .seg { display: inline-flex; border: 1px solid var(--w-line); border-radius: 7px; overflow: hidden; flex: none; }
+  .seg span { font-size: 12px; padding: 4px 10px; background: #fff; }
+  .seg span.on { background: var(--w-sel); font-weight: 500; }
+  .swatch { display: flex; gap: 2px; flex: none; }
+  .swatch i { width: 12px; height: 16px; display: block; border-radius: 2px; }
+
+  .tabs-in { display: flex; gap: 2px; border-bottom: 1px solid var(--w-line); margin: 0 0 4px; }
+  .tabs-in span { padding: 7px 12px; font-size: 13px; color: var(--w-dim); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs-in span.on { color: var(--w-ink); border-color: var(--w-accent); font-weight: 500; }
+
+  /* the session window */
+  .swin { width: 880px; max-width: 100%; background: var(--term); border-radius: 12px; overflow: hidden; box-shadow: 0 18px 40px rgba(0,0,0,.35); position: relative; }
+  .swin .titlebar { background: #22252c; color: #e3e5ea; border-bottom: 1px solid #0d0e11; }
+  .swin .titlebar .lights i { background: #464a53; }
+  .swin .titlebar .more { color: #9aa0ab; }
+  .stabs { display: flex; background: #1c1f25; border-bottom: 1px solid #0d0e11; overflow-x: auto; }
+  .stab {
+    display: flex; align-items: center; gap: 8px; padding: 7px 14px; font-size: 12.5px; color: #9aa0ab;
+    border-right: 1px solid #0d0e11; white-space: nowrap; cursor: pointer;
+  }
+  .stab.on { background: var(--term); color: #eef0f3; }
+  .stab .x { color: #6c727d; font-size: 13px; }
+  .stab.plus { color: #9aa0ab; font-size: 15px; padding: 5px 12px; }
+  .screen { font: 12.5px/1.5 var(--mono); color: var(--term-ink); padding: 10px 14px 14px; min-height: 470px; white-space: pre; overflow-x: auto; position: relative; }
+  .screen .g { color: var(--t-green); } .screen .b { color: var(--t-blue); } .screen .y { color: var(--t-yellow); }
+  .screen .r { color: var(--t-red); } .screen .c { color: var(--t-cyan); } .screen .d { color: var(--term-dim); }
+  .screen .inv { background: #d7dae0; color: #16181d; }
+  .screen .cur { background: #d7dae0; color: #16181d; }
+  .screen .sel { background: #3a5a9a; }
+  .screen.dim { opacity: .42; }
+  .closed {
+    position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+    background: #2a2e36; color: #e7e9ed; border: 1px solid #3a3f49; border-radius: 10px;
+    display: flex; align-items: center; gap: 14px; padding: 9px 12px 9px 16px; font-size: 13px; white-space: nowrap;
+    box-shadow: 0 8px 20px rgba(0,0,0,.4);
+  }
+  .menu {
+    position: absolute; right: 10px; top: 34px; width: 230px; background: #fff; color: var(--w-ink);
+    border-radius: 9px; box-shadow: 0 12px 28px rgba(0,0,0,.35); font-size: 13px; padding: 5px 0; z-index: 3;
+  }
+  .menu div { padding: 6px 14px; display: flex; justify-content: space-between; }
+  .menu div span { color: var(--w-dim); font-size: 12px; }
+  .menu hr { border: 0; border-top: 1px solid var(--w-line); margin: 5px 0; }
+
+  /* a sheet over a window */
+  .veil { position: absolute; inset: 36px 0 0 0; background: rgba(20,22,28,.32); display: flex; justify-content: center; align-items: flex-start; padding-top: 50px; }
+  .sheet {
+    width: 440px; max-width: calc(100% - 24px); background: var(--w-card); color: var(--w-ink);
+    border-radius: 12px; box-shadow: 0 16px 36px rgba(0,0,0,.35); overflow: hidden; font-size: 13.5px;
+  }
+  .sheet .sh { padding: 16px 18px 4px; font-weight: 600; font-size: 15px; display: flex; gap: 10px; align-items: center; }
+  .sheet .sh svg { width: 20px; height: 20px; flex: none; }
+  .sheet .sp { padding: 4px 18px 10px; color: var(--w-dim); font-size: 13px; }
+  .sheet .fp { margin: 0 18px 12px; padding: 9px 12px; background: var(--w-side); border-radius: 8px; font: 12px var(--mono); word-break: break-all; }
+  .sheet .fp b { display: block; font: 500 11.5px var(--body); color: var(--w-dim); margin-bottom: 2px; }
+  .sheet .line { display: flex; align-items: center; gap: 9px; padding: 0 18px 12px; }
+  .sheet .line .field { width: 100%; }
+  .sheet .foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--w-line); background: #fbfbfc; }
+  .sheet.warn .sh { color: var(--w-stop); }
+  .sheet.warn .fp.old { text-decoration: line-through; color: var(--w-dim); }
+
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-family: var(--display); font-weight: 600; }
+  .tablewrap { overflow-x: auto; }
+  ol.qs { padding-left: 22px; } ol.qs li { margin: 0 0 12px; max-width: 72ch; }
+
+  @media (max-width: 760px) {
+    .split { grid-template-columns: 1fr; }
+    .side { border-right: 0; border-bottom: 1px solid var(--w-line); }
+    .pane { padding: 16px 14px 22px; }
+    .stage { padding: 18px 10px; }
+    .row { flex-wrap: wrap; }
+    .hero { flex-wrap: wrap; } .hero .acts { margin-left: 0; }
+    .field { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Remote Terminal</h1>
+<p class="sub">An SSH client: the machines you use in a list, a session to one of them in a tab, and
+each machine's settings kept with it. It stands on the SSH Kit and the VT Kit that the <code>ssh</code>
+program already uses. Drawn on 2 December 2026 for Diego to change; <code>docs/sshclient.md</code>
+says what it is made of. <b>Choose a view.</b></p>
+
+<div class="views" id="views">
+  <button data-v="hosts" class="on">Hosts</button>
+  <button data-v="edit">A host's settings</button>
+  <button data-v="keys">Keys</button>
+  <button data-v="session">A session</button>
+  <button data-v="newkey">New server key</button>
+  <button data-v="password">Password</button>
+  <button data-v="changed">Changed server key</button>
+  <button data-v="closed">Connection closed</button>
+</div>
+
+<div class="stage">
+
+<!-- ================================================================ hosts -->
+<div class="view on" id="v-hosts">
+<div class="win">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>Remote Terminal<div class="more">&middot;&middot;&middot;</div></div>
+  <div class="split">
+    <div class="side">
+      <div class="quick"><input value="" placeholder="user@address" aria-label="Connect to an address"><span class="btn primary">Connect</span></div>
+      <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>Search</div>
+      <div class="grouphead">Hosts</div>
+      <div class="host on">
+        <div class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5M8 10h3"/></svg></div>
+        <div><b>M700</b><span>diego@192.168.1.40</span></div><i class="dot live" title="1 session open"></i>
+      </div>
+      <div class="host">
+        <div class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 3h11v4h-11zM2.5 9h11v4h-11zM5 5h.01M5 11h.01"/></svg></div>
+        <div><b>Home server</b><span>diego@nas.local</span></div><i class="dot live"></i>
+      </div>
+      <div class="host">
+        <div class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3h10v7H3zM1.5 13h13"/></svg></div>
+        <div><b>Mac</b><span>diego@diego-mac.local</span></div><i class="dot"></i>
+      </div>
+      <div class="host">
+        <div class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/></svg></div>
+        <div><b>Web server</b><span>deploy@203.0.113.20:2222</span></div><i class="dot"></i>
+      </div>
+      <div class="grouphead">Recent</div>
+      <div class="host">
+        <div class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg></div>
+        <div><b>pi@192.168.1.77</b><span>yesterday</span></div><i class="dot"></i>
+      </div>
+      <div class="sidefoot">
+        <span class="btn">New Host&hellip;</span>
+        <div class="navrow" style="margin-left:auto;padding:4px 8px" onclick="show('keys')">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="5.5" cy="8" r="3"/><path d="M8.5 8H14M12 8v2.5M14 8v2"/></svg>Keys
+        </div>
+      </div>
+    </div>
+    <div class="pane"><div class="pane-inner">
+      <div class="hero">
+        <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5M8 10h3"/></svg></div>
+        <div><b>M700</b><span>diego@192.168.1.40</span></div>
+        <div class="acts"><span class="btn">Edit&hellip;</span><span class="btn primary" onclick="show('session')">Connect</span></div>
+      </div>
+      <div class="group">
+        <div class="row"><div class="label"><b>Address</b></div><div class="value mono">192.168.1.40</div></div>
+        <div class="row"><div class="label"><b>Port</b></div><div class="value mono">22</div></div>
+        <div class="row"><div class="label"><b>User</b></div><div class="value mono">diego</div></div>
+        <div class="row"><div class="label"><b>Sign in with</b></div><div class="value">This computer&rsquo;s key</div></div>
+        <div class="row"><div class="label"><b>Server key</b></div><div class="value mono">SHA256:q3Vb&hellip;8fKw</div></div>
+        <div class="row"><div class="label"><b>Last connected</b></div><div class="value">Today, 10:42</div></div>
+      </div>
+      <div class="grouplabel">Open sessions</div>
+      <div class="group">
+        <div class="row"><i class="dot live"></i><div class="label"><b>Session 1</b><span>Connected since 10:42</span></div><span class="btn">Show</span><span class="btn stop">Disconnect</span></div>
+      </div>
+    </div></div>
+  </div>
+</div>
+</div>
+
+<!-- ================================================================ edit -->
+<div class="view" id="v-edit">
+<div class="win">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>Remote Terminal<div class="more">&middot;&middot;&middot;</div></div>
+  <div class="veil" style="position:static;background:none;padding:22px 16px 26px;display:block">
+  <div class="sheet" style="width:560px;margin:0 auto">
+    <div class="sh">Web server</div>
+    <div style="padding:0 18px">
+      <div class="tabs-in"><span class="on">Connection</span><span>Terminal</span></div>
+    </div>
+    <div style="padding:8px 18px 4px">
+      <div class="group">
+        <div class="row"><div class="label"><b>Name</b></div><input class="field" value="Web server" aria-label="Name"></div>
+        <div class="row"><div class="label"><b>Address</b></div><input class="field" value="203.0.113.20" aria-label="Address"></div>
+        <div class="row"><div class="label"><b>Port</b></div><input class="field short" value="2222" aria-label="Port"></div>
+        <div class="row"><div class="label"><b>User</b></div><input class="field" value="deploy" aria-label="User"></div>
+      </div>
+      <div class="grouplabel">Sign in</div>
+      <div class="group">
+        <div class="row"><div class="label"><b>Sign in with</b></div><div class="seg"><span>Password</span><span class="on">Key</span></div></div>
+        <div class="row"><div class="label"><b>Key</b></div><div class="value">This computer&rsquo;s key</div></div>
+        <div class="row"><div class="label"><b>Keep the connection alive</b><span>A message every 30 seconds</span></div><div class="sw on"></div></div>
+        <div class="row"><div class="label"><b>Run on connecting</b></div><input class="field" value="tmux attach" aria-label="Run on connecting"></div>
+      </div>
+      <div class="grouplabel">Terminal</div>
+      <div class="group">
+        <div class="row"><div class="label"><b>Colours</b></div>
+          <div class="swatch"><i style="background:#2e3440"></i><i style="background:#bf616a"></i><i style="background:#a3be8c"></i><i style="background:#ebcb8b"></i><i style="background:#81a1c1"></i><i style="background:#b48ead"></i></div>
+          <div class="drop">Nord <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4l3 3 3-3"/></svg></div></div>
+        <div class="row"><div class="label"><b>Text size</b></div><div class="drop">13 <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4l3 3 3-3"/></svg></div></div>
+        <div class="row"><div class="label"><b>Lines kept</b></div><input class="field short" value="2000" aria-label="Lines kept"></div>
+        <div class="row"><div class="label"><b>Backspace sends</b></div><div class="seg"><span class="on">Delete</span><span>Control-H</span></div></div>
+      </div>
+    </div>
+    <div class="foot"><span class="btn stop" style="margin-right:auto">Delete Host&hellip;</span><span class="btn">Cancel</span><span class="btn primary">Save</span></div>
+  </div>
+  </div>
+</div>
+</div>
+
+<!-- ================================================================ keys -->
+<div class="view" id="v-keys">
+<div class="win">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>Remote Terminal<div class="more">&middot;&middot;&middot;</div></div>
+  <div class="split">
+    <div class="side">
+      <div class="navrow" onclick="show('hosts')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h12v10H2zM4.5 6.5l2 1.5-2 1.5M8 10h3"/></svg>Hosts</div>
+      <div class="navrow on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" style="color:var(--w-accent)"><circle cx="5.5" cy="8" r="3"/><path d="M8.5 8H14M12 8v2.5M14 8v2"/></svg><b style="font-weight:500">Keys</b></div>
+    </div>
+    <div class="pane"><div class="pane-inner">
+      <div class="hero">
+        <div class="big"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="5.5" cy="8" r="3"/><path d="M8.5 8H14M12 8v2.5M14 8v2"/></svg></div>
+        <div><b>Keys</b><span style="font-family:var(--body)">Kept in Passwords</span></div>
+      </div>
+      <div class="group">
+        <div class="row"><div class="label"><b>This computer&rsquo;s key</b><span class="mono">SHA256:Xw2u0d&hellip;Qe7c &middot; made 1 December</span></div><span class="btn">Copy Public Key</span></div>
+      </div>
+      <div class="grouplabel">Used by</div>
+      <div class="group">
+        <div class="row"><div class="label"><b>M700</b></div></div>
+        <div class="row"><div class="label"><b>Web server</b></div></div>
+      </div>
+    </div></div>
+  </div>
+</div>
+</div>
+
+<!-- ================================================================ session -->
+<div class="view" id="v-session">
+<div class="swin">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>M700 &mdash; top<div class="more">&middot;&middot;&middot;</div></div>
+  <div class="stabs">
+    <div class="stab on"><i class="dot live"></i>M700 &mdash; top<span class="x">&times;</span></div>
+    <div class="stab"><i class="dot live"></i>Home server<span class="x">&times;</span></div>
+    <div class="stab"><i class="dot live"></i>M700<span class="x">&times;</span></div>
+    <div class="stab plus" title="New Session">+</div>
+  </div>
+  <div class="menu" id="smenu" style="display:none">
+    <div>New Session&hellip;</div>
+    <div>Duplicate Session</div>
+    <div>Reconnect</div>
+    <hr>
+    <div>Copy</div><div>Paste</div><div>Clear Scrollback</div>
+    <hr>
+    <div>Log to File&hellip;</div>
+    <div>Settings&hellip;</div>
+    <hr>
+    <div>Disconnect</div>
+  </div>
+<div class="screen"><span class="b">top</span> - 10:47:12 up 12 days,  3:02,  2 users,  load average: <span class="y">0.42</span>, 0.38, 0.31
+Tasks: <span class="g">183</span> total,   <span class="g">1</span> running, 182 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  <span class="g">3.1</span> us,  1.0 sy,  0.0 ni, <span class="g">95.6</span> id,  0.2 wa,  0.0 hi,  0.1 si
+MiB Mem :  <span class="c">15872.4</span> total,   <span class="c">9120.8</span> free,   2310.6 used,   4441.0 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.  13201.2 avail Mem
+
+<span class="inv">    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND              </span>
+   1412 diego     20   0  812344  98120  40212 S   4.3   0.6  12:04.11 node
+    988 root      20   0  241020  12844   9100 S   1.0   0.1   3:21.70 sshd
+   2210 diego     20   0   11280   4120   3280 R   0.7   0.0   0:00.42 top
+      1 root      20   0  168112  11904   8320 S   0.0   0.1   0:14.02 systemd
+    412 root      20   0   47820  16120  14980 S   0.0   0.1   0:02.66 systemd-journal
+    731 systemd+  20   0   25536  13010   8800 S   0.0   0.1   0:01.08 systemd-resolve
+    802 root      20   0  396040  20210  17022 S   0.0   0.1   0:31.40 NetworkManager
+    845 root      20   0    9856   2802   2600 S   0.0   0.0   0:00.31 cron
+   1023 diego     20   0   16840   9010   7440 S   0.0   0.1   0:00.12 bash
+   1190 postgres  20   0  217080  27200  25080 S   0.0   0.2   0:44.90 postgres
+   1191 postgres  20   0  217208   8100   5960 S   0.0   0.1   0:00.02 postgres
+   1201 www-data  20   0   55216  10422   8320 S   0.0   0.1   0:05.71 nginx
+   1302 diego     20   0   17112   6400   4980 S   0.0   0.0   0:00.03 tmux: server
+   1388 diego     20   0    8104   3320   3002 S   0.0   0.0   0:00.00 sleep
+   1405 root      20   0       0      0      0 I   0.0   0.0   0:00.92 kworker/2:1
+   1460 root      20   0       0      0      0 I   0.0   0.0   0:00.18 kworker/u8:0
+<span class="cur"> </span></div>
+</div>
+</div>
+
+<!-- ================================================================ new key -->
+<div class="view" id="v-newkey">
+<div class="swin">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>Home server<div class="more">&middot;&middot;&middot;</div></div>
+  <div class="stabs"><div class="stab on"><i class="dot off"></i>Home server<span class="x">&times;</span></div><div class="stab plus">+</div></div>
+  <div class="screen d">Connecting to nas.local&hellip;</div>
+  <div class="veil" style="inset:70px 0 0 0">
+    <div class="sheet">
+      <div class="sh"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" style="color:var(--w-accent)"><circle cx="5.5" cy="8" r="3"/><path d="M8.5 8H14M12 8v2.5M14 8v2"/></svg>First connection to Home server</div>
+      <div class="sp">This machine has not seen nas.local&rsquo;s key before. If you can, check that it matches the one the server shows.</div>
+      <div class="fp"><b>Server key</b>SHA256:3hWq9Gm2cLxT7rYvB0aPzK4nE1sD6fJ8uQoX5iRwM2c</div>
+      <div class="foot"><span class="btn">Cancel</span><span class="btn primary">Connect and Remember</span></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ================================================================ password -->
+<div class="view" id="v-password">
+<div class="swin">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>Home server<div class="more">&middot;&middot;&middot;</div></div>
+  <div class="stabs"><div class="stab on"><i class="dot off"></i>Home server<span class="x">&times;</span></div><div class="stab plus">+</div></div>
+  <div class="screen d">Connected to nas.local. Server key matches.</div>
+  <div class="veil" style="inset:70px 0 0 0">
+    <div class="sheet">
+      <div class="sh">Password for diego@nas.local</div>
+      <div class="line"><input class="field" type="password" value="password" aria-label="Password"></div>
+      <div class="line"><span class="check on"></span>Remember in Passwords</div>
+      <div class="foot"><span class="btn">Cancel</span><span class="btn primary">Sign In</span></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ================================================================ changed -->
+<div class="view" id="v-changed">
+<div class="swin">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>Web server<div class="more">&middot;&middot;&middot;</div></div>
+  <div class="stabs"><div class="stab on"><i class="dot off"></i>Web server<span class="x">&times;</span></div><div class="stab plus">+</div></div>
+  <div class="screen d">Connecting to 203.0.113.20 on port 2222&hellip;</div>
+  <div class="veil" style="inset:70px 0 0 0">
+    <div class="sheet warn">
+      <div class="sh"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.8l6.5 11.7h-13zM8 6v3.6M8 11.6h.01"/></svg>Web server&rsquo;s key has changed</div>
+      <div class="sp">The connection was stopped and nothing was sent. Someone may be pretending to be this server. If it was set up again, forget the old key and connect again.</div>
+      <div class="fp old"><b>Key kept on this machine</b>SHA256:Lk2PqR8sT1vW4xY7zA0bC3dE6fG9hJ2kM5nP8qR1sT4</div>
+      <div class="fp"><b>Key the server showed</b>SHA256:9ZtQ2wE5rT8yU1iO4pA7sD0fG3hJ6kL9zX2cV5bN8mQ</div>
+      <div class="foot"><span class="btn stop" style="margin-right:auto">Forget the Old Key&hellip;</span><span class="btn primary">Close</span></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ================================================================ closed -->
+<div class="view" id="v-closed">
+<div class="swin">
+  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>M700<div class="more">&middot;&middot;&middot;</div></div>
+  <div class="stabs">
+    <div class="stab"><i class="dot live"></i>M700 &mdash; top<span class="x">&times;</span></div>
+    <div class="stab"><i class="dot live"></i>Home server<span class="x">&times;</span></div>
+    <div class="stab on"><i class="dot off"></i>M700<span class="x">&times;</span></div>
+    <div class="stab plus">+</div>
+  </div>
+<div class="screen dim"><span class="g">diego@m700</span>:<span class="b">~/kosmos</span>$ make x86-build
+  CC      user/servers/diskfs.c
+  CC      user/kits/ssh/ssh_conn.c
+  LD      build/x86_64/kosmos.elf
+<span class="g">diego@m700</span>:<span class="b">~/kosmos</span>$ sudo reboot
+Connection to 192.168.1.40 closed by remote host.
+</div>
+  <div class="closed"><i class="dot off"></i>Connection closed<span class="btn primary">Reconnect</span></div>
+</div>
+</div>
+
+</div>
+<p class="hint">In a session, the window&rsquo;s <b>&middot;&middot;&middot;</b> opens its menu: <a href="#" onclick="toggleMenu();return false">show it</a>.</p>
+
+<h2>What each view shows</h2>
+<div class="tablewrap"><table>
+  <tr><th>View</th><th>What it is</th></tr>
+  <tr><td>Hosts</td><td>The window that opens. Saved hosts and recent connections on the left, the chosen host on the right. The field at the top connects to an address without saving it first. A green dot is a host with a session open.</td></tr>
+  <tr><td>A host's settings</td><td>Edit&hellip; on a host, or New Host&hellip;. Connection and Terminal are two tabs of one sheet; the Terminal tab holds colours, text size, lines kept and Backspace. No password is kept here; it lives in Passwords.</td></tr>
+  <tr><td>Keys</td><td>This computer's key for signing in elsewhere, the one Transfer uses too, kept by the keyring, which signs with it. Copy Public Key to paste into a server's <code>authorized_keys</code>. More keys and Import&hellip; come later.</td></tr>
+  <tr><td>A session</td><td>A tab per session in one window, each a real terminal from the VT Kit: <code>top</code> here. The tab's name is the host, and the title the server set.</td></tr>
+  <tr><td>New server key</td><td>The first connection to a host. Its key's fingerprint, and Connect and Remember.</td></tr>
+  <tr><td>Password</td><td>Asked only after the server has proved its key, as <code>ssh</code> asks today.</td></tr>
+  <tr><td>Changed server key</td><td>The connection stops before anything is sent. Forget the Old Key&hellip; for a machine that was set up again.</td></tr>
+  <tr><td>Connection closed</td><td>The tab keeps what it showed, dimmed, with one line and Reconnect.</td></tr>
+</table></div>
+
+<h2>From PuTTY, and when</h2>
+<div class="tablewrap"><table>
+  <tr><th>PuTTY's idea</th><th>Here</th><th>When</th></tr>
+  <tr><td>Saved sessions, opened with a double-click</td><td>Hosts, a file each in <code>/Home/Settings/Hosts</code>, which Transfer could share</td><td>Release 1</td></tr>
+  <tr><td>Settings per session</td><td>A host's settings: connection, sign-in, keepalive, terminal</td><td>Release 1</td></tr>
+  <tr><td>Host key cache and warnings</td><td>The sheets above, over the <code>known_hosts</code> the <code>ssh</code> program keeps, through <code>knownhosts.lua</code></td><td>Release 1</td></tr>
+  <tr><td>PuTTYgen</td><td>This computer's key; Make a Key&hellip; and Import&hellip; for more</td><td>Release 1; more keys later</td></tr>
+  <tr><td>Pageant</td><td>The keyring, which signs and never hands a key out</td><td>Release 1</td></tr>
+  <tr><td>Several sessions</td><td>Tabs</td><td>Release 1</td></tr>
+  <tr><td>Session logging</td><td>Log to File&hellip;</td><td>Release 1</td></tr>
+  <tr><td>Port forwarding</td><td>A Tunnels tab in a host's settings</td><td>Later</td></tr>
+  <tr><td>Telnet, rlogin, serial, X11, agent forwarding</td><td>Left out</td><td>&mdash;</td></tr>
+</table></div>
+
+<h2>Decisions for Diego</h2>
+<ol class="qs">
+  <li><b>The name.</b> Remote Terminal, beside Remote Screen, in Internet; or SSH.</li>
+  <li><b>Its own window with tabs</b>, the SSH Kit feeding the VT Kit in C; or a list that opens Terminal windows running <code>ssh</code>.</li>
+  <li><b>Hosts as a file each</b>; or one settings file.</li>
+  <li><b>Passwords kept in Passwords</b> when ticked; or never kept.</li>
+  <li><b>One key, this computer's, in the keyring, which signs</b>, more later; or several from the start; or key files in <code>/Home/Keys</code>.</li>
+  <li><b>The SSH Kit reading through <code>netclient.h</code></b>, the Network Kit's C door, with its other changes; or the Lua read kept.</li>
+  <li><b>Release 1</b>: after its must-haves, with the features marked for it; or parked.</li>
+  <li><b>Saved hosts shared</b> with Transfer in one library, passwords kept apart; or each its own list.</li>
+</ol>
+<p class="hint"><code>docs/sshclient.md</code> has each with its reasons.</p>
+
+</div>
+<script>
+  function show(v) {
+    document.querySelectorAll('.view').forEach(function (e) { e.classList.toggle('on', e.id === 'v-' + v); });
+    document.querySelectorAll('#views button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
+    document.getElementById('smenu').style.display = 'none';
+  }
+  function toggleMenu() {
+    show('session');
+    document.getElementById('smenu').style.display = 'block';
+  }
+  document.querySelectorAll('#views button').forEach(function (b) {
+    b.addEventListener('click', function () { show(b.dataset.v); });
+  });
+  document.querySelectorAll('.host').forEach(function (h) {
+    h.addEventListener('dblclick', function () { show('session'); });
+  });
+  document.querySelectorAll('.swin .more').forEach(function (m) {
+    m.style.cursor = 'pointer';
+    m.addEventListener('click', function () {
+      var menu = document.getElementById('smenu');
+      menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+    });
+  });
+</script>
+</body>
+</html>

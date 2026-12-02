@@ -1,0 +1,142 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Transfer and what it stands on: a thin window over paths, a server as a
+  place under /Network, answered by the file server that answers SMB today
+  with SFTP and FTP added; SFTP's client half in the SSH Kit, a new FTP Kit
+  on the TLS Kit's core, and the copy job that Tracker shares. The busiest
+  path - a large file downloaded by SFTP - drawn through it (D). Drawn on
+  2 December 2026, before it is built; `docs/transfer.md` is the argument.
+
+  Rendered to docs/transfer-architecture.png by headless Chrome at twice
+  its size, as docs/ssh-architecture.png is, at --window-size=1400,H where
+  H is the page's height, which the script at the end puts in the title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transfer architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-f: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1000px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box p b { display: inline; font-size: inherit; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .f { color: var(--path-f); font: 600 13px "Plex Mono", monospace; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+</head>
+<body>
+<h1>Transfer - what it stands on</h1>
+<p class="sub">Another computer's files become a place under <code>/Network</code>, as an SMB share already is: SFTP and FTP are answered by the file server that answers SMB today, so Tracker, the Open and Save window and every program reach them with nothing new. Transfer is a thin window over two paths and a list of copies. The copies are <code>cp --job</code>, which Tracker shares. SFTP is the SSH Kit's, which gains its client half; FTP and FTPS are a new FTP Kit on the TLS Kit's core. A file's bytes go from the network to the disk through regions and never through Lua.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new or changed</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>applications and programs</span>
+  <span><i style="border-color:var(--lua-line);background:var(--lua)"></i>Lua libraries</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>kits</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>processes and servers</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Nebula</span>
+  <span class="f">D</span><span>a large file downloaded by SFTP</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Applications and programs</h2>
+      <div class="row" style="grid-template-columns:1.25fr 1fr 1fr 0.9fr">
+        <div class="box new"><span class="tag">NEW</span><b>Transfer</b><p>two sides, each a folder: <code>/Home/...</code> and <code>/Network/M700/...</code>. Listings through <code>window:ask</code>, so a server that stops answering never stops the window. Draws the copy job's state and its questions. Holds no network and no keyring door</p></div>
+        <div class="box new"><span class="tag">GROWS</span><b><code>cp --job</code></b><p>the copy job, in a process of its own: a list, folders, <code>.part</code> and Resume, overwrite answers, its state in a file a window reads. One call a megabyte <span class="f">D1</span> <span class="f">D5</span></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b>Tracker, Connect to Server</b><p>the Network group shows SFTP and FTP servers with their protocol; Connect to Server takes <code>sftp://</code>, <code>ftps://</code>, <code>ftp://</code> and asks about a new key. Tracker's large copies use the copy job</p></div>
+        <div class="box new"><span class="tag">NEW</span><b><code>scp</code></b><p>at the prompt: connects and runs the copy job in one line</p></div>
+      </div>
+    </div>
+    <div class="layer lua"><h2>Lua libraries</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box new"><span class="tag">NEW</span><b><code>knownhosts.lua</code></b><p>moved out of <code>ssh.lua</code>: <code>/Home/Settings/SSH/known_hosts</code> read and written in one place, for <code>ssh</code>, Connect to Server and <code>scp</code></p></div>
+        <div class="box new"><span class="tag">GROWS</span><b><code>netshares.lua</code></b><p>an address as typed, for three protocols; the saved servers, never a password</p></div>
+        <div class="box"><b><code>files.lua</code>, <code>regions.lua</code></b><p>there: <code>files.copy</code> moves a file a megabyte at a time through one region, <code>read_into</code> and <code>write_from_at</code></p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Processes and servers</h2>
+      <div class="row" style="grid-template-columns:1.5fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>the <code>/Network</code> file server - <code>smbfs</code>, to be <code>netfs</code></b><p>speaks <code>diskproto.h</code> to every program. What it has for SMB serves all three: replies held while a server answers, listings kept, <i>gone away</i>, a waiter thread per connection. <b>New</b>: SFTP and FTP beside libsmb2, writing (<code>WRITE_AT</code>, <code>DELETE</code>, <code>RENAME</code>, <code>MKDIR</code>), PROBE answering the server's key, CONNECT refusing any other <span class="f">D2</span> <span class="f">D4</span></p></div>
+        <div class="box new"><span class="tag">NEW KIND</span><b>the keyring</b><p><b>this computer's key</b>, Ed25519, made once: the file server asks it to sign and never sees it. Remembered SFTP and FTPS passwords beside SMB's. Never a plain FTP password</p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="box"><b><code>net.c</code>, the stack</b><p>unchanged: a TCP ring shared as a region, window scaling since step B. FTP's data connections are more of the same <span class="f">D2</span></p></div>
+        <div class="box"><b><code>diskfs</code></b><p>unchanged: the file's writes from the copy job's region, as from any program <span class="f">D5</span></p></div>
+      </div>
+    </div>
+    <div class="layer c"><h2>Kits (C, inside the file server)</h2>
+      <div class="row" style="grid-template-columns:1.2fr 1fr 1fr">
+        <div class="box new"><span class="tag">GROWS</span><b>the SSH Kit - <code>user/kits/ssh/</code></b><p>there: the transport, <code>chacha20-poly1305</code>, sign-in by key or password, channels, SFTP's server half. <b>New</b>: the client's <code>subsystem sftp</code>; SFTP requests built and replies parsed, a <code>DATA</code> pointed at in place; <code>limits@openssh.com</code> <span class="f">D3</span></p></div>
+        <div class="box new"><span class="tag">NEW KIT</span><b>the FTP Kit - <code>user/kits/ftp/</code></b><p>sans-I/O, as the SSH Kit is: commands and replies, <code>MLSD</code>, <code>EPSV</code>, <code>REST</code> for resuming; FTPS by <code>AUTH TLS</code> or on 990, the data connections encrypted. Held to recorded conversations on the Mac</p></div>
+        <div class="box"><b>the TLS Kit, the Crypto Kit, the Network Kit</b><p>there: TLS's core for FTPS, as <code>download.c</code> uses it; ChaCha20, Poly1305, Ed25519; the C TCP client</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Nebula</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr">
+        <div class="box"><b>regions and endpoints</b><p>a file's bytes in regions: the TCP ring, the copy job's region. Requests, listings and signatures in messages</p></div>
+        <div class="box"><b>capabilities</b><p>Transfer reaches a server only as a path in its namespace. The file server is handed the stack, its keyring door and no <code>/Home</code>, so the window checks <code>known_hosts</code> and tells it which key to expect</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>D - 1 GB downloaded by SFTP</h3>
+      <ol><li><b>D1</b> The copy job asks <code>fs.read_into</code> for a megabyte of the <code>/Network</code> path, into its region: one message, the region's capability with it.</li>
+          <li><b>D2</b> The file server has several SFTP <code>READ</code>s in flight for it, each as large as the server takes. The replies arrive in the TCP ring.</li>
+          <li><b>D3</b> The SSH Kit checks Poly1305, decrypts in place and points at the <code>DATA</code>. Here and on the network is where the time goes.</li>
+          <li><b>D4</b> The one copy: from the packet into the caller's region at its offset. The reply says how much.</li>
+          <li><b>D5</b> The job asks <code>fs.write_from_at</code> on <code>/Home/Videos/film.mkv.part</code>; <code>diskfs</code> writes from the same region. Renamed when whole.</li></ol>
+      <p style="font-size:13.5px;color:var(--dim);margin-top:6px">Uploading is the same in reverse, with SFTP <code>WRITE</code>s encrypted in the out ring.</p></div>
+    <div class="card"><h3>Connecting</h3>
+      <ol><li>The window asks the file server to PROBE: it exchanges keys and answers the server's key, before any password.</li>
+          <li>The window checks the key against <code>known_hosts</code>. New: shown and asked. Changed: refused.</li>
+          <li>CONNECT carries the key accepted; the file server signs in with this computer's key, signed by the keyring, or a password.</li></ol></div>
+    <div class="card"><h3>What sees what</h3>
+      <table>
+        <tr><td>The network</td><td>SFTP and FTPS: encrypted packets. Plain FTP: everything, said so on screen</td></tr>
+        <tr><td>Transfer</td><td>paths, names and sizes. Never a file's bytes, a password or a key</td></tr>
+        <tr><td>The file server</td><td>a password for one sign-in; signatures, never the private key</td></tr>
+        <tr><td>Every program</td><td><code>/Network/&lt;server&gt;</code>, as it sees <code>/Home</code></td></tr>
+      </table></div>
+  </div>
+</div>
+<script>document.title = "H=" + document.documentElement.scrollHeight;</script>
+</body>
+</html>

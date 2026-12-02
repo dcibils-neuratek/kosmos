@@ -1251,13 +1251,13 @@ def main():
                          "launcher, or opened another: %d grids, closed %s"
                          % (second.count("launchpad: the grid at"), "wm: closed Open" in second))
 
-        # A row's name is everything before its place - "Graphics & 3D" is
-        # three words - and Recent is under All once anything was started.
+        # A row's name is everything before its place - "Media & Graphics"
+        # is three words - and Recent is under All once anything was started.
         order = [re.sub(r" -?\d+,\d+ .*$", "", p) for p in said.get("pills", "").split("; ")]
 
-        if order != ["All", "Recent", "Media", "Graphics & 3D", "Work", "Internet", "Games",
-                     "Demos", "Development", "System", "Preferences"]:
-            fails.append("the sections' rows were not All, Recent and the nine in Diego's order: %r"
+        if order != ["All", "Recent", "Media & Graphics", "Work", "Internet", "Games",
+                     "Demos", "Development", "System"]:
+            fails.append("the sections' rows were not All, Recent and the seven in Diego's order: %r"
                          % said.get("pills"))
 
         demos = re.match(r"(\d+)", said.get("demos", ""))
