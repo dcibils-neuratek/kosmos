@@ -8,7 +8,7 @@
 --
 --   wm preferences
 --   wm preferences:sound                 opened on one category
---   wm preferences:--theme night     a look, as a press on its swatch
+--   wm preferences:--theme aurora    a look, as a press on its card
 --   wm preferences:--scale 150           a size, as the dropdown's choice
 --   wm preferences:filetypes --find mp4  File types, found as by typing
 --
@@ -54,7 +54,7 @@ local theme = ui.theme
 --
 -- **A person's own looks are in their preferences' Themes folder**
 -- (`themes.lua`), made here if it is not there so it can be found: a copy
--- of `/Kosmos/Themes/Night.theme` put in it is Night, changed; a file of
+-- of `/Kosmos/Themes/Aurora.theme` put in it is Aurora, changed; a file of
 -- another name is one more look.
 --
 use("/Kosmos/Libraries/prefs.lua").folder("Themes")
@@ -533,143 +533,90 @@ end
 --
 local row_room = 400                -- a whole-row control's width, per page
 --
--- **The looks, as a gallery of small desks with their names** - Diego, 8
--- October, at eleven looks: "the themes lost their names so i cant tell
--- which name is which", "we need a way to see names of the themes as well
--- to remember". It was a row of swatches, each look's one colour 26 across
--- (`docs/preferences.html`), which said how a look looks and never what it
--- is called - fine at four, a row of guesses at eleven.
+-- **The looks, as a carousel of small desks with their names** - Diego, 1
+-- December 2026: "change the theme selector to a carrousel like the
+-- wallpaper one". It was a gallery of tiles in rows (8 October, at eleven
+-- looks: "the themes lost their names so i cant tell which name is which"),
+-- and before that a row of swatches, which said how a look looks and never
+-- what it is called.
 --
--- Each look a tile under the row's words, across the whole card: its desk,
--- a little window on it in its window colour with its title strip, its one
--- colour as a pill and its dim text as a line - drawn from the look's own
--- palette - and its name under it. The one in force ringed in the accent.
+-- Each look a card in the Wallpaper row's carousel (`ui.carousel`), drawn
+-- from the look's own palette: its desk, a window on it in its window
+-- colour with its header and the three, its accent as a pill, its dim text
+-- as lines, and its Deskbar along the foot; its name under it, and whether
+-- it is dark or light, and glass. The one in force ringed and ticked. Left
+-- and right try the looks one by one, as the carousel does.
 --
--- Left and right move along and choose, as the sidebar's arrows do,
--- because the first thing a person does with looks is try them; up and
--- down move a row.
---
-local GALLERY_COLS, GALLERY_GAP = 4, 10
-local PREVIEW_H, NAME_H = 58, 24
-local EDGE = 0x1f000000                  -- the drawing's rgba(0,0,0,.12)
+local function look_card(name)
+  local look = theme.palettes[name] or {}
 
---
--- **As many across as fit at the drawing's shape** (18 October 2026; Diego,
--- once the window was widened: "the theme selector thimbnails are
--- stretched because we widened the screen"): four columns was the drawing's
--- at its 470 column, and stretching four across a wider one made each desk
--- wider and no taller. Now the columns are as many as fit at about the
--- drawing's width, and each desk keeps its proportions.
---
-local GALLERY_TILE = 108                 -- the drawing's tile, 470 across in four
+  return function(g, x, y, w, h)
+    g:fill_round(x, y, w, h, look.desktop or theme.desktop, 8)
+
+    local wx, wy, ww, wh = x + 14, y + 10, w - 28, h - 30
+    local hh = 12
+
+    g:fill_round(wx, wy, ww, wh, look.window or theme.window, 5)
+    g:fill(wx, wy + hh, ww, 1, look.line_soft or theme.line_soft)
+    g:fill_round(wx + ww - 24, wy + 4, 5, 5, 0xffff5f57, 3)
+    g:fill_round(wx + ww - 16, wy + 4, 5, 5, 0xfffebc2e, 3)
+    g:fill_round(wx + ww - 8, wy + 4, 5, 5, 0xff28c840, 3)
+    g:fill(wx + 6, wy + 5, math.min(30, ww // 3), 3, look.text or theme.text)
+    g:fill_round(wx + 8, wy + hh + 8, math.min(40, ww - 16), 9, look.accent or theme.accent, 5)
+    g:fill(wx + 8, wy + hh + 24, math.min(70, ww - 16), 3, look.text_dim or theme.text_dim)
+    g:fill(wx + 8, wy + hh + 31, math.min(52, ww - 16), 3, look.text_dim or theme.text_dim)
+
+    -- The Deskbar, floating along the foot, the Kosmos button in its tab.
+    local bw = w // 2
+
+    g:fill_round(x + (w - bw) // 2, y + h - 15, bw, 10, look.strip or theme.strip, 5)
+    g:fill_round(x + (w - bw) // 2 + 3, y + h - 13, 14, 6, look.tab or theme.tab, 3)
+  end
+end
+
+local function look_cards()
+  local cards = {}
+
+  for _, name in ipairs(LOOKS.order) do
+    local look = theme.palettes[name] or {}
+    local ground = look.window or 0xffffffff
+    local lum = ((ground >> 16) & 0xff) * 3 + ((ground >> 8) & 0xff) * 6 + (ground & 0xff)
+    local note = (lum < 10 * 128) and "Dark" or "Light"
+
+    if look.glass and look.glass ~= "none" and look.glass ~= false then note = note .. ", glass" end
+
+    cards[#cards + 1] = { value = name, name = LOOKS.titles[name] or name, note = note,
+                          draw = look_card(name) }
+  end
+
+  return cards
+end
 
 local function swatches(it)
-  local names = LOOKS.order
-  local GALLERY_COLS = math.max(4, (row_room + GALLERY_GAP) // (GALLERY_TILE + GALLERY_GAP))
-  local rows = (#names + GALLERY_COLS - 1) // GALLERY_COLS
-  local tile_w = (row_room - (GALLERY_COLS - 1) * GALLERY_GAP) // GALLERY_COLS
-  local PREVIEW_H = tile_w * 58 // GALLERY_TILE
-  local tile_h = PREVIEW_H + NAME_H
-  local v = ui.view{ w = row_room, h = rows * tile_h + (rows - 1) * GALLERY_GAP }
+  local now = settings.get(it)
+  local v
 
-  v.focusable = true
-  v.below = true                         -- under the row's words, not beside them
-  v.value = settings.get(it)
+  now = LOOKS.renamed[now] or now
 
-  local function pick(self, name)
-    if name == self.value then return end
+  v = ui.carousel{
+    w = row_room, window = win, cards = look_cards(), chosen = now,
+    on_choose = function(self, card)
+      if card.value == now then return end
 
-    if live(it, name) then
-      settings.set(it, name)
-      self.value = name
-    end
-
-    win:paint()
-  end
-
-  local function at(i)
-    local col, row = (i - 1) % GALLERY_COLS, (i - 1) // GALLERY_COLS
-
-    return col * (tile_w + GALLERY_GAP), row * (tile_h + GALLERY_GAP)
-  end
-
-  function v:draw(g)
-    for i, name in ipairs(names) do
-      local x, y = at(i)
-      local look = theme.palettes[name] or {}
-      local desk = look.desktop or theme.desktop
-
-      if name == self.value then
-        g:frame_round(x, y, tile_w, PREVIEW_H, theme.accent, 10)
-        g:frame_round(x + 1, y + 1, tile_w - 2, PREVIEW_H - 2, theme.accent, 9)
+      if live(it, card.value) then
+        settings.set(it, card.value)
+        now = card.value
+      else
+        self.chosen = now
       end
 
-      -- The desk, and a window on it.
-      g:fill_round(x + 3, y + 3, tile_w - 6, PREVIEW_H - 6, desk, 8)
-      g:frame_round(x + 3, y + 3, tile_w - 6, PREVIEW_H - 6, EDGE, 8)
+      print(("preferences: look %s"):format(tostring(card.value)))
+      win:paint()
+    end,
+  }
 
-      local wx, wy, ww, wh = x + 14, y + 12, tile_w - 28, PREVIEW_H - 18
-
-      g:fill_round(wx, wy, ww, wh, look.window or theme.window, 5)
-      g:fill(wx + 5, wy + 9, ww - 10, 1, look.line_soft or theme.line_soft)
-      g:fill_round(wx + ww - 22, wy + 3, 4, 4, 0xffff5f57, 2)
-      g:fill_round(wx + ww - 15, wy + 3, 4, 4, 0xfffebc2e, 2)
-      g:fill_round(wx + ww - 8, wy + 3, 4, 4, 0xff28c840, 2)
-      g:fill_round(wx + 6, wy + 15, math.min(34, ww - 12), 8, look.accent or theme.accent, 4)
-      g:fill(wx + 6, wy + 28, math.min(52, ww - 12), 3, look.text_dim or theme.text_dim)
-
-      -- Its name, under it, centred.
-      local title = LOOKS.titles[name] or name
-      local face = (name == self.value) and "label" or "ui"
-
-      g:text(x + (tile_w - gfx.measure(title, face)) // 2,
-             y + PREVIEW_H + (NAME_H - gfx.height(face)) // 2, title,
-             (name == self.value) and theme.text or theme.text_dim, nil, face)
-    end
-
-    if self.focused then
-      g:fill(0, self.h - 1, self.w, 1, theme.ring)
-    end
-  end
-
-  function v:key(c)
-    local i = 1
-
-    for k, name in ipairs(names) do
-      if name == self.value then i = k end
-    end
-
-    local to = (c == -4 and i - 1) or (c == -3 and i + 1)
-               or (c == -1 and i - GALLERY_COLS) or (c == -2 and i + GALLERY_COLS) or nil
-
-    if not to then return false end
-
-    if to >= 1 and to <= #names then pick(self, names[to]) end
-
-    return true
-  end
-
-  -- A tile is put in force on the release over the one it was pressed on
-  -- (`ui.click`; Diego, 9 October: a click is a press and a release, "in
-  -- all kosmos"), and let go anywhere else the look in force stays.
-  local function tile_at(x, y)
-    for i, name in ipairs(names) do
-      local tx, ty = at(i)
-
-      if x >= tx and x < tx + tile_w and y >= ty and y < ty + tile_h then
-        return name, function() pick(v, name) end
-      end
-    end
-
-    return nil
-  end
-
-  function v:mouse(action, x, y)
-    ui.click(self, action, x, y, tile_at)
-
-    return true
-  end
-
+  v.below = true
+  v:show_chosen()
   return v
 end
 
@@ -2070,7 +2017,7 @@ end
 rebuild()
 
 --
--- **Opened at a row**: `wm preferences:appearance --row wallpaper` scrolls
+-- **Opened at a row**: `wm preferences:wallpaper --row wallpaper` scrolls
 -- the page so that row is at its top - what a harness needs to reach the
 -- Wallpaper row, and what a "Change the wallpaper..." on the desktop would.
 --
@@ -2209,7 +2156,7 @@ end
 --------------------------------------------------------------------------
 -- The command line: a choice made the way a click makes it.
 --
---   wm preferences:--theme night     a look, as a press on its swatch
+--   wm preferences:--theme aurora    a look, as a press on its card
 --   wm preferences:--scale 150           a size, as the dropdown's choice
 --
 -- **Inherited from the Appearance panel with the panel's job** (`roadmap.md`

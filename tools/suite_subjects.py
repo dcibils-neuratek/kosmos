@@ -285,7 +285,7 @@ suite("x86-magnet", "core", [WM, "app:tracker", "app:preferences", "lib:prefs.lu
 suite("x86-dock-1 x86-dock-2", "core",
       [WM, SHELL, "app:launchpad", "lib:launchgrid.lua", "app:calc", "app:clock", "app:preferences",
        "lib:prefs.lua", "files:assets/wallpapers/*", "program:setprop"],
-      "run_dock.py --part 1|2: the Deskbar as a dock in Night, launcher pad, Kosmos menu, bar moved, "
+      "run_dock.py --part 1|2: the Deskbar as a dock in Starlight, launcher pad, Kosmos menu, bar moved, "
       "wallpaper fill and centre at 1720x1440")
 suite("x86-mouse", "core", [WM, "app:preferences", "lib:prefs.lua", "files:hal/pc/pointer.c",
                             "files:hal/pc/i8042*"],

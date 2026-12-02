@@ -461,6 +461,7 @@ struct mouse {
     bool          apple;
     uint16_t      apple_sent[6];
     uint16_t      media_named[8];       /* unknown usages already said */
+    unsigned      media_said;           /* raw reports said, the first six */
 
     /*
      * **An Xbox One or Series pad** (`xone`) is spoken to as well: its
@@ -1959,6 +1960,7 @@ static bool control_nodata(struct controller *c, struct device *d,
 #define GET_HID_DESCRIPTOR  (0x81u | (6u << 8))
 #define SET_CONFIGURATION   (0x00u | (9u << 8))
 #define SET_PROTOCOL        (0x21u | (0x0Bu << 8))
+#define SET_IDLE            (0x21u | (0x0Au << 8))
 #define CLEAR_FEATURE       (0x02u | (1u << 8))
 #define MASS_STORAGE_RESET  (0x21u | (0xFFu << 8))
 /*
@@ -2711,6 +2713,25 @@ static void media_report(struct controller *c, unsigned slot,
         say_text(&line, "; they are not read again until it is plugged in again");
         say_send(console, &line);
         return;
+    }
+
+    /* The first few reports as they came, so a keyboard whose keys are read
+     * as nothing says what it sent (`usb.md` 9d). */
+    if (left < m->media_length && m->media_said < 6u) {
+        unsigned got = m->media_length - left, k;
+
+        m->media_said++;
+        about(&line, c);
+        say_text(&line, " port ");
+        say_dec(&line, m->port);
+        say_text(&line, ": a media report:");
+
+        for (k = 0; k < got && k < 16u; k++) {
+            say_text(&line, " ");
+            say_hex(&line, m->media[k], 2);
+        }
+
+        say_send(console, &line);
     }
 
     if (left < m->media_length) {
@@ -7073,12 +7094,10 @@ static void say_speaker(struct say_line *line, const struct speaker *s)
  * TRB goes, past what was left of the refused one. The device's side needs
  * nothing: a protocol stall clears at the next SETUP (USB 2.0 8.5.3.4). So
  * a refused volume request costs that request, and not the rate a switch
- * sets next.
+ * sets next - and a keyboard that refuses SET_IDLE, the requests after it.
  */
-static void speaker_ep0_recover(struct speaker *s)
+static void ep0_recover(struct controller *c, struct device *d)
 {
-    struct controller *c = s->c;
-    struct device *d = &s->dev;
     uint32_t target = TRB_ENDPOINT(1u) | TRB_SLOT(d->slot), done[4];
     uint64_t next;
 
@@ -7091,6 +7110,11 @@ static void speaker_ep0_recover(struct speaker *s)
     (void)command(c, (uint32_t)next | (d->ep0.cycle == TRB_C ? 1u : 0u),
                   (uint32_t)(next >> 32), TRB_TYPE(TRB_SET_DEQUEUE) | target,
                   done);
+}
+
+static void speaker_ep0_recover(struct speaker *s)
+{
+    ep0_recover(s->c, &s->dev);
 }
 
 /* One request to the speaker's feature unit, as `uac_fu_request` lays it
@@ -8005,7 +8029,7 @@ static void use_media(struct controller *c, struct device *d,
         }
 
         say_descriptor(c, d->port, "its other interface's Report descriptor",
-                       d->buffer, hid[i].report_length, 128u, line);
+                       d->buffer, hid[i].report_length, 512u, line);
         usb_decode_media_report(d->buffer, hid[i].report_length,
                                 &m->media_layout);
 
@@ -8064,6 +8088,23 @@ static void use_media(struct controller *c, struct device *d,
         return;
     }
 
+    /*
+     * **SET_IDLE, an idle rate of zero, to the media keys' interface**
+     * (HID 1.11 7.2.4: wValue's high byte the duration, zero for
+     * indefinite, its low byte the report ID, zero for all of them; wIndex
+     * the interface). Zero is what a report-on-change device starts at, and
+     * saying it costs nothing; a receiver like Diego's Redragon K652's
+     * (25a7:fa70) showed a layout and sent nothing on this interface,
+     * and some keep an interface quiet until the host has spoken to it
+     * (`usb.md` 9d). A device that does not take the request stalls it,
+     * which is said and is not a reason to stop.
+     */
+    if (!control_nodata(c, d, SET_IDLE, 0, h->interface)) {
+        ep0_recover(c, d);
+        say_failure(c, d->port, "SET_IDLE for the media keys",
+                    "; read anyway", line);
+    }
+
     m->media_reading = true;
     ask_for_media(c, d->slot);
 
@@ -8086,6 +8127,28 @@ static void use_media(struct controller *c, struct device *d,
         say_text(line, "; F7 to F12 are them unless Fn is held, as on a Mac");
     }
     say_send(console, line);
+
+    /* Where each list is, so a report under another ID is seen as one. */
+    for (i = 0; i < m->media_layout.narrays; i++) {
+        const struct usb_media_array *a = &m->media_layout.arrays[i];
+
+        about(line, c);
+        say_text(line, " port ");
+        say_dec(line, d->port);
+        say_text(line, ": media list under ID ");
+        say_dec(line, a->id);
+        say_text(line, ", ");
+        say_dec(line, a->count);
+        say_text(line, " of ");
+        say_dec(line, a->bits);
+        say_text(line, " bits from bit ");
+        say_dec(line, a->at);
+        say_text(line, ", usages 0x");
+        say_hex(line, a->usage_min, 3);
+        say_text(line, " to 0x");
+        say_hex(line, a->usage_max, 3);
+        say_send(console, line);
+    }
 }
 
 static void use_device(struct controller *c, struct device *d,

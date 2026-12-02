@@ -7536,7 +7536,7 @@ shot:
 	  --out $(SHOTDIR)/$$(date +%Y-%m-%d-%H%M)-$$(git rev-parse --short HEAD).png
 
 # The Kosmos Book's pictures: every application the book names, one at a
-# time, in the Night look, and the desktop (`tools/book_shots.py`). Run it
+# time, in the default look, and the desktop (`tools/book_shots.py`). Run it
 # again whenever the UI changes - Diego, 29 November 2026: "make sure we
 # have a screenshot tool to run many times as we migh tneed to redo them",
 # "because we change the UI often". ONLY=calc,maps takes just those.

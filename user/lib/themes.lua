@@ -70,17 +70,22 @@ local themes = {}
 -- to select" - Starlight, Endeavour, Aurora, Studio, Night and Meadow, and
 -- Liquid Glass Night renamed Night. Plex, Plex Night, Classic, Amethyst,
 -- Ember, Sakura, Liquid Glass and the old Night went.
-themes.order = { "starlight", "endeavour", "aurora", "studio", "night", "meadow" }
+--
+-- **Five since the same evening**: "i think we should just stick with 5
+-- themes", "remove night theme". A desktop saved in Night wears Starlight,
+-- the other dark look with glass.
+themes.order = { "starlight", "endeavour", "aurora", "studio", "meadow" }
 
 -- What each is called where a person reads it.
 themes.titles = {
   starlight = "Starlight", endeavour = "Endeavour", aurora = "Aurora",
-  studio = "Studio", night = "Night", meadow = "Meadow",
+  studio = "Studio", meadow = "Meadow",
 }
 
--- A look saved under a name it no longer has: Liquid Glass Night is Night.
--- A saved look that went is the default's (`wm.lua`, `find_theme`).
-themes.renamed = { liquidglassnight = "night" }
+-- A look saved under a name it no longer has: Night, and Liquid Glass Night
+-- before it, are Starlight. A saved look that went is the default's
+-- (`wm.lua`, `find_theme`).
+themes.renamed = { liquidglassnight = "starlight", night = "starlight" }
 
 --
 -- Where the looks are, and each one's file: its name, without a space.

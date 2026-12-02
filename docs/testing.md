@@ -45984,3 +45984,57 @@ steady.
   with `user/lib/sntp.lua` and `tools/test_sntp.lua`, 46 checks, run by
   hand), and the IDE for large projects (`docs/ide-gaps.md`).
 - `wm.lua`'s main chunk is at Lua's 200 locals: `media_key` is `D.media_key`.
+
+## 18.1092 Five looks, the looks a carousel, a page for the wallpaper, and Release 1
+
+**In short.** Diego's evening of 1 December, and the turn to Release 1.
+The whole gate ran: 182 of 185 suites passed. `host` failed on the theme
+test still counting six looks and applying Night, fixed here; the other two
+passed alone - `x86-lockpage` (the SSH page's "last used" line) and
+`arm-sandbox-linuxwin` (its frame meter under the gate's load). The run
+before it, over the icons, the stamp, the dock's glass and Tracker's
+sidebar, passed but for `x86-display-4`, whose screen capture came back
+empty once and passed alone with its 76 checks.
+
+- **Night removed** ("i think we should just stick with 5 themes",
+  "remove night theme"): `themes.order` is Starlight, Endeavour, Aurora,
+  Studio and Meadow, and a desktop saved in Night or Liquid Glass Night
+  wears Starlight (`themes.renamed`). `Night.theme` deleted. It was the one
+  look with glass windows and a lit rim, which the window manager keeps:
+  `run_glass.py` writes a look of a person's own, `Glass.theme` - Night's
+  colours and glass - into `/Home/Preferences/Themes` and starts the
+  desktop in it, and `test_theme.lua` applies the same glass as text. The
+  dock, gallery and Maps suites wear Starlight; `run_screenshot.py`
+  counts five looks.
+- **The looks a carousel** ("change the theme selector to a carrousel like
+  the wallpaper one"): `ui.carousel` draws a card its owner describes
+  (`draw = fn(g, x, y, w, h)`), and Left and Right choose the card beside
+  the chosen one - the wallpapers' row gains the keys too. Each look is a
+  little desktop in its own palette - a window with its header, the
+  accent, the dim text and the Deskbar with its tab - named, and said Dark
+  or Light, and glass. The display harness's look check drives it with Tab
+  and Right as it drove the tiles.
+- **Wallpaper & Screensaver, a page of its own** ("create a new one for
+  wallpaper and screensaver setetings. right now is too crowed the
+  appearance panel"): after Appearance, with the Wallpaper and Wallpaper
+  size rows; the screensaver's rows join it when it is built.
+  `run_wallpapers.py` opens `preferences:wallpaper --row wallpaper`.
+- **SET_IDLE to the media keys' interface** (`usb.md` 9d), an idle rate of
+  zero, as HID 1.11 7.2.4 lays it out; a device that stalls it has
+  endpoint 0 reset (`ep0_recover`, the speaker's recovery made common) and
+  is read anyway. For Diego's Redragon K652 receiver (25a7:fa70), whose
+  second interface laid out its media keys and sent nothing.
+- **From the M700's afternoon**, in the run before: every application's
+  icon on the desktop and in the dock - a launcher still naming a Haiku
+  icon removed in 0.12.183 is repaired by Tracker and drawn from its
+  program's declared icon (`files.program_icon`), and a pinned installed
+  application found by its program; the version in the corner on a
+  transparent ground with a shadow, blended rather than copied; the dock in
+  a glass look frosted flat, without the lens Diego called horrible
+  (`run_glass.py` fails a round rim on it); Tracker's sidebar scrolls by
+  the wheel with a scrollbar (a lane, `run_tracker.py` ten checks); and
+  the media keys' raw reports logged, six of them.
+- **Release 1** (`docs/release1.md`, a lane): what a public first release
+  needs - Wi-Fi and Bluetooth among R1-1 to R1-12 - what is cleaned up,
+  improved and parked (all 3D work), the order, and eighteen questions for
+  Diego. In the roadmap's head and in `CLAUDE.md`.

@@ -4845,9 +4845,12 @@ def check_appearance(guest):
     # **Six again since 1 December 2026**: "we will leave just 6 theme looks
     # to select", with Liquid Glass Night renamed Night.
     #
-    if looks != 6:
-        raise Failure("Preferences offers %d looks; there are six - Starlight, "
-                      "Endeavour, Aurora, Studio, Night and Meadow" % looks)
+    # **Five since the same evening**: "i think we should just stick with 5
+    # themes", "remove night theme".
+    #
+    if looks != 5:
+        raise Failure("Preferences offers %d looks; there are five - Starlight, "
+                      "Endeavour, Aurora, Studio and Meadow" % looks)
 
     checks += 1
 

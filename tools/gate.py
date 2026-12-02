@@ -769,7 +769,7 @@ SUITES = [
     Suite("x86-quicklook", ["python3", "tools/run_quicklook.py", X86], x86=True),
     Suite("x86-smbd", ["python3", "tools/run_smbd.py", X86], x86=True),
 
-    # **The Deskbar as a dock, in Night** (`roadmap.md`, a dock at the
+    # **The Deskbar as a dock, in Starlight** (Night until 1 December 2026) (`roadmap.md`, a dock at the
     # bottom): moved there as Preferences moves it, floating and centred
     # with its strip at the top, a maximised window ending above it, the
     # Kosmos menu upwards and its button dark once the menu is dismissed,

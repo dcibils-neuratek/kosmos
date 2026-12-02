@@ -46,6 +46,14 @@ local settings = {}
 settings.CATEGORIES = {
   { id = "appearance", name = "Appearance",  icon = "appearance" },
   --
+  -- **Wallpaper & Screensaver** (Diego, 1 December 2026: "lets remove the
+  -- wallpaper carrousel from the appearance panel and create a new one for
+  -- wallpaper and screensaver setetings. right now is too crowed the
+  -- appearance panel"). The wallpaper's two rows moved here; the
+  -- screensaver's group joins them when it is built (`docs/screensaver.md`).
+  --
+  { id = "wallpaper",  name = "Wallpaper & Screensaver", icon = "pictures" },
+  --
   -- **Magnet** (`docs/magnet.html`): windows snapped to halves, quarters
   -- and the whole room - beside Appearance, as the drawing has it.
   --
@@ -192,12 +200,12 @@ settings.ITEMS = {
         --
         keep_default = true, clears = { "fonts" } },
 
-  item{ category = "appearance", group = "Look",
+  item{ category = "wallpaper", group = "Wallpaper",
         label = "Wallpaper",
         kind = "choice", file = settings.APPEARANCE, key = "wallpaper",
         default = "", choices = nil },   -- filled at run time from the image
 
-  item{ category = "appearance", group = "Look",
+  item{ category = "wallpaper", group = "Wallpaper",
         label = "Wallpaper size",
         kind = "choice", file = settings.APPEARANCE, key = "wallpaper_fit",
         default = "fill",

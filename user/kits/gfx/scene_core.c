@@ -254,8 +254,10 @@ static void draw_desktop(struct scene *sc, const struct sc_rect *r)
         long y1 = r->y + r->h < sc->sy + sh ? r->y + r->h : sc->sy + sh;
 
         if (x1 > x0 && y1 > y0) {
-            blit_on(sc->back, sc->stamp, x0 - sc->sx, y0 - sc->sy, x1 - x0, y1 - y0,
-                    x0, y0);
+            /* Blended: the stamp is words on a clear picture (`wm.lua`,
+             * `stamp_now`), over whatever the desktop shows there. */
+            blend_on(sc->back, sc->stamp, x0 - sc->sx, y0 - sc->sy, x1 - x0, y1 - y0,
+                     x0, y0, 255u);
         }
     }
 }

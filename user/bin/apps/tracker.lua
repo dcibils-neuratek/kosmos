@@ -219,8 +219,27 @@ if backdrop then
   --
   local function launcher(name, attrs, needs)
     local path = files.join(where, name)
+    local had = fs.getattr(path)
 
-    if fs.getattr(path) or not fs.getattr(needs or attrs.program) then return end
+    --
+    -- **One made before 0.12.183 names a Haiku picture** - Drive's
+    -- `Device_Harddisk`, the Book's `Misc_Book` - which went with the
+    -- Haiku set, so it drew nothing (Diego, 1 December 2026). Kosmos's
+    -- names are lower case; one that is not is given this one's.
+    --
+    if had then
+      if had.kind == "launcher" and had.program == attrs.program
+         and not tostring(had.icon or ""):match("^[%l%d%-]+$") then
+        local ok, why = fs.setattr(path, { icon = attrs.icon })
+
+        print(("tracker: %s's picture %s -> %s%s"):format(name, tostring(had.icon),
+              attrs.icon, ok and "" or (": " .. tostring(why))))
+      end
+
+      return
+    end
+
+    if not fs.getattr(needs or attrs.program) then return end
 
     attrs.kind, attrs.type = "launcher", "launcher"
     local ok, why = fs.write(path, "")
@@ -1095,6 +1114,47 @@ local places = ui.sidebar{
     if id == "#network" then open_connect() end
   end,
 }
+
+--
+-- **Where the sidebar is, and how far it has scrolled**, for the display
+-- harness (`tools/run_tracker.py`), which turns the wheel over it in a
+-- window too short for its rows: its place and height on the screen, how
+-- far down its rows it is and of how much, and the middle of the Trash's
+-- row - the last of the places - so the harness can see that the row came
+-- into view and press it - and which row is chosen, which says the press
+-- landed on the row under the pointer. Said when it scrolls, and when its
+-- height changed (a resize, which also holds the scroll inside the new
+-- height).
+--
+-- (Methods on `places` rather than locals: this chunk is at Lua's two
+-- hundred.)
+--
+function places:tell()
+  if backdrop then return end
+
+  local vx, vy = self:in_window()
+  local sx, sy = (win.origin_x or 0) + vx, (win.origin_y or 0) + vy
+  local s, total = 0, -1
+  local ty, th = self:row_of(files.TRASH)
+
+  if self.scrolled then s, total = self:scrolled() end
+
+  print(("tracker: sidebar at %d,%d, %dx%d, scrolled %d of %d, Trash at %d, chosen %s"):format(
+        sx, sy, self.w, self.h, s, total, ty and (sy + ty + th // 2) or -1,
+        tostring(self.selected)))
+end
+
+places.on_scroll = function(self) self:tell() end
+places.plain_draw = places.draw
+
+function places:draw(g)
+  self:plain_draw(g)
+
+  if self.told_h ~= self.h then
+    self.told_h = self.h
+    self:tell()
+  end
+end
 
 -- The chosen row is the place you are in, when you are in one - and a
 -- server's row for the server itself, whose id is not its path.

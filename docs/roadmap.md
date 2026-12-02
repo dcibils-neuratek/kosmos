@@ -29,6 +29,25 @@ decided by what is interesting and what unblocks the most.
 
 ---
 
+**IN PROGRESS, since 1 December 2026 - Release 1, the focus.** Diego:
+"right now our focus is to create a Release 1 version so we can show it to
+other people", "in that release we MUST add Wifi and all it requires, and
+bluetooth", "I want to have a clean and usable Kosmos system, reduce
+thigns that are not useful, improve things that are too basic or wont work
+as expcted", and "dont do any 3d work for now like cafesa, solar system
+gpu, etc." **`docs/release1.md` is the plan**: R1-1 to R1-12, what is
+cleaned up, what is improved, what is parked (all 3D and GPU work among
+it, `apps-review.md` R6 to R9), the order in phases, and the questions
+that are Diego's. Work that Release 1 does not need waits. The order he
+set the same evening: Preferences first (Night removed, the looks a
+carousel, Wallpaper & Screensaver a page of its own), then a review of
+Text Editor with suggestions. **And a step is DONE only when its agreed
+list has been checked against the code, item by item**: Text Editor's was
+marked done on 28 September with Control-I, Tab to indent a list item and
+Control-click on a link never built.
+
+---
+
 ## What is built
 
 **The kernel — Nebula.** Threads, address spaces, IPC and capabilities, and
@@ -162,6 +181,18 @@ Time, and the zone from the machine's location. **Designed in
 `docs/timesync.md`, ten decisions for Diego**, steps T1 to T7; the packet
 and its arithmetic built ahead of them (`user/lib/sntp.lua`, 46 checks in
 `tools/test_sntp.lua`, not yet in the gate or wired in).
+
+**Five looks, chosen from a carousel, and a page for the wallpaper and
+the screensaver - asked for on 1 December 2026** ("i think we should just
+stick with 5 themes", "remove night theme", "change the theme selector to
+a carrousel like the wallpaper one", "lets remove the wallpaper carrousel
+from the appearance panel and create a new one for wallpaper and
+screensaver setetings. right now is too crowed the appearance panel").
+Night removed, Starlight the glass look the suites use; Appearance's
+Theme row a carousel of cards, each a window drawn in that look's
+colours; a Wallpaper & Screensaver page beside Appearance, holding the
+wallpaper's carousel and its size, and the screensaver's group when it is
+built (`screensaver.md` S5).
 
 **Two sound suites made steady - noticed 1 December 2026.** `x86-player`
 hears the album's tone at 983 to 994 Hz rather than 997, and

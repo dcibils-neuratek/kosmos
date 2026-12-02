@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-01, at 0.12.186. Pushed to 0.12.185; 0.12.186 is
-committed on `main`, and goes out with `make prepush`.
+Last updated: 2026-12-01, at 0.12.188. Pushed to 0.12.185; 0.12.186 to
+0.12.188 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -312,7 +312,18 @@ the desktop's day of asks, signed in at boot (D19), Servers scrolling, and
 a keyboard's media keys - play and the rest to whatever is making sound.
 Waiting on Diego: the ten time-server decisions in `docs/timesync.md`.
 Next: the M700 netboot with this build, its keyboard's media keys read
-from the log, then the screensaver S1-S6.
+from the log, then the screensaver S1-S6 (parked since by Release 1, below).
+
+**1 December, evening, 0.12.188** (`testing.md` 18.1092): **the focus
+is Release 1** (`docs/release1.md`): Wi-Fi and Bluetooth in it, every 3D
+piece parked, eighteen questions waiting on Diego. Night removed, the
+looks a carousel, Wallpaper & Screensaver a page of its own, and SET_IDLE
+to a keyboard's media interface. Next, in the order Diego set: the M700
+netboot (the Redragon's media keys read from the log, Preferences looked
+at), then a review of Text Editor with suggestions (its agreed gaps:
+Control-I, Tab to indent a list item, Control-click on a link, and losing
+changes on close), then Release 1's phase 0 once Diego has answered.
+Packages maximised does not lay itself out (Diego, the same evening).
 
 ## Next
 

@@ -105,6 +105,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - What lives where, in the tree and at runtime: `docs/layout.md`
 - Where things live, drawn - `/Kosmos` and `/Home`, agreed 27 September and kept as documentation: `docs/layout.html`
 - Design and the reasoning behind every decision: `docs/design.md`
+- **Release 1, the focus since 1 December 2026** - Wi-Fi and Bluetooth in it, all 3D work parked, the plan and Diego's questions: `docs/release1.md`
 - Current state and next step: `docs/state.md` — **read it before proposing anything**
 - What is built and what is wanted: `docs/roadmap.md`
 - Targets and HAL: `docs/hal.md`

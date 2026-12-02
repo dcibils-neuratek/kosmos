@@ -39,7 +39,7 @@ import scratch                                              # noqa: E402
 CHECKS = 8
 
 OPEN = ('local r = fs.send("/Running/wm", { type = "launch", program = "preferences", '
-        'args = "appearance --row wallpaper" })\n'
+        'args = "wallpaper --row wallpaper" })\n'
         'print("OPENED " .. tostring(r and r.ok))\n')
 COPIED = ('local a = fs.getattr("/Home/Wallpapers/sunset.jpg")\n'
           'print("COPIED " .. tostring(a and a.size))\n')

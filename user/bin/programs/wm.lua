@@ -2579,10 +2579,24 @@ local function stamp_now()
      or stamp_made.h ~= fh or stamp_made.one ~= stamp or stamp_made.two ~= OUT.stamp_machine then
     if stamp_picture then stamp_picture:free() end
 
-    stamp_picture = gfx.surface{ w = math.max(1, w), h = h, shared = true }
-    stamp_picture:fill(0, 0, w, h, bg)
-    stamp_picture:text(w - w1, 0, stamp, fg, bg)
-    stamp_picture:text(w - w2, fh + 2, OUT.stamp_machine, fg, bg)
+    --
+    -- **Clear behind the words**, blended over the wallpaper (`scene_core.c`).
+    -- It was a box filled with the look's desktop colour, made for a
+    -- desktop of one colour, and over a wallpaper that showed as a green
+    -- block in the corner (Diego, 1 December 2026: "why does the kosmos
+    -- version has a green color instead of being transparent background in
+    -- the desktiop?"). A shadow a pixel down and right, as the desktop's
+    -- icon names have, keeps it read on a busy picture.
+    --
+    stamp_picture = gfx.surface{ w = math.max(1, w + 1), h = h + 1, shared = true }
+    stamp_picture:fill(0, 0, w + 1, h + 1, 0x00000000)
+
+    for _, pass in ipairs{ { 1, 0xff000000 }, { 0, fg } } do
+      local d, ink = pass[1], pass[2]
+
+      stamp_picture:text(w - w1 + d, d, stamp, ink)
+      stamp_picture:text(w - w2 + d, fh + 2 + d, OUT.stamp_machine, ink)
+    end
     stamp_made.fg, stamp_made.bg, stamp_made.w, stamp_made.h = fg, bg, w, fh
     stamp_made.one, stamp_made.two = stamp, OUT.stamp_machine
   end

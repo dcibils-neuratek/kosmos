@@ -3323,6 +3323,63 @@ function ui.sidebar(spec)
     return out
   end
 
+  --
+  -- **It scrolls when its rows are taller than it is** - the wheel, and the
+  -- pill at its right edge for a machine with no wheel. Diego, on the M700,
+  -- 1 December 2026: "scrolling on tracker sidebar does not work". It had no
+  -- offset at all: the rows below its foot were clipped by the view and
+  -- could not be reached by the pointer, the wheel or anything else, and a
+  -- window short enough - or a sidebar long enough, with drives, pinned
+  -- folders and a network under the places - lost them.
+  --
+  -- `scroll` is in pixels from the top of the rows, and every way into
+  -- the rows goes through `offset`, which holds it inside: the height a
+  -- resize gave, the rows a refresh left. So a window made taller pulls it
+  -- back without being told, and nothing outside this widget ever sees a
+  -- row in its own coordinates - `item_at` takes a height in the view,
+  -- `row_of` and `action_at` answer one.
+  --
+  v.scroll = 0
+
+  -- How tall the rows are, gaps and all.
+  local function extent(self)
+    local y = 0
+
+    for _, it in ipairs(self.items) do
+      if it.gap then
+        y = y + (it.rule and RULE_GAP or SIDE_GAP)
+      else
+        y = y + height(it)
+      end
+    end
+
+    return y
+  end
+
+  local function offset(self)
+    local most = math.max(0, extent(self) - self.h)
+    local s = math.max(0, math.min(most, self.scroll or 0))
+
+    self.scroll = s
+    return s
+  end
+
+  -- For a caller that says where things are: how far down, and of how much.
+  function v:scrolled()
+    return offset(self), extent(self)
+  end
+
+  -- Moved to `to`, held inside; whoever asked to know is told when it moved.
+  local function scroll_to(self, to)
+    local was = offset(self)
+
+    self.scroll = to
+    if offset(self) == was then return false end
+
+    if self.on_scroll then self.on_scroll(self, self.scroll) end
+    return true
+  end
+
   -- The rows a choice can land on: not a heading, not a quiet one.
   local function choosable(list)
     local out = {}
@@ -3336,6 +3393,8 @@ function ui.sidebar(spec)
 
   -- The item under a point, for a right-click or a drop; nil between rows.
   function v:item_at(y)
+    y = y + offset(self)
+
     for _, r in ipairs(rows(self)) do
       if y >= r.y and y < r.y + r.h then return r.item, r.y end
     end
@@ -3347,7 +3406,7 @@ function ui.sidebar(spec)
   -- things are (Tracker tells the display harness where a new place went).
   function v:row_of(id)
     for _, r in ipairs(rows(self)) do
-      if r.item.id == id then return r.y, r.h end
+      if r.item.id == id then return r.y - offset(self), r.h end
     end
 
     return nil
@@ -3367,7 +3426,7 @@ function ui.sidebar(spec)
       if r.item.id == id and r.item.action then
         local x, w = action_span(self, r.item)
 
-        return x + w // 2, r.y + r.h // 2
+        return x + w // 2, r.y - offset(self) + r.h // 2
       end
     end
 
@@ -3389,7 +3448,48 @@ function ui.sidebar(spec)
     if self.on_select then self.on_select(self, id) end
   end
 
+  -- An arrow's choice brought into view, if the scroll had left it out.
+  local function reveal(self, id)
+    for _, r in ipairs(rows(self)) do
+      if r.item.id == id then
+        local s = offset(self)
+
+        if r.y < s then
+          scroll_to(self, r.y)
+        elseif r.y + r.h > s + self.h then
+          scroll_to(self, r.y + r.h - self.h)
+        end
+
+        return
+      end
+    end
+  end
+
+  -- The pill's numbers, as `ui.scrollbar` takes them: one-based, in pixels.
+  local function bar_numbers(self)
+    return extent(self), self.h, offset(self) + 1
+  end
+
+  local draw_rows                 -- below: the rows themselves
+
   function v:draw(g)
+    local s = offset(self)
+    local total, shown, top = bar_numbers(self)
+
+    --
+    -- The rows drawn in their own coordinates, `s` higher: the context's
+    -- origin moved up and its clip kept to the view, so not one of the
+    -- lines below has to know the sidebar scrolls.
+    --
+    local saved = g:push(0, -s, self.w, s + self.h)
+
+    draw_rows(self, g, s)
+    g:pop(saved)
+
+    ui.scrollbar(g, self.w, self.h, total, shown, top)
+  end
+
+  function draw_rows(self, g, s)
     local w = self.w - 2 * SIDE_INSET
     local y = 0
 
@@ -3447,9 +3547,18 @@ function ui.sidebar(spec)
         local indent = it.indent and 24 or 0
         local right = self.w - SIDE_INSET - 10
 
+        local py = r.y + (PITCH - 20) // 2
+
+        --
+        -- A `picture` is an icon drawn smaller than it was exported, and
+        -- one of those is drawn whole wherever it lands (`gc:icon`), so a
+        -- row half scrolled out would draw its picture over whatever is
+        -- above or below the sidebar. Left out until it is all in view.
+        --
         if it.picture then
-          g:icon(SIDE_INSET + SIDE_ICON - 2 + indent, r.y + (PITCH - 20) // 2,
-                 it.picture, 20)
+          if py >= s and py + 20 <= s + self.h then
+            g:icon(SIDE_INSET + SIDE_ICON - 2 + indent, py, it.picture, 20)
+          end
         elseif it.icon then
           g:line_icon(SIDE_INSET + SIDE_ICON + indent, r.y + (PITCH - 15) // 2,
                       it.icon, (on or it.accent) and theme.accent or theme.text_dim)
@@ -3499,9 +3608,14 @@ function ui.sidebar(spec)
     local list = choosable(rows(self))
     local i = index_of(self, list) or 1
 
-    if c == -1 and i > 1 then choose(self, list[i - 1].item.id) return true end
+    if c == -1 and i > 1 then
+      choose(self, list[i - 1].item.id)
+      reveal(self, self.selected)
+      return true
+    end
     if c == -2 and i < #list then
       choose(self, list[i + 1].item.id)
+      reveal(self, self.selected)
       return true
     end
 
@@ -3521,7 +3635,34 @@ function ui.sidebar(spec)
     return nil
   end
 
+  --
+  -- **The wheel**: three rows a notch, as everywhere the kit scrolls. A
+  -- sidebar whose rows fit says no, and the notch goes on to whatever is
+  -- under it.
+  --
+  function v:wheel(n)
+    if extent(self) <= self.h then return false end
+
+    scroll_to(self, offset(self) - n * ui.WHEEL_ROWS * PITCH)
+    return true
+  end
+
   function v:mouse(action, x, y)
+    -- The pill first: a drag on it is its own wherever the pointer goes.
+    do
+      local total, shown, top = bar_numbers(self)
+      local to = ui.scrollbar_mouse(self, action, x, y, self.w, self.h,
+                                    total, shown, top)
+
+      if to ~= nil then
+        scroll_to(self, to - 1)
+        return true
+      end
+    end
+
+    -- Everything below is in the rows' own coordinates.
+    y = y + offset(self)
+
     -- A heading's link is a link: it acts on the release over it.
     if action == "release" and self.linking then
       local held = self.linking
@@ -6508,8 +6649,12 @@ end
 -- kit's `picture`), **one a pass** through the window's `soon` - a decode
 -- at a time, the cards in view first, and the card's own ground until its
 -- picture is there; a colour instead, for a card that is one; or, `add`,
--- an outline and a plus. The chosen card is ringed in the accent and
--- ticked.
+-- an outline and a plus; or, `draw = fn(g, x, y, w, h)`, whatever its
+-- owner draws there. The chosen card is ringed in the accent and ticked.
+--
+-- **Left and right choose the card beside the chosen one**, scrolled into
+-- view, as a click on it would - the first thing a person does with looks
+-- and wallpapers is try them.
 --
 -- **It scrolls** by the wheel, by dragging, and by an arrow at either end
 -- when there is more that way, and opens scrolled to the card chosen. A
@@ -6633,6 +6778,11 @@ function ui.carousel(spec)
           g:frame_round(x + 1, y + 1, CW - 2, CH - 2, theme.line, 7)
           g:text(x + (CW - gfx.measure("+", "title")) // 2, y + (CH - gfx.height("title")) // 2,
                  "+", theme.text_dim, nil, "title")
+        elseif card.draw then
+          -- A card its owner draws - Preferences' looks, each a little
+          -- desktop in its own colours - inside the card's rectangle.
+          card.draw(g, x, y, CW, CH)
+          g:frame_round(x, y, CW, CH, theme.line_soft, 8)
         elseif card.picture then
           local t = thumb_of(card)
 
@@ -6722,6 +6872,32 @@ function ui.carousel(spec)
 
   function v:wheel(n)
     self.scroll = math.max(0, math.min(most(), self.scroll - n * (CW + GAP)))
+    return true
+  end
+
+  function v:key(c)
+    if c ~= -4 and c ~= -3 then return false end
+
+    local at
+
+    for i, card in ipairs(self.cards) do
+      if card.value ~= nil and card.value == self.chosen then at = i end
+    end
+
+    local step = c == -4 and -1 or 1
+    local i = (at or (step > 0 and 0 or #self.cards + 1)) + step
+
+    while self.cards[i] and self.cards[i].add do i = i + step end
+
+    local card = self.cards[i]
+
+    if not card then return true end
+
+    self.chosen = card.value
+    self:show_chosen()
+
+    if spec.on_choose then spec.on_choose(self, card) end
+
     return true
   end
 

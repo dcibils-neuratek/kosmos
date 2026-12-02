@@ -1,0 +1,604 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+# Release 1
+
+Diego, 1 December 2026: "right now our focus is to create a Release 1
+version so we can show it to other people", "in that release we MUST add
+Wifi and all it requires, and bluetooth", "I want to have a clean and usable
+Kosmos system, reduce things that are not useful, improve things that are
+too basic or wont work as expected", "dont do any 3d work for now like
+cafesa, solar system gpu, etc.", "review, do a roadmap of needed things for
+a public release 1 so we can work towards that".
+
+This is that review and that roadmap. It was written on 1 December 2026 at
+0.12.187, from the tree and the documents. Nothing was built or run for it.
+Where a claim comes from a document and the code was not read, it says
+"unverified". The decisions at the end are Diego's.
+
+Sizes: **S** is one revision, **M** is a few revisions over a day or two,
+**L** is a design and several steps over a week or so, **XL** is a season
+of its own.
+
+---
+
+## 1. What Release 1 is
+
+**Who it is for.** Someone who has heard about Kosmos, reads the website,
+and wants to try it. That person did not build it, has none of Diego's
+files, has no package server on their network, and has a computer Kosmos
+has never seen. They might try it for twenty minutes and decide what they
+think of it.
+
+**What they get.** Three ways in, all x86-64, as the website already says:
+
+1. **QEMU on a Mac**: `run-kosmos-x86.sh`, the kernel and a `/Home` image,
+   checked against `SHA256SUMS`. This exists since v0.12.185.
+2. **QEMU on Windows**: `run-kosmos-x86.ps1`, the same files. It exists in
+   the tree.
+3. **A USB stick for a PC**: `kosmos-usb-<version>.img.gz`, built with
+   `RELEASE=1` and an empty `/Home`, written with any image writer, and
+   booted by UEFI with Secure Boot off. It is promised with 0.12.187.
+
+**What it promises.** Plainly, on the release page:
+
+- It boots to a desktop on QEMU and on a UEFI x86-64 PC from about 2015
+  onwards. The machines it has been tried on are listed by name.
+- The network works: wired Ethernet on the cards listed, **Wi-Fi on the
+  cards listed**, WPA2 at least.
+- **A Bluetooth keyboard and mouse work** on the adapters listed.
+- The everyday applications work and keep what you make: files, the
+  browser, mail, music, video, pictures, the text editor and Write, the
+  terminal.
+- Nothing listens on the network until you turn it on, and the machine
+  asks for a password.
+- What does not work is said up front: no sleep, no installer, no
+  touchpad on most laptops (unless Diego decides otherwise in section 7).
+
+It does not promise speed on a Mac under QEMU. The x86-64 image is
+emulated there, instruction by instruction, and it will feel slow (see
+question 12).
+
+---
+
+## 2. Must have
+
+### R1-1. The release itself, and the first start
+
+- **What**: the three downloads above, built from a clean tree, with
+  `RELEASE=1` everywhere. A first start that asks, on one sheet, for the
+  name and password (built, `login.md` L3, D16), **the keyboard layout**
+  (R1-5) and **the time zone** (R1-6). A "known limits" page on the website
+  and in the book. A version that says it is Release 1 (question 18).
+- **Why a stranger needs it**: it is the only thing they see before
+  anything else.
+- **State**: the QEMU release procedure exists (x86-64 since v0.12.185).
+  The stick release is 0.12.187's. `RELEASE=1` takes Telnet out and refuses
+  it on the command line (`Makefile`, near line 6634). VNC, SSH and SMB
+  start only when turned on in Servers (from the Makefile, not checked on a
+  booted release). The first-password sheet is built (`user/lib/wm/lock.lua`).
+- **Size**: M. **Depends on**: R1-5, R1-6 for the sheet's two new rows.
+
+### R1-2. Hardware a stranger has
+
+- **What**:
+  - a **Realtek RTL8111/8168 Ethernet driver** (Linux's `r8169`), the
+    wired chip in most desktop boards and many laptops;
+  - a boot on an **AMD processor**;
+  - QEMU with **acceleration** where it exists: KVM on Linux, WHPX on
+    Windows;
+  - a written **list of tested machines**;
+  - the loader saying clearly when Secure Boot is on, if it can tell.
+- **Why**: a stick that boots to a desktop with no network, or does not
+  boot at all, ends the trial.
+- **State**:
+  - Wired drivers are `e1000.c` (the I219 and QEMU's 82540EM),
+    `tg3.c` (Broadcom, written, never run) and virtio-net in
+    `hal/virtio/net.c`. There is no Realtek driver.
+  - No document records a boot on an AMD processor (unverified, and
+    likely never tried).
+  - No document mentions KVM or WHPX for the x86-64 image.
+  - `boot.md` says Secure Boot is not supported.
+- **Size**: L. The `r8169` driver is M, shaped like `e1000.c`. AMD and
+  acceleration are S each to try, unknown to fix.
+- **Depends on**: someone with an AMD machine, or a cloud machine with KVM.
+
+### R1-3. Wi-Fi
+
+The largest piece. Today there is no 802.11 at all: no driver, no
+station, no WPA (`roadmap.md` 5m-f; `user/drivers/net/` holds `e1000` and
+`tg3` only). The roadmap's own words are right: the driver is the smaller
+half, and everything above it is ours to write whatever the card is.
+
+**Which hardware first.** There are two candidates, and section 7 asks
+Diego to choose (question 1).
+
+- **A USB dongle on Linux's `rtl8xxxu`**, Realtek's 8188EU, 8192EU,
+  8192FU, 8723BU and others in one driver family. Diego owns two of them:
+  the RTL8192FU (`0bda:f192`) and a TP-Link TL-WN725N, which is an 8188EUS
+  on versions 2 and 3 (which version his is, unverified).
+  - The USB path is already proven: `xhci.c` runs at EL0 and already
+    carries bulk transfers for storage, Bluetooth and cameras.
+  - It works on **every machine**: the M700, which is the daily test
+    machine and has no Wi-Fi; the Mac Pro, which has no working network
+    at all; and any PC a stranger has.
+  - A stranger can buy one for ten dollars.
+  - QEMU can be handed a real dongle with `usb-host`. Whether macOS allows
+    that without root is unverified.
+- **Intel's internal cards, AX200, AX201, AX210 and AX211**, as OpenBSD's
+  `iwx(4)` drives them. This is what most laptops from 2019 on have, the
+  T14 among them (`8086:a0f0`, CNVi).
+  - The firmware does more of the work: scanning and rate control.
+  - But the driver is much bigger: PCIe, firmware sections, a command
+    protocol, several rings. It is testable only on the T14, which is
+    booted from a stick.
+
+**Recommended**: the stack and the dongle family first, then Intel. The
+stack is shared, so the second driver costs only itself.
+
+**Architecture, in short** (a design document comes first, as for any new
+subsystem: `docs/wifi.md`, its diagram, and the Network window's Wi-Fi page
+drawn in `docs/wifi.html`):
+
+- The **driver** is the radio. It sends and receives frames over rings,
+  tunes a channel, and installs keys in the hardware. Both candidate chips
+  do CCMP in hardware.
+- **Data frames** are turned into Ethernet frames in the driver process,
+  and go into an `ethring.h` ring to `net.c`, as `e1000.c`'s do. The stack
+  never sees 802.11, and no data frame crosses a third process.
+- **`wifid`**, a C server, is the station. Scanning, authentication,
+  association, the EAPOL supplicant and key installation happen here.
+  Management and EAPOL frames reach it on a ring of their own. It is told
+  what to join by message; it never carries data.
+
+**Steps**:
+
+- **W1. Firmware on the disk** (S-M). A Firmware package, from
+  `linux-firmware`, read by drivers through a door. Nothing loads firmware
+  today: no driver opens a file, and `bluetooth.c` only asks an Intel
+  adapter its version. Bluetooth's B3 and both Wi-Fi drivers need it.
+  `drivers.md` §5 says Intel grants no redistribution rights.
+  `linux-firmware`'s `LICENCE.iwlwifi_firmware` appears to allow
+  redistribution in binary form; to be checked and the paragraph corrected
+  (question 9).
+- **W2. A second card in the stack** (M-L). `net.c` knows one card and,
+  since VPN V3, one tunnel: "with no tunnel open it is the card, always"
+  (`net.c`, near line 1194). Wi-Fi needs:
+  - two link-layer interfaces, each with its own DHCP lease, ARP table and
+    link state;
+  - wired preferred over wireless for the default route;
+  - a connection keeping the interface it opened on (V3 already does this
+    for the tunnel);
+  - `NET_OP_INFO` saying which interface is up.
+  Whether DHCP's state is per card today is unverified.
+- **W3. The station** (L). `wifid`, as above: passive and active scans,
+  beacons and probe responses read (SSID, channel, RSN element, signal),
+  open authentication, association, disconnection and its reasons. Held on
+  the Mac by a host test over recorded frames, as `hci_decode.c` is.
+- **W4. WPA2-Personal** (M):
+  - PBKDF2-HMAC-SHA1 for the PMK from the passphrase, which is new in the
+    Crypto Kit;
+  - the four-way handshake and the group-key handshake;
+  - the EAPOL-Key MIC (HMAC-SHA1, and AES-CMAC for the SHA-256 suites);
+  - AES key unwrap (RFC 3394), which is new;
+  - CCMP in software for the simulator and as a fallback.
+  The Crypto Kit already has AES-CCM (`ccm.c`), AES-CMAC (`cmac.c`) and
+  BearSSL's HMAC and SHA-1. All of it is in C in the Crypto Kit, held to
+  the IEEE 802.11 Annex J vectors.
+- **W5. WPA3-Personal** (L): SAE with hash-to-element over P-256, PMF
+  (802.11w) required, and BIP. Whether BearSSL's EC interface gives the
+  point arithmetic SAE needs is unverified; it may need its own P-256
+  field code, as `fe25519.h` is for Curve25519. Many home routers run
+  WPA2/WPA3 mixed mode, which W4 already joins.
+- **W6. A simulated access point** (M). `wifisim`, behind the driver's
+  rings in QEMU, as `btsim` is for Bluetooth. It offers an open network, a
+  WPA2 network with a known passphrase and later a WPA3 one. With it,
+  `x86-wifi` in the gate joins a network, gets an address by DHCP and
+  fetches a page, and the control (a wrong passphrase) fails.
+- **W7. The first radio** (L): the `rtl8xxxu` family on USB. Firmware
+  upload, the MAC, baseband and RF tables, TX descriptors, RX parsing,
+  channel changes, and hardware keys. Proved on the M700 with the dongle,
+  then on the Mac Pro.
+- **W8. Intel AX200 to AX211** (XL), on `iwx`'s model. Proved on the T14.
+- **W9. The person's side** (M):
+  - the Network window's Wi-Fi page: networks by signal, a lock for a
+    secured one, Join, the password sheet, Forget;
+  - the Deskbar's Wi-Fi arcs, already agreed in `statusicons.html` (roadmap
+    6zl, item 3);
+  - passwords kept in the keyring (`keyring.c`), and known networks joined
+    at boot;
+  - a sign-in page on a café network opened in JetSki;
+  - hidden networks.
+  Mockup and architecture first.
+
+**Order**: W1, W2, then W3 with W6, then W4, W7, W9. After that W5 and W8,
+in whichever order question 2 says.
+
+**Size**: XL in total. W1 to W4, W6, W7 and W9 are about L+L+M+M+L+M.
+
+### R1-4. Bluetooth keyboards and mice
+
+- **What**: B3, B5, B6 and B7 of `docs/bluetooth.md`.
+- **Why**: Diego's requirement, and the first thing a person with a
+  Bluetooth keyboard tries.
+- **State**:
+  - **Built**: B1, the adapter named; B2, the stack as a process
+    (`user/drivers/bluetooth/bluetooth.c`, 1063 lines); B4, scanning
+    against `btsim`, with `/Devices/bluetooth`, `user/lib/bluetooth.lua`
+    and `bt`.
+  - **Missing**: ACL data, L2CAP, pairing and HID. `bluetooth.c` has no
+    L2CAP code.
+  - **No firmware**: B3 is blocked on a T14 boot (roadmap, *Bluetooth*).
+  - **No Bluetooth app**: none in `user/bin/apps/`. Its mockup is agreed.
+- **Steps**:
+  - **B3, firmware** (M), on W1's package. Intel's bootloader and `ibt-`
+    files (`8087:0026` on the AX201, `0029` on the AX200, `0032` on the
+    AX210), and Realtek's RTL8761B for a dongle such as the TP-Link UB500.
+    A dongle on the M700 makes this testable on the daily machine
+    (question 8).
+  - **B5, Classic HID** (M-L): the K380, simulated in `btsim` first, as
+    `bluetooth.md` already plans step by step.
+  - **B6, Low Energy HID** (L): SMP Secure Connections, ATT, GATT and HID
+    over GATT. Most mice sold today are Low Energy, so a "mouse works"
+    promise needs this.
+  - **B7, the person's side** (M): the Bluetooth app as drawn, keys in the
+    keyring, reconnecting at start, the Deskbar's devices indicator.
+- **Headphones (B8)**: A2DP, SBC and AVRCP, size L. Recommended for after
+  Release 1 (question 7).
+- **Size**: L to XL. **Depends on**: W1.
+
+### R1-5. Keyboard layouts
+
+- **What**: `docs/keys.md` K1 to K3 at least. The Keymap Kit with US,
+  Latin American, Spanish and a few more, out of Nebula, and chosen in
+  Preferences and on the first-start sheet. Also Control-I given back as
+  itself.
+- **Why**: a stranger outside the US types the wrong characters from the
+  first key, and today every keyboard is turned into characters by one US
+  table inside the kernel.
+- **State**: agreed 30 November, not built. Diego still has to say which
+  three characters his key left of 1 prints.
+- **Size**: L. **Depends on**: nothing.
+
+### R1-6. Date, time and zone
+
+- **What**: `docs/timesync.md` T2 to T5. The kernel's wall clock, `timed`
+  over SNTP, Preferences' Date & Time, and real zones from tzdata. T6, the
+  zone from where the machine is, if Diego wants it in Release 1.
+- **Why**: a stranger in Madrid sees Montevideo's time, because the zone is
+  a fixed offset (`UTC-03:00`). A machine whose clock is wrong also judges
+  TLS certificates wrongly.
+- **State**: T1 is built, `user/lib/sntp.lua` with 46 checks. Ten decisions
+  wait on Diego.
+- **Size**: M-L. **Depends on**: the ten decisions (question 16).
+
+### R1-7. Copy and paste everywhere
+
+- **What**: `docs/clipboard.md` C1 to C8. The clipboard in a region with no
+  cap, every window answering, a selection on every text, the Terminal,
+  files, pictures and JetSki.
+- **Why**: Control-C and Control-V doing nothing is the first thing a person
+  notices. Today 8 of 71 applications answer, 15 in part, and 48 not at
+  all. Copied text is cut at 1900 bytes.
+- **State**: agreed, and next in `state.md`.
+- **Size**: L. **Depends on**: nothing.
+
+### R1-8. Closing a window does not lose work
+
+- **What**: the UI kit lets a window refuse a close and ask "Save changes to
+  …?" with Save, Don't Save and Cancel. Text Editor, Write, Paint, the IDE
+  and Mail's composer use it.
+- **Why**: losing a document to the close button is the one fault a person
+  does not forgive.
+- **State, verified**: `ui.lua` near line 11350 calls `on_close` and then
+  closes, whatever `on_close` did. The Text Editor tracks `page.dirty` and
+  shows "Edited" but never asks.
+- **Size**: S-M. **Depends on**: nothing.
+
+### R1-9. Packages without Diego's Mac
+
+- **What**: a package server a stranger can reach, or none needed.
+- **Why**: `packages.server()` is the boot's `opt/kosmos/packages`, which is
+  this Mac (`user/lib/packages.lua`, line 59). On a stranger's machine there
+  is no server, so Packages shows nothing, and "Install on request" (P6)
+  offers what cannot come.
+- **Recommended**: static files over HTTPS from GitHub (Releases or Pages),
+  signed. The Crypto Kit has Ed25519. Anything a release needs should be
+  on its disk anyway (question 10).
+- **Size**: M. **Depends on**: question 10.
+
+### R1-10. Writing to a USB stick
+
+- **What**: `docs/drivewrite.md`. FAT and exFAT written, folders, rename,
+  delete, and Eject.
+- **Why**: "copy this to my stick" is ordinary. Today `/Drives` is read-only
+  by construction: the drive server is never handed the write endpoint.
+- **State**: designed 28 November with three decisions (A, A, A
+  recommended), not agreed, not built. The installer's FAT writer is the
+  same piece.
+- **Size**: L. **Depends on**: question 17.
+
+### R1-11. The UI in plain words, finished
+
+- **What**: every row of `docs/uireview.md`, including the eight layout
+  changes, and the kit's rules (`ui.status`, no `:upper()`, `ui.fitted`).
+- **State**: agreed and being built. 0.12.187 carries a large part of it.
+  How many of the roughly 250 rows are done is unverified.
+- **Size**: M.
+
+### R1-12. Steady for an hour
+
+- **What**:
+  - `make stress` on the release image;
+  - an hour of real use of each main application on the M700 and in QEMU;
+  - the two known flaky suites made steady: `x86-film-load` runs dry, and
+    `x86-player` hears 983 or 991 Hz for 997 (roadmap);
+  - a crash leaves a log on `/Home` that a person can attach to a GitHub
+    issue, with the website saying how.
+- **Why**: a stranger never sees a bug twice. They leave after the first
+  one.
+- **Size**: M.
+
+---
+
+## 3. Clean up
+
+The application review (`docs/apps-review.md`) has done R1 to R4: the nine
+sections, the GL demos gone, the header faults, and the fixtures out of the
+menu (0.12.179 to 0.12.182). R10's icons were done in 0.12.183. What is
+left that is not 3D:
+
+**R5, the merges, as agreed:**
+
+- **Reader into Text Editor**, as a read view for `.md`. This disagrees with
+  `uireview.md`, which keeps Reader with an empty state (question 13).
+- **Clock and Adopt** into one replicant example in the IDE. As a menu item
+  Clock reads as a clock app, which it is not.
+- **3D Cube** into the IDE's examples. This only moves a file, so it is not
+  3D work.
+- **Linux into Sandboxes**.
+- **LLM Monitor** as a page of System Monitor.
+
+**Hidden in a release** (`section none`, or left off the release disk):
+
+- **Sandboxes and Linux.** Every suite for them is `arm-sandbox-*`, and a
+  release is x86-64. On x86-64 a sandbox needs VT-x, which QEMU does not
+  emulate, so a QEMU release cannot run one at all. On a real PC
+  `vmm_x86.c` exists, but no suite runs it (unverified whether it boots
+  Alpine on x86-64).
+- **Automations**, until A5 (consent) is built. Scripting every application
+  with no consent step is not something to hand a stranger.
+- **Paint**, which `photoedit.md` retires at Kosmos Paint P3. It does one
+  thing and has no suite. Hide it, or keep it in Graphics and say it is
+  small.
+- **System Benchmark**, unless fixed (section 4). Its scores claim "the same
+  single core" (`sysbench.lua:35`) on a machine that has spread work over
+  every core since 0.10.22.
+- **GPU Fractal** on QEMU, where it says its GPU half is missing and draws
+  on the processor (`fractal.lua:22`). It can stay on a stick, where an
+  Intel GPU may answer. It is the only Demos entry that needs no work.
+
+**Off the release disk, offered by Packages** (if R1-9 gives strangers a
+server):
+
+- **Flight** and **Quake III**. On lavapipe, which is what QEMU and every
+  non-Intel GPU get, Flight takes 85 to 89 ms a frame (`state.md`, 0.12.34):
+  a slideshow on the first impression of a "fast" system.
+- **Super Nintendo**, which has no ROMs to play.
+- **Quake III's data** cannot ship. Its paks are commercial.
+
+**Game data** (question 11): `doom1.wad` and Quake's `pak0.pak` are
+shareware. If their terms allow it, and they appear to, Doom and Quake can
+ship playable. Otherwise both open to the missing-file window `uireview.md`
+asks for.
+
+**Menu items that do nothing**:
+
+- Drives' **Format…** and **New partition…** are drawn disabled
+  (`drives.lua:300-301`). `uireview.md`'s rule is to hide what is not built.
+- JetSki's **Print…**, **Page source** and **History** are disabled in its
+  menu (`uireview.md`, `menu.lua:136-144`).
+
+**One stale record**: `apps-review.md` says Write's W4 to W7 controls are
+drawn greyed (`writer.lua:37`). The code now has tables, text boxes, shapes,
+charts and comments (W5 to W7d). The review row is out of date and should
+be corrected when R5 lands.
+
+---
+
+## 4. Improve
+
+- **Text Editor**, checked in `texteditor.lua:535-559`:
+  - **Control-I does not make italic.** It arrives as Tab (roadmap line
+    242), so Italic is only in the menu, with no shortcut shown. It is
+    fixed by R1-5's K2.
+  - **Tab and Shift-Tab do not indent a list item.** Nothing handles them.
+  - **Control-click does not open a link.** There is no click handler for
+    links.
+  - **Closing loses unsaved changes** (R1-8).
+- **Kosmos Write**: closing loses changes (R1-8). Copy and paste as R1-7.
+  Beyond that, its gaps need an hour of use to find. Nothing in this review
+  found one in the code.
+- **Mail**: its HTML is still NetSurf's parsing stack. `mailweb.md` W1 and
+  W2 are built, and half of W4. Finishing W4 means one engine for the web
+  and for mail. Also check that a stranger can sign in to Gmail and
+  Outlook. Both want an app password or OAuth2, and OAuth2 is not built
+  (unverified).
+- **JetSki**: the daily driver's (3), meaning print, session restore,
+  suggestions and History's list (agreed, `jetskihistory.html`). For
+  Release 1, at least the menu's disabled items built or hidden.
+- **Network window**: today an Ethernet and a VPN page. It gains Wi-Fi
+  (R1-3, W9).
+- **Xavier**: on lavapipe it is slow, and a model is a 1.6 GB download
+  before the first answer. The window should say both before the
+  download starts.
+- **Drives**: writing (R1-10), and Eject.
+- **System Benchmark**: either measure every core and the disk, or leave
+  the menu.
+- **Packages**: P4 (the powers a package asks for) before strangers install
+  from a server.
+- **Search**: the launcher pad finds applications only. `search.md` is
+  agreed and not built. File names (its first steps) would be good in
+  Release 1. Contents can wait.
+- **Servers**: kept. Every server is off in a release, and its page says
+  what turning one on exposes.
+- **The first start on a laptop**: what closing the lid does today is
+  unverified. With no AML interpreter (`hal/pc/acpi.c`: "No AML") there is
+  no S3 and no lid event. At least the screen should not stay lit with the
+  lid shut, and the known-limits page should say so.
+
+---
+
+## 5. Parked until after Release 1
+
+**All 3D and GPU work**, as Diego said:
+
+- `apps-review.md` **R6** (GPU Fractal on Vulkan compute), **R7**
+  (Cafesa3D's viewport and tracer on Vulkan), **R8** (Solar System on the
+  GPU) and **R9** (a Vulkan showcase).
+- **Cafesa3D** in every respect. **Flight**, every F-step after F12.
+  **Quake III**, beyond keeping it building.
+- **G4** (GL on Zink) and G8 (QuakeSpasm).
+- `vkcube` as an application.
+- GPU composing (`rendering.md` R3).
+- The M700's 2D on its GPU (`m700-2d.md`), video in hardware
+  (`m700-gpu.md`), the render farm.
+- Vulkan on the Mac Pro's AMD GPU.
+- The LLM engine's speed work.
+
+**Other designs, agreed or not, that a first release does not need:**
+
+- **Several people on one machine** (`multiuser.md`).
+- **The installer** (`installer.md`). A stick with `/Home` in its own
+  partition is how Release 1 is tried (question 15).
+- **Android** A2 onwards, and **Sandboxes'** further steps.
+- **The media graph** G4 to G8, the **Screen Recorder**, and **Remote
+  Screen**.
+- **Sheets, Present** and **Kosmos Paint**.
+- **Corona**, the **screensaver** S1 to S6 (it is `state.md`'s next item,
+  and should wait), and the **SVG icons** question.
+- **Sleep, the touchpad on I2C-HID, and an AML interpreter** behind both,
+  unless question 6 says laptops are a Release 1 target.
+- **The VPN's** further steps, **SMB's** further steps, **Tor**, and
+  **JetSki's** fingerprinting work (P4).
+- **ARM releases**, the Pi 5, LuaJIT, the scheduler redesign, and the Graph
+  Kit.
+- **The Book's PDF**, and the website's film beyond what the release page
+  needs.
+
+---
+
+## 6. The order of work
+
+**Phase 0: decisions and the tidy-up** (now):
+
+- Diego answers section 7.
+- The UI review is finished (R1-11).
+- `apps-review.md` R5's merges, and the hiding in section 3.
+- R1-8, closing without loss.
+- No new designs start except Wi-Fi's.
+
+**Phase 1: what every application stands on**:
+
+- R1-5 keys K1 to K3.
+- R1-6 time T2 to T5.
+- R1-7 clipboard C1 to C4.
+- W1, the firmware package.
+- `docs/wifi.md`, `wifi.html` and its diagram, for Diego to agree.
+
+**Phase 2: Wi-Fi in QEMU, Bluetooth in `btsim`.** The main session builds
+W2 (the second card in the stack), W3 and W6 (station and simulated access
+point), and W4 (WPA2) until `x86-wifi` passes. Two lanes work beside it,
+each with fixed files and its own host test:
+
+- the `rtl8xxxu` driver (`user/drivers/net/rtlwifi*` and its decode test);
+- B5, Classic HID in `btsim` (`user/drivers/bluetooth/*`).
+
+**Phase 3: real radios**:
+
+- W7 on the M700 with Diego's dongle, then the Mac Pro.
+- W9, the Wi-Fi page and indicator.
+- B3's firmware on a Realtek dongle, then the T14's Intel.
+- B6 and B7 with the Bluetooth app.
+- The rest of the clipboard, C5 to C8.
+
+**Phase 4: breadth**:
+
+- R1-2: `r8169`, an AMD machine, KVM and WHPX.
+- R1-9, packages for strangers.
+- R1-10, writing to sticks.
+- W8 Intel and W5 WPA3, as question 2 and question 3 decide.
+
+**Phase 5: the release candidate**:
+
+- R1-12: stress, an hour of use per application, a crash log.
+- R1-1: the first-start sheet's rows, the known-limits page, the three
+  downloads, and the website.
+- Candidates go out as `-development` builds. Release 1 is the one Diego
+  calls stable, renamed with its bytes unchanged.
+
+---
+
+## 7. Questions for Diego
+
+1. **Which Wi-Fi hardware first?** *Recommended: the USB dongle family
+   (`rtl8xxxu`), with your RTL8192FU and TL-WN725N.* It works on the M700,
+   the Mac Pro and any stranger's PC, it reuses the USB driver that already
+   runs, and the stack it forces us to write is the one Intel needs too.
+2. **Intel's AX200-AX211 in Release 1, or in 1.1?** *Recommended: in
+   Release 1 only if a laptop is one of the machines it is shown on (the
+   T14).* It is the biggest single driver here (XL). If Release 1 is shown
+   on desktops and QEMU, it comes straight after.
+3. **WPA3-only networks?** *Recommended: WPA2 and mixed WPA2/WPA3 networks
+   in Release 1 (W4); SAE (W5) as the last Wi-Fi step, in if it is ready.*
+   Few home networks are WPA3-only today.
+4. **x86-64 only?** *Recommended: yes.* JetSki is x86-64 only, the suites
+   are x86-64 only since 8 October, and the website already says so.
+5. **Which machines does Release 1 support?** *Recommended: QEMU on Mac,
+   Windows and Linux; UEFI x86-64 PCs from about 2015 with Secure Boot off;
+   with a tested list naming the M700, the T14, the Mac Pro 2013 and at
+   least two PCs we have never booted, one of them AMD.*
+6. **Are laptops a target: touchpad and sleep?** *Recommended: not in
+   Release 1.* Both need an AML interpreter (`acpi.c` has none), which is
+   XL. A laptop works with its TrackPoint or a USB or Bluetooth mouse, and
+   the known-limits page says so. If you want laptops, uACPI (MIT) in a
+   process of its own is the route to assess.
+7. **Bluetooth headphones (B8) in Release 1?** *Recommended: after.*
+   Keyboards and mice are what you asked for. A2DP is another L on top of
+   the Classic stack, and the media graph will change how outputs work.
+8. **Buy a Bluetooth dongle for the M700 (a TP-Link UB500, RTL8761B)?**
+   *Recommended: yes.* B3 has waited on a T14 boot since October. A dongle
+   puts Bluetooth on the daily machine, and on any PC a stranger has.
+9. **Firmware files from `linux-firmware` on the release disk?**
+   *Recommended: yes, as a package with each licence file beside it, and
+   `drivers.md` §5's sentence about Intel corrected after checking
+   `LICENCE.iwlwifi_firmware`.* Without them neither Wi-Fi nor Bluetooth
+   starts.
+10. **Where do strangers get packages?** *Recommended: a signed, static
+    package index on GitHub (Releases or Pages), over HTTPS. Everything
+    Release 1 promises is already on its disk, and Packages offers only
+    extras such as Flight and Quake III.*
+11. **Ship Doom's and Quake's shareware data?** *Recommended: yes, if the
+    shareware terms allow redistribution, which they appear to; check the
+    text first.* Quake III's paks never ship. Super Nintendo stays off the
+    release disk.
+12. **QEMU on Apple Silicon Macs is emulated x86-64 and slow. What do we
+    say?** *Recommended: say it plainly on the download page, and point to
+    the stick for speed.* An AArch64 QEMU release under `hvf` is the real
+    answer, but `hvf` does not boot Kosmos with this Mac's QEMU 11.1.1, and
+    JetSki is x86-64 only. That is for after Release 1.
+13. **Reader: merged into Text Editor (apps-review R5) or kept with an empty
+    state (uireview)?** *Recommended: merged.* One application for `.md` is
+    simpler, and R3 already made Text Editor the only one that opens it.
+14. **Sandboxes, Linux and Automations in Release 1?** *Recommended: hidden
+    in the release, still in development builds.* Sandboxes cannot run in a
+    QEMU release, nothing tests them on x86-64, and Automations needs A5's
+    consent first.
+15. **The installer in Release 1?** *Recommended: no.* A stick with `/Home`
+    on it is how people try it. I1 to I13 follow once Release 1 is out.
+16. **The ten time decisions in `timesync.md`?** *Recommended: as
+    recommended there,* with the zone from location on by default and the
+    service named on the page.
+17. **The three writing decisions in `drivewrite.md`?** *Recommended: A, A
+    and A, as written there.*
+18. **What is Release 1 called?** *Recommended: Kosmos 1.0.0, the major bump
+    made on the build you call stable. Candidates before it are 0.13.x,
+    starting the day this roadmap is agreed.*

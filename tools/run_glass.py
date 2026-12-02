@@ -3,18 +3,18 @@
 """Liquid Glass's wallpaper glass (`docs/astra.md`, Liquid Glass LG2), on
 one machine.
 
-The desktop started in Night, the glass look (Liquid Glass Night until 1
-December 2026), with a carried wallpaper, and a program at login choosing
-Endeavour and then Night again, as Appearance does:
+The desktop started in Glass - a person's own look, Night's colours and
+glass, written into the Themes folder since Night went on 1 December 2026 - with a carried wallpaper, and a program at login choosing
+Endeavour and then Glass again, as Appearance does:
 
-  - the desktop wears Night, its wallpaper placed;
+  - the desktop wears Glass, its wallpaper placed;
   - the wallpaper's glass is made once, the size of the picture as shown -
     the screen's when it fills it, its own when it is larger - in three passes
     whose reach is the look's `glass_blur` - 24 points, so 8 a pass at
     100% - and in less than a few seconds even under TCG;
   - Endeavour, which is not glass, gives the glass back;
-  - Night, which is, makes it again;
-  - the dock, in Night, frosted: a row of its ground above
+  - Glass, which is, makes it again;
+  - the dock, in Glass, frosted: a row of its ground above
     its icons far smoother than the wallpaper's row just above the dock;
   - a notification's banner frosted the same way: a row of its card above
     its words far smoother than the wallpaper's row just under the banners;
@@ -57,6 +57,50 @@ import run_screenshot as R                                  # noqa: E402
 
 CHECKS = 18
 
+# **The glass look the desktop starts in**, written into a person's own
+# Themes folder (`themes.lua`) before the desktop starts. Night was the one
+# look that shipped with glass windows and a lit rim, and went on 1 December
+# 2026 (Diego: "i think we should just stick with 5 themes", "remove night
+# theme"); the window manager's glass windows stay a thing a look can ask
+# for, and this is the look that asks, Night's colours and glass as it was.
+GLASS_LOOK = (
+    "name = glass\n"
+    "desktop = #111a33\n"
+    "window = #1d2238\n"
+    "raised = #272d47\n"
+    "sunken = #161a2d\n"
+    "line = #0b0e1a\n"
+    "line_soft = #2f3552\n"
+    "track = #3a405e\n"
+    "swatch = #a8c7fa\n"
+    "edge_light = #343b5a\n"
+    "edge_dark = #0b0e1a\n"
+    "text = #eef0fa\n"
+    "text_dim = #aab1c9\n"
+    "text_on = #0a1b38\n"
+    "tab = #f2a93b\n"
+    "tab_idle = #262b44\n"
+    "tab_text = #2a1703\n"
+    "strip = #1a1f35\n"
+    "strip_text = #eef0fa\n"
+    "desktop_text = #ffffff\n"
+    "console = #0d1020\n"
+    "console_text = #d6dae0\n"
+    "accent = #a8c7fa\n"
+    "good = #6dd58c\n"
+    "bad = #ffb4ab\n"
+    "ring = #a8c7fa\n"
+    "stamp = #3a4a6e\n"
+    "glass = frosted\n"
+    "glass_tint = #6616182c\n"
+    "glass_blur = 24\n"
+    "bevel = 12\n"
+    "refraction = 60\n"
+    "split = 20\n"
+    "specular = 60\n"
+    "rim_front = #ffc878\n"
+)
+
 SWAP = r'''
 local theme = use("/Kosmos/Libraries/theme.lua")
 local themes = use("/Kosmos/Libraries/themes.lua")
@@ -73,7 +117,7 @@ local function send(name)
 end
 
 send("endeavour")
-send("night")
+send("glass")
 '''
 
 # A banner, in a script of its own: the two in one typed line are past what
@@ -204,19 +248,20 @@ def frosted(guest, what, row, x0, x1, inside_y, above_y, most, fails, beside=Non
 
 
 def rims_said(guest, mark, dockat, fails):
-    """LG4's rims on the floating surfaces: the dock and a banner each told
-    the window manager where their glass is, so the scene bends and lights
-    a rim there - the dock's the whole pill, the dock's own size, and the
-    banner's its card, inside its margin (`tools/test_draw.c` holds what
-    the scene draws from it)."""
+    """LG4's rims on the floating surfaces: a banner told the window manager
+    where its glass is, so the scene bends and lights a rim there - its
+    card, inside its margin (`tools/test_draw.c` holds what the scene draws
+    from it). The dock says none: it is frosted and tinted as a panel is,
+    and not bent (Diego, 1 December 2026: "i wanted that same effect on the
+    dock"), so no line gives it a shape."""
     seen = guest.seen[mark:]
     pill = re.findall(r"wm: Deskbar's glass at (\d+),(\d+) (\d+)x(\d+), round (\d+)", seen)
     card = re.findall(r"wm: Notifications's glass at (\d+),(\d+) (\d+)x(\d+), round (\d+)", seen)
     print("rims: the dock's %r, a banner's %r" % (pill[-1:], card[-1:]))
     w, h = (int(dockat.group(3)), int(dockat.group(4))) if dockat else (None, None)
-    if not (pill and int(pill[-1][0]) == 0 and int(pill[-1][1]) == 0
-            and (int(pill[-1][2]), int(pill[-1][3])) == (w, h) and int(pill[-1][4]) > 0):
-        fails.append("the dock did not say its glass is its whole pill, %r by %r: %r"
+    if pill and int(pill[-1][4]) > 0:
+        fails.append("the dock said a round rim, which the scene bends and lights, "
+                     "where it is frosted glass with none (%r by %r): %r"
                      % (w, h, pill[-1:]))
     if not (card and int(card[-1][0]) > 0 and int(card[-1][1]) > 0 and int(card[-1][4]) > 0):
         fails.append("a banner did not say its glass is its card, inside its margin: %r" % card[-1:])
@@ -578,8 +623,13 @@ def run(fails):
     try:
         guest.wait_for_line("kosmos> ", "the prompt")
         mark = len(guest.seen)
+        guest.type('local f = use("/Kosmos/Libraries/files.lua") f.make_folder("/Home/Preferences/Themes") '
+                   'print("GLASSLOOK", fs.write("/Home/Preferences/Themes/Glass.theme", %s))'
+                   % lua_string(GLASS_LOOK))
+        guest.wait_for_line("GLASSLOOK", "the glass look, a person's own", mark)
+        mark = len(guest.seen)
         guest.type('print("PREFS", fs.write("/Temporary/glassswap.lua", %s), '
-                   'fs.write("/Home/Preferences/appearance", { palette = "night", '
+                   'fs.write("/Home/Preferences/appearance", { palette = "glass", '
                    'wallpaper = "test-texture.jpg", wallpaper_fit = "fill", '
                    'bar = "dock", dock = "floating" }), '
                    'fs.write("/Home/Preferences/startup", { items = { "/Temporary/glassswap.lua", '
@@ -602,8 +652,8 @@ def run(fails):
         made = line(guest, r"wm: the wallpaper's glass, (\d+)x(\d+), three passes at (\d+), "
                            r"in (\d+) ms", mark, 60)
         dockat = line(guest, r"wm: window Deskbar at (-?\d+),(-?\d+) (\d+)x(\d+)", mark, 60)
-        swapped = line(guest, r"GLASSSWAP night (\S+)", mark, 60)
-        # The dock looked at in the look the program left - Night, glass
+        swapped = line(guest, r"GLASSSWAP glass (\S+)", mark, 60)
+        # The dock looked at in the look the program left - Glass, glass
         # again - once its glass is made and the dock redrawn.
         line(guest, r"wm: the wallpaper's glass given back[\s\S]*wm: the wallpaper's glass, ",
              mark, 30)
@@ -637,8 +687,8 @@ def run(fails):
         seen = guest.seen[mark:]
         print("glass: " + "; ".join(re.findall(r"wm: (the wallpaper[^\r\n]*)", seen)))
 
-        if not re.search(r"wm: theme night\b", seen):
-            fails.append("the desktop did not start in Night")
+        if not re.search(r"wm: theme glass\b", seen):
+            fails.append("the desktop did not start in the glass look")
         placed = re.search(r"wm: the wallpaper, (\d+)x(\d+), (fills the screen|at its own size)", seen)
 
         if not placed:
@@ -668,7 +718,7 @@ def run(fails):
             fails.append("Endeavour, which is not glass, did not give the glass back: %r, %r"
                          % (swapped and swapped.group(0), back and back.group(0)))
         elif not re.search(r"wm: the wallpaper's glass, \d+x\d+, three passes", after[back.end():]):
-            fails.append("Night did not make the glass again")
+            fails.append("the glass look did not make the glass again")
 
         broke = re.search(r" died: |\.lua:\d+: [^\n]*(attempt to|expected)|stack traceback", seen)
 
@@ -697,10 +747,10 @@ def main():
             print("  | " + l)
         return 1
 
-    print("PASS: %d checks on the wallpaper's glass (the desktop in Night, its "
+    print("PASS: %d checks on the wallpaper's glass (the desktop in a glass look of a person's own, its "
           "wallpaper placed; the glass made the picture's size, three passes "
           "at the look's reach; given back for Endeavour and made again for "
-          "Night; the dock, a banner, a window and a menu frosted; a window's rim lit from the upper left, warm in front; live glass over About under the dock, and the same blur over the wallpaper; nothing stopped)." % CHECKS)
+          "the glass look; the dock, a banner, a window and a menu frosted; a window's rim lit from the upper left, warm in front; live glass over About under the dock, and the same blur over the wallpaper; nothing stopped)." % CHECKS)
     return 0
 
 

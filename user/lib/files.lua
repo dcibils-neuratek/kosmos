@@ -718,6 +718,34 @@ local BY_PATH = {
 -- is drawn. It also means an icon is decoded once for the whole desktop
 -- rather than once per application that shows it.
 --
+--
+-- **The picture a program says it has**, by its path: the attribute the
+-- image's own programs carry, or the `kosmos: icon` line of one on a disk.
+-- Remembered, since a header does not change while the machine runs and
+-- this is asked whenever an icon is drawn. "app" when it says none.
+--
+local program_icons = {}
+
+function files.program_icon(program)
+  if type(program) ~= "string" or program == "" then return "app" end
+
+  local known = program_icons[program]
+
+  if known then return known end
+
+  local attrs = fs.getattr(program)
+  local icon = attrs and attrs.icon
+
+  if attrs and (icon == nil or icon == "") then
+    icon = use("/Kosmos/Libraries/filetypes.lua").declared(fs.read(program), "icon")
+  end
+
+  icon = tostring(icon or "")
+  known = icon:match("^[%l%d%-]+$") and icon or "app"
+  program_icons[program] = known
+  return known
+end
+
 function files.icon(g, x, y, entry, path, size)
   local name
 
@@ -732,9 +760,21 @@ function files.icon(g, x, y, entry, path, size)
     -- file this can look at. Only the shape of an asset's name is taken;
     -- anything else gets the generic application rather than a request for
     -- a picture that is not there.
+    --
+    -- **A launcher made before 0.12.183 names a Haiku picture** -
+    -- `Device_Harddisk`, `Misc_Book` - and those went with the Haiku set,
+    -- so it drew nothing (Diego, 1 December 2026: "why does some apps in
+    -- the desktop on m700 dont have an icon?"). Every Kosmos picture's name
+    -- is lower case, and one that is not is taken from the program the
+    -- launcher starts instead: its header, as the dock and the menu read it.
+    --
     local said = tostring(entry.attrs and entry.attrs.icon or "")
 
-    name = said:match("^[%w_%-]+$") and said or "app"
+    if said:match("^[%l%d%-]+$") then
+      name = said
+    else
+      name = files.program_icon(entry.attrs and entry.attrs.program)
+    end
   else
     -- The type its attributes give first, as `filetypes.kind_of` reads
     -- it, and then its name's extension.

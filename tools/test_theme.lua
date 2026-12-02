@@ -147,7 +147,10 @@ end
 -- with Liquid Glass Night renamed Night. Amethyst, Classic, Ember, Liquid
 -- Glass, the old Night, Plex, Plex Night and Sakura went.
 --
-check(#themes.order == 6, "there are " .. #themes.order .. " looks, not six")
+-- **Five since the same evening**: "i think we should just stick with 5
+-- themes", "remove night theme".
+--
+check(#themes.order == 5, "there are " .. #themes.order .. " looks, not five")
 
 for _, name in ipairs(themes.order) do
   local p = theme.read(themes[name], "dark")
@@ -173,11 +176,25 @@ for _, name in ipairs(themes.order) do
         name .. "'s title words are too close to its focused tab to read")
 end
 
--- 2b. The glass (`docs/astra.md`, *Liquid Glass*, LG1): Night, the glass
--- look left, says every glass key, within its range; every other look is not
--- glass, and says so with noughts rather than by leaving the keys out.
+-- 2b. The glass (`docs/astra.md`, *Liquid Glass*, LG1). No look that ships
+-- has glass windows since Night went on 1 December 2026; Starlight's floating
+-- surfaces are glass, and every other look is not, and says so with noughts
+-- rather than by leaving the keys out. The glass windows and the rim stay a
+-- thing a look may ask for - a person's own - and `GLASS` below is one,
+-- Night's glass as it was, which the checks after it apply.
+local GLASS = [[
+glass = frosted
+glass_tint = #6616182c
+glass_blur = 24
+bevel = 12
+refraction = 60
+split = 20
+specular = 60
+rim_front = #ffc878
+]]
+
 do
-  local glassy = { night = true }
+  local glassy = {}
   -- Starlight's nebula glass (S3): its floating surfaces glass, its
   -- windows not, no rim, and the gradient, the dust and the horizon.
   local nebula = { starlight = true }
@@ -247,16 +264,16 @@ glass_windows = maybe
         "glass_windows = maybe was told as: " .. tostring(said[7]))
 
   -- Applied after a glass look, a look without glass is not glass.
-  theme.apply(theme.read(themes.night, "dark"))
-  check(theme.glass == "frosted" and theme.bevel > 0, "Night applied is not glass")
-  check(theme.glassy(), "Night applied is not glassy")
-  check(theme.glass_window(), "Night's windows are not glass")
+  theme.apply(theme.read(GLASS, "dark"))
+  check(theme.glass == "frosted" and theme.bevel > 0, "a glass look applied is not glass")
+  check(theme.glassy(), "a glass look applied is not glassy")
+  check(theme.glass_window(), "a glass look's windows are not glass")
   theme.apply(theme.read(themes.starlight, "dark"))
   check(theme.glassy() and not theme.glass_window(),
         "Starlight applied is not glass, or its windows are")
-  theme.apply(theme.read(themes.night, "dark"))
+  theme.apply(theme.read(GLASS, "dark"))
   check(theme.glass_window() and theme.horizon == 0 and theme.grain == 0,
-        "Night after Starlight kept its windows solid or its nebula")
+        "a glass look after Starlight kept its windows solid or its nebula")
 
   -- A window's glass: the tint's colour, its alpha halfway to opaque.
   local ground = theme.glass_ground()
@@ -265,16 +282,16 @@ glass_windows = maybe
         and math.abs(a - (ta + 255) / 2) <= 1,
         ("a window's glass is %08x over a tint of %08x"):format(ground, theme.glass_tint))
   theme.apply(theme.read(themes.endeavour, "dark"))
-  check(not theme.glassy(), "Endeavour after Night is glassy")
+  check(not theme.glassy(), "Endeavour after a glass look is glassy")
   check(theme.glass == "none" and theme.bevel == 0 and theme.glass_tint == 0,
-        "Endeavour after Night kept its glass: " .. tostring(theme.glass))
+        "Endeavour after a glass look kept its glass: " .. tostring(theme.glass))
   -- The plate, the star and the cut went with the Starlight desktop on 29
   -- November 2026: a look that still says one is told it has no such token.
   theme.style = nil
   local _, told = theme.read("star = yes\nplate = yes\ncut = no\n", "dark")
   check(#told == 3 and (told[1] or ""):find("no token called", 1, true),
         "a look saying star, plate and cut was told as: " .. table.concat(told, "; "))
-  theme.apply(theme.read(themes.night, "dark"))
+  theme.apply(theme.read(GLASS, "dark"))
 
   -- A panel - a sidebar, a foot - is derived for every look, the same
   -- thousandths from its window to its soft line that the panels each
@@ -284,7 +301,7 @@ glass_windows = maybe
     check(theme.panel == theme.mix(theme.window, theme.line_soft, 330),
           name .. "'s panel is " .. ("%08x"):format(theme.panel or 0))
   end
-  theme.apply(theme.read(themes.night, "dark"))
+  theme.apply(theme.read(GLASS, "dark"))
 
   -- A built-in palette is not glass because the look before it was.
   theme.apply("dark")
@@ -426,10 +443,10 @@ do
   -- other process given a look's palette: `STYLE_NONE`, whatever came
   -- before.
   theme.style = nil
-  theme.apply(theme.read(themes.night, "dark"))
+  theme.apply(theme.read(themes.starlight, "dark"))
   check(theme.metrics.corner == 10 and theme.metrics.shadow == theme.SHADOW
         and theme.flat == false and theme.title_bars == true,
-        ("Night with no desktop: corner %s, shadow %s, flat %s, title bars %s"):format(
+        ("Starlight with no desktop: corner %s, shadow %s, flat %s, title bars %s"):format(
           tostring(theme.metrics.corner), tostring(theme.metrics.shadow),
           tostring(theme.flat), tostring(theme.title_bars)))
 
@@ -457,7 +474,7 @@ do
     end
     if d then
       theme.wear(d)
-      for _, look in ipairs({ "night", "studio", "endeavour", "meadow" }) do
+      for _, look in ipairs({ "starlight", "studio", "endeavour", "meadow" }) do
         theme.apply(theme.read(themes[look], "dark"))
         for k, v in pairs(w) do
           check(theme[k] == v, ("%s in %s: %s is %s, not %s"):format(
@@ -506,7 +523,7 @@ do
   local was_use, was_fs = use, fs
   local folder = "/Home/Preferences/Themes"
   local files = {
-    ["Night.theme"] = "desktop = #123456\n",
+    ["Aurora.theme"] = "desktop = #123456\n",
     ["Studio.theme"] = "desktop = #654321\n",
     ["My Night.theme"] = "desktop = #abcdef\n",
     ["notes.txt"] = "not a look",
@@ -539,14 +556,14 @@ do
         and own.titles.mynight == "My Night",
         "My Night.theme is not one more look, last, called My Night: "
         .. table.concat(own.order, " "))
-  check(own.file("night") == folder .. "/Night.theme" and own.night == files["Night.theme"]
-        and own.titles.night == "Night" and own.own("night"),
-        "Night.theme in the folder is not Night: " .. tostring(own.file("night")))
+  check(own.file("aurora") == folder .. "/Aurora.theme" and own.aurora == files["Aurora.theme"]
+        and own.titles.aurora == "Aurora" and own.own("aurora"),
+        "Aurora.theme in the folder is not Aurora: " .. tostring(own.file("aurora")))
   check(own.file("studio") == folder .. "/Studio.theme"
         and own.studio == files["Studio.theme"],
         "Studio.theme in the folder is not Studio: " .. tostring(own.file("studio")))
-  check(own.file("aurora") == "/Kosmos/Themes/Aurora.theme" and not own.own("aurora"),
-        "Aurora, which nobody copied, is not the system's: " .. tostring(own.file("aurora")))
+  check(own.file("meadow") == "/Kosmos/Themes/Meadow.theme" and not own.own("meadow"),
+        "Meadow, which nobody copied, is not the system's: " .. tostring(own.file("meadow")))
   check(own.order[1] == themes.order[1], "the default moved: " .. tostring(own.order[1]))
 
   local p = theme.read(own.mynight, "dark")

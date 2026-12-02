@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-"""The desktop at the M700's size: the Deskbar as a dock, in the Night look
+"""The desktop at the M700's size: the Deskbar as a dock, in the Starlight look
 (`roadmap.md`, a dock at the bottom), and the wallpaper filling the screen.
 
 Diego, 3 October 2026: "an appearance setting to place the taskbar on the
 bottom center and replicate as mich as possible the design language of
 googlebook", drawn in `docs/dock.html` and agreed - two settings, the dock
 floating by default and the whole width as the other, a strip at the top,
-the look named Night. One boot, driven over Telnet and by QEMU's pointer:
+the look named Starlight (Night until 1 December 2026). One boot, driven over Telnet and by QEMU's pointer:
 
-  1. Night applied, and the bar moved to the bottom the way Preferences
+  1. Starlight applied, and the bar moved to the bottom the way Preferences
      moves it - a write to `/Running/Deskbar/bar` - which is answered
      rather than refused by a Deskbar on its way out, and starts a new one
      that does not open the login items a second time; the same place
@@ -96,7 +96,7 @@ PAD = 10            # `dock.PAD`: the Kosmos button's distance from the end
 LOOK = ('local ui = use("/Kosmos/Libraries/ui.lua")\n'
         'local th = ui.theme\n'
         'local shipped = use("/Kosmos/Libraries/themes.lua")\n'
-        'local look = th.read(shipped.night, "dark")\n'
+        'local look = th.read(shipped.starlight, "dark")\n'
         'local c = {}\n'
         'for _, k in ipairs(th.tokens) do c[k] = look[k] end\n'
         'local r = fs.send("/Running/wm", { type = "theme", palette = c, fonts = look.fonts })\n'
@@ -159,7 +159,7 @@ CLOSE = ('local r = use("/Kosmos/Libraries/wmproto.lua").windows()\n'
 # The windows the desktop opens at boot that can sit behind the dock - System
 # Monitor and the Log - closed before its pill is sampled: where each lands
 # depends on which opened first, and on 1 December System Monitor under the
-# dock's right end, in Night's window colour, made 0% and 100% read alike.
+# dock's right end, in Night's window colour (the look it was in then), made 0% and 100% read alike.
 BEHIND = ('local r = use("/Kosmos/Libraries/wmproto.lua").windows()\n'
           'for _, w in ipairs(r and r.windows or {}) do\n'
           '  if w.title == "System Monitor" or w.title == "Log" then\n'
@@ -1085,7 +1085,7 @@ def main():
     seen = guest.seen
 
     if "LOOK true" not in said.get("look", ""):
-        fails.append("Night was not applied: %r" % said.get("look"))
+        fails.append("Starlight was not applied: %r" % said.get("look"))
 
     if seen.count(" at login") != 1:
         fails.append("the login items were opened %d times, not once"
@@ -1343,7 +1343,7 @@ def main():
                          "the new height - its sidebar's ground near the new bottom "
                          "%r, near the old %r: %r" % (g1, g0, said.get("prefs resized")))
 
-        desk = (0x11, 0x1a, 0x33)                    # Night's desktop (Liquid Glass Night until 1 December 2026)
+        desk = (0x0b, 0x0c, 0x1f)                    # Starlight's desktop (Night until it went on 1 December 2026)
 
         if "WALL true" not in said.get("wall", "") \
            or "fills the screen from 1290x1080 of it" not in seen \
@@ -1458,7 +1458,7 @@ def main():
 
         return 1
 
-    floating = ("the Deskbar as a dock, in Night (the look applied; "
+    floating = ("the Deskbar as a dock, in Starlight (the look applied; "
                 "the write moving the bar answered, and the same place asked "
                 "for again starting nothing; the login items opened once; the "
                 "strip across the top; the dock centred %d above the edge; a "

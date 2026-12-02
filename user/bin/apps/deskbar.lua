@@ -1748,11 +1748,36 @@ if DOCKED then
   -- `absent`, below, on the dock's clock.
   local offered_pin = {}
 
+  --
+  -- **An installed application's pin draws as itself.** `programs` holds
+  -- what `/Kosmos/Apps` serves as files; Music and JetSki are folders there,
+  -- installed on the disk, so their pins had no picture and drew as "app"
+  -- (Diego, 1 December 2026: "why does some apps in the desktop on m700
+  -- dont have an icon?"). Such a pin's program is found as a launch finds
+  -- it, and its header read by `picture`, which remembers it.
+  --
+  local found = {}                -- name -> true once it was
+  local pin_icon = {}               -- name -> an installed pin's picture
+
   local function pinned_icon(name)
     local attrs = programs[name]
     local p = offered_pin[name]
 
-    return attrs and attrs.icon or (p and p.icon ~= "" and p.icon) or nil
+    if attrs and attrs.icon then return attrs.icon end
+    if pin_icon[name] then return pin_icon[name] end
+
+    -- Asked once the dock has found the pin there (`look_for_pins`), so a
+    -- missing program is not asked after on every pass.
+    if found[name] then
+      local ok, path = pcall(fs.program, name)
+      local icon = ok and type(path) == "string" and picture(path) or "app"
+
+      pin_icon[name] = icon
+
+      if icon ~= "app" then return icon end
+    end
+
+    return (p and p.icon ~= "" and p.icon) or nil
   end
 
   --
@@ -1769,7 +1794,6 @@ if DOCKED then
   -- dropped: the pin may be to something on a stick not in yet.
   --
   local absent = {}               -- name -> true while its program is not there
-  local found = {}                -- name -> true once it was
   local absent_asked = nil        -- when the pins were last looked for
 
   local function look_for_pins()
@@ -1780,7 +1804,9 @@ if DOCKED then
         local ok, path = pcall(fs.program, name)
         local there = ok and path and fs.getattr(path) ~= nil
 
-        if there then found[name] = true end
+        -- Found is a picture to look up again: an installed pin's own
+        -- (`pinned_icon`) once it is known to be there.
+        if there then found[name] = true; changed = true end
 
         -- **Not here, and offered** (P6): drawn with its arrow, and a
         -- press installs it - the window manager does, from a launch.
@@ -1918,14 +1944,24 @@ if DOCKED then
       g:fill_round(x, y, w, h, at(0xffffffff, edge), dock.RADIUS)
       g:fill_round(x + 1, y + 1, w - 2, h - 2, at(ground, fill), dock.RADIUS - 1)
 
-      -- Its glass's shape (LG4), so the window manager bends and lights
-      -- the pill's rim as a glass window's: said only when it changed.
-      if into and theme.glassy() then into:rim(x, y, w, h, dock.RADIUS) end
+      --
+      -- **Frosted, and not bent** (Diego, 1 December 2026: "the theme look
+      -- night has a glass effect in the sidebar in preferences app which i
+      -- like but the dock glass effect is horrible. i wanted that same
+      -- effect on the dock"). The pill said its shape as a glass window's
+      -- rim (LG4), and on a pill sixty points tall Night's bevel, its
+      -- refraction, colour split and highlight bent most of it. A panel in
+      -- a glass look is the tint over the frost, nothing more, and so is
+      -- the dock now: no rim said, which the window manager frosts under
+      -- as it does the dock's glass in every other look.
+      --
+      if into and theme.glassy() then into:rim() end
     else
       g:fill(x, y, w, h, at(ground, fill))
       g:fill(x, y, w, 1, at(0xffffffff, edge))
 
-      -- A strip's glass is square: a shape with no rim to bend (S3).
+      -- A strip's glass is square: a shape with no rim to bend (S3),
+      -- which still draws Starlight's horizon along its top.
       if into and theme.glassy() then into:rim(x, y, w, h, 0) end
     end
   end
