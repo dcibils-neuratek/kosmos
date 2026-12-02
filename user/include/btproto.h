@@ -21,6 +21,9 @@
  *          answered at once, BT_ERR_BUSY while another pairing is under
  *          way. Where it has got to - the passkey to show, the digits
  *          typed, done, or why it failed - is in every reply after.
+ *   FORGET the device at `address` forgotten (B7): its link key dropped
+ *          here and from the keyring, and its link ended if one is up.
+ *          BT_ERR_UNKNOWN when it was neither paired nor connected.
  *
  * **Answered from memory, never from the radio.** What is nearby arrives
  * when it arrives; the stack keeps it, and a request takes what it has
@@ -35,6 +38,7 @@ enum {
     BT_OP_STOP  = 3,
     BT_OP_LIST  = 4,
     BT_OP_PAIR  = 5,
+    BT_OP_FORGET = 6,
 };
 
 enum {
@@ -43,6 +47,7 @@ enum {
     BT_ERR_NONE     = 2,    /* there is no adapter */
     BT_ERR_NOT_READY = 3,   /* the adapter is still being set up, or failed */
     BT_ERR_BUSY     = 4,    /* PAIR: another pairing is under way */
+    BT_ERR_UNKNOWN  = 5,    /* FORGET: not a device this stack knows */
 };
 
 /* Where a pairing has got to: `pairing` in the reply. The stack's
@@ -98,7 +103,7 @@ enum {
 struct bt_request {                 /* 16 bytes */
     uint32_t op;
     uint32_t arg;                   /* SCAN: ms; LIST: the first place */
-    uint8_t  address[6];            /* PAIR: least significant byte first */
+    uint8_t  address[6];            /* PAIR, FORGET: least significant first */
     uint8_t  reserved[2];
 };
 

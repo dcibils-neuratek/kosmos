@@ -274,8 +274,11 @@ QEMU dropped its Bluetooth dongle years ago, and this Mac's QEMU has no
   pages it is let in with no passkey. The keyring is asked by a thread of
   the stack's own, so the stack never waits on it; init starts the stack
   again when it dies, and the USB driver gives the adapter to the new one.
-  `x86-bluetooth` kills the stack and the K380 types again;
-  the Bluetooth app - its mockup `docs/bluetooth.html` and its diagram
+  `x86-bluetooth` kills the stack and the K380 types again. **Forget**
+  followed the same day: `bt forget ADDRESS` drops the key here and from
+  the keyring and ends the link, and the Bluetooth app's Forget button will
+  ask the same door. Still to do in B7: reconnecting on wake, the passkey
+  shown on the desktop, the Bluetooth app - its mockup `docs/bluetooth.html` and its diagram
   `docs/bluetooth-architecture.png` drawn and agreed before it is built -
   This Machine and the devices indicator.
 

@@ -96,8 +96,9 @@ Control-click on a link never built.
   the keyring (`KEY_KIND_BLUETOOTH`, a door for the stack alone, shown in
   Passwords). The stack reads them back on a thread of its own, the
   keeper, so it never waits on the keyring. init restarts the stack, and
-  `xhci.c` gives the adapter to the new one. **NEXT in B7**: Forget, the
-  passkey sheet on the desktop, the Bluetooth app, reconnecting on wake.
+  `xhci.c` gives the adapter to the new one. **Forget** too, the same day
+  (`bt forget`, 18.1099). **NEXT in B7**: the passkey sheet on the
+  desktop, the Bluetooth app, reconnecting on wake.
 - **OPEN, 2 December - the display suites' boot-screen check counts
   lines**: `check_boot_screen` looks for the kernel's blue stage lines in
   a screendump taken at the prompt, and they are one line from scrolling

@@ -538,6 +538,7 @@ struct kept_key {
     uint8_t address[6];
     uint8_t type;
     uint8_t key[CLASSIC_LINK_KEY];
+    bool    forget;                     /* the keep queue: drop it instead */
 };
 
 #define KEEPS_MAX 4u
@@ -558,6 +559,7 @@ static struct {
     unsigned          said;                 /* put, and how it went */
     uint8_t           said_address[KEEPS_MAX][6];
     uint32_t          said_error[KEEPS_MAX];
+    bool              said_forget[KEEPS_MAX];
 } keeper = { .lock = KOSMOS_LOCK_INIT };
 
 static void address_text(char out[18], const uint8_t address[6])
@@ -708,6 +710,48 @@ static uint32_t key_put(const struct kept_key *k)
     return error;
 }
 
+/* One device's key out of the keyring - on the keeper. Its entry is found
+ * by its account, the address, and forgotten by its number; none kept is
+ * as good as forgotten. */
+static uint32_t key_drop(const struct kept_key *k)
+{
+    const struct key_reply *rp = (const struct key_reply *)kout.data;
+    char account[18];
+    uint32_t after = 0;
+
+    address_text(account, k->address);
+
+    for (;;) {
+        uint32_t error = key_ask(KEY_OP_LIST, after, NULL, NULL, NULL);
+
+        if (error == KEY_ERR_NONE) {
+            return 0;                           /* it was not there */
+        }
+        if (error != 0) {
+            return error;
+        }
+
+        after = rp->entry.id;
+
+        if (rp->entry.kind == KEY_KIND_BLUETOOTH
+            && strncmp(rp->entry.account, account, sizeof(account)) == 0) {
+            struct key_request *rq = (struct key_request *)kmsg.data;
+
+            memset(&kmsg, 0, sizeof(kmsg));
+            memset(&kout, 0, sizeof(kout));
+            kmsg.length = sizeof(*rq);
+            rq->op = KEY_OP_FORGET;
+            rq->entry.id = after;
+            rq->entry.kind = KEY_KIND_BLUETOOTH;
+
+            if (kosmos_call(keyring, &kmsg, &kout) != 0 || kout.length < sizeof(*rp)) {
+                return KEY_ERR_SEALED;
+            }
+            return rp->error;
+        }
+    }
+}
+
 /* The keeper: asleep until the loop posts, then every call the loop asked
  * for, one after another, each answer left under the lock. */
 static void keeper_main(unsigned long unused)
@@ -758,12 +802,13 @@ static void keeper_main(unsigned long unused)
             memset(&keeper.keep[keeper.keeps], 0, sizeof(keeper.keep[0]));
             kosmos_unlock(&keeper.lock);
 
-            error = key_put(&k);
+            error = k.forget ? key_drop(&k) : key_put(&k);
 
             kosmos_lock(&keeper.lock);
             if (keeper.said < KEEPS_MAX) {
                 memcpy(keeper.said_address[keeper.said], k.address, 6);
                 keeper.said_error[keeper.said] = error;
+                keeper.said_forget[keeper.said] = k.forget;
                 keeper.said++;
             }
             kosmos_unlock(&keeper.lock);
@@ -793,13 +838,26 @@ static void keys_ask(void)
     keeper_post();
 }
 
-static void key_said(const uint8_t address[6], uint32_t error, struct say_line *line)
+static void key_said(const uint8_t address[6], uint32_t error, bool forget,
+                     struct say_line *line)
 {
     char account[18];
 
     address_text(account, address);
     say_text(line, "bluetooth: ");
     say_text(line, account);
+
+    if (forget) {
+        say_text(line, error == 0 ? ": its key gone from the keyring"
+                       : ": its key still in the keyring (keyring ");
+        if (error != 0) {
+            say_dec(line, error);
+            say_text(line, "); forget it in Passwords");
+        }
+        say_send(console, line);
+        return;
+    }
+
     say_text(line, error == 0 ? ": its key kept in the keyring"
                    : ": its key not kept, so pairing lasts until Kosmos stops (keyring ");
     if (error != 0) {
@@ -829,6 +887,7 @@ static void key_keep(const uint8_t address[6], struct say_line *line)
             memcpy(to->address, address, 6);
             to->type = k->type;
             memcpy(to->key, k->key, CLASSIC_LINK_KEY);
+            to->forget = false;
             queued = true;
         }
         kosmos_unlock(&keeper.lock);
@@ -838,7 +897,35 @@ static void key_keep(const uint8_t address[6], struct say_line *line)
         bt.keeps_out++;
         keeper_post();
     } else {
-        key_said(address, KEY_ERR_SEALED, line);
+        key_said(address, KEY_ERR_SEALED, false, line);
+    }
+}
+
+/* A device forgotten: its entry handed to the keeper to drop. */
+static void key_forget(const uint8_t address[6], struct say_line *line)
+{
+    bool queued = false;
+
+    if (!keeper.running) {
+        return;
+    }
+
+    kosmos_lock(&keeper.lock);
+    if (keeper.keeps < KEEPS_MAX) {
+        struct kept_key *to = &keeper.keep[keeper.keeps++];
+
+        memset(to, 0, sizeof(*to));
+        memcpy(to->address, address, 6);
+        to->forget = true;
+        queued = true;
+    }
+    kosmos_unlock(&keeper.lock);
+
+    if (queued) {
+        bt.keeps_out++;
+        keeper_post();
+    } else {
+        key_said(address, KEY_ERR_SEALED, true, line);
     }
 }
 
@@ -852,6 +939,7 @@ static void keeper_collect(struct say_line *line)
     static struct kept_key got[CLASSIC_KEYS_KEPT];
     uint8_t said_address[KEEPS_MAX][6];
     uint32_t said_error[KEEPS_MAX];
+    bool said_forget[KEEPS_MAX];
     unsigned said, count = 0, added = 0, i;
     bool done, ok = false;
 
@@ -871,11 +959,12 @@ static void keeper_collect(struct say_line *line)
     said = keeper.said;
     memcpy(said_address, keeper.said_address, sizeof(said_address));
     memcpy(said_error, keeper.said_error, sizeof(said_error));
+    memcpy(said_forget, keeper.said_forget, sizeof(said_forget));
     keeper.said = 0;
     kosmos_unlock(&keeper.lock);
 
     for (i = 0; i < said; i++) {
-        key_said(said_address[i], said_error[i], line);
+        key_said(said_address[i], said_error[i], said_forget[i], line);
     }
     bt.keeps_out = bt.keeps_out > said ? bt.keeps_out - said : 0;
 
@@ -1653,6 +1742,29 @@ static void serve(const struct message *msg, uint64_t sender)
             fill_state(&rep);
         }
         break;
+
+    case BT_OP_FORGET: {
+        struct classic_out out;
+        struct say_line line;
+        char text[18];
+
+        classic_out_clear(&out);
+        say_begin(&line);
+
+        if (!classic_forget(&bt.classic, req.address, &out)) {
+            rep.error = BT_ERR_UNKNOWN;
+        } else {
+            address_text(text, req.address);
+            say_text(&line, "bluetooth: ");
+            say_text(&line, text);
+            say_text(&line, " forgotten");
+            say_send(console, &line);
+            apply(&out, &line);
+            key_forget(req.address, &line);
+        }
+        fill_state(&rep);
+        break;
+    }
 
     default:
         rep.error = BT_ERR_REQUEST;

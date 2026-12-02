@@ -270,6 +270,21 @@ static void disconnect(struct classic_link *k, uint8_t reason,
     command(out, HCI_DISCONNECT, p, 3);
 }
 
+bool classic_forget(struct classic *c, const uint8_t address[6],
+                    struct classic_out *out)
+{
+    struct classic_link *k = by_address(c, address);
+    bool had = key_for(c, address) != 0;
+
+    forget_key(c, address);
+
+    if (k != 0 && k->state == CLASSIC_UP) {
+        disconnect(k, 0x13u, out);
+    }
+
+    return had || k != 0;
+}
+
 /* Keys that changed, into `out`. */
 static void keys(struct classic_out *out, const struct usb_key_change *k,
                  unsigned n)

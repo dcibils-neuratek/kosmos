@@ -9,6 +9,7 @@
 --   for _, d in ipairs(bt.devices()) do ... end   -- nearest first
 --   bt.stop()
 --   bt.pair("02:4B:53:00:03:80")   -- a Classic keyboard or mouse (B5)
+--   bt.forget("02:4B:53:00:03:80") -- and let go of it (B7)
 --
 -- `/Devices/bluetooth` speaks a declared struct (`btproto.h`), and this is
 -- the one place in Lua that knows its shape - the Bluetooth app, `bt`,
@@ -54,13 +55,14 @@ local DEVICE = "<c6BBbBI2I4I4c52"
 local DEVICE_SIZE = 72
 local REPLY_SIZE = HEADER_SIZE + 24 * DEVICE_SIZE
 
-local OP = { state = 1, scan = 2, stop = 3, list = 4, pair = 5 }
+local OP = { state = 1, scan = 2, stop = 3, list = 4, pair = 5, forget = 6 }
 
 local ERRORS = {
   [1] = "the Bluetooth stack did not understand that",
   [2] = "there is no Bluetooth adapter",
   [3] = "the Bluetooth adapter is not ready",
   [4] = "another pairing is under way",
+  [5] = "that device is not paired",
 }
 
 -- `btproto.h`'s BT_PAIR_* and BT_WHY_*, in their order.
@@ -230,14 +232,37 @@ end
 -- Pair with the Classic device at `addr` ("02:4B:53:00:03:80"): begun and
 -- answered at once. Where it has got to - the passkey to type on it, the
 -- digits typed, done, or why not - is in `bluetooth.state()` after.
-function bluetooth.pair(addr)
+-- "02:4B:53:00:03:80" as the six bytes the stack takes, least significant
+-- first; nil and why for anything else.
+local function address_bytes(addr)
   local bytes = {}
 
   for h in tostring(addr):gmatch("%x%x") do bytes[#bytes + 1] = tonumber(h, 16) end
   if #bytes ~= 6 then return nil, "an address is six pairs of hex digits" end
 
-  local raw = string.char(bytes[6], bytes[5], bytes[4], bytes[3], bytes[2], bytes[1])
+  return string.char(bytes[6], bytes[5], bytes[4], bytes[3], bytes[2], bytes[1])
+end
+
+function bluetooth.pair(addr)
+  local raw, bad = address_bytes(addr)
+
+  if not raw then return nil, bad end
+
   local reply, why = ask(OP.pair, 0, raw)
+
+  if not reply then return nil, why end
+
+  return state_of(reply)
+end
+
+-- Forget the device at `addr` (B7): its key gone, here and from the
+-- keyring, and its link ended. It must pair again to be let back in.
+function bluetooth.forget(addr)
+  local raw, bad = address_bytes(addr)
+
+  if not raw then return nil, bad end
+
+  local reply, why = ask(OP.forget, 0, raw)
 
   if not reply then return nil, why end
 

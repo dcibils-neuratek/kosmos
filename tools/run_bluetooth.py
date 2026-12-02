@@ -252,6 +252,51 @@ def reconnect(failed):
               "the new stack did not say the K380 is typing:\n" + guest.seen[-800:])
         asked = since(r"type \d{6} on the keyboard")
         check(not asked, "the K380 was asked for a passkey again: %r" % asked)
+
+        # Forgotten: the key gone here and from the keyring, the link ended.
+        # A device never paired is refused, by name.
+        at = len(guest.seen)
+        guest.type("bt forget 02:4B:53:00:03:80")
+        check(wait(at, "bt: forgot 02:4B:53:00:03:80", 20),
+              "bt forget did not say it forgot the K380:\n" + guest.seen[at:][-600:])
+        guest.type("bt forget 02:4B:53:00:D5:5B")
+        check(wait(at, "bt: that device is not paired", 20),
+              "forgetting a device never paired was not refused:\n"
+              + guest.seen[at:][-600:])
+        time.sleep(1)
+        guest.type("log bluetooth")
+        check(wait(at, "bluetooth: 02:4B:53:00:03:80 forgotten", 20)
+              and wait(at, "02:4B:53:00:03:80: its key gone from the keyring", 20),
+              "the stack did not drop the K380's key from the keyring:\n"
+              + guest.seen[at:][-800:])
+
+        # And after another restart the keyring has nothing for it: the
+        # K380 calls and is turned away.
+        again = len(guest.seen)
+        guest.type("kill bluetooth")
+        check(wait(again, "init: the Bluetooth stack died", 20),
+              "the stack did not die a second time")
+        time.sleep(4)
+        # Narrow words: `log` prints at most forty matches, the first ones,
+        # and by now "bluetooth" has more than that.
+        for word in ("died", "turned", "keyring"):
+            at = len(guest.seen)
+            guest.type("log " + word)
+            wait(at, "(log) ended", 10)
+
+        # Only what the third stack said: stamped after the last death.
+        def after_last(text):
+            tail = guest.seen[again:]
+            stamps = [float(x) for x in re.findall(
+                r"\[(\d+\.\d+)\] init: the Bluetooth stack died", tail)]
+            last = max(stamps) if stamps else 1e9
+            return [l for l in tail.splitlines() if text in l
+                    and float((re.findall(r"\[(\d+\.\d+)\]", l) or ["0"])[-1]) > last]
+
+        check(after_last("asked to connect and is not paired: turned away"),
+              "the forgotten K380 was not turned away:\n" + guest.seen[again:][-800:])
+        back = after_last("paired device's key from the keyring")
+        check(not back, "the keyring still handed back a forgotten key: %r" % back)
     finally:
         guest.close()
 

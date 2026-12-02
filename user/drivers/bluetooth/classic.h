@@ -323,6 +323,15 @@ bool classic_key_add(struct classic *c, const uint8_t address[6],
 const struct classic_key *classic_key_for(const struct classic *c,
                                           const uint8_t address[6]);
 
+/*
+ * **Forgetting a device** (B7): its key dropped, so it is turned away the
+ * next time it calls, and its link, if one is up, ended - a Disconnect
+ * into `out`, reason 0x13 (the user ended it). False when there was
+ * neither a key nor a link: nothing to forget.
+ */
+bool classic_forget(struct classic *c, const uint8_t address[6],
+                    struct classic_out *out);
+
 /* The link to `address`, if one is up. */
 const struct classic_link *classic_link_to(const struct classic *c,
                                            const uint8_t address[6]);

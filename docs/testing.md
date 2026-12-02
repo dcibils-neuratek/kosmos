@@ -46302,3 +46302,41 @@ again with no pairing.
 - The gate: 176 of 183 in 973 s, the seven display suites failing on the
   line above, and `x86-usb-3` starved and passing alone. With the stack
   quiet, the seven and `x86-player` pass together in 235 s.
+
+## 18.1099 Forgetting a Bluetooth device
+
+**In short.** 2 December 2026. `bt forget ADDRESS` lets go of a paired
+device. Its key is dropped from the stack and from the keyring, its link
+is ended, and it has to pair again to get back in. This is the second
+piece of B7, and the Bluetooth app's Forget button will use the same
+door.
+
+**What.**
+- `btproto.h`: `BT_OP_FORGET` with an address, and `BT_ERR_UNKNOWN` for a
+  device that was neither paired nor connected.
+- `classic.c`: `classic_forget` drops the key and sends a Disconnect with
+  reason 0x13 (the user ended it) if a link is up.
+- `bluetooth.c`: the keeper drops the keyring entry. It finds the entry
+  by its account, the address, and forgets it by number. The log says
+  "ADDRESS forgotten", then "its key gone from the keyring", or that it
+  is still there and Passwords can forget it.
+- `bluetooth.lua`: `bluetooth.forget(addr)`. `bt forget ADDRESS`.
+
+**Measured and held.**
+- `test_l2cap`, 93 checks: forgotten, the key gone, a Disconnect with
+  0x13, the link ended and said; a device never known and a second
+  forget both false, with nothing sent. **Control**: no Disconnect on
+  forget - 3 checks failed.
+- `x86-bluetooth`, 46 checks: after the reconnect, `bt forget` on the
+  K380, a refusal for the Pixel Buds, which were never paired, and the
+  keyring line. A second `kill bluetooth`: the third stack gets no key
+  back, and the K380 is turned away. **Control**: the keyring entry left
+  in place - 2 checks failed, the keyring line and the key handed back.
+  The "turned away" check passes either way, because every restarted
+  stack turns the K380 away once before its keys arrive. The key-back
+  check is the one that tells.
+- `log` prints only its first forty matches, so the suite asks it with
+  narrow words (`died`, `turned`, `keyring`) once "bluetooth" has more.
+- The suites the change reaches: `x86-bluetooth`, `host`, `x86-radio`,
+  `x86-usb-1`, `x86-usb-3` and the smoke tier, 8 of 8 in 203 s.
+

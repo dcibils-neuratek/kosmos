@@ -1017,6 +1017,50 @@ static void test_key_add(void)
     check(classic_paired(&c, a), "key add: kept across a new adapter");
 }
 
+/* Forgetting (B7): the key dropped, the link ended with a Disconnect, and
+ * a device that was never known is nothing to forget. */
+static void test_forget(void)
+{
+    static struct btsim s;
+    static struct host h;
+    static const uint8_t stranger[6] = { 0x99, 0x88, 0x77, 0x66, 0x55, 0x44 };
+    struct classic_out out;
+    unsigned i;
+    bool disconnect = false;
+
+    btsim_start(&s);
+    host_start(&h, &s, true, true, BTSIM_ACL_LENGTH, BTSIM_ACL_PACKETS);
+    classic_out_clear(&out);
+    classic_pair(&h.c, K380, &out);
+    host_apply(&h, &out);
+    run(&h);
+    check(classic_paired(&h.c, K380) && classic_link_to(&h.c, K380) != 0,
+          "forget: paired and connected first");
+
+    classic_out_clear(&out);
+    check(classic_forget(&h.c, K380, &out), "forget: a paired device is forgotten");
+    for (i = 0; i < out.commands; i++) {
+        disconnect = disconnect || (out.cmd[i].opcode == HCI_DISCONNECT
+                                    && out.cmd[i].length == 3
+                                    && out.cmd[i].params[2] == 0x13u);
+    }
+    check(!classic_paired(&h.c, K380) && classic_key_for(&h.c, K380) == 0,
+          "forget: its key gone");
+    check(disconnect, "forget: a Disconnect, the user's reason (0x13)");
+    host_apply(&h, &out);
+    run(&h);
+    check(classic_link_to(&h.c, K380) == 0 && !s.k380.connected
+          && (h.news & CLASSIC_NEWS_DISCONNECTED),
+          "forget: the link ended, and said");
+
+    classic_out_clear(&out);
+    check(!classic_forget(&h.c, stranger, &out) && out.commands == 0,
+          "forget: a device never known - false, and nothing sent");
+    classic_out_clear(&out);
+    check(!classic_forget(&h.c, K380, &out) && out.commands == 0,
+          "forget: forgetting twice is nothing the second time");
+}
+
 int main(void)
 {
     test_initiator();
@@ -1027,6 +1071,7 @@ int main(void)
     test_failures();
     test_reconnect();
     test_key_add();
+    test_forget();
 
     printf("l2cap: %d checks, %d failed\n", checks + fails, fails);
 

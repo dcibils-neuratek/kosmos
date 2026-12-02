@@ -8,6 +8,7 @@
 --   bt stop               stop looking
 --   bt pair ADDRESS       pair with a Classic keyboard or mouse (B5): the
 --                         passkey to type on it, then how it went
+--   bt forget ADDRESS     forget a paired device (B7): it must pair again
 --
 -- The smallest thing that uses `/Devices/bluetooth` end to end, through
 -- `bluetooth.lua`, as `midi` is for MIDI. It is `bt` rather than
@@ -133,6 +134,15 @@ elseif words[1] == "pair" then
   end
 
   print("bt: still " .. s.pairing .. " after thirty seconds")
+elseif words[1] == "forget" then
+  if not words[2] then
+    print("bt: forget which device? bt forget 02:4B:53:00:03:80")
+    return
+  end
+
+  s, why = bt.forget(words[2])
+  print(s and ("bt: forgot " .. words[2]:upper()) or ("bt: " .. tostring(why)))
 else
-  print("bt: say `bt`, `bt scan [seconds]`, `bt stop` or `bt pair ADDRESS`")
+  print("bt: say `bt`, `bt scan [seconds]`, `bt stop`, `bt pair ADDRESS` "
+        .. "or `bt forget ADDRESS`")
 end
