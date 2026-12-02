@@ -23,7 +23,12 @@ boots. Checked, in the order it happens:
   word - the loader read 200 bytes of it, and over the network a longer
   file failed to read at all, so on 11 October the M700 came up with no
   `/Home`, no desktop and no Telnet from a line of 278;
-- and a line longer than the loader's 384 is refused in words, not cut.
+- that line is the machine's own, `boot/<address>.cmdline`, with the
+  shared one beside it lacking the last word (`boot.md`, a command line per
+  machine) - the card given a fixed address so the name is known;
+- and a line longer than the loader's 384 is refused in words, not cut -
+  read from the shared file once the machine's is gone, which is the
+  fallback a machine nobody listed takes.
 
 **OVMF's network stack starts only with a source of randomness** - EDK II
 has required one since its TCP and DHCP were made unpredictable - and
@@ -48,6 +53,8 @@ import scratch                                              # noqa: E402
 from run_uefi import firmware                               # noqa: E402
 
 QEMU = "qemu-system-x86_64"
+CARD = "52:54:00:12:34:56"
+OWN = CARD.replace(":", "") + ".cmdline"
 
 
 def main():
@@ -83,13 +90,17 @@ def main():
     served = os.path.join(work, "served")
     shutil.copytree(folder, served)
     line_file = os.path.join(served, "boot", "kosmos.cmdline")
+    own_file = os.path.join(served, "boot", OWN)
     with open(line_file) as f:
         words = f.read().strip()
     pad = " ".join("opt/kosmos/pad%02d=%s" % (n, "x" * 8) for n in range(1, 99))
     room = 384 - len(words) - len(" opt/kosmos/tail=reached") - 1
     long_words = (words + " " + pad[:room].rsplit(" ", 1)[0]
                   + " opt/kosmos/tail=reached")
-    with open(line_file, "w") as f:
+    # The machine's own file holds the long line; the shared one keeps the
+    # words without its tail, so the tail reaching the kernel says which
+    # file the loader read.
+    with open(own_file, "w") as f:
         f.write(long_words + "\n")
 
     # The partition the stick names, off its GPT as `run_uefi.py` reads it.
@@ -107,7 +118,7 @@ def main():
            "-drive", "if=pflash,format=raw,unit=1,file=" + writable,
            "-netdev", "user,id=n0,tftp=%s,bootfile=bootx64.efi"
            % os.path.abspath(served),
-           "-device", "virtio-net-pci,netdev=n0,romfile=,bootindex=0",
+           "-device", "virtio-net-pci,netdev=n0,romfile=,bootindex=0,mac=" + CARD,
            "-device", "virtio-rng-pci",
            "-device", "qemu-xhci,id=xhci",
            "-drive", "if=none,id=stick,format=raw,snapshot=on,file=" + stick,
@@ -153,7 +164,8 @@ def main():
     shown = "\n    ".join(l.strip() for l in said.splitlines()
                            if "kosmos-boot" in l or "PXE" in l or "NBP" in l
                            or "the loader:" in l or "disk:" in l
-                           or "Kosmos partition" in l)
+                           or "Kosmos partition" in l
+                           or "the command line:" in l)
 
     check("Start PXE over IPv4" in said
           and "UEFI PXEv4" in said and "no \\boot\\disk.img on this stick" not in said,
@@ -185,10 +197,16 @@ def main():
           "kernel:\n    %s" % (len(long_words), "\n    ".join(
               l.strip() for l in said.splitlines() if "tail" in l or "cmdline" in l)))
 
+    check(("the command line: boot/%s, %d characters" % (OWN, len(long_words)))
+          in said,
+          "the loader did not say it read this machine's own command line, "
+          "boot/%s:\n    %s" % (OWN, shown))
+
     elapsed = time.time() - start
 
     # Longer than the loader reads: refused, with its sentence, and no
     # kernel started.
+    os.remove(own_file)
     with open(line_file, "w") as f:
         f.write(long_words + " opt/kosmos/over=" + "y" * 40 + "\n")
     shutil.copy(varsfd, writable)
@@ -208,6 +226,7 @@ def main():
     over = re.sub(r"\x1b\[[0-9;=?]*[A-Za-z]", "",
                   out.decode("utf-8", "replace")).replace("\r", "")
     check("longer than the 384 characters the loader reads" in over
+          and "the command line: boot/kosmos.cmdline" in over
           and "kosmos>" not in over,
           "a command line over 384 characters was not refused before the kernel:"
           "\n    " + "\n    ".join(over.strip().splitlines()[-6:]))
@@ -221,8 +240,8 @@ def main():
 
     print("PASS: %d checks on booting over the network (the loader by PXE, "
           "the kernel by TFTP and held to the build's sums, /Home on the "
-          "stick, a command line of %d characters to its last word, a longer "
-          "one refused), %.0f s to the prompt." % (checks, len(long_words), elapsed))
+          "stick, the machine's own command line of %d characters to its last "
+          "word, the shared one when it has none, refused when too long), %.0f s to the prompt." % (checks, len(long_words), elapsed))
     return 0
 
 

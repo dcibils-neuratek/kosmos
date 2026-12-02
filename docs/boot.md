@@ -442,6 +442,49 @@ s". **The served command line is the stick's plus `opt/kosmos/vnc=control`**
 that is how the I219's reset was first tried - and `make netboot` writes
 it again.
 
+### A command line per machine (2 December 2026)
+
+Diego, 2 December: "cant the t14 boot from network as well? so i dont need
+to write a usb?", then "go ahead, make the netboot work for the t14 too".
+One served command line was enough while one machine booted over the
+network. The M700's names `/Home` and `/Sandboxes` on its own SATA disk,
+and the T14's `/Home` is on its stick, so a second machine needs words of
+its own.
+
+**The loader asks for the machine's own file first.** Booted over the
+network, it takes the card's address from the DHCP answer the firmware kept
+(`chaddr`, 28 bytes in) and fetches `boot/<address>.cmdline`, twelve
+lowercase hex digits with no colons, `boot/704f57678897.cmdline` for the
+M700. When the server has none it fetches `boot/kosmos.cmdline` as before,
+and its line says which one it used. A stick never looks for one: its own
+`\boot\kosmos.cmdline` is already the machine's.
+
+**`make netboot` writes them from `~/Kosmos/netboot-machines`**
+(`NETBOOT_MACHINES`), one line a machine, kept outside the repository with
+the addresses in it:
+
+    70:4f:57:67:88:97  opt/kosmos/boot=wm opt/kosmos/home=... (the words)
+    xx:xx:xx:xx:xx:xx  stick=build/x86_64/kosmos-usb-0.12.200-development.img
+
+A line is either the words themselves or `stick=` and an image, whose
+words are read off its ESP; `NETBOOT_ADD` goes after each, as it does after
+the shared file's. The shared file stays the newest development stick's
+words, for a machine nobody listed.
+
+**The T14 boots through a USB Ethernet adapter**, since it has no network
+port of its own: the firmware's PXE drives the adapter, and the loader
+fetches the kernel through it like any other card. In the T14's setup,
+Config > Network > "UEFI IPv4 Network Stack" on; then F12 at power-on, and
+the network entry. `/Home` stays on its stick, which goes in as before and
+is no longer written for each build. The first boot puts the adapter's
+address in `netboot-serve`'s log (`DHCPDISCOVER(en0) xx:xx:...`), which is
+the line to add to the file.
+
+Held by `x86-netboot` (`testing.md` 18.1104): QEMU's card given a fixed
+address, the long line with its last word in that machine's file and the
+shared file without it, the word reaching the kernel; and with the
+machine's file gone, the shared one read, refused for being too long.
+
 ---
 
 ## 3b. The screen, in the largest mode the firmware has

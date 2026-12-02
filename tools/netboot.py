@@ -30,12 +30,21 @@ October, choosing the command line over the Servers window's switch). The
 boot server already hands the machine its kernel, so the word grants it
 nothing it did not have.
 
+**And a command line per machine** (`--machines FILE`, `boot.md`; Diego, 2
+December 2026: "make the netboot work for the t14 too"). The loader asks
+first for `boot/<address>.cmdline`, the card's address in twelve lowercase
+hex digits, and falls back to `boot/kosmos.cmdline`. The file, kept out of
+the repository with `make netboot`'s `NETBOOT_MACHINES`, has a line per
+machine: its address, then the words, or `stick=IMAGE` for a stick's words.
+`--add` goes after each.
+
 Usage: netboot.py KERNEL --loader BOOTX64.EFI [--stick IMAGE] [--out DIR]
-                  [--words WORDS] [--add WORDS]
+                  [--words WORDS] [--add WORDS] [--machines FILE]
 """
 
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -61,6 +70,61 @@ def stick_words(image):
     return got.stdout.decode("utf-8", "replace").strip()
 
 
+WORDS_MAX = 384            # CMDLINE_WORDS, boot/efi/loader.c
+
+
+def machines(path):
+    """The machines in `path`: (address as twelve hex digits, words), in
+    order. A missing file is no machines; a line that is not an address and
+    words stops the build, naming the line."""
+    if not path or not os.path.isfile(path):
+        return []
+
+    found = []
+
+    with open(path) as f:
+        for number, line in enumerate(f, 1):
+            line = line.split("#", 1)[0].strip()
+
+            if not line:
+                continue
+
+            address, _, words = line.partition(" ")
+            words = words.strip()
+
+            if not re.fullmatch(r"([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}", address) \
+                    or not words:
+                sys.exit("netboot: %s:%d is not an address and its words"
+                         % (path, number))
+
+            if words.startswith("stick="):
+                image = os.path.expanduser(words[len("stick="):])
+                image = image if os.path.isabs(image) else os.path.join(ROOT, image)
+                words = stick_words(image) if os.path.isfile(image) else None
+
+                if words is None:
+                    sys.exit("netboot: %s:%d names %s, which has no "
+                             "boot/kosmos.cmdline to take" % (path, number, image))
+
+            found.append((re.sub(r"[:-]", "", address).lower(), words))
+
+    return found
+
+
+def write_words(path, words):
+    # The loader reads 384 characters of words (CMDLINE_WORDS,
+    # boot/efi/loader.c) and refuses a longer line; a line of 278 read into
+    # its old 200 bytes failed over the network, and the M700 was told
+    # nothing (11 October 2026).
+    if len(words) > WORDS_MAX:
+        sys.exit("netboot: the loader reads %d characters of the command line, "
+                 "and the words for %s are %d" % (WORDS_MAX, os.path.basename(path),
+                                                  len(words)))
+
+    with open(path, "w") as f:
+        f.write(words + "\n")
+
+
 def newest_stick():
     """The newest development stick this tree built, which is the one most
     likely to be in the machine."""
@@ -75,11 +139,13 @@ def main():
     kernel = args.pop(0) if args and not args[0].startswith("--") else \
         os.path.join(ROOT, "build", "x86_64", "kosmos.bin")
     loader, stick, out, words = None, None, os.path.join(ROOT, "build", "netboot"), None
-    added = ""
+    added, listed = "", None
 
     while len(args) >= 2 and args[0] in ("--loader", "--stick", "--out", "--words",
-                                         "--add"):
-        if args[0] == "--loader":
+                                         "--add", "--machines"):
+        if args[0] == "--machines":
+            listed = args[1]
+        elif args[0] == "--loader":
             loader = args[1]
         elif args[0] == "--stick":
             stick = args[1]
@@ -129,16 +195,20 @@ def main():
     with open(os.path.join(boot, "kosmos.sums"), "wb") as f:
         f.write(page_sums(kernel))
 
-    # The loader reads 384 characters of words (CMDLINE_WORDS,
-    # boot/efi/loader.c) and refuses a longer line; a line of 278 read into
-    # its old 200 bytes failed over the network, and the M700 was told
-    # nothing (11 October 2026).
-    if len(words) > 384:
-        sys.exit("netboot: the loader reads 384 characters of the command line, "
-                 "and these words are %d" % len(words))
+    write_words(os.path.join(boot, "kosmos.cmdline"), words)
 
-    with open(os.path.join(boot, "kosmos.cmdline"), "w") as f:
-        f.write(words + "\n")
+    # Each machine's own, and none left from a machine taken off the list.
+    for old in glob.glob(os.path.join(boot, "*.cmdline")):
+        if re.fullmatch(r"[0-9a-f]{12}\.cmdline", os.path.basename(old)):
+            os.remove(old)
+
+    own = machines(listed)
+
+    for address, machine_words in own:
+        if added:
+            machine_words = (machine_words + " " + added).strip()
+
+        write_words(os.path.join(boot, address + ".cmdline"), machine_words)
 
     print("netboot: %s holds the loader, a %.1f MB kernel, its sums and its "
           "command line" % (out, os.path.getsize(kernel) / 1048576.0))
@@ -147,6 +217,10 @@ def main():
     if stick:
         print("netboot: /Home is the stick from %s, which stays in the "
               "machine" % os.path.basename(stick))
+
+    for address, _ in own:
+        print("netboot: %s has a command line of its own, boot/%s.cmdline"
+              % (":".join(address[i:i + 2] for i in range(0, 12, 2)), address))
 
 
 if __name__ == "__main__":

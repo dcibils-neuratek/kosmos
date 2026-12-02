@@ -46533,3 +46533,34 @@ so the bytes are proved on the Mac and the registers only on the T14.
   picture as the kernel says `[12/12] userland`, and checks the blue in
   that one; the background, the text and the full bar are still checked
   at the prompt.
+
+## 18.1104 A command line per machine over the network
+
+**In short.** 2 December 2026. The boot server now hands each machine its
+own command line, so the T14 can boot over the network with `/Home` on its
+stick while the M700 keeps `/Home` on its SATA disk. Diego: "make the
+netboot work for the t14 too".
+
+**What.**
+- The loader, booted over the network, reads the card's address out of
+  the DHCP packet the firmware kept (`chaddr`, 28 bytes in) and asks for
+  `boot/<twelve hex digits>.cmdline` first. When there is none it asks for
+  `boot/kosmos.cmdline`, and a line says which it used and how long it was.
+  Too long is refused from either file.
+- `netboot.py --machines FILE` writes one file per machine: the words, or a
+  stick's words with `stick=IMAGE`, and `NETBOOT_ADD` after each. It
+  removes files for machines taken off the list. `make netboot` passes
+  `~/Kosmos/netboot-machines`, which lives outside the repository because
+  the addresses are Diego's machines.
+
+**Measured and held.** `x86-netboot` is 8 checks, 14 s to the prompt:
+- QEMU's card has a fixed address; the 362-character line with its last
+  word is in `boot/525400123456.cmdline`, and the shared file holds the
+  words without it. The word reaches the kernel, and the loader names the
+  machine's file.
+- With the machine's file removed and the shared file made too long, the
+  loader reads the shared one and refuses it before the kernel starts.
+- Control: the card given another address, the loader read the shared
+  file and 2 checks failed (the tail never arrived, no machine file named).
+- `x86-uefi` passes, 45 checks, with the loader on every test stick.
+

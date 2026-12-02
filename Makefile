@@ -6818,8 +6818,15 @@ NETBOOT_ADD ?= opt/kosmos/vnc=control $(if $(MAC_ADDRESS),opt/kosmos/ready=$(MAC
 # **And the packages this build offers, served** (`docs/packages.md` P6): a
 # boot that names a package server finds one - its applications brought up
 # to this build at login, and any it does not have installed on a click.
+# **A command line per machine** (`docs/boot.md`; Diego, 2 December 2026:
+# "make the netboot work for the t14 too"): `NETBOOT_MACHINES` lists each
+# machine by its card's address, with its words or `stick=IMAGE`, outside the
+# repository since the addresses are his machines'. One not listed is served
+# the newest development stick's words.
+NETBOOT_MACHINES ?= $(HOME)/Kosmos/netboot-machines
+
 netboot: x86-build $(EFI_LOADER)
-	python3 tools/netboot.py $(X86_BUILD)/kosmos.bin --loader $(EFI_LOADER) $(if $(STICK),--stick $(STICK)) $(if $(NETBOOT_ADD),--add "$(NETBOOT_ADD)") --out build/netboot
+	python3 tools/netboot.py $(X86_BUILD)/kosmos.bin --loader $(EFI_LOADER) $(if $(STICK),--stick $(STICK)) $(if $(NETBOOT_ADD),--add "$(NETBOOT_ADD)") --machines "$(NETBOOT_MACHINES)" --out build/netboot
 	$(if $(MAC_ADDRESS),python3 tools/packages.py $(HOME_DIR) && bash tools/packages_up.sh $(PACKAGES_PORT))
 
 netboot-serve:

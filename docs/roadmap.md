@@ -163,6 +163,14 @@ Control-click on a link never built.
   Wi-Fi driver's two boot lines failed six suites. It now checks the blue
   in a picture taken as the kernel says `[12/12] userland`
   (`testing.md` 18.1103).
+- **DONE in 0.12.200 - netboot for every machine, the T14's first**
+  (Diego, 2 December: "cant the t14 boot from network as well? so i dont
+  need to write a usb?", "go ahead, make the netboot work for the t14
+  too"). The loader asks for `boot/<address>.cmdline` before the shared
+  file, and `make netboot` writes one per machine from
+  `~/Kosmos/netboot-machines` (`boot.md`, `testing.md` 18.1104). The T14
+  boots through a USB Ethernet adapter with its firmware's PXE; its
+  address goes in the file after its first boot.
 - **OPEN, from the same night**: `x86-player` hears its tone a few hertz
   off under a whole gate's load, three gates running (passes alone); `wpa.c` has no PSK-SHA256 key derivation
   yet (the station knows the AKM, the Crypto Kit cannot derive its PTK);

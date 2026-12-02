@@ -52,7 +52,9 @@ network="$(python3 -c "import ipaddress,sys; print(ipaddress.ip_network(sys.argv
 
 echo "netboot-serve: serving $folder"
 echo "netboot-serve: on $interface, this Mac at $address, the network $network/$mask"
-echo "netboot-serve: boot the M700 from the network now (F12, then the network entry)"
+echo "netboot-serve: boot a machine from the network now (F12, then the network entry)"
+echo "netboot-serve: a machine with words of its own is listed in ~/Kosmos/netboot-machines"
+echo "netboot-serve: by the address its DHCPDISCOVER line below shows (docs/boot.md)"
 echo
 
 # Both of the codes a 64-bit UEFI firmware may say it is: 7 (EFI BC) and 9

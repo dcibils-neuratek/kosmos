@@ -1126,18 +1126,79 @@ static void digits5(char *at, uint64_t v)
 #define CMDLINE_MAX   640u
 
 /*
+ * **The machine's own command line, over the network** (`boot.md`, a
+ * command line per machine; Diego, 2 December 2026: "make the netboot work
+ * for the t14 too"). One served line was enough for one machine; the M700
+ * names `/Home` on its SATA disk and the T14 on its stick. So the loader
+ * asks first for `boot/<address>.cmdline`, the card's address as twelve
+ * lowercase hex digits, out of the DHCP packets the firmware kept:
+ * `chaddr`, 28 bytes into a BOOTP packet, whichever of the two is there.
+ * Written into `name`, which holds 6 + 12 + 8 + 1 characters; false when
+ * the firmware kept neither packet.
+ */
+#define DHCPV4_CHADDR 28u
+
+static bool machine_cmdline(const struct source *src, char *name)
+{
+    const struct efi_pxe_mode *mode = src->pxe->mode;
+    const uint8_t *packet = mode->dhcp_ack_received ? mode->dhcp_ack
+                          : mode->dhcp_discover_valid ? mode->dhcp_discover : NULL;
+    const char *prefix = "boot/", *suffix = ".cmdline";
+    unsigned n = 0, i;
+
+    if (packet == NULL) {
+        return false;
+    }
+
+    for (i = 0; prefix[i] != '\0'; i++) {
+        name[n++] = prefix[i];
+    }
+
+    for (i = 0; i < 6; i++) {
+        name[n++] = "0123456789abcdef"[packet[DHCPV4_CHADDR + i] >> 4];
+        name[n++] = "0123456789abcdef"[packet[DHCPV4_CHADDR + i] & 0xF];
+    }
+
+    for (i = 0; suffix[i] != '\0'; i++) {
+        name[n++] = suffix[i];
+    }
+
+    name[n] = '\0';
+    return true;
+}
+
+/*
  * `\boot\kosmos.cmdline`, when there is one: the words GRUB's `multiboot2`
- * line used to carry. Only the characters `mkusb_image.py` allows through;
- * anything else ends the line.
+ * line used to carry - or, over the network, the machine's own file before
+ * it, `machine_cmdline` above, and `used` says which was read. Only the
+ * characters `mkusb_image.py` allows through; anything else ends the line.
  */
 static bool read_cmdline(const struct source *src, char *out, unsigned max,
-                         unsigned *got)
+                         unsigned *got, const char **used)
 {
+    static char own[32];
     uint64_t size = 0;
     uint8_t text[CMDLINE_WORDS + 2];        /* the words, a newline, and one more */
     unsigned n = 0, i;
-    efi_status status = source_read(src, u"\\boot\\kosmos.cmdline", "boot/kosmos.cmdline",
-                                    text, sizeof(text), &size);
+    efi_status status = EFI_ERROR;
+
+    *used = "boot/kosmos.cmdline";
+
+    /* The machine's own, when the server has one. Too long is a refusal,
+     * as below; any other failure - no such file - is the shared one. */
+    if (src->root == NULL && machine_cmdline(src, own)) {
+        status = source_read(src, NULL, own, text, sizeof(text), &size);
+
+        if (status == EFI_SUCCESS || status == EFI_BUFFER_TOO_SMALL) {
+            *used = own;
+        }
+    }
+
+    if (*used != own) {
+        size = 0;
+        status = source_read(src, u"\\boot\\kosmos.cmdline", "boot/kosmos.cmdline",
+                             text, sizeof(text), &size);
+    }
 
     /* Too long: a stick's read is cut at the buffer, and the network's
      * fails saying how big the file is. Either way, not a line to boot by. */
@@ -1664,6 +1725,7 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
     unsigned ranges_cap, count = 0, cmdline_n = 0, attempt;
     bool rsdp_v2 = false, exited = false;
     char cmdline[CMDLINE_MAX];
+    const char *cmdline_file = "boot/kosmos.cmdline";
     char *before_digits, *after_digits, *lost_digits, *disk_word;
     void *pool;
     struct mbi m;
@@ -1948,13 +2010,27 @@ efi_status efi_main(efi_handle image_handle, struct efi_system_table *table)
     }
 
     /* The command line, and four fields filled in as the facts arrive. */
-    if (!read_cmdline(&src, cmdline, CMDLINE_MAX, &cmdline_n)) {
-        return refuse("\\boot\\kosmos.cmdline is longer than the 384 "
+    if (!read_cmdline(&src, cmdline, CMDLINE_MAX, &cmdline_n, &cmdline_file)) {
+        begin(&l);
+        add_text(&l, "the command line: ");
+        add_text(&l, cmdline_file);
+        send(&l);
+        return refuse("the command line is longer than the 384 "
                       "characters the loader reads; a line cut short would "
                       "lose the words at its end, /Home's among them",
                       EFI_BUFFER_TOO_SMALL);
     }
     cmdline[cmdline_n] = '\0';
+
+    if (src.root == NULL) {
+        begin(&l);
+        add_text(&l, "the command line: ");
+        add_text(&l, cmdline_file);
+        add_text(&l, ", ");
+        add_dec(&l, cmdline_n);
+        add_text(&l, " characters");
+        send(&l);
+    }
 
     /*
      * **And a mode it may name**, before the screen is described to the
