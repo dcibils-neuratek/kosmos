@@ -46841,3 +46841,43 @@ x86 failures in the same run, all suites that passed today alone or in
 `make prepush`: `x86-jetski`, `x86-player`, `x86-usb-3`, `x86-film-load`
 (the last as in 18.1110's note). Two hundred and fifty-eight suites on ten
 cores is heavier than any gate before it.
+
+## 18.1114 `make fast` boots again: two faults only a real core shows
+
+`make fast` - the AArch64 guest under `hvf`, on the Mac's own cores - had
+printed nothing since 11 September, old released binaries included, and was
+put down to QEMU 11.1.1. It was Kosmos, twice over, and TCG cannot see
+either fault because its emulation is kinder than a real core.
+
+**Nothing at all on the serial line.** QEMU's monitor put the processor at
+PC 0x200 in EL1h: the "current EL, sync" entry of a vector table at
+address 0, so an exception taken before `trap_init`. `lldb` on QEMU's
+gdbstub gave `FAR_EL1` 0x42c1c238, which is the console's spinlock, and the
+return address was the first `kputs` in `kmain`. With the MMU off every data
+access is Device memory, and whether `ldaxr`/`stxr` work there is the core's
+choice: QEMU's emulation allows it and an Apple core takes a data abort.
+Five hundred lines of `kmain` run before `mmu_init`, and the console lock is
+the first lock. `cpu_lock_try` now reads `SCTLR_EL1.M` and, while it is
+clear, takes the lock with a plain load and store - only core zero runs then,
+with interrupts masked (`arch/aarch64/cpu.h`). With that alone the system
+reached the prompt under `hvf` on one core.
+
+**Three cores panicking, "gic: no redistributor claims this processor".**
+The cores' MPIDRs were 1, 2 and 3, as they should be. Every `GICR_TYPER`
+read as zero, in both 32-bit halves - and core zero had matched only because
+its affinity is zero too. Read in one 64-bit access, the same registers say
+0x0000000100000100, 0x0000000200000200 and 0x0000000300000310, Last on the
+fourth. GICv3 allows a 64-bit register to be read in halves; the GIC Apple's
+Hypervisor.framework gives a guest answers only the whole. `mmio_read64`
+(`arch/aarch64/mmio.h`) reads it that way in `hal/qemu-virt/gic.c`.
+
+With both: four cores, the disk, the network and the desktop under `hvf` -
+`wm` with Tracker, Calculator, Solar, Cube and System Monitor, which names
+the processor "Apple part 0x000, 4 cores". The memory note that blamed
+QEMU is corrected. Under TCG the 69 ARM suites gave the same result as in
+18.1113 - 63 pass, and the six that failed then fail the same way.
+
+Both faults are of the kind `CLAUDE.md`'s MMIO note warns about for
+`mmio_write32`'s writeback - correct where it was tried, undecodable or
+refused somewhere else - and an Arm core is allowed the first refusal as
+well, so the Pi 5 could have met it.

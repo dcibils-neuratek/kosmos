@@ -410,11 +410,39 @@ static inline bool cpu_interrupts_enabled(void)
  * the critical section is visible before the word reads as free. Not a `dmb`
  * and then a plain store, which is the same thing written less clearly and
  * one instruction slower.
+ *
+ * **Not before this core's MMU is on.** With translation off every data
+ * access is Device memory, and whether an exclusive works there is the
+ * core's choice. QEMU's emulator lets it; an Apple core does not, and takes
+ * a data abort on the console lock at the first `kputs`, before any vector
+ * is installed - which is why `make fast` printed nothing at all from
+ * September to December 2026 (`testing.md` 18.1114). Arm's own cores are
+ * allowed the same refusal, so the Pi 5 could have met it too.
+ *
+ * So the lock reads `SCTLR_EL1.M` first, for the core it runs on. While it
+ * is clear only core zero is running - secondaries are started after
+ * `mmu_init` and turn their own MMU on before they take a lock - and it
+ * holds interrupts masked, so a plain load and store is mutual exclusion.
+ * Reading a system register costs a cycle or two; there is no global flag
+ * to keep in step with each core's own state. The release needs nothing:
+ * `stlr` is an ordinary store, and Device memory takes it.
  */
 static inline bool cpu_lock_try(volatile unsigned *word)
 {
     unsigned prev;
     unsigned failed;
+    unsigned long sctlr;
+
+    __asm__ volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
+
+    if (__builtin_expect((sctlr & 1UL) == 0, 0)) {
+        if (*word != 0u) {
+            return false;
+        }
+
+        *word = 1u;
+        return true;
+    }
 
     __asm__ volatile(
         "   ldaxr   %w0, [%2]       \n"

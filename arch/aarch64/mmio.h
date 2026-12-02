@@ -83,6 +83,28 @@ static inline uint32_t mmio_read32(uintptr_t addr)
 }
 
 /*
+ * The same, sixty-four bits at once, for a register the architecture
+ * defines as one 64-bit value.
+ *
+ * GICv3 allows a 64-bit register to be read as two 32-bit halves, and
+ * QEMU's GIC answers either way. The GIC Apple's Hypervisor.framework
+ * gives a guest under `hvf` answers only the whole: a 32-bit read of
+ * `GICR_TYPER` returns zero from both halves, and every core but zero
+ * found no redistributor and panicked (`testing.md` 18.1114). Reading a
+ * 64-bit register in one access is correct everywhere.
+ */
+
+static inline uint64_t mmio_read64(uintptr_t addr)
+{
+    uint64_t value;
+
+    __asm__ volatile("ldr %0, [%1]" : "=r"(value) : "r"(addr) : "memory");
+    __asm__ volatile("dmb oshld" ::: "memory");
+
+    return value;
+}
+
+/*
  * The same, a byte at a time.
  *
  * Only one thing needs this: a virtio device's configuration space, whose

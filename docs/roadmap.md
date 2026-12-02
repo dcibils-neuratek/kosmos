@@ -4488,8 +4488,9 @@ hardware broadcasts - and needed one on x86-64, which has it now.
 on the ThinkPad. Measured at 2.09x under `-audiodev coreaudio` and exactly
 1.00x under the WAV writer and under `none` at either rate, so it is not a
 rate conversion and there is nothing in Kosmos to change (`testing.md`
-§18.86). QEMU 11.1.1, the same install whose `hvf` acceleration does not boot
-a Kosmos kernel at all. `make NOAUDIO=1 qemu` sidesteps it.
+§18.86). QEMU 11.1.1; its `hvf` acceleration was blamed here for not booting
+Kosmos, and the fault was Kosmos's own (`testing.md` 18.1114).
+`make NOAUDIO=1 qemu` sidesteps it.
 
 **What it cost us was a test, and that is built**: the media suite now boots a
 second guest against a device that keeps its own time. Worth revisiting if a
@@ -8006,8 +8007,9 @@ under QEMU does not have:
    whole gate under ten minutes. So the budget holds only for the gates
    that run what changed. A whole gate needs less work per check: fewer
    boots shared across more checks, less TCG time per suite, or a machine
-   that runs the guests natively (`make fast` under HVF is still broken on
-   this Mac). Which of those to take is Diego's.
+   that runs the guests natively (`make fast` under HVF boots since
+   2 December, `testing.md` 18.1114, though the suites' `-icount` needs
+   TCG). Which of those to take is Diego's.
 
 6zo. **ASKED on 27 September - LuaJIT, studied.** Diego: "I want to study
    the possibility of using luajit in kosmos to improve performance for Lua
@@ -14105,6 +14107,14 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   Then what was only built for x86 without a hardware reason: JetSki,
   the video player's image, Quake III and the LLM on lavapipe, packages,
   and PCI on `virt`.
+- **DONE 2 December 2026 - `make fast` boots: Kosmos on Apple's cores
+  under `hvf`.** Diego, asked whether the launcher could run an ARM build
+  at native speed: "yes", to finding out why `hvf` booted nothing. Two
+  Kosmos faults TCG's emulation forgave: a spinlock's exclusives on Device
+  memory before the MMU, and `GICR_TYPER` read in halves (`testing.md`
+  18.1114). Next: an AArch64 release, and the launcher choosing it with
+  `hvf` on Apple silicon in place of the x86-64 image under TCG
+  (`docs/hostlauncher.md`).
 - **The serial line goes quiet under load** (found 2 December 2026, by the
   above): with twenty-two windows starting, the x86 guest's serial output
   stops partway while the machine runs on and its log keeps everything.

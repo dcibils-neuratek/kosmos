@@ -151,8 +151,9 @@ static uintptr_t gicr_here(void)
      * with no explanation attached to it.
      */
     for (i = 0; i < 128; i++) {
-        uint64_t typer = mmio_read32(rd + GICR_TYPER_OFF)
-                       | ((uint64_t)mmio_read32(rd + GICR_TYPER_OFF + 4) << 32);
+        /* One 64-bit read: under `hvf` the halves read as zero
+         * (`mmio_read64`). */
+        uint64_t typer = mmio_read64(rd + GICR_TYPER_OFF);
 
         if ((uint32_t)(typer >> 32) == want) {
             return rd;
