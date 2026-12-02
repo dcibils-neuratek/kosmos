@@ -1,0 +1,39 @@
+{
+  "url": "https://api.github.com/repos/dcibils-neuratek/kosmos/releases/1",
+  "tag_name": "v0.12.185",
+  "name": "Kosmos 0.12.185",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-01T16:31:50Z",
+  "body": "Kosmos for x86-64 under QEMU.\n\n- Remote Terminal, an SSH client in a window.\n- Preferences' System page.\n* Tracker draws before it lists a folder.\n",
+  "assets": [
+    {
+      "name": "kosmos-0.12.185-home.img.gz",
+      "size": 359280516,
+      "digest": "sha256:acdefbe21329b7b0023c9e258c9f4c8993e3cf206def9a5d61d507960eda4c6d",
+      "content_type": "application/gzip",
+      "browser_download_url": "https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.185/kosmos-0.12.185-home.img.gz"
+    },
+    {
+      "name": "kosmos-0.12.185-x86_64.bin",
+      "size": 49009944,
+      "digest": "sha256:79a19d321476b454b681cca7dc0b20ed2a3133d7f5625d5ec27eb91baedbc56c",
+      "content_type": "application/octet-stream",
+      "browser_download_url": "https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.185/kosmos-0.12.185-x86_64.bin"
+    },
+    {
+      "name": "run-kosmos-x86.sh",
+      "size": 3287,
+      "digest": "sha256:a0960174aae0ad42bb45fbba26ef0f1d027c51702d82823508f3d10cec7cf0cf",
+      "content_type": "application/x-sh",
+      "browser_download_url": "https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.185/run-kosmos-x86.sh"
+    },
+    {
+      "name": "SHA256SUMS",
+      "size": 271,
+      "digest": "sha256:0d83a1868aed2c4944252c58f60c0eb24f29be80b398f49ff91d276f9cf5c3a4",
+      "content_type": "application/octet-stream",
+      "browser_download_url": "https://github.com/dcibils-neuratek/kosmos/releases/download/v0.12.185/SHA256SUMS"
+    }
+  ]
+}

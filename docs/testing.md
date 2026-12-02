@@ -46723,3 +46723,45 @@ connection to the Mac's `sshd`, and feeds it seven kinds of malformed
 reply: 184 checks, 112 of them new. The Lua door (`s:sftp()` and the
 `sftp_*` calls into a region) compiles for both boards and runs first in
 T3's guest suite.
+
+## 18.1109 A first look at AArch64 after seven weeks
+
+0.12.205, 2 December 2026. Diego: "how far are we for compiling an arm
+version of kosmos? we stopped doing that a while ago." The full AArch64
+image had kept compiling and linking in every gate, and the Sandboxes
+suites had kept booting it; the desktop's suites had not run on ARM since
+the full `ARM=1` gate of 14 October (0.11.246). A first look:
+`arm-kernel` (222/222), `arm-headless` (7), and `arm-display-1` to `-5`
+(74, 57, 106, 76 checks and the fifth) - seven suites, all passing, 4:04.
+Not looked at yet: fourteen library suites that have never run on ARM
+(`arm-jsc`, `arm-icu`, `arm-ssl` and the rest), `arm-media` and
+`arm-synth` (failing when ARM was paused), and what was only ever built for
+x86 without a hardware reason - JetSki, Quake III and the LLM on lavapipe,
+the video player's image, packages, and PCI on the `virt` board, without
+which USB, SATA, wired networking, Wi-Fi and Bluetooth cannot be reached.
+
+## 18.1110 Kosmos Launcher 0.1.0, for the Mac
+
+0.12.206. Diego: "do the mac version first", then "once done push it to the
+repo and releases so i can download it on my imac and try it". SwiftUI, in
+`host/launcher/`, built by `swift build` outside `make` and bundled by
+`host/launcher/Scripts/bundle.sh` into a universal `.app` (arm64 and
+x86_64, 4.6 MB, a 2 MB zip), signed ad hoc. `docs/hostlauncher.md` H1 to
+H6 and H9: the command line, releases, downloads, the window, several
+machines, updates with `/Home` kept, and QEMU found and never bundled.
+
+`swift test`, 39 tests: the command line held to `run-kosmos-x86.sh`
+itself, run beside a fake `qemu-system-x86_64` that records its arguments,
+for the defaults and every option (control: `-no-reboot` dropped, three
+fail); a release read from a saved API answer; downloads that resume, start
+over when the range is ignored, and refuse a wrong or missing sum; machines
+made, duplicated, updated with `/Home` unchanged, and taken back; QEMU
+found, too old, and missing with and without Homebrew. One real run of
+0.12.185 under the launcher's own code: 409 MB downloaded and checked,
+booted to the first-password sheet, and Stop took the screen's picture and
+powered Kosmos off through QMP, QEMU ending with status 0. The windows were
+rendered to pictures by the app's `--snapshot`; their buttons have not been
+pressed by a person yet, which is what Diego's iMac is for.
+
+Its release is `launcher-v0.1.0`, published as not the latest, because the
+launcher asks GitHub for the latest release to know Kosmos's newest version.

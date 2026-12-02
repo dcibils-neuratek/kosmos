@@ -1,0 +1,147 @@
+<!doctype html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!--
+  Kosmos Launcher, a host application for macOS and Windows, and what it
+  stands on: its window and its core, QEMU beneath, GitHub's releases on
+  one side and a machine's files on the other, and Kosmos inside QEMU
+  reaching back to the launcher for its packages. The update path drawn
+  through it (U). Drawn on 2 December 2026, before any of it is built;
+  docs/hostlauncher.md is the argument and docs/hostlauncher.html the
+  mockup.
+
+  Rendered to docs/hostlauncher-architecture.png by headless Chrome at
+  twice its size, as docs/sshclient-architecture.png is, at
+  --window-size=1400,H where H is the page's height, which the script at
+  the end puts in the title.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kosmos Launcher architecture</title>
+<style>
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Plex"; src: url("../assets/fonts/IBMPlexSans-SemiBold.ttf"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url("../assets/fonts/IBMPlexMono-Regular.ttf"); }
+  :root {
+    --ink: #1b2330; --dim: #5b6677; --paper: #fbfaf7;
+    --app: #e8f0fd; --app-line: #9fbbe8; --app-ink: #1d3f7a;
+    --lua: #e9f4ef; --lua-line: #9fd4c1; --lua-ink: #0b5a46;
+    --c: #fbefe4; --c-line: #efb98e; --c-ink: #7a3a10;
+    --srv: #fdf6dc; --srv-line: #e2cf7f; --srv-ink: #6b5410;
+    --kern: #efedfb; --kern-line: #b9b2ee; --kern-ink: #3c3489;
+    --new: #2a55c9; --later: #8a8578; --path-u: #d81b60;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1400px; background: var(--paper); color: var(--ink); font: 400 15px/1.45 "Plex", "Helvetica Neue", sans-serif; padding: 40px 48px 48px; }
+  h1 { font-weight: 600; font-size: 30px; margin-bottom: 4px; }
+  .sub { color: var(--dim); font-size: 16px; margin-bottom: 26px; max-width: 1040px; }
+  .legend { display: flex; gap: 22px; font-size: 13.5px; color: var(--dim); margin-bottom: 22px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; border: 1.5px solid; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 26px; }
+  .layer { border-radius: 14px; border: 1.5px solid; padding: 14px 18px 16px; margin-bottom: 14px; position: relative; }
+  .layer h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+  .row { display: grid; gap: 10px; }
+  .box { background: #fff; border: 1.5px solid; border-radius: 10px; padding: 10px 12px; position: relative; }
+  .box b { font-weight: 600; display: block; font-size: 15.5px; }
+  .box p { font-size: 13px; color: var(--dim); margin-top: 3px; }
+  .box code, p code, li code, td code { font: 12.5px "Plex Mono", monospace; }
+  .new { border-color: var(--new) !important; box-shadow: 0 0 0 2px rgba(42,85,201,.15); }
+  .later { border-style: dashed !important; border-color: var(--later) !important; }
+  .tag { position: absolute; top: -10px; right: 10px; font: 600 11px "Plex"; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--new); }
+  .tag.l { background: var(--later); }
+  .app { background: var(--app); border-color: var(--app-line); } .app h2 { color: var(--app-ink); } .app .box { border-color: var(--app-line); }
+  .lua { background: var(--lua); border-color: var(--lua-line); } .lua h2 { color: var(--lua-ink); } .lua .box { border-color: var(--lua-line); }
+  .c { background: var(--c); border-color: var(--c-line); } .c h2 { color: var(--c-ink); } .c .box { border-color: var(--c-line); }
+  .srv { background: var(--srv); border-color: var(--srv-line); } .srv h2 { color: var(--srv-ink); } .srv .box { border-color: var(--srv-line); }
+  .kern { background: var(--kern); border-color: var(--kern-line); } .kern h2 { color: var(--kern-ink); } .kern .box { border-color: var(--kern-line); }
+  .u { color: var(--path-u); font: 600 13px "Plex Mono", monospace; }
+  .pipe { font: 600 12px "Plex Mono", monospace; color: var(--path-u); background: #fff0f5; border: 1px dashed #e98bb0; border-radius: 6px; padding: 5px 8px; text-align: center; margin: 2px 0 14px; }
+  .side h3 { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+  .side ol { padding-left: 22px; font-size: 14px; }
+  .side ol li { margin-bottom: 8px; }
+  .side .card { background: #fff; border: 1.5px solid #e2ded3; border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .side table { border-collapse: collapse; font-size: 13.5px; width: 100%; }
+  .side td { padding: 4px 0; border-bottom: 1px solid #eee9de; vertical-align: top; }
+  .side td:first-child { color: var(--dim); width: 44%; }
+</style>
+</head>
+<body>
+<h1>Kosmos Launcher - what it stands on</h1>
+<p class="sub">A program on a Mac or a Windows PC that downloads Kosmos, says when there is a new version, keeps each machine's settings and starts it under QEMU. It is one codebase for both (Tauri, if Diego agrees): a window drawn in HTML and a core in Rust. QEMU does the running. GitHub's releases are where versions come from, and each machine is a folder of files. Kosmos itself changes in one place only: each release also publishes its packages and a signature.</p>
+<div class="legend">
+  <span><i style="border-color:var(--new);background:#fff"></i>new</span>
+  <span><i style="border-color:var(--later);background:#fff;border-style:dashed"></i>later</span>
+  <span><i style="border-color:var(--app-line);background:var(--app)"></i>the launcher</span>
+  <span><i style="border-color:var(--c-line);background:var(--c)"></i>QEMU</span>
+  <span><i style="border-color:var(--srv-line);background:var(--srv)"></i>files and the network</span>
+  <span><i style="border-color:var(--kern-line);background:var(--kern)"></i>Kosmos, inside QEMU</span>
+  <span class="u">U</span><span>an update, step by step</span>
+</div>
+<div class="grid">
+  <div>
+    <div class="layer app"><h2>Kosmos Launcher (on macOS or Windows)</h2>
+      <div class="row" style="grid-template-columns:1fr">
+        <div class="box new"><span class="tag">NEW</span><b>The window</b><p>HTML and CSS in the system's own web view (WKWebView, WebView2): the machine list, a machine's settings, the notice of a new version, downloads, the log <span class="u">U1</span></p></div>
+      </div>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr; margin-top:10px">
+        <div class="box new"><span class="tag">NEW</span><b>releases</b><p>asks GitHub's API for the newest release once a day, without an account; reads the tag and the assets <span class="u">U1</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>downloads</b><p>resumes, checks every SHA-256 and the signature, unpacks the home image once <span class="u">U2</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>machines</b><p>a folder each: <code>machine.json</code>, <code>home.img</code>, <code>kernel.bin</code>, <code>kernel.previous</code> <span class="u">U3</span></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>command line</b><p>settings into QEMU's arguments: <code>run-kosmos-x86.sh</code> as a function, held to its output by a test</p></div>
+        <div class="box new"><span class="tag">NEW</span><b>runner</b><p>starts QEMU, writes the serial console to the log, keeps a QMP socket for Stop and a screenshot</p></div>
+        <div class="box new"><span class="tag">NEW</span><b>packages</b><p>serves the release's packages on a local port while a machine runs, as <code>tools/packages_serve.py</code> does <span class="u">U5</span></p></div>
+      </div>
+    </div>
+    <div class="pipe">qemu-system-x86_64 -M q35 -m 4G -smp 4 ... -fw_cfg opt/kosmos/boot=wm, fb=WxH, release=1, packages=10.0.2.2:PORT -kernel kernel.bin</div>
+    <div class="layer c"><h2>QEMU (GPLv2; the person's own, or bundled)</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <div class="box"><b>Accelerator</b><p>TCG on Apple silicon; HVF on an Intel Mac and WHPX on Windows, not tried with Kosmos</p></div>
+        <div class="box"><b>Display and input</b><p>ramfb, or virtio-gpu; Cocoa on a Mac, SDL or GTK on Windows; virtio-tablet</p></div>
+        <div class="box"><b>Devices</b><p>NVMe for <code>/Home</code>, virtio-net on user networking, HDA sound, virtio-rng</p></div>
+        <div class="box later"><span class="tag l">LATER</span><b>usb-host</b><p>a USB device passed through: libusb, root on a Mac, WinUSB on Windows</p></div>
+      </div>
+    </div>
+    <div class="layer kern"><h2>Kosmos, inside QEMU</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box"><b>The kernel and the system</b><p><code>kosmos-&lt;version&gt;-x86_64.bin</code>, replaced whole on an update <span class="u">U3</span></p></div>
+        <div class="box"><b><code>/Home</code></b><p>the person's files, keyring and settings, kept across updates; installed applications carry the protocols of the build that linked them</p></div>
+        <div class="box"><b><code>systemapps</code> (P5)</b><p>at boot, reinstalls every package whose files differ, from <code>10.0.2.2</code> <span class="u">U4</span> <span class="u">U5</span></p></div>
+      </div>
+    </div>
+    <div class="layer srv"><h2>Files and the network</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+        <div class="box"><b>GitHub releases</b><p>today: the kernel, <code>home.img.gz</code>, <code>run-kosmos-x86.sh</code>, <code>SHA256SUMS</code></p></div>
+        <div class="box new"><span class="tag">NEW</span><b>A release also carries</b><p><code>SHA256SUMS.sig</code> (Ed25519), <code>release.txt</code> (version, stamp), and <code>packages/</code></p></div>
+        <div class="box"><b>On the host</b><p>Application Support, Caches and Logs on a Mac; <code>%LOCALAPPDATA%</code> on Windows</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h3>An update</h3>
+      <ol><li><span class="u">U1</span> The launcher asks GitHub for the newest release and shows its notes.</li>
+          <li><span class="u">U2</span> On a yes it downloads the kernel and the packages, and checks the sums and their signature.</li>
+          <li><span class="u">U3</span> The machine's kernel becomes <code>kernel.previous</code> and the new one goes in. <code>/Home</code> is not touched.</li>
+          <li><span class="u">U4</span> The machine boots with <code>opt/kosmos/packages</code> naming the launcher.</li>
+          <li><span class="u">U5</span> <code>systemapps</code> brings JetSki, Music and the rest up to the new build while the desktop comes up.</li>
+          <li>After a boot that reached the desktop, <code>kernel.previous</code> can go.</li></ol></div>
+    <div class="card"><h3>What runs where</h3>
+      <table>
+        <tr><td>The launcher's window</td><td>HTML, CSS, a little JavaScript</td></tr>
+        <tr><td>The launcher's core</td><td>Rust, no window code, tested alone</td></tr>
+        <tr><td>QEMU</td><td>a process of its own, started and watched</td></tr>
+        <tr><td>Kosmos</td><td>inside QEMU, unchanged but for what a release publishes</td></tr>
+      </table></div>
+    <div class="card"><h3>What is hard</h3>
+      <table>
+        <tr><td>QEMU inside the app</td><td>about thirty libraries, each signed</td></tr>
+        <tr><td>Signing</td><td>Developer ID and notarisation; a Windows certificate</td></tr>
+        <tr><td>Speed</td><td>emulated on Apple silicon</td></tr>
+        <tr><td>Growing a disk</td><td>waits for <code>diskfs.md</code> G2</td></tr>
+      </table></div>
+  </div>
+</div>
+<script>document.title = "H=" + document.documentElement.scrollHeight;</script>
+</body>
+</html>

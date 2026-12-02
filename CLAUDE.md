@@ -122,6 +122,7 @@ not another subsystem, but the speed and the feel of the ones that exist.
 - Remote Terminal - an SSH client in a window, saved hosts and a tab per session - agreed 2 December 2026, not built: `docs/sshclient.md`, `docs/sshclient.html`, `docs/sshclient-architecture.png`
 - Transfer - files to and from other computers by SFTP, FTPS and FTP, a server as a place under `/Network` - agreed 2 December 2026, T1 to T8 after Wi-Fi and Bluetooth: `docs/transfer.md`, `docs/transfer.html`, `docs/transfer-architecture.png`
 - Chat - an IRC client, and the Kosmos network on Ergo on a rented machine - agreed 2 December 2026, C1 to C5 in Release 1, the home server after: `docs/irc.md`, `docs/irc.html`, `docs/irc-architecture.png`
+- Kosmos Launcher - Kosmos downloaded, updated and started on a Mac or a PC, QEMU found and never bundled - designed 2 December 2026, five answers given, the rest Diego's: `docs/hostlauncher.md`, `docs/hostlauncher.html`, `docs/hostlauncher-architecture.png`
 - Windows that never wait - a worker per window, `window:ask`, and the gate failing a window that waits - agreed 2 December 2026, N0 built: `docs/nowait.md`
 - Restarting what dies - init starting a server again, `service`, and each server made to come back - step 2 built, the rest to be: `docs/restart.md`
 - Pulses, one-way messages in Nebula, and Tracker live - agreed, P1 to P4 built in 0.11.227-0.11.230: `docs/pulses.md`

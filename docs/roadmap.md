@@ -14089,6 +14089,16 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   on a small rented Linux machine at port 6697, which Diego sets up (C5);
   Cloudflare would need our own ircd and WebSocket-only clients (W1, only
   if chosen). C1-C5 in Release 1; the home server, `ircd` (S1-S3), after.
+- **Kosmos Launcher - Kosmos downloaded, kept up to date and started on a
+  Mac or a PC** (`docs/hostlauncher.md`, `hostlauncher.html`,
+  `hostlauncher-architecture.png`; designed 2 December 2026). Diego: "a
+  simple mac os app that acts as a downloader and launcher of kosmos ... we
+  might need to build a windows version as well". Answered: the name, a
+  picture of each machine's screen, a new version waiting for him, the
+  emulated-on-Apple-silicon note, and QEMU found and never bundled. Still
+  his: one codebase or two, signing, what a release publishes, an ARM
+  release, USB and a shared folder, where it lives, Windows when. Steps
+  H1-H10.
 - **Windows that never wait** (`docs/nowait.md`, agreed 2 December 2026:
   "go ahead with your recommendations" - a worker per window, the gate
   first, the clipboard after N3). Diego, after Tracker sat blank twenty seconds on the
