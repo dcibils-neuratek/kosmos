@@ -46112,3 +46112,60 @@ held on the Mac.
   passwords, KRACK and replay. Three controls failed as they should.
 - The gate: 157 of 161 at first; `x86-lockpage`, `x86-folders` and
   `x86-player` passed alone (load), `x86-editor` as above.
+
+## 18.1095 Wi-Fi joins a network, and a Bluetooth keyboard pairs and types
+
+**In short.** The night of 1 to 2 December 2026, Diego asleep ("Don't wait
+for me", "Focus on WiFi and Bluetooth"). Kosmos now joins a Wi-Fi network:
+`wifid` runs the station from 18.1094 against `wifisim`, a radio in
+software with three access points, and the network stack takes the link as
+a third wire - a lease, a ping and a page over it. And a Bluetooth keyboard
+pairs: `btsim`'s K380 answers Secure Simple Pairing, types the passkey,
+opens its HID channels and types `bt` and Return, which reach the prompt
+and run. Two narrow kernel rights came with it, so neither stack needed the
+whole of `SPAWN_DEVICES`.
+
+**What.**
+- `user/servers/wifid.c`: the station's actions done on the radio, the
+  four-way handshake's keys installed, data frames turned into Ethernet and
+  put on the stack's ring. `/Devices/wifi` (`wifiproto.h`): STATE, SCAN,
+  LIST, JOIN, LEAVE, all answered at once.
+- `user/drivers/net/wifisim.c` (a lane): an open network on channel 1 and
+  two WPA2 ones on 6 and 11, a DHCP server, ARP, ICMP and one HTTP page
+  behind them.
+- `wifi.lua` and the `wifi` program: `wifi scan`, `wifi join NAME PASS`,
+  `wifi leave`.
+- `net.c`: three wires; init hands `wifid`'s frames endpoint as the third
+  under `opt/kosmos/wifi=simulated`.
+- Bluetooth (a lane): `classic.c` (connection, SSP with a passkey,
+  encryption), `l2cap.c` (signalling, the HID PSMs, reassembly, credits),
+  `bthid.c` (boot protocol reports into `kosmos_key_push`); `BT_OP_PAIR`
+  and the pairing fields in `btproto.h`; `bt pair ADDRESS`.
+- Kernel: `SPAWN_INPUT` lets a process push keys and move the pointer;
+  `SPAWN_WIRE` lets it wake the network stack. Both checked in `spawn_check`
+  against the parent, granted to init at boot.
+
+**Measured and held.**
+- `x86-wifi`, 15 checks in about 11 s: the scan finds the three networks
+  with their security and channels; an open join and a leave; a wrong
+  password says "wrong password"; a WPA2 join on channel 6; the stack takes
+  the radio; DHCP gives 10.77.0.2; `ping 10.77.0.1` answers; `fetch` reads
+  "Hello from Kosmos Wi-Fi"; `wifi` still says joined. **Control**: with
+  the path broken by hand, 6 checks failed.
+- `test_wifisim` 83 on the Mac.
+- `x86-bluetooth`, 32 checks over two boots: pairing shows a six-digit
+  passkey, "bt: paired with 02:4B:53:00:03:80", the K380's typed `bt` ran
+  at the prompt, and no key was refused by the kernel. **Control**: the
+  Bluetooth stack spawned without `SPAWN_INPUT` - 4 checks failed, the keys
+  refused.
+- `test_btdecode` 112, `test_bthid` 17, `test_l2cap` 64.
+- First runs: init's main chunk passed Lua's 200 locals and would not
+  load (the Wi-Fi values went into one table); the link missed `classic_*`
+  until the lane's files joined the image; the pairing checks raced the
+  K380, which types faster than `bt` asks, and now read the whole stretch
+  from the pair command on.
+- The whole gate, since the kernel changed: 180 of 183 suites in 1029 s.
+  `x86-queries` (`cd /home` unanswered), `x86-glass` (no prompt in 150 s)
+  and `x86-player` (994.45 Hz heard for 997) passed alone, in 138 s:
+  load. The 1029 s is past the ten minutes; x86-flight took 425 s and
+  x86-cafesa3d-2 327 s, and they are where to look first.

@@ -382,8 +382,8 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * **Gated on device authority.** A process able to move the pointer and press
  * its buttons can click anything on the screen for the person at it. The one
  * process with a reason to is a driver, and the driver there is holds
- * `owns_devices` already; a grant of its own belongs with the devices server
- * that will hand drivers their capabilities (`process.h`).
+ * `owns_devices` already. The Bluetooth host stack has mice too and drives no
+ * hardware, so it holds `SPAWN_INPUT`, the right alone (`bluetooth.md` B5).
  *
  * `SYS_ERR_NO_DEVICE` when the board's pointer is absolute - a tablet, which
  * says where it is and has no position for a movement to be added to.
@@ -431,7 +431,8 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
 /*
  * **A key a driver presses**, as `SYS_POINTER_MOVE` is a mouse a driver
  * moves: evdev's code and whether it went down, from a process holding
- * device authority - the USB driver, for a game controller's buttons. They
+ * device authority - the USB driver, for a game controller's buttons - or
+ * `SPAWN_INPUT` - the Bluetooth host stack, for a keyboard's keys. They
  * join the board's own keys (`hal_key_push`) and reach the focused window as
  * any key does; a code past `KEY_PUSH_MOST` is refused. What the process
  * still holds down when it ends is let go by the kernel.
@@ -511,11 +512,13 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * that a userland driver cannot do for itself - cutting short the stack's
  * timed receive - is reachable here (`usb.md` 7d, `roadmap.md` 5m-d).
  *
- * **For a process that drives devices**, `owns_devices`, and refused to
- * anything else. Not because waking the stack early is dangerous - the worst
- * it does is make it look at a ring - but because a process that could do it
- * in a loop would spend the stack's time, and the only processes with frames
- * to report are the ones holding hardware.
+ * **For a process that offers the stack a wire**: one that drives devices,
+ * `owns_devices`, or one handed `SPAWN_WIRE` - `wifid`, whose radio is in
+ * software today (`docs/wifi.md`). Refused to anything else. Not because
+ * waking the stack early is dangerous - the worst it does is make it look at
+ * a ring - but because a process that could do it in a loop would spend the
+ * stack's time, and only the processes with frames to report need it. This
+ * said "the ones holding hardware" until `wifid` was a second kind.
  *
  * Without it the stack has to come back and ask, which is a poll wearing a
  * different hat: it would look at the ring at a rate somebody picked, and
@@ -866,6 +869,27 @@ bool dev_range_ok(uintptr_t phys, size_t pages);
  * `profile` declares, as `kosmos: needs profile`; passed on like the rest.
  */
 #define SPAWN_PROFILE  256u
+
+/*
+ * **Keys and the pointer from a process that drives no hardware**
+ * (`SYS_KEY_PUSH`, `SYS_POINTER_MOVE`): the Bluetooth host stack, whose
+ * keyboards and mice reach it as packets through the USB driver's ring
+ * (`bluetooth.md` B5). Those two calls were gated on `SPAWN_DEVICES`, which
+ * is every register range and interrupt on the machine and the DISPLAY band
+ * with it - far more than a process that only reads HID reports should
+ * hold. A driver with the devices may still push; this is the right alone.
+ */
+#define SPAWN_INPUT    512u
+
+/*
+ * **Waking the network stack** (`SYS_NET_WAKE`): what a process that offers
+ * the stack a wire says when it put a frame in the ring. `wifid` is one
+ * (`docs/wifi.md`): it holds a radio in software today and a driver's ring
+ * later, and it maps no hardware. Without the wake its frames waited for the
+ * stack's own receive deadline. Gated on `SPAWN_DEVICES` before, for the
+ * same reason `SPAWN_INPUT` was.
+ */
+#define SPAWN_WIRE    1024u
 
 /*
  * What SYS_SCHED_INFO reports: which policy is running, how long a turn is,

@@ -556,6 +556,14 @@ struct process {
     /* May see where every processor is (`SPAWN_PROFILE`, `profile.c`). */
     bool              owns_profile;
 
+    /* May push keys and move the pointer without driving hardware
+     * (`SPAWN_INPUT`): the Bluetooth host stack. */
+    bool              owns_input;
+
+    /* May wake the network stack for a frame in a wire's ring without
+     * driving hardware (`SPAWN_WIRE`): `wifid`. */
+    bool              owns_wire;
+
     /*
      * **May claim a piece of hardware, and may ask where memory physically
      * is.**
@@ -728,6 +736,8 @@ bool process_grant_screen(struct process *p);
 bool process_grant_audio(struct process *p);
 void process_grant_audio_band(struct process *p);
 void process_grant_profile(struct process *p);
+void process_grant_input(struct process *p);
+void process_grant_wire(struct process *p);
 
 /*
  * Hands a process the disk. Like the console and unlike the screen, there is

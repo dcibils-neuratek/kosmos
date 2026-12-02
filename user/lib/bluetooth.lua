@@ -8,6 +8,7 @@
 --                                 -- renewed while results are wanted
 --   for _, d in ipairs(bt.devices()) do ... end   -- nearest first
 --   bt.stop()
+--   bt.pair("02:4B:53:00:03:80")   -- a Classic keyboard or mouse (B5)
 --
 -- `/Devices/bluetooth` speaks a declared struct (`btproto.h`), and this is
 -- the one place in Lua that knows its shape - the Bluetooth app, `bt`,
@@ -32,14 +33,20 @@
 
 local bluetooth = {}
 
--- struct bt_request: op, arg, reserved[2]
-local REQUEST = "<I4I4I4I4"
+-- struct bt_request: op, arg, address (PAIR, least significant byte
+-- first), reserved
+local REQUEST = "<I4I4c6c2"
 
 -- struct bt_reply's header: error, present, bus, scanning, flags, port,
 -- version, reserved, manufacturer, acl_length, acl_packets, reserved,
--- address, reserved, devices, first, count, maker
-local HEADER = "<I4BBBBI2BBI2I2I2I2c6c2I4I4I4c24"
-local HEADER_SIZE = 64
+-- address, reserved, devices, first, count, maker, and the pairing (B5):
+-- pair_address, pairing, pair_why, passkey, pair_status, typed, reserved
+local HEADER = "<I4BBBBI2BBI2I2I2I2c6c2I4I4I4c24c6BBI4BBc2"
+local HEADER_SIZE = 80
+
+assert(#string.pack(HEADER, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", "", 0, 0, 0, "",
+                    "", 0, 0, 0, 0, 0, "") == HEADER_SIZE,
+       "bluetooth: the reply's header does not match btproto.h")
 
 -- struct bt_device: address, transport, kind, rssi, flags, appearance, cod,
 -- heard_ms, name
@@ -47,12 +54,31 @@ local DEVICE = "<c6BBbBI2I4I4c52"
 local DEVICE_SIZE = 72
 local REPLY_SIZE = HEADER_SIZE + 24 * DEVICE_SIZE
 
-local OP = { state = 1, scan = 2, stop = 3, list = 4 }
+local OP = { state = 1, scan = 2, stop = 3, list = 4, pair = 5 }
 
 local ERRORS = {
   [1] = "the Bluetooth stack did not understand that",
   [2] = "there is no Bluetooth adapter",
   [3] = "the Bluetooth adapter is not ready",
+  [4] = "another pairing is under way",
+}
+
+-- `btproto.h`'s BT_PAIR_* and BT_WHY_*, in their order.
+local PAIRING = { [0] = "none", "connecting", "authenticating", "passkey",
+                  "encrypting", "channels", "done", "failed" }
+
+local WHY = {
+  [0] = "",
+  "the device did not answer",
+  "the device refused",
+  "the passkey was not typed in time",
+  "the device could not be authenticated",
+  "the device asks for an old PIN, which Kosmos does not take",
+  "the link could not be encrypted",
+  "the device's channels did not open",
+  "the device is not one Kosmos can read",
+  "the device went away",
+  "no room for another device",
 }
 
 -- `gap_decode.h`'s GAP_KIND_*: the words are the reader's to choose, as
@@ -83,9 +109,10 @@ local function address(raw)
   return table.concat(out, ":")
 end
 
-local function ask(op, arg)
+local function ask(op, arg, raw_address)
   local ok, reply, why = pcall(fs.raw, "/Devices/bluetooth",
-                               string.pack(REQUEST, op, arg or 0, 0, 0),
+                               string.pack(REQUEST, op, arg or 0,
+                                           raw_address or "", ""),
                                nil, "bluetooth")
 
   if not ok or not reply then
@@ -107,7 +134,8 @@ end
 
 local function state_of(reply)
   local _, present, bus, scanning, flags, port, version, _, manufacturer,
-        acl_length, acl_packets, _, raw, _, devices, first, count, maker =
+        acl_length, acl_packets, _, raw, _, devices, first, count, maker,
+        pair_raw, pairing, pair_why, passkey, pair_status, typed =
     string.unpack(HEADER, reply)
 
   return {
@@ -128,6 +156,12 @@ local function state_of(reply)
     devices = devices,
     first = first,
     count = count,
+    pairing = PAIRING[pairing] or "failed",
+    pair_address = address(pair_raw),
+    pair_why = WHY[pair_why] or ("reason " .. pair_why),
+    pair_status = pair_status,
+    passkey = passkey,
+    typed = typed,
   }
 end
 
@@ -169,7 +203,7 @@ function bluetooth.devices()
     local s = state_of(reply)
 
     for i = 0, s.count - 1 do
-      local raw, transport, kind, rssi, _, appearance, cod, heard_ms, name =
+      local raw, transport, kind, rssi, flags, appearance, cod, heard_ms, name =
         string.unpack(DEVICE, reply, HEADER_SIZE + i * DEVICE_SIZE + 1)
 
       out[#out + 1] = {
@@ -181,6 +215,9 @@ function bluetooth.devices()
         appearance = appearance,
         cod = cod,
         heard_ms = heard_ms,
+        paired = flags & 1 ~= 0,
+        connected = flags & 2 ~= 0,
+        typing = flags & 4 ~= 0,
       }
     end
 
@@ -188,6 +225,23 @@ function bluetooth.devices()
   until s.count == 0 or first >= s.devices
 
   return out
+end
+
+-- Pair with the Classic device at `addr` ("02:4B:53:00:03:80"): begun and
+-- answered at once. Where it has got to - the passkey to type on it, the
+-- digits typed, done, or why not - is in `bluetooth.state()` after.
+function bluetooth.pair(addr)
+  local bytes = {}
+
+  for h in tostring(addr):gmatch("%x%x") do bytes[#bytes + 1] = tonumber(h, 16) end
+  if #bytes ~= 6 then return nil, "an address is six pairs of hex digits" end
+
+  local raw = string.char(bytes[6], bytes[5], bytes[4], bytes[3], bytes[2], bytes[1])
+  local reply, why = ask(OP.pair, 0, raw)
+
+  if not reply then return nil, why end
+
+  return state_of(reply)
 end
 
 return bluetooth

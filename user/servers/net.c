@@ -860,7 +860,7 @@ static void arp_learn(const struct net_addr *ip, const uint8_t *mac)
  * preferred: a card on the bus before an adapter in a socket, because the
  * socket is the one somebody may want for something else.
  */
-#define WIRES_MAX 2u
+#define WIRES_MAX 3u
 
 static struct {
     long              caps[WIRES_MAX];  /* the drivers' endpoints */
@@ -5424,7 +5424,7 @@ static void tun_door_main(unsigned long unused)
 }
 
 void net_server(long endpoint, long console, long tun_door, long frames, long frames2,
-                long kept_cap)
+                long frames3, long kept_cap)
 {
     struct netinfo card;
     uint64_t hz;
@@ -5648,6 +5648,13 @@ void net_server(long endpoint, long console, long tun_door, long frames, long fr
 
     if (frames2 >= 0 && wire.count < WIRES_MAX) {
         wire.caps[wire.count++] = frames2;
+    }
+
+    /* **And the radio last** (`docs/wifi.md`): `wifid` answers an attach
+     * with an adapter only while it is joined to a network, so a cable is
+     * taken first whenever there is one. */
+    if (frames3 >= 0 && wire.count < WIRES_MAX) {
+        wire.caps[wire.count++] = frames3;
     }
 
     if (kosmos_net_info(&card) == 0 && card.present != 0) {

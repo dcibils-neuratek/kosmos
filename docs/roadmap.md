@@ -69,6 +69,29 @@ Control-click on a link never built.
   and `\*` and headings 4 to 6, and `\r\n` files kept as they were
   (`docs/texteditor-review.md`, *Built*). **NEXT**: Open Link in the right
   click, then Mail's composer and Paint on the close sheet.
+- **BUILT, the night of 1 to 2 December - Wi-Fi's station, joined in
+  QEMU** (`docs/wifi.md`, *Built*; Diego: "Focus on WiFi and Bluetooth / As
+  it needs to be built"). W3 and W4's pure modules and the Crypto Kit's
+  `wpa.c`, W6's wifisim, and `wifid` over them: `/Devices/wifi`,
+  `wifi.lua`, the `wifi` program, and the radio as the network stack's
+  third wire. `x86-wifi` scans, joins an open network, is refused a wrong
+  password, joins WPA2, gets a lease and fetches a page. W9's window drawn
+  in `docs/wifi.html` with four questions. **NEXT**: W1 firmware and W7
+  `rtl8xxxu` on Diego's dongle; W2 two links; W9 once the page is agreed.
+- **BUILT, the same night - a Bluetooth keyboard pairs and types, B5 in
+  QEMU** (`docs/bluetooth.md`, *B5*; `testing.md` 18.1095). `classic.c`,
+  `l2cap.c` and `bthid.c`: connection, Secure Simple Pairing with a passkey,
+  L2CAP's HID channels, boot reports into keys. `bt pair ADDRESS`; the
+  stack holds `SPAWN_INPUT`, a new narrow kernel right, and `wifid`
+  `SPAWN_WIRE`. **NEXT**: B5's step 5, ACL on a real adapter in `xhci.c`;
+  B3 on the T14; B7, link keys into the keyring, Forget, reconnecting at
+  start and the passkey sheet; B6, Low Energy HID; report mode and LEDs.
+- **OPEN, from the same night**: `wpa.c` has no PSK-SHA256 key derivation
+  yet (the station knows the AKM, the Crypto Kit cannot derive its PTK);
+  `ieee80211.c` should become the one door for an access point's frames
+  too, where `wifisim` builds its own; `/Devices/wifi` lets any program
+  join until W9's consent; drop the `#ifdef BT_DEVICE_PAIRED` guards in
+  `bluetooth.c` now that `btproto.h` has the fields.
 - **BUILT, the same night - a release hides Sandboxes, Linux and
   Automations** (`docs/release1.md` question 14): `opt/kosmos/release=1`,
   on a `RELEASE=1` stick and in the QEMU release's scripts, takes them out

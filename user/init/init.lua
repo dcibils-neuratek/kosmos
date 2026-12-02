@@ -41,6 +41,8 @@ local ROLE_DRIVES     = 20 -- serves /Drives: every volume on every drive, read 
 local ROLE_BACKLIGHT  = 21 -- Intel's backlight PWMs: /Devices/backlight
 local ROLE_INTELGPU   = 34 -- an Intel GPU's display engine, looked at once
 local ROLE_BLUETOOTH  = 35 -- the Bluetooth host stack (`bluetooth.md` B2)
+-- 40 is the Wi-Fi station, `wifid` (`docs/wifi.md`): spelled where it is
+-- spawned, since this chunk is at Lua's 200 locals.
 local ROLE_LLM        = 36 -- /Running/llm: a language model held (`xavier.md` X3)
 local ROLE_E1000      = 22 -- an Intel Ethernet controller, where there is one
 local ROLE_AHCI       = 31 -- a SATA controller, where there is one
@@ -4799,7 +4801,9 @@ end
 -- `/Home` are: `/Discovery` (`docs/sharing.md` N11c), `/Sandboxes`
 -- (`docs/linux.md` L1), `/Models`, the GPU's and USB's drivers, and the
 -- SATA disks' blocks.
-local SPAWN_ALWAYS = { "mdns", "sandboxes", "models", "gpu", "usb", "disks" }
+-- And `/Devices/wifi`, whose state anyone may read (`docs/wifi.md`); a
+-- door of its own for joining comes with the Network window (W9).
+local SPAWN_ALWAYS = { "mdns", "sandboxes", "models", "gpu", "usb", "disks", "wifi" }
 
 -- Only to a program that declares it; and the four below only to a file
 -- the image serves (`keyring_grant`, `windowserver_grant`).
@@ -4943,7 +4947,8 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           mail_keys_cap, window_cap, mdns_cap, sharing_cap,
                           usb_cap, gpu_cap, bluetooth_cap, models_cap, disks_cap,
                           pad_cap, padtest_cap, tunnel_cap, vpn_cap, services_cap,
-                          locktest_cap, logintest_cap, sandboxes_cap, sshkeys_cap)
+                          locktest_cap, logintest_cap, sandboxes_cap, sshkeys_cap,
+                          wifi_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -4999,6 +5004,14 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
   -- `/Devices/usb`: every device on every USB port, driven or not
   -- (`docs/machine.md` M1, `usbproto.h`) - mounted for everybody, as the
   -- GPU's is: a list, and nothing in it to change.
+  -- `/Devices/wifi` only where init started the station, on the word init
+  -- read, as `/Sandboxes` below (`docs/wifi.md`).
+  if sys.boot and sys.boot("opt/kosmos/wifi") then
+    ns.mount("/Devices/wifi", wifi_cap, nil, "wifi")
+  else
+    wifi_cap = nil
+  end
+
   if usb_cap then
     ns.mount("/Devices/usb", usb_cap, nil, "usb")
   end
@@ -5924,6 +5937,7 @@ query. `find` and `watch` are built on exactly these two calls.
       windowserver = window_cap, sharing = sharing_cap, mdns = mdns_cap,
       sandboxes = sandboxes_cap, models = models_cap, gpu = gpu_cap,
       usb = usb_cap, disks = disks_cap, pad = pad_cap, padtest = padtest_cap,
+      wifi = wifi_cap,
       locktest = locktest_cap, logintest = logintest_cap, lock = locktest_cap,
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
       sshkeys = sshkeys_cap,
@@ -5950,7 +5964,7 @@ query. `find` and `watch` are built on exactly these two calls.
       camera = at.camera, midi = at.midi, keyring = at.keyring, tiles = at.tiles,
       mailkeys = at.mailkeys, windowserver = at.windowserver, mdns = at.mdns,
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
-      gpu = at.gpu, usb = at.usb, disks = at.disks,
+      gpu = at.gpu, usb = at.usb, disks = at.disks, wifi = at.wifi,
       bluetooth = at.bluetooth, pad = at.pad, padtest = at.padtest,
       locktest = at.locktest, logintest = at.logintest, lock = at.lock,
       tunnel = at.tunnel, vpn = at.vpn, services = at.services,
@@ -6953,6 +6967,15 @@ if role == ROLE_INIT then
   local BLUETOOTH_EP = sys.endpoint()
 
   --
+  -- **Wi-Fi** (`docs/wifi.md`): the station's door, `/Devices/wifi`, and
+  -- the wire it offers the network stack - attached only while it is
+  -- joined, so a cable plugged in still wins by coming first.
+  --
+  -- One table, since this chunk is at Lua's limit of 200 locals.
+  local WIFI = { on = sys.boot and sys.boot("opt/kosmos/wifi"),
+                 door = sys.endpoint(), frames = sys.endpoint() }
+
+  --
   -- **`/Notifications`** (`roadmap.md`, *Notifications*): what applications
   -- have said, kept in order with who said it. Mounted for everybody, as
   -- `/Devices/audio` is and for its reason - any program may have something
@@ -7258,12 +7281,27 @@ if role == ROLE_INIT then
   -- **The Bluetooth host stack**, after the driver that carries its
   -- packets, and only with one: its first act is a call to `HCI_EP`, which
   -- would wait for ever on a door nobody receives on. It touches no
-  -- hardware, so it is not given the devices.
+  -- hardware, so it is not given the devices - only `SPAWN_INPUT` (512),
+  -- for a keyboard's keys and a mouse's movement (`bluetooth.md` B5). A
+  -- literal: this chunk is at Lua's limit of 200 locals.
   --
   if usb_driver then
-    local _, err = spawned("the Bluetooth stack", ROLE_BLUETOOTH, { CONSOLE_EP, BLUETOOTH_EP, HCI_EP })
+    local _, err = spawned("the Bluetooth stack", ROLE_BLUETOOTH, { CONSOLE_EP, BLUETOOTH_EP, HCI_EP },
+                           512)
 
     if err then line("init: no Bluetooth stack: " .. tostring(err)) end
+  end
+
+  --
+  -- **The Wi-Fi station**, on its word: `simulated` gives it wifisim's
+  -- radio in its own process; a real radio's driver comes with W7. Only
+  -- `SPAWN_WIRE` (1024), to wake the stack for a frame in its ring.
+  --
+  if WIFI.on then
+    local _, err = spawned("the Wi-Fi station", 40, -- ROLE_WIFI in main.c
+                           { CONSOLE_EP, WIFI.door, WIFI.frames }, 1024)
+
+    if err then line("init: no Wi-Fi station: " .. tostring(err)); WIFI.on = nil end
   end
 
   --
@@ -7304,11 +7342,14 @@ if role == ROLE_INIT then
   -- And fourth the page init keeps for it (`struct net_kept`): how many
   -- stacks there have been, so one started again hands out no handle an
   -- earlier one did (`docs/restart.md`, step 4).
-  local NET_KEPT = sys.memory(1)
-  local wires = { NET_EP, CONSOLE_EP, NET_TUN_EP, NET_KEPT }
+  -- (In the list rather than a local of its own: this chunk is at Lua's
+  -- limit of 200 locals.)
+  local wires = { NET_EP, CONSOLE_EP, NET_TUN_EP, sys.memory(1) }
 
   if ether_driver then wires[#wires + 1] = PCI_FRAMES_EP end
   if usb_driver then wires[#wires + 1] = FRAMES_EP end
+  -- The radio last: wired is preferred, and the first wire present wins.
+  if WIFI.on then wires[#wires + 1] = WIFI.frames end
 
   local net = start("the network stack", ROLE_NET, wires, SPAWN_NET, true)
 
@@ -7746,7 +7787,9 @@ if role == ROLE_INIT then
                         LOCK_TEST_EP, LOGIN_TEST_EP,
                         SANDBOXES_EP,
                         -- The keyring's `ssh` door (`docs/ssh.md` S3).
-                        KEYRING_SSH_EP },
+                        KEYRING_SSH_EP,
+                        -- `/Devices/wifi`, the station's (`docs/wifi.md`).
+                        WIFI.door },
                       -- The screen, and authority over processes.
                       --
                       -- The shell needs the second in order to *pass it
@@ -8029,7 +8072,7 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36)
   return
 end
 
@@ -8191,6 +8234,10 @@ if role == ROLE_RUNNER then
   if req.blocks  then ns.mount("/Devices/blocks",  req.blocks, nil, "blocks") end
   if req.disks   then ns.mount("/Devices/disks",   req.disks, nil, "blocks") end
   if req.drives  then ns.mount("/Drives",          req.drives, nil, "drives") end
+  if req.wifi then
+    ns.mount("/Devices/wifi", req.wifi, nil, "wifi")
+  end
+
   if req.usb then
     ns.mount("/Devices/usb", req.usb, nil, "usb")
   end
@@ -8362,6 +8409,7 @@ if role == ROLE_RUNNER then
       windowserver = req.windowserver, sharing = req.sharing, mdns = req.mdns,
       sandboxes = req.sandboxes, models = req.models, gpu = req.gpu,
       usb = req.usb, disks = req.disks, pad = req.pad, padtest = req.padtest,
+      wifi = req.wifi,
       locktest = req.locktest, logintest = req.logintest, lock = req.lock,
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
       sshkeys = req.sshkeys,
@@ -8393,6 +8441,7 @@ if role == ROLE_RUNNER then
       mailkeys = at.mailkeys, windowserver = at.windowserver, mdns = at.mdns,
       sharing = at.sharing, sandboxes = at.sandboxes, models = at.models,
       gpu = at.gpu, usb = at.usb, disks = at.disks, bluetooth = at.bluetooth,
+      wifi = at.wifi,
       pad = at.pad, padtest = at.padtest, tunnel = at.tunnel, vpn = at.vpn,
       services = at.services, locktest = at.locktest, logintest = at.logintest,
       lock = at.lock, sshkeys = at.sshkeys,

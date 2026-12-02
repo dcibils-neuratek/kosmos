@@ -6,6 +6,8 @@
 --   bt scan [seconds]     look for five seconds, or as many as said, and
 --                         say each device as it is first heard
 --   bt stop               stop looking
+--   bt pair ADDRESS       pair with a Classic keyboard or mouse (B5): the
+--                         passkey to type on it, then how it went
 --
 -- The smallest thing that uses `/Devices/bluetooth` end to end, through
 -- `bluetooth.lua`, as `midi` is for MIDI. It is `bt` rather than
@@ -91,6 +93,46 @@ elseif words[1] == "scan" then
 elseif words[1] == "stop" then
   s, why = bt.stop()
   print(s and "bt: stopped" or ("bt: " .. tostring(why)))
+elseif words[1] == "pair" then
+  if not words[2] then
+    print("bt: pair with which device? bt pair 02:4B:53:00:03:80")
+    return
+  end
+
+  s, why = bt.pair(words[2])
+
+  if not s then
+    print("bt: " .. tostring(why))
+    return
+  end
+
+  -- Asked four times a second for thirty seconds: the passkey said once,
+  -- then the end, either way.
+  local shown
+
+  for _ = 1, 120 do
+    if s.pairing == "passkey" and shown ~= s.passkey then
+      shown = s.passkey
+      print(("bt: type %06d on the keyboard, then Return"):format(s.passkey))
+    elseif s.pairing == "done" then
+      print("bt: paired with " .. s.pair_address)
+      return
+    elseif s.pairing == "failed" then
+      print(("bt: not paired: %s%s"):format(s.pair_why,
+            s.pair_status ~= 0 and (" (HCI error " .. s.pair_status .. ")") or ""))
+      return
+    end
+
+    sys.sleep(math.max(1, tick_hz // 4))
+    s, why = bt.state()
+
+    if not s then
+      print("bt: " .. tostring(why))
+      return
+    end
+  end
+
+  print("bt: still " .. s.pairing .. " after thirty seconds")
 else
-  print("bt: say `bt`, `bt scan [seconds]` or `bt stop`")
+  print("bt: say `bt`, `bt scan [seconds]`, `bt stop` or `bt pair ADDRESS`")
 end

@@ -22,7 +22,24 @@
  * extended inquiry response; a mouse on Low Energy that advertises HID and
  * its appearance; and headphones on Classic that say no name until a
  * Remote Name Request asks. An inquiry finds the two Classic ones, a scan
- * the mouse. Pairing and connecting to them come at B5 and B6.
+ * the mouse.
+ *
+ * **The K380 pairs, connects and types** (B5), as `bluetooth.md` lays it
+ * out step by step: Create Connection answered with a handle; Secure
+ * Simple Pairing with the passkey it is shown typed on it, a Keypress
+ * Notification a digit, then its link key; encryption; HID's two L2CAP
+ * channels, which it accepts only once the link is encrypted; and in boot
+ * protocol, once asked for it, it types `text` - "bt" and Return unless
+ * told otherwise, which reach the prompt and run `bt`. Paired, it can be
+ * woken (`btsim_k380_wake`): it pages the host, authenticates with its
+ * key, turns encryption on and opens the channels itself, as a K380 does
+ * when a key is pressed. Its L2CAP is written here byte by byte from the
+ * specification, apart from `l2cap.c`, so the two are not one reading of
+ * it agreeing with itself.
+ *
+ * **It keeps the event mask** as a controller does: an event the host has
+ * not unmasked is not sent - which is how a stack that forgot to unmask
+ * Secure Simple Pairing's events would find out, by never hearing them.
  *
  * No hardware and no system calls: `tools/test_btdecode.c` holds it on the
  * Mac, against the same decoders the stack reads it with.
@@ -30,6 +47,8 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+
+#include "hci_decode.h"
 
 /* What it says it is: Bluetooth 5.1, company 0xFFFF - which Assigned
  * Numbers keeps for testing, so nothing real is ever taken for it - and a
@@ -41,8 +60,47 @@
 
 /* Packets waiting to go up: a whole setup's answers, a scan's results and
  * more. */
-#define BTSIM_QUEUE         24u
+#define BTSIM_QUEUE         48u
 #define BTSIM_PACKET_MAX    260u
+
+/* The passkey it is shown, and the handle its connection is given. */
+#define BTSIM_PASSKEY       271828u
+#define BTSIM_K380_HANDLE   0x0041u
+
+/* Its own CIDs for HID's channels. */
+#define BTSIM_K380_CONTROL  0x0050u
+#define BTSIM_K380_INTERRUPT 0x0051u
+
+/* DM1's payload: the most a basic-rate packet of one slot carries, and
+ * the size the K380's frames reach the host in. */
+#define BTSIM_ACL_PIECE     17u
+
+struct btsim_k380 {
+    bool     connected;
+    bool     calling;           /* it paged the host, after a wake */
+    bool     authenticated;
+    bool     encrypted;
+    bool     paired;            /* holds a link key */
+    uint8_t  key[16];
+    uint8_t  host_auth;         /* the host's authentication requirements */
+
+    /* HID's channels: the host's CID of each, 0 until connected, and
+     * whether each side's configuration was taken. */
+    uint16_t control_host, interrupt_host;
+    bool     control_ours, control_theirs;
+    bool     interrupt_ours, interrupt_theirs;
+    bool     asked_interrupt;   /* it opened the interrupt channel */
+    bool     boot;              /* SET_PROTOCOL boot taken */
+    uint8_t  ident;
+    struct hci_acl_assembler rx;
+
+    /* What the suites change. */
+    const char *text;           /* typed once boot protocol is on */
+    bool     wrong_passkey;     /* types the wrong digits */
+    bool     eager;             /* opens a channel before any security */
+    unsigned piece;             /* the longest ACL packet it sends */
+    unsigned reports;           /* input reports sent */
+};
 
 struct btsim {
     uint8_t  queue[BTSIM_QUEUE][BTSIM_PACKET_MAX];
@@ -55,13 +113,26 @@ struct btsim {
     bool     scanning;              /* LE scanning is on */
     unsigned inquiries;             /* inquiries started */
     unsigned names_asked;           /* Remote Name Requests taken */
+
+    uint64_t event_mask;            /* 7.3.1: the default until set */
+    bool     ssp;                   /* Write Simple Pairing Mode taken */
+    uint8_t  scan;                  /* Write Scan Enable's value */
+    unsigned masked;                /* events the mask kept back */
+    unsigned acl_taken;             /* ACL packets from the host */
+    unsigned acl_refused;           /* ... that were not for the K380 */
+    struct btsim_k380 k380;
 };
 
 void btsim_start(struct btsim *s);
 
-/* One packet from the stack, its type byte first. Anything that is not a
- * whole command is ignored, as a controller drops a malformed packet. */
+/* One packet from the stack, its type byte first: a command, or ACL data
+ * for the K380. Anything malformed is ignored, as a controller drops a
+ * packet it cannot read. */
 void btsim_take(struct btsim *s, const uint8_t *packet, unsigned length);
+
+/* The K380 wakes - a key pressed - and pages the host: true when it can,
+ * which is when it is paired, not connected, and the host scans pages. */
+bool btsim_k380_wake(struct btsim *s);
 
 /* The next packet for the stack into `out`, its type byte first; its
  * length, or 0 when there is none. `room` at least `BTSIM_PACKET_MAX`. */

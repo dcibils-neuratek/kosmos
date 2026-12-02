@@ -1225,6 +1225,18 @@ Doom's, as step 5 of `elf.md` will make it: the first three lines are its header
 
 **A launcher holds what it hands on.** The kernel refuses a spawn that passes a child a right its parent does not hold, so the window manager declares every need an application may have - `processes screen network audio camera midi profile` - and the Terminal declares `profile`, since `profile` is typed in one. A declaration there is a conduit: the child gets a right only when its own header asks. `binproto.h` carries eight needs since the window manager's came to seven on 29 September; at six, the seventh would have been dropped without a word, as the fifth once nearly was.
 
+**A driver process gets the one right it uses.** Two of the kernel's
+powers were behind `SPAWN_DEVICES`, which also hands over interrupts and
+device memory: pushing a key or moving the pointer, and waking the network
+stack. The Bluetooth stack has to type a keyboard's keys and `wifid` has to
+wake the stack when a frame arrives, and neither touches a device register.
+So since 2 December each is a right of its own, `SPAWN_INPUT` and
+`SPAWN_WIRE` (`kernel/syscall.h`). Init holds both from boot and hands
+`SPAWN_INPUT` to the Bluetooth stack and `SPAWN_WIRE` to `wifid`; a spawn
+that asks for either without holding it is refused, as for every other
+right. A USB keyboard's driver keeps `SPAWN_DEVICES`, which still covers
+both.
+
 ### 9.3 Example: Monitor
 
 Everything it reads comes from servers exposing a namespace. None of it is a file on the SD card.

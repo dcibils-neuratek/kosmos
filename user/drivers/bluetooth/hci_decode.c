@@ -240,3 +240,96 @@ void hci_format_address(const uint8_t address[6], char out[18])
         out[3u * i + 2u] = i < 5u ? ':' : '\0';
     }
 }
+
+/*---------------------------------------------------------------- ACL data */
+
+bool hci_decode_acl(const uint8_t *bytes, unsigned length, struct hci_acl *out)
+{
+    uint16_t word;
+
+    if (length < HCI_ACL_HEADER) {
+        return false;
+    }
+
+    word = get_le16(bytes);
+    out->handle = word & 0x0FFFu;
+    out->boundary = (uint8_t)((word >> 12) & 3u);
+    out->broadcast = (uint8_t)((word >> 14) & 3u);
+    out->length = get_le16(bytes + 2);
+    out->data = bytes + HCI_ACL_HEADER;
+
+    return length == HCI_ACL_HEADER + out->length;
+}
+
+unsigned hci_acl_build(uint8_t *out, unsigned room, uint16_t handle,
+                       uint8_t boundary, const uint8_t *data, unsigned length)
+{
+    if (handle > HCI_ACL_HANDLE_MAX || boundary > 3u || length > 0xFFFFu
+        || room < HCI_ACL_HEADER + length) {
+        return 0;
+    }
+
+    put_le16(out, (uint16_t)(handle | (uint16_t)boundary << 12));
+    put_le16(out + 2, (uint16_t)length);
+
+    if (length != 0) {
+        memcpy(out + HCI_ACL_HEADER, data, length);
+    }
+
+    return HCI_ACL_HEADER + length;
+}
+
+/* The whole frame's length once its L2CAP header has come: 4 + its
+ * payload's length (Volume 3 Part A 3.1); 0 while fewer than two bytes. */
+static unsigned frame_wants(const struct hci_acl_assembler *a)
+{
+    return a->have >= 2u ? 4u + get_le16(a->bytes) : 0u;
+}
+
+int hci_acl_assemble(struct hci_acl_assembler *a, const struct hci_acl *p)
+{
+    unsigned want;
+
+    if (p->boundary == HCI_ACL_START || p->boundary == HCI_ACL_START_NO_FLUSH) {
+        if (a->open) {
+            a->flushed++;
+        }
+        a->have = 0;
+        a->open = true;
+    } else if (p->boundary != HCI_ACL_CONTINUE || !a->open) {
+        a->refused++;
+        return HCI_ACL_REFUSED;
+    }
+
+    want = frame_wants(a);
+
+    if (p->length > HCI_ACL_FRAME_MAX - a->have
+        || (want != 0 && a->have + p->length > want)) {
+        a->open = false;
+        a->have = 0;
+        a->refused++;
+        return HCI_ACL_REFUSED;
+    }
+
+    if (p->length != 0) {
+        memcpy(a->bytes + a->have, p->data, p->length);
+    }
+    a->have += p->length;
+    want = frame_wants(a);
+
+    /* The header read for the first time with this packet: a frame that
+     * says it is longer than kept, or shorter than what came, is not one. */
+    if (want != 0 && (want > HCI_ACL_FRAME_MAX || a->have > want)) {
+        a->open = false;
+        a->have = 0;
+        a->refused++;
+        return HCI_ACL_REFUSED;
+    }
+
+    if (a->have >= 4u && a->have == want) {
+        a->open = false;
+        return HCI_ACL_WHOLE;
+    }
+
+    return HCI_ACL_MORE;
+}

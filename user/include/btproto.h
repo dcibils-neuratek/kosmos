@@ -17,6 +17,10 @@
  *          behind it.
  *   STOP   stop looking now.
  *   LIST   a page of the devices heard, from place `arg`, nearest first.
+ *   PAIR   pair with the Classic device at `address` (B5): begun and
+ *          answered at once, BT_ERR_BUSY while another pairing is under
+ *          way. Where it has got to - the passkey to show, the digits
+ *          typed, done, or why it failed - is in every reply after.
  *
  * **Answered from memory, never from the radio.** What is nearby arrives
  * when it arrives; the stack keeps it, and a request takes what it has
@@ -30,6 +34,7 @@ enum {
     BT_OP_SCAN  = 2,
     BT_OP_STOP  = 3,
     BT_OP_LIST  = 4,
+    BT_OP_PAIR  = 5,
 };
 
 enum {
@@ -37,7 +42,41 @@ enum {
     BT_ERR_REQUEST  = 1,    /* not a request this understands */
     BT_ERR_NONE     = 2,    /* there is no adapter */
     BT_ERR_NOT_READY = 3,   /* the adapter is still being set up, or failed */
+    BT_ERR_BUSY     = 4,    /* PAIR: another pairing is under way */
 };
+
+/* Where a pairing has got to: `pairing` in the reply. The stack's
+ * `classic.h` numbers them the same, and says so with an assertion. */
+enum {
+    BT_PAIR_NONE = 0,
+    BT_PAIR_CONNECTING,
+    BT_PAIR_AUTHENTICATING,
+    BT_PAIR_PASSKEY,            /* show `passkey`; `typed` digits so far */
+    BT_PAIR_ENCRYPTING,
+    BT_PAIR_CHANNELS,
+    BT_PAIR_DONE,
+    BT_PAIR_FAILED,             /* `pair_why`, and `pair_status` */
+};
+
+/* Why it failed: `pair_why`, numbered as `classic.h`'s CLASSIC_WHY_. */
+enum {
+    BT_WHY_NONE = 0,
+    BT_WHY_NO_ANSWER,
+    BT_WHY_REFUSED,
+    BT_WHY_PASSKEY,
+    BT_WHY_AUTHENTICATION,
+    BT_WHY_LEGACY,
+    BT_WHY_ENCRYPTION,
+    BT_WHY_CHANNELS,
+    BT_WHY_HID,
+    BT_WHY_GONE,
+    BT_WHY_NO_ROOM,
+};
+
+/* A device's `flags`. */
+#define BT_DEVICE_PAIRED     0x01u  /* its link key is kept */
+#define BT_DEVICE_CONNECTED  0x02u
+#define BT_DEVICE_TYPING     0x04u  /* a keyboard whose keys reach the system */
 
 /* What carried the adapter (`hciproto.h`'s HCI_BUS_*). */
 enum {
@@ -59,7 +98,8 @@ enum {
 struct bt_request {                 /* 16 bytes */
     uint32_t op;
     uint32_t arg;                   /* SCAN: ms; LIST: the first place */
-    uint32_t reserved[2];
+    uint8_t  address[6];            /* PAIR: least significant byte first */
+    uint8_t  reserved[2];
 };
 
 struct bt_device {                  /* 72 bytes */
@@ -67,14 +107,14 @@ struct bt_device {                  /* 72 bytes */
     uint8_t  transport;
     uint8_t  kind;
     int8_t   rssi;                  /* dBm, or 127 when it did not say */
-    uint8_t  flags;                 /* reserved: paired, connected - B5 */
+    uint8_t  flags;                 /* BT_DEVICE_* */
     uint16_t appearance;            /* LE's, or 0 */
     uint32_t cod;                   /* Classic's Class of Device, or 0 */
     uint32_t heard_ms;              /* how long ago it was last heard */
     char     name[BT_NAME_BYTES];   /* UTF-8, NUL-terminated; "" for none yet */
 };
 
-struct bt_reply {                   /* 64 + 24 * 72 = 1792 bytes */
+struct bt_reply {                   /* 80 + 24 * 72 = 1808 bytes */
     uint32_t error;
     uint8_t  present;               /* an adapter, set up and ready */
     uint8_t  bus;                   /* BT_BUS_* */
@@ -93,12 +133,19 @@ struct bt_reply {                   /* 64 + 24 * 72 = 1792 bytes */
     uint32_t first;                 /* LIST: the place of `list[0]` */
     uint32_t count;                 /* LIST: how many of `list` are filled */
     char     maker[24];             /* the company's name, or "" */
+    uint8_t  pair_address[6];       /* the device being paired, or last paired */
+    uint8_t  pairing;               /* BT_PAIR_* */
+    uint8_t  pair_why;              /* BT_WHY_*, when it failed */
+    uint32_t passkey;               /* BT_PAIR_PASSKEY: 0 to 999999 */
+    uint8_t  pair_status;           /* the HCI error, where there was one */
+    uint8_t  typed;                 /* digits typed on the keyboard so far */
+    uint8_t  reserved4[2];
     struct bt_device list[BT_LIST_PAGE];
 };
 
 _Static_assert(sizeof(struct bt_request) == 16, "the request is 16 bytes");
 _Static_assert(sizeof(struct bt_device) == 72, "a device is 72 bytes");
-_Static_assert(sizeof(struct bt_reply) == 64 + BT_LIST_PAGE * 72,
+_Static_assert(sizeof(struct bt_reply) == 80 + BT_LIST_PAGE * 72,
                "the reply is its header and a page of devices");
 
 #endif /* KOSMOS_BTPROTO_H */

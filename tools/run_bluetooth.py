@@ -130,6 +130,29 @@ def boot(with_controller, failed):
         check("nobt: nil " in said,
               "a program that did not ask for Bluetooth reached it:\n" + said[-400:])
 
+        # **Pairing a Classic keyboard** (B5): the K380 answers Secure Simple
+        # Pairing, types the passkey shown on it and Return, the HID channels
+        # open, and what it types after - "bt" and Return - comes out of the
+        # stack as keys (`SPAWN_INPUT`) and reaches the prompt, which runs it.
+        # The passkey is the stack's to say, in its log and in `bt`; the
+        # K380 types it so quickly that `bt`, asking four times a second, may
+        # see the pairing already done - so either says it.
+        start = len(guest.seen)
+        said = run("bt pair 02:4B:53:00:03:80", "bt: paired with", 40)
+        check(re.search(r"type \d{6} on the keyboard, then Return", said),
+              "pairing did not show a passkey:\n" + said[-800:])
+        check("bt: paired with 02:4B:53:00:03:80" in said,
+              "the K380 did not pair:\n" + said[-800:])
+        end = time.monotonic() + 15
+        while time.monotonic() < end and \
+                "; not looking" not in guest.seen[start:].split("bt: paired with", 1)[-1]:
+            time.sleep(0.2)
+            guest._read_available()
+        check("; not looking" in guest.seen[start:].split("bt: paired with", 1)[-1],
+              "the K380's typing did not reach the prompt as `bt`:\n" + guest.seen[-800:])
+        check("a key refused by the kernel" not in guest.seen,
+              "the kernel refused the stack's keys:\n" + guest.seen[-600:])
+
         check("refused the wait" not in guest.seen,
               "the kernel refused the driver's wait on its endpoints")
         check("no Bluetooth stack" not in guest.seen,

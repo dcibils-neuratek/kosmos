@@ -172,4 +172,80 @@ const char *hci_manufacturer_name(uint16_t company);
  */
 void hci_format_address(const uint8_t address[6], char out[18]);
 
+
+/*
+ * **ACL data** (5.4.2, `bluetooth.md` B5): what L2CAP travels in. Four
+ * bytes of header - the connection's handle in 12 bits, the packet
+ * boundary flag in 2 and the broadcast flag in 2, then the data's length -
+ * and that many bytes. A transport hands over one packet at a time, and an
+ * L2CAP frame longer than the controller's buffer comes in several: the
+ * first marked as a start, the rest as continuing.
+ */
+#define HCI_ACL_HEADER          4u
+
+/* The packet boundary flag (5.4.2). A host sends a start as 00b on
+ * BR/EDR; a controller sends one as 10b. 11b is AMP's, which nothing here
+ * speaks. */
+#define HCI_ACL_START_NO_FLUSH  0u
+#define HCI_ACL_CONTINUE        1u
+#define HCI_ACL_START           2u
+
+/* Handles are 12 bits; 0xEFF is the last a controller may give (7.1.5). */
+#define HCI_ACL_HANDLE_MAX      0x0EFFu
+
+/*
+ * The longest L2CAP frame put back together, its four-byte header
+ * included. Every channel here says an MTU of 672, the default, and the
+ * signalling channel's is the same, so 1024 holds anything a device may
+ * send and a little more; a frame that says it is longer is refused.
+ */
+#define HCI_ACL_FRAME_MAX       1024u
+
+struct hci_acl {
+    uint16_t       handle;
+    uint8_t        boundary;    /* HCI_ACL_START, _CONTINUE, _START_NO_FLUSH */
+    uint8_t        broadcast;
+    uint16_t       length;
+    const uint8_t *data;
+};
+
+/* False unless `bytes` is exactly a header and the length it says. */
+bool hci_decode_acl(const uint8_t *bytes, unsigned length, struct hci_acl *out);
+
+/* A packet built into `out`: the header and `length` bytes of `data`. The
+ * bytes written, or 0 when `room` is too small, the handle is not one, or
+ * `length` does not fit sixteen bits. */
+unsigned hci_acl_build(uint8_t *out, unsigned room, uint16_t handle,
+                       uint8_t boundary, const uint8_t *data, unsigned length);
+
+/*
+ * **One connection's L2CAP frames put back together** from its ACL
+ * packets. A start begins a frame, and the L2CAP header's length - once
+ * four bytes have come - says when it is whole; continuing packets add to
+ * it.
+ *
+ * What is refused, and counted: a frame that says it is longer than
+ * `HCI_ACL_FRAME_MAX`, a continuation with no start before it, one that
+ * goes past the length the frame said, and AMP's flag. A start that
+ * arrives while a frame is unfinished drops the unfinished one - the
+ * controller flushed it - and begins again. Start with it zeroed.
+ */
+struct hci_acl_assembler {
+    uint8_t  bytes[HCI_ACL_FRAME_MAX];
+    unsigned have;
+    bool     open;              /* a frame begun and not yet whole */
+    unsigned refused;           /* packets refused, all told */
+    unsigned flushed;           /* frames left unfinished by a new start */
+};
+
+enum {
+    HCI_ACL_MORE    = 0,        /* taken; the frame is not whole yet */
+    HCI_ACL_WHOLE   = 1,        /* `bytes[0 .. have)` is one L2CAP frame */
+    HCI_ACL_REFUSED = 2,        /* not taken; see above */
+};
+
+/* One packet's data into the frame. After HCI_ACL_WHOLE the frame is read
+ * from `a->bytes`, and the next start lets it go. */
+int hci_acl_assemble(struct hci_acl_assembler *a, const struct hci_acl *p);
+
 #endif

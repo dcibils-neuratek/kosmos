@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-01, at 0.12.188. Pushed to 0.12.185; 0.12.186 to
-0.12.188 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-12-02, at 0.12.191. Pushed to 0.12.185; 0.12.186 to
+0.12.191 are committed on `main`, and go out with `make prepush`.
 
 ---
 
@@ -324,6 +324,19 @@ at), then a review of Text Editor with suggestions (its agreed gaps:
 Control-I, Tab to indent a list item, Control-click on a link, and losing
 changes on close), then Release 1's phase 0 once Diego has answered.
 Packages maximised does not lay itself out (Diego, the same evening).
+
+**The night of 1 to 2 December, 0.12.189 to 0.12.191** (`testing.md`
+18.1093 to 18.1095; Diego: "Don't wait for me", "Focus on WiFi and
+Bluetooth"). Packages lays itself out when made larger; closing a window
+with changes asks; Text Editor's agreed keys and clicks; a release hides
+Sandboxes, Linux and Automations. **Wi-Fi joins a network in QEMU**:
+`wifid` over `wifisim`, `/Devices/wifi`, the `wifi` program, and the radio
+as the network stack's third wire, held by `x86-wifi`. **A Bluetooth
+keyboard pairs and types** (B5 against `btsim`), held by `x86-bluetooth`.
+Two narrow kernel rights, `SPAWN_INPUT` and `SPAWN_WIRE`. W9's window is
+drawn in `docs/wifi.html` with four questions for Diego. Next: W1's
+firmware package and W7, `rtl8xxxu` on Diego's dongle; W2, two links at
+once; Bluetooth's ACL on a real adapter in `xhci.c`, then B7 and B6.
 
 ## Next
 

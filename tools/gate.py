@@ -1512,6 +1512,7 @@ SUITES = [
     # The Bluetooth host stack, through its ring to `btsim` (`bluetooth.md`
     # B2): with a controller and without, as most suites boot.
     Suite("x86-bluetooth", ["python3", "tools/run_bluetooth.py", X86]),
+    Suite("x86-wifi", ["python3", "tools/run_wifi.py", X86]),
 
     # The Game Kit's rasterizer against the portable one it was ported
     # from: every primitive, both ways, and all 368,640 pixels compared

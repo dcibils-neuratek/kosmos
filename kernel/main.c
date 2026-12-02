@@ -1451,6 +1451,12 @@ void kmain(void)
          * it in its header (`SPAWN_PROFILE`). */
         process_grant_profile(init);
 
+        /* And the two narrow rights init hands to the stacks that drive no
+         * hardware: keys and the pointer to Bluetooth's, the stack's wake
+         * to Wi-Fi's (`SPAWN_INPUT`, `SPAWN_WIRE`). */
+        process_grant_input(init);
+        process_grant_wire(init);
+
         /*
          * And the network card, on the same terms as the disk: init holds
          * it so it can hand it on, and hands it to exactly one process.

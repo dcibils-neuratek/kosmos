@@ -432,6 +432,11 @@ suite("arm-servers x86-servers", "app",
 suite("x86-bluetooth", "core", ["driver:bluetooth", "driver:usb/btusb_decode", "driver:usb/xhci",
                                 "program:bt", "lib:bluetooth.lua"],
       "run_bluetooth.py: the host stack over btsim through the USB driver's ring; bt scan")
+suite("x86-wifi", "core", ["server:wifid", "files:user/servers/wifi/*", "driver:net/wifisim",
+                           "files:user/kits/crypto/wpa.*", "files:user/include/wifiproto.h",
+                           "program:wifi", "lib:wifi.lua"],
+      "run_wifi.py: wifid over wifisim - a scan, an open join, a wrong password, WPA2, "
+      "a lease, a ping and a page over the radio")
 
 # ---------------------------------------------------------------------------
 # Sound, pictures and film.

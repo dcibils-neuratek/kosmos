@@ -15,6 +15,12 @@
  *   together, for as long as a program holds a lease on them; each device
  *   heard kept in a table, and a Classic one that gave no name asked for
  *   it after each inquiry.
+ * - **A Classic keyboard** (B5): paired by Secure Simple Pairing with a
+ *   passkey typed on it, its HID channels opened over L2CAP, and its keys
+ *   handed to the system with `kosmos_key_push`, as the USB keyboard's
+ *   are. Every decision is `classic.c`'s, a pure module the host test walks
+ *   against `btsim`'s K380; this file carries its commands and ACL data to
+ *   the ring and its keys to the kernel.
  * - **`/Devices/bluetooth`**, this process's own endpoint, answered from
  *   that table in `btproto.h`'s shape.
  *
@@ -44,6 +50,7 @@
 #include "hciring.h"
 #include "hci_decode.h"
 #include "gap_decode.h"
+#include "classic.h"
 
 /* How long a command may go unanswered before it is given up on: Reset is
  * the slowest, at a quarter of a second on some chips. */
@@ -84,7 +91,7 @@
 struct pending {
     uint16_t opcode;
     uint8_t  length;
-    uint8_t  params[16];
+    uint8_t  params[CLASSIC_COMMAND_PARAMS];    /* a link key reply's 22 */
 };
 
 struct heard {
@@ -130,6 +137,11 @@ static struct {
     bool             naming;        /* a Remote Name Request is out */
 
     struct heard     heard[DEVICES_KEPT];
+
+    /* Classic's links, pairing and keys (B5). */
+    struct classic   classic;
+    unsigned long    keys_pushed;   /* key changes the kernel took */
+    unsigned long    keys_refused;  /* ... and refused */
 
     unsigned long    events;        /* events read from `up`, all told */
     unsigned long    unasked;       /* events nothing here waited for */
@@ -292,6 +304,199 @@ static void forget_commands(void)
     bt.outstanding = false;
 }
 
+/*
+ * **Classic's ACL into `down`** (B5): as many packets as the controller
+ * has buffers for - `classic_next_acl` counts them - and the ring has
+ * slots, and the transport told once. What does not fit waits in
+ * `classic.c` for Number Of Completed Packets or the next drain.
+ */
+static void pump_acl(void)
+{
+    struct hci_reply rep;
+    uint32_t write, read;
+    bool any = false;
+
+    if (!bt.present || !bt.ready) {
+        return;
+    }
+
+    write = bt.ring->down_write;
+    read = hci_ring_acquire(&bt.ring->down_read);
+
+    while (hci_ring_space(write, read) != 0) {
+        uint8_t *slot = hci_ring_down(bt.ring, write);
+        unsigned n = classic_next_acl(&bt.classic, slot + 1,
+                                      HCI_RING_SLOT - 1u);
+
+        if (n == 0) {
+            break;
+        }
+
+        slot[0] = HCI_PACKET_ACL;
+        bt.ring->down_length[write % HCI_RING_SLOTS] = 1u + n;
+        write++;
+        hci_ring_publish(&bt.ring->down_write, write);
+        any = true;
+    }
+
+    if (any) {
+        (void)ask(HCI_OP_SEND, -1, &rep);
+    }
+}
+
+/*------------------------------------------------------------- Classic */
+
+static void say_address(struct say_line *line, const uint8_t address[6])
+{
+    char text[18];
+
+    hci_format_address(address, text);
+    say_text(line, text);
+}
+
+static const char *why_name(uint8_t why)
+{
+    switch (why) {
+    case CLASSIC_WHY_NO_ANSWER:      return "it did not answer";
+    case CLASSIC_WHY_REFUSED:        return "it refused the connection";
+    case CLASSIC_WHY_PASSKEY:        return "the passkey was wrong";
+    case CLASSIC_WHY_AUTHENTICATION: return "authentication failed";
+    case CLASSIC_WHY_LEGACY:         return "it asked for a PIN, which Kosmos does not pair with";
+    case CLASSIC_WHY_ENCRYPTION:     return "encryption failed";
+    case CLASSIC_WHY_CHANNELS:       return "its HID channels did not open";
+    case CLASSIC_WHY_HID:            return "it refused boot protocol";
+    case CLASSIC_WHY_GONE:           return "it went away";
+    case CLASSIC_WHY_NO_ROOM:        return "every connection is in use";
+    default:                         return "no reason given";
+    }
+}
+
+/*
+ * **What Classic did, in a line each**: a connection, the passkey to type,
+ * a pairing that made a key - which is never printed - a keyboard that
+ * types, a failure and why, a link that went. Keypresses during the
+ * passkey are counted in the pairing's state rather than said, a line a
+ * digit being noise.
+ */
+static void say_news(const struct classic_out *out, struct say_line *line)
+{
+    const struct classic_pair *p = &bt.classic.pair;
+
+    if (out->news & CLASSIC_NEWS_CONNECTED) {
+        say_text(line, "bluetooth: connected to ");
+        say_address(line, out->address);
+        say_send(console, line);
+    }
+    if (out->news & CLASSIC_NEWS_PASSKEY) {
+        char digits[7];
+        uint32_t k = p->passkey;
+        int i;
+
+        for (i = 5; i >= 0; i--) {
+            digits[i] = (char)('0' + k % 10u);
+            k /= 10u;
+        }
+        digits[6] = '\0';
+        say_text(line, "bluetooth: pairing with ");
+        say_address(line, out->address);
+        say_text(line, ": type ");
+        say_text(line, digits);
+        say_text(line, " on the keyboard, then Return");
+        say_send(console, line);
+    }
+    if (out->news & CLASSIC_NEWS_PAIRED) {
+        say_text(line, "bluetooth: paired with ");
+        say_address(line, out->address);
+        say_text(line, out->key_type == 0x05u || out->key_type == 0x08u
+                       ? ": an authenticated link key"
+                       : ": an unauthenticated link key");
+        say_text(line, ", kept in memory until Kosmos stops");
+        say_send(console, line);
+    }
+    if (out->news & CLASSIC_NEWS_KEYBOARD) {
+        say_text(line, "bluetooth: ");
+        say_address(line, out->address);
+        say_text(line, " is typing: a keyboard in boot protocol");
+        say_send(console, line);
+    }
+    if (out->news & CLASSIC_NEWS_FAILED) {
+        say_text(line, "bluetooth: pairing with ");
+        say_address(line, p->address);
+        say_text(line, " failed: ");
+        say_text(line, why_name(p->why));
+        if (p->status != 0) {
+            say_text(line, " (status ");
+            say_dec(line, p->status);
+            say_text(line, ")");
+        }
+        say_send(console, line);
+    }
+    if (out->news & CLASSIC_NEWS_DISCONNECTED) {
+        say_text(line, "bluetooth: ");
+        say_address(line, out->address);
+        say_text(line, " disconnected (reason ");
+        say_dec(line, out->status);
+        say_text(line, ")");
+        say_send(console, line);
+    }
+    if (out->news & CLASSIC_NEWS_REJECTED) {
+        say_text(line, "bluetooth: ");
+        say_address(line, out->address);
+        say_text(line, " asked to connect and is not paired: turned away");
+        say_send(console, line);
+    }
+}
+
+/*
+ * **What `classic.c` asked for, done**: its commands queued behind the
+ * rest, its keys handed to the kernel exactly as the USB keyboard hands
+ * its own (`xhci.c`, `keyboard_report`), what happened said, and the ring
+ * fed. A key is refused when the kernel's queue is full, or when this
+ * process was not given device authority; the first refusal says which.
+ */
+static void apply(const struct classic_out *out, struct say_line *line)
+{
+    struct say_line own;
+    unsigned i;
+
+    if (line == NULL) {
+        say_begin(&own);
+        line = &own;
+    }
+
+    for (i = 0; i < out->commands; i++) {
+        if (!enqueue(out->cmd[i].opcode, out->cmd[i].params,
+                     out->cmd[i].length)) {
+            say_text(line, "bluetooth: no room to send ");
+            say_hex(line, out->cmd[i].opcode, 4);
+            say_send(console, line);
+        }
+    }
+
+    for (i = 0; i < out->key_count; i++) {
+        long r = kosmos_key_push(out->keys[i].code, out->keys[i].down);
+
+        if (r == 0) {
+            bt.keys_pushed++;
+            continue;
+        }
+
+        bt.keys_refused++;
+        if (bt.keys_refused == 1 || bt.keys_refused == 100) {
+            say_text(line, "bluetooth: a key refused by the kernel (");
+            say_dec(line, (unsigned long)-r);
+            say_text(line, r == SYS_ERR_DENIED
+                           ? "): this process holds no device authority"
+                           : "): its queue of keys is full");
+            say_send(console, line);
+        }
+    }
+
+    say_news(out, line);
+    pump();
+    pump_acl();
+}
+
 /*-------------------------------------------------------------- the setup */
 
 /* An adapter, from the start: what the transport said, and its setup
@@ -305,6 +510,7 @@ static void begin(const struct hci_reply *about)
     bt.failed = false;
     bt.scanning = bt.inquiring = bt.naming = false;
     forget_commands();
+    classic_reset(&bt.classic);
 
     if (about->bus == HCI_BUS_USB && about->vendor == USB_VENDOR_INTEL) {
         (void)enqueue(HCI_INTEL_READ_VERSION, 0, 0);
@@ -428,10 +634,19 @@ static void configure(void)
      * The default event mask, with LE Meta (bit 61) added - without it a
      * controller keeps every advertising report to itself (7.3.1).
      */
+    /*
+     * And the events past the default's 45 that discovery and pairing
+     * need, as Linux's `hci_setup_event_mask` adds them: Extended Inquiry
+     * Result (bit 46) - without it a controller keeps every result with a
+     * name to itself - and Secure Simple Pairing's: IO Capability Request
+     * and Response, User Confirmation and Passkey Request, Remote OOB
+     * Data Request, Simple Pairing Complete (48 to 53), User Passkey
+     * Notification and Keypress Notification (58, 59).
+     */
     mask[0] = mask[1] = mask[2] = mask[3] = mask[4] = 0xFF;
-    mask[5] = 0x1F;
-    mask[6] = 0x00;
-    mask[7] = 0x20;
+    mask[5] = 0x5F;
+    mask[6] = 0x3F;
+    mask[7] = 0x2C;
     (void)enqueue(CMD_SET_EVENT_MASK, mask, 8);
 
     /* Results with RSSI and the device's own EIR - its name - when the
@@ -443,6 +658,16 @@ static void configure(void)
         if (mode != 0) {
             (void)enqueue(CMD_WRITE_INQUIRY_MODE, &mode, 1);
         }
+    }
+
+    /* Secure Simple Pairing on, and page scan, so a keyboard can pair and
+     * call back (B5). A controller without SSP pairs nothing here. */
+    if (can_classic() && hci_feature(bt.features, HCI_FEATURE_SSP)) {
+        struct classic_out out;
+
+        classic_out_clear(&out);
+        classic_setup(&out);
+        apply(&out, NULL);
     }
 }
 
@@ -665,6 +890,8 @@ static void setup_answered(uint16_t opcode, const struct hci_answer *a,
 
     if (opcode == HCI_READ_BUFFER_SIZE) {
         bt.ready = true;
+        classic_start(&bt.classic, bt.buffers.acl_length,
+                      bt.buffers.acl_packets);
         say_adapter(line);
         configure();
     }
@@ -700,6 +927,14 @@ static void answered(uint16_t opcode, const struct hci_answer *a,
         break;
 
     default:
+        {
+            struct classic_out out;
+
+            classic_out_clear(&out);
+            if (classic_answered(&bt.classic, a, &out)) {
+                apply(&out, line);
+            }
+        }
         break;
     }
 
@@ -760,10 +995,20 @@ static void take(const struct hci_event *e, struct say_line *line)
         return;
     }
 
+    {
+        struct classic_out out;
+
+        classic_out_clear(&out);
+        if (classic_event(&bt.classic, e, &out)) {
+            apply(&out, line);
+            return;
+        }
+    }
+
     bt.unasked++;
 }
 
-/* Everything in `up`, read: events. ACL data is B5's. */
+/* Everything in `up`, read: events, and ACL data for Classic's links. */
 static void drain(struct say_line *line)
 {
     uint32_t read = bt.ring->up_read;
@@ -777,6 +1022,13 @@ static void drain(struct say_line *line)
         if (hci_ring_length_ok(length) && slot[0] == HCI_PACKET_EVENT
             && hci_decode_event(slot + 1, length - 1u, &e)) {
             take(&e, line);
+        } else if (hci_ring_length_ok(length) && slot[0] == HCI_PACKET_ACL
+                   && bt.ready) {
+            struct classic_out out;
+
+            classic_out_clear(&out);
+            classic_acl(&bt.classic, slot + 1, length - 1u, &out);
+            apply(&out, line);
         }
 
         read++;
@@ -784,9 +1036,19 @@ static void drain(struct say_line *line)
     }
 
     pump();
+    pump_acl();
 }
 
 /*------------------------------------------------------ /Devices/bluetooth */
+
+#ifdef BT_DEVICE_PAIRED
+_Static_assert((int)BT_PAIR_FAILED == (int)CLASSIC_PAIR_FAILED
+               && (int)BT_PAIR_PASSKEY == (int)CLASSIC_PAIR_PASSKEY
+               && (int)BT_PAIR_DONE == (int)CLASSIC_PAIR_DONE
+               && (int)BT_WHY_NO_ROOM == (int)CLASSIC_WHY_NO_ROOM
+               && (int)BT_WHY_PASSKEY == (int)CLASSIC_WHY_PASSKEY,
+               "btproto.h numbers a pairing as classic.h does");
+#endif
 
 /* The order a LIST gives: nearest first, those that gave no RSSI last. */
 static int nearness(const struct heard *h)
@@ -807,6 +1069,18 @@ static void fill_device(struct bt_device *d, const struct heard *h,
     d->appearance = f->has_appearance ? f->appearance : 0;
     d->cod = f->cod;
     d->heard_ms = (uint32_t)counter_ms(now - h->heard);
+#ifdef BT_DEVICE_PAIRED
+    if (f->transport == GAP_CLASSIC) {
+        const struct classic_link *k = classic_link_to(&bt.classic,
+                                                       f->address);
+
+        d->flags = (uint8_t)((classic_paired(&bt.classic, f->address)
+                              ? BT_DEVICE_PAIRED : 0u)
+                             | (k != NULL ? BT_DEVICE_CONNECTED : 0u)
+                             | (k != NULL && k->hid_up ? BT_DEVICE_TYPING
+                                                       : 0u));
+    }
+#endif
     gap_copy_name(d->name, sizeof(d->name), (const uint8_t *)f->name,
                   (unsigned)strlen(f->name));
 }
@@ -855,6 +1129,16 @@ static void fill_state(struct bt_reply *rep)
     for (i = 0; i < DEVICES_KEPT; i++) {
         rep->devices += bt.heard[i].used ? 1u : 0u;
     }
+
+#ifdef BT_DEVICE_PAIRED
+    /* Where a pairing is, for the app's passkey sheet (B5, B7). */
+    memcpy(rep->pair_address, bt.classic.pair.address, 6);
+    rep->pairing = bt.classic.pair.state;
+    rep->pair_why = bt.classic.pair.why;
+    rep->pair_status = bt.classic.pair.status;
+    rep->passkey = bt.classic.pair.passkey;
+    rep->typed = bt.classic.pair.typed;
+#endif
 
     if (!rep->present) {
         return;
@@ -928,6 +1212,30 @@ static void serve(const struct message *msg, uint64_t sender)
     case BT_OP_LIST:
         fill_list(&rep, req.arg);
         break;
+
+#ifdef BT_DEVICE_PAIRED
+    /* Pair with a Classic device: begun, and answered at once; where it
+     * has got to is in every reply's pairing fields after. */
+    case BT_OP_PAIR:
+        if (!bt.present) {
+            rep.error = BT_ERR_NONE;
+        } else if (!bt.ready || !can_classic()
+                   || !hci_feature(bt.features, HCI_FEATURE_SSP)) {
+            rep.error = BT_ERR_NOT_READY;
+        } else {
+            struct classic_out out;
+            struct say_line line;
+
+            classic_out_clear(&out);
+            say_begin(&line);
+            if (!classic_pair(&bt.classic, req.address, &out)) {
+                rep.error = BT_ERR_BUSY;
+            }
+            apply(&out, &line);
+            fill_state(&rep);
+        }
+        break;
+#endif
 
     default:
         rep.error = BT_ERR_REQUEST;
@@ -1053,6 +1361,7 @@ void bluetooth_server(long console_cap, long endpoint, long transport_cap)
                 bt.present = bt.ready = false;
                 bt.scanning = bt.inquiring = bt.naming = false;
                 forget_commands();
+                classic_reset(&bt.classic);
             }
         } else if (got == 0) {
             serve(&msg, sender);

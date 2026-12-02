@@ -442,6 +442,14 @@ static long spawn_allowed(struct process *p, uintptr_t caps_ptr, size_t ncaps,
         return SYS_ERR_DENIED;
     }
 
+    if ((flags & SPAWN_INPUT) != 0 && !p->owns_input) {
+        return SYS_ERR_DENIED;
+    }
+
+    if ((flags & SPAWN_WIRE) != 0 && !p->owns_wire) {
+        return SYS_ERR_DENIED;
+    }
+
     if ((flags & SPAWN_SCREEN) != 0 && !p->owns_screen) {
         return SYS_ERR_DENIED;
     }
@@ -497,6 +505,14 @@ static long spawn_finish(struct process *child, uintptr_t caps_ptr, size_t ncaps
 
     if ((flags & SPAWN_PROFILE) != 0) {
         process_grant_profile(child);
+    }
+
+    if ((flags & SPAWN_INPUT) != 0) {
+        process_grant_input(child);
+    }
+
+    if ((flags & SPAWN_WIRE) != 0) {
+        process_grant_wire(child);
     }
 
     if ((flags & SPAWN_AUDIO) != 0 && !process_grant_audio(child)) {
@@ -1527,7 +1543,7 @@ void syscall_dispatch(struct syscall_frame *sc)
         wheel = wheel > NOTCHES_MAX ? NOTCHES_MAX
                 : wheel < -NOTCHES_MAX ? -NOTCHES_MAX : wheel;
 
-        if (!p->owns_devices) {
+        if (!p->owns_devices && !p->owns_input) {
             result = SYS_ERR_DENIED;
         } else if (!hal_pointer_move((int)dx, (int)dy, (int)wheel,
                                      (uint32_t)sc->arg[2])) {
@@ -1547,7 +1563,7 @@ void syscall_dispatch(struct syscall_frame *sc)
          * what it already does for its own card, which is cut short the one
          * process that holds the network's timed receive.
          */
-        if (!p->owns_devices) {
+        if (!p->owns_devices && !p->owns_wire) {
             result = SYS_ERR_DENIED;
         } else {
             /*
@@ -1661,7 +1677,7 @@ void syscall_dispatch(struct syscall_frame *sc)
          * a key from a process arrives here rather than in the trap handler
          * that wakes whoever waits for input.
          */
-        if (!p->owns_devices) {
+        if (!p->owns_devices && !p->owns_input) {
             result = SYS_ERR_DENIED;
         } else if ((unsigned long)sc->arg[0] > KEY_PUSH_MOST) {
             result = SYS_ERR_NO_DEVICE;     /* no key has that number */

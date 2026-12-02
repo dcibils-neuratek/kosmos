@@ -579,6 +579,27 @@ static void test_nearby(void)
 
     btsim_start(&s);
 
+    /* Before the event mask is set, a controller keeps Extended Inquiry
+     * Result (bit 46) to itself, as the default mask leaves it out. */
+    btsim_take(&s, packet, ring_command_with(packet, 0x0401, inquiry, 5));
+    check(sim_event(&s, bytes, &e) && hci_decode_answer(&e, &a)
+          && sim_event(&s, bytes, &e) && gap_decode_inquiry_complete(&e, &status)
+          && btsim_next(&s, bytes, sizeof bytes) == 0 && s.masked == 2,
+          "inquiry: the default mask keeps both results back");
+
+    /* The mask the stack sets (`bluetooth.c`, configure): the default,
+     * Extended Inquiry Result, Secure Simple Pairing's events, LE Meta. */
+    {
+        static const uint8_t mask[8] = {
+            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x5F, 0x3F, 0x2C,
+        };
+
+        btsim_take(&s, packet, ring_command_with(packet, 0x0C01, mask, 8));
+        check(sim_event(&s, bytes, &e) && hci_decode_answer(&e, &a)
+              && a.opcode == 0x0C01 && a.status == 0, "event mask: set");
+    }
+    s.inquiries = 0;
+
     /* An inquiry: taken, the two Classic neighbours, complete. */
     btsim_take(&s, packet, ring_command_with(packet, 0x0401, inquiry, 5));
     check(sim_event(&s, bytes, &e) && hci_decode_answer(&e, &a) && !a.complete
@@ -731,6 +752,144 @@ static void test_gap_bytes(void)
           "name: a character across the cut left out whole");
 }
 
+
+/* ---- ACL data (`bluetooth.md` B5) ------------------------------------- */
+
+/* One ACL packet as a controller sends it: handle, flag, then `data`. */
+static unsigned acl(uint8_t *out, uint16_t handle, uint8_t boundary,
+                    const uint8_t *data, unsigned length)
+{
+    return hci_acl_build(out, 300, handle, boundary, data, length);
+}
+
+static void test_acl(void)
+{
+    static struct hci_acl_assembler a;
+    /* An L2CAP frame of 9 bytes after its header, to CID 0x0041: Volume 3
+     * Part A 3.1's layout, the length first. */
+    static const uint8_t frame[13] = {
+        0x09, 0x00, 0x41, 0x00, 0xA1, 0x01, 0, 0, 0x0E, 0, 0, 0, 0,
+    };
+    uint8_t packet[300], big[8];
+    struct hci_acl p;
+    unsigned n;
+
+    /* The header as 5.4.2 draws it: handle 0x0041, PB 10b, BC 00b is
+     * 0x2041 little-endian, then the length. */
+    n = acl(packet, 0x0041, HCI_ACL_START, frame, sizeof frame);
+    check(n == 17 && packet[0] == 0x41 && packet[1] == 0x20
+          && packet[2] == 13 && packet[3] == 0, "acl: header built as 5.4.2");
+    check(hci_decode_acl(packet, n, &p) && p.handle == 0x41
+          && p.boundary == HCI_ACL_START && p.broadcast == 0 && p.length == 13
+          && p.data == packet + 4, "acl: header read back");
+    check(!hci_decode_acl(packet, n - 1, &p) && !hci_decode_acl(packet, n + 1, &p)
+          && !hci_decode_acl(packet, 3, &p),
+          "acl: a length that is not the header's refused");
+    check(hci_acl_build(packet, 300, 0x0F00, 0, frame, 4) == 0
+          && hci_acl_build(packet, 7, 0x41, 0, frame, 4) == 0
+          && hci_acl_build(packet, 8, 0x41, 4, frame, 4) == 0,
+          "acl: a handle past 0xEFF, too little room, a flag past 3 refused");
+    packet[1] = 0xF0;                       /* PB 11b, BC 11b */
+    check(hci_decode_acl(packet, n, &p) && p.boundary == 3 && p.broadcast == 3,
+          "acl: both flags read");
+
+    /* Whole in one packet. */
+    memset(&a, 0, sizeof a);
+    acl(packet, 0x41, HCI_ACL_START, frame, sizeof frame);
+    hci_decode_acl(packet, 17, &p);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_WHOLE && a.have == 13
+          && memcmp(a.bytes, frame, 13) == 0, "assemble: one packet, whole");
+
+    /* In three: one byte - not even the length yet - then four, then the
+     * rest. */
+    memset(&a, 0, sizeof a);
+    n = acl(packet, 0x41, HCI_ACL_START, frame, 1);
+    hci_decode_acl(packet, n, &p);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_MORE, "assemble: one byte, more");
+    n = acl(packet, 0x41, HCI_ACL_CONTINUE, frame + 1, 4);
+    hci_decode_acl(packet, n, &p);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_MORE, "assemble: five bytes, more");
+    n = acl(packet, 0x41, HCI_ACL_CONTINUE, frame + 5, 8);
+    hci_decode_acl(packet, n, &p);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_WHOLE && a.have == 13
+          && memcmp(a.bytes, frame, 13) == 0, "assemble: three packets, whole");
+
+    /* A continuation after it is whole, and one with no start. */
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_REFUSED && a.refused == 1,
+          "assemble: a continuation after the end refused");
+    memset(&a, 0, sizeof a);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_REFUSED,
+          "assemble: a continuation with no start refused");
+
+    /* Past the length the frame said: the frame dropped, not overrun. */
+    memset(&a, 0, sizeof a);
+    n = acl(packet, 0x41, HCI_ACL_START, frame, 10);
+    hci_decode_acl(packet, n, &p);
+    hci_acl_assemble(&a, &p);
+    n = acl(packet, 0x41, HCI_ACL_CONTINUE, frame, 10);
+    hci_decode_acl(packet, n, &p);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_REFUSED && !a.open && a.have == 0,
+          "assemble: a continuation past the frame's length refused");
+
+    /* A start whose own bytes run past the length it says. */
+    memset(&a, 0, sizeof a);
+    n = acl(packet, 0x41, HCI_ACL_START, frame, 13);
+    packet[4] = 0x02;                       /* says 2 bytes, carries 9 */
+    hci_decode_acl(packet, n, &p);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_REFUSED,
+          "assemble: a start longer than its own frame refused");
+
+    /* A frame that says it is longer than kept. */
+    memset(&a, 0, sizeof a);
+    memcpy(big, frame, 8);
+    big[0] = 0xFF;
+    big[1] = 0x03;                          /* 1023 bytes after the header */
+    n = acl(packet, 0x41, HCI_ACL_START, big, 8);
+    hci_decode_acl(packet, n, &p);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_REFUSED,
+          "assemble: a frame past HCI_ACL_FRAME_MAX refused");
+
+    /* A start while one is unfinished: that one flushed, this one read. */
+    memset(&a, 0, sizeof a);
+    n = acl(packet, 0x41, HCI_ACL_START, frame, 6);
+    hci_decode_acl(packet, n, &p);
+    hci_acl_assemble(&a, &p);
+    n = acl(packet, 0x41, HCI_ACL_START, frame, sizeof frame);
+    hci_decode_acl(packet, n, &p);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_WHOLE && a.flushed == 1
+          && a.have == 13, "assemble: a new start flushes the unfinished");
+
+    /* AMP's flag: not a start, not a continuation. */
+    memset(&a, 0, sizeof a);
+    n = acl(packet, 0x41, 3, frame, sizeof frame);
+    hci_decode_acl(packet, n, &p);
+    check(hci_acl_assemble(&a, &p) == HCI_ACL_REFUSED, "assemble: PB 11b refused");
+
+    /* Packets of the largest frame kept, 1020 bytes after the header, in
+     * pieces of 17: whole at exactly the end. */
+    {
+        static uint8_t full[HCI_ACL_FRAME_MAX];
+        unsigned at = 0;
+        int r = HCI_ACL_MORE;
+
+        memset(full, 0x5A, sizeof full);
+        full[0] = (uint8_t)(HCI_ACL_FRAME_MAX - 4u);
+        full[1] = (uint8_t)((HCI_ACL_FRAME_MAX - 4u) >> 8);
+        memset(&a, 0, sizeof a);
+        while (at < sizeof full && r == HCI_ACL_MORE) {
+            unsigned piece = sizeof full - at < 17u ? sizeof full - at : 17u;
+
+            n = acl(packet, 0x41, at == 0 ? HCI_ACL_START : HCI_ACL_CONTINUE,
+                    full + at, piece);
+            hci_decode_acl(packet, n, &p);
+            r = hci_acl_assemble(&a, &p);
+            at += piece;
+        }
+        check(r == HCI_ACL_WHOLE && at == sizeof full && a.have == sizeof full,
+              "assemble: the largest frame, in pieces of 17");
+    }
+}
+
 int main(void)
 {
     test_adapter();
@@ -748,6 +907,7 @@ int main(void)
     test_intel();
     test_nearby();
     test_gap_bytes();
+    test_acl();
 
     printf("btdecode: %d checks, %d failed\n", checks + fails, fails);
 

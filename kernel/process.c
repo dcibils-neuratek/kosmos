@@ -1842,6 +1842,22 @@ void process_grant_profile(struct process *p)
     }
 }
 
+/* Keys and the pointer, with no hardware and no band (`SPAWN_INPUT`). */
+void process_grant_input(struct process *p)
+{
+    if (p != NULL) {
+        p->owns_input = true;
+    }
+}
+
+/* Waking the network stack, with no hardware and no band (`SPAWN_WIRE`). */
+void process_grant_wire(struct process *p)
+{
+    if (p != NULL) {
+        p->owns_wire = true;
+    }
+}
+
 /*
  * The right to put a thread in the audio band (`SPAWN_AUDIO_BAND`,
  * `sched.h`). Nothing moves until a thread asks.

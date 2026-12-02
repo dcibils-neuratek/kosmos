@@ -874,6 +874,14 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/drivers/bluetooth/btsim.c \
              user/drivers/bluetooth/gap_decode.c \
              user/drivers/bluetooth/bluetooth.c \
+             user/drivers/bluetooth/classic.c \
+             user/drivers/bluetooth/l2cap.c \
+             user/drivers/bluetooth/bthid.c \
+             user/servers/wifid.c \
+             user/servers/wifi/ieee80211.c \
+             user/servers/wifi/eapol.c \
+             user/servers/wifi/station.c \
+             user/drivers/net/wifisim.c \
              user/drivers/usb/storage_decode.c \
              user/drivers/display/backlight.c \
              user/drivers/display/backlight_decode.c \
@@ -901,6 +909,7 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/crypto/md4.c \
              user/kits/crypto/cmac.c \
              user/kits/crypto/ccm.c \
+             user/kits/crypto/wpa.c \
              user/kits/crypto/kdf.c \
              user/kits/crypto/blake2s.c \
              user/kits/crypto/blake2b.c \
@@ -1539,8 +1548,10 @@ $(UBUILD)/runtime/upstream/bearssl/%.c.o: runtime/upstream/bearssl/%.c $(UFLAGS_
 	$(CC) $(BEARSSL_IFLAGS) $(UCFLAGS) $(BEARSSL_CFLAGS) -MMD -MP -c $< -o $@
 
 # The Crypto Kit's AES-CMAC, AES-CCM and SP 800-108 KDF, on BearSSL's AES,
-# CCM and HMAC; and Ed25519, on its SHA-512.
+# CCM and HMAC; Ed25519, on its SHA-512; and WPA2's keys (`wpa.c`,
+# `docs/wifi.md`), on its SHA-1 and AES.
 $(UBUILD)/user/kits/crypto/cmac.c.o $(UBUILD)/user/kits/crypto/ccm.c.o \
+$(UBUILD)/user/kits/crypto/wpa.c.o \
 $(UBUILD)/user/kits/crypto/kdf.c.o \
 $(UBUILD)/user/kits/crypto/ed25519.c.o: $(UBUILD)/%.c.o: %.c $(UFLAGS_FILE)
 	@mkdir -p $(dir $@)
@@ -2249,6 +2260,23 @@ $(HOSTDIR)/test_station: tools/test_station.c $(WIFI_CORE)
 	        tools/test_station.c user/servers/wifi/station.c user/servers/wifi/eapol.c \
 	        user/servers/wifi/ieee80211.c
 
+# wifisim (`docs/wifi.md` W6), the simulated access point, against the real
+# station, supplicant and Crypto Kit.
+TEST_WIFISIM_SRCS := tools/test_wifisim.c user/drivers/net/wifisim.c \
+                     user/servers/wifi/station.c user/servers/wifi/eapol.c \
+                     user/servers/wifi/ieee80211.c user/kits/crypto/wpa.c \
+                     user/kits/crypto/cmac.c user/kits/crypto/ccm.c
+
+$(HOSTDIR)/test_wifisim: $(TEST_WIFISIM_SRCS) $(TEST_WPA_BEARSSL) $(WIFI_CORE) \
+                         user/drivers/net/wifisim.h user/kits/crypto/wpa.h
+	@mkdir -p $(dir $@)
+	@rm -rf $@.o && mkdir -p $@.o
+	cd $@.o && $(HOST_CC) -O1 -w -I$(CURDIR)/runtime/upstream/bearssl/inc \
+	        -I$(CURDIR)/runtime/upstream/bearssl/src -c $(addprefix $(CURDIR)/,$(TEST_WPA_BEARSSL))
+	$(HOST_CC) -std=c11 -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE -Wall -Wextra -Werror -O1 -g \
+	        -fsanitize=undefined -fno-sanitize-recover=all -Iuser/include $(BEARSSL_IFLAGS) -o $@ \
+	        $(TEST_WIFISIM_SRCS) $@.o/*.o
+
 #
 # The WireGuard Kit (`docs/vpn.md` V2), against itself on a clock the test
 # turns, and against `wireguard-go` - `tools/wgpeer`, on its own user-space
@@ -2552,13 +2580,31 @@ $(HOSTDIR)/test_mididecode: tools/test_mididecode.c user/drivers/usb/midi_decode
 # A Bluetooth adapter's configuration and HCI's packets (`bluetooth.md`
 # B1): QEMU has no adapter, so the Core specification's layout and answers
 # are the fixtures.
-$(HOSTDIR)/test_btdecode: tools/test_btdecode.c user/drivers/usb/btusb_decode.c user/drivers/usb/btusb_decode.h user/drivers/bluetooth/hci_decode.c user/drivers/bluetooth/hci_decode.h user/drivers/bluetooth/btsim.c user/drivers/bluetooth/btsim.h user/include/hciring.h user/drivers/bluetooth/gap_decode.c user/drivers/bluetooth/gap_decode.h
+$(HOSTDIR)/test_btdecode: tools/test_btdecode.c user/drivers/usb/btusb_decode.c user/drivers/usb/btusb_decode.h user/drivers/bluetooth/hci_decode.c user/drivers/bluetooth/hci_decode.h user/drivers/bluetooth/btsim.c user/drivers/bluetooth/btsim.h user/include/hciring.h user/drivers/bluetooth/gap_decode.c user/drivers/bluetooth/gap_decode.h user/drivers/bluetooth/classic.h user/drivers/bluetooth/l2cap.h user/drivers/bluetooth/bthid.h user/drivers/usb/usb_decode.h
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE -Wall -Wextra \
 	        -Werror -O1 -g -fsanitize=undefined -fno-sanitize-recover=all \
 	        -o $@ tools/test_btdecode.c user/drivers/usb/btusb_decode.c \
 	        user/drivers/bluetooth/hci_decode.c user/drivers/bluetooth/btsim.c \
 	        user/drivers/bluetooth/gap_decode.c
+
+# Bluetooth Classic HID (`bluetooth.md` B5): a keyboard's reports as key
+# changes, and L2CAP, pairing and the HID channels against btsim's K380,
+# whose own L2CAP is written apart from `l2cap.c`.
+$(HOSTDIR)/test_bthid: tools/test_bthid.c user/drivers/bluetooth/bthid.c user/drivers/bluetooth/bthid.h user/drivers/usb/usb_decode.c user/drivers/usb/usb_decode.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE -Wall -Wextra \
+	        -Werror -O1 -g -fsanitize=undefined -fno-sanitize-recover=all \
+	        -o $@ tools/test_bthid.c user/drivers/bluetooth/bthid.c user/drivers/usb/usb_decode.c
+
+$(HOSTDIR)/test_l2cap: tools/test_l2cap.c $(wildcard user/drivers/bluetooth/*.c user/drivers/bluetooth/*.h) user/drivers/usb/usb_decode.c user/drivers/usb/usb_decode.h user/include/hciring.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE -Wall -Wextra \
+	        -Werror -O1 -g -fsanitize=undefined -fno-sanitize-recover=all \
+	        -o $@ tools/test_l2cap.c user/drivers/bluetooth/l2cap.c \
+	        user/drivers/bluetooth/classic.c user/drivers/bluetooth/bthid.c \
+	        user/drivers/bluetooth/hci_decode.c user/drivers/bluetooth/btsim.c \
+	        user/drivers/bluetooth/gap_decode.c user/drivers/usb/usb_decode.c
 
 # `depth.h` on the Mac: the rule the Synth Kit keeps its ring by and the audio
 # server the device (`roadmap.md` 4i, `testing.md` 18.269).
@@ -6863,7 +6909,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
+host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -7118,6 +7164,7 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	$(HOSTDIR)/test_wpa_x86
 	$(HOSTDIR)/test_ieee80211
 	$(HOSTDIR)/test_station
+	$(HOSTDIR)/test_wifisim
 	@# And WireGuard, against itself and against wireguard-go (`docs/vpn.md` V2).
 	$(HOSTDIR)/test_wireguard $(HOSTDIR)/wgpeer
 	$(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer
@@ -7201,6 +7248,8 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	! UACTEST_BROKEN=1 $(HOSTDIR)/test_uacdecode > /dev/null
 	$(HOSTDIR)/test_mididecode
 	$(HOSTDIR)/test_btdecode
+	$(HOSTDIR)/test_bthid
+	$(HOSTDIR)/test_l2cap
 	$(HOSTDIR)/test_depth
 	$(HOSTDIR)/test_backlightdecode
 	$(HOSTDIR)/test_intelgpu_decode

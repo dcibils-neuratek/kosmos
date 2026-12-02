@@ -260,8 +260,10 @@ QEMU dropped its Bluetooth dongle years ago, and this Mac's QEMU has no
 - **B4, what is nearby.** Inquiry and LE scanning, names and kinds;
   `/Devices/bluetooth` and `btproto.h`, and `user/lib/bluetooth.lua` over
   them; a `bt` program at the prompt to list, pair and forget.
-- **B5, Classic HID.** Connection, Secure Simple Pairing, link keys in the
-  keyring, L2CAP, HID's channels; keys and the pointer.
+- **B5, Classic HID, built on 2 December against `btsim`.** Connection,
+  Secure Simple Pairing, L2CAP, HID's channels; keys. Link keys are kept in
+  memory until B7 puts them in the keyring; a real adapter's ACL in
+  `xhci.c`, report mode and the pointer are still to do.
 - **B6, Low Energy HID.** Connection, SMP Secure Connections, keys in the
   keyring, ATT and GATT, HID over GATT; keys and the pointer.
 - **B7, the person's side.** Reconnecting at start and wake, forgetting;
@@ -407,7 +409,7 @@ on Classic, named in its EIR; a mouse on Low Energy with the HID service
 and the mouse appearance; and headphones on Classic that give no name
 until asked.
 
-## B5, planned: the K380, simulated first
+## B5: the K380, simulated first
 
 What the stack does with a Classic keyboard, in the order it happens, and
 what `btsim`'s K380 answers at each step - so the real keyboard meets a
@@ -451,3 +453,14 @@ program run by it.
 
 Keys are kept in memory at B5; the keyring, so they survive a restart, is
 B7's.
+
+**Built, 2 December 2026** (`testing.md` 18.1095). Steps 1 to 4 are in
+`classic.c`, `l2cap.c` and `bthid.c`, held by `test_l2cap` (64), `test_bthid`
+(17) and `test_btdecode` (112) on the Mac, and by `x86-bluetooth`, where
+`bt pair 02:4B:53:00:03:80` shows the passkey, the K380 types it, and its
+`bt` and Return run at the prompt. The keys reach the kernel through
+`SPAWN_INPUT`, a right of its own, rather than the whole of
+`SPAWN_DEVICES`. Left: step 5, the transport carrying ACL on a real adapter
+(a bulk IN read kept out in `xhci.c`, type-2 packets on bulk OUT); report
+mode and the keyboard's LEDs; and the pointer, which a Classic mouse
+needs.

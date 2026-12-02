@@ -70,7 +70,7 @@ void binfs_server(long endpoint, int libraries);
 void appfs_server(long endpoint);
 void console_server(long endpoint);
 void ramfs_server(long endpoint);
-void net_server(long endpoint, long console, long tun_door, long frames, long frames2,
+void net_server(long endpoint, long console, long tun_door, long frames, long frames2, long frames3,
                 long kept);
 
 /* Not a server anyone asks, and handed the console's endpoint rather than an
@@ -88,6 +88,7 @@ void xhci_server(long console, long blocks, long writes, long frames,
  * transport's, the USB driver's HCI door. */
 void bluetooth_server(long console, long endpoint, long transport);
 void e1000_server(long console, long frames);
+void wifid_server(long console, long control, long frames);
 bool tg3_server(long console, long frames);        /* false: no Broadcom 57765 class */
 void ahci_server(long console, long disks, long writes);
 /* The POSIX layer's, where an image has it (`runtime/posix/fd.c`). */
@@ -173,6 +174,7 @@ void vmm_server(long running, long ram, long setup, long more1, long more2, long
 #define ROLE_MODELSFS 37UL    /* serves /Models: language models (`xavier.md`) */
 #define ROLE_WGD      38UL    /* /Network/VPN: WireGuard (`docs/vpn.md` V4) */
 #define ROLE_NTFS     39UL    /* NTFS volumes, for /Drives (`ntfsproto.h`) */
+#define ROLE_WIFI     40UL    /* /Devices/wifi: the Wi-Fi station (`docs/wifi.md`) */
 
 /*
  * **The NTFS server is in `ntfs.elf` alone** (`user/servers/ntfs.c`): it
@@ -1893,7 +1895,7 @@ int main(unsigned long arg)
 
     if (arg == ROLE_NET) {
         named("net");
-        net_server(0, 1, 2, 4, 5, kosmos_cap_check(3) == 0 ? 3 : -1);
+        net_server(0, 1, 2, 4, 5, 6, kosmos_cap_check(3) == 0 ? 3 : -1);
         kosmos_exit(1);
     }
 
@@ -1925,6 +1927,12 @@ int main(unsigned long arg)
     if (arg == ROLE_BLUETOOTH) {
         named("bluetooth");
         bluetooth_server(0, 1, 2);
+        kosmos_exit(0);             /* never into init's chunk below */
+    }
+
+    if (arg == ROLE_WIFI) {
+        named("wifid");
+        wifid_server(0, 1, 2);
         kosmos_exit(0);             /* never into init's chunk below */
     }
 

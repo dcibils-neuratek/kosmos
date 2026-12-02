@@ -176,6 +176,27 @@ and are held on the Mac), with W2 beside them; then `wifid` and wifisim
 together, so `x86-wifi` joins a network in QEMU; then W1 and W7 on the real
 dongle; then W9.
 
+## Built, the night of 1 to 2 December 2026
+
+- **W3 and W4's pure modules**: `ieee80211.c`, `station.c`, `eapol.c` in
+  `user/servers/wifi/`, and the Crypto Kit's `wpa.c`, each held on the Mac
+  (`test_ieee80211`, `test_station`, `test_wpa`, in `host-check`).
+- **W6, wifisim**: `user/drivers/net/wifisim.c`, three BSSs and the
+  network behind them, held by `test_wifisim` against the real station.
+- **`wifid`** (`user/servers/wifid.c`, role 40), started by init under
+  `opt/kosmos/wifi`: the station over wifisim in one process, one thread
+  waiting on both doors. `/Devices/wifi` (`wifiproto.h`) for everybody,
+  read through `wifi.lua` and the `wifi` program at the prompt. The
+  radio is the stack's third wire (`net.c`, `WIRES_MAX` 3), last in
+  init's order, and it says there is an adapter only while joined.
+- **Two simplifications, until W2 and W7.** The stack has one link: the
+  radio is used only when no wire before it answers, so a cable and Wi-Fi
+  at once is the cable alone. And data frames pass through `wifid` while
+  the radio is in its process; with `rtl8xxxu` they stay in the driver.
+- **The mockup of W9**, `docs/wifi.html`, with four questions for Diego.
+- **Who may join** is everybody with `/Devices/wifi` for now; the join
+  door of its own (*Who may ask*, above) comes with W9's window.
+
 ## The permanent tests
 
 - `tools/test_wpa.c`: the cryptography against the published vectors.
