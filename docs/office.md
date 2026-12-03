@@ -252,6 +252,60 @@ end of a paragraph with no space after it. It also checks `dic2kd.py`'s
 output against Hunspell's own expansion on the Mac (`unmunch`), once, when
 a dictionary changes.
 
+### As built, 3 December 2026
+
+**The dictionaries** are LibreOffice's `en_US` (SCOWL 60, 2020.12.07) and
+`es_ES` (RLA-ES 2.9), from its `dictionaries` repository at one commit,
+in `assets/dictionaries/` with their terms and sums. Spanish is `es_ES`
+because LibreOffice ships no plain `es`; it is the generic one of the set,
+and Kosmos calls it `es`.
+
+**Expanded, they are smaller than this section guessed.** English makes
+123,699 forms and Spanish 660,574, and the graphs are 350 KB and 469 KB.
+Spanish shares its endings so well that 660,000 forms need 117,147 edges.
+`dic2kd.py` takes two seconds for both. After packing it reads its own
+graph back and walks every path, and the build stops unless the graph
+holds exactly the words it was made from. Hunspell is not installed on
+this Mac, so the `unmunch` comparison has not been made; verbs, plurals,
+enclitics, prefixes, the cross product and the twofold suffixes were
+checked by hand against the rules instead.
+
+**The graph format** is in `spell.h` and at the top of `dic2kd.py`. A
+32-byte header, the alphabet as code points, and one 32-bit word an edge:
+symbol, last-of-node, end-of-word, NOSUGGEST, and 21 bits of target. A
+symbol is a whole character, so a missing accent is one edit when
+suggesting. `spell_open` checks every edge once, so a damaged graph is
+refused before anything walks it.
+
+**Read where it lies**: the door finds `dictionaries/<tag>.kd` in the
+image's table of files (`assets.h`) and keeps a pointer to it, the way
+firmware is read. `spell.languages()` is whatever graphs the image
+carries.
+
+**What the door does beyond the sketch above.** `d:words` gives `at`
+counted from 1, so `text:sub(at, at + len - 1)` is the word. A run with a
+digit in it is not checked. A hyphenated compound the graph lacks has its
+parts checked and only the wrong parts reported. A first-letter capital
+or all capitals also matches the small or capitalised form. Suggestions
+cost 2 an edit and 1 a slip: two neighbours swapped, a doubled letter
+typed once or a letter typed twice, a key beside the right one, an accent
+missed, a small letter typed for a capital. Ties go to the typed letters
+rearranged or re-accented ("the" before "ten" for "teh", "éxito" before
+"edito"). There are no word frequencies and no REP table, so a common
+Spanish confusion ("ola" for "hola", b for v) does not always rank
+first; carrying the `.aff`'s REP lines into the graph is the next step
+if that matters.
+
+**Measured on this Mac** (`test_spell`, -O2): a word checked in about
+75 ns, a 125-byte paragraph in 1.2 µs, suggestions for "definately" or
+"caminadno" in 1.2 to 1.7 ms. Every one of the 784,273 expanded forms is
+found, at about 110 ns each. The whole test, without the word lists,
+takes about 100 ms.
+
+**The person's own words** are `user/lib/spelling.lua`, kept by the
+settings kit under `spelling` as `{ words = { ... } }`, one list for
+every language. Ignore lasts until the program quits.
+
 ---
 
 ## `richhtml.lua` - rich text as HTML, and as plain text
@@ -352,6 +406,28 @@ first. `templates.list("write")`, `templates.choose(app, on_chosen)`.
 Present's themes are templates in this sense, so `presentdoc`'s two built-in
 themes become two files, and a third is a file a person makes.
 
+**As built, 3 December 2026, waiting for its gate.** `templates.list(app)`
+reads the two folders - the person's made when it is not there, so Save As
+finds it - and orders them Blank first, then the system's and the person's,
+each alphabetically: Blank, CV, Essay, Letter, Report for Write, where the
+drawing had Letter second. `templates.choose(app, on_chosen, { draw })` is
+the drawing's window, 620 by 520: three across, the name and *Kosmos* or
+*yours* under each, a click choosing and a second click, Create or Return
+opening. **It never waits**: the folders are listed and each file read on
+the window's worker (`win:ask_with`, `docs/nowait.md`), and a page is blank
+until its picture comes. A file carrying `preview.png` shows it; one with
+none is drawn by the application's `draw` from the document's text, which
+the worker hands back. **The system's templates carry none**: they are made
+by the build on this Mac (`tools/write_templates.lua`, the documents, and
+`write_templates.py`, their zips, as Cafesa3D's scenes are made), where no
+page can be drawn, so Write draws them in the chooser. They are carried as
+`templates/write/` in the assets table and served by `binfs`'s view
+`doctemplates`, mounted as `/Kosmos/Templates/write` over the IDE's
+`/Kosmos/Templates`, whose project templates it leaves alone. Write's
+File has New from Template second; the template chosen opens in a window of
+its own as `writer --template <path>`, a new document with no path, so Save
+writes `/Home/Untitled.write` and never the template.
+
 ---
 
 ## `docfile.lua` grows: kept copies, and previews
@@ -395,6 +471,18 @@ or the first slide or the top of the first sheet, small, drawn by
 `pagedraw` into a surface and written with `gfx.encode_png`, which exists.
 Tracker and the template chooser show it. `write.md` W1 left this as
 "later", and the chooser is what makes it needed now.
+
+**As built, 3 December 2026, waiting for its gate.** `docfile.save(path,
+doc, pictures, { preview = png })` keeps the PNG it is handed as
+`preview.png`, last in the zip; **the application draws it**, since only it
+knows what a page is. Write draws its first page 180 pixels wide
+(`docfile.PREVIEW_W`), 255 tall for A4, with its own `pagedraw` - at that
+size the text is grey rules and only a title is rasterised - and
+`gfx.encode_png` writes it; the save says what each cost (`writer: preview
+180x255, ... drawn in ... ms and encoded in ... ms`). `docfile.preview(path)`
+reads it back without opening the document, nil for a file with none, and
+`docfile.document(text)` reads a document from its text for a reader that
+has it already. Not yet: Tracker showing a document's preview as its icon.
 
 ---
 

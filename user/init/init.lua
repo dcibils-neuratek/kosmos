@@ -5046,6 +5046,9 @@ local BIN_FOLDERS = {
   { "/Kosmos/Themes",    "/themes" },     -- the looks that ship
   { "/Kosmos/Desktops",  "/desktops" },
   { "/Kosmos/Templates", "/templates" },
+  -- Write's templates (`office.md` O4), over the IDE's: longest prefix wins,
+  -- so the IDE's list of project templates does not grow a `write`.
+  { "/Kosmos/Templates/write", "/doctemplates/write" },
   { "/Kosmos/Examples",  "/examples" },
   { "/Kosmos/Tutorial",  "/tutorial" },
   { "/Kosmos/Fonts",     "/fonts" },      -- the image's fonts, as files (WebKit's)

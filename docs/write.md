@@ -118,7 +118,8 @@ nothing to turn away.
 
 - `document` - the document above, as text, first in the archive;
 - `pictures/<n>.<ext>` - each picture's bytes as they arrived (W5);
-- later, `preview.png`, the first page small, for Tracker.
+- `preview.png`, the first page small, 180 pixels wide, for Tracker and
+  the template chooser (`office.md` O4, as built on 3 December 2026).
 
 `zip.lua` makes archives from files on a disk and opens them into a folder.
 A document file is neither: its text is made in memory and a picture is a
@@ -357,6 +358,13 @@ Write) and comes with O2-O4.
   kept copy offered after a crash** (`docfile.keep`, `office.md` O4).
 - **new - New from Template**: Blank, Letter, Report, Essay, CV, and one's
   own, in the chooser (`templates.lua`, `office.md` O4).
+  **As built, 3 December 2026, waiting for its gate**: File's second
+  item opens the chooser, and the template chosen opens as a new, untitled
+  document in a window of its own (`wm writer:--template <path>`). The five
+  are `tools/write_templates.lua`, made by the build into
+  `/Kosmos/Templates/write`; one's own are whatever is saved into
+  `/Home/Templates/write`. Every save writes the first page small as
+  `preview.png` (`office.md`, *A document shows what it is*).
 
 **Status, 17 November 2026: the Lua parts written, waiting for their
 gate.** Find and replace (`office.md` O2), with Replace on Control-Shift-F

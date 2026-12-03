@@ -414,6 +414,10 @@ questions is decided as recommended, and the order is:
   until the four apps are in and then continue with kosmos write"):
   the rest of R1, spelling first, then previews and templates, then
   O7's XML Kit for R3.
+  **0.12.212** (`testing.md` 18.1118): O3's Spelling Kit in C over the
+  English and Spanish dictionaries, and O4's previews and templates (New
+  from Template, five of the system's and a person's own). Spelling in
+  Write's window is next.
 - Write R2 (styles, links, headers and footers), R3 (DOCX, text and
   Markdown opened, with O7's XML Kit; ODT later), R4 (outline, contents,
   footnotes, sections).

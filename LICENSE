@@ -119,6 +119,14 @@ Vendored third-party code keeps its own licence, which travels beside it:
       in the LICENSE file beside it, and where they came from in
       README.kosmos.md
 
+  Spelling dictionaries from LibreOffice's Hunspell dictionaries
+      assets/dictionaries/: US English from Kevin Atkinson's SCOWL, under
+      the permissive terms in README_en_US.txt, and Spanish from the RLA-ES
+      project, under GPL 3, LGPL 3 or MPL 1.1 at the user's choice
+      (LICENSE.md and the three texts beside it); the image carries them
+      as word graphs tools/dic2kd.py makes, and where they came from and
+      their sums are in README.kosmos.md
+
   Lucide's icons, by Lucide Icons and Contributors, ISC
       assets/icons/lucide/, under the LICENSE beside them, which also
       gives the MIT terms of the icons derived from Feather, by Cole

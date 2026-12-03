@@ -3029,6 +3029,7 @@ void kosmos_map_kit(lua_State *L);
 void kosmos_series_kit(lua_State *L);
 void kosmos_mail_kit(lua_State *L);
 void kosmos_irc_kit(lua_State *L);
+void kosmos_spell_kit(lua_State *L);
 void kosmos_doom_kit(lua_State *L) __attribute__((weak));
 void kosmos_quake_kit(lua_State *L) __attribute__((weak));
 void kosmos_quake3_kit(lua_State *L) __attribute__((weak));
@@ -3112,6 +3113,8 @@ static const struct {
     /* A message read: MIME, its encodings and charsets (`docs/mail.md`). */
     { "mail",     kosmos_mail_kit, 0 },
     { "irc",      kosmos_irc_kit, 0 },
+    /* Spelling: a language's word graph, read where it lies (`docs/office.md` O3). */
+    { "spell",    kosmos_spell_kit, 0 },
 #ifdef KOSMOS_WEB
     { "web",      kosmos_web_kit, 0 },
 #endif

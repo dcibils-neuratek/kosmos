@@ -68,6 +68,13 @@ static bool                       libraries;     /* which store this serves */
  * (`asset:` addresses), shown as `/Kosmos/Documentation` - `cheatsheet.html`,
  * `cafesa3d/` and `ide/` - so JetSki opens them as files. The bytes are the
  * assets table's own: one copy, a second door.
+ *
+ * **And the office applications' templates, the same way** (`docs/office.md`
+ * O4): the documents the build made from `tools/write_templates.lua`,
+ * `templates/write/Letter.write` in the assets table, shown as
+ * `templates/write/Letter.write` under the view `doctemplates` - which init
+ * mounts as `/Kosmos/Templates/write`, over the IDE's `/Kosmos/Templates`,
+ * so the IDE's list of project templates does not grow a `write`.
  */
 #include "assets.h"
 
@@ -80,7 +87,7 @@ struct folder {
     unsigned             count;
 };
 
-static struct folder fonts, filters, documentation;
+static struct folder fonts, filters, documentation, doctemplates;
 
 static void folder_open(struct folder *f, const struct kosmos_asset *table)
 {
@@ -128,6 +135,45 @@ static void documentation_open(struct folder *f)
 
             if (pass == 1) {
                 f->entries[at].name = name;
+                f->entries[at].text = (const char *)assets_table[i].bytes;
+                f->entries[at].length = (unsigned long)assets_table[i].length;
+            }
+            at++;
+        }
+
+        if (pass == 0) {
+            n = at;
+            f->entries = calloc(n > 0 ? n : 1, sizeof(*f->entries));
+            if (f->entries == NULL) {
+                return;
+            }
+        }
+    }
+
+    f->count = n;
+}
+
+/*
+ * The templates from the assets table: `templates/write/Letter.write` as
+ * `write/Letter.write`. Two passes, the first counting.
+ */
+static void doctemplates_open(struct folder *f)
+{
+    static const char templates[] = "templates/";
+    unsigned i, n = 0, pass;
+
+    for (pass = 0; pass < 2; pass++) {
+        unsigned at = 0;
+
+        for (i = 0; assets_table[i].name != NULL; i++) {
+            const char *name = assets_table[i].name;
+
+            if (strncmp(name, templates, sizeof(templates) - 1) != 0) {
+                continue;
+            }
+
+            if (pass == 1) {
+                f->entries[at].name = name + sizeof(templates) - 1;
                 f->entries[at].text = (const char *)assets_table[i].bytes;
                 f->entries[at].length = (unsigned long)assets_table[i].length;
             }
@@ -241,7 +287,7 @@ static const char *declared(const char *src, unsigned long len,
  * as the libraries are served.
  */
 enum view { VIEW_ALL, VIEW_APPS, VIEW_PROGRAMS, VIEW_DESKBAR, VIEW_FONTS, VIEW_FILTERS,
-            VIEW_DOCUMENTATION };
+            VIEW_DOCUMENTATION, VIEW_DOCTEMPLATES };
 
 static enum view view_of(const char **name)
 {
@@ -249,6 +295,7 @@ static enum view view_of(const char **name)
         { "apps", VIEW_APPS }, { "programs", VIEW_PROGRAMS },
         { "deskbar", VIEW_DESKBAR }, { "fonts", VIEW_FONTS },
         { "filters", VIEW_FILTERS }, { "documentation", VIEW_DOCUMENTATION },
+        { "doctemplates", VIEW_DOCTEMPLATES },
     };
     const char *n = *name;
     unsigned i;
@@ -710,22 +757,24 @@ static void answer(const struct message *in, uint64_t sender)
     at = name;
     view = view_of(&at);
 
-    /* The fonts, the filter lists and the documentation are stores of
-     * their own, for this one answer. */
+    /* The fonts, the filter lists, the documentation and the templates are
+     * stores of their own, for this one answer. */
     const struct source_entry *was = store;
     unsigned was_count = store_count;
 
-    if ((view == VIEW_FONTS || view == VIEW_FILTERS || view == VIEW_DOCUMENTATION)
-        && !libraries) {
+    if ((view == VIEW_FONTS || view == VIEW_FILTERS || view == VIEW_DOCUMENTATION
+         || view == VIEW_DOCTEMPLATES) && !libraries) {
         const struct folder *f = (view == VIEW_FONTS) ? &fonts
-                               : (view == VIEW_FILTERS) ? &filters : &documentation;
+                               : (view == VIEW_FILTERS) ? &filters
+                               : (view == VIEW_DOCTEMPLATES) ? &doctemplates : &documentation;
 
         store = f->entries;
         store_count = f->count;
 
-        /* The documentation has folders - `ide/`, `cafesa3d/` - so it is
-         * listed as the whole store is, a folder's children at a time. */
-        if (view == VIEW_DOCUMENTATION) {
+        /* The documentation has folders - `ide/`, `cafesa3d/` - and the
+         * templates one an application, so each is listed as the whole
+         * store is, a folder's children at a time. */
+        if (view == VIEW_DOCUMENTATION || view == VIEW_DOCTEMPLATES) {
             view = VIEW_ALL;
         }
     }
@@ -916,6 +965,7 @@ void binfs_server(long endpoint, int serving_libraries)
         folder_open(&fonts, fonts_table);
         folder_open(&filters, filters_table);
         documentation_open(&documentation);
+        doctemplates_open(&doctemplates);
     }
 
     for (;;) {

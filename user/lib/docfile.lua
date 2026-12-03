@@ -11,6 +11,9 @@
 --   docfile.kept("write")                -- { { file, path, name, epoch, boot } ... }
 --   docfile.forget("write", "/Home/Letter.write")                -- saved: gone
 --
+--   docfile.save(path, doc, pictures, { preview = png })  -- its picture too
+--   docfile.preview("/Home/Letter.write")   -- that picture's PNG bytes, or nil
+--
 -- **A kit**: Kosmos Write's `.write` first, and Present's and Sheets' files
 -- after it - each is a document and the pictures it shows, and none of them
 -- needs to know how those are kept.
@@ -52,7 +55,7 @@ docfile.picture_name = picture_name
 -- into the file at `path`. Written whole in one write, so a save that does
 -- not finish leaves the file as it was. True, or nil and why.
 --
-local function write(path, doc, pictures, extra)
+local function write(path, doc, pictures, extra, preview)
   local text = tabletext.encode(doc)
 
   if #text > docfile.MOST then
@@ -73,11 +76,80 @@ local function write(path, doc, pictures, extra)
 
   for _, e in ipairs(extra or {}) do entries[#entries + 1] = e end
 
+  if preview then entries[#entries + 1] = { name = docfile.PREVIEW, text = preview } end
+
   return zip.write{ entries = entries, to = path }
 end
 
-function docfile.save(path, doc, pictures)
-  return write(path, doc, pictures)
+--------------------------------------------------------------------------
+-- **A document shows what it is** (`docs/office.md` O4): `preview.png`
+-- beside `document`, the first page - or slide, or the top of the first
+-- sheet - small, so Tracker and the template chooser can show a document
+-- without opening it.
+--------------------------------------------------------------------------
+
+docfile.PREVIEW = "preview.png"
+
+-- How wide a preview is drawn, in pixels: the same for every application,
+-- so a grid of them lines up. An A4 page at this width is 255 tall.
+docfile.PREVIEW_W = 180
+
+-- A preview's bytes, at most: a picture 180 wide is a few kilobytes, and
+-- one claiming more than this is not read.
+docfile.PREVIEW_MOST = 1024 * 1024
+
+--
+-- `opts.preview`, when given, is the PNG the application drew of its first
+-- page: **the application draws it**, since only it knows what a page is,
+-- and this only keeps it. A save with none writes the file without one,
+-- which every reader takes as a document to be drawn the long way.
+--
+function docfile.save(path, doc, pictures, opts)
+  local preview = opts and opts.preview
+
+  if preview ~= nil and (type(preview) ~= "string" or #preview > docfile.PREVIEW_MOST
+                         or preview:sub(1, 8) ~= "\x89PNG\r\n\x1a\n") then
+    return nil, "a document's preview is a PNG of at most "
+                .. docfile.PREVIEW_MOST // 1024 .. " KB"
+  end
+
+  return write(path, doc, pictures, nil, preview)
+end
+
+--
+-- **The preview in the file at `path`**, as PNG bytes, without opening the
+-- document: nil and why for a file that has none - one saved before
+-- previews, or by something that did not draw one - or that is not a
+-- document's file. A request to wherever the file is, so a window asks it
+-- from its worker (`win:ask_with`, `docs/nowait.md`), never in a paint.
+--
+function docfile.preview(path)
+  local png, why = zip.read(path, docfile.PREVIEW, docfile.PREVIEW_MOST)
+
+  if not png then return nil, why end
+
+  if png:sub(1, 8) ~= "\x89PNG\r\n\x1a\n" then
+    return nil, path .. ": its preview is not a PNG"
+  end
+
+  return png
+end
+
+--
+-- **A document from its text**, the `document` entry as a file holds it:
+-- the table, not yet checked, or nil and why. For a reader that has the
+-- text already - the template chooser, handed it by its worker.
+--
+function docfile.document(text)
+  if type(text) ~= "string" or not tabletext.is(text) then
+    return nil, "its document is not a stored table"
+  end
+
+  local doc, why = tabletext.decode(text)
+
+  if not doc then return nil, "its document, " .. tostring(why) end
+
+  return doc
 end
 
 --
@@ -95,14 +167,10 @@ function docfile.open(path)
 
   if not text then return nil, why end
 
-  if not tabletext.is(text) then
-    return nil, path .. ": its document is not a stored table"
-  end
-
   local doc
-  doc, why = tabletext.decode(text)
+  doc, why = docfile.document(text)
 
-  if not doc then return nil, path .. ": its document, " .. why end
+  if not doc then return nil, path .. ": " .. why end
 
   local pictures = {}
 

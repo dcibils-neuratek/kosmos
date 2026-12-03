@@ -983,6 +983,8 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/mail/mail_kosmos.c \
              user/kits/irc/irc.c \
              user/kits/irc/irc_kosmos.c \
+             user/kits/spell/spell.c \
+             user/kits/spell/spell_kosmos.c \
              user/kits/series/series_core.c \
              user/kits/series/series_kosmos.c \
              user/kits/synth/synth_dsp.c \
@@ -2382,6 +2384,14 @@ $(HOSTDIR)/test_ftp: tools/test_ftp.c user/kits/ftp/ftp.c user/kits/ftp/ftp.h \
 $(HOSTDIR)/test_irc: tools/test_irc.c user/kits/irc/irc.c user/kits/irc/irc.h user/kits/compress/base64_core.c
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser/kits/irc -o $@ tools/test_irc.c user/kits/irc/irc.c user/kits/compress/base64_core.c
+
+# The Spelling Kit (`docs/office.md` O3): words, affix forms, case,
+# apostrophes and hyphens, a paragraph's misspellings at their bytes,
+# suggestions worked by hand, and damaged graphs refused - over the graphs
+# the image carries.
+$(HOSTDIR)/test_spell: tools/test_spell.c user/kits/spell/spell.c user/kits/spell/spell.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -Iuser/kits/spell -o $@ tools/test_spell.c user/kits/spell/spell.c
 
 # The Thread Kit's channels: the ring, values crossing between two Lua
 # states, and two threads passing 100,000 values (`docs/nowait.md`, N2).
@@ -3792,6 +3802,25 @@ NETSURF_SHEETS := runtime/upstream/netsurf/netsurf/resources/default.css \
 # (`assets/hyphenation/README.kosmos.md`), for Kosmos Write's setting.
 HYPH_FILES := $(sort $(wildcard assets/hyphenation/*.txt))
 
+# **The spelling dictionaries** (`assets/dictionaries/README.kosmos.md`,
+# `docs/office.md` O3): LibreOffice's Hunspell dictionaries, every form
+# their affix rules make packed into a word graph by `tools/dic2kd.py`,
+# `dictionaries/<tag>.kd` in the image, read where it lies by the Spelling
+# Kit. In `build/dictionaries`, which every variant and the host test
+# share: about two seconds to make, once. Each graph's terms go beside it
+# as `LICENSE.<language>`, where `assets2c.py` looks for them.
+SPELL_DICTS := build/dictionaries/en-US.kd build/dictionaries/es.kd
+
+build/dictionaries/en-US.kd: tools/dic2kd.py assets/dictionaries/en_US.aff assets/dictionaries/en_US.dic
+	@mkdir -p $(dir $@)
+	cp assets/dictionaries/README_en_US.txt $(dir $@)LICENSE.en
+	python3 tools/dic2kd.py assets/dictionaries/en_US.aff assets/dictionaries/en_US.dic en-US $@
+
+build/dictionaries/es.kd: tools/dic2kd.py assets/dictionaries/es_ES.aff assets/dictionaries/es_ES.dic
+	@mkdir -p $(dir $@)
+	cp assets/dictionaries/LICENSE.md $(dir $@)LICENSE.es
+	python3 tools/dic2kd.py assets/dictionaries/es_ES.aff assets/dictionaries/es_ES.dic es $@
+
 # **Firmware** (`docs/wifi.md` W1, `assets/firmware/README.md`): what a
 # chip is sent before it works, in every image, since the Wi-Fi dongle that
 # needs it is how a machine with no cable gets a network to fetch anything.
@@ -3828,6 +3857,22 @@ $(GEN)/scenes/.made: tools/cafesa3d_samples.py
 # scenes in the image - found on 26 September, when the second cut of the
 # samples opened in Kosmos as the first.
 $(SCENE_FILES): $(GEN)/scenes/.made
+
+# **Kosmos Write's templates** (`docs/office.md` O4): Blank, Letter, Report,
+# Essay and CV, made by the build from `tools/write_templates.lua` - the
+# documents, checked by `writedoc` on this Mac - and zipped as `.write`
+# files by `tools/write_templates.py`; carried as `templates/write/<name>`
+# and served by `binfs` as `/Kosmos/Templates/write`. Nothing generated is
+# in the tree, as with the scenes above.
+WRITE_TEMPLATE_FILES := $(foreach n,Blank Letter Report Essay CV,$(GEN)/templates/write/$(n).write)
+
+$(GEN)/templates/write/.made: tools/write_templates.py tools/write_templates.lua \
+                              user/lib/writedoc.lua user/lib/richtext.lua \
+                              user/init/tabletext.lua $(HOSTDIR)/lua
+	python3 tools/write_templates.py $(GEN)/templates/write $(HOSTDIR)/lua
+	@touch $@
+
+$(WRITE_TEMPLATE_FILES): $(GEN)/templates/write/.made ;
 	@:
 
 # Cafesa3D's tutorial, `docs/cafesa3d-tutorial/`: every page and picture
@@ -3890,8 +3935,10 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
                  assets/images/test-screen.jpg assets/images/test-texture.jpg \
                  $(ASSET_FILES) $(ASSET_LIST) LICENSE \
                  docs/cheatsheet.html tools/assets2c.py $(SCENE_FILES) $(TUTORIAL_FILES) \
+                 $(WRITE_TEMPLATE_FILES) \
                  $(IDE_TUTORIAL_FILES) $(BOOK_FILES) \
-                 $(NETSURF_SHEETS) $(ROOT_NAMES) $(GEN)/port-alder.pmtiles $(AVATAR_FILES)
+                 $(NETSURF_SHEETS) $(ROOT_NAMES) $(GEN)/port-alder.pmtiles $(AVATAR_FILES) \
+                 $(SPELL_DICTS)
 	@mkdir -p $(dir $@)
 	python3 tools/assets2c.py assets_table $@ \
 	        assets/images/test-pattern.png assets/images/test-quads.jpg \
@@ -3902,11 +3949,13 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        --prefix=64x64/ $(ICON64_FILES) \
 	        --prefix=line/ $(LINE_FILES) \
 	        --prefix=scenes/ $(SCENE_FILES) \
+	        --prefix=templates/write/ $(WRITE_TEMPLATE_FILES) \
 	        --prefix=tutorial/cafesa3d/ $(TUTORIAL_FILES) \
 	        --prefix=tutorial/ide/ $(IDE_TUTORIAL_FILES) \
 	        --prefix=tutorial/book/ --root=book $(BOOK_FILES) --root= \
 	        --prefix=netsurf/ $(NETSURF_SHEETS) \
 	        --prefix=hyphenation/ $(HYPH_FILES) \
+	        --prefix=dictionaries/ $(SPELL_DICTS) \
 	        --prefix=ca/ $(ROOT_NAMES) \
 	        --prefix=maps/ $(GEN)/port-alder.pmtiles \
 	        --prefix=avatars/ $(AVATAR_FILES) \
@@ -7024,7 +7073,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
+host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -7139,6 +7188,12 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# The documents opened lately and where each was left, one library
 	@# for the Text Editor and the PDF Viewer (`docs/pdfview.md` step 5).
 	$(HOSTDIR)/lua tools/test_recentdocs.lua
+	@# The office templates' list: Blank first, the system's then one's own,
+	@# only an application's own files (`docs/office.md` O4); then the controls.
+	$(HOSTDIR)/lua tools/test_templates.lua
+	@for c in no-blank no-filter; do \
+	  if $(HOSTDIR)/lua tools/test_templates.lua $$c >/dev/null 2>&1; then \
+	    echo "FAIL: the templates' control $$c passed: the checks do not bite"; exit 1; fi; done
 	@# Saved hosts and known server keys, the libraries Remote Terminal and
 	@# ssh share (`docs/sshclient.md` R1).
 	$(HOSTDIR)/lua tools/test_remotehosts.lua
@@ -7306,6 +7361,8 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	$(HOSTDIR)/test_threadchan
 	@# And the IRC Kit, against ircdocs' parser tests (`docs/irc.md`, C1).
 	$(HOSTDIR)/test_irc
+	@# And the Spelling Kit, over both dictionaries' graphs (`docs/office.md` O3).
+	$(HOSTDIR)/test_spell $(SPELL_DICTS)
 	@# And the keyring's file, sealed whole (`docs/keyring.md`, K2).
 	$(HOSTDIR)/test_keyfile
 	@# And who a launcher hands the keyring's door to (K4).
@@ -7523,7 +7580,7 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# it, and every vendored tree named in it - so a library added without
 	@# an entry fails here, by name.
 	$(HOSTDIR)/lua tools/test_licences.lua LICENSE $(wildcard runtime/upstream/*/) lua/upstream/ \
-	        assets/hyphenation/ assets/firmware/rtlwifi/ assets/firmware/intel/ \
+	        assets/hyphenation/ assets/dictionaries/ assets/firmware/rtlwifi/ assets/firmware/intel/ \
 	        assets/firmware/intel/iwlwifi/
 	@# And the line icons: every one the list names rendered at every size,
 	@# white with its coverage, nothing stray, and every name the Lua uses

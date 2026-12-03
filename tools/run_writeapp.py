@@ -15,6 +15,13 @@ does, to a couple of pixels - which is what one setting for the screen and
 the PDF promises, and what a screen set with a screen font's rounded widths
 would break within a line.
 
+**Previews and templates** (`docs/office.md` O4): the typed document's
+save draws its first page small into the file as `preview.png`, which
+`docfile.preview` reads back in the machine and this Mac reads out of the
+zip; File, New from Template lists the system's five and one saved into
+`/Home/Templates/write`, and Letter chosen opens a new, untitled copy with
+the letter's text.
+
 Usage: run_writeapp.py IMAGE
 """
 
@@ -77,6 +84,36 @@ for _, p in ipairs({ "/Home/My Pictures/sea photo.png", dir .. "/sea note.write"
   print(("spaces: opening %s in %s with %s: %s"):format(p, how.program, how.args,
                                                         ok and "sent" or tostring(why)))
 end
+"""
+
+
+# **Previews and templates** (O4), at the prompt: the typed document's
+# preview read back without opening it - none in a system template, which
+# the build makes where no page can be drawn - then the document saved into
+# the person's templates, and the list a chooser would show.
+TEMPLATES = r"""
+local docfile = use("/Kosmos/Libraries/docfile.lua")
+local templates = use("/Kosmos/Libraries/templates.lua")
+local png, why = docfile.preview("/Home/Untitled.write")
+local w, h = 0, 0
+
+if png then
+  local ok, s = pcall(gfx.png, png)
+  if ok and s then w, h = s:size() s:free() end
+end
+
+print(("tpl: preview %s, %dx%d"):format(png and (#png .. " bytes") or tostring(why), w, h))
+print("tpl: none in Letter " .. tostring(docfile.preview("/Kosmos/Templates/write/Letter.write") == nil))
+fs.send("/Home/Templates", { type = "mkdir" })
+fs.send("/Home/Templates/write", { type = "mkdir" })
+print("tpl: copied " .. tostring(fs.write("/Home/Templates/write/Mine.write",
+                                          fs.read("/Home/Untitled.write"))))
+
+local names = {}
+
+for _, t in ipairs(templates.list("write")) do names[#names + 1] = t.name .. (t.mine and "*" or "") end
+
+print("tpl: listed " .. table.concat(names, ", ") .. ".")
 """
 
 
@@ -195,6 +232,13 @@ def main():
 
     kfs("put", disk, opens, "/Home/opens.lua")
 
+    tpl = os.path.join(work, "tpl.lua")
+
+    with open(tpl, "w") as f:
+        f.write(TEMPLATES)
+
+    kfs("put", disk, tpl, "/Home/tpl.lua")
+
     guest = with_disk(image, disk)
     failed = []
     checks = 0
@@ -218,6 +262,7 @@ def main():
 
         return None
 
+    preview_said = None                 # the save's preview line, when it is reached
     try:
         guest.wait_for("kosmos> ", "reached a prompt")
 
@@ -766,6 +811,15 @@ def main():
             saved = said("writer: saved ", mark, 30)
             check(saved == "/Home/Untitled.write, 16 paragraphs",
                   "Control-S did not save the typed document: %r" % saved)
+            # Its first page, drawn small into the file (O4), and what that
+            # added to the save.
+            preview_said = said("writer: preview ", mark, 10)
+            # 180 wide and the page's shape: 233 high for Letter, which this
+            # document is, 255 for A4.
+            check(preview_said is not None
+                  and re.match(r"180x(233|255), ", preview_said) is not None,
+                  "the save drew no preview 180 wide in a page's shape: %r" % preview_said)
+            print("  preview on save: %s" % preview_said)
 
             # **Find and replace** (`office.md` O2): Control-F, "Item" typed
             # - the list's two - Return to the next, Shift-Return back;
@@ -842,7 +896,7 @@ def main():
                   "a triple press did not choose the paragraph")
             press("ctrl-end")
 
-            # **Recent documents**: File's Open Recent, its third item, lists
+            # **Recent documents**: File's Open Recent, its fourth item, lists
             # the one document opened before this.
             file_tool = tool("file")
             if file_tool:
@@ -853,8 +907,10 @@ def main():
                 listed = said("writer: menu file at ", mark, 15)
                 listed = listed and re.match(r"(\d+),(\d+)", listed)
 
+                # Open Recent, the fourth: New, New from Template and Open
+                # are above it.
                 if listed:
-                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 2 * 30 + 15)
+                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 3 * 30 + 15)
 
                 listed = said("writer: menu recent at ", mark, 15)
                 check(listed is not None and listed.endswith("1 items"),
@@ -953,6 +1009,95 @@ def main():
               "path /Home/My Documents/sea note.write: %r" % write)
         print("  spaces: Photo showed %r, Write opened %r" % (photo, write))
 
+        # ---- previews and templates (O4) ----
+        mark = len(guest.seen)
+        guest.proc.stdin.write(R.STOP_DESKTOP)
+        guest.proc.stdin.flush()
+        deadline = time.monotonic() + 20
+
+        while time.monotonic() < deadline and R.PROMPT not in guest.seen[mark:]:
+            guest._read_available()
+            time.sleep(0.2)
+
+        mark = len(guest.seen)
+        guest.type("run /Home/tpl.lua")
+        listed = said("tpl: listed ", mark, 60)
+        heard = guest.seen[mark:]
+        got = re.search(r"tpl: preview (\d+) bytes, (\d+)x(\d+)", heard)
+
+        check(got is not None and preview_said is not None
+              and preview_said.startswith("%sx%s, " % got.group(2, 3)),
+              "docfile.preview did not read back the saved document's preview, the size drawn "
+              "preview: %r" % re.findall(r"tpl: preview.*", heard))
+        check("tpl: none in Letter true" in heard,
+              "a system template carries a preview, or none was asked: %r"
+              % re.findall(r"tpl: none.*", heard))
+        check("tpl: copied true" in heard, "the document was not saved into /Home/Templates/write")
+        check(listed == "Blank, CV, Essay, Letter, Report, Mine*.",
+              "templates.list(\"write\") is not the system's five and one's own: %r" % listed)
+
+        # File, New from Template, in a new window: the chooser lists the
+        # six, Letter chosen and Create pressed.
+        def tap(x, y):
+            guest.mouse_to(*R._to_tablet(x, y, sw, sh))
+            time.sleep(0.3)
+            guest.mouse_button(True)
+            time.sleep(0.15)
+            guest.mouse_button(False)
+            time.sleep(0.3)
+
+        def box(line):
+            m = re.match(r"(\d+),(\d+)", line or "")
+            return (int(m.group(1)), int(m.group(2))) if m else None
+
+        mark = len(guest.seen)
+        guest.type("wm writer")
+        at = box(said("wm: window Untitled - Kosmos Write at ", mark, 90))
+        file_at = box(said("writer: tool file at ", mark, 30))
+        chooser = None
+
+        if at and file_at:
+            time.sleep(1.5)
+            mark = len(guest.seen)
+            tap(at[0] + file_at[0] + 30, at[1] + file_at[1] + 20)
+            menu = box(said("writer: menu file at ", mark, 15))
+
+            if menu:
+                tap(at[0] + menu[0] + 40, at[1] + menu[1] + 4 + 1 * 30 + 15)
+                chooser = box(said("wm: window New from Template at ", mark, 30))
+
+        choices = said("templates: write, ", mark, 30) if chooser else None
+        check(choices == "6 to choose - Blank, CV, Essay, Letter, Report, Mine",
+              "New from Template's chooser did not list the five and one's own: %r\n%s"
+              % (choices, guest.seen[mark:][-1200:]))
+        previews = said("templates: 6 previews, ", mark, 60) if chooser else None
+        check(previews == "1 from the file, 5 drawn here, 0 none",
+              "the chooser did not show a preview for each: %r" % previews)
+
+        # Where each one is, in the window: "Blank at x,y; CV at x,y; ...".
+        rest = said("templates: Blank at ", mark, 5) if chooser else None
+        places = dict(re.findall(r"(\w+) at (\d+,\d+)", "Blank at " + (rest or "")))
+        letter = box(places.get("Letter"))
+        create = box(said("templates: Create at ", mark, 5))
+        made = None
+
+        if chooser and letter and create:
+            from_mark = len(guest.seen)
+            tap(chooser[0] + letter[0], chooser[1] + letter[1])
+            tap(chooser[0] + create[0], chooser[1] + create[1])
+            chose = said("templates: chose ", from_mark, 15)
+            check(chose == "Letter, /Kosmos/Templates/write/Letter.write",
+                  "Letter clicked and Create pressed did not choose it: %r" % chose)
+            made = said("writer: from template /Kosmos/Templates/write/Letter.write, ",
+                        from_mark, 90)
+            untitled = said("writer: Untitled, 1 page at 125%", from_mark, 60)
+            check(untitled is not None,
+                  "the copy of Letter did not open as an untitled document of one page")
+
+        check(made == '10 paragraphs, "Your Name"',
+              "Letter did not open as a copy with its text: %r" % made)
+        print("  templates: %s; Letter opened as %r" % (choices, made))
+
         # ---- the PDF, off the disk ----
         guest.close()
         pdf = os.path.join(work, "t.pdf")
@@ -978,6 +1123,12 @@ def main():
 
             with zipfile.ZipFile(typed_file) as z:
                 kept = z.read("pictures/1.png") if "pictures/1.png" in z.namelist() else None
+                shown = z.read("preview.png") if "preview.png" in z.namelist() else b""
+
+            # Its preview, read here as a PNG: 180 wide, the page's shape.
+            check(shown[:8] == b"\x89PNG\r\n\x1a\n"
+                  and struct.unpack(">II", shown[16:24]) in ((180, 233), (180, 255)),
+                  "the .write file holds no preview.png 180 wide in a page's shape")
 
             check(kept == sea_bytes and 'name = "pictures/1.png"' in text,
                   "the .write file does not hold the picture as it came, or its paragraph")

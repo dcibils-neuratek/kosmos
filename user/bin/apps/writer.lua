@@ -10,6 +10,8 @@
 --
 --   wm writer                     a new document
 --   wm writer:/Home/Letter.write  that one
+--   wm writer:--template /Kosmos/Templates/write/Letter.write
+--                                 a new, untitled copy of a template
 --
 -- `writer` and not `write`, which is `print`'s sibling and a name every
 -- program already holds: a program by that name could not be started by it.
@@ -73,6 +75,7 @@ local chart     = use("/Kosmos/Libraries/chart.lua")
 
 local findbar   = use("/Kosmos/Libraries/findbar.lua")
 local docfile   = use("/Kosmos/Libraries/docfile.lua")
+local templates = use("/Kosmos/Libraries/templates.lua")
 local recentdocs = use("/Kosmos/Libraries/recentdocs.lua")
 local prefs     = use("/Kosmos/Libraries/prefs.lua")
 
@@ -104,7 +107,12 @@ local ZOOMS = { 50, 75, 100, 125, 150, 200, 300 }
 local CHART_KINDS = chart.KINDS
 local SHAPE_KINDS = inspector.SHAPE_KINDS
 
-local path = files.words(args)[1]
+-- **A template** (`office.md` O4) is opened as a new document that starts
+-- with what it holds: no path, so Save asks nothing of the template's
+-- folder and writes a new file, as New does.
+local words = files.words(args)
+local template = words[1] == "--template" and words[2] or nil
+local path = not template and words[1] or nil
 local name = path and path:match("([^/]+)$") or "Untitled"
 
 local win, err = ui.window{
@@ -211,13 +219,24 @@ local cache = pageset.cache()
 local doc, said
 local was_read = false
 
-if path then
+local from = path or template
+
+if from then
   local held
-  doc, held = writedoc.open(path)
+  doc, held = writedoc.open(from)
 
   -- The whole path, as it arrived: what a path with a space in it was cut
   -- at is exactly what this line would show (`testing.md` 18.414).
-  print(("writer: opened %s, %s"):format(path, doc and "read" or tostring(held)))
+  if template then
+    -- And how it begins, so whoever reads the log sees which text came.
+    local run1 = doc and doc.body[1] and doc.body[1].runs and doc.body[1].runs[1]
+    local begins = run1 and run1.text and (run1.text:sub(1, 40):gsub("\n", " ")) or ""
+
+    print(("writer: from template %s, %s"):format(template,
+          doc and ("%d paragraphs, %q"):format(#doc.body, begins) or tostring(held)))
+  else
+    print(("writer: opened %s, %s"):format(path, doc and "read" or tostring(held)))
+  end
 
   if not doc then
     said = tostring(held)
@@ -225,10 +244,10 @@ if path then
   else
     local zip = use("/Kosmos/Libraries/zip.lua")
 
-    was_read = true
+    was_read = path ~= nil
 
     for _, name in ipairs(held or {}) do
-      local bytes = zip.read(path, name, 64 * 1024 * 1024)
+      local bytes = zip.read(from, name, 64 * 1024 * 1024)
       pictures[name] = bytes and { bytes = bytes } or false
     end
   end
@@ -1101,6 +1120,90 @@ local function held_pictures()
   return list
 end
 
+--
+-- **The first page, small** (`office.md` O4): `set`'s first page drawn by
+-- `drawer` into a surface `docfile.PREVIEW_W` wide - the caller's to free -
+-- for the file's `preview.png` and the template chooser. A page that small
+-- sets its text as grey rules where the lines are, and only a title is
+-- rasterised; so drawing it is a fill, a few rules and a few glyphs.
+--
+local function first_page(set_, drawer_)
+  local page = set_.pages[1]
+
+  if not page then return nil end
+
+  local scale = docfile.PREVIEW_W / page.width_pt
+  local w = docfile.PREVIEW_W
+  local h = math.max(1, math.floor(page.height_pt * scale + 0.5))
+  local ok, s = pcall(gfx.surface, { w = w, h = h })
+
+  if not ok or not s then return nil end
+
+  drawer_:page(set_, page, s, scale, 0, 0, PAPER)
+  return s
+end
+
+-- The document's preview, as a PNG, and what it cost: nil when it could not
+-- be drawn, which saves the document without one rather than not at all.
+local function preview_png()
+  local t0 = sys.ticks()
+  local s = first_page(set, drawer)
+
+  if not s then return nil end
+
+  local t1 = sys.ticks()
+  local ok, png = pcall(gfx.encode_png, s)
+  local w, h = s:size()
+
+  s:free()
+
+  if not ok then
+    print("writer: no preview: " .. tostring(png))
+    return nil
+  end
+
+  print(("writer: preview %dx%d, %d bytes, drawn in %.1f ms and encoded in %.1f ms"):format(
+        w, h, #png, (t1 - t0) * 1000 / counter_hz, (sys.ticks() - t1) * 1000 / counter_hz))
+
+  return png
+end
+
+--
+-- **A template's first page, from its text**, for the chooser when the file
+-- carries no preview (the system's, which the build makes where no page can
+-- be drawn): checked as a file is, set, and drawn by a drawer of its own -
+-- its pictures are not this document's, so each shows as its place.
+--
+local template_drawer = nil
+
+local function draw_template(text)
+  local raw = docfile.document(text)
+  local tdoc = raw and writedoc.check(raw)
+
+  if not tdoc then return nil end
+
+  template_drawer = template_drawer or pagedraw.new(measure)
+
+  return first_page(pageset.set(tdoc, measure, pageset.cache()), template_drawer)
+end
+
+--
+-- **New from Template** (`office.md` O4): the chooser, and the template
+-- chosen opened as a new, untitled document in a window of its own, as New
+-- opens one.
+--
+local function new_from_template()
+  local chooser = templates.choose("write", function(chosen)
+    print(("writer: new from template %s"):format(chosen))
+    fs.send("/Running/wm", { type = "launch", program = "writer",
+                             args = "--template " .. files.quote(chosen), wait = false })
+  end, { draw = draw_template })
+
+  if chooser then chooser:run() end
+
+  frame()
+end
+
 local function save()
   local was = path
 
@@ -1115,7 +1218,14 @@ local function save()
     name = path:match("([^/]+)$")
   end
 
-  local ok, why = writedoc.save(path, doc, held_pictures())
+  -- Checked as `writedoc.save` checks it, and saved with its first page
+  -- drawn small beside it (`office.md` O4).
+  local clean, why = writedoc.check(doc)
+  local ok = false
+
+  if clean then
+    ok, why = docfile.save(path, clean, held_pictures(), { preview = preview_png() })
+  end
 
   if ok then
     ed.dirty = false
@@ -1891,14 +2001,17 @@ TOOL_ACTS = {
   -- recent ones, and this one saved - where it is, or somewhere chosen.
   --
   file = function(t)
-    local items = { "New", "Open\u{2026}", "Open Recent", "Save", "Save As\u{2026}" }
+    local items = { "New", "New from Template\u{2026}", "Open\u{2026}", "Open Recent",
+                    "Save", "Save As\u{2026}" }
 
-    ins:open_menu("file", t.x, tools_bottom() + 2, 180, items, nil, function(i)
+    ins:open_menu("file", t.x, tools_bottom() + 2, 200, items, nil, function(i)
       if i == 1 then
         fs.send("/Running/wm", { type = "launch", program = "writer", wait = false })
       elseif i == 2 then
-        open_other()
+        new_from_template()
       elseif i == 3 then
+        open_other()
+      elseif i == 4 then
         local labels, others = {}, {}
 
         for _, e in ipairs(recent) do
@@ -1916,7 +2029,7 @@ TOOL_ACTS = {
 
         ins:open_menu("recent", t.x, tools_bottom() + 2, 240, labels, nil,
                       function(k) open_recent(others[k]) end)
-      elseif i == 4 then
+      elseif i == 5 then
         save()
       else
         save_as()

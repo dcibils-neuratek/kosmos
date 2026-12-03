@@ -47018,3 +47018,29 @@ every suite a fix reached, again, until each passed.
 The window manager now puts the modifiers held on a press (`mods`, Shift 1
 and Control 4, from the keyboard's held set) - what `ui.list` needs for
 Shift- and Control-press.
+
+## 18.1118 The Spelling Kit, and Write's previews and templates
+
+Two lanes at 0.12.212, the first of Write's R1 after the four network
+applications (Diego, 2 December 2026: "wait until the four apps are in and
+then continue with kosmos write").
+
+- **O3, the Spelling Kit** (`user/kits/spell/`, `office.md`): LibreOffice's
+  `en_US` (SCOWL 60) and `es_ES` (RLA-ES 2.9) vendored at commit
+  `79195b01`, expanded by `tools/dic2kd.py` - 123,699 English forms and
+  660,574 Spanish - into word graphs of 350,328 and 468,876 bytes, read
+  where they lie in the image. `test_spell` passes in 105 ms on the host;
+  every one of the 784,273 forms is found, three broken copies of the kit
+  each failed it, and 200,000 random inputs and 300 graphs with a bit
+  flipped ran against a guard page with nothing read past it. A word is
+  checked in about 80 ns, a paragraph in about 1.3 µs, and suggestions take
+  about 1.5 ms. Not yet in a window: that is the next revision.
+- **O4's previews and templates**: every save of a `.write` keeps its first
+  page small as `preview.png`, read back by `docfile.preview` without
+  opening the document - 0.7 ms to draw and 7.7 ms to encode in the
+  guest. File, New from Template chooses among Blank, CV, Essay, Letter and
+  Report (built by `tools/write_templates.py`, served as
+  `/Kosmos/Templates/write`) and a person's own in `/Home/Templates/write`;
+  a template opens as an untitled copy. `x86-writeapp` passes its 78
+  checks, after its preview checks took the page's shape: the document it
+  saves is Letter, 180x233, where the test had A4's 180x255 written in.
