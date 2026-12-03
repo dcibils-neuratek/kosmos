@@ -624,10 +624,20 @@ Each leaves a permanent test.
   `tools/ircpeer.py`, a Python IRC server on the Mac with TLS, CAP 302,
   SASL PLAIN, echo-message and server-time, stopped and started on the
   same ports. It stands in for Ergo, so nothing is downloaded and the
-  suite can drop a connection when it chooses. Ergo stays the peer for C4
-  and C6. The keyring's `irc` door is not there yet: `chatd` asks for
-  `fs.irc_password` when the namespace has it, and until then keeps a
-  password a window hands it in memory, and says so in its log.
+  suite can drop a connection when it chooses. Ergo stays the peer for C6.
+  **The keyring's `irc` door, written 2 December, for its first gate**:
+  `KEY_KIND_IRC` (10) in `keyproto.h`, a door row in `keyring.c` beside
+  `sshclient`'s, and init's half - `kosmos: needs keyring-irc`,
+  `fs.irc_password`, `fs.irc_password_keep` and `fs.irc_password_forget`
+  on kind 10. A password Chat hands `chatd` goes into the keyring; with no
+  door it is held in memory and the log says so. Passwords lists the kind
+  as Chat's.
+  **The reconnect race seen once in a gate**, read rather than caught:
+  a password arriving while there was no session left `n.reconnect` set,
+  so the next connection was cut on its first pass and waited the doubled
+  pause; `signed_in` was never cleared between sessions; and a wake set
+  while connected cut the next real pause short. All three are fixed; the
+  exact symptom has not been reproduced.
 - **C3. Chat's window**: sidebar, conversation, people, topic, input,
   quiet joins, mentions. In `x86-irc`: the window opens on the history
   file at once, a line typed shows before Ergo echoes it, a mention marks
@@ -637,12 +647,24 @@ Each leaves a permanent test.
   the conversation with joins and parts folded and mentions tinted, the
   people by rank, the input with the nickname beside it, recall on Up and
   a name on Tab, a private conversation on a double click. It starts
-  `chatd` through wm and hears it by a pulse. Each call it makes to
-  `chatd` is marked `WINDOW:ASK`, for `win:ask`. The window's half of
-  `x86-irc` is still to write.
+  `chatd` through wm and hears it by a pulse. Every call it makes to
+  `chatd` and every file it reads goes through `win:ask`, so the window
+  never waits on either; it opens on the history file read by its worker.
+  The window's half is `tools/run_chat.py --window`, W1 to W9, driven by
+  the window's control names (`Conversation`, `Conversations`, `Message`).
 - **C4. Banners, links, copy and paste, several networks**: a mention with
   the window behind gives a banner; two Ergo instances on two ports as two
   networks.
+  **Written, 2 December, not yet run in a guest**: `chatd` posts a banner
+  for a mention or a private message unless a window said in the last
+  minute it shows that conversation, at most one per conversation in ten
+  seconds, and none for a notice; the banner opens the conversation's
+  history file, and Chat (`kosmos: opens chat`) shows it in the open
+  window. The sidebar groups conversations by network, with *Add…* for a
+  network. Links are underlined and open on a press; lines are chosen
+  with a press and Shift, copied as `[hh:mm] <who> text`; a paste of
+  several lines asks first. The suite runs two peers, TLS and plain, as
+  the two networks; copy and a link's press are not in it.
 - **C5. The Kosmos network** (Diego's part, *What Diego would do
   himself*): Ergo on a rented machine, its configuration written by a
   script in `tools/` he reads first; Chat's default network set to it.

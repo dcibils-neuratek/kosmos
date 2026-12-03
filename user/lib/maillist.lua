@@ -196,9 +196,19 @@ return function(_ENV)
   -- so a mailbox opens without reading any message's attributes but the
   -- ones on the screen (`docs/mail.md`, "the list file measured at M4").
   --
-  -- A mailbox's messages as rows, each knowing its account and its mailbox.
+  -- A mailbox's messages as rows, each knowing its account and its mailbox:
+  -- from its folder's names as the worker last read them (`listings`), and
+  -- read here only for a folder it has not read yet - a search over all
+  -- mail typed before the worker came back.
+  listings = {}             -- folder -> its names, as the worker read them
+
   function box_rows(a, b, out, names_seen)
-    local names = fs.list(b.folder) or {}
+    local names = listings[b.folder]
+
+    if not names then
+      names = fs.list(b.folder) or {}
+      listings[b.folder] = names
+    end
 
     if not seeded[b.folder] then
       seeded[b.folder] = true
@@ -241,9 +251,38 @@ return function(_ENV)
     return out
   end
 
-  -- R2: run on the window's worker (`win:ask`), the frame drawing what it
-  -- had until the rows come back.
-  function read_rows(keep_facts)
+  -- The folders the mailbox shown gathers: one, or every Inbox for All
+  -- Inboxes, or every mailbox but the Trash and Junk for Flagged.
+  function folders_shown()
+    local out = {}
+    local v = current and current.box.virtual and current.box.use
+
+    if not current then return out end
+
+    if v == "inboxes" then
+      for _, a in ipairs(accounts) do
+        local inbox = box_for(a, "inbox")
+
+        if inbox and inbox.folder then out[#out + 1] = { a, inbox } end
+      end
+    elseif v == "flagged" then
+      for _, a in ipairs(accounts) do
+        for _, b in ipairs(a.boxes or {}) do
+          if b.selectable ~= false and b.use ~= "trash" and b.use ~= "junk" and b.folder then
+            out[#out + 1] = { a, b }
+          end
+        end
+      end
+    elseif current.box.folder then
+      out[1] = { current.account, current.box }
+    end
+
+    return out
+  end
+
+  -- The rows of the mailbox shown, made from `listings` and the facts the
+  -- index seeded: nothing here asks a server.
+  function make_rows()
     rows = {}
 
     if not current then
@@ -251,33 +290,19 @@ return function(_ENV)
       return
     end
 
-    if not keep_facts then facts, seeded = {}, {} end
-
     local names_seen = {}
     local v = current.box.virtual and current.box.use
 
-    if v == "inboxes" then
-      for _, a in ipairs(accounts) do
-        local inbox = box_for(a, "inbox")
-
-        if inbox then box_rows(a, inbox, rows, names_seen) end
-      end
-    elseif v == "flagged" then
+    if v == "flagged" then
       local all = {}
 
-      for _, a in ipairs(accounts) do
-        for _, b in ipairs(a.boxes or {}) do
-          if b.selectable ~= false and b.use ~= "trash" and b.use ~= "junk" and b.folder then
-            box_rows(a, b, all, names_seen)
-          end
-        end
-      end
+      for _, ab in ipairs(folders_shown()) do box_rows(ab[1], ab[2], all, names_seen) end
 
       for _, r in ipairs(all) do
         if facts_of(r).flagged then rows[#rows + 1] = r end
       end
     else
-      box_rows(current.account, current.box, rows, names_seen)
+      for _, ab in ipairs(folders_shown()) do box_rows(ab[1], ab[2], rows, names_seen) end
     end
 
     listing = table.concat(names_seen, "\1")
@@ -297,6 +322,111 @@ return function(_ENV)
     end
 
     filter()
+  end
+
+  --
+  -- **A mailbox opened on the window's worker** (`docs/mailrework.md` R2,
+  -- `win:ask`): its folders listed, and the index of each not read before,
+  -- in one job off this thread; the rows are made when the answer comes, and
+  -- until then the list shows what it had. `done` is called with the rows
+  -- made. An answer to an older ask - a mailbox left before its rows came -
+  -- is dropped.
+  --
+  READ_FOLDERS = [[
+local a = ...
+local mailindex = use("/Kosmos/Libraries/mailindex.lua")
+local out = {}
+
+for _, f in ipairs(a.folders) do
+  local index = false
+
+  if a.seed[f] then index = mailindex.read(f) or false end
+
+  out[#out + 1] = { folder = f, names = fs.list(f) or {}, index = index }
+end
+
+return out
+]]
+
+  rows_asked = 0
+  rows_waiting = {}         -- what to do when the rows come, oldest first
+
+  -- Which mailbox is shown, as a word: `current` is a new table each time
+  -- `maild`'s status is read, and the mailbox is the same one.
+  function shown_key()
+    if not current then return "" end
+
+    return ("%s\0%s"):format(current.account and current.account.address or "",
+                              tostring(current.box.virtual and current.box.use or current.box.name))
+  end
+
+  function read_rows(keep_facts, done)
+    if not keep_facts then facts, seeded, listings, rows_waiting = {}, {}, {}, {} end
+
+    if not current then
+      rows = {}
+      filter()
+      if done then done() end
+      return
+    end
+
+    local folders, seed = {}, {}
+
+    for _, ab in ipairs(folders_shown()) do
+      local f = ab[2].folder
+
+      folders[#folders + 1] = f
+      if not seeded[f] then seed[f] = true end
+    end
+
+    rows_asked = rows_asked + 1
+    if done then rows_waiting[#rows_waiting + 1] = done end
+
+    -- Only the newest ask's answer is taken; whatever an older one was to
+    -- do is done when it comes.
+    local mine, key = rows_asked, shown_key()
+
+    win:ask(READ_FOLDERS, { folders = folders, seed = seed }, function(answer, why)
+      if mine ~= rows_asked or key ~= shown_key() then return end
+
+      if not answer then
+        print("mail: the mailbox was not read: " .. tostring(why))
+        answer = {}
+      end
+
+      for _, got in ipairs(answer) do
+        listings[got.folder] = got.names
+
+        if got.index and not seeded[got.folder] then
+          seeded[got.folder] = true
+
+          for _, e in ipairs(got.index) do
+            local path = ("%s/%d.eml"):format(got.folder, e.uid)
+
+            if facts[path] == nil then
+              e.indexed = true
+              facts[path] = e
+            end
+          end
+        elseif seed[got.folder] and #(got.names or {}) > 0 then
+          -- Messages and no index: read one by one, as before the index.
+          -- An empty folder is not seeded, so the index `maild` writes when
+          -- the first messages arrive is taken at the next look - it was
+          -- marked seeded while empty, and the hundred that came after it
+          -- were never shown (x86-mail-10, a window opened before maild had
+          -- kept the Inbox).
+          seeded[got.folder] = true
+        end
+      end
+
+      make_rows()
+
+      local waiting = rows_waiting
+
+      rows_waiting = {}
+
+      for _, fn in ipairs(waiting) do fn() end
+    end, "mailbox")
   end
 
   --------------------------------------------------------------------------
@@ -347,9 +477,15 @@ return function(_ENV)
     scroll = 0
     forget_message()
 
-    local row = chosen_row()
+    local row, i = chosen_row()
 
     if not row then return end
+
+    -- The one shown is the one chosen, alone.
+    if picked:count() ~= 1 or not picked:has(row) then
+      picked:only(shown, i)
+      said_picked = nil
+    end
 
     message = read_message(row)
     set_message()
@@ -358,8 +494,9 @@ return function(_ENV)
       print(("mail: showing %d, %s, from %s"):format(row.uid, message.subject, message.from))
 
       -- **Only its head is kept** - it came with Load Older - so its body
-      -- is asked for now, and the message read again when `maild` says the
-      -- file is whole (`look`, mail.lua). R2: onto `win:ask`.
+      -- is asked for now - on the worker, as every request to `maild` is
+      -- (`send_asked`, mail.lua) - and the message read again when `maild`
+      -- says the file is whole (`look`, mail.lua).
       if facts_of(row).partial and row.box and not row.box.virtual then
         message.partial = true
         ask{ type = "body", account = row.account.address, mailbox = row.box.name, uid = row.uid }
@@ -371,49 +508,426 @@ return function(_ENV)
     set_flag(row, "seen", true)
   end
 
-  -- Archive or Delete: gone from the list now, the next one shown, and the
-  -- server told.
-  function take_away(kind)
-    local row, i = chosen_row()
+  --------------------------------------------------------------------------
+  -- **Several chosen** (`docs/mailrework.md` R3): Shift and Control with a
+  -- press, Shift with the arrows, Control-A - the rules `ui.list` has,
+  -- from the one copy of them (`ui.list_choice`), until this list is a
+  -- `ui.list` itself (R1). `chosen` stays the row the keyboard is on and
+  -- the one the reading pane shows; `picked` is every row chosen, and with
+  -- more than one the pane says how many and every tool acts on all of
+  -- them.
+  --------------------------------------------------------------------------
 
-    if not row then return end
+  picked = ui.list_choice(function(r) return r.path end)
+  said_picked = nil
 
-    if kind == "archive" and not (box_for(row.account, "archive")
-                                  or box_for(row.account, "all")) then
-      said = "This account has no Archive mailbox"
+  -- What a tool acts on: every chosen message when several are, and the one
+  -- shown otherwise.
+  function targets()
+    if picked:count() > 1 then return picked:list(shown) end
+
+    local row = chosen_row()
+
+    return row and { row } or {}
+  end
+
+  function several() return picked:count() > 1 end
+
+  -- The set changed by a press or a key: the pane shows the one when there
+  -- is one, and how many when there are several.
+  function picked_changed()
+    local n = picked:count()
+
+    if n == 1 then
+      local row = picked:list(shown)[1]
+
+      if row and row.path ~= chosen then choose(row.path) end
+    elseif n > 1 then
+      local at = shown[picked.cursor or 0]
+
+      chosen = at and at.path or chosen
+      forget_message()
+    end
+
+    if n ~= said_picked then
+      said_picked = n
+      if n > 1 then print(("mail: chosen %d"):format(n)) end
+    end
+  end
+
+  -- **One request a mailbox**: the chosen rows by the mailbox each is in,
+  -- so 200 moved from the Inbox are one request with 200 UIDs, and one
+  -- `UID MOVE` at the server. A mailbox over several (All Inboxes) is not
+  -- one on a server; each row knows its own.
+  function by_box(list)
+    local groups, order = {}, {}
+
+    for _, r in ipairs(list) do
+      if r.account and r.box and not r.box.virtual then
+        local key = r.account.address .. "\0" .. r.box.name
+        local g = groups[key]
+
+        if not g then
+          g = { account = r.account, box = r.box, rows = {}, uids = {} }
+          groups[key] = g
+          order[#order + 1] = g
+        end
+
+        g.rows[#g.rows + 1] = r
+        g.uids[#g.uids + 1] = r.uid
+      end
+    end
+
+    return order
+  end
+
+  -- A flag on every chosen message: on unless every one has it already, as
+  -- Mail on the Mac does it.
+  function flag_chosen(flag)
+    local list = targets()
+
+    if #list == 1 then return set_flag(list[1], flag, not facts_of(list[1])[flag]) end
+
+    local on = false
+
+    for _, r in ipairs(list) do
+      if not facts_of(r)[flag] then on = true break end
+    end
+
+    for _, g in ipairs(by_box(list)) do
+      local uids = {}
+
+      for _, r in ipairs(g.rows) do
+        local f = facts_of(r)
+
+        if (f[flag] == true) ~= on then
+          f[flag] = on
+          fs.setattr(r.path, { [flag] = on })
+          if flag == "seen" then counts_change(on and -1 or 1, r) end
+          uids[#uids + 1] = r.uid
+        end
+      end
+
+      if #uids > 0 then
+        ask{ type = "flag", account = g.account.address, mailbox = g.box.name,
+             uids = uids, flag = flag, on = on }
+      end
+    end
+
+    print(("mail: %s %d messages %s"):format(flag, #list, on and "on" or "off"))
+  end
+
+  --
+  -- Where each kind sends a message, in its account: nil when it stays in
+  -- its mailbox (a message marked junk in an account with no Junk mailbox
+  -- keeps its place and gains the keyword), false when it cannot be done.
+  --
+  function destination(kind, a, b, to)
+    if kind == "archive" then
+      local d = box_for(a, "archive") or box_for(a, "all")
+
+      return d or false
+    elseif kind == "delete" then
+      return box_for(a, "trash") or b
+    elseif kind == "junk" then
+      return box_for(a, "junk")
+    elseif kind == "notjunk" then
+      return b.use == "junk" and box_for(a, "inbox") or nil
+    elseif kind == "move" then
+      return box_of(a, to) or false
+    end
+
+    return false
+  end
+
+  --
+  -- **Archive, Delete, Junk, Not Junk and Move To**, on every message the
+  -- tool acts on: gone from the list now when it leaves the mailbox, the
+  -- next one shown, and `maild` asked once a mailbox. `to` is Move To's
+  -- mailbox, by its name on the server; messages move only within their
+  -- own account.
+  --
+  function take_away(kind, to)
+    local list = targets()
+
+    if #list == 0 then return end
+
+    local _, first = chosen_row()
+    local gone, asked = {}, 0
+
+    for _, g in ipairs(by_box(list)) do
+      local d = destination(kind, g.account, g.box, to)
+
+      if d == false then
+        said = kind == "archive" and "This account has no Archive mailbox"
+               or ("%s has no mailbox called %s"):format(g.account.address, tostring(to))
+      elseif not (kind == "move" and d == g.box) then
+        local leaves = d ~= nil and d ~= g.box or kind == "delete"
+
+        for _, r in ipairs(g.rows) do
+          if leaves then
+            if not facts_of(r).seen then counts_change(-1, r) end
+            gone[r.path] = true
+          end
+
+          if kind == "junk" or kind == "notjunk" then
+            local f = facts_of(r)
+
+            f.junk = kind == "junk"
+          end
+        end
+
+        ask{ type = kind, account = g.account.address, mailbox = g.box.name, uids = g.uids,
+             to = kind == "move" and d.name or nil }
+        asked = asked + 1
+      end
+    end
+
+    if asked == 0 then return end
+
+    if #list == 1 then
+      print(("mail: %s %d"):format(kind, list[1].uid))
+    else
+      print(("mail: %s %d messages%s"):format(kind, #list, to and (" to " .. to) or ""))
+    end
+
+    if not next(gone) then return end
+
+    local kept = {}
+
+    for _, r in ipairs(rows) do
+      if not gone[r.path] then kept[#kept + 1] = r end
+    end
+
+    rows = kept
+
+    -- The first of them by the list's order, for where the next one is.
+    for i, r in ipairs(shown) do
+      if gone[r.path] then first = math.min(first or i, i) end
+    end
+
+    filter()
+    picked:clear()
+
+    local next_row = shown[first or 1] or shown[(first or 1) - 1]
+
+    if next_row then choose(next_row.path) else chosen, message = nil, nil end
+  end
+
+  -- Move To: the mailboxes of the account the chosen messages are in, but
+  -- the one they are in - as a menu's items, for the right button, the
+  -- key and the published `menu/Move To/...`.
+  function move_items()
+    local list = targets()
+    local first = list[1]
+    local items = {}
+
+    if not (first and first.account) then return items end
+
+    for _, b in ipairs(first.account.boxes or {}) do
+      if b.name ~= (first.box and first.box.name) and b.selectable ~= false then
+        items[#items + 1] = { text = ("  "):rep(math.min(3, b.depth or 0)) .. tostring(b.label),
+                              on_choose = function() take_away("move", b.name) end }
+      end
+    end
+
+    return items
+  end
+
+  -- What the right button offers on a message, and the keys beside each
+  -- (`uireview.md` rule 7).
+  function message_items()
+    local list = targets()
+    local row = list[1]
+
+    if not row then return {} end
+
+    local f = facts_of(row)
+    local junk_box = row.box and row.box.use == "junk"
+    local one = #list == 1
+
+    local items = {
+      { text = "Reply", hint = "Ctrl+R", disabled = not one, on_choose = function() write_answer("reply") end },
+      { text = "Reply All", hint = "Ctrl+Shift+R", disabled = not one,
+        on_choose = function() write_answer("replyall") end },
+      { text = "Forward", hint = "Ctrl+Shift+F", disabled = not one,
+        on_choose = function() write_answer("forward") end },
+      { separator = true },
+      { text = f.seen and "Mark as Unread" or "Mark as Read", hint = "Ctrl+Shift+U",
+        on_choose = function() flag_chosen("seen") end },
+      { text = f.flagged and "Unflag" or "Flag", hint = "Ctrl+Shift+L",
+        on_choose = function() flag_chosen("flagged") end },
+      { text = "Move To", submenu = move_items() },
+      { text = "Archive", hint = "Ctrl+Shift+A", on_choose = function() take_away("archive") end },
+      { text = junk_box and "Not Junk" or "Junk", hint = "Ctrl+Shift+J",
+        on_choose = function() take_away(junk_box and "notjunk" or "junk") end },
+      { text = "Delete", hint = "Delete", on_choose = function() take_away("delete") end },
+    }
+
+    if one and f.from_address then
+      items[#items + 1] = { separator = true }
+      items[#items + 1] = { text = "Copy Address", on_choose = function()
+                              local ok = pcall(wmproto.copy, tostring(f.from_address))
+
+                              print("mail: copied the address" .. (ok and "" or ", not"))
+                            end }
+    end
+
+    return items
+  end
+
+  -- The menu at a point of the window.
+  function menu_at(x, y, items, what)
+    if #items == 0 then return end
+
+    local m = win:open_menu(win.origin_x + x, win.origin_y + y, items)
+
+    if m then print(("mail: %s menu at %d,%d, %d wide, rows of %d"):format(what, m.x, m.y, m.w, m.row)) end
+  end
+
+  -- The right button on the list: the row under it chosen first when it
+  -- was not among those chosen, then the message's menu.
+  function context_on_list(x, y)
+    for _, r in ipairs(list_rows) do
+      if pk.inside(r, x, y) then
+        local n
+
+        for i, s_ in ipairs(shown) do
+          if s_.path == r.path then n = i break end
+        end
+
+        if n and not picked:has(shown[n]) then
+          choose(shown[n].path)
+        end
+
+        menu_at(x, y, message_items(), "message")
+        return true
+      end
+    end
+
+    return false
+  end
+
+  -- A press on a row, with the modifiers held: alone, Control to add or
+  -- take away, Shift to reach. A plain press on one of several chosen
+  -- waits for the release, as it may be a drag of all of them.
+  list_held = nil
+
+  function press_row(r, x, y, mods)
+    local n
+
+    for i, s_ in ipairs(shown) do
+      if s_.path == r.path then n = i break end
+    end
+
+    if not n then return end
+
+    mods = mods or 0
+    list_held = { x = x, y = y, n = n, path = r.path }
+
+    if mods ~= 0 then
+      picked:press(shown, n, mods)
+      picked_changed()
       return
     end
 
-    if not facts_of(row).seen then counts_change(-1, row) end
-
-    for k, r in ipairs(rows) do
-      if r.path == row.path then table.remove(rows, k) break end
+    if several() and picked:has(shown[n]) then
+      list_held.alone = true
+      return
     end
 
-    ask{ type = kind, account = row.account.address, mailbox = row.box.name,
-         uids = { row.uid } }
-    print(("mail: %s %d"):format(kind, row.uid))
+    choose(r.path)
 
-    filter()
+    -- A draft is written on, not read.
+    local row = chosen_row()
 
-    local next_row = shown[i] or shown[i - 1]
+    if row and row.box.use == "drafts" then write_draft(row) end
+  end
 
-    if next_row then choose(next_row.path) else chosen, message = nil, nil end
+  -- The pointer moving with the button down: a drag of the chosen messages,
+  -- once it has gone four pixels.
+  function drag_rows(x, y)
+    local h = list_held
+
+    if not h or h.dragging then return false end
+    if math.abs(x - h.x) < 4 and math.abs(y - h.y) < 4 then return false end
+
+    h.dragging = true
+
+    local list = targets()
+    local paths = {}
+
+    for i, r in ipairs(list) do paths[i] = r.path end
+
+    local label = #list == 1 and tostring(facts_of(list[1]).subject or "1 message")
+                  or ("%d messages"):format(#list)
+
+    if #label > 24 then label = label:sub(1, 23) .. "~" end
+
+    ui.drag(win, "mail", table.concat(paths, "\n"), label)
+    print(("mail: dragging %d"):format(#list))
+    return true
+  end
+
+  function release_rows()
+    local h = list_held
+
+    list_held = nil
+
+    if h and h.alone and not h.dragging then
+      picked:only(shown, h.n)
+      picked_changed()
+      return true
+    end
+
+    return h ~= nil
+  end
+
+  -- Messages dropped on a mailbox in the column: moved there, those of its
+  -- account. True when any were.
+  function dropped_on_box(payload, a, b)
+    if not (a and b) or b.virtual then return false end
+
+    local want = {}
+
+    for path in tostring(payload or ""):gmatch("[^\n]+") do want[path] = true end
+
+    local list = {}
+
+    for _, r in ipairs(shown) do
+      if want[r.path] and r.account and r.account.address == a.address then list[#list + 1] = r end
+    end
+
+    if #list == 0 then return false end
+
+    picked:clear()
+
+    for i, r in ipairs(shown) do
+      if want[r.path] then picked:toggle(shown, i) end
+    end
+
+    take_away("move", b.name)
+    return true
   end
 
   function open_box(a, b)
     current = { account = a, box = b }
     chosen, message, query, top = nil, nil, "", 1
-    read_rows()
+    picked:clear()
+    rows, shown = {}, {}
 
-    if b.virtual then
-      print(("mail: opened %s, %d messages"):format(b.title, #rows))
-    else
-      ask{ type = "open", account = a.address, mailbox = b.name }
-      print(("mail: opened %s of %s, %d messages"):format(b.title, a.address, #rows))
-    end
+    if not b.virtual then ask{ type = "open", account = a.address, mailbox = b.name } end
 
-    if shown[1] then choose(shown[1].path) end
+    -- Said, and the newest shown, once the rows have come from the worker.
+    read_rows(false, function()
+      if b.virtual then
+        print(("mail: opened %s, %d messages"):format(b.title, #rows))
+      else
+        print(("mail: opened %s of %s, %d messages"):format(b.title, a.address, #rows))
+      end
+
+      if shown[1] and not chosen then choose(shown[1].path) end
+    end)
   end
 
   search = { text = "" }
@@ -501,7 +1015,7 @@ return function(_ENV)
     for i = top, math.min(#shown, top + fits) do
       local row = shown[i]
       local f = facts_of(row)
-      local on = row.path == chosen
+      local on = row.path == chosen or picked:has(row)
       local unread = not f.seen
 
       if on then s:fill(x0, y, LIST_W - 1, ROW_H, theme.line_soft) end
@@ -590,7 +1104,7 @@ return function(_ENV)
     return math.max(0, on - (tonumber(current.box.messages) or #rows))
   end
 
-  -- R2: this request moves onto `win:ask` with the others (`ask`, mail.lua).
+  -- Asked on the worker with every other request (`send_asked`, mail.lua).
   function ask_older()
     if older_count() == 0 then return end
 
@@ -599,18 +1113,34 @@ return function(_ENV)
     print("mail: asked for older messages")
   end
 
-  function move_choice(by)
+  -- The arrows: the next row alone, or with Shift the set stretched to it.
+  function move_choice(by, mods)
     local _, i = chosen_row()
 
-    i = (i or 0) + by
+    if (mods or 0) & keys.SHIFT ~= 0 and shown[1] then
+      if not picked.cursor then picked.cursor = i end
 
-    if shown[i] then
+      picked:move(shown, by, keys.SHIFT)
+      picked_changed()
+      i = picked.cursor
+    else
+      i = (i or 0) + by
+
+      if not shown[i] then return end
+
       choose(shown[i].path)
-
-      local fits = (H - STAT - L.head - 86) // ROW_H
-
-      if i < top then top = i end
-      if i >= top + fits then top = i - fits + 1 end
     end
+
+    local fits = (H - STAT - L.head - 86) // ROW_H
+
+    if i < top then top = i end
+    if i >= top + fits then top = i - fits + 1 end
+  end
+
+  function choose_every()
+    if #shown == 0 then return end
+
+    picked:all(shown)
+    picked_changed()
   end
 end

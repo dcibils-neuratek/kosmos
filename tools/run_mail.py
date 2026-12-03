@@ -1014,7 +1014,7 @@ PICTURE_WIDE = ("From: Picture Post <pictures@example.net>\r\n"
                 "<img width=\"1456\" height=\"819\" src=\"http://10.0.2.2:9/biggest.png\"></td></tr></table>\r\n").encode()
 
 
-def mail_window(image, deliver, kept, said):
+def mail_window(image, deliver, kept, said, prepare=None):
     """Mail on the desktop against the peer on this Mac, an account added
     through Add Account as a person adds one - a telnet session is not
     handed Mail's passwords, rightly - and `deliver` in its Inbox first,
@@ -1033,6 +1033,10 @@ def mail_window(image, deliver, kept, said):
 
     for data in deliver:
         peer.deliver("INBOX", data)
+
+    # Anything else the server should hold before Mail first looks (part 10).
+    if prepare:
+        prepare(peer)
 
     imap_port, smtp_port = peer.start()
 
@@ -2627,6 +2631,134 @@ def part9(image):
     return 0
 
 
+# Part 10's presses, by name, as a script does them (`docs/automations.md`
+# A1): `args` is "<verb>|<address>[|<address>...]" under Mail's controls.
+PRESS = ('local verb, rest = args:match("^([^|]*)|(.*)$")\n'
+         'for address in rest:gmatch("[^|]+") do\n'
+         '  local r, why = fs.send("/Running/Mail/controls/" .. address, { type = verb })\n'
+         '  print(("PRESS %s %s %s %s"):format(verb, address, r and "ok" or "refused",\n'
+         '        tostring(r and r.value or why)))\n'
+         'end\n')
+
+
+def part10(image):
+    """R2 and R3: several messages chosen - Shift with the arrows, Control-A
+    - Junk by the right button's item, and 200 moved to the Archive in one
+    UID MOVE, checked at the server. Every request went from the window's
+    worker (`win:ask`)."""
+    import re
+    import time
+
+    said, error, w = {}, None, None
+    who = mailpeer.USER
+
+    def prepare(peer):
+        peer.junk_box()
+        # 198 and the three every peer holds: 201, one of which goes to Junk.
+        peer.fill("INBOX", 198)
+
+    def press(verb, *addresses):
+        out = w.session.run("/Temporary/press.lua %s|%s" % (verb, "|".join(addresses)))
+        return out.decode(errors="replace")
+
+    def chosen():
+        m = re.search(r"PRESS read display/Chosen ok (\d+)", press("read", "display/Chosen"))
+        return int(m.group(1)) if m else -1
+
+    try:
+        w = mail_window(image, [], 100, said, prepare)
+        guest = w.guest
+        w.session.put(PRESS.encode(), "/Temporary/press.lua")
+
+        # The older 101, by Load Older: pressed until the server's count is
+        # known to the window and the item is there.
+        mark = len(guest.seen)
+        for _ in range(20):
+            if " ok " in press("press", "menu/more/Load Older Messages"):
+                break
+            time.sleep(1)
+        guest.wait_for_line("INBOX: 101 older kept", "Load Older's 101", mark)
+
+        # The newest, shown at the start, to Junk by the message menu's item.
+        mark = len(guest.seen)
+        said["junk_press"] = press("press", "menu/message/Junk")
+        said["junk"] = guest.wait_for_line("maild: %s: junk " % who, "Junk done at maild", mark)
+
+        # The next one is shown in its place; Shift-Down twice from it
+        # chooses three.
+        guest.wait_for_line("mail: showing ", "the next one shown", mark)
+        time.sleep(1)
+        w.key("shift-down")
+        w.key("shift-down")
+        time.sleep(1)
+        said["shift"] = chosen()
+
+        # Control-A, until every row kept is in the window: 200 left.
+        count = -1
+        deadline = time.time() + 40
+        while time.time() < deadline:
+            w.key("ctrl-a")
+            time.sleep(1)
+            count = chosen()
+            if count == 200:
+                break
+            time.sleep(1)
+        said["all"] = count
+
+        mark = len(guest.seen)
+        said["move_press"] = press("press", "menu/Move To/Archive")
+        said["moved"] = guest.wait_for_line("maild: %s: move " % who, "the move done at maild", mark)
+        time.sleep(2)
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+
+    seen = window_closed(w, "part10.log")
+    peer = w.peer if w else None
+    fails = []
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + seen[-800:])
+
+    if peer:
+        junk = peer.boxes.get("Junk")
+        if not junk or len(junk.messages) != 1:
+            fails.append("Junk did not hold the one message: %r" % (junk and len(junk.messages)))
+        elif "$Junk" not in junk.messages[0]["flags"]:
+            fails.append("the junk message has no $Junk keyword: %r" % junk.messages[0]["flags"])
+
+        to_archive = [m for m in peer.moves if m[0] == "INBOX" and m[1] == "Archive"]
+        if len(to_archive) != 1 or len(to_archive[0][2]) != 200:
+            fails.append("the 200 were not one UID MOVE: %r"
+                         % [(a, b, len(u)) for a, b, u in to_archive])
+        if len(peer.boxes["Archive"].messages) != 200 or peer.boxes["INBOX"].messages:
+            fails.append("the server's Archive holds %d and its Inbox %d, not 200 and 0"
+                         % (len(peer.boxes["Archive"].messages), len(peer.boxes["INBOX"].messages)))
+
+    if said.get("shift") != 3:
+        fails.append("Shift-Down twice did not choose three: %r" % said.get("shift"))
+    if said.get("all") != 200:
+        fails.append("Control-A did not choose the 200: %r" % said.get("all"))
+    if "mail: move 200 messages to " not in seen:
+        fails.append("the window did not say it moved 200")
+    if "ui: Mail has no worker" in seen:
+        fails.append("Mail asked in the window, with no worker: R2 did not run on one")
+    if " died: " in seen:
+        fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
+
+    checks = 8
+
+    if fails:
+        print("FAIL: %d of %d checks on Mail's several chosen:" % (len(fails), checks))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: %d checks on Mail's several chosen (R3: Shift with the arrows, Control-A, Junk "
+          "with its keyword, 200 moved in one UID MOVE at the server; R2: every request from "
+          "the window's worker)." % checks)
+    return 0
+
+
 ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
                  "To: lena@example.com\r\n"
                  "Subject: After an hour\r\n"
@@ -2638,5 +2770,5 @@ ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part10(image) if part == "10" else part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

@@ -7,12 +7,39 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-02, at 0.12.196. Pushed to 0.12.185; 0.12.186 to
-0.12.196 are committed on `main`, and go out with `make prepush`.
+Last updated: 2026-12-03, at 0.12.211. Pushed to 0.12.209 (the AArch64
+release); 0.12.210 and 0.12.211 are committed on `main` and go out with
+`make prepush`.
 
 ---
 
 ## Where it is
+
+**2 December 2026, evening: the four network applications, a step each**
+(Diego: "complete all 4 apps tonight", `testing.md` 18.1116, roadmap's
+DONE 0.12.210). Five lanes folded into one revision: Remote Terminal's R1
+whole, Transfer T3-T5 (SFTP under `/Network`, `cp --job`), Chat C1-C3,
+Mail R0/R4/R6 and its window in five files, `nowait.md` N2-N3
+(`window:ask`). N1 is a note in the gate, not a failure: nearly every
+window was shown before its first frame under the gate's load - one cause
+to find (`nowait.md`).
+
+**3 December, after midnight: the rest, in 0.12.211** (`testing.md`
+18.1117): Transfer T6 (its window) and T7 (FTP and FTPS under `/Network`),
+Chat C4 with its keyring `irc` door and icon, Mail R2 (every request on the
+worker) and R3 (choosing several, Move To, Junk). The whole gate ran over
+them - 193 of 197, the four fixed and run again. Left in each app is listed
+under the roadmap's DONE 0.12.211; `x86-irc` hung once, the reconnect race
+not yet found.
+
+**Then Kosmos Write** (Diego, the same evening: "wait until the four apps
+are in and then continue with kosmos write"): the rest of R1 - O3 the
+Spelling Kit first, previews, templates - then O7 the XML Kit for R3.
+
+**A decision for Diego**: `ssh` typed in the Terminal is handed no
+`sshclient` door, so it cannot use a kept password or this computer's key;
+giving the Terminal that authority is his to say.
+
 
 **The review before 0.12.0 is done** (`docs/cleanup.md`; Diego, 18
 November 2026: "I think we can now do a full code cleanup and review

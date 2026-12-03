@@ -159,8 +159,10 @@ return function(_ENV)
   -- so `maild` signs in by XOAUTH2 with an access token it refreshes itself.
   --
   -- The port is looked at on the window's own clock (`sheet_tick`), never
-  -- waited on. The exchange is one HTTPS request made here; R2 moves it
-  -- onto `win:ask` with the rest of what this window asks.
+  -- waited on; the exchange - an HTTPS request to the provider - and the
+  -- keeping of the refresh token are made on the window's worker
+  -- (`win:ask`, `docs/mailrework.md` R2), and the sheet says "Signing
+  -- in..." until they come back.
   --
   oauth = use("/Kosmos/Libraries/oauth.lua")
 
@@ -217,16 +219,41 @@ return function(_ENV)
       return true
     end
 
-    local t, twhy = oauth.exchange(p, flow, code)
+    sheet_says("Signing in\u{2026}")
+    sheet.exchanging = true
+
+    -- What crosses to the worker is plain values: the provider's table, the
+    -- flow's redirect and verifier, and the code; the tokens come back, in
+    -- this process's memory and nowhere else.
+    win:ask(OAUTH_EXCHANGE, { p = p, redirect = flow.redirect, verifier = flow.verifier,
+                              code = code },
+            function(answer, why)
+              if sheet then sheet.exchanging = nil end
+              oauth_signed_in(answer, why, p, id, address)
+            end, "oauth")
+    return true
+  end
+
+  OAUTH_EXCHANGE = [[
+local a = ...
+local oauth = use("/Kosmos/Libraries/oauth.lua")
+return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.code)
+]]
+
+  -- The exchange's answer, `t` the tokens: the account written, the
+  -- refresh token kept, and `maild` asked to sign in - or why not. A sheet
+  -- closed meanwhile wants nothing.
+  function oauth_signed_in(t, why, p, id, address)
+    if not sheet or sheet.address ~= address then return end
 
     if not t then
-      sheet_says("Not signed in: " .. tostring(twhy))
-      return true
+      sheet_says("Not signed in: " .. tostring(why))
+      return
     end
 
     if not t.refresh then
       sheet_says(("%s gave no refresh token; sign in again"):format(p.name or id))
-      return true
+      return
     end
 
     local dir = HOME .. "/" .. address
@@ -247,14 +274,13 @@ return function(_ENV)
 
     if not ok then
       sheet_says("Could not keep the account: " .. tostring(kwhy))
-      return true
+      return
     end
 
     sheet.waiting, sheet.asked_at = address, sys.ticks()
     sheet_says("Signing in\u{2026}")
     ask{ type = "add", account = address }
     print(("mail: signed in with %s as %s"):format(id, address))
-    return true
   end
 
   -- Cancel: an account that never signed in is not kept - one this sheet
@@ -396,7 +422,7 @@ return function(_ENV)
 
     if wm.x + wm.w > cancel.x - 8 then wm.text, wm.w = "Microsoft", pk.button_width("Microsoft") end
 
-    wg.disabled = sheet.waiting ~= nil or sheet.flow ~= nil
+    wg.disabled = sheet.waiting ~= nil or sheet.flow ~= nil or sheet.exchanging ~= nil
     wm.disabled = wg.disabled
     pk.button(s, wg)
     pk.button(s, wm)

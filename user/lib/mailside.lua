@@ -116,4 +116,58 @@ return function(_ENV)
       print("mail: side " .. where)
     end
   end
+
+  --
+  -- **The right button on a mailbox** (`docs/mailrework.md` R3): Get Mail,
+  -- and Mark All as Read - its messages read from its index on the worker,
+  -- as a mailbox is opened, and `maild` asked once with every unread UID.
+  -- New Folder, Rename and Move to Trash want requests `maild` does not
+  -- answer yet, and are not offered.
+  --
+  function mark_box_read(a, b)
+    if not (a and b and b.folder) or b.virtual then return end
+
+    win:ask(READ_FOLDERS, { folders = { b.folder }, seed = { [b.folder] = true } }, function(answer)
+      local got = answer and answer[1]
+      local uids = {}
+
+      for _, e in ipairs(got and got.index or {}) do
+        local path = ("%s/%d.eml"):format(b.folder, e.uid)
+        local f = facts[path]
+
+        if not (f and f.seen) and not e.seen then
+          uids[#uids + 1] = e.uid
+          if f then f.seen = true end
+          fs.setattr(path, { seen = true })
+        end
+      end
+
+      if #uids > 0 then
+        ask{ type = "flag", account = a.address, mailbox = b.name, uids = uids, flag = "seen", on = true }
+      end
+
+      b.unseen = 0
+      print(("mail: %d marked as read in %s"):format(#uids, tostring(b.label)))
+    end, "mark read")
+  end
+
+  function context_on_side(x, y)
+    if not sidebar then return false end
+
+    for _, r in ipairs(side_rows) do
+      if pk.inside(r, x, y) then
+        local items = { { text = "Get Mail", on_choose = function() ask{ type = "sync" } end } }
+
+        if not r.box.virtual then
+          items[#items + 1] = { text = "Mark All as Read",
+                                on_choose = function() mark_box_read(r.account, r.box) end }
+        end
+
+        menu_at(x, y, items, "mailbox")
+        return true
+      end
+    end
+
+    return false
+  end
 end

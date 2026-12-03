@@ -528,6 +528,54 @@ suites named here are what the gate has to pass.
   than `KEY_SECRET_MAX`'s 128 bytes, since Microsoft's refresh tokens are
   longer - until then `oauth.keep` refuses such a token rather than cut it.
 
+- **R2, the requests.** Every request from the window to `maild` goes
+  from the window's worker (`win:ask`): the requests a pass gathered go as
+  one job, in order, and each `maild` refused is said when the job comes
+  back. Opening a mailbox lists its folders and reads their indexes on the
+  worker too; the rows are made when the answer comes, an answer to a
+  mailbox already left is dropped, and what an older ask was to do (say
+  "opened", show the newest) is done when the newest one lands. Sign in
+  with Google or Microsoft exchanges its code on the worker; the refresh
+  token comes back and is kept from the window. Mail runs its own loop, so
+  it runs the kit's `window:soon` list itself, for a window with no worker.
+  **Not done of R2**: the address book gathered on the worker (the
+  composer's), an account's state as a dot, and Change Password... keeping
+  the old password until the server takes the new one.
+- **R3's kit half.** `ui.list` takes `many`, `key_of`, `row_h` and
+  `draw_row`, `drag`, `on_drop_row` and an `on_context` that chooses the row
+  under it first; the rules for choosing are `ui.list_choice`, one copy that
+  Mail's own list uses too. A named list is published as `list/<name>`.
+  `ui.md` 16.21a. A press reaches a view with the modifiers held
+  (`v:mouse(action, x, y, mods)`), but the window manager does not send them
+  yet, so Shift-press and Control-press wait for one line in
+  `wm/pointer.lua`. `run_controls.py` part 4 checks the rest.
+- **R3 in Mail.** Several chosen: Shift and Control with a press (once the
+  window manager sends them), Shift with the arrows, Control-A. The pane
+  says "4 messages chosen", and Flag, Mark as Read, Archive, Delete, Junk
+  and Move To act on all of them, one request a mailbox, so 200 moved are
+  one `UID MOVE`. The right button on a message opens its menu (Reply,
+  Reply All, Forward, Mark as Read or Unread, Flag, Move To, Archive, Junk
+  or Not Junk, Delete, Copy Address) with each key beside it; on a mailbox,
+  Get Mail and Mark All as Read. The chosen messages are dragged onto a
+  mailbox in the column. `maild` takes `junk` and `notjunk`: the keywords
+  `$Junk` and `$NotJunk`, then the move to Junk or back to the Inbox. The
+  keys: Control-N, Control-R, Control-Shift-R, Control-Shift-F,
+  Control-Shift-U, Control-Shift-L, Control-Shift-A, Control-Shift-J,
+  Control-Shift-M (Move To as a menu), Control-F, Control-A, Delete. The
+  menus and Move To are published by name (`menu/message/...`, `menu/Move
+  To/...`). `run_mail.py --part 10` holds Shift-Down, Control-A, Junk with
+  its keyword at the server, and 200 moved in one `UID MOVE`. **Not done of
+  R3**: Move To by typing a mailbox's name (it is a menu), and the
+  mailbox's New Folder..., Rename... and Move to Trash, which want requests
+  `maild` does not answer yet. Dragging has never been run in a guest.
+- **R1, the move onto views: not started.** Mail is a window that draws
+  its own pixels and runs its own loop. Putting its sidebar on
+  `ui.sidebar`, its list on `ui.list` and Add Account on `ui.sheet` is a
+  window of views with the reading pane as a view of its own, which is the
+  whole window written again, and every coordinate and log line the nine
+  suites read moves with it. It is left for the main session, with the
+  WebKit pane (W3) that has to land in the same window.
+
 ---
 
 ## Decisions for Diego

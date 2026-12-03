@@ -26,10 +26,11 @@
 --     tls_name = "irc.example.org" }   the name its certificate is for
 --
 -- **The account's password is the keyring's**, through Chat's `irc` door
--- (`fs.irc_password(service, account)`, service `irc://<host>:<port>`),
--- read for the sign-in and not kept. Until that door is built, a password
--- handed by `{ type = "password" }` is held in this process's memory for
--- the run and nowhere else - never a file.
+-- (`fs.irc_password(service, account)`, service `irc://<host>:<port>`,
+-- `KEY_KIND_IRC`), read for the sign-in and not kept. Where the door was
+-- not handed - a `chatd` started by something that did not hold it - a
+-- password handed by `{ type = "password" }` is held in this process's
+-- memory for the run and nowhere else, never a file, and the log says so.
 --
 -- **The IRC Kit does every byte** (`use("/Kosmos/Kits/irc")`): the
 -- connection's bytes go in, lines come out as tables; what goes back is
@@ -51,7 +52,16 @@
 --   { type = "read", network =, target = } its unread count back to nought
 --   { type = "connect" | "disconnect", network = }
 --   { type = "add", network = { ... } }    a network written and started
---   { type = "password", network =, secret = }
+--   { type = "password", network =, secret =, account = }
+--                                          kept in the keyring, and signed
+--                                          in with; `account` names it
+--   { type = "forget", network = }         the password forgotten
+--   { type = "remove", network = }         the network ended and its file
+--                                          removed; its history is kept
+--   { type = "looking", network =, target = }   the conversation a window
+--                                          shows, said when it is chosen
+--                                          and when the person types or
+--                                          clicks there; none, nothing
 --   { type = "watch", code = }             a pulse of `code` to the
 --                                          endpoint passed with it when
 --                                          something happens; `unwatch`
@@ -59,6 +69,15 @@
 -- **Told, not looked for** (`docs/pulses.md`): when lines arrive, every
 -- watcher is pulsed - at most once each 50 ms - with the newest event's
 -- number, and asks `since` on its own loop. `chatd` never waits on anyone.
+--
+-- **Banners** (`docs/irc.md` C4): a line that names the person, or a
+-- private message, is said through `/Notifications` - its press opens the
+-- conversation's history file, which Chat opens on that conversation -
+-- unless a window said in the last minute that it is showing that very
+-- conversation (`looking`). A window cannot know whether it is in front;
+-- a person typing or clicking in it a minute ago is what stands for that.
+-- One banner a conversation each ten seconds; Do Not Disturb holds them
+-- as it holds the rest.
 --
 -- **History** is a file a conversation, `/Home/Chat/<network>/<name>.chat`,
 -- a line a message - its time, its kind, who, the text, between tabs -
@@ -70,6 +89,7 @@ local irc = use("/Kosmos/Kits/irc")
 local netstream = use("/Kosmos/Libraries/netstream.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
+local notify = use("/Kosmos/Libraries/notify.lua")
 
 local HOME = "/Home/Chat"
 
@@ -95,6 +115,10 @@ local PULSE_S = 0.05
 local REPLY_BUDGET = 1500
 -- Pacing what this machine sends: a burst of five, then one a second.
 local SEND_COST_S, SEND_AHEAD_S = 1, 5
+-- A window's word that it shows a conversation holds this long.
+local LOOKING_S = 60
+-- One banner a conversation, at most this often.
+local BANNER_S = 10
 
 local hz = (sys.info() or {}).tick_hz or 250
 local counter_hz = netstream.counter()
@@ -118,7 +142,8 @@ end
 local networks = {}            -- in the order they were read
 local by_name = {}             -- folded name -> network
 local watchers = {}            -- endpoint capability -> { code, last }
-local passwords = {}           -- network name -> password, until the keyring's door
+local passwords = {}           -- network name -> password, where there is no keyring door
+local looking = nil            -- { net, key, at }: what a window said it shows
 
 --------------------------------------------------------------------------
 -- Events: everything a window draws, numbered.
@@ -190,6 +215,8 @@ local function flush_history()
   end
 end
 
+local banner                  -- below, after `fold`
+
 local function keep_line(n, conv, ev)
   local path = n.dir .. "/" .. file_name(conv.name) .. ".chat"
   local line = ("%d\t%s\t%s\t%s\n"):format(ev.time, ev.kind, escape_field(ev.who),
@@ -253,6 +280,41 @@ local function mentions(n, text)
   end
 end
 
+-- The conversation's history file, which is also what a banner opens.
+local function history_path(n, conv)
+  return n.dir .. "/" .. file_name(conv.name) .. ".chat"
+end
+
+-- A mention or a private message, said in a banner - unless a window is
+-- showing that conversation to somebody (`looking`), or one was said for
+-- it a moment ago.
+banner = function(n, conv, ev)
+  local now = sys.ticks()
+
+  if looking and looking.net == n and looking.key == fold(n, conv.name)
+     and now - looking.at < ticks_in(LOOKING_S) then
+    return
+  end
+
+  if conv.bannered and now - conv.bannered < ticks_in(BANNER_S) then return end
+
+  conv.bannered = now
+
+  local title = conv.kind == "private" and tostring(ev.who)
+                or ("%s in %s"):format(tostring(ev.who), conv.name)
+  local text = ev.text or ""
+
+  if ev.kind == "action" then text = "* " .. tostring(ev.who) .. " " .. text end
+
+  -- mIRC's codes are for drawing; a banner shows the words.
+  local ok, plain = pcall(irc.strip, text)
+
+  local id, why = notify.post{ title = title, body = ok and plain or text,
+                               open = history_path(n, conv) }
+
+  if not id then note(n, "no banner: " .. tostring(why)) end
+end
+
 -- An event: kept in memory, appended to its conversation's file, and the
 -- watchers told. `mine` is a line this machine sent.
 local function event(n, conv, kind, who, text, opts)
@@ -275,6 +337,10 @@ local function event(n, conv, kind, who, text, opts)
   events[#events + 1] = ev
 
   if #events > KEEP_EVENTS then table.remove(events, 1) end
+
+  -- A notice is a service talking (NickServ's "this nickname is
+  -- registered"), and not somebody wanting the person: no banner.
+  if ev.mention and kind ~= "notice" and not opts.no_banner then banner(n, conv, ev) end
 
   conv.count = conv.count + 1
 
@@ -455,17 +521,22 @@ local function set_state(n, state, why)
   after_event()
 end
 
+local function service_of(n)
+  return ("irc://%s:%d"):format(n.config.host, n.config.port or 6697)
+end
+
 local function password_of(n)
   local c = n.config
-  local service = ("irc://%s:%d"):format(c.host, c.port or 6697)
 
-  if fs.irc_password then
-    local p = fs.irc_password(service, c.account)
+  if passwords[n.name] then return passwords[n.name] end
+
+  if fs.irc_password and c.account then
+    local p = fs.irc_password(service_of(n), c.account)
 
     if p then return p end
   end
 
-  return passwords[n.name]
+  return nil
 end
 
 local function end_caps(n)
@@ -493,7 +564,10 @@ local function register(n)
   local c = n.config
 
   n.caps, n.offered, n.cap_ended, n.nick_try, n.registered = {}, {}, false, 0, false
-  n.sasl_state = nil
+  -- A new connection is signed in to nothing yet: what the last one was
+  -- said is not this one's (the window drew a lock that was not there).
+  n.sasl_state, n.signed_in, n.account = nil, false, nil
+  n.caps_asked = false
   send_now(n, "CAP", "LS", "302")
   try_nick(n)
   send_now(n, "USER", c.user or c.nick, "0", "*", c.realname or c.nick)
@@ -507,6 +581,13 @@ local function request_caps(n)
     if n.offered[name] ~= nil then
       if name ~= "sasl" or (n.config.account and password_of(n)) then ask[#ask + 1] = name end
     end
+  end
+
+  n.caps_asked = true
+  n.asked_sasl = false
+
+  for _, name in ipairs(ask) do
+    if name == "sasl" then n.asked_sasl = true end
   end
 
   if #ask == 0 then end_caps(n) return end
@@ -975,6 +1056,12 @@ local function run_network(n)
 
     local s, why = open_session(n)
 
+    -- A sign-in asked for before this connection began is this
+    -- connection's: it reads the password as it registers. Left set, it
+    -- ended the new connection on its first pass, before a byte had gone,
+    -- and the pause after that one was the doubled one.
+    n.reconnect = false
+
     if s then
       n.session = s
       for _, c in pairs(n.convs) do c.joined = false end
@@ -1015,8 +1102,11 @@ local function run_network(n)
     if n.registered or n.fresh then
       n.retry_s = RETRY_FIRST_S
       n.registered, n.fresh = false, false
-      if why == "signing in again" then n.retry_s = 0 end
     end
+
+    -- Signing in again is this machine's own doing: straight back, whether
+    -- or not the connection it ended had finished registering.
+    if why == "signing in again" then n.retry_s = 0 end
 
     pause(n, n.retry_s)
     n.retry_s = math.min(math.max(n.retry_s * 2, RETRY_FIRST_S), RETRY_MOST_S)
@@ -1138,7 +1228,9 @@ local function status()
   for _, n in ipairs(networks) do
     local convs = {}
     local entry = { name = n.name, state = n.state, why = n.why, nick = n.me,
-                    signed_in = n.signed_in or nil, convs = convs }
+                    signed_in = n.signed_in or nil, convs = convs,
+                    account = n.config.account,
+                    plain = (n.config.tls == false) or nil }
 
     budget = budget - cost(entry)
 
@@ -1391,6 +1483,13 @@ local function answer_one(req, who, cap)
     return { ok = true }
   end
 
+  if t == "looking" then
+    local c = n and conv_by_target(n, req.target)
+
+    looking = c and { net = n, key = fold(n, c.name), at = sys.ticks() } or nil
+    return { ok = true }
+  end
+
   if not n then return { ok = false, why = "no such network: " .. tostring(req and req.network) } end
 
   if t == "people" then
@@ -1416,23 +1515,84 @@ local function answer_one(req, who, cap)
       return { ok = false, why = "a password is a string of up to 300 bytes" }
     end
 
-    local kept = false
+    -- The account it signs in to: named with it, or the one the network
+    -- has, or the nickname.
+    local account = str(req.account, 128)
+
+    if account and account:find("[%s%z]") then account = nil end
+
+    if account and account ~= n.config.account then
+      n.config.account = account
+      fs.write(n.dir .. "/network", n.config)
+    elseif not n.config.account then
+      n.config.account = n.config.nick
+      fs.write(n.dir .. "/network", n.config)
+    end
+
+    local kept, why = false, nil
 
     if fs.irc_password_keep then
-      kept = fs.irc_password_keep(("irc://%s:%d"):format(n.config.host, n.config.port or 6697),
-                                  n.config.account or n.config.nick, req.secret,
-                                  "IRC: " .. n.name) ~= nil
+      local entry
+
+      entry, why = fs.irc_password_keep(service_of(n), n.config.account, req.secret,
+                                        "IRC: " .. n.name)
+      kept = entry ~= nil
     end
 
-    if not kept then
+    if kept then
+      passwords[n.name] = nil
+    else
       passwords[n.name] = req.secret
-      note(n, "a password kept in memory until chatd ends: the keyring has no irc door yet")
+      note(n, "a password kept in memory until chatd ends, not in the keyring: "
+              .. tostring(why or "this chatd was not handed the irc door"))
     end
 
-    -- Signed in with it now, unless it already is.
-    if not n.signed_in then n.reconnect, n.wake = true, true end
+    -- Signed in with it: now, on the connection there is when it has
+    -- already asked for its capabilities without SASL; otherwise the
+    -- connection being made reads it as it registers, and only needs
+    -- waking from a pause.
+    if not n.signed_in then
+      if n.session and not n.session.broken then
+        if n.caps_asked and not n.asked_sasl then n.reconnect = true end
+      else
+        -- Waking a pause; set while connected, it would cut short the
+        -- pause after the next real drop.
+        n.wake = true
+      end
+    end
 
     return { ok = true, keyring = kept or nil }
+  elseif t == "forget" then
+    passwords[n.name] = nil
+
+    local done, why = false, nil
+
+    if fs.irc_password_forget and n.config.account then
+      done, why = fs.irc_password_forget(service_of(n), n.config.account)
+    end
+
+    return { ok = true, keyring = done or nil, why = (not done) and why or nil }
+  elseif t == "remove" then
+    n.stopped, n.wake = true, true
+
+    if n.session and not n.session.broken then
+      send_now(n, "QUIT", "Leaving")
+      n.session:step()
+      n.session:fail("removed")
+    end
+
+    for i, x in ipairs(networks) do
+      if x == n then table.remove(networks, i) break end
+    end
+
+    by_name[irc.fold(n.name, "ascii")] = nil
+    if looking and looking.net == n then looking = nil end
+
+    -- The settings go; what was said stays, in its files.
+    files.remove(n.dir .. "/network")
+    note(n, "removed")
+    after_event()
+    return { ok = true }
   elseif t == "connect" then
     if n.stopped then
       n.stopped = false

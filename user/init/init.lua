@@ -2647,14 +2647,16 @@ local function new_namespace()
                        "the keyring is locked until the password is typed" }
   local KEY_FILES = { [0] = "new", "opened", "set aside", "no disk" }
   local KEY_KINDS = { "smb", "wifi", "web", "mail", "sharing", "vpn", "bluetooth",
-                      "ssh", "sshid" }
+                      "ssh", "sshid", "irc" }
   local keyring_cap = nil
   local mail_keys_cap = nil         -- the keyring's `mail` door (`docs/mail.md` M0)
+  local irc_keys_cap = nil          -- the keyring's `irc` door, Chat's (`docs/irc.md` C2)
 
   function ns.keyring_door(cap) keyring_cap = cap end
   function ns.has_keyring() return keyring_cap ~= nil end
   function ns.mail_keys_door(cap) mail_keys_cap = cap end
   function ns.has_mail_keys() return mail_keys_cap ~= nil end
+  function ns.irc_keys_door(cap) irc_keys_cap = cap end
 
   --
   -- **smbd's door** (`docs/sharing.md` N12c, `smbdproto.h`): lent to the
@@ -2954,6 +2956,62 @@ local function new_namespace()
 
     if not r then return nil, why end
     return true
+  end
+
+  --
+  -- **Chat's passwords, through the keyring's `irc` door** (`docs/irc.md`
+  -- C2): an IRC account's password for SASL, kept and read by (service,
+  -- account) - service `irc://host:port` - and nothing of any other kind
+  -- seen, as `mail` is for Mail. The functions exist only where the door
+  -- was handed, so `chatd` asks `fs.irc_password` whether it may.
+  --
+  local function irc_call(op, e, secret)
+    return keyring_call(op, e, secret, irc_keys_cap)
+  end
+
+  function ns.irc_password(service, account)
+    if not irc_keys_cap then return nil, "this program was not handed Chat's passwords" end
+
+    local r, why = irc_call("get", { kind = 10, service = service, account = account })
+
+    if not r then return nil, why end
+    return r.secret
+  end
+
+  function ns.irc_password_keep(service, account, secret, title)
+    if not irc_keys_cap then return nil, "this program was not handed Chat's passwords" end
+
+    local r, why = irc_call("put", { kind = 10, service = service, account = account,
+                                     title = title }, secret)
+
+    if not r then return nil, why end
+    return r.entry
+  end
+
+  -- Forgotten by (service, account): the entry's number looked up through
+  -- the door, which lists its own kind alone.
+  function ns.irc_password_forget(service, account)
+    if not irc_keys_cap then return nil, "this program was not handed Chat's passwords" end
+
+    local after = 0
+
+    while true do
+      local r, why, code = irc_call("list", { id = after })
+
+      if not r then
+        if code == 3 then return nil, "nothing is kept for that" end
+        return nil, why
+      end
+
+      if r.entry.service == service and r.entry.account == account then
+        local f, fwhy = irc_call("forget", { id = r.entry.id })
+
+        if not f then return nil, fwhy end
+        return true
+      end
+
+      after = r.entry.id
+    end
   end
 
   local function share_call(op, ask, offset, flags)
@@ -3758,7 +3816,7 @@ local function new_namespace()
   --
   function ns.for_worker()
     local out = { mounts = {}, autos = {}, doors = {
-      keyring = keyring_cap, mail_keys = mail_keys_cap,
+      keyring = keyring_cap, mail_keys = mail_keys_cap, irc_keys = irc_keys_cap,
       sharing = sharing_cap, tunnel = tunnel_cap } }
 
     for _, m in ipairs(mounts) do
@@ -4870,6 +4928,7 @@ local SPAWN_DECLARED = { camera = "camera", midi = "midi", bluetooth = "bluetoot
 local SPAWN_GRANTED = {
   keyring = { "keyring", keyring_grant },
   ["keyring-mail"] = { "mailkeys", keyring_grant },        -- Mail's (`docs/mail.md` M0)
+  ["keyring-irc"] = { "irckeys", keyring_grant },          -- Chat's (`docs/irc.md` C2)
   sharing = { "sharing", keyring_grant },                  -- smbd's (`docs/sharing.md` N12c)
   tunnel = { "tunnel", keyring_grant },                    -- `tun0`'s (`docs/vpn.md` V4)
   vpn = { "vpn", keyring_grant },                          -- /Network/VPN, wgd's (V4)
@@ -5009,7 +5068,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           usb_cap, gpu_cap, bluetooth_cap, models_cap, disks_cap,
                           pad_cap, padtest_cap, tunnel_cap, vpn_cap, services_cap,
                           locktest_cap, logintest_cap, sandboxes_cap, sshkeys_cap,
-                          wifi_cap, sshclient_cap)
+                          wifi_cap, sshclient_cap, irckeys_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -6001,7 +6060,7 @@ query. `find` and `watch` are built on exactly these two calls.
       wifi = wifi_cap,
       locktest = locktest_cap, logintest = logintest_cap, lock = locktest_cap,
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
-      sshkeys = sshkeys_cap, sshclient = sshclient_cap,
+      sshkeys = sshkeys_cap, sshclient = sshclient_cap, irckeys = irckeys_cap,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -6029,7 +6088,7 @@ query. `find` and `watch` are built on exactly these two calls.
       bluetooth = at.bluetooth, pad = at.pad, padtest = at.padtest,
       locktest = at.locktest, logintest = at.logintest, lock = at.lock,
       tunnel = at.tunnel, vpn = at.vpn, services = at.services,
-      sshkeys = at.sshkeys, sshclient = at.sshclient,
+      sshkeys = at.sshkeys, sshclient = at.sshclient, irckeys = at.irckeys,
       home_in_memory = home_in_memory or nil,
       protostamp = sys.protostamp,
     })
@@ -6954,8 +7013,10 @@ if role == ROLE_INIT then
   -- of kind SSH, and this computer's own key, which signs a sign-in and
   -- never leaves; to a program that declares `needs sshclient`, Remote
   -- Terminal and `ssh`. One table, since this chunk is at Lua's limit of
-  -- 200 locals.
-  local KEYRING_SSH = { host = sys.endpoint(), client = sys.endpoint() }
+  -- 200 locals - and Chat's `irc` door in it for the same reason
+  -- (`docs/irc.md` C2): passwords of kind IRC, to a program that declares
+  -- `needs keyring-irc`, `chatd`.
+  local KEYRING_SSH = { host = sys.endpoint(), client = sys.endpoint(), irc = sys.endpoint() }
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
 
@@ -7458,7 +7519,8 @@ if role == ROLE_INIT then
                                        KEYRING_MAIL_EP, KEYRING_SHARING_EP,
                                        KEYRING_VPN_EP, KEYRING_LOCK_EP,
                                        KEYRING_LOGIN_EP, KEYRING_SSH.host,
-                                       RADIO.bt_keys, KEYRING_SSH.client })
+                                       RADIO.bt_keys, KEYRING_SSH.client,
+                                       KEYRING_SSH.irc })
 
   --
   -- And the keyring's `smb` door, the one that answers passwords (K5): a
@@ -7877,7 +7939,9 @@ if role == ROLE_INIT then
                         -- `/Devices/wifi`, the station's (`docs/wifi.md`).
                         RADIO.wifi_door,
                         -- The keyring's `sshclient` door (`sshclient.md` T4).
-                        KEYRING_SSH.client },
+                        KEYRING_SSH.client,
+                        -- The keyring's `irc` door, Chat's (`irc.md` C2).
+                        KEYRING_SSH.irc },
                       -- The screen, and authority over processes.
                       --
                       -- The shell needs the second in order to *pass it
@@ -8160,7 +8224,7 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38)
   return
 end
 
@@ -8373,6 +8437,7 @@ if role == "worker" then
 
     if doors.keyring then ns.keyring_door(doors.keyring) end
     if doors.mail_keys then ns.mail_keys_door(doors.mail_keys) end
+    if doors.irc_keys then ns.irc_keys_door(doors.irc_keys) end
     if doors.sharing then ns.sharing_door(doors.sharing) end
     if doors.tunnel then ns.tunnel_door(doors.tunnel) end
 
@@ -8540,6 +8605,7 @@ if role == ROLE_RUNNER then
   if req.tiles   then ns.mount("/Tiles",           req.tiles, nil, "tiles") end
   if req.mdns    then ns.mount("/Discovery",       req.mdns, nil, "mdns") end
   if req.mailkeys then ns.mail_keys_door(req.mailkeys) end
+  if req.irckeys then ns.irc_keys_door(req.irckeys) end
   if req.sharing then ns.sharing_door(req.sharing) end
   if req.tunnel then ns.tunnel_door(req.tunnel) end
   if req.vpn then ns.mount("/Network/VPN", req.vpn, nil, "vpn") end
@@ -8693,7 +8759,7 @@ if role == ROLE_RUNNER then
       wifi = req.wifi,
       locktest = req.locktest, logintest = req.logintest, lock = req.lock,
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
-      sshkeys = req.sshkeys, sshclient = req.sshclient,
+      sshkeys = req.sshkeys, sshclient = req.sshclient, irckeys = req.irckeys,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -8726,6 +8792,7 @@ if role == ROLE_RUNNER then
       pad = at.pad, padtest = at.padtest, tunnel = at.tunnel, vpn = at.vpn,
       services = at.services, locktest = at.locktest, logintest = at.logintest,
       lock = at.lock, sshkeys = at.sshkeys, sshclient = at.sshclient,
+      irckeys = at.irckeys,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others

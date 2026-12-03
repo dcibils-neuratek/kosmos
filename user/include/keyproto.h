@@ -56,12 +56,15 @@
                              * has it sign (`sshkeyproto.h`, SSHID_*), and
                              * `manage` lists and forgets it but never REVEALs
                              * it (`docs/transfer.md` T2) */
+#define KEY_KIND_IRC   10u  /* an IRC account's password, for SASL, through the
+                             * `irc` door, Chat's (`docs/irc.md` C2): service
+                             * "irc://host:port", account the account's name */
 
 /* The last kind: what the file's reader holds an entry to (`keyfile.c`). A
  * kind added above moves this, or every keyring holding one is set aside at
  * the next boot as "not a keyring this reads" - which is what KEY_KIND_SHARING
  * did on the M700, 11 October 2026, before this existed. */
-#define KEY_KIND_LAST    KEY_KIND_SSH_ID
+#define KEY_KIND_LAST    KEY_KIND_IRC
 
 #define KEY_AT_START    1u  /* smb: connect its shares when Kosmos starts */
 

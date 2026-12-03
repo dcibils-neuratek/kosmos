@@ -14073,6 +14073,22 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   WebKit pane, R2, R3 (`ui.list` choosing several), and for a real OAuth
   sign-in a loopback route in `net.c` and a keyring door for long tokens;
   N1 failing again once the cause of windows shown before drawing is found.
+- DONE 0.12.211: **Transfer's window and FTP, Chat's C4, Mail's R2 and R3**
+  (`testing.md` 18.1117). Transfer T6, the window - two sides, Upload,
+  Download, New Folder, copies as `cp --job` paused, resumed and stopped,
+  Replace / Keep Both / Skip, a key pinned on Connect, saved servers shared
+  with Remote Terminal - and T7, FTP and FTPS under `/Network` (the FTP
+  Kit, `ftpfs.c` beside `sftpfs.c`, a certificate's key pinned as a host
+  key is). Chat's keyring `irc` door, C4 (banners, several networks, links,
+  Copy, a paste of several lines asked about), every call on `win:ask`,
+  its icon. Mail R2 (every request on the window's worker) and R3
+  (`ui.list` choosing several, Move To, Junk and Not Junk, drag onto a
+  mailbox, the right button's menus), the window manager giving a press its
+  modifiers. **Left**: Mail R1's views with the WebKit pane, a mailbox's
+  New Folder / Rename / Trash (`maild` has no requests for them); Transfer's
+  per-row buttons, `ftp://` in Connect to Server, a Lua door to the FTP
+  Kit, `remotehosts` with a protocol field; Chat C6 and C7, and the
+  reconnect race still to find.
 - DONE 0.12.205: **Remote Terminal's R1 core** (`remoteterm.lua`,
   `remotehosts.lua`, `knownhosts.lua`, `x86-remoteterm`, 54 checks) and
   **Transfer's T1**, SFTP's client half in the SSH Kit (`sftp_client.c`,

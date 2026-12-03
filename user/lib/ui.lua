@@ -5903,6 +5903,167 @@ function ui.cards(spec)
 end
 
 --------------------------------------------------------------------------
+-- **Several chosen** (`docs/mailrework.md` R3, decision 3): which rows of a
+-- list are chosen, and how a press, Shift, Control and the arrows change
+-- that - written once, for `ui.list` with `many`, and for a window that
+-- draws its own rows and wants the same rules (Mail's list until it is a
+-- `ui.list`, Tracker's later).
+--
+--   local c = ui.list_choice(function(item) return item.path end)
+--   c:press(items, n, mods)    a press on row `n`: alone, Control adds or
+--                              takes it away, Shift reaches it from the
+--                              anchor; true when the chosen set changed
+--   c:move(items, by, mods)    the arrows: the cursor moved, alone or, with
+--                              Shift, the set stretched to it
+--   c:all(items)  c:only(items, n)  c:clear()
+--   c:has(item)  c:count()  c:list(items)   the set, in the list's order
+--   c:keep(items)              what is no longer in `items` let go
+--   c.cursor                   the row the keyboard is on, an index
+--
+-- **Kept by key, never by row**, as Tracker's marks are: a list sorted or
+-- refreshed under the person keeps what they chose. The key is the item's
+-- text when no `key_of` is given, as `checks` is.
+--
+-- Modifiers are `ui.SHIFT` and `ui.CTRL`, as a key's are.
+--------------------------------------------------------------------------
+
+function ui.list_choice(key_of)
+  key_of = key_of or tostring
+
+  local c = { set = {}, n = 0, anchor = nil, cursor = nil }
+
+  local function index_of(items, key)
+    if key == nil then return nil end
+
+    for i, it in ipairs(items) do
+      if key_of(it) == key then return i end
+    end
+
+    return nil
+  end
+
+  local function recount(self)
+    local n = 0
+
+    for _ in pairs(self.set) do n = n + 1 end
+    self.n = n
+  end
+
+  function c:has(item) return item ~= nil and self.set[key_of(item)] == true end
+  function c:count() return self.n end
+
+  function c:clear()
+    self.set, self.n, self.anchor, self.cursor = {}, 0, nil, nil
+  end
+
+  function c:only(items, n)
+    local item = items[n]
+
+    if not item then return false end
+
+    local was = self.n == 1 and self.set[key_of(item)]
+
+    self.set, self.n = { [key_of(item)] = true }, 1
+    self.anchor, self.cursor = key_of(item), n
+
+    return not was
+  end
+
+  function c:toggle(items, n)
+    local item = items[n]
+
+    if not item then return false end
+
+    local key = key_of(item)
+
+    self.set[key] = (not self.set[key]) or nil
+    self.n = self.n + (self.set[key] and 1 or -1)
+    self.anchor, self.cursor = key, n
+    return true
+  end
+
+  -- From the anchor to `n`, and nothing else: Shift-press twice in a row
+  -- moves the far end, as every desktop's list does.
+  function c:extend(items, n)
+    if not items[n] then return false end
+
+    local from = index_of(items, self.anchor) or n
+
+    self.set = {}
+
+    for i = math.min(from, n), math.max(from, n) do self.set[key_of(items[i])] = true end
+
+    if not self.anchor then self.anchor = key_of(items[n]) end
+
+    self.cursor = n
+    recount(self)
+    return true
+  end
+
+  function c:all(items)
+    self.set = {}
+
+    for _, it in ipairs(items) do self.set[key_of(it)] = true end
+
+    recount(self)
+
+    if not self.cursor and items[1] then self.cursor, self.anchor = 1, key_of(items[1]) end
+
+    return true
+  end
+
+  function c:press(items, n, mods)
+    mods = mods or 0
+
+    if mods & ui.CTRL ~= 0 then return self:toggle(items, n) end
+    if mods & ui.SHIFT ~= 0 then return self:extend(items, n) end
+
+    return self:only(items, n)
+  end
+
+  function c:move(items, by, mods)
+    local n = math.max(1, math.min(#items, (self.cursor or 0) + by))
+
+    if not items[n] then return false end
+
+    if (mods or 0) & ui.SHIFT ~= 0 then return self:extend(items, n) end
+
+    return self:only(items, n)
+  end
+
+  function c:list(items)
+    local out = {}
+
+    for _, it in ipairs(items) do
+      if self.set[key_of(it)] then out[#out + 1] = it end
+    end
+
+    return out
+  end
+
+  function c:keep(items)
+    local here = {}
+
+    for _, it in ipairs(items) do here[key_of(it)] = true end
+
+    for key in pairs(self.set) do
+      if not here[key] then self.set[key] = nil end
+    end
+
+    if self.anchor and not here[self.anchor] then self.anchor = nil end
+
+    recount(self)
+    self.cursor = nil
+
+    for i, it in ipairs(items) do
+      if self.set[key_of(it)] then self.cursor = self.cursor or i end
+    end
+  end
+
+  return c
+end
+
+--------------------------------------------------------------------------
 
 function ui.list(spec)
   local v = ui.view(spec)
@@ -5935,7 +6096,12 @@ function ui.list(spec)
   -- longer overlap because the faces the looks carry fit them
   -- (`tools/test_theme.lua`).
   --
-  local function row_h() return ROW end
+  --
+  -- **A row of its owner's height** (`row_h`), for a row its owner draws
+  -- (`draw_row`, below): Mail's three lines - who, the subject, the start of
+  -- the text - in one row. Absent, the look's row, as above.
+  --
+  local function row_h() return v.row_h or ROW end
 
   v.h = v.h > 0 and v.h or (row_h() * 6)
 
@@ -5959,6 +6125,137 @@ function ui.list(spec)
   -- three that already exist should not pay for one.
   --
   v.checks = v.checks or nil
+
+  --
+  -- **Several chosen** (`many`, `docs/mailrework.md` R3): a press chooses
+  -- one row, Control-press adds or takes one away, Shift-press reaches from
+  -- the last one pressed, Shift with the arrows stretches, Control-A
+  -- chooses every row. `selected` stays the row the keyboard is on, so
+  -- `on_select` and `on_open` are as they were; the set is
+  -- `v:chosen_items()`, in the list's order, and `on_chosen(v, items)` is
+  -- told each time it changes. Kept by `key_of(item)` - the item's text
+  -- without one - so a list refreshed under the person keeps their choice
+  -- (`ui.list_choice`, above). Without `many`, the chosen set is the
+  -- selected row alone, and nothing else changes.
+  --
+  -- **Dragging the chosen rows**: `drag(v, items)` returns the kind, the
+  -- payload and the label a drag carries (`ui.drag`); a press on a chosen
+  -- row that moves four pixels starts it with every chosen row. **A drop
+  -- onto a row**: `on_drop_row(v, kind, payload, item, n)`, true when it
+  -- was taken - Mail's mailboxes, when a message is dropped on one.
+  --
+  -- **The right button**: `on_context(v, x, y, item, n)`, given in the spec,
+  -- is called with the row under the pointer, which is chosen first when it
+  -- was not - so the menu acts on what the person sees chosen.
+  --
+  v.choice = ui.list_choice(v.key_of)
+
+  local function chosen_changed(self)
+    if self.on_chosen then self.on_chosen(self, self:chosen_items()) end
+  end
+
+  function v:chosen_items()
+    if not self.many then
+      local item = self.items[self.selected]
+
+      return item ~= nil and { item } or {}
+    end
+
+    return self.choice:list(self.items)
+  end
+
+  function v:chosen_count() return #self:chosen_items() end
+
+  function v:is_chosen(n)
+    if not self.many then return n == self.selected end
+
+    return self.choice:has(self.items[n])
+  end
+
+  -- Chosen from outside: `{ item, ... }`, or nil for none. The first of
+  -- them becomes the row the keyboard is on.
+  function v:choose(items)
+    local key = self.key_of or tostring
+    local want, first = {}, nil
+
+    for _, it in ipairs(items or {}) do want[key(it)] = true end
+
+    self.choice:clear()
+
+    for i, it in ipairs(self.items) do
+      if want[key(it)] then
+        first = first or i
+        if self.many then self.choice:toggle(self.items, i) end
+      end
+    end
+
+    if first then
+      self.selected = first
+      self.choice.cursor, self.choice.anchor = first, key(self.items[first])
+    end
+
+    chosen_changed(self)
+  end
+
+  function v:choose_all()
+    if not self.many then return false end
+
+    self.choice:all(self.items)
+    chosen_changed(self)
+    return true
+  end
+
+  -- Control-A arrives as the desktop's Select All (`wm/keys.lua`), handed
+  -- to whatever has the keyboard: every row, in a list that takes several.
+  function v:edit(kind)
+    if kind == "selectall" then return self:choose_all() end
+    return false
+  end
+
+  -- The row at `y`, in the list's own coordinates; nil between rows and
+  -- past the last.
+  function v:row_at(y)
+    local row = (y - 2) // row_h()
+    local n = self.top + row
+
+    if row < 0 or row >= (self.rows or ((self.h - 4) // row_h())) or not self.items[n] then
+      return nil
+    end
+
+    return n
+  end
+
+  if v.on_context then
+    local theirs = v.on_context
+
+    v.on_context = function(self, x, y)
+      local n = self:row_at(y)
+
+      if n and not self:is_chosen(n) then
+        self.selected = n
+        if self.many then self.choice:only(self.items, n) end
+        chosen_changed(self)
+      end
+
+      return theirs(self, x, y, n and self.items[n], n)
+    end
+  end
+
+  if v.on_drop_row then
+    function v:drop(kind, payload, _, y)
+      local n = self:row_at(y)
+
+      if not n then return false end
+
+      return self.on_drop_row(self, kind, payload, self.items[n], n) and true or false
+    end
+  end
+
+  -- Published by name (`window:controls`) when it has one: `read` says the
+  -- chosen rows by their text, `|` between them, and `write` chooses the
+  -- rows so named - so a script, and a test, reads and sets the chosen set
+  -- as a person sees it.
+  v.control = v.control or "list"
 
   function v:draw(g)
     local flat = theme.flat
@@ -6041,7 +6338,7 @@ function ui.list(spec)
 
       if item then
         local y = 2 + i * row_h()
-        local on = (n == self.selected)
+        local on = self:is_chosen(n)
         local bg = on and (flat and theme.line_soft or theme.accent)
                    or theme.sunken
 
@@ -6088,6 +6385,16 @@ function ui.list(spec)
           tx = 4 + box + 6
         end
 
+        --
+        -- **A row its owner draws whole** (`draw_row`): the list has filled
+        -- it as chosen or not, and the owner draws everything in it, in a
+        -- row `row_h` tall - `draw_row(v, g, item, x, y, w, h, on, n)`.
+        --
+        if self.draw_row then
+          self:draw_row(g, item, tx, y, room - tx, row_h(), on, n)
+          goto drawn
+        end
+
         y = y + centred(ROW)
 
         --
@@ -6102,6 +6409,8 @@ function ui.list(spec)
                  (on and not flat) and theme.text_on or theme.text, bg)
         end
       end
+
+      ::drawn::
     end
   end
 
@@ -6139,6 +6448,27 @@ function ui.list(spec)
       end
 
       return true
+    end
+
+    --
+    -- **Several chosen**: an arrow chooses the row it reaches alone, and
+    -- Shift with it stretches the set from the anchor. Control-A is the
+    -- desktop's Select All (`v:edit`); byte 1, from a window manager that
+    -- left it a key, is taken the same.
+    --
+    if self.many then
+      local k, mods = ui.keyparts(c)
+
+      if c == 1 then return self:choose_all() end
+
+      if (k == ui.UP or k == ui.DOWN) and (mods & ~ui.SHIFT) == 0 then
+        if not self.choice.cursor then self.choice.cursor = self.selected end
+
+        self.choice:move(self.items, k == ui.UP and -1 or 1, mods)
+        self.selected = self.choice.cursor or self.selected
+        chosen_changed(self)
+        return moved(self)
+      end
     end
 
     -- Arrows arrive already decoded, as negative codes. See `dispatch`.
@@ -6188,7 +6518,7 @@ function ui.list(spec)
   -- to the right one before letting go does what you meant, which is the
   -- same bargain the button makes.
   --
-  function v:mouse(action, x, y)
+  function v:mouse(action, x, y, mods)
     local rows = self.rows or ((self.h - 4) // row_h())
 
     --
@@ -6201,6 +6531,29 @@ function ui.list(spec)
     if to then
       self.top = to
 
+      return true
+    end
+
+    --
+    -- **A drag of the chosen rows**, once the pointer has gone four pixels
+    -- from where a chosen row was pressed. After it starts, the desktop has
+    -- the pointer until the drop, and the release here means nothing.
+    --
+    local held = self.held
+
+    if held and action == "move" and not held.dragging
+       and (math.abs(x - held.x) >= 4 or math.abs(y - held.y) >= 4) then
+      held.dragging = true
+
+      local kind, payload, label = self.drag(self, self:chosen_items())
+
+      if kind and self.window then ui.drag(self.window, kind, payload, label) end
+
+      return true
+    end
+
+    if held and held.dragging then
+      if action == "release" then self.held = nil end
       return true
     end
 
@@ -6241,7 +6594,47 @@ function ui.list(spec)
       return true
     end
 
-    if action == "press" or action == "move" then
+    --
+    -- **Several chosen**: the press decides, by its modifiers. A plain
+    -- press on a row already among several chosen waits for the release -
+    -- it may be the start of a drag of all of them - and only then chooses
+    -- that row alone.
+    --
+    if self.many and action == "press" then
+      mods = mods or 0
+      self.held = self.drag and { x = x, y = y, n = n } or nil
+
+      if mods == 0 and self:is_chosen(n) and self.choice:count() > 1 then
+        if self.held then self.held.alone = true else self.choice:only(self.items, n) end
+      elseif self.choice:press(self.items, n, mods) then
+        chosen_changed(self)
+      end
+
+      self.selected = n
+
+      -- Control and Shift change the set and open nothing.
+      if mods ~= 0 then self.opened_row = nil end
+
+      return true
+    end
+
+    if self.many and action == "move" then return true end
+
+    if self.many and action == "release" and self.held then
+      local was = self.held
+
+      self.held = nil
+
+      if was.alone and self.choice:only(self.items, was.n) then chosen_changed(self) end
+    end
+
+    if not self.many and self.drag and action == "press" then
+      self.held = { x = x, y = y, n = n }
+    end
+
+    if action == "release" then self.held = nil end
+
+    if action == "press" or (action == "move" and not self.drag) then
       self.selected = n
     elseif action == "release" and n == self.selected then
       if self.on_select then
@@ -9703,6 +10096,42 @@ local function items_of(v, kind)
   return out
 end
 
+--
+-- A list (`ui.list`), by its name: `read` its chosen rows' text, `|`
+-- between them; `write` chooses the rows so named - several for a list
+-- that takes `many`; `press` opens the row the keyboard is on, as Enter
+-- does. A list with no name is not published.
+--
+CONTROLS.list = function(v)
+  return { { kind = "list", label = v.name,
+             read = function()
+               local out = {}
+
+               for _, it in ipairs(v:chosen_items()) do out[#out + 1] = word_of(it) end
+               return table.concat(out, "|")
+             end,
+             write = function(text)
+               local want, found = {}, {}
+
+               for word in tostring(text or ""):gsub("%s+$", ""):gmatch("[^|]+") do want[word] = true end
+
+               for _, it in ipairs(v.items or {}) do
+                 if want[word_of(it)] then found[#found + 1] = it end
+               end
+
+               if #found == 0 and next(want) then error("no row called " .. tostring(text)) end
+               if not v.many then found = { found[1] } end
+
+               v:choose(found)
+             end,
+             press = (v.on_open or v.on_select) and function()
+               local item = v.items[v.selected]
+
+               if v.on_select then v.on_select(v, item, v.selected) end
+               if v.on_open then v.on_open(v, item, v.selected) end
+             end } }
+end
+
 CONTROLS.segments = function(v) return items_of(v, "segment") end
 CONTROLS.tabs = function(v) return items_of(v, "tab") end
 
@@ -11564,7 +11993,9 @@ local function dispatch_mouse(self, ev)
 
   if not g then return false end
 
-  local handled = g.view:mouse(ev.action, ev.x - g.dx, ev.y - g.dy)
+  -- The modifiers held, when the window manager says (`ui.SHIFT`, `ui.CTRL`):
+  -- a list's Shift-press and Control-press (`ui.list`'s `many`).
+  local handled = g.view:mouse(ev.action, ev.x - g.dx, ev.y - g.dy, ev.mods)
 
   if ev.action == "release" then
     self.grab = nil

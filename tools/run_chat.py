@@ -23,9 +23,9 @@ window would ask:
      comes back as the server took it.
   4. **Told, not looked for**: the script hands `chatd` an endpoint and a
      code; when ana speaks again, it is pulsed.
-  5. **SASL PLAIN**: the password handed once, `chatd` signs in again, the
-     server sees `dan` with the right password, and the password is never
-     printed.
+  5. **SASL PLAIN**: the password handed once and kept in the keyring
+     through Chat's `irc` door, `chatd` signs in again with it, the server
+     sees `dan` with the right password, and the password is never printed.
   6. **The connection cut** by the server: lost, reconnected, signed in
      again and #kosmos joined again.
   7. **The server gone** for a while, then back on its port: `chatd` keeps
@@ -37,7 +37,34 @@ window would ask:
 Its control is `--wrong`: the password handed is wrong, so the server
 refuses it, `chatd` says so and stays connected without an account.
 
-Usage: run_chat.py IMAGE [--wrong]
+**`--window` is the window's half** (`docs/irc.md` C3 and C4), on a boot
+with the desktop and Telnet, two IRC servers on this Mac as two networks -
+`Peer` over TLS and `Peer2` in plain text - and Chat driven by its
+controls' names through `automate.lua`, as `run_remoteterm.py` drives
+Remote Terminal:
+
+  W1. **Opened on the history file at once**: `/Home/Chat/Peer/#kosmos.chat`
+      holds two lines from before, and Chat says it opened on them before it
+      started `chatd`; the conversation shows them.
+  W2. **Two networks**: `chatd`, started by the window, registers on both,
+      and the sidebar lists both with their channels.
+  W3. **A line typed shows dim, then solid**: typed into Message and sent,
+      it is in the conversation at once, marked not yet back; the server
+      relays it; and it is solid once the echo comes.
+  W4. **The sidebar's unread mark, and a banner**: ana names dan in
+      Peer2's #lounge, which is not shown - its row says one unread and a
+      mention, and a banner says it, opening #lounge's history file.
+  W5. **No banner for what is shown**: ana names dan in #kosmos, which the
+      window shows, and no banner says it (the control of W4).
+  W6. **A private message**: a banner with ana's name.
+  W7. **The banner's press**: Chat opened on #lounge's file finds the open
+      Chat, which shows #lounge, its unread mark gone; the second Chat ends.
+  W8. **A paste of two lines asks first**: Control-V with two lines on the
+      clipboard opens the sheet, Send 2 Lines sends two messages.
+  W9. **The password in the keyring**: handed through the irc door, kept,
+      and forgotten again.
+
+Usage: run_chat.py IMAGE [--wrong | --window]
 """
 
 import os
@@ -138,7 +165,7 @@ elseif what == "watch" then
   say("second", tostring(e ~= nil))
 elseif what == "password" then
   local r = ask{ type = "password", network = "Peer", secret = SECRET }
-  say("password", tostring(r.ok))
+  say("password", tostring(r.ok), tostring(r.keyring))
   local n = until_(30, function()
     local x = net()
     return x and x.state == "connected" and x.signed_in and x
@@ -161,7 +188,7 @@ print("CHECK" .. " END")
 
 
 def lua_string(text):
-    return '"' + "".join("\\%d" % b if b < 32 or b > 126 or b in (34, 92) else chr(b)
+    return '"' + "".join("\\%03d" % b if b < 32 or b > 126 or b in (34, 92) else chr(b)
                          for b in text.encode()) + '"'
 
 
@@ -200,6 +227,10 @@ def boot(image, work, scripts):
 def main():
     image = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") \
         else "build/x86_64/kosmos.elf"
+
+    if "--window" in sys.argv:
+        return window_main(image)
+
     wrong = "--wrong" in sys.argv
     secret = "wrong-pass-77" if wrong else ircpeer.PASSWORD
 
@@ -308,7 +339,9 @@ def main():
         heard_at = len(peer.lines())
         mark = len(guest.seen)
         p = run("password")
-        check(p.get("password") == "true", "the password not taken", p.get("password", ""))
+        check(p.get("password") == "true true",
+              "the password not taken, or not kept in the keyring through the irc door",
+              p.get("password", ""))
         if wrong:
             check(p.get("signed") == "false", "a wrong password signed in")
             check(peer.wait(lambda: ("dan", False) in peer.sasl, 10), "the server saw no wrong password")
@@ -381,6 +414,301 @@ def main():
           "back from; PING answered; the history file kept)"
           % (checks, " (--wrong)" if wrong else "",
              "refused with a wrong password" if wrong else "signed in"))
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# The window's half.
+# ---------------------------------------------------------------------------
+
+# Two lines from before, as `chatd` writes them: time, kind, who, words.
+BEFORE = ("1764700000\tmessage\tana\tyesterday's line from ana\n"
+          "1764700060\tmessage\tdan\tand dan answered\n")
+
+WINDOW_SETUP = r'''
+local files = use("/Kosmos/Libraries/files.lua")
+files.make_folder("/Home/Chat/Peer")
+files.make_folder("/Home/Chat/Peer2")
+local a = fs.write("/Home/Chat/Peer/network", {
+  name = "Peer", host = "10.0.2.2", port = TLSPORT, tls = true,
+  certificate = "/Home/ca.der", tls_name = "kosmos-test.local",
+  nick = "ana", nicks = { "dan" }, user = "dan", realname = "Dan Tester",
+  account = "dan", channels = { "#kosmos" } })
+local b = fs.write("/Home/Chat/Peer2/network", {
+  name = "Peer2", host = "10.0.2.2", port = PLAINPORT, tls = false,
+  nick = "dan", user = "dan", realname = "Dan Tester", channels = { "#lounge" } })
+local c = fs.write("/Home/Chat/Peer/#kosmos.chat", BEFORE)
+print("WSETUP " .. tostring(a) .. " " .. tostring(b) .. " " .. tostring(c and true) .. " DONE")
+'''
+
+PRELUDE = r'''
+local auto = use("/Kosmos/Libraries/automate.lua")
+local chat, why = auto.app("Chat")
+
+if not chat then print("CH FAIL the window: " .. tostring(why)) return end
+
+local counter_hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+local hz = (sys.info() or {}).tick_hz or 250
+
+local function try(what, ok, no)
+  print((ok and "CH ok " or "CH FAIL ") .. what .. (ok and "" or (": " .. tostring(no))))
+  return ok
+end
+
+local function show(what, text)
+  for line in (tostring(text or "") .. "\n"):gmatch("(.-)\n") do print("CHL " .. what .. " " .. line) end
+end
+
+local function until_(seconds, test)
+  local deadline = sys.ticks() + seconds * counter_hz
+
+  repeat
+    local v = test()
+    if v then return v end
+    sys.sleep(math.max(1, hz // 10))
+  until sys.ticks() > deadline
+end
+
+local function has(label, words)
+  return until_(20, function()
+    local t = chat:read(label) or ""
+    return t:find(words, 1, true) and t
+  end)
+end
+'''
+
+
+def window_main(image):
+    work = scratch.directory("chatwin")
+    run_tls.pki(work)
+    peer = ircpeer.Peer(work, "good.pem", "server.key")
+    tls_port, _ = peer.start()
+    peer2 = ircpeer.Peer()
+    _, plain_port = peer2.start()
+
+    disk = os.path.join(work, "disk.img")
+    subprocess.run([os.path.join(ROOT, "build", "host", "lua"), os.path.join(HERE, "kfs.lua"),
+                    "create", disk, "32", os.path.join(work, "ca.der") + ":/Home/ca.der"],
+                   check=True, capture_output=True, cwd=ROOT)
+    os.environ["KOSMOS_DISK"] = disk
+
+    import run_servers as S
+
+    telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    guest = S.boot(image, telnet, web)
+    session = None
+    checks, fails, said = 0, [], {}
+
+    def check(ok, what, detail=""):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            fails.append(what + ((": " + detail[-1500:]) if detail else ""))
+
+    def step(name, body):
+        """`body` after the prelude, on the machine; {what: [lines]}, and the text."""
+        session.put((PRELUDE + body).encode(), "/Temporary/chat-step.lua")
+        text = session.run("/Temporary/chat-step.lua").decode(errors="replace").replace("\r", "")
+        bad = [l for l in text.splitlines() if l.startswith("CH FAIL")]
+        check(not bad, "%s: %s" % (name, "; ".join(bad)), text)
+        out = {}
+        for line in text.splitlines():
+            if line.startswith("CHL "):
+                what, _, rest = line[4:].partition(" ")
+                out.setdefault(what, []).append(rest)
+        said[name] = out
+        return out, text
+
+    try:
+        guest.wait_for("net: an address from DHCP", "a lease")
+        guest.wait_for("wm: window", "the desktop")
+        guest.wait_for("telnetd: on port ", "telnetd listening")
+        session = S.connect(telnet)
+
+        setup = WINDOW_SETUP.replace("TLSPORT", str(tls_port)).replace("PLAINPORT", str(plain_port)) \
+                            .replace("BEFORE", lua_string(BEFORE))
+        session.put(setup.encode(), "/Temporary/chat-setup.lua")
+        out = session.run("/Temporary/chat-setup.lua").decode(errors="replace")
+        check("WSETUP true true true DONE" in out, "the networks and the history not written", out)
+
+        # W1. Opened on the history file, before chatd.
+        mark = len(guest.seen)
+        session.put(b'local r = fs.send("/Running/wm", { type = "launch", program = "chat" })\n'
+                    b'print("OPEN " .. tostring(r and r.ok))\n', "/Temporary/open.lua")
+        session.run("/Temporary/open.lua")
+        guest.wait_for("wm: window Chat at", "Chat's window", since=mark)
+        guest.wait_for("chat: opened on Peer #kosmos, 2 line(s) from its file", "Chat on its file",
+                       since=mark)
+        guest.wait_for("chat: chatd started", "chatd started by Chat", since=mark)
+        seen = guest.seen[mark:]
+        check(seen.find("chat: opened on Peer #kosmos") < seen.find("chat: chatd started"),
+              "the history was not drawn before chatd was started", seen[-1500:])
+        o, _ = step("W1", 'show("conv", has("Conversation", "line from ana"))\n')
+        conv = "\n".join(o.get("conv", []))
+        check("ana: yesterday's line from ana" in conv and "dan: and dan answered" in conv,
+              "the conversation does not show the file's two lines", conv)
+
+        # W2. Two networks.
+        guest.wait_for("chatd: Peer: registered as dan", "Peer registered", since=mark)
+        guest.wait_for("chatd: Peer2: registered as dan", "Peer2 registered", since=mark)
+        guest.wait_for("chat: chatd tells this window when something happens", "the watch", since=mark)
+        check(peer.wait(lambda: peer.member("dan", "#kosmos"), 20), "#kosmos not joined on Peer")
+        check(peer2.wait(lambda: peer2.member("dan", "#lounge"), 20), "#lounge not joined on Peer2")
+        o, _ = step("W2", 'show("side", has("Conversations", "Peer2/#lounge"))\n')
+        side = "\n".join(o.get("side", []))
+        check("Peer connected" in side and "Peer2 connected" in side and "Peer/#kosmos" in side
+              and "Peer2/#lounge" in side, "the sidebar does not list both networks", side)
+
+        # W3. Dim, then solid.
+        heard_at = len(peer.heard)
+        o, _ = step("W3", r'''
+try("typed", chat:type("Message", "hello from the window"))
+try("sent", chat:press("field/Message"))
+show("now", chat:read("Conversation"))
+show("later", has("Conversation", "  dan: hello from the window"))
+''')
+        now = "\n".join(o.get("now", []))
+        later = "\n".join(o.get("later", []))
+        check("~ dan: hello from the window" in now, "the line typed was not shown dim at once", now)
+        check(peer.wait(lambda: any(l == "PRIVMSG #kosmos :hello from the window"
+                                    for _, l in peer.lines(heard_at)), 15),
+              "the server did not hear the line typed")
+        check("  dan: hello from the window" in later and "~ dan: hello from the window" not in later,
+              "the line typed was not made solid by its echo", later)
+
+        # W4. An unread mark and a banner for what is not shown.
+        peer2.say("#lounge", "dan, look at this")
+        o, _ = step("W4", r'''
+show("side", has("Conversations", "Peer2/#lounge 1 !"))
+local notify = use("/Kosmos/Libraries/notify.lua")
+local b = until_(15, function()
+  for _, e in ipairs(notify.all(0)) do
+    if e.body == "dan, look at this" then return e end
+  end
+end)
+show("banner", b and (b.title .. "|" .. b.open) or "none")
+''')
+        side = "\n".join(o.get("side", []))
+        banner = "\n".join(o.get("banner", []))
+        check("Peer2/#lounge 1 !" in side, "the sidebar did not mark #lounge unread, a mention", side)
+        check(banner == "ana in #lounge|/Home/Chat/Peer2/#lounge.chat",
+              "no banner for the mention in #lounge, opening its file", banner)
+
+        # W5. None for what is shown.
+        peer.say("#kosmos", "dan: you are looking at this")
+        o, _ = step("W5", r'''
+show("conv", has("Conversation", "dan: you are looking at this"))
+sys.sleep(hz)
+local notify = use("/Kosmos/Libraries/notify.lua")
+local n = 0
+for _, e in ipairs(notify.all(0)) do
+  if e.body:find("you are looking at this", 1, true) then n = n + 1 end
+end
+show("banners", tostring(n))
+''')
+        check(o.get("banners") == ["0"], "a banner for a mention in the conversation shown",
+              repr(o.get("banners")))
+
+        # W6. A private message.
+        peer.say("dan", "psst, dan")
+        o, _ = step("W6", r'''
+local notify = use("/Kosmos/Libraries/notify.lua")
+local b = until_(15, function()
+  for _, e in ipairs(notify.all(0)) do
+    if e.body == "psst, dan" then return e end
+  end
+end)
+show("banner", b and b.title or "none")
+''')
+        check(o.get("banner") == ["ana"], "no banner with ana's name for a private message",
+              repr(o.get("banner")))
+
+        # W7. The banner's press: a second Chat on the file.
+        mark = len(guest.seen)
+        session.put(b'local files = use("/Kosmos/Libraries/files.lua")\n'
+                    b'local r = fs.send("/Running/wm", { type = "launch", program = "chat", '
+                    b'args = files.quote("/Home/Chat/Peer2/#lounge.chat") })\n'
+                    b'print("OPEN " .. tostring(r and r.ok))\n', "/Temporary/open2.lua")
+        session.run("/Temporary/open2.lua")
+        guest.wait_for("chat: the open Chat shows /Home/Chat/Peer2/#lounge.chat", "the second Chat",
+                       since=mark)
+        guest.wait_for("chat: showing Peer2 #lounge", "#lounge shown", since=mark)
+        o, _ = step("W7", r'''
+show("side", has("Conversations", "Peer2/#lounge 0"))
+show("conv", chat:read("Conversation"))
+''')
+        check(any("Peer2/#lounge 0" == l.strip() for l in o.get("side", [])),
+              "#lounge still marked unread once shown", repr(o.get("side")))
+        check("ana: dan, look at this" in "\n".join(o.get("conv", [])), "#lounge not shown",
+              repr(o.get("conv")))
+        check(len(re.findall(r"wm: window Chat at", guest.seen[mark:])) == 0,
+              "a second Chat window opened", guest.seen[mark:][-1500:])
+
+        # W8. A paste of two lines.
+        heard_at = len(peer2.heard)
+        step("W8a", r'''
+local wm = use("/Kosmos/Libraries/wmproto.lua")
+try("copied", wm.copy("first pasted line\nsecond pasted line"))
+''')
+        mark = len(guest.seen)
+        guest.sendkey("ctrl-v")
+        guest.wait_for("chat: a paste of 2 lines, asked about", "the paste's sheet", since=mark)
+        step("W8b", 'try("Send 2 Lines", chat:press("Send 2 Lines"))\n')
+        check(peer2.wait(lambda: [l for _, l in peer2.lines(heard_at) if l.startswith("PRIVMSG #lounge ")]
+                         == ["PRIVMSG #lounge :first pasted line", "PRIVMSG #lounge :second pasted line"],
+                         15),
+              "the paste was not sent as two messages",
+              repr([l for _, l in peer2.lines(heard_at)]))
+
+        # W9. The password, in the keyring and out of it.
+        o, _ = step("W9", r'''
+local r = fs.send("/Running/chatd", { type = "password", network = "Peer", secret = SECRET })
+show("kept", tostring(r and r.ok) .. " " .. tostring(r and r.keyring))
+local signed = until_(30, function()
+  local s = fs.send("/Running/chatd", { type = "status" })
+  for _, n in ipairs(s and s.networks or {}) do
+    if n.name == "Peer" and n.signed_in then return true end
+  end
+end)
+show("signed", tostring(signed))
+local f = fs.send("/Running/chatd", { type = "forget", network = "Peer" })
+show("forgot", tostring(f and f.ok) .. " " .. tostring(f and f.keyring))
+'''.replace("SECRET", lua_string(ircpeer.PASSWORD)))
+        check(o.get("kept") == ["true true"], "the password not kept in the keyring", repr(o.get("kept")))
+        check(o.get("signed") == ["true"], "not signed in with the kept password", repr(o.get("signed")))
+        check(o.get("forgot") == ["true true"], "the password not forgotten", repr(o.get("forgot")))
+        check(ircpeer.PASSWORD not in guest.seen, "the password was printed")
+    except Exception as e:                  # noqa: BLE001 - said below
+        check(False, "the steps stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0][:300]))
+    finally:
+        transcript = guest.seen.replace("\r", "")
+        if session:
+            session.close()
+        guest.close()
+        peer.stop()
+        peer2.stop()
+
+    for bad in (" died: ", "chatd: a request failed", "ui: an answer was not taken",
+                "wm: Chat shown before it had drawn", "wm: Chat is not collecting its events"):
+        if bad in transcript:
+            at = transcript.find(bad)
+            check(False, "the guest said " + bad.strip(), transcript[max(0, at - 300):at + 300])
+
+    if fails:
+        print("FAIL: %d of %d checks on Chat's window:" % (len(fails), checks))
+        for f in fails:
+            print("  " + f)
+        for k, v in said.items():
+            print("  %s: %r" % (k, v))
+        print("--- the guest said ---\n" + transcript[-3000:])
+        return 1
+
+    print("PASS: %d checks on Chat's window against two IRC servers on this Mac (opened on its "
+          "history file before chatd started; two networks in the sidebar; a line typed dim, then "
+          "solid with its echo; an unread mention marked and bannered, none for the conversation "
+          "shown, a banner for a private message; the banner's file shown by the open Chat; a "
+          "paste of two lines asked about and sent as two; the password kept in the keyring and "
+          "forgotten)" % checks)
     return 0
 
 

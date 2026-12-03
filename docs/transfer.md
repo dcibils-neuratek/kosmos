@@ -486,6 +486,72 @@ session):
 - **T7. The FTP Kit, and FTP and FTPS under `/Network`.**
 - **T8. `scp`** at the prompt (decision 9).
 
+**T6 and T7, as built** (2 December 2026, in a lane; folded in by the main
+session):
+
+- **The FTP Kit is `user/kits/ftp/`** (`ftp.h`, `ftp.c`): sans-I/O, as the
+  IRC Kit is - replies read from whatever bytes arrived, multi-line ones
+  included; commands built and refused when a name holds a line's end;
+  `EPSV`, `PASV` and `PWD` answers read; `MLSD`/`MLST` facts and `ls -l`
+  lines, with a date without a year read against today; `MDTM`'s time.
+- **The protocol half is `user/servers/ftpfs.c`** (`ftpfs.h`), the same
+  shape as `sftpfs` - the same answers, phases, endings and SFTPC_*
+  numbers - so `smbfs.c` steps either through one seam. What FTP needs
+  that SFTP does not is a second connection: the data connection, opened
+  to the control connection's address and never the one a `PASV` answer
+  names, at the port `EPSV` (or `PASV`) says. One command at a time, so
+  operations queue. `ftp://` asks `AUTH TLS` and goes on in the clear only
+  if it is refused, which the probe says; `ftps://` on 990 is TLS from the
+  first byte, on any other port `AUTH TLS` or nothing. Once encrypted,
+  `PBSZ 0` and `PROT P`, and every data connection is TLS showing the same
+  key as the control connection. **The key pinned is the certificate's
+  public key, hashed with SHA-256**, checked against the expected one as
+  an SSH host key is, whatever the authorities say of the certificate.
+  Listings by `MLSD`, `LIST` where a server has none; a file's facts by
+  `MLST`, else `SIZE`, `MDTM` and `CWD`. A file read straight through keeps
+  one `RETR` open and asks again only when a read is not where the last
+  ended; a write at an offset is `REST` and `STOR`, and `APPE` where a
+  server refuses `REST` for a store. **Held by `tools/test_ftp.c`**, 192
+  checks, against `tools/ftppeer.py` - Python's standard library, since
+  `pyftpdlib` is not on this Mac: in the clear, an older server (no MLSD,
+  MLST, EPSV, or REST for a store), explicit and implicit FTPS, a wrong key
+  refused, `ftps://` to a server with no TLS refused.
+- **`smbfs.c` answers `ftp://` and `ftps://`** through the seam SFTP uses,
+  now spoken through `r_*` wrappers that pick `sftpfs` or `ftpfs` by the
+  server's protocol. Its waiter watches two connections, the second FTP's
+  data connection - watched only while something moves on it, since a read
+  kept open between reads leaves bytes waiting on purpose
+  (`ftpfs_data_wants_in`). A server's name is as typed, `m700 (FTP)` beside
+  one of the same name by another protocol. No account is `anonymous`,
+  with no password. KEY answers for FTP: "tls" and the certificate's key,
+  or "none" for a server in the clear, so a window can say so before the
+  password. STATUS's sealing is whether TLS is up.
+- **Transfer** (`user/bin/apps/transfer.lua`): the two sides, Upload,
+  Download, New Folder, dragging between the sides or from Tracker; the
+  copies underneath, each a `cp --job`, run one after another, with Pause,
+  Resume, Stop, Remove, Show, Pause All and Clear Done acting on the chosen
+  copy; Resume writes the job again with only what is not done. A name
+  already there is a sheet - Replace, Keep Both, Skip, and the same for
+  the rest - and `cp` learned "both", the next free name beside the one
+  there. Connect to Server takes `sftp://`, `ftps://`, `ftp://` or a bare
+  name (SFTP), probes first, shows a new key's fingerprint and keeps it in
+  `known_hosts` once accepted - a certificate's under `ftps://host:port`,
+  so `ssh` never reads it as a host key - refuses a changed key with no
+  way round, and says an FTP server without TLS is unencrypted before the
+  password goes. Saved servers are `remotehosts.lua`'s hosts, Remote
+  Terminal's too; which protocol each is used with is in
+  `/Home/Preferences/transfer`. **Held by `tools/run_transfer.py
+  --window`**; the FTP and FTPS checks under `/Network` are in the suite's
+  main part.
+- **Not yet**: the per-row buttons of the drawing (the buttons act on the
+  chosen copy); the copies a window started are not shown again by a
+  window opened later; a write to an FTP server is a data connection a
+  megabyte, since the copy job writes in pieces; a server that insists a
+  data connection resumes the control connection's TLS session (vsftpd's
+  `require_ssl_reuse`) refuses this one's, which starts each anew;
+  `netshares` (Tracker's Network group) and Connect to Server do not take
+  `ftp://` yet; `remotehosts` has no field for the protocol; its own icon.
+
 ---
 
 ## Decisions for Diego

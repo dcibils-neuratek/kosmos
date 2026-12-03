@@ -653,7 +653,9 @@ SUITES = [
     # through Add Account, messages read, flagged, deleted and archived.
     Suite("arm-mail", ["python3", "tools/run_mail.py", ARM]),
     Suite("x86-irc", ["python3", "tools/run_chat.py", X86], x86=True),
+    Suite("x86-irc-window", ["python3", "tools/run_chat.py", X86, "--window"], x86=True),
     Suite("x86-transfer", ["python3", "tools/run_transfer.py", X86], x86=True),
+    Suite("x86-transfer-window", ["python3", "tools/run_transfer.py", X86, "--window"], x86=True),
     Suite("x86-mail", ["python3", "tools/run_mail.py", X86], x86=True),
     Suite("arm-mail-2", ["python3", "tools/run_mail.py", ARM, "--part", "2"]),
     Suite("x86-mail-2", ["python3", "tools/run_mail.py", X86, "--part", "2"],
@@ -683,6 +685,7 @@ SUITES = [
           x86=True),
     Suite("x86-mail-8", ["python3", "tools/run_mail.py", X86, "--part", "8"], x86=True),
     Suite("x86-mail-9", ["python3", "tools/run_mail.py", X86, "--part", "9"], x86=True),
+    Suite("x86-mail-10", ["python3", "tools/run_mail.py", X86, "--part", "10"], x86=True),
 
     # **smbfs connects, signed and sealed** (`docs/sharing.md` N2 and N4),
     # in one machine on ten Samba peers run as the user on this Mac: 3.1.1

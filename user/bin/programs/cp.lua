@@ -23,7 +23,7 @@
 --
 --   { copies = { { from = "/Network/m700/home/diego/Movies",
 --                  to = "/Home/Movies" }, ... },
---     answer = "ask" }        -- or "replace" or "skip", for every name taken
+--     answer = "ask" }        -- or "replace", "skip" or "both", for every name taken
 --
 -- Each copy is a file or a folder; a folder is made on the other side, then
 -- each file in it. Each file is written as `name.part` and renamed when
@@ -42,8 +42,10 @@
 --                  asking { to, ... }: the names waiting for an answer
 --   FILE.stop      written by the window: the job ends between two pieces,
 --                  the `.part` kept to go on from
---   FILE.answers   written by the window: { [to] = "replace" or "skip",
---                  rest = "replace" or "skip" } - "the same for the rest"
+--   FILE.answers   written by the window: { [to] = "replace", "skip" or
+--                  "both", rest = the same } - "the same for the rest";
+--                  "both" is Keep Both: the copy arrives under the next
+--                  free name, "notes 2.txt", and the one there stays
 --
 -- **The loop over a file belongs in `files.copy`**, which is the one
 -- function that moves a file's bytes - given an offset to start from and a
@@ -256,6 +258,17 @@ local function job(file)
             item.state, item.why, go = "skipped", "it was there, and kept", false
             state.files_done = state.files_done + 1
             state.bytes_done = state.bytes_done + item.size
+          elseif given == "both" then
+            -- Keep Both (T6): the next free name, said in the item.
+            local dir, name = item.to:match("^(.*)/([^/]+)$")
+            local free = dir and files.free_name(dir ~= "" and dir or "/", name)
+
+            if free then
+              item.to = files.join(dir ~= "" and dir or "/", free)
+            else
+              item.state, item.why, go = "failed", "no free name beside " .. item.to, false
+              state.files_done = state.files_done + 1
+            end
           elseif given ~= "replace" then
             item.state, item.why, go = "asking", item.to .. " is there already", false
           end

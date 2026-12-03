@@ -86,7 +86,7 @@
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
-                    long bluetooth_door, long sshclient_door);
+                    long bluetooth_door, long sshclient_door, long irc_door);
 
 static const char KEY_PATH[] = "/Keyring/machine-key";
 static const char FILE_PATH[] = "/Keyring/keyring";
@@ -283,8 +283,10 @@ static size_t held_count, held_room;
  * and `ssh` (`sshkeyproto.h`, `docs/ssh.md` S3), sshd's: the host key and
  * the keys let in; and `sshclient` (`docs/sshclient.md` T4), Remote
  * Terminal's: the passwords it keeps, `KEY_KIND_SSH`, as `mail` keeps
- * Mail's, and this computer's own key signing for it (`SSHID_*`). The first
- * endpoint is `smb`'s, untagged.
+ * Mail's, and this computer's own key signing for it (`SSHID_*`); and `irc`
+ * (`docs/irc.md` C2), Chat's: the passwords its accounts sign in with by
+ * SASL, `KEY_KIND_IRC`, `mail`'s twin for that kind. The first endpoint is
+ * `smb`'s, untagged.
  */
 enum { DOOR_KEYS, DOOR_LOCK, DOOR_LOGIN, DOOR_SSH, DOOR_SSHCLIENT };
 
@@ -307,6 +309,7 @@ static struct door doors[] = {
     { "ssh",     -1, 0, false, 0, DOOR_SSH },
     { "bluetooth", -1, 0, false, KEY_KIND_BLUETOOTH, DOOR_KEYS },
     { "sshclient", -1, 0, false, KEY_KIND_SSH, DOOR_SSHCLIENT },
+    { "irc",     -1, 0, false, KEY_KIND_IRC, DOOR_KEYS },
 };
 
 #define DOORS (sizeof doors / sizeof doors[0])
@@ -2903,7 +2906,7 @@ static void door_main(unsigned long which)
 void keyring_server(long smb_door, long manage_door, long disk_door, long devices_ep,
                     long console_ep, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
-                    long bluetooth_door, long sshclient_door)
+                    long bluetooth_door, long sshclient_door, long irc_door)
 {
     struct sysinfo info;
 
@@ -2917,6 +2920,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
     doors[6].ep = ssh_door;
     doors[7].ep = bluetooth_door;
     doors[8].ep = sshclient_door;
+    doors[9].ep = irc_door;
     disk.ep = disk_door;
     devices = devices_ep;
     console = console_ep;

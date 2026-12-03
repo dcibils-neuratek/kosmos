@@ -85,7 +85,10 @@ local ONCE = tostring(args or ""):match("%-%-once") ~= nil
 
 -- What the window may ask done to a message.
 local FLAGGABLE = { seen = true, flagged = true, answered = true }
-local MOVES = { move = true, archive = true, delete = true }
+-- Junk and Not Junk are moves too (`docs/mailrework.md` R3): the
+-- keywords `$Junk` and `$NotJunk` set, and the message to the Junk mailbox,
+-- or out of it to the Inbox, where the account has one.
+local MOVES = { move = true, archive = true, delete = true, junk = true, notjunk = true }
 
 -- A first look at a mailbox keeps its newest hundred; older mail stays on
 -- the server until it is asked for. Ten thousand messages fetched on the
@@ -830,6 +833,18 @@ local function do_ops(a, s)
       if op.type == "flag" then
         r = s:flag(op.uids, op.flag, op.on)
       else
+        -- The keywords first, while the messages are still here: a server
+        -- that keeps no keywords refuses them, and the move goes on.
+        local keyword
+
+        if op.type == "junk" or op.type == "notjunk" then
+          local yes = op.type == "junk"
+
+          keyword = s:flag(op.uids, "$Junk", yes)
+          await(keyword)
+          await(s:flag(op.uids, "$NotJunk", not yes))
+        end
+
         -- Archive and Delete are a move to the mailbox for that use; Delete
         -- in the Trash, or with no Trash, is the server's delete.
         local to = op.type == "move" and box_named(a, op.to)
@@ -837,6 +852,8 @@ local function do_ops(a, s)
                    -- keeping it and the Inbox not.
                    or op.type == "archive" and (box_for(a, "archive") or box_for(a, "all"))
                    or op.type == "delete" and box_for(a, "trash")
+                   or op.type == "junk" and box_for(a, "junk")
+                   or op.type == "notjunk" and b.use == "junk" and box_for(a, "inbox")
 
         if to and to.name ~= b.name then
           r = s:move(op.uids, to.name)
@@ -848,6 +865,10 @@ local function do_ops(a, s)
         end
 
         done = true
+
+        -- Junk with no Junk mailbox to go to: the keyword is all of it, and
+        -- the messages stay where they are.
+        if not r and keyword then r, done = keyword, false end
       end
 
       if r then
@@ -1422,13 +1443,35 @@ function account_named(address)
   return nil
 end
 
--- UIDs as the window sent them: whole numbers, at most a thousand.
+-- UIDs as the window sent them: a set as IMAP writes it, "3:5,9" (the
+-- window's way since R3, `imap.set`), or a table of whole numbers - at most
+-- UIDS_MAX either way, so a set of "1:4000000000" is not a loop that long.
+local UIDS_MAX = 100000
+
 local function uids_of(list)
   local out = {}
 
+  if type(list) == "string" then
+    for part in list:gmatch("[^,]+") do
+      local a, b = part:match("^(%d+):(%d+)$")
+
+      a = math.tointeger(tonumber(a or part:match("^(%d+)$")))
+      b = math.tointeger(tonumber(b)) or a
+
+      if a and b and a > 0 then
+        if b < a then a, b = b, a end
+        for u = a, math.min(b, a + UIDS_MAX - #out - 1) do out[#out + 1] = u end
+      end
+
+      if #out >= UIDS_MAX then break end
+    end
+
+    return out
+  end
+
   if type(list) ~= "table" then return out end
 
-  for i = 1, math.min(#list, 1000) do
+  for i = 1, math.min(#list, UIDS_MAX) do
     local u = math.tointeger(list[i])
 
     if u and u > 0 then out[#out + 1] = u end

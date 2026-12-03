@@ -1683,6 +1683,65 @@ between the built-in places, the ones a person has, and the drives. A row
 that leads nowhere - a place whose drive is away - is `quiet`: dim, and a
 press on it chooses nothing.
 
+## 16.21a A list that chooses several, rows its owner draws, and the right button
+
+`docs/mailrework.md` R3, decision 3: Mail needed several messages chosen at
+once, rows three lines tall, a drag onto a mailbox and a menu on the right
+button. Tracker chooses several on its own and the Search window and Music
+will want the same, so it went into `ui.list` rather than into Mail.
+
+```lua
+local l = ui.list{
+  many = true,                    -- several chosen
+  key_of = function(item) return item.path end,   -- what a choice is kept by
+  row_h = 76,                     -- a row of the owner's height
+  draw_row = function(v, g, item, x, y, w, h, on, n) end,
+  on_chosen = function(v, items) end,             -- the set changed
+  drag = function(v, items) return kind, payload, label end,
+  on_drop_row = function(v, kind, payload, item, n) return true end,
+  on_context = function(v, x, y, item, n) return true end,
+}
+l:chosen_items()  l:chosen_count()  l:choose(items)  l:choose_all()  l:row_at(y)
+```
+
+- **Choosing.** A press chooses one row. Control and a press adds the row or
+  takes it away. Shift and a press reaches from the last row pressed, and a
+  second Shift-press moves the far end. Shift with the arrows stretches the
+  set; an arrow alone chooses the row it reaches. Control-A is the desktop's
+  Select All, which reaches the list through `v:edit`. `selected` stays the
+  row the keyboard is on, so `on_select` and `on_open` work as before.
+- **Kept by key.** The set is kept by `key_of(item)`, the item's text when
+  there is none, so a list sorted or refreshed under the person keeps what
+  they chose. Without `many` the chosen set is the selected row alone.
+- **One copy of the rules.** They live in `ui.list_choice(key_of)`, which a
+  window that draws its own rows can use too: Mail's list does, until R1
+  puts it on `ui.list`.
+- **Rows the owner draws.** `row_h` sets the row's height and `draw_row`
+  draws everything in it; the list fills the chosen rows first. `draw_item`
+  is still there for a row that is one line of fields.
+- **Dragging.** A press on a chosen row that moves four pixels starts
+  `ui.drag` with what `drag` returns, carrying every chosen row. A plain
+  press on one of several chosen waits for the release before choosing that
+  row alone, so the drag can start.
+- **Dropping.** With `on_drop_row`, a drop on the list is handed the row
+  under it.
+- **The right button.** An `on_context` given in the spec is called with
+  the row under the pointer, which is chosen first when it was not. The menu
+  then acts on what the person sees chosen.
+- **By name.** A list with a `name` is published as `list/<name>`: `read`
+  gives the chosen rows' text with `|` between them, `write` chooses the
+  rows so named, and `press` opens the keyboard's row as Enter does.
+
+**What the modifiers need.** A press reaches a view as `v:mouse(action, x,
+y, mods)`, with `mods` from the event's `mods` field. The window manager
+does not send that field yet: `wm/pointer.lua` would set it from the keys
+it already holds (`OUT.chord.held`). Until it does, Shift-press and
+Control-press arrive as plain presses, and the keyboard (Shift with the
+arrows, Control-A) is the way to choose several. `run_controls.py` part 4
+holds the rest: the presses with modifiers made from inside the window,
+the right button, a drop, the set read and written by name, and the
+keyboard through QEMU.
+
 ## 16.22 A frame on every side, and a scrollbar in one colour
 
 `roadmap.md` 5zr. Two photographs of corners, the same afternoon.

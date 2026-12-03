@@ -46979,3 +46979,42 @@ waited`) and fails again once that is found (`nowait.md`).
   `x86-glass`, `x86-bluetooth`, `x86-radio`, `x86-usb-3` passed run alone:
   the load (`x86-usb-3` said so - QEMU returned the speaker's TDs 112 ms
   late).
+
+## 18.1117 Transfer's window and FTP, Chat's C4, Mail's R2 and R3
+
+Three lanes folded in at 0.12.211, the rest of what 18.1116 left. The
+whole gate ran once over them: **193 of 197 passed in 1113 s**, and the
+four that failed were all the lanes' and are fixed. Then the failed ones and
+every suite a fix reached, again, until each passed.
+
+- `x86-irc-window` (new): the test wrote the history file through a Lua
+  string with decimal escapes, `\10` and then the timestamp's `1764...`, and
+  Lua reads up to three digits - `\101`, an `e` - so two lines were one.
+  `lua_string` writes `\%03d` now, in `run_chat.py` and in
+  `run_remoteterm.py`, which had the same helper.
+- `x86-mail-10` (new), first: 200 chosen and moved were 200 numbers in a
+  table, more than the message to the window's worker holds (`init:4403:
+  value does not fit in a message`). The window sends UIDs as IMAP writes
+  them, `imap.set`'s "1:200", `maild` reads a set or a table (at most
+  100,000), and a pass's requests that would not fit in one message go over
+  the next passes, in order.
+- `x86-mail-10`, second, twice and then not: a race. A window that opened
+  the Inbox before `maild` had kept it found an empty folder with no index
+  and marked it seeded; the index `maild` wrote with the hundred messages
+  was never read, the list stayed empty and Junk had nothing to act on. An
+  empty folder is no longer seeded.
+- `host`: Transfer named `/Home/Preferences` itself - through `prefs.lua`
+  now. Then `ftppeer.py` made its certificate without `scratch.py`; with
+  it, under `python3 -I` its own folder was not on the path (the peer never
+  started), and SIGKILL left the scratch folder behind. It puts its folder
+  on the path, and `test_ftp` stops it with SIGTERM, which it takes as an
+  exit.
+- `x86-controls`: the list probe the Mail lane added had a newline inside a
+  Lua string.
+- `x86-irc` hung once (180 s, nothing said) and passed run again: the
+  reconnect race 18.1116 named is still there to find, though the lane
+  fixed three faults in that path.
+
+The window manager now puts the modifiers held on a press (`mods`, Shift 1
+and Control 4, from the keyboard's held set) - what `ui.list` needs for
+Shift- and Control-press.

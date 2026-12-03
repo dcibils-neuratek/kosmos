@@ -611,6 +611,15 @@ return function(_ENV)
       return
     end
 
+    -- Several chosen (R3): how many, and what the tools now do.
+    if several() then
+      s:text(x + 24, y + 24, ("%d messages chosen"):format(picked:count()), theme.text, nil, "title")
+      s:text(x + 24, y + 24 + gfx.height("title") + 6,
+             ui.fitted("Every tool and the right button act on all of them.", w - 48, "ui"),
+             theme.text_dim, nil, "ui")
+      return
+    end
+
     if not message then
       local words = current and #shown > 0 and "Choose a message to read it." or ""
 

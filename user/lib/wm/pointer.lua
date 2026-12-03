@@ -35,6 +35,18 @@ return function(ctx)
   -- drag passing over windows - nor while a menu is open, and never for the
   -- desktop, the Deskbar or dock, a popup, a banner or a tip.
   --
+  -- The modifiers held as a button goes down, in `keys.lua`'s bits (Shift 1,
+  -- Control 4), so a list can choose a range or one more row on a press
+  -- (`ui.list`, `docs/ui.md` 16.21a). The held set is the keyboard's own
+  -- numbering, the one the switcher reads.
+  local function mods_now()
+    local held = OUT.chord.held
+    local m = 0
+    if held[42] or held[54] then m = m | 1 end
+    if held[29] or held[97] then m = m | 4 end
+    return m
+  end
+
   local function follows(win)
     return win and not (win.backdrop or win.strip or win.popup or win.banner
                         or win.tip or win.hidden or win.kind == "menu")
@@ -399,7 +411,7 @@ return function(ctx)
           -- grabbed, like any other press, or the release never arrives and a
           -- shortcut is a word that highlights and does nothing.
           PT.grabbed = win
-          post(win, { type = "mouse", action = "press",
+          post(win, { type = "mouse", action = "press", mods = mods_now(),
                       x = nx - win.x, y = ny - win.y })
         elseif win.headed and not win.pinned and OUT.boxes_under(nx, ny) == win then
           --
@@ -429,7 +441,7 @@ return function(ctx)
           damage_outline(PT.outline)
         else
           PT.grabbed = win
-          post(win, { type = "mouse", action = "press",
+          post(win, { type = "mouse", action = "press", mods = mods_now(),
                       x = nx - win.x, y = ny - win.y - strips.below(win) })
         end
       end
@@ -752,7 +764,7 @@ return function(ctx)
            and ny >= win.y and ny < win.y + win.h then
           PT.right_grabbed = win
           post(win, { type = "mouse", action = "press", button = "right",
-                      x = nx - win.x, y = ny - win.y })
+                      mods = mods_now(), x = nx - win.x, y = ny - win.y })
         end
       end
     elseif not is_right and was_right and PT.right_grabbed then

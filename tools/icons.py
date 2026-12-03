@@ -915,6 +915,31 @@ icon("loading", "Loading", SHADOW
 
 # Remote Terminal: the Terminal's window with its prompt, and a globe at its
 # corner for the other machine it reaches (`docs/sshclient.md`).
+# Chat: a speech bubble with a channel's # in it, and an answer under it
+# (`docs/irc.md`).
+icon("chat", "Chat", SHADOW
+     + '<path d="M10 6h18a6 6 0 0 1 6 6v10a6 6 0 0 1-6 6H18l-8 7v-7a6 6 0 0 1-6-6V12a6 6 0 0 1 6-6z" fill="%s"/>' % SKY[1]
+     + '<path d="M7 11a4 4 0 0 1 3-2.4" stroke="%s" stroke-width="1.6" fill="none"/>' % SKY[0]
+     + '<path d="M13 10.5l-1.6 13M18.6 10.5l-1.6 13M8.6 14.6h11.2M7.8 19.4h11.2" stroke="#fff" stroke-width="2" fill="none"/>'
+     + '<path d="M26 19h12a5.5 5.5 0 0 1 5.5 5.5v6a5.5 5.5 0 0 1-5.5 5.5v6l-7-6h-5a5.5 5.5 0 0 1-5.5-5.5v-6A5.5 5.5 0 0 1 26 19z" fill="%s"/>' % AMBER[1]
+     + '<path d="M23 23.5a3.5 3.5 0 0 1 2.6-2" stroke="%s" stroke-width="1.4" fill="none"/>' % AMBER[0]
+     + '<circle cx="26.5" cy="27.5" r="1.6" fill="%s" stroke="none"/>' % O
+     + '<circle cx="32" cy="27.5" r="1.6" fill="%s" stroke="none"/>' % O
+     + '<circle cx="37.5" cy="27.5" r="1.6" fill="%s" stroke="none"/>' % O,
+     '<path d="M5 3h9a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H9l-4 3.5V14a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z" fill="%s"/>' % SKY[1]
+     + '<path d="M5 6.8h7M5 9.6h5" stroke="#fff" stroke-width="1.3" fill="none"/>'
+     + '<path d="M13 10h6a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3v3l-3.5-3H13a3 3 0 0 1-3-3v-3a3 3 0 0 1 3-3z" fill="%s"/>' % AMBER[1]
+     + '<circle cx="14" cy="14.6" r=".9" fill="%s" stroke="none"/>' % O
+     + '<circle cx="16.5" cy="14.6" r=".9" fill="%s" stroke="none"/>' % O
+     + '<circle cx="19" cy="14.6" r=".9" fill="%s" stroke="none"/>' % O)
+
+# Transfer: a window with two arrows, one each way (`docs/transfer.md`).
+icon("transfer", "Transfer", SHADOW
+     + '<rect x="5" y="12" width="38" height="28" rx="4" fill="%s"/>' % SKY[1]
+     + '<path d="M14 22h18l-5-5M34 30H16l5 5" stroke="#fff" stroke-width="3" fill="none"/>',
+     '<rect x="1.5" y="4" width="21" height="16" rx="2.5" fill="%s"/>' % SKY[1]
+     + '<path d="M6 10h10l-3-3M18 14H8l3 3" stroke="#fff" stroke-width="1.8" fill="none"/>')
+
 icon("remoteterm", "Remote Terminal", window(x=3, y=5, w=36, h=31)
      + lines(9.5, 17.5, (8, 13), colour="#5f6b78", w=1.4)
      + '<path d="M9.5 24.5l3.4 2.6-3.4 2.6" stroke="#7ee08a" stroke-width="1.8" fill="none"/>'

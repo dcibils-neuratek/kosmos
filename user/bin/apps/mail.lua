@@ -70,6 +70,7 @@ pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 mailkit = use("/Kosmos/Kits/mail")
 webpictures = use("/Kosmos/Libraries/webpictures.lua")
 http = use("/Kosmos/Libraries/http.lua")
+imap = use("/Kosmos/Libraries/imap.lua")
 compose = use("/Kosmos/Libraries/mailcompose.lua")
 prefs = use("/Kosmos/Libraries/prefs.lua")
 
@@ -112,8 +113,10 @@ H = math.min(740, sh - 100)
 -- The status bar along the bottom.
 STAT = 26
 
+-- `drops`: messages dragged from the list onto a mailbox come back here
+-- (`docs/mailrework.md` R3).
 win = ui.window{ title = "Mail", w = W, h = H, direct = true, header = true,
-                       resizable = true, centre = true }
+                       resizable = true, centre = true, drops = true }
 
 if not win or not win:surface() then
   print("mail: no window")
@@ -285,7 +288,11 @@ end
 outbox = {}
 launched = false
 
+-- A request's UIDs go as IMAP writes them, "3:5,9": two hundred chosen
+-- were two hundred numbers in a table, more than a message holds, where
+-- the range is a few bytes however many are chosen.
 function ask(req)
+  if type(req.uids) == "table" then req.uids = imap.set(req.uids) end
   outbox[#outbox + 1] = req
 end
 
@@ -299,9 +306,29 @@ function start_maild()
   print("mail: maild started")
 end
 
--- R2 (`docs/mailrework.md`): every request below moves onto the window's
--- worker, `win:ask`, so a `maild` slow to answer never holds a frame; and
--- `read_rows` (maillist.lua), the opening of a mailbox, goes with them.
+--
+-- **Every request to `maild` is made on the window's worker** (`docs/mailrework.md`
+-- R2, `win:ask`, `docs/nowait.md` N3): a `maild` busy or slow to answer
+-- holds the worker and never a frame. The requests a pass gathered go as
+-- one job, in the order they were asked, and each that `maild` did not
+-- take is said when the job comes back. A worker runs Lua text in a state
+-- of its own, so the job is text and the requests its arguments.
+--
+ASK_MAILD = [[
+local list = ...
+local refused = {}
+
+for _, req in ipairs(list) do
+  local reply, why = fs.send("/Running/maild", req)
+
+  if not (reply and reply.ok) then
+    refused[#refused + 1] = ("%s: %s"):format(tostring(req.type), tostring(reply and reply.why or why))
+  end
+end
+
+return refused
+]]
+
 function send_asked()
   if #outbox == 0 then return end
 
@@ -310,18 +337,29 @@ function send_asked()
     return                          -- kept, for when it has its name
   end
 
-  local list = outbox
+  -- As many of them as one message to the worker holds; the rest wait for
+  -- the next pass, still in the order they were asked.
+  local list, rest = {}, {}
 
-  outbox = {}
-
-  for _, req in ipairs(list) do
-    local reply, why = fs.send("/Running/maild", req)
-
-    if not (reply and reply.ok) then
-      print(("mail: maild did not take %s: %s"):format(tostring(req.type),
-            tostring(reply and reply.why or why)))
+  for _, req in ipairs(outbox) do
+    if #rest == 0 then
+      list[#list + 1] = req
+      if #list > 1 and not sys.fits(list) then rest[1], list[#list] = req, nil end
+    else
+      rest[#rest + 1] = req
     end
   end
+
+  outbox = rest
+
+  win:ask(ASK_MAILD, list, function(refused, why)
+    if not refused then
+      print(("mail: %d requests not asked of maild: %s"):format(#list, tostring(why)))
+      return
+    end
+
+    for _, words in ipairs(refused) do print("mail: maild did not take " .. words) end
+  end, "maild")
 end
 
 --------------------------------------------------------------------------
@@ -557,12 +595,45 @@ function key(c)
     return true
   end
 
+  -- **Mail's keys are Control's** (`docs/mailrework.md` R3, decision 7):
+  -- shown beside each command in the right button's menu, and not in
+  -- Shortcuts, which lists the desktop's keys. Control and a letter is one
+  -- byte; with Shift as well it is the letter and both modifiers
+  -- (`hal/keys.c`), so Control-R and Control-Shift-R are two keys.
+  local cs = keys.CTRL | keys.SHIFT
+  local function ctrl_shift(letter) return mods == cs and k == letter:byte() end
+
   if c == 2 or (k == 98 and mods & keys.CTRL ~= 0) then
     sidebar = not sidebar
-  elseif k == keys.DOWN then
-    move_choice(1)
-  elseif k == keys.UP then
-    move_choice(-1)
+  elseif c == 14 then
+    write_new()
+  elseif c == 18 then
+    if chosen_row() and not several() then write_answer("reply") end
+  elseif ctrl_shift("r") then
+    if chosen_row() and not several() then write_answer("replyall") end
+  elseif ctrl_shift("f") then
+    if chosen_row() and not several() then write_answer("forward") end
+  elseif ctrl_shift("u") then
+    flag_chosen("seen")
+  elseif ctrl_shift("l") then
+    flag_chosen("flagged")
+  elseif ctrl_shift("a") then
+    take_away("archive")
+  elseif ctrl_shift("j") then
+    local row = chosen_row()
+
+    take_away(row and row.box and row.box.use == "junk" and "notjunk" or "junk")
+  elseif ctrl_shift("m") then
+    menu_at((sidebar and SIDE_W or 0) + 24, L.head + 86, move_items(), "move")
+  elseif c == 6 then
+    search_focused = true
+    print("mail: search focused")
+  elseif c == 1 then
+    choose_every()                  -- Control-A, when it comes as a key
+  elseif k == keys.DOWN and (mods & ~keys.SHIFT) == 0 then
+    move_choice(1, mods)
+  elseif k == keys.UP and (mods & ~keys.SHIFT) == 0 then
+    move_choice(-1, mods)
   elseif k == keys.DELETE or k == 8 or k == 127 then
     take_away("delete")
   elseif k == keys.PAGEDOWN or k == 32 then
@@ -701,6 +772,7 @@ link_held = nil
 
 function release(x, y)
   if pk.release(x, y) then return true end
+  if release_rows() then return true end
 
   if link_held then
     local url = link_held
@@ -743,14 +815,8 @@ do
     ask{ type = "sync" }
     said = "Getting mail\u{2026}"
   end)
-  act("flag", "Flag", true, function()
-    local row = chosen_row()
-    if row then set_flag(row, "flagged", not facts_of(row).flagged) end
-  end)
-  act("read", "Mark as Read", true, function()
-    local row = chosen_row()
-    if row then set_flag(row, "seen", not facts_of(row).seen) end
-  end)
+  act("flag", "Flag", true, function() flag_chosen("flagged") end)
+  act("read", "Mark as Read", true, function() flag_chosen("seen") end)
   act("archive", "Archive", true, function() take_away("archive") end)
   act("delete", "Delete", true, function() take_away("delete") end)
 end
@@ -780,6 +846,17 @@ win:publish_controls(function()
 
   for _, e in ipairs(ui.menu_controls("more", controls.dots.items())) do out[#out + 1] = e end
 
+  -- The right button's menu on what is chosen, and Move To's mailboxes, by
+  -- name (`docs/mailrework.md` R3): `menu/message/Junk`,
+  -- `menu/Move To/Archive`. Choose Every Message is Control-A's.
+  if not sheet then
+    for _, e in ipairs(ui.menu_controls("message", message_items())) do out[#out + 1] = e end
+    for _, e in ipairs(ui.menu_controls("Move To", move_items())) do out[#out + 1] = e end
+
+    out[#out + 1] = { kind = "button", label = "Choose Every Message", press = function() choose_every() end }
+    out[#out + 1] = { kind = "display", label = "Chosen", read = function() return tostring(picked:count()) end }
+  end
+
   out[#out + 1] = { kind = "field", label = "Search", read = function() return search.text end,
                     write = function(text)
                       search.text, query = text, text
@@ -790,7 +867,9 @@ win:publish_controls(function()
   return out
 end)
 
-function press(x, y)
+function press(x, y, mods)
+  list_held = nil                   -- a press on a row sets it again
+
   if sheet then
     if y < L.head then win:take_hold(x, y) else press_sheet(x, y) end
     return
@@ -843,13 +922,7 @@ function press(x, y)
 
     for _, r in ipairs(list_rows) do
       if pk.inside(r, x, y) then
-        choose(r.path)
-
-        -- A draft is written on, not read.
-        local row = chosen_row()
-
-        if row and row.box.use == "drafts" then write_draft(row) end
-
+        press_row(r, x, y, mods)
         return
       end
     end
@@ -951,18 +1024,20 @@ function look()
       current = { account = a, box = b }
 
       -- Its rows again, against the accounts as they are now, when any of
-      -- the folders it gathers changed.
+      -- the folders it gathers changed: listed on the worker, and compared
+      -- when they come back.
       local was = listing
 
-      read_rows(true)
+      read_rows(true, function()
+        if listing ~= was then
+          said = ""
+          picked:keep(shown)
 
-      if listing ~= was then
-        said = ""
-
-        if chosen and not chosen_row() then
-          chosen, message = nil, nil
+          if chosen and not chosen_row() then
+            chosen, message = nil, nil
+          end
         end
-      end
+      end)
     end
   elseif accounts[1] then
     local inbox = box_for(accounts[1], "inbox") or accounts[1].boxes[1]
@@ -999,7 +1074,8 @@ dirty = false
 while win.running do
   -- A composer open is typed in, so the wait is short: its keys are read
   -- here, after this window's.
-  local reply = wmproto.poll(win.handle, (dirty or fetching or #composers > 0) and 1 or 12)
+  local reply = wmproto.poll(win.handle, (dirty or fetching or #composers > 0
+                                          or (win.soon_list and #win.soon_list > 0)) and 1 or 12)
 
   if not reply then break end
 
@@ -1032,8 +1108,39 @@ while win.running do
       wheel(ev.x or 0, ev.y or 0, ev.n or 0)
       dirty = true
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press"
+           and ev.button == "right" then
+      -- The right button (R3): a message's menu over the list, a mailbox's
+      -- over the column.
+      if not sheet and (context_on_list(ev.x or 0, ev.y or 0) or context_on_side(ev.x or 0, ev.y or 0)) then
+        dirty = true
+      end
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "press"
            and ev.button ~= "right" then
-      press(ev.x or 0, ev.y or 0)
+      -- `mods`: Shift and Control, when the window manager says which are
+      -- held (`ui.SHIFT`, `ui.CTRL`).
+      press(ev.x or 0, ev.y or 0, ev.mods)
+      dirty = true
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and list_held then
+      if drag_rows(ev.x or 0, ev.y or 0) then dirty = true end
+    elseif ev.type == "selectall" then
+      -- Control-A, as the desktop sends it: the search's text when the
+      -- search has the keyboard, and every message otherwise.
+      if not sheet and not search_focused then
+        choose_every()
+        dirty = true
+      end
+    elseif ev.type == "drop" then
+      -- Messages dragged onto a mailbox in the column.
+      local took = false
+
+      if ev.kind == "mail" then
+        for _, r in ipairs(side_rows) do
+          if pk.inside(r, ev.x or 0, ev.y or 0) then took = dropped_on_box(ev.payload, r.account, r.box) end
+        end
+      end
+
+      pcall(ui.dropped, win, took)
+      list_held = nil
       dirty = true
     elseif ev.type == "mouse" and not ev.menu and ev.action == "release"
            and ev.button ~= "right" then
@@ -1067,6 +1174,25 @@ while win.running do
   end
 
   if step_fetch() then dirty = true end
+
+  -- What the kit was asked to do on this pass (`window:soon`): a worker's
+  -- job run in the window where there is no worker. `run` does this for a
+  -- window of views; this one runs its own loop.
+  if win.soon_list and #win.soon_list > 0 then
+    local list = win.soon_list
+
+    win.soon_list = {}
+
+    for _, fn in ipairs(list) do fn() end
+
+    dirty = true
+  end
+
+  -- A worker's answer taken in the poll (`win:ask`): the window drawn again.
+  if win.dirty then
+    win.dirty = false
+    dirty = true
+  end
 
   if dirty then
     dirty = false

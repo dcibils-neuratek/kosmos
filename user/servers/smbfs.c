@@ -116,6 +116,7 @@
 #include "kits/network/netclient.h"
 #include "kits/ssh/sftp_client.h"
 #include "sftpfs.h"
+#include "ftpfs.h"
 
 /*
  * **How long a server has to answer**: connecting, negotiating, signing in
@@ -216,8 +217,13 @@ struct sftp_ask;
 /* Which protocol a server is spoken to in (`docs/transfer.md` T3). */
 #define PROTO_SMB            0u
 #define PROTO_SFTP           1u
+#define PROTO_FTP            2u     /* ftp:// and ftps:// (T7) */
 #define SFTP_PREFIX          "sftp://"
 #define SFTP_PORT           22u
+#define FTP_PREFIX           "ftp://"
+#define FTPS_PREFIX          "ftps://"
+#define FTP_PORT            21u
+#define FTPS_PORT          990u     /* implicit TLS; any other port is explicit */
 
 /*
  * **A share connected on a server's session** (N6): its tree, which the
@@ -371,9 +377,23 @@ struct server {
      * account starts in; what is asked of it and not yet answered; and the
      * server's own words for the last thing it refused.
      */
-    uint32_t proto;                 /* PROTO_SMB or PROTO_SFTP */
-    struct sftpfs *sftp;
+    uint32_t proto;                 /* PROTO_SMB, PROTO_SFTP or PROTO_FTP */
+    void    *rs;                    /* the remote session: sftpfs's or ftpfs's, by `proto` */
     struct net_conn conn;
+
+    /*
+     * **FTP** (T7): how it is made secure (FTPFS_TLS_*), and its second
+     * connection - every listing and file crosses on a data connection of
+     * its own, to the control connection's address - which the waiter
+     * watches beside the first. `dwant` is 0 whenever there is nothing to
+     * wait for on it, closed or idle: a closed handle with a want is
+     * answered "over" at once, and the waiter would spin on it.
+     */
+    int      ftp_tls;
+    uint8_t  address[4];
+    struct net_conn dconn;
+    uint64_t dhandle;               /* __atomic */
+    uint32_t dwant;                 /* __atomic */
     char     secret[SHARE_SECRET_MAX + 1];
     bool     has_expect;
     uint8_t  expect[32];
@@ -462,24 +482,144 @@ static void close_handles(struct server *s);
 static void forget_share(struct server *s);
 
 /* SFTP's seam (the section before `answer`). */
-static void start_sftp(struct server *s);
+static void start_remote(struct server *s);
 static void sftp_settle(struct server *s);
 static void sftp_close(struct server *s);
 static bool sftp_folder_ask(struct folder *f);
 static bool sftp_handle_open(struct handle *f);
 static void sftp_read_more(struct held *h);
 
+/* Spoken to by SFTP or FTP, through the seam below rather than libsmb2. */
+static bool remote(const struct server *s)
+{
+    return s->proto != PROTO_SMB;
+}
+
+/*
+ * **One seam, two protocols** (T7). `sftpfs` and `ftpfs` answer the same
+ * questions in the same shapes, so the seam asks through these and never
+ * needs to know which is under it; only starting a conversation, and what
+ * a server is called, differ.
+ */
+#define RS_SFTP(s)  ((struct sftpfs *)(s)->rs)
+#define RS_FTP(s)   ((struct ftpfs *)(s)->rs)
+#define RC_SFTP(s)  ((const struct sftpfs *)(s)->rs)
+#define RC_FTP(s)   ((const struct ftpfs *)(s)->rs)
+#define R_ASK(s, name, ...) ((s)->proto == PROTO_FTP ? ftpfs_##name(RS_FTP(s), __VA_ARGS__) \
+                                                     : sftpfs_##name(RS_SFTP(s), __VA_ARGS__))
+#define R_SAY(s, name)      ((s)->proto == PROTO_FTP ? ftpfs_##name(RC_FTP(s)) \
+                                                     : sftpfs_##name(RC_SFTP(s)))
+
+static void r_pump(struct server *s)
+{
+    if (s->proto == PROTO_FTP) {
+        ftpfs_pump(RS_FTP(s));
+    } else {
+        sftpfs_pump(RS_SFTP(s));
+    }
+}
+
+static void r_free(struct server *s)
+{
+    if (s->proto == PROTO_FTP) {
+        ftpfs_free(RS_FTP(s));
+    } else {
+        sftpfs_free(RS_SFTP(s));
+    }
+}
+
+static void r_close(struct server *s, int handle)
+{
+    if (s->proto == PROTO_FTP) {
+        ftpfs_close(RS_FTP(s), handle);
+    } else {
+        sftpfs_close(RS_SFTP(s), handle);
+    }
+}
+
+static int            r_wants_out(const struct server *s) { return R_SAY(s, wants_out); }
+static int            r_phase(const struct server *s)     { return R_SAY(s, phase); }
+static int            r_ending(const struct server *s)    { return R_SAY(s, ending); }
+static const char    *r_why(const struct server *s)       { return R_SAY(s, why); }
+static const uint8_t *r_host_key(const struct server *s)  { return R_SAY(s, host_key); }
+static const char    *r_home(const struct server *s)      { return R_SAY(s, home); }
+static uint64_t       r_received(const struct server *s)  { return R_SAY(s, received); }
+static uint64_t       r_requests(const struct server *s)  { return R_SAY(s, requests); }
+static int            r_echo(struct server *s, void *cookie) { return R_ASK(s, echo, cookie); }
+
+static int r_list(struct server *s, const char *path, void *cookie)
+{
+    return R_ASK(s, list, path, cookie);
+}
+
+static int r_open_read(struct server *s, const char *path, void *cookie)
+{
+    return R_ASK(s, open_read, path, cookie);
+}
+
+static int r_read(struct server *s, int handle, uint64_t offset, uint8_t *dst, size_t n,
+                  void *cookie)
+{
+    return R_ASK(s, read, handle, offset, dst, n, cookie);
+}
+
+static int r_write(struct server *s, const char *path, uint32_t flags, uint64_t offset,
+                   const uint8_t *src, size_t n, void *cookie)
+{
+    return R_ASK(s, write, path, flags, offset, src, n, cookie);
+}
+
+static int r_remove(struct server *s, const char *path, int folder, void *cookie)
+{
+    return R_ASK(s, remove, path, folder, cookie);
+}
+
+static int r_mkdir(struct server *s, const char *path, void *cookie)
+{
+    return R_ASK(s, mkdir, path, cookie);
+}
+
+static int r_rename(struct server *s, const char *from, const char *to, int replace,
+                    void *cookie)
+{
+    return R_ASK(s, rename, from, to, replace, cookie);
+}
+
+/* What the protocol is called, in a sentence: "SFTP", "FTPS", "FTP". */
+static const char *proto_word(const struct server *s)
+{
+    if (s->proto == PROTO_SFTP) {
+        return "SFTP";
+    }
+
+    if (s->proto == PROTO_FTP) {
+        return s->rs != NULL && ftpfs_encrypted(RC_FTP(s)) ? "FTPS"
+               : s->ftp_tls != FTPFS_TLS_IF_OFFERED ? "FTPS" : "FTP";
+    }
+
+    return "SMB";
+}
+
+/* The address with its "sftp://", "ftp://" or "ftps://" taken off. */
+static const char *bare_address(const struct server *s)
+{
+    const char *a = s->pub.address;
+    const char *mark = strstr(a, "://");
+
+    return mark != NULL ? mark + 3 : a;
+}
+
 /* A connection there to ask things of, in whichever protocol. */
 static bool live(const struct server *s)
 {
-    return s->proto == PROTO_SFTP ? s->sftp != NULL : s->smb2 != NULL;
+    return remote(s) ? s->rs != NULL : s->smb2 != NULL;
 }
 
 /* Names compared as the server compares them: SMB ignores case, SFTP's
  * servers - a Unix's files - do not. */
 static bool name_is(const struct server *s, const char *a, const char *b)
 {
-    return s->proto == PROTO_SFTP ? strcmp(a, b) == 0 : strcasecmp(a, b) == 0;
+    return remote(s) ? strcmp(a, b) == 0 : strcasecmp(a, b) == 0;
 }
 
 /*------------------------------------------------------------------------
@@ -636,17 +776,25 @@ static void tell(const struct server *s)
     switch (s->pub.state) {
     case SHARE_STATE_ANSWERED:
     case SHARE_STATE_CONNECTED:
-        if (s->proto == PROTO_SFTP) {
+        if (remote(s)) {
             char fp[52];
 
             say_text(&line, s->pub.address);
-            say_text(&line, " answered - SFTP, its key ");
+            say_text(&line, " answered - ");
+            say_text(&line, proto_word(s));
 
             if (s->proved) {
-                sftpfs_fingerprint(s->host_key, fp);
+                if (s->proto == PROTO_FTP) {
+                    ftpfs_fingerprint(s->host_key, fp);
+                } else {
+                    sftpfs_fingerprint(s->host_key, fp);
+                }
+
+                say_text(&line, ", its key ");
                 say_text(&line, fp);
             } else {
-                say_text(&line, "not proved");
+                say_text(&line, s->proto == PROTO_FTP ? ", in the clear"
+                                                       : ", its key not proved");
             }
 
             if (s->pub.state == SHARE_STATE_CONNECTED) {
@@ -864,7 +1012,7 @@ static void server_free(struct server *s)
  * its own callbacks - those only decide, and this runs after. */
 static void server_close(struct server *s)
 {
-    if (s->sftp != NULL) {
+    if (s->rs != NULL) {
         sftp_close(s);
     }
 
@@ -1213,7 +1361,7 @@ static void settle(struct server *s, int serviced)
 {
     int round;
 
-    if (s->proto == PROTO_SFTP) {
+    if (remote(s)) {
         sftp_settle(s);
         return;
     }
@@ -1410,16 +1558,23 @@ static void waiter_main(unsigned long arg)
         struct message msg, out;
         uint32_t want = __atomic_load_n(&s->want, __ATOMIC_ACQUIRE);
         uint64_t handle = __atomic_load_n(&s->handle, __ATOMIC_ACQUIRE);
+        uint32_t dwant = __atomic_load_n(&s->dwant, __ATOMIC_ACQUIRE);
+        uint64_t dhandle = __atomic_load_n(&s->dhandle, __ATOMIC_ACQUIRE);
+        uint32_t got;
 
         /* An entry that wants nothing holds the place: a wait for the
-         * deadline and no more (`net.c`, `poll_ready`). */
+         * deadline and no more (`net.c`, `poll_ready`). The second is FTP's
+         * data connection (T7), and holds the place everywhere else. */
         s->poll_set[0].handle = handle;
         s->poll_set[0].want   = handle != 0 ? want : 0;
         s->poll_set[0].got    = 0;
+        s->poll_set[1].handle = dhandle;
+        s->poll_set[1].want   = dhandle != 0 ? dwant : 0;
+        s->poll_set[1].got    = 0;
 
         memset(&req, 0, sizeof(req));
         req.op         = NET_OP_POLL;
-        req.length     = 1;
+        req.length     = 2;
         req.wait_ticks = (uint32_t)(WAITER_SECONDS * tick_hz);
 
         memset(&msg, 0, sizeof(msg));
@@ -1433,8 +1588,16 @@ static void waiter_main(unsigned long arg)
 
         memcpy(&rep, out.data, sizeof(rep));
 
-        if (rep.status == NET_OK && rep.ready > 0 && s->poll_set[0].got != 0) {
-            if (waiter_call(s, SAID_EVENT, s->poll_set[0].got, NULL) != 0) {
+        got = s->poll_set[0].got;
+
+        /* The data connection's news is FTP's to read; what SMB is told
+         * stays its own connection's. */
+        if (s->poll_set[1].got != 0 && got == 0) {
+            got = NET_WANT_READ;
+        }
+
+        if (rep.status == NET_OK && rep.ready > 0 && got != 0) {
+            if (waiter_call(s, SAID_EVENT, got, NULL) != 0) {
                 break;
             }
         }
@@ -1514,8 +1677,8 @@ static uint32_t from_waiter(struct server *s, uint32_t said, uint32_t what,
 
         memcpy(s->resolved, data, 4);
 
-        if (s->proto == PROTO_SFTP) {
-            start_sftp(s);
+        if (remote(s)) {
+            start_remote(s);
             return __atomic_load_n(&s->stop, __ATOMIC_ACQUIRE) != 0 ? 1u : 0u;
         }
 
@@ -1526,7 +1689,7 @@ static uint32_t from_waiter(struct server *s, uint32_t said, uint32_t what,
         return __atomic_load_n(&s->stop, __ATOMIC_ACQUIRE) != 0 ? 1u : 0u;
     }
 
-    if (said == SAID_EVENT && s->proto == PROTO_SFTP && s->sftp != NULL) {
+    if (said == SAID_EVENT && remote(s) && s->rs != NULL) {
         settle(s, 0);               /* read what came, send what waits */
     } else if (said == SAID_EVENT && s->smb2 != NULL) {
         int events = 0;
@@ -1638,8 +1801,8 @@ static bool nt_hash(const char *password, char out[40])
 static void begin(struct server *s)
 {
     if (!s->by_name) {
-        if (s->proto == PROTO_SFTP) {
-            start_sftp(s);
+        if (remote(s)) {
+            start_remote(s);
         } else {
             start_smb(s);
         }
@@ -1846,14 +2009,34 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
     char host[SHARE_ADDRESS_MAX];
     uint32_t port;
     bool by_name;
-    bool sftp;
+    bool sftp, ftp, ftps;
 
     field(address, sizeof(address), ask->address, sizeof(ask->address));
 
     /* "sftp://host[:port]": the same server record, spoken to by SFTP. */
     sftp = strncmp(address, SFTP_PREFIX, strlen(SFTP_PREFIX)) == 0;
 
-    if (sftp) {
+    /* "ftp://" and "ftps://" (T7): by FTP, made secure if it can be, or
+     * must be. Spoken to through the same seam as SFTP. */
+    ftp  = strncmp(address, FTP_PREFIX, strlen(FTP_PREFIX)) == 0;
+    ftps = strncmp(address, FTPS_PREFIX, strlen(FTPS_PREFIX)) == 0;
+
+    if (ftp || ftps) {
+        const char *rest = address + strlen(ftps ? FTPS_PREFIX : FTP_PREFIX);
+
+        if (!parse_address(rest, host, sizeof(host), &port, &by_name)) {
+            refuse(rep, SHARE_ERR_ADDRESS, ftps
+                   ? "that is not an address: ftps:// and a name or four numbers, "
+                     "and a port after a colon if it is not 990"
+                   : "that is not an address: ftp:// and a name or four numbers, "
+                     "and a port after a colon if it is not 21");
+            return;
+        }
+
+        if (strchr(rest, ':') == NULL) {
+            port = ftps ? FTPS_PORT : FTP_PORT;
+        }
+    } else if (sftp) {
         const char *rest = address + strlen(SFTP_PREFIX);
 
         if (!parse_address(rest, host, sizeof(host), &port, &by_name)) {
@@ -1879,7 +2062,7 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
     }
 
     /* No account: the one the keyring keeps for this address, if any. */
-    if (!sftp && !probe && ask->account[0] == '\0') {
+    if (!sftp && !ftp && !ftps && !probe && ask->account[0] == '\0') {
         static struct key_talk k;
 
         if (!key_account_for(&k, address, ask->account)) {
@@ -1896,7 +2079,8 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
      * signed into, as the same account, is asked for the share with a
      * TREE_CONNECT, and nothing else - no password is asked for or used.
      */
-    if (was != NULL && was->pub.state == SHARE_STATE_CONNECTED && !probe && !sftp) {
+    if (was != NULL && was->pub.state == SHARE_STATE_CONNECTED && !probe && !sftp
+        && !ftp && !ftps) {
         char account[SHARE_ACCOUNT_MAX], share[SHARE_NAME_MAX];
         struct tree *t;
 
@@ -1974,7 +2158,9 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
     s->by_name = by_name;
     s->probe = probe;
     s->pub.probe = probe ? 1u : 0u;
-    s->proto = sftp ? PROTO_SFTP : PROTO_SMB;
+    s->proto = sftp ? PROTO_SFTP : (ftp || ftps) ? PROTO_FTP : PROTO_SMB;
+    s->ftp_tls = !ftps ? FTPFS_TLS_IF_OFFERED
+                 : port == FTPS_PORT ? FTPFS_TLS_IMPLICIT : FTPFS_TLS_EXPLICIT;
 
     /*
      * **SFTP's server** (T3): named as it was typed - SSH says nothing of
@@ -1983,12 +2169,13 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
      * into again; the key, if the caller gave one, is the one it must
      * prove (all zeros: none, and KEY says what it did prove).
      */
-    if (sftp) {
+    if (sftp || ftp || ftps) {
         static const uint8_t none[32];
 
         copy(s->pub.name, sizeof(s->pub.name), host);
-        s->pub.signing = 1;
-        s->pub.sealing = 1;
+        /* FTP is sealed once TLS is up, which its conversation says. */
+        s->pub.signing = s->proto == PROTO_FTP ? 0u : 1u;
+        s->pub.sealing = s->proto == PROTO_FTP ? 0u : 1u;
         s->has_expect = memcmp(ask->host_key, none, sizeof(none)) != 0;
         memcpy(s->expect, ask->host_key, sizeof(s->expect));
 
@@ -1997,11 +2184,18 @@ static void ask_server(struct disk_request *req, struct disk_reply *rep,
                   sizeof(ask->account));
             field(s->secret, sizeof(s->secret), ask->password, sizeof(ask->password));
 
-            if (s->secret[0] == '\0') {
+            /* FTP's guests: no account is `anonymous`, and needs no password. */
+            if (s->proto == PROTO_FTP && s->pub.account[0] == '\0') {
+                copy(s->pub.account, sizeof(s->pub.account), "anonymous");
+            }
+
+            if (s->secret[0] == '\0'
+                && !(s->proto == PROTO_FTP && strcmp(s->pub.account, "anonymous") == 0)) {
                 char why[SHARE_WHY_MAX];
 
                 snprintf(why, sizeof(why), "the password for %s at %s is needed: "
-                         "nothing is remembered for SFTP yet", s->pub.account, host);
+                         "nothing is remembered for %s yet", s->pub.account, host,
+                         s->proto == PROTO_FTP ? "FTP" : "SFTP");
                 server_free(s);
                 refuse(rep, SHARE_ERR_NOT_REMEMBERED, why);
                 return;
@@ -2305,14 +2499,14 @@ static void server_label(const struct server *s, char *out, size_t room)
             /* One computer by two protocols: told apart by the protocol,
              * "m700 (SFTP)" (`docs/transfer.md`); two of one name by one
              * protocol, by the address. */
-            if (o->proto != s->proto && s->proto == PROTO_SFTP) {
-                snprintf(out, room, "%s (SFTP)", named(s));
+            if (o->proto != s->proto && remote(s)) {
+                snprintf(out, room, "%s (%s)", named(s),
+                         s->proto == PROTO_FTP ? "FTP" : "SFTP");
             } else if (o->proto != s->proto) {
                 copy(out, room, named(s));
-            } else if (s->proto == PROTO_SFTP) {
+            } else if (remote(s)) {
                 /* Its address without "sftp://": a name in a path has no '/'. */
-                snprintf(out, room, "%s (%s)", named(s),
-                         s->pub.address + strlen(SFTP_PREFIX));
+                snprintf(out, room, "%s (%s)", named(s), bare_address(s));
             } else {
                 snprintf(out, room, "%s (%s)", named(s), s->pub.address);
             }
@@ -2383,7 +2577,7 @@ static uint32_t where_is(const char *path, struct where *w)
 
     /* SFTP's server has one tree, and its folder is that tree from `/`:
      * everything after its name is inside it (T3). */
-    if (w->s->proto == PROTO_SFTP) {
+    if (remote(w->s)) {
         w->tree = w->s->trees;
 
         if (w->tree == NULL) {
@@ -2469,8 +2663,8 @@ static void refused(struct server *s, int failed, uint32_t nt, const char *path,
 
     /* SFTP's refusals, as sftpfs's errors were turned into numbers here
      * (`sftp_errno`), with the server's own words when it gave some. */
-    if (s->proto == PROTO_SFTP) {
-        if (s->closing || s->sftp == NULL || failed == -ENETRESET) {
+    if (remote(s)) {
+        if (s->closing || s->rs == NULL || failed == -ENETRESET) {
             away(s, rp);
         } else if (failed == -ENOENT) {
             said(rp, DISK_ERR_KFS + 7, "no such file", "", "", "");
@@ -2480,8 +2674,8 @@ static void refused(struct server *s, int failed, uint32_t nt, const char *path,
             said(rp, DISK_ERR_DENIED, "%s does not let %s use %s", named(s),
                  s->pub.account, path);
         } else if (failed == -ENOSYS) {
-            said(rp, DISK_ERR_DENIED, "%s's SFTP server does not do that",
-                 named(s), "", "");
+            said(rp, DISK_ERR_DENIED, "%s's %s server does not do that",
+                 named(s), proto_word(s), "");
         } else {
             said(rp, DISK_ERR_DENIED, "%s refused it: %s", named(s),
                  s->said[0] != '\0' ? s->said : "it did not say why", "");
@@ -2643,7 +2837,7 @@ static bool folder_ask(struct folder *f)
         return true;
     }
 
-    if (s->proto == PROTO_SFTP) {
+    if (remote(s)) {
         return sftp_folder_ask(f);
     }
 
@@ -3098,7 +3292,7 @@ static void read_more(struct held *h)
     struct server *s = h->server;
     uint32_t most;
 
-    if (s->proto == PROTO_SFTP) {
+    if (remote(s)) {
         sftp_read_more(h);
         return;
     }
@@ -3205,7 +3399,7 @@ static bool handle_open(struct handle *f)
 {
     struct server *s = f->server;
 
-    if (s->proto == PROTO_SFTP) {
+    if (remote(s)) {
         return sftp_handle_open(f);
     }
 
@@ -3286,8 +3480,8 @@ static void close_handles(struct server *s)
             (void)smb2_close_async(s->smb2, f->fh, handle_closed, NULL);
         }
 
-        if (f->sh >= 0 && s->sftp != NULL) {
-            sftpfs_close(s->sftp, f->sh);
+        if (f->sh >= 0 && s->rs != NULL) {
+            r_close(s, f->sh);
         }
 
         f->sh = -1;
@@ -3325,8 +3519,8 @@ static bool handles_idle(struct server *s, uint64_t now)
             queued = true;
         }
 
-        if (f->sh >= 0 && s->sftp != NULL && !s->closing) {
-            sftpfs_close(s->sftp, f->sh);
+        if (f->sh >= 0 && s->rs != NULL && !s->closing) {
+            r_close(s, f->sh);
             queued = true;
         }
 
@@ -3697,9 +3891,10 @@ static void shares_page(struct disk_request *req, struct disk_reply *rep)
         return;
     }
 
-    if (s->proto == PROTO_SFTP) {
-        refuse(rep, SHARE_ERR_NO_LIST, "an SFTP server has no shares: its folder is "
-               "its whole tree");
+    if (remote(s)) {
+        refuse(rep, SHARE_ERR_NO_LIST, s->proto == PROTO_FTP
+               ? "an FTP server has no shares: its folder is its whole tree"
+               : "an SFTP server has no shares: its folder is its whole tree");
         return;
     }
 
@@ -4100,6 +4295,73 @@ static long wire_read(void *ctx, uint8_t *bytes, size_t n)
     return net_client_read(&s->conn, bytes, n);
 }
 
+/* The wire under ftpfs (T7): the control connection and the data one. */
+static long ftp_write(void *ctx, int slot, const uint8_t *bytes, size_t n)
+{
+    struct server *s = ctx;
+
+    return net_client_write(slot == FTPFS_DATA ? &s->dconn : &s->conn, bytes, n);
+}
+
+static long ftp_read(void *ctx, int slot, uint8_t *bytes, size_t n)
+{
+    struct server *s = ctx;
+
+    return net_client_read(slot == FTPFS_DATA ? &s->dconn : &s->conn, bytes, n);
+}
+
+/* A data connection, always to the address the control connection went to
+ * - never the one a `PASV` answer names. */
+static int ftp_open(void *ctx, uint16_t port)
+{
+    struct server *s = ctx;
+
+    if (s->dconn.handle != 0) {
+        net_client_close(&s->dconn);
+    }
+
+    memset(&s->dconn, 0, sizeof(s->dconn));
+
+    if (net_client_connect(&s->dconn, s->address, port) != NET_OK) {
+        memset(&s->dconn, 0, sizeof(s->dconn));
+        return -1;
+    }
+
+    return 0;
+}
+
+static void ftp_shutdown(void *ctx)
+{
+    struct server *s = ctx;
+
+    if (s->dconn.handle != 0) {
+        net_client_shutdown(&s->dconn);
+    }
+}
+
+static void ftp_close(void *ctx)
+{
+    struct server *s = ctx;
+
+    /* The waiter stops watching it before the handle means nothing. */
+    __atomic_store_n(&s->dwant, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&s->dhandle, 0u, __ATOMIC_RELEASE);
+
+    if (s->dconn.handle != 0) {
+        net_client_close(&s->dconn);
+    }
+
+    memset(&s->dconn, 0, sizeof(s->dconn));
+}
+
+static uint64_t ftp_now(void *ctx)
+{
+    struct sysinfo info;
+
+    (void)ctx;
+    return kosmos_sysinfo(&info) == 0 ? info.epoch : 0;
+}
+
 /* A listing answered: its names kept, as `folder_listed` keeps SMB's. */
 static void sftp_listed(struct folder *f, const struct sftpfs_result *r, int e)
 {
@@ -4275,9 +4537,11 @@ static void sftp_connected(struct server *s)
     s->heard = kosmos_ticks();
     s->pub.sign_ins++;
     s->pub.dialect = 0;
-    s->pub.signing = 1;
-    s->pub.sealing = 1;
-    copy(s->home, sizeof(s->home), sftpfs_home(s->sftp));
+    if (s->proto != PROTO_FTP) {    /* FTP's said by `sftp_settle` */
+        s->pub.signing = 1;
+        s->pub.sealing = 1;
+    }
+    copy(s->home, sizeof(s->home), r_home(s));
 
     /* Back, if it had gone (N5): the tries start from the first next time. */
     s->retrying = false;
@@ -4295,11 +4559,20 @@ static void sftp_connected(struct server *s)
 /* How the connection ended before it was signed in, in words. */
 static void sftp_refused_or_away(struct server *s)
 {
-    const char *why = sftpfs_why(s->sftp);
+    const char *why = r_why(s);
     char text[SHARE_WHY_MAX];
 
-    switch (sftpfs_ending(s->sftp)) {
+    switch (r_ending(s)) {
     case SFTPFS_REFUSED:
+        /* FTP refuses for more than the password - no TLS where ftps://
+         * asked for it, files it would not encrypt - so its own words. */
+        if (s->proto == PROTO_FTP) {
+            snprintf(text, sizeof(text), "%s refused the connection as %s: %s",
+                     named(s), s->pub.account, why);
+            become(s, SHARE_STATE_REFUSED, text);
+            return;
+        }
+
         snprintf(text, sizeof(text), "%s refused the account %s: the name or the "
                  "password is wrong", named(s), s->pub.account);
         become(s, SHARE_STATE_REFUSED, text);
@@ -4339,29 +4612,34 @@ static void sftp_settle(struct server *s)
 {
     unsigned round;
 
-    for (round = 0; round < 4 && s->sftp != NULL; round++) {
-        sftpfs_pump(s->sftp);
+    for (round = 0; round < 4 && s->rs != NULL; round++) {
+        r_pump(s);
 
-        if (s->sftp == NULL || !sftp_after(s)) {
+        if (s->rs == NULL || !sftp_after(s)) {
             break;
         }
     }
 
-    if (s->sftp == NULL) {
+    if (s->rs == NULL) {
         return;
     }
 
-    if (sftpfs_received(s->sftp) != s->received) {
-        s->received = sftpfs_received(s->sftp);
+    if (r_received(s) != s->received) {
+        s->received = r_received(s);
         s->heard = kosmos_ticks();
     }
 
-    if (!s->proved && sftpfs_host_key(s->sftp) != NULL) {
-        memcpy(s->host_key, sftpfs_host_key(s->sftp), sizeof(s->host_key));
+    if (!s->proved && r_host_key(s) != NULL) {
+        memcpy(s->host_key, r_host_key(s), sizeof(s->host_key));
         s->proved = true;
     }
 
-    switch (sftpfs_phase(s->sftp)) {
+    /* FTP's conversation, encrypted or in the clear: what STATUS says. */
+    if (s->proto == PROTO_FTP) {
+        s->pub.signing = s->pub.sealing = ftpfs_encrypted(RS_FTP(s)) ? 1u : 0u;
+    }
+
+    switch (r_phase(s)) {
     case SFTPFS_PROVED:
         /* A probe has its answer once the key is proved: no password. */
         if (s->probe && !s->settled) {
@@ -4385,7 +4663,7 @@ static void sftp_settle(struct server *s)
             s->settled = true;
             sftp_refused_or_away(s);
         } else if (s->pub.state == SHARE_STATE_CONNECTED) {
-            away_because(s, sftpfs_why(s->sftp), true);
+            away_because(s, r_why(s), true);
         }
 
         tell(s);
@@ -4398,8 +4676,23 @@ static void sftp_settle(struct server *s)
 
     __atomic_store_n(&s->handle, s->conn.handle, __ATOMIC_RELEASE);
     __atomic_store_n(&s->want, NET_WANT_READ
-                     | (sftpfs_wants_out(s->sftp) ? NET_WANT_WRITE : 0u),
+                     | (r_wants_out(s) ? NET_WANT_WRITE : 0u),
                      __ATOMIC_RELEASE);
+
+    /* FTP's data connection, watched only while something moves on it. */
+    if (s->proto == PROTO_FTP) {
+        const struct ftpfs *fs = RS_FTP(s);
+        uint32_t dwant = 0;
+
+        if (ftpfs_data_open(fs) && s->dconn.handle != 0) {
+            dwant = (ftpfs_data_wants_in(fs) ? NET_WANT_READ : 0u)
+                    | (ftpfs_data_wants_out(fs) ? NET_WANT_WRITE : 0u);
+        }
+
+        __atomic_store_n(&s->dhandle, dwant != 0 ? s->dconn.handle : 0u,
+                         __ATOMIC_RELEASE);
+        __atomic_store_n(&s->dwant, dwant, __ATOMIC_RELEASE);
+    }
 }
 
 /* Four numbers, as the address was typed. */
@@ -4421,11 +4714,11 @@ static bool numbers_of(const char *host, uint8_t out[4])
 }
 
 /* The connection opened and the conversation begun, on a server whose
- * address is numbers - typed so, or looked up by the waiter. */
-static void start_sftp(struct server *s)
+ * address is numbers - typed so, or looked up by the waiter: SFTP's
+ * (T3), or FTP's (T7). */
+static void start_remote(struct server *s)
 {
     struct sftpfs_hooks hooks = { s, sftp_done };
-    struct sftpfs_wire wire = { s, wire_write, wire_read };
     uint8_t address[4], seed[32];
     uint32_t r;
     char why[SHARE_WHY_MAX];
@@ -4439,7 +4732,11 @@ static void start_sftp(struct server *s)
         return;
     }
 
+    memcpy(s->address, address, 4);
     memset(&s->conn, 0, sizeof(s->conn));
+    memset(&s->dconn, 0, sizeof(s->dconn));
+    __atomic_store_n(&s->dwant, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&s->dhandle, 0u, __ATOMIC_RELEASE);
     r = net_client_connect(&s->conn, address, (uint16_t)s->port);
 
     if (r != NET_OK) {
@@ -4458,18 +4755,27 @@ static void start_sftp(struct server *s)
         return;
     }
 
-    if (kosmos_entropy(seed, sizeof(seed)) != (long)sizeof(seed)) {
-        net_client_close(&s->conn);
-        s->settled = true;
-        become(s, SHARE_STATE_REFUSED, "no randomness for the keys");
-        server_close(s);
-        return;
+    if (s->proto == PROTO_FTP) {
+        struct ftpfs_net wire = { s, ftp_write, ftp_read, ftp_open, ftp_shutdown,
+                                  ftp_close, ftp_now };
+
+        s->rs = ftpfs_new(&hooks, &wire, s->host, s->ftp_tls);
+    } else {
+        struct sftpfs_wire wire = { s, wire_write, wire_read };
+
+        if (kosmos_entropy(seed, sizeof(seed)) != (long)sizeof(seed)) {
+            net_client_close(&s->conn);
+            s->settled = true;
+            become(s, SHARE_STATE_REFUSED, "no randomness for the keys");
+            server_close(s);
+            return;
+        }
+
+        s->rs = sftpfs_new(&hooks, &wire, seed);
+        memset(seed, 0, sizeof(seed));
     }
 
-    s->sftp = sftpfs_new(&hooks, &wire, seed);
-    memset(seed, 0, sizeof(seed));
-
-    if (s->sftp == NULL) {
+    if (s->rs == NULL) {
         net_client_close(&s->conn);
         s->settled = true;
         become(s, SHARE_STATE_REFUSED, "no memory for the conversation");
@@ -4478,8 +4784,15 @@ static void start_sftp(struct server *s)
     }
 
     s->closing = false;
-    sftpfs_begin(s->sftp, s->pub.account, s->secret, strlen(s->secret), NULL,
-                 s->has_expect ? s->expect : NULL, s->probe);
+
+    if (s->proto == PROTO_FTP) {
+        ftpfs_begin(RS_FTP(s), s->pub.account, s->secret, strlen(s->secret),
+                    s->has_expect ? s->expect : NULL, s->probe);
+    } else {
+        sftpfs_begin(RS_SFTP(s), s->pub.account, s->secret, strlen(s->secret), NULL,
+                     s->has_expect ? s->expect : NULL, s->probe);
+    }
+
     sftp_settle(s);
 }
 
@@ -4493,11 +4806,11 @@ static void sftp_close(struct server *s)
     struct tree *t;
 
     s->closing = true;
-    s->sent_before += sftpfs_requests(s->sftp);
+    s->sent_before += r_requests(s);
 
     for (f = s->handles; f != NULL; f = f->next) {
         if (f->sh >= 0) {
-            sftpfs_close(s->sftp, f->sh);
+            r_close(s, f->sh);
             f->sh = -1;
         }
 
@@ -4510,10 +4823,14 @@ static void sftp_close(struct server *s)
         }
     }
 
-    sftpfs_free(s->sftp);
-    s->sftp = NULL;
+    r_free(s);                      /* ftpfs lets its data connection go */
+    s->rs = NULL;
     net_client_close(&s->conn);
     memset(&s->conn, 0, sizeof(s->conn));
+
+    if (s->dconn.handle != 0) {
+        ftp_close(s);
+    }
 
     for (a = s->asks; a != NULL; a = next) {
         next = a->next;
@@ -4558,7 +4875,7 @@ static bool sftp_folder_ask(struct folder *f)
     char path[DISK_PATH_MAX + 1];
     struct sftp_ask *a;
 
-    if (s->sftp == NULL || s->closing || s->pub.state != SHARE_STATE_CONNECTED) {
+    if (s->rs == NULL || s->closing || s->pub.state != SHARE_STATE_CONNECTED) {
         f->asking = f->deferred = false;
         return false;
     }
@@ -4572,7 +4889,7 @@ static bool sftp_folder_ask(struct folder *f)
     remote_path(f->path, path, sizeof(path));
     f->asked = kosmos_ticks();
 
-    if (sftpfs_list(s->sftp, path, a) != 0) {
+    if (r_list(s, path, a) != 0) {
         ask_end(a);
         f->asking = false;
         return false;
@@ -4592,7 +4909,7 @@ static bool sftp_handle_open(struct handle *f)
     char path[DISK_PATH_MAX + 1];
     struct sftp_ask *a;
 
-    if (s->sftp == NULL || s->closing) {
+    if (s->rs == NULL || s->closing) {
         return false;
     }
 
@@ -4604,7 +4921,7 @@ static bool sftp_handle_open(struct handle *f)
 
     remote_path(f->path, path, sizeof(path));
 
-    if (sftpfs_open_read(s->sftp, path, a) != 0) {
+    if (r_open_read(s, path, a) != 0) {
         ask_end(a);
         return false;
     }
@@ -4622,7 +4939,7 @@ static void sftp_read_more(struct held *h)
     uint8_t *to;
     int rc;
 
-    if (s->sftp == NULL || s->closing || h->failed != 0 || h->in_flight != 0
+    if (s->rs == NULL || s->closing || h->failed != 0 || h->in_flight != 0
         || h->issued >= h->want) {
         return;
     }
@@ -4635,7 +4952,7 @@ static void sftp_read_more(struct held *h)
         return;
     }
 
-    rc = sftpfs_read(s->sftp, h->handle->sh, h->req.offset + h->issued, to,
+    rc = r_read(s, h->handle->sh, h->req.offset + h->issued, to,
                      (size_t)(h->want - h->issued), a);
 
     if (rc != 0) {
@@ -4711,7 +5028,7 @@ static void sftp_change_next(struct held *h)
     struct sftp_ask *a;
     int rc = 0;
 
-    if (s->sftp == NULL || s->closing) {
+    if (s->rs == NULL || s->closing) {
         if (h->failed == 0) {
             h->failed = -ENETRESET;
         }
@@ -4763,20 +5080,20 @@ static void sftp_change_next(struct held *h)
             offset = rq->offset;
         }
 
-        rc = sftpfs_write(s->sftp, h->rfrom, flags, offset, src, n, a);
+        rc = r_write(s, h->rfrom, flags, offset, src, n, a);
         break;
     }
 
     case DISK_OP_DELETE:
-        rc = sftpfs_remove(s->sftp, h->rfrom, h->step == 1, a);
+        rc = r_remove(s, h->rfrom, h->step == 1, a);
         break;
 
     case DISK_OP_RENAME:
-        rc = sftpfs_rename(s->sftp, h->rfrom, h->rto, 1, a);
+        rc = r_rename(s, h->rfrom, h->rto, 1, a);
         break;
 
     case DISK_OP_MKDIR:
-        rc = sftpfs_mkdir(s->sftp, h->rfrom, a);
+        rc = r_mkdir(s, h->rfrom, a);
         break;
 
     default:
@@ -4811,7 +5128,7 @@ static bool sftp_change(const struct disk_request *rq, const struct where *w,
 
     if (rq->op == DISK_OP_SETATTR) {
         said(rp, DISK_ERR_BAD_OP, "%s keeps its files' attributes itself: setting "
-             "one over SFTP is not done yet", label, "", "");
+             "one over %s is not done yet", label, proto_word(s), "");
         return false;
     }
 
@@ -4926,14 +5243,14 @@ static void sftp_super(struct server *s, struct disk_reply *rp)
     su->sector_size = 512;
     su->block_size = 4096;
     su->free_known = 0;
-    snprintf(su->where, sizeof(su->where), "%s, over SFTP", named(s));
+    snprintf(su->where, sizeof(su->where), "%s, over %s", named(s), proto_word(s));
 }
 
 static bool sftp_echo(struct server *s)
 {
     struct sftp_ask *a;
 
-    if (s->sftp == NULL) {
+    if (s->rs == NULL) {
         return false;
     }
 
@@ -4943,7 +5260,7 @@ static bool sftp_echo(struct server *s)
         return false;
     }
 
-    if (sftpfs_echo(s->sftp, a) != 0) {
+    if (r_echo(s, a) != 0) {
         ask_end(a);
         return false;
     }
@@ -4962,15 +5279,38 @@ static void key_page(struct disk_request *req, struct disk_reply *rep)
     field(address, sizeof(address), ask->address, sizeof(ask->address));
     s = server_find(address);
 
-    if (s == NULL || s->proto != PROTO_SFTP || !s->proved) {
+    /*
+     * An FTP server answers too, once it has said whether it speaks TLS
+     * (T7): "tls" and its certificate's key, hashed, or "none" - in the
+     * clear, so the window can say so before a password is typed
+     * (`transfer.md`, decision 5).
+     */
+    if (s != NULL && s->proto == PROTO_FTP && !s->proved
+        && (s->pub.state == SHARE_STATE_ANSWERED || s->pub.state == SHARE_STATE_CONNECTED)) {
+        memset(out, 0, sizeof(*out));
+        copy(out->algorithm, sizeof(out->algorithm), "none");
+        copy(out->home, sizeof(out->home), s->home);
+        rep->error = DISK_OK;
+        rep->length = (uint32_t)sizeof(*out);
+        return;
+    }
+
+    if (s == NULL || !remote(s) || !s->proved) {
         refuse(rep, SHARE_ERR_UNKNOWN, "no key has been proved by that server");
         return;
     }
 
     memset(out, 0, sizeof(*out));
-    copy(out->algorithm, sizeof(out->algorithm), "ssh-ed25519");
+    copy(out->algorithm, sizeof(out->algorithm),
+         s->proto == PROTO_FTP ? "tls" : "ssh-ed25519");
     memcpy(out->key, s->host_key, sizeof(out->key));
-    sftpfs_fingerprint(s->host_key, out->fingerprint);
+
+    if (s->proto == PROTO_FTP) {
+        ftpfs_fingerprint(s->host_key, out->fingerprint);
+    } else {
+        sftpfs_fingerprint(s->host_key, out->fingerprint);
+    }
+
     copy(out->home, sizeof(out->home), s->home);
     rep->error = DISK_OK;
     rep->length = (uint32_t)sizeof(*out);
@@ -5023,7 +5363,7 @@ static bool files_op(const struct disk_request *rq, uint64_t sender, long *cap,
     case DISK_OP_SETATTR:
     case DISK_OP_FORMAT:
         /* An SFTP server is written to (T4). */
-        if (w.s != NULL && w.share && w.s->proto == PROTO_SFTP) {
+        if (w.s != NULL && w.share && remote(w.s)) {
             return sftp_change(rq, &w, sender, cap, rp);
         }
 
@@ -5082,13 +5422,13 @@ static bool files_op(const struct disk_request *rq, uint64_t sender, long *cap,
         rp->u.device = w.s->cost;
         rp->u.device.requests = w.s->sent_before
                                 + (w.s->smb2 != NULL ? w.s->smb2->message_id : 0)
-                                + (w.s->sftp != NULL ? sftpfs_requests(w.s->sftp) : 0);
+                                + (w.s->rs != NULL ? r_requests(w.s) : 0);
         return false;
 
     case DISK_OP_SUPER: {
         struct held *h;
 
-        if (w.s->proto == PROTO_SFTP) {
+        if (remote(w.s)) {
             sftp_super(w.s, rp);
             return false;
         }
@@ -5307,7 +5647,7 @@ static void echoed(struct smb2_context *smb2, int status, void *data,
 /* An ECHO, or SFTP's question with no other purpose: true when it went. */
 static bool echo_send(struct server *s)
 {
-    if (s->proto == PROTO_SFTP) {
+    if (remote(s)) {
         return sftp_echo(s);
     }
 
@@ -5319,8 +5659,8 @@ static bool took_connection(const struct server *s)
 {
     struct smb_link link;
 
-    if (s->proto == PROTO_SFTP) {
-        return s->sftp != NULL && sftpfs_received(s->sftp) > 0;
+    if (remote(s)) {
+        return s->rs != NULL && r_received(s) > 0;
     }
 
     return s->smb2 != NULL && smb_kit_link(smb2_get_fd(s->smb2), &link) && link.taken;
@@ -5446,7 +5786,7 @@ static void deadlines(void)
 
         if (busy(s) && now - s->serviced >= counter_hz) {
             s->serviced = now;
-            settle(s, s->proto == PROTO_SFTP ? 0 : smb2_service(s->smb2, 0));
+            settle(s, remote(s) ? 0 : smb2_service(s->smb2, 0));
         } else if (queued) {
             settle(s, 0);
         }

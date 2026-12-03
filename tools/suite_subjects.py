@@ -118,7 +118,7 @@ def suite(names, tier, subjects, why):
 # The machine itself: boots, processors, memory, the tests inside the kernel.
 # ---------------------------------------------------------------------------
 
-suite("host", "core", ["core", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
+suite("host", "core", ["core", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "kit:ftp", "files:tools/test_ftp.c", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
                        "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
                        "files:tools/test_wireguard.c", "files:tools/wgpeer/*", "files:tools/test_iwx.c",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
@@ -525,15 +525,21 @@ suite("x86-mail-8", "app", [MAIL],
       "run_mail.py --part 8: R0 timings, the index, conversations, Load Older, body")
 suite("x86-mail-9", "app", [MAIL, "lib:http.lua"],
       "run_mail.py --part 9: OAuth 2, XOAUTH2, a token refreshed")
+suite("x86-mail-10", "app", [MAIL, "lib:ui.lua"],
+      "run_mail.py --part 10: several chosen, Junk, 200 moved in one UID MOVE")
 suite("arm-mail-7 x86-mail-7", "app", [MAIL],
       "run_mail.py --part 7: POP3 over TLS and STLS, and maild keeping a POP3 account")
 suite("x86-maps", "app", ["app:maps", "kit:map", "lib:mapstyle.lua", "lib:tiles.lua", "server:tiles",
                           "program:tiles", "lib:themes.lua"],
       "run_maps.py: Maps' window, search and places, the world from a tile server, a stalled host")
-suite("x86-transfer", "core", [SMB, "kit:ssh", "program:cp", "lib:netshares.lua", "files:tools/run_transfer.py", "files:tools/test_netfs_peer.c"],
-      "run_transfer.py: SFTP under /Network - a write, a folder, a rename, a delete, copy jobs both ways, a cut copy resumed from its .part")
-suite("x86-irc", "app", ["kit:irc", "program:chatd", "app:chat", "files:tools/run_chat.py", "files:tools/ircpeer.py"],
+suite("x86-transfer", "core", [SMB, "kit:ssh", "kit:ftp", "program:cp", "lib:netshares.lua", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/run_transfer.py", "files:tools/test_netfs_peer.c"],
+      "run_transfer.py: SFTP, FTP and FTPS under /Network - a write, a folder, a rename, a delete, copy jobs both ways, a cut copy resumed from its .part, an FTPS key pinned")
+suite("x86-transfer-window", "app", ["app:transfer", "program:cp", SMB, "kit:ftp", "files:user/servers/ftpfs*", "lib:remotehosts.lua", "lib:knownhosts.lua", "files:tools/run_transfer.py", "files:tools/ftppeer.py"],
+      "run_transfer.py --window: Transfer's window - an FTP server without TLS said so, connected and saved, a download, an upload, Keep Both")
+suite("x86-irc", "app", ["kit:irc", "program:chatd", "app:chat", KEYRING, "files:tools/run_chat.py", "files:tools/ircpeer.py"],
       "run_chat.py: chatd against ircpeer - TLS, CAP 302, SASL, joins, a long line split, a mention, coming back after a drop, the history file")
+suite("x86-irc-window", "app", ["app:chat", "program:chatd", "kit:irc", KEYRING, "files:tools/run_chat.py", "files:tools/ircpeer.py"],
+      "run_chat.py --window: Chat's window - opens on its file, two networks, a pending line, banners, a second launch shows a path, a paste asked about, the irc door")
 suite("x86-ask", "core", [WM, "kit:thread", "lib:files.lua"],
       "run_ask.py: window:ask - a worker asleep while its window ticks and takes clicks, answers in done, a busy worker's window closed leaving no thread")
 suite("x86-tracker", "app", ["app:tracker", "lib:files.lua", "kit:thread"],

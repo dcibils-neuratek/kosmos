@@ -86,7 +86,7 @@ def fingerprint_of(hexkey):
 
 def lua_string(text):
     """`text` as a Lua string literal, whatever it holds."""
-    return '"' + "".join("\\%d" % b if b < 32 or b > 126 or b in (34, 92) else chr(b)
+    return '"' + "".join("\\%03d" % b if b < 32 or b > 126 or b in (34, 92) else chr(b)
                          for b in text.encode()) + '"'
 
 

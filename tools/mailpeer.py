@@ -155,6 +155,7 @@ class Peer:
         self.thrid = {}             # Message-ID -> X-GM-THRID
         self.oauth = None           # an OAuth provider, by start_oauth()
         self.sessions = []          # IMAP sessions open, for drop()
+        self.moves = []             # [(from, to, uids)] each UID MOVE, as asked
 
         for i, (name, use) in enumerate(BOXES):
             self.boxes[name] = Box(name, use, 1000 + i)
@@ -224,6 +225,15 @@ class Peer:
                 thread = 7001 if "trip" in mid else 7100 + i
                 self.thrid[mid.strip("<>")] = thread
                 self.deliver(box, (head + "\r\n" + text + "\r\n").encode(), ("\\Seen",))
+
+    def junk_box(self):
+        """A Junk mailbox, `\\Junk` by SPECIAL-USE, for Mail's Junk
+        (`docs/mailrework.md` R3). Not among BOXES, so the other parts'
+        mailboxes stay as they were."""
+        with self.lock:
+            if "Junk" not in self.boxes:
+                self.boxes["Junk"] = Box("Junk", "\\Junk", 1900)
+            return self.boxes["Junk"]
 
     def thrid_of(self, m):
         found = re.search(rb"(?im)^Message-ID:\s*<([^>]+)>", m["data"])
@@ -900,6 +910,8 @@ class Session:
             self.say(tag + " NO [TRYCREATE] no such mailbox")
             return
         dest, src, dst, gone = got
+        with self.peer.lock:
+            self.peer.moves.append((self.box.name, dest.name, [int(u) for u in src]))
         self.say("* OK [COPYUID %d %s %s] moved" % (dest.validity, ",".join(src), ",".join(dst)))
         for seq in sorted(gone, reverse=True):
             self.say("* %d EXPUNGE" % seq)
