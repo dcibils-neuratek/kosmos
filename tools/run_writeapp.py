@@ -22,6 +22,14 @@ zip; File, New from Template lists the system's five and one saved into
 `/Home/Templates/write`, and Letter chosen opens a new, untitled copy with
 the letter's text.
 
+**Spelling as it is typed** (`docs/office.md` O3): a misspelling typed is
+marked when a space ends it, the wave said with its word, paragraph and
+place; the right button on it offers suggestions and one replaces it; Add
+to Dictionary takes a wave away and holds in a new window; View turns
+checking off and on; a Spanish document marks an English word and not
+"canción"; and a key at the end of a hundred pages says what spelling cost
+it beside what the key cost.
+
 Usage: run_writeapp.py IMAGE
 """
 
@@ -117,6 +125,26 @@ print("tpl: listed " .. table.concat(names, ", ") .. ".")
 """
 
 
+# **Spelling** (`docs/office.md` O3): a Spanish document with an English
+# word in it, and a hundred pages of English with nothing wrong, for a key
+# typed at the end of them to be timed.
+SPELLDOCS = r"""
+local wd = use("/Kosmos/Libraries/writedoc.lua")
+local es = wd.new()
+es.language = "es"
+es.body = { { style = "Body", runs = { { text = "La canción del window." } } } }
+print("es" .. ":", wd.save("/Home/es.write", es))
+
+local long = wd.new()
+local text = ("The page on the screen is the page that prints, line for line, and "
+              .. "every word of it is checked as it is typed. "):rep(3)
+local body = {}
+for i = 1, 950 do body[i] = { style = "Body", runs = { { text = text } } } end
+long.body = body
+print("long" .. ":", wd.save("/Home/long.write", long))
+"""
+
+
 def kfs(*args):
     done = subprocess.run([HOST_LUA, "tools/kfs.lua", *args],
                           capture_output=True, text=True)
@@ -204,6 +232,251 @@ def bands(width, height, inked):
     return out
 
 
+def checks_spelling(guest, check, sw, sh):
+    """**Spelling as it is typed** (`docs/office.md` O3, `docs/write.md`).
+
+    A misspelled word typed gets its wave, said with its paragraph and where
+    it stands; the right button on it offers suggestions, and one chosen
+    replaces it. Add to Dictionary takes the wave away and holds in a new
+    window. View turns checking off and on. A Spanish document marks an
+    English word and not "canción". And a key at the end of a hundred pages
+    says what spelling cost it beside what the whole key cost.
+    """
+
+    def to_prompt():
+        # At the prompt with no desktop since, Ctrl-W q would type a stray
+        # "q" into it: the desktop is up only if it spoke after the prompt.
+        last = guest.seen.rfind(R.PROMPT)
+
+        if last >= 0 and not re.search(r"\nwm: ", guest.seen[last:]):
+            return
+
+        mark = len(guest.seen)
+        guest.proc.stdin.write(R.STOP_DESKTOP)
+        guest.proc.stdin.flush()
+        deadline = time.monotonic() + 20
+
+        while time.monotonic() < deadline and R.PROMPT not in guest.seen[mark:]:
+            guest._read_available()
+            time.sleep(0.2)
+
+    def found(pattern, since, seconds=30):
+        deadline = time.monotonic() + seconds
+
+        while time.monotonic() < deadline:
+            m = re.search(pattern, guest.seen[since:])
+
+            if m:
+                return m
+
+            time.sleep(0.1)
+            guest._read_available()
+
+        return None
+
+    def press(*names):
+        for n in names:
+            guest.sendkey(n)
+            time.sleep(0.05)
+
+    def press_at(wx, wy, x, y, button="left"):
+        guest.mouse_to(*R._to_tablet(wx + x, wy + y, sw, sh))
+        time.sleep(0.3)
+        guest.mouse_button(True, button)
+        time.sleep(0.15)
+        guest.mouse_button(False, button)
+        time.sleep(0.3)
+
+    def window(command, title):
+        to_prompt()
+        mark = len(guest.seen)
+        guest.type(command)
+        at = found(r"wm: window %s - Kosmos Write at (\d+),(\d+)" % re.escape(title), mark, 120)
+        shown = found(r"writer: %s, (\d+) pages? at" % re.escape(title), mark, 120)
+
+        if not at or not shown:
+            check(False, "spelling: %r did not open Write: %s" % (command, guest.seen[mark:][-800:]))
+            return None
+
+        time.sleep(1.0)
+        return int(at.group(1)), int(at.group(2)), int(shown.group(1)), mark
+
+    # The right button on a word's wave, and the item called `want` - or
+    # the last, with `want` None - chosen from the list it opens.
+    def right_press(wx, wy, word, since, want):
+        wave = found(r'writer: wave "%s", paragraph (\d+), at (\d+),(\d+) (\d+)x(\d+)'
+                     % re.escape(word), since, 30)
+
+        if not wave:
+            check(False, "spelling: no wave was drawn under %r" % word)
+            return None
+
+        x, y, w, h = (int(v) for v in wave.groups()[1:])
+        mark = len(guest.seen)
+        press_at(wx, wy, x + w // 2, y + h // 2, "right")
+        menu = found(r"writer: menu spelling at (\d+),(\d+)", mark, 15)
+        offers = found(r'writer: spelling offers for "%s": ([^\r\n]*)' % re.escape(word), mark, 15)
+
+        if not menu or not offers:
+            check(False, "spelling: the right button on %r opened no list: %s"
+                  % (word, guest.seen[mark:][-600:]))
+            return None
+
+        labels = offers.group(1).split(" | ")
+        i = len(labels) if want is None else (labels.index(want) + 1 if want in labels else None)
+
+        if i is None:
+            check(False, "spelling: %r was not among the suggestions for %r: %r"
+                  % (want, word, labels))
+            return None
+
+        mark = len(guest.seen)
+        press_at(wx, wy, int(menu.group(1)) + 40, int(menu.group(2)) + 4 + (i - 1) * 30 + 15)
+        return mark, labels
+
+    # ---- a misspelling typed, its wave, and a suggestion chosen ----
+    opened = window("wm writer", "Untitled")
+
+    if not opened:
+        return
+
+    wx, wy, _, start = opened
+    mark = len(guest.seen)
+    press(*letters("The quick brwn fox "))
+    spelled = found(r'writer: spelled "brwn" wrong in (\d+) us, waves (\d+) us, the key (\d+) us',
+                    mark, 30)
+    marked = found(r'writer: spelling paragraph 1 marks "brwn"', mark, 10)
+    check(spelled is not None and marked is not None,
+          "spelling: \"brwn\" typed and ended by a space was not marked: %s"
+          % "\n".join(re.findall(r"writer: spell.*", guest.seen[mark:])))
+
+    if spelled:
+        print("  spelling: a word ended and checked in %s us, waves %s us, the key %s us"
+              % spelled.groups())
+
+    chose = right_press(wx, wy, "brwn", mark, "brown")
+
+    if chose:
+        replaced = found(r'writer: spelling replaced "brwn" with "brown"', chose[0], 15)
+        clean = found(r"writer: spelling paragraph 1 marks nothing", chose[0], 15)
+        check(replaced is not None and clean is not None,
+              "spelling: \"brown\" chosen did not replace \"brwn\" and take its wave: %s"
+              % "\n".join(re.findall(r"writer: spell.*", guest.seen[chose[0]:])))
+        print("  spelling: offered for \"brwn\": %s" % ", ".join(chose[1]))
+
+    # ---- Add to Dictionary ----
+    # A suggestion chosen leaves the caret after the word it put in, as a
+    # word processor does: to the end before typing on.
+    mark = len(guest.seen)
+    press("ctrl-end", *letters(" Nebulix "))
+    check(found(r'writer: spelled "Nebulix" wrong', mark, 30) is not None,
+          "spelling: \"Nebulix\" was not marked")
+    chose = right_press(wx, wy, "Nebulix", mark, None)
+
+    if chose:
+        added = found(r'writer: spelling added "Nebulix"', chose[0], 15)
+        clean = found(r"writer: spelling paragraph 1 marks nothing", chose[0], 15)
+        kept = found(r'writer: spelling kept "Nebulix" in the person\'s words: (\S+)', chose[0], 30)
+        check(added is not None and clean is not None and kept is not None
+              and kept.group(1) == "yes",
+              "spelling: Add to Dictionary did not take \"Nebulix\"'s wave and keep it: %s"
+              % "\n".join(re.findall(r"writer: spell.*", guest.seen[chose[0]:])))
+
+    # ---- View: checking off, then on ----
+    view = found(r"writer: tool view at (\d+),(\d+) (\d+)x(\d+)", start, 5)
+
+    def view_item(i):
+        mark = len(guest.seen)
+        press_at(wx, wy, int(view.group(1)) + int(view.group(3)) // 2, int(view.group(2)) + 20)
+        menu = found(r"writer: menu view at (\d+),(\d+)", mark, 10)
+
+        if menu:
+            press_at(wx, wy, int(menu.group(1)) + 40, int(menu.group(2)) + 4 + (i - 1) * 30 + 15)
+
+        return mark
+
+    if view:
+        mark = view_item(2)
+        check(found(r"writer: spelling as you type off", mark, 10) is not None,
+              "spelling: View's Check Spelling as You Type did not turn it off")
+        mark = len(guest.seen)
+        press(*letters("teh "))
+        found(r"writer: \d+ words?, \d+ characters", mark, 15)
+        time.sleep(0.5)
+        check("writer: spelled" not in guest.seen[mark:],
+              "spelling: a word was checked with checking turned off")
+        mark = view_item(2)
+        on = found(r"writer: spelling as you type on", mark, 10)
+        teh = found(r'writer: spelling paragraph 1 marks "teh"', mark, 30)
+        check(on is not None and teh is not None,
+              "spelling: turned on again, the document was not checked: %s"
+              % "\n".join(re.findall(r"writer: spell.*", guest.seen[mark:])))
+    else:
+        check(False, "spelling: Write did not say where View is")
+
+    # ---- the person's word, in a new window ----
+    opened = window("wm writer", "Untitled")
+
+    if opened:
+        mark = len(guest.seen)
+        press(*letters("Nebulix "))
+        check(found(r'writer: spelled "Nebulix" right', mark, 30) is not None,
+              "spelling: the word added was not the person's in a new window: %s"
+              % "\n".join(re.findall(r"writer: spell.*", guest.seen[mark:])))
+
+    # ---- a Spanish document ----
+    to_prompt()
+    mark = len(guest.seen)
+    guest.type("run /Home/spelldocs.lua")
+    made = found(r"long:\s+(\S+)", mark, 120)
+    check(made is not None and made.group(1) == "true"
+          and re.search(r"es:\s+true", guest.seen[mark:]) is not None,
+          "spelling: the Spanish and the long documents were not made: %s"
+          % guest.seen[mark:][-600:])
+
+    opened = window("wm writer:/Home/es.write", "es.write")
+
+    if opened:
+        _, _, _, mark = opened
+        lang = found(r"writer: spelling in (\S+)", mark, 30)
+        marks = found(r"writer: spelling paragraph 1 marks ([^\r\n]*)", mark, 30)
+        check(lang is not None and lang.group(1) == "es" and marks is not None
+              and marks.group(1) == '"window"',
+              "spelling: the Spanish document did not mark \"window\" alone: %r, %r"
+              % (lang and lang.group(1), marks and marks.group(1)))
+
+    # ---- a key at the end of a hundred pages ----
+    opened = window("wm writer:/Home/long.write", "long.write")
+
+    if opened:
+        wx, wy, pages, mark = opened
+        swept = found(r"writer: spelling checked (\d+) paragraphs in ([\d.]+) ms, (\d+) words? marked",
+                      mark, 120)
+        check(pages >= 100 and swept is not None and swept.group(3) == "0",
+              "spelling: the hundred pages (%d) were not checked in the background: %s"
+              % (pages, "\n".join(re.findall(r"writer: spell.*", guest.seen[mark:]))))
+
+        if swept:
+            print("  spelling: %d pages, %s paragraphs checked in the background in %s ms"
+                  % (pages, swept.group(1), swept.group(2)))
+
+        mark = len(guest.seen)
+        press("ctrl-end", *letters(" teh "))
+        spelled = found(r'writer: spelled "teh" wrong in (\d+) us, waves (\d+) us, the key (\d+) us',
+                        mark, 60)
+
+        if spelled:
+            word, waves, key = (int(v) for v in spelled.groups())
+            print("  spelling: a key at the end of %d pages: the word %d us, waves %d us, "
+                  "the key %d us" % (pages, word, waves, key))
+            check(word + waves <= key // 4,
+                  "spelling: its share of a key in a hundred pages is more than a quarter: "
+                  "the word %d us, waves %d us, the key %d us" % (word, waves, key))
+        else:
+            check(False, "spelling: \"teh\" typed at the end of a hundred pages was not marked: %s"
+                  % "\n".join(re.findall(r"writer: spell.*", guest.seen[mark:])))
+
+
 def main():
     image = sys.argv[1]
     work = scratch.directory("w")
@@ -238,6 +511,13 @@ def main():
         f.write(TEMPLATES)
 
     kfs("put", disk, tpl, "/Home/tpl.lua")
+
+    spelldocs = os.path.join(work, "spelldocs.lua")
+
+    with open(spelldocs, "w", encoding="utf-8") as f:
+        f.write(SPELLDOCS)
+
+    kfs("put", disk, spelldocs, "/Home/spelldocs.lua")
 
     guest = with_disk(image, disk)
     failed = []
@@ -549,11 +829,18 @@ def main():
                 if listed:
                     press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 30 + 15)
 
+            # View is a list since spelling (O3): Show Page Thumbnails first,
+            # Check Spelling as You Type second.
             view = tool("view")
             mark = len(guest.seen)
 
             if view:
                 press_at(view[0] + view[2] // 2, view[1] + 20)
+                listed = re.search(r"writer: menu view at (\d+),(\d+)", guest.seen[mark:]) \
+                    if said("writer: menu view at ", mark, 10) is not None else None
+
+                if listed:
+                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 15)
 
             check(said("writer: thumbnails shown", mark, 10) is not None,
                   "View did not show the page thumbnails")
@@ -835,14 +1122,35 @@ def main():
             press("ctrl-f")
             check(said("writer: find bar open", mark, 15) is not None,
                   "Control-F did not open the find bar")
+            typed = len(guest.seen)
             press(*letters("Ite"))
+            # Each letter looked for before the next is pressed: under TCG
+            # the window answers behind the keys, and the answer to "Ite"
+            # would be read as the answer to "m".
+            # Three answers at least, and then a second with none: the bar's
+            # own search on opening may be among the three.
+            deadline = time.monotonic() + 15
+            last, quiet = -1, time.monotonic()
+
+            while time.monotonic() < deadline:
+                guest._read_available()
+                n = guest.seen[typed:].count("writer: found ")
+
+                if n != last:
+                    last, quiet = n, time.monotonic()
+                elif n >= 3 and time.monotonic() - quiet > 1.0:
+                    break
+
+                time.sleep(0.1)
+
             mark = len(guest.seen)
             press("m")
             check(said("writer: found ", mark, 15) == "2",
                   "\"Item\" was not found twice: %r" % said("writer: found ", mark, 1))
             mark = len(guest.seen)
             press("ret")
-            check(said("writer: match ", mark, 15) == "2 of 2", "Return did not go to the second match")
+            check(said("writer: match ", mark, 15) == "2 of 2", "Return did not go to the second match: %s"
+                  % "\n".join(re.findall(r"writer: (?:match|found|find).*", guest.seen[mark - 2000:])))
             mark = len(guest.seen)
             press("shift-ret")
             check(said("writer: match ", mark, 15) == "1 of 2", "Shift-Return did not go back to the first")
@@ -1097,6 +1405,9 @@ def main():
         check(made == '10 paragraphs, "Your Name"',
               "Letter did not open as a copy with its text: %r" % made)
         print("  templates: %s; Letter opened as %r" % (choices, made))
+
+        # ---- spelling as it is typed (`docs/office.md` O3) ----
+        checks_spelling(guest, check, sw, sh)
 
         # ---- the PDF, off the disk ----
         guest.close()

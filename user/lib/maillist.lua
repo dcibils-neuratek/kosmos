@@ -360,16 +360,20 @@ return out
                               tostring(current.box.virtual and current.box.use or current.box.name))
   end
 
-  function read_rows(keep_facts, done)
-    if not keep_facts then facts, seeded, listings, rows_waiting = {}, {}, {}, {} end
+  --
+  -- **One read of the mailbox in flight at a time.** A look at `maild`'s
+  -- status every half second asked again, and only the newest ask's answer
+  -- was taken - so with a worker slower than half a second, under a gate's
+  -- load, every answer was overtaken before it came and the list was never
+  -- shown (x86-mail-10: a window opened before `maild` kept the Inbox, and
+  -- its hundred messages never appeared). Now a read asked for while one is
+  -- out is remembered, and asked once the answer is in - which is taken
+  -- first, when it is the shown mailbox's; an answer for a mailbox no
+  -- longer shown is put aside for a read of the one that is.
+  --
+  local reading, again = false, false
 
-    if not current then
-      rows = {}
-      filter()
-      if done then done() end
-      return
-    end
-
+  local function ask_rows()
     local folders, seed = {}, {}
 
     for _, ab in ipairs(folders_shown()) do
@@ -379,15 +383,18 @@ return out
       if not seeded[f] then seed[f] = true end
     end
 
+    reading, again = true, false
     rows_asked = rows_asked + 1
-    if done then rows_waiting[#rows_waiting + 1] = done end
 
-    -- Only the newest ask's answer is taken; whatever an older one was to
-    -- do is done when it comes.
-    local mine, key = rows_asked, shown_key()
+    local key = shown_key()
 
     win:ask(READ_FOLDERS, { folders = folders, seed = seed }, function(answer, why)
-      if mine ~= rows_asked or key ~= shown_key() then return end
+      reading = false
+
+      if key ~= shown_key() then
+        ask_rows()
+        return
+      end
 
       if not answer then
         print("mail: the mailbox was not read: " .. tostring(why))
@@ -413,8 +420,7 @@ return out
           -- An empty folder is not seeded, so the index `maild` writes when
           -- the first messages arrive is taken at the next look - it was
           -- marked seeded while empty, and the hundred that came after it
-          -- were never shown (x86-mail-10, a window opened before maild had
-          -- kept the Inbox).
+          -- were never shown.
           seeded[got.folder] = true
         end
       end
@@ -426,7 +432,31 @@ return out
       rows_waiting = {}
 
       for _, fn in ipairs(waiting) do fn() end
+
+      -- Taken, since it is this mailbox's; and read once more when
+      -- something asked while it was out, which the next answer will show.
+      if again and not reading then ask_rows() end
     end, "mailbox")
+  end
+
+  function read_rows(keep_facts, done)
+    if not keep_facts then facts, seeded, listings, rows_waiting = {}, {}, {}, {} end
+
+    if not current then
+      rows = {}
+      filter()
+      if done then done() end
+      return
+    end
+
+    if done then rows_waiting[#rows_waiting + 1] = done end
+
+    if reading then
+      again = true
+      return
+    end
+
+    ask_rows()
   end
 
   --------------------------------------------------------------------------

@@ -1648,6 +1648,88 @@ function pageset.comment_marks(set, measure, body, comments)
   return out
 end
 
+-- Where byte `at` of a line's paragraph stands across it, in points from
+-- the page's left edge, the page's shift not in it: `locate`'s walk over
+-- one line.
+local function x_on(set, measure, line, at)
+  local x = line.x_pt
+
+  for _, piece in ipairs(line.pieces) do
+    if piece.soft or not piece.text then
+      -- A hyphen is not a place, and a picture has no bytes.
+    elseif at >= piece.at and at <= piece.at + #piece.text then
+      return piece.x_pt + offset_in(set, measure, piece, at, line.extra_space_pt)
+    elseif at > piece.at + #piece.text then
+      x = piece.x_pt + piece.width_pt
+    end
+  end
+
+  return x
+end
+
+--
+-- **Words marked on one page** (`docs/office.md` O3, spelling's wave): for
+-- every line of page `n` - a table's cells' lines among them - the spans
+-- `spans_of(para, row, col)` gives for its paragraph or cell, each
+-- `{ at =, len = }` in that text's bytes, as `{ page, x_pt, w_pt, y_pt,
+-- h_pt, baseline_pt, para, row, col, at, len }`: `y_pt` and `h_pt` the
+-- line's, so the rectangle is the word's, and `baseline_pt` where a wave
+-- goes under it. A span a line breaks gives a piece on each line.
+--
+-- One page and nothing else: the window asks for the pages it draws, so a
+-- keystroke in a hundred-page document walks the lines on the screen.
+-- `spans_of` returning nil or an empty list is a line with nothing marked.
+--
+function pageset.spans_on(set, measure, n, spans_of)
+  local page = set.pages[n]
+  local out = {}
+
+  if not page then return out end
+
+  local shift = page.shift_pt or 0
+
+  local function line_spans(line)
+    if not line.para or not line.from or #line.pieces == 0 then return end
+
+    local spans = spans_of(line.para, line.row, line.col)
+
+    if not spans or #spans == 0 then return end
+
+    local from, to = line.from, line_end(line)
+
+    for _, s in ipairs(spans) do
+      local a, b = math.max(s.at, from), math.min(s.at + s.len, to)
+
+      if b > a then
+        local x1 = x_on(set, measure, line, a)
+        local x2 = x_on(set, measure, line, b)
+
+        if x2 > x1 then
+          out[#out + 1] = { page = n, x_pt = x1 + shift, w_pt = x2 - x1,
+                            y_pt = line.baseline_pt - line.ascent_pt,
+                            h_pt = line.height_pt, baseline_pt = line.baseline_pt,
+                            para = line.para, row = line.row, col = line.col,
+                            at = s.at, len = s.len }
+        end
+      end
+    end
+  end
+
+  for _, line in ipairs(page.lines) do
+    if line.cells then
+      if not line.repeated then
+        for _, cell in ipairs(line.cells) do
+          for _, l in ipairs(cell.lines) do line_spans(l) end
+        end
+      end
+    else
+      line_spans(line)
+    end
+  end
+
+  return out
+end
+
 -- **Home and End**: the start and the end of the line a place is on.
 function pageset.line_ends(set, measure, place)
   local here = pageset.locate(set, measure, place)

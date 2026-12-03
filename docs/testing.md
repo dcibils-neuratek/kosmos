@@ -47044,3 +47044,53 @@ then continue with kosmos write").
   a template opens as an untitled copy. `x86-writeapp` passes its 78
   checks, after its preview checks took the page's shape: the document it
   saves is Letter, 180x233, where the test had A4's 180x255 written in.
+
+## 18.1119 Spelling in Write's window
+
+The lane's spelling in Write (`office.md` O3), folded in at 0.12.213, and
+the gate's faults on the way.
+
+- **What it does**: a word a space or a stop ends is checked, and a wave
+  drawn under it if it is wrong; the right button on it offers six
+  suggestions, Ignore and Add to Dictionary; View's Check Spelling as You
+  Type turns it off and on; the language is the Document panel's; the rest
+  of a long document is checked on idle passes. `test_spellmarks` (22
+  checks, host) holds how the marks are carried across typing, and
+  `x86-writeapp` the window, now 90 checks in 1:59.
+- **"brwn" did not offer "brown"**: a letter left out cost the kit two
+  where a neighbouring key costs one, and the six cheapest were all one
+  key away. A letter left out costs one now (`spell.c`, `SWAP`), held by
+  `test_spell`'s new "brwn" case, which fails with the old kit. Suggestions
+  for "definately" went from 1.5 to 6.5 ms on the Mac; they are asked for
+  only on a right press.
+- **Everything after it in the suite failed with it**, and none of it was
+  Write's: a suggestion chosen leaves the caret after the word it put in,
+  as Word does, so "Nebulix " was typed into "brown" as "brownNebulix".
+  The harness goes to the end first. Two more harness faults: `to_prompt`
+  sent Control-W q with the console already at the prompt, which typed
+  "qwm writer:..." there, and Lua's `print` puts a tab after "es:" where
+  the check looked for a space.
+- **The spelling's share of a key read 9 to 15 ms**: the time for the word
+  took in the log line `say_marks` prints for the suite, which under QEMU
+  is a round trip to the console. Timed without it: 135 µs for the word
+  and 171 µs for the waves in a 39 ms key; at the end of 106 pages, 88 µs
+  and 515 µs in a 96 ms key.
+- **"Return did not go to the second match"**, a race that was in the
+  suite before: under TCG the window answers behind the keys, so the
+  answer to "Ite" was read as the answer to "m" and the answer to "Item"
+  as Return's. The suite waits for the field to go quiet before "m".
+- **`x86-mail-10` once more, under the gate's load**: Mail looked at
+  `maild`'s status every half second, asked for the mailbox again each
+  time, and took only the newest ask's answer. With the worker slower than
+  half a second every answer was overtaken before it arrived, and the
+  hundred messages never appeared. `maillist` keeps one read in flight now:
+  a read asked for while one is out is remembered and asked once the answer
+  is in, and an answer for a mailbox no longer shown is put aside.
+- **The gate over it**: 58 of 68 at first. Four display suites failed on
+  their first screen check in the same second, with the Mac's disk at 3 GB
+  free (the suites' own left-behind scratch, 2.7 GB, removed), and
+  `x86-usb-2` read a 50.5 ms gap against 50; all five passed run again.
+  `host`, `x86-formats`, `x86-mediakit`, `x86-skia` and `x86-sites` hung,
+  as every Rosetta-run test process has since the wedge in 18.1117 - they
+  run after the Mac is restarted. `test_spell` and `test_spellmarks`, the
+  host suite's part of this revision, pass run alone.

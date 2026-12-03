@@ -118,7 +118,7 @@ def suite(names, tier, subjects, why):
 # The machine itself: boots, processors, memory, the tests inside the kernel.
 # ---------------------------------------------------------------------------
 
-suite("host", "core", ["core", "files:tools/test_templates.lua", "lib:templates.lua", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "kit:ftp", "files:tools/test_ftp.c", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:spell", "files:tools/test_spell.c", "files:tools/dic2kd.py", "files:assets/dictionaries/*", "lib:spelling.lua", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
+suite("host", "core", ["core", "files:tools/test_templates.lua", "lib:templates.lua", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "kit:ftp", "files:tools/test_ftp.c", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:spell", "files:tools/test_spell.c", "files:tools/test_spellmarks.lua", "files:tools/dic2kd.py", "files:assets/dictionaries/*", "lib:spelling.lua", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
                        "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
                        "files:tools/test_wireguard.c", "files:tools/wgpeer/*", "files:tools/test_iwx.c",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
@@ -492,7 +492,7 @@ suite("x86-record-screen", "app",
 
 suite("arm-write x86-write", "app", [WRITE, "kit:gfx", "files:assets/fonts/*", "program:head"],
       "run_write.py: faces' metrics, paragraphs set, a hundred pages, a PDF read three ways")
-suite("arm-writeapp x86-writeapp", "app", ["app:writer", WRITE, "lib:pagedraw.lua", "lib:pagedesk.lua",
+suite("arm-writeapp x86-writeapp", "app", ["app:writer", WRITE, "kit:spell", "lib:spelling.lua", "lib:pagedraw.lua", "lib:pagedesk.lua",
                                            "app:pdfview", "lib:filetypes.lua", "lib:templates.lua",
                                            "files:tools/write_templates.*"],
       "run_writeapp.py: Write's page on the screen is the PDF Control-E exports, line by line;"

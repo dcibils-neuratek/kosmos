@@ -791,10 +791,13 @@ static void walk_node(struct walk *w, uint32_t node, size_t depth)
         w->path[depth] = c;
         /* One more letter of the candidate against every prefix of the
          * typed word: Damerau-Levenshtein, one row at a time. */
-        /* A letter added that doubles the one before it, or a doubled
-         * letter dropped, is one slip as well (ocurred, occurred). */
-        unsigned add = depth > 0 &&
-                       to_lower(w->path[depth - 1]) == to_lower(c) ? SWAP : EDIT;
+        /* A letter the typist left out is one slip, as a neighbouring key
+         * is: "brwn" offers "brown" beside "bran", where at two it fell
+         * below six words one key away (x86-writeapp, 3 December 2026). It
+         * costs walking more of the graph - suggestions for "definately"
+         * from 1.5 to 6.5 ms on the Mac, and they are asked for only on a
+         * press. A doubled letter dropped is one slip too (ocurred). */
+        unsigned add = SWAP;
 
         row[0] = (uint8_t)cap8(up[0] + add);
         best = row[0];

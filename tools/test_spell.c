@@ -218,6 +218,9 @@ static void english(const struct spell_dict *d)
     suggests(d, "Teh", "The", 1);
     suggests(d, "TEH", "THE", 1);
     suggests(d, "brwon", "brown", 1);
+    /* A letter left out, among words one key away (bran, brawn): within
+     * three, where at two edits it fell out of the six (x86-writeapp). */
+    suggests(d, "brwn", "brown", 3);
     suggests(d, "ocurred", "occurred", 1);
     suggests(d, "paris", "Paris", 1);
     suggests(d, "wAlked", "walked", 1);

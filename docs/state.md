@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-03, at 0.12.211. Pushed to 0.12.209 (the AArch64
-release); 0.12.210 and 0.12.211 are committed on `main` and go out with
+Last updated: 2026-12-03, at 0.12.213. Pushed to 0.12.209 (the AArch64
+release); 0.12.210 to 0.12.213 are committed on `main` and go out with
 `make prepush`.
 
 ---
@@ -35,6 +35,13 @@ not yet found.
 **Then Kosmos Write** (Diego, the same evening: "wait until the four apps
 are in and then continue with kosmos write"): the rest of R1 - O3 the
 Spelling Kit first, previews, templates - then O7 the XML Kit for R3.
+0.12.212 has the Spelling Kit, previews and templates (`testing.md`
+18.1118); 0.12.213 spelling in Write's window - waves, suggestions on the
+right button, Add to Dictionary, the View switch, English and Spanish
+(18.1119). **Next: O7**, whose lane's work waits in the tree uncommitted -
+`user/kits/xml/`, `ooxml.lua`, `docxread.lua`, their host tests - with
+three patches to apply (the Makefile's, `gate.py`/`suite_subjects.py`'s
+and `writer.lua`'s File, Open of a `.docx`).
 
 **A decision for Diego**: `ssh` typed in the Terminal is handed no
 `sshclient` door, so it cannot use a kept password or this computer's key;

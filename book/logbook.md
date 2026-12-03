@@ -7278,3 +7278,27 @@ sheet by typing it, opens a window, locks, and checks the screen pixel by
 pixel: 76,728 of the window's pixels before the lock, none during it, all
 of them back after the right password. 17 checks. With the lock key never
 pressed, 8 of them fail, as they should.
+
+## 3 December 2026 - Spelling in Kosmos Write
+
+**In short.** Kosmos Write now marks misspelled words with a wavy line
+as you type, in English or Spanish, and a right click on one offers
+corrections.
+
+**What.** The Spelling Kit, in C, holds both dictionaries as word graphs
+the system image carries: about 124,000 English forms and 660,000
+Spanish. Write checks a word when a space or a full stop ends it, and
+leaves alone the word you are still typing. A right click on a marked
+word offers up to six suggestions, Ignore, and Add to Dictionary, which
+keeps the word for every application from then on. View has a switch to
+turn checking off. A long document is checked a little at a time while
+the window has nothing else to do.
+
+**Why.** It was the first piece left of Write's first release, and the
+kit is there for Mail's composer and Present to use the same way.
+
+**Measured.** In the emulator, checking the word a key finished takes
+about 0.1 ms, and the waves another 0.2 to 0.5, in a key that costs 39 to
+96 ms there in all. The 941 paragraphs of a 106-page document were
+checked in 227 ms of idle time. Write's suite runs 90 checks on its
+window, the spelling among them.

@@ -69,8 +69,9 @@ end
 --
 -- **`page` of `set`, drawn on `surface` at `scale` pixels to the point**,
 -- its top left at `x`, `y`: the paper first, then `marks` - rectangles in
--- points with a colour, a selection - then the text over them. Returns how
--- many glyphs were drawn.
+-- points with a colour, a selection - then the text over them, and last
+-- any mark with `wave` set, a misspelled word's wave under its text.
+-- Returns how many glyphs were drawn.
 --
 function Drawer:page(set, page, surface, scale, x, y, paper, marks)
   local w = math.floor(page.width_pt * scale + 0.5)
@@ -80,13 +81,21 @@ function Drawer:page(set, page, surface, scale, x, y, paper, marks)
 
   surface:fill(x, y, w, h, paper or 0xffffffff)
 
-  for _, m in ipairs(marks or {}) do
-    local mx = math.floor(x + m.x_pt * scale)
-    local my = math.floor(y + m.y_pt * scale)
+  local waves = nil
 
-    surface:fill(mx, my, math.max(1, math.floor(x + (m.x_pt + m.w_pt) * scale) - mx),
-                 math.max(1, math.floor(y + (m.y_pt + m.h_pt) * scale) - my),
-                 m.colour)
+  for _, m in ipairs(marks or {}) do
+    if m.wave then
+      -- Drawn over the text, below: kept for after the glyphs.
+      waves = waves or {}
+      waves[#waves + 1] = m
+    else
+      local mx = math.floor(x + m.x_pt * scale)
+      local my = math.floor(y + m.y_pt * scale)
+
+      surface:fill(mx, my, math.max(1, math.floor(x + (m.x_pt + m.w_pt) * scale) - mx),
+                   math.max(1, math.floor(y + (m.y_pt + m.h_pt) * scale) - my),
+                   m.colour)
+    end
   end
 
   -- A left-hand page's lines stand over on facing pages (`pageset`); a
@@ -277,6 +286,35 @@ function Drawer:page(set, page, surface, scale, x, y, paper, marks)
 
   for _, b in ipairs(order) do
     drawn = drawn + (b.raster:draw(surface, b.colour, b.runs) or 0)
+  end
+
+  --
+  -- **A wave under a word** (`docs/office.md` O3, spelling): `{ wave = true,
+  -- x_pt, w_pt, baseline_pt, colour }`, a zigzag a little below the
+  -- baseline, as wide as the word. Its corners are worked out here, a few
+  -- to a word, and `polyline` strokes it in C: no pixel is touched in Lua.
+  --
+  for _, m in ipairs(waves or {}) do
+    local amp = math.max(2, math.floor(1.4 * scale + 0.5))
+    local x0 = math.floor(x + m.x_pt * scale + 0.5)
+    local x1 = math.floor(x + (m.x_pt + m.w_pt) * scale + 0.5)
+    local top = math.floor(y + m.baseline_pt * scale + 0.5) + math.max(1, amp // 2)
+    local points, up = {}, false
+    local px = x0
+
+    while true do
+      points[#points + 1] = px
+      points[#points + 1] = up and top or top + amp
+
+      if px >= x1 then break end
+
+      px = math.min(x1, px + amp)
+      up = not up
+    end
+
+    if #points >= 4 then
+      surface:polyline(points, math.max(1, scale * 0.9), m.colour)
+    end
   end
 
   return drawn

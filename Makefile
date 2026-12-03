@@ -7275,6 +7275,7 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# Its pages (W2): lines broken and placed, pages filled without a
 	@# line left alone, and which face a look is set in.
 	$(HOSTDIR)/lua tools/test_pageset.lua
+	$(HOSTDIR)/lua tools/test_spellmarks.lua
 	$(HOSTDIR)/lua tools/test_textedit.lua
 	$(HOSTDIR)/lua tools/test_findreplace.lua
 	@# Its hyphenation (W4e) and its DOCX (W6).

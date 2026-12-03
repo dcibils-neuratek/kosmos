@@ -31,6 +31,8 @@
 --                                          the last - and the one before
 --               Return                     the cell below, or out of it
 --   in a text box: Return                  a line break
+--   the right button on a marked word      its suggestions, Ignore and Add
+--                                          to Dictionary (spelling, O3)
 --
 -- **As drawn** (`docs/write.html`): the tools across the top - File, View,
 -- Zoom and Page Break; Table, Chart, Text, Shape, Picture and Comment;
@@ -78,6 +80,7 @@ local docfile   = use("/Kosmos/Libraries/docfile.lua")
 local templates = use("/Kosmos/Libraries/templates.lua")
 local recentdocs = use("/Kosmos/Libraries/recentdocs.lua")
 local prefs     = use("/Kosmos/Libraries/prefs.lua")
+local spelling  = use("/Kosmos/Libraries/spelling.lua")
 
 use("/Kosmos/Libraries/toolbar.lua").into(ui, pk)
 findbar.into(ui, pk)
@@ -338,6 +341,415 @@ local function desk_area()
   return left, y, right - left, H - y
 end
 
+--------------------------------------------------------------------------
+-- **Spelling as it is typed** (`docs/office.md` O3, `docs/write.md` R1).
+--------------------------------------------------------------------------
+--
+-- The Spelling Kit checks; `spelling.lua` keeps the person's words over it
+-- and what is wrong in this document by paragraph (`spelling.marks`), so an
+-- edit re-checks only the paragraph it made new. What is here is when:
+--
+--   - **a key that finishes a word checks that word** (`marks:typed`), and a
+--     key inside one checks nothing;
+--   - **any other edit checks the paragraph the caret is in**, one call into
+--     C, and hides the word the caret is in while it is being typed or
+--     rubbed out;
+--   - **a page drawn checks whatever on it was not checked**, so what is on
+--     the screen is always right; and
+--   - **the rest is checked in the window's idle time** (`win:soon`), a
+--     couple of milliseconds a pass, so a page scrolled to has its answer.
+--
+-- The wave is one more mark under the text, drawn by `pagedraw`. The
+-- document's language, from the Document panel, is the dictionary's: an
+-- English document checks against `en-US`, a Spanish one against `es`.
+-- Check Spelling as You Type, in View, is Write's setting, and on unless
+-- turned off.
+--
+
+local WAVE = 0xffe0322b
+
+-- The desk's scale and where a page stands on it: the desk is made below.
+local scale_now, page_now
+
+local SPELL_HZ = (sys.info() or {}).counter_hz or 62500000
+
+-- What the background check spends of a pass, at most: two milliseconds.
+local SWEEP_TICKS = SPELL_HZ // 500
+
+-- No more than this many lines about marked words a window: a long
+-- document full of names would fill the log with them.
+local SPELL_SAID_MOST = 400
+
+local spell = {
+  on = store.check_spelling ~= false,
+  lang = nil, s = nil,          -- the language checked in, and its speller
+  marks = spelling.marks(),
+  at = nil,                     -- the text the caret was in after the last edit
+  open = nil,                   -- a text with a word typed and not yet checked
+  hiding = false,               -- the last pages drawn hid the word being typed
+  sweep = nil, sweeping = false,
+  swept = 0, sweep_ticks = 0, swept_marked = 0,
+  said = {}, said_lines = 0,    -- what the log was told, by paragraph
+  waves_said = {}, drawn = {},  -- each wave's place, said once
+  wave_ticks = 0, check_ticks = 0,
+}
+
+-- The text a place is in: a paragraph, or a table's cell; nil for what has
+-- no words to check - a picture, a shape, a chart.
+local function text_of(para, row, col)
+  local p = doc.body[para]
+
+  if not p then return nil end
+
+  if row then
+    local t = p.table
+    return t and not t.chart and t.rows[row] and t.rows[row][col] or nil
+  end
+
+  if p.picture or p.shape or p.table then return nil end
+
+  return p
+end
+
+local sweep_from
+
+-- The speller for the document's language, opened when it changes - the
+-- Document panel, or an undo of it - and everything checked again.
+local function speller()
+  if not spell.on then return nil end
+
+  local tag = spelling.tag(doc.language)
+
+  if spell.lang ~= tag then
+    local why
+
+    spell.lang = tag
+    spell.s, why = spelling.open(tag)
+    spell.marks:clear()
+    spell.said, spell.waves_said = {}, {}
+    print(("writer: spelling in %s%s"):format(tag, spell.s and "" or (", which there is no dictionary for: "
+                                                                      .. tostring(why))))
+
+    if spell.s then sweep_from(1) end
+  end
+
+  return spell.s
+end
+
+-- What the log is told about a paragraph's marked words, when they change:
+-- for a person reading it and for Write's suite.
+local function say_marks(para, row, col, text, spans)
+  local words = {}
+
+  for _, sp in ipairs(spans) do
+    words[#words + 1] = ("%q"):format(text:sub(sp.at, sp.at + sp.len - 1))
+  end
+
+  local key = row and ("%d:%d:%d"):format(para, row, col) or para
+  local now = table.concat(words, ", ")
+  local before = spell.said[key]
+
+  if now == (before or "") then return end
+
+  spell.said[key] = now
+
+  if spell.said_lines >= SPELL_SAID_MOST then return end
+
+  spell.said_lines = spell.said_lines + 1
+
+  local where = row and ("paragraph %d, row %d, column %d"):format(para, row, col)
+                or ("paragraph %d"):format(para)
+
+  print(("writer: spelling %s marks %s"):format(where, now == "" and "nothing" or now))
+
+  if spell.said_lines == SPELL_SAID_MOST then
+    print("writer: spelling says no more about marked words in this window")
+  end
+end
+
+-- A text's spans, checked now when it has not been.
+local function check_text(t, para, row, col)
+  local s = speller()
+
+  if not s or not t then return nil end
+
+  local entry = spell.marks:get(t)
+
+  if entry then return entry.spans, entry.text end
+
+  local text = richtext.plain(t)
+  local spans = spell.marks:check(s, t, text)
+
+  say_marks(para, row, col, text, spans)
+  return spans, text
+end
+
+--
+-- **The background check**: the paragraphs not checked yet, from `n`, a
+-- couple of milliseconds a pass and then the window's events again. Each
+-- answer is kept by its paragraph, so nothing is drawn here: a page shown
+-- later finds it already checked.
+--
+local function sweep_pass()
+  spell.sweeping = false
+
+  local s = speller()
+  local n = spell.sweep
+
+  if not s or not n then return end
+
+  local t0 = sys.ticks()
+  local stop = t0 + SWEEP_TICKS
+
+  while n <= #doc.body do
+    local p = doc.body[n]
+
+    if p.table and not p.table.chart then
+      for r, row in ipairs(p.table.rows) do
+        for c, cell in ipairs(row) do
+          if not spell.marks:get(cell) then
+            local spans = check_text(cell, n, r, c)
+            spell.swept = spell.swept + 1
+            spell.swept_marked = spell.swept_marked + #(spans or {})
+          end
+        end
+      end
+    elseif not (p.picture or p.shape or p.table) and not spell.marks:get(p) then
+      local spans = check_text(p, n)
+      spell.swept = spell.swept + 1
+      spell.swept_marked = spell.swept_marked + #(spans or {})
+    end
+
+    n = n + 1
+
+    if sys.ticks() >= stop then break end
+  end
+
+  spell.sweep_ticks = spell.sweep_ticks + (sys.ticks() - t0)
+
+  if n > #doc.body then
+    if spell.swept > 0 then
+      print(("writer: spelling checked %d paragraph%s in %.1f ms, %d word%s marked"):format(
+            spell.swept, spell.swept == 1 and "" or "s",
+            spell.sweep_ticks * 1000 / SPELL_HZ,
+            spell.swept_marked, spell.swept_marked == 1 and "" or "s"))
+    end
+
+    spell.sweep, spell.swept, spell.sweep_ticks, spell.swept_marked = nil, 0, 0, 0
+  else
+    spell.sweep = n
+    spell.sweeping = true
+    win:soon(sweep_pass)
+  end
+end
+
+function sweep_from(n)
+  spell.sweep = math.min(spell.sweep or n, n)
+
+  if not spell.sweeping then
+    spell.sweeping = true
+    win:soon(sweep_pass)
+  end
+end
+
+-- **The spans a page draws** for a line's paragraph or cell (`pageset.
+-- spans_on`): checked now if they were not, and without the word the
+-- caret is in while it is being typed or rubbed out.
+local function spans_of(para, row, col)
+  local t = text_of(para, row, col)
+  local spans = check_text(t, para, row, col)
+
+  if not spans or #spans == 0 then return spans end
+
+  local c = ed.caret
+  local typing = ed.last_kind == "type" or ed.last_kind == "delete"
+
+  if typing and c.para == para and c.row == row and c.col == col then
+    local kept = {}
+
+    for _, sp in ipairs(spans) do
+      if c.at >= sp.at and c.at <= sp.at + sp.len then
+        spell.hiding = true
+      else
+        kept[#kept + 1] = sp
+      end
+    end
+
+    return kept
+  end
+
+  return spans
+end
+
+-- The waves on page `i`, as marks; and kept, so the frame can say where
+-- each one stands on the screen.
+local function waves_on(i, out)
+  if not spell.on or not speller() then return end
+
+  local t0 = sys.ticks()
+
+  for _, r in ipairs(pageset.spans_on(set, measure, i, spans_of)) do
+    r.wave, r.colour = true, WAVE
+    out[#out + 1] = r
+    spell.drawn[#spell.drawn + 1] = r
+  end
+
+  spell.wave_ticks = spell.wave_ticks + (sys.ticks() - t0)
+end
+
+--
+-- **After an edit**: the word typing ended checked, or the caret's
+-- paragraph whole for any other edit. What comes back is the words
+-- checked, for the timing line the key says once it is drawn.
+--
+local function spell_edited()
+  local s = speller()
+
+  if not s then return nil end
+
+  local c = ed.caret
+  local t = text_of(c.para, c.row, c.col)
+  local old = spell.at
+
+  spell.at = t
+
+  if not t then
+    spell.open = nil
+    return nil
+  end
+
+  local text = richtext.plain(t)
+  local spans, checked, open
+  local t0 = sys.ticks()
+
+  if ed.last_kind == "type" and old then
+    local was = spell.marks:get(old)
+    local n = was and (#text - #was.text) or 0
+
+    if n > 0 then
+      spans, checked, open = spell.marks:typed(s, old, t, text, c.at - n, n)
+    end
+  end
+
+  -- What the word's check cost, without the log line `say_marks` prints
+  -- for the suite: under QEMU that is a round trip to the console, and it
+  -- is no part of what spelling costs a person typing.
+  spell.check_ticks = sys.ticks() - t0
+
+  if not spans then
+    -- Not typing - a paste, a deletion, a style, a replacement - or typing
+    -- where nothing was checked: the paragraph whole.
+    spans = spell.marks:check(s, t, text)
+    open = false
+
+    -- And whatever else the edit made new, in the background: anything but
+    -- typing or rubbing out inside one paragraph may have made others.
+    local kind = ed.last_kind
+
+    if (kind ~= "type" and kind ~= "delete") or #doc.body ~= spell.body_n then
+      sweep_from(1)
+    end
+  end
+
+  spell.body_n = #doc.body
+
+  spell.open = open and t or nil
+  say_marks(c.para, c.row, c.col, text, spans)
+
+  return checked
+end
+
+--
+-- **The caret moved**: a word typed and not finished - typing stopped in
+-- it, and the caret went somewhere else - is checked now, with its
+-- paragraph, and a word hidden while it was typed is shown. True when the
+-- pages have to be drawn again for it.
+--
+local function spell_left()
+  local s = speller()
+  local redraw = spell.hiding
+
+  spell.hiding = false
+
+  if s and spell.open then
+    local t = spell.open
+    local c = ed.caret
+
+    spell.open = nil
+
+    -- Where it is in the body - the paragraph, or a cell of a table - if
+    -- it still is: an edit since has made it new, and checked that.
+    local para, row, col = nil, nil, nil
+
+    for n, p in ipairs(doc.body) do
+      if p == t then
+        para = n
+      elseif p.table and n == c.para then
+        for r, cells in ipairs(p.table.rows) do
+          for k, cell in ipairs(cells) do
+            if cell == t then para, row, col = n, r, k end
+          end
+        end
+      end
+
+      if para then break end
+    end
+
+    if para then
+      local text = richtext.plain(t)
+      say_marks(para, row, col, text, spell.marks:check(s, t, text))
+      redraw = true
+    end
+  end
+
+  local c = ed.caret
+  spell.at = text_of(c.para, c.row, c.col)
+
+  return redraw
+end
+
+-- **An undo or a redo**: an older body, whose paragraphs kept their
+-- answers while undo held them; anything never checked is found in the
+-- background, and what is on the screen when it is drawn.
+local function spell_undone()
+  local c = ed.caret
+
+  spell.open, spell.hiding = nil, false
+  spell.at = text_of(c.para, c.row, c.col)
+  spell.body_n = #doc.body
+
+  if speller() then sweep_from(1) end
+end
+
+-- Where each wave drawn stands in the window, said once each - with its
+-- word and its paragraph - so a suite can press it.
+local function say_waves()
+  local drawn = spell.drawn
+
+  if #drawn == 0 then return end
+
+  spell.drawn = {}
+
+  local sc = scale_now()
+
+  for _, r in ipairs(drawn) do
+    local entry = spell.marks:get(text_of(r.para, r.row, r.col) or false)
+    local word = entry and entry.text:sub(r.at, r.at + r.len - 1) or "?"
+    local px, py = page_now(r.page)
+    local x = px + math.floor(r.x_pt * sc + 0.5)
+    local y = py + math.floor(r.y_pt * sc + 0.5)
+    local w = math.max(1, math.floor(r.w_pt * sc + 0.5))
+    local h = math.max(1, math.floor((r.baseline_pt - r.y_pt) * sc + 0.5))
+    local line = ("writer: wave %q, paragraph %d, at %d,%d %dx%d"):format(word, r.para, x, y, w, h)
+
+    if not spell.waves_said[line] and spell.said_lines < SPELL_SAID_MOST then
+      spell.waves_said[line] = true
+      spell.said_lines = spell.said_lines + 1
+      print(line)
+    end
+  end
+end
+
 -- Where the comments stand, worked out once for what the pages show.
 local noted = { version = nil, marks = {} }
 
@@ -395,6 +807,9 @@ local function marks_on(i)
     end
   end
 
+  -- And the misspelled words' waves, drawn over the text.
+  waves_on(i, out)
+
   return #out > 0 and out or nil
 end
 
@@ -421,6 +836,8 @@ local desk = pagedesk.new{
 
 local function scale() return desk:scale() end
 local function page_at(i) return desk:page_at(i) end
+
+scale_now, page_now = scale, page_at
 local function page_px(page) return desk:page_px(page) end
 
 --------------------------------------------------------------------------
@@ -480,6 +897,7 @@ local ins = inspector.new(ui, pk, {
 local index_of = inspector.index_of
 
 local doc_edit, apply_picture, reshape, delete_table, apply_shape, insert_shape
+local spell_switch
 local toggle_data, uncomment
 
 -- Once for each panel and part, where each control is - for a harness to
@@ -647,7 +1065,8 @@ local function draw_document(s, x0, w0, y)
 
   y = y + 30
 
-  -- The language the document is hyphenated in.
+  -- The language the document is hyphenated in, and its spelling checked
+  -- in (`spelling.tag`: "en-us" is the kit's "en-US").
   local tags = { "en-us", "es" }
   local names = {}
   for i, t in ipairs(tags) do names[i] = writedoc.LANGUAGES[t] end
@@ -830,6 +1249,7 @@ function frame()
   local dx, dy, dw = desk_area()
 
   desk:draw(s, DESK, SHADOW)
+  say_waves()
 
   local cx, cy, ch = caret_px()
 
@@ -997,6 +1417,28 @@ function touched()
   last_edit = sys.ticks()
 end
 
+--
+-- **What spelling costs a key**, said when the key finished a word: the
+-- word's check, the waves on the pages drawn again, and the whole of what
+-- the window did for the key - setting the paragraph, the pages drawn -
+-- so a suite can see the first two stay small beside the third.
+--
+local function say_spelled(checked, t0, spelled_ticks)
+  if not checked or #checked == 0 then return end
+
+  local words = {}
+
+  for i, c in ipairs(checked) do
+    words[i] = ("%q %s"):format(c.word, c.wrong and "wrong" or "right")
+  end
+
+  local us = 1000000 / SPELL_HZ
+
+  print(("writer: spelled %s in %d us, waves %d us, the key %d us"):format(
+        table.concat(words, ", "), math.floor(spelled_ticks * us),
+        math.floor(spell.wave_ticks * us), math.floor((sys.ticks() - t0) * us)))
+end
+
 ed = textedit.new{
   doc = doc, by_name = by_name, measure = measure,
   set = function() return set end,
@@ -1004,23 +1446,34 @@ ed = textedit.new{
   keep = settings, put_back = put_back,
   on = {
     edited = function()
+      local t0 = sys.ticks()
+
       touched()
       fit_data()
       said = nil
       set = setting()
+
+      spell.check_ticks = 0
+      local checked = spell_edited()
+      local spelled = spell.check_ticks
+
+      spell.wave_ticks = 0
       follow()
       changed()
       report_if_changed()
+      say_spelled(checked, t0, spelled)
     end,
     undone = function()
       touched()
       fit_data()
       set = setting()
+      spell_undone()
       follow()
       changed()
       report_if_changed()
     end,
     moved = function(redraw)
+      if spell_left() then redraw = true end
       if redraw then version = version + 1 end
 
       if fit_data() then
@@ -1340,6 +1793,7 @@ local function restore(kept)
   said = "Recovered \u{2013} not saved"
   set = setting()
   version = version + 1
+  spell_undone()
   follow()
   frame()
   report_if_changed()
@@ -1983,6 +2437,28 @@ end
 
 local TOOL_ACTS
 
+--
+-- **Check Spelling as You Type**, on or off: Write's setting, kept in its
+-- settings (`prefs.lua`) as `check_spelling`, there only while it is off.
+-- Turned on, the document is checked again from the start, with the
+-- person's words as they are now.
+--
+function spell_switch(on)
+  spell.on = on
+  spell.open, spell.hiding = nil, false
+
+  if on then
+    store:set("check_spelling", nil)
+    spell.lang = nil
+  else
+    store:set("check_spelling", false)
+  end
+
+  print(("writer: spelling as you type %s"):format(on and "on" or "off"))
+  version = version + 1
+  frame()
+end
+
 TOOL_ACTS = {
   table = function() insert_table() end,
   textbox = function() insert_box() end,
@@ -2060,11 +2536,25 @@ TOOL_ACTS = {
     version = version + 1
     frame()
   end,
-  view = function()
-    thumbs = not thumbs
-    version = version + 1
-    print(("writer: thumbnails %s"):format(thumbs and "shown" or "hidden"))
-    frame()
+  --
+  -- **View**: the page thumbnails shown or hidden, and Check Spelling as
+  -- You Type, ticked while it is on.
+  --
+  view = function(t)
+    local items = { thumbs and "Hide Page Thumbnails" or "Show Page Thumbnails",
+                    "Check Spelling as You Type" }
+
+    ins:open_menu("view", t.x, tools_bottom() + 2, 260, items, spell.on and 2 or nil,
+                  function(i)
+      if i == 1 then
+        thumbs = not thumbs
+        version = version + 1
+        print(("writer: thumbnails %s"):format(thumbs and "shown" or "hidden"))
+        frame()
+      else
+        spell_switch(not spell.on)
+      end
+    end)
   end,
   --
   -- **Page Break**: a paragraph after the caret's that begins a page of its
@@ -2219,6 +2709,104 @@ function sink:edit(kind)
   return ed:edit(kind)
 end
 
+-- Every checked paragraph's marks said again, where they changed: after a
+-- word is ignored or added, which takes its waves away everywhere.
+local function spell_resay()
+  for n, p in ipairs(doc.body) do
+    local entry = spell.marks:get(p)
+    if entry then say_marks(n, nil, nil, entry.text, entry.spans) end
+  end
+end
+
+--
+-- **The right button on a misspelled word** (`docs/office.md` O3): up to
+-- six suggestions, nearest first - one chosen replaces the word, one step
+-- to undo - then Ignore, for as long as Write runs, and Add to Dictionary,
+-- the person's own words for every application. The list is Write's own,
+-- as its other lists are (`inspector`'s `open_menu`), said in the log with
+-- where it stands. Anywhere else the right button does nothing yet.
+--
+function sink:on_context(x, y)
+  if ins.menu then
+    ins.menu = nil
+    frame()
+  end
+
+  local s = speller()
+
+  if not s then return false end
+
+  local dx, dy, dw = desk_area()
+
+  if x < dx or x >= dx + dw or y < dy then return false end
+
+  local page, px, py = desk:point(x, y)
+  local place = page and pageset.hit(set, measure, page, px, py)
+
+  if not place then return false end
+
+  local t = text_of(place.para, place.row, place.col)
+  local spans, text = check_text(t, place.para, place.row, place.col)
+  local found = nil
+
+  for _, sp in ipairs(spans or {}) do
+    if place.at >= sp.at and place.at <= sp.at + sp.len then found = sp break end
+  end
+
+  if not found then return false end
+
+  last_press = nil
+
+  local word = text:sub(found.at, found.at + found.len - 1)
+  local offers = s:suggest(word, 6) or {}
+  local labels = {}
+
+  for i, w in ipairs(offers) do labels[i] = w end
+
+  if #offers == 0 then labels[1] = "No Suggestions" end
+
+  local n = #labels
+
+  labels[n + 1] = "Ignore"
+  labels[n + 2] = "Add to Dictionary"
+
+  print(("writer: spelling offers for %q: %s"):format(word, table.concat(labels, " | ")))
+
+  local from = { para = place.para, at = found.at, row = place.row, col = place.col }
+  local to = { para = place.para, at = found.at + found.len, row = place.row, col = place.col }
+
+  ins:open_menu("spelling", x, y, 240, labels, nil, function(i)
+    if i <= #offers then
+      print(("writer: spelling replaced %q with %q"):format(word, offers[i]))
+      ed:replace({ from = from, to = to }, offers[i])
+    elseif i == n + 1 then
+      s:ignore(word)
+      spell.marks:forget(s)
+      print(("writer: spelling ignores %q"):format(word))
+      spell_resay()
+      version = version + 1
+      frame()
+    elseif i == n + 2 then
+      -- Taken at once, here; written to the person's words on the
+      -- window's worker, so the click never waits on the disk.
+      s:accept(word)
+      spell.marks:forget(s)
+      print(("writer: spelling added %q"):format(word))
+      spell_resay()
+      version = version + 1
+      frame()
+      win:ask_with("/Kosmos/Libraries/spelling.lua", "keep", word, function(ok, why)
+        print(("writer: spelling kept %q in the person's words: %s"):format(word,
+              ok and "yes" or tostring(why)))
+      end)
+    else
+      frame()
+    end
+  end)
+
+  return true
+end
+
 local pressed = false
 
 function sink:mouse(action, x, y)
@@ -2312,6 +2900,7 @@ function sink:mouse(action, x, y)
       pressed = true
 
       if ed:press(place, n) then version = version + 1 end
+      if spell_left() then version = version + 1 end
 
       if n >= 2 then
         print(("writer: pressed %d times, %q chosen"):format(n,

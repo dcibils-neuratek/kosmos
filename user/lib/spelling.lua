@@ -17,7 +17,27 @@
 --   s:own()                the person's words, sorted
 --   s:reload()             the person's words read again, after another
 --                          application added one
+--   s:accept(word)         the word taken as the person's in this program
+--                          at once, and nothing written: Add to Dictionary
+--                          in a window, whose writing is `spelling.keep`'s
+--   spelling.keep(word)    the word added to the person's words on the disk,
+--                          for a window's worker (`win:ask_with`), so a click
+--                          never waits on a file (`docs/nowait.md`)
 --   spelling.languages()   { "en-US", "es" }
+--   spelling.tag(lang)     a document's language as the kit names it:
+--                          "en-us" is "en-US"
+--
+--   local marks = spelling.marks()   what is wrong in a document, kept by
+--                                    the table each text is in
+--   marks:get(key)                   { text =, spans = } or nil, not checked
+--   marks:check(s, key, text)        the text checked whole; its spans
+--   marks:typed(s, old, key, text, from, n)
+--                                    n bytes typed at `from`: the spans of
+--                                    `old`'s text carried to `key`'s, and
+--                                    the word a space or a stop ended
+--                                    checked; nil when it was not typing
+--   marks:forget(s)                  every span `s` now accepts dropped
+--   marks:clear()                    everything forgotten: a new language
 --
 -- **The dictionary is the kit's and stays in C**: hundreds of thousands of
 -- forms in a word graph the image carries, never a Lua table. What is here
@@ -135,6 +155,14 @@ function methods:remove(word)
   return change(self, function(set) set[word] = nil end)
 end
 
+-- Taken in this program now; `spelling.keep` writes it, on a worker.
+function methods:accept(word)
+  if type(word) == "string" and word ~= "" then
+    self._own[word] = true
+    self._small[word:lower()] = true
+  end
+end
+
 function methods:ignore(word)
   if type(word) == "string" and word ~= "" then
     ignored[word] = true
@@ -170,6 +198,166 @@ end
 
 function spelling.languages()
   return spell.languages()
+end
+
+-- "en-us", as `writedoc` keeps a document's language, is "en-US" to the kit.
+function spelling.tag(lang)
+  return (tostring(lang or "en-US"):gsub("%-(%a+)$", function(r) return "-" .. r:upper() end))
+end
+
+-- The word added to the person's list on the disk, read and written in one
+-- go: what Add to Dictionary asks a worker to do. True, or nil and why.
+function spelling.keep(word)
+  if type(word) ~= "string" or word == "" then
+    return nil, "a word to add is some text"
+  end
+
+  local saved = prefs.read(NAME)
+  local list = type(saved.words) == "table" and saved.words or {}
+
+  for _, w in ipairs(list) do
+    if w == word then return true end
+  end
+
+  local words = {}
+  for _, w in ipairs(list) do
+    if type(w) == "string" and w ~= "" then words[#words + 1] = w end
+  end
+  words[#words + 1] = word
+  table.sort(words)
+  saved.words = words
+
+  return prefs.write(NAME, saved)
+end
+
+--------------------------------------------------------------------------
+-- **What is wrong in a document, kept by text** (`docs/office.md`, *The
+-- busiest path: typing*).
+--
+-- Each paragraph's spans are kept under the table its text is in - a
+-- paragraph, or a table's cell - and an edit makes a new table for what it
+-- touched and leaves the rest (`richtext`), so what an edit did not touch
+-- keeps its answer and only the new table is checked. The keys are weak:
+-- a paragraph no body or undo step holds any more takes its answer with
+-- it. Mail's composer and Present's text boxes stand on the same
+-- `richtext`, so this is theirs too.
+--
+-- **Typing checks the word typing ended**, and nothing else: `typed`
+-- carries the paragraph's spans across the bytes typed - shifted after
+-- them, dropped where they touch them, since that word is changing - and
+-- when what was typed holds a space or a stop, checks the run of text from
+-- the space before it, which is the word just finished with its
+-- apostrophes and hyphens, as the kit splits it.
+--------------------------------------------------------------------------
+
+-- A byte of a word, for where typing ends one: letters, digits, `_`, any
+-- byte past ASCII, and the apostrophe and hyphen a word may hold.
+local WORDISH = "[%w_\128-\255'%-]"
+
+local Marks = {}
+Marks.__index = Marks
+
+function spelling.marks()
+  return setmetatable({ by = setmetatable({}, { __mode = "k" }) }, Marks)
+end
+
+function Marks:get(key)
+  return self.by[key]
+end
+
+function Marks:check(s, key, text)
+  local spans = s:words(text)
+
+  self.by[key] = { text = text, spans = spans }
+  return spans
+end
+
+--
+-- `n` bytes typed at byte `from` of what `old` held, making `text`, now
+-- under `key`. What comes back: the spans, the words checked (each
+-- `{ word =, wrong = }`, none when typing ended no word), and whether a word is left
+-- unchecked by the caret - the one being typed, or the rest of one typed
+-- into - which the window checks when the caret leaves it. Nil when `old`
+-- was not checked or `text` is not its text with those bytes put in: the
+-- caller checks the text whole.
+--
+function Marks:typed(s, old, key, text, from, n)
+  local before = old and self.by[old]
+
+  if not before or n <= 0 then return nil end
+
+  local was = before.text
+
+  if #text ~= #was + n or text:sub(1, from - 1) ~= was:sub(1, from - 1)
+     or text:sub(from + n) ~= was:sub(from) then
+    return nil
+  end
+
+  local spans = {}
+
+  for _, sp in ipairs(before.spans) do
+    if sp.at + sp.len < from then
+      spans[#spans + 1] = sp
+    elseif sp.at > from then
+      spans[#spans + 1] = { at = sp.at + n, len = sp.len }
+    end
+    -- Touching what was typed: that word is changing, and is not marked.
+  end
+
+  local typed_text = text:sub(from, from + n - 1)
+  local ends = typed_text:find("[^%w_\128-\255'%-]") ~= nil
+  local checked = {}
+  local caret = from + n
+
+  if ends then
+    -- From the space before what was typed to the caret: the word ended.
+    local start = (text:sub(1, from - 1):match(".*()%s") or 0) + 1
+    local run = text:sub(start, caret - 1)
+    local kept = {}
+
+    for _, sp in ipairs(spans) do
+      if sp.at + sp.len <= start or sp.at >= caret then kept[#kept + 1] = sp end
+    end
+
+    spans = kept
+
+    local wrong = {}
+
+    for _, sp in ipairs(s:words(run)) do
+      spans[#spans + 1] = { at = sp.at + start - 1, len = sp.len }
+      wrong[run:sub(sp.at, sp.at + sp.len - 1)] = true
+    end
+
+    table.sort(spans, function(a, b) return a.at < b.at end)
+
+    -- Each word of the run, and whether it was wrong: for the log.
+    for w in run:gmatch("[%w_\128-\255']+") do
+      checked[#checked + 1] = { word = w, wrong = wrong[w] or false }
+    end
+  end
+
+  local open = typed_text:sub(-1):find(WORDISH) ~= nil
+               or (caret <= #text and text:sub(caret, caret):find(WORDISH) ~= nil)
+
+  self.by[key] = { text = text, spans = spans }
+  return spans, checked, open
+end
+
+-- Every span `s` now accepts dropped: after Add to Dictionary or Ignore.
+function Marks:forget(s)
+  for _, e in pairs(self.by) do
+    local kept = {}
+
+    for _, sp in ipairs(e.spans) do
+      if not s:check(e.text:sub(sp.at, sp.at + sp.len - 1)) then kept[#kept + 1] = sp end
+    end
+
+    e.spans = kept
+  end
+end
+
+function Marks:clear()
+  self.by = setmetatable({}, { __mode = "k" })
 end
 
 return spelling

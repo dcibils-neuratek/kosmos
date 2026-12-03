@@ -416,8 +416,12 @@ questions is decided as recommended, and the order is:
   O7's XML Kit for R3.
   **0.12.212** (`testing.md` 18.1118): O3's Spelling Kit in C over the
   English and Spanish dictionaries, and O4's previews and templates (New
-  from Template, five of the system's and a person's own). Spelling in
-  Write's window is next.
+  from Template, five of the system's and a person's own).
+  **0.12.213** (`testing.md` 18.1119): spelling in Write's window -
+  a wave under a word a space or a stop ends, six suggestions, Ignore and
+  Add to Dictionary on the right button, View's Check Spelling as You
+  Type, the Document panel's language, and a long document checked on
+  idle passes. O7 is next.
 - Write R2 (styles, links, headers and footers), R3 (DOCX, text and
   Markdown opened, with O7's XML Kit; ODT later), R4 (outline, contents,
   footnotes, sections).

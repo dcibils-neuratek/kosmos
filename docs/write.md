@@ -346,6 +346,15 @@ Write) and comes with O2-O4.
   Dictionary under the right button, and the document's language in the
   Document panel, which hyphenation already reads. The Spelling Kit
   (`office.md` O3).
+  **As built in 0.12.213, 3 December 2026**: a word gets its
+  wave when the key that ends it is typed, an opened document is checked
+  in the background, and the right button on a marked word offers six
+  suggestions, Ignore and Add to Dictionary in Write's own list. The
+  language is the Document panel's (English unless it says Spanish), and
+  View's second item turns Check Spelling as You Type off and on. Each key
+  that ends a word says what spelling cost it in the log (`writer:
+  spelled ...`), beside what the whole key cost. `office.md`, *As built*,
+  has how.
 - **new - Word count** in the foot of the window, of the document or of
   what is chosen, words and characters. `richtext` counts it, by version,
   as the setting is cached.
