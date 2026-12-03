@@ -2889,33 +2889,85 @@ local function folder_changed(path)
 
   local keep = entries[selected] and entries[selected].name
 
-  show(path)
+  show(path, function()
+    for i, e in ipairs(entries) do
+      if e.name == keep then selected = i break end
+    end
 
-  for i, e in ipairs(entries) do
-    if e.name == keep then selected = i break end
-  end
-
-  print(("tracker: %s changed, listed again"):format(path))
-  win:paint()
+    print(("tracker: %s changed, listed again"):format(path))
+  end)
 end
 
 local SYSTEM_IN_HOME = { Cache = true, Deskbar = true, Preferences = true }
 
-function show(path)
-  -- Any one call over a second said, with what it asked, and the whole
-  -- listing's time when that is over a second too (the M700, 2 December
-  -- 2026: twenty seconds opening `/`, once, and nothing said on what).
-  local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
-  local t0 = sys.ticks()
-  local listed, why = files.entries(path, function(what, ms)
-    print(("tracker: slow - %s took %d ms"):format(what, ms))
-  end)
-  local took = (sys.ticks() - t0) * 1000 // hz
+--
+-- **The listing is asked on the window's worker** (`win:ask`,
+-- `docs/nowait.md` N3), so a server that takes twenty seconds to answer -
+-- a share whose computer is away, a stick waking up - takes them there,
+-- and this window goes on drawing and taking clicks. `files.entries` asks
+-- each name for its attributes, one call after another, and any one of
+-- them can be the slow one: it runs on the worker as it ran here, over a
+-- copy of this program's namespace, and the listing crosses back as one
+-- table.
+--
+-- Any one call over a second said, with what it asked, and the whole
+-- listing's time when that is over a second too (the M700, 2 December
+-- 2026: twenty seconds opening `/`, once, and nothing said on what).
+--
+do
 
-  if took >= 1000 then
-    print(("tracker: listing %s took %d ms"):format(path, took))
-  end
+local listing = { seq = 0, OPENING = "Opening…" }
 
+listing.SOURCE = [[
+local path = ...
+local files = use("/Kosmos/Libraries/files.lua")
+local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+local t0 = sys.ticks()
+local listed, why = files.entries(path, function(what, ms)
+  print(("tracker: slow - %s took %d ms"):format(what, ms))
+end)
+local took = (sys.ticks() - t0) * 1000 // hz
+
+if took >= 1000 then
+  print(("tracker: listing %s took %d ms"):format(path, took))
+end
+
+return listed, why
+]]
+
+-- `listing.seq` says which `show` is the latest: an answer for one that a
+-- later one replaced - a click on A and then on B before A's server
+-- answered - is dropped. `OPENING` is what the window says before the
+-- first answer. One table, in a block of its own with `show`, since this
+-- chunk is at Lua's 200 locals.
+
+--
+-- `after(reached)`, when given, is called once the folder's listing is in
+-- and drawn, `reached` true when the window is now showing `path`: what
+-- has to happen after a listing - Back's history, the file that was chosen
+-- chosen again - happens then, and not when `show` returns.
+--
+function show(path, after)
+  listing.seq = listing.seq + 1
+
+  local seq = listing.seq
+
+  -- What was said about the folder before is not about this one. A caller
+  -- that says something of its own after `show` - "moved 3 items" - says
+  -- it over this, as it always did.
+  status.text = ""
+
+  win:ask(listing.SOURCE, path, function(listed, why)
+    if seq ~= listing.seq then return end
+
+    listing.shown(path, listed, why)
+
+    -- Drawn by the window's loop, which `win:ask` marks dirty.
+    if after then after(where == path) end
+  end, "listing " .. tostring(path))
+end
+
+function listing.shown(path, listed, why)
   if not listed then
     status.text = tostring(why)
     return
@@ -3050,9 +3102,14 @@ function show(path)
   mark_place(path)
 
   recount()
-  status.text = ""
+
+  -- "Opening…" was the listing's own; a caller's words stay.
+  if status.text == listing.OPENING then status.text = "" end
+
   net_view()
 end
+
+end   -- the block `listing` is in
 
 --
 -- The same, and remembered. See the two stacks above: `visit` is a step you
@@ -3076,14 +3133,15 @@ function visit(path)
   search.text, search.caret = "", 1
   filter = nil
 
-  show(path)
-
   -- Only if it worked. A path that could not be listed leaves `where` alone,
   -- and pushing it would put a place you never reached into the history.
-  if where == path then
-    went[#went + 1] = from
-    ahead = {}
-  end
+  -- Once the listing is in, which is on the worker's time (`show`).
+  show(path, function(reached)
+    if reached then
+      went[#went + 1] = from
+      ahead = {}
+    end
+  end)
 end
 
 function go_back()
@@ -4760,20 +4818,13 @@ end
 -- **The window first, then the folder.** The first listing waits for its
 -- servers, and done here it held the window blank until they answered -
 -- twenty seconds once on the M700 (2 December 2026), a frame with nothing
--- in it. On the first pass instead, so the window has drawn - the sidebar,
--- the trail, "Opening..." - before anything is asked.
-if backdrop then
-  show(where)
-
+-- in it. Asked on the window's worker now (`show`), so the window draws -
+-- the sidebar, the trail, "Opening..." - and takes clicks while the
+-- servers answer, however long they take (`docs/nowait.md` N3).
+show(where, function()
   if P.zip then extract_zip(P.zip) end
-else
-  status.text = "Opening…"
+end)
 
-  win:soon(function()
-    show(where)
-
-    if P.zip then extract_zip(P.zip) end
-  end)
-end
+if not backdrop then status.text = "Opening…" end   -- `listing.OPENING`
 
 win:run()

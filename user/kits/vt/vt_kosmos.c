@@ -2,7 +2,7 @@
 /*
  * The VT Kit, for Lua (`docs/ssh.md` S7): `use("/Kosmos/Kits/vt")`.
  *
- *   local t = vt.new(rows, cols, rows_max, cols_max)
+ *   local t = vt.new(rows, cols, rows_max, cols_max [, lines])
  *   t:feed(bytes)              a program's output
  *   t:resize(rows, cols)       within the bounds it was made with
  *   t:size()                   rows, cols
@@ -13,6 +13,15 @@
  *   t:reply()                  what the terminal answers the program
  *   t:key(name, mods)          the bytes a key sends, in the program's mode
  *   t:title()                  the window title, when a program set one
+ *   t:scrollback()             rows kept above the screen, and rows ever kept
+ *   t:clear_scrollback()       forgotten
+ *   t:alternate()              whether the alternate screen is showing
+ *
+ * **A row below 0 is scrollback** (`docs/sshclient.md` T3): `runs` and
+ * `text` take -1 for the newest line kept, down to -`scrollback()`, so a
+ * view scrolled back draws them exactly as it draws the screen. `lines`,
+ * the most kept, is 0 unless asked for: a terminal that keeps 2000 rows of
+ * 240 columns is 7.5 MB, and only a window that shows them asks.
  *
  * **A run is `{ col =, text =, fg =, bg =, bold =, underline = }`**: the
  * cells from `col` that share a look, their characters as UTF-8. Colours
@@ -35,11 +44,13 @@
 
 #include "vt.h"
 
-#define VT_MT "kosmos.vt"
+#define VT_MT VT_LUA_METATABLE
 
 /* Bounds a Terminal may ask for: a 4K screen in the smallest face. */
 #define ROWS_MOST 400
 #define COLS_MOST 1000
+/* Scrollback a terminal may keep. */
+#define LINES_MOST 100000
 
 static struct vt *check(lua_State *L)
 {
@@ -52,18 +63,21 @@ static int l_new(lua_State *L)
     int cols = (int)luaL_checkinteger(L, 2);
     int rows_max = (int)luaL_optinteger(L, 3, rows);
     int cols_max = (int)luaL_optinteger(L, 4, cols);
+    lua_Integer lines = luaL_optinteger(L, 5, 0);
 
     if (rows_max < 1 || cols_max < 1 || rows_max > ROWS_MOST || cols_max > COLS_MOST ||
-        rows < 1 || cols < 1 || rows > rows_max || cols > cols_max) {
+        rows < 1 || cols < 1 || rows > rows_max || cols > cols_max ||
+        lines < 0 || lines > LINES_MOST) {
         lua_pushnil(L);
         lua_pushliteral(L, "a terminal's size out of its bounds");
         return 2;
     }
 
-    size_t mem = vt_memsize(rows_max, cols_max);
+    size_t mem = vt_memsize_lines(rows_max, cols_max, (int)lines);
     struct vt *vt = lua_newuserdatauv(L, sizeof *vt + mem, 0);
 
-    if (vt_init(vt, (uint8_t *)vt + sizeof *vt, mem, rows_max, cols_max, rows, cols) != 0) {
+    if (vt_init_lines(vt, (uint8_t *)vt + sizeof *vt, mem, rows_max, cols_max, rows, cols,
+                      (int)lines) != 0) {
         lua_pushnil(L);
         lua_pushliteral(L, "the terminal could not be made");
         return 2;
@@ -122,6 +136,16 @@ static int row_arg(lua_State *L, const struct vt *vt)
     lua_Integer r = luaL_checkinteger(L, 2);
 
     return (r < 0 || r >= vt->rows) ? -1 : (int)r;
+}
+
+/* A row of the screen, or of the scrollback below 0; whether there is one. */
+static int line_arg(lua_State *L, const struct vt *vt, int *row)
+{
+    lua_Integer r = luaL_checkinteger(L, 2);
+
+    if (r >= vt->rows || r < -(lua_Integer)vt_scrollback(vt)) return 0;
+    *row = (int)r;
+    return 1;
 }
 
 static int l_dirty(lua_State *L)
@@ -237,13 +261,13 @@ static void push_run(lua_State *L, int *n, int col, const char *text, size_t len
 static int l_runs(lua_State *L)
 {
     struct vt *vt = check(L);
-    int r = row_arg(L, vt);
+    int r = 0;
     int n = 0;
 
     lua_newtable(L);
-    if (r < 0) return 1;
+    if (!line_arg(L, vt, &r)) return 1;
 
-    const struct vt_cell *row = vt_row(vt, r);
+    const struct vt_cell *row = vt_line(vt, r);
     char text[COLS_MOST * 4];
     size_t len = 0;
     struct look cur = look_of(&row[0]);
@@ -272,12 +296,12 @@ static int l_runs(lua_State *L)
 static int l_text(lua_State *L)
 {
     struct vt *vt = check(L);
-    int r = row_arg(L, vt);
+    int r = 0;
     char out[COLS_MOST * 4];
     size_t len = 0, kept = 0;
 
-    if (r >= 0) {
-        const struct vt_cell *row = vt_row(vt, r);
+    if (line_arg(L, vt, &r)) {
+        const struct vt_cell *row = vt_line(vt, r);
 
         for (int c = 0; c < vt->cols; c++) {
             if (row[c].attr & VT_CONT) continue;
@@ -342,6 +366,27 @@ static int l_title(lua_State *L)
     return 2;
 }
 
+static int l_scrollback(lua_State *L)
+{
+    struct vt *vt = check(L);
+
+    lua_pushinteger(L, vt_scrollback(vt));
+    lua_pushinteger(L, (lua_Integer)vt->sb_pushed);
+    return 2;
+}
+
+static int l_clear_scrollback(lua_State *L)
+{
+    vt_clear_scrollback(check(L));
+    return 0;
+}
+
+static int l_alternate(lua_State *L)
+{
+    lua_pushboolean(L, check(L)->alt_active);
+    return 1;
+}
+
 void kosmos_vt_kit(lua_State *L)
 {
     static const luaL_Reg api[] = {
@@ -359,6 +404,9 @@ void kosmos_vt_kit(lua_State *L)
         { "reply",  l_reply },
         { "key",    l_key },
         { "title",  l_title },
+        { "scrollback", l_scrollback },
+        { "clear_scrollback", l_clear_scrollback },
+        { "alternate", l_alternate },
         { NULL, NULL }
     };
 

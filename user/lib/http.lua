@@ -328,9 +328,16 @@ local function exchange(parts, opts, conn, stream, key, was_kept, how)
   local tick = math.max(1, hz // 10)
   local pause = opts.pause or function(c) c:wait(tick) end
 
-  local request = ("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n"
-                   .. "Accept: text/html, */*\r\nAccept-Encoding: gzip\r\n\r\n")
-                  :format(parts.path, opts.name or parts.hostport, http.agent())
+  -- A POST (`http.post`) carries its body and its type after the head.
+  local sending = opts.body or ""
+  local extra = opts.method == "POST"
+                and ("Content-Type: %s\r\nContent-Length: %d\r\n"):format(
+                      opts.type or "application/x-www-form-urlencoded", #sending)
+                or ""
+  local request = ("%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n"
+                   .. "Accept: text/html, */*\r\nAccept-Encoding: gzip\r\n%s\r\n")
+                  :format(opts.method or "GET", parts.path, opts.name or parts.hostport,
+                          http.agent(), extra) .. (opts.method == "POST" and sending or "")
   local sent, moved = 0, sys.ticks()
 
   while sent < #request and not quiet_for(moved) do
@@ -555,7 +562,10 @@ function http.get(address, opts)
 
   local anyway = opts.anyway
 
-  local key = not (opts.anchors and #opts.anchors > 0)
+  -- A POST is never sent on a kept connection, nor kept after: a request
+  -- that changes something is not one to send twice when a kept connection
+  -- turns out to have closed under it.
+  local key = opts.method ~= "POST" and not (opts.anchors and #opts.anchors > 0)
               and table.concat({ parts.scheme, parts.hostport, name,
                                  anyway and "anyway" or "checked" }, " ")
               or nil
@@ -607,6 +617,21 @@ function http.get(address, opts)
   end
 
   return exchange(parts, opts, conn, stream, key, false, how)
+end
+
+--
+-- **A form posted** (`docs/mailrework.md` R6, OAuth's token address):
+-- `http.post(address, body [, opts])`, `opts.type` the body's type, a
+-- form's by default; the same reply, why and how as `http.get`.
+--
+function http.post(address, body, opts)
+  local o = {}
+
+  for k, v in pairs(opts or {}) do o[k] = v end
+
+  o.method, o.body = "POST", tostring(body or "")
+
+  return http.get(address, o)
 end
 
 --

@@ -1014,6 +1014,102 @@ static void test_fuzz(void)
     printf("fuzz: %zu bytes, invariants %s\n", total, broken ? "BROKEN" : "held");
 }
 
+/* A row of the screen or the scrollback as UTF-8, trailing blanks dropped. */
+static const char *line_text(struct vt *vt, int r)
+{
+    static char buf[COLS_MAX * 4 + 1];
+    const struct vt_cell *c = vt_line(vt, r);
+    size_t n = 0, end = 0;
+    for (int i = 0; i < vt->cols; i++) {
+        if (c[i].attr & VT_CONT)
+            continue;
+        n += utf8(buf + n, c[i].ch);
+        if (c[i].ch != ' ')
+            end = n;
+    }
+    buf[end] = 0;
+    return buf;
+}
+
+/*
+ * Scrollback (`docs/sshclient.md` T3): the rows that leave the top of the
+ * main screen, kept in a ring, newest at -1; none from the alternate
+ * screen or a region that does not begin at the top; forgotten by ED 3.
+ */
+static void test_scrollback(void)
+{
+    static struct vt S;
+    size_t bytes = vt_memsize_lines(ROWS_MAX, COLS_MAX, 5);
+    void *mem = malloc(bytes);
+
+    CHECK(vt_memsize_lines(ROWS_MAX, COLS_MAX, 0) == vt_memsize(ROWS_MAX, COLS_MAX));
+    CHECK(bytes > vt_memsize(ROWS_MAX, COLS_MAX));
+    CHECK(vt_init_lines(&S, mem, bytes - 1, ROWS_MAX, COLS_MAX, 4, 10, 5) == -1);
+    CHECK(vt_init_lines(&S, mem, bytes, ROWS_MAX, COLS_MAX, 4, 10, 5) == 0);
+    CHECK(vt_scrollback(&S) == 0);
+
+    feed(&S, "1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9");
+    CHECK(!strcmp(line_text(&S, 0), "6") && !strcmp(line_text(&S, 3), "9"));
+    CHECK(vt_scrollback(&S) == 5 && S.sb_pushed == 5);
+    CHECK(!strcmp(line_text(&S, -1), "5"));
+    CHECK(!strcmp(line_text(&S, -5), "1"));
+    CHECK(!strcmp(line_text(&S, -9), "1"));         /* past the oldest: the oldest */
+
+    /* The ring full: the oldest go, the count stays. */
+    feed(&S, "\r\nA\r\nB\r\nC");
+    CHECK(vt_scrollback(&S) == 5 && S.sb_pushed == 8);
+    CHECK(!strcmp(line_text(&S, -1), "8") && !strcmp(line_text(&S, -5), "4"));
+
+    /* CSI S scrolls the whole screen up: kept too. */
+    feed(&S, "\x1b[2S");
+    CHECK(S.sb_pushed == 10 && !strcmp(line_text(&S, -1), "A"));
+
+    /* The alternate screen keeps nothing. */
+    feed(&S, "\x1b[?1049h\x1b[4;1Hx\r\ny\r\nz\r\n");
+    CHECK(S.sb_pushed == 10);
+    feed(&S, "\x1b[?1049l");
+
+    /* A region below the top keeps nothing either. */
+    feed(&S, "\x1b[2;4r\x1b[4;1Hp\r\nq\r\n\x1b[r");
+    CHECK(S.sb_pushed == 10);
+
+    /* Kept as it was when it left: wider later, blank beside it. */
+    vt_resize(&S, 4, 20);
+    feed(&S, "\x1b[H\x1b[2J\x1b[4;1H0123456789abcdefghij\r\n\n\n\n");
+    CHECK(!strcmp(line_text(&S, -1), "0123456789abcdefghij"));
+    CHECK(!strcmp(line_text(&S, -2), ""));          /* the blank rows the clear left */
+    CHECK(!strcmp(line_text(&S, -5), "A"));         /* kept at 10 wide, nothing stale past it */
+
+    /* ED 3 forgets them. */
+    feed(&S, "\x1b[3J");
+    CHECK(vt_scrollback(&S) == 0);
+    CHECK(!strcmp(line_text(&S, -1), line_text(&S, 0)));    /* none: the screen's first */
+
+    /* The control: a terminal made without scrollback keeps none. */
+    struct vt *t = fresh();
+    for (int i = 0; i < 60; i++)
+        feed(t, "line\r\n");
+    CHECK(vt_scrollback(t) == 0 && t->sb_pushed == 0);
+
+    /* Noise with a ring: the screen's invariants hold, the ring's count too. */
+    vt_init_lines(&S, mem, bytes, ROWS_MAX, COLS_MAX, 24, 80, 5);
+    int broken = 0;
+    uint8_t buf[4096];
+    for (int round = 0; round < 300 && !broken; round++) {
+        size_t n = noise(buf, sizeof buf);
+        vt_input(&S, buf, n);
+        if (rnd() % 16 == 0)
+            vt_resize(&S, 1 + (int)(rnd() % ROWS_MAX), 1 + (int)(rnd() % COLS_MAX));
+        if (!invariants(&S) || S.sb_count < 0 || S.sb_count > S.sb_max ||
+            S.sb_head < 0 || S.sb_head >= S.sb_max)
+            broken = 1;
+        vt_reply(&S, buf, sizeof buf);
+    }
+    CHECK(!broken);
+    CHECK(S.sb_pushed > 0);
+    free(mem);
+}
+
 static void dump(const char *path)
 {
     static uint8_t buf[1 << 16];
@@ -1059,6 +1155,7 @@ int main(int argc, char **argv)
     test_less();
     test_top();
     test_fuzz();
+    test_scrollback();
 
     printf("vt: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

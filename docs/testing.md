@@ -46916,3 +46916,66 @@ QEMU, as it is written to.
 
 Diego tried it on his iMac the same evening: "kosmos runs great on arm under
 kosmos launcher!"
+
+## 18.1116 The four network applications, folded in from five lanes
+
+0.12.210, 2 December 2026. Diego asked for Remote Terminal, Transfer, Chat
+and the Mail rework in one evening ("complete all 4 apps tonight"), and they
+were written by five lanes at once - the four, and `nowait.md` N2-N3 that
+Transfer's window and Mail's requests stand on - each with a fixed list of
+files and only its own host test. The main session folded each into the
+Makefile, init, the gate and `suite_subjects.py` as it finished.
+
+**The host tests, each new or grown**: `test_ssh` 197 (was 184), `test_vt`
+414 (was 391), `test_threadchan` 41, `test_irc` 259, `test_netfs` 38
+against `test_netfs_peer` (the SSH Kit's own server with the Mac's
+`sftp-server` behind it), `test_mailthreads.lua` 32, `test_oauth.lua` 24.
+
+**The first whole gate stopped at the images**: Mail's window is now five
+files sharing one environment (`mail.lua` and four panes), and
+`luaglobals.py` checked each alone. It learned groups: a name any file of
+the group sets - through `_ENV` as an upvalue, or as the local of `local
+_ENV = M` or `function(_ENV)` - counts for all of them, and a name none of
+them sets is still reported. A copy reading `zz_nowhere` was caught.
+
+**The second ran 200 suites in 1840 s and failed 67.** 55 failed only on
+N1, the check this evening added to the gate: a window the window manager
+showed before its first frame, after half a second. It named nearly every
+window - Tracker, the Deskbar, Log, System Monitor, JetSki, Flight,
+Cafesa3D, Maps, the IDE, the Terminal - under the load of 200 suites on
+emulated cores. That is one cause, in the window manager's half second or
+the kit, and not sixty in the windows, so N1 now says them (`NOTE: a window
+waited`) and fails again once that is found (`nowait.md`).
+
+**The twelve that failed for something else**, each then run alone:
+
+- `host`: `http.post` declared a second `body` in one scope; and
+  `test_keyfile` took kind 9 as unknown, which is now this computer's SSH
+  key - it uses `KEY_KIND_LAST + 1`.
+- `x86-mail-9`: the test's script kept the refresh token itself, and a
+  script in `/Home` is rightly never handed the keyring's mail door
+  (`keyring_grant`); `mailpass` keeps and checks it, as a program the image
+  serves. 16 checks.
+- `x86-mail-8`: 256 MB held 4084 of the 10,000 messages (about 64 KB each
+  on kfs), and the keyring then could not write its key; a sparse 1 GB disk.
+  Its scripts read `args[1]`, where a program is given one string
+  (`files.words`); three checks read `wait_for_line`'s answer as the whole
+  line where it is what came after; and the index keeps a Message-ID in its
+  brackets. R0 with all ten thousand: **the index 2.2 s, a `getattr` each
+  6.1 s**, about 3x under TCG - the check holds it to twice. 13 checks.
+- `x86-ask`: the second click landed after a three-second worker had
+  answered; the worker sleeps six. `Ask closed` never draws, on purpose,
+  and is not held to N1. 15 checks.
+- `x86-remoteterm`: the status was on the strip that hides while a session
+  is open, and a hidden view is no control - a view of its own; "signed in
+  as  by password", an empty name from the server taken over the host's;
+  the fingerprint read with its comma; and `hello` typed behind three
+  queued `neofetch`es, so the log stopped before it ran - the test waits for
+  them. 78 checks.
+- `x86-irc`: SASL after a password handed to `chatd` did not finish its
+  registration once, and passed run alone; the check now prints what the
+  server heard when it fails.
+- `x86-desktops`, `x86-display-4`, `x86-switcher`, `x86-player`,
+  `x86-glass`, `x86-bluetooth`, `x86-radio`, `x86-usb-3` passed run alone:
+  the load (`x86-usb-3` said so - QEMU returned the speaker's TDs 112 ms
+  late).

@@ -10241,6 +10241,13 @@ end
 function window:close()
   if self.closed then return end
 
+  -- Its worker, let go (`window:ask`): it ends when the job it is in is
+  -- done, and that answer is dropped.
+  if self.asking then
+    self.asking.worker:close()
+    self.asking = nil
+  end
+
   -- A folder it watched, taken back: its server lets the door go.
   self:unwatch_folder()
 
@@ -10914,6 +10921,260 @@ function window:folder_changed(ev)
 
     self.served_change = true
   end
+end
+
+--
+-- **`window:ask`: work that may wait, done where waiting costs the window
+-- nothing** (`docs/nowait.md` N3). Nebula answers a call when the server
+-- does, and a window that asks a slow server itself stops drawing and
+-- taking events until it has. So the asking is done on a worker - a Lua
+-- state of its own on a thread of this process (`/Kosmos/Kits/thread`,
+-- N2) - and the answer comes back into this window's loop, as a click
+-- does:
+--
+--   win:ask(source, args, function(answer, why) ... end)
+--
+-- `source` is Lua *text*: a chunk run on the worker with `args` as its
+-- `...`, in a program's world - `fs`, `use`, `print` over a copy of this
+-- program's namespace - and nothing of this window's tables, which are
+-- another state's. What it returns, `answer, why`, crosses back as a copy
+-- and `done(answer, why)` is called here, on the window's thread; an error
+-- in it arrives as `done(nil, error)`.
+--
+-- **Text, and not a function**, because a function cannot cross to another
+-- state honestly: `string.dump` is bytecode, which Kosmos never loads, and
+-- a function's source is not something Lua will hand back without the
+-- debug library, which no process has. `win:ask_with(path, name, args,
+-- done)` is the same for a function in a library file: the worker `use`s
+-- the library and calls `name` in it.
+--
+-- **One worker a window**, made on the first ask and kept while the window
+-- is open (decision 1, as recommended). Asks queue behind each other and
+-- run in order, one at a time. The window manager's code for this window
+-- (`watch_code`) is what the worker pulses when an answer is ready; the
+-- thread kit keeps the door it pulses, and lets it go with the worker.
+-- Closing the window lets the worker go too: it ends when the job it is
+-- in is done, and that job's answer is dropped.
+--
+-- **Where there is no worker** - an image without the thread kit, or no
+-- code from the window manager - the work runs in the window, on the next
+-- pass, said once in the log. Late, but `done` is still never called
+-- inside `ask`.
+--
+local ASK_WORKER = [[
+local channel = ...
+local compiled, count = {}, 0
+local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+
+while true do
+  local job = channel:receive()
+
+  if job == nil then return end           -- the window let go
+
+  local fn, why = compiled[job.source], nil
+
+  if not fn then
+    fn, why = load(job.source, "=" .. tostring(job.name or "ask"), "t", _ENV)
+
+    if fn then
+      -- The same text compiled once: a window asks the same few things.
+      if count >= 32 then compiled, count = {}, 0 end
+      compiled[job.source], count = fn, count + 1
+    end
+  end
+
+  local reply
+
+  if not fn then
+    reply = { id = job.id, ok = false, why = tostring(why) }
+  else
+    local t0 = sys.ticks()
+    local ok, answer, said = pcall(fn, job.args)
+    local ms = (sys.ticks() - t0) * 1000 // hz
+
+    if ms >= 1000 then
+      print(("ui: %s's ask %s took %d ms"):format(tostring(job.window), tostring(job.name), ms))
+    end
+
+    if ok then
+      reply = { id = job.id, ok = true, answer = answer, why = said }
+    else
+      reply = { id = job.id, ok = false, why = tostring(answer) }
+    end
+  end
+
+  local sent, no = channel:send(reply)
+
+  -- An answer that cannot cross - a function in it, or too large - is
+  -- still an answer the window waits for.
+  if not sent and no ~= "closed" then
+    channel:send({ id = job.id, ok = false,
+                   why = "its answer could not cross to the window: " .. tostring(no) })
+  end
+end
+]]
+
+-- The worker's answers, taken in the loop when it pulses.
+local function asks_answered(self)
+  local a = self.asking
+
+  while a and self.asking == a do
+    local reply, why, said = a.worker:receive()
+
+    if reply == nil then
+      if why == "ended" then
+        -- The worker stopped - an error in its own loop, or it was let
+        -- go. What it was doing is answered so, and the next ask makes a
+        -- new one.
+        local job = a.busy
+
+        self.asking = nil
+        self:drop_code(a.code)
+        a.worker:close()
+        print(("ui: %s's worker ended: %s"):format(tostring(self.title), tostring(said)))
+
+        -- One that ended before it ever answered would end again: the
+        -- window asks for itself from here.
+        if not a.answered then self.ask_inline = true end
+
+        if job then
+          local ok, err = pcall(job.done, nil, "the worker stopped: " .. tostring(said))
+
+          if not ok then print("ui: an answer was not taken: " .. tostring(err)) end
+        end
+
+        for _, queued in ipairs(a.queue) do self:ask(queued.source, queued.args, queued.done, queued.name) end
+      end
+
+      return
+    end
+
+    local job = a.busy
+
+    if job and job.id == reply.id then
+      a.busy = nil
+      a.answered = true
+
+      local answer = nil
+
+      if reply.ok then answer = reply.answer end
+
+      local ok, err = pcall(job.done, answer, reply.why)
+
+      if not ok then print("ui: an answer was not taken: " .. tostring(err)) end
+
+      self.dirty = true
+    end
+
+    -- The next one, if any waited.
+    if self.asking == a and not a.busy then self:ask_next() end
+  end
+end
+
+-- The next queued ask, to the worker.
+function window:ask_next()
+  local a = self.asking
+
+  if not a or a.busy or #a.queue == 0 then return end
+
+  local job = table.remove(a.queue, 1)
+  local sent, why = a.worker:send({ id = job.id, source = job.source, args = job.args,
+                                    name = job.name, window = self.title })
+
+  if not sent then
+    -- Its args could not cross: answered so, on the next pass, and the
+    -- queue moves on.
+    self:soon(function()
+      local ok, err = pcall(job.done, nil, "its args could not cross to the worker: " .. tostring(why))
+
+      if not ok then print("ui: an answer was not taken: " .. tostring(err)) end
+
+      self:ask_next()
+    end)
+    return
+  end
+
+  a.busy = job
+end
+
+-- The worker, the first time a window asks.
+local function asker(self)
+  if self.asking then return self.asking end
+  if self.ask_inline then return nil end
+
+  local ok, kit = pcall(use, "/Kosmos/Kits/thread")
+  local code, door, worker, why
+
+  if ok then
+    code, door = self:watch_code(function() asks_answered(self) end)
+
+    if code then
+      worker, why = kit.start(ASK_WORKER, { name = tostring(self.title) .. " ask",
+                                            door = door, code = code })
+
+      if not worker then
+        self:drop_code(code)
+        pcall(sys.release, door)
+      end
+    else
+      why = door
+    end
+  else
+    why = kit
+  end
+
+  if not worker then
+    self.ask_inline = true
+    print(("ui: %s has no worker (%s): it asks in the window"):format(tostring(self.title),
+                                                                       tostring(why)))
+    return nil
+  end
+
+  -- The door is the kit's from here: it is dropped with the worker.
+  self.asking = { worker = worker, code = code, queue = {}, busy = nil, next_id = 1 }
+  return self.asking
+end
+
+function window:ask(source, args, done, name)
+  if self.closed then return nil, "the window is closed" end
+
+  if type(source) ~= "string" then
+    error("ask: the work is Lua source text, not a " .. type(source), 2)
+  end
+
+  done = done or function() end
+
+  local a = asker(self)
+
+  if not a then
+    -- In the window, on the next pass: what a worker would have done,
+    -- with the window waiting for it.
+    self:soon(function()
+      local fn, why = load(source, "=" .. tostring(name or "ask"), "t", _ENV)
+      local ok, answer, said
+
+      if fn then ok, answer, said = pcall(fn, args) else ok, answer = false, why end
+
+      local fine, err
+
+      if ok then fine, err = pcall(done, answer, said) else fine, err = pcall(done, nil, tostring(answer)) end
+
+      if not fine then print("ui: an answer was not taken: " .. tostring(err)) end
+    end)
+    return true
+  end
+
+  a.queue[#a.queue + 1] = { id = a.next_id, source = source, args = args, done = done,
+                            name = name }
+  a.next_id = a.next_id + 1
+  self:ask_next()
+  return true
+end
+
+-- A function in a library file, on the worker: `use(path)[name](args)`.
+function window:ask_with(path, name, args, done)
+  return self:ask(("local args = ... return use(%q)[%q](args)"):format(path, name),
+                  args, done, name)
 end
 
 -- Everything from `from` upward, closed. `close_menus()` closes the lot.

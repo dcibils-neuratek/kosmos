@@ -31,6 +31,7 @@
 #define SHARE_OP_DISCONNECT  68u    /* let a server go, and forget it */
 #define SHARE_OP_RETRY       69u    /* Try now: a server away, signed into again now */
 #define SHARE_OP_REMEMBERED  70u    /* the account the keyring keeps for an address, or "" */
+#define SHARE_OP_KEY         71u    /* SFTP: the key a server proved, and its home (T3) */
 
 /*
  * **Remember, and remembered** (`docs/keyring.md`, K5), in CONNECT's
@@ -70,6 +71,15 @@ struct share_ask {
     char share[SHARE_NAME_MAX];
     char account[SHARE_ACCOUNT_MAX];
     char password[SHARE_SECRET_MAX];
+    /*
+     * **SFTP: the key the person accepted** (`docs/transfer.md` T3), in
+     * CONNECT: the 32 bytes of the server's Ed25519 key as `known_hosts`
+     * keeps it, and the connection is refused if the server proves another.
+     * All zeros: none expected - the key is taken, and SHARE_OP_KEY says
+     * what it was. At the end, so a caller that packs only the four fields
+     * above sends zeros here.
+     */
+    uint8_t host_key[32];
 };
 
 /*
@@ -162,6 +172,32 @@ struct share_offered {
 };
 
 #define SHARE_OFFERED_PER_PAGE  (DISK_DATA_MAX / sizeof(struct share_offered))
+
+/*
+ * **Another computer by SFTP** (`docs/transfer.md` T3). An address that
+ * begins `sftp://` - "sftp://m700", "sftp://10.0.2.2:2222" - is a server
+ * spoken to by SFTP rather than SMB, on port 22 unless it says otherwise,
+ * and its folder in `/Network` is its whole tree from `/`. STATUS says it
+ * as any server: the address as asked, the name it was typed with, the
+ * account, and SHARE_STATE_*; `dialect` is 0 and `signing` and `sealing`
+ * are 1, since SSH both signs and encrypts every packet.
+ *
+ * KEY carries `struct share_ask` with the address and answers what that
+ * server proved - after a PROBE's key exchange, before any password - and,
+ * once signed in, the folder it says this account starts in: what
+ * Transfer and Tracker open. SHARE_ERR_UNKNOWN until it has proved one.
+ */
+#define SHARE_KEY_ALGORITHM_MAX  16u
+#define SHARE_FINGERPRINT_MAX    56u
+
+struct share_key {
+    char    algorithm[SHARE_KEY_ALGORITHM_MAX];     /* "ssh-ed25519" */
+    uint8_t key[32];
+    char    fingerprint[SHARE_FINGERPRINT_MAX];     /* "SHA256:..." as OpenSSH prints it */
+    char    home[DISK_PATH_MAX];                    /* "" until signed in */
+};
+
+_Static_assert(sizeof(struct share_key) <= DISK_DATA_MAX, "a key fits where a page does");
 
 _Static_assert(sizeof(struct share_ask) <= DISK_DATA_MAX,
                "what a share is asked fits where a page of bytes does");

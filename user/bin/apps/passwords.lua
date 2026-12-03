@@ -57,9 +57,15 @@ end
 --------------------------------------------------------------------------
 
 local KINDS = { smb = "Shared folders", wifi = "Wi-Fi", web = "Websites", mail = "Mail",
-                sharing = "File sharing", vpn = "VPN", bluetooth = "Bluetooth" }
+                sharing = "File sharing", vpn = "VPN", bluetooth = "Bluetooth",
+                ssh = "Remote Terminal", sshid = "This computer's key" }
 local KIND_ICON = { smb = "folder", wifi = "wifi", web = "globe", mail = "comment",
-                    sharing = "network", vpn = "lock", bluetooth = "keyboard" }
+                    sharing = "network", vpn = "lock", bluetooth = "keyboard",
+                    ssh = "terminal", sshid = "key" }
+-- This computer's own SSH key is listed, so a person sees it is there and
+-- can forget it, and never shown: the keyring refuses to reveal it and
+-- signs with it instead (`docs/sshclient.md` T3, `sshkeyproto.h`).
+local NEVER_SHOWN = { sshid = true }
 local USERS = { smbfs = "Shared folders", smbd = "File sharing", wgd = "VPN",
                 bluetooth = "Bluetooth" }
 local SORTS = { "Last changed", "Title", "Kind", "Last used" }
@@ -176,7 +182,8 @@ local function sides()
 
   -- A kind with nothing in it is not listed; Shared folders always is,
   -- being the one kind there is.
-  for _, k in ipairs({ "smb", "wifi", "web", "mail", "sharing", "vpn", "bluetooth" }) do
+  for _, k in ipairs({ "smb", "wifi", "web", "mail", "sharing", "vpn", "bluetooth",
+                         "ssh", "sshid" }) do
     if k == "smb" or (counts[k] or 0) > 0 then
       items[#items + 1] = { id = k, name = ("%s  %d"):format(KINDS[k], counts[k] or 0),
                             icon = KIND_ICON[k] }
@@ -390,6 +397,7 @@ local function place_detail()
   again.x, again.y = x0 + 24, L.head + detail.h - 20 - again.h
   delete.x, delete.y = x0 + detail.w - 24 - delete.w, again.y
   show.text = (revealed and revealed.id == e.id) and "Hide" or "Show"
+  show.hidden = NEVER_SHOWN[e.kind] or false
 end
 
 function refresh_detail()
@@ -482,7 +490,7 @@ delete.on_click = ask_delete
 show.on_click = function()
   local e = chosen_entry()
 
-  if not e then return end
+  if not e or NEVER_SHOWN[e.kind] then return end
 
   if revealed and revealed.id == e.id then
     forget_shown()

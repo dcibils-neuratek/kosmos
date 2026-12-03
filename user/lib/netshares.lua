@@ -33,6 +33,17 @@ netshares.RECENT_MOST = 8
 function netshares.split(text)
   local rest = tostring(text or ""):match("^%s*(.-)%s*$")
 
+  -- An SFTP server keeps its scheme, which is how smbfs tells the two
+  -- apart, and has no shares: what follows the server is a folder in it.
+  local sftp = rest:match("^[Ss][Ff][Tt][Pp]://(.+)$")
+
+  if sftp then
+    local host, within = sftp:match("^([^/]+)/*(.*)$")
+
+    if not host then return nil end
+    return "sftp://" .. host, "", (within:gsub("/+$", ""))
+  end
+
   rest = rest:gsub("^[Ss][Mm][Bb]://", "")
 
   local server, after = rest:match("^([^/]+)/*(.*)$")
@@ -48,6 +59,8 @@ end
 
 -- And back: `smb://server/share`, or `smb://server` with no share.
 function netshares.url(address, share)
+  if tostring(address):match("^sftp://") then return tostring(address) end
+
   return "smb://" .. tostring(address)
          .. ((share and share ~= "") and ("/" .. share) or "")
 end

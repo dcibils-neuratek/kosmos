@@ -1,4 +1,5 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- kosmos: needs sshclient
 -- ssh: another machine's command line, over SSH (`docs/ssh.md`, S8).
 --
 --   ssh diego@m700                  a terminal there
@@ -18,6 +19,11 @@
 -- `knownhosts.lua`, the one door Remote Terminal uses too. The first time,
 -- its fingerprint is shown and the person is asked; a key that has changed
 -- is refused, and the line to take out is named.
+--
+-- **This computer's key first**, when the program was handed the keyring's
+-- `sshclient` door (`docs/sshclient.md` T4, `docs/transfer.md` T2): the
+-- keyring signs, and the key never comes here. A server that does not take
+-- it is asked for a password after, as before.
 --
 -- **The password** is read with no echo and handed to the SSH Kit, which
 -- keeps it only until it is sent. It is a Lua string here for that moment,
@@ -143,6 +149,7 @@ local s, bad = ssh.client(conn, known)
 if not s then finish(1, bad) end
 
 local tries = 0
+local key_tried = false
 local chan = nil
 local code = nil
 local line = ""             -- lines mode: what is being typed
@@ -168,6 +175,16 @@ local function ask_password()
   password = nil
 end
 
+-- This computer's key, when the keyring's door was handed over and the
+-- keyring has one to sign with; the password otherwise.
+local function sign_in()
+  if sshclient_door and not key_tried then
+    key_tried = true
+    if s:sign_in_key(user, sshclient_door) then return end
+  end
+  ask_password()
+end
+
 local function handle(ev)
   if ev.type == "host" then
     say(("The key of %s is new to this machine:\n  %s\n"):format(here, ev.fingerprint))
@@ -181,17 +198,19 @@ local function handle(ev)
     end
 
     remember(ev.key)
-    ask_password()
+    sign_in()
   elseif ev.type == "host_known" then
     -- The server has proved it holds the key kept for it: only now is
     -- the password asked for, so it can never be typed for an impostor.
-    ask_password()
+    sign_in()
   elseif ev.type == "host_changed" then
     say(("THE KEY OF %s HAS CHANGED:\n  %s\n"):format(here, ev.fingerprint))
     say(("Somebody may be in the middle. If the machine was set up again, take its line out of %s.\n")
         :format(KNOWN))
     finish(1, nil)
   elseif ev.type == "refused" then
+    -- This computer's key not taken is no wrong password: asked for one.
+    if key_tried and tries == 0 then ask_password() return end
     say("Refused.\n")
     ask_password()
   elseif ev.type == "signed_in" then

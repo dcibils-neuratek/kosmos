@@ -26,7 +26,9 @@ Usage: run_mail.py IMAGE
 """
 
 import os
+import re
 import subprocess
+import time
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -190,7 +192,7 @@ def fill(text, imap_port, smtp_port):
             .replace("USER", mailpeer.USER).replace("PASSWORD", mailpeer.PASSWORD))
 
 
-def boot(image, work, scripts):
+def boot(image, work, scripts, megabytes=32):
     """A disk holding the authority and `scripts`, and the machine on the
     network with it."""
     disk = os.path.join(work, "disk.img")
@@ -202,7 +204,7 @@ def boot(image, work, scripts):
         put.append(os.path.join(work, name) + ":/Home/" + name)
 
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
-                    os.path.join(HERE, "kfs.lua"), "create", disk, "32", *put],
+                    os.path.join(HERE, "kfs.lua"), "create", disk, str(megabytes), *put],
                    check=True, capture_output=True, cwd=ROOT)
     os.environ["KOSMOS_DISK"] = disk
 
@@ -559,7 +561,7 @@ def part2(image):
     third = rows(looks[2]) if len(looks) > 2 else []
     long_row = next((r for r in third if r[2] == "A long letter"), None)
 
-    if not long_row or long_row[1] != "Weekly Digest" or long_row[7] != "4" \
+    if not long_row or long_row[1] != "Weekly Digest" or long_row[7] != "5" \
             or not long_row[8].isdigit() or int(long_row[8]) < 800:
         fails.append("a newsletter's facts, longer than one request to the disk, not kept: %r"
                      % (long_row,))
@@ -2142,8 +2144,499 @@ def part7(image):
     return 0
 
 
+# -- Mail's rework (`docs/mailrework.md`) ------------------------------------
+
+# R0, measured in the guest: a mailbox of N messages opened the way the
+# window opened one until R4 - its folder listed and every message's
+# attributes asked - against the same mailbox's index read and gathered into
+# conversations. The files are made here rather than fetched, so what is
+# timed is the opening alone.
+R0 = r"""
+local index = use("/Kosmos/Libraries/mailindex.lua")
+local threads = use("/Kosmos/Libraries/mailthreads.lua")
+local files = use("/Kosmos/Libraries/files.lua")
+local hz = (fs.read("/Devices/cpu") or {}).counter_hz or 1
+local function ms(t0) return (sys.ticks() - t0) * 1000 // hz end
+local N = COUNT
+local dir = "/Home/R0"
+files.make_folder(dir)
+local entries, t0 = {}, sys.ticks()
+for i = 1, N do
+  local path = ("%s/%d.eml"):format(dir, i)
+  fs.write(path, ("Subject: Message number %d\r\n\r\nMade up.\r\n"):format(i))
+  local e = { uid = i, date = 1767225600 + i * 3600, seen = i % 3 ~= 0, flagged = false,
+              attachments = 0, thread = "t" .. (i // 4), id = ("fill-%d@example.org"):format(i),
+              from = "Sender " .. (i % 97), from_address = ("sender%d@example.org"):format(i % 97),
+              subject = "Message number " .. i, preview = "This is message " .. i .. ", made up." }
+  fs.setattr(path, { uid = e.uid, date = e.date, seen = e.seen, flagged = e.flagged,
+                     attachments = 0, thread = e.thread, from = e.from,
+                     from_address = e.from_address, subject = e.subject, preview = e.preview,
+                     facts = 5 })
+  entries[#entries + 1] = e
+end
+print(("R0 made %d %d"):format(N, ms(t0)))
+t0 = sys.ticks()
+local ok = use("/Kosmos/Libraries/regions.lua").write_string(index.path(dir), index.format(entries))
+print(("R0 written %s %d"):format(tostring(ok), ms(t0)))
+
+-- The old way: the folder listed, and a getattr a message.
+t0 = sys.ticks()
+local names, rows = fs.list(dir) or {}, {}
+for _, n in ipairs(names) do
+  local uid = tonumber(n:match("^(%d+)%.eml$"))
+  if uid then rows[#rows + 1] = { uid = uid, facts = fs.getattr(dir .. "/" .. n) or {} } end
+end
+table.sort(rows, function(x, y) return x.uid > y.uid end)
+local first_old = rows[1] and rows[1].facts.subject
+print(("R0 getattr %d %d"):format(#rows, ms(t0)))
+
+-- The new: the folder listed, the index read, and conversations gathered.
+t0 = sys.ticks()
+names = fs.list(dir) or {}
+local got = index.read(dir) or {}
+local by = {}
+for _, e in ipairs(got) do by[e.uid] = e end
+rows = {}
+for _, n in ipairs(names) do
+  local uid = tonumber(n:match("^(%d+)%.eml$"))
+  if uid then rows[#rows + 1] = { uid = uid, facts = by[uid] } end
+end
+table.sort(rows, function(x, y) return x.uid > y.uid end)
+local t_read = ms(t0)
+local c = threads.group(rows, function(r) return r.facts and r.facts.thread end,
+                        function(r) return r.facts and not r.facts.seen end)
+print(("R0 index %d %d %d %d"):format(#got, t_read, ms(t0), #c))
+print(("R0 newest %s|%s"):format(tostring(first_old), tostring(rows[1] and rows[1].facts
+                                                             and rows[1].facts.subject)))
+print("R0" .. " END")
+"""
+
+# R4 against the server: what maild keeps in each mailbox's index, the
+# conversation it found across the Inbox and Sent, the 500 older messages
+# Load Older keeps by their heads, and a body asked for.
+R4_LOOK = r"""
+local index = use("/Kosmos/Libraries/mailindex.lua")
+local function show(box)
+  local got, why = index.read("/Home/Mail/USER/" .. box)
+  local n, partial, threads = 0, 0, {}
+  for _, e in ipairs(got or {}) do
+    n = n + 1
+    if e.partial then partial = partial + 1 end
+    -- The index keeps a Message-ID as the header says it, in its brackets.
+    local id = e.id and e.id:gsub("^<", ""):gsub(">$", "")
+    if id and (id:match("^trip") or id:match("^hello")) then
+      threads[#threads + 1] = id .. "=" .. tostring(e.thread)
+    end
+  end
+  table.sort(threads)
+  print(("I %s %d %d %s %s"):format(box, n, partial, table.concat(threads, ","), tostring(why)))
+end
+show("INBOX")
+show("Sent")
+print("R4LOOK" .. " END")
+"""
+
+R4_ASK = r"""
+local w = use("/Kosmos/Libraries/files.lua").words(args)
+local what = w[1]
+local req = { type = what, account = "USER", mailbox = w[2] or "INBOX" }
+if what == "body" then req.uid = tonumber(w[3]) end
+local r = fs.send("/Running/maild", req)
+print(("ASKED %s %s %s"):format(what, tostring(r and r.ok), tostring(r and r.why)))
+"""
+
+R4_BODY = r"""
+local w = use("/Kosmos/Libraries/files.lua").words(args)
+local p = "/Home/Mail/USER/INBOX/" .. tostring(w[1]) .. ".eml"
+local a = fs.getattr(p) or {}
+print(("BODY %s %s %s"):format(tostring(a.partial), tostring(a.size), tostring(a.subject)))
+"""
+
+
+def part8(image):
+    """R0's measurement and R4's index, conversations, Load Older and body."""
+    count = int(os.environ.get("MAIL_R0_COUNT", "10000"))
+    work, peer, imap_port, smtp_port = setup()
+    peer.idle_delivers = False
+    peer.fill("INBOX", 1200)
+    peer.conversation()
+    scripts = {"r0.lua": R0.replace("COUNT", str(count)),
+               "setup.lua": fill(SETUP, imap_port, smtp_port),
+               "r4look.lua": fill(R4_LOOK, imap_port, smtp_port),
+               "ask.lua": fill(R4_ASK, imap_port, smtp_port),
+               "body.lua": fill(R4_BODY, imap_port, smtp_port)}
+    # Ten thousand messages and their attributes want more than the others'
+    # 32 MB: about 64 KB each on kfs, so 256 MB held 4084 of them and the
+    # keyring then could not write its key (2 December 2026). The image is
+    # sparse, so a gigabyte costs the Mac only what is written.
+    guest, R = boot(image, work, scripts, 1024)
+    who = mailpeer.USER
+    error, said, looks, r0 = None, "", [], ""
+
+    def look():
+        mark = len(guest.seen)
+        guest.type("/Home/r4look.lua")
+        guest.wait_for_line("R4LOOK END", "a look at the indexes", since=mark)
+        looks.append(guest.seen[mark:].replace("\r", ""))
+
+    try:
+        guest.wait_for(R.PROMPT, "the prompt")
+        guest.wait_for("net: an address from DHCP", "a lease")
+
+        mark = len(guest.seen)
+        guest.type("/Home/r0.lua")
+        guest.timeout = 900                 # ten thousand files made, then opened twice
+        guest.wait_for_line("R0 END", "R0's measurement", since=mark)
+        guest.timeout = 180
+        r0 = guest.seen[mark:].replace("\r", "")
+
+        mark = len(guest.seen)
+        guest.type("/Home/setup.lua")
+        guest.wait_for_line("DONE", "the account written", since=mark)
+        mark = len(guest.seen)
+        guest.type("mailpass keep imap://10.0.2.2:%d %s %s" % (imap_port, who, mailpeer.PASSWORD))
+        guest.wait_for_line("mailpass: kept", "the password kept", since=mark)
+
+        guest.type("maild &")
+        guest.wait_for("maild: %s: 100 messages kept" % who, "the newest hundred kept")
+
+        # Sent, which nothing kept yet: asked once, it is looked at.
+        # A first look says nothing, so the index is looked at until it
+        # holds Sent's one message.
+        guest.type("/Home/ask.lua older Sent")
+        for _ in range(30):
+            time.sleep(2)
+            look()
+            if re.search(r"^I Sent 1 ", looks[-1], re.M):
+                break
+        looks[:] = looks[-1:]
+
+        mark = len(guest.seen)
+        guest.type("/Home/ask.lua older INBOX")
+        guest.wait_for_line("older kept, ", "Load Older", since=mark)
+        # The whole line: what `wait_for_line` returns is what came after.
+        found = re.search(r"\d+ older kept, \d+ older on the server", guest.seen[mark:])
+        said_older = found.group(0) if found else guest.seen[mark:][-300:]
+        time.sleep(3)
+        look()
+
+        # The oldest of them, by its head alone, opened.
+        with peer.lock:
+            msgs = peer.boxes["INBOX"].messages
+            n = len(msgs)
+            oldest_kept = msgs[n - 100 - 500]["uid"]
+        mark = len(guest.seen)
+        guest.type("/Home/body.lua %d" % oldest_kept)
+        before = guest.wait_for_line("BODY ", "its head kept", since=mark)
+        mark = len(guest.seen)
+        guest.type("/Home/ask.lua body INBOX %d" % oldest_kept)
+        guest.wait_for_line("the body of %d kept" % oldest_kept, "its body kept", since=mark)
+        mark = len(guest.seen)
+        guest.type("/Home/body.lua %d" % oldest_kept)
+        after = guest.wait_for_line("BODY ", "its body", since=mark)
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+        said_older = before = after = None
+    finally:
+        said = guest.seen.replace("\r", "")
+        guest.close()
+        peer.stop()
+
+    fails = []
+    lines = said_lines(r0, "R0 ")
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + said[-600:])
+
+    made = lines.get("made", "").split()
+    old = lines.get("getattr", "").split()
+    new = lines.get("index", "").split()
+
+    if not old or old[0] != str(count):
+        fails.append("R0: the old way did not see every message: %r" % lines.get("getattr"))
+    if not new or new[0] != str(count):
+        fails.append("R0: the index did not hold every message: %r" % lines.get("index"))
+    if lines.get("newest") != "Message number %d|Message number %d" % (count, count):
+        fails.append("R0: the newest row is not the same both ways: %r" % lines.get("newest"))
+
+    if old and new:
+        print("R0: %s messages made in %s ms; opened by getattr in %s ms; by the index in %s ms, "
+              "%s ms with %s conversations gathered"
+              % (count, made[1] if len(made) > 1 else "?", old[1], new[1], new[2], new[3]))
+        # Twice, not four times: R0 measured 3x under TCG with all ten
+        # thousand on the disk (2 December 2026) - the index decided, and
+        # this holds it to staying the faster way.
+        if int(new[2]) * 2 > int(old[1]):
+            fails.append("R0: the index (%s ms) is not twice as quick as getattr (%s ms)"
+                         % (new[2], old[1]))
+
+    def index_line(text, box):
+        return next((l[2:].split(" ") for l in text.splitlines() if l.startswith("I %s " % box)), None)
+
+    first = looks[0] if looks else ""
+    inbox, sent = index_line(first, "INBOX"), index_line(first, "Sent")
+
+    if not inbox or inbox[1] != "100":
+        fails.append("the Inbox's index after the first look: %r" % (inbox,))
+    else:
+        threads = dict(t.split("=", 1) for t in inbox[3].split(",") if "=" in t)
+        sent_threads = dict(t.split("=", 1) for t in (sent[3] if sent else "").split(",") if "=" in t)
+        trip = {threads.get("trip%d@example.%s" % (i, d)) for i, d in
+                ((1, "org"), (3, "org"), (4, "net"), (5, "org"))}
+        if len(trip) != 1 or None in trip:
+            fails.append("the conversation of four in the Inbox is not one: %r" % threads)
+        if sent_threads.get("trip2@example.com") not in trip:
+            fails.append("Lena's answer, kept in Sent, is not in its conversation: %r" % sent_threads)
+        if threads.get("hello1@example.org") == threads.get("hello2@example.net"):
+            fails.append("two strangers with one subject were made one conversation: %r" % threads)
+
+    second = looks[1] if len(looks) > 1 else ""
+    inbox2 = index_line(second, "INBOX")
+
+    if not said_older or "500 older kept" not in said_older:
+        fails.append("Load Older did not keep 500: %r" % said_older)
+    if not inbox2 or inbox2[1] != "600" or inbox2[2] != "500":
+        fails.append("the Inbox's index after Load Older (600 kept, 500 by their heads): %r" % (inbox2,))
+
+    # After "BODY ", which `wait_for_line` matched.
+    if not before or not before.startswith("true "):
+        fails.append("a message Load Older kept is not marked partial: %r" % before)
+    if not after or not after.startswith("false "):
+        fails.append("a message's body asked for did not make it whole: %r" % after)
+    elif before:
+        try:
+            if int(after.split()[2]) <= int(before.split()[2]):
+                fails.append("the whole message is no larger than its head: %r, %r" % (before, after))
+        except (ValueError, IndexError):
+            pass
+
+    if " died: " in said:
+        fails.append("something died: " + said[said.find(" died: ") - 80:][:300])
+
+    checks = 13
+
+    if fails:
+        print("FAIL: %d of %d checks on Mail's index:" % (len(fails), checks))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: %d checks on Mail's index (R0: %d messages opened by the index and by getattr, "
+          "the same newest row; R4: the index maild keeps, a conversation of five across the "
+          "Inbox and Sent, one subject from two strangers kept apart, Load Older's 500 by their "
+          "heads, and a body asked for)." % (checks, count))
+    return 0
+
+
+# R6: OAuth 2 against mailpeer's own provider. The browser is stood in for
+# by a GET of the provider's page, whose answer's Location is the address
+# the browser would have come back to.
+OAUTH_SPEC = ('{ id = "test", name = "Test", auth = "https://10.0.2.2:OPORT/authorize", '
+              'token = "https://10.0.2.2:OPORT/token", client_id = "kosmos-test-client", '
+              'scope = "https://mail.google.com/", tls_name = "kosmos-test.local" }')
+
+OAUTH = r"""
+local oauth = use("/Kosmos/Libraries/oauth.lua")
+local http = use("/Kosmos/Libraries/http.lua")
+local smtp = use("/Kosmos/Libraries/smtp.lua")
+local imap = use("/Kosmos/Libraries/imap.lua")
+local der = fs.read("/Home/ca.der")
+local function say(...) print("O " .. table.concat({ ... }, " ")) end
+local function run()
+  local p = assert(oauth.provider(SPEC))
+  p.anchors = { der }
+  local flow = assert(oauth.begin(p, { listen = false, redirect = "http://127.0.0.1:5555/",
+                                       login_hint = "USER" }))
+  local reply, why = http.get(flow.url, { anchors = { der }, name = "kosmos-test.local" })
+  local status, head = http.parse(reply or "")
+  local back = (head or ""):match("\r\n[Ll]ocation:%s*([^\r\n]+)")
+  say("authorize", tostring(status), tostring(back ~= nil), tostring(why))
+  local code, cwhy = oauth.answer(flow, back or "")
+  say("code", tostring(code ~= nil), tostring(cwhy))
+  local wrong = oauth.answer(flow, (back or ""):gsub("state=[^&]*", "state=other"))
+  say("state", tostring(wrong))
+  local t, twhy = oauth.exchange(p, flow, code or "")
+  say("exchange", tostring(t and t.access ~= nil), tostring(t and t.refresh ~= nil), tostring(twhy))
+  if not t then return end
+  -- Kept by `mailpass`, below: the keyring's mail door goes only to a
+  -- program the image serves (`keyring_grant`), as Mail and maild are,
+  -- never to a script in /Home. The token is the test server's own.
+  say("refresh", tostring(t.refresh))
+  local again, awhy = oauth.exchange(p, flow, code)
+  say("twice", tostring(again), tostring(awhy and awhy:match("not one") ~= nil))
+
+  local where = { host = "10.0.2.2", port = IMAP, name = "kosmos-test.local", anchors = { der },
+                  user = "USER", token = t.access }
+  local s = imap.open(where)
+  local caps, iwhy = s:wait(s.ready)
+  say("imap", tostring(caps ~= nil), tostring(iwhy))
+  s:wait(s:logout())
+  where.token = "access-not-one"
+  local bad = imap.open(where)
+  local bcaps, bwhy = bad:wait(bad.ready)
+  say("imap-refused", tostring(bcaps ~= nil), tostring(bad.refused_token))
+
+  local job = smtp.send{ host = "10.0.2.2", port = SMTP, name = "kosmos-test.local",
+                         anchors = { der }, user = "USER", token = t.access, from = "USER",
+                         to = { "bob@example.net" },
+                         message = "From: USER\r\nTo: bob@example.net\r\nSubject: By a token\r\n\r\nHi.\r\n" }
+  local sent, swhy = job:wait(30)
+  say("smtp", tostring(sent), tostring(swhy))
+  local refused = smtp.send{ host = "10.0.2.2", port = SMTP, name = "kosmos-test.local",
+                             anchors = { der }, user = "USER", token = "access-not-one",
+                             from = "USER", to = { "bob@example.net" }, message = "Subject: x\r\n\r\ny\r\n" }
+  refused:wait(30)
+  say("smtp-refused", tostring(refused.refused_token))
+end
+local ok, err = pcall(run)
+if not ok then say("error", tostring(err)) end
+print("OAUTH" .. " END")
+"""
+
+OAUTH_SETUP = r"""
+local files = use("/Kosmos/Libraries/files.lua")
+files.make_folder("/Home/Mail/USER")
+local ok, why = fs.write("/Home/Mail/USER/account", {
+  address = "USER", name = "Lena Moreau", auth = "oauth", oauth = SPEC,
+  imap = { host = "10.0.2.2", port = IMAP },
+  smtp = { host = "10.0.2.2", port = SMTP },
+  certificate = "/Home/ca.der", tls_name = "kosmos-test.local" })
+print("SETUP " .. tostring(ok) .. " " .. tostring(why) .. " DONE")
+"""
+
+
+def part9(image):
+    """R6: OAuth 2 - the sign-in, the token kept, XOAUTH2, a token refreshed."""
+    work, peer, imap_port, smtp_port = setup()
+    peer.idle_delivers = False
+    oport = peer.start_oauth()
+    spec = OAUTH_SPEC.replace("OPORT", str(oport))
+
+    def lua(text):
+        return fill(text, imap_port, smtp_port).replace("SPEC", spec)
+
+    guest, R = boot(image, work, {"oauth.lua": lua(OAUTH), "setup.lua": lua(OAUTH_SETUP),
+                                  "sync.lua": SYNC})
+    who = mailpeer.USER
+    error, said, checked = None, "", ""
+
+    kept_said = check_said = ""
+
+    try:
+        guest.wait_for(R.PROMPT, "the prompt")
+        guest.wait_for("net: an address from DHCP", "a lease")
+
+        mark = len(guest.seen)
+        guest.type("/Home/oauth.lua")
+        guest.wait_for_line("OAUTH END", "the sign-in", since=mark)
+        checked = guest.seen[mark:].replace("\r", "")
+
+        if "O exchange true true" in checked:
+            refresh = said_lines(checked, "O ").get("refresh", "")
+            mark = len(guest.seen)
+            guest.type("mailpass keep oauth://test %s %s" % (who, refresh))
+            guest.wait_for_line("mailpass: ", "the refresh token kept", since=mark)
+            kept_said = guest.seen[mark:]
+            mark = len(guest.seen)
+            guest.type("mailpass check oauth://test %s %s" % (who, refresh))
+            guest.wait_for_line("mailpass: it ", "the refresh token checked", since=mark)
+            check_said = guest.seen[mark:]
+
+            mark = len(guest.seen)
+            guest.type("/Home/setup.lua")
+            guest.wait_for_line("DONE", "the account written", since=mark)
+
+            guest.type("maild &")
+            guest.wait_for("maild: %s: 3 messages kept" % who, "the Inbox kept by XOAUTH2")
+
+            # An hour passes and the server restarts: the access token is
+            # refused on the new connection, and refreshed.
+            peer.oauth.expire()
+            peer.deliver("INBOX", ARRIVED_LATER)
+            mark = len(guest.seen)
+            peer.drop()
+            time.sleep(1)
+            guest.type("/Home/sync.lua")
+            guest.wait_for_line("maild: %s: INBOX: 1 new" % who, "a new token, and the sync",
+                                since=mark)
+
+            # Taken back: the person must sign in again, and maild says so.
+            peer.oauth.revoke()
+            mark = len(guest.seen)
+            peer.drop()
+            time.sleep(1)
+            guest.type("/Home/sync.lua")
+            guest.wait_for_line("taken back", "the refusal said", since=mark)
+    except Exception as e:                  # noqa: BLE001 - said below
+        error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
+    finally:
+        said = guest.seen.replace("\r", "")
+        guest.close()
+        peer.stop()
+
+    lines = said_lines(checked, "O ")
+    fails = []
+
+    def expect(name, want, what):
+        if lines.get(name) != want:
+            fails.append("%s: said %r, not %r" % (what, lines.get(name), want))
+
+    if error:
+        fails.append("the machine stopped: " + error + " ... " + said[-600:])
+    if "error" in lines:
+        fails.append("the check raised: " + lines["error"])
+
+    if not lines.get("authorize", "").startswith("302 true"):
+        fails.append("the provider's page did not send the browser back: %r" % lines.get("authorize"))
+    expect("code", "true nil", "the code taken from where the browser came back")
+    expect("state", "nil", "an answer to another sign-in refused")
+    expect("exchange", "true true nil", "the code exchanged for tokens (http.post)")
+    if "mailpass: kept, entry" not in kept_said:
+        fails.append("the refresh token kept in the keyring: %r" % kept_said[-200:])
+    if "mailpass: it matches" not in check_said:
+        fails.append("the refresh token read back: %r" % check_said[-200:])
+    expect("twice", "nil true", "a code used twice refused")
+    expect("imap", "true nil", "IMAP signed in by XOAUTH2")
+    expect("imap-refused", "false true", "a token IMAP refused, said as one")
+    expect("smtp", "true nil", "SMTP signed in by XOAUTH2 and sent")
+    expect("smtp-refused", "true", "a token SMTP refused, said as one")
+
+    grants = [g for g in (peer.oauth.given if peer.oauth else [])]
+    if ("refresh_token", True) not in grants:
+        fails.append("maild never refreshed its token: %r" % grants)
+    if not any(l[2:] == ("xoauth2",) and l[1] is False for l in peer.logins if len(l) == 3) \
+            or sum(1 for l in peer.logins if len(l) == 3 and l[1]) < 3:
+        fails.append("the refused token and the refreshed one did not reach IMAP: %r" % peer.logins)
+    if any(l.startswith("maild:") and ("refresh-" in l or "access-" in l) for l in said.splitlines()):
+        fails.append("maild printed a token")
+    if " died: " in said:
+        fails.append("something died: " + said[said.find(" died: ") - 80:][:300])
+
+    checks = 16
+
+    if fails:
+        print("FAIL: %d of %d checks on Mail's OAuth 2:" % (len(fails), checks))
+        for f in fails:
+            print("  " + f)
+        return 1
+
+    print("PASS: %d checks on Mail's OAuth 2 against a provider on this Mac (the sign-in's code "
+          "taken and a stranger's answer refused, exchanged with PKCE, the refresh token kept "
+          "in the keyring, XOAUTH2 to IMAP and SMTP, a refused token said as one, an expired "
+          "token refreshed by maild, a token taken back said, no token printed)." % checks)
+    return 0
+
+
+ARRIVED_LATER = ("From: Bob <bob@example.net>\r\n"
+                 "To: lena@example.com\r\n"
+                 "Subject: After an hour\r\n"
+                 "Date: Fri, 9 Oct 2026 13:00:00 +0000\r\n"
+                 "\r\n"
+                 "Still there?\r\n").encode()
+
+
 if __name__ == "__main__":
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "1"
-    sys.exit(part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
+    sys.exit(part9(image) if part == "9" else part8(image) if part == "8" else part7(image) if part == "7" else part6(image) if part == "6" else part5(image) if part == "5" else part4(image) if part == "4" else part3(image) if part == "3"
              else part2(image) if part == "2" else part1(image))

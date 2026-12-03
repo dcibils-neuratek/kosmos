@@ -316,47 +316,20 @@ local PAD_X, PAD_Y = 12, 9
 
 local running_label = nil       -- what is running in the foreground, for the corner
 
--- **The grid, drawn** (S7): a row at a time from the VT Kit's runs, each
--- run one fill where it has a colour of its own and one text call, at its
--- column in the monospace face's cells. Reverse video swaps the two
--- colours, the terminal's own included.
-local function draw_grid(g)
-  local face, px = size:face(), size:size()
-  local MH = gfx.height(face)
-  local MW = math.max(1, gfx.measure("0", face))
-  local rows = grid.t:size()
-  local ground = paint("console")
-
-  for r = 0, rows - 1 do
-    local y = PAD_Y + r * MH
-
-    for _, run in ipairs(grid.t:runs(r)) do
-      local fg = run.fg ~= 0 and termschemes.cell(scheme, run.fg) or paint("console_text")
-      local bg = run.bg ~= 0 and termschemes.cell(scheme, run.bg) or ground
-
-      if run.reverse then fg, bg = bg, fg end
-
-      local x = PAD_X + run.col * MW
-      local w = (utf8.len(run.text) or #run.text) * MW
-
-      if bg ~= ground then g:fill(x, y, w, MH, bg) end
-      if run.text:find("[^ ]") then g:text(x, y, run.text, fg, bg, "mono", px) end
-      if run.underline then g:fill(x, y + MH - 1, w, 1, fg) end
-    end
-  end
-
-  local row, col, shown = grid.t:cursor()
-
-  if shown and view.focused then
-    g:fill(PAD_X + col * MW, PAD_Y + row * MH, MW, MH, cursor_colour())
-  end
-end
+-- **The grid, drawn, scrolled back and selected** (S7): `termview.lua`,
+-- which Remote Terminal draws its sessions with too - a row at a time from
+-- the VT Kit's runs, in this window's scheme and text size. The grid keeps
+-- 2000 rows of scrollback, read with the wheel or Shift-Page Up, and a
+-- selection with the pointer is what Copy copies.
+local termview = use("/Kosmos/Libraries/termview.lua")
+local tv = termview.new{ size = size, scheme = function() return scheme end,
+                         pad_x = PAD_X, pad_y = PAD_Y }
 
 function view:draw(g)
   g:fill(0, 0, self.w, self.h, paint("console"))
 
   if grid then
-    draw_grid(g)
+    tv:draw(g, self.w, self.h, self.focused)
     return
   end
 
@@ -461,7 +434,6 @@ local interrupt = false         -- Control-C, for the next `poll`
 -- answers waiting for the program's next RAW, and whether the window
 -- changed size since it last heard.
 --
-local vtkit = use("/Kosmos/Kits/vt")
 local offer_keys, enter_grid, leave_grid
 
 -- Scheduler ticks into counter units, for a RAW's deadline: the two clocks
@@ -480,11 +452,7 @@ end
 -- The grid's rows and columns: as many cells of the monospace face as the
 -- console holds, inside its padding.
 local function grid_size()
-  local face = size:face()
-  local MH = math.max(1, gfx.height(face))
-  local MW = math.max(1, gfx.measure("0", face))
-
-  return math.max(1, (view.h - 2 * PAD_Y) // MH), math.max(1, (view.w - 2 * PAD_X) // MW)
+  return tv:grid_size(view.w, view.h)
 end
 
 -- The keys and answers waiting, to the program's RAW, at most what a reply
@@ -513,20 +481,17 @@ end
 
 enter_grid = function(group)
   local rows, cols = grid_size()
-  local face = size:face()
-  local sw, sh = gfx.screen():size()
-  local most_rows = math.max(rows, math.min(400, sh // math.max(1, gfx.height(face))))
-  local most_cols = math.max(cols, math.min(1000, sw // math.max(1, gfx.measure("0", face))))
 
   if grid and grid.group == group then return end
 
-  local t, why = vtkit.new(rows, cols, most_rows, most_cols)
+  local t, why = tv:make(view.w, view.h)
 
   if not t then
     print("terminal: no grid: " .. tostring(why))
     return
   end
 
+  tv.t = t
   grid = { t = t, group = group, pending = "", resized = false }
   print(("terminal: a grid, %d by %d, for %s"):format(rows, cols, tostring(group.label)))
 end
@@ -551,6 +516,7 @@ leave_grid = function(group)
 
   if grid.raw then reply_to(grid.raw.token, { keys = {} }) end
   grid = nil
+  tv.t = nil
 end
 
 local function carry(group, acts)
@@ -1118,11 +1084,6 @@ local function line_typed(text)
   start_job(function() sh:line(text, true) end)
 end
 
--- The VT Kit's names for the keys the kit numbers -1 to -22, in order.
-local VT_KEYS = { "up", "down", "right", "left", "home", "end", "pageup", "pagedown",
-                  "insert", "delete", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8",
-                  "f9", "f10", "f11", "f12" }
-
 local feed
 
 local function key(c)
@@ -1131,17 +1092,9 @@ local function key(c)
   -- **A grid's program has every key**, as a terminal sends it - the arrows
   -- in the mode it asked for, Control-C as a byte - held until its RAW.
   if grid then
-    local b
-    local k, mods = keys.parts(c)
-    local name = VT_KEYS[-k]
+    local b = tv:key(c)
 
-    if name then
-      b = grid.t:key(name, mods & (keys.SHIFT | keys.ALT | keys.CTRL))
-    else
-      b = bytes_of(c)
-    end
-
-    if b then
+    if b and b ~= "" then
       grid.pending = grid.pending .. b
       offer_keys()
     end
@@ -1220,6 +1173,16 @@ end
 
 function view:key(c) return key(c) end
 
+-- The grid's scrollback with the wheel, and a selection with the pointer;
+-- the line view has neither.
+function view:wheel(n)
+  return grid ~= nil and tv:wheel(n)
+end
+
+function view:mouse(action, x, y)
+  return grid ~= nil and tv:mouse(action, x, y)
+end
+
 function win:on_key(c) return key(c) end
 
 -- Paste: to a grid's program as its keys, or to the line being typed.
@@ -1241,6 +1204,7 @@ end
 
 function win:on_edit(kind)
   if kind == "paste" then return paste() end
+  if kind == "copy" and grid then return tv:copy() end
   return false
 end
 
@@ -1250,6 +1214,8 @@ more_items = function()
         fs.send("/Running/wm", { type = "launch", program = "terminal" })
       end },
     { separator = true },
+    { text = "Copy", disabled = not (grid and tv:selected()),
+      on_choose = function() tv:copy() end },
     { text = "Paste", hint = "Ctrl V", on_choose = function() paste() end },
     { text = "Clear", hint = "Ctrl L", on_choose = function() key(12) end },
     { separator = true },

@@ -296,8 +296,12 @@ int  ssh_namelist_has(const uint8_t *list, size_t n, const char *name);
  * subsystem asked for, data both ways, the exit status, EOF and close. No
  * forwarding of any kind, no agent, no X11: each is refused.
  *
- * **A client** signs in with a key (`ssh_conn_auth_key`) or a password
- * (`ssh_conn_auth_password`) and opens one session (`ssh_conn_open`).
+ * **A client** signs in with a key (`ssh_conn_auth_key`), with a key it
+ * never holds - a signer asked for the signature, the keyring's
+ * `sshclient` door in Kosmos (`ssh_conn_auth_signer`, `docs/sshclient.md`
+ * T2) - or a password (`ssh_conn_auth_password`), and opens sessions
+ * (`ssh_conn_open`). It can ask the server whether it is still there
+ * (`ssh_conn_keepalive`), so a router does not drop a quiet session.
  *
  * **Flow control** is the peer's window: `ssh_conn_write` takes what the
  * window and the packet size allow now and says how much; the rest is the
@@ -371,8 +375,13 @@ struct ssh_conn {
     char     user[64];
 
     /* Client: what it will ask once the transport is ready. */
-    int      want_auth;         /* 1 key, 2 password */
+    int      want_auth;         /* 1 key, 2 password, 3 a key through a signer */
     uint8_t  key_seed[32], key_pub[32];
+    int    (*signer)(void *ctx, const uint8_t *data, size_t n, uint8_t sig[64]);
+    void    *signer_ctx;
+
+    /* Client: keepalives sent and not yet answered. */
+    unsigned keepalive_out;
     uint8_t  password[256];
     size_t   password_n;
 
@@ -407,6 +416,21 @@ void ssh_conn_auth_key(struct ssh_conn *c, const char *user,
                        const uint8_t seed[32], const uint8_t pub[32]);
 void ssh_conn_auth_password(struct ssh_conn *c, const char *user,
                             const uint8_t *password, size_t n);
+/* Client: sign in as `user` with the Ed25519 key whose public half is
+ * `pub`, the signature over RFC 4252's part asked of `sign` when the
+ * transport is ready - so the private half never has to be here. `sign`
+ * answers 0 and the 64 bytes, or not 0, and the sign-in is then refused
+ * here (`SSH_EV_AUTH_FAILED`, with no methods) without anything sent. */
+void ssh_conn_auth_signer(struct ssh_conn *c, const char *user, const uint8_t pub[32],
+                          int (*sign)(void *ctx, const uint8_t *data, size_t n,
+                                      uint8_t sig[64]),
+                          void *ctx);
+/* Client: `keepalive@openssh.com`, a global request wanting a reply, sent
+ * once signed in. Any reply, success or failure, says the server is there.
+ * Answers how many sent before this one are still unanswered: a caller that
+ * sends one every 30 seconds and hears 3 back knows the far side has been
+ * silent for a minute and a half. */
+unsigned ssh_conn_keepalive(struct ssh_conn *c);
 
 /* Client: a session, with a terminal when `term` is not NULL, running
  * `command`, or a shell when that is NULL. The channel's number, or -1. */

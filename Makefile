@@ -799,7 +799,7 @@ LIBSMB2_CFLAGS := -w -Wno-error $(SMB_IFLAGS)
 SMB_KOSMOS := user/kits/smb/smb_transport.c user/kits/smb/smb_crypto.c \
               user/kits/smb/smb_signing.c user/kits/smb/ntlm_name.c \
               user/servers/smbfs.c user/servers/smbd.c user/servers/smbpath.c \
-              user/servers/smbrpc.c
+              user/servers/smbrpc.c user/servers/sftpfs.c
 
 TINYGL_CFLAGS := -w -Wno-error \
                  -Iruntime/upstream/tinygl/include \
@@ -945,6 +945,8 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/window/window.c \
              user/kits/gpu/gpu.c \
              user/kits/kitenv.c \
+             user/kits/thread/threadchan.c \
+             user/kits/thread/thread_kosmos.c \
              user/kits/compute/compute_kosmos.c \
              user/kits/compute/compute_core.c \
              user/bin/apps/fractal/fractal.c \
@@ -978,6 +980,8 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/mail/mailbuild.c \
              user/kits/mail/charset.c \
              user/kits/mail/mail_kosmos.c \
+             user/kits/irc/irc.c \
+             user/kits/irc/irc_kosmos.c \
              user/kits/series/series_core.c \
              user/kits/series/series_kosmos.c \
              user/kits/synth/synth_dsp.c \
@@ -2312,11 +2316,13 @@ $(HOSTDIR)/test_wireguard_x86: $(TEST_WIREGUARD_DEPS)
 # SHA-512, built here with the codec it needs.
 TEST_SSH_SRCS := tools/test_ssh.c user/kits/ssh/ssh.c user/kits/ssh/ssh_conn.c \
                  user/kits/ssh/sftp.c user/kits/ssh/sftp_client.c \
-                 user/kits/crypto/crypto.c user/kits/crypto/ed25519.c
+                 user/kits/crypto/crypto.c user/kits/crypto/ed25519.c \
+                 user/kits/vt/vt.c
 TEST_SSH_BEARSSL := $(addprefix runtime/upstream/bearssl/src/, \
                  hash/sha2big.c codec/dec64be.c codec/enc64be.c)
 TEST_SSH_DEPS := $(TEST_SSH_SRCS) $(TEST_SSH_BEARSSL) user/include/ssh.h user/include/crypto.h \
-                 user/include/sftp.h user/kits/ssh/sftp_client.h
+                 user/include/sftp.h user/kits/ssh/sftp_client.h user/include/vt.h \
+                 user/include/sshkeyproto.h user/include/keyproto.h
 
 $(HOSTDIR)/test_ssh: $(TEST_SSH_DEPS)
 	@mkdir -p $(dir $@)
@@ -2341,6 +2347,39 @@ $(HOSTDIR)/test_vt_x86: $(TEST_VT_DEPS)
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -arch x86_64 -std=c11 -Wall -Wextra -Werror -O2 -Iuser/include -o $@ \
 	        tools/test_vt.c user/kits/vt/vt.c
+
+# Transfer's SFTP half of smbfs, against the SSH Kit's own server with the
+# Mac's sftp-server behind it (`docs/transfer.md`, T3-T5).
+TEST_NETFS_KIT := $(filter-out tools/test_ssh.c,$(TEST_SSH_SRCS))
+
+$(HOSTDIR)/test_netfs_peer: tools/test_netfs_peer.c $(TEST_SSH_DEPS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser -Iuser/include -Iruntime/upstream/bearssl/inc -Iruntime/upstream/bearssl/src -o $@ \
+	        tools/test_netfs_peer.c $(TEST_NETFS_KIT) $(TEST_SSH_BEARSSL)
+
+$(HOSTDIR)/test_netfs: tools/test_netfs.c user/servers/sftpfs.c user/servers/sftpfs.h user/include/shareproto.h $(TEST_SSH_DEPS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser -Iuser/include -Iruntime/upstream/bearssl/inc -Iruntime/upstream/bearssl/src -o $@ \
+	        tools/test_netfs.c user/servers/sftpfs.c $(TEST_NETFS_KIT) $(TEST_SSH_BEARSSL)
+
+# The IRC Kit: reading, writing, tags, splitting, casemapping, CAP and
+# SASL, against ircdocs' parser tests (`docs/irc.md`, C1).
+$(HOSTDIR)/test_irc: tools/test_irc.c user/kits/irc/irc.c user/kits/irc/irc.h user/kits/compress/base64_core.c
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O1 -Iuser/kits/irc -o $@ tools/test_irc.c user/kits/irc/irc.c user/kits/compress/base64_core.c
+
+# The Thread Kit's channels: the ring, values crossing between two Lua
+# states, and two threads passing 100,000 values (`docs/nowait.md`, N2).
+$(HOSTDIR)/test_threadchan: tools/test_threadchan.c user/kits/thread/threadchan.c \
+        user/kits/thread/threadchan.h lua/kosmos/serialize.c lua/kosmos/serialize.h \
+        lua/upstream/linit.c $(LUA_HOST_SRCS)
+	@mkdir -p $(HOSTDIR)/threadchan
+	@for f in tools/test_threadchan.c user/kits/thread/threadchan.c lua/kosmos/serialize.c; do \
+	    $(HOST_CC) -O1 -std=c11 -Wall -Wextra -Werror -Ilua/upstream -Ilua/kosmos -Ikernel \
+	        -Iarch/aarch64 -Iuser/kits/thread -c $$f -o $(HOSTDIR)/threadchan/$$(basename $$f .c).o || exit 1; \
+	done
+	$(HOST_CC) -O1 -w -Ilua/upstream -o $@ $(HOSTDIR)/threadchan/*.o lua/upstream/linit.c \
+	    $(LUA_HOST_SRCS) -lm -lpthread
 
 $(HOSTDIR)/wgpeer: tools/wgpeer/main.go tools/wgpeer/go.mod tools/wgpeer/go.sum
 	@mkdir -p $(dir $@)
@@ -6970,7 +7009,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
+host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -7005,6 +7044,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# second `TIMES` ended it with no line to show where. Then every
 	@# airport Flight can start from, and the library that answers which
 	@# (`docs/flight.md` F8, testing.md 18.962).
+	@# And Mail's conversations and OAuth 2 (`docs/mailrework.md`, R4 and R6).
+	$(HOSTDIR)/lua tools/test_mailthreads.lua
+	$(HOSTDIR)/lua tools/test_oauth.lua
 	$(HOSTDIR)/lua tools/test_airports.lua build/airports/airports.tsv
 	@# Flight's model flown on this machine (`docs/flight.md` F10b): both
 	@# aircraft under the autopilot, then the control - its integrators
@@ -7238,9 +7280,15 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# And SSH, against itself and against the Mac's own OpenSSH (`docs/ssh.md`).
 	$(HOSTDIR)/test_ssh
 	$(HOSTDIR)/test_ssh_x86
+	@# And Transfer's SFTP under /Network, against a server of the SSH Kit's own (T3-T5).
+	$(HOSTDIR)/test_netfs
 	@# And the VT Kit, against recorded xterm sessions (S7).
 	$(HOSTDIR)/test_vt
 	$(HOSTDIR)/test_vt_x86
+	@# And the Thread Kit's channels, between two Lua states (`docs/nowait.md`, N2).
+	$(HOSTDIR)/test_threadchan
+	@# And the IRC Kit, against ircdocs' parser tests (`docs/irc.md`, C1).
+	$(HOSTDIR)/test_irc
 	@# And the keyring's file, sealed whole (`docs/keyring.md`, K2).
 	$(HOSTDIR)/test_keyfile
 	@# And who a launcher hands the keyring's door to (K4).

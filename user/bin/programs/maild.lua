@@ -40,6 +40,25 @@
 -- minutes, signed out between: a POP3 server locks the maildrop while
 -- somebody is in it. Mail stays on the server, as Gmail's POP keeps it,
 -- until it is deleted here.
+--
+-- **A mailbox's index** (`docs/mailrework.md` R4, decision 4): beside each
+-- folder's messages, `index`, a line for each one kept - what the list
+-- draws and its conversation - kept here as messages come, go and change,
+-- and written once a look (`mailindex.lua`). The window opens a mailbox of
+-- 10,000 with one read of it rather than a `getattr` for each message.
+-- Each message's conversation is worked out once, when it is kept, and
+-- kept as its `thread` attribute and in its line (`mailthreads.lua`).
+--
+-- **Older mail when it is asked for** (Load Older, decision 8): the window
+-- asks `{ type = "older", account, mailbox }`, and the next 500 older
+-- messages are kept by their heads alone, `partial` on each; a body is
+-- fetched when the window opens one (`{ type = "body", ... }`).
+--
+-- **An account signed in with OAuth 2** (R6) says so in its file -
+-- `auth = "oauth", provider = "google"` - and its refresh token is the
+-- keyring's, under `oauth://google`; the access token is asked for with it,
+-- held here in memory for its hour, and asked for again when a server
+-- refuses it (`oauth.lua`).
 
 local imap = use("/Kosmos/Libraries/imap.lua")
 local pop3 = use("/Kosmos/Libraries/pop3.lua")
@@ -47,6 +66,9 @@ local smtp = use("/Kosmos/Libraries/smtp.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
 local notify = use("/Kosmos/Libraries/notify.lua")
+local mailindex = use("/Kosmos/Libraries/mailindex.lua")
+local threads = use("/Kosmos/Libraries/mailthreads.lua")
+local oauth = use("/Kosmos/Libraries/oauth.lua")
 local mailkit = use("/Kosmos/Kits/mail")
 
 local HOME = "/Home/Mail"
@@ -69,6 +91,9 @@ local MOVES = { move = true, archive = true, delete = true }
 -- the server until it is asked for. Ten thousand messages fetched on the
 -- first evening is a night's download nobody asked for.
 local FIRST_KEEP = 100
+
+-- Load Older's step: the next this many, by their heads.
+local OLDER_STEP = 500
 
 -- IDLE is ended and begun again before servers end it (RFC 2177: 29
 -- minutes); a server without IDLE is asked every two.
@@ -143,7 +168,8 @@ function status()
       boxes[#boxes + 1] = { name = b.name, title = b.title, use = b.use,
                             selectable = b.selectable,
                             folder = folder_of(a, b), kept = c ~= nil,
-                            messages = c and c.messages, unseen = c and c.unseen }
+                            messages = c and c.messages, unseen = c and c.unseen,
+                            on_server = c and c.on_server }
     end
 
     out[#out + 1] = { address = a.address, name = a.account.name, state = a.state,
@@ -198,9 +224,10 @@ end
 -- style sheet, and the messages kept then kept it until this said 2; 3 is
 -- `to`, whom a message went to, for the composer's addresses (M6); 4 is
 -- `words`, the start of its text, so a search finds a message by what it
--- says without reading it (M8).
+-- says without reading it (M8); 5 is `thread`, its conversation
+-- (`docs/mailrework.md` R4).
 --
-local FACTS = 4
+local FACTS = 5
 
 -- What one of the long facts may hold: a request to the disk carries 1024
 -- bytes, its key and the serialiser's framing among them.
@@ -215,7 +242,51 @@ local function whole_chars(text, bytes)
   return text
 end
 
-local function facts(path, uid, flags)
+--------------------------------------------------------------------------
+-- The indexes, one a folder, read once and kept in memory.
+--------------------------------------------------------------------------
+
+local indexes = {}
+
+local function index_of(folder)
+  local ix = indexes[folder]
+
+  if not ix then
+    ix = mailindex.open(folder)
+    indexes[folder] = ix
+  end
+
+  return ix
+end
+
+-- The conversation a kept message is in, by its Message-ID, in any folder
+-- of this machine read so far - a reply in the Inbox to something in Sent.
+local function known_thread(id)
+  for _, ix in pairs(indexes) do
+    local k = ix:thread_of_id(id)
+
+    if k then return k end
+  end
+
+  return nil
+end
+
+-- What a message's line in its index says, from its facts.
+local function entry_of(uid, f)
+  return { uid = uid, date = f.date, seen = f.seen == true, flagged = f.flagged == true,
+           answered = f.answered, partial = f.partial, attachments = f.attachments or 0,
+           thread = f.thread, id = f.id, from = f.from, from_address = f.from_address,
+           subject = f.subject, preview = f.preview }
+end
+
+-- A path's folder and UID: `/Home/Mail/a/INBOX/12.eml`.
+local function where_of(path)
+  local folder, uid = tostring(path):match("^(.*)/(%d+)%.eml$")
+
+  return folder, math.tointeger(tonumber(uid))
+end
+
+local function facts(path, uid, flags, extra)
   local r, size = regions.read_whole(path)
 
   if not r then return nil end
@@ -241,6 +312,13 @@ local function facts(path, uid, flags)
     out.preview = m:preview(160)
     out.attachments = attachments
     out.id = m:header("message-id")
+
+    -- Its conversation, once, now (`mailthreads.lua`): Gmail's number when
+    -- the server gave one, and otherwise its headers and what is kept.
+    out.thread = threads.key({ id = out.id, in_reply_to = m:header("in-reply-to"),
+                               references = m:header("references"),
+                               gm_thrid = extra and extra.thrid }, known_thread)
+    out.partial = extra and extra.partial or nil
 
     -- Whom it went to, To and Cc, a line each - "name<TAB>address" - so
     -- what was sent completes an address as what arrived does.
@@ -283,24 +361,33 @@ local function keep_facts(path, f)
     if k ~= "words" and k ~= "to" and k ~= "facts" then first[k] = v end
   end
 
+  -- A message whose head alone is kept says so; one whose body came, no
+  -- longer (an attribute set to false is the same as none).
+  first.partial = f.partial or false
+
   local ok, why = fs.setattr(path, first)
 
   if ok and to then ok, why = fs.setattr(path, { to = to }) end
   if ok then ok, why = fs.setattr(path, { words = words, facts = version }) end
 
+  local folder, uid = where_of(path)
+
+  if folder and uid then index_of(folder):put(entry_of(uid, f)) end
+
   return ok, why
 end
 
-local function keep(a, s, folder, m, fresh)
+local function keep(a, s, folder, m, fresh, head)
   local path = ("%s/%d.eml"):format(folder, m.uid)
-  local got, why = await(s:fetch(m.uid, path))
+  local got, why = await(s:fetch(m.uid, path, head and "head" or nil))
 
   if not got then
     note(a, ("message %d not fetched: %s"):format(m.uid, tostring(why)))
     return nil
   end
 
-  local f = facts(path, m.uid, got.flags or m.flags or {})
+  local f = facts(path, m.uid, got.flags or m.flags or {},
+                  { thrid = got.thrid or m.thrid, partial = head or nil })
 
   if f then
     local ok, why = keep_facts(path, f)
@@ -356,7 +443,8 @@ local function redo_facts(a, mailbox, folder)
     local at = uid and fs.getattr(path)
 
     if at and (tonumber(at.facts) or 0) < FACTS then
-      local f = facts(path, uid, { seen = at.seen, flagged = at.flagged })
+      local f = facts(path, uid, { seen = at.seen, flagged = at.flagged },
+                      { partial = at.partial or nil })
 
       if f and keep_facts(path, f) then redone = redone + 1 end
     end
@@ -365,21 +453,41 @@ local function redo_facts(a, mailbox, folder)
   if redone > 0 then note(a, ("%s: %d worked out again"):format(mailbox.title or mailbox.name, redone)) end
 end
 
--- What the window's row for a mailbox says: its messages, and those unseen.
+-- What the window's row for a mailbox says: its messages, and those unseen
+-- - from the folder's index, which is made to agree with the folder here:
+-- a line for a file gone is taken out, and a file with no line - kept
+-- before there were indexes - is given one from its attributes. After the
+-- first time that is one `fs.list` and no `getattr` at all.
 local function counted(a, mailbox, folder)
-  local messages, unseen = 0, 0
+  local ix = index_of(folder)
+  local present = {}
 
   for _, name in ipairs(fs.list(folder) or {}) do
-    if name:match("%.eml$") then
-      messages = messages + 1
+    local uid = math.tointeger(tonumber(name:match("^(%d+)%.eml$")))
 
-      local at = fs.getattr(folder .. "/" .. name) or {}
+    if uid then
+      present[uid] = true
 
-      if not at.seen then unseen = unseen + 1 end
+      if not ix:get(uid) then
+        local at = fs.getattr(folder .. "/" .. name) or {}
+
+        ix:put(entry_of(uid, at))
+      end
     end
   end
 
-  a.counts[mailbox.name] = { messages = messages, unseen = unseen }
+  for _, e in ipairs(ix:entries()) do
+    if not present[e.uid] then ix:remove(e.uid) end
+  end
+
+  local ok, why = ix:save()
+
+  if not ok then note(a, ("%s's index not written: %s"):format(mailbox.title or mailbox.name, tostring(why))) end
+
+  local messages, unseen = ix:count()
+
+  a.counts[mailbox.name] = { messages = messages, unseen = unseen,
+                             on_server = a.counts[mailbox.name] and a.counts[mailbox.name].on_server }
 
   if mailbox.use == "inbox" or mailbox.name:upper() == "INBOX" then
     a.messages, a.unseen = messages, unseen
@@ -457,6 +565,7 @@ local function sync(a, s, mailbox, quiet)
 
     if fs.getattr(path) then
       fs.setattr(path, { seen = m.flags.seen == true, flagged = m.flags.flagged == true })
+      index_of(folder):update(m.uid, { seen = m.flags.seen == true, flagged = m.flags.flagged == true })
       changed = changed + 1
     end
   end
@@ -482,6 +591,10 @@ local function sync(a, s, mailbox, quiet)
 
   counted(a, mailbox, folder)
 
+  -- How many the server holds: more than are kept is what the window's
+  -- Load Older offers.
+  a.counts[mailbox.name].on_server = box.exists
+
   -- Said when something moved, so a log reads as what happened.
   if state and #new + changed + gone > 0 then
     note(a, ("%s: %d new, %d changed, %d gone"):format(mailbox.title or mailbox.name,
@@ -498,6 +611,7 @@ end
 --------------------------------------------------------------------------
 
 local forget_files
+local keep_older, keep_body, index_flag
 
 local function box_named(a, name)
   for _, b in ipairs(a.list or {}) do
@@ -516,9 +630,14 @@ local function box_for(a, use)
 end
 
 function forget_files(a, b, uids)
+  local ix = index_of(folder_of(a, b))
+
   for _, uid in ipairs(uids) do
     files.remove(("%s/%d.eml"):format(folder_of(a, b), uid))
+    ix:remove(uid)
   end
+
+  ix:save()
 end
 
 -- Which server copy each draft has: { [draft id] = uid } in the Drafts
@@ -599,6 +718,93 @@ local function do_written(a, s, op)
   end
 end
 
+--
+-- **Load Older** (`docs/mailrework.md` R4, decision 8): the next 500 older
+-- than the oldest kept, by their heads - a list row needs no more - newest
+-- first, so the list fills downward from where it ended. Each is `partial`
+-- until it is opened.
+--
+function keep_older(a, s, b)
+  local folder = folder_of(a, b)
+  local box, why = await(s:select(b.name))
+
+  if not box then return nil, why end
+
+  files.make_folder(folder)
+  counted(a, b, folder)
+
+  local oldest = index_of(folder):oldest()
+
+  -- Nothing kept yet: a mailbox's first look is a sync's, the newest
+  -- hundred.
+  if not oldest then
+    a.wanted[b.name] = true
+    return true
+  end
+
+  local uids, uwhy = await(s:uids_below(oldest))
+
+  if not uids then return nil, uwhy end
+
+  local want = {}
+
+  for i = math.max(1, #uids - OLDER_STEP + 1), #uids do want[#want + 1] = uids[i] end
+
+  local kept = 0
+
+  if #want > 0 then
+    local about, awhy = await(s:about(want))
+
+    if not about then return nil, awhy end
+
+    for i = #about, 1, -1 do
+      if keep(a, s, folder, about[i], false, true) then kept = kept + 1 end
+
+      -- Seen arriving, fifty at a time.
+      if kept % 50 == 0 then
+        counted(a, b, folder)
+        publish()
+      end
+    end
+  end
+
+  counted(a, b, folder)
+  a.counts[b.name].on_server = box.exists
+  note(a, ("%s: %d older kept, %d older on the server"):format(b.title or b.name, kept,
+                                                               #uids - #want))
+  publish()
+  return true
+end
+
+-- A message kept by its head alone, opened: its whole, and its facts again.
+function keep_body(a, s, b, uid)
+  local folder = folder_of(a, b)
+  local path = ("%s/%d.eml"):format(folder, tonumber(uid) or 0)
+  local at = fs.getattr(path)
+
+  if not (at and at.partial) then return true end
+
+  local box, why = await(s:select(b.name))
+
+  if not box then return nil, why end
+
+  local got, fwhy = await(s:fetch(uid, path))
+
+  if not got then
+    note(a, ("%s: the body of %s not fetched: %s"):format(b.title or b.name, tostring(uid), tostring(fwhy)))
+    return true
+  end
+
+  local f = facts(path, uid, { seen = at.seen, flagged = at.flagged }, { thrid = got.thrid })
+
+  if f then keep_facts(path, f) end
+
+  index_of(folder):save()
+  note(a, ("%s: the body of %d kept"):format(b.title or b.name, uid))
+  publish()
+  return true
+end
+
 local function do_ops(a, s)
   while #a.ops > 0 do
     local op = table.remove(a.ops, 1)
@@ -606,6 +812,14 @@ local function do_ops(a, s)
 
     if op.type == "append" or op.type == "draft" or op.type == "undraft" then
       do_written(a, s, op)
+    elseif op.type == "older" and b then
+      local done, why = keep_older(a, s, b)
+
+      if not done then return nil, why end
+    elseif op.type == "body" and b then
+      local done, why = keep_body(a, s, b, op.uid)
+
+      if not done then return nil, why end
     elseif b then
       local _, why = await(s:select(b.name))
 
@@ -678,18 +892,86 @@ local function anchors_of(a)
   return type(der) == "string" and { der } or nil
 end
 
-local function session_of(a)
-  local acc = a.account
-  local password, why = password_of(a)
+--
+-- **An OAuth 2 account's access token** (`docs/mailrework.md` R6): held
+-- here for its hour, and asked for with the refresh token the keyring
+-- keeps when it has run out, when a server refused it (`fresh`), or when
+-- there is none. Inside an account's coroutine the POST yields while it is
+-- out, so no other account waits on it.
+--
+local function oauth_account(a)
+  return a.account.auth == "oauth"
+end
 
-  if not password then return nil, why end
+local function provider_of(a)
+  local acc = a.account
+  local spec = type(acc.oauth) == "table" and acc.oauth or acc.provider
+  local id = type(spec) == "table" and (spec.id or "test") or tostring(spec)
+  local p, why = oauth.provider(spec)
+
+  -- A test's provider is trusted by the account's own authority, as its
+  -- servers are; a real one by the system's.
+  if p and not p.anchors then p.anchors = anchors_of(a) end
+
+  return p, id, why
+end
+
+local function seconds_now() return sys.ticks() // counter_hz end
+
+local function token_of(a, fresh)
+  if not fresh and a.token and a.token.access and (a.token.expires_at or 0) - 60 > seconds_now() then
+    return a.token.access
+  end
+
+  local p, id, why = provider_of(a)
+
+  if not p then return nil, why end
+
+  local refresh = a.token and a.token.refresh or oauth.kept(id, a.address)
+
+  if not refresh then return nil, "not signed in: Sign in with " .. (p.name or id) .. " again" end
+
+  local yielding = coroutine.isyieldable()
+  local t, twhy, word = oauth.refresh(p, refresh, {
+    now = seconds_now(), pause = yielding and function() coroutine.yield() end or nil })
+
+  if not t then
+    -- Taken back: the person signs in again; nothing here can.
+    if word == "invalid_grant" then a.token = nil end
+    return nil, twhy
+  end
+
+  if t.refresh and t.refresh ~= refresh then
+    local kept, kwhy = oauth.keep(id, a.address, t.refresh)
+
+    if not kept then note(a, "the new refresh token was not kept: " .. tostring(kwhy)) end
+  end
+
+  a.token = t
+  note(a, "a new access token from " .. (p.name or id))
+  return t.access
+end
+
+local function session_of(a, fresh)
+  local acc = a.account
+  local password, token, why
+
+  if oauth_account(a) then
+    token, why = token_of(a, fresh)
+
+    if not token then return nil, why end
+  else
+    password, why = password_of(a)
+
+    if not password then return nil, why end
+  end
 
   local anchors = anchors_of(a)
 
   local s, oops = imap.open{ host = acc.imap.host, port = acc.imap.port or 993,
                              tls = acc.imap.tls ~= false, name = acc.tls_name,
                              anchors = anchors, user = acc.user or a.address,
-                             password = password }
+                             password = password, token = token }
 
   -- The password is not kept past the sign-in it was read for.
   password = nil
@@ -708,6 +990,20 @@ local function run_account(a)
     if s then
       a.session = s
       can, why = await(s.ready)
+    end
+
+    -- A token refused - it ran out early, or was taken back - is asked for
+    -- again at once, and the sign-in tried once more.
+    if not can and s and s.refused_token and oauth_account(a) then
+      note(a, "the server refused the access token; asking for a new one")
+      s:fail("signing in again")
+      a.token = a.token and { refresh = a.token.refresh } or nil
+      s, why = session_of(a, true)
+
+      if s then
+        a.session = s
+        can, why = await(s.ready)
+      end
     end
 
     if not can then
@@ -751,6 +1047,19 @@ local function run_account(a)
 
       while ok and not s.broken do
         a.wake = false
+
+        -- A message waiting to be sent for a token: asked for here, in the
+        -- account's own coroutine (`start_send`).
+        if a.need_token then
+          a.need_token = false
+
+          local _, twhy = token_of(a, true)
+
+          -- Said to what waits for it, which fails with why (`step_sending`).
+          a.token_failed = twhy
+
+          if twhy then note(a, "no access token to send with: " .. tostring(twhy)) end
+        end
 
         -- What the window asked, then every mailbox it has open, then the
         -- Inbox last - which is the one IDLE holds.
@@ -1139,6 +1448,8 @@ local function id_ok(id)
   return type(id) == "string" and #id > 0 and #id <= 64 and id:match("^[%w%-]+$") ~= nil
 end
 
+local begin_job
+
 local function send_failed(o, why)
   o.state, o.why, o.job = "failed", why, nil
   print(("maild: not sent %s: %s"):format(o.id, tostring(why)))
@@ -1173,24 +1484,52 @@ local function start_send(id)
   if not a then send_failed(o, "no account " .. o.account) return true end
   if #rcpt == 0 then send_failed(o, "it is to nobody") return true end
 
-  local acc = a.account
-  local password, why = password_of(a)
+  o.rcpt, o.a = rcpt, a
 
-  if not password then send_failed(o, why) return true end
+  return begin_job(o)
+end
+
+--
+-- The job itself, once its credentials are here. An OAuth account whose
+-- access token has run out waits for its coroutine to ask for one
+-- (`need_token`) rather than asking from here, which would wait.
+--
+function begin_job(o)
+  local a = o.a
+  local acc = a.account
+  local password, token, why
 
   if not (acc.smtp and acc.smtp.host) then send_failed(o, "the account has no server to send by") return true end
+
+  if oauth_account(a) then
+    if a.token and a.token.access and (a.token.expires_at or 0) - 60 > seconds_now() then
+      token = a.token.access
+    else
+      o.waiting = true
+      a.need_token, a.wake = true, true
+      print(("maild: %s waits for an access token"):format(o.id))
+      return true
+    end
+  else
+    password, why = password_of(a)
+
+    if not password then send_failed(o, why) return true end
+  end
+
+  o.waiting = false
 
   local job, oops = smtp.send{ host = acc.smtp.host, port = acc.smtp.port or 587,
                                security = acc.smtp.security, name = acc.smtp_tls_name or acc.tls_name,
                                anchors = anchors_of(a), user = acc.user or a.address,
-                               password = password, from = a.address, to = rcpt, path = path }
+                               password = password, token = token, from = a.address,
+                               to = o.rcpt, path = o.path }
 
   password = nil
 
   if not job then send_failed(o, oops) return true end
 
-  o.job, o.a = job, a
-  print(("maild: sending %s to %d"):format(id, #rcpt))
+  o.job = job
+  print(("maild: sending %s to %d"):format(o.id, #o.rcpt))
   publish()
   return true
 end
@@ -1199,7 +1538,24 @@ end
 -- server does not keep it, and its draft's copy taken away.
 local function step_sending(conns)
   for id, o in pairs(outbox) do
+    -- Waiting for a token, which has come - or for a second try after a
+    -- refused one.
+    if o.waiting and o.a and not o.a.need_token and o.a.token_failed then
+      send_failed(o, o.a.token_failed)
+    elseif o.waiting and o.a and not o.a.need_token and o.a.token and o.a.token.access then
+      begin_job(o)
+    end
+
     local job = o.job
+
+    if job and job.done and not job.ok and job.refused_token and not o.retried then
+      o.retried, o.job = true, nil
+      o.a.token = o.a.token and { refresh = o.a.token.refresh } or nil
+      o.waiting = true
+      o.a.need_token, o.a.wake = true, true
+      print(("maild: %s: the server refused the access token; asking for a new one"):format(id))
+      job = nil
+    end
 
     if job and not job.done then
       job:step()
@@ -1253,6 +1609,35 @@ local function send_left()
 end
 
 send_left()
+
+--
+-- A flag the window set on a message's file, put in its index line too -
+-- written with the rest at the next save, not once a press.
+--
+function index_flag(a, mailbox, uids, flag, on)
+  local b = box_named(a, mailbox)
+
+  if not b then return end
+
+  local ix = index_of(folder_of(a, b))
+
+  for _, uid in ipairs(uids) do ix:update(uid, { [flag] = on }) end
+end
+
+local saved_at = 0
+
+-- Every index with a change, written - at most once a couple of seconds.
+local function save_indexes()
+  if sys.ticks() - saved_at < 2 * counter_hz then return end
+
+  saved_at = sys.ticks()
+
+  for folder, ix in pairs(indexes) do
+    local ok, why = ix:save()
+
+    if not ok then print(("maild: %s's index not written: %s"):format(folder, tostring(why))) end
+  end
+end
 
 -- When the window last asked: for a while after, the loop looks more often,
 -- so a press is answered in a fiftieth of a second rather than a tenth.
@@ -1351,10 +1736,22 @@ local function answer()
       reply = { ok = true }
     elseif t == "flag" and a and a.pop and FLAGGABLE[req.flag] then
       -- Kept on the file by the window; POP3 has no flags to tell.
+      index_flag(a, req.mailbox, uids_of(req.uids), req.flag, req.on ~= false)
       reply = { ok = true }
     elseif t == "flag" and a and type(req.mailbox) == "string" and FLAGGABLE[req.flag] then
       a.ops[#a.ops + 1] = { type = "flag", mailbox = req.mailbox, uids = uids_of(req.uids),
                             flag = req.flag, on = req.on ~= false }
+      index_flag(a, req.mailbox, a.ops[#a.ops].uids, req.flag, req.on ~= false)
+      reply = { ok = true }
+    elseif (t == "older" or t == "body") and a and a.pop then
+      reply = { ok = false, why = "a POP3 account keeps everything it is given" }
+    elseif t == "older" and a and type(req.mailbox) == "string" then
+      a.ops[#a.ops + 1] = { type = "older", mailbox = req.mailbox }
+      a.wake = true
+      reply = { ok = true }
+    elseif t == "body" and a and type(req.mailbox) == "string" and math.tointeger(req.uid) then
+      a.ops[#a.ops + 1] = { type = "body", mailbox = req.mailbox, uid = math.tointeger(req.uid) }
+      a.wake = true
       reply = { ok = true }
     elseif MOVES[t] and a and type(req.mailbox) == "string" then
       a.ops[#a.ops + 1] = { type = t, mailbox = req.mailbox, uids = uids_of(req.uids),
@@ -1399,6 +1796,7 @@ while true do
   end
 
   step_sending(conns)
+  save_indexes()
 
   if alive == 0 and (ONCE or not control) then break end
 

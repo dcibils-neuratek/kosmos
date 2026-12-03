@@ -86,7 +86,7 @@
 void keyring_server(long smb_door, long manage_door, long disk, long devices,
                     long console, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
-                    long bluetooth_door);
+                    long bluetooth_door, long sshclient_door);
 
 static const char KEY_PATH[] = "/Keyring/machine-key";
 static const char FILE_PATH[] = "/Keyring/keyring";
@@ -281,9 +281,12 @@ static size_t held_count, held_room;
  * wgd's, the same for a WireGuard interface's private key; and the lock's
  * two, `lock` and `login` (`lockproto.h`), which speak a shape of their own;
  * and `ssh` (`sshkeyproto.h`, `docs/ssh.md` S3), sshd's: the host key and
- * the keys let in. The first endpoint is `smb`'s, untagged.
+ * the keys let in; and `sshclient` (`docs/sshclient.md` T4), Remote
+ * Terminal's: the passwords it keeps, `KEY_KIND_SSH`, as `mail` keeps
+ * Mail's, and this computer's own key signing for it (`SSHID_*`). The first
+ * endpoint is `smb`'s, untagged.
  */
-enum { DOOR_KEYS, DOOR_LOCK, DOOR_LOGIN, DOOR_SSH };
+enum { DOOR_KEYS, DOOR_LOCK, DOOR_LOGIN, DOOR_SSH, DOOR_SSHCLIENT };
 
 struct door {
     const char *name;
@@ -303,6 +306,7 @@ static struct door doors[] = {
     { "login",   -1, 0, false, 0, DOOR_LOGIN },
     { "ssh",     -1, 0, false, 0, DOOR_SSH },
     { "bluetooth", -1, 0, false, KEY_KIND_BLUETOOTH, DOOR_KEYS },
+    { "sshclient", -1, 0, false, KEY_KIND_SSH, DOOR_SSHCLIENT },
 };
 
 #define DOORS (sizeof doors / sizeof doors[0])
@@ -962,6 +966,14 @@ static void op_reveal(const struct key_request *rq, struct key_reply *rp)
 
     if (r == NULL) {
         rp->error = KEY_ERR_NONE;
+        return;
+    }
+
+    /* This computer's key signs and is never shown, not even to Passwords:
+     * a seed on a screen is a key anyone looking can copy. */
+    if (r->entry.kind == KEY_KIND_SSH_ID) {
+        rp->entry = r->entry;
+        rp->error = KEY_ERR_NOT_THIS_DOOR;
         return;
     }
 
@@ -2611,6 +2623,113 @@ static void answer_ssh(struct message *msg, uint64_t sender)
     memset(out.data, 0, sizeof out.data);
 }
 
+/*
+ * ------------------------------------------------------------------------
+ * The `sshclient` door's other half (`sshkeyproto.h`, SSHID_*): this
+ * computer's key, made once, signing for whoever holds the door.
+ * ------------------------------------------------------------------------
+ */
+
+static const char SSH_ID_SERVICE[] = "this computer";
+static const char SSH_ID_ACCOUNT[] = "ed25519";
+
+/* The key's record, made when `make` and there is none: NULL, and why. */
+static struct key_record *ssh_id(bool make, uint32_t *error, bool *made)
+{
+    struct key_record *r = by_name(KEY_KIND_SSH_ID, SSH_ID_SERVICE, SSH_ID_ACCOUNT);
+
+    *made = false;
+    if (r != NULL && r->secret_bytes == 32) {
+        return r;
+    }
+    if (r != NULL || !make) {
+        *error = SSHID_ERR_BAD_OP;      /* a record of another shape: not ours to sign with */
+        return NULL;
+    }
+    if (!grow(count + 1)) {
+        *error = SSHID_ERR_DISK;
+        return NULL;
+    }
+
+    r = &records[count];
+    memset(r, 0, sizeof *r);
+    if (kosmos_entropy(r->secret, 32) != 32) {
+        memset(r, 0, sizeof *r);
+        *error = SSHID_ERR_DISK;
+        return NULL;
+    }
+    r->secret_bytes = 32;
+    r->entry.id = next_id;
+    r->entry.kind = KEY_KIND_SSH_ID;
+    r->entry.created_unix = r->entry.modified_unix = now();
+    put_text(r->entry.service, sizeof r->entry.service, SSH_ID_SERVICE);
+    put_text(r->entry.account, sizeof r->entry.account, SSH_ID_ACCOUNT);
+    put_text(r->entry.title, sizeof r->entry.title, "This computer's key");
+    count++;
+    next_id++;
+
+    if (!save()) {
+        memset(r, 0, sizeof *r);
+        count--;
+        next_id--;
+        *error = SSHID_ERR_DISK;
+        return NULL;
+    }
+
+    tell("a key made for this computer to sign in elsewhere", 0, false, NULL);
+    *made = true;
+    return r;
+}
+
+static void answer_sshid(struct message *msg, uint64_t sender)
+{
+    static struct message out;
+    const struct sshid_request *rq = (const struct sshid_request *)msg->data;
+    struct sshid_reply *rp = (struct sshid_reply *)out.data;
+    struct key_record *r;
+    uint8_t pub[32];
+    bool made = false;
+
+    memset(&out, 0, sizeof out);
+    out.length = sizeof *rp;
+
+    if (msg->cap_plus_one) {
+        kosmos_cap_drop((long)msg->cap_plus_one - 1);
+    }
+
+    if (msg->length != sizeof *rq
+        || (rq->op != SSHID_OP_PUBLIC && rq->op != SSHID_OP_SIGN)
+        || (rq->op == SSHID_OP_SIGN && (rq->bytes < 32 || rq->bytes > SSHID_DATA_MAX))) {
+        rp->error = SSHID_ERR_BAD_OP;
+    } else if (!have_key && !disk_ok) {
+        rp->error = SSHID_ERR_NO_DISK;
+    } else if (lock_state == LOCK_SEALED || !have_key) {
+        rp->error = SSHID_ERR_LOCKED;
+    } else if ((r = ssh_id(true, &rp->error, &made)) != NULL) {
+        ed25519_public(pub, r->secret);
+        memcpy(rp->key, pub, 32);
+        rp->made = made ? 1 : 0;
+        if (rq->op == SSHID_OP_SIGN) {
+            struct sender_info who;
+
+            ed25519_sign(rp->sig, rq->data, rq->bytes, r->secret, pub);
+            r->entry.used_unix = now();
+            r->entry.uses++;
+            if (kosmos_sender(&who) == 0) {
+                r->entry.used_by = who.id;
+                memcpy(r->entry.used_by_name, who.name, sizeof r->entry.used_by_name - 1);
+                r->entry.used_by_name[sizeof r->entry.used_by_name - 1] = '\0';
+            }
+            (void)save();       /* a use not dated on the disk is not worth refusing for */
+        }
+        memset(pub, 0, sizeof pub);
+    }
+
+    memset(msg->data, 0, sizeof msg->data);
+    (void)kosmos_reply(sender, &out);
+    memset(out.data, 0, sizeof out.data);
+}
+
 static void answer(struct message *msg, uint64_t sender)
 {
     static struct message out;
@@ -2640,6 +2759,16 @@ static void answer(struct message *msg, uint64_t sender)
     if (role == DOOR_SSH) {
         answer_ssh(msg, sender);
         return;
+    }
+    /* `sshclient`: this computer's key by its own shape, and otherwise a
+     * door like `mail`, for the passwords of kind SSH. */
+    if (role == DOOR_SSHCLIENT) {
+        if (msg->length == sizeof(struct sshid_request)
+            && ((const struct sshid_request *)msg->data)->op >= SSHID_OP_FIRST) {
+            answer_sshid(msg, sender);
+            return;
+        }
+        role = DOOR_KEYS;
     }
     if (role != DOOR_KEYS) {
         answer_lock(msg, sender, role == DOOR_LOGIN);
@@ -2753,7 +2882,7 @@ static void door_main(unsigned long which)
 
         if (kosmos_call(smb, &in[which], &back[which]) != 0) {
             memset(&back[which], 0, sizeof back[which]);
-            if (d->role == DOOR_KEYS) {
+            if (d->role == DOOR_KEYS || d->role == DOOR_SSHCLIENT) {
                 back[which].length = sizeof(struct key_reply);
                 ((struct key_reply *)back[which].data)->error = KEY_ERR_BAD_OP;
             } else if (d->role == DOOR_SSH) {
@@ -2774,7 +2903,7 @@ static void door_main(unsigned long which)
 void keyring_server(long smb_door, long manage_door, long disk_door, long devices_ep,
                     long console_ep, long mail_door, long sharing_door, long vpn_door,
                     long lock_door, long login_door, long ssh_door,
-                    long bluetooth_door)
+                    long bluetooth_door, long sshclient_door)
 {
     struct sysinfo info;
 
@@ -2787,6 +2916,7 @@ void keyring_server(long smb_door, long manage_door, long disk_door, long device
     doors[5].ep = login_door;
     doors[6].ep = ssh_door;
     doors[7].ep = bluetooth_door;
+    doors[8].ep = sshclient_door;
     disk.ep = disk_door;
     devices = devices_ep;
     console = console_ep;

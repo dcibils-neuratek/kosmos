@@ -1,8 +1,9 @@
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 -- kosmos: application
--- kosmos: icon connect
+-- kosmos: icon remoteterm
 -- kosmos: name Remote Terminal
 -- kosmos: section Internet
+-- kosmos: needs sshclient
 -- Remote Terminal: the machines you use in a list, and a terminal on any of
 -- them in a tab, over SSH (`docs/sshclient.md`, drawn in
 -- `docs/sshclient.html`; agreed 2 December 2026, every decision as
@@ -24,7 +25,20 @@
 --     connection, nothing sent, and offers *Forget the Old Key...*.
 --   - **The password** asked in a sheet only after the server has proved
 --     its key, as `ssh` asks; it is a Lua string here for that moment and
---     handed to the SSH Kit, which keeps it only until it is sent.
+--     handed to the SSH Kit, which keeps it only until it is sent. Ticked
+--     *Remember in Passwords*, it is kept in the keyring, kind SSH, once
+--     the server has let it in, and tried first next time.
+--   - **This computer's key**: a host set to sign in with it is signed in
+--     by the keyring, which holds the private half and signs for the SSH
+--     Kit; the window never sees it. *This Computer's Key...* shows its
+--     fingerprint and copies the public line for `authorized_keys`.
+--   - **Scrollback, Copy and Log to File**: the session's terminal keeps
+--     2000 lines, read with the wheel or Shift-Page Up; a selection with
+--     the pointer is copied; and what the far side prints can be laid in a
+--     file in `/Home/Logs`, started and stopped from the menu.
+--   - **Keepalive**: a `keepalive@openssh.com` every host's `keepalive`
+--     seconds (30 unless it says otherwise, 0 for none), and the session
+--     ended when four in a row go unanswered.
 --
 -- **What it stands on**: the SSH Kit and the VT Kit, as the `ssh` program
 -- does; `remotehosts.lua` for the saved hosts, a file each in
@@ -38,20 +52,18 @@
 -- exchange is no wait at all: the kit is stepped from `on_frame` with
 -- whatever has arrived, so the window draws and takes keys the whole time.
 --
--- **Not here yet**, and why (`docs/sshclient.md`, steps T2 to T5):
---   - *Remember in Passwords* needs a keyring kind and door of its own
---     (`KEY_KIND_SSH`, the `sshclient` door), which is C in the keyring;
---   - signing in with this computer's key needs the same door and the SSH
---     Kit's `sign_in_key` through a signer, so there is no Keys page;
---   - keepalive needs the SSH Kit to send `keepalive@openssh.com`;
---   - scrollback needs the VT Kit to keep the lines that scroll off;
---   - the grid's drawing and keys are the Terminal's, copied below until
---     both stand on `termview.lua` (T5), which is the one copy.
--- A session's output still crosses Lua as a string a packet; the SSH Kit
--- feeding the VT Kit in C is T2's.
+-- **A session's bytes never cross Lua** (`docs/sshclient.md` T2): its
+-- channel is bound to its VT Kit terminal (`s:bind`), so the SSH Kit feeds
+-- the terminal in C and answers its replies, and a pump hands this window
+-- one `output` event saying how much arrived. The grid is drawn, scrolled,
+-- selected and typed into by `termview.lua`, the Terminal's own (T5).
+--
+-- **The keyring is reached through the `sshclient` door** (`sshclient_door`,
+-- nil when init did not grant it): passwords of kind SSH, and this
+-- computer's key, which only signs (`sshkeyproto.h`, `SSHID_OP_*`). Without
+-- the door the window works as before, asking for a password each time.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
-local keys = use("/Kosmos/Libraries/keys.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local netstream = use("/Kosmos/Libraries/netstream.lua")
 local textsize = use("/Kosmos/Libraries/textsize.lua")
@@ -59,16 +71,21 @@ local termschemes = use("/Kosmos/Libraries/termschemes.lua")
 local remotehosts = use("/Kosmos/Libraries/remotehosts.lua")
 local knownhosts = use("/Kosmos/Libraries/knownhosts.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
+local termview = use("/Kosmos/Libraries/termview.lua")
+local regions = use("/Kosmos/Libraries/regions.lua")
 local ssh = use("/Kosmos/Kits/ssh")
-local vtkit = use("/Kosmos/Kits/vt")
 
 local L = ui.layout
 local W, H = 920, L.head + 600
 local SIDE = 16
 local LEFT_W = 300
 local TRIES = 3                 -- wrong passwords before the session ends
-local PAD_X, PAD_Y = 12, 9      -- the grid inside its view, as the Terminal's
 local TERM = "xterm-256color"
+local UNANSWERED = 4            -- keepalives in a row unanswered that end a session
+local LOG_DIR = "/Home/Logs"
+local LOG_BYTES = 1024 * 1024   -- a session's log region: one pump's output, at most
+local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
+local DOOR = sshclient_door     -- the keyring's `sshclient` door, or nil
 
 local win, err = ui.window{ title = "Remote Terminal", w = W, h = H, x = 120, y = 60,
                             header = true }
@@ -131,6 +148,11 @@ end
 
 local function label_of(h)
   return h.name or remotehosts.said(h)
+end
+
+-- What a host's password is kept under in the keyring: `ssh://address:port`.
+local function service_of(h)
+  return ("ssh://%s:%d"):format(h.address, h.port or 22)
 end
 
 --------------------------------------------------------------------------
@@ -303,7 +325,9 @@ select_row = function(item)
       { "Address", h.address },
       { "Port", tostring(h.port or 22) },
       { "User", (h.user and h.user ~= "") and h.user or "Asked when connecting" },
-      { "Sign in with", "Password" },
+      { "Sign in with", h.sign_in == "key" and "This computer's key" or "Password" },
+      { "Keepalive", (h.keepalive or 30) > 0 and ("Every %d seconds"):format(h.keepalive or 30)
+                     or "Off" },
       { "Server key", kept and (knownhosts.fingerprint(kept) or "?") or "Not seen yet" },
       { "Last connected", (last and now) and clock.relative(last, now) or "Never" },
     },
@@ -344,76 +368,24 @@ local strip = ui.view{ x = 0, y = term.h - 44, w = W, h = 44, hidden = true,
 local reconnect = ui.button{ x = W - SIDE - 110, y = 8, w = 110, text = "Reconnect",
                              go = true, follow = { "right", "top" } }
 
--- The grid's rows and columns: as many cells of the monospace face as the
--- view holds, inside its padding.
+-- The grid's measure, for a session not yet made: as many cells of the
+-- monospace face as the view holds, inside its padding.
+local measure = termview.new{ size = size }
+
 local function grid_size()
-  local face = size:face()
-  local MH = math.max(1, gfx.height(face))
-  local MW = math.max(1, gfx.measure("0", face))
-
-  return math.max(1, (term.h - 2 * PAD_Y) // MH), math.max(1, (term.w - 2 * PAD_X) // MW)
+  return measure:grid_size(term.w, term.h)
 end
 
--- A terminal from the VT Kit, the window's size now and up to the screen's.
-local function new_vt()
-  local rows, cols = grid_size()
-  local face = size:face()
-  local sw, sh = gfx.screen():size()
-  local most_rows = math.max(rows, math.min(400, sh // math.max(1, gfx.height(face))))
-  local most_cols = math.max(cols, math.min(1000, sw // math.max(1, gfx.measure("0", face))))
-
-  return vtkit.new(rows, cols, most_rows, most_cols)
-end
-
---
--- **The grid, drawn** as the Terminal draws it (`terminal.lua`,
--- `draw_grid`; one copy when both stand on `termview.lua`): a row at a time
--- from the VT Kit's runs, each run one fill where it has a colour of its
--- own and one text call. A session that ended is drawn dimmed.
---
+-- The grid, drawn by the session's `termview`; a session that ended dimmed.
 function term:draw(g)
   local sess = current()
-  local scheme = scheme_of(sess)
-  local function paint(colour) return termschemes.paint(scheme, colour) end
-  local ground = paint("console")
 
-  g:fill(0, 0, self.w, self.h, ground)
-
-  if not (sess and sess.t) then return end
-
-  local face, px = size:face(), size:size()
-  local MH = gfx.height(face)
-  local MW = math.max(1, gfx.measure("0", face))
-  local rows = sess.t:size()
-
-  for r = 0, rows - 1 do
-    local y = PAD_Y + r * MH
-
-    for _, run in ipairs(sess.t:runs(r)) do
-      local fg = run.fg ~= 0 and termschemes.cell(scheme, run.fg) or paint("console_text")
-      local bg = run.bg ~= 0 and termschemes.cell(scheme, run.bg) or ground
-
-      if run.reverse then fg, bg = bg, fg end
-
-      local x = PAD_X + run.col * MW
-      local w = (utf8.len(run.text) or #run.text) * MW
-
-      if bg ~= ground then g:fill(x, y, w, MH, bg) end
-      if run.text:find("[^ ]") then g:text(x, y, run.text, fg, bg, "mono", px) end
-      if run.underline then g:fill(x, y + MH - 1, w, 1, fg) end
-    end
+  if not (sess and sess.tv) then
+    g:fill(0, 0, self.w, self.h, termschemes.paint(scheme_of(sess), "console"))
+    return
   end
 
-  if sess.state == "open" then
-    local row, col, shown = sess.t:cursor()
-
-    if shown and self.focused then
-      g:fill(PAD_X + col * MW, PAD_Y + row * MH, MW, MH,
-             scheme.system and "ring" or scheme.cursor)
-    end
-  else
-    g:wash(0, 0, self.w, self.h, 0x80000000)
-  end
+  sess.tv:draw(g, self.w, self.h, self.focused, sess.state ~= "open")
 end
 
 function strip:draw(g)
@@ -459,57 +431,72 @@ function term:write(value)
   sess.pending = sess.pending .. tostring(value)
 end
 
-strip.control = "status"
-strip.name = "Session status"
+-- The session's status, for a script: a view of its own that is never
+-- hidden, because the strip below hides itself while a session is open and
+-- a hidden view is not among the window's controls (`ui.lua`).
+local status = ui.view{ x = 0, y = 0, w = 1, h = 1 }
 
-function strip:read()
+status.control = "status"
+status.name = "Session status"
+
+function status:read()
   local sess = current()
 
-  return sess and (sess.state .. ": " .. sess.line) or "no session"
+  if not sess then return "no session" end
+
+  -- And how much the terminal keeps, and whether it is being logged: what a
+  -- script can check of the scrollback and the log without a picture.
+  local kept = sess.t and sess.t:scrollback() or 0
+
+  return ("%s: %s; scrollback %d%s"):format(sess.state, sess.line, kept,
+                                            sess.log and ("; logging to " .. sess.log.path) or "")
 end
 
--- The VT Kit's names for the keys the kit numbers -1 to -22, in order.
-local VT_KEYS = { "up", "down", "right", "left", "home", "end", "pageup", "pagedown",
-                  "insert", "delete", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8",
-                  "f9", "f10", "f11", "f12" }
-
--- A key as the bytes a terminal sends: the VT Kit's for the keys it names,
--- in the mode the far program asked for, and the character itself for the
--- rest - Alt with a character as Escape and the character, as readline
--- reads it; Backspace as the host says.
-local function bytes_of(sess, c)
-  local k, mods = keys.parts(c)
-  local name = VT_KEYS[-k]
-
-  if name then
-    return sess.t:key(name, mods & (keys.SHIFT | keys.ALT | keys.CTRL))
-  end
-
-  if c == 8 or c == 127 then
-    return sess.host.backspace == "control-h" and "\8" or "\127"
-  end
-
-  if c >= 0 and c <= 255 then return string.char(c) end
-
-  if k >= 0 and k <= 255 then
-    if mods & keys.ALT ~= 0 then return "\27" .. string.char(k) end
-    return string.char(k)
-  end
-
-  return nil
-end
-
+-- A key: the scrollback's when it scrolls, the far side's as a terminal
+-- sends it otherwise (`termview:key`).
 function term:key(c)
   local sess = current()
 
-  if not (sess and sess.state == "open") then return false end
+  if not (sess and sess.tv and sess.t) then return false end
 
-  local b = bytes_of(sess, c)
+  local b = sess.tv:key(c)
 
-  if not b then return false end
+  if b == nil then return false end
+  if b == "" then
+    win.dirty = true
+    return true
+  end
+  if sess.state ~= "open" then return false end
 
   sess.pending = sess.pending .. b
+  win.dirty = true
   return true
+end
+
+-- The wheel reads the scrollback; the pointer selects.
+function term:wheel(n)
+  local sess = current()
+
+  if not (sess and sess.tv and sess.tv:wheel(n)) then return false end
+
+  win.dirty = true
+  return true
+end
+
+function term:mouse(action, x, y)
+  local sess = current()
+
+  if not (sess and sess.tv and sess.tv:mouse(action, x, y)) then return false end
+
+  win.dirty = true
+  return true
+end
+
+-- Copy: the selection to the clipboard.
+local function copy()
+  local sess = current()
+
+  return sess and sess.tv and sess.tv:copy() or false
 end
 
 -- Paste: what the clipboard holds, sent as if typed.
@@ -528,6 +515,7 @@ end
 
 function term:edit(kind)
   if kind == "paste" then return paste() end
+  if kind == "copy" then return copy() end
   return false
 end
 
@@ -590,6 +578,13 @@ local function ask_delete(h)
 
         local ok, why = remotehosts.remove(h.name)
 
+        -- Its password goes with it, if one was kept.
+        if ok and DOOR and (h.user or "") ~= "" then
+          local forgot = pcall(ssh.forget_password, DOOR, service_of(h), h.user)
+
+          say("the password for %s %s", h.name, forgot and "is not kept" or "was not forgotten")
+        end
+
         said = ok and "" or ("Not deleted: " .. tostring(why))
         say("host %s %s", h.name, ok and "deleted" or ("not deleted: " .. tostring(why)))
         saved = remotehosts.list()
@@ -607,7 +602,7 @@ show_host_sheet = function(h, was)
   close_sheet()
 
   local editing = was and remotehosts.get(was) and h or nil
-  local SW, SH = 520, 470
+  local SW, SH = 520, 550
 
   h = h or {}
   sheet = ui.sheet{ title = editing and ("Edit " .. h.name) or "New Host", w = SW, h = SH }
@@ -645,6 +640,13 @@ show_host_sheet = function(h, was)
   fields.backspace = row("Backspace sends", ui.segments{ w = 200, name = "Backspace sends",
                                                         items = { "Delete", "Control-H" },
                                                         on = h.backspace == "control-h" and 2 or 1 })
+  fields.sign_in = row("Sign in with", ui.segments{ w = 300, name = "Sign in with",
+                                                   items = { "Password", "This Computer's Key" },
+                                                   on = h.sign_in == "key" and 2 or 1 })
+  fields.keepalive = row("Keepalive", ui.field{ w = 90, name = "Keepalive",
+                                                text = tostring(h.keepalive or 30) })
+  sheet:put(ui.label{ x = 270, y = y - 33, w = SW - 288, text = "seconds; 0 for none",
+                      color = "text_dim", role = "ui" })
 
   local why = ui.label{ x = 18, y = y + 4, w = SW - 36, text = "", color = "bad", role = "ui" }
 
@@ -659,7 +661,8 @@ show_host_sheet = function(h, was)
       name = fields.name.text, address = fields.address.text, port = fields.port.text,
       user = fields.user.text, command = fields.command.text, colours = colours,
       backspace = fields.backspace.on == 2 and "control-h" or "delete",
-      sign_in = "password", keepalive = h.keepalive, last = h.last,
+      sign_in = fields.sign_in.on == 2 and "key" or "password",
+      keepalive = tonumber(fields.keepalive.text) or h.keepalive, last = h.last,
     }
     local ok, kept = remotehosts.save(new, editing and editing.name or nil)
 
@@ -788,9 +791,78 @@ local function log_grid(sess)
   end
 end
 
+--
+-- **Log to File**: the channel's output laid by the SSH Kit in a region as
+-- it feeds the terminal, and each pump's worth written on at the file's end
+-- (`output` below) - the bytes the far side sent, escapes and all, as
+-- `script` keeps them. One file a start, named by the session and the
+-- moment, in `/Home/Logs`.
+--
+local function stop_log(sess, why)
+  local log = sess.log
+
+  if not log then return end
+
+  sess.log = nil
+  if sess.s and sess.chan then pcall(sess.s.log, sess.s, sess.chan) end
+  regions.free(log.region)
+  say("log %s stopped, %d bytes%s: %s", log.path, log.at,
+      log.lost > 0 and (", %d lost"):format(log.lost) or "", why or "asked")
+  win.dirty = true
+end
+
+local function start_log(sess)
+  if sess.log or not (sess.s and sess.chan and sess.state == "open") then return end
+
+  local region, why = regions.make(LOG_BYTES)
+
+  if not region then
+    say("no log: %s", tostring(why))
+    return
+  end
+
+  if not fs.getattr(LOG_DIR) then fs.send(LOG_DIR, { type = "mkdir" }) end
+
+  local now = clock.now()
+  local name = sess.label:gsub("[^%w%.%-]", "-")
+  local path = ("%s/%s-%s.log"):format(LOG_DIR, name, now and clock.stamp(now) or "now")
+  local ok, bad = pcall(sess.s.log, sess.s, sess.chan, region.at, region.size)
+
+  if not ok then
+    regions.free(region)
+    say("no log: %s", tostring(bad))
+    return
+  end
+
+  sess.log = { region = region, path = path, at = 0, lost = 0 }
+  say("logging to %s", path)
+  win.dirty = true
+end
+
+-- A pump's output in the log region, written on at the file's end.
+local function write_log(sess, ev)
+  local log = sess.log
+
+  if not log then return end
+
+  log.lost = log.lost + (ev.lost or 0)
+  if (ev.log or 0) == 0 then return end
+
+  local wrote, why = fs.write_from_at(log.path, log.region.cap, log.at, ev.log, true)
+
+  if not wrote then
+    stop_log(sess, "not written: " .. tostring(why))
+    return
+  end
+
+  log.at = log.at + ev.log
+end
+
 -- The session over, its tab kept with what it showed.
 local function closed(sess, why)
   if sess.state == "closed" then return end
+
+  stop_log(sess, "the session ended")
 
   local where = knownhosts.name(sess.host.address, sess.host.port)
 
@@ -802,6 +874,8 @@ local function closed(sess, why)
 end
 
 local show_asking            -- the sheet a session is waiting on: below
+local try_without_asking     -- a key or a kept password first: below
+local key_sheet              -- This Computer's Key...: below
 
 --
 -- **A connection, made without waiting in the click**: the name looked
@@ -816,17 +890,23 @@ local function start(sess)
 
   sess.state = "starting"       -- so a failure below is said, after a Reconnect too
 
-  local t, bad = new_vt()
+  sess.tv = sess.tv or termview.new{ size = size, scheme = function() return scheme_of(sess) end }
+  sess.tv.backspace = h.backspace == "control-h" and "control-h" or "delete"
+
+  local t, bad = sess.tv:make(term.w, term.h)
 
   sess.s, sess.chan, sess.title, sess.pending = nil, nil, "", ""
   sess.tries, sess.code, sess.asking, sess.event = 0, nil, nil, nil
   sess.signed = false
+  sess.key_tried, sess.kept_tried, sess.trying, sess.keep = false, false, nil, nil
+  sess.alive_at, sess.unanswered = nil, 0
   if not t then
     closed(sess, "No terminal: " .. tostring(bad))
     return
   end
 
   sess.t = t
+  sess.tv.t = t
   set_state(sess, "connecting", ("Connecting to %s%s\u{2026}"):format(h.address, port))
   say("connecting to %s as %s", here, tostring(h.user))
 
@@ -970,16 +1050,18 @@ end
 local function password_sheet(sess)
   local h = sess.host
   local need_user = (h.user or "") == ""
-  local SW, SH = 460, need_user and 260 or 220
+  local SW, SH = 460, (need_user and 260 or 220) + (DOOR and 34 or 0)
   local who = need_user and h.address or (h.user .. "@" .. h.address)
 
   sheet = ui.sheet{ title = "Password for " .. who, w = SW, h = SH }
 
-  local first = sess.tries == 0
+  local first = sess.tries == 0 and not sess.said
   local y = put_text(sheet, 18, 48, SW - 36,
-                     first and ("Connected to %s. Server key matches."):format(h.address)
-                     or "That password was not accepted. Try again.",
+                     sess.said or (first and ("Connected to %s. Server key matches."):format(h.address)
+                                   or "That password was not accepted. Try again."),
                      first and "text_dim" or "bad")
+
+  sess.said = nil
   local user
 
   if need_user then
@@ -996,6 +1078,15 @@ local function password_sheet(sess)
 
   sheet:put(password)
 
+  -- Kept in the keyring once the server lets it in, never in the host's file.
+  local remember = nil
+
+  if DOOR then
+    remember = ui.checkbox{ x = 120, y = y + 48, text = "Remember in Passwords",
+                            name = "Remember in Passwords" }
+    sheet:put(remember)
+  end
+
   local function sign_in()
     local name = need_user and user.text:match("^%s*(.-)%s*$") or h.user
 
@@ -1011,6 +1102,12 @@ local function password_sheet(sess)
     close_sheet()
     set_state(sess, "signing", ("Signing in to %s as %s\u{2026}"):format(h.address, name))
     sess.s:password(name, text)
+    sess.trying = "password"
+
+    -- Held for the keyring until the server answers, then let go.
+    if remember and remember.checked and text ~= "" then
+      sess.keep = { user = name, password = text }
+    end
     text = nil
     win:focus_on(term)
     show_asking()
@@ -1096,12 +1193,64 @@ local function changed_key_sheet(sess)
 end
 
 --
+-- **Signing in without asking**, before a password sheet: this computer's
+-- key for a host set to it, then a password the keyring kept for it - each
+-- once a connection. Either refused, the sheet is asked for after all
+-- (`refused` in `handle`). True when a sign-in was started.
+--
+try_without_asking = function(sess)
+  local h = sess.host
+  local user = h.user or ""
+
+  if not (DOOR and sess.s) or user == "" then return false end
+
+  if h.sign_in == "key" and not sess.key_tried then
+    sess.key_tried = true
+
+    local ok, why = sess.s:sign_in_key(user, DOOR)
+
+    if ok then
+      sess.asking, sess.trying = nil, "key"
+      set_state(sess, "signing", ("Signing in to %s as %s with this computer's key\u{2026}")
+                                 :format(h.address, user))
+      say("signing in to %s with this computer's key", knownhosts.name(h.address, h.port))
+      return true
+    end
+
+    say("no key sign-in: %s", tostring(why))
+    sess.said = "This computer's key could not be used: " .. tostring(why) .. "."
+  end
+
+  if not sess.kept_tried then
+    sess.kept_tried = true
+
+    local asked, password = pcall(ssh.password, DOOR, service_of(h), user)
+
+    if asked and password and password ~= "" then
+      sess.asking, sess.trying, sess.said = nil, "kept", nil
+      set_state(sess, "signing", ("Signing in to %s as %s\u{2026}"):format(h.address, user))
+      say("signing in to %s with the password kept for it", knownhosts.name(h.address, h.port))
+      sess.s:password(user, password)
+      password = nil
+      return true
+    end
+  end
+
+  return false
+end
+
+--
 -- **The first session waiting on a person, shown**: its tab chosen and
 -- its sheet up. One sheet at a time - a sheet takes the whole window - so
 -- a second session that wants one waits until the first is answered.
 --
 show_asking = function()
   if sheet then return end
+
+  -- A sign-in started without a sheet: the next session's turn.
+  for _, sess in ipairs(sessions) do
+    if sess.asking == "password" and try_without_asking(sess) then win.dirty = true end
+  end
 
   for i, sess in ipairs(sessions) do
     if sess.asking then
@@ -1114,7 +1263,7 @@ show_asking = function()
         changed_key_sheet(sess)
         win:add(sheet)
       elseif sess.asking == "password" then
-        password_sheet(sess)
+        if not try_without_asking(sess) then password_sheet(sess) end
       end
 
       if sheet then sheet.session = sess end
@@ -1127,6 +1276,17 @@ end
 --------------------------------------------------------------------------
 -- The SSH Kit, stepped every pass.
 --------------------------------------------------------------------------
+
+-- The title the far side set, on its tab.
+local function retitle(sess)
+  local title, changed = sess.t:title()
+
+  if changed then
+    sess.title = title or ""
+    tabs.items = tab_items()
+    if sess == current() then header.title = tabs.items[tabs.on].text end
+  end
+end
 
 local function handle(sess, ev)
   local h = sess.host
@@ -1146,8 +1306,16 @@ local function handle(sess, ev)
     say("the key of %s HAS CHANGED: %s; refused", here, ev.fingerprint)
     sess.event, sess.asking = ev, "changed_key"
     closed(sess, "Stopped: the server's key has changed.")
+  elseif ev.type == "refused" and (sess.trying == "key" or sess.trying == "kept") then
+    -- Not a password typed: the sheet is asked for, no try counted.
+    say("%s refused %s", here, sess.trying == "key" and "this computer's key"
+                               or "the password kept for it")
+    sess.said = sess.trying == "key" and "The server did not let this computer's key in."
+                or "The password kept in Passwords was not accepted."
+    sess.trying, sess.asking = nil, "password"
   elseif ev.type == "refused" then
     sess.tries = sess.tries + 1
+    sess.trying, sess.keep = nil, nil
     say("%s refused a password (%d)", here, sess.tries)
 
     if sess.tries >= TRIES then
@@ -1163,29 +1331,46 @@ local function handle(sess, ev)
     sess.chan = sess.s:open(TERM, cols, rows, command)
     sess.signed = true
 
+    -- A password the person asked to be remembered, kept now it has worked.
+    if sess.keep and DOOR then
+      local ok, why = ssh.keep_password(DOOR, service_of(h), sess.keep.user, sess.keep.password,
+                                        label_of(h))
+
+      say("the password for %s %s", here, ok and "kept in Passwords"
+                                          or ("not kept: " .. tostring(why)))
+    end
+    sess.keep, sess.trying = nil, nil
+
     if not sess.chan then
       closed(sess, "The server would not open a session.")
       return
     end
 
-    say("signed in to %s as %s, %d by %d", here, tostring(ev.user or h.user), rows, cols)
+    -- Its output fed to the terminal in C, from now on.
+    sess.s:bind(sess.chan, sess.t)
+    sess.alive_at = sys.ticks() + (h.keepalive or 30) * HZ
+
+    -- The account as the server took it, or as the host keeps it: an empty
+    -- name from the server is no name.
+    local user = (ev.user ~= nil and ev.user ~= "") and ev.user or h.user
+
+    say("signed in to %s as %s by %s, %d by %d", here, tostring(user),
+        tostring(ev.how or "password"), rows, cols)
     remotehosts.touch(h)
     set_state(sess, "open", "")
     if sess == current() and not sheet then win:focus_on(term) end
+  elseif ev.type == "output" then
+    -- Fed to the terminal in C already: its title, and the log.
+    write_log(sess, ev)
+    retitle(sess)
   elseif ev.type == "data" then
+    -- Before the channel was bound: fed here, as it was.
     sess.t:feed(ev.text)
 
     local reply = sess.t:reply()
 
     if reply ~= "" then sess.pending = sess.pending .. reply end
-
-    local title, changed = sess.t:title()
-
-    if changed then
-      sess.title = title or ""
-      tabs.items = tab_items()
-      if sess == current() then header.title = tabs.items[tabs.on].text end
-    end
+    retitle(sess)
   elseif ev.type == "exit" then
     sess.code = ev.code
   elseif ev.type == "close" then
@@ -1213,6 +1398,21 @@ local function step(sess)
     local took = s:write(sess.chan, sess.pending)
 
     sess.pending = sess.pending:sub(took + 1)
+  end
+
+  -- A keepalive on the host's clock; four in a row unanswered end it.
+  local every = sess.host.keepalive or 30
+
+  if sess.state == "open" and every > 0 and sess.alive_at and sys.ticks() >= sess.alive_at then
+    sess.alive_at = sys.ticks() + every * HZ
+    sess.unanswered = s:keepalive()
+
+    if sess.unanswered >= UNANSWERED then
+      say("%s answered none of %d keepalives", sess.label, UNANSWERED)
+      s:disconnect("no answer")
+      closed(sess, "The server stopped answering.")
+      return true
+    end
   end
 
   local over = s:ended()
@@ -1266,6 +1466,70 @@ function win:on_frame()
 end
 
 --------------------------------------------------------------------------
+-- This computer's key: its fingerprint, and its public line to copy into
+-- another machine's `authorized_keys`. Made by the keyring the first time
+-- it is asked for, and never seen here but for its public half.
+--------------------------------------------------------------------------
+
+key_sheet = function()
+  close_sheet()
+
+  local SW, SH = 560, 250
+
+  sheet = ui.sheet{ title = "This Computer's Key", w = SW, h = SH }
+
+  if not DOOR then
+    put_text(sheet, 18, 48, SW - 36,
+             "The keyring was not handed to this window, so it cannot make or use a key.")
+    put_buttons(sheet, SW, SH, { { "Close", function() close_sheet() end, true } })
+    win:add(sheet)
+    return
+  end
+
+  local said_ = ui.label{ x = 18, y = 48, w = SW - 36, text = "Asking the keyring\u{2026}",
+                          color = "text_dim", role = "ui" }
+  local print_ = ui.label{ x = 18, y = 104, w = SW - 36, text = "", role = "ui" }
+  local line_ = ui.label{ x = 18, y = 150, w = SW - 36, text = "", color = "text_dim", role = "ui" }
+  local id = nil
+  local this = sheet
+
+  sheet:put(said_)
+  sheet:put(ui.label{ x = 18, y = 82, w = SW - 36, text = "Fingerprint", color = "text_dim",
+                      role = "ui" })
+  sheet:put(print_)
+  sheet:put(line_)
+
+  put_buttons(sheet, SW, SH, {
+    { "Close", function() close_sheet() end, true },
+    { "Copy Public Key", function()
+        if id and wmproto.copy(id.line) then
+          said_.text = "Copied. Paste it into ~/.ssh/authorized_keys on the other machine."
+          say("this computer's public key copied")
+          win.dirty = true
+        end
+      end },
+  })
+  win:add(sheet)
+
+  -- The keyring may make the key now: asked on the next pass, not in the click.
+  ask(function() return ssh.identity(DOOR) end, function(got, why)
+    if sheet ~= this then return end
+
+    if not got then
+      said_.text = "The keyring did not answer: " .. tostring(why)
+    else
+      id = got
+      said_.text = got.made and "Made just now. Hosts set to sign in with it use this key."
+                   or "Hosts set to sign in with it use this key."
+      print_.text = ui.fitted(got.fingerprint, SW - 36, "ui")
+      line_.text = ui.fitted(got.line, SW - 36, "ui")
+      say("this computer's key: %s%s", got.fingerprint, got.made and ", made" or "")
+    end
+    win.dirty = true
+  end)
+end
+
+--------------------------------------------------------------------------
 -- The menu behind the dots.
 --------------------------------------------------------------------------
 
@@ -1278,7 +1542,20 @@ local function more_items()
     items[#items + 1] = { text = "Reconnect", disabled = sess.state ~= "closed",
                           on_choose = function() if sess.state == "closed" then start(sess) end end }
     items[#items + 1] = { separator = true }
+    items[#items + 1] = { text = "Copy", disabled = not (sess.tv and sess.tv:selected()),
+                          on_choose = function() copy() end }
     items[#items + 1] = { text = "Paste", on_choose = function() paste() end }
+    items[#items + 1] = { text = "Select All", disabled = not sess.tv,
+                          on_choose = function()
+                            if sess.tv and sess.tv:select_all() then win.dirty = true end
+                          end }
+    items[#items + 1] = { separator = true }
+    if sess.log then
+      items[#items + 1] = { text = "Stop Logging", on_choose = function() stop_log(sess) end }
+    else
+      items[#items + 1] = { text = "Log to File", disabled = sess.state ~= "open",
+                            on_choose = function() start_log(sess) end }
+    end
     items[#items + 1] = { separator = true }
     items[#items + 1] = { text = "Text Size", submenu = size:items() }
     items[#items + 1] = { separator = true }
@@ -1290,6 +1567,7 @@ local function more_items()
     items[#items + 1] = { text = "Close Tab", on_choose = function() end_session(sess) end }
   else
     items[#items + 1] = { text = "New Host\u{2026}", on_choose = function() show_host_sheet(nil) end }
+    items[#items + 1] = { text = "This Computer's Key\u{2026}", on_choose = function() key_sheet() end }
     items[#items + 1] = { separator = true }
     items[#items + 1] = { text = "Text Size", submenu = size:items() }
   end
@@ -1304,6 +1582,7 @@ end
 
 function win:on_edit(kind)
   if kind == "paste" then return paste() end
+  if kind == "copy" then return copy() end
   return false
 end
 
@@ -1323,6 +1602,7 @@ panel:add(connect_chosen)
 
 session_page:add(term)
 session_page:add(strip)
+session_page:add(status)
 strip:add(reconnect)
 
 win:add(header)

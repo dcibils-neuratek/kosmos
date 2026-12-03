@@ -82,11 +82,12 @@ SANDBOX = VMM + ["program:sandbox", "lib:sandboxes.lua"]
 USB = ["driver:usb/xhci", "driver:usb/usb_decode", "files:user/include/usbproto.h"]
 KEYRING = ["server:keyring", "files:user/servers/keyfile*", "program:keyring"]
 SMB = ["server:smbfs", "files:user/servers/smbrpc*", "files:user/servers/smbpath*", "kit:smb",
-       "program:share", "kit:crypto"]
+       "program:share", "kit:crypto", "files:user/servers/sftpfs*"]
 LLM = ["server:llm", "kit:llm", "lib:llm.lua"]
 MAIL = ["app:mail", "program:maild", "program:mailpass", "kit:mail", "lib:imap.lua", "lib:smtp.lua",
         "lib:pop3.lua", "lib:mailcompose.lua", "lib:mailarrived.lua", "lib:mailout.lua",
-        "lib:netstream.lua"] + TLS + KEYRING
+        "lib:netstream.lua", "lib:maillist.lua", "lib:mailpane.lua", "lib:mailsheet.lua",
+        "lib:mailside.lua", "lib:mailindex.lua", "lib:mailthreads.lua", "lib:oauth.lua"] + TLS + KEYRING
 FILM = ["app:video", "lib:video.lua", "kit:playback", "kit:media"]
 WRITE = ["lib:writedoc.lua", "lib:docfile.lua", "lib:richtext.lua", "lib:pageset.lua",
          "lib:pdfwrite.lua", "lib:docxwrite.lua", "lib:faces.lua", "lib:hyphen.lua", "kit:pdf",
@@ -117,7 +118,7 @@ def suite(names, tier, subjects, why):
 # The machine itself: boots, processors, memory, the tests inside the kernel.
 # ---------------------------------------------------------------------------
 
-suite("host", "core", ["core", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
+suite("host", "core", ["core", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
                        "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
                        "files:tools/test_wireguard.c", "files:tools/wgpeer/*", "files:tools/test_iwx.c",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],
@@ -520,16 +521,26 @@ suite("arm-mail-5 x86-mail-5", "app", [MAIL, "lib:panel.lua", "app:texteditor"],
       "run_mail.py --part 5: attachments - saved, opened in Text Editor, attached and forwarded")
 suite("arm-mail-6 x86-mail-6", "app", [MAIL],
       "run_mail.py --part 6: several accounts, All Inboxes, Flagged, search, From chosen")
+suite("x86-mail-8", "app", [MAIL],
+      "run_mail.py --part 8: R0 timings, the index, conversations, Load Older, body")
+suite("x86-mail-9", "app", [MAIL, "lib:http.lua"],
+      "run_mail.py --part 9: OAuth 2, XOAUTH2, a token refreshed")
 suite("arm-mail-7 x86-mail-7", "app", [MAIL],
       "run_mail.py --part 7: POP3 over TLS and STLS, and maild keeping a POP3 account")
 suite("x86-maps", "app", ["app:maps", "kit:map", "lib:mapstyle.lua", "lib:tiles.lua", "server:tiles",
                           "program:tiles", "lib:themes.lua"],
       "run_maps.py: Maps' window, search and places, the world from a tile server, a stalled host")
-suite("x86-tracker", "app", ["app:tracker", "lib:files.lua"],
+suite("x86-transfer", "core", [SMB, "kit:ssh", "program:cp", "lib:netshares.lua", "files:tools/run_transfer.py", "files:tools/test_netfs_peer.c"],
+      "run_transfer.py: SFTP under /Network - a write, a folder, a rename, a delete, copy jobs both ways, a cut copy resumed from its .part")
+suite("x86-irc", "app", ["kit:irc", "program:chatd", "app:chat", "files:tools/run_chat.py", "files:tools/ircpeer.py"],
+      "run_chat.py: chatd against ircpeer - TLS, CAP 302, SASL, joins, a long line split, a mention, coming back after a drop, the history file")
+suite("x86-ask", "core", [WM, "kit:thread", "lib:files.lua"],
+      "run_ask.py: window:ask - a worker asleep while its window ticks and takes clicks, answers in done, a busy worker's window closed leaving no thread")
+suite("x86-tracker", "app", ["app:tracker", "lib:files.lua", "kit:thread"],
       "run_tracker.py: Tracker's rows open on a double click and only on one")
-suite("x86-trackerlist", "app", ["app:tracker", "lib:files.lua", "lib:filetypes.lua", "lib:prefs.lua"],
+suite("x86-trackerlist", "app", ["app:tracker", "kit:thread", "lib:files.lua", "lib:filetypes.lua", "lib:prefs.lua"],
       "run_trackerlist.py: Tracker's list view on ui's columns - dates, widths kept, menus")
-suite("x86-folders", "core", ["app:tracker", DISK, "server:ramfs", "files:user/servers/folderwatch*",
+suite("x86-folders", "core", ["app:tracker", "kit:thread", DISK, "server:ramfs", "files:user/servers/folderwatch*",
                               "lib:pulse.lua", "files:kernel/ipc.c"],
       "run_livefolders.py: Tracker relists a folder on the disk's and /Temporary's pulses (P4)")
 suite("x86-quicklook", "app", ["app:tracker", "lib:preview.lua", "lib:pictures.lua", "lib:pdf.lua",

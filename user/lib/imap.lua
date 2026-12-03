@@ -5,6 +5,10 @@
 --   local imap = use("/Kosmos/Libraries/imap.lua")
 --   local s, why = imap.open{ host =, port = 993, user =, password =,
 --                             tls = true, name =, anchors = }
+--   imap.open{ ..., token = }       signed in by an OAuth 2 access token
+--                                    (`AUTHENTICATE XOAUTH2`) in place of a
+--                                    password; `s.refused_token` is set when
+--                                    the server refused it
 --   s.ready                          a request: signed in, and what it can do
 --   s:mailboxes()                    -> { { name =, title =, use =, attrs = } }
 --   s:status(name)                   -> { messages =, unseen =, uidnext = }
@@ -17,6 +21,10 @@
 --                                         answer's three numbers, or nil
 --   s:fetch(uid, path)               -> { uid =, flags =, bytes = }: the whole
 --                                         message, into the file at `path`
+--   s:fetch(uid, path, "head")       the same, its head alone - Load Older's
+--                                    500 at a time (`docs/mailrework.md` R4)
+--   s:uids_below(uid)                -> the UIDs under `uid`, oldest first
+--   s:about(uids)                    -> { { uid =, flags =, size = } }
 --   s:flag(uids, flag, on)           flag "seen", "flagged", "answered",
 --                                    "deleted", "draft", or a keyword
 --   s:move(uids, to)  s:append(name, path, flags)  s:expunge(uids)
@@ -531,6 +539,8 @@ function S:response(text, literals)
       settle(r, true, result)
     end
   else
+    if r.oauth then self.refused_token = true end
+
     settle(r, false, nil, ("the server said: %s"):format(rest ~= "" and rest or status))
   end
 
@@ -544,7 +554,8 @@ end
 function S:literal_sink(before, size)
   local r = self.active
 
-  if r and r.into and before:upper():match("BODY%[%]%s*$") then
+  if r and r.into and (before:upper():match("BODY%[%]%s*$")
+                       or before:upper():match("BODY%[HEADER%]%s*$")) then
     local region, why = regions.make(math.max(size, 1))
 
     if not region then
@@ -709,8 +720,29 @@ function imap.open(opts)
     heard = sys.ticks(), news = false,
   }, S)
 
-  s.login = request(s, { "LOGIN ", astring(opts.user or ""), " ",
-                         astring(opts.password or "") })
+  if opts.token then
+    --
+    -- **OAuth 2** (`docs/mailrework.md` R6): RFC 7628's XOAUTH2 shape, as
+    -- Google and Microsoft speak it - the user and the bearer token, each
+    -- ended by a ^A - sent with the command (SASL-IR, which both have). A
+    -- token refused comes back as a `+` carrying why, in base64 JSON; the
+    -- answer is an empty line, and then the refusal.
+    --
+    local compress = use("/Kosmos/Kits/compress")
+    local blob = compress.base64("user=" .. tostring(opts.user or "") .. "\1auth=Bearer "
+                                 .. tostring(opts.token) .. "\1\1")
+
+    s.login = request(s, { "AUTHENTICATE XOAUTH2 " .. blob }, nil, {
+      continue = function(self)
+        self.refused_token = true
+        self:write("\r\n")
+      end,
+      oauth = true,
+    })
+  else
+    s.login = request(s, { "LOGIN ", astring(opts.user or ""), " ",
+                           astring(opts.password or "") })
+  end
   s.ready = request(s, { "CAPABILITY" }, function(self) return true, self.can end,
                     { needs = s.login })
 
@@ -744,7 +776,10 @@ end
 local function message_of(f)
   return { uid = tonumber(f.UID), flags = flagset(f.FLAGS),
            size = tonumber(f["RFC822.SIZE"]),
-           modseq = type(f.MODSEQ) == "table" and tonumber(f.MODSEQ[1]) or nil }
+           modseq = type(f.MODSEQ) == "table" and tonumber(f.MODSEQ[1]) or nil,
+           -- Gmail's conversation, which wins over the headers
+           -- (`mailthreads.lua`); only asked of a server that has it.
+           thrid = f["X-GM-THRID"] and tostring(f["X-GM-THRID"]) or nil }
 end
 
 --
@@ -775,10 +810,13 @@ function S:changes(since, opts)
   local exists = box.exists or 0
   local ask
 
+  local items = self.can["X-GM-EXT-1"] and "(UID FLAGS RFC822.SIZE X-GM-THRID)"
+                or "(UID FLAGS RFC822.SIZE)"
+
   if high == 0 and opts.newest and exists > opts.newest then
-    ask = ("FETCH %d:* (UID FLAGS RFC822.SIZE)"):format(exists - opts.newest + 1)
+    ask = ("FETCH %d:* %s"):format(exists - opts.newest + 1, items)
   else
-    ask = ("UID FETCH %d:* (UID FLAGS RFC822.SIZE)"):format(high + 1)
+    ask = ("UID FETCH %d:* %s"):format(high + 1, items)
   end
 
   local new = request(self, { ask }, function(_, r)
@@ -836,11 +874,15 @@ end
 -- region and from the region to the file. `BODY.PEEK`, so reading it does
 -- not mark it seen; that is the reader's to say.
 --
-function S:fetch(uid, path)
-  return request(self, { ("UID FETCH %s (UID FLAGS BODY.PEEK[])"):format(imap.set(uid)) },
+function S:fetch(uid, path, part)
+  local head = part == "head"
+  local gm = self.can["X-GM-EXT-1"] and " X-GM-THRID" or ""
+
+  return request(self, { ("UID FETCH %s (UID FLAGS%s BODY.PEEK[%s])")
+                         :format(imap.set(uid), gm, head and "HEADER" or "") },
                  function(_, r)
                    for _, f in ipairs(r.fetched) do
-                     local body = f["BODY[]"]
+                     local body = head and f["BODY[HEADER]"] or f["BODY[]"]
 
                      if tonumber(f.UID) == tonumber(uid) and type(body) == "table" then
                        local wrote, why = regions.write_file(path, body.region, body.bytes)
@@ -856,6 +898,47 @@ function S:fetch(uid, path)
 
                    return false, nil, ("the server sent no message %s"):format(tostring(uid))
                  end, { fetched = {}, into = path })
+end
+
+--
+-- **Older than what is kept** (`docs/mailrework.md` R4, Load Older): the
+-- UIDs under `below`, asked as numbers alone - a five-year mailbox's are a
+-- few hundred kilobytes, where their flags and sizes were 185 MB on the
+-- M700 - oldest first. The caller takes the newest of them and asks
+-- `about` for their flags and sizes.
+--
+function S:uids_below(below)
+  return request(self, { ("UID SEARCH UID 1:%d"):format(math.max(1, below - 1)) },
+                 function(_, r)
+                   local uids = {}
+
+                   for _, u in ipairs(r.search) do
+                     if u < below then uids[#uids + 1] = u end
+                   end
+
+                   table.sort(uids)
+                   return true, uids
+                 end, { search = {} })
+end
+
+-- These messages' flags and sizes - and Gmail's thread - by UID, oldest
+-- first.
+function S:about(uids)
+  local items = self.can["X-GM-EXT-1"] and "(UID FLAGS RFC822.SIZE X-GM-THRID)"
+                or "(UID FLAGS RFC822.SIZE)"
+
+  return request(self, { ("UID FETCH %s %s"):format(imap.set(uids), items) }, function(_, r)
+    local out = {}
+
+    for _, f in ipairs(r.fetched) do
+      local m = message_of(f)
+
+      if m.uid then out[#out + 1] = m end
+    end
+
+    table.sort(out, function(x, y) return x.uid < y.uid end)
+    return true, out
+  end, { fetched = {} })
 end
 
 function S:flag(uids, flag, on)

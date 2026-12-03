@@ -2599,8 +2599,11 @@ local function new_namespace()
   --------------------------------------------------------------------------
 
   local SHARE_OP = { probe = 64, connect = 65, status = 66, shares = 67,
-                     disconnect = 68, retry = 69, remembered = 70 }
-  local SHARE_ASK = "<c48c40c32c256"
+                     disconnect = 68, retry = 69, remembered = 70, key = 71 }
+  -- The address, share, account and password, and for SFTP the server key
+  -- expected (all zeros: none, take what it proves - `transfer.md` T3).
+  local SHARE_ASK = "<c48c40c32c256c32"
+  local SHARE_KEY = "<c16c32c56c512"
   local SHARE_SERVER = "<c48c40c40c32c152I4I2BBBBI2I4I8"
   local SHARE_SERVER_BYTES = 336
   local SHARE_STATES = { "asking", "answered", "connected", "refused", "away" }
@@ -2643,7 +2646,8 @@ local function new_namespace()
                        "the keyring did not open", "a secret that long",
                        "the keyring is locked until the password is typed" }
   local KEY_FILES = { [0] = "new", "opened", "set aside", "no disk" }
-  local KEY_KINDS = { "smb", "wifi", "web", "mail", "sharing", "vpn", "bluetooth" }
+  local KEY_KINDS = { "smb", "wifi", "web", "mail", "sharing", "vpn", "bluetooth",
+                      "ssh", "sshid" }
   local keyring_cap = nil
   local mail_keys_cap = nil         -- the keyring's `mail` door (`docs/mail.md` M0)
 
@@ -2960,9 +2964,13 @@ local function new_namespace()
     local data = ""
 
     if ask then
+      local key = tostring(ask.key or "")
+
+      if #key ~= 32 then key = string.rep("\0", 32) end
+
       data = string.pack(SHARE_ASK, share_field(ask.address, 48),
                          share_field(ask.share, 40), share_field(ask.account, 32),
-                         share_field(ask.password, 256))
+                         share_field(ask.password, 256), key)
     end
 
     local e, more, count, length, next_at, moved, size, _, _, _, _, _, _, _, blob =
@@ -2993,14 +3001,32 @@ local function new_namespace()
   -- `remember`: once the server takes the password, the keyring keeps it
   -- (`keyring.md`, K5). No password: the one the keyring keeps; no account
   -- either: the account it keeps for that address.
-  function ns.share_connect(address, share, account, password, remember)
+  -- `key`: for SFTP, the 32 bytes of the server key this machine expects
+  -- (from `share_key` the first time); a server proving another is refused.
+  function ns.share_connect(address, share, account, password, remember, key)
     local r, why = share_call("connect", { address = address, share = share,
                                            account = account,
-                                           password = password }, 0,
+                                           password = password, key = key }, 0,
                               remember and 1 or 0)
 
     if not r then return nil, why end
     return true
+  end
+
+  -- What an SFTP server proved, after a probe and before any password,
+  -- and once signed in the folder it starts this account in: a table of
+  -- `algorithm`, `key` (32 bytes), `fingerprint` as OpenSSH prints it and
+  -- `home` ("" until signed in). Nil and why until it has proved one.
+  function ns.share_key(address)
+    local r, why = share_call("key", { address = address })
+
+    if not r then return nil, why end
+
+    local algorithm, key, fingerprint, home = string.unpack(SHARE_KEY, r.blob)
+    local function text(field) return (field:gsub("%z.*$", "")) end
+
+    return { algorithm = text(algorithm), key = key,
+             fingerprint = text(fingerprint), home = text(home) }
   end
 
   -- The account the keyring keeps for an address, or nil.
@@ -3542,6 +3568,7 @@ local function new_namespace()
   end
 
   local SHARE_FILE_OPS = { list = true, getattr = true, read = true, write = true,
+                           write_at = true, size = true,
                            delete = true, rename = true, mkdir = true,
                            setattr = true, query = true }
 
@@ -3717,6 +3744,37 @@ local function new_namespace()
     local out = {}
     for _, m in ipairs(mounts) do out[#out + 1] = m.prefix end
     table.sort(out)
+    return out
+  end
+
+  --
+  -- **What a worker's namespace is made from** (`docs/nowait.md` N2): every
+  -- mount and every door, as values that cross to another Lua state on a
+  -- thread of this process (`user/kits/thread/`). The capabilities are the
+  -- process's, valid on any of its threads, so the copy reaches the same
+  -- servers. What is not copied is what belongs to the window: a name it
+  -- answers itself (`answer_here`), and what a registry was asked once,
+  -- which the worker asks again.
+  --
+  function ns.for_worker()
+    local out = { mounts = {}, autos = {}, doors = {
+      keyring = keyring_cap, mail_keys = mail_keys_cap,
+      sharing = sharing_cap, tunnel = tunnel_cap } }
+
+    for _, m in ipairs(mounts) do
+      if math.type(m.cap) == "integer" or m.cap == true then
+        out.mounts[#out.mounts + 1] = { prefix = m.prefix, cap = m.cap, root = m.root,
+                                        proto = m.proto, also = m.also,
+                                        readonly = m.readonly }
+      end
+    end
+
+    for _, a in ipairs(autos) do
+      if math.type(a.cap) == "integer" then
+        out.autos[#out.autos + 1] = { prefix = a.prefix, cap = a.cap }
+      end
+    end
+
     return out
   end
 
@@ -4825,6 +4883,9 @@ local SPAWN_GRANTED = {
   login = { "logintest", login_grant },
   -- And `ssh`, the host key and the keys let in (`docs/ssh.md` S3).
   ssh = { "sshkeys", ssh_grant },
+  -- And `sshclient`, passwords of kind SSH and this computer's key
+  -- (`docs/sshclient.md` T4): Remote Terminal's and `ssh`'s.
+  sshclient = { "sshclient", keyring_grant },
   pad = { "pad", windowserver_grant },                     -- the desktop's (F7)
   ["pad-test"] = { "padtest", padtest_grant },             -- the suite's (F7)
 }
@@ -4948,7 +5009,7 @@ local function shell_main(console_cap, ramfs_cap, devices_cap, bin_cap,
                           usb_cap, gpu_cap, bluetooth_cap, models_cap, disks_cap,
                           pad_cap, padtest_cap, tunnel_cap, vpn_cap, services_cap,
                           locktest_cap, logintest_cap, sandboxes_cap, sshkeys_cap,
-                          wifi_cap)
+                          wifi_cap, sshclient_cap)
   local ns = new_namespace()
   ns.mount("/Devices/console", console_cap, nil, "console")
   ns.mount("/Temporary", ramfs_cap, nil, "ram")
@@ -5940,7 +6001,7 @@ query. `find` and `watch` are built on exactly these two calls.
       wifi = wifi_cap,
       locktest = locktest_cap, logintest = logintest_cap, lock = locktest_cap,
       tunnel = tunnel_cap, vpn = vpn_cap, services = services_cap,
-      sshkeys = sshkeys_cap,
+      sshkeys = sshkeys_cap, sshclient = sshclient_cap,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -5968,7 +6029,7 @@ query. `find` and `watch` are built on exactly these two calls.
       bluetooth = at.bluetooth, pad = at.pad, padtest = at.padtest,
       locktest = at.locktest, logintest = at.logintest, lock = at.lock,
       tunnel = at.tunnel, vpn = at.vpn, services = at.services,
-      sshkeys = at.sshkeys,
+      sshkeys = at.sshkeys, sshclient = at.sshclient,
       home_in_memory = home_in_memory or nil,
       protostamp = sys.protostamp,
     })
@@ -6889,7 +6950,12 @@ if role == ROLE_INIT then
   -- The keyring's `ssh` door (`docs/ssh.md` S3): this machine's SSH host
   -- key, which signs and never leaves, and the keys let in. Held by the
   -- shell to pass on to `sshd`, `ssh-keys` and the window manager.
-  local KEYRING_SSH_EP = sys.endpoint()
+  -- And `client`, the `sshclient` door (`docs/sshclient.md` T4): passwords
+  -- of kind SSH, and this computer's own key, which signs a sign-in and
+  -- never leaves; to a program that declares `needs sshclient`, Remote
+  -- Terminal and `ssh`. One table, since this chunk is at Lua's limit of
+  -- 200 locals.
+  local KEYRING_SSH = { host = sys.endpoint(), client = sys.endpoint() }
   -- `wgd`'s own door, `/Network/VPN`.
   local VPN_EP = sys.endpoint()
 
@@ -7391,8 +7457,8 @@ if role == ROLE_INIT then
                                        KEYRING_DISK_EP, DEVICES_EP, CONSOLE_EP,
                                        KEYRING_MAIL_EP, KEYRING_SHARING_EP,
                                        KEYRING_VPN_EP, KEYRING_LOCK_EP,
-                                       KEYRING_LOGIN_EP, KEYRING_SSH_EP,
-                                       RADIO.bt_keys })
+                                       KEYRING_LOGIN_EP, KEYRING_SSH.host,
+                                       RADIO.bt_keys, KEYRING_SSH.client })
 
   --
   -- And the keyring's `smb` door, the one that answers passwords (K5): a
@@ -7807,9 +7873,11 @@ if role == ROLE_INIT then
                         LOCK_TEST_EP, LOGIN_TEST_EP,
                         SANDBOXES_EP,
                         -- The keyring's `ssh` door (`docs/ssh.md` S3).
-                        KEYRING_SSH_EP,
+                        KEYRING_SSH.host,
                         -- `/Devices/wifi`, the station's (`docs/wifi.md`).
-                        RADIO.wifi_door },
+                        RADIO.wifi_door,
+                        -- The keyring's `sshclient` door (`sshclient.md` T4).
+                        KEYRING_SSH.client },
                       -- The screen, and authority over processes.
                       --
                       -- The shell needs the second in order to *pass it
@@ -8092,7 +8160,7 @@ if role == ROLE_SHELL then
   sys.name("shell")
   -- The capabilities init granted, in the order it granted them.
   shell_main(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
-             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36)
+             22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37)
   return
 end
 
@@ -8157,6 +8225,199 @@ if role == ROLE_SELFTEST then
   return
 end
 
+
+--------------------------------------------------------------------------
+-- `use("/Kosmos/Libraries/ui.lua")` - a library, loaded into this program's world.
+--
+-- Not `require`. There is no package path, no search, no C loader and no
+-- global module table: a library is a file in this process's namespace,
+-- and a program that was not given /Kosmos/Libraries does not have one. That is the
+-- same sentence as everywhere else in this system, applied to code.
+--
+-- The library is loaded with *this program's* environment, so it sees the
+-- same `fs`, `gfx` and `sys` the program does and cannot reach anything
+-- the program could not. A library is not more privileged than its
+-- caller; it is the caller, spelled in another file.
+--
+-- Cached per process, so `use` twice is one read and one compile, and two
+-- callers in the same program share one instance of whatever it returns.
+--------------------------------------------------------------------------
+--
+-- **One `use`, for a program and for a worker** (`docs/nowait.md` N2): a
+-- worker on a thread of a program is handed the same `use`, over its own
+-- copy of the namespace and into its own environment, so it was taken out
+-- of the runner rather than written again for the worker.
+--
+local function program_use(env, ns)
+  local loaded = {}
+
+  return function(path)
+    --
+    -- Cached by the path folded, as a name is found (`roadmap.md` 6s): a
+    -- library asked for as `/Kosmos/Libraries/ui.lua` and as `/LIB/UI.lua` is one file,
+    -- and two instances of it would be two sets of its state.
+    --
+    local key = tostring(path):lower()
+
+    if loaded[key] ~= nil then
+      return loaded[key]
+    end
+
+    --
+    -- A kit is a library that happens to be C.
+    --
+    -- `use("/Kosmos/Libraries/ui.lua")` reads Lua out of the namespace and runs it;
+    -- `use("/Kosmos/Kits/pdf")` gets a table the runtime built. The caller writes
+    -- the same line either way, which is the point: where a library's speed
+    -- comes from is not something the program using it should have to know,
+    -- and a kit that later grows a Lua half - or a Lua library that has its
+    -- hot loop moved into C - should not change a single call site.
+    --
+    -- Kits come through the namespace rather than as globals so that the
+    -- rule the rest of the system runs on still holds: what you were not
+    -- given, you do not have. A program with no `use` has no kits.
+    --
+    local kit = key:match("^/kosmos/kits/([%w_]+)$")
+
+    if kit then
+      local value, why = sys.kit(kit)
+
+      if not value then
+        error(("use: %s: %s"):format(path, tostring(why)), 2)
+      end
+
+      loaded[key] = value
+      return value
+    end
+
+    --
+    -- **An application's own C, by its file** (`docs/elf.md` step 5):
+    -- `use("doom.elf")` is the table the engine in that image builds, from
+    -- a program running in it - which is what `-- kosmos: image doom.elf`
+    -- in its header made it. Not a kit: `/Kosmos/Kits` is what Kosmos
+    -- ships, and Doom's engine is Doom's.
+    --
+    local image = key:match("^([%w_%-]+)%.elf$")
+
+    if image then
+      local value, why = sys.kit(image, true)
+
+      if not value then
+        error(("use: %s: %s"):format(path, tostring(why)), 2)
+      end
+
+      loaded[key] = value
+      return value
+    end
+
+    local source, err = ns.read(path)
+
+    if not source then
+      error(("use: %s: %s"):format(path, tostring(err)), 2)
+    end
+
+    local chunk, why = load(source, "=" .. path, "t", env)
+
+    if not chunk then
+      error(("use: %s: %s"):format(path, tostring(why)), 2)
+    end
+
+    local value = chunk()
+
+    -- A library that returns nothing still counts as loaded, or every call
+    -- after the first would run it again.
+    if value == nil then value = true end
+
+    loaded[key] = value
+    return value
+  end
+end
+
+--------------------------------------------------------------------------
+-- **A worker: a Lua state of its own, on a thread of a program's process**
+-- (`docs/nowait.md` N2, `docs/threads.md` step 8). The thread kit
+-- (`user/kits/thread/thread_kosmos.c`) opens the state on its new thread
+-- and runs this chunk as `"worker"`, with what the program's side packed -
+-- its source, its args, and a copy of its namespace (`ns.for_worker`) - and
+-- the worker's end of the channel. What it gets is a program's world: `fs`
+-- over the same servers, `use`, `print` and `write` to the same console,
+-- `cwd`. Not `gfx`, nor `run`: a worker works, and the window draws.
+--
+-- **It does not name the process**: `sys.name` is the process's, and the
+-- process is still the program. A string role, so no number is taken from
+-- the list above, and a function, so its locals are its own and not this
+-- chunk's.
+--------------------------------------------------------------------------
+if role == "worker" then
+  return (function(setup, channel)
+    if type(setup) ~= "table" or type(setup.source) ~= "string" then
+      error("a worker was started with nothing to run", 0)
+    end
+
+    local ns = new_namespace()
+    local copy = setup.namespace or {}
+    local protos = {}
+
+    for _, m in ipairs(copy.mounts or {}) do
+      ns.mount(m.prefix, m.cap, m.root, m.proto, m.also, m.readonly)
+      protos[m.prefix] = m.proto
+    end
+
+    -- After the mounts, as the runner does: a registry's names are looked
+    -- up when first used, and the worker asks for itself.
+    for _, a in ipairs(copy.autos or {}) do
+      ns.mount_registry(a.prefix, a.cap, protos[a.prefix])
+    end
+
+    local doors = copy.doors or {}
+
+    if doors.keyring then ns.keyring_door(doors.keyring) end
+    if doors.mail_keys then ns.mail_keys_door(doors.mail_keys) end
+    if doors.sharing then ns.sharing_door(doors.sharing) end
+    if doors.tunnel then ns.tunnel_door(doors.tunnel) end
+
+    local function out(text) write_text(ns, "/Devices/console", text) end
+
+    local env = {
+      fs = ns,
+      args = setup.args,
+      cwd = setup.cwd or "/",
+      write = function(text, colour)
+        return write_text(ns, "/Devices/console", tostring(text), colour)
+      end,
+      print = function(...)
+        local parts = {}
+        for i = 1, select("#", ...) do
+          parts[#parts + 1] = tostring((select(i, ...)))
+        end
+        out(table.concat(parts, "\t") .. "\n")
+      end,
+    }
+
+    env.use = program_use(env, ns)
+    setmetatable(env, { __index = _G })
+
+    -- What this process says of itself, for a library that asks.
+    sys.program = setup.program
+
+    local name = tostring(setup.name or "worker")
+    local chunk, why = load(setup.source, "=" .. name, "t", env)
+
+    if not chunk then
+      out(("%s: %s\n"):format(name, tostring(why)))
+      error(why, 0)
+    end
+
+    local ok, e = pcall(chunk, channel, setup.args)
+
+    -- Said where the program's own errors are said, and handed back to the
+    -- kit, which tells the window why its worker ended.
+    if not ok then
+      out(("%s: %s\n"):format(name, tostring(e)))
+      error(tostring(e), 0)
+    end
+  end)(select(2, ...))
+end
 
 if role == ROLE_RUNNER then
   --------------------------------------------------------------------------
@@ -8432,7 +8693,7 @@ if role == ROLE_RUNNER then
       wifi = req.wifi,
       locktest = req.locktest, logintest = req.logintest, lock = req.lock,
       tunnel = req.tunnel, vpn = req.vpn, services = req.services,
-      sshkeys = req.sshkeys,
+      sshkeys = req.sshkeys, sshclient = req.sshclient,
     })
 
     -- In the program's own image when it names one (`IMAGES.spawn`).
@@ -8464,7 +8725,7 @@ if role == ROLE_RUNNER then
       wifi = at.wifi,
       pad = at.pad, padtest = at.padtest, tunnel = at.tunnel, vpn = at.vpn,
       services = at.services, locktest = at.locktest, logintest = at.logintest,
-      lock = at.lock, sshkeys = at.sshkeys,
+      lock = at.lock, sshkeys = at.sshkeys, sshclient = at.sshclient,
       mounts = (#mounts > 0) and mounts or nil,
 
       -- Which protocols the system speaks, for an image built for others
@@ -8518,6 +8779,8 @@ if role == ROLE_RUNNER then
                  and req.logintest or nil,
     -- The keyring's `ssh` door, to the programs `ssh_grant` names.
     ssh_door = ssh_grant(req.path) and req.sshkeys or nil,
+    -- And `sshclient`, to a program granted it (`SPAWN_GRANTED`).
+    sshclient_door = req.sshclient,
 
     -- Where the caller thought it was. The working directory is the
     -- shell's idea and servers know nothing about it, so it travels with
@@ -8574,104 +8837,7 @@ if role == ROLE_RUNNER then
       out(table.concat(parts, "\t") .. "\n")
     end,
   }
-  --------------------------------------------------------------------------
-  -- `use("/Kosmos/Libraries/ui.lua")` - a library, loaded into this program's world.
-  --
-  -- Not `require`. There is no package path, no search, no C loader and no
-  -- global module table: a library is a file in this process's namespace,
-  -- and a program that was not given /Kosmos/Libraries does not have one. That is the
-  -- same sentence as everywhere else in this system, applied to code.
-  --
-  -- The library is loaded with *this program's* environment, so it sees the
-  -- same `fs`, `gfx` and `sys` the program does and cannot reach anything
-  -- the program could not. A library is not more privileged than its
-  -- caller; it is the caller, spelled in another file.
-  --
-  -- Cached per process, so `use` twice is one read and one compile, and two
-  -- callers in the same program share one instance of whatever it returns.
-  --------------------------------------------------------------------------
-  local loaded = {}
-
-  env.use = function(path)
-    --
-    -- Cached by the path folded, as a name is found (`roadmap.md` 6s): a
-    -- library asked for as `/Kosmos/Libraries/ui.lua` and as `/LIB/UI.lua` is one file,
-    -- and two instances of it would be two sets of its state.
-    --
-    local key = tostring(path):lower()
-
-    if loaded[key] ~= nil then
-      return loaded[key]
-    end
-
-    --
-    -- A kit is a library that happens to be C.
-    --
-    -- `use("/Kosmos/Libraries/ui.lua")` reads Lua out of the namespace and runs it;
-    -- `use("/Kosmos/Kits/pdf")` gets a table the runtime built. The caller writes
-    -- the same line either way, which is the point: where a library's speed
-    -- comes from is not something the program using it should have to know,
-    -- and a kit that later grows a Lua half - or a Lua library that has its
-    -- hot loop moved into C - should not change a single call site.
-    --
-    -- Kits come through the namespace rather than as globals so that the
-    -- rule the rest of the system runs on still holds: what you were not
-    -- given, you do not have. A program with no `use` has no kits.
-    --
-    local kit = key:match("^/kosmos/kits/([%w_]+)$")
-
-    if kit then
-      local value, why = sys.kit(kit)
-
-      if not value then
-        error(("use: %s: %s"):format(path, tostring(why)), 2)
-      end
-
-      loaded[key] = value
-      return value
-    end
-
-    --
-    -- **An application's own C, by its file** (`docs/elf.md` step 5):
-    -- `use("doom.elf")` is the table the engine in that image builds, from
-    -- a program running in it - which is what `-- kosmos: image doom.elf`
-    -- in its header made it. Not a kit: `/Kosmos/Kits` is what Kosmos
-    -- ships, and Doom's engine is Doom's.
-    --
-    local image = key:match("^([%w_%-]+)%.elf$")
-
-    if image then
-      local value, why = sys.kit(image, true)
-
-      if not value then
-        error(("use: %s: %s"):format(path, tostring(why)), 2)
-      end
-
-      loaded[key] = value
-      return value
-    end
-
-    local source, err = ns.read(path)
-
-    if not source then
-      error(("use: %s: %s"):format(path, tostring(err)), 2)
-    end
-
-    local chunk, why = load(source, "=" .. path, "t", env)
-
-    if not chunk then
-      error(("use: %s: %s"):format(path, tostring(why)), 2)
-    end
-
-    local value = chunk()
-
-    -- A library that returns nothing still counts as loaded, or every call
-    -- after the first would run it again.
-    if value == nil then value = true end
-
-    loaded[key] = value
-    return value
-  end
+  env.use = program_use(env, ns)
 
   setmetatable(env, { __index = _G })
 

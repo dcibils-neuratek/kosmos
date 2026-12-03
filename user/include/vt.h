@@ -25,6 +25,17 @@
  * nothing: content stays where it was, top-left, and what is newly exposed
  * is blank. A larger window than the bounds is a new `vt_init`.
  *
+ * **Scrollback** (`docs/sshclient.md` T3): a terminal made with
+ * `vt_init_lines` keeps the last `lines` rows that scrolled off the top of
+ * the main screen - by a line feed at the bottom, or CSI S, whenever the
+ * scrolling region begins at the first row - in a ring carved from the same
+ * memory, `cols_max` cells a row. The alternate screen keeps none, as
+ * xterm's does: what `vi` and `less` draw is not history. `vt_line` reads
+ * a row from either: 0 to rows-1 the screen, -1 the newest line kept, down
+ * to -`vt_scrollback`. `ED 3` (`CSI 3 J`) forgets them, as xterm does.
+ * `sb_pushed` counts every line ever kept, so a view scrolled back can stay
+ * on the same lines while more arrive under it.
+ *
  * **What goes back** to the program on the other side - the answers to
  * "where is the cursor" and "what are you" - is queued in the struct and
  * drained with `vt_reply`; the keys a person presses are encoded by
@@ -131,6 +142,12 @@ struct vt {
     uint8_t  reply[VT_REPLY_MAX];
     size_t   reply_len;
 
+    /* Scrollback: a ring of `sb_max` rows, `cols_max` cells each; `sb_head`
+     * is where the next row goes, `sb_count` how many are kept. */
+    struct vt_cell *sb;
+    int      sb_max, sb_count, sb_head;
+    unsigned long sb_pushed;    /* rows ever kept, never reset but by init */
+
     /* The parser. */
     int      state;
     uint32_t params[VT_PARAMS];
@@ -158,16 +175,37 @@ enum {
 /* Modifiers, xterm's bits: the parameter sent is one more than these. */
 enum { VT_MOD_SHIFT = 1, VT_MOD_ALT = 2, VT_MOD_CTRL = 4 };
 
+/* The metatable the Lua door gives a terminal, so another kit's door - the
+ * SSH Kit's `s:bind` - can take one from Lua and feed it in C. */
+#define VT_LUA_METATABLE "kosmos.vt"
+
 /* Bytes a terminal of at most rows_max by cols_max needs. */
 size_t vt_memsize(int rows_max, int cols_max);
+/* The same, with room for `lines` rows of scrollback. */
+size_t vt_memsize_lines(int rows_max, int cols_max, int lines);
 
 /* Carve `mem` and reset the terminal to rows by cols, blank. -1 if the
  * memory is too small or a size is out of its bounds, 0 otherwise. */
 int vt_init(struct vt *vt, void *mem, size_t bytes,
             int rows_max, int cols_max, int rows, int cols);
+/* The same, keeping up to `lines` rows of scrollback (0: none). */
+int vt_init_lines(struct vt *vt, void *mem, size_t bytes,
+                  int rows_max, int cols_max, int rows, int cols, int lines);
 
-/* Bytes from the program. */
+/* Bytes from the program. This is the VT Kit's C door for another kit:
+ * the SSH Kit hands a session's output here without a Lua string. */
 void vt_input(struct vt *vt, const uint8_t *bytes, size_t n);
+
+/* How many rows of scrollback are kept now. */
+int vt_scrollback(const struct vt *vt);
+
+/* A row, `cols` cells long: 0 to rows-1 the screen showing, -1 to
+ * -vt_scrollback() the lines kept, newest first. Out of range: the
+ * nearest that exists. */
+const struct vt_cell *vt_line(const struct vt *vt, int row);
+
+/* The scrollback forgotten. */
+void vt_clear_scrollback(struct vt *vt);
 
 /* A new size within the bounds: content kept top-left, the cursor clamped,
  * the scrolling region reset, every row dirty. -1 if out of bounds. */

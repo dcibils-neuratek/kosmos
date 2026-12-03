@@ -57,6 +57,7 @@
 
 #include <ssh.h>
 #include <crypto.h>
+#include <vt.h>
 #include "../user/kits/ssh/sftp_client.h"
 
 static int failures, checks;
@@ -623,6 +624,8 @@ struct cend {
     size_t big_sent;
     struct sside *sftp;             /* a client: SFTP on channel `sftp_chan` */
     int sftp_chan;
+    struct vt *vt;                  /* a client: channel data fed here, as `s:bind` does */
+    size_t fed;
 };
 
 /* SFTP's client on a channel of this connection (T1, below). */
@@ -750,6 +753,11 @@ static int ce_event(void *ctx, const struct ssh_event *ev)
     case SSH_EV_DATA:
         if (e->sftp && (int)ev->chan == e->sftp_chan && !ev->ext) {
             ss_data(e->sftp, ev->data, ev->n);
+            return 0;
+        }
+        if (e->vt) {
+            vt_input(e->vt, ev->data, ev->n);
+            e->fed += ev->n;
             return 0;
         }
         got_bytes(e, ev->data, ev->n);
@@ -1691,6 +1699,125 @@ static void sftp_over_ssh(struct cend *ce)
 static int c_authed(struct cend *e) { return e->authed || e->auth_failed; }
 static int c_exited(struct cend *e) { return e->closed_chans > 0; }
 
+/* ---- T2: a signer, keepalive, a terminal fed (`docs/sshclient.md`) -------- */
+
+static const uint8_t *signer_seed, *signer_pub;
+static int signer_calls;
+static size_t signer_len;
+
+/* The keyring's part, played here: signs what it is handed with a key the
+ * connection never sees. `ctx` non-NULL: it refuses. */
+static int test_signer(void *ctx, const uint8_t *data, size_t n, uint8_t sig[64])
+{
+    signer_calls++;
+    signer_len = n;
+    if (ctx)
+        return -1;
+    ed25519_sign(sig, data, n, signer_seed, signer_pub);
+    return 0;
+}
+
+static int connect_port(int port)
+{
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a = { 0 };
+    a.sin_family = AF_INET;
+    a.sin_port = htons((uint16_t)port);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(fd, (struct sockaddr *)&a, sizeof a)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static int c_keepalives_answered(struct cend *e) { return e->c.keepalive_out == 0; }
+
+static void signer_openssh(int port, const char *me)
+{
+    static struct cend c;
+    int fd = connect_port(port);
+    if (fd < 0) {
+        check(0, "sshd took a second connection");
+        return;
+    }
+    ce_init(&c, SSH_CLIENT, fd);
+    check(ssh_conn_keepalive(&c.c) == 0 && c.c.keepalive_out == 0,
+          "a keepalive before signing in: not sent");
+    signer_calls = 0;
+    ssh_conn_auth_signer(&c.c, me, signer_pub, test_signer, NULL);
+    check(ce_pump(&c, c_authed, 20) && c.authed, "sshd: the key let in through a signer");
+    check(signer_calls == 1 && signer_len > 32 + 64 && signer_len < 512,
+          "the signer asked once, for RFC 4252's part");
+    check(memcmp(c.c.key_seed, (uint8_t[32]){ 0 }, 32) == 0,
+          "no private half was ever in the connection");
+
+    /* Three keepalives, three answers; OpenSSH answers each with FAILURE. */
+    check(ssh_conn_keepalive(&c.c) == 0, "a keepalive sent");
+    check(ssh_conn_keepalive(&c.c) == 1 && ssh_conn_keepalive(&c.c) == 2,
+          "two more, the earlier ones counted as unanswered");
+    check(ce_pump(&c, c_keepalives_answered, 20), "sshd answered all three");
+    check(!c.ended, "and the connection is still up");
+
+    /* 64 megabytes of a session's output, fed straight to a terminal of
+     * 24 by 80 with 2000 rows of scrollback, as `s:bind` feeds the VT Kit. */
+    size_t bytes = vt_memsize_lines(24, 80, 2000);
+    void *mem = malloc(bytes);
+    static struct vt t;
+    vt_init_lines(&t, mem, bytes, 24, 80, 24, 80, 2000);
+    c.vt = &t;
+    c.fed = 0;
+    c.closed_chans = 0;
+    c.exited = 0;
+    const unsigned lines = 4473924;     /* 15 bytes each: 67,108,860 */
+    char cmd[200];
+    snprintf(cmd, sizeof cmd, "perl -e 'printf \"line %%08d\\r\\n\", $_ for 1..%u'", lines);
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    ssh_conn_open(&c.c, NULL, 0, 0, cmd);
+    check(ce_pump(&c, c_exited, 120), "sshd: 64 megabytes, and the channel closed");
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    double secs = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
+    check(c.fed == (size_t)lines * 15 && c.exit_code == 0, "every byte reached the terminal");
+    char want[32];
+    snprintf(want, sizeof want, "line %08u", lines);
+    const struct vt_cell *row = vt_row(&t, 22);
+    int same = 1;
+    for (int i = 0; want[i]; i++)
+        same &= row[i].ch == (uint32_t)(unsigned char)want[i];
+    check(same, "the last line on the screen, above the cursor");
+    snprintf(want, sizeof want, "line %08u", lines - 23);
+    row = vt_line(&t, -1);
+    same = 1;
+    for (int i = 0; want[i]; i++)
+        same &= row[i].ch == (uint32_t)(unsigned char)want[i];
+    check(same && vt_scrollback(&t) == 2000 && t.sb_pushed == lines - 23,
+          "the newest line in the scrollback, and 2000 kept");
+    printf("  64 MB into a terminal in %.2f s, %u exchanges\n", secs, c.c.s.exchanges);
+    c.vt = NULL;
+    free(mem);
+    ssh_disconnect(&c.c.s, SSH_DISCONNECT_BY_APPLICATION, "done");
+    close(fd);
+
+    /* The control: a signer that refuses. Nothing is sent, and the sign-in
+     * is refused here - the connection is not signed in. */
+    static struct cend d;
+    fd = connect_port(port);
+    if (fd < 0) {
+        check(0, "sshd took a third connection");
+        return;
+    }
+    ce_init(&d, SSH_CLIENT, fd);
+    signer_calls = 0;
+    ssh_conn_auth_signer(&d.c, me, signer_pub, test_signer, (void *)1);
+    check(ce_pump(&d, c_authed, 20) && !d.authed && d.auth_failed == 1 && signer_calls == 1,
+          "control: a signer that refuses is a sign-in refused");
+    ssh_disconnect(&d.c.s, SSH_DISCONNECT_BY_APPLICATION, "done");
+    close(fd);
+    free(c.got);
+    free(d.got);
+}
+
 /* The kit's client against the Mac's sshd: the key let in through an
  * authorized_keys of the test's own, a command run by this user's shell. */
 static void conn_openssh_server(void)
@@ -1778,6 +1905,12 @@ static void conn_openssh_server(void)
     sftp_over_ssh(&c);
     ssh_disconnect(&c.c.s, SSH_DISCONNECT_BY_APPLICATION, "done");
     close(fd);
+
+    /* T2: the same key through a signer, as the keyring signs for Remote
+     * Terminal; keepalives; and a session's output fed to a terminal. */
+    signer_seed = kseed;
+    signer_pub = kpub;
+    signer_openssh(port, me);
     kill(pid, SIGTERM);
     waitpid(pid, NULL, 0);
     if (failures) {

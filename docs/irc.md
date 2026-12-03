@@ -9,7 +9,9 @@ kosmos clients can connect to it as well".
 
 Written on 2 December 2026 and **agreed the same day**: Diego, "irc chat
 design is perfect!", which takes all nine decisions as recommended.
-**Nothing here is built.**
+**C1 and C2 are built, and C3's window is written, by a lane on 2
+December 2026** (*Steps*). None of it is in the image or the gate yet: the
+main session folds it in.
 The window is drawn in `docs/irc.html`; the diagram is
 `docs/irc-architecture.png`, drawn from `docs/irc-architecture.html`.
 
@@ -614,10 +616,30 @@ Each leaves a permanent test.
   port of its own (downloaded and checked by its release's sums), signs
   in, joins, sends, receives a line Ergo is told to send, loses the
   connection when Ergo is stopped and comes back when it starts.
+  **Built, 2 December**: the kit is `user/kits/irc/` (`irc.c`, the door
+  `irc_kosmos.c`), held by `tools/test_irc.c` to 259 checks, among them
+  the ircdocs parser-tests cases. `chatd` is
+  `user/bin/programs/chatd.lua`. The suite is `tools/run_chat.py`, and
+  `--wrong` is its control with a refused password. The peer is
+  `tools/ircpeer.py`, a Python IRC server on the Mac with TLS, CAP 302,
+  SASL PLAIN, echo-message and server-time, stopped and started on the
+  same ports. It stands in for Ergo, so nothing is downloaded and the
+  suite can drop a connection when it chooses. Ergo stays the peer for C4
+  and C6. The keyring's `irc` door is not there yet: `chatd` asks for
+  `fs.irc_password` when the namespace has it, and until then keeps a
+  password a window hands it in memory, and says so in its log.
 - **C3. Chat's window**: sidebar, conversation, people, topic, input,
   quiet joins, mentions. In `x86-irc`: the window opens on the history
   file at once, a line typed shows before Ergo echoes it, a mention marks
   the sidebar, and a screen is compared.
+  **Written, 2 December, not yet run in a guest**:
+  `user/bin/apps/chat.lua` - the sidebar with unread counts, the topic,
+  the conversation with joins and parts folded and mentions tinted, the
+  people by rank, the input with the nickname beside it, recall on Up and
+  a name on Tab, a private conversation on a double click. It starts
+  `chatd` through wm and hears it by a pulse. Each call it makes to
+  `chatd` is marked `WINDOW:ASK`, for `win:ask`. The window's half of
+  `x86-irc` is still to write.
 - **C4. Banners, links, copy and paste, several networks**: a mention with
   the window behind gives a banner; two Ergo instances on two ports as two
   networks.

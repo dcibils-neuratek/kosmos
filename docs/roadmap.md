@@ -410,6 +410,10 @@ questions is decided as recommended, and the order is:
   them: O3 (spelling), previews, templates, dragging a selection, a copy
   kept on switching away, plain Control-I (the board sends it as Tab;
   CSI u in `hal/`), and the pages set only where a key changed them.
+  **Next after the four network apps** (Diego, 2 December 2026: "wait
+  until the four apps are in and then continue with kosmos write"):
+  the rest of R1, spelling first, then previews and templates, then
+  O7's XML Kit for R3.
 - Write R2 (styles, links, headers and footers), R3 (DOCX, text and
   Markdown opened, with O7's XML Kit; ODT later), R4 (outline, contents,
   footnotes, sections).
@@ -14049,6 +14053,26 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   Gmail and Outlook as R6 for Release 1. The kit gains choosing several in
   `ui.list` and rows its owner draws. N2-N5 folded in as the document's
   table says. After Remote Terminal and Transfer.
+- DONE 0.12.210: **the four network applications, a step each**
+  (Diego, 2 December 2026: "complete all 4 apps tonight"; `testing.md`
+  18.1116). Remote Terminal's R1 whole: Remember in Passwords, this
+  computer's key made and signed with by the keyring (a `sshclient` door),
+  keepalive, scrollback, the SSH Kit's bytes straight to the VT Kit,
+  `termview.lua` shared with the Terminal, Copy, Log to File, its icon - and
+  with it Transfer's T2. Transfer T3-T5 for SFTP: a server under
+  `/Network` (`sftpfs.c` beside `smbfs.c`), written to, `cp --job` with
+  folders, `.part` and resume. Chat C1-C3: the IRC Kit, `chatd` (Lua, as
+  `irc.md` designs it), the window. Mail R0 (the index chosen: 2.2 s
+  against 6.1 s for ten thousand), R4 (the index, conversations, Load
+  Older, a body asked for) and R6 in code (OAuth 2, XOAUTH2), the window
+  split into four pane files. `nowait.md` N2-N3: the Thread Kit,
+  `window:ask`, Tracker listing on its worker. **Left**: Remote Terminal's
+  `ssh` in the Terminal has no door (a grant to decide); Transfer's FTP (T7)
+  and its window (T6), SMB moved out of `smbfs.c`; Chat's keyring `irc`
+  door, a chat icon, `win:ask` in place of `ask()`, C4; Mail R1's views and
+  WebKit pane, R2, R3 (`ui.list` choosing several), and for a real OAuth
+  sign-in a loopback route in `net.c` and a keyring door for long tokens;
+  N1 failing again once the cause of windows shown before drawing is found.
 - DONE 0.12.205: **Remote Terminal's R1 core** (`remoteterm.lua`,
   `remotehosts.lua`, `knownhosts.lua`, `x86-remoteterm`, 54 checks) and
   **Transfer's T1**, SFTP's client half in the SSH Kit (`sftp_client.c`,

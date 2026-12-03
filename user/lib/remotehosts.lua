@@ -49,7 +49,7 @@ hosts.NAME_MOST = 64
 -- What a host holds, and what it holds when nobody chose.
 hosts.DEFAULTS = {
   port = 22,
-  sign_in = "password",       -- "password", or "key" once the keyring signs
+  sign_in = "password",       -- "password", or "key": this computer's, the keyring signing
   command = "",               -- run on connecting instead of a shell
   colours = "",               -- a scheme in `termschemes.lua`; "" the look's own
   backspace = "delete",       -- "delete" sends 127, "control-h" sends 8

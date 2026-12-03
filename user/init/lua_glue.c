@@ -24,6 +24,7 @@
 
 #include "kosmos_lua.h"
 #include "kosmos.h"
+#include "kosmos_luastate.h"
 
 void kosmos_lua_write(const char *s, size_t len)
 {
@@ -152,11 +153,37 @@ extern const unsigned long tabletext_lua_len;
 /*
  * The process's state, for C that a Lua program called and that calls back
  * into Lua without being handed one - the Window Kit (`kosmos_window.h`),
- * whose application writes no Lua. One state a process.
+ * whose application writes no Lua. One a process: a worker's (below) is
+ * never it.
  */
 lua_State *kosmos_lua_state;
 
+/*
+ * **A state with a program's libraries, and not the process's own** - for
+ * a worker on a thread of this process (`kosmos_luastate.h`, the thread
+ * kit, `docs/nowait.md` N2). Everything `kosmos_lua_open` gives but `gfx`
+ * and being `kosmos_lua_state`: `gfx`'s font loader calls back into the
+ * state that set it, which is the window's, on the window's thread.
+ */
+static lua_State *open_state(int with_gfx);
+
+lua_State *kosmos_lua_new(void)
+{
+    return open_state(0);
+}
+
 lua_State *kosmos_lua_open(void)
+{
+    lua_State *L = open_state(1);
+
+    if (L != NULL) {
+        kosmos_lua_state = L;
+    }
+
+    return L;
+}
+
+static lua_State *open_state(int with_gfx)
 {
     lua_State *L = lua_newstate(user_alloc, NULL);
     const luaL_Reg *lib;
@@ -164,8 +191,6 @@ lua_State *kosmos_lua_open(void)
     if (L == NULL) {
         return NULL;
     }
-
-    kosmos_lua_state = L;
 
     lua_atpanic(L, at_panic);
 
@@ -177,8 +202,10 @@ lua_State *kosmos_lua_open(void)
     luaL_requiref(L, "sys", luaopen_sys, 1);
     lua_pop(L, 1);
 
-    luaL_requiref(L, "gfx", luaopen_gfx, 1);
-    lua_pop(L, 1);
+    if (with_gfx) {
+        luaL_requiref(L, "gfx", luaopen_gfx, 1);
+        lua_pop(L, 1);
+    }
 
     /*
      * **`tabletext`**: what a table stored in a file is written and read as

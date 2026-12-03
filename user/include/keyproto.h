@@ -46,11 +46,22 @@
                                * the `bluetooth` door, the Bluetooth stack's
                                * (`docs/bluetooth.md` B7) */
 
+#define KEY_KIND_SSH    8u  /* a password for signing in to another machine by
+                             * SSH, through the `sshclient` door, Remote
+                             * Terminal's (`docs/sshclient.md` T4): service
+                             * "ssh://address:port", account the user */
+#define KEY_KIND_SSH_ID 9u  /* this computer's own Ed25519 key, its 32-byte seed:
+                             * made by the keyring the first time it is asked
+                             * for and never handed out - the `sshclient` door
+                             * has it sign (`sshkeyproto.h`, SSHID_*), and
+                             * `manage` lists and forgets it but never REVEALs
+                             * it (`docs/transfer.md` T2) */
+
 /* The last kind: what the file's reader holds an entry to (`keyfile.c`). A
  * kind added above moves this, or every keyring holding one is set aside at
  * the next boot as "not a keyring this reads" - which is what KEY_KIND_SHARING
  * did on the M700, 11 October 2026, before this existed. */
-#define KEY_KIND_LAST    KEY_KIND_BLUETOOTH
+#define KEY_KIND_LAST    KEY_KIND_SSH_ID
 
 #define KEY_AT_START    1u  /* smb: connect its shares when Kosmos starts */
 

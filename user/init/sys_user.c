@@ -1785,7 +1785,27 @@ static unsigned mapped_count, mapped_room;
 
 static const char *region_fail = "?";
 
+/*
+ * **Under a lock, because a process may have two Lua states** (the thread
+ * kit's workers, `docs/nowait.md` N2): a worker reading a file into a region
+ * and its window mapping a surface would grow and search this table at
+ * once. The table is the process's, as the capabilities it is keyed by are.
+ */
+static kosmos_lock_t mapped_lock = KOSMOS_LOCK_INIT;
+
+static bool region_of_locked(long cap, uintptr_t *at, size_t *bytes);
+
 static bool region_of(long cap, uintptr_t *at, size_t *bytes)
+{
+    bool ok;
+
+    kosmos_lock(&mapped_lock);
+    ok = region_of_locked(cap, at, bytes);
+    kosmos_unlock(&mapped_lock);
+    return ok;
+}
+
+static bool region_of_locked(long cap, uintptr_t *at, size_t *bytes)
 {
     unsigned i;
     long pages;
@@ -2037,6 +2057,8 @@ void kosmos_cap_dropping(long cap)
 {
     unsigned i;
 
+    kosmos_lock(&mapped_lock);
+
     for (i = 0; i < mapped_count; i++) {
         if (mapped[i].cap == cap) {
             kosmos_share_unmap(mapped[i].at, mapped[i].bytes / 4096u);
@@ -2046,6 +2068,8 @@ void kosmos_cap_dropping(long cap)
             break;
         }
     }
+
+    kosmos_unlock(&mapped_lock);
 }
 
 static int l_release(lua_State *L)
@@ -2958,6 +2982,9 @@ static int l_libraries(lua_State *L)
  * §18.40).
  */
 void kosmos_compress_kit(lua_State *L);
+/* Lua states on threads of this process (`docs/nowait.md` N2). Weak, so an
+ * image that does not link `user/kits/thread/` says there is no such kit. */
+void kosmos_thread_kit(lua_State *L) __attribute__((weak));
 void kosmos_debug_kit(lua_State *L);
 void kosmos_pdf_kit(lua_State *L);
 void kosmos_gl_kit(lua_State *L);
@@ -3001,6 +3028,7 @@ void kosmos_web_kit(lua_State *L);
 void kosmos_map_kit(lua_State *L);
 void kosmos_series_kit(lua_State *L);
 void kosmos_mail_kit(lua_State *L);
+void kosmos_irc_kit(lua_State *L);
 void kosmos_doom_kit(lua_State *L) __attribute__((weak));
 void kosmos_quake_kit(lua_State *L) __attribute__((weak));
 void kosmos_quake3_kit(lua_State *L) __attribute__((weak));
@@ -3042,6 +3070,9 @@ static const struct {
     int         own;
 } kits[] = {
     { "compress", kosmos_compress_kit, 0 },
+    /* A Lua state on a thread of its own, and `window:ask` on it
+     * (`docs/nowait.md` N2, N3). */
+    { "thread",   kosmos_thread_kit, 0 },
     /* A function's name from an address (`docs/debug.md`). */
     { "debug",    kosmos_debug_kit, 0 },
     { "pdf",      kosmos_pdf_kit, 0 },
@@ -3080,6 +3111,7 @@ static const struct {
     { "series",   kosmos_series_kit, 0 },
     /* A message read: MIME, its encodings and charsets (`docs/mail.md`). */
     { "mail",     kosmos_mail_kit, 0 },
+    { "irc",      kosmos_irc_kit, 0 },
 #ifdef KOSMOS_WEB
     { "web",      kosmos_web_kit, 0 },
 #endif

@@ -3,6 +3,8 @@
 --
 --   local smtp = use("/Kosmos/Libraries/smtp.lua")
 --   local job, why = smtp.send{ host =, port = 587, user =, password =,
+--                               token =,    an OAuth 2 access token, in
+--                                           place of the password
 --                               security = "starttls" | "tls" | "none",
 --                               name =, anchors =,
 --                               from = "lena@example.com",
@@ -11,9 +13,11 @@
 --   job:step()                       what has arrived, read and answered
 --   job:wait([seconds])              -> true, or nil and why
 --   job.done, job.ok, job.why, job.said   the server's last words
+--   job.refused_token                true when the server refused the token
+--                                    - the caller refreshes it and tries again
 --
 -- `EHLO`; `STARTTLS` on 587, and TLS from the first byte on 465; `AUTH
--- PLAIN`; `MAIL FROM`; a `RCPT TO` for each recipient - the Bcc's among
+-- PLAIN`, or `AUTH XOAUTH2` with a token (`docs/mailrework.md` R6); `MAIL FROM`; a `RCPT TO` for each recipient - the Bcc's among
 -- them, who are in no header; `DATA`, the message's lines with a dot
 -- doubled where one begins a line; `QUIT`. **Nothing here waits**: the
 -- job is a conversation stepped when its connection has news, as
@@ -104,6 +108,14 @@ function J:reply(code, lines)
 
       self:write("STARTTLS\r\n")
       self.state = "starttls"
+    elseif o.user and o.token then
+      local compress = use("/Kosmos/Kits/compress")
+
+      -- RFC 7628's shape, as Google and Microsoft speak it: the user and
+      -- the bearer token, each ended by a ^A, and one more ^A.
+      self:write("AUTH XOAUTH2 " .. compress.base64("user=" .. o.user .. "\1auth=Bearer "
+                                                    .. o.token .. "\1\1") .. "\r\n")
+      self.state = "auth"
     elseif o.user then
       local compress = use("/Kosmos/Kits/compress")
 
@@ -124,6 +136,15 @@ function J:reply(code, lines)
     self:write("EHLO kosmos\r\n")
     self.state = "ehlo"
   elseif step == "auth" then
+    -- A token refused comes back as a 334 carrying why, in base64 JSON;
+    -- the answer to it is an empty line, and then the refusal itself.
+    if code == 334 and o.token then
+      self.refused_token = true
+      self:write("\r\n")
+      return
+    end
+
+    if code ~= 235 and o.token then self.refused_token = true end
     if want(235) then self:mail_from() end
   elseif step == "from" then
     if want(250) then

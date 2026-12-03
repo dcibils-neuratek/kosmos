@@ -1,0 +1,471 @@
+-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
+-- Mail's Add Account sheet (`docs/mailrework.md` R1): Gmail, any IMAP
+-- server or POP, each with what it needs; the password checked with the
+-- server before the account is kept, and handed to the keyring; and Sign in
+-- with Google or with Microsoft by OAuth 2 (R6, `oauth.lua`).
+--
+-- One of the files `mail.lua` is made of; see `maillist.lua`.
+
+return function(_ENV)
+
+  --------------------------------------------------------------------------
+  -- Add Account: a sheet over the window (`docs/mail.html`, "Adding an
+  -- account"). The password goes to the keyring from here and is let go;
+  -- `maild` signs in with it, and the account is kept only once it has.
+  --------------------------------------------------------------------------
+
+  sheet = nil
+
+  GOOGLE = { imap = { host = "imap.gmail.com", port = 993 },
+                   smtp = { host = "smtp.gmail.com", port = 587 } }
+
+  -- What each kind's incoming server is called and listens on, for a guess
+  -- from the address.
+  INCOMING = { imap = { prefix = "imap.", port = "993" },
+                     pop3 = { prefix = "pop.", port = "995" } }
+
+  function open_sheet()
+    sheet = { kind = "google", focus = 1, said = nil, waiting = nil,
+              name = "", address = "", password = "",
+              in_host = "", in_port = "993", smtp_host = "", smtp_port = "587" }
+    print("mail: add account")
+  end
+
+  -- The fields the chosen kind asks for, in the order Tab goes through them.
+  function sheet_fields()
+    local list = {
+      { key = "name", label = "Your name" },
+      { key = "address", label = "Address" },
+      { key = "password", label = sheet.kind == "google" and "App password" or "Password",
+        secret = true },
+    }
+
+    if INCOMING[sheet.kind] then
+      list[#list + 1] = { key = "in_host", label = "Incoming" }
+      list[#list + 1] = { key = "in_port", label = "Port" }
+      list[#list + 1] = { key = "smtp_host", label = "Outgoing" }
+      list[#list + 1] = { key = "smtp_port", label = "Port" }
+    end
+
+    return list
+  end
+
+  function guess_servers()
+    local domain = sheet.address:match("@([%w%.%-]+)$")
+    local kind = INCOMING[sheet.kind]
+
+    if not (domain and kind) then return end
+
+    if sheet.in_host == "" then sheet.in_host = kind.prefix .. domain end
+    if sheet.smtp_host == "" then sheet.smtp_host = "smtp." .. domain end
+  end
+
+  -- Another kind chosen: what was guessed for the one before, guessed again
+  -- for this one - `imap.` becomes `pop.`, 993 becomes 995 - and what was
+  -- typed by hand kept.
+  function choose_kind(kind)
+    local before, after = INCOMING[sheet.kind], INCOMING[kind]
+
+    if before and after then
+      local domain = sheet.address:match("@([%w%.%-]+)$")
+
+      if domain and sheet.in_host == before.prefix .. domain then sheet.in_host = "" end
+      if sheet.in_port == before.port then sheet.in_port = after.port end
+    elseif after then
+      sheet.in_port = after.port
+    end
+
+    sheet.kind, sheet.focus = kind, 1
+    guess_servers()
+  end
+
+  function servers_of()
+    if sheet.kind == "google" then return GOOGLE.imap, GOOGLE.smtp end
+
+    return { host = sheet.in_host, port = tonumber(sheet.in_port) or tonumber(INCOMING[sheet.kind].port) },
+           { host = sheet.smtp_host, port = tonumber(sheet.smtp_port) or 587 }
+  end
+
+  function sign_in()
+    local address = sheet.address:gsub("^%s+", ""):gsub("%s+$", "")
+
+    if not address:match("^[^@/%s]+@[%w%.%-]+%.%a+$") then
+      sheet.said = "That is not an email address"
+      print(("mail: sheet says %s: %q"):format(sheet.said, address))
+      return
+    end
+
+    if sheet.password == "" then
+      sheet.said = "The password is empty"
+      print("mail: sheet says " .. sheet.said)
+      return
+    end
+
+    local in_s, smtp_s = servers_of()
+
+    if in_s.host == "" then
+      sheet.said = "The incoming server is empty"
+      print("mail: sheet says " .. sheet.said)
+      return
+    end
+
+    local dir = HOME .. "/" .. address
+
+    -- Whether this sheet made the account's folder: only then is it this
+    -- sheet's to take away on Cancel. An address already kept - typed again
+    -- with a new password - is that account, mail and all.
+    if sheet.made == nil then sheet.made = fs.getattr(dir) == nil end
+
+    local ok, why = files.make_folder(dir)
+
+    if ok then
+      -- POP3's server under its own name, so nothing reads it as IMAP's.
+      local pop = sheet.kind == "pop3"
+
+      ok, why = fs.write(dir .. "/account", {
+        address = address, name = sheet.name ~= "" and sheet.name or nil,
+        kind = sheet.kind, imap = not pop and in_s or nil, pop3 = pop and in_s or nil,
+        smtp = smtp_s })
+    end
+
+    if ok then
+      ok, why = fs.mail_password_keep(("%s://%s:%d"):format(sheet.kind == "pop3" and "pop3" or "imap",
+                                                            in_s.host, in_s.port),
+                                      address, sheet.password, "Mail: " .. address)
+    end
+
+    -- Let go: the keyring has it now, and this window never needs it again.
+    sheet.password = ""
+
+    if not ok then
+      sheet.said = "Could not keep the account: " .. tostring(why)
+      print("mail: sheet says " .. sheet.said)
+      return
+    end
+
+    sheet.address, sheet.waiting, sheet.said = address, address, "Signing in\u{2026}"
+    sheet.asked_at = sys.ticks()
+    ask{ type = "add", account = address }
+    print(("mail: signing in %s at %s"):format(address, in_s.host))
+  end
+
+  --
+  -- **Sign in with Google, or with Microsoft** (`docs/mailrework.md` R6):
+  -- no password typed here at all. The browser opens the provider's own
+  -- page, the person signs in there, and the provider sends the browser back
+  -- to a port this window listens on, with a code; the code is exchanged
+  -- for tokens, the refresh token goes to the keyring under
+  -- `oauth://<provider>`, and the account is written with `auth = "oauth"`,
+  -- so `maild` signs in by XOAUTH2 with an access token it refreshes itself.
+  --
+  -- The port is looked at on the window's own clock (`sheet_tick`), never
+  -- waited on. The exchange is one HTTPS request made here; R2 moves it
+  -- onto `win:ask` with the rest of what this window asks.
+  --
+  oauth = use("/Kosmos/Libraries/oauth.lua")
+
+  OAUTH_SERVERS = {
+    google = { imap = { host = "imap.gmail.com", port = 993 },
+               smtp = { host = "smtp.gmail.com", port = 465, tls = true } },
+    microsoft = { imap = { host = "outlook.office365.com", port = 993 },
+                  smtp = { host = "smtp.office365.com", port = 587, starttls = true } },
+  }
+
+  function sheet_says(words)
+    sheet.said = words
+    print("mail: sheet says " .. words)
+  end
+
+  function sign_in_with(id)
+    local address = sheet.address:gsub("^%s+", ""):gsub("%s+$", "")
+
+    if not address:match("^[^@/%s]+@[%w%.%-]+%.%a+$") then
+      return sheet_says("Type your address first, then Sign in with it")
+    end
+
+    local p, why = oauth.provider(id)
+
+    if not p then return sheet_says(why) end
+
+    if sheet.flow then sheet.flow:close() end
+
+    local flow, fwhy = oauth.begin(p, { login_hint = address })
+
+    if not flow then return sheet_says("Could not start the sign-in: " .. tostring(fwhy)) end
+
+    sheet.flow, sheet.provider, sheet.provider_id, sheet.address = flow, p, id, address
+    oauth.open(flow)
+    print(("mail: oauth %s for %s at %s"):format(id, address, flow.url))
+    sheet_says(("Sign in with %s in the browser\u{2026}"):format(p.name or id))
+  end
+
+  -- On the window's clock: has the browser come back?
+  function sheet_tick()
+    if not (sheet and sheet.flow) then return false end
+
+    local code, why = sheet.flow:step()
+
+    if not code and not why then return false end
+
+    local flow, p, id, address = sheet.flow, sheet.provider, sheet.provider_id, sheet.address
+
+    flow:close()
+    sheet.flow = nil
+
+    if not code then
+      sheet_says("Not signed in: " .. tostring(why))
+      return true
+    end
+
+    local t, twhy = oauth.exchange(p, flow, code)
+
+    if not t then
+      sheet_says("Not signed in: " .. tostring(twhy))
+      return true
+    end
+
+    if not t.refresh then
+      sheet_says(("%s gave no refresh token; sign in again"):format(p.name or id))
+      return true
+    end
+
+    local dir = HOME .. "/" .. address
+
+    if sheet.made == nil then sheet.made = fs.getattr(dir) == nil end
+
+    local servers = OAUTH_SERVERS[id] or { imap = p.imap, smtp = p.smtp }
+    local ok, kwhy = files.make_folder(dir)
+
+    if ok then
+      ok, kwhy = fs.write(dir .. "/account", {
+        address = address, name = sheet.name ~= "" and sheet.name or nil,
+        kind = id == "google" and "google" or "imap", auth = "oauth", provider = id,
+        imap = p.imap or servers.imap, smtp = p.smtp or servers.smtp })
+    end
+
+    if ok then ok, kwhy = oauth.keep(id, address, t.refresh, "Mail: " .. address) end
+
+    if not ok then
+      sheet_says("Could not keep the account: " .. tostring(kwhy))
+      return true
+    end
+
+    sheet.waiting, sheet.asked_at = address, sys.ticks()
+    sheet_says("Signing in\u{2026}")
+    ask{ type = "add", account = address }
+    print(("mail: signed in with %s as %s"):format(id, address))
+    return true
+  end
+
+  -- Cancel: an account that never signed in is not kept - one this sheet
+  -- made. One that was here before is left as it is: on 9 October the Gmail
+  -- account on the M700 lost its account file, its mailboxes and sixty
+  -- messages to a Cancel.
+  function close_sheet()
+    if sheet and sheet.flow then sheet.flow:close() end
+
+    if sheet and sheet.waiting and sheet.made then
+      local a = sheet.waiting
+
+      ask{ type = "remove", account = a }
+      files.remove(HOME .. "/" .. a)
+      print("mail: not kept " .. a)
+    elseif sheet and sheet.waiting then
+      print("mail: kept as it was " .. sheet.waiting)
+    end
+
+    sheet = nil
+  end
+
+  -- What `maild` says of the account being added.
+  function sheet_heard()
+    if not (sheet and sheet.waiting) then return false end
+
+    for _, a in ipairs(status.accounts or {}) do
+      if a.address == sheet.waiting then
+        if a.state == "idle" or a.state == "syncing" then
+          local address = sheet.waiting
+
+          print("mail: signed in " .. address)
+          sheet = nil
+          read_accounts()
+
+          local acc = account_of(address)
+          local inbox = acc and (box_for(acc, "inbox") or acc.boxes[1])
+
+          if inbox then open_box(acc, inbox) end
+
+          return true
+        elseif a.state == "error" and a.why then
+          sheet.said = "The server said: " .. tostring(a.why):gsub("^the server said: ", "")
+          return true
+        end
+      end
+    end
+
+    return false
+  end
+
+  sheet_boxes = {}
+
+  function draw_sheet(s)
+    sheet_boxes = {}
+
+    if not sheet then return end
+
+    -- Over everything, as Passwords' confirmation is: the window's colour
+    -- toward its text's.
+    s:fill(0, L.head, W, H - L.head, theme.mix(theme.window, theme.text, 120))
+
+    local cw, ch = 560, INCOMING[sheet.kind] and 470 or 380
+    local cx, cy = (W - cw) // 2, L.head + math.max(10, (H - L.head - ch) // 2)
+
+    s:fill_round(cx, cy, cw, ch, theme.window, 12)
+    s:frame_round(cx, cy, cw, ch, theme.line_soft, 12)
+    s:text(cx + 22, cy + 16, "Add Account", theme.text, nil, "title")
+
+    -- The kinds: Gmail, any IMAP server, and POP3, whose mail is kept here.
+    local kinds = { { id = "google", t = "Gmail" }, { id = "imap", t = "IMAP" },
+                    { id = "pop3", t = "POP" } }
+    local kw = (cw - 44 - 20) // 3
+
+    for i, k in ipairs(kinds) do
+      local kx, ky = cx + 22 + (i - 1) * (kw + 10), cy + 52
+      local on = sheet.kind == k.id
+
+      s:fill_round(kx, ky, kw, 52, theme.raised, 10)
+      s:frame_round(kx, ky, kw, 52, on and theme.accent or theme.line_soft, 10)
+
+      s:text(kx + 12, ky + (52 - gfx.height("title")) // 2, k.t, theme.text, nil, "title")
+
+      sheet_boxes[#sheet_boxes + 1] = { x = kx, y = ky, w = kw, h = 52, kind = k.id }
+    end
+
+    local y = cy + 52 + 52 + 16
+
+    for i, field in ipairs(sheet_fields()) do
+      local box = { x = cx + 22 + 130, y = y, w = cw - 44 - 130, h = 30 }
+      local v = sheet[field.key] or ""
+      local shown_text = field.secret and string.rep("\u{2022}", utf8.len(v) or #v) or v
+
+      s:text(cx + 22, y + (30 - gfx.height()) // 2, field.label, theme.text_dim, nil, "ui")
+      pk.field(s, box, sheet.focus == i)
+      s:text(box.x + 10, box.y + (30 - gfx.height()) // 2, ui.fitted(shown_text, box.w - 20, "ui", true),
+             theme.text, nil, "ui")
+
+      if sheet.focus == i then
+        local caret = math.min(box.w - 10, 10 + gfx.measure(shown_text))
+
+        s:fill(box.x + caret, box.y + 7, 2, 16, theme.accent)
+      end
+
+      box.field = i
+      sheet_boxes[#sheet_boxes + 1] = box
+      y = y + 38
+
+      if field.key == "password" and sheet.kind == "google" then
+        s:text(cx + 22 + 130, y - 4, ui.fitted("Sixteen letters from myaccount.google.com/apppasswords",
+               cw - 44 - 130, "ui"), theme.text_dim, nil, "ui")
+        y = y + gfx.height() + 4
+      end
+    end
+
+    if sheet.said then
+      s:text(cx + 22, cy + ch - 20 - 31 - gfx.height() - 10,
+             ui.fitted(sheet.said, cw - 44, "ui"), theme.text_dim, nil, "ui")
+    end
+
+    local go = { text = "Sign In", go = true }
+    local cancel = { text = "Cancel" }
+
+    go.w, cancel.w = pk.button_width(go.text), pk.button_width(cancel.text)
+    go.x, go.y = cx + cw - 22 - go.w, cy + ch - 20 - 31
+    cancel.x, cancel.y = go.x - 8 - cancel.w, go.y
+    go.disabled = sheet.waiting ~= nil and not tostring(sheet.said):find("server said")
+    pk.button(s, cancel)
+    pk.button(s, go)
+
+    -- Sign in with a provider, on the left of the same row: the address
+    -- typed above, and no password.
+    local wg = { text = "Sign in with Google" }
+    local wm = { text = "Sign in with Microsoft" }
+
+    wg.w, wm.w = pk.button_width(wg.text), pk.button_width(wm.text)
+    wg.x, wg.y = cx + 22, go.y
+    wm.x, wm.y = wg.x + wg.w + 8, go.y
+
+    if wm.x + wm.w > cancel.x - 8 then wm.text, wm.w = "Microsoft", pk.button_width("Microsoft") end
+
+    wg.disabled = sheet.waiting ~= nil or sheet.flow ~= nil
+    wm.disabled = wg.disabled
+    pk.button(s, wg)
+    pk.button(s, wm)
+    sheet_boxes[#sheet_boxes + 1] = { x = wg.x, y = wg.y, w = wg.w, h = 31, action = "withgoogle" }
+    sheet_boxes[#sheet_boxes + 1] = { x = wm.x, y = wm.y, w = wm.w, h = 31, action = "withmicrosoft" }
+    sheet_boxes[#sheet_boxes + 1] = { x = go.x, y = go.y, w = go.w, h = 31, action = "go" }
+    sheet_boxes[#sheet_boxes + 1] = { x = cancel.x, y = cancel.y, w = cancel.w, h = 31,
+                                      action = "cancel" }
+
+    -- Where each is, once a change, for a harness to aim at.
+    local where = {}
+
+    for _, b in ipairs(sheet_boxes) do
+      local name = b.kind or b.action or ("field" .. b.field)
+
+      where[#where + 1] = ("%s %d,%d"):format(name, b.x + b.w // 2, b.y + b.h // 2)
+    end
+
+    where = table.concat(where, " ")
+
+    if where ~= sheet.said_where then
+      sheet.said_where = where
+      print("mail: sheet " .. where)
+    end
+  end
+
+  function sheet_key(k, mods)
+    local fields = sheet_fields()
+
+    if k == keys.ESCAPE then
+      close_sheet()
+    elseif k == keys.ENTER or k == 10 then
+      if sheet.focus == 2 then guess_servers() end
+      sign_in()
+    elseif k == 9 then
+      if sheet.focus == 2 then guess_servers() end
+      sheet.focus = sheet.focus % #fields + 1
+    else
+      local field = fields[sheet.focus]
+      local now = field and typed_into(sheet[field.key], k, mods)
+
+      if not now then return false end
+
+      sheet[field.key] = now
+    end
+
+    return true
+  end
+
+  function press_sheet(x, y)
+    for _, b in ipairs(sheet_boxes) do
+      if pk.inside(b, x, y) then
+        if b.kind then
+          choose_kind(b.kind)
+        elseif b.field then
+          if sheet.focus == 2 then guess_servers() end
+          sheet.focus = b.field
+        elseif b.action == "go" then
+          pk.hold(b, sign_in)
+        elseif b.action == "cancel" then
+          pk.hold(b, close_sheet)
+        elseif b.action == "withgoogle" and not (sheet.waiting or sheet.flow) then
+          pk.hold(b, function() sign_in_with("google") end)
+        elseif b.action == "withmicrosoft" and not (sheet.waiting or sheet.flow) then
+          pk.hold(b, function() sign_in_with("microsoft") end)
+        end
+
+        return
+      end
+    end
+  end
+end

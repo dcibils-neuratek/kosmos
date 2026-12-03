@@ -235,7 +235,7 @@ int main(void)
         for (k = 0; k < 6; k++) {
             fill(bad, 3);
             if (k == 0) bad[1].entry.id = 0;
-            if (k == 1) bad[1].entry.kind = 9;
+            if (k == 1) bad[1].entry.kind = KEY_KIND_LAST + 1;
             if (k == 2) memset(bad[1].entry.title, 'x', KEY_TITLE_MAX);
             if (k == 3) bad[1].entry.id = 10;
             if (k == 4) bad[1].secret_bytes = KEY_SECRET_MAX + 1;

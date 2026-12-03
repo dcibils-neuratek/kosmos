@@ -27,8 +27,35 @@
  * a key that differs from `known` ends the connection, with `host_changed`.
  *
  *   s:password(user, password)            -- sign in; `signed_in` or `refused`
+ *   s:sign_in_key(user, door)             -- sign in with this computer's key,
+ *                                         -- the keyring's `sshclient` door
+ *                                         -- signing; true, or nil and why
  *   s:open(term, cols, rows [, command])  -- a session; its channel
  *   s:resize(chan, cols, rows)            -- the window changed
+ *   s:keepalive()                         -- one sent; how many before it are
+ *                                         -- still unanswered
+ *   s:bind(chan, vt)                      -- the channel's output to a VT Kit
+ *                                         -- terminal, in C; s:bind(chan) undoes
+ *   s:log(chan, at, size)                 -- and to the region at `at` too, for a
+ *                                         -- log; s:log(chan) stops
+ *
+ * **A session's output never becomes a Lua string once bound**
+ * (`docs/sshclient.md`, *The busiest path*): the decrypted bytes go to
+ * `vt_input` here, the terminal's answers ("where is the cursor") go back
+ * to the channel here, and what the program hears is one `output` event a
+ * pump for each channel that had any - `chan`, `n` the bytes fed, `log` the
+ * bytes laid in its log region from offset 0, which the program writes out
+ * with `fs.write_from_at` before it pumps again, and `lost` what did not
+ * fit (none while the region has room: the pump stops reading first).
+ *
+ * **This computer's key and Remote Terminal's passwords**, on the
+ * keyring's `sshclient` door (`sshkeyproto.h`, `keyproto.h`):
+ *
+ *   ssh.identity(door)                    -- { line, fingerprint, made }; the
+ *                                         -- key made on the first ask
+ *   ssh.password(door, service, user)     -- the password kept, or nil and why
+ *   ssh.keep_password(door, service, user, password [, title])
+ *   ssh.forget_password(door, service, user)
  *
  * **SFTP from the client** (`docs/transfer.md` T1), on `sftp_client.c`:
  * every request answers an id at once, and its `sftp_reply` event - `id`,
@@ -80,8 +107,11 @@
 
 #include "crypto.h"
 #include "kosmos.h"
+#include "keyproto.h"
+#include "lockproto.h"
 #include "ssh.h"
 #include "sshkeyproto.h"
+#include "vt.h"
 #include "sftp.h"
 #include "sftp_client.h"
 
@@ -128,9 +158,40 @@ struct lssh {
     /* A client's: the server's key as this machine knows it, if it does. */
     int has_known;
     uint8_t known[32];
+    /* A client's key sign-in: the keyring's `sshclient` door signs. */
+    long id_door;
+    int client_key;
+    /* Channels bound to a VT Kit terminal, their output fed in C, and the
+     * region a log is laid in. */
+    struct vt *vt[SSH_CHANNELS];
+    int vt_ref[SSH_CHANNELS];
+    size_t fed[SSH_CHANNELS];
+    uint8_t *log_at[SSH_CHANNELS];
+    size_t log_size[SSH_CHANNELS], log_n[SSH_CHANNELS], log_lost[SSH_CHANNELS];
 };
 
+/* Past this little room left in a log region, the pump reads no more. */
+#define LOG_ROOM 65536u
+
 static struct message key_out, key_back;
+
+/* One question in any of the keyring's shapes; 0 and the reply, or -1
+ * when it was not answered. The reply's own error is the caller's. */
+static int ask_door(long door, const void *rq, size_t rq_n, void *rp, size_t rp_n)
+{
+    memset(&key_out, 0, sizeof key_out);
+    memcpy(key_out.data, rq, rq_n);
+    key_out.length = (uint32_t)rq_n;
+    long called = kosmos_call(door, &key_out, &key_back);
+    memset(&key_out, 0, sizeof key_out);
+    if (called != 0 || key_back.length < rp_n) {
+        memset(&key_back, 0, sizeof key_back);
+        return -1;
+    }
+    memcpy(rp, key_back.data, rp_n);
+    memset(&key_back, 0, sizeof key_back);
+    return 0;
+}
 
 /* One question to the keyring's `ssh` door; 0 and the reply, or -1. */
 static int ask_keyring(long door, const struct sshkey_request *rq, struct sshkey_reply *rp)
@@ -211,6 +272,27 @@ static int on_sign(void *ctx, const uint8_t *data, size_t n, uint8_t sig[64])
     rq.op = SSHKEY_OP_SIGN;
     memcpy(rq.data, data, n);
     if (ask_keyring(s->door, &rq, &rp))
+        return -1;
+    memcpy(sig, rp.sig, 64);
+    return 0;
+}
+
+/* A client's key sign-in: RFC 4252's part, signed by the keyring's
+ * `sshclient` door with this computer's key, which never comes here. */
+static int on_client_sign(void *ctx, const uint8_t *data, size_t n, uint8_t sig[64])
+{
+    struct lssh *s = ctx;
+    static struct sshid_request rq;
+    struct sshid_reply rp;
+    if (n < 32 || n > SSHID_DATA_MAX)
+        return -1;
+    memset(&rq, 0, sizeof rq);
+    rq.op = SSHID_OP_SIGN;
+    rq.bytes = (uint32_t)n;
+    memcpy(rq.data, data, n);
+    int asked = ask_door(s->id_door, &rq, sizeof rq, &rp, sizeof rp);
+    memset(&rq, 0, sizeof rq);
+    if (asked || rp.error || memcmp(rp.key, s->c.key_pub, 32) != 0)
         return -1;
     memcpy(sig, rp.sig, 64);
     return 0;
@@ -308,9 +390,9 @@ static void record(struct lssh *s, const struct ssh_event *ev)
     switch (ev->type) {
     case SSH_EV_AUTH_OK:
         set_str(L, "user", ev->user, ev->user_n);
-        lua_pushstring(L, s->by_key ? "key" : "password");
+        lua_pushstring(L, s->by_key || s->client_key ? "key" : "password");
         lua_setfield(L, -2, "how");
-        if (s->by_key) {
+        if (s->by_key && s->c.role == SSH_SERVER) {
             /* Proved now, by its signature - not merely offered, which
              * is what ALLOWED was asked about - so its date is kept. */
             struct sshkey_request rq = { 0 };
@@ -1025,6 +1107,74 @@ static int job_op(lua_State *L, int put)
 static int l_sftp_read(lua_State *L)  { return job_op(L, 0); }
 static int l_sftp_write(lua_State *L) { return job_op(L, 1); }
 
+/*
+ * A bound channel's bytes, to its terminal and its log, in C; and what the
+ * terminal answers - a cursor position, what it is - to the channel at
+ * once, as a terminal on the wire would.
+ */
+static void fed(struct lssh *s, uint32_t chan, const uint8_t *data, size_t n)
+{
+    uint8_t answer[VT_REPLY_MAX];
+    size_t k;
+
+    vt_input(s->vt[chan], data, n);
+    s->fed[chan] += n;
+    if (s->log_at[chan]) {
+        size_t room = s->log_size[chan] - s->log_n[chan];
+        size_t take = n < room ? n : room;
+        memcpy(s->log_at[chan] + s->log_n[chan], data, take);
+        s->log_n[chan] += take;
+        s->log_lost[chan] += n - take;
+    }
+    while ((k = vt_reply(s->vt[chan], answer, sizeof answer)) > 0)
+        (void)ssh_conn_write(&s->c, chan, answer, k, 0);
+}
+
+/* An `output` event for a bound channel that had any since the pump began. */
+static void record_output_of(struct lssh *s, uint32_t id)
+{
+    lua_State *L = s->L;
+    {
+        if (!s->events || !s->vt[id] || (!s->fed[id] && !s->log_lost[id]))
+            return;
+        lua_createtable(L, 0, 5);
+        lua_pushliteral(L, "output");
+        lua_setfield(L, -2, "type");
+        set_int(L, "chan", id);
+        set_int(L, "n", (lua_Integer)s->fed[id]);
+        set_int(L, "log", (lua_Integer)s->log_n[id]);
+        set_int(L, "lost", (lua_Integer)s->log_lost[id]);
+        lua_rawseti(L, s->events, (lua_Integer)lua_rawlen(L, s->events) + 1);
+    }
+}
+
+/* After a pump: one `output` event for each bound channel that had any. */
+static void record_output(struct lssh *s)
+{
+    for (uint32_t id = 0; id < SSH_CHANNELS; id++)
+        record_output_of(s, id);
+}
+
+/* A log region near full: the pump leaves the rest in the connection. */
+static int logs_full(const struct lssh *s)
+{
+    for (uint32_t id = 0; id < SSH_CHANNELS; id++)
+        if (s->log_at[id] && s->log_size[id] - s->log_n[id] < LOG_ROOM)
+            return 1;
+    return 0;
+}
+
+static void unbind(lua_State *L, struct lssh *s, uint32_t chan)
+{
+    if (s->vt[chan]) {
+        luaL_unref(L, LUA_REGISTRYINDEX, s->vt_ref[chan]);
+        s->vt[chan] = NULL;
+        s->vt_ref[chan] = LUA_NOREF;
+    }
+    s->log_at[chan] = NULL;
+    s->log_size[chan] = s->log_n[chan] = s->log_lost[chan] = 0;
+}
+
 static int on_event(void *ctx, const struct ssh_event *ev)
 {
     struct lssh *s = ctx;
@@ -1083,6 +1233,10 @@ static int on_event(void *ctx, const struct ssh_event *ev)
                 ssh_conn_close(&s->c, ev->chan);
             return 0;
         }
+        if (s->vt[ev->chan]) {
+            fed(s, ev->chan, ev->data, ev->n);
+            return 0;
+        }
         record(s, ev);
         return 0;
     case SSH_EV_WRITABLE:
@@ -1098,6 +1252,13 @@ static int on_event(void *ctx, const struct ssh_event *ev)
         record(s, ev);
         return 0;
     case SSH_EV_CLOSE:
+        /* What came before the close, said first; then the terminal is
+         * let go, so the end of the pump does not say it again. */
+        record_output_of(s, ev->chan);
+        if (s->vt[ev->chan]) {
+            s->fed[ev->chan] = 0;
+            unbind(s->L, s, ev->chan);
+        }
         sftp_free(s, ev->chan);
         if (s->csftp[ev->chan]) {
             sftpc_end(&s->csftp[ev->chan]->c, "the channel closed");
@@ -1206,6 +1367,7 @@ static int l_client(lua_State *L)
         s->has_known = 1;
     }
     s->door = -1;
+    s->id_door = -1;
     lua_pushvalue(L, 1);
     s->conn = luaL_ref(L, LUA_REGISTRYINDEX);
     s->L = L;
@@ -1225,6 +1387,8 @@ static int l_pump(lua_State *L)
     s->L = L;
     s->events = 2;
     s->write_at = READ_AREA;
+    for (uint32_t id = 0; id < SSH_CHANNELS; id++)
+        s->fed[id] = s->log_n[id] = s->log_lost[id] = 0;
     flush(s);
     for (uint32_t id = 0; id < SSH_CHANNELS; id++) {
         sftp_flush(s, id);
@@ -1240,6 +1404,8 @@ static int l_pump(lua_State *L)
         /* WRITEs' data lies in the region until the program has written
          * it: past what it holds, the rest waits in the connection. */
         if (s->region && s->region_size - s->write_at < WRITE_ROOM)
+            break;
+        if (logs_full(s))
             break;
         lua_rawgeti(L, LUA_REGISTRYINDEX, s->conn);
         lua_getfield(L, -1, "read");
@@ -1258,6 +1424,7 @@ static int l_pump(lua_State *L)
         ssh_conn_input(&s->c, buf, n);
         flush(s);
     }
+    record_output(s);
     s->events = 0;
     if (lua_rawlen(L, 2) == 0)
         lua_pushnil(L);
@@ -1351,6 +1518,109 @@ static int l_password(lua_State *L)
     return 0;
 }
 
+/* This computer's key's public half, from the `sshclient` door; made there
+ * on the first ask. 0, or the keyring's error (-1: not answered). */
+static long id_public(long door, uint8_t pub[32], int *made)
+{
+    static struct sshid_request rq;
+    struct sshid_reply rp;
+    memset(&rq, 0, sizeof rq);
+    rq.op = SSHID_OP_PUBLIC;
+    if (ask_door(door, &rq, sizeof rq, &rp, sizeof rp))
+        return -1;
+    if (rp.error)
+        return (long)rp.error;
+    memcpy(pub, rp.key, 32);
+    if (made)
+        *made = (int)rp.made;
+    return 0;
+}
+
+static const char *id_why(long e)
+{
+    switch (e) {
+    case SSHID_ERR_LOCKED:  return "the keyring is locked until the password is typed";
+    case SSHID_ERR_NO_DISK: return "there is no disk to keep a key on";
+    case SSHID_ERR_DISK:    return "the keyring could not keep a key";
+    case -1:                return "the keyring did not answer";
+    default:                return "the keyring has no key for this computer";
+    }
+}
+
+/* `s:sign_in_key(user, door)`: the client signs in with this computer's
+ * key. The kit asks the door for the public half now and for the signature
+ * once the transport is ready; true, or nil and why. */
+static int l_sign_in_key(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    const char *user = luaL_checkstring(L, 2);
+    long door = (long)luaL_checkinteger(L, 3);
+    uint8_t pub[32];
+    long e = id_public(door, pub, NULL);
+
+    if (e) {
+        lua_pushnil(L);
+        lua_pushstring(L, id_why(e));
+        return 2;
+    }
+    s->L = L;
+    s->id_door = door;
+    s->client_key = 1;
+    ssh_conn_auth_signer(&s->c, user, pub, on_client_sign, s);
+    flush(s);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* `s:keepalive()`: one sent, once signed in; the ones before it unanswered. */
+static int l_keepalive(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    s->L = L;
+    unsigned before = ssh_conn_keepalive(&s->c);
+    flush(s);
+    lua_pushinteger(L, (lua_Integer)before);
+    return 1;
+}
+
+/* `s:bind(chan, vt)`: the channel's output to a VT Kit terminal, in C, and
+ * its answers back; `s:bind(chan)` undoes it. */
+static int l_bind(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    int chan = chan_arg(L);
+    unbind(L, s, (uint32_t)chan);
+    if (lua_isnoneornil(L, 3))
+        return 0;
+    struct vt *vt = luaL_checkudata(L, 3, VT_LUA_METATABLE);
+    lua_pushvalue(L, 3);
+    s->vt_ref[chan] = luaL_ref(L, LUA_REGISTRYINDEX);
+    s->vt[chan] = vt;
+    return 0;
+}
+
+/* `s:log(chan, at, size)`: a bound channel's output laid in the region at
+ * `at` as well, from offset 0 each pump; `s:log(chan)` stops. */
+static int l_log(lua_State *L)
+{
+    struct lssh *s = check_ssh(L);
+    int chan = chan_arg(L);
+    if (lua_isnoneornil(L, 3)) {
+        s->log_at[chan] = NULL;
+        s->log_size[chan] = s->log_n[chan] = s->log_lost[chan] = 0;
+        return 0;
+    }
+    lua_Integer at = luaL_checkinteger(L, 3);
+    lua_Integer size = luaL_checkinteger(L, 4);
+    luaL_argcheck(L, s->vt[chan] != NULL, 2, "a channel bound to a terminal");
+    luaL_argcheck(L, at != 0 && size >= (lua_Integer)(2 * LOG_ROOM), 4,
+                  "a region of at least 128 KB");
+    s->log_at[chan] = (uint8_t *)(uintptr_t)at;
+    s->log_size[chan] = (size_t)size;
+    s->log_n[chan] = s->log_lost[chan] = 0;
+    return 0;
+}
+
 /* `s:open(term, cols, rows [, command])`: a session, with a terminal when
  * `term` is a string, running `command` or a shell; its channel or nil. */
 static int l_open(lua_State *L)
@@ -1425,6 +1695,7 @@ static int l_gc(lua_State *L)
     for (uint32_t id = 0; id < SSH_CHANNELS; id++) {
         sftp_free(s, id);
         csftp_free(s, id);
+        unbind(L, s, id);
     }
     memset(&s->c, 0, sizeof s->c);      /* the session's keys with it */
     return 0;
@@ -1720,6 +1991,147 @@ static int l_keypair(lua_State *L)
     return 3;
 }
 
+/* `ssh.identity(door)`: this computer's key - its OpenSSH public line, to
+ * paste into another machine's `authorized_keys`, its fingerprint, and
+ * whether this ask made it. */
+static int l_identity(lua_State *L)
+{
+    long door = (long)luaL_checkinteger(L, 1);
+    uint8_t pub[32];
+    char line[400], text[52];
+    int made = 0;
+    long e = id_public(door, pub, &made);
+
+    if (e) {
+        lua_pushnil(L);
+        lua_pushstring(L, id_why(e));
+        return 2;
+    }
+    size_t ln = ssh_public_line(pub, "kosmos", line, sizeof line);
+    ssh_fingerprint_text(pub, text);
+    lua_createtable(L, 0, 3);
+    lua_pushlstring(L, line, ln);
+    lua_setfield(L, -2, "line");
+    lua_pushstring(L, text);
+    lua_setfield(L, -2, "fingerprint");
+    lua_pushboolean(L, made);
+    lua_setfield(L, -2, "made");
+    return 1;
+}
+
+/* The passwords on the `sshclient` door: `keyproto.h`, kind SSH. */
+static const char *const KEY_WHY[] = {
+    [KEY_ERR_BAD_OP] = "the keyring did not understand",
+    [KEY_ERR_NOT_THIS_DOOR] = "not this door's to ask",
+    [KEY_ERR_NONE] = "nothing is kept for that",
+    [KEY_ERR_FULL] = "the keyring is full",
+    [KEY_ERR_DISK] = "the keyring could not write its file",
+    [KEY_ERR_SEALED] = "the keyring did not open",
+    [KEY_ERR_TOO_LONG] = "a password that long is not kept",
+    [KEY_ERR_LOCKED] = "the keyring is locked until the password is typed",
+};
+
+static int key_ask(lua_State *L, long door, struct key_request *rq, struct key_reply *rp)
+{
+    int asked = ask_door(door, rq, sizeof *rq, rp, sizeof *rp);
+    memset(rq, 0, sizeof *rq);
+    if (asked || rp->error) {
+        uint32_t e = asked ? KEY_ERR_BAD_OP : rp->error;
+        memset(rp, 0, sizeof *rp);
+        lua_pushnil(L);
+        lua_pushstring(L, e < sizeof KEY_WHY / sizeof KEY_WHY[0] && KEY_WHY[e]
+                          ? KEY_WHY[e] : "the keyring refused");
+        return 2;
+    }
+    return 0;
+}
+
+static void key_names(lua_State *L, struct key_request *rq, int at)
+{
+    size_t sn, an;
+    const char *service = luaL_checklstring(L, at, &sn);
+    const char *account = luaL_checklstring(L, at + 1, &an);
+    luaL_argcheck(L, sn > 0 && sn < KEY_SERVICE_MAX, at, "a service of 1 to 127 bytes");
+    luaL_argcheck(L, an > 0 && an < KEY_ACCOUNT_MAX, at + 1, "a user of 1 to 63 bytes");
+    memset(rq, 0, sizeof *rq);
+    rq->entry.kind = KEY_KIND_SSH;
+    memcpy(rq->entry.service, service, sn);
+    memcpy(rq->entry.account, account, an);
+}
+
+static int l_password_get(lua_State *L)
+{
+    long door = (long)luaL_checkinteger(L, 1);
+    static struct key_request rq;
+    static struct key_reply rp;
+    key_names(L, &rq, 2);
+    rq.op = KEY_OP_GET;
+    if (key_ask(L, door, &rq, &rp))
+        return 2;
+    lua_pushlstring(L, (const char *)rp.secret,
+                    rp.secret_bytes <= KEY_SECRET_MAX ? rp.secret_bytes : 0);
+    memset(&rp, 0, sizeof rp);
+    return 1;
+}
+
+static int l_password_keep(lua_State *L)
+{
+    long door = (long)luaL_checkinteger(L, 1);
+    static struct key_request rq;
+    static struct key_reply rp;
+    size_t pn, tn = 0;
+    key_names(L, &rq, 2);
+    const char *pw = luaL_checklstring(L, 4, &pn);
+    const char *title = luaL_optlstring(L, 5, "", &tn);
+    if (pn == 0 || pn > KEY_SECRET_MAX) {
+        memset(&rq, 0, sizeof rq);
+        lua_pushnil(L);
+        lua_pushstring(L, KEY_WHY[pn ? KEY_ERR_TOO_LONG : KEY_ERR_BAD_OP]);
+        return 2;
+    }
+    rq.op = KEY_OP_PUT;
+    rq.secret_bytes = (uint32_t)pn;
+    memcpy(rq.secret, pw, pn);
+    memcpy(rq.entry.title, title, tn < KEY_TITLE_MAX ? tn : KEY_TITLE_MAX - 1);
+    if (key_ask(L, door, &rq, &rp))
+        return 2;
+    memset(&rp, 0, sizeof rp);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+/* Forgotten by its id, found by walking the door's own entries. */
+static int l_password_forget(lua_State *L)
+{
+    long door = (long)luaL_checkinteger(L, 1);
+    static struct key_request rq, want;
+    static struct key_reply rp;
+    uint32_t after = 0;
+    key_names(L, &want, 2);
+    for (;;) {
+        memset(&rq, 0, sizeof rq);
+        rq.op = KEY_OP_LIST;
+        rq.entry.id = after;
+        if (ask_door(door, &rq, sizeof rq, &rp, sizeof rp) || rp.error)
+            break;
+        after = rp.entry.id;
+        if (rp.entry.kind == KEY_KIND_SSH && !strcmp(rp.entry.service, want.entry.service)
+            && !strcmp(rp.entry.account, want.entry.account)) {
+            memset(&rq, 0, sizeof rq);
+            rq.op = KEY_OP_FORGET;
+            rq.entry.id = rp.entry.id;
+            if (key_ask(L, door, &rq, &rp))
+                return 2;
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    }
+    memset(&rp, 0, sizeof rp);
+    lua_pushnil(L);
+    lua_pushstring(L, KEY_WHY[KEY_ERR_NONE]);
+    return 2;
+}
+
 /* `ssh.keys(door)`: the keys let in, as { name, fingerprint, added, used }
  * each, the dates in seconds since 1970 and 0 when not known. */
 static int l_keys(lua_State *L)
@@ -1828,6 +2240,10 @@ void kosmos_ssh_kit(lua_State *L)
         { "forbid", l_forbid },
         { "rekey",  l_rekey },
         { "keypair", l_keypair },
+        { "identity", l_identity },
+        { "password", l_password_get },
+        { "keep_password", l_password_keep },
+        { "forget_password", l_password_forget },
         { NULL, NULL }
     };
     static const luaL_Reg methods[] = {
@@ -1840,6 +2256,10 @@ void kosmos_ssh_kit(lua_State *L)
         { "close",      l_close },
         { "disconnect", l_disconnect },
         { "password",   l_password },
+        { "sign_in_key", l_sign_in_key },
+        { "keepalive",  l_keepalive },
+        { "bind",       l_bind },
+        { "log",        l_log },
         { "open",       l_open },
         { "resize",     l_resize },
         { "waiting",    l_waiting },

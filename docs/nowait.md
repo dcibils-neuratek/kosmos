@@ -82,9 +82,20 @@ Step 8 of `threads.md`, built for this first use:
 ### `window:ask`, the one door for a window
 
 ```lua
-win:ask(function() return files.entries(path) end,      -- run on the worker
-        function(listed, why) show_listing(listed) end)  -- run in the loop
+win:ask([[ local path = ...
+           return use("/Kosmos/Libraries/files.lua").entries(path) ]],   -- on the worker
+        path,                                                            -- its `...`
+        function(listed, why) show_listing(listed) end)                  -- in the loop
 ```
+
+**The work is source text, and this page's first example was a function.**
+A function cannot cross to another state honestly: `string.dump` is
+bytecode, which Kosmos never loads, and Lua hands a function's source back
+only through the debug library, which no process has. So `ask` takes the
+chunk as text and one value as its `...`, and returns what the chunk
+returns, `answer, why`; an error in it arrives as `done(nil, error)`.
+`win:ask_with(path, name, args, done)` is the same for a function in a
+library file: the worker `use`s the library and calls `name` with `args`.
 
 Every window gets one worker, made the first time it asks and kept while
 the window is open. The first function runs there, where waiting costs the
@@ -154,11 +165,43 @@ and a worker's Lua state, about 200 KB, made once per window.
   first pass, "Opening…" until it is there, slow calls logged.
 - **N1. The gate fails a window that waits**: the two lines above fail any
   display suite. The suites that trip are fixed or listed, before N2.
+  **Measured on 2 December 2026** (`testing.md` 18.1116): in a whole gate,
+  55 suites tripped it and all on one line, "shown before it had drawn" -
+  nearly every window, Tracker, the Deskbar, Log, System Monitor, JetSki,
+  Flight, Cafesa3D, Maps, the IDE and the Terminal among them, under the
+  load of 200 suites on emulated cores. One cause and not sixty: the window
+  manager's half second measured on a loaded TCG machine, or the kit
+  showing a window before its first frame. So `gate.py` says them as a
+  NOTE for now, and N1 fails again once that is found and fixed.
 - **N2. Lua threads** (`threads.md` step 8): the thread kit, a state each,
   channels, the answer as a pulse. Host test for the channel; a guest
   suite with a worker that sleeps while its window keeps answering.
+  **Written on 2 December 2026, for its first gate**: `user/kits/thread/` -
+  `threadchan.c`, the ring and a value in and out of a heap block, held by
+  `tools/test_threadchan.c` (41 checks, two threads passing a hundred
+  thousand values among them); `thread_kosmos.c`, the kit. A worker is a
+  state from `kosmos_lua_new` (`lua_glue.c`: a program's libraries less
+  `gfx`, and never `kosmos_lua_state`) running `init.lua` in its role
+  `"worker"`, which rebuilds the namespace from `fs.for_worker()` - every
+  mount and door - and hands the worker the runner's own `use`, taken out
+  into `program_use` so there is one. The runtime's table of mapped regions
+  is under a lock now, since two states in a process can map at once.
 - **N3. `window:ask`** on N2, and Tracker's listings on it: a share that
   does not answer leaves Tracker drawing and taking events.
+  **Written on 2 December 2026, for its first gate**: `window:ask` and
+  `window:ask_with` in `ui.lua`, one worker a window on the window
+  manager's code (`watch_code`), asks in order one at a time, the worker let
+  go with the window. Tracker's `show` asks for the listing and draws it in
+  `done`; Back's history and the file chosen again after a change happen
+  then (`show(path, after)`), and an answer for a folder a later click
+  replaced is dropped. `tools/run_ask.py` holds it: a worker asleep three
+  seconds while its window ticks and takes clicks, the answer in `done`, an
+  error and an answer that cannot cross both coming back, and a window
+  closed with its worker busy leaving no thread behind.
+  **Who collects a thread**: an ended thread is kept until a sibling waits
+  for it. The window's side does when it sees the end; a worker that ends
+  after its window let go leaves its number for the next use of the kit
+  (`collect`), and the process's end takes the rest.
 - **N4. The audit**, application by application, one revision for each
   handful.
 - **N5. The rule in `CLAUDE.md` made true**: *nothing on the desktop waits

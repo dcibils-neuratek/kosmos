@@ -397,18 +397,59 @@ Each leaves a permanent test.
   the connection read through `netclient.h`. Held in `tools/test_ssh.c`
   against OpenSSH, both the key sign-in and a 64 MB output fed straight to
   a terminal.
+  **Built**, but for `netclient.h`: `ssh_conn_keepalive` sends
+  `keepalive@openssh.com` from a signed-in client and counts the ones still
+  unanswered; `ssh_conn_auth_signer` signs in with a key whose private half
+  the connection never holds, asking a signer for the signature (the
+  `sshclient` door in the Lua door); and `s:bind(chan, vt)` feeds a
+  channel to a VT Kit terminal in C, answering its replies, with `s:log`
+  laying the same bytes in a region for Log to File. `test_ssh.c` holds all
+  three against OpenSSH: the key let in through a signer asked once, three
+  keepalives answered, 64 MB of `perl` output fed to a 24 by 80 terminal
+  with 2000 lines kept, and a signer that refuses as a sign-in refused - 197
+  checks. Decision 6 is left for after it is measured: whether a connection
+  opened from Lua can hand its ring to the kit was not checked.
 - **T3. The VT Kit grows** scrollback and `vt_feed`, held in
   `tools/test_vt.c`.
+  **Built**: `vt_init_lines` keeps a ring of lines scrolled off the top of
+  the main screen (never the alternate one, and never from a region below
+  the top), `vt_line` reads them with negative rows, ED 3 clears them, and
+  `vt_input` is the C door the SSH Kit feeds. From Lua, `vt.new`'s fifth
+  argument is the scrollback's length, and `t:scrollback()` says how many
+  lines are kept and how many were ever pushed. 414 checks.
 - **T4. The keyring's `sshclient` door**: passwords kept, and this
   computer's key made and signed with. Held in `x86-sshd` by a sign-in
   from the guest to its own `sshd` with that key.
+  **Built in the keyring** (`keyring.c`): kinds `KEY_KIND_SSH` (a password
+  under `ssh://address:port`) and `KEY_KIND_SSH_ID` (this computer's seed,
+  made from the machine's entropy the first time it is asked for, and
+  never revealed); the door speaks `keyproto.h` for passwords and the
+  `SSHID_OP_PUBLIC` / `SSHID_OP_SIGN` shape in `sshkeyproto.h` for the key.
+  The SSH Kit's `s:sign_in_key`, `ssh.identity`, `ssh.password`,
+  `ssh.keep_password` and `ssh.forget_password` use it; Remote Terminal and
+  `ssh` sign in with it. Init granting the door as `sshclient_door` is the
+  main session's, and the sign-in is held by `x86-remoteterm` (below)
+  rather than `x86-sshd`.
 - **T5. `termview.lua`**, out of the Terminal; the Terminal on it, `x86-vt`
   unchanged.
+  **Built**: the grid's drawing, its keys, the scrollback read with the
+  wheel and Shift-Page Up, a selection with the pointer, Select All and
+  Copy, in `user/lib/termview.lua`; the Terminal's grid and Remote
+  Terminal's sessions both stand on it, and the copy in `remoteterm.lua` is
+  gone.
 - **T6. Remote Terminal**: the list, a session in a tab, the sheets. A
   suite of its own, `x86-remoteterminal`, connecting to the guest's own
   `sshd` as `x86-ssh` does: a new host key accepted, a password, a key,
   `vi` drawn and compared, a resize, a connection closed and Reconnect.
-- **T7. Passwords shows the *SSH* kind.**
+- **T7. Passwords shows the *SSH* kind.** **Built**: *Remote Terminal*
+  for the passwords, and *This computer's key*, listed and never shown.
+  Remote Terminal ticks *Remember in Passwords* on its password sheet,
+  keeps the password once the server has let it in, tries it first the next
+  time, and forgets it with the host. Its keepalive (every host's
+  `keepalive` seconds, the session ended after four unanswered), Log to
+  File in `/Home/Logs`, This Computer's Key... with *Copy Public Key*, and
+  the app's own icon, `remoteterm`, arrived with it. `run_remoteterm.py`
+  holds each.
 - Later: more keys than one and Import, tunnels, `ssh-copy-id`, hosts
   found on the network, a tab dragged out.
 

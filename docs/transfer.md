@@ -140,7 +140,9 @@ something; *new* is written for this.
   `s:password`, and `ssh.lua` signs in by password alone.
 - **`smbfs` serves `/Network` read only.** Every write, delete, rename and
   new folder is refused with "is open read only" (`smbfs.c` around line
-  3759); read-write is `sharing.md`'s N10, not built.
+  3759); read-write is `sharing.md`'s N10, not built. *Since T4 an SFTP
+  server is written to; an SMB share still is not (below, T3 to T5 as
+  built).*
 - **`cp` has no `--job` mode** and `files.copy` refuses a folder ("copying
   a directory is not done yet"). Both are designed in `sharing.md` (*The
   busiest paths*) and not built.
@@ -426,6 +428,58 @@ Each leaves a permanent test, and its suites pass before the next.
   through the same operations (decision 4).
 - **T5. The copy job**: `cp --job` with a list, folders, `.part` and
   resume, overwrite answers. Tracker's large copies use it.
+
+**T3 to T5, as built** (2 December 2026, in a lane; folded in by the main
+session):
+
+- **The protocol half is `user/servers/sftpfs.c`** (`sftpfs.h`): one SFTP
+  connection - the SSH Kit's transport and sign-in, the `sftp` subsystem,
+  `sftp_client.h` as it is - turned into a disk's operations, sans-wait,
+  answering through a hook from inside `sftpfs_pump`. Held by
+  `tools/test_netfs.c`, 38 checks, against `tools/test_netfs_peer.c`: the
+  kit's own server half signing one account in by its password, with the
+  Mac's `/usr/libexec/sftp-server` behind `subsystem sftp`, and a
+  `--cut-after` that drops each connection without a word. The Mac's
+  `sshd` was not used: it signs a password in through PAM and this user's
+  real password.
+- **`smbfs.c` answers `sftp://` addresses** through that half: a server
+  record, the waiter, callers held and swept, folders kept, handles closed
+  when idle, away and tried again are shared, and the seam is one section
+  that says which record each answer belongs to. **How far it separated**:
+  the SFTP half is a file of its own; the SMB half is still libsmb2 code
+  inside `smbfs.c`, reached through `live()` and a protocol switch at each
+  place the two differ (settle, close, a folder's listing, an open, a read,
+  an ECHO). Moving SMB's half out the same way is the next piece of T3's
+  separation, and renaming the server `netfs` is decision 3.
+- **`/Network/<server>` for SFTP is the server's tree from `/`**, named as
+  typed, `m700 (SFTP)` beside an SMB server of the same name. PROBE proves
+  the key and asks nothing; CONNECT takes the expected key in
+  `share_ask.host_key` (zeros: none) and refuses another as "is not the
+  server it was"; KEY (`SHARE_OP_KEY`) says the key proved, its
+  fingerprint and the folder the server calls home.
+- **Writing (T4), for SFTP**: WRITE, WRITE_AT (with DISK_CREATE and
+  DISK_CUT, so `fs.size` too), DELETE (a folder's by RMDIR), RENAME (a name
+  or a path on the same server, replacing by `posix-rename` where offered)
+  and MKDIR, each caller held until the server answers, a write's bytes
+  sent from the caller's region. SETATTR is refused in words - a date by
+  FSETSTAT is still to add. **SMB stays read only** (N10), with WRITE_AT
+  now refused in the same words as the rest.
+- **`cp --job`** (`user/bin/programs/cp.lua`): the list, folders made then
+  their files, each through `name.part` renamed when whole, a `.part`
+  resumed when its last 64 KB agree with the source, a name already there
+  asked about through `FILE.state` and answered through `FILE.answers` while
+  the job goes on, `FILE.stop` between pieces. The loop over a file belongs
+  in `files.copy`, given an offset, and moves there when `files.lua` is
+  next opened.
+- **The guest suite is `tools/run_transfer.py`**: probe, a wrong password,
+  `/Network` listed, every byte value read and written, a folder, a rename,
+  a delete, the copy job down with a name asked about and up, and a copy
+  cut in its second megabyte resumed from its `.part`.
+- **Not yet**: the keyring and this computer's key for SFTP (T2) - a
+  password is given every time; `init.lua`'s `share_connect` carrying the
+  expected key and a door to KEY; `netshares` and the windows taking
+  `sftp://`; SETATTR; free space (`statvfs@openssh.com`); SMB's writes
+  (N10).
 - **T6. Transfer**, the window, on `window:ask` (`nowait.md` N3 first).
   The dated screenshot gains it (`CLAUDE.md`, *A new application joins
   the picture*).

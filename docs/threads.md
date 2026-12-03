@@ -343,6 +343,12 @@ it, and the steps that cannot fail loudly come before the one that can.
    kernel suite's *one heap under two threads at once*.
 8. **Lua threads**: `use("/Kosmos/Kits/thread")`, a state each, channels, and a
    worker's answers as events in a window's loop.
+   **Written on 2 December 2026, for its first gate** (`docs/nowait.md` N2
+   and N3): `user/kits/thread/`, a worker a new thread running its own
+   state with the program's namespace copied; two single-producer,
+   single-consumer channels of serialised values in the heap, waited on with
+   the futex; and the answer a pulse on the window manager's code for the
+   window, which `window:ask` takes in the window's loop.
 9. **The first users**: the video player's decoder, Music decoding ahead,
    the Game Kit's rasteriser - each measured before and after, because a
    thread that buys nothing is complexity for nothing.

@@ -744,6 +744,16 @@ through the Mail Kit, a few hundred files a pass between its other work,
 so the window never waits for it. The list is shown ungrouped until it is
 done.
 
+**Built, 2 December 2026, as `mailrework.md` R4**, and different from the
+above in two places. The mailbox's `list` file became `index`
+(`mailindex.lua`, one format `maild` writes and the window reads), and a
+conversation across mailboxes is gathered from the account's indexes
+rather than by `fs.query`. Mail already kept gets its `thread` through the
+facts version going to 5, which `maild` already redoes a mailbox at a time.
+A key also asks what is already kept about each reference, so a reply whose
+`References` were cut short still joins its conversation. `mailrework.md`,
+*What is built*, has the rest.
+
 ### The busiest paths, after
 
 - **Opening an Inbox of 10,000 messages**: the same as before (one `list`

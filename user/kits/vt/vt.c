@@ -156,8 +156,27 @@ static const uint16_t DEC_GRAPHICS[32] = {
 
 /* ---- Scrolling and the cursor ------------------------------------------ */
 
+/* A row of the main screen kept in the scrollback, as it is now: the cells
+ * past the current width made blank, so a window widened later shows
+ * nothing stale beside it. */
+static void keep_line(struct vt *vt, int r)
+{
+    size_t stride = (size_t)vt->cols_max;
+    struct vt_cell *to = vt->sb + (size_t)vt->sb_head * stride;
+    struct vt_cell e = { ' ', VT_COLOR_DEFAULT, VT_COLOR_DEFAULT, 0 };
+
+    memcpy(to, cell(vt, r, 0), (size_t)vt->cols * sizeof *to);
+    for (int c = vt->cols; c < vt->cols_max; c++)
+        to[c] = e;
+    vt->sb_head = (vt->sb_head + 1) % vt->sb_max;
+    if (vt->sb_count < vt->sb_max)
+        vt->sb_count++;
+    vt->sb_pushed++;
+}
+
 /* Rows a..b of the screen move up by n (down when n is negative); what is
- * uncovered is blank. */
+ * uncovered is blank. Rows leaving the top of the main screen are kept in
+ * the scrollback, when there is one. */
 static void scroll(struct vt *vt, int a, int b, int n)
 {
     int h = b - a + 1;
@@ -165,6 +184,10 @@ static void scroll(struct vt *vt, int a, int b, int n)
     struct vt_cell e = blank(vt);
     if (n > h) n = h;
     if (n < -h) n = -h;
+    if (n > 0 && a == 0 && vt->sb_max > 0 && vt->screen == vt->main) {
+        for (int r = 0; r < n; r++)
+            keep_line(vt, r);
+    }
     if (n > 0) {
         memmove(cell(vt, a, 0), cell(vt, a + n, 0),
                 (size_t)(h - n) * stride * sizeof(struct vt_cell));
@@ -591,7 +614,10 @@ static void erase_display(struct vt *vt, unsigned how)
         for (int r = 0; r < vt->rows; r++)
             fill(vt, r, 0, vt->cols, e);
         break;
-    default: break;                     /* 3 clears scrollback: there is none */
+    case 3:                             /* the scrollback, as xterm's */
+        vt_clear_scrollback(vt);
+        break;
+    default: break;
     }
     vt->pending = 0;
 }
@@ -935,18 +961,29 @@ static size_t grid_cells(int rows_max, int cols_max)
     return (size_t)rows_max * (size_t)cols_max;
 }
 
+size_t vt_memsize_lines(int rows_max, int cols_max, int lines)
+{
+    if (rows_max < 1 || cols_max < 1 || lines < 0)
+        return 0;
+    return (2 * grid_cells(rows_max, cols_max) + grid_cells(lines, cols_max)) *
+           sizeof(struct vt_cell) + (size_t)rows_max + (size_t)cols_max + 16;
+}
+
 size_t vt_memsize(int rows_max, int cols_max)
 {
-    if (rows_max < 1 || cols_max < 1)
-        return 0;
-    return 2 * grid_cells(rows_max, cols_max) * sizeof(struct vt_cell) +
-           (size_t)rows_max + (size_t)cols_max + 16;
+    return vt_memsize_lines(rows_max, cols_max, 0);
 }
 
 int vt_init(struct vt *vt, void *mem, size_t bytes,
             int rows_max, int cols_max, int rows, int cols)
 {
-    size_t need = vt_memsize(rows_max, cols_max);
+    return vt_init_lines(vt, mem, bytes, rows_max, cols_max, rows, cols, 0);
+}
+
+int vt_init_lines(struct vt *vt, void *mem, size_t bytes,
+                  int rows_max, int cols_max, int rows, int cols, int lines)
+{
+    size_t need = vt_memsize_lines(rows_max, cols_max, lines);
     if (!need || bytes < need || rows < 1 || cols < 1 ||
         rows > rows_max || cols > cols_max)
         return -1;
@@ -955,7 +992,9 @@ int vt_init(struct vt *vt, void *mem, size_t bytes,
     size_t g = grid_cells(rows_max, cols_max);
     vt->main = (struct vt_cell *)p;
     vt->alt = vt->main + g;
-    vt->dirty = (uint8_t *)(vt->alt + g);
+    vt->sb = vt->alt + g;
+    vt->sb_max = lines;
+    vt->dirty = (uint8_t *)(vt->sb + grid_cells(lines, cols_max));
     vt->tabs = vt->dirty + rows_max;
     vt->rows_max = rows_max;
     vt->cols_max = cols_max;
@@ -1014,6 +1053,28 @@ int vt_resize(struct vt *vt, int rows, int cols)
 const struct vt_cell *vt_row(const struct vt *vt, int row)
 {
     return &vt->screen[(size_t)clampi(row, 0, vt->rows - 1) * (size_t)vt->cols_max];
+}
+
+int vt_scrollback(const struct vt *vt)
+{
+    return vt->sb_count;
+}
+
+const struct vt_cell *vt_line(const struct vt *vt, int row)
+{
+    if (row >= 0 || vt->sb_count == 0)
+        return vt_row(vt, row < 0 ? 0 : row);
+    int back = -row;                    /* 1: the newest kept */
+    if (back > vt->sb_count)
+        back = vt->sb_count;
+    int at = (vt->sb_head - back + vt->sb_max) % vt->sb_max;
+    return vt->sb + (size_t)at * (size_t)vt->cols_max;
+}
+
+void vt_clear_scrollback(struct vt *vt)
+{
+    vt->sb_count = 0;
+    vt->sb_head = 0;
 }
 
 int vt_take_dirty(struct vt *vt, int row)

@@ -913,6 +913,21 @@ icon("loading", "Loading", SHADOW
      '<path d="M7.5 3.5h9c0 4.5-3 6-3 8.5s3 4 3 8.5h-9c0-4.5 3-6 3-8.5s-3-4-3-8.5z" fill="#dff2fb"/>'
      '<path d="M8.5 20c.5-2.5 3-4 3.5-4s3 1.5 3.5 4z" fill="%s" stroke="none"/>' % AMBER[1])
 
+# Remote Terminal: the Terminal's window with its prompt, and a globe at its
+# corner for the other machine it reaches (`docs/sshclient.md`).
+icon("remoteterm", "Remote Terminal", window(x=3, y=5, w=36, h=31)
+     + lines(9.5, 17.5, (8, 13), colour="#5f6b78", w=1.4)
+     + '<path d="M9.5 24.5l3.4 2.6-3.4 2.6" stroke="#7ee08a" stroke-width="1.8" fill="none"/>'
+     + '<rect x="15.5" y="28.1" width="5" height="1.8" fill="#7ee08a" stroke="none"/>'
+     + '<circle cx="35" cy="33" r="9.5" fill="%s"/>' % SKY[1]
+     + '<path d="M28 28.5a9 9 0 0 1 5-4.5" stroke="%s" stroke-width="1.6" fill="none"/>' % SKY[0]
+     + '<ellipse cx="35" cy="33" rx="4" ry="9.5" fill="none" stroke-width="1.2"/>'
+     + '<path d="M25.5 33h19M27 28h16M27 38h16" fill="none" stroke-width="1.1"/>',
+     s_window()
+     + '<path d="M6.5 10l2.2 1.8-2.2 1.8" stroke="#7ee08a" stroke-width="1.3" fill="none"/>'
+     + '<circle cx="17.5" cy="17" r="5" fill="%s" stroke-width="1"/>' % SKY[1]
+     + '<path d="M12.5 17h10M17.5 12v10" fill="none" stroke-width=".9"/>')
+
 icon("bug", "Stuck Window", SHADOW
      + '<path d="M16 15l-6-6M32 15l6-6M12 25H5M36 25h7M13 33l-6 5M35 33l6 5" stroke="%s" stroke-width="2.4" fill="none"/>' % O
      + '<ellipse cx="24" cy="27" rx="12" ry="14" fill="%s"/>' % GREEN[1]

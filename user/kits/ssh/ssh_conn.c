@@ -229,14 +229,24 @@ static void send_auth(struct ssh_conn *c)
     ssh_put_u8(&w, SSH_MSG_USERAUTH_REQUEST);
     ssh_put_str(&w, c->user, un);
     ssh_put_cstr(&w, "ssh-connection");
-    if (c->want_auth == 1) {
+    if (c->want_auth == 1 || c->want_auth == 3) {
         uint8_t blob[51], m[512], sig[64];
         struct ssh_wr mw, sw;
         uint8_t sigblob[96];
         size_t blob_n = ssh_ed25519_blob(c->key_pub, blob);
         ssh_wr_init(&mw, m, sizeof m);
         signed_part(c, &mw, c->user, un, blob, blob_n);
-        ed25519_sign(sig, m, mw.n, c->key_seed, c->key_pub);
+        if (c->want_auth == 1) {
+            ed25519_sign(sig, m, mw.n, c->key_seed, c->key_pub);
+        } else if (mw.over || !c->signer || c->signer(c->signer_ctx, m, mw.n, sig) != 0) {
+            /* No signature: nothing sent, and the caller told it was refused. */
+            struct ssh_event e = { 0 };
+            wipe(q, sizeof q);
+            c->want_auth = 0;
+            e.type = SSH_EV_AUTH_FAILED;
+            emit(c, &e);
+            return;
+        }
         ssh_wr_init(&sw, sigblob, sizeof sigblob);
         ssh_put_cstr(&sw, "ssh-ed25519");
         ssh_put_str(&sw, sig, 64);
@@ -276,6 +286,39 @@ void ssh_conn_auth_key(struct ssh_conn *c, const char *user,
     memcpy(c->key_pub, pub, 32);
     c->want_auth = 1;
     begin_auth(c);
+}
+
+void ssh_conn_auth_signer(struct ssh_conn *c, const char *user, const uint8_t pub[32],
+                          int (*sign)(void *ctx, const uint8_t *data, size_t n,
+                                      uint8_t sig[64]),
+                          void *ctx)
+{
+    size_t n = strlen(user);
+    if (n >= sizeof c->user)
+        n = sizeof c->user - 1;
+    memcpy(c->user, user, n);
+    c->user[n] = 0;
+    memcpy(c->key_pub, pub, 32);
+    c->signer = sign;
+    c->signer_ctx = ctx;
+    c->want_auth = 3;
+    begin_auth(c);
+}
+
+unsigned ssh_conn_keepalive(struct ssh_conn *c)
+{
+    unsigned before = c->keepalive_out;
+    uint8_t q[40];
+    struct ssh_wr w;
+    if (c->role != SSH_CLIENT || !c->authed || c->s.closed)
+        return before;
+    ssh_wr_init(&w, q, sizeof q);
+    ssh_put_u8(&w, SSH_MSG_GLOBAL_REQUEST);
+    ssh_put_cstr(&w, "keepalive@openssh.com");
+    ssh_put_bool(&w, 1);
+    if (!w.over && ssh_send(&c->s, w.p, w.n) == SSH_OK)
+        c->keepalive_out++;
+    return before;
 }
 
 void ssh_conn_auth_password(struct ssh_conn *c, const char *user,
@@ -788,6 +831,10 @@ static void on_packet(void *ctx, const uint8_t *p, size_t n)
     }
     case SSH_MSG_REQUEST_SUCCESS:
     case SSH_MSG_REQUEST_FAILURE:
+        /* The only global request a client here sends is a keepalive, and
+         * replies come in the order asked (RFC 4254 4). */
+        if (c->keepalive_out)
+            c->keepalive_out--;
         return;
     case SSH_MSG_CHANNEL_OPEN:
         got_open(c, p, n);

@@ -27,6 +27,7 @@ import subprocess
 import sys
 
 GLOBAL = re.compile(r'_ENV "([A-Za-z_][A-Za-z0-9_]*)"')
+SET = re.compile(r'SETTABUP.*_ENV "([A-Za-z_][A-Za-z0-9_]*)"')
 
 # What upstream Lua puts in a fresh state, minus what this system removes.
 # `dofile` and `loadfile` are deliberately absent: `kosmos_lua_open` sets
@@ -74,7 +75,7 @@ ENVIRONMENTS = {
     # gave it (`files.input`, `docs/shell.md`), nil otherwise.
     "user/bin/": {"sys", "gfx", "fs", "args", "cwd", "run",
                   "interrupted", "use", "write", "pad", "pad_write", "piped",
-                  "lock_door", "login_door", "ssh_door"},
+                  "lock_door", "login_door", "ssh_door", "sshclient_door"},
 
     # An installed application (`docs/elf.md` step 5) is a program like
     # any other, run from `/Home/Apps` rather than served from the image.
@@ -111,6 +112,67 @@ EXACT = {
 }
 
 
+# A window made of several files that share one environment: the first runs
+# with `local _ENV = M` and hands `M` to the others, each a function taking
+# it as its `_ENV` (`mail.lua`, `docs/mailrework.md` R1). A name one of them
+# sets is there for all of them, so the check is made against the group:
+# a name read that no file of the group sets, and the system does not
+# provide, is still reported.
+GROUPS = [
+    ["user/bin/apps/mail.lua", "user/lib/maillist.lua", "user/lib/mailpane.lua",
+     "user/lib/mailsheet.lua", "user/lib/mailside.lua"],
+]
+
+
+def group_of(path):
+    for group in GROUPS:
+        if any(path.endswith(member) for member in group):
+            return group
+    return None
+
+
+# What a file sets in the shared environment: through `_ENV` as an upvalue
+# (SETTABUP), and through `_ENV` as a local - `local _ENV = M`, or the
+# parameter of `function(_ENV)` - where it is SETFIELD on that local's
+# register while it is live.
+INSTRUCTION = re.compile(r'^\t(\d+)\t\[\d+\]\tSETFIELD\s+(\d+) .*; "([A-Za-z_][A-Za-z0-9_]*)"')
+LOCAL_ENV = re.compile(r'^\t(\d+)\t_ENV\t(\d+)\t(\d+)$')
+
+
+def set_in(luac, path):
+    try:
+        listing = subprocess.run([luac, "-l", "-l", "-p", path],
+                                 capture_output=True, text=True, check=True)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return set()
+
+    names = set(SET.findall(listing.stdout))
+
+    for block in re.split(r'\n(?=(?:main|function) <)', listing.stdout):
+        envs = []
+        in_locals = False
+
+        for line in block.split("\n"):
+            if line.startswith("locals ("):
+                in_locals = True
+            elif line.startswith(("upvalues (", "constants (")):
+                in_locals = False
+            elif in_locals:
+                m = LOCAL_ENV.match(line)
+                if m:
+                    envs.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
+
+        for line in block.split("\n"):
+            m = INSTRUCTION.match(line)
+            if not m:
+                continue
+            pc, register = int(m.group(1)), int(m.group(2))
+            if any(register == r and start <= pc <= end for r, start, end in envs):
+                names.add(m.group(3))
+
+    return names
+
+
 def environment_for(path):
     for suffix, exact in EXACT.items():
         if path.endswith(suffix):
@@ -134,6 +196,15 @@ def check(luac, path):
         return 1
 
     allowed = environment_for(path)
+    group = group_of(path)
+
+    if group:
+        root = path[:len(path) - len(next(m for m in group if path.endswith(m)))]
+        allowed |= {"M"}
+        for member in group:
+            allowed |= set_in(luac, root + member)
+            allowed |= environment_for(root + member)
+
     unknown = sorted({m for m in GLOBAL.findall(listing.stdout)} - allowed)
 
     if not unknown:

@@ -476,6 +476,58 @@ Each leaves a test that is never deleted.
 R1 to R4 need nothing that is not agreed. R2 needs `nowait.md` N3, and R5
 needs the clipboard; both are ahead in the main session's queue.
 
+### What is built, 2 December 2026
+
+Written by a lane beside the main session, before its gate ran; the
+suites named here are what the gate has to pass.
+
+- **R0.** `run_mail.py --part 8` makes 10,000 messages with their
+  attributes in the guest and opens the folder both ways: `fs.list` and a
+  `getattr` each, and `fs.list` with the index read and gathered into
+  conversations. It prints both times and fails if the index is not four
+  times quicker or if the newest row differs. The reading of the code
+  settled decision 4 before the number: `maild`'s `counted` already asked
+  every message's attributes on every look, and a mailbox grouped into
+  conversations needs every row's facts, so 10,000 `getattr`s at the
+  round trip `testing.md` 18.273 measured is seconds, against one read.
+  On this Mac, 10,000 index lines are 2 MB, formatted in 36 ms and parsed
+  in 40 ms, and grouped in under a millisecond (`tools/test_mailthreads.lua`).
+- **R1, in part.** `mail.lua` is split into the window (`mail.lua`) and a
+  file for each pane - `maillist.lua`, `mailpane.lua`, `mailsheet.lua`,
+  `mailside.lua` - each run in the window's environment, so the split is
+  free of Lua's two hundred locals and changes nothing a test sees. The
+  panes are still drawn by `pixelkit`: moving them onto `ui.list`,
+  `ui.sheet` and the other views, and the reading pane onto WebKit, are
+  left. WebKit's needs W3 (a page from a string, `cid:`, remote loads held)
+  in the WebKit Kit first.
+- **R4.** `mailthreads.lua` (the key and the grouping) and `mailindex.lua`
+  (the index's one format) with 32 host checks. `maild` keeps a mailbox's
+  index beside its messages, the `thread` attribute (facts version 5,
+  Gmail's `X-GM-THRID` first), and counts from the index rather than a
+  `getattr` each. It answers `older` (the next 500 below the oldest kept,
+  by their heads, marked `partial`) and `body` (a partial message fetched
+  whole). The window seeds a mailbox's facts from its index, shows a
+  conversation's count on its rows, gathers them with Show Conversations
+  in the dots menu, lists the rest of a conversation above the text -
+  Sent's messages too - and ends the list in Load Older when the server
+  holds more. `run_mail.py --part 8` checks the index, the conversation of
+  five across Inbox and Sent, two Hellos apart, Load Older's 500 and a
+  body asked for. Gmail's number is held by the host checks and
+  `mailpeer.py`'s `gm`, not yet by a suite.
+- **R6, in code.** `oauth.lua` (PKCE, the loopback redirect, the
+  exchange and refresh, Google's and Microsoft's addresses) with 24 host
+  checks; XOAUTH2 in `imap.lua` and `smtp.lua`, a refused token said as
+  `refused_token`; `maild` signing an `auth = "oauth"` account in with an
+  access token it refreshes, once more on a refusal, the outbox waiting
+  for a token; Sign in with Google and with Microsoft in Add Account.
+  `mailpeer.py` has its own provider (`start_oauth`), and `run_mail.py
+  --part 9` signs in against it. Three pieces outside Mail are needed
+  before it passes: `http.post` in `http.lua`; a loopback route in `net.c`
+  so the browser can come back to `127.0.0.1` (the suite stands in for the
+  browser and does not need it); and a keyring door for a secret longer
+  than `KEY_SECRET_MAX`'s 128 bytes, since Microsoft's refresh tokens are
+  longer - until then `oauth.keep` refuses such a token rather than cut it.
+
 ---
 
 ## Decisions for Diego

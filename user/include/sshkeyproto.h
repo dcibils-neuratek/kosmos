@@ -69,4 +69,49 @@ struct sshkey_reply {
 _Static_assert(sizeof(struct sshkey_request) == 136, "sshkey_request has no padding");
 _Static_assert(sizeof(struct sshkey_reply) == 184, "sshkey_reply has no padding");
 
+/*
+ * **This computer's key, on the `sshclient` door** (`docs/sshclient.md` T4,
+ * `docs/transfer.md` T2): the key Kosmos signs in to other machines with -
+ * one Ed25519 key, `KEY_KIND_SSH_ID` in the sealed keyring, made on the
+ * first ask. **The keyring is the agent**, as PuTTY's Pageant is: what
+ * comes out is the public half and signatures, and the seed never leaves.
+ * Unlike the host key above it is inside the password's seal, since it is
+ * a power over other machines: a sealed keyring answers SSHID_ERR_LOCKED.
+ *
+ * The same door speaks `keyproto.h` for the passwords Remote Terminal keeps,
+ * `KEY_KIND_SSH`: a request is one or the other by its size and its first
+ * word, which for these is at least SSHID_OP_FIRST.
+ *
+ * SIGN is over what RFC 4252 7 says a `publickey` sign-in signs: the
+ * session id, the user, the service, the key - 32 to 512 bytes. The keyring
+ * does not read it: a signature over anything else would be a signature a
+ * server never asks for.
+ */
+#define SSHID_OP_FIRST   0x100u
+#define SSHID_OP_PUBLIC  0x101u    /* the public half; made if there is none */
+#define SSHID_OP_SIGN    0x102u    /* the signature of `data`, `bytes` long */
+
+#define SSHID_DATA_MAX   512u
+
+struct sshid_request {
+    uint32_t op;
+    uint32_t bytes;                 /* SIGN: how much of `data` */
+    uint8_t  data[SSHID_DATA_MAX];
+};
+
+struct sshid_reply {
+    uint32_t error;                 /* SSHID_ERR_*, 0 when it was done */
+    uint32_t made;                  /* PUBLIC: 1 when the key was made by this ask */
+    uint8_t  key[32];               /* PUBLIC, SIGN: the public half */
+    uint8_t  sig[64];               /* SIGN */
+};
+
+#define SSHID_ERR_BAD_OP  1u
+#define SSHID_ERR_LOCKED  2u        /* sealed until the password is typed */
+#define SSHID_ERR_NO_DISK 3u        /* nowhere to keep a key, so none is made */
+#define SSHID_ERR_DISK    4u        /* it could not be written; nothing changed */
+
+_Static_assert(sizeof(struct sshid_request) == 520, "sshid_request has no padding");
+_Static_assert(sizeof(struct sshid_reply) == 104, "sshid_reply has no padding");
+
 #endif /* KOSMOS_SSHKEYPROTO_H */

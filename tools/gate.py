@@ -652,6 +652,8 @@ SUITES = [
     # changes caught up. Its third is the window (M4): an account added
     # through Add Account, messages read, flagged, deleted and archived.
     Suite("arm-mail", ["python3", "tools/run_mail.py", ARM]),
+    Suite("x86-irc", ["python3", "tools/run_chat.py", X86], x86=True),
+    Suite("x86-transfer", ["python3", "tools/run_transfer.py", X86], x86=True),
     Suite("x86-mail", ["python3", "tools/run_mail.py", X86], x86=True),
     Suite("arm-mail-2", ["python3", "tools/run_mail.py", ARM, "--part", "2"]),
     Suite("x86-mail-2", ["python3", "tools/run_mail.py", X86, "--part", "2"],
@@ -679,6 +681,8 @@ SUITES = [
     Suite("arm-mail-7", ["python3", "tools/run_mail.py", ARM, "--part", "7"]),
     Suite("x86-mail-7", ["python3", "tools/run_mail.py", X86, "--part", "7"],
           x86=True),
+    Suite("x86-mail-8", ["python3", "tools/run_mail.py", X86, "--part", "8"], x86=True),
+    Suite("x86-mail-9", ["python3", "tools/run_mail.py", X86, "--part", "9"], x86=True),
 
     # **smbfs connects, signed and sealed** (`docs/sharing.md` N2 and N4),
     # in one machine on ten Samba peers run as the user on this Mac: 3.1.1
@@ -758,6 +762,7 @@ SUITES = [
     Suite("x86-menus", ["python3", "tools/run_menus.py", X86], x86=True),
     Suite("x86-deskdrive", ["python3", "tools/run_deskdrive.py", X86], x86=True),
     Suite("x86-tracker", ["python3", "tools/run_tracker.py", X86], x86=True),
+    Suite("x86-ask", ["python3", "tools/run_ask.py", X86], x86=True),
     Suite("x86-trackerlist", ["python3", "tools/run_trackerlist.py", X86], x86=True),
     Suite("x86-wallpapers", ["python3", "tools/run_wallpapers.py", X86], x86=True),
     Suite("x86-prefsystem", ["python3", "tools/run_prefsystem.py", X86], x86=True),
@@ -1694,6 +1699,18 @@ def run(suite, lock, started):
 
     suite.took = time.monotonic() - begin
 
+    if suite.code == 0:
+        waited = windows_that_waited(suite.name)
+
+        # Said, and not yet failed: the first measurement (2 December 2026)
+        # found nearly every window shown before its first frame, which is
+        # one cause in the window manager or the kit and not sixty in the
+        # windows. It fails again once that cause is fixed (`nowait.md` N1).
+        if waited:
+            with open(suite.log, "ab") as out:
+                out.write(("\nNOTE: a window waited (docs/nowait.md N1): %s\n"
+                           % "; ".join(waited)).encode())
+
     if suite.code != 0:
         suite.kept = keep_failed(suite)
 
@@ -1707,6 +1724,57 @@ def run(suite, lock, started):
 
 
 FAILED = os.path.join(LOGS, "failed")
+
+
+def suite_serial(suite, name):
+    """Whether `name` in build/gate/serial/ is one of this suite's guests:
+    `<suite>.log` or `<suite>-<n>.log`. Exactly, because a prefix is not a
+    suite - `x86-film-` begins `x86-film-load-1.log` as well."""
+    return re.fullmatch(re.escape(suite) + r"(-\d+)?\.log", name) is not None
+
+
+# **A window that waits fails its suite** (`docs/nowait.md` N1, agreed
+# 2 December 2026). The window manager already says when one did - shown
+# before it had drawn, or not collecting its events - and nothing held a
+# window to it. Read from every guest's serial line the suite kept
+# (`run_screenshot.Guest.close`; a suite with a harness of its own keeps
+# none, and is not held yet).
+WAITED = re.compile(r"wm: (.+?) (shown before it had drawn|is not collecting its events)")
+
+# What a suite makes wait on purpose - a window held to test the window
+# manager's answer to one that waits - by suite, the windows' titles. Only
+# those are let off; any other window in that suite still fails it.
+WAITS_ON_PURPOSE = {
+    "x86-shortcuts": {"Slow"},
+}
+
+
+def windows_that_waited(suite):
+    """The windows that waited in this suite's guests, as "title (what)" -
+    those it makes wait on purpose left out. Empty when none did."""
+    serial = os.path.join(LOGS, "serial")
+    allowed = WAITS_ON_PURPOSE.get(suite, set())
+    out = []
+
+    for name in sorted(os.listdir(serial)) if os.path.isdir(serial) else []:
+        if not suite_serial(suite, name):
+            continue
+
+        try:
+            with open(os.path.join(serial, name), errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+
+        for m in WAITED.finditer(text):
+            title = re.sub(r"^\[[^\]]*\] ", "", m.group(1))
+            what = "shown before drawing" if m.group(2).startswith("shown") else "events not collected"
+            entry = "%s (%s)" % (title, what)
+
+            if title not in allowed and entry not in out:
+                out.append(entry)
+
+    return out
 
 
 def said_starved(suite):
@@ -1747,7 +1815,7 @@ def keep_failed(suite):
     serial = os.path.join(LOGS, "serial")
 
     for name in sorted(os.listdir(serial)) if os.path.isdir(serial) else []:
-        if name == suite.name + ".log" or name.startswith(suite.name + "-"):
+        if suite_serial(suite.name, name):
             try:
                 shutil.copyfile(os.path.join(serial, name),
                                 os.path.join(FAILED, stem + "-serial-" + name))

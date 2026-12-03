@@ -12,6 +12,14 @@ it is sent for the suite to look at; and POP3 over the same Inbox, over TLS
 and plain with STLS, for `pop3.lua`. Enough of each to hold a client to the
 protocol, not a server for anybody to use.
 
+For Mail's rework (`docs/mailrework.md`), all of it off unless a suite asks:
+`peer.fill(box, n)` puts n made-up messages in a mailbox (R0's 10,000);
+`peer.conversation()` a conversation of five across the Inbox and Sent and
+two strangers with one subject (R4); `peer.gm = True` gives every message
+Gmail's `X-GM-THRID`; and `peer.start_oauth()` an OAuth 2 provider of its
+own over HTTPS - `/authorize` and `/token` - whose access tokens IMAP's
+`AUTHENTICATE XOAUTH2` and SMTP's `AUTH XOAUTH2` then take (R6).
+
 As a module, `Peer(work, cert, key)` and `peer.start()`; the suite reads and
 changes `peer.boxes` and `peer.sent` directly. As a program, it serves the
 same mailbox until stopped:
@@ -143,6 +151,10 @@ class Peer:
         self.pop_logins = []        # [(user, ok, secure)]
         self.idle_delivers = True
         self.listeners = []
+        self.gm = False             # X-GM-EXT-1: Gmail's thread numbers
+        self.thrid = {}             # Message-ID -> X-GM-THRID
+        self.oauth = None           # an OAuth provider, by start_oauth()
+        self.sessions = []          # IMAP sessions open, for drop()
 
         for i, (name, use) in enumerate(BOXES):
             self.boxes[name] = Box(name, use, 1000 + i)
@@ -163,6 +175,71 @@ class Peer:
             b.next_uid += 1
             b.messages.append(m)
             return m
+
+    def fill(self, box, n, start=1767225600):
+        """n made-up messages, oldest first, an hour apart from `start`."""
+        with self.lock:
+            for i in range(n):
+                when = time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime(start + i * 3600))
+                data = ("From: Sender %d <sender%d@example.org>\r\n"
+                        "To: %s\r\n"
+                        "Subject: Message number %d\r\n"
+                        "Date: %s\r\n"
+                        "Message-ID: <fill-%d@example.org>\r\n"
+                        "Content-Type: text/plain; charset=utf-8\r\n"
+                        "\r\n"
+                        "This is message %d of %d, made up for a test.\r\n"
+                        % (i % 97, i % 97, self.user, i, when, i, i, n)).encode()
+                self.deliver(box, data, ("\\Seen",) if i % 3 else ())
+
+    # A conversation of five across the Inbox and Sent - a question, Lena's
+    # answer kept in Sent, two replies, and a reply whose References were cut
+    # to its parent alone - and two strangers who chose the same subject.
+    CONVERSATION = [
+        ("INBOX", "Marta <marta@example.org>", "lena@example.com", "Trip in May",
+         "<trip1@example.org>", "", "Shall we go to the coast in May?"),
+        ("Sent", "Lena Moreau <lena@example.com>", "marta@example.org", "Re: Trip in May",
+         "<trip2@example.com>", "<trip1@example.org>", "Yes, the second week."),
+        ("INBOX", "Marta <marta@example.org>", "lena@example.com", "Re: Trip in May",
+         "<trip3@example.org>", "<trip1@example.org> <trip2@example.com>", "Booked the train."),
+        ("INBOX", "Joan <joan@example.net>", "lena@example.com", "Re: Trip in May",
+         "<trip4@example.net>", "<trip1@example.org> <trip2@example.com> <trip3@example.org>",
+         "Can I come too?"),
+        ("INBOX", "Marta <marta@example.org>", "lena@example.com", "Re: Trip in May",
+         "<trip5@example.org>", "<trip4@example.net>", "Of course, Joan."),
+        ("INBOX", "Kim <kim@example.org>", "lena@example.com", "Hello",
+         "<hello1@example.org>", "", "Hello from Kim."),
+        ("INBOX", "Lou <lou@example.net>", "lena@example.com", "Hello",
+         "<hello2@example.net>", "", "Hello from Lou."),
+    ]
+
+    def conversation(self, start=1780000000):
+        with self.lock:
+            for i, (box, frm, to, subject, mid, refs, text) in enumerate(self.CONVERSATION):
+                when = time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime(start + i * 600))
+                head = ("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: %s\r\n"
+                        % (frm, to, subject, when, mid))
+                if refs:
+                    head += "In-Reply-To: %s\r\nReferences: %s\r\n" % (refs.split()[-1], refs)
+                thread = 7001 if "trip" in mid else 7100 + i
+                self.thrid[mid.strip("<>")] = thread
+                self.deliver(box, (head + "\r\n" + text + "\r\n").encode(), ("\\Seen",))
+
+    def thrid_of(self, m):
+        found = re.search(rb"(?im)^Message-ID:\s*<([^>]+)>", m["data"])
+        mid = found.group(1).decode(errors="replace") if found else ""
+        return self.thrid.get(mid, 9000 + m["uid"])
+
+    # -- OAuth 2: a provider of its own ------------------------------------
+
+    def start_oauth(self, port=0):
+        """`/authorize` approves at once and sends the browser back with a
+        code; `/token` exchanges a code (PKCE S256 checked) or a refresh
+        token. `expire()` makes every access token given so far fail, as an
+        hour passing would; `revoke()` takes the refresh tokens back too."""
+        self.oauth = OAuthProvider(self)
+        self.oauth_port = self.listen(port, self.oauth.serve)
+        return self.oauth_port
 
     def find(self, box, subject):
         with self.lock:
@@ -202,6 +279,18 @@ class Peer:
         self.pop_plain_port = self.listen(plain_port, lambda raw: self.pop(raw, False))
         return self.pop_port, self.pop_plain_port
 
+    def drop(self):
+        """Every IMAP connection closed, as a server restarting does: what
+        signs in next signs in afresh."""
+        with self.lock:
+            sessions, self.sessions = self.sessions, []
+        for sess in sessions:
+            try:
+                sess.f.conn.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            sess.f.close()
+
     def stop(self):
         for s in self.listeners:
             s.close()
@@ -236,7 +325,8 @@ class Peer:
                 word = line.split(" ", 1)[0].upper()
 
                 if word in ("EHLO", "HELO"):
-                    extras = ["AUTH PLAIN"] if f.secure else ["STARTTLS"]
+                    auth = "AUTH PLAIN XOAUTH2" if self.oauth else "AUTH PLAIN"
+                    extras = [auth] if f.secure else ["STARTTLS"]
                     for e in ["mailpeer.example.com", "SIZE 35882577"] + extras[:-1]:
                         say("250-" + e)
                     say("250 " + extras[-1])
@@ -247,6 +337,18 @@ class Peer:
                     parts = line.split()
                     if not f.secure:
                         say("530 STARTTLS first")
+                        continue
+                    if len(parts) > 1 and parts[1].upper() == "XOAUTH2" and self.oauth:
+                        blob = base64.b64decode(parts[2]) if len(parts) > 2 else b""
+                        who, ok = self.oauth.check_xoauth2(blob)
+                        self.logins.append((who, ok, "xoauth2"))
+                        if ok:
+                            user = who
+                            say("235 2.7.0 accepted")
+                        else:
+                            say("334 " + base64.b64encode(b'{"status":"401","schemes":"Bearer"}').decode())
+                            f.line()
+                            say("535 5.7.8 the token was not taken")
                         continue
                     blob = base64.b64decode(parts[2]) if len(parts) > 2 else b""
                     fields = blob.split(b"\0")
@@ -525,13 +627,17 @@ class Session:
     def __init__(self, peer, conn):
         self.peer, self.f = peer, Lines(conn)
         self.user, self.box, self.condstore = None, None, False
+        with peer.lock:
+            peer.sessions.append(self)
 
     def say(self, text):
         self.f.write((text + "\r\n").encode())
 
     def caps(self):
         return ("IMAP4rev1 IDLE UIDPLUS MOVE SPECIAL-USE CONDSTORE ENABLE"
-                + ("" if self.user else " AUTH=PLAIN"))
+                + (" X-GM-EXT-1" if self.peer.gm else "")
+                + ("" if self.user else " AUTH=PLAIN")
+                + (" AUTH=XOAUTH2 SASL-IR" if self.peer.oauth and not self.user else ""))
 
     def read_command(self):
         """A command's line with its literals put in as quoted text."""
@@ -571,7 +677,8 @@ class Session:
                 if handler is None:
                     self.say(tag + " BAD unknown command")
                     continue
-                if cmd not in ("CAPABILITY", "LOGIN", "LOGOUT", "NOOP") and not self.user:
+                if cmd not in ("CAPABILITY", "LOGIN", "AUTHENTICATE", "LOGOUT", "NOOP") \
+                        and not self.user:
                     self.say(tag + " NO sign in first")
                     continue
                 with self.peer.lock:
@@ -609,6 +716,33 @@ class Session:
             self.say(tag + " NO [AUTHENTICATIONFAILED] those are not the right name and password")
             return
         self.user = user
+        self.say(tag + " OK [CAPABILITY %s] signed in" % self.caps())
+
+    def c_AUTHENTICATE(self, tag, args):
+        t = args.split()
+        if not t or t[0].upper() != "XOAUTH2" or not self.peer.oauth:
+            self.say(tag + " NO [CANNOT] not a mechanism this server has")
+            return
+        if len(t) > 1:
+            blob = t[1]
+        else:
+            self.say("+ ")
+            blob = self.f.line() or ""
+        try:
+            raw = base64.b64decode(blob)
+        except ValueError:
+            raw = b""
+        who, ok = self.peer.oauth.check_xoauth2(raw)
+        self.peer.logins.append((who, ok, "xoauth2"))
+        if not ok:
+            # RFC 7628: the error as a continuation, answered by an empty
+            # line, and only then the NO.
+            self.say("+ " + base64.b64encode(
+                b'{"status":"401","schemes":"Bearer","scope":"https://mail.google.com/"}').decode())
+            self.f.line()
+            self.say(tag + " NO [AUTHENTICATIONFAILED] the token was not taken")
+            return
+        self.user = who
         self.say(tag + " OK [CAPABILITY %s] signed in" % self.caps())
 
     def c_ENABLE(self, tag, args):
@@ -660,8 +794,15 @@ class Session:
             parts.append("MODSEQ (%d)" % m["modseq"])
         if "RFC822.SIZE" in items:
             parts.append("RFC822.SIZE %d" % len(m["data"]))
+        if "X-GM-THRID" in items and self.peer.gm:
+            parts.append("X-GM-THRID %d" % self.peer.thrid_of(m))
         head = "* %d FETCH (%s" % (seq, " ".join(parts))
-        if body:
+        if "BODY.PEEK[HEADER]" in items and not body:
+            data = m["data"]
+            end = data.find(b"\r\n\r\n")
+            data = data[:end + 4] if end >= 0 else data
+            self.f.write((head + " BODY[HEADER] {%d}\r\n" % len(data)).encode() + data + b")\r\n")
+        elif body:
             self.f.write((head + " BODY[] {%d}\r\n" % len(m["data"])).encode()
                          + m["data"] + b")\r\n")
         else:
@@ -808,6 +949,138 @@ class Session:
         if line is None:
             return False
         self.say(tag + " OK IDLE done" if line.upper() == "DONE" else tag + " BAD expected DONE")
+
+
+class OAuthProvider:
+    """An OAuth 2 provider for the suite, over HTTPS with the peer's
+    certificate: `/authorize` and `/token`, as Google's and Microsoft's
+    are shaped (RFC 6749, RFC 7636). Never anybody's account."""
+
+    CLIENT = "kosmos-test-client"
+
+    def __init__(self, peer):
+        self.peer = peer
+        self.codes = {}             # code -> (challenge, redirect, user)
+        self.access = {}            # token -> user
+        self.refresh = {}           # token -> user
+        self.given = []             # [(grant, ok)]
+        self.count = 0
+
+    def token(self, kind):
+        self.count += 1
+        return "%s-%d-%s" % (kind, self.count, os.urandom(6).hex())
+
+    def expire(self):
+        with self.peer.lock:
+            self.access.clear()
+
+    def revoke(self):
+        with self.peer.lock:
+            self.access.clear()
+            self.refresh.clear()
+
+    def check_xoauth2(self, raw):
+        fields = raw.split(b"\1")
+        user, bearer = "", ""
+        for f in fields:
+            if f.startswith(b"user="):
+                user = f[5:].decode(errors="replace")
+            elif f.startswith(b"auth=Bearer "):
+                bearer = f[12:].decode(errors="replace")
+        with self.peer.lock:
+            return user, bool(bearer) and self.access.get(bearer) == user
+
+    def serve(self, raw):
+        try:
+            conn = self.peer.context.wrap_socket(raw, server_side=True)
+        except (ssl.SSLError, OSError):
+            raw.close()
+            return
+        f = Lines(conn)
+        try:
+            line = f.line()
+            if not line:
+                return
+            method, target = (line.split(" ") + ["", ""])[:2]
+            length = 0
+            while True:
+                h = f.line()
+                if h is None:
+                    return
+                if h == "":
+                    break
+                name, _, value = h.partition(":")
+                if name.strip().lower() == "content-length":
+                    length = int(value.strip() or "0")
+            body = f.bytes(length).decode(errors="replace") if length else ""
+            path, _, query = target.partition("?")
+            status, head, out = self.answer(method, path, query, body)
+            data = out.encode()
+            f.write(("HTTP/1.1 %s\r\n%sContent-Length: %d\r\nConnection: close\r\n\r\n"
+                     % (status, "".join("%s: %s\r\n" % kv for kv in head), len(data))).encode() + data)
+        except (OSError, ssl.SSLError, ValueError):
+            pass
+        finally:
+            f.close()
+
+    @staticmethod
+    def form(text):
+        from urllib.parse import parse_qs
+        return {k: v[0] for k, v in parse_qs(text, keep_blank_values=True).items()}
+
+    def answer(self, method, path, query, body):
+        import hashlib
+        import json
+        from urllib.parse import urlencode
+
+        def js(status, obj):
+            return status, [("Content-Type", "application/json")], json.dumps(obj)
+
+        if path == "/authorize" and method == "GET":
+            q = self.form(query)
+            if q.get("client_id") != self.CLIENT or q.get("code_challenge_method") != "S256":
+                return "400 Bad Request", [], "not a sign-in this provider takes"
+            code = self.token("code")
+            with self.peer.lock:
+                self.codes[code] = (q.get("code_challenge", ""), q.get("redirect_uri", ""),
+                                    q.get("login_hint") or self.peer.user)
+            back = q.get("redirect_uri", "") + "?" + urlencode({"code": code, "state": q.get("state", "")})
+            return "302 Found", [("Location", back)], ""
+
+        if path == "/token" and method == "POST":
+            q = self.form(body)
+            grant = q.get("grant_type")
+            if q.get("client_id") != self.CLIENT:
+                return js("401 Unauthorized", {"error": "invalid_client"})
+            with self.peer.lock:
+                if grant == "authorization_code":
+                    c = self.codes.pop(q.get("code", ""), None)
+                    verifier = q.get("code_verifier", "").encode()
+                    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier).digest()).rstrip(b"=").decode()
+                    ok = c is not None and c[0] == challenge and c[1] == q.get("redirect_uri")
+                    self.given.append((grant, ok))
+                    if not ok:
+                        return js("400 Bad Request", {"error": "invalid_grant",
+                                                      "error_description": "that code is not one"})
+                    user = c[2]
+                    refresh = self.token("refresh")
+                    self.refresh[refresh] = user
+                elif grant == "refresh_token":
+                    refresh = q.get("refresh_token", "")
+                    user = self.refresh.get(refresh)
+                    self.given.append((grant, user is not None))
+                    if user is None:
+                        return js("400 Bad Request", {"error": "invalid_grant",
+                                                      "error_description": "the token was taken back"})
+                else:
+                    return js("400 Bad Request", {"error": "unsupported_grant_type"})
+                access = self.token("access")
+                self.access[access] = user
+            return js("200 OK", {"access_token": access, "refresh_token": refresh,
+                                 "expires_in": 3599, "token_type": "Bearer",
+                                 "scope": "https://mail.google.com/"})
+
+        return "404 Not Found", [], "nothing here"
 
 
 def main():
