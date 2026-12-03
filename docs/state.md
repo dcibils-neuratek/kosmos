@@ -7,9 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-03, at 0.12.216. Pushed to 0.12.209 (the AArch64
-release); 0.12.210 to 0.12.216 are committed on `main` and go out with
-`make prepush`.
+Last updated: 2026-12-03, at 0.12.217, pushed.
 
 ---
 
@@ -63,6 +61,11 @@ each row and its addresses, and Mail's long tokens and loopback redirect
 (its HTML on WebKit), R5, R7 and R8 - several sessions, a step each.
 Chat's server of our own (C5) and registering Mail with Google and
 Microsoft are Diego's. The small loose ends are in the roadmap.
+
+**After the Mac was restarted** (0.12.217, `testing.md` 18.1123): the
+Rosetta suites run again. The gate puts Homebrew's tools first, a closed
+window no longer stays in a process's `/Running` listing, and `x86-sites`
+runs at 1 GB as JetSki's suites do. 0.12.210 to 0.12.217 pushed.
 
 
 **The review before 0.12.0 is done** (`docs/cleanup.md`; Diego, 18

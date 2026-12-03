@@ -3811,7 +3811,13 @@ local function new_namespace()
     local seen, names = {}, {}
 
     for _, m in ipairs(mounts) do
-      if m.key ~= fold(path) and m.key:sub(1, #prefix) == fold(prefix) then
+      -- Not a name a registry was asked for (`lookup_into`): the registry's
+      -- own list already says each live one, and a name looked up once and
+      -- since gone stayed in `/Running`'s listing until a request through it
+      -- failed - after Cancel closed the Open panel, for as long as nobody
+      -- asked it anything (`testing.md` 18.1123).
+      if m.key ~= fold(path) and m.key:sub(1, #prefix) == fold(prefix)
+         and not looked_up[m.key] then
         local child = m.prefix:sub(#prefix + 1):match("^([^/]+)")
 
         if child and not seen[fold(child)] then

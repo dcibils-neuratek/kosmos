@@ -57,6 +57,16 @@ import time
 
 import scratch
 
+# **Homebrew's tools ahead of the system's** (3 December 2026). After a
+# restart the Claude app's shell started with /usr/bin first, so `openssl`
+# was macOS's LibreSSL 3.3, which has no `-not_before`, and every suite
+# that makes certificates failed in its first second. The suites name
+# their tools by name, so the order is set here, once, for all of them.
+for _bin in ("/usr/local/bin", "/opt/homebrew/bin"):
+    if os.path.isdir(_bin):
+        _rest = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d and d != _bin]
+        os.environ["PATH"] = os.pathsep.join([_bin] + _rest)
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOGS = os.path.join(ROOT, "build", "gate")
 

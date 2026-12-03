@@ -209,7 +209,11 @@ def main():
 
     import run_screenshot as R                               # noqa: E402 - after the disk
     board = "X86_ARGS" if R.machine(IMAGE) == "x86_64" else "QEMU_ARGS"
-    setattr(R, board, getattr(R, board) + [
+    # **1 GB, as JetSki's suites have** (`testing.md` 18.1123): the UI
+    # process is a 189 MB image read into memory, and a web process a page
+    # beside it. At 512 MB WebKit said 96% of the machine was in use by the
+    # fourth page, and the eighth found no room past the reserve.
+    setattr(R, board, [("1G" if a == "512M" else a) for a in getattr(R, board)] + [
         "-netdev", "user,id=net0", "-device", R.device(IMAGE, "net") + ",netdev=net0"])
 
     guest = R.Guest(IMAGE, 400)

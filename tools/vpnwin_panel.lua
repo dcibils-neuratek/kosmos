@@ -17,10 +17,9 @@ if not panel then
   return
 end
 
--- A press that closes its own window is not answered: the endpoint goes
--- with the window before the reply does, so the press says it failed
--- (`roadmap.md`, *A press that closes its window*). What counts is that
--- the panel is gone after it.
+-- A press that closes its own window is answered, and the window closes
+-- after the reply (`testing.md` 18.1123). What counts is that the panel is
+-- gone after it.
 local _, no = panel:press("Cancel")
 local gone = false
 

@@ -47221,3 +47221,47 @@ Mail's rework and Chat's server of our own:
   wrong pitch, a mouse gap of 58 ms against 50 and displays drawn late,
   and passed when run again (Music alone, at 997.00 Hz). Transfer's
   window was the kit's fault above, and passes with it fixed.
+
+## 18.1123 After the restart: the suites' OpenSSL, and a closed window still listed
+
+Diego restarted the Mac on 3 December so the Rosetta suites could run
+again. The first `make prepush` after it failed 23 suites in their first
+second, and the two kit changes of 0.12.216 turned out to need a third.
+
+- **The suites' OpenSSL.** After the restart the Claude app's shell had
+  `/usr/bin` ahead of Homebrew, so `openssl` was macOS's LibreSSL 3.3.6.
+  It has no `-not_before`, and every suite that makes certificates
+  (`run_tls.pki`) failed at once. The suites name their tools by name, so
+  `tools/gate.py` now puts Homebrew's `bin` first for all of them.
+- **A closed window still listed in `/Running`.** `x86-vpnwin` hung
+  after 0.12.216's change to `ui.lua`, where a window closed by the
+  request it is answering keeps its endpoint until the reply has gone.
+  The Open panel's Cancel was now answered, and the panel still listed
+  afterwards. The cause was in the namespace. A name looked up in a
+  registry is mounted in the asking process (`lookup_into`), and listing
+  `/Running` added every name mounted under it. A looked-up mount is
+  dropped only when a request through it fails (`forget_if_gone`).
+  Before 0.12.216 the press failed and dropped it. Now the press worked,
+  and the dead name stayed in that process's listing for as long as
+  nobody asked it anything. `mounted_under` leaves looked-up names out:
+  the registry's own list already has every live one.
+  - **Control**: the kit's change without the namespace's. `vpnwin`
+    fails, the probe reporting the panel still listed (its `/Running`:
+    the panel, Deskbar, Network, Tracker, llm, wm). With both, 17 checks
+    in 16 s.
+  - The roadmap's *A press that closes its window* is done, and
+    `vpnwin_panel.lua` says the press is answered.
+- **`x86-sites` out of memory.** It was put among the Rosetta suites
+  before the restart and was not one: it still failed after it. The guest
+  had 512 MB and the UI process is a 189 MB image read into memory, with
+  a web process for each page beside it. By the fourth page WebKit said
+  96% of the machine was in use, and the eighth found no room past the
+  reserve, so the next connection failed (curl's 7) and the test program
+  died. It last passed at 0.12.210, and what grew since is the image.
+  JetSki's suites and `x86-padlock` already run at 1 GB. `run_sites.py`
+  does now too: 8 pages in 21 s.
+- `x86-usb-3` and `x86-film` failed under load beside the gate (sound
+  starved, a film 2% fast by its own clock) and pass alone.
+- **The gate**: `make prepush`'s suites, 202 of 203. `x86-cafesa3d-2`
+  failed one check under load (a plane opened again, 126232 pixels off)
+  and passed alone, 60 of 60.
