@@ -348,7 +348,13 @@ def main():
         deadline = time.monotonic() + 300
         told, asked, probe = "", 0.0, None
 
-        while ("tile: " not in guest.seen and "tile: " not in told
+        # **A line of `tile`'s own**, at its start and with a number: "tile: "
+        # anywhere ended this wait at once, since System Monitor says "no GPU
+        # tile: no GPU this driver knows" (`testing.md` 18.1123).
+        said_tile = re.compile(r"^(?:\[[\d.]+\]\s*)?tile: \d", re.M)
+
+        while (not said_tile.search(guest.seen.replace("\r", ""))
+               and not said_tile.search(told)
                and time.monotonic() < deadline):
             time.sleep(1.0)
             guest._read_available()

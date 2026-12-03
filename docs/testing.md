@@ -47265,3 +47265,8 @@ second, and the two kit changes of 0.12.216 turned out to need a third.
 - **The gate**: `make prepush`'s suites, 202 of 203. `x86-cafesa3d-2`
   failed one check under load (a plane opened again, 126232 pixels off)
   and passed alone, 60 of 60.
+- **`make shot` stopped on "tile did not arrange all 25 windows".**
+  `run_gallery.py` waited until the guest had said `tile: ` anywhere, and
+  System Monitor now prints "no GPU tile:" while it opens, so the wait
+  ended before `tile` had run. It waits for a line that begins `tile: `
+  and a number, and the pictures were taken (0.12.218).
