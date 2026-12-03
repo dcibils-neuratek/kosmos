@@ -10397,8 +10397,11 @@ local function serve_properties(self)
 
     if not req then return changed end
 
-    local reply, wrote = self:property_reply(req)
+    self.answering = true
+    local done, reply, wrote = pcall(self.property_reply, self, req)
+    self.answering = false
 
+    if not done then reply = { ok = false, error = tostring(reply) } end
     if wrote then changed = true end
 
     -- **Answered, always.** A reply that does not fit in a message raises,
@@ -10407,6 +10410,13 @@ local function serve_properties(self)
     -- for good. So it is told why instead.
     if not pcall(sys.reply, who, reply) then
       pcall(sys.reply, who, { ok = false, error = "the answer does not fit in one message" })
+    end
+
+    -- And a window that request closed lets its endpoint go now.
+    if self.close_control then
+      self.close_control = nil
+      sys.destroy(self.control)
+      self.control = nil
     end
   end
 
@@ -10700,8 +10710,16 @@ function window:close()
   if self.control then
     fs.answer_here("/Running/" .. self.name, nil)
     fs.send("/Running", { type = "unregister", name = self.name })
-    sys.destroy(self.control)
-    self.control = nil
+
+    -- **Closed by the request being answered** - an automation pressing
+    -- Cancel - the endpoint stays until the answer has gone: destroyed
+    -- here, the caller heard "no such path" for a press that worked.
+    if self.answering then
+      self.close_control = true
+    else
+      sys.destroy(self.control)
+      self.control = nil
+    end
   end
 end
 

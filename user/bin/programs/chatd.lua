@@ -97,7 +97,7 @@ local HOME = "/Home/Chat"
 local WANT = { "cap-notify", "sasl", "server-time", "message-tags", "batch",
                "echo-message", "away-notify", "account-notify", "extended-join",
                "multi-prefix", "chghost", "setname", "invite-notify",
-               "standard-replies" }
+               "standard-replies", "draft/chathistory" }
 
 -- How long without a word before asking (PING), and before giving up.
 local QUIET_ASK_S, QUIET_GIVE_UP_S = 90, 180
@@ -315,14 +315,109 @@ banner = function(n, conv, ev)
   if not id then note(n, "no banner: " .. tostring(why)) end
 end
 
+--------------------------------------------------------------------------
+-- What was missed (`docs/irc.md` C6), by IRCv3's draft/chathistory.
+--
+-- Each channel remembers when its last line was said, and the lines said
+-- in that second; joining it again asks the server for what came after
+-- (`CHATHISTORY AFTER`). After a restart that time is read from the end of
+-- the conversation's history file. The server's times are finer than a
+-- second and the file's are not, so the lines of the last second are what
+-- keeps one already kept from coming twice. What arrives is kept and
+-- counted as unread, and says no banner: a dozen banners for a channel
+-- that talked overnight would be noise.
+--------------------------------------------------------------------------
+
+local TAIL = 8192               -- of a history file, read for its last time
+local tail_region = nil
+
+local function seen_line(conv, time, key)
+  if not conv.last_seen or time > conv.last_seen then
+    conv.last_seen, conv.seen_lines = time, {}
+  end
+
+  if time == conv.last_seen then conv.seen_lines[key] = true end
+end
+
+-- When the last line kept of `conv` was said: what this run heard, or
+-- the history file's last lines.
+local function last_kept(n, conv)
+  if conv.last_seen then return conv.last_seen end
+
+  local path = n.dir .. "/" .. file_name(conv.name) .. ".chat"
+  local a = fs.getattr(path)
+
+  if not a or not a.size or a.size == 0 then return nil end
+
+  tail_region = tail_region or regions.unmapped(TAIL)
+
+  if not tail_region then return nil end
+
+  local want = math.min(a.size, TAIL)
+  local got = fs.read_into(path, tail_region.cap, a.size - want, want)
+
+  if type(got) ~= "number" or got <= 0 then return nil end
+
+  -- The first line may be cut; its time is then too small, and `seen_line`
+  -- keeps the largest.
+  for line in sys.region_read(tail_region.cap, 0, got):gmatch("[^\n]+") do
+    local t, kind, rest = line:match("^(%d+)\t([^\t]*)\t(.*)$")
+
+    if t and (kind == "message" or kind == "action" or kind == "notice") then
+      seen_line(conv, tonumber(t), kind .. "\t" .. rest)
+    end
+  end
+
+  return conv.last_seen
+end
+
+-- Seconds since 1970 as IRCv3 writes a time.
+local function iso_time(t)
+  local days, secs = t // 86400, t % 86400
+  local z = days + 719468
+  local era = (z >= 0 and z or z - 146096) // 146097
+  local doe = z - era * 146097
+  local yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+  local doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+  local mp = (5 * doy + 2) // 153
+  local d = doy - (153 * mp + 2) // 5 + 1
+  local m = mp < 10 and mp + 3 or mp - 9
+  local y = yoe + era * 400 + (m <= 2 and 1 or 0)
+
+  return ("%04d-%02d-%02dT%02d:%02d:%02d.000Z"):format(y, m, d, secs // 3600,
+                                                      secs % 3600 // 60, secs % 60)
+end
+
 -- An event: kept in memory, appended to its conversation's file, and the
 -- watchers told. `mine` is a line this machine sent.
 local function event(n, conv, kind, who, text, opts)
   opts = opts or {}
+
+  local time = opts.time or now_epoch()
+  local said_kind = kind == "message" or kind == "action" or kind == "notice"
+
+  -- A line the server plays back that this machine kept already is not
+  -- kept twice (`missed`, below).
+  if said_kind and conv.kind == "channel" then
+    local key = ("%s\t%s\t%s"):format(kind, escape_field(who), escape_field(text))
+
+    if opts.replayed and conv.last_seen
+       and (time < conv.last_seen or (time == conv.last_seen and conv.seen_lines[key])) then
+      return nil
+    end
+
+    seen_line(conv, time, key)
+  end
+
   seq = seq + 1
 
   local ev = { seq = seq, net = n.name, conv = conv.id, kind = kind, who = who,
-               text = text, time = opts.time or now_epoch(), mine = opts.mine or nil }
+               text = text, time = time, mine = opts.mine or nil }
+
+  if opts.replayed then
+    n.replayed = (n.replayed or 0) + 1
+    ev.replayed = true            -- said before: `autod` fires on none of these
+  end
 
   if not opts.mine and (kind == "message" or kind == "action" or kind == "notice")
      and conv.kind ~= "server" then
@@ -576,6 +671,7 @@ local function register(n)
   -- said is not this one's (the window drew a lock that was not there).
   n.sasl_state, n.signed_in, n.account = nil, false, nil
   n.caps_asked = false
+  n.batches = {}
   send_now(n, "CAP", "LS", "302")
   try_nick(n)
   send_now(n, "USER", c.user or c.nick, "0", "*", c.realname or c.nick)
@@ -804,6 +900,11 @@ handlers["JOIN"] = function(n, m)
   if fold(n, m.nick or "") == fold(n, n.me or "") then
     c.joined, c.wanted, c.people = true, true, {}
     keep_channels(n)
+
+    -- What was said while this machine was away (C6).
+    local since = n.caps["draft/chathistory"] and last_kept(n, c)
+
+    if since then send(n, "CHATHISTORY", "AFTER", c.name, "timestamp=" .. iso_time(since), "100") end
   end
 
   add_person(n, c, m.nick)
@@ -1002,10 +1103,13 @@ local function said(n, m, kind)
   end
 
   local cmd, arg = irc.ctcp(text)
+  local batch = m.tags and m.tags.batch
+  local replayed = batch ~= nil and n.batches ~= nil and n.batches[batch] == "chathistory"
 
   if cmd then
     if cmd == "ACTION" and kind == "message" then
-      event(n, where, "action", from, arg, { time = time_of(m), mine = mine })
+      event(n, where, "action", from, arg, { time = time_of(m), mine = mine,
+                                             replayed = replayed, no_banner = replayed })
     elseif cmd == "PING" and kind == "message" and not mine then
       -- Only PING is answered; nothing else says what this machine is.
       send(n, "NOTICE", from, "\1PING " .. arg .. "\1")
@@ -1014,7 +1118,31 @@ local function said(n, m, kind)
     return
   end
 
-  event(n, where, kind, from, text, { time = time_of(m), mine = mine })
+  event(n, where, kind, from, text, { time = time_of(m), mine = mine,
+                                      replayed = replayed, no_banner = replayed })
+end
+
+-- A batch opened and closed (IRCv3 batch): only chathistory's is told
+-- apart, so its lines are kept as missed ones (C6).
+handlers["BATCH"] = function(n, m)
+  local ref = m.params[1] or ""
+  local id = ref:sub(2)
+
+  n.batches = n.batches or {}
+
+  if ref:sub(1, 1) == "+" then
+    n.batches[id] = m.params[2]
+
+    if m.params[2] == "chathistory" then
+      n.replayed, n.replay_of = 0, m.params[3]
+    end
+  elseif ref:sub(1, 1) == "-" then
+    if n.batches[id] == "chathistory" then
+      note(n, ("missed in %s, played back: %d"):format(tostring(n.replay_of or "?"), n.replayed or 0))
+    end
+
+    n.batches[id] = nil
+  end
 end
 
 handlers["PRIVMSG"] = function(n, m) said(n, m, "message") end

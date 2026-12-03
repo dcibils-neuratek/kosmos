@@ -275,6 +275,40 @@ def main():
                 type_keys("exit\n")
                 K.wait_line(guest, r"terminal: lines again, after a grid", mark, 30)
 
+        # `scp` (`docs/transfer.md` T8): a file up to the guest's own sshd
+        # and down again, through the file server and `cp --job`; the server
+        # is known by now, so only the password is asked.
+        if kept and not control:
+            payload = bytes(range(256)) * 1200 + b"scp's end"
+            session.put(payload, "/Home/scp-up.bin")
+
+            def scp(words, result):
+                mark = len(guest.seen)
+                terminal("scp -P %d %s" % (sshp, words), mark)
+                time.sleep(5)
+                type_keys(PASSWORD + "\n")
+                got = None
+                for _ in range(60):
+                    time.sleep(1)
+                    try:
+                        got = session.get(result)
+                    except IOError:
+                        got = None
+                    if got is not None and len(got) == len(payload):
+                        break
+                return got, mark
+
+            up, mark = scp("/Home/scp-up.bin %s@10.0.2.2:scp-there.bin" % user, "/Home/scp-there.bin")
+            check(up == payload, "scp did not copy a file up whole: %r bytes"
+                  % (None if up is None else len(up)), guest.seen[mark:][-2000:])
+            # Into /Home: a copy job writes `.part` a piece at a time, which
+            # /Temporary's ramfs has no request for (roadmap).
+            session.run("mkdir /Home/scp-down")
+            down, mark = scp("%s@10.0.2.2:/Home/scp-there.bin /Home/scp-down" % user,
+                             "/Home/scp-down/scp-there.bin")
+            check(down == payload, "scp did not copy a file down whole: %r bytes"
+                  % (None if down is None else len(down)), guest.seen[mark:][-2000:])
+
         if " died: " in guest.seen:
             at = guest.seen.find(" died: ")
             check(False, "something died: " + guest.seen[at - 80:at + 400])
@@ -293,7 +327,7 @@ def main():
     print("PASS: %d checks on ssh, the client (a grid in the Terminal; the server's key "
           "asked about and kept; the password; hello at the far prompt; exit; a known "
           "server not asked about; a changed key refused; this computer's key "
-          "printed by ssh --key and signed in with)" % checks)
+          "printed by ssh --key and signed in with; scp up and down)" % checks)
     return 0
 
 

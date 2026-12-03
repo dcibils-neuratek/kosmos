@@ -657,8 +657,11 @@ show_host_sheet = function(h, was)
 
     if colours == schemes[1] then colours = "" end
 
+    -- The protocol is not this sheet's to change: a host Transfer reaches
+    -- by FTP stays one (`remotehosts.lua`), and a new one is SFTP's.
     local new = {
-      name = fields.name.text, address = fields.address.text, port = fields.port.text,
+      name = fields.name.text, protocol = h.protocol,
+      address = fields.address.text, port = fields.port.text,
       user = fields.user.text, command = fields.command.text, colours = colours,
       backspace = fields.backspace.on == 2 and "control-h" or "delete",
       sign_in = fields.sign_in.on == 2 and "key" or "password",

@@ -42,7 +42,9 @@ elseif verb == "keep" and words[4] then
 
   print(e and ("mailpass: kept, entry %d"):format(e.id) or ("mailpass: " .. tostring(why)))
 elseif verb == "check" and words[4] then
-  local kept, why = fs.mail_password(words[2], words[3])
+  -- Through the long shape, which answers for a password as for a token
+  -- longer than a password's 128 bytes (`docs/mailrework.md` R6).
+  local kept, why = fs.mail_token(words[2], words[3])
 
   if not kept then
     print("mailpass: " .. tostring(why))

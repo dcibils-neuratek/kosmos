@@ -31,10 +31,9 @@
 --     before the password is typed (decision 5).
 --   - **Saved servers** are the hosts Remote Terminal keeps
 --     (`remotehosts.lua`, one file each in `/Home/Settings/Hosts`): a host
---     saved here is one there, and the other way round. Which protocol a
---     host is used with here is this window's own, kept by
---     the settings kit as "transfer"; a host it has never been told about is
---     SFTP. No password is kept anywhere.
+--     saved here is one there, and the other way round, the protocol it is
+--     reached by among its fields; a host saved before that field is SFTP.
+--     No password is kept anywhere.
 --
 -- **Nothing waits in a paint or a click.** Every listing, probe, sign-in
 -- and question to `/Network` is asked on the window's worker (`win:ask`,
@@ -63,13 +62,9 @@ local PANE_Y = L.head + 10
 local PANE_H = 420
 local COPIES_Y = PANE_Y + PANE_H + 12
 local JOBS = "/Temporary/transfer"
--- Which protocol each saved host goes by, kept through the settings kit
--- (`prefs.lua`), under "transfer".
-local prefs = use("/Kosmos/Libraries/prefs.lua")
 local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 local TICK = (sys.info() or {}).tick_hz or 250
-local PORTS = { sftp = 22, ftp = 21, ftps = 990 }
-local WORDS = { sftp = "SFTP", ftp = "FTP", ftps = "FTPS" }
+local WORDS = remotehosts.WORDS
 
 local win, err = ui.window{ title = "Transfer", w = W, h = H, x = 100, y = 50, header = true }
 
@@ -134,15 +129,9 @@ end
 
 -- Its place under /Network: the name it was typed by, or that name told
 -- apart by its protocol or its address when another has it (smbfs's
--- `server_label`).
+-- `server_label`, read by `remotehosts.label`).
 if st == "connected" then
-  for _, n in ipairs(fs.list("/Network") or {}) do
-    if n == a.host or n == a.host .. " (" .. a.word .. ")"
-       or n == a.host .. " (" .. a.bare .. ")" then
-      out.label = n
-      break
-    end
-  end
+  out.label = use("/Kosmos/Libraries/remotehosts.lua").label(a.host, fs.list("/Network"))
 end
 
 return out
@@ -168,7 +157,7 @@ return { there = fs.getattr(a.to), coming = fs.getattr(a.from) }
 -- What the window knows.
 --------------------------------------------------------------------------
 
-local server = nil      -- the one connected: { scheme, host, port, user, address,
+local server = nil      -- the one connected: { protocol, host, port, user, address,
                         -- label, root, encrypted, name }
 local sheet = nil       -- the sheet up, if any
 local jobs = {}         -- the copies, in the order they were asked for
@@ -180,88 +169,17 @@ local function hex(bytes)
   return (tostring(bytes or ""):gsub(".", function(c) return ("%02x"):format(c:byte()) end))
 end
 
-local function unhex(h)
-  return (h:gsub("%x%x", function(two) return string.char(tonumber(two, 16)) end))
-end
+-- An address as typed, what smbfs is handed, and what a server's key is
+-- kept under: `remotehosts.lua`'s, so Connect to Server reads an address
+-- the same way (`parse_url`, `url`, `key_name`).
+local function parse(text, user) return remotehosts.parse_url(text, user) end
+local address_of = remotehosts.url
 
--- Which protocol each saved host is used with here.
-local function saved()
-  return (prefs.read("transfer"))
-end
+local function known_name(h) return remotehosts.key_name(h, knownhosts) end
 
-local function protocol_of(name)
-  local p = saved().protocols
-
-  return type(p) == "table" and WORDS[p[name]] and p[name] or "sftp"
-end
-
-local function remember_protocol(name, scheme)
-  local p = saved()
-
-  p.protocols = type(p.protocols) == "table" and p.protocols or {}
-  p.protocols[name] = scheme
-  prefs.write("transfer", p)
-end
-
---
--- **An address as typed**: `sftp://diego@m700:2222`, `ftps://files.org`,
--- `ftp://anonymous@mirror`, `diego@m700` (SFTP). The scheme, the user,
--- the host and the port, or nil and why.
---
-local function parse(text, user)
-  text = tostring(text or ""):match("^%s*(.-)%s*$")
-
-  local scheme, rest = text:match("^(%a+)://(.*)$")
-
-  scheme = scheme and scheme:lower() or "sftp"
-  rest = rest or text
-
-  if not WORDS[scheme] then
-    return nil, ("%s:// is not a protocol Transfer speaks: sftp://, ftps:// or ftp://"):format(scheme)
-  end
-
-  rest = rest:gsub("/+$", "")
-
-  local h, why = remotehosts.parse(rest)
-
-  if not h then return nil, why end
-
-  -- `remotehosts` says 22 when no port was typed; the scheme decides here.
-  if not rest:match(":%d+$") then h.port = PORTS[scheme] end
-
-  h.scheme = scheme
-  h.user = (h.user and h.user ~= "") and h.user or ((user and user ~= "") and user or nil)
-  return h
-end
-
--- The address smbfs is handed: the scheme, the host and a port when it is
--- not the scheme's own.
-local function address_of(h)
-  local where = h.address
-
-  if where:find(":", 1, true) then where = "[" .. where .. "]" end
-  if h.port ~= PORTS[h.scheme] then where = where .. ":" .. h.port end
-
-  return h.scheme .. "://" .. where
-end
-
--- What a server's key is kept under in `known_hosts`: SSH's as `ssh` keeps
--- it, `host:port`; a certificate's with its scheme in front, so `ssh` never
--- mistakes one for a host key.
-local function known_name(h)
-  if h.scheme == "sftp" then return knownhosts.name(h.address, h.port) end
-
-  return "ftps://" .. knownhosts.name(h.address, h.port)
-end
-
--- A kept key as a person reads it: SSH's as `ssh` prints it, a certificate's
--- as smbfs prints it - the hash itself, in base64.
 local function kept_fingerprint(h, kept)
-  if h.scheme == "sftp" then return knownhosts.fingerprint(kept) or "?" end
-
-  local compress = use("/Kosmos/Kits/compress")
-
-  return "SHA256:" .. (compress.base64(unhex(kept)):gsub("=+$", ""))
+  return remotehosts.key_fingerprint(h, kept, knownhosts,
+                                     h.protocol ~= "sftp" and use("/Kosmos/Kits/compress") or nil)
 end
 
 local function size_words(e)
@@ -451,13 +369,49 @@ local copies_title = ui.label{ x = SIDE, y = COPIES_Y + 4, w = 520, text = "Copi
 local pause_all = ui.button{ x = W - SIDE - 220, y = COPIES_Y, w = 104, text = "Pause All" }
 local clear_done = ui.button{ x = W - SIDE - 108, y = COPIES_Y, w = 108, text = "Clear Done" }
 local job_list = ui.list{ x = SIDE, y = COPIES_Y + 36, w = W - 2 * SIDE,
-                          h = H - COPIES_Y - 36 - 56, name = "Copies", row_h = 44,
+                          h = H - COPIES_Y - 36 - 14, name = "Copies", row_h = 44,
                           key_of = function(j) return j.id end }
-local job_pause = ui.button{ x = SIDE, y = H - 46, w = 84, text = "Pause" }
-local job_resume = ui.button{ x = SIDE + 92, y = H - 46, w = 92, text = "Resume" }
-local job_stop = ui.button{ x = SIDE + 192, y = H - 46, w = 76, text = "Stop" }
-local job_remove = ui.button{ x = SIDE + 276, y = H - 46, w = 92, text = "Remove" }
-local job_show = ui.button{ x = SIDE + 376, y = H - 46, w = 76, text = "Show" }
+
+--
+-- **A copy's buttons are on its row** (`docs/transfer.html`): Pause and
+-- Stop while it runs, Stop while it waits, Resume and Remove once it
+-- stopped, paused or failed, Show once it is done. They are drawn by the
+-- row rather than made views, since the rows scroll; the press is held and
+-- the release acts over the same button, as a button's does (`ui.click`'s
+-- bargain), and each is published by its words and the copy's name -
+-- `button/Pause magicword.mp4` - so a script presses what a person does.
+--
+local ACTS = 196                -- the room on a row's right for its buttons
+local acts = {}                 -- what each does, given the copy: below
+local hits = {}                 -- the buttons drawn last, in the list's own coordinates
+local pressing = nil            -- { key, act, job, inside } while one is held
+local face = ui.button{ text = "Pause" }     -- the button painted in each place
+
+local function row_actions(j)
+  if j.state == "working" then return { { "Pause", acts.pause }, { "Stop", acts.stop } } end
+  if j.state == "waiting" then return { { "Stop", acts.stop } } end
+  if j.state == "done" then return { { "Show", acts.show } } end
+
+  return { { "Resume", acts.resume, true }, { "Remove", acts.remove } }
+end
+
+-- Where a row's buttons go: right to left from its right edge, upright in it.
+local function row_buttons(j, x, y, w, h)
+  local out, right = {}, x + w - 8
+  local list = row_actions(j)
+
+  for i = #list, 1, -1 do
+    local b = list[i]
+    local bw = gfx.measure(b[1]) + 26
+
+    right = right - bw
+    out[#out + 1] = { x = right, y = y + (h - face.h) // 2, w = bw, h = face.h,
+                      text = b[1], act = b[2], go = b[3], job = j, key = j.id .. "/" .. b[1] }
+    right = right - 8
+  end
+
+  return out
+end
 
 -- What a job's second line says.
 local function job_words(j)
@@ -500,20 +454,100 @@ function job_list:draw_row(g, j, x, y, w, h, on)
   local s = j.s or {}
   local line = gfx.height("text")
 
-  g:text(x + 8, y + 4, ui.fitted(j.title, w // 2, "text"), fg)
-  g:text(x + 8 + w // 2, y + 4, ui.fitted(j.where, w // 2 - 16, "ui"), dim, nil, "ui")
-  g:text(x + 8, y + 6 + line, ui.fitted(job_words(j), w - 240, "ui"),
+  local text_w = w - ACTS
+  local bw = 160
+  local bx = x + text_w - bw - 12
+
+  g:text(x + 8, y + 4, ui.fitted(j.title, text_w // 2, "text"), fg)
+  g:text(x + 8 + text_w // 2, y + 4, ui.fitted(j.where, text_w // 2 - 16, "ui"), dim, nil, "ui")
+  g:text(x + 8, y + 6 + line, ui.fitted(job_words(j), text_w - bw - 40, "ui"),
          j.state == "failed" and "bad" or dim, nil, "ui")
 
   if j.state == "working" or j.state == "paused" or j.state == "stopped" then
-    local bw, by = 200, y + h - 14
+    local by = y + h - 14
     local total = s.bytes or 0
     local fill = total > 0 and (bw * (s.bytes_done or 0) // total) or 0
 
-    g:fill_round(x + w - bw - 12, by, bw, 6, "track", 3)
-    if fill > 0 then g:fill_round(x + w - bw - 12, by, math.max(fill, 6), 6, "accent", 3) end
+    g:fill_round(bx, by, bw, 6, "track", 3)
+    if fill > 0 then g:fill_round(bx, by, math.max(fill, 6), 6, "accent", 3) end
+  end
+
+  -- Its buttons, each remembered where it was drawn for the pointer.
+  for _, b in ipairs(row_buttons(j, x, y, w, h)) do
+    hits[#hits + 1] = b
+    face.text, face.w, face.h, face.go = b.text, b.w, b.h, b.go
+    face.pressed = pressing ~= nil and pressing.key == b.key and pressing.inside
+
+    local saved = g:push(b.x, b.y, b.w, b.h)
+
+    face:draw(g)
+    g:pop(saved)
   end
 end
+
+-- The rows' buttons are worked out afresh at every paint.
+local list_draw = job_list.draw
+
+function job_list:draw(g)
+  hits = {}
+  list_draw(self, g)
+end
+
+local function hit_at(x, y)
+  for _, b in ipairs(hits) do
+    if x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h then return b end
+  end
+end
+
+-- A press on a row's button is the button's; anywhere else, the list's.
+local list_mouse = job_list.mouse
+
+function job_list:mouse(action, x, y, mods)
+  if action == "press" and not pressing then
+    local b = hit_at(x, y)
+
+    if b then
+      pressing = { key = b.key, act = b.act, job = b.job, inside = true }
+      win.dirty = true
+      return true
+    end
+  end
+
+  if pressing then
+    local b = hit_at(x, y)
+    local inside = b ~= nil and b.key == pressing.key
+
+    if action == "release" then
+      local was = pressing
+
+      pressing = nil
+      if inside then was.act(was.job) end
+    else
+      pressing.inside = inside
+    end
+
+    win.dirty = true
+    return true
+  end
+
+  return list_mouse(self, action, x, y, mods)
+end
+
+-- Published by name: each copy's buttons, as its row shows them now.
+win:publish_controls(function()
+  local out = {}
+
+  for _, j in ipairs(jobs) do
+    for _, b in ipairs(row_actions(j)) do
+      local act = b[2]
+
+      out[#out + 1] = { kind = "button", label = b[1] .. " " .. j.title,
+                        press = function() act(j) end }
+    end
+  end
+
+  return out
+end)
 
 local function copies_words()
   local done, left = 0, 0
@@ -668,30 +702,25 @@ for _, p in ipairs(panes) do
   end
 end
 
-local function chosen_job() return job_list.items[job_list.selected] end
-
-job_pause.on_click = function()
-  local j = chosen_job()
-
-  if j and j.state == "working" then
+acts.pause = function(j)
+  if j.state == "working" then
     j.pausing = "paused"
     fs.write(j.file .. ".stop", true)
     say("%s pausing", j.title)
-  elseif j and j.state == "waiting" then
+  elseif j.state == "waiting" then
     j.state = "paused"
     jobs_changed()
   end
 end
 
-job_stop.on_click = function()
-  local j = chosen_job()
-
-  if j and j.state == "working" then
+acts.stop = function(j)
+  if j.state == "working" then
     j.pausing = "stopped"
     fs.write(j.file .. ".stop", true)
     say("%s stopping", j.title)
-  elseif j and (j.state == "waiting" or j.state == "paused") then
+  elseif j.state == "waiting" or j.state == "paused" then
     j.state = "stopped"
+    say("%s stopped", j.title)
     jobs_changed()
   end
 end
@@ -701,12 +730,8 @@ end
 -- file that arrived is not asked about as "already there"; the one that
 -- was cut goes on from its `.part` (`cp`'s own check of its last 64 KB).
 --
-job_resume.on_click = function()
-  local j = chosen_job()
-
-  if not j or (j.state ~= "paused" and j.state ~= "stopped" and j.state ~= "failed") then
-    return
-  end
+acts.resume = function(j)
+  if j.state ~= "paused" and j.state ~= "stopped" and j.state ~= "failed" then return end
 
   local rest = {}
 
@@ -726,22 +751,19 @@ job_resume.on_click = function()
   jobs_changed()
 end
 
-job_remove.on_click = function()
-  local j = chosen_job()
-
-  if not j or j.state == "working" then return end
+acts.remove = function(j)
+  if j.state == "working" then return end
 
   for i, x in ipairs(jobs) do
     if x == j then table.remove(jobs, i) break end
   end
 
+  say("%s removed", j.title)
   jobs_changed()
 end
 
-job_show.on_click = function()
-  local j = chosen_job()
-
-  if not j or not j.copies[1] then return end
+acts.show = function(j)
+  if not j.copies[1] then return end
 
   fs.send("/Running/wm", { type = "launch", program = "tracker",
                            args = files.quote(files.parent(j.copies[1].to)) })
@@ -840,7 +862,7 @@ local function connected(h, got)
   local root = "/Network/" .. got.label
   local home = (got.home and got.home ~= "" and got.home ~= "/") and got.home or ""
 
-  server = { scheme = h.scheme, host = h.address, port = h.port, user = h.user,
+  server = { protocol = h.protocol, host = h.address, port = h.port, user = h.user,
              address = address_of(h), label = got.label, root = root,
              encrypted = got.sealing == 1 or got.sealing == true,
              name = h.name or h.address }
@@ -848,22 +870,22 @@ local function connected(h, got)
   there.title.text = server.name
   header.title = "Transfer \u{00B7} " .. server.name
   header.sub = ("%s%s \u{00B7} %s"):format(h.user and (h.user .. "@") or "", h.address,
-                                         server.encrypted and WORDS[h.scheme]
-                                         or (WORDS[h.scheme] .. ", not encrypted"))
+                                         server.encrypted and WORDS[h.protocol]
+                                         or (WORDS[h.protocol] .. ", not encrypted"))
   say("connected to %s as %s by %s, %s, in %s", server.address, tostring(h.user),
-      WORDS[h.scheme], server.encrypted and "encrypted" or "not encrypted", root)
+      WORDS[h.protocol], server.encrypted and "encrypted" or "not encrypted", root)
 
   if h.save then
     -- A saved host chosen and saved again is that host changed, its
     -- terminal's settings kept.
     local was = h.was and remotehosts.get(h.was) or {}
-    local ok, why = remotehosts.save({ name = h.name, address = h.address, port = h.port,
+    local ok, why = remotehosts.save({ name = h.name, protocol = h.protocol,
+                                       address = h.address, port = h.port,
                                        user = h.user or "", sign_in = was.sign_in or "password",
                                        command = was.command, colours = was.colours,
                                        backspace = was.backspace, keepalive = was.keepalive },
                                      h.was)
 
-    if ok then remember_protocol(h.name, h.scheme) end
     say("server %s %s", tostring(h.name), ok and "saved" or ("not saved: " .. tostring(why)))
   end
 
@@ -882,9 +904,8 @@ sign_in = function(h, password, key)
   win.dirty = true
 
   win:ask(CONNECT, { connect = true, address = address_of(h), user = h.user or "",
-                     password = password or "", key = key, host = h.address,
-                     word = h.scheme == "sftp" and "SFTP" or "FTP",
-                     bare = address_of(h):match("://(.*)$") },
+                     password = password or "", key = key,
+                     host = { protocol = h.protocol, address = h.address, port = h.port } },
           function(got, why)
             if not got then
               message_sheet("Not connected", tostring(why))
@@ -918,7 +939,7 @@ local function new_key_sheet(h, got, password)
      .. "if it ever changes."):format(h.address))
 
   sheet:put(ui.label{ x = 18, y = y + 8, w = SW - 36, role = "ui", color = "text_dim",
-                      text = ("%s \u{00B7} %s"):format(WORDS[h.scheme], got.algorithm) })
+                      text = ("%s \u{00B7} %s"):format(WORDS[h.protocol], got.algorithm) })
   sheet:put(ui.label{ x = 18, y = y + 30, w = SW - 36, role = "ui", name = "Server key",
                       text = ui.fitted(got.fingerprint or "?", SW - 36, "ui") })
   say("the key of %s is new: %s", known_name(h), tostring(got.fingerprint))
@@ -1033,8 +1054,7 @@ connect_sheet = function(saved)
     return view
   end
 
-  local typed = saved and address_of{ scheme = saved.scheme or protocol_of(saved.name),
-                                      address = saved.address, port = saved.port } or ""
+  local typed = saved and address_of(saved) or ""
   local address = row("Address", ui.field{ w = SW - 148, name = "Address", text = typed,
                                            hint = "sftp://, ftps:// or ftp://, and a name" })
   local user = row("User", ui.field{ w = SW - 148, name = "User",
@@ -1297,9 +1317,7 @@ local function servers_items()
   local items = {}
 
   for _, h in ipairs(remotehosts.list() or {}) do
-    local scheme = protocol_of(h.name)
-
-    items[#items + 1] = { text = h.name, note = WORDS[scheme],
+    items[#items + 1] = { text = h.name, note = WORDS[h.protocol],
                           on_choose = function() connect_sheet(h) end }
   end
 
@@ -1346,11 +1364,6 @@ win:add(copies_title)
 win:add(pause_all)
 win:add(clear_done)
 win:add(job_list)
-win:add(job_pause)
-win:add(job_resume)
-win:add(job_stop)
-win:add(job_remove)
-win:add(job_show)
 win:add(status)
 
 jobs_changed()
@@ -1363,7 +1376,7 @@ if asked ~= "" then
   local h = parse(asked)
 
   connect_sheet(h and { name = h.address, address = h.address, port = h.port,
-                        user = h.user, scheme = h.scheme } or nil)
+                        user = h.user, protocol = h.protocol } or nil)
 end
 
 win:run()

@@ -2434,7 +2434,9 @@ def part8(image):
 
 # R6: OAuth 2 against mailpeer's own provider. The browser is stood in for
 # by a GET of the provider's page, whose answer's Location is the address
-# the browser would have come back to.
+# the browser would have come back to. And by the script itself on the
+# loopback route (`net.c`, `VIA_LOOP`): a flow listening, and a connection
+# to 127.0.0.1 bringing it the browser's GET, answered with the page.
 OAUTH_SPEC = ('{ id = "test", name = "Test", auth = "https://10.0.2.2:OPORT/authorize", '
               'token = "https://10.0.2.2:OPORT/token", client_id = "kosmos-test-client", '
               'scope = "https://mail.google.com/", tls_name = "kosmos-test.local" }')
@@ -2449,6 +2451,36 @@ local function say(...) print("O " .. table.concat({ ... }, " ")) end
 local function run()
   local p = assert(oauth.provider(SPEC))
   p.anchors = { der }
+
+  -- The loopback route: oauth.begin listens; this connects to 127.0.0.1
+  -- as JetSki would when the provider sends it back.
+  local lf, lwhy = oauth.begin(p, { login_hint = "USER" })
+  say("loopback-listen", tostring(lf ~= nil and lf.port ~= nil), tostring(lwhy))
+  if lf then
+    local c, cwhy = fs.connect("/Network", "\127\0\0\1", lf.port)
+    say("loopback-connect", tostring(c ~= nil), tostring(cwhy))
+    if c then
+      c:write(("GET /?code=loop-code&state=%s HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"):format(lf.state))
+      local got
+      for _ = 1, 200 do
+        got = lf:step()
+        if got or lf.why then break end
+        sys.sleep(5)
+      end
+      local page = ""
+      for _ = 1, 200 do
+        local piece = c:read()
+        if piece then page = page .. piece end
+        if c:closed() and not piece then break end
+        if not piece then c:wait(5) end
+      end
+      say("loopback", tostring(got), tostring(page:match("^HTTP/1%.1 200") ~= nil),
+          tostring(page:find("Signed in", 1, true) ~= nil))
+      c:close()
+    end
+    lf:close()
+  end
+
   local flow = assert(oauth.begin(p, { listen = false, redirect = "http://127.0.0.1:5555/",
                                        login_hint = "USER" }))
   local reply, why = http.get(flow.url, { anchors = { der }, name = "kosmos-test.local" })
@@ -2514,6 +2546,7 @@ def part9(image):
     work, peer, imap_port, smtp_port = setup()
     peer.idle_delivers = False
     oport = peer.start_oauth()
+    peer.oauth.rotate_long = True       # a refresh hands back a 1,000-byte token
     spec = OAUTH_SPEC.replace("OPORT", str(oport))
 
     def lua(text):
@@ -2599,6 +2632,10 @@ def part9(image):
         fails.append("the refresh token kept in the keyring: %r" % kept_said[-200:])
     if "mailpass: it matches" not in check_said:
         fails.append("the refresh token read back: %r" % check_said[-200:])
+    expect("loopback-listen", "true nil", "a sign-in listening on the loopback address")
+    expect("loopback-connect", "true nil", "a connection to 127.0.0.1 (net.c's loopback route)")
+    expect("loopback", "loop-code true true",
+           "the browser's GET over 127.0.0.1 taken, and the page answered")
     expect("twice", "nil true", "a code used twice refused")
     expect("imap", "true nil", "IMAP signed in by XOAUTH2")
     expect("imap-refused", "false true", "a token IMAP refused, said as one")
@@ -2608,6 +2645,13 @@ def part9(image):
     grants = [g for g in (peer.oauth.given if peer.oauth else [])]
     if ("refresh_token", True) not in grants:
         fails.append("maild never refreshed its token: %r" % grants)
+    # The long one kept (`keyproto.h`, *A long secret*): maild says when a
+    # new refresh token could not be kept, and it was over 128 bytes.
+    if not (peer.oauth and peer.oauth.long_given):
+        fails.append("the provider never handed back a long refresh token")
+    if "new refresh token was not kept" in said:
+        fails.append("a refresh token of 1,000 bytes not kept: "
+                     + said[said.find("new refresh token was not kept") - 40:][:200])
     if not any(l[2:] == ("xoauth2",) and l[1] is False for l in peer.logins if len(l) == 3) \
             or sum(1 for l in peer.logins if len(l) == 3 and l[1]) < 3:
         fails.append("the refused token and the refreshed one did not reach IMAP: %r" % peer.logins)
@@ -2616,7 +2660,7 @@ def part9(image):
     if " died: " in said:
         fails.append("something died: " + said[said.find(" died: ") - 80:][:300])
 
-    checks = 16
+    checks = 21
 
     if fails:
         print("FAIL: %d of %d checks on Mail's OAuth 2:" % (len(fails), checks))
@@ -2627,7 +2671,8 @@ def part9(image):
     print("PASS: %d checks on Mail's OAuth 2 against a provider on this Mac (the sign-in's code "
           "taken and a stranger's answer refused, exchanged with PKCE, the refresh token kept "
           "in the keyring, XOAUTH2 to IMAP and SMTP, a refused token said as one, an expired "
-          "token refreshed by maild, a token taken back said, no token printed)." % checks)
+          "token refreshed by maild and its 1,000-byte successor kept, a token taken back said, no "
+          "token printed; the browser's answer over 127.0.0.1, net.c's loopback route)." % checks)
     return 0
 
 

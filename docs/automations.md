@@ -53,6 +53,8 @@ want the same door.
   - when a file appears in, or changes in, a folder;
   - when a drive or a stick appears, by its name;
   - when a mail arrives, from someone or with words in its subject;
+  - when a message in Chat mentions me, on a network or in a channel
+    (`irc.md` C7);
   - by hand: a button in the window, an icon in the Deskbar's Automations
     menu, or a key in Shortcuts.
 - **Steps** - what it does:
@@ -61,6 +63,8 @@ want the same door.
     application - picked from that application's published controls, so
     "Mail - Send", never a place on the screen;
   - **send a mail**, through Mail's account and Outbox;
+  - **post to a channel** in Chat, or to a person, through `chatd`
+    (`irc.md` C7);
   - **check a web page**: fetch it, and go on only if it has - or has stopped
     having - some words, or has changed since last time;
   - **copy** or **move** files, to a folder, a drive or a share;
@@ -334,6 +338,15 @@ nothing beside a Tracker window that is open.
    so it is driven by name as everything else is. **Not yet**: the Script
    side (A6), consent (A5), and a step's boxes edited one at a time - a
    press on a card opens all of its words in one sheet.
+   **Chat's two, C7** (`irc.md`; written 3 December, not yet run in a
+   guest): the step `post` - `network`, `channel`, `text`, handed to
+   `chatd` as `input` - and the trigger `mention` - `network` and
+   `channel`, finding `{sender}`, `{text}`, `{network}` and
+   `{conversation}` - which `autod` hears as it hears mail: watching
+   `chatd` by pulse, renewed on the five-second look, and asking `since`
+   when pulsed. In the window as *Post to a channel* and *When a message
+   mentions me*; `x86-automations` holds both against an IRC server on
+   the Mac.
 5. **A5 - consent**: the first press in an application asks, and remembers.
 6. **A6 - scripts**: the Script side of the editor, a script run as a
    process of its own on its trigger, Copy as script; and `automate.lua`

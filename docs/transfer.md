@@ -484,7 +484,16 @@ session):
   The dated screenshot gains it (`CLAUDE.md`, *A new application joins
   the picture*).
 - **T7. The FTP Kit, and FTP and FTPS under `/Network`.**
-- **T8. `scp`** at the prompt (decision 9).
+- **T8. `scp`** at the prompt (decision 9). **Built in 0.12.216**
+  (`user/bin/programs/scp.lua`): `scp [-P port] from to`, one side
+  `user@host:path`. The file server connects as it does for Transfer, the
+  key checked against `known_hosts` as `ssh` checks it, the password read
+  with no echo (`askline.lua`, shared with `ssh`); then `cp --job` copies,
+  folders and `.part` included, and the server is let go of after unless
+  it was connected before. A path there without a `/` is from the
+  server's home. `x86-ssh` copies a file up to the guest's own `sshd` and
+  down again, byte for byte. A job cannot write into `/Temporary`, whose
+  `ramfs` has no write at an offset (roadmap).
 
 **T6 and T7, as built** (2 December 2026, in a lane; folded in by the main
 session):
@@ -539,18 +548,75 @@ session):
   so `ssh` never reads it as a host key - refuses a changed key with no
   way round, and says an FTP server without TLS is unencrypted before the
   password goes. Saved servers are `remotehosts.lua`'s hosts, Remote
-  Terminal's too; which protocol each is used with is in
-  `/Home/Preferences/transfer`. **Held by `tools/run_transfer.py
-  --window`**; the FTP and FTPS checks under `/Network` are in the suite's
-  main part.
-- **Not yet**: the per-row buttons of the drawing (the buttons act on the
-  chosen copy); the copies a window started are not shown again by a
+  Terminal's too, the protocol among their fields (below). **Held by
+  `tools/run_transfer.py --window`**; the FTP and FTPS checks under
+  `/Network` are in the suite's main part.
+- **Not yet**: the copies a window started are not shown again by a
   window opened later; a write to an FTP server is a data connection a
   megabyte, since the copy job writes in pieces; a server that insists a
   data connection resumes the control connection's TLS session (vsftpd's
   `require_ssl_reuse`) refuses this one's, which starts each anew;
-  `netshares` (Tracker's Network group) and Connect to Server do not take
-  `ftp://` yet; `remotehosts` has no field for the protocol; its own icon.
+  `netshares` (Tracker's Network group) does not list an FTP or SFTP
+  server; its own icon. The per-row buttons, `ftp://` in Connect to Server
+  and the protocol field are built (below).
+
+**T6 and T7, the rest, as built** (3 December 2026, in a lane; for the
+main session to fold in):
+
+- **A copy's buttons are on its row**, as `docs/transfer.html` draws them:
+  Pause and Stop while it runs, Stop while it waits, Resume (filled) and
+  Remove once it stopped, paused or failed, Show once it is done. The row
+  draws them with the kit's own button and keeps where each was drawn, so
+  a press on one is held and the release acts over the same button; a
+  press anywhere else on the row is the list's. Each is published by its
+  words and the copy's name, `button/Stop row.bin`, its press the function
+  the click runs. The foot row of buttons that acted on the chosen copy is
+  gone; the list has its room.
+- **The protocol is a host's field**: `protocol` in each file under
+  `/Home/Settings/Hosts`, "sftp", "ftps" or "ftp", checked by
+  `remotehosts.clean` as every field is, and a file written before it
+  existed reads as "sftp", with the protocol's own port when the file has
+  none. Transfer writes it with the host and reads it back; Remote
+  Terminal's host sheet writes back what it read, so an FTP server edited
+  there stays one. `/Home/Preferences/transfer`'s `protocols` table is no
+  longer read: a host Transfer saved as FTP before the field reads as SFTP
+  until it is connected and saved again.
+- **One reading of an address for both windows**: `remotehosts.parse_url`
+  (an address with `sftp://`, `ftps://`, `ftp://` or nothing in front),
+  `remotehosts.url` (what smbfs is handed), `remotehosts.key_name` (what a
+  key is kept under in `known_hosts`, a certificate's with `ftps://` in
+  front), `remotehosts.key_fingerprint` and `remotehosts.label` (its place
+  under `/Network`, a name told apart by its protocol or address looked
+  for before the bare one). They were Transfer's own; Connect to Server
+  uses them too, so the two cannot disagree. The architecture table names
+  `netshares.lua` for an address as typed, and `netshares.split` still
+  reads SMB and `sftp://` for Tracker; folding the two into one is left.
+- **Connect to Server takes `sftp://`, `ftps://` and `ftp://`**
+  (`connect.lua`): PROBE, then KEY, on the window's clock; a key new to
+  this computer said by its fingerprint and kept in `known_hosts` as the
+  sign-in goes, on Connect; a changed key refused with no way round; an
+  FTP server that refused TLS said, in the warning colour, to carry the
+  password and the files as they are, before the password is typed;
+  Remember hidden, since no password is kept for these yet. Signed in, the
+  server's place under `/Network` opens in a Tracker window, since the
+  Network group does not list it yet. An address with nothing in front is
+  SMB, as before. Its fields are published by name: Address, Name,
+  Password.
+- **A Lua door to the FTP Kit is not built, because nothing asks for
+  one.** Every FTP operation a window or program wants goes through
+  `/Network`, which `smbfs.c` serves with `ftpfs.c` on the Kit (decision
+  2); Transfer, `cp --job` and Connect to Server speak paths and
+  `fs.share_*`. A door would be a second way to the same server, which
+  the premise counts as a defect, until an application needs something
+  `/Network` cannot say.
+- **Held by `tools/run_transfer.py --window`**, which now also checks the
+  saved host's file for `protocol = "ftp"`; a copy held by Pause All whose
+  row offers Stop alone, stopped by it, then offering Resume and Remove,
+  resumed by them to the Mac whole, then offering Show; and Connect to
+  Server opened with an `ftps://` address - the key said new, Connect, the
+  key in `known_hosts` as `ftps://10.0.2.2:<port>`, signed in, its place
+  opened in Tracker and listing the server's file - and with an `ftp://`
+  one, said not encrypted.
 
 ---
 

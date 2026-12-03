@@ -14061,6 +14061,25 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   them by a `sent_at` from before they were sent and sends them again at
   once. Harmless - the far end drops the copy - and every write costs two
   packets. `net.c`'s timer pass should not resend what it has just sent.
+- **A copy job cannot write into `/Temporary`** (found 3 December 2026,
+  with `scp`): `cp --job` writes each file's `.part` a piece at a time
+  with `write_from_at`, and `ramfs` has no request for a write at an
+  offset or from a region, so the job fails at once there. `ramfs` should
+  take `RAM_OP_WRITE_AT`, as `diskfs` does.
+- **Loose ends from the four applications** (3 December 2026):
+  - Remote Terminal lists every saved host, FTP-only ones included. It
+    should list only the hosts with SFTP.
+  - `test_remotehosts` has no checks on the new `protocol` field,
+    `parse_url` or `url`.
+  - A host saved for FTP before the field existed reads back as SFTP.
+  - `netshares.split` and `remotehosts.parse_url` read an address two
+    ways, and should be one.
+  - `auto.post`, the Automations action that posts to a channel, belongs
+    in `automate.lua` beside the other actions.
+  - The loopback route has no check of its own in `run_network.py`: a
+    ping to 127.0.0.1 and a TCP echo.
+  - A listener answers on every interface. RFC 8252 prefers one on the
+    loopback only for an OAuth redirect, which needs a flag on `listen`.
 - **Mail, reworked** (`docs/mailrework.md`, `mailrework.html`,
   `mailrework-architecture.png`; agreed 2 December 2026, every decision as
   recommended). Mail rebuilt of the kit's views (it draws every pixel

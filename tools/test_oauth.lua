@@ -269,6 +269,31 @@ local long, lwhy = oauth.keep("microsoft", "lena@outlook.com", ("M"):rep(900))
 ok("control: a token too long for the keyring refused, not cut: " .. tostring(lwhy),
    long == nil and kept["oauth://microsoft lena@outlook.com"] == nil)
 
+-- The long door (`keyproto.h`, *A long secret*): Microsoft's token kept
+-- whole, read back whole, and one past the long shape's most refused.
+local long_kept = {}
+oauth.kits.fs.mail_token_keep = function(service, account, secret)
+  long_kept[service .. " " .. account] = secret
+  return { id = 2 }
+end
+oauth.kits.fs.mail_token = function(service, account) return long_kept[service .. " " .. account] end
+
+local token = ("M.C5_BAY.0.U.-"):rep(70):sub(1, 980)
+local kept_long, kwhy = oauth.keep("microsoft", "lena@outlook.com", token)
+
+ok("a token of 980 bytes kept through the long door: " .. tostring(kwhy),
+   kept_long and long_kept["oauth://microsoft lena@outlook.com"] == token
+   and oauth.kept("microsoft", "lena@outlook.com") == token)
+
+local over, owhy = oauth.keep("microsoft", "lena@outlook.com", ("M"):rep(oauth.KEYRING_LONG_MOST + 1))
+
+ok("control: a token past the long door's most refused, not cut: " .. tostring(owhy),
+   over == nil and long_kept["oauth://microsoft lena@outlook.com"] == token)
+
+ok("a short token through the long door too", oauth.keep("google", "lena@gmail.com", "1//refresh-2")
+   and long_kept["oauth://google lena@gmail.com"] == "1//refresh-2"
+   and kept["oauth://google lena@gmail.com"] == "1//refresh-1")
+
 if failed > 0 then
   print(("FAIL: %d of %d checks on OAuth 2"):format(failed, checks))
   os.exit(1)
@@ -277,5 +302,6 @@ end
 print(("PASS: %d checks on OAuth 2 (PKCE against RFC 7636's example; Google's page for this client, "
        .. "offline, coming back to the loopback address; the code taken from the answer and a "
        .. "stranger's refused; the code and a refresh token exchanged, a revoked one said; XOAUTH2 "
-       .. "as Google documents it; the keyring refusing a token too long rather than cutting it)")
+       .. "as Google documents it; the keyring refusing a token too long rather than cutting it, "
+       .. "and keeping Microsoft's whole through its long door)")
       :format(checks))

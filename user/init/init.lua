@@ -2638,6 +2638,12 @@ local function new_namespace()
   local KEY_ENTRY = "I4I2I2I8I8I8I4I4c16c128c64c64c256c128"
   local KEY_REQUEST = "<I4I4" .. KEY_ENTRY .. "c128"
   local KEY_REPLY = "<I4I4I4I4" .. KEY_ENTRY .. "c128"
+  -- The long shape (`keyproto.h`, *A long secret*): GET, PUT and REVEAL of a
+  -- secret up to 1536 bytes - a refresh token - told from the short one by
+  -- its length.
+  local KEY_LONG_REQUEST = "<I4I4I4I2I2c128c64c64c1536"
+  local KEY_LONG_REPLY = "<I4I4I4I4c1536"
+  local KEY_LONG_MOST = 1536
   local KEY_OP = { list = 1, get = 2, put = 3, forget = 4, edit = 5,
                    state = 6, reveal = 7 }
   local KEY_ERRORS = { "not an operation it has", "not this door's to ask",
@@ -2850,6 +2856,38 @@ local function new_namespace()
     return r
   end
 
+  -- The same through the long shape: the reply's id, and its secret.
+  local function keyring_long_call(op, e, secret, door)
+    door = door or keyring_cap
+
+    if not door then return nil, "this program was not handed the keyring" end
+
+    e = e or {}
+    secret = secret or ""
+    if #secret > KEY_LONG_MOST then return nil, KEY_ERRORS[7], 7 end
+
+    local raw, err = sys.call_raw(door, string.pack(KEY_LONG_REQUEST,
+      KEY_OP[op], #secret, e.id or 0, e.flags or 0, 0,
+      share_field(e.service, 128), share_field(e.account, 64),
+      share_field(e.title, 64), secret))
+    secret = nil
+
+    if not raw then return nil, tostring(err) end
+    if #raw < 1552 then return nil, "a reply from the keyring of the wrong size" end
+
+    local f = { string.unpack(KEY_LONG_REPLY, raw) }
+    raw = nil
+
+    if f[1] ~= 0 then
+      return nil, KEY_ERRORS[f[1]] or ("error " .. f[1]), f[1]
+    end
+
+    local r = { id = f[3], file = KEY_FILES[f[4]] or tostring(f[4]) }
+
+    if f[2] > 0 then r.secret = f[5]:sub(1, f[2]) end
+    return r
+  end
+
   -- Every entry the door sees, without a secret: walked one at a time.
   function ns.keyring_list()
     local out, after = {}, 0
@@ -2881,9 +2919,17 @@ local function new_namespace()
     return true
   end
 
-  -- The Show button's: one entry's secret, as text.
+  -- The Show button's: one entry's secret, as text - asked again in the
+  -- long shape when it is kept long (a refresh token).
   function ns.keyring_reveal(id)
-    local r, why = keyring_call("reveal", { id = id })
+    local r, why, code = keyring_call("reveal", { id = id })
+
+    if not r and code == 7 then
+      local l, lwhy = keyring_long_call("reveal", { id = id })
+
+      if not l then return nil, lwhy end
+      return l.secret or "", { id = l.id }
+    end
 
     if not r then return nil, why end
     return r.secret or "", r.entry
@@ -2933,6 +2979,32 @@ local function new_namespace()
 
     if not r then return nil, why end
     return r.entry
+  end
+
+  --
+  -- **A token, kept long** (`docs/mailrework.md` R6): a refresh token
+  -- through the same `mail` door, in the long shape, so Microsoft's - longer
+  -- than a password's 128 bytes - is kept whole. Read back the same way
+  -- whatever its length; `oauth.keep` and `oauth.kept` use these.
+  --
+  function ns.mail_token(service, account)
+    if not mail_keys_cap then return nil, "this program was not handed mail's passwords" end
+
+    local r, why = keyring_long_call("get", { service = service, account = account },
+                                     nil, mail_keys_cap)
+
+    if not r then return nil, why end
+    return r.secret
+  end
+
+  function ns.mail_token_keep(service, account, secret, title)
+    if not mail_keys_cap then return nil, "this program was not handed mail's passwords" end
+
+    local r, why = keyring_long_call("put", { service = service, account = account,
+                                              title = title }, secret, mail_keys_cap)
+
+    if not r then return nil, why end
+    return { id = r.id }
   end
 
   function ns.mail_passwords()

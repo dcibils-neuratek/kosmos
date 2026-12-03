@@ -4,7 +4,7 @@
  * whole with AES-256-CCM through the Crypto Kit's one door.
  *
  *   "KOSKEYR1"   8   magic
- *   version      4   1
+ *   version      4   1, or 2 when a secret is longer than 128 bytes
  *   key place    4   0: the key is /Keyring/machine-key; 2: it is sealed
  *                    under the password, in /Keyring/lock (`docs/login.md`)
  *   key id      16   which key sealed this, in the clear
@@ -12,7 +12,8 @@
  *   -- sealed --
  *   count        4
  *   next id      4   ids are never reused
- *   records      n   struct key_record each: the entry and its secret
+ *   records      n   each the entry and its secret: 832 bytes in version
+ *                    1, a whole `struct key_record` in version 2
  *   -- --
  *   tag         16
  *
@@ -45,20 +46,53 @@
 
 static const char MAGIC[8] = { 'K', 'O', 'S', 'K', 'E', 'Y', 'R', '1' };
 
-size_t keyfile_bytes(size_t count)
+/* A record's size in a file of `version`. */
+static size_t record_bytes(uint32_t version)
+{
+    return version == KEYFILE_VERSION_LONG ? sizeof(struct key_record) : KEYFILE_RECORD_V1_BYTES;
+}
+
+/* The version these records are written as: 1 while every secret fits it. */
+static uint32_t version_for(const struct key_record *records, size_t count)
+{
+    size_t i;
+
+    for (i = 0; i < count; i++)
+        if (records[i].secret_bytes > KEY_SECRET_MAX)
+            return KEYFILE_VERSION_LONG;
+
+    return KEYFILE_VERSION;
+}
+
+static size_t bytes_at(uint32_t version, size_t count)
 {
     return KEYFILE_HEADER_BYTES + KEYFILE_COUNTS_BYTES
-         + count * sizeof(struct key_record) + KEYFILE_TAG_BYTES;
+         + count * record_bytes(version) + KEYFILE_TAG_BYTES;
+}
+
+size_t keyfile_bytes(size_t count)
+{
+    return bytes_at(KEYFILE_VERSION, count);
+}
+
+size_t keyfile_bytes_for(const struct key_record *records, size_t count)
+{
+    return bytes_at(version_for(records, count), count);
+}
+
+static long count_at(uint32_t version, size_t bytes)
+{
+    size_t fixed = bytes_at(version, 0);
+
+    if (bytes < fixed || (bytes - fixed) % record_bytes(version) != 0)
+        return -1;
+
+    return (long)((bytes - fixed) / record_bytes(version));
 }
 
 long keyfile_count(size_t bytes)
 {
-    size_t fixed = keyfile_bytes(0);
-
-    if (bytes < fixed || (bytes - fixed) % sizeof(struct key_record) != 0)
-        return -1;
-
-    return (long)((bytes - fixed) / sizeof(struct key_record));
+    return count_at(KEYFILE_VERSION, bytes);
 }
 
 void keyfile_key_id(const uint8_t key[KEYFILE_KEY_BYTES], uint8_t id[16])
@@ -88,10 +122,23 @@ static int place_known(uint32_t place)
     return place == KEYFILE_PLACE_FILE || place == KEYFILE_PLACE_PASSWORD;
 }
 
+static int version_known(uint32_t version)
+{
+    return version == KEYFILE_VERSION || version == KEYFILE_VERSION_LONG;
+}
+
+long keyfile_holds(const uint8_t *file, size_t bytes)
+{
+    if (bytes < KEYFILE_HEADER_BYTES || memcmp(file, MAGIC, 8) != 0
+        || !version_known(get_le32(file + 8)))
+        return -1;
+
+    return count_at(get_le32(file + 8), bytes);
+}
+
 long keyfile_place(const uint8_t *file, size_t bytes)
 {
-    if (keyfile_count(bytes) < 0 || memcmp(file, MAGIC, 8) != 0
-        || get_le32(file + 8) != KEYFILE_VERSION || !place_known(get_le32(file + 12)))
+    if (keyfile_holds(file, bytes) < 0 || !place_known(get_le32(file + 12)))
         return -1;
 
     return (long)get_le32(file + 12);
@@ -102,23 +149,28 @@ long keyfile_seal_at(const uint8_t key[KEYFILE_KEY_BYTES],
                      const struct key_record *records, size_t count,
                      uint32_t next_id, uint32_t place, uint8_t *out, size_t room)
 {
-    size_t bytes = keyfile_bytes(count);
-    size_t sealed = KEYFILE_COUNTS_BYTES + count * sizeof(struct key_record);
+    uint32_t version = version_for(records, count);
+    size_t each = record_bytes(version);
+    size_t bytes = bytes_at(version, count);
+    size_t sealed = KEYFILE_COUNTS_BYTES + count * each;
     uint8_t *body = out + KEYFILE_HEADER_BYTES;
+    size_t i;
 
     if (room < bytes || count > UINT32_MAX || !place_known(place))
         return KEYFILE_TOO_SMALL;
 
     memcpy(out, MAGIC, 8);
-    put_le32(out + 8, KEYFILE_VERSION);
+    put_le32(out + 8, version);
     put_le32(out + 12, place);
     keyfile_key_id(key, out + 16);
     memcpy(out + 32, nonce, KEYFILE_NONCE_BYTES);
 
     put_le32(body, (uint32_t)count);
     put_le32(body + 4, next_id);
-    if (count > 0)
-        memcpy(body + KEYFILE_COUNTS_BYTES, records, count * sizeof(struct key_record));
+    /* A version 1 record is a record's first 832 bytes, which is the
+     * secret's first 128: every secret is that short, or this is version 2. */
+    for (i = 0; i < count; i++)
+        memcpy(body + KEYFILE_COUNTS_BYTES + i * each, &records[i], each);
 
     if (crypto_aes_ccm_seal(key, KEYFILE_KEY_BYTES, nonce, KEYFILE_NONCE_BYTES,
                             out, KEYFILE_HEADER_BYTES, body, sealed,
@@ -138,8 +190,10 @@ static int ended(const char *s, size_t room)
 
 /* What is inside, held to what an entry can be: a key that sealed garbage
  * of the right size is not a keyring either. */
-static int well_formed(const struct key_record *r, size_t count, uint32_t next_id)
+static int well_formed(const struct key_record *r, size_t count, uint32_t next_id,
+                       uint32_t version)
 {
+    uint32_t most = version == KEYFILE_VERSION_LONG ? KEY_LONG_SECRET_MAX : KEY_SECRET_MAX;
     size_t i, j;
 
     for (i = 0; i < count; i++) {
@@ -147,7 +201,7 @@ static int well_formed(const struct key_record *r, size_t count, uint32_t next_i
 
         if (e->id == 0 || e->id >= next_id
             || e->kind < KEY_KIND_SMB || e->kind > KEY_KIND_LAST
-            || r[i].secret_bytes > KEY_SECRET_MAX || r[i].reserved != 0
+            || r[i].secret_bytes > most || r[i].reserved != 0
             || !ended(e->used_by_name, sizeof e->used_by_name)
             || !ended(e->service, sizeof e->service)
             || !ended(e->account, sizeof e->account)
@@ -168,18 +222,18 @@ int keyfile_open(const uint8_t key[KEYFILE_KEY_BYTES], uint8_t *file, size_t byt
                  struct key_record *records, size_t room,
                  size_t *count, uint32_t *next_id)
 {
-    long holds = keyfile_count(bytes);
+    long holds = keyfile_holds(file, bytes);
+    uint32_t version = holds < 0 ? 0 : get_le32(file + 8);
+    size_t each = record_bytes(version);
     uint8_t id[16];
     uint8_t *body = file + KEYFILE_HEADER_BYTES;
-    size_t sealed;
+    size_t sealed, i;
     int answer = KEYFILE_OK;
 
     *count = 0;
     *next_id = 0;
 
-    if (holds < 0 || memcmp(file, MAGIC, 8) != 0
-        || get_le32(file + 8) != KEYFILE_VERSION
-        || !place_known(get_le32(file + 12))) {
+    if (holds < 0 || !place_known(get_le32(file + 12))) {
         answer = KEYFILE_NOT_OURS;
         goto refused;
     }
@@ -195,7 +249,7 @@ int keyfile_open(const uint8_t key[KEYFILE_KEY_BYTES], uint8_t *file, size_t byt
         goto refused;
     }
 
-    sealed = KEYFILE_COUNTS_BYTES + (size_t)holds * sizeof(struct key_record);
+    sealed = KEYFILE_COUNTS_BYTES + (size_t)holds * each;
 
     /* The door zeroes `body` itself when the tag does not hold. */
     if (crypto_aes_ccm_open(key, KEYFILE_KEY_BYTES, file + 32, KEYFILE_NONCE_BYTES,
@@ -210,12 +264,16 @@ int keyfile_open(const uint8_t key[KEYFILE_KEY_BYTES], uint8_t *file, size_t byt
         goto refused;
     }
 
-    if (holds > 0)
-        memcpy(records, body + KEYFILE_COUNTS_BYTES, (size_t)holds * sizeof(struct key_record));
+    /* Each into a whole record: a version 1 one's secret room past 128
+     * bytes is zeros, as it would be had it been kept long and short. */
+    for (i = 0; i < (size_t)holds; i++) {
+        memset(&records[i], 0, sizeof records[i]);
+        memcpy(&records[i], body + KEYFILE_COUNTS_BYTES + i * each, each);
+    }
     *next_id = get_le32(body + 4);
     memset(body, 0, sealed);
 
-    if (!well_formed(records, (size_t)holds, *next_id)) {
+    if (!well_formed(records, (size_t)holds, *next_id, version)) {
         answer = KEYFILE_MALFORMED;
         goto refused;
     }

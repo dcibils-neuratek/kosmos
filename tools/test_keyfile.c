@@ -16,7 +16,14 @@
  *   - **and the file holds no secret in any encoding**: not the password in
  *     UTF-8 or UTF-16, not its NT hash in bytes or in hex either case, not a
  *     title, an account or an address - and two writes of the same entries
- *     share nothing past the header's fixed part.
+ *     share nothing past the header's fixed part;
+ *   - **a long secret** (`docs/mailrework.md` R6): short ones are written as
+ *     version 1, which every build before reads; one of 129 bytes and one of
+ *     KEY_LONG_SECRET_MAX make version 2, whose records are whole, opened
+ *     back byte for byte, a byte changed through it refused, cut by a record
+ *     refused, the token nowhere in it; the long one forgotten, version 1
+ *     again; and a version 1 file whose secret claims 129 bytes, sealed by
+ *     hand, refused as malformed.
  */
 
 #include <stdio.h>
@@ -214,7 +221,7 @@ int main(void)
     memcpy(copy, file, small_bytes);
     opens_as(copy, small_bytes - 1, KEYFILE_NOT_OURS, "a file a byte short");
     memcpy(copy, file, small_bytes);
-    opens_as(copy, small_bytes - sizeof(struct key_record), KEYFILE_ALTERED,
+    opens_as(copy, small_bytes - KEYFILE_RECORD_V1_BYTES, KEYFILE_ALTERED,
              "a file an entry short");
 
     /* Another key: named as another key; and named as ours but sealed by it. */
@@ -238,10 +245,135 @@ int main(void)
             if (k == 1) bad[1].entry.kind = KEY_KIND_LAST + 1;
             if (k == 2) memset(bad[1].entry.title, 'x', KEY_TITLE_MAX);
             if (k == 3) bad[1].entry.id = 10;
-            if (k == 4) bad[1].secret_bytes = KEY_SECRET_MAX + 1;
+            if (k == 4) bad[1].secret_bytes = KEY_LONG_SECRET_MAX + 1;
             if (k == 5) bad[2].entry.id = bad[0].entry.id;
             bytes = keyfile_seal(KEY, NONCE, bad, 3, 10, copy, sizeof copy);
             opens_as(copy, (size_t)bytes, KEYFILE_MALFORMED, why[k]);
+        }
+    }
+
+
+    /* **A long secret**: version 2 while one is kept, version 1 again after. */
+    {
+        static struct key_record lp[3], lg[8];
+        static uint8_t lf[3 * sizeof(struct key_record) + 128], lc[3 * sizeof(struct key_record) + 128];
+        static const char TOKEN_MARK[] = "M.C5_BAY.0.U.-refresh-token-";
+        size_t lbytes, n;
+
+        fill(lp, 3);
+        bytes = keyfile_seal(KEY, NONCE, lp, 3, 10, lf, sizeof lf);
+        check(bytes == (long)keyfile_bytes(3) && lf[8] == KEYFILE_VERSION
+              && keyfile_holds(lf, (size_t)bytes) == 3
+              && keyfile_bytes_for(lp, 3) == keyfile_bytes(3),
+              "short secrets are written as version 1");
+
+        /* One just past the short shape, one as long as the long one holds. */
+        memset(lp[1].secret, 0, sizeof lp[1].secret);
+        for (n = 0; n < KEY_SECRET_MAX + 1; n++)
+            lp[1].secret[n] = (uint8_t)('a' + n % 26);
+        lp[1].secret_bytes = KEY_SECRET_MAX + 1;
+        for (n = 0; n < KEY_LONG_SECRET_MAX; n++)
+            lp[2].secret[n] = (uint8_t)(n < sizeof TOKEN_MARK - 1 ? (uint8_t)TOKEN_MARK[n]
+                                        : (uint8_t)('A' + (n * 7) % 26));
+        lp[2].secret_bytes = KEY_LONG_SECRET_MAX;
+
+        lbytes = keyfile_bytes_for(lp, 3);
+        bytes = keyfile_seal(KEY, NONCE, lp, 3, 10, lf, sizeof lf);
+        check(bytes == (long)lbytes && lf[8] == KEYFILE_VERSION_LONG
+              && lbytes == KEYFILE_HEADER_BYTES + KEYFILE_COUNTS_BYTES
+                           + 3 * sizeof(struct key_record) + KEYFILE_TAG_BYTES
+              && keyfile_holds(lf, lbytes) == 3 && keyfile_count(lbytes) == -1
+              && keyfile_place(lf, lbytes) == KEYFILE_PLACE_FILE,
+              "a long secret makes version 2, of whole records");
+        check(!contains(lf, lbytes, TOKEN_MARK, sizeof TOKEN_MARK - 1),
+              "the long token is in the file");
+        check(keyfile_seal(KEY, NONCE, lp, 3, 10, lc, lbytes - 1) == KEYFILE_TOO_SMALL,
+              "a long keyring sealed into too little room is refused");
+
+        memcpy(lc, lf, lbytes);
+        answer = keyfile_open(KEY, lc, lbytes, lg, 8, &count, &next);
+        check(answer == KEYFILE_OK && count == 3 && next == 10
+              && memcmp(lg, lp, sizeof lp) == 0,
+              "a version 2 keyring opened, every secret byte for byte");
+
+        /* Every byte of the header and the tag, and a stride between. */
+        for (i = 0; i < lbytes; i += i < 64 || i + 16 >= lbytes ? 1 : 11) {
+            char what[96];
+            int want = i < 16 ? KEYFILE_NOT_OURS : i < 32 ? KEYFILE_OTHER_KEY : KEYFILE_ALTERED;
+
+            memcpy(lc, lf, lbytes);
+            lc[i] ^= 0x80;
+            snprintf(what, sizeof what, "a long keyring, byte %zu changed", i);
+            opens_as(lc, lbytes, want, what);
+        }
+
+        memcpy(lc, lf, lbytes);
+        opens_as(lc, lbytes - sizeof(struct key_record), KEYFILE_ALTERED,
+                 "a long keyring a record short");
+        memcpy(lc, lf, lbytes);
+        opens_as(lc, lbytes - KEYFILE_RECORD_V1_BYTES, KEYFILE_NOT_OURS,
+                 "a long keyring a short record short");
+
+        /* Version 1 claimed, and the size of a version 2 file: not ours. */
+        memcpy(lc, lf, lbytes);
+        lc[8] = KEYFILE_VERSION;
+        opens_as(lc, lbytes, KEYFILE_NOT_OURS, "a long keyring that says it is version 1");
+
+        /* The long one forgotten: version 1 again, which an older build reads. */
+        memset(lp[2].secret, 0, sizeof lp[2].secret);
+        lp[2].secret_bytes = 4;
+        memcpy(lp[2].secret, "word", 4);
+        memset(lp[1].secret, 0, sizeof lp[1].secret);
+        lp[1].secret_bytes = KEY_SECRET_MAX;
+        memset(lp[1].secret, 'z', KEY_SECRET_MAX);
+        bytes = keyfile_seal(KEY, NONCE, lp, 3, 10, lf, sizeof lf);
+        memcpy(lc, lf, (size_t)bytes);
+        answer = keyfile_open(KEY, lc, (size_t)bytes, lg, 8, &count, &next);
+        check(bytes == (long)keyfile_bytes(3) && lf[8] == KEYFILE_VERSION && answer == KEYFILE_OK
+              && count == 3 && memcmp(lg, lp, sizeof lp) == 0,
+              "128 bytes at most again: version 1, and opened back");
+
+        /* A version 1 file whose record claims 129 bytes, sealed by hand,
+         * since `keyfile_seal` would write that as version 2. */
+        {
+            uint8_t *body = lc + KEYFILE_HEADER_BYTES;
+            size_t sealed = KEYFILE_COUNTS_BYTES + 3 * KEYFILE_RECORD_V1_BYTES;
+
+            fill(lp, 3);
+            lp[1].secret_bytes = KEY_SECRET_MAX + 1;
+            memset(lc, 0, sizeof lc);
+            memcpy(lc, "KOSKEYR1", 8);
+            lc[8] = KEYFILE_VERSION;
+            keyfile_key_id(KEY, lc + 16);
+            memcpy(lc + 32, NONCE, KEYFILE_NONCE_BYTES);
+            body[0] = 3;
+            body[4] = 10;
+            for (n = 0; n < 3; n++)
+                memcpy(body + KEYFILE_COUNTS_BYTES + n * KEYFILE_RECORD_V1_BYTES, &lp[n],
+                       KEYFILE_RECORD_V1_BYTES);
+            check(crypto_aes_ccm_seal(KEY, 32, NONCE, KEYFILE_NONCE_BYTES, lc,
+                                      KEYFILE_HEADER_BYTES, body, sealed, body + sealed,
+                                      KEYFILE_TAG_BYTES) == 0,
+                  "a version 1 file sealed by hand");
+            opens_as(lc, keyfile_bytes(3), KEYFILE_MALFORMED,
+                     "version 1 with a secret past 128 bytes");
+
+            /* The same by hand with 128: the hand-made file is a real one. */
+            lp[1].secret_bytes = KEY_SECRET_MAX;
+            memset(lc, 0, sizeof lc);
+            memcpy(lc, "KOSKEYR1", 8);
+            lc[8] = KEYFILE_VERSION;
+            keyfile_key_id(KEY, lc + 16);
+            memcpy(lc + 32, NONCE, KEYFILE_NONCE_BYTES);
+            body[0] = 3;
+            body[4] = 10;
+            for (n = 0; n < 3; n++)
+                memcpy(body + KEYFILE_COUNTS_BYTES + n * KEYFILE_RECORD_V1_BYTES, &lp[n],
+                       KEYFILE_RECORD_V1_BYTES);
+            (void)crypto_aes_ccm_seal(KEY, 32, NONCE, KEYFILE_NONCE_BYTES, lc,
+                                      KEYFILE_HEADER_BYTES, body, sealed, body + sealed,
+                                      KEYFILE_TAG_BYTES);
+            opens_as(lc, keyfile_bytes(3), KEYFILE_OK, "version 1 made by hand, 128 bytes");
         }
     }
 
@@ -265,6 +397,7 @@ int main(void)
            "byte changed at every position of a small file and through a large "
            "one, cut short, another key, a matched key id, six malformed - each "
            "refused and zeroed; no password, NT hash, title, account, address "
-           "or key in it in any encoding)\n", checks);
+           "or key in it in any encoding; a long secret as version 2 and back "
+           "to version 1, every byte of it held, version 1 held to 128)\n", checks);
     return 0;
 }

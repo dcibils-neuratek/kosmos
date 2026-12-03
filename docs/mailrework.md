@@ -527,6 +527,30 @@ suites named here are what the gate has to pass.
   browser and does not need it); and a keyring door for a secret longer
   than `KEY_SECRET_MAX`'s 128 bytes, since Microsoft's refresh tokens are
   longer - until then `oauth.keep` refuses such a token rather than cut it.
+  *As built, 3 December 2026, by a lane:* the loopback route is
+  `VIA_LOOP` in `net.c`. A packet to 127.0.0.0/8 never reaches the card
+  or the tunnel. It goes into a queue of 64 packets that `drain` empties
+  before the stack blocks, through `ip_receive`, so the connection is the
+  same TCP as any other. A connect to 127/8 needs no address from DHCP and
+  never takes a port a listener holds. A packet from or to 127/8 that
+  arrives by the card or the tunnel is dropped, and a looped datagram
+  reaches only a port a program bound, never the stack's own DHCP and DNS.
+  Listening still needs the network up, as it did before. The keyring has
+  a long shape, `key_long_request` and `key_long_reply` in `keyproto.h`:
+  GET, PUT and REVEAL of up to `KEY_LONG_SECRET_MAX` (1536 bytes), told
+  apart by length. The short shapes are unchanged, and a GET or REVEAL in
+  them of an entry kept long says `KEY_ERR_TOO_LONG` rather than cut it.
+  The file's records grow to fit (`keyfile.c`): it stays version 1, which
+  older builds read, while every secret is 128 bytes or less, and becomes
+  version 2, with whole records, from the first longer one.
+  `fs.mail_token` and `fs.mail_token_keep` speak the long shape through
+  the `mail` door, `oauth.keep` and `oauth.kept` use them, and Passwords'
+  Show asks again in the long shape. Held by `tools/test_keyfile.c` (the
+  two versions, every header byte and a stride through a long file,
+  version 1 held to 128 bytes), `tools/test_oauth.lua` (980 bytes kept
+  whole, one past the most refused) and `run_mail.py --part 9`: the
+  browser's GET over 127.0.0.1, and maild keeping the 1,000-byte refresh
+  token `mailpeer.py` now hands back on a refresh.
 
 - **R2, the requests.** Every request from the window to `maild` goes
   from the window's worker (`win:ask`): the requests a pass gathered go as

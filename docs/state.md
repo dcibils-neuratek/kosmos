@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-03, at 0.12.215. Pushed to 0.12.209 (the AArch64
-release); 0.12.210 to 0.12.215 are committed on `main` and go out with
+Last updated: 2026-12-03, at 0.12.216. Pushed to 0.12.209 (the AArch64
+release); 0.12.210 to 0.12.216 are committed on `main` and go out with
 `make prepush`.
 
 ---
@@ -53,6 +53,16 @@ December: "Yes"; 0.12.215, `testing.md` 18.1121): `ssh` typed there signs
 in with this computer's key, and `ssh --key` prints it for a server's
 `authorized_keys`. Kept passwords are still Remote Terminal's alone; `ssh`
 asks for one each time.
+
+**What was left of the four applications** (Diego, 3 December: "Complete
+the 4 apps as agreed so we can wrap up then"; 0.12.216, `testing.md`
+18.1122): `scp` (T8), Chat's missed lines played back (C6), Automations
+posting to a channel and running on a mention (C7), Transfer's buttons on
+each row and its addresses, and Mail's long tokens and loopback redirect
+(R6). **Left**: Mail's rework, R1 (the kit's views) first, then W3 and W5
+(its HTML on WebKit), R5, R7 and R8 - several sessions, a step each.
+Chat's server of our own (C5) and registering Mail with Google and
+Microsoft are Diego's. The small loose ends are in the roadmap.
 
 
 **The review before 0.12.0 is done** (`docs/cleanup.md`; Diego, 18

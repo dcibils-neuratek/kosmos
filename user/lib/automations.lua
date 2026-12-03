@@ -27,15 +27,21 @@
 -- `when.kind` is one of `at` (a `time` and its `days`, every day without
 -- them), `every` (`minutes`), `start` (when Kosmos starts), `folder` (a
 -- file appearing in `path`), `drive` (one arriving, by `name`, any without)
--- `hand` (only when asked) and `mail` (a message arriving, `from` and
--- `subject` words it must have when given).
+-- `hand` (only when asked), `mail` (a message arriving, `from` and
+-- `subject` words it must have when given) and `mention` (a line in Chat
+-- that names the person, or a private message - `docs/irc.md` C7 - on
+-- the `network` and in the `channel` given, any without).
 --
 -- **Each verb is `automate.lua`'s** - this decides what a step means and
 -- in what order, never how a button is pressed. What a step finds is named
 -- for the next: `check` gives `{page title}` and `{page url}`, `read`
 -- gives `{value}` or the name in its `as`, `copy` and `move` `{file}`, a
 -- folder trigger `{file}`, a drive trigger `{drive}`, and a mail trigger
--- `{sender}`, `{subject}` and `{message}`, the message's file. `stop_unless`
+-- `{sender}`, `{subject}` and `{message}`, the message's file, and a
+-- mention `{sender}`, `{text}`, `{network}` and `{conversation}` - the
+-- channel, or the person for a private message. `post` says `text` in a
+-- channel or to a person through Chat's `chatd`, always as words: a line
+-- that starts with `/` is sent as it reads, never as a command. `stop_unless`
 -- stops the run, as a success, when its `text` does not have `has` - and
 -- so does a `check` whose page does not say what was asked.
 
@@ -51,7 +57,7 @@ automations.KEPT_RUNS = 50
 local DAYS = { sun = 0, mon = 1, tue = 2, wed = 3, thu = 4, fri = 5, sat = 6 }
 
 local KINDS = { at = true, every = true, start = true, folder = true, drive = true, hand = true,
-                mail = true }
+                mail = true, mention = true }
 
 -- What each verb needs, by name, and what it is said as.
 local VERBS = {
@@ -60,7 +66,7 @@ local VERBS = {
   set = { "app", "control", "value" }, read = { "app", "control" },
   mail = { "to" }, check = { "url" }, copy = { "from", "to" }, move = { "from", "to" },
   notify = { "title" }, wait = { "seconds" }, wait_for = { "app" }, run = { "program" },
-  stop_unless = { "text" },
+  stop_unless = { "text" }, post = { "network", "channel", "text" },
 }
 
 automations.VERBS = VERBS
@@ -97,7 +103,7 @@ function automations.check(a)
   local w = a.when
 
   if type(w) ~= "table" or not KINDS[w.kind] then
-    return nil, a.name .. ": what starts it is not one of at, every, start, folder, drive, mail, hand"
+    return nil, a.name .. ": what starts it is not one of at, every, start, folder, drive, mail, mention, hand"
   end
 
   if w.kind == "at" then
@@ -251,12 +257,36 @@ function automations.said(step)
   if v == "wait_for" then return "Wait for " .. tostring(step.app) end
   if v == "run" then return "Run " .. tostring(step.program) end
   if v == "stop_unless" then return ("Stop unless it has %s"):format(tostring(step.has)) end
+  if v == "post" then return ("Post to %s on %s"):format(tostring(step.channel), tostring(step.network)) end
   return tostring(v)
 end
 
 --------------------------------------------------------------------------
 -- Running.
 --------------------------------------------------------------------------
+
+--
+-- A line said in Chat (`docs/irc.md` C7): handed to `chatd`, which sends it
+-- on its connection and answers at once - it never waits on the server, so
+-- neither does this. Words, never a command: `chatd` reads a line that
+-- starts with `/` as one, and `//` as a line that starts with `/`.
+--
+local function post(network, channel, text)
+  text = tostring(text or "")
+
+  if text == "" then return nil, "there is nothing to post" end
+  if text:sub(1, 1) == "/" then text = "/" .. text end
+
+  local ok, r = pcall(fs.send, "/Running/chatd", { type = "input", network = tostring(network),
+                                                   target = tostring(channel), text = text })
+
+  if not (ok and type(r) == "table") then
+    return nil, "Chat is not running - chatd did not answer"
+  end
+
+  if not r.ok then return nil, tostring(r.why or "chatd refused it") end
+  return true
+end
 
 local function app_of(name)
   return auto.app(name) or auto.wait_for(name, auto.PATIENCE)
@@ -330,6 +360,8 @@ local function do_step(s, found)
   end
 
   if v == "run" then return auto.run(s.program, s.args) end
+
+  if v == "post" then return post(s.network, s.channel, s.text) end
 
   if v == "stop_unless" then
     if tostring(s.text):find(tostring(s.has or ""), 1, true) then return true end

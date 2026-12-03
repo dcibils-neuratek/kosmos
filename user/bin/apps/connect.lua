@@ -8,6 +8,7 @@
 --
 --   connect                              opened from Tracker's Network group
 --   connect smb://10.0.2.2:4450/Projects with the address in it
+--   connect ftps://files.example.org     a server's files by SFTP, FTPS or FTP
 --
 -- **As the mockup draws it**: the server's address, the recent ones, what
 -- the server answered, a name and a password, "Remember in this machine's
@@ -39,11 +40,26 @@
 --
 -- The Tracker that opened it goes to the share once it is connected; this
 -- window says so and closes.
+--
+-- **A server's files by SFTP, FTPS or FTP** (`docs/transfer.md`, *T6 and
+-- T7, the rest*): an address typed with `sftp://`, `ftps://` or `ftp://` in
+-- front is read as Transfer reads it (`remotehosts.parse_url`), and smbfs
+-- is asked the same way - PROBE, then KEY, then CONNECT with the key
+-- expected - all on this window's clock. What the server answered is said
+-- before the password goes: a key new to this computer by its fingerprint,
+-- kept in `known_hosts` once Connect is pressed (`knownhosts.lua`, under
+-- the name Transfer keeps it by, `remotehosts.key_name`); a key that changed
+-- refuses the server, with no way round; an FTP server that refuses TLS is
+-- said to cross the network as it is (decision 5). No password is kept for
+-- these. Once connected, its place under `/Network` opens in Tracker. An
+-- address with no protocol in front is SMB, as it always was.
 
 local ui = use("/Kosmos/Libraries/ui.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local clock = use("/Kosmos/Libraries/clock.lua")
 local netshares = use("/Kosmos/Libraries/netshares.lua")
+local remotehosts = use("/Kosmos/Libraries/remotehosts.lua")
+local knownhosts = use("/Kosmos/Libraries/knownhosts.lua")
 local mdns, ipv4 = use("/Kosmos/Libraries/mdns.lua"), use("/Kosmos/Libraries/ipv4.lua")
 
 --
@@ -120,14 +136,14 @@ end
 -- The controls.
 --------------------------------------------------------------------------
 
-local address = ui.field{ x = PAD, y = 0, w = W - 2 * PAD,
+local address = ui.field{ x = PAD, y = 0, w = W - 2 * PAD, name = "Address",
                           text = files.words(args)[1] or "",
                           hint = "smb://server/share" }
 
 local half = (W - 2 * PAD - GAP) // 2
-local account = ui.field{ x = PAD, y = 0, w = half, text = "", hint = "name" }
+local account = ui.field{ x = PAD, y = 0, w = half, text = "", hint = "name", name = "Name" }
 local password = ui.field{ x = PAD + half + GAP, y = 0, w = half, text = "",
-                           secret = true, hint = "password" }
+                           secret = true, hint = "password", name = "Password" }
 
 -- Ticked unless it is unticked: once the server takes the password, the
 -- keyring keeps it and the share connects when Kosmos starts (K5).
@@ -153,6 +169,32 @@ local function account_for(server)
 
   return nil
 end
+
+--
+-- **An address with a protocol for a server's files** in front: the host
+-- as `remotehosts.parse_url` reads it; nil for an SMB address, which has
+-- `smb://` or nothing in front; false and why for a protocol neither is.
+--
+local function remote_of(text)
+  local protocol = tostring(text or ""):match("^%s*(%a+)://")
+
+  if not protocol or protocol:lower() == "smb" then return nil end
+
+  local h, why = remotehosts.parse_url(text)
+
+  if not h then return false, why end
+  return h
+end
+
+local function hex(bytes)
+  return (tostring(bytes or ""):gsub(".", function(c) return ("%02x"):format(c:byte()) end))
+end
+
+-- What each such server answered, by the address smbfs was handed: what is
+-- said of it, and the key a sign-in expects.
+local heard = {}
+
+local NOT_KEPT = "The password is not kept for a server reached this way."
 
 --------------------------------------------------------------------------
 -- The page: what is drawn where, worked out again when what is shown
@@ -228,6 +270,7 @@ function place()
   -- ran past on one line (Diego's screenshot, 7 October).
   layout.keyring = y
   layout.keyring_lines = ui.wrapped(KEYRING, W - 2 * PAD - 26)
+  layout.not_kept_lines = ui.wrapped(NOT_KEPT, W - 2 * PAD - 26)
   y = y + #layout.keyring_lines * lh + 12
 
   go.x, go.y = W - PAD - go.w, H - PAD - go.h
@@ -300,7 +343,7 @@ function body:draw(g)
 
     if said.kind == "answered" or said.kind == "done" or said.kind == "shares" then
       ground, icon, ink = theme.mix(theme.sunken, theme.good, 120), "check", theme.good
-    elseif said.kind == "refused" then
+    elseif said.kind == "refused" or said.kind == "plain" then
       ground, icon, ink = warn_ground, "warning", warn
     end
 
@@ -332,6 +375,8 @@ function body:draw(g)
 
   local lines = who and said_who_lines or layout.keyring_lines or { KEYRING }
 
+  if remember.hidden then lines = layout.not_kept_lines or { NOT_KEPT } end
+
   for i, line in ipairs(lines) do
     dim(PAD + 26, layout.keyring + (i - 1) * gfx.height(), line)
   end
@@ -346,7 +391,58 @@ local function close_soon(words)
   done_at = sys.ticks()
 end
 
+-- Connect, for an address by SFTP, FTPS or FTP: once the server has
+-- answered, and never to a key that changed.
+local function begin_remote(h)
+  local url = remotehosts.url(h)
+  local v = heard[url]
+
+  if not v then
+    say("asking", ("Asking %s\u{2026} Connect once it has answered."):format(url))
+    typed_at = sys.ticks()
+    return
+  end
+
+  if v.changed then
+    say("refused", v.text)
+    return
+  end
+
+  -- Signed into already: the clock opens its place.
+  if v.connected then
+    asked = { address = url, remote = h, account = v.connected }
+    win.poll_wait_ticks = 1
+    return
+  end
+
+  local who = account.text ~= "" and account.text or (h.user or "")
+
+  if who == "" and h.protocol == "sftp" then
+    say("refused", "Type a name.")
+    win:focus_on(account)
+    return
+  end
+
+  print(("connect: the password field draws %d characters as %s"):format(
+        utf8.len(password.text) or #password.text, password:shown()))
+
+  -- A key new to this computer is kept by the clock, as the sign-in goes.
+  want = { op = "remote", address = url, host = h, account = who, key = v.key,
+           remember = v.kind == "newkey" and { name = v.name, hex = v.hex } or nil }
+  say("asking", ("Signing in to %s as %s\u{2026}"):format(url, who ~= "" and who or "anonymous"))
+  win.poll_wait_ticks = 1
+end
+
 local function begin_connect(share)
+  local h, bad = remote_of(address.text)
+
+  if h == false then
+    say("refused", tostring(bad))
+    return
+  end
+
+  if h then return begin_remote(h) end
+
   local server, typed_share = netshares.split(address.text)
 
   if not server then
@@ -385,6 +481,13 @@ cancel.on_click = function() win:close() end
 function address:on_change()
   typed_at = sys.ticks()
   offered = nil
+
+  -- A server's files by SFTP, FTPS or FTP: no keyring for it, and the user
+  -- typed in the address brought into the name.
+  local h = remote_of(self.text)
+
+  remember.hidden = h and true or false
+  if h and h.user and account.text == "" then account.text = h.user end
 
   -- An address of a server remembered brings its account.
   local server = netshares.split(self.text)
@@ -495,6 +598,28 @@ local function remember_it(server, share, who)
 end
 
 local function send(action)
+  if action.op == "remote" then
+    if action.remember then
+      local ok, why = knownhosts.remember(action.remember.name, action.remember.hex)
+
+      print(("connect: the key of %s %s"):format(action.remember.name,
+            ok and "kept" or ("not kept: " .. tostring(why))))
+    end
+
+    local ok, why = fs.share_connect(action.address, "", action.account, password.text,
+                                     false, action.key)
+
+    password.text, password.caret = "", 1
+
+    if not ok then
+      say("refused", tostring(why))
+      return
+    end
+
+    asked = { address = action.address, remote = action.host, account = action.account }
+    return
+  end
+
   local s = record(action.address)
   local signed = s and s.state == "connected" and s.account == action.account
   local secret = signed and "" or password.text
@@ -520,7 +645,52 @@ local function send(action)
 end
 
 -- Where a connect has got to, from STATUS and SHARES.
+-- Where a sign-in by SFTP, FTPS or FTP has got to; once connected, its
+-- place under `/Network` opened in Tracker.
+local function follow_remote()
+  local s = record(asked.address)
+  local h = asked.remote
+
+  if not s then
+    say("refused", asked.address .. " was let go of")
+    asked = nil
+    return
+  end
+
+  if s.state == "asking" or s.state == "answered" or s.state == "none" then
+    say("asking", ("Signing in to %s\u{2026}"):format(asked.address))
+    return
+  end
+
+  if s.state ~= "connected" then
+    say("refused", (s.why and s.why ~= "") and s.why or (asked.address .. " did not let this computer in"))
+    asked = nil
+    return
+  end
+
+  local label = remotehosts.label(h, fs.list(netshares.ROOT))
+
+  if not label then
+    say("asking", ("Signed in to %s - waiting for its place in %s\u{2026}"):format(
+        asked.address, netshares.ROOT))
+    return
+  end
+
+  local path = netshares.ROOT .. "/" .. label
+  local sealed = s.sealing == 1 or s.sealing == true
+
+  pcall(remotehosts.touch, { address = h.address, port = h.port, user = asked.account })
+  fs.send("/Running/wm", { type = "launch", program = "tracker", args = files.quote(path) })
+  print("connect: " .. path .. " opened in Tracker")
+  close_soon(("Connected - %s by %s, %s, as %s. It opens in Tracker."):format(
+             label, remotehosts.WORDS[h.protocol], sealed and "encrypted" or "not encrypted",
+             asked.account ~= "" and asked.account or "anonymous"))
+  asked = nil
+end
+
 local function follow()
+  if asked.remote then return follow_remote() end
+
   local s = record(asked.address)
 
   if not s then
@@ -572,8 +742,102 @@ local function follow()
   say("asking", ("Signed in to %s - opening %s\u{2026}"):format(named(s), asked.share))
 end
 
+--
+-- **What a server by SFTP, FTPS or FTP answered**, judged against what this
+-- computer kept: `{ kind, text, key, ... }`, `kind` what `say` is told.
+--
+local function judge(h, url, k)
+  local word = remotehosts.WORDS[h.protocol]
+
+  if k.algorithm == "none" then
+    return { kind = "plain", text = ("%s answered - FTP, and it refused TLS. The password and "
+             .. "every file would cross the network as they are: connect only on a network "
+             .. "you trust."):format(url) }
+  end
+
+  local name = remotehosts.key_name(h, knownhosts)
+  local kept = knownhosts.key(name)
+  local now = hex(k.key)
+
+  if not kept then
+    return { kind = "newkey", key = k.key, name = name, hex = now,
+             text = ("%s answered - %s, %s. Its key is new to this computer: %s. Compare it "
+                     .. "with the key the server shows; Connect remembers it, and this "
+                     .. "computer refuses the server if it ever changes."):format(
+                     url, word, tostring(k.algorithm), tostring(k.fingerprint)) }
+  end
+
+  if kept ~= now then
+    local compress = h.protocol ~= "sftp" and use("/Kosmos/Kits/compress") or nil
+
+    return { kind = "refused", changed = true,
+             text = ("%s's key has changed: it was %s and is now %s. This computer did not "
+                     .. "connect. If it was set up again, remove its line from %s and try "
+                     .. "again; if not, someone may be standing between this computer and "
+                     .. "it."):format(url, remotehosts.key_fingerprint(h, kept, knownhosts, compress),
+                                      tostring(k.fingerprint), knownhosts.FILE) }
+  end
+
+  return { kind = "answered", key = k.key,
+           text = ("%s answered - %s, with the key this computer knows. Sign in to open "
+                   .. "it."):format(url, word) }
+end
+
+local function probe_remote(h)
+  local url = remotehosts.url(h)
+  local s = record(url)
+
+  if s and s.state == "connected" and not s.probe then
+    say("answered", ("Signed in to %s already. Connect opens it in Tracker."):format(url))
+    probed = url
+    heard[url] = { kind = "answered", connected = s.account or "" }
+    return
+  end
+
+  if probed ~= url then
+    probed, heard[url] = url, nil
+
+    local ok, why = fs.share_probe(url)
+
+    if not ok then
+      say("refused", tostring(why))
+      return
+    end
+  end
+
+  s = record(url)
+
+  if not s or s.state == "asking" or s.state == "none" then
+    say("asking", ("Asking %s\u{2026}"):format(url))
+  elseif s.state == "answered" then
+    if not heard[url] then
+      local k = fs.share_key(url)
+
+      if not k then
+        say("asking", ("Asking %s for its key\u{2026}"):format(url))
+        return
+      end
+
+      heard[url] = judge(h, url, k)
+    end
+
+    say(heard[url].kind, heard[url].text)
+  else
+    say("refused", (s.why and s.why ~= "") and s.why or (url .. " did not answer"))
+  end
+end
+
 -- What the address answers, before anything is signed into.
 local function probe_typed()
+  local h, bad = remote_of(address.text)
+
+  if h == false then
+    say("refused", tostring(bad))
+    return
+  end
+
+  if h then return probe_remote(h) end
+
   local server = netshares.split(address.text)
 
   if not server then return end
@@ -698,6 +962,7 @@ win:focus_on(address)
 
 if address.text ~= "" then
   typed_at = sys.ticks()
+  remember.hidden = remote_of(address.text) and true or false
 
   local server = netshares.split(address.text)
   account.text = (server and account_for(server)) or ""

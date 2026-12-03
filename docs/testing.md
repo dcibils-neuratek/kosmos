@@ -47162,3 +47162,62 @@ does. `ssh --key` prints that key's line and fingerprint for a server's
 - **Control**: the Terminal's `needs` line without `sshclient`. `ssh
   --key` says it was not handed the door and the new check fails, one of
   12 (the key sign-in is not reached); with the line back, 14 of 14.
+
+## 18.1122 `scp`, Chat's missed lines, Automations on Chat, and long tokens
+
+What was left of the four applications (`docs/release1.md`), apart from
+Mail's rework and Chat's server of our own:
+
+- **`x86-ssh`, 16 checks**: `scp` at the Terminal's prompt, both ways
+  (`docs/transfer.md` T8). 300 KB up to the Mac's `sshd` whole, then the
+  same file down into `/Home/scp-down`. `scp` asks about a new key and
+  refuses a changed one the way `ssh` does, reads the password with no
+  echo (`askline.lua`, shared with `ssh`), and hands the copy to `cp
+  --job`, the copy Transfer runs. A copy down into `/Temporary` fails:
+  ramfs has no write at an offset, so the test copies into `/Home` and
+  the limit is on the roadmap.
+- **`x86-irc`, 28 checks**: Chat's history across a drop (`docs/irc.md`
+  C6). chatd asks for `draft/chathistory`. When it joins a channel again
+  it asks `CHATHISTORY AFTER` the last line it kept, and keeps each line
+  played back once. `ircpeer.py` keeps a channel's lines and answers in a
+  `BATCH`. ana says two lines while chatd is away, and both come back,
+  `missed in #kosmos, played back: 2`; each line is in the history file
+  once. A line played back gives no banner and no mention.
+  - **Control**: `draft/chathistory` taken out of what chatd asks for. The
+    two lines never come back and the check fails. It hung for 180 s the
+    first time, so the wait for it is now bounded at 20 s.
+- **`x86-automations`**: a task posts to a channel, and a task runs when a
+  message mentions me (C7). autod watches chatd and renews its watch
+  every 5 s. A line played back from history never fires the mention.
+- **`x86-transfer-window`, 24 checks**: Pause, Stop, Resume, Remove and
+  Show on each row of the list. The protocol is kept with a saved host.
+  Connect to Server takes `sftp://`, `ftps://` and `ftp://` addresses,
+  checks the key, and says plain FTP is not encrypted before the
+  password.
+  - **Its last check found a fault in the kit.** Cancel pressed by an
+    automation answered "no such path", though the window closed.
+    `window:close` destroyed the window's control endpoint while the
+    press on it was still being answered, so the reply had nowhere to go.
+    Any button that closes its own window did the same. `close` now leaves
+    the endpoint until the answer has gone, and `serve_properties` lets it
+    go then (`ui.lua`). The test also waits for the first window's `wm:
+    closed` line instead of 1.5 s, and checks that Cancel closed the
+    second.
+- **Long tokens and the loopback** (`docs/mailrework.md` R6):
+  - The keyring has a second declared shape for secrets up to 1536 bytes.
+    Microsoft's refresh tokens are longer than a password's 128.
+  - The key file stays version 1 until a long secret is kept, so older
+    builds still read it.
+  - The network stack routes 127.0.0.0/8 to itself, so the browser's
+    redirect reaches `oauth.begin`'s listener. A packet from or to 127/8
+    arriving from the card is dropped.
+  - `test_keyfile` 6892 checks, `test_oauth.lua` 27, and `x86-mail-9` 21:
+    the redirect over 127.0.0.1, and a refresh token over 1000 bytes kept
+    whole.
+  - `mailpass check` reads through the long shape.
+- **The gate**: 178 of 191 suites passed the first time. Of the thirteen
+  that failed, five are the Rosetta suites, which hang until the Mac is
+  restarted. Seven failed on load beside them, on sound heard at the
+  wrong pitch, a mouse gap of 58 ms against 50 and displays drawn late,
+  and passed when run again (Music alone, at 997.00 Hz). Transfer's
+  window was the kit's fault above, and passes with it fixed.

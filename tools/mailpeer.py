@@ -977,6 +977,11 @@ class OAuthProvider:
         self.refresh = {}           # token -> user
         self.given = []             # [(grant, ok)]
         self.count = 0
+        # A refresh answered with a new refresh token past the keyring's
+        # 128-byte shape, as Microsoft's are (`keyproto.h`, *A long
+        # secret*): the old one still good, as Microsoft's stays a while.
+        self.rotate_long = False
+        self.long_given = []        # the long refresh tokens handed out
 
     def token(self, kind):
         self.count += 1
@@ -1084,6 +1089,10 @@ class OAuthProvider:
                     if user is None:
                         return js("400 Bad Request", {"error": "invalid_grant",
                                                       "error_description": "the token was taken back"})
+                    if self.rotate_long:
+                        refresh = self.token("refresh") + "." + "M" * 1000
+                        self.refresh[refresh] = user
+                        self.long_given.append(refresh)
                 else:
                     return js("400 Bad Request", {"error": "unsupported_grant_type"})
                 access = self.token("access")

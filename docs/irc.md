@@ -670,9 +670,43 @@ Each leaves a permanent test.
   script in `tools/` he reads first; Chat's default network set to it.
   Its test is a person connecting; no suite reaches the internet.
 - **C6. chathistory**: a machine that was off sees what it missed, against
-  the Mac's Ergo in `x86-irc`.
+  the Mac's Ergo in `x86-irc`. **Built in 0.12.216**: `chatd` asks for
+  `draft/chathistory` where it is offered and remembers, a channel each,
+  when its last line was said - from the end of the history file after a
+  restart. Joining again it asks `CHATHISTORY AFTER <channel>
+  timestamp=<that time> 100`; what comes back in the `chathistory` batch is
+  kept, counted unread and says no banner, and a line kept already is not
+  kept twice (the file's times are whole seconds, so the last second's
+  lines are remembered too). `x86-irc` runs against `ircpeer.py`, which
+  keeps each channel's lines and answers as Ergo does: two lines said
+  while the connection is cut come back, once each, though the server is
+  asked again after it returns.
 - **C7. Automations' "post to a channel" and "when a message mentions
   me"**, in `x86-automations`, against the Mac's Ergo.
+  **Written, 3 December, not yet run in a guest**: a step `post`
+  (`network`, `channel`, `text`) in `automations.lua`, which hands
+  `chatd` an `input` and takes its answer - always as words, a line that
+  starts with `/` sent as it reads - and a trigger `mention` (`network`
+  and `channel`, any when empty) in `autod`, which finds `{sender}`,
+  `{text}`, `{network}` and `{conversation}`. `autod` watches `chatd` with
+  a code of its own while a mention automation is on, renewed on its
+  five-second look (`unwatch`, then `watch`), and on the pulse asks
+  `since` the newest event it has seen; an event fires when it has
+  `mention`, is not `mine`, is not a notice, and is no older than this
+  `autod` - so a line played back from before is not news, and an
+  automation's own answer cannot set it off again. The Automations window
+  offers both by name: *Post to a channel* in Add a step, *When a message
+  mentions me* in Change. The suite talks to `tools/ircpeer.py` in plain
+  text, as `run_chat.py` does, rather than to Ergo: a post made in the
+  window and run, heard by the server; then the same automation made a
+  mention's, answering `{sender} said: {text}` in `{conversation}`, fired
+  once by ana naming dan and not by a line naming nobody nor by its own
+  answer. Run Now also learned to see a run too quick for the window's
+  clock, by its history. **Not yet**: `post` belongs among
+  `automate.lua`'s verbs, as `auto.post`, so a script (A6) has it too;
+  two mentions while the automation is still queued run it once, as two
+  mails do; and an event that said it was played back would be cleaner
+  than its time.
 - **S1. The TLS Kit's server side and the certificate writer**: a host
   test where the TLS Kit's client and server talk to each other, and
   OpenSSL's `s_client` on the Mac reads the certificate.

@@ -55,23 +55,24 @@ local list = {}            -- { name =, a =, bad =, runs = }
 local chosen = nil         -- a name
 local status = {}          -- autod's, by name
 local running = nil        -- { name, step } while autod runs one
-local watching = nil       -- the name Run Now started, until it ends
+local watching = nil       -- what Run Now started, until it ends: { name, runs, last }
 local sheet = nil
 
 local GROUPS = {
   { id = "schedule", name = "On a schedule", kinds = { at = true, every = true } },
   { id = "happens", name = "When something happens",
-    kinds = { start = true, folder = true, drive = true, mail = true } },
+    kinds = { start = true, folder = true, drive = true, mail = true, mention = true } },
   { id = "hand", name = "By hand", kinds = { hand = true } },
 }
 
 local KIND_ICON = { at = "datetime", every = "recent", start = "startup", folder = "folder",
-                    drive = "drive", hand = "run", mail = "mail" }
+                    drive = "drive", hand = "run", mail = "mail", mention = "comment" }
 
 local VERB_ICON = { open = "open", press = "mouse", menu = "menu", type = "keyboard",
                     choose = "textbox", set = "settings", read = "page", mail = "mail",
                     check = "globe", copy = "copy", move = "export", notify = "bell",
-                    wait = "recent", wait_for = "recent", run = "terminal", stop_unless = "stop" }
+                    wait = "recent", wait_for = "recent", run = "terminal", stop_unless = "stop",
+                    post = "comment" }
 
 local DAY_ORDER = { "mon", "tue", "wed", "thu", "fri", "sat", "sun" }
 local DAY_WORD = { mon = "Mon", tue = "Tue", wed = "Wed", thu = "Thu", fri = "Fri", sat = "Sat", sun = "Sun" }
@@ -161,6 +162,10 @@ local function trigger_words(w)
   if w.kind == "mail" then
     return w.from and ("A mail from %s"):format(w.from) or "When a mail arrives"
   end
+  if w.kind == "mention" then
+    return w.channel and ("A mention in %s"):format(w.channel)
+           or w.network and ("A mention on %s"):format(w.network) or "When a message mentions me"
+  end
   return "By hand"
 end
 
@@ -223,6 +228,7 @@ local function parts_of(s)
   elseif v == "wait_for" then w("Wait for ") c(s.app)
   elseif v == "run" then w("Run ") c(s.program) if s.args then w(" with ") c(s.args) end
   elseif v == "stop_unless" then w("Stop unless ") c(s.text) w(" has ") c(s.has)
+  elseif v == "post" then w("Post ") c(s.text) w(" to ") c(s.channel) w(" on ") c(s.network)
   else w(tostring(v)) end
 
   return P
@@ -304,9 +310,14 @@ local function run_now()
     end
   end
 
+  local before = automations.history(e.name)
+  local last = before[#before]
   local r = ask_autod{ type = "run", name = e.name }
 
-  watching = r and r.ok and e.name or nil
+  -- Its history as it was: a run too quick for the window's clock to see
+  -- it running is seen ended by its history having another.
+  watching = r and r.ok and { name = e.name, runs = #before,
+                              last = last and (tostring(last.at) .. "/" .. tostring(last.ms)) } or nil
   print(("automations: run now %s -> %s"):format(e.name, tostring(r and r.ok)))
 end
 
@@ -520,6 +531,7 @@ local function next_words(w)
   if w.kind == "folder" then return "Finds {file}" end
   if w.kind == "drive" then return "Finds {drive}" end
   if w.kind == "mail" then return "Finds {sender} and {subject}" end
+  if w.kind == "mention" then return "Finds {sender}, {text} and {conversation}" end
   if w.kind == "hand" then return "" end
   if not t then return "" end
 
@@ -586,6 +598,10 @@ function main:draw(g)
     P = { { text = "When a mail arrives" } }
     if w.from then P[#P + 1] = { text = " from " } P[#P + 1] = { chip = w.from } end
     if w.subject then P[#P + 1] = { text = " about " } P[#P + 1] = { chip = w.subject } end
+  elseif w.kind == "mention" then
+    P = { { text = "When a message mentions me" } }
+    if w.channel then P[#P + 1] = { text = " in " } P[#P + 1] = { chip = w.channel } end
+    if w.network then P[#P + 1] = { text = " on " } P[#P + 1] = { chip = w.network } end
   else P = { { text = "By hand" } } end
 
   sentence(g, PAD + 62, y + 13, P)
@@ -696,13 +712,23 @@ function main:tick()
 
   refresh_status()
 
-  if was and not running then
+  local ended = false
+
+  if watching and not running then
+    local runs = automations.history(watching.name)
+    local last = runs[#runs]
+
+    ended = #runs ~= watching.runs
+            or (last and (tostring(last.at) .. "/" .. tostring(last.ms))) ~= watching.last
+  end
+
+  if (was and not running) or ended then
     load()
-    if watching then
-      local e = entry(watching)
+    if watching and ended then
+      local e = entry(watching.name)
       local r = e and e.runs[#e.runs]
 
-      print(("automations: %s ran - %s"):format(watching, r and (r.ok and (r.stopped and "stopped" or "done")
+      print(("automations: %s ran - %s"):format(watching.name, r and (r.ok and (r.stopped and "stopped" or "done")
             or ("failed: " .. tostring(r.why))) or "?"))
       watching = nil
     end
@@ -720,6 +746,7 @@ local FIELD_NAMES = {
   value = "Value", to = "To", subject = "Subject", url = "Address", has = "Has the words",
   lacks = "Lacks the words", from = "From", title = "Title", body = "Line under it",
   seconds = "Seconds", program = "Program", args = "Its words", as = "Found as", file = "File",
+  network = "Network", channel = "Channel or person",
 }
 
 -- Each verb's words, the ones it needs first.
@@ -730,13 +757,14 @@ local VERB_FIELDS = {
   mail = { "to", "subject", "text" }, check = { "url", "has", "lacks" },
   copy = { "from", "to" }, move = { "from", "to" }, notify = { "title", "body" },
   wait = { "seconds" }, wait_for = { "app", "seconds" }, run = { "program", "args" },
-  stop_unless = { "text", "has" },
+  stop_unless = { "text", "has" }, post = { "network", "channel", "text" },
 }
 
 local VERB_NAMES = {
   { "open", "Open an application" }, { "press", "Press a control" }, { "menu", "Choose a menu item" },
   { "type", "Type into a field" }, { "choose", "Choose a tab or an item" }, { "set", "Set a switch" },
-  { "read", "Read a control" }, { "mail", "Send a mail" }, { "check", "Check a page" },
+  { "read", "Read a control" }, { "mail", "Send a mail" }, { "post", "Post to a channel" },
+  { "check", "Check a page" },
   { "copy", "Copy" }, { "move", "Move" }, { "notify", "Notify" }, { "wait", "Wait" },
   { "wait_for", "Wait for an application" }, { "run", "Run a program" }, { "stop_unless", "Stop unless" },
 }
@@ -864,7 +892,7 @@ function open_when_sheet()
   local KINDS = { { "at", "At a time" }, { "every", "Every so many minutes" },
                   { "start", "When Kosmos starts" }, { "folder", "When a file appears in a folder" },
                   { "drive", "When a drive appears" }, { "mail", "When a mail arrives" },
-                  { "hand", "By hand" } }
+                  { "mention", "When a message mentions me" }, { "hand", "By hand" } }
   local time = ui.field{ x = 18, y = 120, w = 120, text = w.time or "8:00", hint = "8:00", name = "Time" }
   local minutes = ui.field{ x = 18, y = 120, w = 120, text = tostring(w.minutes or 30), hint = "30",
                             name = "Minutes" }
@@ -874,6 +902,10 @@ function open_when_sheet()
   local from = ui.field{ x = 18, y = 120, w = 240, text = w.from or "", hint = "Anyone", name = "From" }
   local about = ui.field{ x = 262, y = 120, w = 240, text = w.subject or "", hint = "Any subject",
                           name = "Subject" }
+  local network = ui.field{ x = 18, y = 120, w = 240, text = w.network or "", hint = "Any network",
+                            name = "Network" }
+  local channel = ui.field{ x = 262, y = 120, w = 240, text = w.channel or "", hint = "Any channel",
+                            name = "Channel" }
   local set = {}
 
   for _, d in ipairs(w.days or {}) do set[d] = true end
@@ -892,17 +924,19 @@ function open_when_sheet()
     path.hidden = kind ~= "folder"
     drive.hidden = kind ~= "drive"
     from.hidden, about.hidden = kind ~= "mail", kind ~= "mail"
+    network.hidden, channel.hidden = kind ~= "mention", kind ~= "mention"
     for _, b in pairs(boxes) do b.hidden = kind ~= "at" end
     label.text = ({ at = "The time, and the days - none ticked is every day", every = "Minutes",
                     folder = "The folder", drive = "The drive's name",
-                    mail = "From, and words in its subject - empty is any" })[kind] or ""
+                    mail = "From, and words in its subject - empty is any",
+                    mention = "In Chat, on a network and in a channel - empty is any" })[kind] or ""
   end
 
   s:put(ui.label{ x = 18, y = 46, text = "What starts it", color = "text_dim" })
   s:put(ui.dropdown{ x = 18, y = 64, w = 484, choices = KINDS, value = kind, name = "What starts it",
                      on_change = function(_, v) kind = v show() end })
 
-  for _, v in ipairs({ label, time, minutes, path, drive, from, about }) do s:put(v) end
+  for _, v in ipairs({ label, time, minutes, path, drive, from, about, network, channel }) do s:put(v) end
   for _, d in ipairs(DAY_ORDER) do s:put(boxes[d]) end
 
   local function close() s:close() sheet = nil end
@@ -924,6 +958,9 @@ function open_when_sheet()
     elseif kind == "mail" then
       new.from = from.text ~= "" and from.text or nil
       new.subject = about.text ~= "" and about.text or nil
+    elseif kind == "mention" then
+      new.network = network.text ~= "" and network.text or nil
+      new.channel = channel.text ~= "" and channel.text or nil
     end
 
     local old = e.a.when

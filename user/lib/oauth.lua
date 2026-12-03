@@ -52,9 +52,10 @@
 -- image. Google gives an installed application a "secret" that is not one
 -- and says so; it is sent because Google's token address asks for it.
 --
--- What this depends on that is not built when it was written: the network
--- stack answering 127.0.0.1 on this machine (step 2), and `http.post`
--- (step 3) - `docs/mailrework.md` R6 says what each needs.
+-- What this depends on: the network stack answering 127.0.0.1 on this
+-- machine (step 2, `net.c`'s loopback route), `http.post` (step 3), and the
+-- keyring's long shape for a token past 128 bytes (step 4) -
+-- `docs/mailrework.md` R6 says where each stands.
 
 local oauth = {}
 
@@ -447,26 +448,35 @@ end
 -- The keyring.
 --------------------------------------------------------------------------
 
--- The longest secret the keyring holds today (`keyproto.h`,
--- `KEY_SECRET_MAX`). Google's refresh tokens fit; Microsoft's are longer.
+-- The longest secrets the keyring holds (`keyproto.h`): a password's, in
+-- the shape every door speaks, and a token's, in the long one the `mail`
+-- door also takes - `fs.mail_token_keep`. Google's refresh tokens fit the
+-- first; Microsoft's need the second.
 oauth.KEYRING_MOST = 128
+oauth.KEYRING_LONG_MOST = 1536
 
 --
 -- **The refresh token kept**, through Mail's door to the keyring, under
--- `oauth://<provider>` and the account. A token too long for the keyring's
--- secret is refused rather than cut: a cut token is a token that fails
--- later for no reason anyone can see. `fs.mail_token_keep`, a door for long
--- secrets, is used when the system has it (`docs/mailrework.md` R6).
+-- `oauth://<provider>` and the account, whole whatever its length up to the
+-- long shape's most (`docs/mailrework.md` R6). A token longer than the
+-- keyring can hold is refused rather than cut: a cut token is a token that
+-- fails later for no reason anyone can see. A system without the long door
+-- keeps what fits a password and refuses the rest.
 --
 function oauth.keep(provider, account, refresh, title)
   local f = kit("fs")
+  local n = #tostring(refresh)
 
   if f.mail_token_keep then
+    if n > oauth.KEYRING_LONG_MOST then
+      return nil, ("the keyring cannot hold a token of %d bytes"):format(n)
+    end
+
     return f.mail_token_keep(oauth.service(provider), account, refresh, title)
   end
 
-  if #tostring(refresh) > oauth.KEYRING_MOST then
-    return nil, ("the keyring cannot hold a token of %d bytes yet"):format(#tostring(refresh))
+  if n > oauth.KEYRING_MOST then
+    return nil, ("the keyring cannot hold a token of %d bytes yet"):format(n)
   end
 
   return f.mail_password_keep(oauth.service(provider), account, refresh, title)

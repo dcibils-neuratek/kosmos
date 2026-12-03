@@ -12,13 +12,15 @@
 --   hosts.recent()                       -- the last connections, newest first
 --   hosts.touch(host)                    -- a connection made, at the top
 --   hosts.parse("diego@m700:2222")       -- { user =, address =, port = }
+--   hosts.parse_url("ftps://files.org")  -- the same, and { protocol = "ftps" }
+--   hosts.url(host)                      -- "ftps://files.org", as smbfs is handed it
 --
 -- **A host is a file**, one per host in `/Home/Settings/Hosts/`, named by
 -- the name a person gave it, so Tracker can show them (decision 3). It is
 -- a table as text, which a person can open and read:
 --
---   { name = "M700", address = "192.168.1.40", port = 22, user = "diego",
---     sign_in = "password", command = "", colours = "Nord",
+--   { name = "M700", protocol = "sftp", address = "192.168.1.40", port = 22,
+--     user = "diego", sign_in = "password", command = "", colours = "Nord",
 --     backspace = "delete", keepalive = 30, last = 1764672000 }
 --
 -- **No secret is ever in it.** A password a person asks to keep lives in
@@ -26,9 +28,21 @@
 -- it. `clean` below writes only the fields it knows, so a caller that hands
 -- in a table with a password in it does not get the password written.
 --
--- **Which protocol a host is used with is the caller's business.** The file
--- transfer client reads the same file for the address, port, user and
--- sign-in, and passes over the terminal's settings.
+-- **Which protocol a host is reached by is in its file**, `protocol`:
+-- "sftp" - SSH, which is Remote Terminal's and SFTP's - "ftps" or "ftp".
+-- A file written before the field existed has none and reads as "sftp",
+-- which is what every host was then. Transfer reads the same file for the
+-- address, port, user and sign-in, and passes over the terminal's settings;
+-- Remote Terminal writes the protocol back as it read it. It was kept by
+-- Transfer beside the hosts, under its own settings, until 3 December 2026
+-- (`docs/transfer.md`, *T6 and T7, the rest*).
+--
+-- **An address with its protocol in front** (`parse_url`, `url`): what
+-- Transfer and Connect to Server read a typed `sftp://`, `ftps://` or
+-- `ftp://` as, and what the file server is handed, so the two windows
+-- cannot read one address two ways. So are the name a server's key is
+-- kept under (`key_name`) and the name its place has under `/Network`
+-- (`label`).
 --
 -- **Known server keys are not here**: they are `knownhosts.lua`'s, in the
 -- file the `ssh` program has always kept.
@@ -48,6 +62,7 @@ hosts.NAME_MOST = 64
 
 -- What a host holds, and what it holds when nobody chose.
 hosts.DEFAULTS = {
+  protocol = "sftp",          -- "sftp", "ftps" or "ftp"
   port = 22,
   sign_in = "password",       -- "password", or "key": this computer's, the keyring signing
   command = "",               -- run on connecting instead of a shell
@@ -57,6 +72,11 @@ hosts.DEFAULTS = {
 }
 
 local SIGN_IN = { password = true, key = true }
+
+-- The protocols a host is reached by, each with the port it has when none
+-- is typed, and how a window says it.
+hosts.PORTS = { sftp = 22, ftps = 990, ftp = 21 }
+hosts.WORDS = { sftp = "SFTP", ftps = "FTPS", ftp = "FTP" }
 
 -- A number from a number or its digits, else nil: `tonumber(nil)` is an
 -- error, and a field that is missing is not one.
@@ -137,6 +157,104 @@ function hosts.said(h)
   return where
 end
 
+--
+-- **An address as typed with its protocol**: `sftp://diego@m700:2222`,
+-- `ftps://files.org`, `ftp://anonymous@mirror`, and `diego@m700`, which is
+-- SFTP. `user` is the one typed in a field of its own, used when the
+-- address names none. `{ protocol, user, address, port }`, the port the
+-- protocol's own when none was typed; or nil and why.
+--
+function hosts.parse_url(text, user)
+  text = tostring(text or ""):match("^%s*(.-)%s*$")
+
+  local protocol, rest = text:match("^(%a+)://(.*)$")
+
+  protocol = protocol and protocol:lower() or "sftp"
+  rest = (rest or text):gsub("/+$", "")
+
+  if not hosts.PORTS[protocol] then
+    return nil, ("%s:// is not a protocol for a server's files: sftp://, ftps:// or ftp://")
+                :format(protocol)
+  end
+
+  local h, why = hosts.parse(rest)
+
+  if not h then return nil, why end
+
+  -- `parse` says 22 when no port was typed; the protocol decides here.
+  if not rest:match(":%d+$") then h.port = hosts.PORTS[protocol] end
+
+  h.protocol = protocol
+  h.user = (h.user and h.user ~= "") and h.user or ((user and user ~= "") and user or nil)
+  return h
+end
+
+-- **What the file server is handed**: the protocol, the host, and the port
+-- only when it is not the protocol's own - `sftp://m700`,
+-- `ftp://10.0.2.2:2121`, `sftp://[fe80::1]:2222`.
+function hosts.url(h)
+  local protocol = hosts.PORTS[h.protocol] and h.protocol or "sftp"
+  local where = tostring(h.address)
+
+  if where:find(":", 1, true) then where = "[" .. where .. "]" end
+  if (num(h.port) or hosts.PORTS[protocol]) ~= hosts.PORTS[protocol] then
+    where = where .. ":" .. h.port
+  end
+
+  return protocol .. "://" .. where
+end
+
+--
+-- **What a server's key is kept under in `known_hosts`**: an SSH host key
+-- as `ssh` keeps it, `host:port`; a TLS certificate's key with `ftps://` in
+-- front, whichever FTP it was met by, so `ssh` never reads one as a host
+-- key. `known` is `knownhosts.lua`, handed in.
+--
+function hosts.key_name(h, known)
+  local name = known.name(h.address, num(h.port) or hosts.PORTS[h.protocol] or 22)
+
+  if (h.protocol or "sftp") == "sftp" then return name end
+  return "ftps://" .. name
+end
+
+--
+-- **A kept key as a person reads it**: an SSH key as `ssh` prints it, a
+-- certificate's as the file server prints it - its SHA-256, in base64.
+-- `known` is `knownhosts.lua`; `compress` the Compress Kit, for the second.
+--
+function hosts.key_fingerprint(h, kept, known, compress)
+  if (h.protocol or "sftp") == "sftp" then return known.fingerprint(kept) or "?" end
+  if type(kept) ~= "string" or kept:find("%X") then return "?" end
+
+  local bytes = kept:gsub("%x%x", function(two) return string.char(tonumber(two, 16)) end)
+
+  return "SHA256:" .. (compress.base64(bytes):gsub("=+$", ""))
+end
+
+--
+-- **Its place under `/Network`**, out of the folder's `listing`: the host as
+-- typed, or that told apart by its protocol or its address when another
+-- server has the same name (`smbfs.c`'s `server_label`). The told-apart
+-- names are looked for first: beside `m700 (SFTP)`, `m700` is another
+-- server's. Nil when it is not there.
+--
+function hosts.label(h, listing)
+  local host = tostring(h.address)
+  local word = (h.protocol or "sftp") == "sftp" and "SFTP" or "FTP"
+  local bare = hosts.url(h):match("://(.*)$")
+  local names = {}
+
+  for _, n in ipairs(listing or {}) do
+    names[tostring(type(n) == "table" and n.name or n)] = true
+  end
+
+  for _, n in ipairs({ host .. " (" .. word .. ")", host .. " (" .. bare .. ")", host }) do
+    if names[n] then return n end
+  end
+
+  return nil
+end
+
 --------------------------------------------------------------------------
 -- A host's table.
 --------------------------------------------------------------------------
@@ -161,7 +279,8 @@ function hosts.clean(h)
     return nil, "a host needs an address, such as 192.168.1.40"
   end
 
-  local port = int(h.port or hosts.DEFAULTS.port)
+  local protocol = hosts.PORTS[h.protocol] and h.protocol or hosts.DEFAULTS.protocol
+  local port = int(h.port or hosts.PORTS[protocol])
 
   if not port or port < 1 or port > 65535 then
     return nil, "a port is a number from 1 to 65535"
@@ -177,6 +296,7 @@ function hosts.clean(h)
 
   return {
     name = name,
+    protocol = protocol,
     address = address,
     port = port,
     user = user,

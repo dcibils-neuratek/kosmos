@@ -38,6 +38,7 @@ local ssh = use("/Kosmos/Kits/ssh")
 local netstream = use("/Kosmos/Libraries/netstream.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local knownhosts = use("/Kosmos/Libraries/knownhosts.lua")
+local askline = use("/Kosmos/Libraries/askline.lua")
 
 local C = "/Devices/console"
 local KNOWN = knownhosts.FILE
@@ -108,33 +109,7 @@ end
 
 -- A line typed, with or without its echo; nil on Control-C or Control-D.
 local function read_line(echo)
-  local got = ""
-
-  while true do
-    local bytes = fs.raw_keys(C)
-
-    if not bytes then return nil end
-
-    for k = 1, #bytes do
-      local b = bytes:sub(k, k)
-
-      if b == "\r" or b == "\n" then
-        say("\n")
-        return got
-      elseif b == "\3" or (b == "\4" and got == "") then
-        say("\n")
-        return nil
-      elseif b == "\127" or b == "\b" then
-        if #got > 0 then
-          got = got:sub(1, -2)
-          if echo then say("\b \b") end
-        end
-      elseif b:byte() >= 32 then
-        got = got .. b
-        if echo then say(b) end
-      end
-    end
-  end
+  return askline.read(say, echo)
 end
 
 --------------------------------------------------------------------------

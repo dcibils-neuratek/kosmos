@@ -27,12 +27,14 @@ window would ask:
      through Chat's `irc` door, `chatd` signs in again with it, the server
      sees `dan` with the right password, and the password is never printed.
   6. **The connection cut** by the server: lost, reconnected, signed in
-     again and #kosmos joined again.
+     again and #kosmos joined again; two lines ana said while dan was away
+     are asked for with `CHATHISTORY AFTER` and played back (C6).
   7. **The server gone** for a while, then back on its port: `chatd` keeps
      trying, waiting longer each time, and comes back.
   8. **PING** from the server answered.
   9. **History**: `/Home/Chat/Peer/#kosmos.chat` keeps ana's line and the
-     action, one line each.
+     action, one line each, and each line said while away once, though the
+     server was asked again after it came back in step 7.
 
 Its control is `--wrong`: the password handed is wrong, so the server
 refuses it, `chatd` says so and stays connected without an account.
@@ -179,6 +181,21 @@ elseif what == "history" then
   say("history", tostring(lines),
       tostring(h:find("\tmessage\tana\thello dan, welcome\n", 1, true) ~= nil),
       tostring(h:find("\taction\tdan\twaves\n", 1, true) ~= nil))
+elseif what == "missed" then
+  -- C6: each line said while away kept once, whatever was played back.
+  local h = fs.read("/Home/Chat/Peer/#kosmos.chat")
+  h = type(h) == "string" and h or ""
+  local function count(line)
+    local n, at = 0, 1
+    while true do
+      local s, e = h:find(line, at, true)
+      if not s then return n end
+      n, at = n + 1, e + 1
+    end
+  end
+  say("missed", tostring(count("\tmessage\tana\twhile you were away\n")),
+      tostring(count("\tmessage\tana\tand again\n")),
+      tostring(count("\tmessage\tana\thello dan, welcome\n")))
 elseif what == "state" then
   local n = net() or {}
   say("state", tostring(n.state), tostring(n.signed_in))
@@ -357,12 +374,29 @@ def main():
                   "chatd did not say it signed in")
         check(secret not in guest.seen, "the password was printed")
 
-        # 6. The connection cut by the server.
+        # 6. The connection cut by the server - and, while dan is away,
+        # ana says two lines, which come back by chathistory (C6).
         mark = len(guest.seen)
         peer.drop()
         guest.wait_for_line("chatd: Peer: connection lost", "the cut noticed", since=mark)
+        peer.say("#kosmos", "while you were away")
+        peer.say("#kosmos", "and again")
         guest.wait_for_line("chatd: Peer: registered as dan", "back after the cut", since=mark)
         check(peer.wait(lambda: peer.member("dan", "#kosmos"), 20), "#kosmos not joined again after the cut")
+        back = None
+        for _ in range(40):
+            got = re.search(r"chatd: Peer: missed in #kosmos, played back: (\d+)\r?\n",
+                            guest.seen[mark:])
+            if got:
+                back = got.group(1)
+                break
+            time.sleep(0.5)
+            guest._read_available()
+        check(back is not None and back.strip().startswith("2"),
+              "the two lines said while away were not played back, two of them: %r" % back,
+              guest.seen[mark:][-1500:])
+        asked = [l for _, l in peer.lines() if l.startswith("CHATHISTORY AFTER #kosmos timestamp=")]
+        check(len(asked) >= 1, "chatd did not ask what it missed", "\n".join(asked))
 
         # 7. The server gone for a while, then back on its port.
         mark = len(guest.seen)
@@ -380,8 +414,12 @@ def main():
         peer.ping("check")
         check(peer.wait(lambda: "check" in peer.pongs, 10), "PING not answered")
 
-        # 9. History.
+        # 9. History - with what was missed kept once, after two returns.
         time.sleep(1)
+        missed = run("missed").get("missed", "").split()
+        check(missed == ["1", "1", "1"],
+              "a line kept more or less than once after chathistory (away, again, hello): %r"
+              % missed)
         hi = run("history")
         parts = (hi.get("history") or "").split()
         check(len(parts) == 3 and parts[1] == "true" and parts[2] == "true",

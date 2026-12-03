@@ -35,7 +35,11 @@ PASSWORD = "correct horse"
 NETWORK = "PeerNet"
 SERVER = "peer.kosmos.test"
 CAPS = {"multi-prefix": None, "sasl": "PLAIN", "server-time": None, "message-tags": None,
-        "echo-message": None, "away-notify": None, "cap-notify": None}
+        "echo-message": None, "away-notify": None, "cap-notify": None, "batch": None,
+        "draft/chathistory": None}
+# How many lines one CHATHISTORY answer holds at most, as Ergo's
+# `history.chathistory-maxmessages`.
+HISTORY_MOST = 100
 BOT = "ana"
 
 
@@ -242,6 +246,8 @@ class Client:
             peer.message(self, c, p[0], p[1])
         elif c == "AWAY":
             pass
+        elif c == "CHATHISTORY":
+            peer.chathistory(self, p)
         elif c == "QUIT":
             peer.quit(self, p[0] if p else "Quit")
             self.alive = False
@@ -258,6 +264,9 @@ class Peer:
         self.lock = threading.RLock()
         self.clients = []
         self.channels = {}          # fold(name) -> {"name", "members": set of Client, "topic"}
+        self.history = {}           # fold(name) -> [(time, source, kind, text)], as Ergo keeps it
+        self.replayed = []          # (nick, target, how many), each CHATHISTORY answered
+        self.batches = 0
         self.heard = []             # (nick, line), every line every connection sent
         self.sasl = []              # (name, ok)
         self.pongs = []
@@ -374,9 +383,12 @@ class Peer:
                 targets = list(ch["members"]) if ch else []
             else:
                 targets = [c for c in self.clients if c.nick and fold(c.nick) == fold(channel)]
+        t = stamp()
+        if channel.startswith("#"):
+            self.keep(channel, t, "%s!~%s@kosmos.test" % (who, who), kind, text)
         for c in targets:
             c.send(":%s!~%s@kosmos.test %s %s :%s" % (who, who, kind, channel, text),
-                   {"time": stamp()})
+                   {"time": t})
 
     def ping(self, token):
         with self.lock:
@@ -444,6 +456,32 @@ class Peer:
         for c in list(ch["members"]):
             c.send(":%s TOPIC %s :%s" % (client.mask, ch["name"], text))
 
+    def keep(self, channel, t, source, kind, text):
+        with self.lock:
+            self.history.setdefault(fold(channel), []).append((t, source, kind, text))
+
+    def chathistory(self, client, p):
+        """`CHATHISTORY AFTER <target> timestamp=<t> <limit>` (IRCv3's
+        draft/chathistory): the lines after `t`, oldest first, in a batch."""
+        if len(p) < 4 or p[0].upper() != "AFTER" or not p[2].startswith("timestamp="):
+            client.send(":%s FAIL CHATHISTORY INVALID_PARAMS %s :only AFTER with a timestamp here"
+                        % (SERVER, p[0] if p else "*"))
+            return
+        target, after = p[1], p[2][len("timestamp="):]
+        try:
+            most = min(int(p[3]), HISTORY_MOST)
+        except ValueError:
+            most = HISTORY_MOST
+        with self.lock:
+            lines = [h for h in self.history.get(fold(target), []) if h[0] > after][:most]
+            self.batches += 1
+            ref = "h%d" % self.batches
+            self.replayed.append((client.nick, target, len(lines)))
+        client.send(":%s BATCH +%s chathistory %s" % (SERVER, ref, target))
+        for t, source, kind, text in lines:
+            client.send(":%s %s %s :%s" % (source, kind, target, text), {"batch": ref, "time": t})
+        client.send(":%s BATCH -%s" % (SERVER, ref))
+
     def message(self, client, kind, target, text):
         tags = {"time": stamp()}
         line = ":%s %s %s :%s" % (client.mask, kind, target, text)
@@ -453,6 +491,7 @@ class Peer:
                 if not ch:
                     client.num("403", target, "No such channel")
                     return
+                self.keep(target, tags["time"], client.mask, kind, text)
                 to = [c for c in ch["members"] if c is not client]
             elif fold(target) == fold(BOT):
                 to = []

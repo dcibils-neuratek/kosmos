@@ -119,6 +119,48 @@ struct key_reply {
     uint8_t  secret[KEY_SECRET_MAX];
 };
 
+/*
+ * **A long secret: the same operations in a shape of their own**
+ * (`docs/mailrework.md` R6). A refresh token is a secret like a password,
+ * and Microsoft's are longer than `KEY_SECRET_MAX` - near a kilobyte, and
+ * not promised to stay there - so a door may keep one of up to
+ * `KEY_LONG_SECRET_MAX` bytes by sending GET, PUT or REVEAL in these
+ * structs instead of the ones above. The keyring tells the two apart by a
+ * message's length, as the `sshclient` door tells its key's requests from
+ * its passwords'.
+ *
+ * **The shapes above do not change**, so smbfs, wgd, the Bluetooth stack
+ * and every program built against them speak as before. A secret kept long
+ * is refused to them rather than cut: a GET or REVEAL in the short shape
+ * of an entry holding more than `KEY_SECRET_MAX` bytes is
+ * `KEY_ERR_TOO_LONG`, and says to ask again in the long one.
+ *
+ * Narrower than `key_request` on purpose: what a GET or a PUT names - the
+ * kind is the door's, never the caller's - and none of LIST's dates, so a
+ * secret of a kilobyte and a half and its names fit one message both ways.
+ */
+#define KEY_LONG_SECRET_MAX 1536u
+
+struct key_long_request {
+    uint32_t op;                /* KEY_OP_GET, _PUT or _REVEAL; any other is BAD_OP */
+    uint32_t secret_bytes;      /* PUT: 1 to KEY_LONG_SECRET_MAX */
+    uint32_t id;                /* REVEAL: which entry */
+    uint16_t flags;             /* PUT: KEY_AT_START */
+    uint16_t reserved;          /* 0 */
+    char     service[KEY_SERVICE_MAX];
+    char     account[KEY_ACCOUNT_MAX];
+    char     title[KEY_TITLE_MAX];   /* PUT: empty keeps the one there */
+    uint8_t  secret[KEY_LONG_SECRET_MAX];
+};
+
+struct key_long_reply {
+    uint32_t error;             /* KEY_ERR_*, 0 when it was done */
+    uint32_t secret_bytes;      /* GET, REVEAL */
+    uint32_t id;                /* the entry it was: GET, PUT, REVEAL */
+    uint32_t file;              /* KEY_FILE_* */
+    uint8_t  secret[KEY_LONG_SECRET_MAX];
+};
+
 /* Errors are numbers; the sentence is Passwords' to compose. */
 #define KEY_ERR_BAD_OP        1u
 #define KEY_ERR_NOT_THIS_DOOR 2u    /* an operation, or a kind, this door is not for */
@@ -126,11 +168,17 @@ struct key_reply {
 #define KEY_ERR_FULL          4u
 #define KEY_ERR_DISK          5u    /* the file could not be written; nothing changed */
 #define KEY_ERR_SEALED        6u    /* the file did not open */
-#define KEY_ERR_TOO_LONG      7u    /* a secret over KEY_SECRET_MAX */
+#define KEY_ERR_TOO_LONG      7u    /* a secret over the shape's most: KEY_SECRET_MAX,
+                                     * or KEY_LONG_SECRET_MAX in the long one */
 
 _Static_assert(sizeof(struct key_entry) == 696, "key_entry has no padding");
 _Static_assert(sizeof(struct key_request) == 832, "key_request has no padding");
 _Static_assert(sizeof(struct key_reply) == 840, "key_reply has no padding");
 _Static_assert(sizeof(struct key_reply) <= 2048, "a reply fits in one message");
+_Static_assert(sizeof(struct key_long_request) == 1808, "key_long_request has no padding");
+_Static_assert(sizeof(struct key_long_reply) == 1552, "key_long_reply has no padding");
+_Static_assert(sizeof(struct key_long_request) <= 2048, "a long request fits in one message");
+_Static_assert(sizeof(struct key_long_request) != sizeof(struct key_request),
+               "the two shapes are told apart by their length");
 
 #endif /* KOSMOS_KEYPROTO_H */

@@ -64,13 +64,28 @@ controls' names through `automate.lua`:
 - a file chosen on this computer's side and Upload: on the Mac;
 - the same file uploaded again: asked about, Keep Both, and the copy on
   the Mac under the next free name beside the first;
-- Disconnect.
+- the saved server's file holds its protocol, `protocol = "ftp"`, and no
+  password;
+- **a copy's own buttons** (`docs/transfer.html`): with Pause All held, an
+  upload waits and its row offers Stop alone; Stop, and the row offers
+  Resume and Remove; Resume All, then the row's Resume, and the copy is
+  done, on the Mac whole, its row offering Show - each pressed by its
+  published name, `button/Stop row.bin`, the function a click on the row
+  runs;
+- Disconnect;
+- **Connect to Server with an `ftps://` address**, as Tracker opens it: an
+  explicit FTPS server's key said to be new, Connect, the key kept in
+  `known_hosts` under `ftps://host:port`, signed in, and its place under
+  `/Network` opened in Tracker, listing the server's file; and an `ftp://`
+  address said to cross the network unencrypted before a password is
+  typed.
 
 Usage: run_transfer.py IMAGE [--window]
 """
 
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import time
@@ -655,6 +670,28 @@ local function choose(list, names)
 end
 '''
 
+# A copy's buttons, among the window's controls as published now.
+ROWS = r'''
+local function has(label)
+  for _, c in ipairs(tr:controls() or {}) do
+    if c.address == "button/" .. label then return true end
+  end
+  return false
+end
+'''
+
+# The same, for Connect to Server's window.
+CONNECT_PRELUDE = PRELUDE.replace('auto.app("Transfer")', 'auto.app("Connect to Server")')
+
+
+def open_connect(session, address):
+    """Connect to Server opened with an address, as Tracker's Network group
+    opens it (`tracker.lua`, `open_connect`)."""
+    session.put(('local r = fs.send("/Running/wm", { type = "launch", program = "connect", '
+                 'args = "%s" })\nprint("OPEN " .. tostring(r and r.ok))\n' % address).encode(),
+                "/Temporary/open.lua")
+    session.run("/Temporary/open.lua")
+
 
 def window_main(image):
     """Transfer, the window (T6), driven by its controls' names."""
@@ -672,6 +709,8 @@ def window_main(image):
 
     peer, port = start_ftp(ftp_root, password)
     addr = "ftp://10.0.2.2:%d" % port
+    tls_peer, tls_port = start_ftp(ftp_root, password, "explicit", ["--require-tls"])
+    tls_addr = "ftps://10.0.2.2:%d" % tls_port
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
     guest = S.boot(image, telnet, web)
     session = None
@@ -683,8 +722,8 @@ def window_main(image):
         if not ok:
             fails.append(what + (("\n" + detail[-1500:]) if detail else ""))
 
-    def step(name, body):
-        session.put((PRELUDE + body).encode(), "/Temporary/tw-step.lua")
+    def step(name, body, prelude=PRELUDE):
+        session.put((prelude + body).encode(), "/Temporary/tw-step.lua")
         text = session.run("/Temporary/tw-step.lua").decode(errors="replace")
         bad = [l for l in text.splitlines() if l.startswith("TW FAIL")]
         check(not bad, "%s: %s" % (name, "; ".join(bad)), text)
@@ -706,6 +745,7 @@ def window_main(image):
         guest.wait_for("telnetd: on port ", "telnetd listening")
         session = S.connect(telnet)
         session.put(up, "/Home/up.bin")
+        session.put(up, "/Home/row.bin")          # for the row's buttons
 
         mark = len(guest.seen)
         session.put(b'local r = fs.send("/Running/wm", { type = "launch", '
@@ -743,12 +783,8 @@ try("Connect", tr:press("button/Connect"))
             host = "(%s)" % e
         check("10.0.2.2" in host and str(port) in host and password not in host,
               "the saved host is not the server, or holds the password: %r" % host)
-        try:
-            prefs = session.get("/Home/Preferences/transfer").decode(errors="replace")
-        except IOError as e:
-            prefs = "(%s)" % e
-        check("MacFTP" in prefs and '"ftp"' in prefs,
-              "the saved host's protocol was not kept: %r" % prefs)
+        check(re.search(r'protocol\s*=\s*"ftp"', host) is not None,
+              "the saved host's protocol is not in its file: %r" % host)
 
         # Download: a file chosen on the server's side.
         mark = len(guest.seen)
@@ -794,15 +830,94 @@ try("Upload", tr:press("Upload"))
         check("copies bytes.bin: done, up.bin: done, up.bin: done" in said,
               "the copies are not all done: %r" % said[-400:])
 
+        # A copy's own buttons: held, waiting, stopped, resumed, done.
+        mark = len(guest.seen)
+        said = step("row buttons, waiting", ROWS + '''
+try("Pause All", tr:press("Pause All"))
+try("row.bin chosen", choose("This computer", "row.bin"))
+try("Upload", tr:press("Upload"))
+try("a waiting row offers Stop", has("Stop row.bin"))
+try("and not Pause", not has("Pause row.bin"))
+try("Stop row.bin", tr:press("Stop row.bin"))
+try("a stopped row offers Resume", has("Resume row.bin"))
+try("and Remove", has("Remove row.bin"))
+try("and not Stop", not has("Stop row.bin"))
+print("TW STATUS " .. tostring(tr:read("Transfer status")))
+try("Resume All", tr:press("Resume All"))
+try("Resume row.bin", tr:press("Resume row.bin"))
+''')
+        check("row.bin: stopped" in said, "Stop on a waiting row did not stop it: %r" % said[-400:])
+        logged("transfer: row.bin stopped", mark, 5, "the row's Stop was not the copy stopped")
+        logged("transfer: row.bin resumed", mark, 5, "the row's Resume was not the copy resumed")
+        logged("transfer: row.bin done: 1 of 1 files", mark, 60,
+               "the copy resumed by its row's button did not finish")
+        step("row buttons, done", ROWS + '''
+try("a done row offers Show", has("Show row.bin"))
+try("and not Resume", not has("Resume row.bin"))
+''')
+        row = os.path.join(ftp_root, "row.bin")
+        check(os.path.exists(row) and open(row, "rb").read() == up,
+              "the copy resumed by its row's button is not on the Mac whole")
+
         mark = len(guest.seen)
         step("Disconnect", 'try("Disconnect", tr:press("Disconnect"))\n')
         logged("transfer: let go of %s" % addr, mark, 20, "the server was not let go of")
+
+        # Connect to Server, as Tracker opens it, with an ftps:// address.
+        mark = len(guest.seen)
+        open_connect(session, tls_addr)
+        guest.wait_for("wm: window Connect to Server at", "Connect to Server's window",
+                       since=mark)
+        logged("connect: newkey: %s answered - FTPS" % tls_addr, mark, 40,
+               "Connect to Server did not say the FTPS server's key is new")
+        step("Connect to Server", '''
+try("Name", tr:type("Name", "%s"))
+try("Password", tr:type("Password", "%s"))
+try("Connect", tr:press("button/Connect"))
+''' % (ACCOUNT, password), CONNECT_PRELUDE)
+        logged("connect: the key of ftps://10.0.2.2:%d kept" % tls_port, mark, 20,
+               "Connect to Server did not keep the server's key")
+        if logged(" opened in Tracker", mark, 40, "the FTPS server was not opened in Tracker"):
+            place = re.search(r"connect: (/Network/[^\r\n]+) opened in Tracker",
+                              guest.seen[mark:])
+            place = place.group(1) if place else "/Network/10.0.2.2"
+            listed = step("the FTPS server's place",
+                          'local out = {}\n'
+                          'for _, e in ipairs(fs.list("%s") or {}) do\n'
+                          '  out[#out + 1] = tostring(type(e) == "table" and e.name or e)\n'
+                          'end\n'
+                          'print("TW LISTED " .. table.concat(out, "|"))\n' % place)
+            check("bytes.bin" in listed, "%s does not list the server's file: %r"
+                  % (place, listed[-400:]))
+        logged("connect: done: Connected - ", mark, 10, "Connect to Server did not say it connected")
+        try:
+            known = session.get("/Home/Settings/SSH/known_hosts").decode(errors="replace")
+        except IOError as e:
+            known = "(%s)" % e
+        check(re.search(r"^ftps://10\.0\.2\.2:%d [0-9a-f]{64}$" % tls_port, known, re.M),
+              "the certificate's key is not in known_hosts by its name: %r" % known)
+        step("let go of the FTPS server",
+             'print("TW BYE " .. tostring(fs.share_disconnect("%s")))\n' % tls_addr)
+
+        # An ftp:// address: said to cross unencrypted before the password,
+        # once the window before it has closed itself.
+        guest.wait_for("wm: closed Connect to Server", "the FTPS window closing itself",
+                       since=mark)
+        mark = len(guest.seen)
+        open_connect(session, addr)
+        guest.wait_for("wm: window Connect to Server at", "Connect to Server's window again",
+                       since=mark)
+        logged("connect: plain: %s answered - FTP, and it refused TLS" % addr, mark, 40,
+               "Connect to Server did not say the FTP server is not encrypted")
+        step("Cancel", 'try("Cancel", tr:press("Cancel"))\n', CONNECT_PRELUDE)
+        logged("wm: closed Connect to Server", mark, 10, "Cancel did not close Connect to Server")
 
     except Exception as e:                      # noqa: BLE001
         fails.append("%s: %s" % (type(e).__name__, e))
     finally:
         guest.close()
         peer.kill()
+        tls_peer.kill()
 
     if fails:
         print("FAIL: %d of %d checks on the Transfer window:\n  %s"
@@ -810,8 +925,11 @@ try("Upload", tr:press("Upload"))
         return 1
 
     print("PASS: %d checks on the Transfer window (an FTP server said to have no "
-          "encryption, connected and saved without its password; a download, an upload, "
-          "and an upload asked about and kept beside the first)" % checks)
+          "encryption, connected and saved with its protocol and without its password; a "
+          "download, an upload, an upload asked about and kept beside the first; a copy "
+          "stopped and resumed by its row's buttons; Connect to Server taking ftps:// - a "
+          "new key kept, signed in, opened in Tracker - and saying ftp:// is not "
+          "encrypted)" % checks)
     return 0
 
 

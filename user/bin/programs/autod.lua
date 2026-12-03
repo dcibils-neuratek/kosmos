@@ -9,7 +9,8 @@
 -- **Asleep between triggers.** It wakes at the nearest time an automation
 -- is due, every five seconds to look at the folders and drives it was
 -- asked to watch - a listing each - when `maild` pulses that mail arrived
--- (`mailarrived.lua`), and when somebody asks it something at
+-- (`mailarrived.lua`), when `chatd` pulses that Chat heard a line (a
+-- mention, `docs/irc.md` C7), and when somebody asks it something at
 -- `/Running/autod`:
 --
 --   { type = "run", name = }       run it now, by hand; answered at once,
@@ -228,6 +229,134 @@ local function take_mail()
   end
 end
 
+-- **Chat, told by pulse** (`docs/irc.md` C7). While an automation waits
+-- for a mention, `autod` watches `chatd` (`{ type = "watch" }`, this
+-- endpoint passed): `chatd` pulses here when lines arrive, and `autod` then
+-- asks `since` the newest event it has seen. An event with `mention` - a
+-- line that names the person, or a private message - that is not `mine`
+-- and not a notice fires each mention automation whose network and
+-- channel it matches. **The watch is renewed on the five-second look** -
+-- `unwatch` then `watch`, two small calls, only while a mention
+-- automation is on - so a `chatd` started later, or again, learns of
+-- `autod`, and `chatd` never holds two watches of it. Its code is one nothing else
+-- hands `chatd`: the window manager numbers the window's codes from 1, and
+-- `unwatch` lets go of every watcher with the code it names.
+--
+-- What was said before this `autod` started is not news, nor what a
+-- server plays back from before (`chathistory`, C6, which `chatd` marks
+-- `replayed`): an event counts when it is not played back and its time is
+-- this `autod`'s start or after. A `chatd` started again
+-- numbers its events from 1 again, which the `newest` it answers says.
+local CHAT_CODE = 2000000001
+local chat_watching, chat_seen, chat_due = false, 0, false
+local autod_epoch = (fs.read("/Devices/clock") or {}).epoch or 0     -- chatd's clock, UTC
+
+local function ask_chat(req, pass)
+  local ok, r = pcall(fs.send, "/Running/chatd", req, pass)
+
+  if ok and type(r) == "table" and r.ok then return r end
+  return nil
+end
+
+local function wants_chat()
+  for _, k in pairs(known) do
+    if k.a and k.a.on ~= false and k.a.when.kind == "mention" then return true end
+  end
+  return false
+end
+
+local function chat_watch()
+  if not control then return end
+
+  if not wants_chat() then
+    if chat_watching then
+      ask_chat{ type = "unwatch", code = CHAT_CODE }
+      chat_watching = false
+      print("autod: no longer told of chat")
+    end
+    return
+  end
+
+  ask_chat{ type = "unwatch", code = CHAT_CODE }
+
+  local r = ask_chat({ type = "watch", code = CHAT_CODE }, control)
+
+  if not r then
+    if chat_watching then print("autod: chatd is not answering - mentions wait for it") end
+    chat_watching = false
+    return
+  end
+
+  if not chat_watching then print("autod: told of chat by chatd") end
+  chat_watching = true
+
+  -- Something since the newest seen - a pulse in the moment between the
+  -- two calls, or a chatd started again - is looked at now.
+  local newest = math.tointeger(r.newest) or 0
+
+  if newest ~= chat_seen then chat_due = true end
+end
+
+local function same(value, wanted)
+  return wanted == nil or wanted == "" or tostring(value):lower() == tostring(wanted):lower()
+end
+
+-- Each conversation's name, by network and id: an event names its
+-- conversation by id.
+local function conversations()
+  local out = {}
+  local r = ask_chat{ type = "status" }
+
+  for _, n in ipairs(r and r.networks or {}) do
+    for _, c in ipairs(n.convs or {}) do out[tostring(n.name) .. "\0" .. tostring(c.id)] = c.name end
+  end
+
+  return out
+end
+
+local function take_chat()
+  chat_due = false
+
+  local names = nil
+
+  -- A message's worth of events a reply; a burst is a few replies, and
+  -- the rest waits for the next pulse or look.
+  for _ = 1, 16 do
+    local r = ask_chat{ type = "since", after = chat_seen }
+
+    if not r then return end
+
+    -- A chatd started again: its numbers start again with it, and what
+    -- it has is asked for from the first.
+    local again = (math.tointeger(r.newest) or 0) < chat_seen
+
+    if again then chat_seen = 0 end
+
+    for _, e in ipairs(again and {} or r.events or {}) do
+      chat_seen = math.max(chat_seen, math.tointeger(e.seq) or 0)
+
+      if e.mention and not e.mine and not e.replayed and e.kind ~= "notice"
+         and (tonumber(e.time) or 0) >= autod_epoch then
+        names = names or conversations()
+
+        local conv = names[tostring(e.net) .. "\0" .. tostring(e.conv)] or "?"
+
+        for name, k in pairs(known) do
+          local a = k.a
+
+          if a and a.on ~= false and a.when.kind == "mention" and same(e.net, a.when.network)
+             and same(conv, a.when.channel) then
+            queued(name, { sender = e.who, text = e.text, network = e.net, conversation = conv },
+                   "a mention from " .. tostring(e.who))
+          end
+        end
+      end
+    end
+
+    if not (again or r.more) then return end
+  end
+end
+
 -- A folder's listing against what it held: a name that was not there is
 -- a trigger. On its pulse, or on the look for one that cannot tell.
 local function folder_look(name, k)
@@ -244,9 +373,10 @@ local function folder_look(name, k)
 end
 
 -- Folders that cannot tell and drives, looked at - and mail's subscription
--- renewed.
+-- and Chat's watch renewed.
 local function look()
   subscribe()
+  chat_watch()
 
   for name, k in pairs(known) do
     local a = k.a
@@ -381,6 +511,8 @@ function serve(wait)
       -- News, from nobody to answer: mail arrived, or a folder changed.
       if req.code == arrived.CODE then
         mail_due = true
+      elseif req.code == CHAT_CODE then
+        chat_due = true
       elseif by_folder_code[req.code] then
         local name = by_folder_code[req.code]
         local k = known[name]
@@ -398,6 +530,7 @@ end
 print("autod: watching " .. automations.DIR)
 reload(true)
 subscribe()
+chat_watch()
 
 local looked_at = sys.ticks()
 
@@ -407,6 +540,7 @@ while true do
   serve(sleep_ticks())
 
   if mail_due then take_mail() end
+  if chat_due then take_chat() end
 
   if (sys.ticks() - looked_at) / counter_hz >= LOOK_SECONDS then
     looked_at = sys.ticks()

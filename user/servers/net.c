@@ -23,6 +23,11 @@
  * conn` has the account); and a window offered that is the ring's free space
  * rather than a number this end made up.
  *
+ * **And this machine itself, at 127.0.0.0/8** (`docs/mailrework.md` R6): a
+ * third way out, `VIA_LOOP`, whose packets come back in here instead of
+ * leaving - so a program can listen and another connect to it on the same
+ * machine, through the same TCP. Below with the routes.
+ *
  * **UDP for DNS and DHCP, and a port a program binds**: a resolver that
  * sends a question and recognises its answer, a client that asks for an
  * address and keeps its lease, and a bound port's datagrams in a ring
@@ -120,7 +125,7 @@
 #define IP_PROTO_UDP   17u
 
 /* Defined below, beside DNS - the only thing that sends one. */
-static void udp_receive(const uint8_t *packet, unsigned total);
+static void udp_receive(const uint8_t *packet, unsigned total, unsigned via);
 static bool udp_deliver(const uint8_t *packet, unsigned total);
 static void igmp_receive(const uint8_t *packet, unsigned total);
 static bool joined(const uint8_t *group);
@@ -1349,6 +1354,32 @@ static bool multicast(const struct net_addr *a)
 #define VIA_ETH   0u
 #define VIA_TUN   1u
 #define VIA_DROP  2u
+#define VIA_LOOP  3u
+
+/*
+ * **127.0.0.0/8, this machine** (RFC 1122 3.2.1.3; `docs/mailrework.md`
+ * R6): a packet to it never reaches a card or a tunnel. It is put in a
+ * queue of its own (`loop_put`) and taken from there by `drain`, before the
+ * loop blocks, as a frame from the card is - through `ip_receive`, so a
+ * connection to 127.0.0.1 is the same TCP as one across the room, with the
+ * same states, windows and rings. The first that needed it is OAuth's
+ * sign-in, whose browser comes back to `http://127.0.0.1:<port>/` where
+ * `oauth.lua` listens.
+ *
+ * **Queued, never delivered where it is sent**: sending happens deep in
+ * `tcp_receive` and `tcp_pump`, and a SYN delivered there would have the
+ * listener answer from inside the connector's own handling of a segment -
+ * two connections' state changing at once in one call stack. The queue
+ * makes a looped packet arrive as any packet does, between two others.
+ *
+ * And the other way: a packet from 127/8 or to it that arrives through the
+ * card or the tunnel is somebody pretending to be this machine, and is
+ * dropped (RFC 1122 3.2.1.3 (g): "MUST NOT appear outside a host").
+ */
+static bool loopback(const struct net_addr *a)
+{
+    return a->byte[0] == 127u;
+}
 
 static bool in_prefix(const struct net_addr *a, const struct net_addr *base,
                       unsigned prefix)
@@ -1386,6 +1417,11 @@ static unsigned route_for(const struct net_addr *to)
 {
     int best = -1;
     unsigned i;
+
+    /* First, and whatever a tunnel or a hold says: nothing to 127/8 leaves. */
+    if (loopback(to)) {
+        return VIA_LOOP;
+    }
 
     if (everybody(to) || multicast(to)) {
         return VIA_ETH;
@@ -1426,10 +1462,13 @@ static unsigned route_for(const struct net_addr *to)
 }
 
 /* This machine's address on an interface: what a packet sent through it
- * is from, and what its checksums' pseudo-header says. */
-static const struct net_addr *source_for(unsigned via)
+ * is from, and what its checksums' pseudo-header says. Looped, the address
+ * it was sent to, so the answer goes back to the address that was asked -
+ * every one of 127/8 is this machine, and a connection is known by its far
+ * end's address. */
+static const struct net_addr *source_for(unsigned via, const struct net_addr *to)
 {
-    return via == VIA_TUN ? &net.tun.address : &net.address;
+    return via == VIA_TUN ? &net.tun.address : via == VIA_LOOP ? to : &net.address;
 }
 
 static bool send_ip_via(unsigned via, const struct net_addr *to, uint8_t protocol,
@@ -1449,6 +1488,9 @@ static bool send_ip(const struct net_addr *to, uint8_t protocol,
 
 /* A packet into the tunnel's ring, written below with the datagrams. */
 static void tun_put(const uint8_t *packet, unsigned length);
+
+/* A packet to this machine, into the loop's queue: below `drain`. */
+static void loop_put(const uint8_t *packet, unsigned length);
 
 static bool send_ip_via(unsigned via, const struct net_addr *to, uint8_t protocol,
                         const uint8_t *body, unsigned length, uint8_t ttl)
@@ -1501,9 +1543,9 @@ static bool send_ip_via(unsigned via, const struct net_addr *to, uint8_t protoco
     }
 
     hop = everybody(to) || multicast(to) ? to : next_hop(to);
-    e = everybody(to) || multicast(to) || via == VIA_TUN ? NULL : arp_find(hop);
+    e = everybody(to) || multicast(to) || via != VIA_ETH ? NULL : arp_find(hop);
 
-    if (e == NULL && !everybody(to) && !multicast(to) && via != VIA_TUN) {
+    if (e == NULL && !everybody(to) && !multicast(to) && via == VIA_ETH) {
         /*
          * Nobody knows where that is yet. The question goes out and this
          * fails - it does not queue the packet waiting for an answer.
@@ -1528,7 +1570,7 @@ static bool send_ip_via(unsigned via, const struct net_addr *to, uint8_t protoco
     packet[IP_TTL]     = ttl;
     packet[IP_PROTO]   = protocol;
 
-    memcpy(packet + IP_SRC, source_for(via)->byte, 4);
+    memcpy(packet + IP_SRC, source_for(via, to)->byte, 4);
     memcpy(packet + IP_DST, to->byte, 4);
 
     /* Over the header only, and with the field itself zero - which it is,
@@ -1541,6 +1583,12 @@ static bool send_ip_via(unsigned via, const struct net_addr *to, uint8_t protoco
     /* Through the tunnel: the packet as it is, and no link layer. */
     if (via == VIA_TUN) {
         tun_put(packet, IP_HEADER + length);
+        return true;
+    }
+
+    /* To this machine: the same, into the loop's queue. */
+    if (via == VIA_LOOP) {
+        loop_put(packet, IP_HEADER + length);
         return true;
     }
 
@@ -1719,7 +1767,8 @@ static void icmp_receive(const uint8_t *packet, unsigned length,
 static void tcp_receive(const uint8_t *packet, unsigned total,
                         const struct net_addr *from, unsigned via);
 
-/* A packet, from the card (`VIA_ETH`) or out of the tunnel (`VIA_TUN`). */
+/* A packet, from the card (`VIA_ETH`), out of the tunnel (`VIA_TUN`) or
+ * from this machine to itself (`VIA_LOOP`). */
 static void ip_receive(const uint8_t *packet, unsigned length, unsigned via)
 {
     struct net_addr from;
@@ -1782,6 +1831,13 @@ static void ip_receive(const uint8_t *packet, unsigned length, unsigned via)
     memcpy(from.byte, packet + IP_SRC, 4);
     memcpy(to.byte, packet + IP_DST, 4);
 
+    /* 127/8 is this machine's alone: from a wire, an impostor; and from the
+     * loop, nothing else is possible. */
+    if (via == VIA_LOOP ? !(loopback(&from) && loopback(&to))
+                        : (loopback(&from) || loopback(&to))) {
+        return;
+    }
+
     /* To everybody is ours as well: a DHCP server's answer is, while a
      * lease is renewed. And a group this machine joined, and every host's
      * (224.0.0.1), where a router asks about groups (N11a). */
@@ -1810,7 +1866,7 @@ static void ip_receive(const uint8_t *packet, unsigned length, unsigned via)
     } else if (packet[IP_PROTO] == IP_PROTO_TCP) {
         tcp_receive(packet, total, &from, via);
     } else if (packet[IP_PROTO] == IP_PROTO_UDP) {
-        udp_receive(packet, total);
+        udp_receive(packet, total, via);
     }
 }
 
@@ -1881,7 +1937,7 @@ static bool udp_send(const struct net_addr *to, uint16_t from_port,
      * a reason the other end never mentions.
      */
     for (i = 0; i < 4; i += 2) {
-        sum += get_be16(source_for(via)->byte + i);
+        sum += get_be16(source_for(via, to)->byte + i);
         sum += get_be16(to->byte + i);
     }
 
@@ -2040,7 +2096,7 @@ static void dns_receive(const uint8_t *msg, unsigned len)
     a->used = false;
 }
 
-static void udp_receive(const uint8_t *packet, unsigned total)
+static void udp_receive(const uint8_t *packet, unsigned total, unsigned via)
 {
     unsigned header = (unsigned)(packet[0] & 0x0fu) * 4u;
     const uint8_t *udp = packet + header;
@@ -2058,6 +2114,14 @@ static void udp_receive(const uint8_t *packet, unsigned total)
 
     /* A port a program bound (N11a), before the stack's own two. */
     if (udp_deliver(packet, total)) {
+        return;
+    }
+
+    /* **Never the stack's own from this machine**: a datagram on the loop
+     * is one a program here wrote, and DHCP's and DNS's answers are the
+     * network's to give - a program that could send itself a lease could
+     * choose this machine's address and its resolver. */
+    if (via == VIA_LOOP) {
         return;
     }
 
@@ -2804,7 +2868,7 @@ static bool tcp_send(struct conn *c, uint32_t flags, uint32_t seq,
 
     put_be16(segment + TCP_CHECKSUM, 0);
     put_be16(segment + TCP_CHECKSUM,
-          tcp_checksum(source_for(c->via), &c->remote, segment, header + length));
+          tcp_checksum(source_for(c->via, &c->remote), &c->remote, segment, header + length));
 
     return send_ip_via(c->via, &c->remote, IP_PROTO_TCP, segment, header + length, 64);
 }
@@ -4097,8 +4161,59 @@ static void poll_service(void)
 /* Everything the card has, decoded. Drained rather than one at a time: a
  * burst arrives together and leaving frames in the ring is leaving the
  * device with fewer buffers than it needs for the next one. */
+/*
+ * **The loop's queue**: packets this machine sent to itself, waiting for
+ * `drain`. Fixed, as a card's ring is, and full is a wire that lost one -
+ * counted, and TCP sends it again. Sixty-four is two full windows of
+ * a 64 KB ring in 1460-byte segments, more than one connection's burst.
+ */
+#define LOOP_SLOTS  64u
+
+static struct {
+    uint32_t put, taken;            /* counted up; the slot is modulo */
+    uint16_t length[LOOP_SLOTS];
+    uint8_t  packet[LOOP_SLOTS][NET_FRAME_MAX];
+    uint64_t delivered, dropped;
+} loop;
+
+static void loop_put(const uint8_t *packet, unsigned length)
+{
+    if (length > NET_FRAME_MAX || loop.put - loop.taken >= LOOP_SLOTS) {
+        loop.dropped++;
+        return;
+    }
+
+    memcpy(loop.packet[loop.put % LOOP_SLOTS], packet, length);
+    loop.length[loop.put % LOOP_SLOTS] = (uint16_t)length;
+    loop.put++;
+}
+
+/*
+ * Every looped packet, each taken out of its slot before it is handled, so
+ * what handling it sends - a SYN's SYN-ACK - is queued behind it and
+ * delivered in the same pass. Bounded, so that two ends that answered each
+ * other for ever could not hold the stack here: what is left is the next
+ * pass's, and the loop below comes round in a twenty-fifth of a second.
+ */
+static void loop_drain(void)
+{
+    static uint8_t packet[NET_FRAME_MAX];
+    unsigned budget = 16u * LOOP_SLOTS;
+
+    while (loop.taken != loop.put && budget-- > 0) {
+        unsigned length = loop.length[loop.taken % LOOP_SLOTS];
+
+        memcpy(packet, loop.packet[loop.taken % LOOP_SLOTS], length);
+        loop.taken++;
+        loop.delivered++;
+        ip_receive(packet, length, VIA_LOOP);
+    }
+}
+
 static void drain(void)
 {
+    loop_drain();
+
     for (;;) {
         long got;
         uint16_t type;
@@ -4499,7 +4614,7 @@ static void serve(const struct message *msg, uint64_t sender)
         long region;
         long at;
 
-        if (!net.has_card || (!net.configured && !still_asking())) {
+        if (!net.has_card || (!net.configured && !still_asking() && !loopback(&req.to))) {
             fail(sender, net.has_card ? NET_ERR_NO_ROUTE : NET_ERR_NO_CARD);
             return;
         }
@@ -4561,6 +4676,36 @@ static void serve(const struct message *msg, uint64_t sender)
             net.next_port = 49152u;
         }
 
+        /*
+         * **To this machine, never from a port a listener here holds**: both
+         * ends are in this table, and a connection from port P to port P
+         * would be its own far end. A few tries, and the counter moves on.
+         */
+        if (loopback(&req.to)) {
+            unsigned tries = 0, k;
+            bool taken = true;
+
+            while (taken && tries++ < 64u) {
+                taken = false;
+                for (k = 0; k < conn_count(); k++) {
+                    struct conn *o = conn_slot(k);
+
+                    if (o != c && o->state != ST_FREE && o->state != ST_DEAD
+                        && o->local_port == c->local_port) {
+                        taken = true;
+                        break;
+                    }
+                }
+
+                if (taken) {
+                    c->local_port = net.next_port++;
+                    if (net.next_port < 49152u) {
+                        net.next_port = 49152u;
+                    }
+                }
+            }
+        }
+
         c->remote      = req.to;
         c->remote_port = (uint16_t)req.port;
         c->snd_una     = net.next_seq;
@@ -4596,7 +4741,8 @@ static void serve(const struct message *msg, uint64_t sender)
          * lease, which is why no suite met it until one spoke to a
          * machine of its own (`tools/farpeer.py`).
          */
-        if (!net.configured || !tcp_send(c, TCP_SYN, c->snd_nxt, NULL, 0)) {
+        if ((!net.configured && c->via != VIA_LOOP)
+            || !tcp_send(c, TCP_SYN, c->snd_nxt, NULL, 0)) {
             c->held = true;
             c->tried_at = kosmos_ticks();
             c->snd_nxt++;

@@ -560,7 +560,7 @@ static bool save(void)
 {
     struct region r;
     uint8_t nonce[KEYFILE_NONCE_BYTES];
-    size_t bytes = keyfile_bytes(count);
+    size_t bytes = keyfile_bytes_for(records, count);
     long sealed;
     uint32_t e;
 
@@ -602,7 +602,7 @@ static void open_file(void)
         return;
     }
 
-    holds = keyfile_count(bytes);
+    holds = keyfile_holds(r.at, bytes);
     if (holds < 0 || !grow((size_t)holds)) {
         region_free(&r);
         set_aside(FILE_PATH, "is not a keyring this reads");
@@ -709,7 +709,7 @@ static void take_back(void)
                 continue;
             }
 
-            holds = keyfile_count(bytes);
+            holds = keyfile_holds(r.at, bytes);
 
             if (holds > 0 && grow((size_t)holds)
                 && keyfile_open(key, r.at, bytes, records, room, &got, &next) == KEYFILE_OK
@@ -812,15 +812,10 @@ static void op_list(const struct key_request *rq, struct key_reply *rp, bool man
     rp->count = (uint32_t)count;
 }
 
-static void op_get(const struct key_request *rq, struct key_reply *rp, uint16_t own)
+/* A GET answered: who asked and when, dated on the entry. */
+static void used(struct key_record *r)
 {
-    struct key_record *r = by_name(own, rq->entry.service, rq->entry.account);
     struct sender_info who;
-
-    if (r == NULL) {
-        rp->error = KEY_ERR_NONE;
-        return;
-    }
 
     r->entry.used_unix = now();
     r->entry.uses++;
@@ -830,43 +825,70 @@ static void op_get(const struct key_request *rq, struct key_reply *rp, uint16_t 
         r->entry.used_by_name[sizeof r->entry.used_by_name - 1] = '\0';
     }
     (void)save();       /* a use not dated on the disk is not worth refusing for */
+}
+
+static void op_get(const struct key_request *rq, struct key_reply *rp, uint16_t own)
+{
+    struct key_record *r = by_name(own, rq->entry.service, rq->entry.account);
+
+    if (r == NULL) {
+        rp->error = KEY_ERR_NONE;
+        return;
+    }
+
+    /* Kept long: not this shape's to carry, and never cut to fit it
+     * (`keyproto.h`, *A long secret*). */
+    if (r->secret_bytes > KEY_SECRET_MAX) {
+        rp->entry = r->entry;
+        rp->error = KEY_ERR_TOO_LONG;
+        return;
+    }
+
+    used(r);
 
     rp->entry = r->entry;
     rp->secret_bytes = r->secret_bytes;
     memcpy(rp->secret, r->secret, r->secret_bytes);
 }
 
-static void op_put(const struct key_request *rq, struct key_reply *rp, uint16_t own)
+/*
+ * **A secret kept for (service, account)**, of the door's own kind: new, or
+ * replacing the one there. Both shapes come here - `secret` is the
+ * request's, `most` is what its shape may carry, and the record has room
+ * for the longer. `shares` is the short shape's, NULL from the long one,
+ * which has no such field and leaves the entry's as they are. KEY_ERR_* or
+ * 0, and the record in `*out`.
+ */
+static uint32_t put_secret(uint16_t own, const char *service, const char *account,
+                           const char *title, uint16_t flags, const char *shares,
+                           const uint8_t *secret, uint32_t bytes, uint32_t most,
+                           struct key_record **out)
 {
     struct key_record *r;
     struct key_record was;
     bool fresh;
 
-    if (rq->secret_bytes > KEY_SECRET_MAX) {
-        rp->error = KEY_ERR_TOO_LONG;
-        return;
+    if (bytes > most || most > sizeof r->secret) {
+        return KEY_ERR_TOO_LONG;
     }
 
-    if (rq->entry.service[0] == '\0' || rq->entry.account[0] == '\0') {
-        rp->error = KEY_ERR_BAD_OP;
-        return;
+    if (service[0] == '\0' || account[0] == '\0') {
+        return KEY_ERR_BAD_OP;
     }
 
-    r = by_name(own, rq->entry.service, rq->entry.account);
+    r = by_name(own, service, account);
     fresh = r == NULL;
 
     /* No secret: what is kept about an entry there is - its shares, its
      * title - and the password it has, kept (smbfs, a share connected on a
      * session signed into from the keyring, holds no password to send). */
-    if (fresh && rq->secret_bytes == 0) {
-        rp->error = KEY_ERR_NONE;
-        return;
+    if (fresh && bytes == 0) {
+        return KEY_ERR_NONE;
     }
 
     if (fresh) {
         if (!grow(count + 1)) {
-            rp->error = KEY_ERR_FULL;
-            return;
+            return KEY_ERR_FULL;
         }
 
         r = &records[count++];
@@ -874,23 +896,25 @@ static void op_put(const struct key_request *rq, struct key_reply *rp, uint16_t 
         r->entry.id = next_id++;
         r->entry.kind = own;
         r->entry.created_unix = now();
-        put_text(r->entry.service, sizeof r->entry.service, rq->entry.service);
-        put_text(r->entry.account, sizeof r->entry.account, rq->entry.account);
+        put_text(r->entry.service, sizeof r->entry.service, service);
+        put_text(r->entry.account, sizeof r->entry.account, account);
     }
 
     was = *r;
     r->entry.modified_unix = now();
-    r->entry.flags = rq->entry.flags & KEY_AT_START;
-    if (rq->entry.title[0] != '\0') {
-        put_text(r->entry.title, sizeof r->entry.title, rq->entry.title);
+    r->entry.flags = flags & KEY_AT_START;
+    if (title[0] != '\0') {
+        put_text(r->entry.title, sizeof r->entry.title, title);
     }
-    memcpy(r->entry.shares, rq->entry.shares, sizeof r->entry.shares);
-    r->entry.shares[sizeof r->entry.shares - 1] = '\0';
-    r->entry.shares[sizeof r->entry.shares - 2] = '\0';
-    if (rq->secret_bytes > 0) {
+    if (shares != NULL) {
+        memcpy(r->entry.shares, shares, sizeof r->entry.shares);
+        r->entry.shares[sizeof r->entry.shares - 1] = '\0';
+        r->entry.shares[sizeof r->entry.shares - 2] = '\0';
+    }
+    if (bytes > 0) {
         memset(r->secret, 0, sizeof r->secret);
-        memcpy(r->secret, rq->secret, rq->secret_bytes);
-        r->secret_bytes = rq->secret_bytes;
+        memcpy(r->secret, secret, bytes);
+        r->secret_bytes = bytes;
     }
 
     if (!save()) {
@@ -902,12 +926,24 @@ static void op_put(const struct key_request *rq, struct key_reply *rp, uint16_t 
             *r = was;
         }
         memset(&was, 0, sizeof was);
-        rp->error = KEY_ERR_DISK;
-        return;
+        return KEY_ERR_DISK;
     }
 
     memset(&was, 0, sizeof was);
-    rp->entry = r->entry;
+    *out = r;
+    return 0;
+}
+
+static void op_put(const struct key_request *rq, struct key_reply *rp, uint16_t own)
+{
+    struct key_record *r = NULL;
+
+    rp->error = put_secret(own, rq->entry.service, rq->entry.account, rq->entry.title,
+                           rq->entry.flags, rq->entry.shares, rq->secret, rq->secret_bytes,
+                           KEY_SECRET_MAX, &r);
+    if (rp->error == 0) {
+        rp->entry = r->entry;
+    }
 }
 
 static void op_forget(const struct key_request *rq, struct key_reply *rp, bool managing,
@@ -977,6 +1013,13 @@ static void op_reveal(const struct key_request *rq, struct key_reply *rp)
     if (r->entry.kind == KEY_KIND_SSH_ID) {
         rp->entry = r->entry;
         rp->error = KEY_ERR_NOT_THIS_DOOR;
+        return;
+    }
+
+    /* Kept long: Show asks again in the long shape. */
+    if (r->secret_bytes > KEY_SECRET_MAX) {
+        rp->entry = r->entry;
+        rp->error = KEY_ERR_TOO_LONG;
         return;
     }
 
@@ -2733,6 +2776,71 @@ static void answer_sshid(struct message *msg, uint64_t sender)
     memset(out.data, 0, sizeof out.data);
 }
 
+/*
+ * **The long shape** (`keyproto.h`, *A long secret*): GET, PUT and REVEAL of
+ * a secret up to KEY_LONG_SECRET_MAX, by the same rules of door and state as
+ * the short one. A GET is never held while sealed: what waits for the
+ * keyring to open is the short shape's, for the servers that start with it.
+ */
+static bool long_well_formed(const struct key_long_request *rq)
+{
+    return rq->reserved == 0
+        && ended(rq->service, sizeof rq->service)
+        && ended(rq->account, sizeof rq->account)
+        && ended(rq->title, sizeof rq->title)
+        && (rq->op == KEY_OP_GET || rq->op == KEY_OP_PUT || rq->op == KEY_OP_REVEAL);
+}
+
+static void answer_long(const struct key_long_request *rq, struct key_long_reply *rp,
+                        bool managing, uint16_t own)
+{
+    struct key_record *r = NULL;
+
+    rp->file = file_state;
+
+    if (!long_well_formed(rq)) {
+        rp->error = KEY_ERR_BAD_OP;
+    } else if (!have_key && !disk_ok) {
+        rp->error = rq->op == KEY_OP_PUT ? KEY_ERR_DISK : KEY_ERR_NONE;
+    } else if (lock_state == LOCK_SEALED) {
+        rp->error = KEY_ERR_LOCKED;
+    } else if (!have_key) {
+        rp->error = KEY_ERR_SEALED;
+    } else if (rq->op == KEY_OP_REVEAL) {
+        r = by_id(rq->id);
+        if (!managing) {
+            rp->error = KEY_ERR_NOT_THIS_DOOR;
+        } else if (r == NULL) {
+            rp->error = KEY_ERR_NONE;
+        } else if (r->entry.kind == KEY_KIND_SSH_ID) {
+            rp->id = r->entry.id;
+            rp->error = KEY_ERR_NOT_THIS_DOOR;
+        } else {
+            rp->id = r->entry.id;
+            rp->secret_bytes = r->secret_bytes;
+            memcpy(rp->secret, r->secret, r->secret_bytes);
+        }
+    } else if (managing) {
+        rp->error = KEY_ERR_NOT_THIS_DOOR;
+    } else if (rq->op == KEY_OP_GET) {
+        r = by_name(own, rq->service, rq->account);
+        if (r == NULL) {
+            rp->error = KEY_ERR_NONE;
+        } else {
+            used(r);
+            rp->id = r->entry.id;
+            rp->secret_bytes = r->secret_bytes;
+            memcpy(rp->secret, r->secret, r->secret_bytes);
+        }
+    } else {
+        rp->error = put_secret(own, rq->service, rq->account, rq->title, rq->flags, NULL,
+                               rq->secret, rq->secret_bytes, KEY_LONG_SECRET_MAX, &r);
+        if (rp->error == 0) {
+            rp->id = r->entry.id;
+        }
+    }
+}
+
 static void answer(struct message *msg, uint64_t sender)
 {
     static struct message out;
@@ -2785,6 +2893,17 @@ static void answer(struct message *msg, uint64_t sender)
 
     if (msg->cap_plus_one) {
         kosmos_cap_drop((long)msg->cap_plus_one - 1);
+    }
+
+    if (msg->length == sizeof(struct key_long_request)) {
+        memset(&out, 0, sizeof out);
+        out.length = sizeof(struct key_long_reply);
+        answer_long((const struct key_long_request *)msg->data,
+                    (struct key_long_reply *)out.data, managing, own);
+        memset(msg->data, 0, sizeof msg->data);
+        (void)kosmos_reply(sender, &out);
+        memset(out.data, 0, sizeof out.data);
+        return;
     }
 
     if (msg->length != sizeof *rq || !request_well_formed(rq)) {

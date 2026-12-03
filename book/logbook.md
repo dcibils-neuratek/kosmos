@@ -7330,3 +7330,31 @@ showed up. All three are fixed.
 
 **Measured.** The kit and the reader pass 9 and 60 checks on the Mac, and
 Write's suite opens a Word file in the window among its 91.
+
+## 3 December 2026 - scp, missed lines in Chat, and longer tokens
+
+**In short.** You can copy a file with `scp` at the prompt now, Chat plays
+back what was said while you were away, Automations can post to a channel,
+and Mail can keep Microsoft's sign-in tokens.
+
+**What.** `scp` copies a file to or from another computer, the way it does
+on any Unix. It hands the copy to the same `cp --job` Transfer runs, so
+there is one copier. When Chat rejoins a channel after a drop it asks the
+server for every line after the last one it kept, and keeps each of them
+once. A line played back gives no banner, so you are not woken up for an
+hour-old message. Automations gained an action that posts to a channel and
+a trigger that runs a task when somebody mentions you. Transfer's list got
+Pause, Stop, Resume and Show on each row. The keyring holds secrets up to
+1536 bytes, because Microsoft's refresh tokens are longer than a
+password's 128. The network stack sends anything for 127.0.0.1 to itself,
+which is how the browser hands Mail the code after you sign in.
+
+**Along the way.** The Transfer test found a bug in the UI kit that every
+window had. A button that closes its own window, like Cancel, answered an
+automation's press with "no such path" though the press had worked. The
+window took its control endpoint down before it had replied. Now it waits
+until the reply has gone.
+
+**Measured.** `ssh` passes 16 checks with `scp` up and down, Chat 28,
+Transfer's window 24 and Mail's sign-in 21, a token over 1000 bytes kept
+whole.

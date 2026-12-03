@@ -424,9 +424,11 @@ suite("x86-sshd", "app", ["program:sshd", "program:ssh-keys", "kit:ssh", "lib:re
 suite("x86-vt", "app", ["app:terminal", "kit:vt", "kit:console", "lib:shell/pipes.lua"],
       "run_vt.py: a program's grid in the Terminal - escape sequences, the cursor's report, keys, RAW's wait")
 suite("x86-ssh", "app", ["program:ssh", "kit:ssh", "program:sshd", "app:terminal", "kit:vt",
-                         "lib:netstream.lua", "lib:knownhosts.lua", "files:tools/run_sshc.py"],
+                         "lib:netstream.lua", "lib:knownhosts.lua", "lib:askline.lua",
+                         "program:scp", "program:cp", SMB, "files:tools/run_sshc.py"],
       "run_sshc.py: ssh in the Terminal to the guest's own sshd - the key asked and kept, "
-      "the password, a far prompt in a grid, a known server, a changed key refused")
+      "the password, a far prompt in a grid, a known server, a changed key refused, "
+      "this computer's key, and scp up and down")
 suite("x86-remoteterm", "app", ["app:remoteterm", "lib:remotehosts.lua", "lib:knownhosts.lua",
                                 "kit:ssh", "kit:vt", "program:sshd", "lib:netstream.lua",
                                 "files:tools/run_remoteterm.py"],
@@ -537,7 +539,7 @@ suite("x86-maps", "app", ["app:maps", "kit:map", "lib:mapstyle.lua", "lib:tiles.
       "run_maps.py: Maps' window, search and places, the world from a tile server, a stalled host")
 suite("x86-transfer", "core", [SMB, "kit:ssh", "kit:ftp", "program:cp", "lib:netshares.lua", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/run_transfer.py", "files:tools/test_netfs_peer.c"],
       "run_transfer.py: SFTP, FTP and FTPS under /Network - a write, a folder, a rename, a delete, copy jobs both ways, a cut copy resumed from its .part, an FTPS key pinned")
-suite("x86-transfer-window", "app", ["app:transfer", "program:cp", SMB, "kit:ftp", "files:user/servers/ftpfs*", "lib:remotehosts.lua", "lib:knownhosts.lua", "files:tools/run_transfer.py", "files:tools/ftppeer.py"],
+suite("x86-transfer-window", "app", ["app:transfer", "app:connect", "program:cp", SMB, "kit:ftp", "files:user/servers/ftpfs*", "lib:remotehosts.lua", "lib:knownhosts.lua", "files:tools/run_transfer.py", "files:tools/ftppeer.py"],
       "run_transfer.py --window: Transfer's window - an FTP server without TLS said so, connected and saved, a download, an upload, Keep Both")
 suite("x86-irc", "app", ["kit:irc", "program:chatd", "app:chat", KEYRING, "files:tools/run_chat.py", "files:tools/ircpeer.py"],
       "run_chat.py: chatd against ircpeer - TLS, CAP 302, SASL, joins, a long line split, a mention, coming back after a drop, the history file")
@@ -573,7 +575,7 @@ suite("x86-autod", "app", [AUTOMATE, "program:autod", "lib:automations.lua", "ap
                            "lib:notify.lua"],
       "run_autod.py: autod runs automations by hand, on a file appearing, failures said once")
 suite("x86-automations", "app", ["app:automations", AUTOMATE, "program:autod", "lib:automations.lua",
-                                 "app:calc"],
+                                 "app:calc", "program:chatd", "files:tools/ircpeer.py"],
       "run_automationswin.py: the Automations window - Run now, history, switch, new, steps")
 suite("arm-sysmon x86-sysmon", "app", ["app:sysmon", "lib:sysmon", "kit:series", "lib:meters.lua", "lib:pulse.lua",
                             "lib:procshare.lua", "lib:drivelist.lua", "lib:gpu.lua", "lib:hardware.lua",

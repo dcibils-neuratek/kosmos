@@ -12,7 +12,16 @@ any application's are - on a machine with a disk for /Home:
   4. **+ New** makes one; **Change** gives it a trigger - every 15 minutes -
      which the list then says; **Add a step**'s sheet keeps an Open of
      Calculator, read back as the step's sentence.
-  5. **Its file opened**, as Tracker opens one: the automation chosen and
+  5. **Chat** (`docs/irc.md` C7), against an IRC server on this Mac
+     (`tools/ircpeer.py`, plain text, reached at 10.0.2.2): a network
+     written and `chatd` started; a new automation's step **Post to a
+     channel** made by name, read back as its sentence, and Run Now says
+     its line in #kosmos, as the server hears it; then **Change** makes its
+     trigger **When a message mentions me** on that network, its step says
+     `{sender} said: {text}` in `{conversation}`, and when ana names dan
+     the line comes back - once: a line before it that names nobody, and
+     the automation's own answer, which names dan too, fire nothing.
+  6. **Its file opened**, as Tracker opens one: the automation chosen and
      run.
 
 Usage: run_automationswin.py IMAGE
@@ -28,6 +37,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import ircpeer                                              # noqa: E402
 import scratch                                              # noqa: E402
 
 _DISK = os.path.join(scratch.directory("automationswin"), "disk.img")
@@ -58,6 +68,37 @@ OPENER = ('local ft = use("/Kosmos/Libraries/filetypes.lua")\n'
           'if p then fs.send("/Running/wm", { type = "launch", program = p,\n'
           '  args = use("/Kosmos/Libraries/files.lua").quote(args) }) end\n')
 
+# A network for chatd, and chatd started as Chat starts it.
+CHAT = r'''
+local files = use("/Kosmos/Libraries/files.lua")
+files.make_folder("/Home/Chat/Peer")
+local ok = fs.write("/Home/Chat/Peer/network", {
+  name = "Peer", host = "10.0.2.2", port = PORT, tls = false,
+  nick = "dan", user = "dan", realname = "Dan Tester", channels = { "#kosmos" } })
+local r = fs.send("/Running/wm", { type = "launch", program = "chatd", wait = false })
+print("CHAT " .. tostring(ok) .. " " .. tostring(r and r.ok))
+'''
+
+# A step's words typed by name - here rather than at the prompt, where a
+# `#` and braces would be the shell's to read.
+TYPE = r'''
+local auto = use("/Kosmos/Libraries/automate.lua")
+local a = auto.app("Automations")
+local out = {}
+for _, f in ipairs(FIELDS) do
+  local ok, why = a:type(f[1], f[2])
+  out[#out + 1] = tostring(ok and true or why)
+end
+print("TYPED " .. table.concat(out, " "))
+'''
+
+
+def lua_fields(pairs):
+    def q(t):
+        return '"' + t.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return "{ " + ", ".join("{ %s, %s }" % (q(k), q(v)) for k, v in pairs) + " }"
+
+
 FILE = ('local a = fs.read("/Home/Automations/" .. (args:gsub(\'"\', "")) .. ".automation")\n'
         'print("FILE " .. tostring(type(a) == "table" and a.on) .. " " ..\n'
         '      tostring(type(a) == "table" and a.when.kind) .. " " ..\n'
@@ -69,6 +110,8 @@ def main():
     image = sys.argv[1] if len(sys.argv) > 1 else "build/x86_64/kosmos.elf"
 
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
+    peer = ircpeer.Peer()
+    _, irc_port = peer.start()
     guest = S.boot(image, telnet, web)
     checks, fails, said = 0, [], {}
 
@@ -101,6 +144,13 @@ def main():
         session.put(WRITE.encode(), "/Temporary/write.lua")
         session.put(FILE.encode(), "/Temporary/file.lua")
         session.put(OPENER.encode(), "/Temporary/opener.lua")
+        session.put(CHAT.replace("PORT", str(irc_port)).encode(), "/Temporary/chat.lua")
+        session.put(TYPE.replace("FIELDS", lua_fields([
+            ("Network", "Peer"), ("Channel or person", "#kosmos"),
+            ("Text", "hello from Automations")])).encode(), "/Temporary/post.lua")
+        session.put(TYPE.replace("FIELDS", lua_fields([
+            ("Channel or person", "{conversation}"),
+            ("Text", "{sender} said: {text}")])).encode(), "/Temporary/reply.lua")
         said["write"] = session.run("/Temporary/write.lua").decode(errors="replace")
 
         # ---- 1: it opens on them ----
@@ -161,7 +211,7 @@ def main():
 
         mark = len(guest.seen)
         out = step('press Automations "Add a step"')
-        check(line("automations: add a step, 16 verbs", mark) is not None, "Add a step offered no verbs")
+        check(line("automations: add a step, 17 verbs", mark) is not None, "Add a step offered no verbs")
         mark = len(guest.seen)
         out = step('press Automations "menu/Add a step/Open an application"')
         check(line("automations: editing step 1, open", mark) is not None,
@@ -173,7 +223,69 @@ def main():
         out = step("read Automations step/1")
         check("Open Calculator" in out, "the new step did not read as Open Calculator: %r" % out)
 
-        # ---- 5: its file opened, as Tracker opens it: chosen and run ----
+        # ---- 5: Chat - a post, and a mention as a trigger ----
+        mark = len(guest.seen)
+        said["chat"] = session.run("/Temporary/chat.lua").decode(errors="replace")
+        check("CHAT true true" in said["chat"], "chatd was not started: %r" % said["chat"])
+        check(line("chatd: Peer: registered as ", mark, 60) == "dan", "chatd did not register as dan")
+        check(peer.wait(lambda: peer.member("dan", "#kosmos"), 20), "chatd did not join #kosmos")
+
+        mark = len(guest.seen)
+        step('press Automations "+ New"')
+        check(line("automations: kept New automation 2", mark) is not None, "the second + New made nothing")
+        mark = len(guest.seen)
+        out = step('press Automations "menu/Add a step/Post to a channel"')
+        check(line("automations: editing step 1, post", mark) is not None,
+              "choosing Post to a channel did not open its sheet: %r" % out)
+        said["post"] = session.run("/Temporary/post.lua").decode(errors="replace")
+        check("TYPED true true true" in said["post"], "the post's words were not typed: %r" % said["post"])
+        mark = len(guest.seen)
+        step("press Automations Keep")
+        check(line("automations: kept New automation 2", mark) is not None, "the post step was not kept")
+        out = step("read Automations step/1")
+        check("Post to #kosmos on Peer" in out, "the step did not read as its post: %r" % out)
+
+        heard = len(peer.heard)
+        mark = len(guest.seen)
+        step('press Automations "Run Now"')
+        ran = line("automations: New automation 2 ran - ", mark, 60)
+        check(ran == "done", "the post did not run done: %r" % ran)
+        check(peer.wait_line(lambda n, l: n == "dan" and l == "PRIVMSG #kosmos :hello from Automations",
+                             heard, 15) is not None,
+              "the server did not hear the post: %r" % [l for _, l in peer.lines(heard)][-10:])
+
+        mark = len(guest.seen)
+        step("press Automations Change")
+        check(line("automations: when, hand", mark) is not None, "Change did not open the trigger's sheet")
+        out = step('choose Automations "What starts it" "When a message mentions me"')
+        check("dropdown/What starts it" in out, "the mention trigger was not chosen: %r" % out)
+        step("type Automations Network Peer")
+        step("press Automations Keep")
+        check(line("automations: kept New automation 2", mark) is not None, "the trigger was not kept")
+        said["file3"] = session.run('/Temporary/file.lua "New automation 2"').decode(errors="replace")
+        check("FILE true mention" in said["file3"], "the mention trigger was not kept: %r" % said["file3"])
+        step("press Automations step/1")
+        said["reply"] = session.run("/Temporary/reply.lua").decode(errors="replace")
+        check("TYPED true true" in said["reply"], "the reply's words were not typed: %r" % said["reply"])
+        step("press Automations Keep")
+        check(line("autod: told of chat by chatd", mark, 30) is not None, "autod did not watch chatd")
+
+        heard = len(peer.heard)
+        mark = len(guest.seen)
+        peer.say("#kosmos", "nobody is named in this one")
+        peer.say("#kosmos", "dan, are you there?")
+        done = line("autod: New automation 2 done in ", mark, 30)
+        check(done is not None, "the mention did not run the automation")
+        want = "PRIVMSG #kosmos :ana said: dan, are you there?"
+        check(peer.wait_line(lambda n, l: n == "dan" and l == want, heard, 15) is not None,
+              "the server did not hear the answer: %r" % [l for _, l in peer.lines(heard)][-10:])
+        time.sleep(2)
+        guest._read_available()
+        fired = re.findall(r"autod: New automation 2 queued, ([^\r\n]*)", guest.seen[mark:])
+        check(fired == ["a mention from ana"],
+              "a mention fired other than once (a line naming nobody, its own answer): %r" % fired)
+
+        # ---- 6: its file opened, as Tracker opens it: chosen and run ----
         mark = len(guest.seen)
         said["open file"] = session.run("/Temporary/opener.lua /Home/Automations/Answer.automation")\
             .decode(errors="replace")
@@ -188,6 +300,7 @@ def main():
     finally:
         transcript = guest.seen
         guest.close()
+        peer.stop()
 
     if fails:
         print("FAIL: %d of %d checks on the Automations window:" % (len(fails), checks))
@@ -201,7 +314,9 @@ def main():
     print("PASS: %d checks on the Automations window (opened on two, its controls published; "
           "Run now ran Answer, lit and done, the row and the history saying so; its switch "
           "off kept and told to autod; + New, Change to every 15 minutes, Add a step's Open of "
-          "Calculator kept, all by name; its file opened as Tracker opens it, chosen and run)" % checks)
+          "Calculator kept, all by name; a post to #kosmos made and run, heard by the IRC server, "
+          "then fired by a mention of dan and by nothing else; its file opened as Tracker opens it, "
+          "chosen and run)" % checks)
     return 0
 
 

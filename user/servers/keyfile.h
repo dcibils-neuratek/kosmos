@@ -19,18 +19,32 @@
 #define KEYFILE_KEY_BYTES    32u    /* AES-256 */
 #define KEYFILE_NONCE_BYTES  12u
 #define KEYFILE_TAG_BYTES    16u
-#define KEYFILE_VERSION       1u
+#define KEYFILE_VERSION       1u    /* every secret at most KEY_SECRET_MAX */
+#define KEYFILE_VERSION_LONG  2u    /* a record room for KEY_LONG_SECRET_MAX */
 #define KEYFILE_PLACE_FILE    0u    /* the key in /Keyring/machine-key */
 #define KEYFILE_PLACE_PASSWORD 2u   /* the key sealed under the password, in /Keyring/lock
                                      * (`docs/login.md`, L2); 1 is K8's, the firmware's */
 
-/* One entry as it lies in the file: what LIST shows, and the secret. */
+/*
+ * One entry: what LIST shows, and the secret, room for a long one
+ * (`keyproto.h`, `KEY_LONG_SECRET_MAX`).
+ *
+ * **In the file, a record is one of two sizes**, and the version says which.
+ * Version 1's is this struct's first `KEYFILE_RECORD_V1_BYTES` - the entry,
+ * the two words and 128 bytes of secret - which is every record there was
+ * before a refresh token needed more. Version 2's is the whole struct. A
+ * keyring is written as version 1 while every secret in it fits, so a
+ * machine that never keeps a long one keeps a file every build before this
+ * one reads; the first long secret makes it version 2.
+ */
 struct key_record {
     struct key_entry entry;
     uint32_t secret_bytes;
     uint32_t reserved;          /* 0 */
-    uint8_t  secret[KEY_SECRET_MAX];
+    uint8_t  secret[KEY_LONG_SECRET_MAX];
 };
+
+#define KEYFILE_RECORD_V1_BYTES  (sizeof(struct key_entry) + 8u + KEY_SECRET_MAX)
 
 /* What the file is before the records: the header - all of it the sealing's
  * associated data - then, sealed, how many and the next id. */
@@ -46,12 +60,21 @@ struct key_record {
 #define KEYFILE_MALFORMED  -4   /* it opened, and what is inside is not entries */
 #define KEYFILE_TOO_SMALL  -5   /* the caller's room is not enough */
 
-/* The bytes a file of `count` entries takes. */
+/* The bytes a version 1 file of `count` entries takes: every secret short. */
 size_t keyfile_bytes(size_t count);
 
-/* How many entries a file of `bytes` holds, or -1 if no file is that size.
- * Read before opening, to size what `keyfile_open` fills. */
+/* The bytes `keyfile_seal` will write for these records: version 1's
+ * size, or version 2's when a secret is longer than KEY_SECRET_MAX. */
+size_t keyfile_bytes_for(const struct key_record *records, size_t count);
+
+/* How many entries a version 1 file of `bytes` holds, or -1 if none is
+ * that size. */
 long keyfile_count(size_t bytes);
+
+/* How many entries `file`, `bytes` long, holds, read from its header's
+ * version and its size; -1 when it is not a keyring this reads. Read before
+ * opening, to size what `keyfile_open` fills. */
+long keyfile_holds(const uint8_t *file, size_t bytes);
 
 /* Which key this is, as the header says it: 16 bytes of a SHA-256 over a
  * label and the key - names the key, gives nothing of it. */
@@ -84,7 +107,8 @@ int keyfile_open(const uint8_t key[KEYFILE_KEY_BYTES], uint8_t *file, size_t byt
                  struct key_record *records, size_t room,
                  size_t *count, uint32_t *next_id);
 
-_Static_assert(sizeof(struct key_record) == 832, "key_record has no padding");
+_Static_assert(sizeof(struct key_record) == 2240, "key_record has no padding");
+_Static_assert(KEYFILE_RECORD_V1_BYTES == 832, "version 1's record is the one there always was");
 
 /*
  * **The lock file** (`docs/login.md`, *How the keyring opens*), at
