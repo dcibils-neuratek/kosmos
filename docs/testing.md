@@ -46913,3 +46913,6 @@ folder of its own (`KOSMOS_LAUNCHER_ROOT`), checked the downloads against the
 sums and started it under `hvf` to the desktop. Asked to power off, Kosmos
 did not within 20 s while the first-run sheet was up, and the launcher quit
 QEMU, as it is written to.
+
+Diego tried it on his iMac the same evening: "kosmos runs great on arm under
+kosmos launcher!"
