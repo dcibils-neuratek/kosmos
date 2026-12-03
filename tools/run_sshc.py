@@ -49,6 +49,10 @@ NAMED = {".": "dot", "/": "slash", "-": "minus", " ": "spc", "@": "shift-2",
          "\n": "ret"}
 
 
+def lua_string(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def keys_for(text):
     out = []
 
@@ -232,6 +236,45 @@ def main():
               and "signed in as" not in guest.seen[mark:],
               "a changed key was not refused with the warning", shown or guest.seen[mark:])
 
+        # The fourth (3 December 2026, the Terminal handed the keyring's
+        # `sshclient` door): `ssh --key` prints this computer's key, sshd
+        # lets it in, and `ssh` signs in with it - no password asked.
+        if kept and not control:
+            session.put(("10.0.2.2:%d %s\n" % (sshp, kept.group(1))).encode(), KNOWN)
+            mark = len(guest.seen)
+            terminal("ssh --key > /Temporary/sshkey.txt", mark)
+            printed = ""
+            for _ in range(30):
+                time.sleep(1)
+                try:
+                    printed = session.get("/Temporary/sshkey.txt").decode(errors="replace")
+                except IOError:
+                    printed = ""
+                if "SHA256:" in printed:
+                    break
+            key_line = re.search(r"^(ssh-ed25519 \S+.*)$", printed, re.M)
+            check(key_line is not None, "ssh --key printed no key", printed or guest.seen[mark:])
+            if key_line:
+                session.put(('local r = fs.send("/Running/wm", { type = "ssh_allow", '
+                             'line = %s, name = "sshc" })\n'
+                             'print("SSHC LETIN " .. tostring(r and r.ok) .. " " '
+                             '.. tostring(r and (r.fingerprint or r.error)))\n'
+                             % lua_string(key_line.group(1))).encode(), "/Temporary/letin.lua")
+                letin = session.run("/Temporary/letin.lua").decode(errors="replace")
+                check("SSHC LETIN true" in letin, "sshd did not let this computer's key in", letin)
+                mark = len(guest.seen)
+                terminal(line, mark)
+                K.wait_line(guest, r"terminal: a grid, \d+ by \d+", mark, 30)
+                by_key = wait_signed(mark, 40)
+                time.sleep(1)
+                shown = grid_rows(mark)
+                check(by_key is not None and "password:" not in shown,
+                      "ssh in the Terminal did not sign in with this computer's key",
+                      shown or guest.seen[mark:])
+                time.sleep(2)
+                type_keys("exit\n")
+                K.wait_line(guest, r"terminal: lines again, after a grid", mark, 30)
+
         if " died: " in guest.seen:
             at = guest.seen.find(" died: ")
             check(False, "something died: " + guest.seen[at - 80:at + 400])
@@ -249,7 +292,8 @@ def main():
 
     print("PASS: %d checks on ssh, the client (a grid in the Terminal; the server's key "
           "asked about and kept; the password; hello at the far prompt; exit; a known "
-          "server not asked about; a changed key refused)" % checks)
+          "server not asked about; a changed key refused; this computer's key "
+          "printed by ssh --key and signed in with)" % checks)
     return 0
 
 

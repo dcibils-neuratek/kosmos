@@ -3,13 +3,19 @@
 -- kosmos: icon terminal
 -- kosmos: name Terminal
 -- kosmos: section Development
--- kosmos: needs profile
+-- kosmos: needs profile sshclient
 -- A terminal, in a window.
 --
 --   wm terminal
 --
 -- Type a program's name and it runs *inside this window*: its output comes
 -- here rather than to the machine's console.
+--
+-- **It holds the keyring's `sshclient` door only to hand it on** (Diego, 3
+-- December 2026, "Yes"): `ssh` typed here declares it, and with it signs
+-- in with this computer's key and prints it (`ssh --key`), as Remote
+-- Terminal does. A program is handed the door only if it declares it and
+-- the image serves it (`keyring_grant`), so nothing else run here gets it.
 --
 --------------------------------------------------------------------------
 -- How, and why it is barely any code.

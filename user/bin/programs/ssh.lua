@@ -49,6 +49,28 @@ local port = 22
 local lead = files.words(args, 1)
 local most = 1
 
+-- **`ssh --key`** prints this computer's public key, the line a server's
+-- `~/.ssh/authorized_keys` takes, as `ssh-keygen -y` would; the keyring
+-- makes the key the first time it is asked, and the private half never
+-- leaves it. Remote Terminal's This Computer's Key... is the same key.
+if lead[1] == "--key" then
+  if not sshclient_door then
+    print("ssh: this program was not handed the keyring's sshclient door")
+    sys.exit(1)
+  end
+
+  local got, why = ssh.identity(sshclient_door)
+
+  if not got then
+    print("ssh: the keyring did not answer: " .. tostring(why))
+    sys.exit(1)
+  end
+
+  print(got.line)
+  print(got.fingerprint .. (got.made and ", made just now" or ""))
+  sys.exit(0)
+end
+
 if lead[1] == "-p" then
   port = tonumber(files.words(args, 2)[2]) or 0
   most = 3
@@ -59,7 +81,7 @@ local user, host = tostring(words[most] or ""):match("^([^@]+)@(.+)$")
 local command = rest ~= "" and rest or nil
 
 if not user or port < 1 or port > 65535 then
-  print("ssh [-p port] user@host [command]")
+  print("ssh [-p port] user@host [command], or ssh --key")
   sys.exit(2)
 end
 

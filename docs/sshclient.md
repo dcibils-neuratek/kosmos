@@ -215,7 +215,10 @@ sign-in, and ignores the terminal settings.
 ### The keyring: a new kind and a new door
 
 **Passwords** are a new kind, `KEY_KIND_SSH`, through a new door,
-`sshclient`, held by Remote Terminal alone (*Decisions*, 8). GET and PUT
+`sshclient`, held by Remote Terminal and by the Terminal, which only hands
+it to `ssh` (*Decisions*, 8; the Terminal's added by Diego on 3 December
+2026, so `ssh` there signs in with this computer's key and `ssh --key`
+prints it). GET and PUT
 for (host, user), as Mail's door does for an account. The same door answers
 for this computer's key, below. Passwords lists them under a new kind, *SSH*, where
 they are forgotten like any other.

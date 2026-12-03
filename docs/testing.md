@@ -47145,3 +47145,20 @@ and Mail.
   the account was still syncing - leaves nothing new to read. Not proved:
   it did not fail again. The places are said again for every
   message shown now (`maillist.lua`, `forget_message`).
+
+## 18.1121 The Terminal hands `ssh` the keyring's `sshclient` door
+
+Diego's answer, 3 December 2026 ("Yes"), to `state.md`'s open question:
+the Terminal declares `needs sshclient`, which it holds only to hand on,
+and `ssh` typed there signs in with this computer's key as Remote Terminal
+does. `ssh --key` prints that key's line and fingerprint for a server's
+`authorized_keys`, the keyring making it the first time.
+
+- **`x86-ssh`, 14 checks**: a fourth connection after the three it had.
+  `ssh --key > /Temporary/sshkey.txt` in the Terminal, the line let in by
+  the guest's own `sshd` through the window manager's `ssh_allow`, then
+  `ssh` again: signed in, and no password asked in the grid.
+  `x86-remoteterm` passes beside it (78).
+- **Control**: the Terminal's `needs` line without `sshclient`. `ssh
+  --key` says it was not handed the door and the new check fails, one of
+  12 (the key sign-in is not reached); with the line back, 14 of 14.

@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-03, at 0.12.214. Pushed to 0.12.209 (the AArch64
-release); 0.12.210 to 0.12.214 are committed on `main` and go out with
+Last updated: 2026-12-03, at 0.12.215. Pushed to 0.12.209 (the AArch64
+release); 0.12.210 to 0.12.215 are committed on `main` and go out with
 `make prepush`.
 
 ---
@@ -48,9 +48,11 @@ set only where a key changed them), then R2. The gate's Rosetta suites
 (`host`, `x86-formats`, `x86-mediakit`, `x86-skia`, `x86-sites`) wait for
 the Mac to be restarted, which is Diego's.
 
-**A decision for Diego**: `ssh` typed in the Terminal is handed no
-`sshclient` door, so it cannot use a kept password or this computer's key;
-giving the Terminal that authority is his to say.
+**The Terminal hands `ssh` the keyring's `sshclient` door** (Diego, 3
+December: "Yes"; 0.12.215, `testing.md` 18.1121): `ssh` typed there signs
+in with this computer's key, and `ssh --key` prints it for a server's
+`authorized_keys`. Kept passwords are still Remote Terminal's alone; `ssh`
+asks for one each time.
 
 
 **The review before 0.12.0 is done** (`docs/cleanup.md`; Diego, 18
