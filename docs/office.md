@@ -306,6 +306,37 @@ takes about 100 ms.
 settings kit under `spelling` as `{ words = { ... } }`, one list for
 every language. Ignore lasts until the program quits.
 
+**In Kosmos Write, as built in 0.12.213 on 3 December 2026.**
+What is wrong in a document is `spelling.marks()`: each paragraph's spans
+kept under the paragraph's own table, or a cell's, in a weak table, so an
+edit re-checks only what it made new and undo finds its old answers still
+there. A key that ends a word (a space or a stop; an apostrophe and a
+hyphen do not) checks the run from the space before it with `d:words` and
+carries the paragraph's other spans across what was typed. Any other edit
+checks the caret's paragraph whole. The word the caret is in stays
+unmarked while it is typed or rubbed out, and is checked when the caret
+leaves it. A page drawn checks whatever on it was not checked yet, so the
+screen is always right, and the rest of the document is checked a couple
+of milliseconds a pass on the window's idle passes (`win:soon`).
+`pageset.spans_on` places the spans of one page's lines, and `pagedraw`
+draws a mark with `wave` set as a zigzag stroked by `polyline` after the
+text. The right button on a marked word opens Write's own list (the one
+its other menus use): up to six suggestions, Ignore, Add to Dictionary.
+Add to Dictionary takes the word in the window at once (`s:accept`) and
+writes it on the window's worker (`spelling.keep`), so the click never
+waits on the disk. The language is the Document panel's, which
+hyphenation already read, so a document says nothing new in its file;
+`spelling.tag` turns `writedoc`'s `en-us` into the kit's `en-US`, and
+English is the default. View's second item, Check Spelling as You Type,
+turns it off and on, kept in Write's settings as `check_spelling` while it
+is off. On this Mac, over a hundred pages of `richtext` with a word list in
+Lua standing in for the kit, a key cost 5 µs for its word and 29 µs for
+the waves on its page, beside 1.76 ms for setting the pages again. In the
+guest, under TCG, with the kit: 135 µs for the word and 171 µs for the
+waves in a key of 39 ms, and at the end of 106 pages 88 µs and 515 µs in a
+key of 96 ms; the 941 paragraphs behind them were checked in 227 ms of idle
+passes (`testing.md` 18.1119).
+
 ---
 
 ## `richhtml.lua` - rich text as HTML, and as plain text
@@ -406,7 +437,7 @@ first. `templates.list("write")`, `templates.choose(app, on_chosen)`.
 Present's themes are templates in this sense, so `presentdoc`'s two built-in
 themes become two files, and a third is a file a person makes.
 
-**As built, 3 December 2026, waiting for its gate.** `templates.list(app)`
+**As built in 0.12.212, 3 December 2026.** `templates.list(app)`
 reads the two folders - the person's made when it is not there, so Save As
 finds it - and orders them Blank first, then the system's and the person's,
 each alphabetically: Blank, CV, Essay, Letter, Report for Write, where the
@@ -472,7 +503,7 @@ or the first slide or the top of the first sheet, small, drawn by
 Tracker and the template chooser show it. `write.md` W1 left this as
 "later", and the chooser is what makes it needed now.
 
-**As built, 3 December 2026, waiting for its gate.** `docfile.save(path,
+**As built in 0.12.212, 3 December 2026.** `docfile.save(path,
 doc, pictures, { preview = png })` keeps the PNG it is handed as
 `preview.png`, last in the zip; **the application draws it**, since only it
 knows what a page is. Write draws its first page 180 pixels wide
@@ -524,6 +555,48 @@ considered.
 **Not here: ODT** (LibreOffice's OpenDocument). It is the same idea, a zip
 of XML parts, with other names. DOCX is what arrives in mail. *Diego's to
 decide* (question 6).
+
+**As built in 0.12.214, 3 December 2026.** Three pieces, each with one door:
+
+- **The XML Kit** is `user/kits/xml/`: `xml.c` over expat, which does no
+  Lua, and `xml_kosmos.c`, its door. `xml.parse(bytes, handlers)` takes a
+  string, and `xml.parse(at, length, handlers)` takes a region's address,
+  the way `compress.inflate_into` does. **Names come in the caller's
+  prefixes, never the document's**: `handlers.ns` maps a namespace's URI to
+  the prefix the caller wants, so `w:p` arrives as `w:p` whether the file
+  wrote `w:`, `ns0:` or a default namespace, and Transitional and Strict
+  OOXML both come out as `w`. A namespace nobody named comes as
+  `{uri}local`, and no namespace as `local`. Text between two tags arrives
+  in one call. An error raised in a handler stops the parse, the parser is
+  freed, and the error is raised again from `parse`. External entities are
+  never fetched, and expat's own limits refuse an entity bomb.
+- **`user/lib/ooxml.lua`** reads the package: `ooxml.open(path)` over
+  `zip.lua`, or `ooxml.package(parts)` from parts in memory. It has the
+  content types, each part's relationships (known by the last word of
+  their type, so the two spellings of OOXML read the same), a part's bytes
+  and the main part. Writing is still `docxwrite.lua`'s.
+- **`user/lib/docxread.lua`** maps a DOCX to Write's document, which then
+  goes through `writedoc.check` like any `.write` file. R3 in `write.md`
+  lists what comes across.
+
+**Measured on this Mac, natively**, over a 100-page document (3,000
+paragraphs, 0.95 MB of `document.xml`, 32,556 elements): expat alone 5.5
+ms; every event a Lua call that does nothing, 22.9 ms; `docxread.read`
+for the whole document, 61.9 ms. So the calls are about 28% of reading,
+expat 9%, and the rest is `docxread` building paragraphs. The calls don't
+dominate, so the filter wasn't needed. It was cheap and it's built anyway:
+`handlers.only`, a set of names, gives `open` and `close` only for those
+elements and `text` only inside them (19.4 ms for paragraphs, runs and
+text alone). `docxread` doesn't use it, because it reads nearly every
+element of a paragraph's properties. Sheets' cells may want it.
+
+**Where expat lives now**: in every image, the XML Kit's. NetSurf's XML
+binding stays in the web build and uses the same objects. That is about
+135 KB of code in each image, the installed applications' included.
+What's still to do from this section: XLSX and PPTX readers on `ooxml`,
+and `zip.lua` keeping an archive's directory open across parts. Today
+`ooxml.open` reads each part with `zip.read`, which reads the archive's
+directory again every time.
 
 ---
 

@@ -422,6 +422,11 @@ questions is decided as recommended, and the order is:
   Add to Dictionary on the right button, View's Check Spelling as You
   Type, the Document panel's language, and a long document checked on
   idle passes. O7 is next.
+  **0.12.214** (`testing.md` 18.1120): O7's XML Kit (expat behind one
+  door), `ooxml.lua` for an Office package, and `docxread.lua` - Write
+  opens a `.docx` and keeps it as a `.write`, with a note of what was
+  simplified. R3's DOCX reading is in; opening text and Markdown is
+  still R3's.
 - Write R2 (styles, links, headers and footers), R3 (DOCX, text and
   Markdown opened, with O7's XML Kit; ODT later), R4 (outline, contents,
   footnotes, sections).
@@ -14049,6 +14054,13 @@ copied a phone's home grid and shade, and was redrawn the same hour.
 
 ### Smaller, and wanted
 
+- **TCP sends what a client wrote twice** (seen 3 December 2026 in a
+  capture of `x86-irc-window`, `testing.md` 18.1120): every segment chatd
+  wrote went out twice, 20 µs apart, with the same sequence numbers. The
+  timer's pass pumps the ring and then, finding bytes outstanding, judges
+  them by a `sent_at` from before they were sent and sends them again at
+  once. Harmless - the far end drops the copy - and every write costs two
+  packets. `net.c`'s timer pass should not resend what it has just sent.
 - **Mail, reworked** (`docs/mailrework.md`, `mailrework.html`,
   `mailrework-architecture.png`; agreed 2 December 2026, every decision as
   recommended). Mail rebuilt of the kit's views (it draws every pixel

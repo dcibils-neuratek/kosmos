@@ -2,7 +2,7 @@
 -- kosmos: icon writer
 -- kosmos: name Kosmos Write
 -- kosmos: section Work
--- kosmos: opens write
+-- kosmos: opens write docx
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 --
 -- Kosmos Write: a document's pages, as they print, typed into and
@@ -68,6 +68,7 @@ local faces     = use("/Kosmos/Libraries/faces.lua")
 local pagedraw  = use("/Kosmos/Libraries/pagedraw.lua")
 local pdf       = use("/Kosmos/Libraries/pdf.lua")
 local docxwrite = use("/Kosmos/Libraries/docxwrite.lua")
+local docxread  = use("/Kosmos/Libraries/docxread.lua")
 local pk        = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 local hyphen    = use("/Kosmos/Libraries/hyphen.lua")
 local textedit  = use("/Kosmos/Libraries/textedit.lua")
@@ -224,7 +225,36 @@ local was_read = false
 
 local from = path or template
 
-if from then
+--
+-- **Word's DOCX, opened** (R3, `docxread.lua`): read into a document of
+-- Write's own, its pictures held as a `.write` file's are, and what came
+-- across simplified said where the tools' row speaks ("1 floating picture
+-- placed in the text"). A Word file is never written over: the document is
+-- saved beside it as a `.write` of the same name - or as a new one, when
+-- that name is taken - and goes back to Word through Export.
+--
+local docx_from = path and not template and path:lower():match("%.docx$") and path or nil
+
+if docx_from then
+  local got, held, note = docxread.open(path)
+
+  print(("writer: opened %s, %s"):format(path, got
+        and ("a Word document" .. (note ~= "" and "; " .. note or "")) or tostring(held)))
+
+  if got then
+    doc = got
+    for pname, bytes in pairs(held) do pictures[pname] = { bytes = bytes } end
+    said = note ~= "" and note or nil
+  else
+    doc = writedoc.new()
+    said = tostring(held)
+  end
+
+  local beside = path:gsub("%.[Dd][Oo][Cc][Xx]$", ".write")
+
+  name = beside:match("([^/]+)$")
+  path = not fs.getattr(beside) and beside or nil
+elseif from then
   local held
   doc, held = writedoc.open(from)
 
@@ -275,6 +305,7 @@ local function remember(p)
 end
 
 if path and was_read then remember(path) end
+if docx_from then remember(docx_from) end
 
 -- The chart whose data is shown as a table above it, for typing into
 -- (W7c): its paragraph's number, or nil. The window's, not the document's.
@@ -1856,7 +1887,10 @@ end
 local function open_other()
   local chooser = use("/Kosmos/Libraries/panel.lua").open{
     start = path and path:match("^(.*)/") or "/Home",
-    filter = function(n) return n:lower():match("%.write$") ~= nil end,
+    filter = function(n)
+      local low = n:lower()
+      return low:match("%.write$") ~= nil or low:match("%.docx$") ~= nil
+    end,
     on_choose = function(chosen) open_recent(chosen) end,
   }
 

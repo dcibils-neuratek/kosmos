@@ -55,7 +55,7 @@ return function(_ENV)
   function seed_facts(folder)
     local entries = mailindex.read(folder)
 
-    if not entries then return 0 end
+    if not entries then return nil end
 
     local n = 0
 
@@ -150,10 +150,7 @@ return function(_ENV)
 
     for _, b in ipairs(row.account and row.account.boxes or {}) do
       if b.folder and b.use ~= "trash" and b.use ~= "junk" then
-        if not seeded[b.folder] then
-          seeded[b.folder] = true
-          seed_facts(b.folder)
-        end
+        if not seeded[b.folder] and seed_facts(b.folder) then seeded[b.folder] = true end
 
         local prefix = b.folder .. "/"
 
@@ -208,11 +205,14 @@ return function(_ENV)
     if not names then
       names = fs.list(b.folder) or {}
       listings[b.folder] = names
-    end
 
-    if not seeded[b.folder] then
-      seeded[b.folder] = true
-      seed_facts(b.folder)
+      -- Listed here, the worker not asked yet: its index read here too.
+      -- A folder the worker listed is the worker's to seed - marking it
+      -- here, as the rows were made after every read, kept the index
+      -- `maild` writes with the first messages from ever being asked for,
+      -- and a hundred messages came in one by one (x86-mail-10, when the
+      -- window's first read beat `maild`'s first index).
+      if not seeded[b.folder] and seed_facts(b.folder) then seeded[b.folder] = true end
     end
 
     names_seen[#names_seen + 1] = table.concat(names, "\0")
@@ -350,6 +350,7 @@ return out
 
   rows_asked = 0
   rows_waiting = {}         -- what to do when the rows come, oldest first
+  newest_wanted = false     -- a mailbox just opened, its newest to be chosen
 
   -- Which mailbox is shown, as a word: `current` is a new table each time
   -- `maild`'s status is read, and the mailbox is the same one.
@@ -415,17 +416,18 @@ return out
               facts[path] = e
             end
           end
-        elseif seed[got.folder] and #(got.names or {}) > 0 then
-          -- Messages and no index: read one by one, as before the index.
-          -- An empty folder is not seeded, so the index `maild` writes when
-          -- the first messages arrive is taken at the next look - it was
-          -- marked seeded while empty, and the hundred that came after it
-          -- were never shown.
-          seeded[got.folder] = true
         end
+
+        -- No index yet: not seeded, so the next read asks for it again, and
+        -- the messages are read one by one until it comes. A folder marked
+        -- seeded without one - empty, or caught while `maild` was keeping
+        -- its first hundred - never took the index written after
+        -- (x86-mail-10).
       end
 
       make_rows()
+
+      if newest_wanted and shown[1] and not chosen then choose(shown[1].path) end
 
       local waiting = rows_waiting
 
@@ -500,10 +502,16 @@ return out
 
     message = nil
     band_for = nil
+    -- Where a message's buttons are is said again for the next one, even
+    -- at the same place: a suite clicking the second message waits for
+    -- its Load Pictures, which the newest chosen first may have put there
+    -- already (x86-mail-3, 3 December 2026).
+    said_at = {}
   end
 
   function choose(path)
     chosen = path
+    newest_wanted = false
     scroll = 0
     forget_message()
 
@@ -948,15 +956,18 @@ return out
 
     if not b.virtual then ask{ type = "open", account = a.address, mailbox = b.name } end
 
-    -- Said, and the newest shown, once the rows have come from the worker.
+    -- Said once the rows have come from the worker; and the newest chosen
+    -- when the first of them come, by this read or a later one - a mailbox
+    -- opened before `maild` had kept it chose nothing when its messages
+    -- arrived, and the message menu had nothing to act on (x86-mail-10).
+    newest_wanted = true
+
     read_rows(false, function()
       if b.virtual then
         print(("mail: opened %s, %d messages"):format(b.title, #rows))
       else
         print(("mail: opened %s of %s, %d messages"):format(b.title, a.address, #rows))
       end
-
-      if shown[1] and not chosen then choose(shown[1].path) end
     end)
   end
 

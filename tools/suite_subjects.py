@@ -91,7 +91,8 @@ MAIL = ["app:mail", "program:maild", "program:mailpass", "kit:mail", "lib:imap.l
 FILM = ["app:video", "lib:video.lua", "kit:playback", "kit:media"]
 WRITE = ["lib:writedoc.lua", "lib:docfile.lua", "lib:richtext.lua", "lib:pageset.lua",
          "lib:pdfwrite.lua", "lib:docxwrite.lua", "lib:faces.lua", "lib:hyphen.lua", "kit:pdf",
-         "lib:pdf.lua", "lib:pdfpage.lua", "kit:compress"]
+         "lib:pdf.lua", "lib:pdfpage.lua", "kit:compress", "lib:docxread.lua", "lib:ooxml.lua",
+         "kit:xml"]
 AUTOMATE = ["program:automate", "lib:automate.lua", "lib:markup.lua"]
 GALLERY = ["app:gallery"]
 
@@ -118,7 +119,7 @@ def suite(names, tier, subjects, why):
 # The machine itself: boots, processors, memory, the tests inside the kernel.
 # ---------------------------------------------------------------------------
 
-suite("host", "core", ["core", "files:tools/test_templates.lua", "lib:templates.lua", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "kit:ftp", "files:tools/test_ftp.c", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:spell", "files:tools/test_spell.c", "files:tools/test_spellmarks.lua", "files:tools/dic2kd.py", "files:assets/dictionaries/*", "lib:spelling.lua", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
+suite("host", "core", ["core", "files:tools/test_templates.lua", "lib:templates.lua", "files:tools/test_netfs*", "files:user/servers/sftpfs*", "kit:ftp", "files:tools/test_ftp.c", "files:user/servers/ftpfs*", "files:tools/ftppeer.py", "files:tools/test_mailthreads.lua", "files:tools/test_oauth.lua", "lib:mailthreads.lua", "lib:oauth.lua", "kit:irc", "files:tools/test_irc.c", "kit:spell", "files:tools/test_spell.c", "kit:xml", "files:tools/test_xml.c", "files:tools/test_docxread.lua", "files:tools/fixtures/docx/*", "lib:ooxml.lua", "lib:docxread.lua", "files:runtime/upstream/expat/*", "files:runtime/config/expat_config.h", "files:tools/test_spellmarks.lua", "files:tools/dic2kd.py", "files:assets/dictionaries/*", "lib:spelling.lua", "kit:thread", "files:tools/test_threadchan.c", "kit:dsp", "files:tools/test_picture_formats.c", "files:runtime/upstream/libwebp/*", "files:tools/test_dsp.c", "files:tools/test_audiograph.c", "files:tools/test_audiobands.c", "files:tools/test_shell.lua", "lib:shell", "files:tools/test_crypto.c",
                        "files:tools/test_ntfs.py", "files:tools/ntfs*", "files:runtime/ports/ntfs-3g/*",
                        "files:tools/test_wireguard.c", "files:tools/wgpeer/*", "files:tools/test_iwx.c",
                        "files:tools/vectors/wycheproof/*", "files:user/kits/wireguard/*"],

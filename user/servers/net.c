@@ -3693,6 +3693,15 @@ static void tcp_receive(const uint8_t *packet, unsigned total,
 
         (void)tcp_send(c, TCP_ACK_FLAG, c->snd_nxt, NULL, 0);
 
+        /*
+         * What was written while it was opening: a connection handed back
+         * at once (`NET_CONNECT_AT_ONCE`) can be written to before this, and
+         * its PUSH found it in SYN_SENT, where `tcp_pump` sends nothing. The
+         * bytes waited in the ring for the timer's next pass; sent now, a
+         * request written as the connection opened goes with the open.
+         */
+        tcp_pump(c);
+
         memset(&reply, 0, sizeof(reply));
         reply.status     = NET_OK;
         reply.handle     = c->handle;

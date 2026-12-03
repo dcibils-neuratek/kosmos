@@ -47094,3 +47094,54 @@ the gate's faults on the way.
   as every Rosetta-run test process has since the wedge in 18.1117 - they
   run after the Mac is restarted. `test_spell` and `test_spellmarks`, the
   host suite's part of this revision, pass run alone.
+
+## 18.1120 The XML Kit and Word's files in Write; Chat's lost answers and Mail's late Inbox
+
+O7 of `office.md`, the lane's XML Kit and the DOCX reader on it, folded in
+at 0.12.214, and three faults its gate turned up in Chat, the network stack
+and Mail.
+
+- **What it does**: `/Kosmos/Kits/xml` is expat behind one door, a
+  document walked as open, text and close calls with names in the caller's
+  prefixes, from a string or from a region's bytes; `ooxml.lua` opens an
+  Office file's package (the ZIP and its relationships) and `docxread.lua`
+  turns a Word document into Write's own - paragraphs and runs with their
+  styles, lists, tables, pictures, the page, comments and links - and
+  counts what it had to simplify, such as a tracked change accepted, in a
+  note Write shows. Write opens a `.docx` and saves what
+  it read beside it as a `.write`. `test_xml` (9 checks) and
+  `test_docxread` (60) hold them on the host, against a fixture
+  `tools/fixtures/docx/make.py` writes; `x86-writeapp` opens the same
+  fixture in the window and reads the note Write prints, 91 checks.
+- **The window's title was "word.docx"**, Write's name for the document
+  "word.write": the window manager names a window after the file it was
+  opened with. The check takes both.
+- **`x86-irc-window` timed out registering its second client**, and it
+  was Chat's own. `chatd` steps a connection twice a pass, once to read
+  and once to send what the lines just read asked for; the second step
+  read too, and dropped what it read. A packet capture of the guest
+  showed the server's CAP ACK arrive and nothing answer it. The second
+  step only sends now (`S:step(true)`), and so do the steps on the QUIT
+  paths.
+- **A request written as a connection opened waited for the timer**: the
+  stack's SYN-ACK path set the connection open and sent the ACK, and bytes
+  already in the ring went with the timer's next pass. `net.c` pumps the
+  ring as it opens. The capture also showed what the timer pass does next,
+  resending at once against a stale `sent_at`; that one is on the roadmap.
+- **`x86-mail-10` again, and 0.12.212's Mail failed it too**: the folder
+  list seeded a folder it had never read, so an empty Inbox counted as
+  read and its index was never asked for; an answer without an index
+  seeded too; and when the rows came after the window had opened, nothing
+  chose the newest message. A folder is seeded only from its index now,
+  and opening a mailbox chooses its newest message whenever the rows
+  arrive, unless a person chose one first. `mail`, `mail-4`, `mail-5`,
+  `mail-6` and `mail-10` pass, the last in 64 s.
+- **The gate over it**: 84 of 90 in 12:19. `host`, `x86-formats`,
+  `x86-mediakit`, `x86-skia` and `x86-sites` hung on Rosetta as in
+  18.1119. `x86-mail-3` waited for Load Pictures on the second message and
+  never saw it, and passed run alone: Mail says where that button is only
+  when the place changes, so a message shown once before the click - the
+  likely way, now that the newest is chosen whenever the rows arrive and
+  the account was still syncing - leaves nothing new to read. Not proved:
+  it did not fail again. The places are said again for every
+  message shown now (`maillist.lua`, `forget_message`).

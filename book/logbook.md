@@ -7302,3 +7302,31 @@ about 0.1 ms, and the waves another 0.2 to 0.5, in a key that costs 39 to
 96 ms there in all. The 941 paragraphs of a 106-page document were
 checked in 227 ms of idle time. Write's suite runs 90 checks on its
 window, the spelling among them.
+
+## 3 December 2026 - Word documents in Kosmos Write
+
+**In short.** Kosmos Write opens Word's `.docx` files now, and keeps what
+it read as a document of its own beside them.
+
+**What.** Three new pieces. The XML Kit is expat, the XML parser most
+systems use, behind one door any application can call. `ooxml.lua` opens
+an Office file, which is a ZIP of XML parts that point at each other.
+`docxread.lua` reads a Word document's parts into Write's own: paragraphs
+and their styles, lists, tables, pictures, the page, comments and links.
+What Write has nowhere to put, like a tracked change or a floating
+picture, is simplified and counted, and Write prints the count.
+
+**Why.** Word is the file everybody sends. The XML Kit is a kit because
+Sheets and Present will read Excel's and PowerPoint's files, which are the
+same kind of package.
+
+**Along the way.** The test run found three bugs that had nothing to do
+with Word. Chat read a server's answer during the step that was meant only
+to send, and threw it away, so a second person sometimes never finished
+signing in. The network stack held a request written while a connection
+was opening until its next timer tick. And Mail counted an empty Inbox as
+read before its list of messages had arrived, so a hundred messages never
+showed up. All three are fixed.
+
+**Measured.** The kit and the reader pass 9 and 60 checks on the Mac, and
+Write's suite opens a Word file in the window among its 91.

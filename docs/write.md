@@ -367,7 +367,7 @@ Write) and comes with O2-O4.
   kept copy offered after a crash** (`docfile.keep`, `office.md` O4).
 - **new - New from Template**: Blank, Letter, Report, Essay, CV, and one's
   own, in the chooser (`templates.lua`, `office.md` O4).
-  **As built, 3 December 2026, waiting for its gate**: File's second
+  **As built in 0.12.212, 3 December 2026**: File's second
   item opens the chooser, and the template chosen opens as a new, untitled
   document in a window of its own (`wm writer:--template <path>`). The five
   are `tools/write_templates.lua`, made by the build into
@@ -420,6 +420,49 @@ it.
   the page set in the text. **Held by going round**: Write to DOCX and
   back, equal to itself; then made-up documents from Word, Pages and
   LibreOffice, each opened and its text checked word for word.
+
+  *As built in 0.12.214, 3 December 2026* (`user/lib/docxread.lua`, on `ooxml.lua` and
+  the XML Kit, `office.md` O7). `docxread.open(path)` gives the document,
+  checked by `writedoc.check`, its pictures by name, and the note as a
+  sentence. **What comes across**: runs with face, weight, italic,
+  underline, strike, size and colour. A character style is folded into its
+  runs, and a face named with its weight (Windows' "Segoe UI Semibold")
+  becomes the face and that weight. Paragraph styles are made whole from
+  Word's defaults, the document's defaults, the `basedOn` chain and the
+  style itself; theme faces come from the theme. Normal becomes Body unless
+  the document has a Body of its own, as Pages' do, and Word's lower-case
+  built-in names are capitalised. The styles kept are the ones the text
+  uses, the ones in Word's gallery, and the default. Also: bulleted and
+  numbered lists, tables (header row, cells merged across or down split),
+  pictures inline or floating, Write's shapes and charts, the last
+  section's paper, orientation and margins, the header's words, the footer's
+  page number, facing pages, hyphenation, the language, comments, and links
+  from `w:hyperlink` and from HYPERLINK fields. Tracked changes are
+  accepted, fields show their last result, and text boxes (DrawingML or
+  VML) go into the text where they are anchored: a box of one paragraph
+  becomes a Write box, and a longer one becomes its paragraphs. Each of
+  these is counted, along with deeper list levels, tables inside tables,
+  pictures in cells, footnotes, equations, hidden text and extra section
+  breaks, and the counts make the note ("1 floating picture placed in the
+  text; 2 tracked changes accepted").
+
+  **Held by going round** in `tools/test_docxread.lua`, which `test_xml`
+  runs. A document with every kind of paragraph Write makes goes out
+  through `docxwrite` and back, and comes back equal to the original once
+  `docxwrite`'s own simplifications are applied to it: SemiBold is bold and
+  Light is Regular, a drop cap is dropped, pictures are renamed `imageN`.
+  A second trip changes nothing at all. Three made-up files in Word's,
+  Pages' and LibreOffice's shapes (`tools/fixtures/docx/make.py`) are
+  opened from the files through `zip.lua`, and their text and notes are
+  checked word for word.
+
+  **Not yet**: a run's `link` is read but `richtext` doesn't declare it
+  yet, so `writedoc.check` drops it until R2's links land. Character styles
+  are flattened, which R2's `char_style` could keep. A header gets one line
+  of words, and a footer's words other than the page number are counted
+  and left out, until R2's headers with words. Line spacing that is exact
+  or at-least (rather than in lines) is not read. Comments' replies and
+  authors are not read.
 - **new - Plain text and Markdown opened**, as a document of Body
   paragraphs, and of headings, lists and quotes for Markdown (`markdown.lua`
   reads exactly these); **HTML, Markdown and plain text out**

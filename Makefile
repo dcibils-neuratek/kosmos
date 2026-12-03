@@ -825,6 +825,21 @@ TINYGL_DEMO_SRCS := $(patsubst %,runtime/upstream/tinygl/examples/%.c,\
 tinygl_rename = -Ddraw=$(1)_draw -Dinit=$(1)_init -Didle=$(1)_idle \
                 -Dreshape=$(1)_reshape -Dkey=$(1)_key -Dmain=$(1)_main
 
+#
+# **expat, in every image** (`docs/office.md`, *Opening the other side's
+# files*): the XML Kit's parser, `use("/Kosmos/Kits/xml")`, which opens
+# Word's files in Write - and NetSurf's XML binding beneath SVG, which had
+# it to itself until 3 December 2026. Expat 2.8.5, vendored in
+# `runtime/upstream/expat/` as released, configured by
+# `runtime/config/expat_config.h` rather than by a `configure` that would
+# have to run here.
+#
+EXPAT := runtime/upstream/expat
+EXPAT_SRCS := $(EXPAT)/lib/xmlparse.c $(EXPAT)/lib/xmlrole.c \
+              $(EXPAT)/lib/xmltok.c $(EXPAT)/lib/random_arc4random_buf.c
+EXPAT_CFLAGS := -w -Wno-error -DHAVE_EXPAT_CONFIG_H -Iruntime/config \
+                -I$(EXPAT)/lib
+
 USER_SRCS := user/init/start-$(ARCH).S \
              user/init/main.c \
              user/servers/audio.c \
@@ -985,6 +1000,9 @@ USER_SRCS := user/init/start-$(ARCH).S \
              user/kits/irc/irc_kosmos.c \
              user/kits/spell/spell.c \
              user/kits/spell/spell_kosmos.c \
+             user/kits/xml/xml.c \
+             user/kits/xml/xml_kosmos.c \
+             $(EXPAT_SRCS) \
              user/kits/series/series_core.c \
              user/kits/series/series_kosmos.c \
              user/kits/synth/synth_dsp.c \
@@ -1214,16 +1232,10 @@ WEB_SRCS += $(NS)/libdom/bindings/hubbub/parser.c
 #
 # **And its XML binding, with expat beneath it** (`roadmap.md` 6zz j5): an
 # SVG is XML, and libsvgtiny reads one through libdom's XML parser, which is
-# expat's. Expat 2.8.5, vendored in `runtime/upstream/expat/` as released,
-# configured by `runtime/config/expat_config.h` rather than by a `configure`
-# that would have to run here.
+# expat's. expat itself is in every image now, the XML Kit's (`EXPAT_SRCS`,
+# above `USER_SRCS`); this is only the binding.
 #
 WEB_SRCS += $(NS)/libdom/bindings/xml/expat_xmlparser.c
-EXPAT := runtime/upstream/expat
-WEB_SRCS += $(EXPAT)/lib/xmlparse.c $(EXPAT)/lib/xmlrole.c \
-            $(EXPAT)/lib/xmltok.c $(EXPAT)/lib/random_arc4random_buf.c
-EXPAT_CFLAGS := -w -Wno-error -DHAVE_EXPAT_CONFIG_H -Iruntime/config \
-                -I$(EXPAT)/lib
 
 #
 # Two of libdom's files, patched as the build makes them and compiled in place
@@ -2392,6 +2404,32 @@ $(HOSTDIR)/test_irc: tools/test_irc.c user/kits/irc/irc.c user/kits/irc/irc.h us
 $(HOSTDIR)/test_spell: tools/test_spell.c user/kits/spell/spell.c user/kits/spell/spell.h
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -Iuser/kits/spell -o $@ tools/test_spell.c user/kits/spell/spell.c
+
+# **The XML Kit, and Word's files opened through it** (`docs/office.md`
+# O7, `docs/write.md` R3): `test_xml` alone holds the core - names in the
+# caller's prefixes, text joined, a malformed document and an entity bomb
+# refused - and given a script runs it with the kit's Lua door as
+# `XML_KIT`, which is how `ooxml.lua` and `docxread.lua` are held:
+# Write's documents round DOCX and back, and made-up files in Word's,
+# Pages' and LibreOffice's shapes (`tools/fixtures/docx/make.py`).
+$(HOSTDIR)/expat/%.o: $(EXPAT)/lib/%.c runtime/config/expat_config.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -O2 -w -DHAVE_EXPAT_CONFIG_H -Iruntime/config -I$(EXPAT)/lib -c -o $@ $<
+
+$(HOSTDIR)/xmlkit/%.o: user/kits/xml/%.c user/kits/xml/xml.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -I$(EXPAT)/lib -Ilua/upstream -c -o $@ $<
+
+$(HOSTDIR)/xmlkit/test_xml.o: tools/test_xml.c user/kits/xml/xml.h
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -Iuser/kits/xml -Ilua/upstream -c -o $@ $<
+
+$(HOSTDIR)/test_xml: $(HOSTDIR)/xmlkit/test_xml.o $(HOSTDIR)/xmlkit/xml.o \
+                     $(HOSTDIR)/xmlkit/xml_kosmos.o \
+                     $(patsubst $(EXPAT)/lib/%.c,$(HOSTDIR)/expat/%.o,$(EXPAT_SRCS)) \
+                     lua/upstream/linit.c $(LUA_HOST_SRCS)
+	@mkdir -p $(dir $@)
+	$(HOST_CC) -O1 -w -Ilua/upstream -o $@ $^ -lm
 
 # The Thread Kit's channels: the ring, values crossing between two Lua
 # states, and two threads passing 100,000 values (`docs/nowait.md`, N2).
@@ -5231,6 +5269,8 @@ RADEON_FW_FILES := $(foreach c,tahiti pitcairn,$(foreach e,pfp me ce rlc,$(RADEO
 $(UBUILD)/user/drivers/display/amdgpu_fw.c.o: UCFLAGS += -DAMDGPU_FW_DIR='"$(RADEON_FW)"'
 $(UBUILD)/user/drivers/display/amdgpu_fw.c.o: $(RADEON_FW_FILES)
 $(UBUILD)/user/kits/tcc/stamp.c.o: UCFLAGS += -Iuser/kits/tcc
+# The XML Kit's core speaks to expat by its own header.
+$(UBUILD)/user/kits/xml/xml.c.o: UCFLAGS += -I$(EXPAT)/lib
 # The Mail Kit's charsets are libparserutils' tables, read as they ship.
 $(UBUILD)/user/kits/mail/charset.c.o: UCFLAGS += -I$(PARSERUTILS_TABLES)
 $(UBUILD)/user/kits/tcc/shim.c.o: UCFLAGS += -Iuser/kits/tcc
@@ -7073,7 +7113,7 @@ build/airports/airports.tsv: tools/airports.py
 # semihosting and a timeout.
 # The host half of the tests: every check that boots nothing. Seconds, and
 # run by `tools/gate.py` beside the machines rather than before them.
-host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
+host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_x86 $(HOSTDIR)/test_ieee80211 $(HOSTDIR)/test_station $(HOSTDIR)/test_wifisim $(HOSTDIR)/test_rtl8xxxu $(HOSTDIR)/test_iwx $(HOSTDIR)/test_firmware $(HOSTDIR)/test_pcmconvert $(HOSTDIR)/test_playback $(HOSTDIR)/test_progcount $(HOSTDIR)/test_keyfile $(HOSTDIR)/test_ntlmname $(HOSTDIR)/libsmb2/smb2-ls-async $(HOSTDIR)/libsmb2/smb2-cat-async $(HOSTDIR)/smb_fsattr $(HOSTDIR)/test_ramstore $(HOSTDIR)/test_clock $(HOSTDIR)/test_crypto $(HOSTDIR)/test_crypto_x86 $(HOSTDIR)/test_wireguard $(HOSTDIR)/test_wireguard_x86 $(HOSTDIR)/wgpeer $(HOSTDIR)/test_ssh $(HOSTDIR)/test_ssh_x86 $(HOSTDIR)/test_vt $(HOSTDIR)/test_vt_x86 $(HOSTDIR)/test_threadchan $(HOSTDIR)/test_irc $(HOSTDIR)/test_spell $(SPELL_DICTS) $(HOSTDIR)/test_xml $(HOSTDIR)/test_netfs_peer $(HOSTDIR)/test_netfs $(HOSTDIR)/test_ftp $(HOSTDIR)/test_smbsign $(HOSTDIR)/test_smbsign_x86 $(HOSTDIR)/test_e1000decode $(HOSTDIR)/test_tg3decode $(HOSTDIR)/test_ahcidecode $(HOSTDIR)/test_x86dev $(HOSTDIR)/lua $(HOSTDIR)/test_diskcache $(HOSTDIR)/test_audioring $(HOSTDIR)/test_audiobands $(HOSTDIR)/test_audiobands_x86 $(HOSTDIR)/test_tcpreasm $(HOSTDIR)/test_loaderfb $(HOSTDIR)/test_efiboot $(HOSTDIR)/test_pmmplace $(HOSTDIR)/test_apicdecode $(HOSTDIR)/test_i8042drain $(HOSTDIR)/test_smbiosdecode $(HOSTDIR)/test_usbdecode $(HOSTDIR)/test_uvcdecode $(HOSTDIR)/test_uacdecode $(HOSTDIR)/test_mididecode $(HOSTDIR)/test_btdecode $(HOSTDIR)/test_bthid $(HOSTDIR)/test_l2cap $(HOSTDIR)/test_depth $(HOSTDIR)/test_backlightdecode $(HOSTDIR)/test_intelgpu_decode $(HOSTDIR)/test_intelgpu_display $(HOSTDIR)/test_edid $(HOSTDIR)/test_mediasound $(HOSTDIR)/test_amdgpu_decode $(HOSTDIR)/test_amdgpu_engine $(HOSTDIR)/test_intelgpu_lrc $(HOSTDIR)/test_intelgpu_ctx $(HOSTDIR)/test_intelgpu_kernel $(HOSTDIR)/test_eu_emu $(HOSTDIR)/eu_run $(HOSTDIR)/test_compute $(HOSTDIR)/test_s5decode $(HOSTDIR)/test_batterydecode $(HOSTDIR)/test_paddecode $(HOSTDIR)/test_storagedecode $(HOSTDIR)/test_fatdecode $(HOSTDIR)/test_exfatdecode $(HOSTDIR)/test_dnsmsg $(HOSTDIR)/fatls $(HOSTDIR)/mkntfs $(HOSTDIR)/ntfsput $(HOSTDIR)/ntfsls $(HOSTDIR)/test_drivesdecode $(HOSTDIR)/test_scan $(HOSTDIR)/test_string $(HOSTDIR)/test_string_kernel $(HOSTDIR)/test_imagesum $(HOSTDIR)/test_elfimage $(HOSTDIR)/test_debug $(HOSTDIR)/test_snesblit $(HOSTDIR)/test_shadow $(HOSTDIR)/test_draw $(HOSTDIR)/test_yuv $(HOSTDIR)/test_yuv_x86 $(HOSTDIR)/test_pack $(HOSTDIR)/test_pack_x86 $(HOSTDIR)/test_picture_decode $(HOSTDIR)/test_picture_formats $(HOSTDIR)/test_picture_formats_x86 $(HOSTDIR)/test_glb $(HOSTDIR)/test_blur $(HOSTDIR)/test_blur_x86 $(HOSTDIR)/test_lens $(HOSTDIR)/test_lens_x86 $(HOSTDIR)/test_zrle $(HOSTDIR)/test_zsync $(HOSTDIR)/test_raster $(HOSTDIR)/test_raster_x86 $(HOSTDIR)/test_path $(HOSTDIR)/test_map $(HOSTDIR)/port-alder.pmtiles $(HOSTDIR)/test_httpc $(HOSTDIR)/test_diskdoor $(HOSTDIR)/test_folderwatch $(HOSTDIR)/test_smbpath $(HOSTDIR)/test_smbrpc $(HOSTDIR)/test_mail $(HOSTDIR)/test_rows $(HOSTDIR)/test_rows_x86 $(HOSTDIR)/test_gunzip $(HOSTDIR)/test_glob $(HOSTDIR)/test_inet $(HOSTDIR)/test_k3d $(HOSTDIR)/test_terrain $(HOSTDIR)/test_extrude $(HOSTDIR)/test_fbx $(HOSTDIR)/test_trace $(HOSTDIR)/test_k3d_gpu $(HOSTDIR)/test_record $(HOSTDIR)/test_time $(HOSTDIR)/test_synth $(HOSTDIR)/test_dsp $(HOSTDIR)/test_dsp_x86 $(HOSTDIR)/test_audiograph $(HOSTDIR)/test_audiograph_x86 $(HOSTDIR)/test_series $(HOSTDIR)/test_llm $(HOSTDIR)/test_llmdot $(HOSTDIR)/test_llmdot_x86 $(HOSTDIR)/llm_answer $(HOSTDIR)/llm_answer_x86
 	@# No C outside `kosmos_lua_open` puts a name into every Lua state.
 	@# Doom's, Quake's and the Super Nintendo's kits did, and a global with
 	@# a program's name hides the program from the prompt: `snes --scale 3`
@@ -7364,6 +7404,10 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	$(HOSTDIR)/test_irc
 	@# And the Spelling Kit, over both dictionaries' graphs (`docs/office.md` O3).
 	$(HOSTDIR)/test_spell $(SPELL_DICTS)
+	@# And the XML Kit, and Word's files opened through it (O7, R3).
+	$(HOSTDIR)/test_xml
+	python3 tools/fixtures/docx/make.py $(HOSTDIR)/docx
+	$(HOSTDIR)/test_xml tools/test_docxread.lua $(HOSTDIR)/docx
 	@# And the keyring's file, sealed whole (`docs/keyring.md`, K2).
 	$(HOSTDIR)/test_keyfile
 	@# And who a launcher hands the keyring's door to (K4).

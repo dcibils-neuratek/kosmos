@@ -432,8 +432,14 @@ function S:fail(why)
 end
 
 -- What waits to go, as the pacing allows; what arrived, read. The messages
--- that arrived are returned for the network to act on.
-function S:step()
+-- that arrived are returned for the network to act on. `only_send`: what
+-- waits sent and nothing read - for a caller that would not act on what
+-- came. A second step after the lines just read, to send what they asked
+-- for, used to read too and drop what it read: a server that answered
+-- fast lost its answer, and Chat's CAP ACK from a server on this machine
+-- was never seen, so registration timed out (x86-irc-window, 3 December
+-- 2026).
+function S:step(only_send)
   if self.broken then return {} end
 
   local now = sys.ticks()
@@ -454,6 +460,8 @@ function S:step()
   end
 
   self.stream:flush()
+
+  if only_send then return {} end
 
   local got = {}
 
@@ -1082,7 +1090,7 @@ local function run_network(n)
         if n.reconnect then
           n.reconnect = false
           send_now(n, "QUIT", "Reconnecting")
-          s:step()
+          s:step(true)
           s:fail("signing in again")
         end
 
@@ -1415,7 +1423,7 @@ local function input(n, target, text)
   elseif cmd == "quit" then
     n.stopped = true
     send_now(n, "QUIT", rest ~= "" and rest or "Leaving")
-    n.session:step()
+    n.session:step(true)
     n.session:fail("quit")
     return { ok = true }
   end
@@ -1577,7 +1585,7 @@ local function answer_one(req, who, cap)
 
     if n.session and not n.session.broken then
       send_now(n, "QUIT", "Leaving")
-      n.session:step()
+      n.session:step(true)
       n.session:fail("removed")
     end
 
@@ -1606,7 +1614,7 @@ local function answer_one(req, who, cap)
 
     if n.session and not n.session.broken then
       send_now(n, "QUIT", "Leaving")
-      n.session:step()
+      n.session:step(true)
       n.session:fail("disconnected")
     end
 
@@ -1685,7 +1693,7 @@ while true do
         if not ok then note(n, ("a %s from the server was not taken: %s"):format(m.command, tostring(err))) end
       end
 
-      s:step()             -- what the lines just read asked to send, sent
+      s:step(true)         -- what the lines just read asked to send, sent
       if not s.broken then conns[#conns + 1] = s.stream.conn end
     end
 

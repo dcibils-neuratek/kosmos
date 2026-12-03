@@ -287,11 +287,14 @@ def checks_spelling(guest, check, sw, sh):
         guest.mouse_button(False, button)
         time.sleep(0.3)
 
-    def window(command, title):
+    # `shown`: what the window manager titles it, when that is not Write's
+    # own name - a Word file is titled as opened, and named as it will save.
+    def window(command, title, shown=None):
         to_prompt()
         mark = len(guest.seen)
         guest.type(command)
-        at = found(r"wm: window %s - Kosmos Write at (\d+),(\d+)" % re.escape(title), mark, 120)
+        at = found(r"wm: window %s - Kosmos Write at (\d+),(\d+)" % re.escape(shown or title),
+                   mark, 120)
         shown = found(r"writer: %s, (\d+) pages? at" % re.escape(title), mark, 120)
 
         if not at or not shown:
@@ -476,6 +479,24 @@ def checks_spelling(guest, check, sw, sh):
             check(False, "spelling: \"teh\" typed at the end of a hundred pages was not marked: %s"
                   % "\n".join(re.findall(r"writer: spell.*", guest.seen[mark:])))
 
+    # ---- Word's file, opened (R3, `docxread.lua`) ----
+    #
+    # The made-up Word 365 document `test_docxread` reads on the Mac, opened
+    # here through the window: through the XML Kit in the image, its note
+    # said, and named as the `.write` it will be saved as beside it.
+    opened = window("wm writer:/Home/word.docx", "word.write", "word.docx")
+
+    if opened:
+        _, _, _, mark = opened
+        said_open = found(r"writer: opened /Home/word.docx, ([^\r\n]*)", mark, 10)
+        check(said_open is not None and said_open.group(1).startswith("a Word document; ")
+              and "2 tracked changes accepted" in said_open.group(1),
+              "Word's file did not open as a Word document with its note: %r"
+              % (said_open and said_open.group(1)))
+
+        if said_open:
+            print("  word.docx: %s" % said_open.group(1))
+
 
 def main():
     image = sys.argv[1]
@@ -518,6 +539,11 @@ def main():
         f.write(SPELLDOCS)
 
     kfs("put", disk, spelldocs, "/Home/spelldocs.lua")
+
+    # Word's file, made as the Mac's own test makes it.
+    fixtures = scratch.directory("docx")
+    subprocess.run([sys.executable, "-I", "tools/fixtures/docx/make.py", fixtures], check=True)
+    kfs("put", disk, os.path.join(fixtures, "word.docx"), "/Home/word.docx")
 
     guest = with_disk(image, disk)
     failed = []

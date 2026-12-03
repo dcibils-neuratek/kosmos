@@ -7,8 +7,8 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-03, at 0.12.213. Pushed to 0.12.209 (the AArch64
-release); 0.12.210 to 0.12.213 are committed on `main` and go out with
+Last updated: 2026-12-03, at 0.12.214. Pushed to 0.12.209 (the AArch64
+release); 0.12.210 to 0.12.214 are committed on `main` and go out with
 `make prepush`.
 
 ---
@@ -38,10 +38,15 @@ Spelling Kit first, previews, templates - then O7 the XML Kit for R3.
 0.12.212 has the Spelling Kit, previews and templates (`testing.md`
 18.1118); 0.12.213 spelling in Write's window - waves, suggestions on the
 right button, Add to Dictionary, the View switch, English and Spanish
-(18.1119). **Next: O7**, whose lane's work waits in the tree uncommitted -
-`user/kits/xml/`, `ooxml.lua`, `docxread.lua`, their host tests - with
-three patches to apply (the Makefile's, `gate.py`/`suite_subjects.py`'s
-and `writer.lua`'s File, Open of a `.docx`).
+(18.1119). 0.12.214 has O7: the XML Kit, `ooxml.lua` and `docxread.lua`,
+and Write opening a Word document (18.1120), with three faults its gate
+found - Chat's second step dropping what it read, the stack holding a
+request written as a connection opened until the timer, and Mail's Inbox
+counted as read before its index came. **Next in Write**: what is left of
+R1 (dragging a selection, a copy kept on switching away, Control-I, pages
+set only where a key changed them), then R2. The gate's Rosetta suites
+(`host`, `x86-formats`, `x86-mediakit`, `x86-skia`, `x86-sites`) wait for
+the Mac to be restarted, which is Diego's.
 
 **A decision for Diego**: `ssh` typed in the Terminal is handed no
 `sshclient` door, so it cannot use a kept password or this computer's key;
