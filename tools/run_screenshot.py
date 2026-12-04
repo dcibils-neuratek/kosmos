@@ -7929,18 +7929,17 @@ def check_camera(guest):
         # C920's first run with root, on 24 September, reopened every three
         # seconds and never showed a picture. The lease runs on looking now.
         # The harness offers a second pattern that never sends
-        # (`pattern+silent`); the dots' menu is Mirror, a separator, then the
-        # cameras, so it is the fourth row.
+        # (`pattern+silent`), chosen in the dots' Camera group by its name,
+        # where the kit says its row is (`ui: Camera's menu item ...`).
         #
         before = len(guest.seen)
         click(wx + dx + 13, wy + dy + 13)   # the dots, as Camera told
-        menu = guest.wait_for_line("wm: menu of Camera at ",
-                                   "the dots' menu to open", before)
-        mx, my = (int(v) for v in
-                  re.match(r"(\d+),(\d+)", menu).groups())
+        row = guest.wait_for_line("ui: Camera's menu item Silent pattern at ",
+                                  "the dots' menu to open", before)
+        rx, ry = (int(v) for v in
+                  re.match(r"(\d+),(\d+)", row).groups())
         time.sleep(1.0)
-        # Mirror, a separator, then the cameras: Silent pattern is row 4.
-        click(mx + 20, menu_row_middle(my, 4, separators=1))
+        click(rx, ry)
         guest.wait_for_line("camera: Silent pattern at ",
                             "the silent pattern chosen from the menu", before)
 

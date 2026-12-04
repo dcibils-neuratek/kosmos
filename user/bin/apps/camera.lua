@@ -213,7 +213,7 @@ local function place_controls()
   local three = (win and win.lights and win.lights.w) or 68
   local right = W - L.lights_in - three - L.head_edge
 
-  more.x, more.y = right - 26, (L.head - 1 - 26) // 2
+  more.x, more.y, more.w, more.h = right - 26, (L.head - 1 - 26) // 2, 26, 26
   right = more.x - L.head_gap
 
   local label = size and ("%d \u{d7} %d"):format(size.width, size.height)
@@ -374,15 +374,16 @@ local function draw_all()
 end
 
 --------------------------------------------------------------------------
--- Menus: the size, and the dots - Mirror, and which camera.
+-- Menus: the size, and the dots - every command, in groups.
 --------------------------------------------------------------------------
 
-local function size_menu()
+-- The sizes the camera sends that this window draws, as menu rows: the
+-- size box's menu, and the dots' Size.
+local function size_items()
   local cam = cameras[chosen]
-
-  if not cam then return end
-
   local items = {}
+
+  if not cam then return items end
 
   for _, s in ipairs(cam.sizes) do
     if s.pixels == "yuy2" then
@@ -398,16 +399,31 @@ local function size_menu()
     end
   end
 
-  win:open_menu(win.origin_x + size_box.x, win.origin_y + L.head, items)
+  return items
 end
 
+local function size_menu()
+  if not cameras[chosen] then return end
+
+  win:open_menu(win.origin_x + size_box.x, win.origin_y + L.head, size_items())
+end
+
+--
+-- **The dots** (`hig.md` 4; `docs/camera.html`, redrawn 4 December 2026):
+-- Picture - Mirror and the size; Camera - which one; Recording - the round
+-- button's Record or Stop; Shortcuts at the foot. It was Mirror and the
+-- cameras, under a separator, until then.
+--
 local function more_menu()
+  local sizes = size_items()
   local items = {
-    { text = "Mirror", mark = mirror,
+    { heading = true, text = "Picture" },
+    { text = "Mirror", hint = "M", mark = mirror,
       on_choose = function() mirror = not mirror draw_all() end },
+    { text = "Size", submenu = sizes, disabled = recording ~= nil or #sizes == 0 },
   }
 
-  if #cameras > 0 then items[#items + 1] = { separator = true } end
+  if #cameras > 0 then items[#items + 1] = { heading = true, text = "Camera" } end
 
   for i, cam in ipairs(cameras) do
     items[#items + 1] = {
@@ -422,8 +438,16 @@ local function more_menu()
     }
   end
 
-  win:open_menu(win.origin_x + more.x + 26 - 190, win.origin_y + L.head,
-                items)
+  items[#items + 1] = { heading = true, text = "Recording" }
+  items[#items + 1] = {
+    text = recording and "Stop" or "Record", hint = "R", disabled = record.disabled,
+    on_choose = function()
+      if recording then stop_recording() else start_recording() end
+      draw_all()
+    end,
+  }
+  items[#items + 1] = ui.shortcuts_foot()
+  win:open_app_menu(more, items)
 end
 
 --------------------------------------------------------------------------

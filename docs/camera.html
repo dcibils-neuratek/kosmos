@@ -98,6 +98,12 @@
   .menu div.on::before { content: ""; position: absolute; left: 13px; top: 11px; width: 9px; height: 5px;
                          border-left: 2px solid var(--w-ink); border-bottom: 2px solid var(--w-ink); transform: rotate(-45deg); }
   .menu hr { border: 0; border-top: 1px solid var(--w-line); margin: 4px 0; }
+  /* The kit's application menu (hig.md 4; redrawn 4 December 2026): groups
+     under one-word headings, keys at the right, Shortcuts at the foot. */
+  .menu { width: 220px; }
+  .menu h6 { margin: 6px 0 2px; padding: 0 12px; font-size: 11px; font-weight: 600; color: var(--w-dim); text-transform: uppercase; letter-spacing: .05em; }
+  .menu kbd { margin-left: auto; font: 12px var(--sans, inherit); color: var(--w-dim); }
+  .menu .ft { display: flex; justify-content: space-between; margin: 4px 0 0; padding: 8px 12px 4px; border-top: 1px solid var(--w-line); color: var(--w-dim); font-size: 12.5px; }
 
   table.rules { border-collapse: collapse; font-size: 14px; margin: 10px 0 18px; }
   table.rules td { padding: 5px 16px 5px 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
@@ -164,22 +170,24 @@ file is going. It goes into <code>/home/videos</code>, named by the date and tim
 as the camera sends it, not mirrored &mdash; the mirror is for looking at yourself, and a recording is for somebody else.</p>
 
 <h2>&#8942;, and the size</h2>
-<p class="why">Two things, because it is a simple app. <b>Mirror</b>, on by default, as a Mac's own camera
-preview is: a picture of yourself that moves the wrong way is hard to use. <b>Camera</b> lists the cameras Kosmos
-found when there is more than one &mdash; the ThinkPad's own and a C920 plugged into it, say.</p>
+<p class="why">Every command Camera has, in three groups, with Shortcuts at the foot (<code>hig.md</code> 4;
+redrawn 4 December 2026). <b>Picture</b>: Mirror, on by default, as a Mac's own camera preview is, since a
+picture of yourself that moves the wrong way is hard to use, and the size, which the box beside the dots
+chooses too. <b>Camera</b> lists the cameras Kosmos found, the ThinkPad's own and a C920 plugged into it,
+say. <b>Recording</b> is the round button's Record and Stop.</p>
 
 <div class="stage">
-  <div class="win" style="width:680px;height:280px;position:relative">
+  <div class="win" style="width:680px;height:360px;position:relative">
     <div class="head">
       <span class="t">Camera</span><span class="s">HD Pro Webcam C920 &middot; 640 &times; 480</span>
       <span class="sp"></span>
       <span class="drop">640 &times; 480 <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 3.5l3 3 3-3"/></svg></span>
       <span class="ico" style="background:#eceef1"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3.5" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="12.5" r="1.3"/></svg></span>
     </div>
-    <div class="picture"><div class="scene" style="height:233px"></div></div>
-    <div class="menu"><div class="on">Mirror</div><hr><div class="on">HD Pro Webcam C920</div><div>Integrated Camera</div></div>
+    <div class="picture"><div class="scene" style="height:313px"></div></div>
+    <div class="menu"><h6>Picture</h6><div class="on">Mirror<kbd>M</kbd></div><div>Size<kbd>&rsaquo;</kbd></div><h6>Camera</h6><div class="on">HD Pro Webcam C920</div><div>Integrated Camera</div><h6>Recording</h6><div>Record</div><p class="ft"><span></span><span>Shortcuts</span></p></div>
   </div>
-  <div class="win" style="width:240px;height:280px;position:relative">
+  <div class="win" style="width:240px;height:360px;position:relative">
     <div class="head"><span class="t">Size</span></div>
     <div style="padding:6px 0;font-size:12.5px;font-variant-numeric:tabular-nums">
       <div style="height:30px;display:flex;align-items:center;padding:0 16px">320 &times; 240</div>

@@ -518,6 +518,12 @@ last; the groups fold into ⋮ from the right as the window narrows. ⋮ holds
 every command in File, Object, View and Render, with Help (the tutorial)
 and Shortcuts at its foot.
 
+**Camera**: built to this on 4 December 2026 (0.12.240), its drawing
+`docs/camera.html` redrawn first. Its header kept Record, the size box and
+⋮. ⋮ was Mirror, a separator and the cameras; it is the kit's application
+menu now, in Picture (Mirror, and the sizes as a submenu), Camera (which
+one) and Recording (Record or Stop), with Shortcuts at its foot.
+
 **Mail**: built to this on 4 December 2026 (0.12.234), its drawing
 `docs/mailrework.html` redrawn first ("The header as the window
 narrows"). The search left the top of the list for the header, at the

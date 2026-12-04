@@ -345,7 +345,8 @@ it as the basis for all UX". So:
   Remote Terminal's tabs. **Remote Terminal done in 0.12.238** (18.1143):
   its tabs in the header row, by the kit; next, Cafesa3D. **Cafesa3D
   done in 0.12.239** (18.1144): its tools as icons in folding groups, ⋮
-  grouped; next, Camera.
+  grouped; next, Camera. **Camera done in 0.12.240** (18.1145): ⋮
+  grouped, the kit's; next, Maps.
 - **`x86-player`'s tone breaks under a gate's load since 0.12.237**
   (`testing.md` 18.1143): just after the songs join, three times beside
   other suites and never alone. To find out whether moving Music's band

@@ -47909,3 +47909,20 @@ header (`pk.header`), so the change is in its `draw_header`.
   words now, where the kit says it is (`ui: Cafesa3D's menu item ... at`),
   submenus included, so the samples, Open, Import, Export's STL and Help
   are clicked by name.
+
+## 18.1145 Camera's ⋮ held to the guidelines
+
+`hig.md` 17, drawn first in `docs/camera.html`, where the window in the
+drawing grew so the whole menu shows. Camera draws its own header
+(`pk.header`); Record, the size box and ⋮ stay where they were.
+
+- **⋮ is the kit's application menu**, opened with `win:open_app_menu`
+  under its button: Picture (Mirror, hint M; Size, a submenu of the sizes
+  the size box offers, dim while recording), Camera (each camera, the one
+  in use ticked) and Recording (Record or Stop, hint R, dim when the
+  camera's pixels cannot be recorded), with Shortcuts at its foot. The
+  size box and the dots' Size make their rows in one function,
+  `size_items`.
+- **The display harness's camera phase counted rows** to choose the silent
+  pattern - Mirror, a separator, then the cameras. It clicks the row the
+  kit names now (`ui: Camera's menu item Silent pattern at`).
