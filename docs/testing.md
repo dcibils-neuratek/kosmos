@@ -48067,3 +48067,41 @@ Signatures and Composing pages.
 - **The gate**: every Mail suite passed but x86-mail-7, whose POP3 QUIT
   answered nil where it says "signed out" once in a loaded run; alone it
   passed, 18 of 18. Nothing here reaches `pop3.lua`.
+
+## 18.1153 Mail's account sheets, and a password tried before it is kept
+
+`docs/mailrework.md` D5b: Change Password..., Servers... and Remove
+Account... in Mail Settings, and the known bug fixed, a wrong password
+typed again for a kept account replacing the right one.
+
+- **`maild`** says what became of a candidate password (`maild: <address>:
+  the new password taken`, or `refused, the old one kept`), and how many
+  passwords a removal forgot (`1 password forgotten`). Its status carries
+  `tried` per account, which the window reads.
+- **`x86-mail-6`**, where a kept account is added again with a wrong
+  password and Cancelled: the window now says it signs in "with a new
+  password", and the check waits for `maild` to refuse it with the old one
+  kept. 16 checks become 17.
+- **`x86-mail-10`**, after the signature: on Accounts, by the controls'
+  names, Change Password with a wrong password - refused, the server's
+  words on the sheet, the peer seeing the failed LOGIN - then the right
+  one, taken and the sheet put away; Servers... saved as they were, the
+  account started over; Remove Account..., the password forgotten in the
+  keyring and the folder gone. 14 checks become 20.
+- **The Shift-Down "flake" was a bug in the kit.** x86-mail-10 had chosen
+  two where it wanted three now and then under a loaded gate (18.1149,
+  18.1152), and with D5b it did so alone, twice. The log showed why:
+  between the two Shift-Downs `maild` sent a refresh (`INBOX: 0 new, 1
+  changed`, the message shown marked seen), and `ui.list_choice`'s `keep`,
+  which every refresh runs, put the keyboard's cursor on the first chosen
+  row - the anchor - so the second Shift-Down reached two again. The
+  choice now remembers the key of the row the cursor is on and finds it
+  again after a refresh. Tracker and Transfer share it.
+- The new check also wanted the removal's line with a leading space the
+  wait strips; fixed.
+- **The gate**: the whole of it, since the kit changed - 166 suites in
+  996 s. x86-usb-3 failed under load and passed alone. x86-player heard
+  988.74 Hz where it wants 997, the Music fault already in the roadmap
+  (18.1134), which nothing here reaches. x86-ssh (scp got nothing) and
+  x86-mail-3 (QEMU gone before the bar, in one second) failed starting
+  under load, and were run again alone.

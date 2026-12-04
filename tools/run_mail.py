@@ -2053,6 +2053,14 @@ def part6(image):
             time.sleep(0.3)
             guest._read_available()
         said["again"] = (re.findall(r"mail: kept as it was ([^\n]*)", guest.seen[mark:]) or [""])[-1]
+        # The wrong password went to maild as a candidate (D5b) and was
+        # refused there: the keyring's, the right one, was never replaced.
+        deadline = time.time() + 30
+        while time.time() < deadline and "maild: %s: the new password " % mailpeer.USER not in guest.seen[mark:]:
+            time.sleep(0.3)
+            guest._read_available()
+        said["candidate"] = (re.findall(r"maild: %s: the new password ([^\r\n]*)" % re.escape(mailpeer.USER),
+                                        guest.seen[mark:]) or [""])[-1]
         time.sleep(1)
         said["lena_kept"] = session.run("ls /Home/Mail/%s" % mailpeer.USER).decode(errors="replace")
     except Exception as e:                  # noqa: BLE001 - said below
@@ -2097,6 +2105,9 @@ def part6(image):
         n = [m for m in w.peer.sent if "Subject: From Lena\r\n" in m["data"]]
     if not n or "From: Lena Moreau <lena@example.com>\r\n" not in n[0]["data"]:
         fails.append("the message whose From was chosen did not go from Lena by Lena's server")
+    if not said.get("candidate", "").startswith("refused, the old one kept"):
+        fails.append("a kept account's wrong password, typed again in Add Account, was not refused "
+                     "with the right one kept: %r" % said.get("candidate"))
     if not said.get("again", "").startswith(mailpeer.USER) or "account" not in said.get("lena_kept", "") \
             or "INBOX" not in said.get("lena_kept", ""):
         fails.append("an account kept, added again and Cancelled, was not kept: %r, %r"
@@ -2112,7 +2123,7 @@ def part6(image):
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 16
+    checks = 17
 
     if fails:
         print("FAIL: %d of %d checks on Mail's accounts:" % (len(fails), checks))
@@ -2124,7 +2135,8 @@ def part6(image):
           "first, over both; a word inside a message found only with All; a reply from All "
           "Inboxes sent from the account it came to; a new message's From chosen; a third, "
           "POP3, added from Add Account and kept; an Escape alone answered at once; an account "
-          "added again and Cancelled, kept)." % checks)
+          "added again with a wrong password and Cancelled, kept, the wrong password refused and the "
+          "right one kept)." % checks)
     return 0
 
 
@@ -3111,6 +3123,49 @@ def part10(image):
                        'print("UNDO " .. tostring(use("/Kosmos/Libraries/prefs.lua").read("mail").undo))\n'
                        % who).encode(), "/Temporary/sigsread.lua")
         said["files"] = w.session.run("/Temporary/sigsread.lua").decode(errors="replace")
+
+        # D5b, the account's sheets, on Accounts: a wrong new password
+        # refused in the server's words with the old one kept, the right one
+        # taken; Servers... saved as they are; then Remove Account..., which
+        # takes the folder and the password with it.
+        mark = len(guest.seen)
+        spress("write", "list/Pages", "Accounts")
+        guest.wait_for_line("mailsettings: page accounts", "Accounts shown", mark)
+        time.sleep(1)
+        said["change_press"] = spress("press", "button/Change Password " + who)
+        guest.wait_for_line("mailsettings: change password for ", "Change Password's sheet", mark)
+        spress("write", "field/New password", "not-the-word")
+        spress("press", "button/Change")
+        said["refused"] = guest.wait_for_line("maild: %s: the new password refused" % who,
+                                              "a wrong password refused", mark)
+        said["refused_said"] = guest.wait_for_line("mailsettings: sheet says ", "the refusal said", mark)
+        # What the sheet says last is the server's words, after "Signing in...".
+        deadline = time.time() + 10
+        while time.time() < deadline and "right name" not in guest.seen[mark:]:
+            time.sleep(0.5)
+        mark = len(guest.seen)
+        spress("write", "field/New password", mailpeer.PASSWORD)
+        spress("press", "button/Change")
+        said["taken"] = guest.wait_for_line("maild: %s: the new password " % who, "the right one taken", mark)
+        said["closed"] = guest.wait_for_line("mailsettings: %s's new password taken" % who,
+                                             "the sheet put away", mark)
+
+        mark = len(guest.seen)
+        spress("press", "button/Servers " + who)
+        guest.wait_for_line("mailsettings: servers for ", "Servers' sheet", mark)
+        spress("press", "button/Save")
+        said["servers"] = guest.wait_for_line("mailsettings: %s's servers " % who, "the servers saved", mark)
+        guest.wait_for_line("maild: %s: added" % who, "the account started over", mark)
+
+        mark = len(guest.seen)
+        spress("press", "button/Remove Account " + who)
+        guest.wait_for_line("mailsettings: remove ", "Remove Account's sheet", mark)
+        spress("press", "button/Remove Account")
+        said["forgotten"] = guest.wait_for_line("maild: %s: 1 password" % who, "the password forgotten", mark)
+        said["removed"] = guest.wait_for_line("mailsettings: %s removed" % who, "the account removed", mark)
+        w.session.put(('print("FOLDER " .. tostring(fs.getattr("/Home/Mail/%s") ~= nil))\n' % who).encode(),
+                      "/Temporary/folder.lua")
+        said["folder"] = w.session.run("/Temporary/folder.lua").decode(errors="replace")
     except Exception as e:                  # noqa: BLE001 - said below
         error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
 
@@ -3164,7 +3219,27 @@ def part10(image):
         fails.append("the signature added, named and written was not kept: %r %r %r"
                      % (said.get("files"), said.get("name_write"), said.get("text_write")))
 
-    checks = 14
+    if not said.get("refused", "").startswith(", the old one kept"):
+        fails.append("a wrong new password was not refused with the old one kept: %r" % said.get("refused"))
+    sheet_said = re.findall(r"mailsettings: sheet says ([^\r\n]*)", seen)
+    if not any("right name" in line for line in sheet_said):
+        fails.append("the sheet did not say the server's words: %r" % sheet_said)
+    if not said.get("taken", "").startswith("taken") or said.get("closed") is None:
+        fails.append("the right password was not taken and the sheet put away: %r %r"
+                     % (said.get("taken"), said.get("closed")))
+    if peer:
+        logins = [ok for _, ok in peer.logins]
+        if False not in logins or not logins or logins[-1] is not True:
+            fails.append("the server did not see the wrong password refused and then the right one: %r"
+                         % logins)
+    if said.get("servers") is None:
+        fails.append("Servers... did not save: %r" % said.get("servers"))
+    if said.get("forgotten", "").strip() != "forgotten" or said.get("removed") is None \
+       or "FOLDER false" not in said.get("folder", ""):
+        fails.append("Remove Account did not take the password and the folder: %r %r %r"
+                     % (said.get("forgotten"), said.get("removed"), said.get("folder")))
+
+    checks = 20
 
     if fails:
         print("FAIL: %d of %d checks on Mail's several chosen:" % (len(fails), checks))
@@ -3175,7 +3250,9 @@ def part10(image):
     print("PASS: %d checks on Mail's several chosen (R3: Shift with the arrows, the pane's four "
           "buttons, three to Café by Choose by Name, Control-A, Junk with its keyword, 197 moved "
           "in one UID MOVE at the server; R2: every request from the window's worker; D5a: Mail "
-          "Settings by Control-Comma, Undo Send and a signature set by name and kept)." % checks)
+          "Settings by Control-Comma, Undo Send and a signature set by name and kept; D5b: a wrong "
+          "new password refused in the server's words and the old one kept, the right one taken, "
+          "Servers... saved, Remove Account taking the folder and the password)." % checks)
     return 0
 
 

@@ -136,7 +136,9 @@ server that could be busy: `/Kosmos` is `binfs`, in memory.
 
 ## Part 3. For Diego to decide
 
-Each is asked with a recommendation.
+Each is asked with a recommendation. **All five taken as recommended**, 4
+December 2026: the first four answered by Diego, the fifth, the pages as
+files, taken with them.
 
 1. **When it opens by itself**: at the first desktop on a new `/Home`, and
    once after every update on What's new. *Recommended: both*, with Show at

@@ -378,13 +378,19 @@ it as the basis for all UX". So:
   **Designed on 4 December**, after H3: five pages in a browser window,
   What's new from a new changes library (`lib/changes.lua`, one file of
   hand-written lines per minor version, which Packages and About want
-  too), the applications from the menu's own launchers; five questions
-  for Diego, W1 to W5 once he answers (`docs/welcome.md` part 3).
+  too), the applications from the menu's own launchers. **Agreed on 4
+  December**, every question as recommended: it opens by itself at the
+  first desktop on a new `/Home` and once after each update, with Show at
+  Startup; What's new from hand-written files; an application's line from
+  its own `-- kosmos: about`; the pages as files; named Welcome. W1 to W5
+  come right after Mail's D5b, before the Astra review.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**
-  (18.1152) - Accounts shown, Signatures and Composing; next D5b, Change
-  Password..., Servers... and Remove Account....
+  (18.1152) - Accounts shown, Signatures and Composing; and **D5b in
+  0.12.248** (18.1153) - Change Password..., kept only once the server
+  takes it, which fixed Add Account's known bug; Servers...; Remove
+  Account.... Next, the Astra review.
 - H1 comes before Mail's D4 and D5, so the composer and Settings are
   built to it; the Astra review (Deskbar, dock, launcher pad, banners,
   chrome) becomes H3's desktop half.
@@ -11072,9 +11078,10 @@ a Sent of its own, a look every two minutes, a deletion here taken there -
 and Add Account's third choice.
 **Found on the M700, 9 October**: Add Account's Cancel removed an account
 already kept when its address was added again (fixed, 0.11.104, 18.499).
-**Still to do**: Sign In writes the password into the keyring before the
-server has taken it, so a wrong one typed for an account already kept
-replaces the right one; the old one should stay until the new one signs in.
+**Fixed in 0.12.248** (`mailrework.md` D5b, `testing.md` 18.1153): Sign In
+wrote the password into the keyring before the server had taken it, so a
+wrong one typed for an account already kept replaced the right one; now it
+goes to `maild` as a candidate, kept only once the server takes it.
 **Diego's Gmail is in**, on the
 M700 (0.11.87-0.11.88). Seen there and not yet done: some subjects begin
 with "?" where, probably, an emoji has no glyph in the UI's face - to be

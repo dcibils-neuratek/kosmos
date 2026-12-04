@@ -573,14 +573,15 @@ Each of these was checked in the code, not assumed:
   tidying an Inbox is one press per message.
 - **Hardly any keys.** No Control-N for a new message (asked for in
   October, `roadmap.md`), no Control-R, no keys to flag or mark.
-- **Writing is plain text only**, with no signature, no spelling, no
-  sending later and no taking a message back.
+- **Writing is plain text only**, with no spelling. Signatures, Send
+  Later and Undo Send arrived with `mailrework.md` D4 (0.12.244-246).
 - **No junk handling.** The Junk mailbox is listed, but nothing marks a
   message as junk or not junk.
-- **No settings.** An account cannot be edited, its password cannot be
-  changed (and the one known bug is there: a wrong password typed again
-  replaces the right one before the server has said yes, `roadmap.md`),
-  and there are no signatures, rules or reading preferences.
+- **Settings have Accounts, Signatures and Composing**
+  (`mailrework.md` D5, 0.12.247-248): a password changed only once the
+  server has taken it - which fixed the one known bug, a wrong password
+  typed again replacing the right one - the servers, and Remove Account.
+  There are no rules or reading preferences yet.
 - **Search is only of what is kept here.** Mail on the server and not
   here cannot be found.
 - **No contacts.** Names come from the mail kept, and there is nowhere to

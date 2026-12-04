@@ -162,13 +162,23 @@ return function(_ENV)
         smtp = smtp_s })
     end
 
-    if ok then
+    -- A new account's password goes to the keyring now: there is nothing
+    -- there to lose. An account already kept has a password that works, or
+    -- worked, and a mistyped one must not replace it: the new one goes to
+    -- `maild` as a candidate, kept only once the server takes it
+    -- (`docs/mailrework.md` D5b).
+    local candidate = nil
+
+    if ok and sheet.made then
       ok, why = fs.mail_password_keep(("%s://%s:%d"):format(sheet.kind == "pop3" and "pop3" or "imap",
                                                             in_s.host, in_s.port),
                                       address, sheet.password, "Mail: " .. address)
+    elseif ok then
+      candidate = sheet.password
     end
 
-    -- Let go: the keyring has it now, and this window never needs it again.
+    -- Let go: the keyring or `maild` has it now, and this window never needs
+    -- it again.
     sheet.password = ""
 
     if not ok then
@@ -179,8 +189,14 @@ return function(_ENV)
 
     sheet.address, sheet.waiting, sheet.said = address, address, "Signing in\u{2026}"
     sheet.asked_at = sys.ticks()
-    ask{ type = "add", account = address }
-    print(("mail: signing in %s at %s"):format(address, in_s.host))
+
+    if candidate then
+      ask{ type = "password", account = address, password = candidate }
+      print(("mail: signing in %s at %s with a new password"):format(address, in_s.host))
+    else
+      ask{ type = "add", account = address }
+      print(("mail: signing in %s at %s"):format(address, in_s.host))
+    end
   end
 
   --

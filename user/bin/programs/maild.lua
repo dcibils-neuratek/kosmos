@@ -182,7 +182,7 @@ function status()
 
     out[#out + 1] = { address = a.address, name = a.account.name, state = a.state,
                       why = a.why, messages = a.messages, unseen = a.unseen,
-                      boxes = boxes }
+                      boxes = boxes, tried = a.tried }
   end
 
   return { accounts = out, version = version, outbox = outbox_status() }
@@ -194,10 +194,52 @@ local function publish()
   fs.write("/Temporary/maild/status", status())
 end
 
+-- The keyring's name for an account's password: its incoming server, IMAP
+-- or POP3, which is the one Add Account keeps under.
+local function service_of(acc)
+  return acc.pop3 and ("pop3://%s:%d"):format(acc.pop3.host, acc.pop3.port or 995)
+         or ("imap://%s:%d"):format(acc.imap.host, acc.imap.port or 993)
+end
+
+--
+-- **A password tried before it is kept** (`docs/mailrework.md` D5b): an
+-- account started over with a `candidate` signs in with it, and this is
+-- where what the server said decides - signed in, it goes into the keyring
+-- in place of the old one; refused, it is forgotten and the old one is
+-- where it was. `tried` says which, for whoever asked.
+--
+local function settle_candidate(a, state, why)
+  if not a.candidate then return end
+
+  if state == "syncing" or state == "idle" then
+    local ok, kwhy = fs.mail_password_keep(service_of(a.account), a.address, a.candidate,
+                                           "Mail: " .. a.address)
+
+    a.tried = ok and "taken" or ("not kept: " .. tostring(kwhy))
+    a.candidate = nil
+
+    -- The same account under servers it no longer has (Settings' Servers...
+    -- tries the old password at the new ones): that entry is nobody's now.
+    if ok then
+      for _, e in ipairs(fs.mail_passwords() or {}) do
+        if e.account == a.address and e.service ~= service_of(a.account) then
+          fs.mail_password_forget(e.id)
+        end
+      end
+    end
+    print(("maild: %s: the new password %s"):format(a.address, ok and "taken" or a.tried))
+  elseif state == "error" then
+    a.tried = "refused: " .. tostring(why)
+    a.candidate = nil
+    print(("maild: %s: the new password refused, the old one kept"):format(a.address))
+  end
+end
+
 local function set_state(a, state, why)
   if a.state == state and a.why == why then return end
 
   a.state, a.why = state, why
+  settle_candidate(a, state, why)
   publish()
 end
 
@@ -899,9 +941,9 @@ end
 -- IMAP or POP3, which is the one Add Account keeps; the same signs in to
 -- send (an app password for Gmail is one password for both).
 local function password_of(a)
-  local acc = a.account
-  local service = acc.pop3 and ("pop3://%s:%d"):format(acc.pop3.host, acc.pop3.port or 995)
-                  or ("imap://%s:%d"):format(acc.imap.host, acc.imap.port or 993)
+  if a.candidate then return a.candidate end
+
+  local service = service_of(a.account)
   local password, why = fs.mail_password(service, a.address)
 
   if not password then return nil, "no password kept for " .. service .. ": " .. tostring(why) end
@@ -1838,8 +1880,44 @@ local function answer()
       else
         reply = { ok = false, why = "no account in " .. HOME .. "/" .. req.account }
       end
+    elseif t == "password" and a and type(req.password) == "string" and req.password ~= ""
+           and #req.password <= 512 then
+      --
+      -- **A new password, tried** (D5b): the account started over as `add`
+      -- starts it, signing in with this one; kept only once the server has
+      -- taken it (`settle_candidate`), so a mistyped one never replaces the
+      -- right one - the bug `mail.md` names.
+      --
+      local fresh = a.account.auth ~= "oauth" and account_from(req.account) or nil
+
+      if fresh then
+        if a.session and not a.session.broken then a.session:fail("trying a new password") end
+
+        fresh.candidate, fresh.tried = req.password, "trying"
+
+        for i, each in ipairs(accounts) do
+          if each == a then accounts[i] = fresh end
+        end
+
+        note(fresh, "trying a new password")
+        publish()
+        reply = { ok = true }
+      else
+        reply = { ok = false, why = a.account.auth == "oauth" and "it signs in with its provider"
+                                    or "no account in " .. HOME .. "/" .. req.account }
+      end
     elseif t == "remove" and a then
       if a.session and not a.session.broken then a.session:fail("removed") end
+
+      -- Removed from Settings: its password goes from the keyring too.
+      if req.forget then
+        local gone = 0
+
+        for _, e in ipairs(fs.mail_passwords() or {}) do
+          if e.account == a.address and fs.mail_password_forget(e.id) then gone = gone + 1 end
+        end
+        print(("maild: %s: %d password%s forgotten"):format(a.address, gone, gone == 1 and "" or "s"))
+      end
 
       for i = #accounts, 1, -1 do
         if accounts[i] == a then table.remove(accounts, i) end

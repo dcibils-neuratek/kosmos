@@ -732,9 +732,39 @@ differences built, a revision each.
     30. It holds nothing: each page is read when shown, each change
     written when made, and Mail and `maild` read the same files. Every
     control is published by name, the signature's text box among them.
-  - **D5b, next**: Change Password..., which keeps the old password until
-    the server has taken the new one; Servers...; Remove Account....
-    Reading, Rules and Notifications follow with R7.
+  - **D5b, the account's sheets (0.12.248).** Reading, Rules and
+    Notifications follow with R7.
+    - **A password tried before it is kept.** A new request to `maild`,
+      `password`, carries a candidate for one account. `maild` starts the
+      account over with it, as `add` does, and signs in with the candidate
+      in place of the keyring's. When the account reaches `syncing` the
+      candidate is kept in the keyring and forgotten, and any entry the
+      account had under other servers goes; when it reaches `error` the
+      candidate is forgotten and the old password stays where it was.
+      `maild`'s status says which, per account (`tried`: "taken", or
+      "refused: " and the server's words), and `set_state` is the one place
+      both are decided.
+    - **The same fixed the known bug** (`mail.md`): Add Account, for an
+      account already kept, sends the password it was given as a candidate
+      instead of keeping it first. A kept account typed again with a wrong
+      password and Cancelled still signs in with the right one.
+    - **Change Password...** is a `ui.sheet`: the new password, Cancel and
+      Change. It says "Signing in..." while `maild` tries, the server's
+      words if it refuses, and goes when the password is taken - read from
+      `maild`'s status on the window's own clock, a quarter of a second
+      apart while it waits. An OAuth account has no Change Password or
+      Servers: it signs in with its provider.
+    - **Servers...**: the incoming and outgoing host and port, written to
+      the account file, and `add` asked. A password is kept under its
+      incoming server, so when that changes the one kept goes to `maild` as
+      a candidate: tried at the new server, kept under it once taken.
+    - **Remove Account...**: a sheet saying what goes - the mail kept here,
+      the drafts, the password - and that the server keeps its mail; then
+      `remove` asked of `maild` with `forget`, which takes the account's
+      passwords from the keyring, and the folder removed.
+    - Every request goes from the window's worker (`win:ask`), and every
+      control is published by name, the buttons under each account among
+      them ("Change Password <address>").
 
 ---
 

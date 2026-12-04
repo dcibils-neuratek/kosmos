@@ -6614,7 +6614,7 @@ function ui.list_choice(key_of)
   function c:count() return self.n end
 
   function c:clear()
-    self.set, self.n, self.anchor, self.cursor = {}, 0, nil, nil
+    self.set, self.n, self.anchor, self.cursor, self.cursor_key = {}, 0, nil, nil, nil
   end
 
   function c:only(items, n)
@@ -6625,7 +6625,7 @@ function ui.list_choice(key_of)
     local was = self.n == 1 and self.set[key_of(item)]
 
     self.set, self.n = { [key_of(item)] = true }, 1
-    self.anchor, self.cursor = key_of(item), n
+    self.anchor, self.cursor, self.cursor_key = key_of(item), n, key_of(item)
 
     return not was
   end
@@ -6639,7 +6639,7 @@ function ui.list_choice(key_of)
 
     self.set[key] = (not self.set[key]) or nil
     self.n = self.n + (self.set[key] and 1 or -1)
-    self.anchor, self.cursor = key, n
+    self.anchor, self.cursor, self.cursor_key = key, n, key
     return true
   end
 
@@ -6656,7 +6656,7 @@ function ui.list_choice(key_of)
 
     if not self.anchor then self.anchor = key_of(items[n]) end
 
-    self.cursor = n
+    self.cursor, self.cursor_key = n, key_of(items[n])
     recount(self)
     return true
   end
@@ -6668,7 +6668,9 @@ function ui.list_choice(key_of)
 
     recount(self)
 
-    if not self.cursor and items[1] then self.cursor, self.anchor = 1, key_of(items[1]) end
+    if not self.cursor and items[1] then
+      self.cursor, self.anchor, self.cursor_key = 1, key_of(items[1]), key_of(items[1])
+    end
 
     return true
   end
@@ -6702,8 +6704,16 @@ function ui.list_choice(key_of)
     return out
   end
 
+  --
+  -- The cursor stays on the item it was on, found again by key, when that
+  -- item is still there. It went to the first chosen row, so a refresh
+  -- between two Shift-Downs put it back on the anchor and the second
+  -- reached two again (`testing.md` 18.1153) - every refresh `maild`
+  -- sends after a message is marked seen.
+  --
   function c:keep(items)
     local here = {}
+    local was_key = self.cursor_key
 
     for _, it in ipairs(items) do here[key_of(it)] = true end
 
@@ -6714,11 +6724,15 @@ function ui.list_choice(key_of)
     if self.anchor and not here[self.anchor] then self.anchor = nil end
 
     recount(self)
-    self.cursor = nil
+    self.cursor = was_key and here[was_key] and index_of(items, was_key) or nil
 
-    for i, it in ipairs(items) do
-      if self.set[key_of(it)] then self.cursor = self.cursor or i end
+    if not self.cursor then
+      for i, it in ipairs(items) do
+        if self.set[key_of(it)] then self.cursor = self.cursor or i end
+      end
     end
+
+    self.cursor_key = self.cursor and key_of(items[self.cursor]) or nil
   end
 
   return c
