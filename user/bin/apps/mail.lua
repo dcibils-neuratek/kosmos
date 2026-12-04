@@ -123,6 +123,10 @@ if not win or not win:surface() then
   return
 end
 
+-- The pointer's moves with no button held, while Mail has focus: a link's
+-- address goes in the status bar before it is pressed (D2).
+wmproto.track(win.handle, true)
+
 SIDE_W, LIST_W = 230, 360
 ROW_H = 76
 sidebar = true
@@ -541,10 +545,12 @@ function statusbar.counts()
   return unread > 0 and ("%d %s, %d unread"):format(n, what, unread) or ("%d %s"):format(n, what)
 end
 
+hovered_link = nil
+
 function statusbar.draw(s)
   local y = H - STAT
   local left, bad = statusbar.words()
-  local counts = statusbar.counts()
+  local counts = ui.fitted(hovered_link or statusbar.counts(), W // 2 - 20)
   local ty = y + (STAT - gfx.height()) // 2
   local room = W - 20 - (counts ~= "" and gfx.measure(counts) + 24 or 0)
   local words = ui.fitted(left, math.max(0, room))
@@ -971,6 +977,11 @@ function press(x, y, mods)
       end
     end
 
+    if unsub_button and not unsub_button.disabled and pk.inside(unsub_button, x, y) then
+      pk.hold(unsub_button, unsubscribe)
+      return
+    end
+
     for _, b in ipairs(several_buttons or {}) do
       if pk.inside(b, x, y) then
         pk.hold(b, b.run)
@@ -1173,6 +1184,16 @@ while win.running do
       dirty = true
     elseif ev.type == "mouse" and not ev.menu and ev.action == "move" and list_held then
       if drag_rows(ev.x or 0, ev.y or 0) then dirty = true end
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "move" then
+      -- Over a link: its address in the status bar, as a browser says it,
+      -- before it is pressed.
+      local over = link_at(ev.x or 0, ev.y or 0)
+
+      if over ~= hovered_link then
+        hovered_link = over
+        if over then print("mail: over the link " .. over) end
+        dirty = true
+      end
     elseif ev.type == "selectall" then
       -- Control-A, as the desktop sends it: the search's text when the
       -- search has the keyboard, and every message otherwise.

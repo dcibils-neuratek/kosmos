@@ -640,10 +640,21 @@ def part3(image):
     import threading
 
     asked_far = []
+    posted_far = []
 
     class Far(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
+
+        # **Unsubscribe** (D2): the list's one-press address, RFC 8058's
+        # POST with its one line of body.
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            posted_far.append((self.path, self.headers.get("Content-Type"),
+                               self.rfile.read(n).decode(errors="replace")))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def do_GET(self):
             asked_far.append(self.path)
@@ -656,10 +667,29 @@ def part3(image):
 
     far = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Far)
     threading.Thread(target=far.serve_forever, daemon=True).start()
+
+    # The list's one-press address is HTTPS, as RFC 8058 asks: the same
+    # handler behind the test's certificate for 10.0.2.2.
+    import ssl
+    leave = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Far)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(os.path.join(work, "good.pem"), os.path.join(work, "server.key"))
+    leave.socket = tls.wrap_socket(leave.socket, server_side=True)
+    threading.Thread(target=leave.serve_forever, daemon=True).start()
     route = peer.find("INBOX", "This week's route")
     route["data"] = route["data"].replace(
         b'<img src="cid:map@example.net">',
         b'<img src="cid:map@example.net"> <img src="http://10.0.2.2:%d/far.png">' % far.server_address[1])
+    # A link first, for the status bar to name under the pointer (D2), and
+    # the list's two headers, for Unsubscribe in the head.
+    route["data"] = route["data"].replace(
+        b"<p>Forty kilometres.",
+        b'<p><a href="https://rides.example.net/whole-route">The whole route on the map</a></p>'
+        b"<p>Forty kilometres.").replace(
+        b"MIME-Version: 1.0\r\n",
+        b"List-Unsubscribe: <https://10.0.2.2:%d/leave/lena>, <mailto:leave@example.net>\r\n"
+        b"List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\nMIME-Version: 1.0\r\n"
+        % leave.server_address[1], 1)
 
     # The three of the drawing newest, so they stay the first rows.
     inbox = peer.boxes["INBOX"]
@@ -815,6 +845,28 @@ def part3(image):
         time.sleep(1.5)
         keep_window("mail-html.png")
 
+        # **A link's address in the status bar** (D2), before it is pressed:
+        # the pointer down the paper's left until it is over the link.
+        mark = len(guest.seen)
+        for y in range(160, 280, 6):
+            guest.mouse_to(*R._to_tablet(wx + 630, wy + y, width, height))
+            time.sleep(0.25)
+            guest._read_available()
+            if "mail: over the link " in guest.seen[mark:]:
+                break
+        said["over"] = re.findall(r"mail: over the link ([^\r\n]*)", guest.seen[mark:])
+        guest.mouse_to(*R._to_tablet(wx + 630, wy + 600, width, height))
+        time.sleep(0.5)
+
+        # **Unsubscribe** (D2), in the head of a list's message: one press,
+        # a POST to the list's address, nothing opened.
+        unsub = re.findall(r"mail: unsubscribe at (\d+),(\d+)", guest.seen)
+        said["unsub_shown"] = bool(unsub)
+        if unsub:
+            mark = len(guest.seen)
+            click(int(unsub[-1][0]), int(unsub[-1][1]))
+            said["unsubscribed"] = guest.wait_for_line("mail: Unsubscribed from ", "the list left", mark)
+
         # Away and back to the same message: its pictures load with nothing
         # pressed, and Load Pictures is not offered.
         mark = len(guest.seen)
@@ -916,6 +968,14 @@ def part3(image):
     if not said.get("always_shown") or not said.get("trusted"):
         fails.append("Always from This Sender was not offered beside Load Pictures, or did not keep "
                      "the sender: %r, %r" % (said.get("always_shown"), said.get("trusted")))
+    if said.get("over") != ["https://rides.example.net/whole-route"]:
+        fails.append("the pointer over the link did not put its address in the status bar: %r"
+                     % said.get("over"))
+    if not said.get("unsub_shown") or not said.get("unsubscribed", "").startswith("Greenway Rides") \
+            or posted_far != [("/leave/lena", "application/x-www-form-urlencoded",
+                               "List-Unsubscribe=One-Click")]:
+        fails.append("Unsubscribe did not leave the list by one press: shown %r, said %r, posted %r"
+                     % (said.get("unsub_shown"), said.get("unsubscribed"), posted_far))
     if not said.get("again") or said.get("offered_again"):
         fails.append("a trusted sender's message did not load its pictures by itself: came %r, "
                      "Load offered again %r" % (said.get("again"), said.get("offered_again")))
@@ -948,7 +1008,7 @@ def part3(image):
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 22
+    checks = 24
 
     if fails:
         print("FAIL: %d of %d checks on Mail's window:" % (len(fails), checks))
@@ -1515,6 +1575,21 @@ def part5(image):
         key("ctrl-ret")
         guest.wait_for("maild: sent %s" % fid, "the forward sent")
         time.sleep(1)
+
+        # 5. **Save as PDF** (D2), last - the paperclip takes Documents' one
+        # file above - from the photos' menu: the Save window at
+        # Documents, the message's subject its name, Return.
+        session.put(PRESS.encode(), "/Temporary/press.lua")
+        mark = len(guest.seen)
+        # The press is answered once the Save window closes, so it is sent
+        # and its answer read after Return.
+        session.sock.sendall("/Temporary/press.lua press|menu/message/Save as PDF\u2026\r\n".encode())
+        guest.wait_for_line("mail: save panel at ", "the Save window for the PDF", mark)
+        time.sleep(1.5)
+        key("ret")
+        said["pdf"] = guest.wait_for_line("mail: saved as PDF to ", "the PDF written", mark)
+        said["pdf_press"] = session.until_prompt().decode(errors="replace")
+        said["documents"] = session.run("ls /Home/Documents").decode(errors="replace")
     except Exception as e:                  # noqa: BLE001 - said below
         error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
     finally:
@@ -1533,6 +1608,10 @@ def part5(image):
         fails.append("the photos' file not saved whole into Downloads: %r" % said.get("saved"))
     if "photos.bin" not in said.get("downloads", ""):
         fails.append("Downloads did not hold the file: %r" % said.get("downloads"))
+    if not re.search(r"/Home/Documents/[^:]*\.pdf: [1-9]\d* pages, \d+ bytes", said.get("pdf", "")) \
+            or ".pdf" not in said.get("documents", ""):
+        fails.append("Save as PDF did not write the message into Documents: %r, pressed %r, holds %r"
+                     % (said.get("pdf"), said.get("pdf_press"), said.get("documents")))
     if not said.get("opened", "").startswith("texteditor"):
         fails.append("the notes did not open in the Text Editor: %r" % said.get("opened"))
     if not said.get("attached", "").startswith("photos.bin, %d bytes" % len(mailpeer.BIG)):
@@ -1565,7 +1644,7 @@ def part5(image):
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 9
+    checks = 10
 
     if fails:
         print("FAIL: %d of %d checks on Mail's attachments:" % (len(fails), checks))
@@ -1574,7 +1653,7 @@ def part5(image):
         return 1
 
     print("PASS: %d checks on Mail's attachments (a message's file saved through the Save "
-          "window into Downloads, whole; a text file opened in the Text Editor; a file attached "
+          "window into Downloads, whole; the message saved as a PDF into Documents; a text file opened in the Text Editor; a file attached "
           "with the paperclip and the Open window, sent and arriving byte for byte beside its "
           "text; Forward carrying the message's own file)." % checks)
     return 0

@@ -941,8 +941,11 @@ return out
       { text = "Move to Trash", hint = "Delete", on_choose = function() take_away("delete") end },
     }
 
+    items[#items + 1] = { separator = true }
+    items[#items + 1] = { text = "Save as PDF\u{2026}", disabled = not one,
+                          on_choose = function() save_as_pdf() end }
+
     if one and f.from_address then
-      items[#items + 1] = { separator = true }
       items[#items + 1] = { text = "Copy Address", on_choose = function()
                               local ok = pcall(wmproto.copy, tostring(f.from_address))
 

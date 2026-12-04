@@ -129,10 +129,28 @@ return function(_ENV)
     end
 
     local from = m:addresses("from")[1] or { name = "", address = "" }
-    local to = {}
+    local to, to_list = {}, {}
 
     for _, who in ipairs(m:addresses("to")) do
       to[#to + 1] = who.name ~= "" and who.name or who.address
+      to_list[#to_list + 1] = { name = who.name, address = who.address }
+    end
+
+    -- **Unsubscribe** (N5): what a list's sender offers in
+    -- `List-Unsubscribe`, an address on the web and one to write to, and
+    -- whether RFC 8058's one press is promised for the first.
+    local unsub = nil
+    local said_unsub = m:header("list-unsubscribe")
+
+    if said_unsub and said_unsub ~= "" then
+      local web_at = said_unsub:match("<(https://[^>]+)>")
+      local write_to = said_unsub:match("<mailto:([^>]+)>")
+      local post = tostring(m:header("list-unsubscribe-post") or "")
+
+      if web_at or write_to then
+        unsub = { web = web_at, mailto = write_to,
+                  one_press = web_at ~= nil and post:lower():find("one%-click") ~= nil }
+      end
     end
 
     local plain, html, attachments = nil, nil, {}
@@ -179,7 +197,8 @@ return function(_ENV)
     local out = {
       uid = row.uid, path = row.path,
       from = from.name ~= "" and from.name or from.address, address = from.address,
-      to = table.concat(to, ", "), subject = m:header("subject") or "",
+      to = table.concat(to, ", "), to_list = to_list, unsub = unsub,
+      subject = m:header("subject") or "",
       date = m:date(), attachments = attachments,
       -- Drawn as HTML when the engine is here; its text otherwise.
       html = web and html_source or nil, cids = cids, tried = {},
@@ -193,8 +212,9 @@ return function(_ENV)
     return out
   end
 
-  -- The paper's place in the window: inside the message pane, under its head.
-  HEAD_H = 104
+  -- The head over the message, as the drawing has it: a conversation's
+  -- subject and who is in it, or one message's sender, subject and when.
+  HEAD_H = 64
 
   function pane()
     local x = (sidebar and SIDE_W or 0) + LIST_W
@@ -210,7 +230,7 @@ return function(_ENV)
   -- lines, the last saying how many more.
   --
   CONV_LINES = 4
-  CONV_ROW = 26
+  CONV_ROW = 44
   conv_lines = {}
 
   function others_of_message()
@@ -228,7 +248,39 @@ return function(_ENV)
   function conv_height()
     local n = #others_of_message()
 
-    return n == 0 and 0 or math.min(n, CONV_LINES) * CONV_ROW + 8
+    return n == 0 and 0 or math.min(n, CONV_LINES) * CONV_ROW
+  end
+
+  -- The open message's sender inside its card, when it is one of several.
+  FROM_H = 52
+
+  -- Whether `address` is one of this window's accounts'.
+  function is_mine(address)
+    local a = tostring(address or ""):lower()
+
+    for _, own in ipairs(own_addresses()) do
+      if tostring(own):lower() == a then return true end
+    end
+
+    return false
+  end
+
+  -- "you and Ana Kowalski", "Field Notes Weekly", from a list of addresses.
+  function said_list(list)
+    local names, you = {}, false
+
+    for _, who in ipairs(list) do
+      if is_mine(who.address) then
+        you = true
+      else
+        names[#names + 1] = (who.name or "") ~= "" and who.name or who.address
+      end
+    end
+
+    if you then table.insert(names, 1, "you") end
+    if #names <= 1 then return names[1] or "" end
+
+    return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
   end
 
   function draw_conversation(s, x, ay, w)
@@ -238,30 +290,53 @@ return function(_ENV)
 
     if #others == 0 then return ay end
 
-    for i = 1, math.min(#others, CONV_LINES) do
-      local o, ly = others[i], ay + (i - 1) * CONV_ROW
-      local last = i == CONV_LINES and #others > CONV_LINES
-      local f = o.facts
-      local when = last and "" or when_of(f.date)
-      local words = last and ("%d more in this conversation"):format(#others - CONV_LINES + 1)
-                    or ("%s \u{00b7} %s \u{00b7} %s"):format(tostring(f.from or "?"),
-                                                           tostring(o.box.label or o.box.title or ""),
-                                                           tostring(f.subject or ""))
+    -- Oldest first, as a conversation is read; with more than fit, the
+    -- oldest folded into a line saying how many.
+    local order = {}
 
-      s:fill_round(x + 20, ly, w - 40, CONV_ROW - 4, theme.sunken, 6)
-      s:text(x + 30, ly + (CONV_ROW - 4 - gfx.height()) // 2,
-             ui.fitted(words, w - 70 - gfx.measure(when), "ui"),
-             f.seen and theme.text_dim or theme.text, nil, "ui")
-      s:text(x + w - 30 - gfx.measure(when), ly + (CONV_ROW - 4 - gfx.height()) // 2, when,
-             theme.text_dim, nil, "ui")
+    for i = #others, 1, -1 do order[#order + 1] = others[i] end
 
-      if not last then
-        conv_lines[#conv_lines + 1] = { x = x + 20, y = ly, w = w - 40, h = CONV_ROW - 4, row = o }
+    local extra = #order > CONV_LINES and #order - CONV_LINES + 1 or 0
+
+    for i = 1, math.min(#order, CONV_LINES) do
+      local ly = ay + (i - 1) * CONV_ROW
+      local cy = ly + CONV_ROW // 2
+
+      s:fill(x, ly, w, CONV_ROW, theme.raised)
+      s:fill(x, ly + CONV_ROW - 1, w, 1, theme.line_soft)
+
+      if i == 1 and extra > 0 then
+        s:text(x + 20, cy - gfx.height() // 2, ("%d earlier messages"):format(extra),
+               theme.text_dim, nil, "ui")
+      else
+        local o = order[extra > 0 and i + extra - 1 or i]
+        local f = o.facts
+        local name = is_mine(f.from_address) and "You" or tostring(f.from or "?")
+        local when = when_of(f.date)
+        local ww = gfx.measure(when)
+        local initial = utf8.char(utf8.codepoint(name ~= "" and name or "?", 1)):upper()
+
+        s:disc(x + 20 + 14, cy, 14, disc_of(name))
+        s:text(x + 34 - gfx.measure(initial, "label") // 2, cy - gfx.height("label") // 2, initial,
+               0xffffffff, nil, "label")
+
+        local nx = x + 20 + 28 + 10
+        local room = w - (nx - x) - ww - 40
+        local shown_name = ui.fitted(name, room, "ui")
+        local nw = gfx.measure(shown_name, f.seen and "ui" or "title")
+
+        s:text(nx, cy - gfx.height() // 2, shown_name, theme.text, nil, f.seen and "ui" or "title")
+        s:text(nx + nw, cy - gfx.height() // 2,
+               ui.fitted(" - " .. tostring(f.preview or f.subject or ""), math.max(0, room - nw), "ui"),
+               theme.text_dim, nil, "ui")
+        s:text(x + w - 20 - ww, cy - gfx.height() // 2, when, theme.text_dim, nil, "ui")
+
+        conv_lines[#conv_lines + 1] = { x = x, y = ly, w = w, h = CONV_ROW, row = o }
       end
     end
 
     local first = conv_lines[1]
-    local where = first and ("%d earlier, the first at %d,%d"):format(#others, first.x + 40,
+    local where = first and ("%d earlier, the first at %d,%d"):format(#others, first.x + 60,
                                                                       first.y + first.h // 2)
 
     if where and where ~= said_at.conversation then
@@ -295,13 +370,28 @@ return function(_ENV)
     return false
   end
 
-  function paper_box()
+  --
+  -- **Where the message is drawn**: under the head, the folded messages and
+  -- the pictures bar, a card 14 below them and 20 in from the sides, with
+  -- the sender's line at its top when the message is one of several, and
+  -- the files as chips under it. The paper is the card's inside.
+  --
+  function card_box()
     local x, y, w, h = pane()
-    local top_y = y + HEAD_H + (message and #message.attachments > 0 and 44 or 0)
-                 + (message and (message.as_html or message.bar) and 34 or 0)
-                 + conv_height()
+    local top = y + HEAD_H + conv_height()
+                + (message and (message.as_html or message.bar) and BAR_H or 0) + 14
+    local bottom = y + h - 14 - (message and #message.attachments > 0 and 44 or 0)
 
-    return x + 20, top_y + 10, math.max(80, w - 40), math.max(40, y + h - top_y - 20)
+    return x + 20, top, math.max(80, w - 40), math.max(60, bottom - top)
+  end
+
+  BAR_H = 40
+
+  function paper_box()
+    local cx, cy, cw, ch = card_box()
+    local from = #others_of_message() > 0 and FROM_H or 0
+
+    return cx + 1, cy + 1 + from, cw - 2, math.max(40, ch - 2 - from)
   end
 
   -- The message's text set on one page as wide as the paper.
@@ -680,32 +770,105 @@ return function(_ENV)
       return
     end
 
-    -- The head: who, to whom, the subject, when.
-    local initial = utf8.char(utf8.codepoint(message.from ~= "" and message.from or "?", 1))
-    local cx = x + 20 + 20
+    -- **The head**, as the drawing has it. A conversation: its subject,
+    -- and how many, who and where. One message: its sender's initial, its
+    -- subject, "Field Notes Weekly · to you · Monday, 07:00", and
+    -- Unsubscribe when the sender offers it.
+    local others = others_of_message()
+    local now = (clock.now() or {}).epoch
+    local when = message.date and clock.relative(message.date, now or message.date) or ""
 
-    s:disc(cx, y + 34, 20, disc_of(message.from))
-    s:text(cx - gfx.measure(initial:upper(), "title") // 2, y + 34 - gfx.height("title") // 2,
-           initial:upper(), 0xffffffff, nil, "title")
-
-    local tx = x + 20 + 40 + 12
-    local when = message.date and clock.relative(message.date, (clock.now() or {}).epoch
-                                                  or message.date) or ""
-    local ww = gfx.measure(when)
-
-    s:text(x + w - 20 - ww, y + 16, when, theme.text_dim, nil, "ui")
-
-    local from = message.from .. (message.address ~= message.from
-                                  and ("  <" .. message.address .. ">") or "")
-
-    s:text(tx, y + 14, ui.fitted(from, w - (tx - x) - ww - 40, "title"), theme.text, nil, "title")
-    s:text(tx, y + 14 + gfx.height("title"), ui.fitted("To: " .. message.to, w - (tx - x) - 20, "ui"),
-           theme.text_dim, nil, "ui")
-    s:text(tx, y + 14 + gfx.height("title") + gfx.height("ui") + 4,
-           ui.fitted(message.subject, w - (tx - x) - 20, "title"), theme.text, nil, "title")
+    unsub_button = nil
+    s:fill(x, y, w, HEAD_H, theme.raised)
     s:fill(x, y + HEAD_H - 1, w, 1, theme.line_soft)
 
-    local ay = y + HEAD_H + 8
+    if #others > 0 then
+      local people, boxes, seen_box = {}, {}, {}
+      local all = { { from = message.from, address = message.address,
+                      box = chosen_row() and chosen_row().box } }
+
+      for _, o in ipairs(others) do
+        all[#all + 1] = { from = o.facts.from, address = o.facts.from_address, box = o.box }
+      end
+
+      local seen_who = {}
+
+      for _, e in ipairs(all) do
+        local key = tostring(e.address or e.from):lower()
+
+        if not seen_who[key] then
+          seen_who[key] = true
+          people[#people + 1] = { name = e.from, address = e.address }
+        end
+
+        local label = e.box and (e.box.label or e.box.title)
+
+        if label and not seen_box[label] then
+          seen_box[label] = true
+          boxes[#boxes + 1] = label
+        end
+      end
+
+      -- "Tomás Ferreira, Ana Kowalski and you": the others by name, and
+      -- "you" last, as the drawing says it.
+      local named, you = {}, false
+
+      for _, p_ in ipairs(people) do
+        if is_mine(p_.address) then
+          you = true
+        else
+          named[#named + 1] = (p_.name or "") ~= "" and p_.name or p_.address
+        end
+      end
+
+      if you then named[#named + 1] = "you" end
+
+      local who = #named <= 1 and (named[1] or "")
+                  or table.concat(named, ", ", 1, #named - 1) .. " and " .. named[#named]
+
+      local line = ("%d messages \u{00b7} %s \u{00b7} in %s"):format(#others + 1, who,
+                   #boxes > 1 and table.concat(boxes, ", ", 1, #boxes - 1) .. " and " .. boxes[#boxes]
+                   or boxes[1] or "")
+
+      s:text(x + 20, y + 13, ui.fitted(message.subject, w - 40, "title"), theme.text, nil, "title")
+      s:text(x + 20, y + 13 + gfx.height("title") + 2, ui.fitted(line, w - 40, "ui"),
+             theme.text_dim, nil, "ui")
+    else
+      local initial = utf8.char(utf8.codepoint(message.from ~= "" and message.from or "?", 1)):upper()
+      local cx, cy = x + 20 + 14, y + HEAD_H // 2
+
+      s:disc(cx, cy, 14, disc_of(message.from))
+      s:text(cx - gfx.measure(initial, "label") // 2, cy - gfx.height("label") // 2, initial,
+             0xffffffff, nil, "label")
+
+      local right = x + w - 20
+
+      if message.unsub then
+        unsub_button = { text = message.unsubscribed and "Unsubscribed" or "Unsubscribe", h = 28,
+                         disabled = message.unsubscribed or message.unsubscribing }
+        unsub_button.w = pk.button_width(unsub_button.text)
+        unsub_button.x, unsub_button.y = right - unsub_button.w, cy - 14
+        pk.button(s, unsub_button)
+        right = unsub_button.x - 12
+
+        local at = ("%d,%d"):format(unsub_button.x + unsub_button.w // 2, cy)
+
+        if at ~= said_at.unsub then
+          said_at.unsub = at
+          print("mail: unsubscribe at " .. at)
+        end
+      end
+
+      local to_words = said_list(message.to_list or {})
+      local line = table.concat({ message.from, to_words ~= "" and ("to " .. to_words) or nil, when }, " \u{00b7} ")
+      local tx = x + 20 + 28 + 12
+
+      s:text(tx, y + 13, ui.fitted(message.subject, right - tx, "title"), theme.text, nil, "title")
+      s:text(tx, y + 13 + gfx.height("title") + 2, ui.fitted(line, right - tx, "ui"),
+             theme.text_dim, nil, "ui")
+    end
+
+    local ay = y + HEAD_H
 
     load_button, always_button = nil, nil
     ay = draw_conversation(s, x, ay, w)
@@ -717,32 +880,36 @@ return function(_ENV)
       lay_out_html(lpw, lph)
     end
 
+    -- **The pictures bar**, across the pane on a warm ground as drawn:
+    -- what is held, then Load Pictures and Always for This Sender.
     if message.as_html or message.bar then
       local words = message.bar or "Shown as plain text"
+      local warm = theme.mix(theme.raised, 0xffe5a50a, 110)
 
-      s:fill_round(x + 20, ay, w - 40, 28, theme.sunken, 8)
+      s:fill(x, ay, w, BAR_H, warm)
+      s:fill(x, ay + BAR_H - 1, w, 1, theme.mix(theme.raised, 0xffe5a50a, 260))
 
-      local room = w - 64
+      local room = w - 40
 
       if message.bar and not message.loading then
-        load_button = { text = "Load Pictures" }
-        load_button.w = pk.button_width(load_button.text)
-        load_button.h = 24
-        load_button.x, load_button.y = x + w - 24 - load_button.w, ay + 2
-        room = room - load_button.w - 12
+        local bx = x + w - 20
 
-        -- And always, from whoever sent it.
         if message.address and message.address ~= "" then
-          always_button = { text = "Always from This Sender" }
+          always_button = { text = "Always for This Sender", h = 28 }
           always_button.w = pk.button_width(always_button.text)
-          always_button.h = 24
-          always_button.x, always_button.y = load_button.x - 8 - always_button.w, ay + 2
+          always_button.x, always_button.y = bx - always_button.w, ay + (BAR_H - 28) // 2
+          bx = always_button.x - 8
           room = room - always_button.w - 8
         end
+
+        load_button = { text = "Load Pictures", h = 28 }
+        load_button.w = pk.button_width(load_button.text)
+        load_button.x, load_button.y = bx - load_button.w, ay + (BAR_H - 28) // 2
+        room = room - load_button.w - 12
       end
 
-      s:text(x + 32, ay + (28 - gfx.height()) // 2, ui.fitted(words, room, "ui"),
-             theme.text_dim, nil, "ui")
+      s:text(x + 20, ay + (BAR_H - gfx.height()) // 2, ui.fitted(words, room, "ui"),
+             theme.text, nil, "ui")
 
       if load_button then
         pk.button(s, load_button)
@@ -761,25 +928,52 @@ return function(_ENV)
           print("mail: load pictures at " .. where)
         end
       end
-
-      ay = ay + 34
     end
 
+    -- **The card** the message is set in, its sender's line at the top when
+    -- it is one of several: "Tomás Ferreira", "to you and Ana Kowalski ·
+    -- Today, 08:12".
+    local kx, ky, kw, kh = card_box()
+
+    s:fill_round(kx, ky, kw, kh, PAPER, 6)
+
+    if #others > 0 then
+      local initial = utf8.char(utf8.codepoint(message.from ~= "" and message.from or "?", 1)):upper()
+      local cx, cy = kx + 22 + 14, ky + FROM_H // 2 + 4
+      local to_words = said_list(message.to_list or {})
+
+      s:disc(cx, cy, 14, disc_of(message.from))
+      s:text(cx - gfx.measure(initial, "label") // 2, cy - gfx.height("label") // 2, initial,
+             0xffffffff, nil, "label")
+      s:text(kx + 22 + 28 + 10, cy - gfx.height("title"), ui.fitted(message.from, kw - 90, "title"),
+             0xff22252b, nil, "title")
+      s:text(kx + 22 + 28 + 10, cy + 1,
+             ui.fitted(table.concat({ to_words ~= "" and ("to " .. to_words) or nil, when }, " \u{00b7} "),
+                       kw - 90, "ui"), 0xff6b7280, nil, "ui")
+    end
+
+    -- **The files**, as chips under the card: a picture's icon for a
+    -- picture, the clip for anything else, the name, and the size dimmed.
     if #message.attachments > 0 then
-      local cxp = x + 20
+      local cxp, ay2 = x + 20, ky + kh + 10
 
       for _, a in ipairs(message.attachments) do
-        local words = ("%s  %s"):format(a.name, files.size(a.bytes * 3 // 4))
-        local cw = math.min(gfx.measure(words) + 40, w - 40)
+        local size = files.size(a.bytes * 3 // 4)
+        local cw = math.min(gfx.measure(a.name) + gfx.measure(size) + 10 + 40, w - 40)
 
         if cxp + cw > x + w - 20 then break end
 
-        s:fill_round(cxp, ay, cw, 32, theme.raised, 9)
-        s:frame_round(cxp, ay, cw, 32, theme.line_soft, 9)
-        pk.icon(s, "attachment", cxp + 10, ay + 8, theme.text_dim)
-        s:text(cxp + 30, ay + (32 - gfx.height()) // 2, ui.fitted(words, cw - 38, "ui"),
-               theme.text, nil, "ui")
-        attachment_chips[#attachment_chips + 1] = { x = cxp, y = ay, w = cw, h = 32, a = a }
+        s:fill_round(cxp, ay2, cw, 30, theme.raised, 7)
+        s:frame_round(cxp, ay2, cw, 30, theme.line_soft, 7)
+        pk.icon(s, tostring(a.type):match("^image/") and "pictures" or "attachment", cxp + 10, ay2 + 7,
+                theme.text_dim)
+
+        local name = ui.fitted(a.name, cw - 48 - gfx.measure(size), "ui")
+
+        s:text(cxp + 32, ay2 + (30 - gfx.height()) // 2, name, theme.text, nil, "ui")
+        s:text(cxp + 32 + gfx.measure(name) + 8, ay2 + (30 - gfx.height()) // 2, size,
+               theme.text_dim, nil, "ui")
+        attachment_chips[#attachment_chips + 1] = { x = cxp, y = ay2, w = cw, h = 30, a = a }
         cxp = cxp + cw + 8
       end
     end
@@ -787,7 +981,7 @@ return function(_ENV)
     if #attachment_chips > 0 then
       local first = attachment_chips[1]
       local where = ("%d of message %d, the first at %d,%d"):format(#attachment_chips, message.uid or 0,
-                                                                    first.x + 20, first.y + 16)
+                                                                    first.x + 20, first.y + 15)
 
       if where ~= said_at.chips then
         said_at.chips = where
@@ -846,7 +1040,7 @@ return function(_ENV)
     end
 
     s:blit(band, 0, 0, pw, ph, px, py)
-    s:frame_round(px - 1, py - 1, pw + 2, ph + 2, theme.line_soft, 4)
+    s:frame_round(kx, ky, kw, kh, theme.line_soft, 6)
     paper_at = { x = px, y = py, w = pw, h = ph }
 
     -- How far down, when there is more than shows.
@@ -859,6 +1053,119 @@ return function(_ENV)
       local by = py + (ph - bar) * scroll // math.max(1, total - ph)
 
       s:fill_round(px + pw - 6, by, 4, bar, theme.line, 2)
+    end
+  end
+
+  --
+  -- **Unsubscribe pressed** (N5): RFC 8058's one press when the sender
+  -- promises it - a POST of `List-Unsubscribe=One-Click` from the window's
+  -- worker, so the window never waits on the sender's server; otherwise
+  -- the sender's page opened in JetSki, or a message to the list's address
+  -- in a composer.
+  --
+  UNSUBSCRIBE = [[
+local a = ...
+local http = use("/Kosmos/Libraries/http.lua")
+local reply, why = http.post(a.url, "List-Unsubscribe=One-Click",
+                             { type = "application/x-www-form-urlencoded" })
+
+if not reply then return { ok = false, why = tostring(why) } end
+
+local code = tonumber(tostring(reply):match("^HTTP/%d[%.%d]* (%d+)")) or 0
+
+return { ok = code >= 200 and code < 300, why = "the server answered " .. code }
+]]
+
+  function unsubscribe()
+    local m = message
+
+    if not (m and m.unsub) or m.unsubscribed or m.unsubscribing then return end
+
+    local u = m.unsub
+
+    if u.one_press then
+      m.unsubscribing = true
+      said = "Unsubscribing\u{2026}"
+      print("mail: unsubscribing by one press at " .. u.web)
+
+      win:ask(UNSUBSCRIBE, { url = u.web }, function(answer)
+        m.unsubscribing = false
+
+        if answer and answer.ok then
+          m.unsubscribed = true
+          said = "Unsubscribed from " .. tostring(m.from)
+        else
+          said = "Not unsubscribed: " .. tostring(answer and answer.why or "no answer")
+        end
+
+        print("mail: " .. said)
+      end, "unsubscribe")
+    elseif u.web then
+      print("mail: unsubscribe page " .. u.web)
+      use("/Kosmos/Libraries/weblink.lua").open(u.web)
+    elseif u.mailto then
+      local to = u.mailto:match("^[^?]+")
+      local query = u.mailto:match("%?(.*)$")
+      local subject = (query or ""):match("subject=([^&]*)") or "unsubscribe"
+      local a = writing_account()
+
+      if a and to then
+        local place = next_place()
+
+        print("mail: unsubscribe by writing to " .. to)
+        opened(compose.open{ account = a, to = { to }, subject = subject:gsub("%%20", " "),
+                             x = place.x, y = place.y })
+      end
+    end
+  end
+
+  --
+  -- **Save as PDF...** (N5): the message's text set on A4 pages by Write's
+  -- engine, its subject, sender and date above it, written as a PDF where
+  -- the Save window says. An HTML message is saved as its text until
+  -- WebKit prints (`mailrework.md` D2).
+  --
+  function save_as_pdf()
+    local m = message
+
+    if not m then return end
+
+    local pdf = use("/Kosmos/Libraries/pdf.lua")
+    local head = {
+      richtext.paragraph({ style = "Title", runs = { { text = m.subject ~= "" and m.subject or "(no subject)" } } },
+                         by_name, "Body"),
+      richtext.paragraph({ style = "Body", runs = { { text = table.concat({ m.from,
+        m.to ~= "" and ("to " .. m.to) or nil,
+        m.date and clock.relative(m.date, (clock.now() or {}).epoch or m.date) or nil }, " \u{00b7} ") } } },
+                         by_name, "Body"),
+    }
+    local body = {}
+
+    for _, p_ in ipairs(head) do body[#body + 1] = p_ end
+    for _, p_ in ipairs(m.body or {}) do body[#body + 1] = p_ end
+
+    local doc = writedoc.new()
+
+    doc.styles, doc.body, doc.header.on = styles, body, false
+
+    local name = file_name((m.subject ~= "" and m.subject or "Message") .. ".pdf")
+
+    files.make_folder("/Home/Documents")
+
+    local chooser_ = panel.save{ title = "Save as PDF", start = "/Home/Documents", name = name,
+      on_choose = function(to)
+        local set = pageset.set(doc, measure)
+        local ok, notes = pdf.write(to, set, measure, { title = m.subject })
+
+        said = ok and ("Saved " .. to:match("[^/]+$")) or ("Not saved: " .. tostring(notes))
+        print(("mail: saved as PDF to %s: %s"):format(to, ok and (notes.pages .. " pages, "
+              .. notes.bytes .. " bytes") or tostring(notes)))
+      end }
+
+    if chooser_ then
+      print(("mail: save panel at %d,%d"):format(chooser_.origin_x or 0,
+            (chooser_.origin_y or 0) + (chooser_.head_h or 0)))
+      chooser_:run()
     end
   end
 

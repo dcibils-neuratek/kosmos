@@ -627,9 +627,29 @@ differences built, a revision each.
     mailbox (*Finding*); the idle status says "Up to date", which the page,
     drawn while busy, does not show; the dot's menu has Get Mail and not yet
     Change Password..., which comes with Settings (D5).
-- **D2, reading**: the conversation as a stack, the head with Unsubscribe,
-  the pictures bar, the files as chips, a link's address in the status bar,
-  Save as PDF....
+- **D2, reading (0.12.223).** A conversation opens as the page has it: its
+  subject over "4 messages · Tomás Ferreira, Ana Kowalski and you · in Inbox
+  and Sent", the older messages folded into rows of their own - a disc with
+  the initial, the name, a line of the text, the date; "3 earlier messages"
+  when there are more than four - and the newest open in a card, its sender
+  in a strip at the top. One message alone has its sender's disc, subject
+  and "from · to you · when" in the head, and **Unsubscribe** at the
+  head's right when the message names a list: one press (RFC 8058, a POST
+  over HTTPS from the window's worker) where the list promises it, the
+  list's page in JetSki where it gives only a page, and a new message to
+  its address where it gives only that. The pictures bar runs the pane's
+  width, on a warm ground, Load Pictures then Always for This Sender. A
+  message's files are chips under the card, a picture's with the picture
+  icon, the size dim beside the name. The pointer over a link puts its
+  address in the status bar's left, as a browser does - Mail asks the
+  window manager for the pointer's moves (`wmproto.track`), which it had
+  never done. **Save as PDF...** is in the message's menu: the head and
+  the text set by Write's engine and written by the PDF Kit, through the
+  Save window at Documents.
+  - Different from the page: a message in HTML is saved as its text, since
+    Write's engine sets paragraphs and the PDF Kit has no page of HTML to
+    draw; a web-only unsubscribe opens the page rather than pressing for
+    the person.
 - **D3, Add Account** as the drawn sheet: five kinds with their icons,
   Sign in with Google... across it, "or with an app password".
 - **D4, the composer**: From, addresses as chips with suggestions, Send's

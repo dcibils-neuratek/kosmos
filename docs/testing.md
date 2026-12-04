@@ -47431,3 +47431,25 @@ under its heading, and several chosen as two lines of text.
 - **The line icons**: `tools/lineicons.py` run for `moveto`, `cloud` and
   `idcard`. This Mac's Chrome drew a dozen of the existing icons a pixel
   differently; those were put back, so only the three new ones changed.
+
+## 18.1128 Mail's reading pane as its drawing has it
+
+`docs/mailrework.md` D2. The pane showed one message at a time on plain
+paper, with a grey line for its pictures and its files as a list of names.
+
+- **A link's address under the pointer** found the one thing the drawing
+  could not show: Mail never heard the pointer move unless a button was
+  held. The window manager sends those moves only to a window that asks
+  (`wmproto.track`), as System Monitor and the Deskbar do; Mail asks now.
+- **Unsubscribe fell back to writing a message** the first time the suite
+  pressed it, because the test's address was `http://`. That was right:
+  RFC 8058's one press is promised only over HTTPS, and the pane keeps to
+  it. The suite now serves the POST behind the test's own certificate.
+- **Save as PDF held the automation press open** until the Save window
+  closed, since the window runs its own loop; the suite sends the press,
+  answers the window, and reads the press's answer after.
+- **Held by `x86-mail-3`**, 24 checks, two new: the pointer down the
+  paper until the status bar names the route's link, and Unsubscribe's one
+  POST at a server on this Mac, its body `List-Unsubscribe=One-Click`. And
+  **`x86-mail-5`**, 10 checks, one new: Save as PDF from the message's menu
+  into Documents, its pages and bytes said.
