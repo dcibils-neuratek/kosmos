@@ -24,7 +24,8 @@
 -- control is named*): `button/Send` exactly, or the label alone - "Send" -
 -- when only one control has it. A label that names two is refused with both
 -- addresses, so the caller is told how to say which rather than one being
--- pressed at random. What an application publishes comes from the UI kit
+-- pressed at random - but for a tool and its own row in ⋮, which are one
+-- command, and the tool answers (`auto.resolve`). What an application publishes comes from the UI kit
 -- (`window:controls`, A1); nothing here knows any application.
 --
 -- **Who uses it**: `autod` and the Automations window when they exist, a
@@ -286,6 +287,21 @@ function auto.resolve(list, label, kinds)
   end
 
   if #found == 1 then return found[1] end
+
+  -- **A tool and its row in ⋮ are one command** (`hig.md` 4.2: the
+  -- application menu holds every command, the tools' too). When the label
+  -- names one control outside ⋮ and the rest are ⋮'s rows, the control a
+  -- person sees answers - Mail's New Message is its button, and
+  -- `menu/more/New Message` says the row.
+  if #found > 1 then
+    local outside = {}
+
+    for _, c in ipairs(found) do
+      if not c.address:match("^menu/more/") then outside[#outside + 1] = c end
+    end
+
+    if #outside == 1 then return outside[1] end
+  end
 
   if #found > 1 then
     local said = {}

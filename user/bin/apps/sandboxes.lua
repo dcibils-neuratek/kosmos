@@ -1708,7 +1708,7 @@ refresh(true)
 if TELL then
   print(("sandboxes: window at %d,%d; side %d wide; cards %d tall, from %d,%d; new at %d,%d"):format(
         win.origin_x or 0, win.origin_y or 0, SIDE, CARD_H, SIDE + GAP, L.head + GAP,
-        W - 90, L.head // 2))
+        W - 90 - (26 + L.head_gap), L.head // 2))   -- left of the dots (`docs/dots.html`)
 end
 
 win.tick_every = counter_hz // 2

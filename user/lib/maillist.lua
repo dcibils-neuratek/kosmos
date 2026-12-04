@@ -1116,6 +1116,7 @@ return out
   search = { text = "" }
   search_focused = false
   search_scope = {}         -- the All at the field's end
+  LIST_HEAD = 46            -- the list's own head: the mailbox and its counts
   said_search = nil
   list_rows = {}
 
@@ -1175,33 +1176,12 @@ return out
     return #names > 0 and table.concat(names, ", ") or tostring(f.from or "?")
   end
 
-  function draw_list(s)
-    list_rows = {}
-
-    local x0 = sidebar and SIDE_W or 0
-    local y0 = L.head
-
-    s:fill(x0, y0, LIST_W, H - STAT - y0, theme.sunken)
-    s:fill(x0 + LIST_W - 1, y0, 1, H - STAT - y0, theme.line_soft)
-
-    -- The mailbox's name, its counts, and the search.
-    s:fill(x0, y0, LIST_W - 1, 86, theme.window)
-    s:fill(x0, y0 + 85, LIST_W - 1, 1, theme.line_soft)
-
-    local title = current and (current.box.label or current.box.title) or "Mail"
-    -- How many rows the list holds, by what a row is: the unread are the
-    -- status bar's to say, as the drawing has it.
-    local line = said ~= "" and said
-                 or current and ("%d %s"):format(#shown, conversations and query == ""
-                                                 and (#shown == 1 and "conversation" or "conversations")
-                                                 or (#shown == 1 and "message" or "messages"))
-                 or ""
-
-    s:text(x0 + 12, y0 + 8, ui.fitted(title, LIST_W - 24, "title"), theme.text, nil, "title")
-    s:text(x0 + 12, y0 + 8 + gfx.height("title"), ui.fitted(line, LIST_W - 24, "ui"),
-           theme.text_dim, nil, "ui")
-
-    search.x, search.y, search.w, search.h = x0 + 12, y0 + 46, LIST_W - 24, 30
+  --
+  -- **The search, in the header** (`hig.md` 3.5): at the left of the tools,
+  -- where `place_controls` put it, with All at its end searching every
+  -- mailbox. It was at the top of the list until 0.12.234.
+  --
+  function draw_search(s)
     pk.field(s, search, search_focused)
 
     -- All: the search over every mailbox, lit when it is.
@@ -1237,7 +1217,36 @@ return out
              search.h - 14, theme.accent)
     end
 
-    local y = y0 + 86
+  end
+
+  function draw_list(s)
+    list_rows = {}
+
+    local x0 = sidebar and SIDE_W or 0
+    local y0 = L.head
+
+    s:fill(x0, y0, LIST_W, H - STAT - y0, theme.sunken)
+    s:fill(x0 + LIST_W - 1, y0, 1, H - STAT - y0, theme.line_soft)
+
+    -- The mailbox's name and its counts. The search is the header's
+    -- (`hig.md` 3.5, `mailrework.html`), drawn by `draw_search`.
+    s:fill(x0, y0, LIST_W - 1, LIST_HEAD, theme.window)
+    s:fill(x0, y0 + LIST_HEAD - 1, LIST_W - 1, 1, theme.line_soft)
+
+    local title = current and (current.box.label or current.box.title) or "Mail"
+    -- How many rows the list holds, by what a row is: the unread are the
+    -- status bar's to say, as the drawing has it.
+    local line = said ~= "" and said
+                 or current and ("%d %s"):format(#shown, conversations and query == ""
+                                                 and (#shown == 1 and "conversation" or "conversations")
+                                                 or (#shown == 1 and "message" or "messages"))
+                 or ""
+
+    s:text(x0 + 12, y0 + 8, ui.fitted(title, LIST_W - 24, "title"), theme.text, nil, "title")
+    s:text(x0 + 12, y0 + 8 + gfx.height("title"), ui.fitted(line, LIST_W - 24, "ui"),
+           theme.text_dim, nil, "ui")
+
+    local y = y0 + LIST_HEAD
     local fits = (H - STAT - y) // ROW_H
 
     for i = top, math.min(#shown, top + fits) do
@@ -1369,7 +1378,7 @@ return out
       choose(shown[i].path)
     end
 
-    local fits = (H - STAT - L.head - 86) // ROW_H
+    local fits = (H - STAT - L.head - LIST_HEAD) // ROW_H
 
     if i < top then top = i end
     if i >= top + fits then top = i - fits + 1 end

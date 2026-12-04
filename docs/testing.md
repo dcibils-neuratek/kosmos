@@ -47737,3 +47737,40 @@ Servers and GPU Fractal. Their menus were drawn first on one page,
   a line at the prompt is shorter than the script, so it is typed in
   pieces; and the script's own words come back as the echo, so only whole
   lines it printed are read.
+
+## 18.1139 Mail held to the guidelines
+
+`hig.md` 17: Mail, the first of the windows that draw their own header and
+the one with the most tools. Its drawing, `docs/mailrework.html`, was
+redrawn first, with a section of its own for the header as the window
+narrows.
+
+- **Search in the header.** It was at the top of the message list, under
+  the mailbox's name. It is in the header now, at the left of the tools as
+  in every window (3.5), 31 high, All still at its end. The list's own head
+  holds the mailbox and its count and is 46 high where it was 86, so the
+  list shows a row more. One number, `LIST_HEAD`, stands where 86 was
+  written four times.
+- **The tools in four groups, folding.** New Message; Reply, Reply All,
+  Forward; Archive, Move To, Junk, Move to Trash, Flag; Get Mail. When the
+  window is too narrow for the search at 160 and every group, Get Mail
+  folds into ⋮ first, then the third group, then the second (3.3). A
+  folded tool is not drawn and a click does not reach it; Move To folded
+  opens its mailboxes under ⋮. `mail: places` says how many groups are
+  folded.
+- **⋮ holds every command.** Message, Move, Mailbox, View and Account, each
+  row with its key and dimmed while no message is chosen, Shortcuts at the
+  foot. Choose by Name and the Mailboxes' Control-B had only their keys.
+  It opens under the dots through `window:open_app_menu`, so the kit says
+  where each row is, and the arrows and Return work in it.
+- **A tool and its row are one command.** `x86-automate` hung: "New
+  Message" named the button and `menu/more/New Message`, and a label that
+  names two is refused. Every tool has a row in ⋮ now (4.2), so
+  `automate.resolve` lets the one control outside ⋮ answer for its rows;
+  two buttons of one name are still refused. `automations.md` says so.
+- **`x86-mail-6` found Add Account by its place.** It clicked the menu's
+  first row, three times; Add Account is the Account group's now. It waits
+  for the kit's line naming the row and clicks there.
+- **Sandboxes' New Sandbox** moved left by one control when it got ⋮ in
+  0.12.233, and `arm-sandboxwin` clicked where it had been; the window says
+  its place from the dots now.

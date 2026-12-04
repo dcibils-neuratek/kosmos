@@ -1714,6 +1714,15 @@ LUNCH = ("From: Ana Ruiz <ana@example.com>\r\n"
          "Thursday at one.\r\n").encode()
 
 
+def add_account_row(guest, since):
+    """Where the kit put Add Account in Mail's ⋮ (`window:open_app_menu`)."""
+    import re
+
+    line = guest.wait_for_line("menu item Add Account", "Add Account in the dots' menu", since)
+    m = re.search(r" at (\d+),(\d+)", line)
+    return int(m.group(1)), int(m.group(2))
+
+
 def part6(image):
     """Several accounts (M8): a second added, All Inboxes over both, Flagged
     over every mailbox, a search in a message's words, here and in all mail,
@@ -1742,10 +1751,11 @@ def part6(image):
         mark = len(guest.seen)
         click(*[v + 13 for v in at("dots", places)])
         line = guest.wait_for_line("mail: dots menu at ", "the dots' menu", mark)
-        m = re.match(r"(\d+),(\d+), (\d+) wide, rows of (\d+)", line)
-        mx, my, _, row = (int(v) for v in m.groups())
+        # Add Account is the Account group's, where the kit says it is
+        # (`window:open_app_menu`), now that ⋮ is grouped (`hig.md` 4.2).
+        ax, ay = add_account_row(guest, mark)
         time.sleep(0.6)
-        click(mx + 24, my + 2 + row // 2, ox=0, oy=0)            # Add Account...
+        click(ax, ay, ox=0, oy=0)                                # Add Account...
         sheet = guest.wait_for_line("mail: sheet ", "Add Account", mark)
         said["sam"] = add_account(w, sheet, "Sam Ortiz", SAM, mailpeer.PASSWORD, sam_imap, sam_smtp)
         guest.wait_for("maild: %s: 2 messages kept" % SAM, "Sam's Inbox kept")
@@ -1835,10 +1845,11 @@ def part6(image):
         mark = len(guest.seen)
         click(*[v + 13 for v in at("dots", places)])
         line = guest.wait_for_line("mail: dots menu at ", "the dots' menu again", mark)
-        m = re.match(r"(\d+),(\d+), (\d+) wide, rows of (\d+)", line)
-        mx, my, _, row = (int(v) for v in m.groups())
+        # Add Account is the Account group's, where the kit says it is
+        # (`window:open_app_menu`), now that ⋮ is grouped (`hig.md` 4.2).
+        ax, ay = add_account_row(guest, mark)
         time.sleep(0.6)
-        click(mx + 24, my + 2 + row // 2, ox=0, oy=0)            # Add Account...
+        click(ax, ay, ox=0, oy=0)                                # Add Account...
         sheet = guest.wait_for_line("mail: sheet ", "Add Account again", mark)
         said["pat"] = add_account(w, sheet, "Pat Lee", PAT, mailpeer.PASSWORD, pat_pop, pat_smtp,
                                   kind="pop3")
@@ -1851,10 +1862,11 @@ def part6(image):
         mark = len(guest.seen)
         click(*[v + 13 for v in at("dots", places)])
         line = guest.wait_for_line("mail: dots menu at ", "the dots' menu a third time", mark)
-        m = re.match(r"(\d+),(\d+), (\d+) wide, rows of (\d+)", line)
-        mx, my, _, row = (int(v) for v in m.groups())
+        # Add Account is the Account group's, where the kit says it is
+        # (`window:open_app_menu`), now that ⋮ is grouped (`hig.md` 4.2).
+        ax, ay = add_account_row(guest, mark)
         time.sleep(0.6)
-        click(mx + 24, my + 2 + row // 2, ox=0, oy=0)            # Add Account...
+        click(ax, ay, ox=0, oy=0)                                # Add Account...
         sheet = guest.wait_for_line("mail: sheet ", "Add Account a third time", mark)
         mark = len(guest.seen)
         click(*at("imap", sheet))

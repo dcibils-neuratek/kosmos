@@ -335,7 +335,8 @@ it as the basis for all UX". So:
   done in 0.12.232** (18.1137), the last of the menu bars; next, the rest
   of `hig.md` 17's lists. **The twelve windows with one row and no ⋮ done
   in 0.12.233** (18.1138), their menus drawn in `docs/dots.html`; next,
-  Mail.
+  Mail. **Mail done in 0.12.234** (18.1139): search in the header, the
+  tools in four groups folding into ⋮, ⋮ grouped; next, the IDE.
 - **`x86-player` hears its tone a few hertz low**, 992 or 993 Hz for 997,
   run alone as well as in the gate, since at least 0.12.216 (`testing.md`
   18.1134). Something in Music's path drops or stretches samples, or the

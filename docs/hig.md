@@ -478,6 +478,20 @@ row too: Reader's Page Down and Page Up, Shortcuts' Add a Shortcut.
 Linux. They follow the layout; Mail's eleven tools are grouped with
 folding (3.3); Linux's ⋮ is wired to a menu.
 
+**Mail**: built to this on 4 December 2026 (0.12.234), its drawing
+`docs/mailrework.html` redrawn first ("The header as the window
+narrows"). The search left the top of the list for the header, at the
+left of the tools, with All at its end; the list's own head is the
+mailbox and its count, 46 high where it was 86. The eleven tools are four
+groups - New Message; Reply, Reply All, Forward; Archive, Move To, Junk,
+Move to Trash, Flag; Get Mail - and when the window is too narrow, Get
+Mail folds into ⋮ first, then the third group, then the second, with the
+search never under 160. ⋮ holds every command under Message, Move,
+Mailbox, View and Account, each with its key, Choose by Name and the
+Mailboxes' Control-B among them, which only a key reached; Shortcuts at
+its foot, since Mail has no settings window. Move To folded opens under
+⋮. The arrows and Return work in an open menu.
+
 **Write**: built to this on 4 December 2026 (0.12.227), the first
 application fixed. Its tools are in the header in three groups - Page
 Break; Table, Chart, Text Box, Shape, Picture, Comment; Format - with ⋮

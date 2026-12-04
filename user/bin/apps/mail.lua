@@ -401,6 +401,17 @@ controls = {
 RIGHT = { "compose", "|", "reply", "replyall", "forward", "|", "archive", "move", "junk",
                 "delete", "flag", "|", "fetch", "dots" }
 
+--
+-- **When the window is too narrow, the right-most groups fold into ⋮**
+-- (`hig.md` 3.3, `mailrework.html`): Get Mail first, then what happens to
+-- a message, then answering. New Message stays. Every tool is in ⋮ already
+-- (`dots_items`), so nothing folded is out of reach. The search beside them
+-- is 240 wide where there is room and never under 160.
+--
+GROUPS = { { "compose" }, { "reply", "replyall", "forward" },
+           { "archive", "move", "junk", "delete", "flag" }, { "fetch" } }
+SEARCH_W, SEARCH_MIN = 240, 160
+
 said_places = nil
 
 function place_controls()
@@ -408,17 +419,48 @@ function place_controls()
   local x = W - L.lights_in - three - L.head_edge - 26
 
   controls.side.x, controls.side.y = L.head_edge, pk.centre(26)
+  controls.dots.x, controls.dots.y = x, pk.centre(26)
 
-  for i = #RIGHT, 1, -1 do
-    local name = RIGHT[i]
+  -- What the subject needs: the sidebar's button, "Mail" and a little of
+  -- its sub-line.
+  local least = controls.side.x + 26 + 10 + gfx.measure("Mail", "title") + 8 + 90
+  local kept = 1
 
-    if name == "|" then
-      x = x - 10
-    else
-      controls[name].x, controls[name].y = x, pk.centre(26)
-      x = x - 30
-    end
+  for k = #GROUPS, 1, -1 do
+    local w = 0
+
+    for g = 1, k do w = w + #GROUPS[g] * 30 + 10 end
+    kept = k
+    if x - w - 12 - SEARCH_MIN >= least then break end
   end
+
+  for g, group in ipairs(GROUPS) do
+    for _, name in ipairs(group) do controls[name].folded = g > kept or nil end
+  end
+
+  x = x - 10
+
+  for g = kept, 1, -1 do
+    for i = #GROUPS[g], 1, -1 do
+      local name = GROUPS[g][i]
+
+      x = x - 30
+      controls[name].x, controls[name].y = x, pk.centre(26)
+    end
+
+    if g > 1 then x = x - 10 end
+  end
+
+  for g = kept + 1, #GROUPS do
+    for _, name in ipairs(GROUPS[g]) do controls[name].x, controls[name].y = -100, -100 end
+  end
+
+  local right = x - 12
+  local w = math.max(SEARCH_MIN, math.min(SEARCH_W, right - least))
+
+  search.x, search.y, search.w, search.h = right - w, pk.centre(31), w, 31
+  search_scope.x, search_scope.y = search.x + search.w - 44, search.y + 4
+  search_scope.w, search_scope.h = 40, search.h - 8
 
   local where = ("compose %d,%d reply %d,%d replyall %d,%d forward %d,%d side %d,%d archive %d,%d move %d,%d junk %d,%d delete %d,%d flag %d,%d fetch %d,%d dots %d,%d list %d,%d rows %d")
     :format(controls.compose.x, controls.compose.y, controls.reply.x, controls.reply.y,
@@ -427,7 +469,8 @@ function place_controls()
             controls.move.x, controls.move.y, controls.junk.x, controls.junk.y,
             controls.delete.x, controls.delete.y, controls.flag.x, controls.flag.y,
             controls.fetch.x, controls.fetch.y,
-            controls.dots.x, controls.dots.y, sidebar and SIDE_W or 0, L.head + 86, ROW_H)
+            controls.dots.x, controls.dots.y, sidebar and SIDE_W or 0, L.head + LIST_HEAD, ROW_H)
+    .. (" folded %d"):format(#GROUPS - kept)
 
   if where ~= said_places then
     said_places = where
@@ -464,7 +507,8 @@ function draw_header(s)
 
   sub = outbox_said() or sub
 
-  pk.header(s, 0, 0, W, "Mail", sub, controls.compose.x - 12, controls.side.x + 26 + 10)
+  pk.header(s, 0, 0, W, "Mail", sub, search.x - 12, controls.side.x + 26 + 10)
+  draw_search(s)
 
   local row = chosen_row()
   local f = row and facts_of(row) or {}
@@ -480,16 +524,14 @@ function draw_header(s)
   controls.compose.disabled = #accounts == 0
 
   for name, b in pairs(controls) do
-    if name ~= "|" then pk.iconbutton(s, b) end
+    if name ~= "|" and not b.folded then pk.iconbutton(s, b) end
   end
 
-  -- The rules between the groups, as the drawing parts them.
-  for i, name in ipairs(RIGHT) do
-    if name == "|" then
-      local after = controls[RIGHT[i + 1]]
+  -- The rules between the groups that are shown, as the drawing parts them.
+  for g = 2, #GROUPS do
+    local after = controls[GROUPS[g][1]]
 
-      s:fill(after.x - 6, pk.centre(20), 1, 20, theme.line_soft)
-    end
+    if not after.folded then s:fill(after.x - 6, pk.centre(20), 1, 20, theme.line_soft) end
   end
 end
 
@@ -685,24 +727,49 @@ end
 -- What the dots open - also published as `menu/more/<item>`. A field of
 -- the dots' own entry: this file's chunk is at Lua's two hundred locals.
 function controls.dots.items()
+  local row = chosen_row()
+  local f = row and facts_of(row) or {}
+  local one = row ~= nil and not several()
+  local junk_box = row and row.box and row.box.use == "junk"
+  local none = row == nil or nil
+
   local items = {
-    { text = "Add Account\u{2026}", on_choose = function() open_sheet() end },
-    { text = "Get Mail", on_choose = function() ask{ type = "sync" } end },
+    { heading = true, text = "Message" },
+    { text = "New Message", line = "compose", hint = "Ctrl N", disabled = #accounts == 0 or nil,
+      on_choose = function() write_new() end },
+    { text = "Reply", line = "reply", hint = "Ctrl R", disabled = not one or nil,
+      on_choose = function() write_answer("reply") end },
+    { text = "Reply All", line = "replyall", hint = "Ctrl Shift R", disabled = not one or nil,
+      on_choose = function() write_answer("replyall") end },
+    { text = "Forward", line = "forwardmail", hint = "Ctrl Shift F", disabled = not one or nil,
+      on_choose = function() write_answer("forward") end },
+    { text = "Save as PDF\u{2026}", disabled = not one or nil, on_choose = function() save_as_pdf() end },
+
+    { heading = true, text = "Move" },
+    { text = "Archive", line = "archive", hint = "Ctrl Shift A", disabled = none,
+      on_choose = function() take_away("archive") end },
+    { text = "Move To", line = "moveto", disabled = none, submenu = row and move_items() or {} },
+    { text = junk_box and "Not Junk" or "Junk", line = "junk", hint = "Ctrl Shift J", disabled = none,
+      on_choose = function() take_away(junk_box and "notjunk" or "junk") end },
+    { text = "Move to Trash", line = "trash", hint = "Delete", disabled = none,
+      on_choose = function() take_away("delete") end },
+    { text = f.flagged and "Unflag" or "Flag", line = "flag", hint = "Ctrl Shift L", disabled = none,
+      on_choose = function() flag_chosen("flagged") end },
+    { text = f.seen and "Mark as Unread" or "Mark as Read", hint = "Ctrl Shift U", disabled = none,
+      on_choose = function() flag_chosen("seen") end },
+
+    { heading = true, text = "Mailbox" },
+    { text = "Get Mail", line = "reload", on_choose = function() controls.fetch.run() end },
+    { text = "Choose by Name\u{2026}", hint = "Ctrl Shift M", on_choose = function() open_chooser() end },
   }
 
-  if message and message.html then
-    items[#items + 1] = {
-      text = message.as_text and "Show as HTML" or "Show as Plain Text",
-      on_choose = function()
-        message.as_text = not message.as_text
-        scroll, band_for = 0, nil
-        print("mail: shown as " .. (message.as_text and "text" or "HTML"))
-      end,
-    }
+  if older_count() > 0 then
+    items[#items + 1] = { text = "Load Older Messages", on_choose = function() ask_older() end }
   end
 
-  -- Conversations, and Load Older (`docs/mailrework.md` R4), after what
-  -- the menu always had, so those keep their rows.
+  items[#items + 1] = { heading = true, text = "View" }
+  items[#items + 1] = { text = "Mailboxes", hint = "Ctrl B", mark = sidebar,
+                        on_choose = function() controls.side.run() end }
   -- By Message, ticked while each message is a row of its own; the list is
   -- by conversation otherwise, as the drawing has it.
   items[#items + 1] = {
@@ -714,15 +781,26 @@ function controls.dots.items()
     end,
   }
 
-  if older_count() > 0 then
-    items[#items + 1] = { text = "Load Older Messages", on_choose = function() ask_older() end }
+  if message and message.html then
+    items[#items + 1] = {
+      text = "Show as Plain Text", mark = message.as_text == true,
+      on_choose = function()
+        message.as_text = not message.as_text
+        scroll, band_for = 0, nil
+        print("mail: shown as " .. (message.as_text and "text" or "HTML"))
+      end,
+    }
   end
+
+  items[#items + 1] = { heading = true, text = "Account" }
+  items[#items + 1] = { text = "Add Account\u{2026}", on_choose = function() open_sheet() end }
+  items[#items + 1] = ui.shortcuts_foot()
 
   return items
 end
 
 function dots_menu()
-  local m = win:open_menu(win.origin_x + controls.dots.x, win.origin_y + L.head, controls.dots.items())
+  local m = win:open_app_menu(controls.dots, controls.dots.items())
 
   -- Where it opened, for whoever drives Mail from outside.
   if m then print(("mail: dots menu at %d,%d, %d wide, rows of %d"):format(m.x, m.y, m.w, m.row)) end
@@ -857,7 +935,7 @@ do
   -- Move To's menu under its button, the mailboxes as the right button
   -- offers them.
   act("move", "Move To", true, function()
-    local b = controls.move
+    local b = controls.move.folded and controls.dots or controls.move
 
     menu_at(b.x, b.y + 30, move_items(), "move")
   end)
@@ -941,27 +1019,30 @@ function press(x, y, mods)
   for _, key in ipairs({ "side", table.unpack(RIGHT) }) do
     local c = controls[key]
 
-    if c and c.run and (row or not c.row) and pk.inside(c, x, y) then
+    if c and c.run and not c.folded and (row or not c.row) and pk.inside(c, x, y) then
       pk.hold(c, c.run)
       return
     end
   end
 
+  if pk.inside(search_scope, x, y) then
+    pk.hold(search_scope, function()
+      search_all = not search_all
+      search_focused = true
+      filter()
+      print(("mail: searching %s, %d shown for %q"):format(search_all and "all mail" or "this mailbox",
+            #shown, query))
+    end)
+    return
+  end
+
+  search_focused = pk.inside(search, x, y)
+
+  if search_focused then return end
+
   if y < L.head then
     win:take_hold(x, y)
   else
-    if pk.inside(search_scope, x, y) then
-      pk.hold(search_scope, function()
-        search_all = not search_all
-        search_focused = true
-        filter()
-        print(("mail: searching %s, %d shown for %q"):format(search_all and "all mail" or "this mailbox",
-              #shown, query))
-      end)
-      return
-    end
-
-    search_focused = pk.inside(search, x, y)
 
     if sidebar and press_side_dot(x, y) then return end
 
@@ -1045,7 +1126,7 @@ function wheel(x, y, n)
     clamp_scroll()
   elseif x >= (sidebar and SIDE_W or 0) then
     -- To where the last message is in view, and no further.
-    local fits = (H - STAT - L.head - 86) // ROW_H
+    local fits = (H - STAT - L.head - LIST_HEAD) // ROW_H
 
     top = math.max(1, math.min(top - n * ui.WHEEL_ROWS, math.max(1, #shown - fits + 1)))
     print(("mail: list from %d (a turn of %s at %d,%d)"):format(top, tostring(n), x, y))
@@ -1170,7 +1251,11 @@ while win.running do
       local a, b = decode(ev.code)
 
       for _, c in ipairs({ a, b }) do
-        if key(c) then dirty = true end
+        if win.menus and #win.menus > 0 and win:menu_key(c) then
+          dirty = true
+        elseif key(c) then
+          dirty = true
+        end
       end
     elseif ev.type == "wheel" then
       wheel(ev.x or 0, ev.y or 0, ev.n or 0)
@@ -1232,7 +1317,11 @@ while win.running do
   do
     local held = decode(nil)
 
-    if held and key(held) then dirty = true end
+    if held and win.menus and #win.menus > 0 and win:menu_key(held) then
+      dirty = true
+    elseif held and key(held) then
+      dirty = true
+    end
   end
 
   if not win.running then break end

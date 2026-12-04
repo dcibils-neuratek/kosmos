@@ -233,6 +233,10 @@ local rows = mail:read("Messages")       -- the rows, as a table of tables
 
 and a label that names two controls is refused with both addresses, so the
 script is told how to say which rather than pressing one at random.
+The one exception is a tool and its own row in ⋮, which since the
+guidelines (`hig.md` 4.2) every tool has: those are one command, and the
+label means the tool - `mail:press("New Message")` presses the button, and
+`menu/more/New Message` names the row (0.12.234).
 
 **Finding the addresses.** `mail:controls()` lists them; `ls
 /Running/mail/controls` at the prompt does the same; and the window's
