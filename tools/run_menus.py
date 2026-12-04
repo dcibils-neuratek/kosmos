@@ -2,13 +2,14 @@
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 """Menus in the window, under Astra.
 
-Astra, with the PDF viewer - a window that draws its own pixels, its menu
-bar File, Edit, View, Go:
+Astra, with the PDF viewer - a window that draws its own pixels, its
+commands behind the three dots in its header since 0.12.230 (`hig.md` 4),
+where File, Edit, View and Go were titles in it before:
 
   - nothing handed over to the window manager, and no menu bar started;
-  - the PDF viewer's titles in its own header, and File pressed there opens
-    its menu inside the window;
-  - the busiest path, measured: from the press on a title to the menu
+  - the dots in the PDF viewer's header, and a press on them opens its menu
+    inside the window, under the header;
+  - the busiest path, measured: from the press on the dots to the menu
     drawn, as the kit says it (`window:open_menu`). QEMU's numbers are not
     performance numbers; it is printed, and it must be said.
 
@@ -88,7 +89,8 @@ def astra(fails, ms):
         line(guest, r"wm: desktop Astra loaded", 0, 150)
         screen = line(guest, r"wm: the window server answers, the screen (\d+)x(\d+)", 0, 5)
         pdf = line(guest, WINDOW % re.escape(PDF), 0, 30)
-        header = line(guest, r"ui: PDF Viewer's menus in its header: File (\d+),(\d+)", 0, 30)
+        # Where the dots are, on the screen (`pdfview.lua`, `say_controls`).
+        header = line(guest, r"pdfview: controls .* dots (\d+),(\d+)", 0, 30)
         time.sleep(3)
         guest._read_available()
         seen = guest.seen
@@ -97,20 +99,20 @@ def astra(fails, ms):
             fails.append("Astra handed menus over or started a menu bar")
 
         if not (screen and pdf and header):
-            fails.append("the PDF viewer's titles were not in its header under Astra")
+            fails.append("the PDF viewer's dots were not in its header under Astra")
             return guest.seen
 
         click = clicker(guest, int(screen.group(1)), int(screen.group(2)))
         r = rect(pdf)
         mark = len(guest.seen)
-        click(r[0] + int(header.group(1)), r[1] + int(header.group(2)))
+        click(int(header.group(1)), int(header.group(2)))
         menu = line(guest, MENU % re.escape(PDF), mark, 15)
         drawn = line(guest, DRAWN % re.escape(PDF), mark, 15)
 
         if drawn:
             ms["astra"] = float(drawn.group(1))
         if not (menu and rect(menu)[1] > r[1] + 10):
-            fails.append("File in the PDF viewer's header did not open its menu in the window: %r"
+            fails.append("the dots in the PDF viewer's header did not open its menu in the window: %r"
                          % (menu and menu.group(0)))
 
         guest._read_available()
@@ -144,7 +146,7 @@ def main():
         return 1
 
     print("PASS: %d checks on menus in the window (nothing handed over and no menu bar, "
-          "the PDF viewer's titles in its header and File opened inside the window; press "
+          "the PDF viewer's dots in its header, its menu opened inside the window; press "
           "to menu drawn %.1f ms, QEMU's)" % (CHECKS, ms["astra"]))
     return 0
 

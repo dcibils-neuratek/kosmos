@@ -729,18 +729,28 @@ local TAB_OF = { "pages", "contents", "found" }
 local controls_said = nil
 
 local function say_controls()
-  if not back.x then return end
+  -- The dots are always there; with no document the page controls and the
+  -- zoom are not, and are said as 0,0.
+  if not dots.x then return end
 
   local ox, oy = win.origin_x or 0, (win.origin_y or 0) + (win.head_h or 0)
-  local key = ("%d,%d,%d"):format(ox, oy, W)
+  local key = ("%d,%d,%d,%d"):format(ox, oy, W, back.x or -1)
 
   if key == controls_said then return end
   controls_said = key
 
+  local function at(b, dx, dy)
+    if not b.x then return 0, 0 end
+    return ox + b.x + dx, oy + b.y + dy
+  end
+
+  local bx, by = at(back, 13, 13)
+  local fx, fy = at(forward, 13, 13)
+  local zx, zy = at(zoombox, zoombox.w // 2, zoombox.h // 2)
+  local dx, dy = at(dots, 13, 13)
+
   print(("pdfview: controls back %d,%d forward %d,%d zoom %d,%d dots %d,%d")
-        :format(ox + back.x + 13, oy + back.y + 13, ox + forward.x + 13, oy + forward.y + 13,
-                ox + zoombox.x + zoombox.w // 2, oy + zoombox.y + zoombox.h // 2,
-                ox + dots.x + 13, oy + dots.y + 13))
+        :format(bx, by, fx, fy, zx, zy, dx, dy))
 end
 
 -- The desk's colour: the look's sunken well a fifth of the way to its

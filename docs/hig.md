@@ -518,6 +518,17 @@ Resume, and ⋮ with Game (Pause, Reset), File (Open ROM, Quit) and View
 Its window does not resize or fill the screen, so decision 2's header
 shown at the top of a full screen waits for a full screen to exist.
 
+**Video**: built to this on 4 December 2026 (0.12.232), its drawing
+`docs/video.html` redrawn first. The menu bar is gone, the last of the
+four. The header is the title bar, with the film's name ("Paused" beside
+it while it is), Full Screen, and ⋮ with Play (Play or Pause, Back and
+Forward 10 s, Louder, Quieter, Mute), View (Actual Size, Double Size, Fit
+to Screen, Full Screen) and File (Open, Quit), Shortcuts at its foot. The
+controls stay under the picture, as a transport (3.6). Full screen is
+the film alone, as before, and Escape comes back; a header at the top of
+it, as decision 2 gives a game, is not built, and is Diego's to ask for.
+The window with nothing to play has ⋮ beside Open.
+
 **JetSki**: tabs above its own bar of kit controls. Kept as a browser
 (3.6), its bar made the header.
 

@@ -47677,3 +47677,32 @@ H3's fifth application, and the third menu bar. It had no drawing, so
   resuming it.
 - **Not in the gate**, as before: it needs a ROM, and none is in the
   repository.
+
+## 18.1137 Video held to the guidelines
+
+H3's sixth application, and the last menu bar. Its drawing,
+`docs/video.html`, was redrawn to the guidelines first.
+
+- **The header is above the picture.** The window is the header's height
+  taller; the picture, the controls under it and every place a click
+  lands moved down by it. The window is double-buffered, so a change to
+  the header (paused, a menu opened or closed, the theme) asks for one
+  whole pass into each buffer. Full screen has no header, as it had no
+  menu bar.
+- **Full Screen and the dots.** ⋮ holds Play, View and File and
+  Shortcuts, published as `menu/more/<item>`; the volume items refuse with
+  the reason when the film cannot be heard, as before. Full Screen is a
+  new line icon, Lucide's `maximize`. The window's own loop gives an open
+  menu the keys and keeps the film's raw keys from it while it is open.
+  The window with nothing to play has ⋮ beside Open.
+- **Never narrower than its header.** `x86-film`'s film is 16 pixels
+  square, and its window came out 16 wide with the dots at the screen's
+  left edge; the window is now at least 360 wide, a smaller picture in the
+  middle of it on black.
+- **`x86-film` clicks the dots** after the Video app plays `sound.mp4`,
+  and waits for the menu to say where Full Screen is.
+- **`x86-menus` presses the PDF Viewer's dots**, where it pressed File
+  among the titles 0.12.230 took away, and failed on in the whole gate over
+  0.12.229-0.12.231. The viewer said where its dots are only once a
+  document was open, and the suite opens none, so it says them always now,
+  the controls that are not there as 0,0.

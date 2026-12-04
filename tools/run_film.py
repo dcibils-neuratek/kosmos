@@ -451,6 +451,27 @@ def main():
         check("sound AAC-LC, heard" in line,
               "the Video app said %r, not that the sound is heard" % line)
 
+        # Its header (`docs/video.html`): a click on the three dots opens
+        # the menu that took the menu bar's place, with Full Screen in it.
+        dots = guest.wait_for_line("video: the dots at ", "Video's header", seen)
+        at = re.search(r"(\d+),(\d+)", dots)
+        sw, sh, _ = R.parse_ppm(guest.screendump())
+        mark = len(guest.seen)
+        guest.mouse_to(*R._to_tablet(int(at.group(1)), int(at.group(2)), sw, sh))
+        time.sleep(0.4)
+        guest.mouse_button(True)
+        time.sleep(0.1)
+        guest.mouse_button(False)
+        end = time.monotonic() + 10
+        while time.monotonic() < end and "'s menu item Full Screen at " not in guest.seen[mark:]:
+            guest._read_available()
+            time.sleep(0.25)
+        check("'s menu item Full Screen at " in guest.seen[mark:],
+              "a click on Video's three dots did not open its menu: %r"
+              % guest.seen[mark:][-600:])
+        guest.sendkey("esc")
+        time.sleep(0.5)
+
         # A WebM, VP9 and Opus: the Media Kit's, since M6. The desktop the
         # first Video started has the keys, so it is stopped first, and the
         # prompt has them again.

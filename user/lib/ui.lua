@@ -12131,6 +12131,14 @@ function window:direct_event(ev)
     return false
   end
 
+  -- When the pointer was last pressed or let go, as `dispatch_mouse` notes
+  -- it for the kit's own windows: a direct window's three dots open their
+  -- menu from it, and `open_menu` times the menu from here - the window
+  -- manager's counter when the event carries it, so the post is in it.
+  if ev.type == "mouse" and (ev.action == "press" or ev.action == "release") then
+    self.input_at = tonumber(ev.at) or sys.ticks()
+  end
+
   if ev.type == "menubar" then
     local m = self.direct_menus and self.direct_menus[ev.index]
 

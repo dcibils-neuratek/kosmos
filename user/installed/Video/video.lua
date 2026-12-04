@@ -17,8 +17,10 @@
 -- Drawn before it was written (`docs/video.html`, `roadmap.md` 4e) and
 -- built to that drawing: the picture at its own size with **the controls
 -- under it rather than over it**, so the film is never covered and nothing
--- has to fade; the window manager's menu bar above it, as the Super
--- Nintendo has; and the window's tab saying the film's name.
+-- has to fade. Since 4 December 2026 the menu bar above it is gone, as
+-- every menu bar is (`hig.md`, decision 2): the window's header says the
+-- film's name, with Full Screen and the three dots (`docs/video.html`,
+-- redrawn that day).
 --
 -- **Nothing in this file knows what an MP4 is.** It opens a film through
 -- `media.open` and asks it for the frame at a moment; which decoder is
@@ -36,6 +38,8 @@ local media = use("/Kosmos/Libraries/media.lua")
 local panel = use("/Kosmos/Libraries/panel.lua")
 local files = use("/Kosmos/Libraries/files.lua")
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local keys = use("/Kosmos/Libraries/keys.lua")
+local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 local theme = ui.theme
 
 --------------------------------------------------------------------------
@@ -133,8 +137,22 @@ local function say_instead(lines, title)
     x = 0, y = 0, w = W, title = "Video",
     -- The film's name, when there is one: the tab already says "Video".
     sub = title and (title:gsub("^Video:%s*", "")) or nil,
-    right = { ui.button{ text = "Open\u{2026}", go = true,
-                         on_click = open_one } },
+    right = {
+      ui.button{ text = "Open\u{2026}", go = true, on_click = open_one },
+      -- The three dots, as every window has (`hig.md` 4): Open and Quit.
+      ui.iconbutton{ icon = "more", name = "more", menu = function()
+        return {
+          { heading = true, text = "File" },
+          { text = "Open\u{2026}", line = "open", on_choose = open_one },
+          { text = "Quit", on_choose = function() win:close() end },
+          { foot = "right", text = "Shortcuts", line = "keyboard",
+            on_choose = function()
+              fs.send("/Running/wm", { type = "launch", program = "shortcuts",
+                                       wait = false })
+            end },
+        }
+      end },
+    },
     title_bar = true,
   })
 
@@ -199,7 +217,7 @@ local screen_w, screen_h = gfx.screen():size()
 -- **And full screen, which Diego asked for on 20 September** - "the video
 -- player needs a switch to fullscreen mode, as most video players do".
 --
--- The window *is* the screen: no tab, no menu bar, no controls, the film
+-- The window *is* the screen: no header, no controls, the film
 -- centred on black with its shape kept. The flag is the window manager's
 -- and every application that draws its own pixels can ask for it, which is
 -- why it is not a thing this file invented for itself.
@@ -226,7 +244,18 @@ end
 -- The controls sit under the picture, and full screen has none: there is
 -- nowhere under the picture to put them that is not over it.
 local BAR_H = full and 0 or (gfx.height() * 2 + 26)
-local W, H = scale_w, scale_h + BAR_H
+
+-- And the header above it (`docs/video.html`): the film's name, Full
+-- Screen and the three dots, `TOP` rows; the picture starts under them.
+local TOP = full and 0 or ui.layout.head
+--
+-- **Never narrower than its header.** A film smaller than the name, Full
+-- Screen, the dots and the lights would make a window they do not fit -
+-- `x86-film`'s is 16 pixels square - so the window is at least `NARROWEST`
+-- wide and a smaller picture sits in the middle of it, on black.
+--
+local NARROWEST = 360
+local W, H = math.max(scale_w, full and 0 or NARROWEST), TOP + scale_h + BAR_H
 
 if full then W, H = screen_w, screen_h end
 
@@ -322,51 +351,10 @@ end
 
 local quiet_why = silent and (" (" .. silent .. ")") or ""
 
---
--- **Not `full and nil or {...}`.** In Lua that is always the table: `and`
--- gives `nil`, and `nil or x` is `x`. `wm.lua` has a comment about this
--- exact shape and I wrote it anyway - the menu bar was built in full
--- screen, `strips.accept` added its 26 pixels to the window, and the
--- window came back taller than the screen it was supposed to be.
---
-local bar = nil
-
-if not full then
-  bar = {
-    { title = "File", items = {
-      { text = "Open\u{2026}", on_choose = function() open_another() end },
-      { separator = true },
-      { text = "Quit", on_choose = function() win:close() end },
-    } },
-    { title = "View", items = {
-      { text = "Actual Size", on_choose = function() again("1") end },
-      { text = "Double Size", on_choose = function() again("2") end },
-      { text = "Fit to Screen", on_choose = function() again("fit") end },
-      { separator = true },
-      { text = "Full Screen", on_choose = function() again("full") end },
-    } },
-    { title = "Play", items = {
-      { text = "Play or Pause", on_choose = function() play_or_pause() end },
-      { text = "Back 10 s", on_choose = function() seek_to(now_at() - 10) end },
-      { text = "Forward 10 s", on_choose = function() seek_to(now_at() + 10) end },
-      { separator = true },
-      { text = "Louder" .. (audible and "" or quiet_why),
-        disabled = not audible or nil,
-        on_choose = function() set_volume(level + 0.1) end },
-      { text = "Quieter" .. (audible and "" or quiet_why),
-        disabled = not audible or nil,
-        on_choose = function() set_volume(level - 0.1) end },
-      { text = "Mute" .. (audible and "" or quiet_why),
-        disabled = not audible or nil,
-        on_choose = function() toggle_mute() end },
-    } },
-  }
-end
-
 win = ui.window{
   title = name, w = W, h = H, x = 140, y = 90, direct = true,
   fullscreen = full or nil,
-  menubar = bar,
+  header = (not full) or nil,
 }
 
 if not win or not win:surface() then
@@ -404,11 +392,11 @@ local function frame(s, x, y, w, h, colour)
 end
 
 local function bar_rect()
-  return MARK + 12, scale_h + 10, W - MARK - 24, gfx.height() + 4
+  return MARK + 12, TOP + scale_h + 10, W - MARK - 24, gfx.height() + 4
 end
 
 local function draw_controls(s)
-  local y = scale_h
+  local y = TOP + scale_h
 
   s:fill(0, y, W, BAR_H, theme.window)
   s:fill(0, y, W, 1, theme.edge_dark)
@@ -452,7 +440,7 @@ end
 -- Playing.
 --------------------------------------------------------------------------
 
-local picture_x, picture_y = 0, 0
+local picture_x, picture_y = (W - scale_w) // 2, TOP
 
 if full then
   picture_x = (screen_w - scale_w) // 2
@@ -469,9 +457,9 @@ end
 -- on a 16:9 screen scaling exactly - so this costs what it needs to.
 --
 local function letterbox(s)
-  if not full then return end
-
-  if picture_y > 0 then
+  -- Above and below only in full screen: in the window the header is
+  -- above the picture and the controls under it.
+  if full and picture_y > 0 then
     s:fill(0, 0, W, picture_y, 0xff000000)
     s:fill(0, picture_y + scale_h, W, H - picture_y - scale_h, 0xff000000)
   end
@@ -497,9 +485,9 @@ local function pressable_at(x, y)
 
   if y >= ry - 4 and y <= ry + rh + 4 and x >= rx and x <= rx + rw then
     return "bar"
-  elseif not full and y >= scale_h and x < MARK + 8 then
+  elseif not full and y >= TOP + scale_h and x < MARK + 8 then
     return "play"
-  elseif full or y < scale_h then
+  elseif full or (y >= TOP and y < TOP + scale_h) then
     if film:badge_at(x, y, picture_x, picture_y, scale_w, scale_h) then
       return "badge"
     end
@@ -509,6 +497,122 @@ local function pressable_at(x, y)
 end
 
 local held = nil                        -- what the press landed on
+
+--
+-- **The header** (`docs/video.html`): the film's name, "Paused" beside it
+-- while it is, then Full Screen and the three dots before the window's
+-- lights. Drawn with the picture, into whichever buffer is in hand, so it
+-- is on both; a change to it asks for one whole pass into each
+-- (`header_owed`). Full screen has none.
+--
+local full_button = { icon = "fullscreen" }
+local dots = { icon = "more" }
+local header_owed = 2
+local lights_said = nil
+local dots_said = false
+
+local function draw_header(s)
+  if full then return end
+
+  local L = ui.layout
+  local right = W - L.head_edge
+
+  if win.headed and win.lights then right = W - L.lights_in - win.lights.w - 12 end
+
+  local cy = (L.head - 1 - 26) // 2
+
+  dots.x, dots.y = right - 26, cy
+  full_button.x, full_button.y = dots.x - 4 - 26, cy
+
+  pk.header(s, 0, 0, W, ui.fitted(name, math.max(20, full_button.x - 30 - L.head_in), "title"),
+            (not film:playing()) and "Paused" or nil, full_button.x - 8)
+  pk.iconbutton(s, full_button)
+
+  if win.menus and #win.menus > 0 then
+    s:fill_round(dots.x, dots.y, 26, 26, theme.line_soft, 6)
+  end
+
+  pk.iconbutton(s, dots)
+
+  -- Where the dots are on the screen, once: for `run_film.py`'s click.
+  if not dots_said then
+    dots_said = true
+    print(("video: the dots at %d,%d"):format((win.origin_x or 0) + dots.x + 13,
+                                             (win.origin_y or 0) + dots.y + 13))
+  end
+
+  -- The three, at the header's right end: said only when where changes.
+  local l = win.headed and win.lights or nil
+
+  if l then
+    local x = W - L.lights_in - l.w
+    local y = (L.head - 1 - l.h) // 2
+
+    if lights_said ~= x * 65536 + y then
+      lights_said = x * 65536 + y
+      fs.send("/Running/wm", { type = "lights", window = win.handle, x = x, y = y })
+    end
+  else
+    lights_said = nil
+  end
+end
+
+--
+-- **The three dots**: Play, View and File, as the menu bar had them, and
+-- Shortcuts at the foot - made when they open, so Play says Pause while
+-- the film plays. The volume refuses with the reason when the film cannot
+-- be heard.
+--
+local function dots_items()
+  local playing = film:playing()
+  local quiet = (not audible) or nil
+
+  return {
+    { heading = true, text = "Play" },
+    { text = playing and "Pause" or "Play", line = playing and "pause" or "play",
+      hint = "Space", on_choose = function() play_or_pause() end },
+    { text = "Back 10 s", line = "back", hint = "Left",
+      on_choose = function() seek_to(now_at() - 10) end },
+    { text = "Forward 10 s", line = "forward", hint = "Right",
+      on_choose = function() seek_to(now_at() + 10) end },
+    { text = "Louder" .. (audible and "" or quiet_why), line = "sound",
+      disabled = quiet, on_choose = function() set_volume(level + 0.1) end },
+    { text = "Quieter" .. (audible and "" or quiet_why),
+      disabled = quiet, on_choose = function() set_volume(level - 0.1) end },
+    { text = (muted and "Unmute" or "Mute") .. (audible and "" or quiet_why),
+      line = "muted", disabled = quiet, on_choose = function() toggle_mute() end },
+    { heading = true, text = "View" },
+    { text = "Actual Size", hint = "1", on_choose = function() again("1") end },
+    { text = "Double Size", hint = "2", on_choose = function() again("2") end },
+    { text = "Fit to Screen", hint = "F", on_choose = function() again("fit") end },
+    { text = "Full Screen", line = "fullscreen", hint = "F11",
+      on_choose = function() again("full") end },
+    { heading = true, text = "File" },
+    { text = "Open\u{2026}", line = "open", on_choose = function() open_another() end },
+    { text = "Quit", on_choose = function() win:close() end },
+    { foot = "right", text = "Shortcuts", line = "keyboard",
+      on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "shortcuts", wait = false })
+      end },
+  }
+end
+
+-- Published by name (`window:controls`), as the menu bar's items were:
+-- `menu/more/Full Screen` pressed from outside as by a click.
+win:publish_controls(function()
+  local out = {}
+
+  for _, it in ipairs(dots_items()) do
+    if it.text and not it.heading and not it.foot and it.on_choose and not it.disabled then
+      out[#out + 1] = { kind = "menu", label = "more/" .. it.text,
+                        press = function() it.on_choose(it) end }
+    end
+  end
+
+  return out
+end)
+
+local decode = keys.decoder()
 
 --
 -- **`--report N`**: after N seconds, how the film's sound held, said on the
@@ -552,6 +656,13 @@ while win.running do
   local frame = film:index_at(when)
   local drew = false
 
+  -- A pass owed to the header draws the whole window again, picture and
+  -- controls with it, into the buffer in hand.
+  if header_owed > 0 then
+    header_owed = header_owed - 1
+    showing, controls_at = nil, -1
+  end
+
   --
   -- The picture when the frame changes, and the controls when the *second*
   -- changes: redrawing a progress bar sixty times a second to move it a
@@ -571,6 +682,7 @@ while win.running do
   if not full and (drew or math.floor(when) ~= controls_at) then
     controls_at = math.floor(when)
     draw_controls(win:surface())
+    draw_header(win:surface())
     drew = true
   end
 
@@ -589,9 +701,40 @@ while win.running do
 
   for _, ev in ipairs(reply.events or {}) do
     if win:direct_event(ev) then
-      -- A menu answered it.
+      -- A menu's: the dots are lit while it is open, and not after.
+      header_owed = 2
+    elseif ev.type == "theme" then
+      header_owed = 2
     elseif ev.type == "close" then
       win:close()
+    elseif ev.type == "key" then
+      -- An open menu has the keys: the arrows move in it, Escape closes
+      -- it. The film's own keys are the raw ones, below.
+      local a, b = decode(ev.code)
+
+      for _, c in ipairs({ a, b }) do
+        if c and win.menus and #win.menus > 0 and win:menu_key(c) then
+          header_owed = 2
+        end
+      end
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "press"
+           and not full and (ev.y or 0) < TOP then
+      local x, y = ev.x or 0, ev.y or 0
+
+      if (ev.button or "left") == "left" then
+        if pk.inside(full_button, x, y) then
+          pk.hold(full_button, function() again("full") end)
+        elseif pk.inside(dots, x, y) then
+          win:open_app_menu(dots, dots_items())
+        elseif win.headed then
+          win:take_hold(x, y)
+        end
+      end
+
+      header_owed = 2
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "release"
+           and pk.release(ev.x or 0, ev.y or 0) then
+      header_owed = 2
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press" then
       held = pressable_at(ev.x, ev.y)
 
@@ -620,7 +763,7 @@ while win.running do
         end
       end
 
-      controls_at = -1
+      controls_at, header_owed = -1, 2
     elseif ev.type == "media" then
       -- A keyboard's play and stop (`wm.lua`, `media_key`); a film has no
       -- next or previous, so those move ten seconds as the arrows do.
@@ -631,8 +774,9 @@ while win.running do
       end
 
       print("video: " .. tostring(ev.action) .. ", from the keyboard")
-      showing, controls_at = nil, -1
-    elseif ev.type == "rawkey" and ev.down then
+      showing, controls_at, header_owed = nil, -1, 2
+    elseif ev.type == "rawkey" and ev.down
+           and not (win.menus and #win.menus > 0) then
       local c = ev.code
 
       if c == 57 then                             -- space
@@ -648,9 +792,16 @@ while win.running do
       end
 
       showing, controls_at = nil, -1
+      header_owed = 2
     end
   end
 
+  -- An Escape held to see whether it starts a sequence, given to a menu.
+  local held_key = decode(nil)
+
+  if held_key and win.menus and #win.menus > 0 and win:menu_key(held_key) then
+    header_owed = 2
+  end
 end
 
 film:close()

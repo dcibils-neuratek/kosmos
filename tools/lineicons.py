@@ -159,6 +159,8 @@ ICONS = {
     # running again.
     "pause":      ("pause", None),
     "play":       ("play", None),
+    # And Video's (`docs/video.html`): the film filling the screen.
+    "fullscreen": ("maximize", None),
 
     # A page that is a favorite (6zz d3): the same star, filled.
     "starred":    ("star", None),

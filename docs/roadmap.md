@@ -331,8 +331,9 @@ it as the basis for all UX". So:
   `hig.md` 17 for Diego; Transfer next, its mockup redrawn to the
   guidelines first. **Transfer done in 0.12.228** (`testing.md`
   18.1133). **Chat done in 0.12.229** (18.1134). **PDF Viewer done in 0.12.230**
-  (18.1135). **The Super Nintendo done in 0.12.231** (18.1136); Video
-  next, the last of the menu bars.
+  (18.1135). **The Super Nintendo done in 0.12.231** (18.1136). **Video
+  done in 0.12.232** (18.1137), the last of the menu bars; next, the rest
+  of `hig.md` 17's lists, Mail first.
 - **`x86-player` hears its tone a few hertz low**, 992 or 993 Hz for 997,
   run alone as well as in the gate, since at least 0.12.216 (`testing.md`
   18.1134). Something in Music's path drops or stretches samples, or the
