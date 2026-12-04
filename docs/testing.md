@@ -47883,3 +47883,29 @@ Chrome has them. Remote Terminal is the first window to do it.
   find out whether Music's band at the foot costs the audio thread
   anything, or whether the suite was always this sensitive and simply
   had not run under a full gate's load.
+
+## 18.1144 Cafesa3D held to the guidelines
+
+`hig.md` 17, drawn first in `docs/cafesa3d.html`. Cafesa3D draws its own
+header (`pk.header`), so the change is in its `draw_header`.
+
+- **The tools are icons**: Add (plus) and Duplicate (copy) in one group,
+  the shading's segments, Script (terminal) and Keys (keyboard) in
+  another, a rule between groups, then Render as the go button with its
+  word, and ⋮. Script and Keys are lit while their panel or sheet is open;
+  Duplicate is dim with nothing chosen, as its words were.
+- **They fold**: when the subject and the tools do not both fit, Script
+  and Keys go first, then Add and Duplicate, and a folded tool is drawn
+  nowhere and pressed nowhere. Everything folded is in ⋮.
+- **⋮ is the kit's application menu**, under its button: File (Open, Open a
+  Sample, Import, Save, Save As, Export), Object (Add, Duplicate, Delete),
+  View (the three shadings ticked, Script, Keys, Full Screen), Render, and
+  Help and Shortcuts at the foot. Its Duplicate grabs as Shift D does,
+  through `KEYS.begin`, since `begin` is made further down a chunk that is
+  at Lua's limit of locals; the groups live in `controls` for the same
+  reason. A listing of the file's globals before and after is the same.
+- **`x86-cafesa3d` counted the dots' rows** to click them, with a
+  correction for the separator's third of a row. It finds each row by its
+  words now, where the kit says it is (`ui: Cafesa3D's menu item ... at`),
+  submenus included, so the samples, Open, Import, Export's STL and Help
+  are clicked by name.

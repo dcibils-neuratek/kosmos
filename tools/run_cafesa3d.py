@@ -193,20 +193,13 @@ import run_screenshot as R                                   # noqa: E402
 ORANGE = 0xffa53d
 
 #
-# **Where item `i` of the dots' menu starts**, counting from zero with the
-# separator after Full Screen among them (`cafesa3d.lua`'s dots menu: Open a
-# sample, Tutorial, Full Screen, a separator, Open..., Import..., Save,
-# Save As..., Export). A separator is a third of a row (`menu_step` in
-# `ui.lua`, `roadmap.md` 6zc), so every item after it sits that much higher
-# than a row count says - which is how the clicks below came to press the
-# item under the one they meant and wait for ever.
+# **The dots' rows are found by their words**: the kit says where each row
+# of an application menu is, and of a submenu as it opens (`ui: Cafesa3D's
+# menu item <text> at X,Y`, on the screen). Counting rows broke twice - a
+# separator is a third of a row, and the menu has had headings since 4
+# December 2026 (`hig.md` 4) - so nothing here counts them any more.
 #
-DOTS_SEPARATOR = 3
-
-
-def dots_top(top, i, rh):
-    above = 1 if i > DOTS_SEPARATOR else 0
-    return top + 2 + (i - above) * rh + above * (rh // 3)
+MENU_ROW = "ui: Cafesa3D's menu item %s at "
 
 
 def pixels(data):
@@ -338,6 +331,15 @@ def main():
             time.sleep(1.2)
             width, height, at = pixels(guest.screendump())
             return at
+
+        def menu_row(text, since):
+            """Click the row of the menu open whose words are `text`, where
+            the kit says it is."""
+            got = re.match(r"(\d+),(\d+)", said(MENU_ROW % text, since) or "")
+            if got:
+                click(int(got.group(1)), int(got.group(2)))
+            else:
+                check(False, "the dots' menu has no row %r" % text)
 
         def click(x, y):
             guest.mouse_to(*R._to_tablet(x, y, width, height))
@@ -815,9 +817,8 @@ def main():
                 if not m:
                     continue
 
-                mx, my, mw, rh = (int(v) for v in m.groups())
-                click(mx + 24, my + 2 + rh // 2)                         # Open a sample
-                click(mx + mw - 2 + 30, my + 2 + 2 + row * rh + rh // 2)   # the scene
+                menu_row("Open a Sample", mark)
+                menu_row(name, mark)
                 got = said("cafesa3d: opened ", mark, 120)
                 check(got is not None and got.startswith("%s, %d objects" % (name, objects))
                       and got.endswith(", 0 skipped"),
@@ -841,9 +842,8 @@ def main():
                          said("cafesa3d: more menu at ", mark) or "")
 
             if m:
-                mx, my, mw, rh = (int(v) for v in m.groups())
-                click(mx + 24, my + 2 + rh // 2)                         # Open a sample
-                click(mx + mw - 2 + 30, my + 2 + 2 + 2 * rh + rh // 2)   # the plane
+                menu_row("Open a Sample", mark)
+                menu_row("Plane", mark)
 
             got = said("cafesa3d: opened ", mark, 120)
             check(got is not None and got.startswith("Plane, 106 objects"),
@@ -911,9 +911,8 @@ def main():
             m = re.match(r"(\d+),(\d+), (\d+) wide, rows of (\d+)", opened or "")
 
             if m:
-                mx, my, mw, rh = (int(v) for v in m.groups())
-                click(mx + 24, my + 2 + rh // 2)                        # Open a sample
-                click(mx + mw - 2 + 30, my + 2 + 2 + rh // 2)           # the house
+                menu_row("Open a Sample", mark)
+                menu_row("House", mark)
                 check((said("cafesa3d: opened ", mark, 120) or "").startswith("House, 202 objects"),
                       "the house did not open over the saved plane")
 
@@ -970,8 +969,7 @@ def main():
             check(m is not None, "the dots did not open their menu for the tutorial")
 
             if m:
-                mx, my, mw, rh = (int(v) for v in m.groups())
-                click(mx + 24, my + 2 + rh + rh // 2)                   # Tutorial
+                menu_row("Help", mark)                                   # the tutorial
                 got = said("cafesa3d: tutorial at ", mark, 30)
                 check(got == index, "the dots' Tutorial did not open the tutorial: %r" % got)
 
@@ -1252,24 +1250,21 @@ def main():
 
             # The dots' menu, and its `i`th row clicked: a click on the dots brings
             # Cafesa3D in front, whatever else has the focus.
-            def dots_row(i):
+            def dots_row(text):
                 mark_ = len(guest.seen)
                 click(ox + header["more"][0], oy + header["more"][1])
-                got_ = said("cafesa3d: more menu at ", mark_)
-                m_ = re.match(r"(\d+),(\d+), (\d+) wide, rows of (\d+)", got_ or "")
 
-                if not m_:
+                if said("cafesa3d: more menu at ", mark_) is None:
                     return None
 
-                mx_, my_, mw_, rh_ = (int(v) for v in m_.groups())
-                click(mx_ + 24, dots_top(my_, i, rh_) + rh_ // 2)
-                return mx_, my_, mw_, rh_
+                menu_row(text, mark_)
+                return mark_
 
             # **The broken scene** (made above, on the disk beside the saved
             # plane): opened from the panel's second row, its box kept, its
             # triangle skipped and named, and Cafesa3D still there to say so.
             mark = len(guest.seen)
-            dots_row(4)                                                # Open...
+            dots_row("Open...")
             at = said("cafesa3d: open panel at ", mark, 30)
             m = re.match(r"(\d+),(\d+)", at or "")
             check(m is not None, "the dots' Open... did not open the panel for the broken scene")
@@ -1308,7 +1303,7 @@ def main():
             for row, name, want in ((1, "a-cube", "1 objects"), (2, "b-parts", "2 objects"),
                                     (4, "Parts", "3 objects")):
                 mark = len(guest.seen)
-                dots_row(5)                                            # Import...
+                dots_row("Import...")
                 import_row(row, mark)
                 got = said("cafesa3d: imported ", mark, 60) or ""
                 check(got.startswith("%s, %s, " % (name, want)) and got.endswith(", 0 skipped"),
@@ -1319,11 +1314,10 @@ def main():
                   "the STL translator was not found in /Kosmos/Libraries/translators: %r" % found)
 
             mark = len(guest.seen)
-            opened = dots_row(8)                                       # Export
+            opened = dots_row("Export")
 
-            if opened:
-                mx, my, mw, rh = opened
-                click(mx + mw - 2 + 30, dots_top(my, 8, rh) + 2 + rh + rh // 2)  # STL...
+            if opened is not None:
+                menu_row("STL...", opened)
                 button = panel_button("save", mark)
 
                 if button:
@@ -1335,7 +1329,7 @@ def main():
                   "Export, STL did not write the scene's seven objects as a binary STL: %r" % got)
 
             mark = len(guest.seen)
-            dots_row(5)
+            dots_row("Import...")
             import_row(6, mark)
             got = said("cafesa3d: imported ", mark, 60) or ""
             check(got.startswith("zz-broken, 1 objects, ") and got.endswith(", 0 skipped"),
@@ -1345,7 +1339,7 @@ def main():
             # FBX translator and ufbx - a part for each material, named for it,
             # nothing skipped.
             mark = len(guest.seen)
-            dots_row(5)
+            dots_row("Import...")
             import_row(7, mark)
             got = said("cafesa3d: imported ", mark, 60) or ""
             check(got.startswith("zz-monkey, 7 objects, ") and got.endswith(", 0 skipped"),

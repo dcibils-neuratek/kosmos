@@ -878,14 +878,23 @@ end
 local function draw_header(s)
   -- Left of the three: the header is the title bar (one chrome, 7 October).
   local right = W - L.lights_in - ((win and win.lights and win.lights.w) or 68) - L.head_edge
-  local cy = (HEAD - 1 - 31) // 2
+  local cy, iy = (HEAD - 1 - 31) // 2, (HEAD - 1 - 26) // 2
 
-  -- From the right: the dots, Render, the shading.
-  local more = control("more", right - 26, (HEAD - 1 - 26) // 2, 26, 26)
-  local keys_w = 12 + gfx.measure("Keys") + 12
-  local keysb = control("keys", more.x - L.head_gap - keys_w, cy, keys_w, 31)
-  local render_w = pk.button_width("Render") + 4
-  local render = control("render", keysb.x - L.head_gap - render_w, cy, render_w, 31)
+  --
+  -- **The tools as icons in groups** (`hig.md` 3.3 and 17; `docs/cafesa3d.html`,
+  -- redrawn 4 December 2026): Add and Duplicate; the shading; Script and
+  -- Keys; then Render, the one with a word, and the dots. When the subject
+  -- and the tools do not both fit, the groups fold into the dots from the
+  -- right, Script and Keys first - every one of them is in the dots' menu.
+  -- The groups are in `controls.groups`, a table, because this chunk is at
+  -- Lua's limit of locals.
+  --
+  controls.groups = controls.groups or { { "add", "duplicate" }, { "script", "keys" } }
+
+  local G = controls.groups
+  local more = control("more", right - 26, iy, 26, 26)
+  local render_w = pk.button_width("Render")
+  local render = control("render", more.x - L.head_gap - render_w, cy, render_w, 31)
 
   local shade_parts = {
     { name = "wire", text = "Wireframe", on = shading == "wire",
@@ -899,67 +908,80 @@ local function draw_header(s)
     { name = "rendered", text = "Rendered", on = shading == "rendered",
       dot = function(s2, x, y) s2:disc(x + 6, y + 6, 6, 0xffe0a84a, true) end },
   }
-  local shade_w = 0
+  local shade_w = 2
 
   for _, p in ipairs(shade_parts) do
     shade_w = shade_w + gfx.measure(p.text) + 22 + 19
   end
 
-  local shade_x = render.x - 8 - shade_w - 2
-  local title_end = pk.header(s, 0, 0, W, "Cafesa3D", FILE.name, shade_x)
+  -- 12, a rule, 12 between groups; L.head_gap between two tools of one.
+  local RULE = 25
+  local function group_w(g) return #g * 26 + (#g - 1) * L.head_gap end
+  local least = L.head_in + gfx.measure("Cafesa3D", "title") + 8 + 60
+  local kept = #G
+  local function need()
+    local n = shade_w + L.head_gap
 
-  local x = title_end + 18
+    if kept >= 1 then n = n + group_w(G[1]) + RULE end
+    if kept >= 2 then n = n + RULE + group_w(G[2]) end
 
-  -- Add. The keys are on the Keys sheet, not on the buttons
-  -- (`docs/uireview.md`, rule 7).
-  local add_w = pk.button_width("Add") + 22
-  local addb = control("add", x, cy, add_w, 31)
-
-  pk.button(s, { x = addb.x, y = addb.y, w = addb.w, text = "", pressed = addb.pressed })
-  line(s, addb.x + 13, addb.y + 15.5, addb.x + 22, addb.y + 15.5, theme.text)
-  line(s, addb.x + 17.5, addb.y + 11, addb.x + 17.5, addb.y + 20, theme.text)
-  s:text(addb.x + 29, addb.y + (31 - gfx.height()) // 2, "Add", theme.text, nil, "ui")
-
-  -- Duplicate (`roadmap.md` 4l, 5h): Diego, "both" - here, and in the
-  -- selection's menu. Dim while nothing is selected.
-  local dup_w = 12 + gfx.measure("Duplicate") + 12
-  local db = control("duplicate", addb.x + addb.w + 6, cy, dup_w, 31)
-
-  pk.button(s, { x = db.x, y = db.y, w = db.w, text = "", pressed = db.pressed })
-  s:text(db.x + 12, db.y + (31 - gfx.height()) // 2, "Duplicate",
-         selected and theme.text or theme.text_dim, nil, "ui")
-
-  -- Script, lit while the panel is open.
-  local script_w = 12 + gfx.measure("Script") + 12
-  local sb = control("script", db.x + db.w + 6, cy, script_w, 31)
-
-  if SCRIPT.open then
-    s:fill_round(sb.x, sb.y, sb.w, 31, theme.mix(theme.sunken, theme.accent, 120), 7)
-    s:frame_round(sb.x, sb.y, sb.w, 31, theme.mix(theme.line_soft, theme.accent, 300), 7)
-  else
-    pk.button(s, { x = sb.x, y = sb.y, w = sb.w, text = "", pressed = sb.pressed })
+    return n
   end
 
-  s:text(sb.x + 12, sb.y + (31 - gfx.height()) // 2, "Script",
-         SCRIPT.open and theme.accent or theme.text, nil, "ui")
+  while kept > 0 and render.x - need() < least do kept = kept - 1 end
 
-  segmented(s, shade_x, (HEAD - 1 - 31) // 2, shade_parts)
+  local folded = {}
+
+  for k = kept + 1, #G do
+    for _, name in ipairs(G[k]) do
+      folded[name] = true
+      control(name, -1000, iy, 0, 0)
+    end
+  end
+
+  controls.folded = folded
+
+  local start = render.x - need()
+  pk.header(s, 0, 0, W, "Cafesa3D", FILE.name, start)
+
+  local lit = theme.mix(theme.sunken, theme.accent, 120)
+  local ICON = { add = "plus", duplicate = "copy", script = "terminal", keys = "keyboard" }
+
+  local function tools(g, x)
+    for n, name in ipairs(g) do
+      local b = control(name, x, iy, 26, 26)
+      local on = (name == "script" and SCRIPT.open) or (name == "keys" and KEYS.open)
+
+      b.icon = ICON[name]
+      b.disabled = name == "duplicate" and not selected
+
+      if on then s:fill_round(b.x, b.y, 26, 26, lit, 6) end
+
+      pk.iconbutton(s, { x = b.x, y = b.y, icon = b.icon, disabled = b.disabled,
+                         pressed = b.pressed or on })
+      x = x + 26 + (n < #g and L.head_gap or 0)
+    end
+
+    return x
+  end
+
+  local function rule(x)
+    s:fill(x + 12, (HEAD - 1 - 18) // 2, 1, 18, theme.line_soft)
+    return x + RULE
+  end
+
+  local x = start
+
+  if kept >= 1 then x = rule(tools(G[1], x)) end
+
+  segmented(s, x, cy, shade_parts)
+  x = x + shade_w
+
+  if kept >= 2 then x = tools(G[2], rule(x)) end
 
   -- Render, the verb, filled.
-  s:fill_round(render.x, render.y, render.w, 31,
-               render.pressed and theme.lift(theme.accent, -24) or theme.accent, 7)
-  s:text(render.x + 12, render.y + (31 - gfx.height()) // 2, "Render",
-         theme.text_on, nil, "ui")
-
-  -- Keys, lit while the sheet is open.
-  if KEYS.open then
-    s:fill_round(keysb.x, keysb.y, keysb.w, 31, theme.mix(theme.sunken, theme.accent, 120), 7)
-  else
-    pk.button(s, { x = keysb.x, y = keysb.y, w = keysb.w, text = "", pressed = keysb.pressed })
-  end
-
-  s:text(keysb.x + 12, keysb.y + (31 - gfx.height()) // 2, "Keys",
-         KEYS.open and theme.accent or theme.text, nil, "ui")
+  pk.button(s, { x = render.x, y = render.y, w = render.w, text = "Render", go = true,
+                 pressed = render.pressed })
 
   pk.iconbutton(s, { x = more.x, y = more.y, icon = "more" })
 end
@@ -4145,7 +4167,7 @@ function TUTORIAL.open()
 end
 
 -- The dots: opening a sample, the tutorial, and what comes later.
-local function more_menu(x, y)
+local function more_menu()
   local samples = {}
 
   for _, s_ in ipairs(SAMPLES) do
@@ -4162,18 +4184,41 @@ local function more_menu(x, y)
 
   if #exports == 0 then exports[1] = { text = "No translators", disabled = true } end
 
-  local m = win:open_menu((win.origin_x or 0) + x, (win.origin_y or 0) + y, {
-    { text = "Open a sample", submenu = samples },
-    { text = "Tutorial", on_choose = TUTORIAL.open },
-    { text = FULL.on and "Leave Full Screen" or "Full Screen",
-      on_choose = function() FULL.toggle() end },
-    { separator = true },
-    { text = "Open...", on_choose = FILE.open },
+  local adds = {}
+
+  for _, a in ipairs(ADDABLE) do
+    if a.kind then adds[#adds + 1] = { text = a.text, on_choose = function() add_primitive(a) end } end
+  end
+
+  adds[#adds + 1] = { text = "Point Light", on_choose = add_light }
+
+  local items = {
+    { heading = true, text = "File" },
+    { text = "Open...", hint = "Ctrl O", on_choose = FILE.open },
+    { text = "Open a Sample", submenu = samples },
     { text = "Import...", on_choose = FILE.import },
-    { text = "Save", on_choose = FILE.save },
+    { text = "Save", hint = "Ctrl S", on_choose = FILE.save },
     { text = "Save As...", on_choose = FILE.save_as },
     { text = "Export", submenu = exports },
-  })
+    { heading = true, text = "Object" },
+    { text = "Add", hint = "Shift A", submenu = adds },
+    { text = "Duplicate", hint = "Shift D", disabled = not selected,
+      on_choose = function() if duplicate_selected() then KEYS.begin("grab") end end },
+    { text = "Delete", hint = "Delete", disabled = not selected, on_choose = delete_selected },
+    { heading = true, text = "View" },
+    { text = "Wireframe", mark = shading == "wire", on_choose = function() set_shading("wire") end },
+    { text = "Solid", mark = shading == "solid", on_choose = function() set_shading("solid") end },
+    { text = "Rendered", mark = shading == "rendered", on_choose = function() set_shading("rendered") end },
+    { text = "Script", mark = SCRIPT.open, on_choose = function() SCRIPT.toggle() end },
+    { text = "Keys", hint = "?", mark = KEYS.open, on_choose = function() KEYS.toggle() end },
+    { text = "Full Screen", hint = "F11", mark = FULL.on, on_choose = function() FULL.toggle() end },
+    { heading = true, text = "Render" },
+    { text = "Render", hint = "F12", on_choose = function() final.open() end },
+    { foot = "left", text = "Help", line = "help", on_choose = TUTORIAL.open },
+    ui.shortcuts_foot(),
+  }
+
+  local m = win:open_app_menu(controls.more, items)
 
   if m then
     print(("cafesa3d: more menu at %d,%d, %d wide, rows of %d"):format(m.x, m.y, m.w, m.row))
@@ -4285,6 +4330,9 @@ local function begin(op)
   print(("cafesa3d: %s %s"):format(OPS[op]:lower(), t.name))
   return true
 end
+
+-- The dots' Duplicate grabs as Shift D does; the menu is made above this.
+KEYS.begin = begin
 
 -- The selection as the pointer at `x, y` (or the number typed) says.
 local function apply_modal(x, y)
@@ -4573,7 +4621,7 @@ local function press(x, y)
   end
 
   if inside(controls.add, x, y) then add_menu(controls.add.x, HEAD) return true end
-  if inside(controls.more, x, y) then more_menu(controls.more.x + 26 - 190, HEAD) return true end
+  if inside(controls.more, x, y) then more_menu() return true end
 
   for _, way in ipairs({ "wire", "solid", "rendered" }) do
     if inside(controls[way], x, y) then

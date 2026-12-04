@@ -510,6 +510,14 @@ row too: Reader's Page Down and Page Up, Shortcuts' Add a Shortcut.
 Linux. They follow the layout; Mail's eleven tools are grouped with
 folding (3.3); Linux's ⋮ is wired to a menu.
 
+**Cafesa3D**: built to this on 4 December 2026 (0.12.239), its drawing
+`docs/cafesa3d.html` redrawn first. Its tools had words - Add, Duplicate,
+Script, Keys. They are icons in two groups now, Add and Duplicate before
+the shading and Script and Keys after it, with Render the one word and ⋮
+last; the groups fold into ⋮ from the right as the window narrows. ⋮ holds
+every command in File, Object, View and Render, with Help (the tutorial)
+and Shortcuts at its foot.
+
 **Mail**: built to this on 4 December 2026 (0.12.234), its drawing
 `docs/mailrework.html` redrawn first ("The header as the window
 narrows"). The search left the top of the list for the header, at the

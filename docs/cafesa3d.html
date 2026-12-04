@@ -83,6 +83,11 @@
   .btn.primary kbd { color: #cfdaf7; }
   .ico { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--w-dim); flex: none; }
   .ico svg { width: 15px; height: 15px; }
+  .ib { width: 26px; height: 26px; border: 0; background: transparent; border-radius: 6px; color: var(--w-dim);
+        display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; cursor: pointer; }
+  .ib:hover { background: rgba(0,0,0,.05); }
+  .ib svg { width: 15px; height: 15px; }
+  .hgap { width: 1px; height: 18px; background: var(--w-line); margin: 0 6px; flex: none; }
   .seg { display: inline-flex; border: 1px solid var(--w-line); border-radius: 7px; overflow: hidden; flex: none; background: #fff; }
   .seg button { height: 29px; border: 0; background: transparent; padding: 0 11px; font: inherit; font-size: 12.5px;
                 color: var(--w-ink); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
@@ -230,9 +235,14 @@ is selected &mdash; its place, its size, its material.</p>
       <div class="seg" role="group" aria-label="Mode">
         <button type="button" class="on">Object</button><button type="button" disabled title="Edit mode: version 1.5">Edit</button>
       </div>
-      <button type="button" class="btn" id="addbtn" aria-haspopup="menu" aria-expanded="false">
-        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1.5v9M1.5 6h9"/></svg>Add <kbd>&#8679;A</kbd></button>
       <span class="sp"></span>
+      <!-- The tools as icons in groups, folding into the dots from the
+           right as the window narrows (hig.md 3.3 and 17; redrawn 4
+           December 2026). Only Render, the go button, has a word. -->
+      <button type="button" class="ib" id="addbtn" title="Add" aria-haspopup="menu" aria-expanded="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg></button>
+      <button type="button" class="ib" title="Duplicate"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M5.5 5.5V4a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 13.5 4v5A1.5 1.5 0 0 1 12 10.5h-1.5"/></svg></button>
+      <span class="hgap"></span>
       <div class="seg" role="group" aria-label="Shading" id="shading">
         <button type="button" data-shade="wire" title="Wireframe">
           <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="7" cy="7" r="5.5"/><ellipse cx="7" cy="7" rx="2.3" ry="5.5"/><path d="M1.5 7h11"/></svg>Wireframe</button>
@@ -241,7 +251,10 @@ is selected &mdash; its place, its size, its material.</p>
         <button type="button" data-shade="render" title="Rendered">
           <svg viewBox="0 0 14 14"><defs><radialGradient id="rg" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#e0a84a"/><stop offset="1" stop-color="#6b4712"/></radialGradient></defs><circle cx="7" cy="7" r="5.5" fill="url(#rg)"/></svg>Rendered</button>
       </div>
-      <button type="button" class="btn primary" id="f12btn">Render <kbd>F12</kbd></button>
+      <span class="hgap"></span>
+      <button type="button" class="ib" title="Script"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 4.5l3.5 3.5L3 11.5M8 12h5"/></svg></button>
+      <button type="button" class="ib" title="Keys"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4 6.5h1M7 6.5h1M10 6.5h2M4 9.5h8"/></svg></button>
+      <button type="button" class="btn primary" id="f12btn">Render</button>
       <span class="ico"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3.5" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="12.5" r="1.3"/></svg></span>
     </div>
     <div class="layout">
