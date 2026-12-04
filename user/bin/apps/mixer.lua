@@ -359,6 +359,46 @@ local function chooser()
   }
 end
 
+local function test_tone()
+  fs.send("/Running/wm", { type = "launch", program = "beep", args = "440 3000" })
+end
+
+--
+-- **The three dots** (`docs/dots.html`): the tone, the master's mute -
+-- ticked while muted - and one Output row a device, the one playing
+-- ticked, as the chooser in the Output card.
+--
+local dots = ui.dots(function()
+  local quiet = (fmt.period == 0) or nil
+  local now = playing_device()
+  local items = {
+    { heading = true, text = "Sound" },
+    { text = "Test Tone", line = "sound", disabled = quiet, on_choose = test_tone },
+    { text = "Mute", mark = master_muted, disabled = quiet,
+      on_choose = function() set_muted("master", not master_muted) end },
+  }
+
+  if #devices > 0 then
+    items[#items + 1] = { heading = true, text = "Output" }
+
+    for _, d in ipairs(devices) do
+      items[#items + 1] = {
+        text = d.name, mark = (now ~= nil and now.name == d.name),
+        on_choose = function()
+          local list, said = audio.choose(d.name)
+
+          if list then devices, chosen = list, said end
+          print(("mixer: chose %s; playing on %s"):format(d.name,
+                (playing_device() or {}).name or "nothing"))
+        end,
+      }
+    end
+  end
+
+  items[#items + 1] = ui.shortcuts_foot()
+  return items
+end)
+
 local header = ui.header{
   x = 0, y = 0, w = W, title = "Mixer",
   sub = (fmt.period == 0) and "no sound device"
@@ -383,10 +423,8 @@ local header = ui.header{
     -- is meant to be showing.
     --
     ui.button{ text = "Test Tone", hidden = (fmt.period == 0),
-               on_click = function()
-                 fs.send("/Running/wm", { type = "launch", program = "beep",
-                                      args = "440 3000" })
-               end },
+               on_click = function() test_tone() end },
+    dots,
   },
   title_bar = true,
 }

@@ -4192,6 +4192,33 @@ function ui.iconbutton(spec)
   return v
 end
 
+--
+-- **The three dots** (`hig.md` 4): the icon button last in a header,
+-- opening the application's menu under it. `items` is a function, called
+-- each time it opens, so a tick or a dimmed row says the state of that
+-- moment; it is published as `menu/more/<item>` (`window:controls`).
+--
+function ui.dots(items)
+  local b = ui.iconbutton{ icon = "more", name = "more", menu = items }
+
+  b.on_click = function(self)
+    if self.window then self.window:open_app_menu(self, items()) end
+  end
+
+  return b
+end
+
+--
+-- **The footer every menu without Help or Settings has** (`hig.md` 4.2):
+-- Shortcuts, at the right, opening the Shortcuts window.
+--
+function ui.shortcuts_foot()
+  return { foot = "right", text = "Shortcuts", line = "keyboard",
+           on_choose = function()
+             fs.send("/Running/wm", { type = "launch", program = "shortcuts", wait = false })
+           end }
+end
+
 --------------------------------------------------------------------------
 -- Tabs.
 --

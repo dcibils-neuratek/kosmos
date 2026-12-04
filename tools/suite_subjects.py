@@ -279,7 +279,7 @@ suite("x86-glass", "core",
        "files:tools/run_gallery.py", "files:assets/wallpapers/*"],
       "run_glass.py: Liquid Glass's wallpaper glass, frosted dock, banner and window, lit rim")
 suite("x86-menus", "core", [WM, SHELL, "app:pdfview"],
-      "run_menus.py: menus in the window under Astra, the PDF viewer's File opened in its header")
+      "run_menus.py: menus in the window under Astra, the PDF viewer's three dots opened in its header")
 suite("x86-deskdrive", "core", [WM, SHELL, "app:tracker", "lib:iconlayout.lua"],
       "run_deskdrive.py: Astra's desktop arrangement, and the Drive opened in a Tracker window")
 suite("x86-magnet", "core", [WM, "app:tracker", "app:preferences", "lib:prefs.lua", "files:hal/pc/i8042*"],
@@ -596,6 +596,12 @@ suite("x86-scheduler", "app", ["app:scheduler", "lib:scheduling.lua", "files:ker
 suite("x86-gpu", "core", ["program:gpustat", "program:gpu", "lib:gpu.lua",
                             "program:rendering", "lib:rendering.lua", "driver:display/intelgpu"],
       "run_gpu.py: gpustat, the gpu programs, contexts, the desktop's label and rendering modes with no Intel GPU")
+suite("x86-dots", "app", ["app:passwords", "app:shortcuts", "app:bluetooth", "app:launcheredit",
+                          "app:reader", "app:machine", "app:mixer", "app:scheduler",
+                          "app:sandboxes", "app:preferences", "app:servers", "app:fractal",
+                          "lib:automate.lua"],
+      "run_dots.py: the three dots in twelve windows, each one's own row and Shortcuts, "
+      "and This Machine's Full Report pressed from them")
 suite("x86-machine", "app", ["app:machine", "lib:devices.lua", "lib:hardware.lua", "server:devices",
                              "app:deskbar", "files:hal/pc/pci.c"],
       "run_machine.py: This Machine's cards, By connection, No driver; the Deskbar's USB indicator")

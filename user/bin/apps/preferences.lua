@@ -199,8 +199,13 @@ end
 -- then, which is why it is a view of its own now: the three need a header
 -- to leave room in, and its empty band is what moves the window.
 --
+-- The three dots (`docs/dots.html`): their rows made below, with the
+-- sidebar they follow.
+local dots_items
+local dots = ui.dots(function() return dots_items() end)
+
 local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "",
-                          title_bar = true }
+                          right = { dots }, title_bar = true }
 
 function page:draw(g)
   local x, width = column(self.w)
@@ -290,7 +295,8 @@ end
 -- The list starts 2 below the header, and its column is the sidebar's
 -- width less the rule - which is where the drawing's rows sit.
 --
-local side = ui.sidebar{
+local side
+side = ui.sidebar{
   x = 0, y = HEAD + 2, w = SIDE - 1, h = H - HEAD - 2,
   items = items, selected = showing,
   on_select = function(_, id)
@@ -298,6 +304,35 @@ local side = ui.sidebar{
     rebuild()
   end,
 }
+
+--
+-- **The three dots** (`docs/dots.html`): the pages, as the sidebar - the
+-- five used most in the menu itself and the rest under More - the one
+-- shown ticked.
+--
+local MOST = { appearance = true, wallpaper = true, displays = true, sound = true,
+               network = true }
+
+function dots_items()
+  local function page_row(c)
+    return { text = c.name, line = c.icon, mark = (showing == c.id), on_choose = function()
+      showing, scroll = c.id, 0
+      if side then side.selected = c.id end
+      rebuild()
+    end }
+  end
+
+  local items, more = { { heading = true, text = "Show" } }, {}
+
+  for _, c in ipairs(settings.CATEGORIES) do
+    if MOST[c.id] then items[#items + 1] = page_row(c) else more[#more + 1] = page_row(c) end
+  end
+
+  items[#items + 1] = { text = "More", submenu = more }
+  items[#items + 1] = ui.shortcuts_foot()
+  return items
+end
+
 
 -- The sidebar's own ground, under the list and the header both, down to the
 -- bottom of the window.

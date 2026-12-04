@@ -173,9 +173,33 @@ local reset = ui.button{ text = "Reset", on_click = function()
   changed()
 end }
 
+--
+-- **The three dots** (`docs/dots.html`): which picture, as the segments,
+-- the GPU's dimmed where there is none; the code, ticked while shown; and
+-- Reset.
+--
+local dots = ui.dots(function()
+  local function draw_on(i)
+    seg.on = i
+    seg.on_change(seg, i)
+  end
+
+  return {
+    { heading = true, text = "Draw" },
+    { text = "On the GPU", mark = mode == "gpu", disabled = (not gpu_surface) or nil,
+      on_choose = function() draw_on(1) end },
+    { text = "On the Processor", mark = mode ~= "gpu", on_choose = function() draw_on(2) end },
+    { heading = true, text = "View" },
+    { text = "Show Code", mark = showing_kernel,
+      on_choose = function() kernel_button.on_click(kernel_button) end },
+    { text = "Reset", line = "reload", on_choose = function() reset.on_click(reset) end },
+    ui.shortcuts_foot(),
+  }
+end)
+
 win:add(ui.header{ x = 0, y = 0, w = W, title = "GPU Fractal",
                    sub = ("Mandelbrot \u{b7} %d \u{d7} %d"):format(VW, VH),
-                   right = { seg, kernel_button, reset }, title_bar = true })
+                   right = { seg, kernel_button, reset, dots }, title_bar = true })
 
 -- The picture, whoever computed it, and how long that took.
 picture_view = ui.view{ x = 0, y = L.head, w = VW, h = VH }

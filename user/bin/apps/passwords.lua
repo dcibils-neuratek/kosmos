@@ -199,8 +199,12 @@ local SORT_CHOICES = {}
 for _, name in ipairs(SORTS) do SORT_CHOICES[#SORT_CHOICES + 1] = { name, name } end
 
 local sort = ui.dropdown{ choices = SORT_CHOICES, value = order }
+-- The three dots (`docs/dots.html`), their rows made below, once the
+-- entry's buttons and the sort exist.
+local dots_items
+local dots = ui.dots(function() return dots_items() end)
 local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "All",
-                          title_bar = true, right = { search, sort } }
+                          title_bar = true, right = { search, sort, dots } }
 
 local list = ui.view{ x = SIDE, y = L.head, w = LISTW, h = H - L.head - FOOT,
                       follow = { "left", "top", "bottom" } }
@@ -544,6 +548,38 @@ sort.on_change = function(_, value)
   filter()
   refresh_detail()
   said_order("sorted by " .. value:lower())
+end
+
+--
+-- **The three dots**: the chosen entry's buttons - dimmed with none chosen,
+-- Show for a kind never shown - and the sort, the one in force ticked.
+-- Delete's key is the list's.
+--
+function dots_items()
+  local e = chosen_entry()
+  local none = (e == nil) or nil
+  local shown_now = e and revealed and revealed.id == e.id
+  local items = {
+    { heading = true, text = "Password" },
+    { text = shown_now and "Hide Password" or "Show Password", line = "key",
+      disabled = (none or (e and NEVER_SHOWN[e.kind])) or nil,
+      on_choose = function() show.on_click(show) end },
+    { text = "Sign In Again\u{2026}", disabled = none,
+      on_choose = function() again.on_click(again) end },
+    { text = "Delete\u{2026}", line = "trash", hint = "Delete", disabled = none,
+      on_choose = function() ask_delete() end },
+    { heading = true, text = "Sort" },
+  }
+
+  for _, name in ipairs(SORTS) do
+    items[#items + 1] = { text = name, mark = (order == name), on_choose = function()
+      sort.value = name
+      sort.on_change(sort, name)
+    end }
+  end
+
+  items[#items + 1] = ui.shortcuts_foot()
+  return items
 end
 
 function list:mouse(action, x, y)

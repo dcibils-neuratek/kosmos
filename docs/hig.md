@@ -452,7 +452,13 @@ on the other side of ⋮; System Monitor's legends are in the header.
 
 **One row, no ⋮** (13): Passwords, Shortcuts, Bluetooth, Launcher Editor,
 Reader, This Machine, Mixer, Scheduler, Sandboxes, Preferences, Servers,
-GPU Fractal, Video's empty window. Each gets ⋮ with its commands.
+GPU Fractal, Video's empty window. Each gets ⋮ with its commands. The
+menus are drawn in `docs/dots.html` (4 December 2026), from a survey of
+every command each window has; Video's empty window got its ⋮ in
+0.12.232, and the other twelve in 0.12.233, built to that page. The kit
+supplies the button, `ui.dots(items)`, and the footer, `ui.shortcuts_foot()`,
+so no window builds either itself. Commands that had only a key now have a
+row too: Reader's Page Down and Page Up, Shortcuts' Add a Shortcut.
 
 **A second row** (5):
 - **The IDE**: a 64-high tool row and three tab strips. Its tools go into

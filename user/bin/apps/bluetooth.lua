@@ -121,8 +121,53 @@ local switch = ui.switch{ on = state and state.on or false }
 local onoff = ui.label{ text = (state and state.on) and "On" or "Off",
                         color = "text_dim", role = "ui", w = 30 }
 
+-- A device let go: painted now, told after. The row's menu and the dots'.
+local function disconnect(d)
+  d.connected = false
+  win:paint()
+  local s, bad = bt.disconnect(d.address)
+  print(("bluetooth: disconnected %s%s"):format(d.address,
+        s and "" or (" - " .. tostring(bad))))
+end
+
+--
+-- **The three dots** (`docs/dots.html`): the switch as words, then one
+-- Disconnect for each device connected and one Forget for each known.
+--
+local dots = ui.dots(function()
+  local on = switch.on
+  local items = {
+    { heading = true, text = "Bluetooth" },
+    { text = on and "Turn Bluetooth Off" or "Turn Bluetooth On",
+      disabled = not (state and state.present) or nil, on_choose = function()
+        switch.on = not on
+        switch.on_change(switch, not on)
+      end },
+  }
+  local list = mine()
+
+  if #list > 0 then
+    items[#items + 1] = { heading = true, text = "Devices" }
+
+    for _, d in ipairs(list) do
+      if d.connected and on then
+        items[#items + 1] = { text = "Disconnect " .. name_of(d),
+                              on_choose = function() disconnect(d) end }
+      end
+    end
+
+    for _, d in ipairs(list) do
+      items[#items + 1] = { text = "Forget " .. name_of(d) .. "\u{2026}",
+                            on_choose = function() ask_forget(d) end }
+    end
+  end
+
+  items[#items + 1] = ui.shortcuts_foot()
+  return items
+end)
+
 local header = ui.header{ x = 0, y = 0, w = W, title = "Bluetooth",
-                          right = { onoff, switch }, title_bar = true }
+                          right = { onoff, switch, dots }, title_bar = true }
 
 -- Painted at the click from what the switch now says, and told after.
 switch.on_change = function(_, on)
@@ -237,13 +282,7 @@ local mine_view = ui.view{
         win:open_menu(win.origin_x + self.x + self.w - 150,
                       win.origin_y + self.y + h.y + ROW - 6, {
           { text = "Disconnect", disabled = not d.connected,
-            on_choose = function()
-              d.connected = false          -- painted now, told after
-              win:paint()
-              local s, bad = bt.disconnect(d.address)
-              print(("bluetooth: disconnected %s%s"):format(d.address,
-                    s and "" or (" - " .. tostring(bad))))
-            end },
+            on_choose = function() disconnect(d) end },
           { text = "Forget\u{2026}", on_choose = function() ask_forget(d) end },
         })
         return true

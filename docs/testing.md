@@ -47706,3 +47706,34 @@ H3's sixth application, and the last menu bar. Its drawing,
   0.12.229-0.12.231. The viewer said where its dots are only once a
   document was open, and the suite opens none, so it says them always now,
   the controls that are not there as 0,0.
+
+## 18.1138 The three dots in twelve windows
+
+`hig.md` 17's "One row, no ⋮": Passwords, Shortcuts, Bluetooth, Launcher
+Editor, Reader, This Machine, Mixer, Scheduler, Sandboxes, Preferences,
+Servers and GPU Fractal. Their menus were drawn first on one page,
+`docs/dots.html`, from a survey of every command each window has.
+
+- **One door in the kit.** `ui.dots(items)` is the icon button, opening
+  the application's menu under it, with `items` called each time it opens,
+  so a tick or a dimmed row is the moment's. `ui.shortcuts_foot()` is the
+  footer every menu without Help or Settings has. Chat and the rest built
+  both by hand.
+- **Every command, the key-only ones too.** Reader's Page Down and Page Up
+  had only the arrows; Shortcuts' Add a Shortcut only Control-N. The
+  choices in force are ticked: Passwords' sort, This Machine's view and
+  arrangement, the Mixer's output, Scheduler's mode and turn, the page
+  Sandboxes, Preferences and Servers show, GPU Fractal's processor.
+- **A trap avoided.** A menu's rows reaching a local declared further
+  down the file would have set a global instead (Preferences' `scroll`
+  and `rebuild`). Those windows declare the rows' function first and fill
+  it in below, and a listing of every global each file touches, before
+  and after, came out the same.
+- **`x86-dots`, new.** Four of the twelve had no suite. It writes a script
+  that the desktop starts, and the script opens each window through
+  `automate.lua`, reads its published `menu/more/<row>` and checks a row of
+  its own and Shortcuts at the foot; it presses This Machine's Full Report
+  from the dots and reads it back ticked: 24 checks. Two things on the way:
+  a line at the prompt is shorter than the script, so it is typed in
+  pieces; and the script's own words come back as the echo, so only whole
+  lines it printed are read.

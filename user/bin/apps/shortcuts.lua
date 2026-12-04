@@ -346,9 +346,24 @@ local search = ui.field{ w = 340, text = "", hint = "Search every shortcut", ico
                            if main then main.top = 0 end
                          end }
 
+--
+-- **The three dots** (`docs/dots.html`): Add a Shortcut - Control-N's, with
+-- no button - and the cheat sheet. No footer: Shortcuts would open this.
+--
+local open_sheet                       -- made below, with the sheet
+local dots = ui.dots(function()
+  return {
+    { heading = true, text = "Shortcuts" },
+    { text = "Add a Shortcut\u{2026}", line = "plus", hint = "Ctrl-N",
+      on_choose = function() open_sheet() end },
+    { text = "Print a Cheat Sheet\u{2026}", line = "export",
+      on_choose = function() if win.cheat_sheet then win.cheat_sheet() end end },
+  }
+end)
+
 local header = ui.header{ x = 0, y = 0, w = W, title = "Shortcuts",
-                          left = { mark }, after = { search }, title_bar = true,
-                          window = win }
+                          left = { mark }, after = { search }, right = { dots },
+                          title_bar = true, window = win }
 
 local side = ui.sidebar{ x = 0, y = L.head + 10, w = SIDE_W, h = H - L.head - 10,
                          filled = true, follow = { "left", "top", "bottom" },
@@ -629,7 +644,7 @@ end
 
 local ACTIONS_WORDS = {}           -- the system's things a shortcut can do
 
-local function open_sheet()
+function open_sheet()
   if sheet then return end
 
   stop_editing()

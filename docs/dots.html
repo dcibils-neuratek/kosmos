@@ -1,0 +1,138 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The three dots for the twelve applications that had one header row and no
+  menu (`docs/hig.md` 17, "One row, no ⋮"). Drawn on 4 December 2026,
+  before any of it is built, from a survey of every command each one has:
+  the guidelines say the menu holds all of them (4.2), so a person who
+  cannot find a button can always find the command.
+-->
+<title>Three dots for twelve windows</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --a-win: #1f2430; --a-raised: #262c39; --a-sunken: #171b23; --a-line: #333b4a; --a-ink: #e9ecf1;
+  --a-dim: #9aa3b2; --a-accent: #4f8cff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 28px; max-width: 78ch; }
+code { font-family: var(--mono); font-size: 13px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 30px 26px; }
+.app h2 { font-family: var(--display); font-size: 19px; margin: 0 0 4px; }
+.app p { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+
+.head { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 12px 0 16px; background: var(--a-sunken);
+        border: 1px solid var(--a-line); border-radius: 12px 12px 0 0; color: var(--a-ink); font-size: 13px; }
+.head .t { font-weight: 600; font-size: 14px; white-space: nowrap; }
+.head .grow { flex: 1; }
+.head .ctl { color: var(--a-dim); border: 1px solid var(--a-line); border-radius: 6px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.ib { width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--a-ink); background: var(--a-raised); flex: none; }
+.ib svg { width: 15px; height: 15px; }
+.lights { display: inline-flex; gap: 6px; margin-left: 8px; flex: none; }
+.lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+
+.amenu { background: #2b3242; border: 1px solid #424b5d; border-radius: 10px; padding: 8px; width: 300px; margin: 6px 0 0 auto;
+         font-size: 12.5px; color: var(--a-ink); box-shadow: 0 14px 30px rgba(0,0,0,.25); }
+.amenu .h { font-weight: 600; padding: 6px 8px 4px; }
+.amenu .g { background: #333b4d; border-radius: 8px; }
+.amenu .r { display: flex; align-items: center; height: 30px; padding: 0 10px 0 30px; border-radius: 7px; position: relative; }
+.amenu .r.on::before { content: "✓"; position: absolute; left: 11px; color: var(--a-ink); }
+.amenu .r.dim { color: #7c8597; }
+.amenu .r kbd { margin-left: auto; color: var(--a-dim); font-family: var(--body); }
+.amenu .r .more { margin-left: auto; color: var(--a-dim); }
+.amenu .foot2 { display: flex; justify-content: space-between; padding: 8px 8px 2px; color: var(--a-accent); }
+.box { max-width: 380px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>The three dots, for twelve windows</h1>
+<p class="sub">Twelve applications have one header row and no menu (<code>hig.md</code> 17). Each gets ⋮ last in its header, holding every command it has, including the ones that are also buttons. A tick marks the choice in force. The footer is Help where there are pages and Shortcuts otherwise. Drawn on 4 December 2026, before it is built.</p>
+<div class="grid" id="grid"></div>
+</div>
+
+<script>
+const DOTS = '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="19" r="1.8" fill="currentColor"/></svg>';
+const LIGHTS = '<span class="lights"><i style="background:#3fbf4f"></i><i style="background:#f2b233"></i><i style="background:#ee5048"></i></span>';
+
+// [name, title, header controls before the dots, groups, footer left, footer right, note]
+// A row: "Name", "Name|key", "✓Name" (ticked), "-Name" (dimmed), "Name>" (submenu).
+const APPS = [
+  ["Passwords", "All", ["Search", "Last changed ▾"],
+    [["Password", ["Show Password", "Sign In Again…", "Delete…|Delete"]],
+     ["Sort", ["✓Last Changed", "Title", "Kind", "Last Used"]]],
+    "", "Shortcuts", "The Password group is for the entry chosen; with none chosen it is dimmed."],
+  ["Shortcuts", "Shortcuts", ["Search"],
+    [["Shortcuts", ["Add a Shortcut…|Ctrl-N", "Print a Cheat Sheet…"]]],
+    "", "", "No footer: it would open this window."],
+  ["Bluetooth", "Bluetooth", ["On ●"],
+    [["Bluetooth", ["Turn Bluetooth Off"]],
+     ["Devices", ["Disconnect MX Keys", "Forget MX Keys…", "Forget Pro Controller…"]]],
+    "", "Shortcuts", "One Disconnect for each device connected, and one Forget for each device known."],
+  ["Launcher Editor", "Terminal", ["Hide", "Revert", "Save"],
+    [["Launcher", ["Save", "Revert", "Hide"]]],
+    "", "Shortcuts", "Hide only for a launcher Kosmos ships."],
+  ["Reader", "notes.txt", ["Open…"],
+    [["File", ["Open…"]], ["Go", ["Page Down|Right", "Page Up|Left"]]],
+    "", "Shortcuts", ""],
+  ["This Machine", "This Machine", ["Full report"],
+    [["View", ["✓Devices", "Full Report"]], ["Arrange", ["✓By Kind", "By Connection"]],
+     ["Edit", ["-Copy Report"]]],
+    "", "Shortcuts", "Copy Report dimmed while the devices are shown."],
+  ["Mixer", "Mixer", ["Test Tone"],
+    [["Sound", ["Test Tone", "Mute"]], ["Output", ["✓Speakers", "Headphones"]]],
+    "", "Shortcuts", "Mute is the master's, ticked while muted. One Output row a device."],
+  ["Scheduler", "Scheduler", [],
+    [["Mode", ["✓Balanced", "Fair", "Game Mode>"]], ["Turn", ["4 ms", "✓12 ms", "20 ms", "40 ms", "100 ms"]]],
+    "", "Shortcuts", "Game Mode's submenu lists the windows, as its card does, and Game Mode Off."],
+  ["Sandboxes", "Sandboxes", ["?", "New Sandbox…"],
+    [["Sandbox", ["New Sandbox…", "Get Image…"]], ["Show", ["✓All", "Running", "Stopped", "Tasks"]]],
+    "Help", "Shortcuts", "Help opens How sandboxes work, as ? does."],
+  ["Preferences", "Appearance", [],
+    [["Show", ["✓Appearance", "Wallpaper & Screensaver", "Displays", "Sound", "Network", "More>"]]],
+    "", "Shortcuts", "The five used most, and the rest of the sidebar's pages in More."],
+  ["Servers", "Web", [],
+    [["Server", ["Stop Web", "✓Start with the Machine"]],
+     ["Show", ["All Servers", "✓Web", "SSH", "Telnet", "Screen Sharing", "File Sharing"]]],
+    "", "Shortcuts", "The Server group is the page shown; on All Servers it is dimmed."],
+  ["GPU Fractal", "GPU Fractal", ["GPU | Processor", "Show Code", "Reset"],
+    [["Draw", ["✓On the GPU", "On the Processor"]], ["View", ["Show Code", "Reset"]]],
+    "", "Shortcuts", ""],
+];
+
+function row(r) {
+  let cls = "r", text = r, key = "";
+  if (text.startsWith("✓")) { cls += " on"; text = text.slice(1); }
+  if (text.startsWith("-")) { cls += " dim"; text = text.slice(1); }
+  if (text.includes("|")) { [text, key] = text.split("|"); key = `<kbd>${key}</kbd>`; }
+  if (text.endsWith(">")) { text = text.slice(0, -1); key = '<span class="more">›</span>'; }
+  return `<div class="${cls}">${text.replace("&", "&amp;")}${key}</div>`;
+}
+
+document.getElementById("grid").innerHTML = APPS.map(([name, title, ctls, groups, fl, fr, note]) => `
+  <div class="app"><h2>${name}</h2><div class="box">
+    <div class="head"><span class="t">${title.replace("&", "&amp;")}</span><span class="grow"></span>
+      ${ctls.map(c => `<span class="ctl">${c}</span>`).join("")}<span class="ib">${DOTS}</span>${LIGHTS}</div>
+    <div class="amenu">${groups.map(([h, rows]) => `<div class="h">${h}</div><div class="g">${rows.map(row).join("")}</div>`).join("")}
+      ${(fl || fr) ? `<div class="foot2"><span>${fl}</span><span>${fr}</span></div>` : ""}</div>
+    ${note ? `<p>${note}</p>` : ""}</div></div>`).join("");
+</script>
+</body>
+</html>

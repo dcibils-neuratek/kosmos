@@ -180,7 +180,7 @@ end
 -- running ones ... and any can be chosen"): a menu of the applications with
 -- a window, the one that has it ticked, and "Game mode off".
 --
-function game_menu(spot)
+local function game_items()
   read_game("state")
 
   local items = {}
@@ -203,6 +203,12 @@ function game_menu(spot)
       print("scheduler: game mode off, the window manager says " .. tostring(game.state.title))
     end }
   end
+
+  return items
+end
+
+function game_menu(spot)
+  local items = game_items()
 
   print(("scheduler: game mode menu, %d application%s"):format(#game.apps, #game.apps == 1 and "" or "s"))
   win:open_menu(win.origin_x + spot.x, win.origin_y + L.head + spot.y + spot.h, items)
@@ -274,7 +280,42 @@ end
 local icon = ui.view{ x = 0, y = 0, w = 26, h = 26 }
 function icon:draw(g) g:icon(0, 0, "scheduler.png", 26) end
 
-local head = ui.header{ x = 0, y = 0, w = W, title = "Scheduler", sub = sub(), left = { icon }, title_bar = true }
+--
+-- **The three dots** (`docs/dots.html`): the modes, Game Mode's choice of
+-- window as a submenu - the card's own menu - and the turns, the ones in
+-- force ticked.
+--
+local dots = ui.dots(function()
+  local using = mode_of_policy()
+  local now_ms = info.quantum * 1000 // info.tick_hz
+  local items = { { heading = true, text = "Mode" } }
+
+  for i, m in ipairs(MODES) do
+    if m.game then
+      local games = game_items()
+
+      items[#items + 1] = { text = "Game Mode", mark = game.state.pid ~= nil,
+                            submenu = (#games > 0) and games or nil,
+                            disabled = (#games == 0) or nil }
+    else
+      items[#items + 1] = { text = m.title, mark = using == i,
+                            on_choose = function() choose_mode(i) end }
+    end
+  end
+
+  items[#items + 1] = { heading = true, text = "Turn" }
+
+  for _, ms in ipairs(TURNS_MS) do
+    items[#items + 1] = { text = ("%d ms"):format(ms), mark = ms == now_ms,
+                          on_choose = function() choose_turn(ms) end }
+  end
+
+  items[#items + 1] = ui.shortcuts_foot()
+  return items
+end)
+
+local head = ui.header{ x = 0, y = 0, w = W, title = "Scheduler", sub = sub(), left = { icon },
+                        right = { dots }, title_bar = true }
 
 win:add(head)
 

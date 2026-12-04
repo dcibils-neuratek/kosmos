@@ -333,7 +333,9 @@ it as the basis for all UX". So:
   18.1133). **Chat done in 0.12.229** (18.1134). **PDF Viewer done in 0.12.230**
   (18.1135). **The Super Nintendo done in 0.12.231** (18.1136). **Video
   done in 0.12.232** (18.1137), the last of the menu bars; next, the rest
-  of `hig.md` 17's lists, Mail first.
+  of `hig.md` 17's lists. **The twelve windows with one row and no ⋮ done
+  in 0.12.233** (18.1138), their menus drawn in `docs/dots.html`; next,
+  Mail.
 - **`x86-player` hears its tone a few hertz low**, 992 or 993 Hz for 997,
   run alone as well as in the gate, since at least 0.12.216 (`testing.md`
   18.1134). Something in Music's path drops or stretches samples, or the

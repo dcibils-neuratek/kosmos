@@ -350,8 +350,47 @@ function help_button:mouse(action, x, y)
   end)
 end
 
+--
+-- **The three dots** (`docs/dots.html`): New Sandbox and Get Image, the
+-- sidebar's groups with the one shown ticked, and Help at the foot's left,
+-- as ? opens it.
+--
+local new_sandbox                     -- made below, with its sheet
+
+local dots = ui.dots(function()
+  local items = {
+    { heading = true, text = "Sandbox" },
+    { text = "New Sandbox\u{2026}", line = "plus", on_choose = function() new_sandbox() end },
+    { text = "Get Image\u{2026}", line = "download", on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "packages", wait = false })
+        print("sandboxes: get an image")
+      end },
+    { heading = true, text = "Show" },
+  }
+
+  for _, it in ipairs({ { "all", "All" }, { "running", "Running" }, { "stopped", "Stopped" },
+                        { "tasks", "Tasks" } }) do
+    items[#items + 1] = {
+      text = it[2], mark = (group == it[1] and not helping and not watched),
+      on_choose = function()
+        group, watched, helping = it[1], nil, false
+        apply_views()
+        print("sandboxes: showing " .. it[1])
+      end,
+    }
+  end
+
+  items[#items + 1] = { foot = "left", text = "Help", on_choose = function()
+    helping, watched = true, nil
+    apply_views()
+    print("sandboxes: help")
+  end }
+  items[#items + 1] = ui.shortcuts_foot()
+  return items
+end)
+
 local head = ui.header{ x = 0, y = 0, w = W, title = "Sandboxes", sub = "", left = { head_icon },
-                        right = { help_button, new_button }, title_bar = true }
+                        right = { help_button, new_button, dots }, title_bar = true }
 
 win:add(head)
 
@@ -1498,7 +1537,7 @@ end
 
 local sheet
 
-local function new_sandbox()
+function new_sandbox()
   if sheet then return end
 
   local SW = 720

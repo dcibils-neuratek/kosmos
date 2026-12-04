@@ -171,8 +171,29 @@ function open_one()
   if chooser then chooser:run() end
 end
 
+--
+-- **The three dots** (`docs/dots.html`): Open, and the page keys - which
+-- were reachable only by the arrows - as Go.
+--
+local function page_by(c)
+  page:key(c)
+end
+
+local dots = ui.dots(function()
+  return {
+    { heading = true, text = "File" },
+    { text = "Open\u{2026}", line = "open", on_choose = function() open_one() end },
+    { heading = true, text = "Go" },
+    { text = "Page Down", hint = "Right", disabled = empty or nil,
+      on_choose = function() page_by(-3) end },
+    { text = "Page Up", hint = "Left", disabled = empty or nil,
+      on_choose = function() page_by(-4) end },
+    ui.shortcuts_foot(),
+  }
+end)
+
 header = ui.header{ x = 0, y = 0, w = W, title = "Reader", sub = "",
-                    right = { ui.button{ text = "Open\u{2026}", on_click = open_one } },
+                    right = { ui.button{ text = "Open\u{2026}", on_click = open_one }, dots },
                     title_bar = true }
 
 win:add(header)

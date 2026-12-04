@@ -577,8 +577,37 @@ local toggle
 local report_button = ui.button{ text = showing_report and "Devices" or "Full report",
                                  on_click = function() toggle() end }
 
+--
+-- **The three dots** (`docs/dots.html`): Devices or the report, how the
+-- devices are arranged, and Copy Report - dimmed while the devices are
+-- shown. Made when they open, so the ticks are the moment's.
+--
+local dots = ui.dots(function()
+  local function arrange(i)
+    view_seg.on = i
+    view_seg.on_change(view_seg, i)
+  end
+
+  return {
+    { heading = true, text = "View" },
+    { text = "Devices", mark = not showing_report,
+      on_choose = function() if showing_report then toggle() end end },
+    { text = "Full Report", mark = showing_report,
+      on_choose = function() if not showing_report then toggle() end end },
+    { heading = true, text = "Arrange" },
+    { text = "By Kind", mark = not by_tree, disabled = showing_report or nil,
+      on_choose = function() arrange(1) end },
+    { text = "By Connection", mark = by_tree, disabled = showing_report or nil,
+      on_choose = function() arrange(2) end },
+    { heading = true, text = "Edit" },
+    { text = "Copy Report", line = "copy", disabled = (not showing_report) or nil,
+      on_choose = function() copy_button.on_click(copy_button) end },
+    ui.shortcuts_foot(),
+  }
+end)
+
 win:add(ui.header{ x = 0, y = 0, w = W, title = "This Machine",
-                   right = { report_button }, title_bar = true })
+                   right = { report_button, dots }, title_bar = true })
 
 --------------------------------------------------------------------------
 -- The machine in a header: what it is, and where it came from.

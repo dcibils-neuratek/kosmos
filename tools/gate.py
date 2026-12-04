@@ -773,6 +773,9 @@ SUITES = [
     Suite("x86-desktops", ["python3", "tools/run_desktops.py", X86], x86=True),
     Suite("x86-glass", ["python3", "tools/run_glass.py", X86], x86=True),
     Suite("x86-menus", ["python3", "tools/run_menus.py", X86], x86=True),
+    # **The three dots in twelve windows** (`docs/dots.html`): each one's
+    # own row and Shortcuts read through `automate.lua`, and a row pressed.
+    Suite("x86-dots", ["python3", "tools/run_dots.py", X86], x86=True),
     Suite("x86-deskdrive", ["python3", "tools/run_deskdrive.py", X86], x86=True),
     Suite("x86-tracker", ["python3", "tools/run_tracker.py", X86], x86=True),
     Suite("x86-ask", ["python3", "tools/run_ask.py", X86], x86=True),

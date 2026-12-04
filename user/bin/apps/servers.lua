@@ -271,8 +271,12 @@ end
 
 local showing = wanted()
 
+-- The three dots (`docs/dots.html`): their rows made below, with the pages.
+local dots_items
+local dots = ui.dots(function() return dots_items() end)
+
 local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "",
-                          title_bar = true }
+                          right = { dots }, title_bar = true }
 
 local cards = ui.cards{ x = SIDE, y = L.head, w = W - SIDE, h = H - L.head,
                         width = 500 }
@@ -284,6 +288,7 @@ local log = ui.list{ x = SIDE + L.page_side, y = H - 150, w = W - SIDE - 2 * L.p
 log.selected = 0
 
 local items = { { id = "all", name = "All servers", icon = "system" }, { gap = true } }
+local items_shown = items           -- the sidebar's pages, for the three dots
 
 for _, s in ipairs(SERVERS) do
   items[#items + 1] = { id = s.id, name = s.name, icon = s.icon }
@@ -1387,4 +1392,46 @@ function win:on_frame()
 end
 
 rebuild()
+
+--
+-- **The three dots**: the server shown - started or stopped, and whether
+-- it starts with the machine, dimmed on All servers - and every page, the
+-- one shown ticked, as the sidebar.
+--
+function dots_items()
+  local sv = BY_ID[showing]
+  local on = sv and running(sv) ~= nil
+  local items = {
+    { heading = true, text = "Server" },
+    { text = sv and ((on and "Stop " or "Start ") .. sv.name) or "Start or Stop",
+      disabled = (not sv) or nil, on_choose = function()
+        if on then stop(sv) else start(sv) end
+        rebuild()
+      end },
+    { text = "Start with the Machine", mark = sv and config(sv).at_start == true or false,
+      disabled = (not sv) or nil, on_choose = function()
+        local c = config(sv)
+
+        c.at_start = not c.at_start
+        keep()
+        rebuild()
+      end },
+    { heading = true, text = "Show" },
+  }
+
+  for _, it in ipairs(items_shown) do
+    if it.id then
+      items[#items + 1] = { text = it.name, line = it.icon, mark = (showing == it.id),
+                            on_choose = function()
+                              showing, scroll = it.id, 0
+                              side.selected = it.id
+                              rebuild()
+                            end }
+    end
+  end
+
+  items[#items + 1] = ui.shortcuts_foot()
+  return items
+end
+
 win:run()

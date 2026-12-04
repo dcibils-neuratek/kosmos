@@ -165,7 +165,23 @@ local header = ui.header{
   right = { hide_button,
             ui.button{ text = "Revert", on_click = function() revert() end },
             ui.button{ text = "Save", go = true,
-                       on_click = function() save() end } },
+                       on_click = function() save() end },
+            -- The three dots (`docs/dots.html`): the header's verbs again,
+            -- Hide only where the header has it.
+            ui.dots(function()
+              local items = {
+                { heading = true, text = "Launcher" },
+                { text = "Save", line = "save", on_choose = function() save() end },
+                { text = "Revert", line = "undo", on_choose = function() revert() end },
+              }
+
+              if shipped ~= nil then
+                items[#items + 1] = { text = "Hide", on_choose = function() hide() end }
+              end
+
+              items[#items + 1] = ui.shortcuts_foot()
+              return items
+            end) },
   title_bar = true,
 }
 
