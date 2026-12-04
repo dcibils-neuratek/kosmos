@@ -1091,7 +1091,7 @@ them changes an answer here, it says so.
    `tab`. *Recommended: yes.*
 7. **The bar at the top groups by application**, as the dock does.
    *Recommended: yes*, with a count beside a picture with more than one
-   window.
+   window. **Built in 0.12.252** (`testing.md` 18.1157).
 8. **The name of the default desktop file.** "Astra" is the whole desktop
    and also `Astra.desktop`. *Recommended: keep Astra for the whole, and
    give the default desktop file a name of its own* - Diego's to choose.

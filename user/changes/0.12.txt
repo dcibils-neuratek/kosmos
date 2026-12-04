@@ -1,3 +1,6 @@
+0.12.252
+Deskbar: at the top, an application's windows share one button, with how many.
+
 0.12.251
 Notifications: banners and the history drawn at the same size as every window.
 

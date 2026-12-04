@@ -458,9 +458,15 @@ beside its drawing in QEMU at 1920 by 1080):
   beside them. **Fixed in 0.12.251**: the title face, the row's size for
   the words, the kit's small size (16) for who and when; the card 400
   wide and the history 420, so the words wrap where they did.
-- **Still to put beside their drawings**: the Deskbar at the top, the
-  Kosmos menu and the desktop's right click (section 5), and the window
-  chrome. A type scale every one of these draws from is `astra.md` A1,
+- **The Deskbar at the top**: a button per window, thirty of them cut to
+  "..." with thirty windows open (`astra.md` 3.8), where `astra.md`'s
+  decision 7, agreed on 17 November, had it group by application as the
+  dock does. **Built in 0.12.252**: an application with one window is that
+  window, as before; one with several is one button with its name and how
+  many, and a click acts on one of them as the dock's does - the one you
+  are in put away, else the first on the screen raised.
+- **Still to put beside their drawings**: the Kosmos menu and the
+  desktop's right click (section 5), and the window chrome. A type scale every one of these draws from is `astra.md` A1,
   agreed on 17 November and not built: until it is, a size of a window's
   own is found by looking, as this one was.
 

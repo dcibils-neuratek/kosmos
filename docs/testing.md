@@ -48186,3 +48186,17 @@ the kit's 16, the card 400 wide (372) and the history 420 (396), the Do
 Not Disturb row as tall as its two lines. `x86-notify` held the banner's
 place to the old width and failed on it; its `CARD_W` follows. It, the
 display harness's four, the dock's two and `x86-glass`: all pass.
+
+## 18.1157 The bar at the top, grouped by application
+
+`astra.md` decision 7, `hig.md` 16. The Deskbar at the top makes one
+button of an application's windows, with its name and how many, and says
+so in the log when a count changes. `x86-windows`, which opens the
+Deskbar and thirty Calculators, now also waits for "Calculator, 30
+windows, one button": 4 checks. Looked at with three Calculators and two
+Trackers open: "Calculator 3", "Tracker 2", Log, System Monitor.
+
+The whole gate before it: 5 of 198 failed - x86-display-1 and -4 at their
+first check, the snippet typed into the boot's own lines under a load of
+13; x86-player (18.1134); x86-film-load; x86-virtio-gpu's arrow in the
+frame. All five pass alone, x86-film-load at its second run.

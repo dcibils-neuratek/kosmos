@@ -1152,14 +1152,84 @@ local right_x = win.w
 -- taskbar which silently hides the thing you are looking for, and the one
 -- promise it makes is that everything running is on it.
 --
--- Not solved here and worth naming: at some width a person cannot tell the
--- slivers apart. Windows groups by application and BeOS's Deskbar stacked
--- them; either would be a real answer and neither is one this needs yet.
+-- **A button an application, as the dock's cell is** (`astra.md` decision
+-- 7, agreed 17 November 2026; the Astra review, `hig.md` 16): an
+-- application with one window is that window, as before; one with several
+-- is one button with its name and how many, in the place its first window
+-- started. A click raises the one in front or the first, and puts away the
+-- one you are in - the dock's own rule (`dock.action`). With thirty windows
+-- open the bar was thirty buttons cut to "..." each.
 --
+local named = {}
+local grouped = {}          -- each application's count as last said
+
+-- An application's name for a person (`kosmos: name`), or its file's.
+local function app_title(program, rows)
+  if not program then return tostring(rows[1].title or "") end
+
+  if named[program] == nil then
+    local attrs = fs.getattr(program) or {}
+
+    named[program] = (attrs.title and attrs.title ~= "") and attrs.title or title_of(program)
+  end
+
+  return named[program]
+end
+
+local function groups()
+  local by, order = {}, {}
+
+  for _, row in ipairs(running) do
+    local key = row.program or ("window:" .. tostring(row.handle))
+
+    if not by[key] then
+      by[key] = {}
+      order[#order + 1] = key
+    end
+
+    local list = by[key]
+
+    list[#list + 1] = row
+  end
+
+  local out = {}
+
+  for _, key in ipairs(order) do
+    local rows = by[key]
+
+    if #rows == 1 then
+      out[#out + 1] = rows[1]
+    else
+      local g = { group = key, windows = rows, count = #rows, icon = rows[1].icon,
+                  title = app_title(rows[1].program, rows), hidden = true, starting = true }
+
+      for _, row in ipairs(rows) do
+        if row.focused and not row.hidden then g.focused = true end
+        if not row.hidden then g.hidden = nil end
+        if not row.starting then g.starting = nil end
+        g.badge = g.badge or row.badge
+      end
+
+      out[#out + 1] = g
+    end
+
+    -- Said when an application's count changes, which the suite reads.
+    if grouped[key] ~= #rows then
+      grouped[key] = #rows
+      if #rows > 1 then
+        print(("deskbar: %s, %d windows, one button"):format(app_title(rows[1].program, rows), #rows))
+      end
+    end
+  end
+
+  return out
+end
+
 local function task_spans()
   local out = {}
   local room = right_x - kosmos_w() - GAP * 2
-  local n = #running
+  local list = groups()
+  local n = #list
 
   if n == 0 or room < n then return out end
 
@@ -1169,7 +1239,7 @@ local function task_spans()
 
   local x = kosmos_w() + GAP
 
-  for _, w_ in ipairs(running) do
+  for _, w_ in ipairs(list) do
     out[#out + 1] = { w_ = w_, x = x, w = each }
     x = x + each + GAP
   end
@@ -1532,6 +1602,16 @@ function bar:draw(g)
       ink = halfway((theme.strip_text or theme.tab_text), face)
     end
 
+    -- How many, for an application with several windows, at the end.
+    local count = w_.count and tostring(w_.count) or nil
+
+    if count and s.w >= TASK_TITLE_W then
+      local cw = gfx.measure(count)
+
+      room = room - cw - 8
+      g:text(s.x + s.w - 6 - cw, ty, count, halfway(ink, face))
+    end
+
     if s.w >= TASK_TITLE_W and room >= gfx.font.w then
       local fitted = ui.fitted(text, room)
 
@@ -1620,7 +1700,7 @@ local function bar_target(self, x)
 
   for _, s in ipairs(task_spans()) do
     if x >= s.x and x < s.x + s.w then
-      local handle = s.w_.handle
+      local handle = s.w_.group or s.w_.handle
 
       -- Found again by its window at the release: the press focused the
       -- bar, and the list of windows it was found in may have been read
@@ -1628,7 +1708,7 @@ local function bar_target(self, x)
       -- window and drew nothing (the gate, 9 October).
       return "task:" .. tostring(handle), function()
         for _, now in ipairs(task_spans()) do
-          if now.w_.handle == handle then bar_task(now) return end
+          if (now.w_.group or now.w_.handle) == handle then bar_task(now) return end
         end
       end
     end
@@ -1668,6 +1748,29 @@ bar_task = function(s)
 
   -- Still starting: there is no window to raise, and it is on its way.
   if w_.starting then return end
+
+  -- An application's button: the window it acts on, as the dock chooses
+  -- - the one you are in to put away, else the first on the screen, else
+  -- the first put away.
+  if w_.group then
+    local pick = nil
+
+    for _, row in ipairs(w_.windows) do
+      if selected(row) then pick = row break end
+    end
+
+    for _, row in ipairs(w_.windows) do
+      if not pick and not row.hidden and not row.starting then pick = row end
+    end
+
+    for _, row in ipairs(w_.windows) do
+      if not pick and not row.starting then pick = row end
+    end
+
+    if not pick then return end
+    print(("deskbar: %s, %d windows, acts on %s"):format(w_.title, w_.count, tostring(pick.title)))
+    w_ = pick
+  end
 
   local what = selected(w_) and "minimise" or "raise"
 
@@ -2818,6 +2921,7 @@ if not DOCKED then
     local w_ = s.w_
     local title = tostring(w_.title or "")
 
+    if w_.count then return ("%s, %d windows"):format(title, w_.count) end
     if w_.failed then return title .. " did not start" end
     if w_.installing then
       return ("Installing %s, %d%%"):format(title, math.floor(w_.installing * 100))

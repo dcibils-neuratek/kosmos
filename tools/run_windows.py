@@ -16,6 +16,8 @@ Deskbar and twenty Calculators, and `tile` told to wait for all twenty -
 - `tile` arranges twenty windows, which it can only do having read every
   page, and says so;
 - no reply is dropped on the way;
+- the Deskbar at the top shows them as one Calculator button saying
+  thirty (`astra.md` decision 7);
 - and `/Running` lists every Calculator. It held 24 names in a fixed
   table, and the twenty-fifth application was refused (`cleanup.md`
   finding 206); thirty, a list of more than one page, is past it.
@@ -90,6 +92,18 @@ def main():
         n = int(counted[-1].split("RUNNING-CALCS ")[1].split()[0]) if counted else -1
         check(n >= COUNT,
               "/Running listed %d Calculators of %d open" % (n, COUNT))
+
+        # The bar at the top groups by application (`astra.md` decision 7,
+        # `hig.md` 16): one Calculator button saying thirty, where there
+        # were thirty buttons cut to nothing.
+        deadline = time.monotonic() + 20
+        want = "deskbar: Calculator, %d windows, one button" % COUNT
+        while time.monotonic() < deadline and want not in guest.seen[mark:]:
+            time.sleep(0.3)
+            guest._read_available()
+        check(want in guest.seen[mark:],
+              "the bar did not group the %d Calculators into one button: %r"
+              % (COUNT, [l for l in guest.seen[mark:].splitlines() if "windows, one button" in l][-3:]))
     finally:
         guest.close()
 
