@@ -11590,7 +11590,9 @@ end
 --                      right, drawn as links in the accent
 --
 -- A menu with none of these lays out exactly as before, so nothing that
--- presses a row by where it is moves.
+-- presses a row by where it is moves - unless its list says `panel = true`,
+-- as a picker's does (`window:open_picker`): the same panel as the dots',
+-- with no tiles to make room for.
 --
 local MENU_LINE   = 15    -- a line icon, and the column it sits in
 local MENU_LINE_W = 24
@@ -11600,6 +11602,8 @@ local MENU_STEP   = 26    -- a value's - and +, round
 local MENU_TICK_W = 20
 
 local function menu_new_style(items)
+  if items.panel then return true end
+
   for _, it in ipairs(items) do
     if it.tile or it.foot then return true end
   end
@@ -11741,7 +11745,7 @@ local function menu_metrics(items)
             + (menu_marked(items) and MENU_TICK_W or 0)
 
   -- Tiles want room for three names across, and a footer for two links.
-  if menu_new_style(items) then w = math.max(w, 300) end
+  if menu_new_style(items) then w = math.max(w, items.panel and 180 or 300) end
 
   local lay, h = menu_layout(items, row, w)
 
@@ -12565,6 +12569,33 @@ function window:open_menu(x, y, items, above)
   return m
 end
 
+-- The window's place of a view of the kit's, or of a rectangle a window
+-- that draws its own pixels drew a button in: `{ x, y, w, h }`.
+local function button_place(button)
+  if button.in_window then return button:in_window() end
+
+  return button.x, button.y
+end
+
+--
+-- **Where each item is**, on the screen, said once as the menu opens: the
+-- suites of every application press the dots, or a picker's tool, and then
+-- a command by its name, and the layout - tiles, headings, bands - is the
+-- kit's to know.
+--
+local function say_menu_items(win, m, items)
+  if not (m and m.lay) then return end
+
+  for n, it in ipairs(items) do
+    local line, c = menu_find(m.lay, n)
+
+    if line and c and it.text and not it.heading then
+      print(("ui: %s's menu item %s at %d,%d"):format(tostring(win.title),
+            tostring(it.text), m.x + c.x + c.w // 2, m.y + line.y + line.h // 2))
+    end
+  end
+end
+
 --
 -- **The application menu, under its dots** (`hig.md` 4.1): the panel's
 -- right edge lined up with the button's, just below the header. What an
@@ -12572,12 +12603,29 @@ end
 -- the kit's, so it is the same in every window.
 --
 function window:open_app_menu(button, items)
-  local bx, by = button:in_window()
+  local bx, by = button_place(button)
   local w = menu_metrics(items)
   local L = ui.layout
+  local m = self:open_menu(self.origin_x + math.max(0, bx + button.w - w),
+                           self.origin_y + math.max(by + button.h + 4, L.head), items)
 
-  return self:open_menu(self.origin_x + math.max(0, bx + button.w - w),
-                        self.origin_y + math.max(by + button.h + 4, L.head), items)
+  say_menu_items(self, m, items)
+  return m
+end
+
+--
+-- **A picker**, opened by a tool (`hig.md` 5): the same panel and rows as
+-- the dots', below its tool and starting where the tool does - Write's
+-- Shape and Chart.
+--
+function window:open_picker(button, items)
+  local bx, by = button_place(button)
+
+  items.panel = true
+  local m = self:open_menu(self.origin_x + bx, self.origin_y + by + button.h + 4, items)
+
+  say_menu_items(self, m, items)
+  return m
 end
 
 --
@@ -12598,6 +12646,7 @@ function window:open_submenu(m, row)
     sub = self:push_menu(math.max(0, m.x - sub.w + 2), y, item.submenu)
   end
 
+  say_menu_items(self, sub, item.submenu)
   return sub
 end
 

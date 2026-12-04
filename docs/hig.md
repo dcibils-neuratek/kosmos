@@ -469,10 +469,19 @@ GPU Fractal, Video's empty window. Each gets ⋮ with its commands.
 Linux. They follow the layout; Mail's eleven tools are grouped with
 folding (3.3); Linux's ⋮ is wired to a menu.
 
-**Write**: a second row of word buttons, File, View and Export opening
-menus Write draws itself with no light under the pointer, and no ⋮. Its
-tools go into the header as groups, its commands into ⋮, and its menus to
-the window manager's. The first application fixed.
+**Write**: built to this on 4 December 2026 (0.12.227), the first
+application fixed. Its tools are in the header in three groups - Page
+Break; Table, Chart, Text Box, Shape, Picture, Comment; Format - with ⋮
+last, and the second row is gone. ⋮ holds New, Open and Save as tiles, then
+Document (Open Recent, Save As, New from Template, Export), Insert (every
+tool, Chart and Shape as submenus) and View (Zoom stepped in place, Page
+Thumbnails, Check Spelling, the Format panel), and Shortcuts at its foot.
+Chart's and Shape's pickers are the kit's panel. Two differences from the
+drawing, for Diego: the sub-line keeps the word count beside the pages
+("3 pages, 412 words, saved"), since it is R1's; and there is no Help in
+the footer, since Write has no pages of help (4.2). The Format panel's own
+lists (style, font, paper, language) are still `inspector.lua`'s, H2's
+last piece.
 
 **Menu bars** (4): Chat, PDF Viewer, the Super Nintendo, Video while
 playing. Each gets a header with ⋮ (decision 2).

@@ -326,7 +326,10 @@ it as the basis for all UX". So:
 - **H3 every application held to it**, one at a time, each window put
   beside the guidelines and every difference built or written down as
   Diego's decision; Write first, whose File, View, Export and Zoom go into
-  the three dots and whose second row goes.
+  the three dots and whose second row goes. **Write done in 0.12.227**
+  (`testing.md` 18.1132), with two differences from its drawing written in
+  `hig.md` 17 for Diego; Transfer next, its mockup redrawn to the
+  guidelines first.
 - **AGREED, 4 December - Welcome, the first application drawn to the
   guidelines.** Diego: "i want to create a welcome app that introduces the
   user to kosmos, its main ideas, concepts, apps and how to use it", "also

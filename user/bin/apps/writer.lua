@@ -89,7 +89,6 @@ findbar.into(ui, pk)
 local theme = ui.theme
 
 local W, H = 1200, 800
-local TOOLS_H = 64              -- the row of tools across the top
 local PANEL_W = 300             -- Format's and Document's panel, at the right
 local THUMBS_W = 150            -- View's page thumbnails, at the left
 local THUMB_W = 92              -- a thumbnail's width
@@ -148,8 +147,10 @@ local function head_h() return win.headed and ui.layout.head or 0 end
 local find = nil
 local FIND_H = findbar.H
 
--- Where the tools' row ends.
-local function tools_bottom() return head_h() + TOOLS_H end
+-- Where the header ends, its tools in it (`hig.md` 3.3): one row, in
+-- every look - where the window manager draws a title bar above the window
+-- the row is still Write's, for the tools.
+local function tools_bottom() return ui.layout.head end
 
 -- Where the desk, the panel and the thumbnails begin: under the find bar
 -- when it is open.
@@ -876,41 +877,49 @@ local function page_px(page) return desk:page_px(page) end
 --------------------------------------------------------------------------
 
 local TOOLS = {
-  { key = "file",     icon = "document", text = "File" },
-  { key = "view",     icon = "sidebar",  text = "View" },
-  { key = "zoom",     icon = "zoom",     text = "Zoom" },
   { key = "addpage",  icon = "new",      text = "Page Break" },
-  { gap = 14 },
+  { gap = true },
   { key = "table",    icon = "table",    text = "Table" },
   { key = "chart",    icon = "chart",    text = "Chart" },
-  { key = "textbox",  icon = "textbox",  text = "Text" },
+  { key = "textbox",  icon = "textbox",  text = "Text Box" },
   { key = "shape",    icon = "shape",    text = "Shape" },
   { key = "media",    icon = "pictures", text = "Picture" },
   { key = "comment",  icon = "comment",  text = "Comment" },
-  { right = true },
-  { key = "export",   icon = "export",   text = "Export" },
-  { key = "format",   icon = "format",   text = "Inspector" },
+  { gap = true },
+  { key = "format",   icon = "format",   text = "Format" },
 }
 
-local function draw_tools(s, note)
-  local y0 = head_h()
+-- The document's name without its `.write`, which is the header's subject.
+local function subject()
+  return (name:gsub("%.write$", ""))
+end
 
-  if y0 > 0 then
-    pk.header(s, 0, 0, W, "Kosmos Write", name,
-              W - ui.layout.lights_in - (win.lights and win.lights.w or 0) - 12)
+--
+-- **The header** (`hig.md` 3.1, and Write's drawing in `hig.html`): the
+-- document's name, one fact beside it - what was last said, or its pages
+-- and whether it is saved - shown whole or not at all, and the tools in
+-- their groups with the dots last, against the three.
+--
+local function draw_tools(s, sub)
+  local L = ui.layout
+  local right = W - L.head_edge
+
+  if win.headed and win.lights then
+    right = W - L.lights_in - win.lights.w - 12
   end
 
-  pk.toolbar(s, 0, y0, W, TOOLS_H, TOOLS, {
-    -- The words a tool shows that change: the zoom's percentage.
-    word = function(t)
-      if t.key == "zoom" then return desk:percent() .. "%" end
-      return t.text
-    end,
+  local tx = pk.header(s, 0, 0, W, subject(), nil)
+  local left = pk.header_tools(s, right, 0, TOOLS, {
+    min_left = tx + 40,
     on = function(t)
-      return (t.key == "view" and thumbs) or (t.key == "format" and panel ~= nil)
+      return (t.key == "format" and panel ~= nil)
+             or (t.key == "dots" and win.menus and #win.menus > 0)
     end,
-    note = note,
   })
+
+  if sub and sub ~= "" and tx + gfx.measure(sub) <= left - 16 then
+    s:text(tx, (L.head - 1 - gfx.height()) // 2, sub, theme.text_dim, nil, "ui")
+  end
 end
 
 --------------------------------------------------------------------------
@@ -1298,12 +1307,13 @@ function frame()
     desk:thumbs(s, 0, wt, THUMBS_W, H - wt, caret_page())
   end
 
-  -- What was last said, in the tools' row between the two groups - or the
-  -- document's pages and its words; its name is the header's.
-  draw_tools(s, said or ("%d page%s \u{b7} %s%s"):format(#set.pages,
-                                                       #set.pages == 1 and "" or "s",
-                                                       counted_words(),
-                                                       ed.dirty and " \u{b7} Edited" or ""))
+  -- What was last said, beside the document's name - or its pages, its
+  -- words, and whether what is on the screen is what is on the disk.
+  -- The words are R1's count, the selection's while there is one.
+  draw_tools(s, said or ("%d page%s, %s%s"):format(#set.pages, #set.pages == 1 and "" or "s",
+                                                  counted_words(),
+                                                  ed.dirty and ", edited"
+                                                  or (path and ", saved" or "")))
 
   if find then
     local b = find.bar
@@ -2335,11 +2345,21 @@ function toggle_data()
   frame()
 end
 
-local function chart_menu(x)
-  local labels = {}
-  for i, k in ipairs(CHART_KINDS) do labels[i] = k[2] end
-  ins:open_menu("chart", x, tools_bottom() + 2, 160, labels, nil,
-            function(i) insert_chart(CHART_KINDS[i][1]) end)
+-- The kinds of chart, as a menu's items: the Chart tool's picker and the
+-- dots' Insert submenu are the same list.
+local function chart_items()
+  local items = {}
+
+  for i, k in ipairs(CHART_KINDS) do
+    items[i] = { text = k[2], on_choose = function() insert_chart(k[1]) end }
+  end
+
+  return items
+end
+
+-- **Chart's picker** (`hig.md` 5): the kit's panel, under the tool.
+local function chart_menu(t)
+  win:open_picker(t, chart_items())
 end
 
 --
@@ -2401,11 +2421,20 @@ function uncomment(id)
   ed:edited(richtext.uncomment(doc.body, id), ed.caret, "comment", true, list)
 end
 
-local function shape_menu(x)
-  local labels = {}
-  for i, k in ipairs(SHAPE_KINDS) do labels[i] = k[2] end
-  ins:open_menu("shape", x, tools_bottom() + 2, 200, labels, nil,
-            function(i) insert_shape(SHAPE_KINDS[i][1]) end)
+-- The kinds of shape, as a menu's items, for the tool and the dots alike.
+local function shape_items()
+  local items = {}
+
+  for i, k in ipairs(SHAPE_KINDS) do
+    items[i] = { text = k[2], on_choose = function() insert_shape(k[1]) end }
+  end
+
+  return items
+end
+
+-- **Shape's picker**, the kit's panel under the tool.
+local function shape_menu(t)
+  win:open_picker(t, shape_items())
 end
 
 -- The caret's table with rows, columns or its header changed; the caret
@@ -2493,71 +2522,97 @@ function spell_switch(on)
   frame()
 end
 
+--
+-- **The dots** (`hig.md` 4, and Write's drawing in `hig.html`): every
+-- command Write has, the tools in the header among them. New, Open and
+-- Save as tiles; the document's commands, Insert's, and View's - the zoom
+-- stepped in place, the thumbnails, spelling and the panel ticked - in
+-- groups; and Shortcuts at the foot, as Write has no settings window and
+-- no pages of help.
+--
+local function dots_items()
+  local recent_items = {}
+
+  for _, e in ipairs(recent) do
+    if e.path ~= path then
+      local p = e.path
+
+      recent_items[#recent_items + 1] = {
+        text = ui.fitted(p:match("([^/]+)$") or p, 220, "ui"), line = "document",
+        on_choose = function() open_recent(p) end,
+      }
+    end
+  end
+
+  if #recent_items == 0 then
+    recent_items[1] = { text = "No Recent Documents", disabled = true }
+  end
+
+  local function act(key) return function() TOOL_ACTS[key]() end end
+
+  return {
+    { tile = true, text = "New", line = "new",
+      on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "writer", wait = false })
+      end },
+    { tile = true, text = "Open\u{2026}", line = "open", on_choose = function() open_other() end },
+    { tile = true, text = "Save", line = "save", on_choose = function() save() end },
+
+    { heading = true, text = "Document" },
+    { text = "Open Recent", line = "recent", submenu = recent_items },
+    { text = "Save As\u{2026}", line = "save", on_choose = function() save_as() end },
+    { text = "New from Template\u{2026}", line = "page",
+      on_choose = function() new_from_template() end },
+    { text = "Export", line = "export", submenu = {
+        { text = "PDF\u{2026}", line = "document", hint = "Ctrl-E",
+          on_choose = function() export() end },
+        { text = "Word Document\u{2026}", line = "document",
+          on_choose = function() export_docx() end },
+      } },
+
+    { heading = true, text = "Insert" },
+    { text = "Page Break", line = "new", on_choose = act("addpage") },
+    { text = "Table", line = "table", on_choose = act("table") },
+    { text = "Chart", line = "chart", submenu = chart_items() },
+    { text = "Text Box", line = "textbox", on_choose = act("textbox") },
+    { text = "Shape", line = "shape", submenu = shape_items() },
+    { text = "Picture\u{2026}", line = "pictures", on_choose = act("media") },
+    { text = "Comment", line = "comment", on_choose = act("comment") },
+
+    { heading = true, text = "View" },
+    { text = "Zoom", line = "zoom",
+      value = function() return desk:percent() .. "%" end,
+      less = function() zoom_to(math.max(1, desk.zoom - 1)) end,
+      more = function() zoom_to(math.min(#ZOOMS, desk.zoom + 1)) end },
+    { text = "Page Thumbnails", line = "sidebar", mark = thumbs and true or false,
+      on_choose = function()
+        thumbs = not thumbs
+        version = version + 1
+        print(("writer: thumbnails %s"):format(thumbs and "shown" or "hidden"))
+        frame()
+      end },
+    { text = "Check Spelling as You Type", line = "keyboard", mark = spell.on and true or false,
+      on_choose = function() spell_switch(not spell.on) end },
+    { text = "Format Panel", line = "format", mark = panel ~= nil,
+      on_choose = act("format") },
+
+    { foot = "right", text = "Shortcuts", line = "keyboard",
+      on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "shortcuts", wait = false })
+      end },
+  }
+end
+
 TOOL_ACTS = {
   table = function() insert_table() end,
   textbox = function() insert_box() end,
-  shape = function(t) shape_menu(t.x) end,
-  chart = function(t) chart_menu(t.x) end,
+  shape = function(t) shape_menu(t) end,
+  chart = function(t) chart_menu(t) end,
   comment = function() insert_comment() end,
   media = function() choose_picture() end,
-  zoom = function(t)
-    local labels = {}
-    for i, z in ipairs(ZOOMS) do labels[i] = z .. "%" end
-    ins:open_menu("zoom", t.x, tools_bottom() + 2, 120, labels, desk.zoom,
-              function(i) zoom_to(i) end)
-  end,
+  dots = function(t) win:open_app_menu(t, dots_items()) frame() end,
   --
-  -- **File**: a new window, a document opened in a window of its own, the
-  -- recent ones, and this one saved - where it is, or somewhere chosen.
-  --
-  file = function(t)
-    local items = { "New", "New from Template\u{2026}", "Open\u{2026}", "Open Recent",
-                    "Save", "Save As\u{2026}" }
-
-    ins:open_menu("file", t.x, tools_bottom() + 2, 200, items, nil, function(i)
-      if i == 1 then
-        fs.send("/Running/wm", { type = "launch", program = "writer", wait = false })
-      elseif i == 2 then
-        new_from_template()
-      elseif i == 3 then
-        open_other()
-      elseif i == 4 then
-        local labels, others = {}, {}
-
-        for _, e in ipairs(recent) do
-          if e.path ~= path then
-            others[#others + 1] = e.path
-            labels[#labels + 1] = ui.fitted(e.path:match("([^/]+)$") or e.path, 220, "ui")
-          end
-        end
-
-        if #labels == 0 then
-          said = "No recent documents"
-          frame()
-          return
-        end
-
-        ins:open_menu("recent", t.x, tools_bottom() + 2, 240, labels, nil,
-                      function(k) open_recent(others[k]) end)
-      elseif i == 5 then
-        save()
-      else
-        save_as()
-      end
-    end)
-  end,
-  --
-  -- **Export**: the document written beside itself, as a PDF and as Word's.
-  --
-  export = function(t)
-    ins:open_menu("export", math.min(t.x, W - 220), tools_bottom() + 2, 200,
-                  { "PDF", "Word Document" }, nil,
-                  function(i)
-                    if i == 1 then export() else export_docx() end
-                  end)
-  end,
-  --
-  -- **Inspector**: the panel at the right, shown and hidden; its tabs say
+  -- **Format**: the panel at the right, shown and hidden; its tabs say
   -- whether it is the text's or the document's.
   --
   format = function()
@@ -2569,26 +2624,6 @@ TOOL_ACTS = {
 
     version = version + 1
     frame()
-  end,
-  --
-  -- **View**: the page thumbnails shown or hidden, and Check Spelling as
-  -- You Type, ticked while it is on.
-  --
-  view = function(t)
-    local items = { thumbs and "Hide Page Thumbnails" or "Show Page Thumbnails",
-                    "Check Spelling as You Type" }
-
-    ins:open_menu("view", t.x, tools_bottom() + 2, 260, items, spell.on and 2 or nil,
-                  function(i)
-      if i == 1 then
-        thumbs = not thumbs
-        version = version + 1
-        print(("writer: thumbnails %s"):format(thumbs and "shown" or "hidden"))
-        frame()
-      else
-        spell_switch(not spell.on)
-      end
-    end)
   end,
   --
   -- **Page Break**: a paragraph after the caret's that begins a page of its
@@ -2886,17 +2921,16 @@ function sink:mouse(action, x, y)
     return true
   end
 
-  if action == "press" and y < head_h() then
-    win:take_hold(x, y)
-    return true
-  end
-
+  -- **The header**: a tool, the dots among them - or the band, which moves
+  -- the window where Write draws the header itself.
   if action == "press" and y < tools_bottom() then
-    local t = pk.tool_at(TOOLS, x)
+    local t = pk.header_tool_at(TOOLS, x, y)
 
     if t then
       local act = TOOL_ACTS[t.key]
       if act then act(t) end
+    elseif y < head_h() then
+      win:take_hold(x, y)
     end
 
     return true
@@ -2971,12 +3005,13 @@ win.on_resize = function(_, w, h)
   desk:refit()
   frame()
 
-  -- Said with where the last tool now ends, which is laid out from `W`: a
-  -- window that took the size and drew at the old one would say so.
-  local last = TOOLS[#TOOLS]
+  -- Said with how far in from the right edge the dots now end, which is
+  -- laid out from `W`: a window that took the size and drew at the old one
+  -- would say a different distance from the one it opened with.
+  local dots = TOOLS.dots or {}
 
-  print(("writer: resized to %dx%d, the tools ending at %d"):format(
-        W, H, (last.x or 0) + (last.w or 0)))
+  print(("writer: resized to %dx%d, the dots ending %d in from the right"):format(
+        W, H, W - (dots.x or 0) - (dots.w or 0)))
 end
 
 function sink:tick()
@@ -2990,9 +3025,9 @@ win:add(sink)
 frame()
 report()
 
-for _, t in ipairs(TOOLS) do
+for _, t in ipairs({ TOOLS.dots, table.unpack(TOOLS) }) do
   if t.key and t.x then
-    print(("writer: tool %s at %d,%d %dx%d"):format(t.key, t.x, t.y, t.w, 48))
+    print(("writer: tool %s at %d,%d %dx%d"):format(t.key, t.x, t.y, t.w, t.h))
   end
 end
 

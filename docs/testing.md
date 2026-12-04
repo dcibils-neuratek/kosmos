@@ -47539,3 +47539,28 @@ H2's first half: the pieces of that menu, in `ui.lua`.
   checks), and by `x86-display-4` and `x86-drawself`, whose checks for a
   marked row now look for the tick at the right - more ink than the
   nine pixels of a submenu's arrow, which shares its column.
+
+## 18.1132 Kosmos Write held to the guidelines
+
+H3's first application (`hig.md` 17, agreed 4 December 2026). Write had a
+second row of word buttons under its header, and File, View, Zoom and
+Export opened menus it drew itself with nothing lit under the pointer.
+
+- **One row.** The document's name is the subject, beside it its pages,
+  its words and whether it is saved; then Page Break, the six things put
+  in (Table, Chart, Text Box, Shape, Picture, Comment) and Format as icon
+  groups, and the dots. 64 pixels more for the page.
+- **Every command in the dots**, drawn by the kit: New, Open and Save as
+  tiles; Document, Insert and View as groups; Zoom stepped with − and +
+  without closing; Shortcuts at the foot. Chart and Shape open the kit's
+  panel under their tools.
+- **The suite presses commands by name.** The kit says where each item of
+  a menu opened under the dots, by a picker or as a submenu is, and
+  `write_menu` in `tools/run_writeapp.py` presses the dots or a tool and
+  then the names in turn - Check Spelling as You Type off and on, Page
+  Thumbnails, Zoom's + to 150% and − back, Star, Column, Export's Word
+  Document, Open Recent's one document, New from Template. The resize
+  check now asks that the dots end as far in from the right edge at
+  900x700 as they did at 1200.
+- **Held by** `x86-writeapp`, and by `x86-display-3`'s Plex check, which
+  now finds Write's dots and Table 26 round in the header's band.

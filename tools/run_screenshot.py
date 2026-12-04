@@ -4639,7 +4639,7 @@ def check_no_title_bar(guest):
     # hold the three or to be taken hold of. Kosmos Write draws its own
     # pixels and wore the window manager's bar in every look until 4
     # October 2026, when Diego asked why: it offers a header now, draws the
-    # kit's across its top and its tools below it.
+    # kit's across its top with its tools in it.
     #
     guest.type(appearance('palette = "studio"') + ' print("nochrome" .. "-all")')
     guest.wait_for("nochrome-all", "save Studio for the window manager")
@@ -4655,21 +4655,22 @@ def check_no_title_bar(guest):
                 raise Failure("%s opened in Studio wearing a title bar: %r"
                               % (title, line))
 
-        # Write's first tool, under the band: 46 for the header and 8 in.
-        # File is first since 1 December 2026, and View beside it.
-        tool = guest.wait_for_line("writer: tool file at ",
-                                   "Write to say where its tools are", mark)
+        # Write's tools are in the header's band since 4 December 2026
+        # (`hig.md` 3.3): 26 round, centred in the 45 above the rule, and
+        # the dots among them.
+        tool = guest.wait_for_line("writer: tool dots at ",
+                                   "Write to say where its dots are", mark)
 
-        if not tool.startswith("12,54 "):
-            raise Failure("Write's File tool is at %s in Plex - wanted 12,54, "
-                          "under the header's band" % tool)
+        if not re.match(r"\d+,9 26x26", tool):
+            raise Failure("Write's dots are at %s in Plex - wanted 26x26 at "
+                          "y 9, in the header's band" % tool)
 
-        tool = guest.wait_for_line("writer: tool view at ",
-                                   "Write to say where View is", mark)
+        tool = guest.wait_for_line("writer: tool table at ",
+                                   "Write to say where Table is", mark)
 
-        if not tool.startswith("66,54 "):
-            raise Failure("Write's View tool is at %s in Plex - wanted 66,54, "
-                          "beside File" % tool)
+        if not re.match(r"\d+,9 26x26", tool):
+            raise Failure("Write's Table tool is at %s in Plex - wanted 26x26 "
+                          "at y 9, in the header beside the others" % tool)
 
         # The Calculator draws no header of its own; the kit gives it one,
         # and that is its title bar, with the three placed in it.

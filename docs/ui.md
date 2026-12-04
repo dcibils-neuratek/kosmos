@@ -2382,5 +2382,21 @@ draws it, and no application draws a menu of its own:
   `ui.tool_gap()` between two groups is the drawings' 12 with a rule, and
   goes when a group beside it folds away.
 
+- **A picker** (`window:open_picker(button, items)`, `hig.md` 5) opens
+  the same panel under its tool, starting where the tool does - Write's
+  Chart and Shape. Its list carries `panel = true`, which gives it the
+  padding of 8 without tiles or a footer, and a width of at least 180.
+- **A window that draws its own pixels** passes the rectangle it drew its
+  button in, `{ x, y, w, h }` in the window, where a kit window passes the
+  view. `pk.header_tools` (in `toolbar.lua`) draws such a window's tools
+  in the header: 26-pixel icon buttons in groups 12 apart, the dots last,
+  folding groups into the dots - the highest `fold`, or the right-most -
+  when the subject would be crowded; `pk.header_tool_at` finds the one
+  pressed. Kosmos Write is the first (`hig.md` 17).
+- **Every menu says where it landed** (`ui: menu placed W wide at X,Y`),
+  and one opened under the dots, by a picker or as a submenu says where
+  each item is (`ui: T's menu item NAME at X,Y`), so a suite presses a
+  command by its name and never by counting rows.
+
 The gallery's dots open one of each, and `x86-display-1`'s widgets phase
 presses them (`check_app_menu` in `tools/run_screenshot.py`).

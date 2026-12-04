@@ -232,6 +232,61 @@ def bands(width, height, inked):
     return out
 
 
+#
+# **Write's menus are the kit's** since 4 December 2026 (`hig.md` 4, 5):
+# every command in the dots, and Chart's and Shape's pickers under their
+# tools. The kit says where each item is, on the screen, as a menu opens -
+# a submenu's too - so a command is pressed by its name.
+#
+def _seen(guest, pattern, since, seconds=10):
+    deadline = time.monotonic() + seconds
+
+    while time.monotonic() < deadline:
+        m = re.search(pattern, guest.seen[since:])
+
+        if m:
+            return m
+
+        time.sleep(0.1)
+        guest._read_available()
+
+    return None
+
+
+def press_screen(guest, sw, sh, x, y):
+    guest.mouse_to(*R._to_tablet(x, y, sw, sh))
+    time.sleep(0.4)
+    guest.mouse_button(True)
+    time.sleep(0.15)
+    guest.mouse_button(False)
+    time.sleep(0.4)
+
+
+def write_menu(guest, sw, sh, wx, wy, tool, *names):
+    """Write's `tool` pressed - "dots", or a picker's, "chart" or "shape" -
+    and each of `names` chosen from what opens: a submenu's row, then its
+    item. The mark before the last press, or None."""
+    tools = re.findall(r"writer: tool %s at (\d+),(\d+) (\d+)x(\d+)" % tool, guest.seen)
+
+    if not tools:
+        return None
+
+    x, y, w, h = (int(v) for v in tools[-1])
+    mark = len(guest.seen)
+    press_screen(guest, sw, sh, wx + x + w // 2, wy + y + h // 2)
+
+    for n in names:
+        m = _seen(guest, r"Kosmos Write's menu item %s at (\d+),(\d+)" % re.escape(n), mark)
+
+        if m is None:
+            return None
+
+        mark = len(guest.seen)
+        press_screen(guest, sw, sh, int(m.group(1)), int(m.group(2)))
+
+    return mark
+
+
 def checks_spelling(guest, check, sw, sh):
     """**Spelling as it is typed** (`docs/office.md` O3, `docs/write.md`).
 
@@ -286,6 +341,9 @@ def checks_spelling(guest, check, sw, sh):
         time.sleep(0.15)
         guest.mouse_button(False, button)
         time.sleep(0.3)
+
+    def dots(wx, wy, *names):
+        return write_menu(guest, sw, sh, wx, wy, "dots", *names)
 
     # `shown`: what the window manager titles it, when that is not Write's
     # own name - a Word file is titled as opened, and named as it will save.
@@ -385,37 +443,29 @@ def checks_spelling(guest, check, sw, sh):
               "spelling: Add to Dictionary did not take \"Nebulix\"'s wave and keep it: %s"
               % "\n".join(re.findall(r"writer: spell.*", guest.seen[chose[0]:])))
 
-    # ---- View: checking off, then on ----
-    view = found(r"writer: tool view at (\d+),(\d+) (\d+)x(\d+)", start, 5)
+    # ---- View: checking off, then on, from the dots ----
+    def view_item():
+        return dots(wx, wy, "Check Spelling as You Type")
 
-    def view_item(i):
-        mark = len(guest.seen)
-        press_at(wx, wy, int(view.group(1)) + int(view.group(3)) // 2, int(view.group(2)) + 20)
-        menu = found(r"writer: menu view at (\d+),(\d+)", mark, 10)
+    mark = view_item()
 
-        if menu:
-            press_at(wx, wy, int(menu.group(1)) + 40, int(menu.group(2)) + 4 + (i - 1) * 30 + 15)
-
-        return mark
-
-    if view:
-        mark = view_item(2)
+    if mark is not None:
         check(found(r"writer: spelling as you type off", mark, 10) is not None,
-              "spelling: View's Check Spelling as You Type did not turn it off")
+              "spelling: the dots' Check Spelling as You Type did not turn it off")
         mark = len(guest.seen)
         press(*letters("teh "))
         found(r"writer: \d+ words?, \d+ characters", mark, 15)
         time.sleep(0.5)
         check("writer: spelled" not in guest.seen[mark:],
               "spelling: a word was checked with checking turned off")
-        mark = view_item(2)
-        on = found(r"writer: spelling as you type on", mark, 10)
-        teh = found(r'writer: spelling paragraph 1 marks "teh"', mark, 30)
-        check(on is not None and teh is not None,
+        mark = view_item()
+        on = found(r"writer: spelling as you type on", mark or 0, 10)
+        teh = found(r'writer: spelling paragraph 1 marks "teh"', mark or 0, 30)
+        check(mark is not None and on is not None and teh is not None,
               "spelling: turned on again, the document was not checked: %s"
-              % "\n".join(re.findall(r"writer: spell.*", guest.seen[mark:])))
+              % "\n".join(re.findall(r"writer: spell.*", guest.seen[mark or 0:])))
     else:
-        check(False, "spelling: Write did not say where View is")
+        check(False, "spelling: Write's dots did not open with Check Spelling as You Type")
 
     # ---- the person's word, in a new window ----
     opened = window("wm writer", "Untitled")
@@ -644,33 +694,39 @@ def main():
             guest.mouse_button(False)
             time.sleep(0.3)
 
-        # The Zoom tool's list, where the window says it is, and its fifth
-        # item, 150%.
-        def where(line):
-            m = re.match(r"(\d+),(\d+) (\d+)x(\d+)", line or "")
-            return tuple(int(v) for v in m.groups()) if m else None
+        # The dots' Zoom (`hig.md` 4.3, a value): its + steps once, from
+        # 125% to 150%, with the menu open; its - steps back. The + is the
+        # last thing on the row, 26 round and `MENU_PAD + 4` in from the
+        # panel's edge, and the - 52 to the left of it.
+        def zoom_step(more):
+            mark = write_menu(guest, sw, sh, wx, wy, "dots")
 
-        tool = where(said("writer: tool zoom at ", 0, 10))
-
-        def zoom_to(item):
-            mark = len(guest.seen)
-            click(tool[0] + tool[2] // 2, tool[1] + 20)
-            box = where(said("writer: menu zoom at ", mark, 10))
-
-            if box is None:
+            if mark is None:
                 return None
 
-            mark = len(guest.seen)
-            click(box[0] + 40, box[1] + 4 + (item - 1) * 30 + 15)
-            return said("writer: t.write, ", mark, 20)
+            menu = re.search(r"Kosmos Write's menu, rows of \d+, (\d+) wide at (-?\d+),(-?\d+)",
+                             guest.seen[mark:]) if said("Kosmos Write's menu, rows of ", mark, 10) else None
+            row = _seen(guest, r"Kosmos Write's menu item Zoom at (\d+),(\d+)", mark)
 
-        zoomed = zoom_to(5) if tool else None
+            if menu is None or row is None:
+                return None
+
+            mw, mx = int(menu.group(1)), int(menu.group(2))
+            x = mx + mw - 25 - (0 if more else 78)
+            mark = len(guest.seen)
+            press_screen(guest, sw, sh, x, int(row.group(2)))
+            got = said("writer: t.write, ", mark, 20)
+            guest.sendkey("esc")
+            time.sleep(0.5)
+            return got
+
+        zoomed = zoom_step(True)
         check(zoomed is not None and " at 150%, " in zoomed
               and ("%dx" % round(595.276 * 1.5)) in zoomed,
-              "the Zoom tool did not zoom to 150%%: %r" % zoomed)
+              "the dots' Zoom + did not zoom to 150%%: %r" % zoomed)
 
-        if tool:
-            zoom_to(4)
+        if zoomed:
+            zoom_step(False)
 
         # ---- Export PDF ----
         mark = len(guest.seen)
@@ -855,21 +911,11 @@ def main():
                 if listed:
                     press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 30 + 15)
 
-            # View is a list since spelling (O3): Show Page Thumbnails first,
-            # Check Spelling as You Type second.
-            view = tool("view")
-            mark = len(guest.seen)
+            # The page thumbnails, from the dots' View group.
+            mark = write_menu(guest, sw, sh, wx, wy, "dots", "Page Thumbnails")
 
-            if view:
-                press_at(view[0] + view[2] // 2, view[1] + 20)
-                listed = re.search(r"writer: menu view at (\d+),(\d+)", guest.seen[mark:]) \
-                    if said("writer: menu view at ", mark, 10) is not None else None
-
-                if listed:
-                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 15)
-
-            check(said("writer: thumbnails shown", mark, 10) is not None,
-                  "View did not show the page thumbnails")
+            check(mark is not None and said("writer: thumbnails shown", mark, 10) is not None,
+                  "the dots' Page Thumbnails did not show the page thumbnails")
 
             # A numbered list (W4e): at the document's end, Numbers from the
             # Layout part, two items, Return twice to leave it, and a line.
@@ -984,21 +1030,12 @@ def main():
                   "the Text box part did not fill the box with Mist")
             press("down", *letters("End"))
 
-            # A shape (W7b): the Shape tool's list, its fifth, a star - and
+            # A shape (W7b): the Shape tool's picker, its Star - and
             # on the screen a star: the drawing's blue at its middle and the
             # paper at its box's corner, which a rectangle would have
             # covered. Then wider from the Shape part, and Down past it.
-            shape_tool = tool("shape")
-            mark = len(guest.seen)
-
-            if shape_tool:
-                press_at(shape_tool[0] + shape_tool[2] // 2, shape_tool[1] + 20)
-                listed = re.search(r"writer: menu shape at (\d+),(\d+)", guest.seen[mark:])
-
-                if listed:
-                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 4 * 30 + 15)
-
-            drawn = said("writer: shape star at paragraph ", mark, 30)
+            mark = write_menu(guest, sw, sh, wx, wy, "shape", "Star")
+            drawn = said("writer: shape star at paragraph ", mark, 30) if mark is not None else None
             box = re.search(r", (\d+)x(\d+) px at (-?\d+),(-?\d+)", drawn or "")
             check(box is not None, "the Shape tool did not put a star in: %r" % drawn)
 
@@ -1027,20 +1064,11 @@ def main():
                   "the Shape part's stepper did not make the star wider")
             press("down", *letters("Fin"))
 
-            # A chart (W7c): the Chart tool's first, columns - on the screen
+            # A chart (W7c): the Chart tool's picker, Column - on the screen
             # in both series' colours - its data shown from the panel, a
             # number typed over, Bar chosen, the data hidden, Down past it.
-            chart_tool = tool("chart")
-            mark = len(guest.seen)
-
-            if chart_tool:
-                press_at(chart_tool[0] + chart_tool[2] // 2, chart_tool[1] + 20)
-                listed = re.search(r"writer: menu chart at (\d+),(\d+)", guest.seen[mark:])
-
-                if listed:
-                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 15)
-
-            drawn = said("writer: chart column at paragraph ", mark, 30)
+            mark = write_menu(guest, sw, sh, wx, wy, "chart", "Column")
+            drawn = said("writer: chart column at paragraph ", mark, 30) if mark is not None else None
             box = re.search(r", (\d+)x(\d+) px at (-?\d+),(-?\d+)", drawn or "")
             check(box is not None, "the Chart tool did not put a chart in: %r" % drawn)
 
@@ -1104,20 +1132,12 @@ def main():
             check(said('writer: comment 1 says "Check this"', mark, 15) is not None,
                   "the comment's words were not typed into its field")
 
-            # Export's list, its second item: Word's DOCX (W6).
-            export_tool = tool("export")
-            mark = len(guest.seen)
-
-            if export_tool:
-                press_at(export_tool[0] + export_tool[2] // 2, export_tool[1] + 20)
-                listed = re.search(r"writer: menu export at (\d+),(\d+)", guest.seen[mark:])
-
-                if listed:
-                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 1 * 30 + 15)
-
-            docx_said = said("writer: exported /Home/Untitled.docx, ", mark, 30)
+            # The dots' Export, its Word Document: Word's DOCX (W6).
+            mark = write_menu(guest, sw, sh, wx, wy, "dots", "Export", "Word Document\u2026")
+            docx_said = said("writer: exported /Home/Untitled.docx, ", mark, 30) \
+                if mark is not None else None
             check(docx_said is not None and docx_said.startswith("16 paragraphs"),
-                  "Export's list did not export Word's DOCX: %r" % docx_said)
+                  "the dots' Export did not export Word's DOCX: %r" % docx_said)
 
             mark = len(guest.seen)
             press("ctrl-s")
@@ -1230,33 +1250,25 @@ def main():
                   "a triple press did not choose the paragraph")
             press("ctrl-end")
 
-            # **Recent documents**: File's Open Recent, its fourth item, lists
-            # the one document opened before this.
-            file_tool = tool("file")
-            if file_tool:
-                mark = len(guest.seen)
-                press_at(file_tool[0] + file_tool[2] // 2, file_tool[1] + 20)
-                # Over View's thumbnails, which are still shown: File is
-                # above them, and the press is File's.
-                listed = said("writer: menu file at ", mark, 15)
-                listed = listed and re.match(r"(\d+),(\d+)", listed)
-
-                # Open Recent, the fourth: New, New from Template and Open
-                # are above it.
-                if listed:
-                    press_at(int(listed.group(1)) + 40, int(listed.group(2)) + 4 + 3 * 30 + 15)
-
-                listed = said("writer: menu recent at ", mark, 15)
-                check(listed is not None and listed.endswith("1 items"),
-                      "File's Open Recent did not offer a recent document: %r" % listed)
-                press("esc")
-                time.sleep(0.5)
+            # **Recent documents**: the dots' Open Recent lists the one
+            # document opened before this, as a submenu of one item.
+            mark = write_menu(guest, sw, sh, wx, wy, "dots", "Open Recent")
+            time.sleep(0.5)
+            offered = set(re.findall(r"Kosmos Write's menu item (.+?) at \d+,\d+",
+                                     guest.seen[mark:])) if mark is not None else set()
+            check(len(offered) == 1 and "No Recent Documents" not in offered,
+                  "the dots' Open Recent did not offer one recent document: %r" % offered)
+            press("esc")
+            time.sleep(0.5)
+            press("esc")
+            time.sleep(0.5)
 
             # **Resized, as the browser is** (Diego, 5 October: "I need to be
             # able to resizse the window like we do with the browsser"): the
             # grip, the window's bottom right corner, dragged 300 left and
             # 100 up - Write takes 900x700 and lays its tools out to it, the
-            # last one ending 12 in from the new right edge.
+            # dots ending as far in from the new right edge as they did from
+            # the old one.
             mark = len(guest.seen)
             gx, gy = wx + 1200 - 6, wy + 800 - 6
             guest.mouse_to(*R._to_tablet(gx, gy, sw, sh))
@@ -1270,9 +1282,12 @@ def main():
 
             guest.mouse_button(False)
             resized = said("writer: resized to ", mark, 30)
-            check(resized == "900x700, the tools ending at 888",
+            opened_dots = re.findall(r"writer: tool dots at (\d+),\d+ (\d+)x", guest.seen)
+            inset = 1200 - int(opened_dots[0][0]) - int(opened_dots[0][1]) if opened_dots else None
+            check(resized == "900x700, the dots ending %s in from the right" % inset,
                   "the grip dragged 300 left and 100 up did not resize Write to "
-                  "900x700 with its tools laid out to it: %r" % resized)
+                  "900x700 with its tools laid out to it: %r (the dots opened %s in)"
+                  % (resized, inset))
 
             time.sleep(1)
 
@@ -1370,7 +1385,7 @@ def main():
         check(listed == "Blank, CV, Essay, Letter, Report, Mine*.",
               "templates.list(\"write\") is not the system's five and one's own: %r" % listed)
 
-        # File, New from Template, in a new window: the chooser lists the
+        # The dots' New from Template, in a new window: the chooser lists the
         # six, Letter chosen and Create pressed.
         def tap(x, y):
             guest.mouse_to(*R._to_tablet(x, y, sw, sh))
@@ -1387,17 +1402,15 @@ def main():
         mark = len(guest.seen)
         guest.type("wm writer")
         at = box(said("wm: window Untitled - Kosmos Write at ", mark, 90))
-        file_at = box(said("writer: tool file at ", mark, 30))
+        dots_at = box(said("writer: tool dots at ", mark, 30))
         chooser = None
 
-        if at and file_at:
+        if at and dots_at:
             time.sleep(1.5)
             mark = len(guest.seen)
-            tap(at[0] + file_at[0] + 30, at[1] + file_at[1] + 20)
-            menu = box(said("writer: menu file at ", mark, 15))
+            chose_at = write_menu(guest, sw, sh, at[0], at[1], "dots", "New from Template\u2026")
 
-            if menu:
-                tap(at[0] + menu[0] + 40, at[1] + menu[1] + 4 + 1 * 30 + 15)
+            if chose_at is not None:
                 chooser = box(said("wm: window New from Template at ", mark, 30))
 
         choices = said("templates: write, ", mark, 30) if chooser else None
