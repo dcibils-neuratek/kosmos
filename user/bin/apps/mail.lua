@@ -549,6 +549,13 @@ end
 --
 statusbar = { said = nil }
 
+--
+-- **Undo Send** (`docs/mailrework.md` D4): for the seconds `maild` holds a
+-- message, the status bar says who it was sent to and offers Undo Send,
+-- which takes it back from `maild` and opens its composer again.
+--
+undo = nil                      -- { id, to, until_at, at = its place }
+
 function statusbar.words()
   local busy, broken = {}, nil
 
@@ -561,6 +568,8 @@ function statusbar.words()
       broken = ("%s: %s"):format(tostring(a.address), tostring(a.why or "an error"))
     end
   end
+
+  if undo then return "Sent to " .. tostring(undo.to), false end
 
   local sending = outbox_said()
 
@@ -594,13 +603,31 @@ function statusbar.draw(s)
   local left, bad = statusbar.words()
   local counts = ui.fitted(hovered_link or statusbar.counts(), W // 2 - 20)
   local ty = y + (STAT - gfx.height()) // 2
-  local room = W - 20 - (counts ~= "" and gfx.measure(counts) + 24 or 0)
-  local words = ui.fitted(left, math.max(0, room))
+  local right = W - 10
 
   s:fill(0, y, W, STAT, theme.window)
   s:fill(0, y, W, 1, theme.line_soft)
+
+  -- Undo Send, in the accent at the bar's right end, its words before it.
+  if undo then
+    local uw = gfx.measure("Undo Send")
+    local at = { x = right - uw, y = y, w = uw, h = STAT }
+
+    s:text(at.x, ty, "Undo Send", theme.accent)
+
+    if not undo.at or undo.at.x ~= at.x or undo.at.y ~= at.y then
+      print(("mail: undo send at %d,%d"):format(at.x + uw // 2, at.y + STAT // 2))
+    end
+
+    undo.at = at
+    right = at.x - 16
+  end
+
+  local room = right - 10 - (counts ~= "" and gfx.measure(counts) + 24 or 0)
+  local words = ui.fitted(left, math.max(0, room))
+
   s:text(10, ty, counts, theme.text_dim)
-  s:text(W - 10 - gfx.measure(words), ty, words, bad and (theme.bad or theme.text) or theme.text_dim)
+  s:text(right - gfx.measure(words), ty, words, bad and (theme.bad or theme.text) or theme.text_dim)
 
   if left ~= statusbar.said then
     statusbar.said = left
@@ -997,6 +1024,24 @@ end)
 function press(x, y, mods)
   list_held = nil                   -- a press on a row sets it again
 
+  -- Undo Send: the message back from `maild`, and its composer open again.
+  if undo and undo.at and not sheet and x >= undo.at.x and x < undo.at.x + undo.at.w
+     and y >= undo.at.y then
+    local ok, reply = pcall(fs.send, "/Running/maild", { type = "unsend", name = undo.id })
+    local id = undo.id
+
+    undo = nil
+
+    if ok and type(reply) == "table" and reply.ok then
+      print("mail: undid sending " .. id)
+      opened(compose.reopen(id, next_place()))
+    else
+      print("mail: too late to undo " .. id)
+    end
+
+    return
+  end
+
   if sheet then
     if y < L.head then win:take_hold(x, y) else press_sheet(x, y) end
     return
@@ -1327,7 +1372,24 @@ while win.running do
   if not win.running then break end
 
   for i = #composers, 1, -1 do
-    if not composers[i]:tend() then table.remove(composers, i) end
+    local c = composers[i]
+
+    if not c:tend() then
+      -- Sent and held by `maild`: Undo Send for as long as it holds it.
+      if c.sent and c.held then
+        local hold = math.tointeger(prefs.open("mail", { undo = 10 }).undo) or 10
+
+        undo = { id = c.id, to = c.sent_to, until_at = sys.ticks() + hold * counter_hz }
+        dirty = true
+      end
+
+      table.remove(composers, i)
+    end
+  end
+
+  if undo and sys.ticks() >= undo.until_at then
+    undo = nil
+    dirty = true
   end
 
   if look() then dirty = true end

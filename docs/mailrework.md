@@ -669,6 +669,18 @@ differences built, a revision each.
     the password, which the page, drawn for Gmail, does not show.
 - **D4, the composer**: From, addresses as chips with suggestions, Send's
   arrow and Send Later, the signature, Undo Send in the main window.
+  - **D4a, Undo Send (0.12.244).** Send writes the message into the Outbox
+    with `hold` in its envelope - Mail's `undo` setting, ten seconds unless
+    a person chose otherwise, half a minute at most - and `maild` holds it
+    that long on its own clock before speaking to the server. Meanwhile
+    Mail's status bar says "Sent to Priya Nair and Marta Ruiz" with **Undo
+    Send** in the accent at its right end; a press asks `maild` to
+    `unsend`, which takes the message out of the Outbox while it is still
+    held, and the composer opens again from its draft, which stays in
+    `Drafts here` until the message has gone and `maild` removes it. A
+    `maild` started again holds what it finds in the Outbox for its
+    seconds again. Settings (D5) will show `undo`; until then it is the
+    `mail` settings file's.
 - **D5, Settings**: a window of its own, Accounts first, Change Password...
 
 ---

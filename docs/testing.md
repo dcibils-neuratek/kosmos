@@ -47977,3 +47977,24 @@ passed. Of the three that did not:
 
 Welcome's design was written alongside (`docs/welcome.md`, `.html`,
 `-architecture.png`), for Diego to agree; nothing of it is built.
+
+## 18.1149 Mail's Undo Send
+
+`docs/mailrework.md` D4a, as `mailrework.html`'s Writing picture draws it.
+
+- **`maild` holds a message** for its envelope's `hold`, at most 30
+  seconds, on `seconds_now()`, and says so (`maild: holding <id> for 10
+  s`); its sending loop, which runs every tenth of a second at least, sends
+  it once the time has come. `unsend` takes a held message out of the
+  Outbox (`maild: unsent <id>`) and refuses one already on its way.
+- **The draft stays** in `Drafts here` while the message is held, so Undo
+  opens the composer again as it was; `maild` removes it once the message
+  is sent. With no hold, the composer removes it at Send, as before.
+- **Mail's status bar** says who it was sent to and offers Undo Send for
+  the seconds of the hold, and says where Undo Send is (`mail: undo send
+  at X,Y`).
+- **`x86-mail-*` run with Undo Send off**, a settings file put on each
+  disk they make, so every send in them is said at once as before. One
+  check turns it on: a message to Tomás held, Undo Send pressed, `maild`
+  giving it back, the composer open again with what was written, and
+  then sent, held again and gone ten seconds later.

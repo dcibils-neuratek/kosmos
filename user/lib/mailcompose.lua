@@ -49,6 +49,7 @@ local addresses = use("/Kosmos/Libraries/addresses.lua")
 local panel = use("/Kosmos/Libraries/panel.lua")
 local mailkit = use("/Kosmos/Kits/mail")
 local mailout = use("/Kosmos/Libraries/mailout.lua")
+local prefs = use("/Kosmos/Libraries/prefs.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 
 local theme = ui.theme
@@ -612,13 +613,40 @@ function C:send()
     return false
   end
 
+  --
+  -- **Undo Send** (`docs/mailrework.md` D4): `maild` holds the message for
+  -- Mail's `undo` seconds, ten unless a person chose otherwise, and the
+  -- draft stays here until it has gone, so Undo opens it again as it was.
+  -- With no hold the draft goes now, as it always did.
+  --
+  local hold = math.tointeger(prefs.open("mail", { undo = 10 }).undo) or 10
+
+  if hold < 0 then hold = 0 end
+  self:save()
+
   local asked, no = mailout.post(self.id, { account = self.account.address, rcpt = rcpt,
                                             subject = self.rows.subject.text, draft = self.id,
-                                            replaces = self.replaces })
+                                            replaces = self.replaces, hold = hold })
 
-  files.remove(DRAFTS .. "/" .. self.id .. ".draft")
-  if fs.getattr(DRAFTS .. "/" .. self.id .. "-files") then files.remove(DRAFTS .. "/" .. self.id .. "-files") end
+  if hold == 0 then
+    files.remove(DRAFTS .. "/" .. self.id .. ".draft")
+    if fs.getattr(DRAFTS .. "/" .. self.id .. "-files") then files.remove(DRAFTS .. "/" .. self.id .. "-files") end
+  end
+
   self.sent = true
+  self.held = asked and hold > 0
+
+  -- Who it went to, as the status bar says it: "Priya Nair and Marta Ruiz".
+  local names = {}
+
+  for _, name in ipairs({ "to", "cc" }) do
+    for _, a in ipairs(self.rows[name].chips) do
+      names[#names + 1] = (a.name or "") ~= "" and a.name or a.address
+    end
+  end
+
+  self.sent_to = #names <= 2 and table.concat(names, " and ")
+                 or ("%s and %d others"):format(names[1], #names - 1)
 
   print(("mail: composer %s sent to %d, maild %s"):format(self.id, #rcpt,
         asked and "has it" or ("not running: " .. tostring(no))))

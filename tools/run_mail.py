@@ -192,11 +192,21 @@ def fill(text, imap_port, smtp_port):
             .replace("USER", mailpeer.USER).replace("PASSWORD", mailpeer.PASSWORD))
 
 
+def undo_off(work):
+    """Mail's settings with Undo Send off (`docs/mailrework.md` D4), as a
+    file for `kfs.lua create` to put on the disk: every send in these runs
+    is said at once, and the one check that holds a message turns it on."""
+    path = os.path.join(work, "mail-settings")
+    with open(path, "w") as f:
+        f.write("{ undo = 0 }\n")
+    return path + ":/Home/Preferences/mail"
+
+
 def boot(image, work, scripts, megabytes=32):
     """A disk holding the authority and `scripts`, and the machine on the
     network with it."""
     disk = os.path.join(work, "disk.img")
-    put = [os.path.join(work, "ca.der") + ":/Home/ca.der"]
+    put = [os.path.join(work, "ca.der") + ":/Home/ca.der", undo_off(work)]
 
     for name, text in scripts.items():
         with open(os.path.join(work, name), "w") as f:
@@ -704,7 +714,8 @@ def part3(image):
     disk = os.path.join(work, "disk.img")
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
                     os.path.join(HERE, "kfs.lua"), "create", disk, "32",
-                    os.path.join(work, "ca.der") + ":/Home/Preferences/Authorities/test.der"],
+                    os.path.join(work, "ca.der") + ":/Home/Preferences/Authorities/test.der",
+                    undo_off(work)],
                    check=True, capture_output=True, cwd=ROOT)
     os.environ["KOSMOS_DISK"] = disk
 
@@ -1137,7 +1148,8 @@ def mail_window(image, deliver, kept, said, prepare=None):
     disk = os.path.join(work, "disk.img")
     subprocess.run([os.path.join(ROOT, "build", "host", "lua"),
                     os.path.join(HERE, "kfs.lua"), "create", disk, "32",
-                    os.path.join(work, "ca.der") + ":/Home/Preferences/Authorities/test.der"],
+                    os.path.join(work, "ca.der") + ":/Home/Preferences/Authorities/test.der",
+                    undo_off(work)],
                    check=True, capture_output=True, cwd=ROOT)
     os.environ["KOSMOS_DISK"] = disk
 
@@ -1382,6 +1394,38 @@ def part4(image):
         guest.wait_for_line("mail: composer %s sent to " % did, "the draft sent", mark)
         guest.wait_for("maild: sent %s" % did, "maild sent the draft")
         guest.wait_for("maild: %s: draft %s taken from Drafts" % (who, did), "the draft's copy taken away")
+
+        # 3b. Undo Send (`docs/mailrework.md` D4): held ten seconds by
+        #     maild, the status bar's Undo Send pressed, the composer open
+        #     again with what was written - and sent after, held again.
+        session.put(b'use("/Kosmos/Libraries/prefs.lua").open("mail"):set("undo", 10)\n',
+                    "/Temporary/undo-on.lua")
+        session.run("/Temporary/undo-on.lua")
+        mark = len(guest.seen)
+        click(*[v + 13 for v in at("compose", places)])
+        uid_, _, _, _ = composer("New Message", mark)
+        typed("tomas@example.org")
+        key("tab"); key("tab"); key("tab")
+        typed("Second thoughts")
+        key("tab")
+        typed("Not yet.")
+        mark = len(guest.seen)
+        key("ctrl-ret")
+        said["held"] = guest.wait_for_line("maild: holding %s for " % uid_, "the message held", mark)
+        undo_at = guest.wait_for_line("mail: undo send at ", "Undo Send offered", mark)
+        ux_, uy_ = (int(v) for v in re.match(r"(\d+),(\d+)", undo_at).groups())
+        mark = len(guest.seen)
+        click(ux_, uy_)
+        said["unsent"] = guest.wait_for_line("maild: unsent ", "maild gave it back", mark)
+        said["undone"] = guest.wait_for_line("mail: composer %s open" % uid_, "the composer open again", mark)
+        time.sleep(1)
+        mark = len(guest.seen)
+        key("ctrl-ret")
+        guest.wait_for("maild: holding %s for " % uid_, "held again", mark)
+        guest.wait_for("maild: sent %s" % uid_, "sent once the ten seconds had gone", mark)
+        session.put(b'use("/Kosmos/Libraries/prefs.lua").open("mail"):set("undo", 0)\n',
+                    "/Temporary/undo-off.lua")
+        session.run("/Temporary/undo-off.lua")
 
         # 4. Nobody there: the server's refusal said, the message kept.
         mark = len(guest.seen)

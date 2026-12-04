@@ -380,6 +380,8 @@ it as the basis for all UX". So:
   hand-written lines per minor version, which Packages and About want
   too), the applications from the menu's own launchers; five questions
   for Diego, W1 to W5 once he answers (`docs/welcome.md` part 3).
+- **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149);
+  next D4b, Send Later from Send's arrow, then D4c, the signature, then D5.
 - H1 comes before Mail's D4 and D5, so the composer and Settings are
   built to it; the Astra review (Deskbar, dock, launcher pad, banners,
   chrome) becomes H3's desktop half.

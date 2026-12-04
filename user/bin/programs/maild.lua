@@ -145,7 +145,9 @@ end
 local version = 0
 
 -- The messages being sent, by their id: { id, account, subject, state =
--- "sending" | "failed", why, job }.
+-- "held" | "sending" | "failed", why, job, at }. A message is held for the
+-- seconds its envelope's `hold` says - Undo Send's (`docs/mailrework.md`
+-- D4) - and can be taken back while it is (`unsend`).
 local outbox = {}
 
 function outbox_status()
@@ -1506,7 +1508,7 @@ local function start_send(id)
 
   local o = outbox[id]
 
-  if o and o.state == "sending" then return true end
+  if o and (o.state == "sending" or o.state == "held") then return true end
 
   local env = fs.read(OUTBOX .. "/" .. id .. ".send")
   local path = OUTBOX .. "/" .. id .. ".eml"
@@ -1528,6 +1530,18 @@ local function start_send(id)
   if #rcpt == 0 then send_failed(o, "it is to nobody") return true end
 
   o.rcpt, o.a = rcpt, a
+
+  -- Held for Undo Send: half a minute at most, on this process's clock,
+  -- and stepped below once the time has come. A `maild` started again
+  -- holds a message left in the Outbox for its seconds again.
+  local hold = math.tointeger(env.hold)
+
+  if hold and hold > 0 then
+    o.state, o.at = "held", seconds_now() + math.min(hold, 30)
+    print(("maild: holding %s for %d s"):format(id, math.min(hold, 30)))
+    publish()
+    return true
+  end
 
   return begin_job(o)
 end
@@ -1581,6 +1595,12 @@ end
 -- server does not keep it, and its draft's copy taken away.
 local function step_sending(conns)
   for id, o in pairs(outbox) do
+    -- Held long enough for Undo Send: sent now.
+    if o.state == "held" and seconds_now() >= o.at then
+      o.state = "sending"
+      begin_job(o)
+    end
+
     -- Waiting for a token, which has come - or for a second try after a
     -- refused one.
     if o.waiting and o.a and not o.a.need_token and o.a.token_failed then
@@ -1623,6 +1643,14 @@ local function step_sending(conns)
                                 id = id, remove = remove }
         else
           for _, p in ipairs(remove) do files.remove(p) end
+        end
+
+        -- The draft the window kept, for an Undo Send, goes now.
+        if id_ok(env.draft) then
+          files.remove(DRAFTS .. "/" .. env.draft .. ".draft")
+          if fs.getattr(DRAFTS .. "/" .. env.draft .. "-files") then
+            files.remove(DRAFTS .. "/" .. env.draft .. "-files")
+          end
         end
 
         if id_ok(env.draft) or env.replaces then
@@ -1718,6 +1746,21 @@ local function answer()
       local ok, why = start_send(req.name)
 
       reply = { ok = ok, why = why }
+    elseif t == "unsend" and id_ok(req.name) then
+      -- Undo Send: a message still held taken out of the Outbox; its draft
+      -- is still here, for the window to open again.
+      local o = outbox[req.name]
+
+      if o and o.state == "held" then
+        outbox[req.name] = nil
+        files.remove(o.path)
+        files.remove(OUTBOX .. "/" .. req.name .. ".send")
+        print(("maild: unsent %s"):format(req.name))
+        publish()
+        reply = { ok = true }
+      else
+        reply = { ok = false, why = "it has been sent" }
+      end
     elseif t == "draft" and a and id_ok(req.name) then
       local path = DRAFTS .. "/" .. req.name .. ".eml"
 
