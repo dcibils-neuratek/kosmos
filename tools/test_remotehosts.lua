@@ -120,6 +120,15 @@ ok("no password, no field it does not know", c and c.password == nil and c.secre
 ok("a sign-in it does not know is the default", c and c.sign_in == "password")
 ok("backspace kept, a keepalive below 0 the default",
    c and c.backspace == "control-h" and c.keepalive == 30)
+ok("no text size is the window's own, and 2000 lines kept",
+   c and c.text_px == 0 and c.lines == 2000)
+
+local t = hosts.clean({ name = "a", address = "m700", text_px = 99, lines = 5 })
+
+ok("a text size past the ends is the window's own; lines held to the least",
+   t and t.text_px == 0 and t.lines == hosts.LINES_LEAST)
+t = hosts.clean({ name = "a", address = "m700", text_px = "14", lines = "5000" })
+ok("a text size and lines kept as typed", t and t.text_px == 14 and t.lines == 5000)
 
 --------------------------------------------------------------------------
 -- The folder: saved, listed, renamed, removed.

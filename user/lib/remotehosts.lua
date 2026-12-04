@@ -21,7 +21,8 @@
 --
 --   { name = "M700", protocol = "sftp", address = "192.168.1.40", port = 22,
 --     user = "diego", sign_in = "password", command = "", colours = "Nord",
---     backspace = "delete", keepalive = 30, last = 1764672000 }
+--     backspace = "delete", keepalive = 30, text_px = 0, lines = 2000,
+--     last = 1764672000 }
 --
 -- **No secret is ever in it.** A password a person asks to keep lives in
 -- the keyring; a key's private half lives in the keyring and never leaves
@@ -69,7 +70,11 @@ hosts.DEFAULTS = {
   colours = "",               -- a scheme in `termschemes.lua`; "" the look's own
   backspace = "delete",       -- "delete" sends 127, "control-h" sends 8
   keepalive = 30,             -- seconds; 0 is off
+  text_px = 0,                -- a session's text size; 0 the window's own
+  lines = 2000,               -- lines of scrollback a session keeps
 }
+
+hosts.LINES_LEAST, hosts.LINES_MOST = 100, 100000
 
 local SIGN_IN = { password = true, key = true }
 
@@ -294,6 +299,17 @@ function hosts.clean(h)
 
   if not keepalive or keepalive < 0 then keepalive = hosts.DEFAULTS.keepalive end
 
+  -- The Terminal tab's text size and lines kept (`docs/sshclient.html`): a
+  -- size from 8 to 48, or 0 for the window's own; the lines held inside
+  -- what a session can sensibly keep.
+  local text_px = int(h.text_px or 0) or 0
+
+  if text_px ~= 0 and (text_px < 8 or text_px > 48) then text_px = 0 end
+
+  local lines = int(h.lines or hosts.DEFAULTS.lines) or hosts.DEFAULTS.lines
+
+  lines = math.max(hosts.LINES_LEAST, math.min(hosts.LINES_MOST, lines))
+
   return {
     name = name,
     protocol = protocol,
@@ -305,6 +321,8 @@ function hosts.clean(h)
     colours = type(h.colours) == "string" and h.colours or hosts.DEFAULTS.colours,
     backspace = BACKSPACE[h.backspace] and h.backspace or hosts.DEFAULTS.backspace,
     keepalive = keepalive,
+    text_px = text_px,
+    lines = lines,
     last = int(h.last),
   }
 end

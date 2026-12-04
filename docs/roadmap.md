@@ -14084,8 +14084,22 @@ copied a phone's home grid and shade, and was redrawn the same hour.
     else"), `testing.md` 18.1125. Built only what the page and C1-C5 draw:
     the server list ("On this network", by mDNS) is S3, after Release 1,
     and a channel list (LIST) is under *Later* in `docs/irc.md`.
-  - Remote Terminal (`docs/sshclient.html`), then Mail as its rework
-    draws it (`docs/mailrework.html`, below).
+  - DONE 0.12.221: Remote Terminal (`docs/sshclient.html`), two windows
+    as the page draws them - the hosts, with their tiles, the detail card,
+    Open sessions and Keys, and the sessions, a tab per session with its
+    light, the closed pill and Reconnect, and the sheets for a new key, a
+    password and a changed key (`docs/sshclient.md` T8, `testing.md`
+    18.1126). The kit took the sidebar's tiles and second line, flat tabs
+    and a plus tab, cards, boxes and pages in a sheet, and a stop button.
+  - Mail as its rework draws it (`docs/mailrework.html`, below).
+  - **Then Astra itself, after the four applications** (Diego, 3 December
+    2026: "in fact the entire astra desktop ui was never detailed as the
+    mockcups. perhaps is a good moment to review it and make sure it has
+    all the details as specified by the mockups after we finish the 4
+    apps"): the Deskbar, the dock and the launcher pad, notifications'
+    banners, the window chrome, the looks and the UI kit's controls, each
+    put beside the page in `docs/` that drew it, every difference listed
+    and then built or written down as his decision.
   - Then every other application with a mockup, newest first: Packages,
     Automations, Bluetooth, the VPN's windows, Passwords, Shortcuts, This
     Machine, Sandboxes, Servers, Maps, Kosmos Write, Music.

@@ -71,6 +71,10 @@ local rt, why = auto.app("Remote Terminal")
 
 if not rt then print("RT FAIL the window: " .. tostring(why)) return end
 
+-- The sessions, a window of their own (`docs/sshclient.html`); nil until
+-- the first Connect opens it.
+local rs = auto.app("Remote Sessions")
+
 local function try(what, ok, no)
   print((ok and "RT ok " or "RT FAIL ") .. what .. (ok and "" or (": " .. tostring(no))))
   return ok
@@ -195,13 +199,15 @@ try("Save", rt:press("Save"))
         # Connect: the key is new to this machine, and is sshd's.
         mark = len(guest.seen)
         step("Connect", 'try("Connect", rt:press("Connect"))\n')
+        check(K.wait_line(guest, r"wm: window Remote Sessions at", mark, 30) is not None,
+              "Connect did not open Remote Sessions", guest.seen[mark:])
         new = K.wait_line(guest, r"remoteterm: the key of %s is new: (SHA256:\S+)"
                           % re.escape(here), mark, 40)
         check(new is not None and new.group(1) == fingerprint,
               "the new-key sheet's fingerprint is not sshd's %s" % fingerprint, guest.seen[mark:])
 
         step("Connect and Remember",
-             'try("Connect and Remember", rt:press("Connect and Remember"))\n')
+             'try("Connect and Remember", rs:press("Connect and Remember"))\n')
         check(K.wait_line(guest, r"remoteterm: the key of %s kept" % re.escape(here),
                           mark, 10) is not None,
               "the key was not kept", guest.seen[mark:])
@@ -211,9 +217,9 @@ try("Save", rt:press("Save"))
         for n in range(tries):
             typed = "not-it" if control else password
             step("Password and Sign In (%d)" % (n + 1), '''
-try("Password", rt:type("Password", %s))
-try("Remember in Passwords", rt:set("Remember in Passwords", true))
-try("Sign In", rt:press("Sign In"))
+try("Password", rs:type("Password", %s))
+try("Remember in Passwords", rs:set("Remember in Passwords", true))
+try("Sign In", rs:press("Sign In"))
 ''' % lua_string(typed))
             if control and n < tries - 1:
                 K.wait_line(guest, r"remoteterm: %s refused a password \(%d\)"
@@ -230,7 +236,7 @@ try("Sign In", rt:press("Sign In"))
         # neofetch still draws, the line goes to neofetch and is lost.
         if signed:
             for _ in range(30):
-                said = step("the prompt", 'local t = rt:read("Session") or ""\n'
+                said = step("the prompt", 'local t = rs:read("Session") or ""\n'
                             'print(t:find("kosmos" .. "> ", 1, true) and "RT PROMPT" or "RT WAIT")\n')
                 if "RT PROMPT" in said:
                     break
@@ -238,10 +244,10 @@ try("Sign In", rt:press("Sign In"))
         mark = len(guest.seen)
         shown = ""
         if signed:
-            step("hello", 'try("hello typed", rt:type("terminal/Session", "hello\\r"))\n')
+            step("hello", 'try("hello typed", rs:type("terminal/Session", "hello\\r"))\n')
             time.sleep(3)
             said = step("the session read", r'''
-local text, no = rt:read("Session")
+local text, no = rs:read("Session")
 try("the session read", text, no)
 print("RT BEGIN")
 -- The far shell's prompt is the Telnet session's too: printed as it is,
@@ -267,7 +273,7 @@ print("RT END")
             # Scrollback: neofetch three times is more than a screen.
             typed_at = len(guest.seen)
             for _ in range(3):
-                step("neofetch", 'try("neofetch typed", rt:type("terminal/Session", "neofetch\\r"))\n')
+                step("neofetch", 'try("neofetch typed", rs:type("terminal/Session", "neofetch\\r"))\n')
                 time.sleep(2)
             # The far shell runs them one after another, each slow under
             # emulation: what is typed next waits behind all three.
@@ -275,15 +281,15 @@ print("RT END")
             while (guest.seen[typed_at:].count("(neofetch) ended") < 3
                    and time.time() < deadline):
                 time.sleep(1)
-            said = step("the status", 'print("RT STATUS " .. tostring(rt:read("Session status")))\n')
+            said = step("the status", 'print("RT STATUS " .. tostring(rs:read("Session status")))\n')
             kept_lines = re.search(r"RT STATUS open: .*; scrollback (\d+)", said)
             check(kept_lines is not None and int(kept_lines.group(1)) > 0,
                   "the terminal kept no scrollback", said)
 
             # Select All and Copy: hello's line, scrolled off, on the clipboard.
             said = step("Select All and Copy", r'''
-try("Select All", rt:menu("more", "Select All"))
-try("Copy", rt:menu("more", "Copy"))
+try("Select All", rs:press("terminal/Session"))
+try("Copy", rs:menu("more", "Copy"))
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local text = wmproto.paste() or ""
 print("RT COPIED " .. #text .. " " .. tostring(text:find("Hello from a process of my own.", 1, true) ~= nil))
@@ -294,15 +300,15 @@ print("RT COPIED " .. #text .. " " .. tostring(text:find("Hello from a process o
 
             # Log to File, hello, Stop Logging: the file holds what was printed.
             mark = len(guest.seen)
-            step("Log to File", 'try("Log to File", rt:menu("more", "Log to File"))\n')
+            step("Log to File", r'try("Log to File", rs:menu("more", "Log to File\u{2026}"))' + '\n')
             logging = K.wait_line(guest, r"remoteterm: logging to (/Home/Logs/\S+\.log)", mark, 10)
             check(logging is not None, "Log to File did not start a log", guest.seen[mark:])
-            step("hello, logged", 'try("hello typed", rt:type("terminal/Session", "hello\\r"))\n')
+            step("hello, logged", 'try("hello typed", rs:type("terminal/Session", "hello\\r"))\n')
             # Its output, through the far shell and back, before the log is
             # stopped: a fixed pause lost it under the gate's load.
             K.wait_line(guest, r"process \d+ \(hello\) ended", mark, 60)
             time.sleep(1)
-            step("Stop Logging", 'try("Stop Logging", rt:menu("more", "Stop Logging"))\n')
+            step("Stop Logging", 'try("Stop Logging", rs:menu("more", "Stop Logging"))\n')
             stopped = K.wait_line(guest, r"remoteterm: log \S+ stopped, (\d+) bytes", mark, 10)
             check(stopped is not None and int(stopped.group(1)) > 0,
                   "the log was not stopped with bytes in it", guest.seen[mark:])
@@ -316,7 +322,7 @@ print("RT COPIED " .. #text .. " " .. tostring(text:find("Hello from a process o
 
         # Disconnect, from the session's menu: the tab kept, closed.
         mark = len(guest.seen)
-        step("Disconnect", 'try("Disconnect", rt:menu("more", "Disconnect"))\n')
+        step("Disconnect", 'try("Disconnect", rs:menu("more", "Disconnect"))\n')
         check(control or K.wait_line(guest, r"remoteterm: closed %s: " % re.escape(here),
                                      mark, 20) is not None,
               "Disconnect did not close the session", guest.seen[mark:])
@@ -352,25 +358,24 @@ print("RT COPIED " .. #text .. " " .. tostring(text:find("Hello from a process o
             # Connect again: the kept password, and no sheet.
             mark = len(guest.seen)
             step("Connect with the kept password", '''
-try("Hosts", rt:choose("Hosts"))
+try("Hosts", rt:choose("Hosts", "%s"))
 try("Connect", rt:press("Connect"))
-''')
+''' % HOST)
             check(K.wait_line(guest, r"remoteterm: signing in to %s with the password kept for it"
                               % re.escape(here), mark, 40) is not None
                   and K.wait_line(guest, r"remoteterm: signed in to %s as \S+ by password"
                                   % re.escape(here), mark, 30) is not None,
                   "the kept password did not sign in", guest.seen[mark:])
-            step("Disconnect (kept)", 'try("Disconnect", rt:menu("more", "Disconnect"))\n')
+            step("Disconnect (kept)", 'try("Disconnect", rs:menu("more", "Disconnect"))\n')
             K.wait_line(guest, r"remoteterm: closed %s: " % re.escape(here), mark, 20)
 
             # This computer's key: shown, copied, let in by sshd, and used.
             mark = len(guest.seen)
-            step("This Computer's Key...", r'''
-try("Hosts", rt:choose("Hosts"))
-try("This Computer's Key...", rt:menu("more", "This Computer\'s Key\u{2026}"))
+            step("Keys", r'''
+try("Keys", rt:choose("Keys row", "Keys"))
 ''')
             ident = K.wait_line(guest, r"remoteterm: this computer's key: (SHA256:[^\s,]+)", mark, 20)
-            check(ident is not None, "This Computer's Key... showed no key", guest.seen[mark:])
+            check(ident is not None, "Keys showed no key", guest.seen[mark:])
             said = step("Copy Public Key, let in", r'''
 try("Copy Public Key", rt:press("Copy Public Key"))
 local wmproto = use("/Kosmos/Libraries/wmproto.lua")
@@ -378,7 +383,7 @@ local line = wmproto.paste() or ""
 local r = fs.send("/Running/wm", { type = "ssh_allow", line = line, name = "remoteterm" })
 try("let in by sshd", r and r.ok, r and r.error)
 print("RT LETIN " .. tostring(r and r.fingerprint))
-try("Close", rt:press("Close"))
+try("Hosts", rt:choose("Pages", "Hosts"))
 ''')
             letin = re.search(r"RT LETIN (SHA256:\S+)", said)
             check(letin is not None and ident is not None and letin.group(1) == ident.group(1),
@@ -386,7 +391,7 @@ try("Close", rt:press("Close"))
 
             step("the host signs in with the key", '''
 try("Edit...", rt:press("Edit\\u{2026}"))
-try("This Computer's Key", rt:choose("This Computer's Key"))
+try("Key", rt:choose("segment/Key"))
 try("Save", rt:press("Save"))
 try("Connect", rt:press("Connect"))
 ''')
@@ -396,7 +401,7 @@ try("Connect", rt:press("Connect"))
                                   % re.escape(here), mark, 30) is not None
                   and wait_signed(mark, 30) is not None,
                   "this computer's key did not sign in", guest.seen[mark:])
-            step("Disconnect (key)", 'try("Disconnect", rt:menu("more", "Disconnect"))\n')
+            step("Disconnect (key)", 'try("Disconnect", rs:menu("more", "Disconnect"))\n')
             K.wait_line(guest, r"remoteterm: closed %s: " % re.escape(here), mark, 20)
 
         # The kept key made wrong: Connect is refused at once, nothing sent.
@@ -404,16 +409,16 @@ try("Connect", rt:press("Connect"))
             session.put(("10.0.2.2:%d %s\n" % (sshp, "ab" * 32)).encode(), KNOWN)
         mark = len(guest.seen)
         step("Hosts, and Connect again", '''
-try("Hosts", rt:choose("Hosts"))
+try("Hosts", rt:choose("Hosts", "%s"))
 try("Connect", rt:press("Connect"))
-''')
+''' % HOST)
         changed = K.wait_line(guest, r"remoteterm: the key of %s HAS CHANGED: (SHA256:\S+); refused"
                               % re.escape(here), mark, 40)
         check(changed is not None and changed.group(1) == fingerprint,
               "a changed key was not refused", guest.seen[mark:])
         step("the changed-key sheet", r'''
-try("Forget the Old Key... offered", rt:wait("Forget the Old Key\u{2026}", 10))
-try("Close", rt:press("Close"))
+try("Forget the Old Key... offered", rs:wait("Forget the Old Key\u{2026}", 10))
+try("Close", rs:press("Close"))
 ''')
         time.sleep(2)
         check("remoteterm: signed in" not in guest.seen[mark:]

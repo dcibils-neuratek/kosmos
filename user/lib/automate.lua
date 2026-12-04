@@ -395,7 +395,8 @@ end
 
 --
 -- Chosen: a tab or a segment by its words - `choose("Rendered")` - or a
--- dropdown's item - `choose("Theme", "Dark")`.
+-- dropdown's item - `choose("Theme", "Dark")` - or a list's or a sidebar's
+-- row by its words - `choose("Hosts", "M700")`.
 --
 function App:choose(label, value)
   if value == nil then
@@ -408,7 +409,7 @@ function App:choose(label, value)
     return r and c.address, no
   end
 
-  local c, why = self:find(label, { dropdown = true })
+  local c, why = self:find(label, { dropdown = true, list = true })
 
   if not c then return nil, why end
 

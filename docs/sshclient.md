@@ -453,6 +453,58 @@ Each leaves a permanent test.
   File in `/Home/Logs`, This Computer's Key... with *Copy Public Key*, and
   the app's own icon, `remoteterm`, arrived with it. `run_remoteterm.py`
   holds each.
+- **T8. Built to the drawing**, 3 December 2026, after Diego found
+  Transfer built to the outline of its page: "all the new apps need to
+  match the design language and specs as we agreed on the mokcups, all the
+  detail needs to be implemented". Every view of `sshclient.html` was put
+  beside the window QEMU shows and the differences built:
+  - **Two windows, as the drawing has them**, each a process of
+    `remoteterm.lua`: *Remote Terminal*, the hosts, and *Remote Sessions*
+    (`remoteterm --session host:M700`), the terminals. They talk through
+    `/Running` by properties - `open`, `show`, `disconnect` and `sessions`
+    of Remote Sessions, `edit` and `raise` of Remote Terminal - every one
+    through the window's worker, so neither waits on the other; a second
+    Remote Sessions started hands its host to the first and ends. The hosts
+    window reads `sessions` every two seconds for its dots and its Open
+    sessions card. It was one window with Hosts as its first tab.
+  - **The hosts**: the address field and Connect, a search with its icon,
+    each host a row with its icon on a tile, its name, where it is in the
+    monospace face and a green dot while a session is open; Recent under
+    them; New Host... and Keys at the foot. On the right, the host's icon
+    on a large tile, its name and address, Edit... and Connect; its
+    settings in a card; and Open sessions, each with Show and a red
+    Disconnect.
+  - **Keys**, a page of the hosts window with Hosts and Keys at the side:
+    this computer's key with Copy Public Key, and the hosts that sign in
+    with it. It was a sheet, This Computer's Key....
+  - **A host's settings** in one sheet with two tabs. Connection: name,
+    address, port and user in a card, then Sign in - Password or Key, the
+    key, *Keep the connection alive* as a switch, and the command to run.
+    Terminal: colours with the scheme's swatch, text size, lines kept and
+    what Backspace sends. Delete Host... red, at the left of the foot.
+  - **The session window** on the terminal's dark ground: a dot of its
+    state on each tab and a "+" after them; "Connecting to..." dim at the
+    top of the screen until it signs in; a session that ended keeps its
+    grid dimmed under a pill with its dot, its words and Reconnect; the
+    key and password sheets as drawn, the fingerprint in a sunken box, a
+    changed key's old one struck through. The menu is the drawing's: New
+    Session..., Duplicate Session, Reconnect, Copy, Paste, Clear
+    Scrollback, Log to File..., Settings..., Disconnect.
+  - **What the kit took** (`ui.lua`): a sidebar row's `sub` and `tile`,
+    the sidebar published to scripts as a list; tabs with a `light` dot,
+    a `plus` and colours of their own, and `flat` tabs for a sheet; a
+    sheet's `group`, `text`, `box`, `line`, `tabs` and `page`, an `icon`
+    and `warn` on its title, and foot buttons `left` and `stop`; a `stop`
+    button; a `struck` label; a header's and an icon button's own colours;
+    `ui.tile_colour`. `automate.lua`'s `choose` picks a list's row. The
+    two new host fields, `text_px` and `lines`, are `remotehosts.lua`'s.
+  - **Where it differs from the page, and why**: a host's icon is chosen
+    from its address - a computer's screen for a `.local` name, a terminal
+    for an address on this network, a globe for one on the internet -
+    because a host has no field for it; this computer's key says its
+    fingerprint without "made 1 December", which the keyring does not keep;
+    and Select All is the keyboard's (and a script's press on the session),
+    not the menu's, which the drawing leaves out.
 - Later: more keys than one and Import, tunnels, `ssh-copy-id`, hosts
   found on the network, a tab dragged out.
 

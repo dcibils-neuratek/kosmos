@@ -47372,3 +47372,42 @@ fields. It is now `docs/irc.html`, and only that.
 - **The gate**: 169 suites, 167 passing in 809 s; `x86-usb-3` (the beeps
   under the others' load) and `x86-mail-10` (Shift-Down chose two of
   three) failed together and passed alone, 165 s.
+
+## 18.1126 Remote Terminal as its drawing has it
+
+The third of the four applications put beside its page (`docs/sshclient.html`).
+Remote Terminal was one window with Hosts as its first tab, the hosts as
+plain rows, a host's settings as a column of fields and This Computer's Key
+as a sheet. It is now the drawing's two windows, and `docs/sshclient.md` T8
+lists what was built and the three places it differs from the page.
+
+- **Two windows, one file**: *Remote Terminal*, the hosts, and *Remote
+  Sessions*, `remoteterm --session host:NAME`. They speak through
+  properties in `/Running` - `open`, `show`, `disconnect` and `sessions` of
+  Remote Sessions, `edit` and `raise` of Remote Terminal - each written by
+  the window's worker, so neither window waits for the other.
+- **Found by looking, not by the suite**: the hosts window kept the list
+  it had read at the start, so with a session open its host still said
+  *Last connected: Never* and Recent stayed empty. It reads the hosts again
+  whenever the sessions it hears about change, `since` included, which is
+  set just after the sign-in writes `last`. And a look run against an
+  image nobody had rebuilt showed the old behaviour three times before
+  that was noticed: the look script boots `build/x86_64/kosmos.elf` and
+  does not build it.
+- **From the kit**, for the applications after it: a sidebar row's `tile`
+  and `sub` and the sidebar published to scripts as a list (`choose` picks
+  a row); tabs with a `light`, a `plus` and colours of their own, and
+  `flat` tabs for a sheet; a sheet's `group`, `text`, `box`, `line`,
+  `tabs` and `page`, an `icon` and `warn` on its title, and foot buttons
+  `left` and `stop`; a `stop` button and a `struck` label.
+- **Held by `x86-remoteterm`**, 79 checks, run as the two windows: the
+  session's steps press Remote Sessions, Keys is chosen from the side, key
+  sign-in is the segment's, and the changed-key sheet is closed with its
+  own Close. `tools/test_remotehosts.lua` takes three more, 56 in all, for
+  a host's `text_px` and `lines`.
+- **The gate**: 170 suites, 166 passing in 1007 s. `host` failed on
+  `test_lineicons.py`, which reads every string inside a `line_icon(`
+  call as an icon's name and found `gfx.height("label")` in the sheet's
+  title; the height is a local now. `x86-ssh` (scp up, `None` bytes),
+  `x86-player` and `x86-film-load` (sound under the others' load) failed
+  with it, and the four passed alone, 212 s.

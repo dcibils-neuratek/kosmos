@@ -1832,6 +1832,12 @@ function ui.label(spec)
   function v:draw(g)
     g:text(0, 0, tostring(self.text or ""),
            shade(self.color) or theme.text, shade(self.bg), self.role)
+
+    -- `struck`: a line through the words - a key no longer believed.
+    if self.struck then
+      g:fill(0, gfx.height(self.role) // 2, gfx.measure(tostring(self.text or ""), self.role), 1,
+             shade(self.color) or theme.text)
+    end
   end
 
   return v
@@ -1956,6 +1962,12 @@ function ui.button(spec)
       g:raised(0, 0, self.w, self.h, face)
     end
 
+    -- A button that cannot be undone - Disconnect, Delete Host... - is
+    -- edged and worded in the colour of it (`stop`), as the drawings have it.
+    if self.stop and not self.pressed and not self.disabled then
+      g:frame_round(0, 0, self.w, self.h, theme.mix(face, theme.bad, 350), CONTROL_R)
+    end
+
     -- The focus ring goes inside the bevel rather than over it, so a
     -- focused button is still visibly a button.
     if self.focused and self.keyed then
@@ -1991,7 +2003,7 @@ function ui.button(spec)
 
     g:text(tx + press, ty + press, label,
            self.disabled and theme.text_dim
-           or (self.pressed and theme.text_on or theme.text), face,
+           or (self.pressed and theme.text_on or self.stop and theme.bad or theme.text), face,
            self.role)
 
     if self.hint then
@@ -3279,6 +3291,7 @@ local SIDE_ICON, SIDE_WORD = 10, 35
 function ui.sidebar(spec)
   local v = ui.view(spec)
 
+  v.control = v.control or "sidebar"   -- published by name (`window:controls`)
   v.focusable = true
   v.items = v.items or {}
 
@@ -3319,13 +3332,21 @@ function ui.sidebar(spec)
   -- that is a `link` - "Add Network...", words in the accent at the left
   -- in the small face, never chosen, calling `on_action(self, id)`.
   --
+  --
+  -- **For Remote Terminal's hosts** (`docs/sshclient.html`, 3 December
+  -- 2026): `sub`, a second line under the name in the small monospace face
+  -- ("diego@192.168.1.40"), which makes the row 46 tall; and `tile`, a line
+  -- icon in the accent on a rounded tile 26 across, where `icon` would be.
+  --
   local HEAD = 24
+  local TALL = 46
+  local TILE = 26
 
   -- The drawing's 11.5 and 12: the text role at 15 here, a face of its own.
   local function small() return ui.sized("text", 15) end
 
   local function height(it)
-    return (it.heading or it.link) and HEAD or PITCH
+    return (it.heading or it.link) and HEAD or it.sub and TALL or PITCH
   end
 
   -- Where each row is, worked out once from the list.
@@ -3555,7 +3576,7 @@ function ui.sidebar(spec)
       end
 
       if on then
-        g:fill_round(SIDE_INSET, r.y, w, PITCH,
+        g:fill_round(SIDE_INSET, r.y, w, r.h,
                      self.filled and theme.accent or theme.line_soft, SIDE_R)
       end
 
@@ -3568,14 +3589,14 @@ function ui.sidebar(spec)
       -- where the keys will go; a press with the pointer puts it away.
       --
       if self.focused and self.keyed and on then
-        g:frame_round(SIDE_INSET, r.y, w, PITCH, theme.ring, SIDE_R)
+        g:frame_round(SIDE_INSET, r.y, w, r.h, theme.ring, SIDE_R)
       end
 
       do
         local indent = it.indent and 24 or 0
         local right = self.w - SIDE_INSET - 10
 
-        local py = r.y + (PITCH - 20) // 2
+        local py = r.y + (r.h - 20) // 2
 
         --
         -- A `picture` is an icon drawn smaller than it was exported, and
@@ -3583,18 +3604,24 @@ function ui.sidebar(spec)
         -- row half scrolled out would draw its picture over whatever is
         -- above or below the sidebar. Left out until it is all in view.
         --
-        if it.picture then
+        if it.tile then
+          local ty = r.y + (r.h - TILE) // 2
+
+          g:fill_round(SIDE_INSET + SIDE_ICON - 6 + indent, ty, TILE, TILE, ui.tile_colour(), 7)
+          g:line_icon(SIDE_INSET + SIDE_ICON - 6 + indent + (TILE - 15) // 2, ty + (TILE - 15) // 2,
+                      it.tile, theme.accent)
+        elseif it.picture then
           if py >= s and py + 20 <= s + self.h then
             g:icon(SIDE_INSET + SIDE_ICON - 2 + indent, py, it.picture, 20)
           end
         elseif it.icon then
-          g:line_icon(SIDE_INSET + SIDE_ICON + indent, r.y + (PITCH - 15) // 2,
+          g:line_icon(SIDE_INSET + SIDE_ICON + indent, r.y + (r.h - 15) // 2,
                       it.icon, (on or it.accent) and theme.accent or theme.text_dim)
         elseif it.light then
           local colour = (it.light == "live") and theme.good
                          or (it.light == "warn") and (ui.warning_colours()) or theme.line
 
-          g:fill_round(SIDE_INSET + SIDE_ICON + indent + 4, r.y + (PITCH - 7) // 2, 7, 7,
+          g:fill_round(SIDE_INSET + SIDE_ICON + indent + 4, r.y + (r.h - 7) // 2, 7, 7,
                        colour, 3)
         end
 
@@ -3606,17 +3633,17 @@ function ui.sidebar(spec)
           local colour = (it.dot == "live") and theme.good
                          or (it.dot == "warn") and warn or theme.line
 
-          g:fill_round(right - 8, r.y + (PITCH - 8) // 2, 8, 8, colour, 4)
+          g:fill_round(right - 8, r.y + (r.h - 8) // 2, 8, 8, colour, 4)
           right = right - 8 - 6
         elseif it.lock then
-          g:line_icon(right - 15, r.y + (PITCH - 15) // 2, "secure",
+          g:line_icon(right - 15, r.y + (r.h - 15) // 2, "secure",
                       theme.text_dim)
           right = right - 15 - 6
         elseif it.badge then
           local words = tostring(it.badge)
           local nw = gfx.measure(words, small())
           local bw = math.max(18, nw + 10)
-          local by = r.y + (PITCH - 18) // 2
+          local by = r.y + (r.h - 18) // 2
 
           g:fill_round(right - bw, by, bw, 18, theme.accent, 9)
           g:text(right - bw + (bw - nw) // 2, by + (18 - gfx.height(small())) // 2,
@@ -3625,7 +3652,7 @@ function ui.sidebar(spec)
         elseif it.note then
           local nw = gfx.measure(tostring(it.note), small())
 
-          g:text(right - nw, r.y + (PITCH - gfx.height(small())) // 2,
+          g:text(right - nw, r.y + (r.h - gfx.height(small())) // 2,
                  tostring(it.note), bright and theme.text_on or theme.text_dim,
                  nil, small())
           right = right - nw - 6
@@ -3634,9 +3661,19 @@ function ui.sidebar(spec)
         -- The chosen one's words in `label`, the drawing's weight 500; a row
         -- with nowhere to go (`quiet`) dim, one in the `accent` so.
         local face = (on or it.strong) and "label" or "text"
-        local x = SIDE_INSET + SIDE_WORD + indent
+        local x = SIDE_INSET + SIDE_WORD + indent + (it.tile and 10 or 0)
+        local ny = r.y + (r.h - gfx.height(face)) // 2
 
-        g:text(x, r.y + (PITCH - gfx.height(face)) // 2,
+        if it.sub then
+          local mono = ui.sized("mono", 14)
+          local both = gfx.height(face) + 1 + gfx.height(mono)
+
+          ny = r.y + (r.h - both) // 2
+          g:text(x, ny + gfx.height(face) + 1, ui.fitted(tostring(it.sub), right - x, mono),
+                 bright and theme.text_on or theme.text_dim, nil, mono)
+        end
+
+        g:text(x, ny,
                ui.fitted(it.name or "", right - x, face),
                bright and theme.text_on
                or it.accent and theme.accent
@@ -4118,9 +4155,10 @@ function ui.iconbutton(spec)
 
     -- `disabled`, as a button's: shown, so a person can see it will be
     -- there, and fainter, and answering nothing - the IDE's Debug.
+    -- `ink`: its own colour, for a header drawn dark whatever the look.
     g:line_icon((self.w - 15) // 2, (self.h - 15) // 2, self.icon or "more",
                 self.disabled and theme.line
-                or (self.pressed and theme.text or theme.text_dim))
+                or (self.pressed and theme.text or self.ink or theme.text_dim))
   end
 
   function v:key(c)
@@ -4195,8 +4233,20 @@ function ui.tabs(spec)
   -- Each tab's extent, worked out by the last draw and read by the mouse.
   local placed = {}
 
+  --
+  -- **For Remote Terminal's sessions** (`docs/sshclient.html`, 3 December
+  -- 2026): `light` on an item, "live" or "off", a dot of its state before its
+  -- words; `plus = true` on the strip, a "+" after the last tab that calls
+  -- `on_plus(self)`; and the strip's own colours, for one drawn on a
+  -- terminal's dark ground - `ground`, `on_ground` (the chosen tab, no
+  -- accent under it when it is given), `ink`, `ink_on` and `rule`.
+  --
+  local PLUS_W = 38
+
   local function width(item)
     local w = TAB_PAD + gfx.measure(tostring(item.text or ""), "ui") + TAB_PAD
+
+    if item.light then w = w + TAB_DOT + 8 end
 
     if item.changed then w = w + TAB_DOT + 6 end
     if item.count then w = w + gfx.measure(tostring(item.count), "ui") + 18 end
@@ -4206,11 +4256,13 @@ function ui.tabs(spec)
   end
 
   function v:draw(g)
-    local ground = self.ground or shade("window")
+    local ground = self.ground or (self.flat and theme.raised) or shade("window")
     local ty = (self.h - 1 - gfx.height("ui")) // 2
+    local rule = self.rule or theme.line_soft
+    local ink, ink_on = self.ink or theme.text_dim, self.ink_on or theme.text
 
     g:fill(0, 0, self.w, self.h, ground)
-    g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
+    g:fill(0, self.h - 1, self.w, 1, rule)
 
     placed = {}
 
@@ -4220,13 +4272,23 @@ function ui.tabs(spec)
       local w = width(item)
       local on = (i == self.on)
 
-      if on then
-        g:fill(x, 0, w, self.h - 1, theme.sunken)
-        g:fill(x, self.h - 3, w, 2, theme.accent)
+      -- `flat`, a sheet's own tabs: no fills and no walls, only the accent
+      -- under the chosen one.
+      if on and self.flat then
+        g:fill(x, self.h - 2, w, 2, theme.accent)
+      elseif on then
+        g:fill(x, 0, w, self.h - 1, self.on_ground or theme.sunken)
+        if not self.on_ground then g:fill(x, self.h - 3, w, 2, theme.accent) end
       end
 
       local tx = x + TAB_PAD
-      local fg = on and theme.text or theme.text_dim
+      local fg = on and ink_on or ink
+
+      if item.light then
+        g:fill_round(tx, (self.h - 1 - TAB_DOT) // 2, TAB_DOT, TAB_DOT,
+                     item.light == "live" and theme.good or theme.track, TAB_DOT // 2)
+        tx = tx + TAB_DOT + 8
+      end
 
       g:text(tx, ty, tostring(item.text or ""), fg, nil, "ui")
       tx = tx + gfx.measure(tostring(item.text or ""), "ui")
@@ -4256,14 +4318,26 @@ function ui.tabs(spec)
 
         -- A small cross, two diagonals of fills: faint, as the drawing's.
         for d = -3, 3 do
-          g:fill(cross + 4 + d, cy + d, 1, 1, theme.text_dim)
-          g:fill(cross + 4 + d, cy - d, 1, 1, theme.text_dim)
+          g:fill(cross + 4 + d, cy + d, 1, 1, ink)
+          g:fill(cross + 4 + d, cy - d, 1, 1, ink)
         end
       end
 
-      g:fill(x + w - 1, 0, 1, self.h - 1, theme.line_soft)
+      if not self.flat then g:fill(x + w - 1, 0, 1, self.h - 1, rule) end
       placed[i] = { x = x, w = w, cross = cross }
       x = x + w
+    end
+
+    -- The "+", a tab of its own after the last: a cross of two strokes.
+    self.plus_x = nil
+
+    if self.plus then
+      local cx, cy = x + PLUS_W // 2, (self.h - 1) // 2
+
+      g:fill(cx - 5, cy, 11, 1, ink)
+      g:fill(cx, cy - 5, 1, 11, ink)
+      g:fill(x + PLUS_W - 1, 0, 1, self.h - 1, rule)
+      self.plus_x = x
     end
   end
 
@@ -4283,6 +4357,11 @@ function ui.tabs(spec)
     end
 
     if action ~= "press" then return true end
+
+    if self.plus_x and x >= self.plus_x and x < self.plus_x + PLUS_W then
+      if self.on_plus then self.on_plus(self) end
+      return true
+    end
 
     for i, p in ipairs(placed) do
       if x >= p.x and x < p.x + p.w then
@@ -4364,44 +4443,101 @@ function ui.sheet(spec)
   function v:put(child) return panel:add(child) end
 
   local SIDE, LEAST, FOOT = 18, 44, 56
-  local rules, foot_y = {}, nil
+  local INSET = 14                -- a row inside a group, from the card's edge
+  local rules, foot_y = {}, nil   -- each { y =, x =, w =, page = }
+  local cards, boxes = {}, {}     -- a group's card; a sunken box: { x, y, w, h, page }
   local next_y = 52
+  local group = nil               -- the group rows are going into: { y =, first = }
+  local page, page_top, shown = nil, nil, 1
+  local page_end = {}
+
+  v.icon, v.warn = spec.icon, spec.warn
 
   function v:top(y) next_y = y end
+
+  -- A child of the panel, on the page being built (`v:tabs`).
+  local function add(child)
+    child.sheet_page = page
+    if page and page ~= shown then child.hidden = true end
+    return panel:add(child)
+  end
+
+  local function on_page(it) return it.page == nil or it.page == shown end
+
+  local function end_group()
+    if not group then return end
+
+    cards[#cards + 1] = { x = SIDE, y = group.y, w = panel.w - 2 * SIDE, h = next_y - group.y,
+                          page = page }
+    group = nil
+  end
+
+  --
+  -- **Groups, as the drawings have them** (`docs/sshclient.html`'s host
+  -- settings): `s:group(label)` begins a card - its `label` above it in the
+  -- label face, or none - and the rows after it go inside, inset from its
+  -- edge, with a rule between them and none above the first. The card ends
+  -- at the next group, a page, or the foot.
+  --
+  function v:group(label)
+    end_group()
+
+    if label then
+      next_y = next_y + 12
+      add(ui.label{ x = SIDE + 3, y = next_y, w = panel.w - 2 * SIDE, h = gfx.height("label"),
+                    text = label, role = "label" })
+      next_y = next_y + gfx.height("label") + 7
+    else
+      next_y = next_y + 8
+    end
+
+    group = { y = next_y, first = true }
+  end
 
   function v:row(label, control, note)
     local list = (type(control) == "table" and control[1]) and control or { control }
     local tall = 0
+    local inset = group and INSET or 0
 
     for _, c in ipairs(list) do tall = math.max(tall, c.h) end
 
     local h = math.max(LEAST, tall + 18, note and (gfx.height("label") + gfx.height("ui") + 18) or 0)
-    local x = panel.w - SIDE
+    local x = panel.w - SIDE - inset
 
-    rules[#rules + 1] = next_y
+    if group then
+      if not group.first then
+        rules[#rules + 1] = { y = next_y, x = SIDE + 1, w = panel.w - 2 * SIDE - 2, page = page }
+      end
+      group.first = false
+    else
+      rules[#rules + 1] = { y = next_y, x = 1, w = panel.w - 2, page = page }
+    end
 
     for i = #list, 1, -1 do
       local c = list[i]
 
       x = x - c.w
       c.x, c.y = x, next_y + (h - c.h) // 2
-      panel:add(c)
+      add(c)
       x = x - 8
     end
 
     local lh = gfx.height("label")
     local words_h = note and (lh + 2 + gfx.height("ui")) or lh
     local ly = next_y + (h - words_h) // 2
+    local lx = SIDE + inset
 
-    panel:add(ui.label{ x = SIDE, y = ly, w = x - SIDE, h = lh, text = label, role = "label" })
+    v.labels = v.labels or {}
+    v.labels[label] = add(ui.label{ x = lx, y = ly, w = x - lx, h = lh, text = label,
+                                    role = "label" })
 
     if note then
       v.notes = v.notes or {}
 
-      local n = ui.label{ x = SIDE, y = ly + lh + 2, w = x - SIDE, h = gfx.height("ui"),
+      local n = ui.label{ x = lx, y = ly + lh + 2, w = x - lx, h = gfx.height("ui"),
                           text = note, role = "ui", color = "text_dim" }
 
-      panel:add(n)
+      add(n)
       v.notes[label] = n
     end
 
@@ -4409,21 +4545,143 @@ function ui.sheet(spec)
     return control
   end
 
+  -- **Running words**, dim and wrapped to the panel: what a sheet explains.
+  function v:text(words, colour)
+    local y = next_y + 4
+
+    for _, line in ipairs(ui.wrapped(words, panel.w - 2 * SIDE, "ui")) do
+      add(ui.label{ x = SIDE, y = y, w = panel.w - 2 * SIDE, h = gfx.height("ui"), text = line,
+                    color = colour or "text_dim", role = "ui" })
+      y = y + gfx.height("ui") + 3
+    end
+
+    next_y = y + 10
+  end
+
+  --
+  -- **A sunken box with a small label over a long value** - a server key's
+  -- fingerprint - the value in the monospace face and broken wherever it has
+  -- to be; `struck` draws it dim and crossed out, a key no longer believed.
+  --
+  function v:box(label, value, struck)
+    local mono = ui.sized("mono", 15)
+    local room = panel.w - 2 * SIDE - 24
+    local lines, line = {}, ""
+
+    for ch in tostring(value or ""):gmatch(utf8.charpattern) do
+      if line ~= "" and gfx.measure(line .. ch, mono) > room then
+        lines[#lines + 1] = line
+        line = ""
+      end
+      line = line .. ch
+    end
+    if line ~= "" then lines[#lines + 1] = line end
+
+    local small = ui.sized("ui", 16)
+    local y = next_y + 9
+
+    add(ui.label{ x = SIDE + 12, y = y, w = room, h = gfx.height(small), text = label,
+                  color = "text_dim", role = small })
+    y = y + gfx.height(small) + 2
+
+    for _, l in ipairs(lines) do
+      local it = add(ui.label{ x = SIDE + 12, y = y, w = room, h = gfx.height(mono), text = l,
+                               role = mono, color = struck and "text_dim" or "text" })
+
+      if struck then it.struck = true end
+      y = y + gfx.height(mono) + 1
+    end
+
+    boxes[#boxes + 1] = { x = SIDE, y = next_y, w = panel.w - 2 * SIDE, h = y + 8 - next_y,
+                          page = page, struck = struck }
+    next_y = y + 8 + 12
+  end
+
+  -- **A control on a line of its own**, the panel's width: a password, a box
+  -- to tick. Its height and 12 under it.
+  function v:line(control)
+    control.x, control.y = SIDE, next_y
+    if control.stretch ~= false and control.control == "field" then
+      control.w = panel.w - 2 * SIDE
+    end
+    add(control)
+    next_y = next_y + control.h + 12
+    return control
+  end
+
+  --
+  -- **Tabs inside the sheet** (the drawing's "Connection | Terminal"): a
+  -- flat strip, and a page for each, every page starting where the strip
+  -- ends. What is put after `s:page(n)` belongs to that page and is shown
+  -- only with it; the foot sits under the tallest.
+  --
+  function v:tabs(items, name)
+    local list = {}
+
+    for _, words in ipairs(items) do list[#list + 1] = { text = words } end
+
+    local strip = ui.tabs{ x = SIDE, y = next_y, w = panel.w - 2 * SIDE, items = list,
+                           on = 1, flat = true, name = name, follow = {} }
+
+    strip.on_choose = function(_, i) v:show_page(i) end
+    strip.on_change = strip.on_choose
+    panel:add(strip)
+    v.strip = strip
+    next_y = next_y + strip.h + 4
+    page_top, page = next_y, 1
+  end
+
+  function v:page(n)
+    end_group()
+    page_end[page or 1] = math.max(page_end[page or 1] or 0, next_y)
+    page, next_y = n, page_end[n] or page_top or next_y
+  end
+
+  function v:show_page(n)
+    shown = n
+    if v.strip then v.strip.on = n end
+
+    for _, c in ipairs(panel.children or {}) do
+      if c.sheet_page then c.hidden = c.sheet_page ~= n end
+    end
+
+    if v.window then v.window.dirty = true end
+  end
+
   function v:foot(buttons)
-    foot_y = next_y
+    end_group()
+    if page then page_end[page] = math.max(page_end[page] or 0, next_y) end
+
+    local most = next_y
+
+    for _, y in pairs(page_end) do most = math.max(most, y) end
+    if #cards > 0 then most = most + 14 end
+
+    page = nil
+    foot_y = most
     panel.h = foot_y + FOOT
 
     local x = panel.w - SIDE
 
+    --
+    -- A button marked `left` - Delete Host... - goes against the left edge,
+    -- the rest from the right; `stop` draws one in the colour of a thing
+    -- that cannot be undone.
+    --
     for _, b in ipairs(buttons) do
-      local button = ui.button{ x = 0, y = 0, text = b[1], go = b[3] }
+      local button = ui.button{ x = 0, y = 0, text = b[1], go = b[3], stop = b.stop }
 
       button:fit()
-      x = x - button.w
-      button.x, button.y = x, foot_y + (FOOT - button.h) // 2
+      if b.left then
+        button.x = SIDE
+      else
+        x = x - button.w
+        button.x = x
+        x = x - 8
+      end
+      button.y = foot_y + (FOOT - button.h) // 2
       button.on_click = b[2]
       panel:add(button)
-      x = x - 8
     end
   end
 
@@ -4457,14 +4715,35 @@ function ui.sheet(spec)
     g:fill_round(1, 1, self.w - 2, self.h - 2, theme.raised, 11)
 
     if v.title then
-      g:text(18, 16, tostring(v.title), theme.text, nil, "label")
+      local tx = 18
+      local ink = v.warn and theme.bad or theme.text
+
+      if v.icon then
+        local title_h = gfx.height("label")
+
+        g:line_icon(18, 16 + (title_h - 19) // 2, v.icon,
+                    v.warn and theme.bad or theme.accent, 19)
+        tx = 18 + 19 + 10
+      end
+
+      g:text(tx, 16, tostring(v.title), ink, nil, "label")
     end
 
     if v.sub then
       g:text(18, 16 + gfx.height("label") + 4, tostring(v.sub), theme.text_dim, nil, "ui")
     end
 
-    for _, y in ipairs(rules) do g:fill(1, y, self.w - 2, 1, theme.line_soft) end
+    for _, c in ipairs(cards) do
+      if on_page(c) then g:frame_round(c.x, c.y, c.w, c.h, theme.line_soft, 10) end
+    end
+
+    for _, b in ipairs(boxes) do
+      if on_page(b) then g:fill_round(b.x, b.y, b.w, b.h, theme.window, 8) end
+    end
+
+    for _, r in ipairs(rules) do
+      if on_page(r) then g:fill(r.x, r.y, r.w, 1, theme.line_soft) end
+    end
 
     if foot_y then
       g:fill_round(1, foot_y, self.w - 2, self.h - foot_y - 1, theme.window, 11)
@@ -4618,15 +4897,20 @@ function ui.header(spec)
     end
   end
 
+  --
+  -- `ground`, `ink` and `rule`: a header's own colours, for a window drawn
+  -- dark whatever the look - Remote Terminal's sessions, on the terminal's
+  -- ground (`docs/sshclient.html`).
+  --
   function v:draw(g)
-    g:fill(0, 0, self.w, L.head - 1, theme.sunken)
-    g:fill(0, L.head - 1, self.w, 1, theme.line_soft)
+    g:fill(0, 0, self.w, L.head - 1, self.ground or theme.sunken)
+    g:fill(0, L.head - 1, self.w, 1, self.rule or theme.line_soft)
 
     local x = self.title_x or L.head_in
     local title = tostring(self.title or "")
 
     if title ~= "" then
-      g:text(x, (L.head - 1 - gfx.height("title")) // 2, title, theme.text,
+      g:text(x, (L.head - 1 - gfx.height("title")) // 2, title, self.ink or theme.text,
              nil, "title")
       x = x + gfx.measure(title, "title") + 8
     end
@@ -7746,6 +8030,12 @@ end
 
 ui.code_colours = code_colours
 
+-- The ground of an icon's tile (`docs/sshclient.html`'s `#e4e8f2`): the
+-- accent, faint, over the sunken colour, worked out from the look.
+function ui.tile_colour()
+  return theme.mix(theme.sunken or 0xffffffff, theme.accent or 0xff2d5faf, 120)
+end
+
 --
 -- **The amber that says something is wrong but not over**, and the ground
 -- it sits on: the code look's warning, chosen by the ground as the rest of
@@ -10370,6 +10660,36 @@ CONTROLS.list = function(v)
 
                if v.on_select then v.on_select(v, item, v.selected) end
                if v.on_open then v.on_open(v, item, v.selected) end
+             end } }
+end
+
+--
+-- A sidebar (`ui.sidebar`), by its name, as a list is: `read` the chosen
+-- row's words, `write` chooses the row so named - never a heading or a
+-- link - as a press on it would. A sidebar with no name is not published.
+--
+CONTROLS.sidebar = function(v)
+  if not v.name then return {} end
+
+  return { { kind = "list", label = v.name,
+             read = function()
+               for _, it in ipairs(v.items or {}) do
+                 if it.id ~= nil and it.id == v.selected then return tostring(it.name or "") end
+               end
+               return ""
+             end,
+             write = function(text)
+               local want = tostring(text or ""):gsub("%s+$", "")
+
+               for _, it in ipairs(v.items or {}) do
+                 if not (it.gap or it.heading or it.link) and tostring(it.name or "") == want then
+                   v.selected = it.id
+                   if v.on_select then v.on_select(v, it.id) end
+                   return
+                 end
+               end
+
+               error("no row called " .. want)
              end } }
 end
 
