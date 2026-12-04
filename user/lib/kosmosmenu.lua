@@ -149,10 +149,12 @@ function M.items(sections, how)
   items[#items + 1] = { separator = true }
 
   -- The lock (`docs/login.md` L3), as Super+L: the window manager's to
-  -- show, since only it owns every key.
+  -- show, since only it owns every key. Its key beside it, as every
+  -- menu row with one has (`hig.md` 4.3).
   items[#items + 1] = {
     text = "Lock Screen",
     icon = "passwords",
+    hint = "Super L",
     on_choose = function()
       how.say("locking")
       fs.send("/Running/wm", { type = "lock" })

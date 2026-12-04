@@ -48200,3 +48200,22 @@ The whole gate before it: 5 of 198 failed - x86-display-1 and -4 at their
 first check, the snippet typed into the boot's own lines under a load of
 13; x86-player (18.1134); x86-film-load; x86-virtio-gpu's arrow in the
 frame. All five pass alone, x86-film-load at its second run.
+
+## 18.1158 The Kosmos menu, the desktop's right click, the window chrome
+
+`hig.md` 16, the rest of the Astra review. Each looked at in QEMU at 1920
+by 1080 beside section 4 and 5 and the drawings: the Kosmos menu opened
+from the bar, the desktop pressed with the right button where there is
+nothing, and Tracker's window beside the drawings in `hig.html`. The
+menu's rows are 36 with icons and the right click's 32 without, as 4.3
+has them; the chrome is as drawn. Two words changed: Lock Screen shows
+its key, Super L, which widened the panel to hold it; and the icon sizes
+are Small Icons, Medium Icons and Large Icons. No suite matched on the
+old words - `run_screenshot.py` names them only in its failure messages.
+
+
+The 60 suites the two libraries reach: 3 failed - x86-player, the tone
+breaking 4.09 s in; x86-film-load, its input dry once; x86-usb-2, an
+86 ms gap in the mouse's requests as a keyboard was plugged in. All three
+pass alone. x86-display-1, -4 and x86-virtio-gpu, 18.1157's three
+flakes, passed in it, so all five of that gate are now seen passing.

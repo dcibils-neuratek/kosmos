@@ -465,10 +465,27 @@ beside its drawing in QEMU at 1920 by 1080):
   window, as before; one with several is one button with its name and how
   many, and a click acts on one of them as the dock's does - the one you
   are in put away, else the first on the screen raised.
-- **Still to put beside their drawings**: the Kosmos menu and the
-  desktop's right click (section 5), and the window chrome. A type scale every one of these draws from is `astra.md` A1,
-  agreed on 17 November and not built: until it is, a size of a window's
-  own is found by looking, as this one was.
+- **The Kosmos menu**: the kit's panel and rows, 36 high with their icons
+  (4.3), a › on each section, the power rows behind a separator. **Fixed
+  in 0.12.253**: Lock Screen shows its key, Super L, beside it (4.3, 11.7).
+  Two things left as they are, for Diego to say otherwise: its icons are
+  the system's own - a folder per section, each application's in the
+  submenus, a padlock and a power button - where 12 has Lucide line icons
+  in menus, since its rows are mostly things rather than commands; and
+  Restart and Shut Down share one icon, as the set has no restart picture.
+- **The desktop's right click** (`rightclick.html`, *Empty space*): the
+  drawing's rows and separators, 32 high with no icons. Its words were
+  changed after it was drawn, by `uireview.md`'s rule 7 - New Folder,
+  Select All, Get Info for "Info on Home" - and "Normal icons" was always
+  Medium. **Fixed in 0.12.253**: the sizes in Title Case, Small Icons,
+  Medium Icons, Large Icons, as every command name is (11.7).
+- **The window chrome** (2.2, 3.1, Tracker beside the drawings in this
+  document): as drawn - no tab and no border, the header the title bar,
+  the controls in 3.1's order with ⋮ last, and the three buttons at the
+  right end in the drawing's order, green, amber, red.
+- A type scale every one of these draws from is `astra.md` A1, agreed on
+  17 November and not built: until it is, a size of a window's own is
+  found by looking, as the notifications' was.
 
 ---
 

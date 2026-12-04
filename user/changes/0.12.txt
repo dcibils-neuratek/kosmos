@@ -1,3 +1,7 @@
+0.12.253
+Kosmos menu: Lock Screen shows its key, Super L.
+Desktop: Small Icons, Medium Icons and Large Icons, named as every command is.
+
 0.12.252
 Deskbar: at the top, an application's windows share one button, with how many.
 

@@ -44,9 +44,9 @@ iconsize.SIZES = { 16, 32, 64 }
 iconsize.DEFAULT = 32
 
 local NAMES = {
-  [16] = "Small icons",
-  [32] = "Medium icons",
-  [64] = "Large icons",
+  [16] = "Small Icons",
+  [32] = "Medium Icons",
+  [64] = "Large Icons",
 }
 
 local methods = {}

@@ -393,8 +393,13 @@ it as the basis for all UX". So:
   review. **Begun in 0.12.251** (`hig.md` 16, `testing.md` 18.1156): the
   launcher pad and the dock as drawn; the notification centre and its
   banners moved to the kit's sizes. **The bar at the top grouped by
-  application in 0.12.252** (`astra.md` decision 7, 18.1157). The menus
-  and the window chrome next.
+  application in 0.12.252** (`astra.md` decision 7, 18.1157). **The
+  Kosmos menu, the desktop's right click and the window chrome in
+  0.12.253** (18.1158): Lock Screen shows Super L, the icon sizes in Title
+  Case, the chrome as drawn. **The review's every piece is beside its
+  drawing**; what is left is `astra.md` A1 (the type scale) and A6 (quick
+  settings), agreed and not built, and the two questions in `hig.md` 16
+  on the Kosmos menu's icons.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**
