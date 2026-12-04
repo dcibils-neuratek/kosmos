@@ -22,6 +22,10 @@
 --     user = "dan", realname = "Dan",
 --     account = "dan",                 SASL PLAIN's name, when it signs in
 --     channels = { "#kosmos" },        joined, and joined again
+--     sign_in = "account",             "none", "server" (IRC's PASS) or
+--                                      "account" (SASL); as the drawing's
+--                                      Sign in (`docs/irc.html`)
+--     at_login = true,                 connected when Kosmos starts
 --     certificate = "/Home/ca.der",    an authority of its own, a test's
 --     tls_name = "irc.example.org" }   the name its certificate is for
 --
@@ -52,9 +56,11 @@
 --   { type = "read", network =, target = } its unread count back to nought
 --   { type = "connect" | "disconnect", network = }
 --   { type = "add", network = { ... } }    a network written and started
---   { type = "password", network =, secret =, account = }
+--   { type = "password", network =, secret =, account =, server = }
 --                                          kept in the keyring, and signed
---                                          in with; `account` names it
+--                                          in with; `account` names it;
+--                                          `server`, the server's password
+--                                          (PASS) rather than an account's
 --   { type = "forget", network = }         the password forgotten
 --   { type = "remove", network = }         the network ended and its file
 --                                          removed; its history is kept
@@ -642,6 +648,16 @@ local function password_of(n)
   return nil
 end
 
+-- The server's own password (IRC's PASS), kept in the keyring under the
+-- account name `*`, which no IRC account can have.
+local SERVER_ACCOUNT = "*"
+
+local function server_password_of(n)
+  if passwords[n.name .. "\0server"] then return passwords[n.name .. "\0server"] end
+  if fs.irc_password then return fs.irc_password(service_of(n), SERVER_ACCOUNT) end
+  return nil
+end
+
 local function end_caps(n)
   if n.cap_ended then return end
 
@@ -673,6 +689,14 @@ local function register(n)
   n.caps_asked = false
   n.batches = {}
   send_now(n, "CAP", "LS", "302")
+
+  -- PASS comes before NICK and USER, or the server has already decided.
+  if c.sign_in == "server" then
+    local pass = server_password_of(n)
+
+    if pass then send_now(n, "PASS", pass) end
+  end
+
   try_nick(n)
   send_now(n, "USER", c.user or c.nick, "0", "*", c.realname or c.nick)
 end
@@ -683,7 +707,9 @@ local function request_caps(n)
 
   for _, name in ipairs(WANT) do
     if n.offered[name] ~= nil then
-      if name ~= "sasl" or (n.config.account and password_of(n)) then ask[#ask + 1] = name end
+      if name ~= "sasl" or (n.config.sign_in == "account" and n.config.account and password_of(n)) then
+        ask[#ask + 1] = name
+      end
     end
   end
 
@@ -1006,6 +1032,18 @@ handlers["333"] = function(n, m)
   after_event()
 end
 
+-- Away, as the server says it took it: 306 set, 305 back. What the window's
+-- Conversation menu marks.
+handlers["305"] = function(n)
+  n.away = nil
+  after_event()
+end
+
+handlers["306"] = function(n)
+  n.away = true
+  after_event()
+end
+
 -- NAMES: `353 me = #chan :@ana +bo dan`, then 366 at the end.
 handlers["353"] = function(n, m)
   local c = conv_of(n, m.params[3] or "", "channel")
@@ -1270,6 +1308,9 @@ local function clean(t)
               user = str(t.user, 64), realname = str(t.realname), account = str(t.account, 128),
               certificate = str(t.certificate), tls_name = str(t.tls_name),
               port = math.tointeger(t.port) or 6697, tls = t.tls ~= false,
+              sign_in = (t.sign_in == "none" or t.sign_in == "server") and t.sign_in
+                        or (t.account and "account" or "none"),
+              at_login = t.at_login == true,
               nicks = {}, channels = {} }
 
   if not c.name or c.name:find("/", 1, true) or c.name:sub(1, 1) == "." then
@@ -1326,11 +1367,21 @@ end
 
 files.make_folder(HOME)
 
+--
+-- **Started at login** (`chatd login`, by the window manager, when a
+-- network says `at_login`): only those connect; the rest wait, `dormant`,
+-- until a window watches (`docs/irc.html`'s "Connect when Kosmos starts").
+--
+local at_login = tostring(args or ""):match("^%s*login%s*$") ~= nil
+
 for _, name in ipairs(fs.list(HOME) or {}) do
   local config, why = clean(fs.read(HOME .. "/" .. name .. "/network"))
 
   if config then
-    add_network(start_network(config))
+    local n = start_network(config)
+
+    if at_login and not config.at_login then n.stopped, n.dormant = true, true end
+    add_network(n)
   elseif fs.getattr(HOME .. "/" .. name .. "/network") then
     print("chatd: " .. name .. ": not a network: " .. tostring(why))
   end
@@ -1364,7 +1415,7 @@ local function status()
   for _, n in ipairs(networks) do
     local convs = {}
     local entry = { name = n.name, state = n.state, why = n.why, nick = n.me,
-                    signed_in = n.signed_in or nil, convs = convs,
+                    signed_in = n.signed_in or nil, convs = convs, away = n.away or nil,
                     account = n.config.account,
                     plain = (n.config.tls == false) or nil }
 
@@ -1374,7 +1425,8 @@ local function status()
       local c = n.convs[key]
       local row = { id = c.id, name = c.name, kind = c.kind, unread = c.unread,
                     mentions = c.mentions, joined = c.joined or nil,
-                    topic = c.topic and c.topic:sub(1, 200) or nil }
+                    topic = c.topic and c.topic:sub(1, 200) or nil,
+                    topic_by = c.topic_by, topic_at = c.topic_at }
 
       budget = budget - cost(row)
       if budget < 0 then more = true break end
@@ -1589,6 +1641,15 @@ local function answer_one(req, who, cap)
     end
 
     watchers[cap] = { code = code, last = 0 }
+
+    -- A window is open: what waited for one connects now.
+    for _, x in ipairs(networks) do
+      if x.dormant then
+        x.dormant, x.stopped, x.wake = nil, false, true
+        x.co = coroutine.create(function() return run_network(x) end)
+      end
+    end
+
     return { ok = true, newest = seq }
   end
 
@@ -1649,6 +1710,29 @@ local function answer_one(req, who, cap)
   elseif t == "password" then
     if type(req.secret) ~= "string" or req.secret == "" or #req.secret > 300 then
       return { ok = false, why = "a password is a string of up to 300 bytes" }
+    end
+
+    -- The server's password (PASS): the keyring's under `*`, and the
+    -- connection made again so it goes before the nickname.
+    if req.server then
+      local kept, why = false, nil
+
+      if fs.irc_password_keep then
+        local entry
+
+        entry, why = fs.irc_password_keep(service_of(n), SERVER_ACCOUNT, req.secret,
+                                          "IRC server: " .. n.name)
+        kept = entry ~= nil
+      end
+
+      passwords[n.name .. "\0server"] = (not kept) and req.secret or nil
+      if not kept then
+        note(n, "the server's password kept in memory until chatd ends, not in the keyring: "
+                .. tostring(why or "this chatd was not handed the irc door"))
+      end
+
+      if n.session and not n.session.broken then n.reconnect = true else n.wake = true end
+      return { ok = true, keyring = kept or nil }
     end
 
     -- The account it signs in to: named with it, or the one the network

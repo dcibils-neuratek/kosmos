@@ -14079,8 +14079,13 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   columns, the colours of a state, the spacing. What a mockup needs from
   the kit goes into the kit, never into the application.
   - DONE 0.12.219: Transfer (`docs/transfer.html`).
-  - Remote Terminal (`docs/sshclient.html`), Chat (`docs/irc.html`), then
-    Mail as its rework draws it (`docs/mailrework.html`, below).
+  - DONE 0.12.220: Chat (`docs/irc.html`; Diego: "chat app does not have
+    any buttos to see list of channels, servers, join other channels and
+    else"), `testing.md` 18.1125. Built only what the page and C1-C5 draw:
+    the server list ("On this network", by mDNS) is S3, after Release 1,
+    and a channel list (LIST) is under *Later* in `docs/irc.md`.
+  - Remote Terminal (`docs/sshclient.html`), then Mail as its rework
+    draws it (`docs/mailrework.html`, below).
   - Then every other application with a mockup, newest first: Packages,
     Automations, Bluetooth, the VPN's windows, Passwords, Shortcuts, This
     Machine, Sandboxes, Servers, Maps, Kosmos Write, Music.

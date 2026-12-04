@@ -52,7 +52,7 @@ local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local theme = ui.theme
 local has_irc, irc = pcall(use, "/Kosmos/Kits/irc")
 
-local W, H = 980, 600
+local W, H = 1000, 700
 local SIDE, PEOPLE = 220, 180
 local TOPIC, INPUT = 40, 44
 local HOME = "/Home/Chat"
@@ -388,7 +388,16 @@ end
 -- The views.
 --------------------------------------------------------------------------
 
-local side_ground = ui.view{ x = 0, y = 0, w = SIDE, h = H, follow = { "left", "top", "bottom" } }
+--
+-- **The menu bar, as the drawing has it** (`docs/irc.html`): Chat, Edit,
+-- Conversation and View, across the top; everything else below it. Its
+-- menus are filled in further down, once what they call exists.
+--
+local menubar = ui.menubar{ x = 0, y = 0, w = W, menus = {} }
+local TOP = menubar.h
+
+local side_ground = ui.view{ x = 0, y = TOP, w = SIDE, h = H - TOP,
+                             follow = { "left", "top", "bottom" } }
 
 function side_ground:draw(g)
   g:fill(0, 0, self.w, self.h, "panel")
@@ -397,11 +406,11 @@ end
 
 local side                    -- made below, its items from what is known
 
-local topic = ui.view{ x = SIDE, y = 0, w = W - SIDE, h = TOPIC,
+local topic = ui.view{ x = SIDE, y = TOP, w = W - SIDE, h = TOPIC,
                        follow = { "left", "right", "top" } }
-local log = ui.view{ x = SIDE, y = TOPIC, w = W - SIDE - PEOPLE, h = H - TOPIC - INPUT,
+local log = ui.view{ x = SIDE, y = TOP + TOPIC, w = W - SIDE - PEOPLE, h = H - TOP - TOPIC - INPUT,
                      follow = { "left", "right", "top", "bottom" } }
-local crowd = ui.view{ x = W - PEOPLE, y = TOPIC, w = PEOPLE, h = H - TOPIC - INPUT,
+local crowd = ui.view{ x = W - PEOPLE, y = TOP + TOPIC, w = PEOPLE, h = H - TOP - TOPIC - INPUT,
                        follow = { "right", "top", "bottom" } }
 local bar = ui.view{ x = SIDE, y = H - INPUT, w = W - SIDE, h = INPUT,
                      follow = { "left", "right", "bottom" } }
@@ -444,6 +453,10 @@ local function hhmm(t, offset)
 end
 
 local QUIET = { join = true, part = true, quit = true, nick = true }
+
+-- View's two: the people beside the conversation, and the joins and parts
+-- in it (`docs/irc.html`'s View menu).
+local show_people, show_quiet = true, true
 
 -- What a line says, for the row: who, and the words.
 local function words_of(l)
@@ -493,7 +506,9 @@ local function folded(list)
   end
 
   for _, l in ipairs(list) do
-    if QUIET[l.kind] then
+    if QUIET[l.kind] and not show_quiet then
+      -- Left out: View's Show Joins and Parts is off.
+    elseif QUIET[l.kind] then
       run = run or { join = 0, left = 0, nick = 0, count = 0, first = l }
       run.count = run.count + 1
 
@@ -544,6 +559,39 @@ end
 
 local function same(x, l) return x == l or x == l.src end
 
+--
+-- **A day's line** (the drawing's "Today"): before the first line of each
+-- day, centred and dim - Today, Yesterday, or the date.
+--
+local function day_key(t, offset)
+  local a = clock.at(t, offset)
+
+  return a.year * 10000 + a.month * 100 + a.day, a
+end
+
+local function with_days(list, offset)
+  local out, last = {}, nil
+  local today = day_key((clock.now() or {}).epoch or 0, offset)
+  local yesterday = day_key(((clock.now() or {}).epoch or 0) - 86400, offset)
+
+  for _, l in ipairs(list) do
+    if l.time and l.time > 0 then
+      local key, at = day_key(l.time, offset)
+
+      if key ~= last then
+        last = key
+        out[#out + 1] = { kind = "day", time = l.time,
+                          text = key == today and "Today" or key == yesterday and "Yesterday"
+                                 or ("%d %s %d"):format(at.day, clock.FULL_MONTHS[at.month] or "", at.year) }
+      end
+    end
+
+    out[#out + 1] = l
+  end
+
+  return out
+end
+
 -- The folded list's positions of the lines chosen, low to high, or nil.
 local function picked_range(list)
   local p = log.pick
@@ -574,19 +622,19 @@ function log:draw(g)
     return
   end
 
-  local list = folded(c.lines)
+  local offset = clock.offset()
+  local list = with_days(folded(c.lines), offset)
   local lh = gfx.height(ROLE) + 2
   local room = self.w - TIME_W - NAME_W - 24
   local y = self.h - 8
   local skip = self.scroll
-  local offset = clock.offset()
   local lo, hi = picked_range(list)
   local link_ink = theme.accent or 0xff1f6feb
 
   for i = #list, 1, -1 do
     local l = list[i]
     local rows, who = rows_of(l, room)
-    local quiet = l.kind == "quiet" or l.kind == "info"
+    local quiet = l.kind == "quiet" or l.kind == "info" or l.kind == "day"
     local ink = (l.pending or quiet) and theme.text_dim
                 or (l.kind == "error" and theme.bad) or theme.text
     local urls = (not quiet) and links_in(l.text) or {}
@@ -604,14 +652,25 @@ function log:draw(g)
         if lo and i >= lo and i <= hi then
           g:fill(0, y - 1, self.w, lh, theme.mix(theme.window, theme.ring or theme.accent, 60))
         elseif l.mention then
-          g:fill(0, y - 1, self.w, lh, theme.mix(theme.window, theme.accent, 36))
+          -- The drawing's yellow, a bar of it at the left.
+          local bar_ink, ground = ui.warning_colours()
+
+          g:fill(0, y - 1, self.w, lh, ground)
+          g:fill(0, y - 1, 3, lh, bar_ink)
+        end
+
+        if l.kind == "day" then
+          g:text((self.w - gfx.measure(l.text, "ui")) // 2, y, l.text, theme.text_dim, nil, "ui")
+          goto row_done
         end
 
         if r == 1 then
           g:text(10, y, hhmm(l.time, offset), theme.text_dim, nil, "ui")
 
           if who then
-            g:text(TIME_W, y, ui.fitted(who, NAME_W - 8, ROLE),
+            local said = ui.fitted(who, NAME_W - 10, ROLE)
+
+            g:text(TIME_W + NAME_W - 10 - gfx.measure(said, ROLE), y, said,
                    l.pending and theme.text_dim or ink_of(who), nil, ROLE)
           end
         end
@@ -647,6 +706,8 @@ function log:draw(g)
             at = e + 1
           end
         end
+
+        ::row_done::
       end
     end
   end
@@ -785,6 +846,15 @@ function topic:draw(g)
   local x = 16 + gfx.measure(name, "title") + 14
   local about = strip(c.topic or "")
 
+  -- Who set it and when (332 and 333), as the drawing has it: "set by
+  -- marla, 28 November".
+  if about ~= "" and c.topic_by then
+    local at = c.topic_at and clock.at(c.topic_at, clock.offset())
+
+    about = about .. " - set by " .. c.topic_by
+            .. (at and (", %d %s"):format(at.day, clock.FULL_MONTHS[at.month] or "") or "")
+  end
+
   if c.kind == "server" then
     local n = net_info[c.net]
 
@@ -857,32 +927,46 @@ end
 -- The sidebar, from what is known.
 --------------------------------------------------------------------------
 
+--
+-- **As the drawing has it**: each network with its light before its name -
+-- green, amber while it reconnects, grey stopped - and its state after;
+-- its channels and private conversations under it, dim while it is not
+-- connected, each with its unread count, in a blue pill when it wants an
+-- answer (a mention, a private message); and Add Network... and Join
+-- Channel... at the foot.
+--
 local function sidebar_items()
-  local items = { { heading = true, name = "NETWORKS", id = "#networks", action = "Add…" } }
+  local items = {}
 
   for _, net in ipairs(net_order) do
     local n = net_info[net]
     local server = know_conv(net, net, "server")
     local state = n and n.state or "not running"
+    local live = state == "connected"
 
-    items[#items + 1] = { id = "c" .. server.n, name = net,
-                          dot = state == "connected" and "live"
-                                or ((state == "disconnected" or not n) and "none" or "warn"),
-                          note = state ~= "connected" and (state:sub(1, 1):upper() .. state:sub(2)) or nil,
-                          lock = (n and n.signed_in == nil and n.account and n.state == "connected")
-                                 or nil }
+    items[#items + 1] = { id = "c" .. server.n, name = net, strong = true,
+                          light = live and "live"
+                                  or ((state == "disconnected" or not n) and "none" or "warn"),
+                          note = (not live) and (state:sub(1, 1):upper() .. state:sub(2)) or nil,
+                          lock = (n and n.signed_in == nil and n.account and live) or nil }
 
     for _, c in ipairs(net_convs[net]) do
       if c.kind ~= "server" then
+        local unread, mentions = c.unread or 0, c.mentions or 0
+        local wants = mentions > 0 or (c.kind == "private" and unread > 0)
+
         items[#items + 1] = { id = "c" .. c.n, name = c.name, indent = true,
-                              note = (c.unread or 0) > 0 and tostring(c.unread) or nil,
-                              accent = (c.mentions or 0) > 0 or nil }
+                              dim = (not live) or nil, strong = unread > 0 or nil,
+                              badge = wants and tostring(mentions > 0 and mentions or unread) or nil,
+                              note = (not wants and unread > 0) and tostring(unread) or nil }
       end
     end
 
     items[#items + 1] = { gap = true }
   end
 
+  items[#items + 1] = { link = true, id = "#add", name = "Add Network\u{2026}" }
+  items[#items + 1] = { link = true, id = "#join", name = "Join Channel\u{2026}" }
   return items
 end
 
@@ -1004,6 +1088,7 @@ local function take_status(s)
       c.unread, c.mentions = row.unread or 0, row.mentions or 0
 
       c.topic, c.joined = row.topic, row.joined
+      c.topic_by, c.topic_at = row.topic_by, row.topic_at
 
       for _, ev in ipairs(orphans[row.id] or {}) do add_line(c, ev) end
       orphans[row.id] = nil
@@ -1147,6 +1232,7 @@ end
 
 local sent, recall = {}, nil
 local sheet = nil
+local add_network_sheet, join_sheet   -- below
 
 local function close_sheet()
   local s = sheet
@@ -1322,80 +1408,258 @@ end
 -- A network added: Libera.Chat or OFTC by name, or any server.
 --------------------------------------------------------------------------
 
-local KNOWN = { libera = { "Libera", "irc.libera.chat", 6697 }, oftc = { "OFTC", "irc.oftc.net", 6697 } }
+--
+-- **As the drawing has it** (`docs/irc.html`, the sheet): the well-known
+-- networks as picks, and Other; then a row each - the name, the server and
+-- its port, Encrypted, the nickname with the two tried after it, Sign in
+-- (None, the server's password, an account), the account and the password
+-- when they are wanted, the channels to join, and whether it connects when
+-- Kosmos starts. The same sheet, filled in, is the network's Settings.
+-- A server found on this network by mDNS is later (`docs/irc.md` S3).
+--
+local PICKS = {
+  { text = "Libera.Chat", note = "irc.libera.chat", host = "irc.libera.chat" },
+  { text = "OFTC", note = "irc.oftc.net", host = "irc.oftc.net" },
+  { text = "Other", note = "An address" },
+}
+local SIGN_INS = { "none", "server", "account" }
 
-local function add_network_sheet()
-  if sheet then return end
+-- A network's settings as its file holds them (Settings...).
+local READ_NETWORK = [[
+local a = ...
+local t = fs.read(a.home .. "/" .. a.net .. "/network")
 
-  local SW, SH = 460, 400
-  local fields = {}
-  local y = 52
+return type(t) == "table" and t or nil
+]]
 
-  sheet = ui.sheet{ title = "Add a Network", w = SW, h = SH }
+local network_sheet
 
-  local function row(label, child)
-    sheet:put(ui.label{ x = 18, y = y + 5, w = 130, text = label, color = "text_dim", role = "ui" })
-    child.x, child.y = 150, y
-    sheet:put(child)
-    y = y + 38
-    return child
+local function nick_note(nick)
+  nick = nick ~= "" and nick or "dan"
+
+  return ("Tried next if it is taken: %s_, %s__"):format(nick, nick)
+end
+
+-- `v`: what to fill it with; `was`: the network's name, for Settings.
+network_sheet = function(v, was)
+  if sheet then sheet:close() sheet = nil end
+
+  v = v or {}
+
+  local SW = 470
+  local f = {}
+  local sign = v.sign_in or (v.account and "account") or "none"
+  local on_pick = #PICKS
+
+  for i, k in ipairs(PICKS) do
+    if k.host and k.host == v.host then on_pick = i end
   end
 
-  local function fill(which)
-    local k = KNOWN[which]
+  sheet = ui.sheet{ title = was and (was .. " Settings") or "Add Network",
+                    sub = "Choose one, or type a server's address.", w = SW, h = 600 }
 
-    if not k then return end
+  -- What the sheet holds, to build it again with when Sign in changes.
+  local function held()
+    return { name = f.name.text, host = f.host.text, port = tonumber(f.port.text) or 6697,
+             tls = f.tls.on, nick = f.nick.text, sign_in = SIGN_INS[f.sign.on],
+             account = f.account and f.account.text or v.account,
+             secret = f.password and f.password.text or nil,
+             channels_text = f.channels.text, at_login = f.at_login.on }
+  end
 
-    fields.name:set_text(k[1])
-    fields.host:set_text(k[2])
-    fields.port:set_text(tostring(k[3]))
-    fields.tls.checked = true
+  f.picks = ui.picks{ x = 18, y = 60, w = SW - 36, items = PICKS, on = on_pick, name = "Network" }
+  f.picks:fit()
+  sheet:put(f.picks)
+  sheet:top(f.picks.y + f.picks.h + 14)
+
+  f.name = sheet:row("Name", ui.field{ w = 200, name = "Name", hint = "Libera.Chat",
+                                       text = v.name or "" })
+  f.host = ui.field{ w = 200, name = "Server", hint = "irc.libera.chat", text = v.host or "" }
+  f.port = ui.field{ w = 72, name = "Port", text = tostring(v.port or 6697) }
+  sheet:row("Server", { f.host, f.port })
+  f.tls = sheet:row("Encrypted (TLS)", ui.switch{ name = "Encrypted (TLS)", on = v.tls ~= false })
+  f.nick = sheet:row("Nickname", ui.field{ w = 200, name = "Nickname", hint = "dan",
+                                           text = v.nick or "" },
+                     nick_note(v.nick or ""))
+  f.nick.on_change = function(_, text)
+    if sheet and sheet.notes and sheet.notes.Nickname then
+      sheet.notes.Nickname.text = nick_note(text)
+      win.dirty = true
+    end
+  end
+
+  f.sign = sheet:row("Sign in", ui.segments{ name = "Sign in",
+                                             items = { "None", "Server password", "Account" },
+                                             on = sign == "server" and 2 or sign == "account" and 3 or 1 })
+  f.sign.on_change = function()
+    local now = held()
+
+    network_sheet(now, was)
+  end
+
+  if sign == "account" then
+    f.account = sheet:row("Account", ui.field{ w = 200, name = "Account",
+                                               text = v.account or v.nick or "" })
+  end
+
+  if sign ~= "none" then
+    f.password = sheet:row("Password", ui.field{ w = 200, name = "Password", secret = true,
+                                                 hint = was and "Kept" or "",
+                                                 text = v.secret or "" },
+                           "Kept in Passwords")
+  end
+
+  f.channels = sheet:row("Channels to join", ui.field{ w = 200, name = "Channels", hint = "#kosmos",
+                                                       text = v.channels_text
+                                                              or table.concat(v.channels or {}, " ") })
+  f.at_login = sheet:row("Connect when Kosmos starts", ui.switch{ name = "Connect when Kosmos starts",
+                                                                 on = v.at_login == true })
+
+  f.picks.on_change = function(_, i)
+    local k = PICKS[i]
+
+    if k and k.host then
+      f.name:set_text(k.text)
+      f.host:set_text(k.host)
+      f.port:set_text("6697")
+      f.tls.on = true
+    end
+
     win.dirty = true
   end
 
-  fields.which = row("Network", ui.dropdown{ w = 200, name = "Network",
-                                             choices = { { "libera", "Libera.Chat" }, { "oftc", "OFTC" },
-                                                         { "other", "Another server" } },
-                                             value = "other" })
-  fields.which.on_change = function(_, value) fill(value) end
-  fields.name = row("Name", ui.field{ w = SW - 168, name = "Name", hint = "Libera" })
-  fields.host = row("Address", ui.field{ w = SW - 168, name = "Address", hint = "irc.libera.chat" })
-  fields.port = row("Port", ui.field{ w = 90, name = "Port", text = "6697" })
-  fields.nick = row("Nickname", ui.field{ w = SW - 168, name = "Nickname", hint = "dan" })
-  fields.channels = row("Channels", ui.field{ w = SW - 168, name = "Channels", hint = "#kosmos" })
-  fields.tls = ui.checkbox{ x = 150, y = y + 4, text = "Encrypted (TLS)", checked = true }
-  sheet:put(fields.tls)
+  local function connect()
+    local now = held()
+    local name, nick = now.name, now.nick
+    local chans = {}
 
-  put_buttons(sheet, SW, SH, {
-    { "Add", function()
-        local name, host = fields.name.text, fields.host.text
-        local nick = fields.nick.text
-        local chans = {}
+    for ch in now.channels_text:gmatch("[^%s,]+") do chans[#chans + 1] = ch end
 
-        for ch in fields.channels.text:gmatch("[^%s,]+") do chans[#chans + 1] = ch end
+    local net = { name = name, host = now.host, port = now.port, tls = now.tls and true or false,
+                  nick = nick, user = nick, realname = nick, nicks = { nick .. "_", nick .. "__" },
+                  channels = chans, sign_in = now.sign_in,
+                  account = (now.sign_in == "account" and now.account ~= "") and now.account or nil,
+                  at_login = now.at_login and true or false }
 
-        local net = { name = name, host = host, port = tonumber(fields.port.text) or 6697,
-                      tls = fields.tls.checked and true or false, nick = nick, user = nick,
-                      realname = nick, channels = chans }
+    ask({ type = "add", network = net }, function(r, why)
+      if not (r and r.ok) then
+        said_note = "Not added: " .. tostring(r and r.why or why)
+        print("chat: network not added: " .. tostring(r and r.why or why))
+        win.dirty = true
+        return
+      end
 
-        ask({ type = "add", network = net }, function(r, why)
-          if r and r.ok then
-            close_sheet()
-            print("chat: network " .. name .. " added")
-            know_net(name)
-            choose(know_conv(name, name, "server"))
-            due = true
-          else
-            said_note = "Not added: " .. tostring(r and r.why or why)
-            print("chat: network not added: " .. tostring(r and r.why or why))
+      close_sheet()
+      print("chat: network " .. name .. (was and " changed" or " added"))
+
+      -- A network renamed in its Settings: the old one goes.
+      if was and was ~= name then ask({ type = "remove", network = was }, function() due = true end) end
+
+      if (now.secret or "") ~= "" then
+        ask({ type = "password", network = name, secret = now.secret, account = net.account,
+              server = now.sign_in == "server" or nil }, function(r2, why2)
+          if not (r2 and r2.ok) then
+            said_note = "Password not kept: " .. tostring(r2 and r2.why or why2)
             win.dirty = true
           end
         end)
-      end, true },
-    { "Cancel", function() close_sheet() end },
-  })
+      end
+
+      know_net(name)
+      choose(know_conv(name, name, "server"))
+      due = true
+    end)
+  end
+
+  sheet:foot{ { was and "Save" or "Connect", connect, true }, { "Cancel", function() close_sheet() end } }
   win:add(sheet)
-  win:focus_on(fields.name)
+  win:focus_on(f.name)
+end
+
+function add_network_sheet()
+  if sheet then return end
+
+  network_sheet({})
+end
+
+-- The chosen network's Settings: its file read on the worker first.
+local function settings_sheet()
+  local net = chosen and chosen.net
+
+  if sheet or not net then return end
+
+  win:ask(READ_NETWORK, { home = HOME, net = net }, function(t)
+    if not sheet and type(t) == "table" then network_sheet(t, net) end
+  end)
+end
+
+--------------------------------------------------------------------------
+-- Join Channel..., Change Topic... and Change Nickname...: a sheet each.
+--------------------------------------------------------------------------
+
+function join_sheet()
+  if sheet then return end
+  if #net_order == 0 then return add_network_sheet() end
+
+  local f = {}
+  local current = chosen and chosen.net or net_order[1]
+
+  sheet = ui.sheet{ title = "Join Channel", w = 420, h = 300 }
+  sheet:top(52)
+
+  if #net_order > 1 then
+    f.net = sheet:row("Network", ui.dropdown{ w = 200, name = "Network", choices = net_order,
+                                              value = current })
+  end
+
+  f.channel = sheet:row("Channel", ui.field{ w = 200, name = "Channel", hint = "#kosmos" })
+  f.key = sheet:row("Key", ui.field{ w = 200, name = "Key" }, "Only if the channel has one")
+
+  local function join()
+    local net = f.net and f.net.value or current
+    local name = f.channel.text:match("^%s*(%S+)") or ""
+
+    if name == "" then return end
+    if not name:match("^[#&]") then name = "#" .. name end
+
+    ask({ type = "join", network = net, channel = name,
+          key = f.key.text ~= "" and f.key.text or nil }, function(r, why)
+      if r and r.ok then
+        close_sheet()
+        choose(know_conv(net, name, "channel"))
+        due = true
+      else
+        said_note = "Not joined: " .. tostring(r and r.why or why)
+        win.dirty = true
+      end
+    end)
+  end
+
+  f.channel.on_enter = join
+  sheet:foot{ { "Join", join, true }, { "Cancel", function() close_sheet() end } }
+  win:add(sheet)
+  win:focus_on(f.channel)
+end
+
+-- One field, and a command sent with it.
+local function one_field_sheet(title, label, text, command)
+  if sheet then return end
+
+  local field
+
+  sheet = ui.sheet{ title = title, w = 420, h = 200 }
+  sheet:top(52)
+  field = sheet:row(label, ui.field{ w = 240, name = label, text = text or "" })
+
+  local function change()
+    close_sheet()
+    send_line(command .. " " .. field.text)
+  end
+
+  field.on_enter = change
+  sheet:foot{ { "Change", change, true }, { "Cancel", function() close_sheet() end } }
+  win:add(sheet)
+  win:focus_on(field)
 end
 
 --------------------------------------------------------------------------
@@ -1462,14 +1726,73 @@ end
 -- Together.
 --------------------------------------------------------------------------
 
-side = ui.sidebar{ x = 0, y = 8, w = SIDE - 1, h = H - 16, items = {},
+side = ui.sidebar{ x = 0, y = TOP + 8, w = SIDE - 1, h = H - TOP - 16, items = {},
                    follow = { "left", "top", "bottom" },
                    on_select = function(_, id)
                      local n = tonumber(tostring(id):match("^c(%d+)$"))
 
                      if n and by_n[n] then choose(by_n[n]) end
                    end,
-                   on_action = function() add_network_sheet() end }
+                   on_action = function(_, id)
+                     if id == "#join" then join_sheet() else add_network_sheet() end
+                   end }
+
+--
+-- **The menus** (`docs/irc.html`): Chat, Edit, Conversation and View.
+--
+local function lay_out()
+  crowd.hidden = not show_people
+  log.w = W - SIDE - (show_people and PEOPLE or 0)
+  win.dirty = true
+end
+
+local function is_channel() return chosen and chosen.kind == "channel" end
+
+menubar.menus = {
+  { title = "Chat", items = function()
+      return {
+        { text = "Add Network\u{2026}", on_choose = function() add_network_sheet() end },
+        { text = "Settings\u{2026}", disabled = not chosen,
+          on_choose = function() settings_sheet() end },
+        { separator = true },
+        { text = "Quit", hint = "Ctrl Q", on_choose = function() win:close() end },
+      }
+    end },
+  { title = "Edit", items = function()
+      return {
+        { text = "Copy", hint = "Ctrl C", on_choose = function() log:edit("copy") end },
+        { text = "Paste", hint = "Ctrl V", on_choose = function() input:edit("paste") end },
+      }
+    end },
+  { title = "Conversation", items = function()
+      local n = chosen and net_info[chosen.net]
+
+      return {
+        { text = "Join Channel\u{2026}", on_choose = function() join_sheet() end },
+        { text = "Leave", disabled = not (chosen and chosen.kind ~= "server"),
+          on_choose = function()
+            ask({ type = "part", network = chosen.net, channel = chosen.name }, function() due = true end)
+          end },
+        { separator = true },
+        { text = "Change Topic\u{2026}", disabled = not is_channel(),
+          on_choose = function()
+            one_field_sheet("Change Topic", "Topic", strip(chosen.topic or ""), "/topic")
+          end },
+        { text = "Change Nickname\u{2026}", disabled = not n,
+          on_choose = function() one_field_sheet("Change Nickname", "Nickname", n.nick, "/nick") end },
+        { text = "Away", mark = (n and n.away) and true or false, disabled = not n,
+          on_choose = function() send_line(n.away and "/away" or "/away Away") end },
+      }
+    end },
+  { title = "View", items = function()
+      return {
+        { text = "Show People", mark = show_people,
+          on_choose = function() show_people = not show_people lay_out() end },
+        { text = "Show Joins and Parts", mark = show_quiet,
+          on_choose = function() show_quiet = not show_quiet win.dirty = true end },
+      }
+    end },
+}
 
 -- What a script reads by the sidebar's name: a row a conversation, its
 -- unread count after it and `!` for a mention.
@@ -1511,7 +1834,7 @@ function win:on_frame()
   return true
 end
 
-for _, v in ipairs({ side_ground, side, topic, log, crowd, bar, input }) do
+for _, v in ipairs({ menubar, side_ground, side, topic, log, crowd, bar, input }) do
   win:add(v)
 end
 

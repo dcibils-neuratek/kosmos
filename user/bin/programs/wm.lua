@@ -4945,6 +4945,22 @@ function D.open_startup()
   end
 
   --
+  -- **Chat's half that runs without the window** (`docs/irc.html`'s
+  -- "Connect when Kosmos starts"): `chatd login`, when a network in
+  -- `/Home/Chat` asks to be connected at login; it connects those, and the
+  -- rest once a Chat window is open.
+  --
+  for _, name in ipairs(fs.list("/Home/Chat") or {}) do
+    local net = fs.read("/Home/Chat/" .. tostring(type(name) == "table" and name.name or name)
+                        .. "/network")
+
+    if type(net) == "table" and net.at_login == true then
+      if not fs.getattr("/Running/chatd") then D.launch_entry("chatd:login") end
+      break
+    end
+  end
+
+  --
   -- **The automations' runner** (`docs/automations.md` A3): `autod`, when
   -- `/Home/Automations` holds one, so they run on their triggers whether
   -- the Automations window is open or not.

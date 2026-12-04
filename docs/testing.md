@@ -47321,3 +47321,54 @@ notification when apps are installed".
   removes the folder its certificate is in only when it leaves through
   SIGTERM, as its own comment asks. `run_transfer.py`'s `stop` now sends
   SIGTERM and waits, killing only a peer that will not go.
+
+## 18.1125 Chat as its drawing has it
+
+Diego, 3 December 2026: "chat app does not have any buttos to see list of
+channels, servers, join other channels and else. its not like the
+mockup!", then "you are being lazy doing the apps" and "you need to stick
+to the agreed mockups". Chat had a sidebar with a NETWORKS heading and an
+"Add..." link, and nothing else to press: no menus, no way to join a
+channel but typing `/join`, and an Add a Network sheet that was a column of
+fields. It is now `docs/irc.html`, and only that.
+
+- **The menu bar**: Chat (Add Network..., Settings..., Quit), Edit (Copy,
+  Paste), Conversation (Join Channel..., Leave, Change Topic..., Change
+  Nickname..., Away, ticked while the server says so), View (Show People,
+  Show Joins and Parts, each ticked).
+- **The sidebar**: each network with a light before its name (green,
+  amber, grey) and its state after it when it is not connected
+  ("Reconnecting"); its channels under it, bold while unread, dimmed while
+  the network is down; a count for unread lines, and a blue pill for a
+  mention or a private message; Add Network... and Join Channel... at the
+  foot.
+- **The conversation**: a line for each day (Today, Yesterday, the date),
+  names right-aligned in their column, a mention on the warning's ground
+  with a bar of it at the left, and the topic with who set it and when
+  (332 and 333, which chatd had and never passed on).
+- **Add Network**, the drawing's sheet: Libera.Chat, OFTC and Other as
+  picks; Name, Server and port, Encrypted, Nickname (with the two tried
+  after it, kept in step as it is typed), Sign in (None, Server password,
+  Account), Account and Password when they are wanted, Channels to join,
+  Connect when Kosmos starts. The same sheet, filled in from the
+  network's file, is Settings. Join Channel, Change Topic and Change
+  Nickname are sheets too.
+- **chatd** takes what the sheet says: `sign_in` (a server's password is
+  sent as PASS before NICK, kept in the keyring under the account `*`; SASL
+  only for an account), `at_login` (the window manager starts `chatd login`
+  when a network asks, and only those connect then), and it says `away`
+  (305, 306) and the topic's setter.
+- **From the kit**, for this and the applications after it: a sheet's
+  `sub`, `row` and `foot`, which give the drawings' rows with their rules
+  and the band of buttons (Remote Terminal's New Host is drawn the same
+  way); `ui.picks`; the sidebar's `light`, `strong`, `badge` and `link`;
+  and a menu item's tick read by a script.
+- **The window is 700 tall** (660 cut the sheet's foot when an account is
+  asked for); the drawing's own picture of the sheet is taller still.
+- **Held by `x86-irc-window`**, 39 checks, three new: a channel joined
+  from the Join Channel sheet, Add Network's OFTC pick filling Name and
+  Server and Account's sign in asking for a password, and View's Show
+  People turned off and on.
+- **The gate**: 169 suites, 167 passing in 809 s; `x86-usb-3` (the beeps
+  under the others' load) and `x86-mail-10` (Shift-Down chose two of
+  three) failed together and passed alone, 165 s.

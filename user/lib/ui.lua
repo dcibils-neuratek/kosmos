@@ -3310,13 +3310,22 @@ function ui.sidebar(spec)
   -- row may be `indent`ed under the one above it (a share under its
   -- server) and drawn in the `accent` (the drawing's "All of the network").
   --
+  -- **For Chat's sidebar** (`docs/irc.html`, 3 December 2026): `light`, a
+  -- state's dot - "live", "warn" or "none" - before the words, where an
+  -- icon would be, for a network; `strong`, its name in the label face;
+  -- `badge`, a count in a pill of the accent for what wants an answer (a
+  -- mention, a private message) where a `note` is a count that does not;
+  -- and a row
+  -- that is a `link` - "Add Network...", words in the accent at the left
+  -- in the small face, never chosen, calling `on_action(self, id)`.
+  --
   local HEAD = 24
 
   -- The drawing's 11.5 and 12: the text role at 15 here, a face of its own.
   local function small() return ui.sized("text", 15) end
 
   local function height(it)
-    return it.heading and HEAD or PITCH
+    return (it.heading or it.link) and HEAD or PITCH
   end
 
   -- Where each row is, worked out once from the list.
@@ -3397,7 +3406,7 @@ function ui.sidebar(spec)
     local out = {}
 
     for _, r in ipairs(list) do
-      if not r.item.heading then out[#out + 1] = r end
+      if not r.item.heading and not r.item.link then out[#out + 1] = r end
     end
 
     return out
@@ -3521,7 +3530,14 @@ function ui.sidebar(spec)
 
     for _, r in ipairs(rows(self)) do
       local it = r.item
-      local on = it.id == self.selected and not it.heading
+      local on = it.id == self.selected and not it.heading and not it.link
+
+      if it.link then
+        g:text(SIDE_INSET + 10, r.y + (r.h - gfx.height(small())) // 2,
+               tostring(it.name or ""), theme.accent, nil, small())
+
+        goto next
+      end
 
       if it.heading then
         -- The group's name, dim and small, and its link at the right.
@@ -3574,6 +3590,12 @@ function ui.sidebar(spec)
         elseif it.icon then
           g:line_icon(SIDE_INSET + SIDE_ICON + indent, r.y + (PITCH - 15) // 2,
                       it.icon, (on or it.accent) and theme.accent or theme.text_dim)
+        elseif it.light then
+          local colour = (it.light == "live") and theme.good
+                         or (it.light == "warn") and (ui.warning_colours()) or theme.line
+
+          g:fill_round(SIDE_INSET + SIDE_ICON + indent + 4, r.y + (PITCH - 7) // 2, 7, 7,
+                       colour, 3)
         end
 
         local bright = on and self.filled
@@ -3590,6 +3612,16 @@ function ui.sidebar(spec)
           g:line_icon(right - 15, r.y + (PITCH - 15) // 2, "secure",
                       theme.text_dim)
           right = right - 15 - 6
+        elseif it.badge then
+          local words = tostring(it.badge)
+          local nw = gfx.measure(words, small())
+          local bw = math.max(18, nw + 10)
+          local by = r.y + (PITCH - 18) // 2
+
+          g:fill_round(right - bw, by, bw, 18, theme.accent, 9)
+          g:text(right - bw + (bw - nw) // 2, by + (18 - gfx.height(small())) // 2,
+                 words, theme.text_on, nil, small())
+          right = right - bw - 6
         elseif it.note then
           local nw = gfx.measure(tostring(it.note), small())
 
@@ -3601,7 +3633,7 @@ function ui.sidebar(spec)
 
         -- The chosen one's words in `label`, the drawing's weight 500; a row
         -- with nowhere to go (`quiet`) dim, one in the `accent` so.
-        local face = on and "label" or "text"
+        local face = (on or it.strong) and "label" or "text"
         local x = SIDE_INSET + SIDE_WORD + indent
 
         g:text(x, r.y + (PITCH - gfx.height(face)) // 2,
@@ -3641,6 +3673,12 @@ function ui.sidebar(spec)
         local ax, aw = action_span(self, r.item)
 
         if x >= ax - 4 and x < ax + aw + 4 then return r.item.id end
+      end
+
+      if y >= r.y and y < r.y + r.h and r.item.link then
+        local aw = gfx.measure(tostring(r.item.name or ""), small())
+
+        if x >= SIDE_INSET + 6 and x < SIDE_INSET + 14 + aw then return r.item.id end
       end
     end
 
@@ -3687,7 +3725,7 @@ function ui.sidebar(spec)
     if action ~= "press" then return true end
 
     for _, r in ipairs(rows(self)) do
-      if y >= r.y and y < r.y + r.h and r.item.heading then
+      if y >= r.y and y < r.y + r.h and (r.item.heading or r.item.link) then
         -- A heading is chosen by nobody; its link is pressed, and held.
         self.linking = self.on_action and link_at(self, x, y) or nil
 
@@ -3866,6 +3904,109 @@ function ui.segments(spec)
     end
 
     return true
+  end
+
+  return v
+end
+
+--
+-- **Picks**: a few choices as cards side by side, each its name above a
+-- line saying what it is, the chosen one ringed in the accent - Chat's Add
+-- Network (`docs/irc.html`: Libera.Chat, OFTC, a server found on this
+-- network, Other), and the same in Xavier's, Disk Benchmark's and Mail's
+-- drawings. They wrap onto another row when the width runs out; `fit`
+-- says how tall that made them.
+--
+--   ui.picks{ x = 18, y = 60, w = 430, on = 1,
+--             items = { { text = "Libera.Chat", note = "irc.libera.chat" }, ... },
+--             on_change = function(self, i) end }
+--
+-- `on` is a field, as a segment's is; nought is none chosen.
+--
+function ui.picks(spec)
+  local v = ui.view(spec)
+  v.control = v.control or "picks"        -- published by name (`window:controls`)
+
+  local GAP, TALL, LEAST, PAD = 8, 50, 128, 12
+
+  v.items = v.items or {}
+  v.on = v.on or 0
+  v.focusable = true
+
+  local function spans(self)
+    local out, x, y = {}, 0, 0
+
+    for i, it in ipairs(self.items) do
+      local w = math.max(LEAST, math.max(gfx.measure(tostring(it.text or ""), "label"),
+                                         gfx.measure(tostring(it.note or ""), "ui")) + 2 * PAD + 2)
+
+      if x > 0 and x + w > self.w then x, y = 0, y + TALL + GAP end
+
+      out[i] = { x = x, y = y, w = w }
+      x = x + w + GAP
+    end
+
+    return out, (#self.items > 0) and (y + TALL) or 0
+  end
+
+  function v:fit()
+    local _, h = spans(self)
+
+    self.h = h + 3
+  end
+
+  v:fit()
+
+  local function choose(self, i)
+    if i < 1 or i > #self.items or i == self.on then return end
+
+    self.on = i
+    if self.on_change then self.on_change(self, i) end
+  end
+
+  function v:draw(g)
+    local list = spans(self)
+
+    for i, sp in ipairs(list) do
+      local it, on = self.items[i], i == self.on
+      local x, y = sp.x + 1, sp.y + 1
+
+      g:fill_round(x, y, sp.w - 2, TALL, theme.window, 9)
+
+      if on then
+        g:frame_round(x - 1, y - 1, sp.w, TALL + 2, theme.mix(theme.window, theme.accent, 90), 10)
+      end
+
+      g:frame_round(x, y, sp.w - 2, TALL,
+                    on and theme.accent
+                    or ((self.focused and self.keyed and i == math.max(1, self.on)) and theme.ring
+                        or theme.line_soft), 9)
+
+      local lh = gfx.height("label")
+      local top = y + (TALL - lh - 2 - gfx.height("ui")) // 2
+
+      g:text(x + PAD, top, ui.fitted(tostring(it.text or ""), sp.w - 2 * PAD, "label"),
+             theme.text, nil, "label")
+      g:text(x + PAD, top + lh + 2, ui.fitted(tostring(it.note or ""), sp.w - 2 * PAD, "ui"),
+             theme.text_dim, nil, "ui")
+    end
+  end
+
+  function v:key(c)
+    if c == -3 then choose(self, math.max(1, self.on) + (self.on == 0 and 0 or 1)) return true end
+    if c == -4 then choose(self, self.on - 1) return true end
+
+    return false
+  end
+
+  function v:mouse(action, x, y)
+    return ui.click(self, action, x, y, function(px, py)
+      for i, sp in ipairs(spans(self)) do
+        if px >= sp.x and px < sp.x + sp.w and py >= sp.y and py < sp.y + TALL + 2 then
+          return i, function() choose(self, i) end
+        end
+      end
+    end)
   end
 
   return v
@@ -4196,16 +4337,95 @@ end
 -- (`pixelkit`), where a view cannot go, so this is the sheet of every window
 -- built of views.
 --
+-- **Rows and a foot, as the drawings have them** (`docs/irc.html`'s Add
+-- Network, `docs/sshclient.html`'s New Host; 3 December 2026): `sub`, a dim
+-- line under the title; `s:top(y)`, where the rows begin; `s:row(label,
+-- control, note)`, a row with a rule above it - its label at the left in
+-- the label face, a dim `note` under it, and the control (or a list of
+-- them, laid right to left) against the right; and `s:foot(buttons)`, the
+-- band at the bottom with its rule and its buttons at the right, each
+-- `{ words, on_click, go }`, which also says how tall the panel is.
+--
+--   local s = ui.sheet{ title = "Add Network", sub = "Choose one...", w = 470 }
+--   s:top(52)
+--   local name = s:row("Name", ui.field{ w = 200, name = "Name" })
+--   s:row("Nickname", ui.field{ w = 200 }, "Tried next if it is taken: dan_")
+--   s:foot{ { "Connect", connect, true }, { "Cancel", cancel } }
+--
 function ui.sheet(spec)
   spec.follow = spec.follow or { "left", "right", "top", "bottom" }
 
   local v = ui.view{ x = 0, y = 0, w = 1, h = 1, follow = spec.follow }
   local panel = ui.view{ x = 0, y = 0, w = spec.w or 400, h = spec.h or 260 }
 
-  v.title, v.on_close, v.panel = spec.title, spec.on_close, panel
+  v.title, v.sub, v.on_close, v.panel = spec.title, spec.sub, spec.on_close, panel
   v:add(panel)
 
   function v:put(child) return panel:add(child) end
+
+  local SIDE, LEAST, FOOT = 18, 44, 56
+  local rules, foot_y = {}, nil
+  local next_y = 52
+
+  function v:top(y) next_y = y end
+
+  function v:row(label, control, note)
+    local list = (type(control) == "table" and control[1]) and control or { control }
+    local tall = 0
+
+    for _, c in ipairs(list) do tall = math.max(tall, c.h) end
+
+    local h = math.max(LEAST, tall + 18, note and (gfx.height("label") + gfx.height("ui") + 18) or 0)
+    local x = panel.w - SIDE
+
+    rules[#rules + 1] = next_y
+
+    for i = #list, 1, -1 do
+      local c = list[i]
+
+      x = x - c.w
+      c.x, c.y = x, next_y + (h - c.h) // 2
+      panel:add(c)
+      x = x - 8
+    end
+
+    local lh = gfx.height("label")
+    local words_h = note and (lh + 2 + gfx.height("ui")) or lh
+    local ly = next_y + (h - words_h) // 2
+
+    panel:add(ui.label{ x = SIDE, y = ly, w = x - SIDE, h = lh, text = label, role = "label" })
+
+    if note then
+      v.notes = v.notes or {}
+
+      local n = ui.label{ x = SIDE, y = ly + lh + 2, w = x - SIDE, h = gfx.height("ui"),
+                          text = note, role = "ui", color = "text_dim" }
+
+      panel:add(n)
+      v.notes[label] = n
+    end
+
+    next_y = next_y + h
+    return control
+  end
+
+  function v:foot(buttons)
+    foot_y = next_y
+    panel.h = foot_y + FOOT
+
+    local x = panel.w - SIDE
+
+    for _, b in ipairs(buttons) do
+      local button = ui.button{ x = 0, y = 0, text = b[1], go = b[3] }
+
+      button:fit()
+      x = x - button.w
+      button.x, button.y = x, foot_y + (FOOT - button.h) // 2
+      button.on_click = b[2]
+      panel:add(button)
+      x = x - 8
+    end
+  end
 
   -- Fills the window it is in, and centres the panel, every time it draws.
   local function place(self)
@@ -4238,6 +4458,18 @@ function ui.sheet(spec)
 
     if v.title then
       g:text(18, 16, tostring(v.title), theme.text, nil, "label")
+    end
+
+    if v.sub then
+      g:text(18, 16 + gfx.height("label") + 4, tostring(v.sub), theme.text_dim, nil, "ui")
+    end
+
+    for _, y in ipairs(rules) do g:fill(1, y, self.w - 2, 1, theme.line_soft) end
+
+    if foot_y then
+      g:fill_round(1, foot_y, self.w - 2, self.h - foot_y - 1, theme.window, 11)
+      g:fill(1, foot_y, self.w - 2, 12, theme.window)
+      g:fill(1, foot_y, self.w - 2, 1, theme.line_soft)
     end
   end
 
@@ -9985,8 +10217,12 @@ local function menu_controls(menus, out)
   for _, m in ipairs(menus or {}) do
     for _, it in ipairs(ui.menu_items(m)) do
       if type(it) == "table" and it.text and not it.separator then
+        -- An item with a tick reads "on" or "off", as a switch does (Chat's
+        -- View menu).
         out[#out + 1] = { kind = "menu", label = tostring(m.title) .. "/" .. tostring(it.text),
                           disabled = it.disabled,
+                          read = it.mark ~= nil and function() return it.mark and "on" or "off" end
+                                 or nil,
                           press = it.on_choose and function() it.on_choose(it) end }
       end
     end
@@ -10138,6 +10374,7 @@ CONTROLS.list = function(v)
 end
 
 CONTROLS.segments = function(v) return items_of(v, "segment") end
+CONTROLS.picks = function(v) return items_of(v, "pick") end
 CONTROLS.tabs = function(v) return items_of(v, "tab") end
 
 CONTROLS.slider = function(v)

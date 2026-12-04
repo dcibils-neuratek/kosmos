@@ -716,6 +716,43 @@ show("forgot", tostring(f and f.ok) .. " " .. tostring(f and f.keyring))
         check(o.get("signed") == ["true"], "not signed in with the kept password", repr(o.get("signed")))
         check(o.get("forgot") == ["true true"], "the password not forgotten", repr(o.get("forgot")))
         check(ircpeer.PASSWORD not in guest.seen, "the password was printed")
+
+        # W10. Join Channel..., from the Conversation menu, as drawn.
+        o, _ = step("W10", r'''
+try("menu", chat:press("menu/Conversation/Join Channel\u{2026}"))
+try("channel", chat:type("Channel", "builds"))
+try("join", chat:press("button/Join"))
+show("side", has("Conversations", "Peer2/#builds"))
+''')
+        check(peer2.wait(lambda: peer2.member("dan", "#builds"), 15),
+              "#builds not joined on Peer2 from the Join Channel sheet")
+        check("Peer2/#builds" in "\n".join(o.get("side", [])),
+              "#builds not in the sidebar after the Join Channel sheet", repr(o.get("side")))
+
+        # W11. Add Network's picks fill the sheet; Cancel puts it away.
+        o, _ = step("W11", r'''
+try("menu", chat:press("menu/Chat/Add Network\u{2026}"))
+try("pick", chat:press("pick/OFTC"))
+show("name", chat:read("Name"))
+show("server", chat:read("Server"))
+try("account", chat:press("segment/Account"))
+show("password", chat:read("Password") ~= nil and "there" or "none")
+try("cancel", chat:press("button/Cancel"))
+''')
+        check(o.get("name") == ["OFTC"] and o.get("server") == ["irc.oftc.net"],
+              "the OFTC pick did not fill the sheet", repr(o))
+        check(o.get("password") == ["there"], "no Password row for an account's sign in", repr(o))
+
+        # W12. View: Show People off and on.
+        o, _ = step("W12", r'''
+show("before", chat:read("menu/View/Show People"))
+try("off", chat:press("menu/View/Show People"))
+show("after", chat:read("menu/View/Show People"))
+try("on", chat:press("menu/View/Show People"))
+show("conv", chat:read("Conversation") ~= nil and "there" or "none")
+''')
+        check(o.get("before") == ["on"] and o.get("after") == ["off"] and o.get("conv") == ["there"],
+              "View's Show People did not turn the people off", repr(o))
     except Exception as e:                  # noqa: BLE001 - said below
         check(False, "the steps stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0][:300]))
     finally:
@@ -746,7 +783,8 @@ show("forgot", tostring(f and f.ok) .. " " .. tostring(f and f.keyring))
           "solid with its echo; an unread mention marked and bannered, none for the conversation "
           "shown, a banner for a private message; the banner's file shown by the open Chat; a "
           "paste of two lines asked about and sent as two; the password kept in the keyring and "
-          "forgotten)" % checks)
+          "forgotten; a channel joined from the Join Channel sheet; Add Network's OFTC pick "
+          "filling it, Account's sign in asking a password; View's Show People off and on)" % checks)
     return 0
 
 
