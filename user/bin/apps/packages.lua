@@ -3,6 +3,7 @@
 -- kosmos: icon packages
 -- kosmos: name Packages
 -- kosmos: section System
+-- kosmos: about Install, update and remove what the package server offers
 -- kosmos: needs network
 -- Every package the server offers: what has an update, what is installed,
 -- what is not installed yet - and Install, Update, Open and Remove.

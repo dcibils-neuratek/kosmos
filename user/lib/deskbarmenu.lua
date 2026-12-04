@@ -88,6 +88,9 @@ function menu.read(store, path, depth, exists)
         args = tostring(attrs.args or ""),
         icon = attrs.icon,
         title = attrs.title,
+        -- A page's own line (`kosmos: about`), which Welcome shows; nil
+        -- for an application's launcher, whose words are the application's.
+        about = attrs.about,
       }
     elseif attrs.kind == "hidden" then
       -- A person's note that a shipped item is not wanted: it takes that

@@ -4,6 +4,7 @@
 -- kosmos: icon drives
 -- kosmos: name Drives
 -- kosmos: section System
+-- kosmos: about Every drive this machine found, how it is split and what is on it
 --
 -- USB step 6e, drawn first in `docs/drives.html` and approved on 14
 -- September: "Tracker is for your files. Drives is for the drives

@@ -1,3 +1,8 @@
+0.12.250
+Welcome: Applications shows a line about each application, from the application itself.
+Welcome: opens by itself on a new Home, and after an update on What's new.
+Preferences: Show Welcome at startup, on the Startup page.
+
 0.12.249
 Welcome: a new application that introduces Kosmos in five pages, from the Kosmos menu.
 Welcome: What's new lists what changed in each version, newest first.

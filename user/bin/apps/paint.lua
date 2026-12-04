@@ -3,6 +3,7 @@
 -- kosmos: icon paint
 -- kosmos: name Paint
 -- kosmos: section Media & Graphics
+-- kosmos: about Draw with a brush, shapes and colours
 -- Paint.
 --
 --   wm paint

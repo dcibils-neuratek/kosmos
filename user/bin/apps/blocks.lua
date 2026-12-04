@@ -3,6 +3,7 @@
 -- kosmos: icon blocks
 -- kosmos: name Falling Blocks
 -- kosmos: section Games
+-- kosmos: about Stack the falling blocks and clear the rows
 -- Falling Blocks.
 --
 --   wm blocks

@@ -2,6 +2,7 @@
 -- kosmos: icon pdfview
 -- kosmos: name PDF Viewer
 -- kosmos: section Work
+-- kosmos: about A PDF as it was typeset, page after page
 -- kosmos: opens pdf
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 --

@@ -385,7 +385,12 @@ it as the basis for all UX". So:
   its own `-- kosmos: about`; the pages as files; named Welcome. W1 to W5
   come right after Mail's D5b, before the Astra review. **W1 and W2 built
   in 0.12.249** (`testing.md` 18.1154): the changes library and the 0.12
-  file, and the window with its five pages; W3, W4 and W5 next.
+  file, and the window with its five pages. **W3 and W4 in 0.12.250**
+  (18.1155): every application's `kosmos: about` carried by /bin into
+  Applications, and Welcome opening by itself on a new /Home and after an
+  update, with its switch in Preferences; and W5, the suite grown and
+  Welcome in the dated screenshot. **Welcome is done.** Next, the Astra
+  review.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**

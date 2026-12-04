@@ -3,6 +3,7 @@
 -- kosmos: icon remoteterm
 -- kosmos: name Remote Terminal
 -- kosmos: section Internet
+-- kosmos: about A terminal on another computer, over SSH
 -- kosmos: needs sshclient
 -- Remote Terminal: the machines you use in a list, and a terminal on any of
 -- them in a tab, over SSH (`docs/sshclient.md`, drawn in

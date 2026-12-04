@@ -3,6 +3,7 @@
 -- kosmos: icon automations
 -- kosmos: name Automations
 -- kosmos: section Work
+-- kosmos: about Tasks strung together and run on a trigger
 -- kosmos: opens automation
 --
 -- Automations: tasks strung together and run on a trigger, as drawn in

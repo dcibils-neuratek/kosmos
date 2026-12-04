@@ -3,6 +3,7 @@
 -- kosmos: icon cafesa3d
 -- kosmos: name 3D Cube
 -- kosmos: section Demos
+-- kosmos: about A solid cube turning, drawn in software
 -- A rotating solid cube, rendered in software.
 --
 --   wm cube3d

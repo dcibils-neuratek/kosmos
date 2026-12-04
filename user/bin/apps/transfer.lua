@@ -3,6 +3,7 @@
 -- kosmos: icon transfer
 -- kosmos: name Transfer
 -- kosmos: section Internet
+-- kosmos: about Files to and from other computers, by SFTP, FTPS and FTP
 -- Transfer: files to and from other computers, by SFTP, FTPS and FTP
 -- (`docs/transfer.md` T6, drawn in `docs/transfer.html`; agreed 2 December
 -- 2026, every decision as recommended).

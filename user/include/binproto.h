@@ -61,11 +61,13 @@
  * tree: a name anywhere in Kosmos may be sixty-four characters, and a store
  * that held fewer would be the one place that broke it.
  *
- * The assert below still holds at 64: 1568 / 64 is 24 names to a listing
+ * The assert below still holds at 64: 1488 / 64 is 23 names to a listing
  * reply, against the sixteen it asks for - 1792 and 28 until a title took
  * thirty-two bytes of it (3 October 2026), 1760 and 27 until `needs` took
- * sixteen words rather than eight (8 October), and 1632 and 25 until it
- * took twenty (30 November: the window manager hands on `login` as well).
+ * sixteen words rather than eight (8 October), 1632 and 25 until it took
+ * twenty (30 November: the window manager hands on `login` as well), and
+ * 1568 and 24 until an application's line about itself took eighty
+ * (4 December, `docs/welcome.md` W3).
  */
 #define BIN_NAME_MAX    64u
 #define BIN_WORD_MAX    16u       /* a kind, a section, one `needs` word */
@@ -73,7 +75,8 @@
 #define BIN_ICON_MAX    32u       /* `notifications` is thirteen */
 #define BIN_OPENS_MAX   40u       /* `kosmos: opens`, a line of types */
 #define BIN_TITLE_MAX   32u       /* `kosmos: name`, "This Machine" */
-#define BIN_CHUNK     1568u       /* source bytes, or 24 names, per reply */
+#define BIN_ABOUT_MAX   80u       /* `kosmos: about`, one line */
+#define BIN_CHUNK     1488u       /* source bytes, or 23 names, per reply */
 
 struct bin_request {
     uint32_t op;
@@ -115,6 +118,11 @@ struct bin_reply {
      * name stays what everything is found by. Blank when none is declared,
      * and whoever shows it falls back to the file's. */
     char     title[BIN_TITLE_MAX];
+
+    /* What it is, in one line - `kosmos: about Your files and drives,
+     * opened, moved and found` - which Welcome's Applications page shows
+     * under its name (`docs/welcome.md` W3). Blank when none is declared. */
+    char     about[BIN_ABOUT_MAX];
 
     uint8_t  data[BIN_CHUNK];
 };

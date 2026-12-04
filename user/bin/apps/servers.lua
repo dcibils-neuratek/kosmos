@@ -3,6 +3,7 @@
 -- kosmos: icon servers
 -- kosmos: name Servers
 -- kosmos: section System
+-- kosmos: about Web, Telnet, VNC and file sharing, served from this machine
 -- kosmos: needs processes sharing
 -- Every network server this machine can run, in one window.
 --

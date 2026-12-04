@@ -4933,6 +4933,17 @@ function D.open_startup()
   end
 
   --
+  -- **Welcome** (`docs/welcome.md` W4): on a new /Home, and after an update
+  -- with something new to say, on the page `startup.lua` chooses.
+  --
+  local welcome = D.startup.welcome()
+
+  if welcome then
+    D.launch_entry("welcome:" .. welcome .. " startup")
+    print("wm: Welcome at login, on " .. welcome)
+  end
+
+  --
   -- **Mail's half that runs without the window** (`docs/mail.md`, M4):
   -- `maild`, when `/Home/Mail` holds an account, so new mail is said with
   -- Mail closed - lent the keyring's mail door because its header asks.

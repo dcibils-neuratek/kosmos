@@ -3,6 +3,7 @@
 -- kosmos: icon fractal
 -- kosmos: name GPU Fractal
 -- kosmos: section Demos
+-- kosmos: about The Mandelbrot set, drawn by the GPU and the processor side by side
 -- The Mandelbrot set, computed by the GPU's execution units - a kernel
 -- thread for sixteen pixels of a row, a lane a pixel - and the same picture
 -- on the processor, the two times side by side (`docs/compute.md` C4,

@@ -48130,3 +48130,47 @@ typed again for a kept account replacing the right one.
   title rather than dim beside it, a line after its subject began in lower
   case, a first look marked every version unseen, and Applications was one
   column where the page has two. All five fixed.
+
+## 18.1155 Every application's line, and Welcome by itself
+
+`docs/welcome.md` W3, W4 and W5.
+
+- **W3, `kosmos: about`.** A line in the header of every application the
+  Kosmos menu lists - 45 in the image, beside the nine installed ones
+  that had one for Packages - and in each page launcher's file, whose
+  program is JetSki and whose words are the page's. `binfs` carries it as
+  a new `about` field in `bin_reply` (80 bytes, taken from `BIN_CHUNK`,
+  1568 to 1488; 23 names to a listing, against the sixteen asked); the
+  namespace hands it on as `attrs.about`, the menu's launchers as
+  `about`. `tools/check_needs.py`, in the host suite, now also refuses an
+  about line longer than /bin holds and a menu application or page without
+  one; its control, the lines taken out of Calculator and the cheat sheet
+  in a copy of the tree, failed naming both. `x86-welcome`'s first run
+  said 49 applications and 46 described - the three page launchers, whose
+  program is not on an empty disk - which is why pages carry their own.
+- **W4, by itself.** `startup.lua`'s `welcome()` says which page, if any:
+  Welcome on a /Home that has never seen it, What's new when the changes
+  files have lines since the version last seen, nothing when Show at
+  Startup is off. The window manager opens it after the Startup items, as
+  `welcome:<page> startup`; opened by itself on its first page it counts
+  the newest version seen, so the next desktop opens nothing until an
+  update. Preferences' Startup page has the same switch, *Show Welcome at
+  startup*, in Welcome's settings file.
+- **`x86-welcome`** grows three boots on the same disk: Welcome's
+  settings written as a new /Home holds them, then as after an update
+  (`seen` 0.12.240), then turned off - each followed by `wm`. 11 checks.
+  The off boot first waited for "at login", which never came: the boots
+  before it had left the Startup items empty on that disk. It waits for
+  the loader's last line now.
+- **The whole gate's first run failed nine suites**, and it was the
+  window this adds: Welcome opened by itself over the icons and the
+  wallpaper of every desktop a suite boots on a new disk (x86-display-4,
+  x86-dock-1 and -2, x86-wallpapers, x86-windows, x86-virtio-gpu,
+  x86-glass). The display harness now boots with `opt/kosmos/welcome=off`
+  beside `bar` and `lock`, and `startup.lua` opens nothing under it;
+  `run_welcome.py` takes the word out for its three boots. x86-queries
+  was right to fail: `/Kosmos/Documentation` holds `changes` and
+  `welcome` now, and its list says so. The nine again: all pass, x86-glass
+  on its second run alone (a known load flake).
+- **W5**: Welcome joins `make shot`'s gallery (`OPEN` in
+  `tools/run_gallery.py`).

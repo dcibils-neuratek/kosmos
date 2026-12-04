@@ -3,6 +3,7 @@
 -- kosmos: icon xavier
 -- kosmos: name Xavier
 -- kosmos: section Work
+-- kosmos: about Xavier answers your questions, in a window and aloud
 -- kosmos: needs network
 --
 -- **Xavier, in a window** (`docs/xavier.md` X4; drawn in `docs/xavier.html`,

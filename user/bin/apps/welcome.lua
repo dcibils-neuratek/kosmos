@@ -61,9 +61,15 @@ local settings = prefs.open("welcome", { startup = true, seen = "" })
 
 local page = "welcome"
 
+-- `wm welcome:whatsnew`, a page by its id; and `startup` after it when the
+-- window manager opened this by itself at the desktop's start (W4).
+local asked, by_itself = tostring(args or ""):match("^%s*(%S*)%s*(%S*)")
+
 for _, p in ipairs(PAGES) do
-  if tostring(args or ""):match("^%s*" .. p.id .. "%s*$") then page = p.id end
+  if asked == p.id then page = p.id end
 end
+
+by_itself = (by_itself == "startup")
 
 local win, err = ui.window{ title = "Welcome", w = W, h = H, header = true }
 
@@ -151,7 +157,7 @@ local function read_apps()
         local a = about(it.program)
 
         rows[#rows + 1] = { picture = (it.icon and it.icon ~= "" and it.icon) or a.icon or "app",
-                            title = menu.shown(it), words = a.about or "",
+                            title = menu.shown(it), words = it.about or a.about or "",
                             right = { kind = "open", what = it.program, args = it.args } }
         count = count + 1
       end
@@ -563,8 +569,24 @@ choose_page = function(id)
   side.selected = id
   win.dirty = true
 
-  print(("welcome: page %s, %d groups%s"):format(id, #(shape.groups or {}),
-        shape.versions and (", " .. #shape.versions .. " versions") or ""))
+  local described = ""
+
+  -- Applications: how many rows there are, and how many say what they
+  -- are from their own `kosmos: about` (W3).
+  if shape.count then
+    local said = 0
+
+    for _, g in ipairs(shape.groups or {}) do
+      for _, r in ipairs(g.rows or {}) do
+        if r.words ~= "" then said = said + 1 end
+      end
+    end
+
+    described = (", %d applications, %d described"):format(shape.count, said)
+  end
+
+  print(("welcome: page %s, %d groups%s%s"):format(id, #(shape.groups or {}),
+        shape.versions and (", " .. #shape.versions .. " versions") or "", described))
 end
 
 side = ui.sidebar{ x = 0, y = L.head + 2, w = SIDE - 1, h = H - L.head - 2 - FOOT,
@@ -618,5 +640,17 @@ win:add(foot)
 
 choose_page(page)
 win:focus_on(view)
-print(("welcome: open on %s, Kosmos %s"):format(page, version))
+print(("welcome: open on %s, Kosmos %s%s"):format(page, version, by_itself and ", by itself" or ""))
+
+-- **Met once** (W4): opened by itself on a new /Home, on its first page,
+-- it counts this version seen - so it opens by itself again only after an
+-- update, on What's new, at what came since. What's new counts its own.
+if by_itself and page == "welcome" then
+  local newest = changes.newest()
+
+  if newest and newest ~= settings.seen then
+    settings:set("seen", newest)
+    print("welcome: seen up to " .. newest)
+  end
+end
 win:run()

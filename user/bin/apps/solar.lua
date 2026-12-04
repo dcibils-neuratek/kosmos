@@ -3,6 +3,7 @@
 -- kosmos: icon solar
 -- kosmos: name Solar System
 -- kosmos: section Demos
+-- kosmos: about The planets around the Sun, at the speed you choose
 --
 -- Solar System: the Kosmos host for the portable simulator.
 --

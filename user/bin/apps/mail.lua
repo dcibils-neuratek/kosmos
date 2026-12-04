@@ -3,6 +3,7 @@
 -- kosmos: icon mail
 -- kosmos: name Mail
 -- kosmos: section Internet
+-- kosmos: about Your mail: mailboxes, conversations, and writing back
 -- kosmos: needs keyring-mail
 --
 -- Kosmos Mail: mailboxes down the side, the messages in the middle, the one

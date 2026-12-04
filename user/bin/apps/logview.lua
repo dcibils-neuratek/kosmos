@@ -3,6 +3,7 @@
 -- kosmos: icon logview
 -- kosmos: name Log Viewer
 -- kosmos: section System
+-- kosmos: about The system log, as it is written
 -- The system log, in a window.
 --
 --   wm logview

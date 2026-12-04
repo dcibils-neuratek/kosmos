@@ -4,6 +4,7 @@
 -- kosmos: icon mixer
 -- kosmos: name Sound Mixer
 -- kosmos: section Media & Graphics
+-- kosmos: about A fader for every program making a sound
 --
 --   wm mixer
 --

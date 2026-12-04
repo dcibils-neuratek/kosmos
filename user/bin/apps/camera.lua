@@ -3,6 +3,7 @@
 -- kosmos: icon camera
 -- kosmos: name Camera
 -- kosmos: section Media & Graphics
+-- kosmos: about A USB camera's live picture
 -- kosmos: needs camera
 -- A USB camera's live picture (`roadmap.md` 6d), as `docs/camera.html`
 -- draws it: the header with the camera and its size, the size as a

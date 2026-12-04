@@ -3,6 +3,7 @@
 -- kosmos: icon calculator
 -- kosmos: name Calculator
 -- kosmos: section Work
+-- kosmos: about A calculator, with the keys or the keyboard
 -- A calculator.
 --
 --   wm calc

@@ -3,6 +3,7 @@
 -- kosmos: icon preferences
 -- kosmos: name Preferences
 -- kosmos: section System
+-- kosmos: about The look, the sound, the keys and the rest of Kosmos, set
 -- kosmos: needs network
 -- One place to configure Kosmos, divided by part.
 --

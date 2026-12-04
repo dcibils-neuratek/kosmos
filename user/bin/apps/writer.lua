@@ -2,6 +2,7 @@
 -- kosmos: icon writer
 -- kosmos: name Kosmos Write
 -- kosmos: section Work
+-- kosmos: about Documents with pages, as they print
 -- kosmos: opens write docx
 -- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
 --

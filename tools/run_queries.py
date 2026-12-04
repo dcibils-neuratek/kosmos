@@ -386,7 +386,7 @@ def main():
              "Photo's three and Play's film (Video's, on the disk "
              "since M6c, are `test_filetypes.lua`'s) - or one that declares "
              "nothing had some"),
-            ("K-DOCS", "book,cafesa3d,cheatsheet.html,ide directory true true true PNG true",
+            ("K-DOCS", "book,cafesa3d,changes,cheatsheet.html,ide,welcome directory true true true PNG true",
              "/Kosmos/Documentation did not hold the book, the cheat sheet and both "
              "tutorials as files JetSki can open - folders listed, a page with "
              "its title, a picture read whole - or it took a write"),

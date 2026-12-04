@@ -3,6 +3,7 @@
 -- kosmos: icon sandboxes
 -- kosmos: name Linux
 -- kosmos: section System
+-- kosmos: about Alpine Linux in a sandbox, its screen in a Kosmos window
 -- **Linux in a Kosmos window** (`docs/linux.md`, `docs/linux.html`): Alpine
 -- in a sandbox, a web browser on it, its screen in this window.
 --

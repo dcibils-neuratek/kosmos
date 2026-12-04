@@ -3,6 +3,7 @@
 -- kosmos: icon sysmon
 -- kosmos: name System Monitor
 -- kosmos: section System
+-- kosmos: about Processors, memory, disks, network and GPU, as they are used
 -- kosmos: needs network processes
 -- Every monitor Kosmos has, in one window: the whole machine at a glance,
 -- and a page for each part of it (`docs/sysmonitor.md`, drawn in

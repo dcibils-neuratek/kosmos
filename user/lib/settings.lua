@@ -107,6 +107,7 @@ settings.KEYBOARD   = "keyboard"
 settings.MAGNET     = "magnet"
 settings.MOUSE      = "mouse"
 settings.LOCK       = "lock"
+settings.WELCOME    = "welcome"   -- Welcome's own: `startup`, `seen`
 
 --
 -- **The Mouse page's two scales** (`roadmap.md` 6zi, `docs/preferences.html`):
@@ -479,6 +480,12 @@ settings.ITEMS = {
   ------------------------------------------------------------------ startup
   item{ category = "startup", group = "Open when the desktop starts",
         label = "", kind = "startup", file = settings.STARTUP, key = "items" },
+  -- Welcome's Show at Startup (`docs/welcome.md` W4), the same setting as
+  -- the tick in Welcome's own ⋮: on a new /Home, and after an update.
+  item{ category = "startup", group = "Welcome",
+        label = "Show Welcome at startup",
+        note = "On a new Home, and after Kosmos is updated",
+        kind = "switch", file = settings.WELCOME, key = "startup", default = true },
 
   ---------------------------------------------------------------- date/time
   item{ category = "datetime", group = "Clock",

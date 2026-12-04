@@ -3,6 +3,7 @@
 -- kosmos: icon clock
 -- kosmos: name Clock
 -- kosmos: section Development
+-- kosmos: about The time, in a window or as a replicant on the desktop
 -- A window with a clock in it, and an offer to give the clock away.
 --
 --   wm clock

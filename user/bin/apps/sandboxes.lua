@@ -3,6 +3,7 @@
 -- kosmos: icon sandboxes
 -- kosmos: name Sandboxes
 -- kosmos: section System
+-- kosmos: about Small operating systems, started for a task
 -- Small operating systems - Linux first - started for a task or kept as a
 -- service, each given only what is chosen for it.
 --

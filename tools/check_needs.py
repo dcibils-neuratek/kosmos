@@ -15,6 +15,12 @@ passed every look at the source and granted nothing. System Monitor's
 `needs processes` sat on a second line under `needs network` until 23
 November, and its End could not end anything.
 
+And the same for `kosmos: about`, the line Welcome shows under an
+application's name (`docs/welcome.md` W3): it fits the `BIN_ABOUT_MAX`
+bytes /bin holds, and every application in the Kosmos menu - a section
+that is not `none` - has one, so no row in Welcome's Applications page
+stands without its words.
+
 Usage: check_needs.py [ROOT]
 """
 
@@ -27,7 +33,10 @@ ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file
 
 def main():
     with open(os.path.join(ROOT, "user/include/binproto.h")) as f:
-        most = int(re.search(r"#define BIN_NEEDS_MAX\s+(\d+)u", f.read()).group(1))
+        proto = f.read()
+    most = int(re.search(r"#define BIN_NEEDS_MAX\s+(\d+)u", proto).group(1))
+    about_max = int(re.search(r"#define BIN_ABOUT_MAX\s+(\d+)u", proto).group(1))
+    abouts = 0
 
     with open(os.path.join(ROOT, "user/init/init.lua")) as f:
         lua = re.search(r"local BIN_NEEDS_MAX = (\d+)", f.read())
@@ -46,6 +55,17 @@ def main():
                 path = os.path.join(folder, name)
                 with open(path, errors="replace") as f:
                     head = f.read(4096)
+                rel = os.path.relpath(path, ROOT)
+                a = re.search(r"^--\s*kosmos:\s*about\s+(.*)$", head, re.M)
+                if a:
+                    abouts += 1
+                    if len(a.group(1).rstrip()) >= about_max:
+                        fails.append("%s's about line is %d characters and /bin holds %d"
+                                     % (rel, len(a.group(1).rstrip()), about_max - 1))
+                elif (top == "user/bin" and re.search(r"^--\s*kosmos:\s*application", head, re.M)
+                      and not re.search(r"^--\s*kosmos:\s*section\s+none", head, re.M | re.I)
+                      and not name == "deskbar.lua"):
+                    fails.append("%s is in the Kosmos menu and has no `kosmos: about` line" % rel)
                 m = re.search(r"^--\s*kosmos:\s*needs\s+(.*)$", head, re.M)
                 if not m:
                     continue
@@ -62,14 +82,28 @@ def main():
                                  % (os.path.relpath(path, ROOT), len(words), most,
                                     " ".join(words[most:])))
 
+    # A page's launcher (`user/pages`) says what the page is: the program it
+    # starts is JetSki, whose own line is about JetSki.
+    pages = os.path.join(ROOT, "user/pages")
+    for name in sorted(os.listdir(pages)) if os.path.isdir(pages) else []:
+        with open(os.path.join(pages, name), errors="replace") as f:
+            a = re.search(r"^--\s*kosmos:\s*about\s+(.*)$", f.read(4096), re.M)
+        if not a:
+            fails.append("user/pages/%s is in the Kosmos menu and has no `kosmos: about` line" % name)
+        else:
+            abouts += 1
+            if len(a.group(1).rstrip()) >= about_max:
+                fails.append("user/pages/%s's about line is longer than /bin holds" % name)
+
     if fails:
-        print("FAIL: %d of the needs lines are not what /bin reads:" % len(fails))
+        print("FAIL: %d header lines are not what /bin reads:" % len(fails))
         for f in fails:
             print("  " + f)
         return 1
 
-    print("PASS: %d programs' needs lines fit the %d words /bin holds (the most, %d, %s)"
-          % (programs, most, widest[0], widest[1]))
+    print("PASS: %d programs' needs lines fit the %d words /bin holds (the most, %d, %s); "
+          "%d about lines fit %d bytes, every menu application has one"
+          % (programs, most, widest[0], widest[1], abouts, about_max))
     return 0
 
 

@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-"""Welcome, on the screen (`docs/welcome.md`, W1 and W2).
+"""Welcome, on the screen (`docs/welcome.md`, W1 to W4).
 
 On an empty disk, as a person would:
 
   - **opened** at the prompt, on its Welcome page, which is read from its
     file in the image: a lead and two groups;
   - **Ctrl 2 to Ctrl 4**: The desktop and How Kosmos works from their files,
-    and Applications from the Kosmos menu's own launchers, by section;
+    and Applications from the Kosmos menu's own launchers, by section,
+    each with its line from its own `kosmos: about`, carried by /bin;
   - **Ctrl 5, What's new**: every version the image's changes file has,
     newest first, and opening it counts them seen.
+
+  - **by itself** (W4), as the desktop starts, three boots more on the same
+    disk: on a new /Home on its Welcome page, counting it met; after an
+    update on What's new; and not at all with Show at Startup off.
 
 `KEEP_SHOT=path.png` keeps the window on each page, to be held beside
 `docs/welcome.html`.
@@ -119,6 +124,63 @@ def main():
     finally:
         guest.close()
 
+    # W4: by itself, as the desktop starts. Each boot on the same disk,
+    # Welcome's settings written first as a /Home would hold them.
+    def desktop(welcome_prefs, items_empty, expect):
+        # The harness boots with `opt/kosmos/welcome=off`; these boots are
+        # the ones that want it on.
+        board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
+        saved = getattr(R, board)
+        setattr(R, board, R.without_word(saved, "welcome"))
+
+        try:
+            g = WA.with_disk(image, disk)
+        finally:
+            setattr(R, board, saved)
+
+        try:
+            g.wait_for("kosmos> ", "a prompt")
+            g.type('fs.write("/Home/Preferences/welcome", %s)' % welcome_prefs)
+            g.wait_for("kosmos> ", "a prompt")
+            if items_empty:
+                g.type('fs.write("/Home/Preferences/startup", { items = {} })')
+                g.wait_for("kosmos> ", "a prompt")
+            mark = len(g.seen)
+            g.type("wm")
+            deadline = time.monotonic() + 90
+
+            while time.monotonic() < deadline:
+                g._read_available()
+                if expect in g.seen[mark:]:
+                    break
+                time.sleep(0.2)
+
+            time.sleep(4.0)
+            g._read_available()
+            return g.seen[mark:]
+        finally:
+            g.close()
+
+    new_home = desktop("{}", True, "welcome: seen up to ")
+    check("wm: Welcome at login, on welcome" in new_home
+          and re.search(r"welcome: open on welcome, Kosmos 0\.\S+, by itself", new_home)
+          and "welcome: seen up to 0." in new_home,
+          "a new /Home did not open Welcome by itself on its first page and count it met:\n"
+          + new_home[-800:])
+
+    updated = desktop('{ seen = "0.12.240" }', True, "welcome: seen up to ")
+    check("wm: Welcome at login, on whatsnew" in updated
+          and re.search(r"welcome: page whatsnew, 0 groups, \d+ versions", updated),
+          "an update did not open Welcome by itself on What's new:\n" + updated[-800:])
+
+    # The boots before left the Startup items empty on this disk, so the
+    # desktop being up is the loader's last line rather than "at login".
+    off = desktop('{ startup = false }', False, "loading: Astra is up")
+    check("loading: Astra is up" in off and "Welcome at login" not in off
+          and "welcome: open on" not in off,
+          "Show at Startup off and Welcome opened anyway, or the desktop did not start:\n"
+          + off[-800:])
+
     want = versions_in_tree()
 
     check(pages.get("welcome") == "2 groups", "Welcome's page was not its file's two groups: %r"
@@ -127,9 +189,13 @@ def main():
           % pages.get("desktop"))
     check(pages.get("ideas") == "1 groups", "How Kosmos works was not its file's one group: %r"
           % pages.get("ideas"))
-    apps = re.match(r"(\d+) groups", pages.get("apps") or "")
+    apps = re.match(r"(\d+) groups, (\d+) applications, (\d+) described", pages.get("apps") or "")
     check(apps is not None and int(apps.group(1)) >= 4,
           "Applications did not list the menu's sections: %r" % pages.get("apps"))
+    # W3: every row's words from its application's own `kosmos: about`,
+    # which /bin carries.
+    check(apps is not None and int(apps.group(2)) >= 20 and apps.group(2) == apps.group(3),
+          "not every application said what it is from its about line: %r" % pages.get("apps"))
     check(pages.get("whatsnew") == "0 groups, %d versions" % want,
           "What's new did not have the %d versions the changes files have: %r"
           % (want, pages.get("whatsnew")))
@@ -142,7 +208,8 @@ def main():
 
     print("PASS: %d checks on Welcome (opened on its first page with the version; Welcome, The "
           "desktop and How Kosmos works from their files; Applications from the menu, %s; What's "
-          "new, %d versions, counted seen)" % (checks, pages.get("apps"), want))
+          "new, %d versions, counted seen; by itself on a new Home, after an update, not when "
+          "turned off)" % (checks, pages.get("apps"), want))
     return 0
 
 

@@ -3,6 +3,7 @@
 -- kosmos: icon network
 -- kosmos: name Network
 -- kosmos: section System
+-- kosmos: about Wired, Wi-Fi and VPN: what this machine is on and how to change it
 -- kosmos: needs network vpn
 -- kosmos: opens conf
 -- What this machine is on the network, and how to change it.

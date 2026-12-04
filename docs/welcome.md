@@ -178,8 +178,25 @@ files, taken with them.
   last seen and none on a first look; opening it counts them seen. ⋮ has
   Go (Ctrl 1 to Ctrl 5), Show at Startup and Open the Book.
   - Different from the page: no date beside a version, since the changes
-    files carry none; and Applications' rows have no line of their own
-    until W3.
+    files carry none.
+- **W3, each application's line (0.12.250).** `-- kosmos: about` in the
+  header of every application the Kosmos menu lists, and in each page
+  launcher's file (`user/pages`), since a page's program is JetSki and
+  JetSki's line is about JetSki. `binfs` carries it in `bin_reply`'s new
+  `about`, eighty bytes taken from the chunk; the namespace hands it on as
+  `attrs.about`. `tools/check_needs.py` refuses a menu application or page
+  without one, and a line longer than /bin holds.
+- **W4, by itself (0.12.250).** `startup.lua`'s `welcome()` chooses: the
+  Welcome page on a /Home that has never seen it, What's new when the
+  changes files have lines since the version last seen, nothing when Show
+  at Startup is off. The window manager opens it after the Startup items;
+  opened by itself on its first page it counts the newest version seen,
+  so it comes back only after an update. Preferences' Startup page has the
+  same switch, *Show Welcome at startup*, kept in Welcome's own settings.
+  The display harness's suites boot with `opt/kosmos/welcome=off`, so
+  their desktops open what they were written against.
+- **W5 (0.12.250).** `x86-welcome` holds W1 to W4 in 11 checks over four
+  boots, and Welcome is in `make shot`'s gallery.
 
 ### What building it would take
 

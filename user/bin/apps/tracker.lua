@@ -3,6 +3,7 @@
 -- kosmos: icon tracker
 -- kosmos: name Tracker
 -- kosmos: section Work
+-- kosmos: about Your files and drives, opened, moved and found
 -- kosmos: opens zip
 -- Tracker: the file manager.
 --

@@ -630,6 +630,11 @@ static void fill_attrs(const struct source_entry *e, struct bin_reply *rep)
     copy_word(rep->title, BIN_TITLE_MAX, (s != NULL) ? s : "",
               (s != NULL) ? n : 0);
 
+    /* What it is, in one line, as the line says it. */
+    s = declared(e->text, e->length, "about", &n);
+    copy_word(rep->about, BIN_ABOUT_MAX, (s != NULL) ? s : "",
+              (s != NULL) ? n : 0);
+
     /*
      * `needs` is a line of words, and each becomes one entry. A program that
      * declares more than `BIN_NEEDS_MAX` gets the first few, which is the
@@ -693,6 +698,12 @@ static void fill_launcher(const struct source_entry *e, struct bin_reply *rep)
      * launcher's own name in the store stays the file's. */
     s = declared(e->text, e->length, "name", &n);
     copy_word(rep->title, BIN_TITLE_MAX, (s != NULL) ? s : "",
+              (s != NULL) ? n : 0);
+
+    /* What it opens, in one line: a page's own words, since the program
+     * it starts - JetSki - says what JetSki is rather than the page. */
+    s = declared(e->text, e->length, "about", &n);
+    copy_word(rep->about, BIN_ABOUT_MAX, (s != NULL) ? s : "",
               (s != NULL) ? n : 0);
 
     /*

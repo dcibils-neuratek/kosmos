@@ -3,6 +3,7 @@
 -- kosmos: icon text
 -- kosmos: name Reader
 -- kosmos: section Work
+-- kosmos: about Manuals and tutorials in Markdown
 -- A markdown viewer: manuals and tutorials, inside the system they describe.
 --
 --   wm reader                     an empty window, and Open

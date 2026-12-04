@@ -3,6 +3,7 @@
 -- kosmos: icon book
 -- kosmos: name The Kosmos Book
 -- kosmos: section System
+-- kosmos: about The Kosmos Book: how the system works, from the kernel up
 -- The Kosmos Book, opened in JetSki.
 --
 --   book                 the contents

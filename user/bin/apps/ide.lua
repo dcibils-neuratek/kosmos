@@ -3,6 +3,7 @@
 -- kosmos: icon ide
 -- kosmos: name Kosmos IDE
 -- kosmos: section Development
+-- kosmos: about Write Lua for Kosmos and run it
 -- kosmos: opens lua
 --
 -- **Kosmos IDE**: where Lua for Kosmos is written and run.

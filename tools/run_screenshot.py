@@ -286,6 +286,10 @@ X86_ARGS = [
     # which `run_lock.py` sets, says it is ignored. `without_word` takes it
     # out.
     "-fw_cfg", "name=opt/kosmos/lock,string=none",
+    # **No Welcome by itself** (`docs/welcome.md` W4): a suite's desktop
+    # opens what it always opened, and a window over the icons is not one
+    # of them. `run_welcome.py` takes the word out to see it open.
+    "-fw_cfg", "name=opt/kosmos/welcome,string=off",
     "-display", "none",
     "-vga", "none",
     "-device", "virtio-gpu-pci" if _VIRTIO_GPU else "ramfb",
@@ -313,6 +317,7 @@ QEMU_ARGS = [
     "-M", "virt,gic-version=3",
     "-fw_cfg", "name=opt/kosmos/bar,string=top", "-fw_cfg", "name=opt/kosmos/look,string=endeavour",   # as X86_ARGS says
     "-fw_cfg", "name=opt/kosmos/lock,string=none",               # and the lock's
+    "-fw_cfg", "name=opt/kosmos/welcome,string=off",             # and Welcome's
     "-cpu", "cortex-a72",
     "-m", "512M",
     #

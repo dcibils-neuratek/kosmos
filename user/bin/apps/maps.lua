@@ -3,6 +3,7 @@
 -- kosmos: icon maps
 -- kosmos: name Maps
 -- kosmos: section Internet
+-- kosmos: about OpenStreetMap's world, searched and drawn by Kosmos
 -- kosmos: needs tiles
 --
 -- Maps: OpenStreetMap's world as shapes, drawn by Kosmos (`docs/maps.md`,

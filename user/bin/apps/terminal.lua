@@ -3,6 +3,7 @@
 -- kosmos: icon terminal
 -- kosmos: name Terminal
 -- kosmos: section Development
+-- kosmos: about The Kosmos prompt, in a window
 -- kosmos: needs profile sshclient
 -- A terminal, in a window.
 --

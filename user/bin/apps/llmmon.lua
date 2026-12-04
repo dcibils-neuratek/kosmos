@@ -3,6 +3,7 @@
 -- kosmos: icon sysmon
 -- kosmos: name LLM Monitor
 -- kosmos: section System
+-- kosmos: about What the language model server is doing
 -- **What the LLM server is doing** (`docs/xavier.md`, *The LLM Monitor*;
 -- drawn in `docs/xavier.html`, *What the engine is doing*): which model is
 -- in and where it runs, how fast it writes and reads and how long a person

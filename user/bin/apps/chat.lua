@@ -3,6 +3,7 @@
 -- kosmos: icon chat
 -- kosmos: name Chat
 -- kosmos: section Internet
+-- kosmos: about IRC: channels, people and what was said
 -- kosmos: opens chat
 --
 -- Chat: IRC, in a window (`docs/irc.md`, C3 and C4; the drawing is

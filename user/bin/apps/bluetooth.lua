@@ -5,6 +5,7 @@
 -- kosmos: icon app
 -- kosmos: name Bluetooth
 -- kosmos: section System
+-- kosmos: about Keyboards and mice over Bluetooth, found and added
 -- kosmos: needs bluetooth
 --
 -- `bluetooth.md` B7, drawn first in `docs/bluetooth.html` and agreed on 20

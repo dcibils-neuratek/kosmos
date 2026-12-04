@@ -6,5 +6,6 @@
 -- words below.
 -- kosmos: page --private
 -- kosmos: name JetSki Private
+-- kosmos: about A JetSki window that keeps nothing once it is closed
 -- kosmos: icon jetski
 -- kosmos: section Internet

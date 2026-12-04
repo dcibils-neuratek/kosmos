@@ -61,4 +61,29 @@ function M.items()
   return M.DEFAULT, true
 end
 
+--
+-- **Welcome, by itself** (`docs/welcome.md` W4): which of its pages the
+-- desktop opens it on, or nil. On a /Home that has never seen it, its
+-- Welcome page; after an update with lines in What's new since the version
+-- last seen, What's new; otherwise nothing - and nothing at all when Show
+-- at Startup is off, in Welcome's ⋮ or on Preferences' Startup page.
+-- Welcome's own settings (`prefs.open("welcome")`), apart from the items
+-- above, so unticking everything there leaves this as it was.
+--
+function M.welcome()
+  -- `opt/kosmos/welcome=off`, a machine's word: the display harness's
+  -- suites, whose desktops were written without a window over the icons.
+  if sys and sys.boot and sys.boot("opt/kosmos/welcome") == "off" then return nil end
+
+  local w = use("/Kosmos/Libraries/prefs.lua").read("welcome")
+
+  if w.startup == false then return nil end
+
+  local seen = tostring(w.seen or "")
+
+  if seen == "" then return "welcome" end
+  if #use("/Kosmos/Libraries/changes.lua").since(seen) > 0 then return "whatsnew" end
+  return nil
+end
+
 return M

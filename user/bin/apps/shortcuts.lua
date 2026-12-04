@@ -3,6 +3,7 @@
 -- kosmos: section System
 -- kosmos: icon shortcuts
 -- kosmos: name Shortcuts
+-- kosmos: about Every key that works everywhere in Kosmos
 -- kosmos: needs screen
 --
 -- Shortcuts: every key that works everywhere in Kosmos, and the ones a

@@ -3,6 +3,7 @@
 -- kosmos: icon passwords
 -- kosmos: name Passwords
 -- kosmos: section System
+-- kosmos: about What this machine remembers, so nothing is typed twice
 -- kosmos: needs keyring
 --
 -- Passwords: what this machine remembers, so nothing is typed twice

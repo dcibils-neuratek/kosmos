@@ -3,6 +3,7 @@
 -- kosmos: icon sysbench
 -- kosmos: name System Benchmark
 -- kosmos: section System
+-- kosmos: about What this machine can do, as one number and its parts
 -- System Benchmark. What this machine can do, as one number and its parts.
 --
 --   wm sysbench

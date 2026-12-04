@@ -3,6 +3,7 @@
 -- kosmos: icon machine
 -- kosmos: name This Machine
 -- kosmos: section System
+-- kosmos: about Every device in this machine, as a card
 -- What this machine turned out to be.
 --
 -- **Every device, driven or not, as a card** (`docs/machine.md` M3, drawn
