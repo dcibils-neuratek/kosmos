@@ -650,8 +650,23 @@ differences built, a revision each.
     Write's engine sets paragraphs and the PDF Kit has no page of HTML to
     draw; a web-only unsubscribe opens the page rather than pressing for
     the person.
-- **D3, Add Account** as the drawn sheet: five kinds with their icons,
-  Sign in with Google... across it, "or with an app password".
+- **D3, Add Account (0.12.224).** The sheet as drawn: five kinds as tiles,
+  each its line icon over its name - Gmail, iCloud, Outlook, IMAP, POP -
+  the chosen one framed in the accent with a soft ring. Gmail has **Sign
+  in with Google...** across the sheet, then "or with an app password"
+  between two rules, then Name, Address and App password, and the note
+  "Made in your Google account, under Security, App passwords." iCloud is
+  new: an app password at Apple's servers, `imap.mail.me.com` and
+  `smtp.mail.me.com`. Outlook is new as a kind: Sign in with Microsoft...
+  and the address, and Sign In does the same, since Microsoft no longer
+  takes a password over IMAP. Signing in says "Signing in..." where the
+  note is, and the server's own words if it refuses. The window behind is
+  seen through a dim, as on the page, and with no account it is "No mail
+  account" and Add Account... in its middle, with no empty columns. The
+  sheet's top stays put as the kinds change its height, so the tiles never
+  move under the pointer. `pk.icon` takes a size, for the tiles' 19.
+  - Different from the page: IMAP and POP add the four server fields below
+    the password, which the page, drawn for Gmail, does not show.
 - **D4, the composer**: From, addresses as chips with suggestions, Send's
   arrow and Send Later, the signature, Undo Send in the main window.
 - **D5, Settings**: a window of its own, Accounts first, Change Password...

@@ -38,28 +38,33 @@ function pixelkit.new(ui)
   local ICON, BOX, BUTTON_H, R = 15, 26, 31, 7
   local pictures = {}
 
-  -- A line icon's coverage, decoded the first time it is asked for.
-  local function picture(name)
-    local p = pictures[name]
+  -- A line icon's coverage at one of its sizes (15, 19, 23, 30), decoded
+  -- the first time it is asked for.
+  local function picture(name, size)
+    local key = name .. "-" .. size
+    local p = pictures[key]
 
     if p == nil then
-      local bytes = sys.asset("line/" .. name .. "-15.png")
+      local bytes = sys.asset("line/" .. key .. ".png")
       local ok, made = false, nil
 
       if bytes then ok, made = pcall(gfx.png, bytes) end
 
       p = (ok and made) or false
-      pictures[name] = p
+      pictures[key] = p
     end
 
     return p or nil
   end
 
-  -- A line icon at `x, y`, 15 across, in `colour`.
-  function pk.icon(s, name, x, y, colour)
-    local p = picture(name)
+  -- A line icon at `x, y`, 15 across - or `size`, one of 19, 23, 30 - in
+  -- `colour`.
+  function pk.icon(s, name, x, y, colour, size)
+    size = size or ICON
 
-    if p then s:tint(p, 0, 0, ICON, ICON, x, y, colour or theme.text_dim) end
+    local p = picture(name, size)
+
+    if p then s:tint(p, 0, 0, size, size, x, y, colour or theme.text_dim) end
   end
 
   --

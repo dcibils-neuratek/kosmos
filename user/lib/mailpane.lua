@@ -683,6 +683,26 @@ return function(_ENV)
   add_button = nil
   said_at = {}                 -- where the bar's buttons and the chips were last said to be
 
+  -- **No account yet** (D3, as the page draws the window behind Add
+  -- Account): the whole body, "No mail account" in its middle and Add
+  -- Account... under it, with no columns to be empty.
+  function draw_no_account(s)
+    local top = L.head
+    local title = "No mail account"
+    local th = gfx.height("title")
+
+    s:fill(0, top, W, H - top, theme.window)
+    add_button = { text = "Add Account\u{2026}" }
+    add_button.w = pk.button_width(add_button.text)
+
+    local block = th + 12 + 31
+    local y = top + (H - top - block) // 2
+
+    s:text((W - gfx.measure(title, "title")) // 2, y, title, theme.text, nil, "title")
+    add_button.x, add_button.y = (W - add_button.w) // 2, y + th + 12
+    pk.button(s, add_button)
+  end
+
   function draw_message(s)
     local x, y, w, h = pane()
 

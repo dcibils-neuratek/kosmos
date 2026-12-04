@@ -764,6 +764,21 @@ def part3(image):
                 guest.sendkey("backspace")
                 time.sleep(0.05)
 
+        # **The kinds as drawn** (D3): Gmail first, with Sign in with Google
+        # across the sheet and three fields; iCloud an app password and no
+        # servers to type; Outlook Microsoft's page and the address, its
+        # Sign In asking for the address first. The tiles never move.
+        said["kind_gmail"] = sheet
+        mark = len(guest.seen)
+        click(*at("icloud", sheet))
+        said["kind_icloud"] = guest.wait_for_line("mail: sheet ", "iCloud's fields", mark)
+        mark = len(guest.seen)
+        click(*at("outlook", sheet))
+        said["kind_outlook"] = guest.wait_for_line("mail: sheet ", "Outlook's fields", mark)
+        mark = len(guest.seen)
+        click(*at("go", said["kind_outlook"]))
+        said["outlook_go"] = guest.wait_for_line("mail: sheet says ", "Outlook's Sign In", mark)
+
         # Other IMAP, its fields in order.
         mark = len(guest.seen)
         click(*at("imap", sheet))
@@ -946,6 +961,25 @@ def part3(image):
         fails.append("the mailboxes as a person reads them, [Gmail] left out: %r"
                      % said.get("boxes"))
 
+    def fields(line):
+        return sorted(re.findall(r"\b(field\d|withgoogle|withmicrosoft)\b", line or ""))
+
+    def tiles(line):
+        return re.findall(r"\b(google|icloud|outlook|imap|pop3) (\d+,\d+)", line or "")
+
+    if fields(said.get("kind_gmail")) != ["field1", "field2", "field3", "withgoogle"] \
+            or fields(said.get("kind_icloud")) != ["field1", "field2", "field3"] \
+            or fields(said.get("kind_outlook")) != ["field1", "field2", "withmicrosoft"]:
+        fails.append("the kinds as drawn: Gmail %r, iCloud %r, Outlook %r"
+                     % (fields(said.get("kind_gmail")), fields(said.get("kind_icloud")),
+                        fields(said.get("kind_outlook"))))
+    if len(tiles(said.get("kind_gmail"))) != 5 \
+            or tiles(said.get("kind_gmail")) != tiles(said.get("kind_outlook")):
+        fails.append("the five tiles moved as the kind changed: %r, then %r"
+                     % (tiles(said.get("kind_gmail")), tiles(said.get("kind_outlook"))))
+    if not said.get("outlook_go", "").startswith("Type your address first"):
+        fails.append("Outlook's Sign In did not ask for the address first: %r" % said.get("outlook_go"))
+
     if mailpeer.PASSWORD in seen:
         fails.append("the password was printed")
 
@@ -1008,7 +1042,7 @@ def part3(image):
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 24
+    checks = 27
 
     if fails:
         print("FAIL: %d of %d checks on Mail's window:" % (len(fails), checks))

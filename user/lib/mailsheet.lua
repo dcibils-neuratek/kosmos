@@ -19,10 +19,37 @@ return function(_ENV)
   GOOGLE = { imap = { host = "imap.gmail.com", port = 993 },
                    smtp = { host = "smtp.gmail.com", port = 587 } }
 
+  -- iCloud's servers, which an app-specific password signs in to.
+  ICLOUD = { imap = { host = "imap.mail.me.com", port = 993 },
+             smtp = { host = "smtp.mail.me.com", port = 587 } }
+
   -- What each kind's incoming server is called and listens on, for a guess
   -- from the address.
   INCOMING = { imap = { prefix = "imap.", port = "993" },
                      pop3 = { prefix = "pop.", port = "995" } }
+
+  -- **The kinds as a person names them** (`docs/mailrework.html`, "Adding
+  -- an account", D3): each with its line icon, the provider's own sign-in
+  -- where there is one, and the note under the fields.
+  KINDS = {
+    { id = "google", t = "Gmail", icon = "mail", provider = "google",
+      button = "Sign in with Google\u{2026}", password = "App password",
+      note = "Made in your Google account, under Security, App passwords." },
+    { id = "icloud", t = "iCloud", icon = "cloud", password = "App password",
+      note = "Made at account.apple.com, under Sign-In and Security." },
+    { id = "outlook", t = "Outlook", icon = "idcard", provider = "microsoft",
+      button = "Sign in with Microsoft\u{2026}", only_provider = true,
+      note = "Type your address, then sign in on Microsoft's page." },
+    { id = "imap", t = "IMAP", icon = "server", password = "Password",
+      note = "The servers are guessed from the address; change them if yours differ." },
+    { id = "pop3", t = "POP", icon = "download", password = "Password",
+      note = "POP keeps your mail on this computer; the server keeps only what is new." },
+  }
+
+  function kind_of(id)
+    for _, k in ipairs(KINDS) do if k.id == id then return k end end
+    return KINDS[1]
+  end
 
   function open_sheet()
     sheet = { kind = "google", focus = 1, said = nil, waiting = nil,
@@ -33,12 +60,15 @@ return function(_ENV)
 
   -- The fields the chosen kind asks for, in the order Tab goes through them.
   function sheet_fields()
+    local k = kind_of(sheet.kind)
     local list = {
-      { key = "name", label = "Your name" },
+      { key = "name", label = "Name" },
       { key = "address", label = "Address" },
-      { key = "password", label = sheet.kind == "google" and "App password" or "Password",
-        secret = true },
     }
+
+    if not k.only_provider then
+      list[#list + 1] = { key = "password", label = k.password, secret = true }
+    end
 
     if INCOMING[sheet.kind] then
       list[#list + 1] = { key = "in_host", label = "Incoming" }
@@ -81,12 +111,16 @@ return function(_ENV)
 
   function servers_of()
     if sheet.kind == "google" then return GOOGLE.imap, GOOGLE.smtp end
+    if sheet.kind == "icloud" then return ICLOUD.imap, ICLOUD.smtp end
 
     return { host = sheet.in_host, port = tonumber(sheet.in_port) or tonumber(INCOMING[sheet.kind].port) },
            { host = sheet.smtp_host, port = tonumber(sheet.smtp_port) or 587 }
   end
 
   function sign_in()
+    -- Outlook signs in only on Microsoft's page: Sign In is that button.
+    if kind_of(sheet.kind).only_provider then return sign_in_with("microsoft") end
+
     local address = sheet.address:gsub("^%s+", ""):gsub("%s+$", "")
 
     if not address:match("^[^@/%s]+@[%w%.%-]+%.%a+$") then
@@ -334,47 +368,110 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
 
   sheet_boxes = {}
 
+  -- The sheet's height for the chosen kind: what `draw_sheet` lays out.
+  local function sheet_height(k, nfields)
+    local h = 52 + 62 + 16
+
+    if k.provider then
+      h = h + 36 + (k.only_provider and 16 or (14 + gfx.height() + 14))
+    end
+
+    return h + nfields * 38 + 2 + gfx.height() + 16 + 31 + 20
+  end
+
   function draw_sheet(s)
     sheet_boxes = {}
 
     if not sheet then return end
 
-    -- Over everything, as Passwords' confirmation is: the window's colour
-    -- toward its text's.
-    s:fill(0, L.head, W, H - L.head, theme.mix(theme.window, theme.text, 120))
+    -- Over everything, the window seen through it as the page has it: its
+    -- text's colour at about a quarter (`fill_round` honours the alpha).
+    s:fill_round(0, L.head, W, H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
 
-    local cw, ch = 560, INCOMING[sheet.kind] and 470 or 380
-    local cx, cy = (W - cw) // 2, L.head + math.max(10, (H - L.head - ch) // 2)
+    local k = kind_of(sheet.kind)
+    local fields = sheet_fields()
+    local cw, ch = 560, sheet_height(k, #fields)
+
+    -- The top stays where the tallest kind's would be, so choosing another
+    -- kind changes the sheet's height under the tiles and never moves them.
+    local tallest = 0
+
+    for _, kind in ipairs(KINDS) do
+      local was = sheet.kind
+
+      sheet.kind = kind.id
+      tallest = math.max(tallest, sheet_height(kind, #sheet_fields()))
+      sheet.kind = was
+    end
+
+    local cx, cy = (W - cw) // 2, L.head + math.max(10, (H - L.head - tallest) // 2)
+    local inner = cw - 44
 
     s:fill_round(cx, cy, cw, ch, theme.window, 12)
     s:frame_round(cx, cy, cw, ch, theme.line_soft, 12)
     s:text(cx + 22, cy + 16, "Add Account", theme.text, nil, "title")
 
-    -- The kinds: Gmail, any IMAP server, and POP3, whose mail is kept here.
-    local kinds = { { id = "google", t = "Gmail" }, { id = "imap", t = "IMAP" },
-                    { id = "pop3", t = "POP" } }
-    local kw = (cw - 44 - 20) // 3
+    -- The five kinds, each a tile with its icon over its name; the chosen
+    -- one framed in the accent with a soft ring outside it.
+    local gap = 8
+    local kw = (inner - 4 * gap) // 5
 
-    for i, k in ipairs(kinds) do
-      local kx, ky = cx + 22 + (i - 1) * (kw + 10), cy + 52
-      local on = sheet.kind == k.id
+    for i, kind in ipairs(KINDS) do
+      local kx, ky = cx + 22 + (i - 1) * (kw + gap), cy + 52
+      local on = sheet.kind == kind.id
 
-      s:fill_round(kx, ky, kw, 52, theme.raised, 10)
-      s:frame_round(kx, ky, kw, 52, on and theme.accent or theme.line_soft, 10)
+      if on then
+        s:fill_round(kx - 3, ky - 3, kw + 6, 62 + 6, theme.mix(theme.window, theme.accent, 220), 11)
+      end
 
-      s:text(kx + 12, ky + (52 - gfx.height("title")) // 2, k.t, theme.text, nil, "title")
+      s:fill_round(kx, ky, kw, 62, theme.raised, 8)
+      s:frame_round(kx, ky, kw, 62, on and theme.accent or theme.line_soft, 8)
+      pk.icon(s, kind.icon, kx + (kw - 19) // 2, ky + 11, on and theme.accent or theme.text_dim, 19)
+      s:text(kx + (kw - gfx.measure(kind.t)) // 2, ky + 36, kind.t, theme.text, nil, "ui")
 
-      sheet_boxes[#sheet_boxes + 1] = { x = kx, y = ky, w = kw, h = 52, kind = k.id }
+      sheet_boxes[#sheet_boxes + 1] = { x = kx, y = ky, w = kw, h = 62, kind = kind.id }
     end
 
-    local y = cy + 52 + 52 + 16
+    local y = cy + 52 + 62 + 16
 
-    for i, field in ipairs(sheet_fields()) do
-      local box = { x = cx + 22 + 130, y = y, w = cw - 44 - 130, h = 30 }
+    -- The provider's own sign-in, across the sheet, and the way without it.
+    if k.provider then
+      local busy = sheet.waiting ~= nil or sheet.flow ~= nil or sheet.exchanging ~= nil
+      local b = { x = cx + 22, y = y, w = inner, h = 36,
+                  action = k.provider == "google" and "withgoogle" or "withmicrosoft" }
+      local tw = 16 + 8 + gfx.measure(k.button, "label")
+      local tx = b.x + (b.w - tw) // 2
+
+      s:fill_round(b.x, b.y, b.w, b.h, b.pressed and theme.line_soft or theme.raised, 8)
+      s:frame_round(b.x, b.y, b.w, b.h, theme.line_soft, 8)
+      -- The provider's mark: a ring in the accent, as the page draws it.
+      s:disc(tx + 8, b.y + 18, 8, busy and theme.text_dim or theme.accent)
+      s:disc(tx + 8, b.y + 18, 6, theme.raised)
+      s:text(tx + 24, b.y + (36 - gfx.height("label")) // 2, k.button,
+             busy and theme.text_dim or theme.text, nil, "label")
+      sheet_boxes[#sheet_boxes + 1] = b
+      y = y + 36
+
+      if k.only_provider then
+        y = y + 16
+      else
+        local words = "or with an app password"
+        local ww = gfx.measure(words)
+        local my = y + 14 + gfx.height() // 2
+
+        s:fill(cx + 22, my, (inner - ww) // 2 - 10, 1, theme.line_soft)
+        s:fill(cx + 22 + (inner + ww) // 2 + 10, my, (inner - ww) // 2 - 10, 1, theme.line_soft)
+        s:text(cx + 22 + (inner - ww) // 2, y + 14, words, theme.text_dim, nil, "ui")
+        y = y + 14 + gfx.height() + 14
+      end
+    end
+
+    for i, field in ipairs(fields) do
+      local box = { x = cx + 22 + 120, y = y, w = inner - 120, h = 30 }
       local v = sheet[field.key] or ""
       local shown_text = field.secret and string.rep("\u{2022}", utf8.len(v) or #v) or v
 
-      s:text(cx + 22, y + (30 - gfx.height()) // 2, field.label, theme.text_dim, nil, "ui")
+      s:text(cx + 22, y + (30 - gfx.height()) // 2, field.label, theme.text, nil, "ui")
       pk.field(s, box, sheet.focus == i)
       s:text(box.x + 10, box.y + (30 - gfx.height()) // 2, ui.fitted(shown_text, box.w - 20, "ui", true),
              theme.text, nil, "ui")
@@ -388,18 +485,11 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
       box.field = i
       sheet_boxes[#sheet_boxes + 1] = box
       y = y + 38
-
-      if field.key == "password" and sheet.kind == "google" then
-        s:text(cx + 22 + 130, y - 4, ui.fitted("Sixteen letters from myaccount.google.com/apppasswords",
-               cw - 44 - 130, "ui"), theme.text_dim, nil, "ui")
-        y = y + gfx.height() + 4
-      end
     end
 
-    if sheet.said then
-      s:text(cx + 22, cy + ch - 20 - 31 - gfx.height() - 10,
-             ui.fitted(sheet.said, cw - 44, "ui"), theme.text_dim, nil, "ui")
-    end
+    -- The note, and in its place what signing in says: "Signing in...",
+    -- and the server's own words if it refuses.
+    s:text(cx + 22, y + 2, ui.fitted(sheet.said or k.note, inner, "ui"), theme.text_dim, nil, "ui")
 
     local go = { text = "Sign In", go = true }
     local cancel = { text = "Cancel" }
@@ -410,24 +500,6 @@ return oauth.exchange(a.p, { redirect = a.redirect, verifier = a.verifier }, a.c
     go.disabled = sheet.waiting ~= nil and not tostring(sheet.said):find("server said")
     pk.button(s, cancel)
     pk.button(s, go)
-
-    -- Sign in with a provider, on the left of the same row: the address
-    -- typed above, and no password.
-    local wg = { text = "Sign in with Google" }
-    local wm = { text = "Sign in with Microsoft" }
-
-    wg.w, wm.w = pk.button_width(wg.text), pk.button_width(wm.text)
-    wg.x, wg.y = cx + 22, go.y
-    wm.x, wm.y = wg.x + wg.w + 8, go.y
-
-    if wm.x + wm.w > cancel.x - 8 then wm.text, wm.w = "Microsoft", pk.button_width("Microsoft") end
-
-    wg.disabled = sheet.waiting ~= nil or sheet.flow ~= nil or sheet.exchanging ~= nil
-    wm.disabled = wg.disabled
-    pk.button(s, wg)
-    pk.button(s, wm)
-    sheet_boxes[#sheet_boxes + 1] = { x = wg.x, y = wg.y, w = wg.w, h = 31, action = "withgoogle" }
-    sheet_boxes[#sheet_boxes + 1] = { x = wm.x, y = wm.y, w = wm.w, h = 31, action = "withmicrosoft" }
     sheet_boxes[#sheet_boxes + 1] = { x = go.x, y = go.y, w = go.w, h = 31, action = "go" }
     sheet_boxes[#sheet_boxes + 1] = { x = cancel.x, y = cancel.y, w = cancel.w, h = 31,
                                       action = "cancel" }

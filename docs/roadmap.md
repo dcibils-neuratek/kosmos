@@ -14095,7 +14095,9 @@ copied a phone's home grid and shade, and was redrawn the same hour.
     revisions, D1 to D5 in `docs/mailrework.md`. DONE 0.12.222: D1, the
     main window (`testing.md` 18.1127). DONE 0.12.223: D2, reading - the
     conversation as a stack, Unsubscribe, the pictures bar, files as chips,
-    a link's address in the status bar, Save as PDF (18.1128).
+    a link's address in the status bar, Save as PDF (18.1128). DONE 0.12.224: D3, Add
+    Account as drawn - five kinds with icons, iCloud and Outlook new, Sign in
+    with Google across the sheet (18.1129).
   - **Then Astra itself, after the four applications** (Diego, 3 December
     2026: "in fact the entire astra desktop ui was never detailed as the
     mockcups. perhaps is a good moment to review it and make sure it has

@@ -570,11 +570,17 @@ function draw_all()
   local s = win:surface()
 
   place_controls()
-  draw_list(s)
-  draw_message(s)
-  draw_sidebar(s)
+
+  if #accounts == 0 then
+    draw_no_account(s)
+  else
+    draw_list(s)
+    draw_message(s)
+    draw_sidebar(s)
+  end
+
   draw_header(s)
-  statusbar.draw(s)
+  if #accounts > 0 then statusbar.draw(s) end
   draw_sheet(s)
   draw_chooser(s)
 

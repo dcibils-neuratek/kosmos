@@ -47453,3 +47453,24 @@ paper, with a grey line for its pictures and its files as a list of names.
   POST at a server on this Mac, its body `List-Unsubscribe=One-Click`. And
   **`x86-mail-5`**, 10 checks, one new: Save as PDF from the message's menu
   into Documents, its pages and bytes said.
+
+## 18.1129 Mail's Add Account as its drawing has it
+
+`docs/mailrework.md` D3. The sheet had three kinds named in words, the
+provider buttons squeezed into the row with Cancel, and "Sixteen letters
+from myaccount.google.com/apppasswords" under the password.
+
+- **The sheet moved under the pointer.** It was centred on its own height,
+  and IMAP's four server fields make it 150 pixels taller than Outlook's
+  two, so the tiles jumped when a kind was chosen and the next press
+  landed on whatever had moved there. Found by the look script missing
+  its third click. The top is now where the tallest kind's would be.
+- **The dim was opaque**, the window's colour mixed toward its text's, so
+  nothing behind it showed. It is the text's colour at a quarter, through
+  `fill_round`, which honours a colour's alpha.
+- **Held by `x86-mail-3`**, 27 checks, three new: Gmail's three fields and
+  Sign in with Google, iCloud's three and no servers, Outlook's two and
+  Sign in with Microsoft; the five tiles in the same places for Gmail and
+  Outlook; and Outlook's Sign In asking for the address first.
+- `x86-mail-10` chose two with Shift-Down twice once in the batch of ten
+  and passed alone, as it has before under load.
