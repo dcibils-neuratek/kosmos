@@ -47960,3 +47960,20 @@ left of the three.
   header changed: the window drawn, set up and run. Neither presses ⋮, so
   the menu's rows are held by nothing yet; pressing them in
   `arm-sandbox-linuxwin` is in `roadmap.md`.
+
+## 18.1148 The whole gate over H3, and Welcome designed
+
+`make prepush` over 0.12.235 to 0.12.242, the HIG's H3: 201 of 204 suites
+passed. Of the three that did not:
+
+- **`host` found a real one**: the Cafesa3D tutorial's first page told a
+  person to choose Tutorial from the dots, and the dots' row has been Help
+  at the foot of the menu since 0.12.239. `tools/test_tutorial.lua` holds every
+  control a page names to the application's own words, which is what
+  caught it. The page says Help now.
+- **`x86-glass`** never reached its prompt in 150 s, and **`x86-film-load`**
+  broke a film's sound under four spinners; both passed run again alone,
+  as each has before under a full gate's load.
+
+Welcome's design was written alongside (`docs/welcome.md`, `.html`,
+`-architecture.png`), for Diego to agree; nothing of it is built.

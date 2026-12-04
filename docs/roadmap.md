@@ -375,6 +375,11 @@ it as the basis for all UX". So:
   What it stands on is the architecture's question: About Kosmos, the
   tutorial and the book already explain parts of this, and a changelog
   needs words a person reads, which `git log`'s subjects are not.
+  **Designed on 4 December**, after H3: five pages in a browser window,
+  What's new from a new changes library (`lib/changes.lua`, one file of
+  hand-written lines per minor version, which Packages and About want
+  too), the applications from the menu's own launchers; five questions
+  for Diego, W1 to W5 once he answers (`docs/welcome.md` part 3).
 - H1 comes before Mail's D4 and D5, so the composer and Settings are
   built to it; the Astra review (Deskbar, dock, launcher pad, banners,
   chrome) becomes H3's desktop half.

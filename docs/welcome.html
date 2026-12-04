@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<!--
+  Welcome, drawn before it is written (CLAUDE.md, "An app is drawn before
+  it is written"), to the Human Interface Guidelines (hig.md): a browser
+  window, its sidebar the five pages, the header the page's name and the
+  dots, Help and Shortcuts in the foot. docs/welcome.md has the feature set
+  and the architecture. 4 December 2026, for Diego to agree.
+-->
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    /* Astra's Night look, as hig.html draws it. */
+    --d-wall: #070b14;
+    --d-surface: rgba(30, 38, 54, 0.97);
+    --d-window: #1e2636;
+    --d-side: #1a2130;
+    --d-raised: #2a3446;
+    --d-line: rgba(255, 255, 255, 0.08);
+    --d-ink: #e6eaf2;
+    --d-muted: #a3adbf;
+    --d-accent: #a8c7fa;
+    --d-accent-ink: #0a1b38;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+      --rule: #283241; --accent: #85a8ff; --card: #171e28;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+    --rule: #283241; --accent: #85a8ff; --card: #171e28;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1320px; margin: 0 auto; padding: 44px 16px 72px; }
+  .text { max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; text-wrap: balance; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 48px 0 10px; text-wrap: balance; }
+  p, li { max-width: 72ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+
+  /* ---- the screen and the window ---- */
+  .stage { overflow-x: auto; border-radius: 14px; }
+  .screen {
+    position: relative; width: 1280px; height: 780px; margin: 0 auto;
+    background: radial-gradient(1200px 700px at 20% 10%, #1b2a4a 0, transparent 60%), var(--d-wall);
+    border-radius: 14px; overflow: hidden; color: var(--d-ink); font: 13px/1.45 var(--body);
+  }
+  .win {
+    position: absolute; left: 90px; top: 40px; width: 1100px; height: 700px;
+    background: var(--d-window); border-radius: 10px; overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 1px var(--d-line);
+    display: grid; grid-template-columns: 230px 1fr;
+  }
+
+  /* the sidebar: a head as tall as the header with the name, then rows */
+  .side { background: var(--d-side); border-right: 1px solid var(--d-line); display: grid; grid-template-rows: 46px 1fr; }
+  .side .shead { display: flex; align-items: center; padding: 0 18px; font: 600 15px var(--body); border-bottom: 1px solid var(--d-line); }
+  .side ul { list-style: none; margin: 0; padding: 8px; }
+  .side li { height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 7px; color: var(--d-ink); }
+  .side li svg { width: 15px; height: 15px; color: var(--d-muted); }
+  .side li.on { background: var(--d-accent); color: var(--d-accent-ink); }
+  .side li.on svg { color: var(--d-accent-ink); }
+  .side li .n { margin-left: auto; font-size: 12px; color: var(--d-muted); }
+  .side li.on .n { color: var(--d-accent-ink); }
+
+  .main { display: grid; grid-template-rows: 46px 1fr 26px; min-width: 0; }
+  .header { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 22px; border-bottom: 1px solid var(--d-line); }
+  .subject { font: 600 15px var(--body); white-space: nowrap; }
+  .subject span { font-weight: 400; color: var(--d-muted); font-size: 12.5px; margin-left: 8px; }
+  .grow { flex: 1; }
+  .dots { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--d-ink); }
+  .dots.open { background: var(--d-raised); }
+  .dots svg { width: 15px; height: 15px; }
+  .lights { display: flex; gap: 8px; margin-left: 10px; margin-right: 2px; }
+  .lights i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+
+  .page { overflow: hidden; padding: 22px 26px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border-top: 1px solid var(--d-line); color: var(--d-muted); font-size: 12px; }
+  .foot b { font-weight: 500; color: var(--d-ink); display: flex; align-items: center; gap: 6px; }
+  .foot svg { width: 13px; height: 13px; color: var(--d-muted); }
+
+  /* a page: a lead, then cards of rows (hig.md 7) */
+  .lead { font-size: 15px; color: var(--d-ink); max-width: 62ch; margin: 0 0 18px; }
+  .grp { font: 500 12.5px var(--body); color: var(--d-muted); margin: 0 0 8px; }
+  .card { background: var(--d-raised); border-radius: 10px; margin-bottom: 20px; }
+  .card .r { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; min-height: 52px; padding: 8px 14px; gap: 12px; border-top: 1px solid var(--d-line); }
+  .card .r:first-child { border-top: 0; }
+  .card .r .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: rgba(168,199,250,.14); color: var(--d-accent); }
+  .card .r .ic svg { width: 16px; height: 16px; }
+  .card .r .t { font-weight: 500; }
+  .card .r .w { color: var(--d-muted); font-size: 12.5px; }
+  .card .r .k { font: 11.5px var(--mono); color: var(--d-muted); }
+  .card .r .go { color: var(--d-accent); font-size: 12.5px; }
+  .apps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 20px; }
+
+  /* What's new: a version, then its lines */
+  .ver { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }
+  .ver b { font: 600 14px var(--body); }
+  .ver span { color: var(--d-muted); font-size: 12px; }
+  .ver .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--d-accent); display: inline-block; }
+  .chg .r { grid-template-columns: 110px 1fr; min-height: 40px; }
+  .chg .r .t { color: var(--d-muted); font-weight: 400; font-size: 12.5px; }
+
+  /* ---- the menu, the kit's (hig.md 4) ---- */
+  .menu {
+    position: absolute; right: 104px; top: 82px; width: 270px; z-index: 5;
+    background: var(--d-surface); border-radius: 12px; padding: 6px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.55), 0 0 0 1px var(--d-line);
+  }
+  .menu h6 { margin: 6px 8px 2px; font: 600 11px var(--body); color: var(--d-muted); letter-spacing: .04em; }
+  .menu .row { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; height: 32px; padding: 0 10px 0 8px; border-radius: 7px; }
+  .menu .row .key { font: 11.5px var(--mono); color: var(--d-muted); }
+  .menu .row .tick { color: var(--d-accent); font-size: 13px; }
+  .menu .row.lit { background: var(--d-accent); color: var(--d-accent-ink); }
+  .menu .row.lit .key, .menu .row.lit .tick { color: var(--d-accent-ink); }
+  .menu .ft { display: flex; justify-content: flex-end; margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--d-line); color: var(--d-muted); font-size: 12px; }
+
+  .q { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 16px; margin: 10px 0; max-width: 900px; }
+  .q b { font-family: var(--display); }
+  .cap { color: var(--muted); font-size: 14px; margin: 10px auto 0; max-width: 1100px; }
+</style>
+</head>
+<body>
+<main>
+<div class="text">
+  <h1>Welcome</h1>
+  <p class="lede">Kosmos introduced to the person using it - what it is, its ideas, the desktop and the applications - and what changed in each update. Drawn to the Human Interface Guidelines, for Diego to agree; not built.</p>
+  <p class="said">"i want to create a welcome app that introduces the user to kosmos, its main ideas, concepts, apps and how to use it", "also i want this app to show update changelogs and what has changed with each update" - Diego, 4 December 2026</p>
+  <p>A browser window (<code>hig.md</code> 2.1): the five pages in the sidebar, the page on the right, the header saying which page it is, and &#8942; last. Help in the foot opens the book. <code>docs/welcome.md</code> has the feature set and the architecture.</p>
+
+  <h2>The first page, and &#8942;</h2>
+</div>
+
+<!-- SVG line icons, Lucide's shapes, drawn once -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-desk" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></g></symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></g></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></g></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></g></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></g></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></g></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  </defs>
+</svg>
+
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="side">
+      <div class="shead">Welcome</div>
+      <ul>
+        <li class="on"><svg><use href="#i-home"/></svg>Welcome</li>
+        <li><svg><use href="#i-desk"/></svg>The desktop</li>
+        <li><svg><use href="#i-grid"/></svg>Applications</li>
+        <li><svg><use href="#i-bulb"/></svg>How Kosmos works</li>
+        <li><svg><use href="#i-spark"/></svg>What's new<span class="n">3</span></li>
+      </ul>
+    </div>
+    <div class="main">
+      <div class="header">
+        <span class="subject">Welcome<span>Kosmos 0.12.242</span></span>
+        <span class="grow"></span>
+        <span class="dots open"><svg><use href="#i-dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page">
+        <p class="lead">Kosmos is an operating system built to feel quick: small programs that each do one job and ask each other for the rest, and a desktop that answers before you wait for it. These are the three things to try first.</p>
+        <p class="grp">Start here</p>
+        <div class="card">
+          <div class="r"><span class="ic"><svg><use href="#i-menu"/></svg></span><span><div class="t">The Kosmos menu</div><div class="w">Every application and the places on this machine, at the left of the Deskbar.</div></span><span class="k"></span></div>
+          <div class="r"><span class="ic"><svg><use href="#i-key"/></svg></span><span><div class="t">The launcher pad</div><div class="w">Press Super and type the first letters of what you want.</div></span><span class="k">Super</span></div>
+          <div class="r"><span class="ic"><svg><use href="#i-folder"/></svg></span><span><div class="t">Tracker</div><div class="w">Your files in /Home, the drives you plug in, and the network.</div></span><span class="go">Open</span></div>
+        </div>
+        <p class="grp">Every window</p>
+        <div class="card">
+          <div class="r"><span class="ic"><svg><use href="#i-dots"/></svg></span><span><div class="t">Its commands are behind &#8942;</div><div class="w">At the right of its header, in groups, with their keys beside them.</div></span><span class="k"></span></div>
+          <div class="r"><span class="ic"><svg><use href="#i-help"/></svg></span><span><div class="t">Help and Shortcuts are at its foot</div><div class="w">Help opens its pages, Shortcuts every key it answers.</div></span><span class="k"></span></div>
+        </div>
+      </div>
+      <div class="foot"><b><svg><use href="#i-help"/></svg>Help</b><span>Shortcuts</span></div>
+    </div>
+  </div>
+
+  <div class="menu">
+    <h6>Go</h6>
+    <div class="row"><span class="tick">&#10003;</span><span>Welcome</span><span class="key">Ctrl 1</span></div>
+    <div class="row"><span></span><span>The Desktop</span><span class="key">Ctrl 2</span></div>
+    <div class="row"><span></span><span>Applications</span><span class="key">Ctrl 3</span></div>
+    <div class="row"><span></span><span>How Kosmos Works</span><span class="key">Ctrl 4</span></div>
+    <div class="row lit"><span></span><span>What's New</span><span class="key">Ctrl 5</span></div>
+    <h6>Welcome</h6>
+    <div class="row"><span class="tick">&#10003;</span><span>Show at Startup</span><span class="key"></span></div>
+    <div class="row"><span></span><span>Open the Book</span><span class="key"></span></div>
+    <p class="ft">Shortcuts</p>
+  </div>
+</div></div>
+<p class="cap">The header is the page's name and the version, and nothing else; there are no tools to show. &#8942; holds the five pages and Welcome's own two commands. The count beside What's new is the versions since the one this person last saw.</p>
+
+<div class="text"><h2>What's new, after an update</h2></div>
+<div class="stage"><div class="screen">
+  <div class="win">
+    <div class="side">
+      <div class="shead">Welcome</div>
+      <ul>
+        <li><svg><use href="#i-home"/></svg>Welcome</li>
+        <li><svg><use href="#i-desk"/></svg>The desktop</li>
+        <li><svg><use href="#i-grid"/></svg>Applications</li>
+        <li><svg><use href="#i-bulb"/></svg>How Kosmos works</li>
+        <li class="on"><svg><use href="#i-spark"/></svg>What's new<span class="n">3</span></li>
+      </ul>
+    </div>
+    <div class="main">
+      <div class="header">
+        <span class="subject">What's new<span>since 0.12.239</span></span>
+        <span class="grow"></span>
+        <span class="dots"><svg><use href="#i-dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page">
+        <div class="ver"><span class="dot"></span><b>0.12.242</b><span>4 December 2026</span></div>
+        <div class="card chg">
+          <div class="r"><span class="t">Linux</span><span>Stop it, start it again, or show its downloads from &#8942;.</span></div>
+        </div>
+        <div class="ver"><span class="dot"></span><b>0.12.241</b><span>4 December 2026</span></div>
+        <div class="card chg">
+          <div class="r"><span class="t">Maps</span><span>Search from the top of the window.</span></div>
+          <div class="r"><span class="t">Maps</span><span>Choose a region, the sidebar or the zoom from &#8942;.</span></div>
+        </div>
+        <div class="ver"><span class="dot"></span><b>0.12.240</b><span>4 December 2026</span></div>
+        <div class="card chg">
+          <div class="r"><span class="t">Camera</span><span>Mirror, the size, the camera and Record, all in &#8942;.</span></div>
+        </div>
+        <div class="ver"><b>0.12.239</b><span>4 December 2026 &middot; seen</span></div>
+        <div class="card chg">
+          <div class="r"><span class="t">Cafesa3D</span><span>Its tools as icons, folding into &#8942; when the window is narrow.</span></div>
+        </div>
+      </div>
+      <div class="foot"><b><svg><use href="#i-help"/></svg>Help</b><span>Shortcuts</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">The versions this person has not seen have a dot; the one they last saw, and those before it, follow without. Each line names what it is about, so the page reads by application. The words are written by hand with each change (<code>welcome.md</code> 2.3); a commit's subject is not shown.</p>
+
+<div class="text"><h2>Applications</h2></div>
+<div class="stage"><div class="screen" style="height:620px">
+  <div class="win" style="height:540px">
+    <div class="side">
+      <div class="shead">Welcome</div>
+      <ul>
+        <li><svg><use href="#i-home"/></svg>Welcome</li>
+        <li><svg><use href="#i-desk"/></svg>The desktop</li>
+        <li class="on"><svg><use href="#i-grid"/></svg>Applications</li>
+        <li><svg><use href="#i-bulb"/></svg>How Kosmos works</li>
+        <li><svg><use href="#i-spark"/></svg>What's new<span class="n">3</span></li>
+      </ul>
+    </div>
+    <div class="main">
+      <div class="header">
+        <span class="subject">Applications<span>48</span></span>
+        <span class="grow"></span>
+        <span class="dots"><svg><use href="#i-dots"/></svg></span>
+        <span class="lights"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></span>
+      </div>
+      <div class="page">
+        <p class="grp">Internet</p>
+        <div class="apps">
+          <div class="card">
+            <div class="r"><span class="ic"><svg><use href="#i-spark"/></svg></span><span><div class="t">JetSki</div><div class="w">The web, on WebKit.</div></span><span class="go">Open</span></div>
+            <div class="r"><span class="ic"><svg><use href="#i-spark"/></svg></span><span><div class="t">Mail</div><div class="w">Your mail, from any IMAP account.</div></span><span class="go">Open</span></div>
+          </div>
+          <div class="card">
+            <div class="r"><span class="ic"><svg><use href="#i-spark"/></svg></span><span><div class="t">Chat</div><div class="w">IRC, and the Kosmos network.</div></span><span class="go">Open</span></div>
+            <div class="r"><span class="ic"><svg><use href="#i-spark"/></svg></span><span><div class="t">Remote Terminal</div><div class="w">Another computer's command line, by SSH.</div></span><span class="go">Open</span></div>
+          </div>
+        </div>
+        <p class="grp">Media</p>
+        <div class="apps">
+          <div class="card">
+            <div class="r"><span class="ic"><svg><use href="#i-spark"/></svg></span><span><div class="t">Music</div><div class="w">Your songs, by album and artist.</div></span><span class="go">Open</span></div>
+            <div class="r"><span class="ic"><svg><use href="#i-spark"/></svg></span><span><div class="t">Camera</div><div class="w">Look, and record to an MP4.</div></span><span class="go">Open</span></div>
+          </div>
+          <div class="card">
+            <div class="r"><span class="ic"><svg><use href="#i-spark"/></svg></span><span><div class="t">Video</div><div class="w">Films and clips, played in a window.</div></span><span class="go">Open</span></div>
+            <div class="r"><span class="ic"><svg><use href="#i-spark"/></svg></span><span><div class="t">Cafesa3D</div><div class="w">3D scenes, built and rendered.</div></span><span class="go">Open</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><b><svg><use href="#i-help"/></svg>Help</b><span>Shortcuts</span></div>
+    </div>
+  </div>
+</div></div>
+<p class="cap">Every application the Kosmos menu has, in its sections, read from the same launchers (<code>deskbarmenu.lua</code>), so the page cannot list one the menu does not. Each brings its own line, from a <code>-- kosmos: about</code> line in its header. Here every icon is a placeholder; Welcome shows each application's own.</p>
+
+<div class="text">
+  <h2>For Diego to decide</h2>
+  <div class="q"><b>1. When it opens by itself.</b> At the first desktop on a new /Home, and once after every update, on What's new. Recommended: both, with Show at Startup to turn it off.</div>
+  <div class="q"><b>2. Where the changes' words come from.</b> A file per minor version, written by hand with each change a person can see. Recommended; the other way is each commit's subject, which needs no writing and reads as code.</div>
+  <div class="q"><b>3. The pages as files</b> in /Kosmos/Documentation/welcome, so their words change without touching Welcome's code. Recommended.</div>
+  <div class="q"><b>4. An application's one line from its header</b> (<code>-- kosmos: about</code>), so a new application brings its own. Recommended.</div>
+  <div class="q"><b>5. The name.</b> Welcome; "Getting Started" and "Tour" are the others. Recommended: Welcome.</div>
+</div>
+</main>
+</body>
+</html>
