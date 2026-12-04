@@ -382,8 +382,9 @@ it as the basis for all UX". So:
   for Diego, W1 to W5 once he answers (`docs/welcome.md` part 3).
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
-  in 0.12.246** (18.1151); next D5, Settings - Accounts first, then
-  Signatures, so a person can write one without the file.
+  in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**
+  (18.1152) - Accounts shown, Signatures and Composing; next D5b, Change
+  Password..., Servers... and Remove Account....
 - H1 comes before Mail's D4 and D5, so the composer and Settings are
   built to it; the Astra review (Deskbar, dock, launcher pad, banners,
   chrome) becomes H3's desktop half.

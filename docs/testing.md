@@ -48048,3 +48048,22 @@ Welcome's design was written alongside (`docs/welcome.md`, `.html`,
   stepped on was never said. It says the moment as well now. The same
   gate's x86-mail-10 chose two with Shift-Down where it wanted three, the
   key-timing load flake its own comment names; alone it passed.
+
+## 18.1152 Mail Settings
+
+`docs/mailrework.md` D5a, as `mailrework.html` draws its Settings and its
+Signatures and Composing pages.
+
+- **`mailsettings.lua`** says which page it opened on (`mailsettings: open
+  on accounts`), each page it shows, and each change it writes - Undo
+  Send's seconds, a signature added, removed, or the one a new message
+  starts with.
+- **One check in `x86-mail-10`**, after the 197 are moved: Control-Comma
+  opens it on Accounts; then, by its controls' names, Composing's Undo
+  Send set to 20 seconds, and on Signatures a signature added, named Work
+  and its text written; and the files read back by a script - Mail's
+  `undo` 20, and one signature, Work, chosen for a new message, with the
+  text written. That suite's checks go from 11 to 14.
+- **The gate**: every Mail suite passed but x86-mail-7, whose POP3 QUIT
+  answered nil where it says "signed out" once in a loaded run; alone it
+  passed, 18 of 18. Nothing here reaches `pop3.lua`.

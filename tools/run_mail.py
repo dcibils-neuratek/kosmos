@@ -2969,6 +2969,11 @@ def part9(image):
 
 # Part 10's presses, by name, as a script does them (`docs/automations.md`
 # A1): `args` is "<verb>|<address>[|<address>...]" under Mail's controls.
+def lua_string(text):
+    """`text` as a Lua string literal."""
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
 PRESS = ('local verb, rest = args:match("^([^|]*)|(.*)$")\n'
          'for address in rest:gmatch("[^|]+") do\n'
          '  local r, why = fs.send("/Running/Mail/controls/" .. address, { type = verb })\n'
@@ -3063,6 +3068,49 @@ def part10(image):
         said["move_press"] = press("press", "menu/Move To/Archive")
         said["moved"] = guest.wait_for_line("maild: %s: move " % who, "the move done at maild", mark)
         time.sleep(2)
+
+        # D5a, Mail Settings: opened by Control-Comma, driven by its
+        # controls' names (`window:controls`) - Composing's Undo Send set to
+        # 20 seconds, and on Signatures a signature added, named and written
+        # - then the files read back, which the composer and maild read.
+        w.session.put(PRESS.replace("/Running/Mail/controls/", "/Running/Mail Settings/controls/").encode(),
+                      "/Temporary/spress.lua")
+
+        def spress(verb, address, value=None):
+            line = "%s|%s" % (verb, address)
+            if value is not None:
+                w.session.put(('local r, why = fs.send("/Running/Mail Settings/controls/%s",'
+                               ' { type = "write", value = %s })\n'
+                               'print(("PRESS write %%s %%s"):format(r and "ok" or "refused", tostring(why)))\n'
+                               % (address, lua_string(value))).encode(), "/Temporary/swrite.lua")
+                return w.session.run("/Temporary/swrite.lua").decode(errors="replace")
+            return w.session.run("/Temporary/spress.lua %s" % line).decode(errors="replace")
+
+        mark = len(guest.seen)
+        w.key("ctrl-comma")
+        said["settings"] = guest.wait_for_line("mailsettings: open on ", "Mail Settings open", mark)
+        time.sleep(1)
+        mark = len(guest.seen)
+        said["pages"] = spress("write", "list/Pages", "Composing")
+        guest.wait_for_line("mailsettings: page composing", "Composing shown", mark)
+        said["undo_write"] = spress("write", "dropdown/Undo Send", "20 seconds")
+        said["undo"] = guest.wait_for_line("mailsettings: undo send ", "Undo Send set", mark)
+        mark = len(guest.seen)
+        spress("write", "list/Pages", "Signatures")
+        guest.wait_for_line("mailsettings: page signatures", "Signatures shown", mark)
+        said["add"] = spress("press", "button/Add Signature")
+        guest.wait_for_line("mailsettings: %s's signature Signature added" % who, "a signature added", mark)
+        time.sleep(1)
+        said["name_write"] = spress("write", "field/Name 1", "Work")
+        said["text_write"] = spress("write", "text/Text 1", "Lena Moreau, Northbank Studio")
+        time.sleep(1)
+        w.session.put(('local t = use("/Kosmos/Libraries/mailsigs.lua").read("%s")\n'
+                       'local s = t.list[1] or {}\n'
+                       'print(("SIGS %%d chosen=%%s name=%%s text=%%s"):format(#t.list, tostring(t.chosen),'
+                       ' tostring(s.name), tostring(s.text)))\n'
+                       'print("UNDO " .. tostring(use("/Kosmos/Libraries/prefs.lua").read("mail").undo))\n'
+                       % who).encode(), "/Temporary/sigsread.lua")
+        said["files"] = w.session.run("/Temporary/sigsread.lua").decode(errors="replace")
     except Exception as e:                  # noqa: BLE001 - said below
         error = "%s: %s" % (type(e).__name__, str(e).splitlines()[0])
 
@@ -3107,8 +3155,16 @@ def part10(image):
         fails.append("Mail asked in the window, with no worker: R2 did not run on one")
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
+    if not said.get("settings", "").startswith("accounts"):
+        fails.append("Control-Comma did not open Mail Settings on Accounts: %r" % said.get("settings"))
+    if said.get("undo") != "20" or "UNDO 20" not in said.get("files", ""):
+        fails.append("Undo Send was not set to 20 seconds in Mail's settings: %r %r"
+                     % (said.get("undo"), said.get("files")))
+    if "SIGS 1 chosen=Work name=Work text=Lena Moreau, Northbank Studio" not in said.get("files", ""):
+        fails.append("the signature added, named and written was not kept: %r %r %r"
+                     % (said.get("files"), said.get("name_write"), said.get("text_write")))
 
-    checks = 11
+    checks = 14
 
     if fails:
         print("FAIL: %d of %d checks on Mail's several chosen:" % (len(fails), checks))
@@ -3118,7 +3174,8 @@ def part10(image):
 
     print("PASS: %d checks on Mail's several chosen (R3: Shift with the arrows, the pane's four "
           "buttons, three to Café by Choose by Name, Control-A, Junk with its keyword, 197 moved "
-          "in one UID MOVE at the server; R2: every request from the window's worker)." % checks)
+          "in one UID MOVE at the server; R2: every request from the window's worker; D5a: Mail "
+          "Settings by Control-Comma, Undo Send and a signature set by name and kept)." % checks)
     return 0
 
 

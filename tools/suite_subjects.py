@@ -84,7 +84,7 @@ KEYRING = ["server:keyring", "files:user/servers/keyfile*", "program:keyring"]
 SMB = ["server:smbfs", "files:user/servers/smbrpc*", "files:user/servers/smbpath*", "kit:smb",
        "program:share", "kit:crypto", "files:user/servers/sftpfs*"]
 LLM = ["server:llm", "kit:llm", "lib:llm.lua"]
-MAIL = ["app:mail", "program:maild", "program:mailpass", "kit:mail", "lib:imap.lua", "lib:smtp.lua",
+MAIL = ["app:mail", "app:mailsettings", "program:maild", "program:mailpass", "kit:mail", "lib:imap.lua", "lib:smtp.lua",
         "lib:pop3.lua", "lib:mailcompose.lua", "lib:mailarrived.lua", "lib:mailout.lua",
         "lib:netstream.lua", "lib:maillist.lua", "lib:mailpane.lua", "lib:mailsheet.lua",
         "lib:mailside.lua", "lib:mailindex.lua", "lib:mailthreads.lua", "lib:oauth.lua", "lib:mailsigs.lua"] + TLS + KEYRING

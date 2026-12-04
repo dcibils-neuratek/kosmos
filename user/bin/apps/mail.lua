@@ -791,6 +791,8 @@ function key(c)
     take_away(row and row.box and row.box.use == "junk" and "notjunk" or "junk")
   elseif ctrl_shift("m") then
     open_chooser()
+  elseif k == 44 and mods & keys.CTRL ~= 0 then
+    open_settings()
   elseif c == 6 then
     search_focused = true
     print("mail: search focused")
@@ -890,9 +892,21 @@ function controls.dots.items()
 
   items[#items + 1] = { heading = true, text = "Account" }
   items[#items + 1] = { text = "Add Account\u{2026}", on_choose = function() open_sheet() end }
+  items[#items + 1] = { text = "Settings\u{2026}", hint = "Ctrl ,", on_choose = function() open_settings() end }
   items[#items + 1] = ui.shortcuts_foot()
 
   return items
+end
+
+--
+-- **Mail's settings** (`docs/mailrework.md` D5): a window of their own,
+-- `mailsettings.lua`, started by the window manager as the Deskbar would.
+-- It reads and writes the files Mail and `maild` read, so nothing is told.
+--
+function open_settings(page)
+  fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/mailsettings.lua",
+                           args = page or "", wait = false })
+  print("mail: settings opened")
 end
 
 function dots_menu()

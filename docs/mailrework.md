@@ -717,6 +717,24 @@ differences built, a revision each.
       of the Plain Text and Styled segments, which wait for
       `richhtml.lua` (O5, rule 8), so the row holds the signature alone.
 - **D5, Settings**: a window of its own, Accounts first, Change Password...
+  - **D5a, the window (0.12.247).** `mailsettings.lua`, an application of
+    its own kept out of the menu (`kosmos: section none`), opened from
+    Mail's dots, Settings..., or Control-Comma, by the window manager's
+    `launch`. Built as Network and Preferences are: the pages down a
+    `ui.sidebar`, each a page of `ui.cards`. **Accounts** shows each
+    account's state as `maild` says it - read a second apart, the page
+    made again only when one changed - its name, address, and servers, or
+    who it is signed in with. **Signatures** (D4c's file, through
+    `mailsigs.lua`) chooses the account when there are several, the one a
+    new message starts with, and each signature as a name field and a text
+    box that wraps (`docview`), kept as typed, with Remove and Add
+    Signature. **Composing** sets Undo Send's seconds: Off, 5, 10, 20 or
+    30. It holds nothing: each page is read when shown, each change
+    written when made, and Mail and `maild` read the same files. Every
+    control is published by name, the signature's text box among them.
+  - **D5b, next**: Change Password..., which keeps the old password until
+    the server has taken the new one; Servers...; Remove Account....
+    Reading, Rules and Notifications follow with R7.
 
 ---
 
