@@ -155,6 +155,11 @@ ICONS = {
     # conversation, the button that shows them or not.
     "people":     ("users", None),
 
+    # The Super Nintendo's header (`docs/snes.html`): the game paused, and
+    # running again.
+    "pause":      ("pause", None),
+    "play":       ("play", None),
+
     # A page that is a favorite (6zz d3): the same star, filled.
     "starred":    ("star", None),
 

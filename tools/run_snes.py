@@ -144,9 +144,20 @@ def main():
     import installed                                         # noqa: E402
 
     name = os.path.basename(rom)
-    subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "create", DISK, "160",
-                    rom + ":/Home/roms/snes/" + name]
-                   + installed.pairs("x86_64" if "x86_64" in image else "aarch64", None),
+    # The Super Nintendo's own files only. Every installed application was
+    # put on this disk, and they outgrew it - Flight's and JetSki's images
+    # are over a gigabyte together - so the check stopped at "the disk is
+    # full" before it booted, and on a disk big enough the guest had no room
+    # left for the game's image.
+    pairs = [rom + ":/Home/roms/snes/" + name] + \
+        [p for p in installed.pairs("x86_64" if "x86_64" in image else "aarch64", None)
+         if "/apps/snes/" in p.split(":", 1)[1].lower()]
+
+    # As big as what goes on it, and half again.
+    held = sum(os.path.getsize(p.split(":", 1)[0]) for p in pairs)
+    mb = max(160, (held * 3 // 2) // (1 << 20) + 32)
+
+    subprocess.run([LUA, os.path.join(HERE, "kfs.lua"), "create", DISK, str(mb)] + pairs,
                    check=True)
 
     # Both read by run_screenshot when it is imported, so they are set first.
@@ -224,6 +235,40 @@ def main():
         if "died:" in guest.seen[mark:]:
             raise Failure("the process faulted:\n" + guest.seen[mark:][-1500:])
         checks += 1
+
+        # The header (`docs/snes.html`): P pauses, the window drawn paused;
+        # a click on the three dots opens the menu with Reset in it; and P
+        # again resumes.
+        at = len(guest.seen)
+        guest.sendkey("p")
+        if not said_after(guest, at, "snes: paused at frame", 10):
+            raise Failure("P did not pause the game:\n" + guest.seen[at:][-800:])
+        soak(guest, 1.5)
+        sw, sh, rgb = parse_ppm(guest.screendump())
+        png(os.path.join(OUT, "window-paused.png"), w, h, crop(sw, rgb, x, y, w, h))
+
+        dots = re.search(r"snes: the dots at (\d+),(\d+)", guest.seen[mark:])
+        if dots is None:
+            raise Failure("the window did not say where its three dots are")
+        at = len(guest.seen)
+        guest.mouse_to(*R._to_tablet(int(dots.group(1)), int(dots.group(2)), sw, sh))
+        time.sleep(0.4)
+        guest.mouse_button(True)
+        time.sleep(0.1)
+        guest.mouse_button(False)
+        if not said_after(guest, at, "'s menu item Reset at ", 10):
+            raise Failure("a click on the three dots did not open the menu:\n"
+                          + guest.seen[at:][-800:])
+        soak(guest, 1)
+        sw, sh, rgb = parse_ppm(guest.screendump())
+        png(os.path.join(OUT, "window-dots.png"), sw, sh, rgb)
+        guest.sendkey("esc")
+        soak(guest, 0.5)
+        at = len(guest.seen)
+        guest.sendkey("p")
+        if not said_after(guest, at, "snes: resumed at frame", 10):
+            raise Failure("P again did not resume the game:\n" + guest.seen[at:][-800:])
+        checks += 1
     except Failure as e:
         print("FAIL: %s" % e)
         return 1
@@ -249,7 +294,8 @@ def main():
 
     print("PASS: %d checks on the Super Nintendo (the ROM started, a sound "
           "stream, a window, the rate reported, the game drawn in %d colours, "
-          "no fault, and sound out of the device). Pictures and sound in "
+          "no fault, paused and its three dots opened from the header, and "
+          "sound out of the device). Pictures and sound in "
           "build/snes/." % (checks, seen))
     return 0
 

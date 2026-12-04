@@ -1,0 +1,116 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The Super Nintendo's window, held to the Human Interface Guidelines
+  (`docs/hig.md`, decision 2): the menu bar the window manager drew over the
+  picture since 18 September goes, and a header with the three dots takes
+  its place. Drawn on 4 December 2026, before it is built. The picture is a
+  made-up scene, not a game's.
+-->
+<title>Super Nintendo window</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ground: #eef0f4; --ink: #18202c; --muted: #5a6474; --rule: #d9dee6; --card: #ffffff;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --a-win: #1f2430; --a-raised: #262c39; --a-sunken: #171b23; --a-line: #333b4a; --a-ink: #e9ecf1;
+  --a-dim: #9aa3b2; --a-accent: #4f8cff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+}
+:root[data-theme="dark"] { --ground: #12151b; --ink: #e6e9ee; --muted: #9aa3b1; --rule: #262c36; --card: #1a1e25; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-family: var(--display); font-size: 32px; margin: 0 0 6px; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0 0 28px; max-width: 74ch; }
+h2 { font-family: var(--display); font-size: 20px; margin: 44px 0 10px; padding-top: 22px; border-top: 1px solid var(--rule); text-wrap: balance; }
+code { font-family: var(--mono); font-size: 13px; }
+.cap { color: var(--muted); font-size: 13px; margin: 10px 0 0; max-width: 84ch; }
+.scroller { overflow-x: auto; max-width: 100%; padding-bottom: 6px; }
+.pair { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+
+.win { background: var(--a-win); color: var(--a-ink); border: 1px solid var(--a-line); border-radius: 12px;
+       box-shadow: 0 14px 40px rgba(0,0,0,.28); font-size: 13px; flex: none; overflow: hidden; position: relative; }
+.head { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 12px 0 16px; background: var(--a-sunken); border-bottom: 1px solid var(--a-line); }
+.head .t { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head .s { color: var(--a-dim); white-space: nowrap; margin-left: 6px; }
+.head .grow { flex: 1; }
+.ib { width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--a-dim); flex: none; }
+.ib.on { background: var(--a-raised); color: var(--a-ink); }
+.ib svg { width: 15px; height: 15px; }
+.lights { display: inline-flex; gap: 7px; margin-left: 10px; flex: none; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+
+/* A made-up scene: sky, hills, a road, a car - the console's own pixels as blocks. */
+.screen { position: relative; image-rendering: pixelated; overflow: hidden;
+  background: linear-gradient(#5aa0e8 0 38%, #8cc4f0 38% 46%, #3f8f3a 46% 58%, #6f6f78 58% 100%); }
+.screen .hill { position: absolute; bottom: 50%; width: 46%; height: 16%; background: #2f7a32; border-radius: 50% 50% 0 0; }
+.screen .lane { position: absolute; left: 49%; width: 2%; background: #f0f0f0; }
+.screen .car { position: absolute; bottom: 8%; left: 41%; width: 18%; height: 12%; background: #d8322c; border-radius: 6px 6px 2px 2px; box-shadow: inset 0 -6px 0 #8c1a16; }
+.screen .hud { position: absolute; top: 4%; left: 4%; font-family: var(--mono); font-weight: 500; color: #fff; text-shadow: 2px 2px 0 #000; }
+.paused { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #303030; border: 1px solid #000; color: #fff; padding: 10px 24px; }
+
+.amenu { position: absolute; background: #2b3242; border: 1px solid #424b5d; border-radius: 10px; padding: 8px; width: 300px; font-size: 12.5px; box-shadow: 0 14px 30px rgba(0,0,0,.35); }
+.amenu .h { font-weight: 600; padding: 6px 8px 4px; }
+.amenu .g { background: #333b4d; border-radius: 8px; }
+.amenu .r { display: flex; align-items: center; height: 30px; padding: 0 10px 0 30px; border-radius: 7px; }
+.amenu .r kbd { margin-left: auto; color: var(--a-dim); font-family: var(--body); }
+.amenu .r.hi { background: #2f6bdc; } .amenu .r.hi kbd { color: #dfe8ff; }
+.amenu .foot2 { display: flex; justify-content: flex-end; padding: 8px 8px 2px; color: var(--a-accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>The Super Nintendo, with one header</h1>
+<p class="sub">Since 18 September the window manager drew a menu bar over the game's picture: File, View and Game. The guidelines take menu bars away (<code>hig.md</code>, decision 2), so the window gets the header every Kosmos window has, with the game's name, Pause, and the three dots. Drawn on 4 December 2026, before it is built.</p>
+
+<h2>Playing</h2>
+<div class="scroller"><div class="win" id="w1" style="width:514px"></div></div>
+<p class="cap">The header is the title bar: the game's name, Pause, the three dots, and the window's lights. A press on the rest of it moves the window. The picture is under it, 512 pixels wide at the console's own size; Double Size makes the blocks twice as big.</p>
+
+<h2>The three dots, and paused</h2>
+<div class="scroller"><div class="win" id="w2" style="width:514px"></div></div>
+<p class="cap">Every command: <b>Game</b> - Pause or Resume (P), Reset; <b>File</b> - Open ROM, Quit; <b>View</b> - the other size, which starts the game again at that size, as it did; and Shortcuts at the foot. Paused, "Paused" is beside the name and over the last picture, and Pause in the header becomes Resume.</p>
+
+</div>
+
+<script>
+const LIGHTS = '<span class="lights"><i style="background:#3fbf4f"></i><i style="background:#f2b233"></i><i style="background:#ee5048"></i></span>';
+const PAUSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+const PLAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3l14 9-14 9z"/></svg>';
+const DOTS = '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="19" r="1.8" fill="currentColor"/></svg>';
+
+function head(name, paused, open) {
+  return `<div class="head"><span class="t">${name}</span>${paused ? '<span class="s">Paused</span>' : ""}<span class="grow"></span>
+    <span class="ib">${paused ? PLAY : PAUSE}</span><span class="ib${open ? " on" : ""}">${DOTS}</span>${LIGHTS}</div>`;
+}
+
+function screen(w, paused) {
+  const h = w * 224 / 256;
+  return `<div class="screen" style="width:${w}px;height:${h}px">
+    <div class="hill" style="left:-6%"></div><div class="hill" style="left:52%;height:12%"></div>
+    <div class="lane" style="bottom:2%;height:8%"></div><div class="lane" style="bottom:20%;height:6%"></div><div class="lane" style="bottom:34%;height:4%"></div>
+    <div class="car"></div><div class="hud" style="font-size:${w / 22}px">LAP 2/5 &nbsp; 0:48</div>
+    ${paused ? '<div class="paused">Paused</div>' : ""}</div>`;
+}
+
+document.getElementById("w1").innerHTML = head("topgear2", false, false) + screen(512, false);
+document.getElementById("w2").innerHTML = head("topgear2", true, true) + screen(512, true) +
+  `<div class="amenu" style="right:70px;top:44px">
+     <div class="h">Game</div><div class="g"><div class="r hi">Resume<kbd>P</kbd></div><div class="r">Reset</div></div>
+     <div class="h">File</div><div class="g"><div class="r">Open ROM&hellip;</div><div class="r">Quit</div></div>
+     <div class="h">View</div><div class="g"><div class="r">Double Size (1024 x 960)</div></div>
+     <div class="foot2">Shortcuts</div></div>`;
+</script>
+</body>
+</html>

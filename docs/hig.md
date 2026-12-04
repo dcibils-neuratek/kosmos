@@ -509,6 +509,15 @@ Sidebar, Contents) and Go (First Page, Last Page, Go to Page, Back),
 Shortcuts at its foot. Next and Previous Page are the header's arrows and
 not repeated in ⋮.
 
+**The Super Nintendo**: built to this on 4 December 2026 (0.12.231),
+drawn first in `docs/snes.html`, which it had not been. The menu bar the
+window manager drew over the picture is gone; the header is the title
+bar, with the game's name ("Paused" beside it while it is), Pause or
+Resume, and ⋮ with Game (Pause, Reset), File (Open ROM, Quit) and View
+(the other size), Shortcuts at its foot. The picture is under the header.
+Its window does not resize or fill the screen, so decision 2's header
+shown at the top of a full screen waits for a full screen to exist.
+
 **JetSki**: tabs above its own bar of kit controls. Kept as a browser
 (3.6), its bar made the header.
 

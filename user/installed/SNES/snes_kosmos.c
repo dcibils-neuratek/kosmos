@@ -235,12 +235,18 @@ static int l_sound(lua_State *L)
  * `snes_blit.c` does the copy, at the scale the optional second argument
  * asks for - 1, or 2 for `--scale 2` - and it is a file of its own so the
  * host can test it without a core.
+ *
+ * The optional third is how many rows down the picture starts: the window's
+ * header is above it (`docs/snes.html`, `hig.md` 3), drawn by `snes.lua`
+ * into the same surface, and the blit leaves those rows alone. It must
+ * leave some rows for the picture.
  */
 static int l_frame(lua_State *L)
 {
     unsigned w = 0, h = 0, pitch = 0;
     uint32_t *dst = kosmos_surface_pixels(L, 1, &w, &h, &pitch);
     lua_Integer scale = luaL_optinteger(L, 2, 1);
+    lua_Integer top = luaL_optinteger(L, 3, 0);
     unsigned dropped = 0;
 
     if (!loaded) {
@@ -250,6 +256,11 @@ static int l_frame(lua_State *L)
     if (scale < 1 || scale > (lua_Integer)SNES_SCALE_MAX) {
         return luaL_error(L, "a scale of 1 to %d, not %d",
                           (int)SNES_SCALE_MAX, (int)scale);
+    }
+
+    if (dst != NULL && (top < 0 || top >= (lua_Integer)h)) {
+        return luaL_error(L, "the picture starts at row 0 to %d, not %d",
+                          (int)h - 1, (int)top);
     }
 
     snes_runFrame(machine);
@@ -272,7 +283,9 @@ static int l_frame(lua_State *L)
     snes_setPixels(machine, picture);
 
     if (dst != NULL) {
-        snes_blit(dst, w, h, pitch, (const uint32_t *)(void *)picture,
+        /* Rows of `pitch` bytes: the picture's first is `top` of them down. */
+        snes_blit((uint32_t *)(void *)((uint8_t *)dst + (size_t)top * pitch),
+                  w, h - (unsigned)top, pitch, (const uint32_t *)(void *)picture,
                   PICTURE_W, PICTURE_H, (unsigned)scale);
     }
 

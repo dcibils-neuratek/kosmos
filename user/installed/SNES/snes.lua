@@ -39,6 +39,9 @@ local wmproto = use("/Kosmos/Libraries/wmproto.lua")
 local audio = use("/Kosmos/Libraries/audio.lua")
 local regions = use("/Kosmos/Libraries/regions.lua")
 local files = use("/Kosmos/Libraries/files.lua")
+local keys = use("/Kosmos/Libraries/keys.lua")
+local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
+local theme = ui.theme
 
 --
 -- The core is in this program's own image, `snes.elf` beside it in
@@ -203,7 +206,13 @@ if not ok or not started then
   return
 end
 
-local W, H = snes.width * scale, snes.height * scale
+--
+-- **The header above the picture** (`docs/snes.html`, `hig.md` 3): `TOP`
+-- rows of the window are the game's name, Pause and the three dots, and the
+-- picture is under them - the console's pixels start `TOP` rows down.
+--
+local TOP = ui.layout.head
+local W, H = snes.width * scale, snes.height * scale + TOP
 local title = path:match("([^/]+)$"):gsub("%.%w+$", "")
 
 --
@@ -312,10 +321,11 @@ local function keep_game()
 end
 
 --
--- **A File menu**, Diego's on 18 September: "we should add a menu to that
--- app as well to open roms and exit the app". The window draws its own
--- pixels, so the window manager draws the menu bar above them and the kit
--- opens the menus (`window:direct_event`, `/Kosmos/Libraries/wm/strips.lua`).
+-- **The commands**, Diego's on 18 September: "we should add a menu to that
+-- app as well to open roms and exit the app". They were a menu bar the
+-- window manager drew above the picture; since 4 December they are behind
+-- the three dots in the window's header, as in every window (`hig.md` 4,
+-- decision 2), and the kit opens the menu (`window:open_app_menu`).
 --
 -- **Open ROM... starts another Super Nintendo** on the chosen file, at the
 -- same scale, and closes this one, rather than putting a second ROM into a
@@ -328,8 +338,7 @@ end
 -- A window that draws its own pixels cannot be resized - its buffers are
 -- this process's region, sized when it opened - so the other size is a
 -- fresh Super Nintendo on the same ROM, and the game starts again. One item,
--- naming the size it goes to, because a menu here has no check marks to say
--- which size this is.
+-- naming the size it goes to.
 --
 -- **Game pauses and resumes** - "so I can pause a game and restart it later
 -- on" - as does P. A paused console runs no frames, so its sound stops with
@@ -391,6 +400,63 @@ local size_item = {
 -- and the box goes over that. Committed whole, because the copy changed
 -- every pixel of the buffer even where it changed nothing a person can see.
 --
+--
+-- **The header**: the game's name, "Paused" beside it while it is, then
+-- Pause or Resume and the three dots before the window's lights. Drawn into
+-- the buffer about to be shown; the buffers take turns, so a change is
+-- drawn into each of the next two (`header_owed`).
+--
+local pause_button = { icon = "pause" }
+local dots = { icon = "more" }
+local header_owed = 2
+local lights_said = nil
+local dots_said = false
+
+local function draw_header(s)
+  local L = ui.layout
+  local right = W - L.head_edge
+
+  if win.headed and win.lights then right = W - L.lights_in - win.lights.w - 12 end
+
+  local cy = (L.head - 1 - 26) // 2
+
+  dots.x, dots.y = right - 26, cy
+  pause_button.x, pause_button.y = dots.x - 4 - 26, cy
+  pause_button.icon = paused and "play" or "pause"
+
+  pk.header(s, 0, 0, W, ui.fitted(title, math.max(20, pause_button.x - 30 - L.head_in), "title"),
+            paused and "Paused" or nil, pause_button.x - 8)
+  pk.iconbutton(s, pause_button)
+
+  if win.menus and #win.menus > 0 then
+    s:fill_round(dots.x, dots.y, 26, 26, theme.line_soft, 6)
+  end
+
+  pk.iconbutton(s, dots)
+
+  -- Where the dots are on the screen, once: for `run_snes.py`'s click.
+  if not dots_said then
+    dots_said = true
+    print(("snes: the dots at %d,%d"):format((win.origin_x or 0) + dots.x + 13,
+                                            (win.origin_y or 0) + dots.y + 13))
+  end
+
+  -- The three, at the header's right end: said only when where changes.
+  local l = win.headed and win.lights or nil
+
+  if l then
+    local x = W - L.lights_in - l.w
+    local y = (L.head - 1 - l.h) // 2
+
+    if lights_said ~= x * 65536 + y then
+      lights_said = x * 65536 + y
+      fs.send("/Running/wm", { type = "lights", window = win.handle, x = x, y = y })
+    end
+  else
+    lights_said = nil
+  end
+end
+
 local function show_paused()
   local s = win:surface()
   local region = win.region
@@ -403,12 +469,13 @@ local function show_paused()
 
   local label = "Paused"
   local bw, bh = gfx.measure(label) + 48, gfx.height("ui") + 20
-  local bx, by = (W - bw) // 2, (H - bh) // 2
+  local bx, by = (W - bw) // 2, TOP + (H - TOP - bh) // 2
 
   s:fill(bx, by, bw, bh, 0xff000000)
   s:fill(bx + 1, by + 1, bw - 2, bh - 2, 0xff303030)
   s:text(bx + 24, by + 10, label, 0xffffffff)
 
+  draw_header(s)
   win:commit{ x = 0, y = 0, w = W, h = H }
 end
 
@@ -418,6 +485,7 @@ local due                               -- the clock's next frame, set below
 local function set_paused(on)
   paused = on
   pause_item.text = on and "Resume" or "Pause"
+  header_owed = 2
 
   if on then
     print(("snes: paused at frame %d"):format(ran))
@@ -442,16 +510,48 @@ local reset_item = {
 local err
 
 win, err = ui.window{ title = title, w = W, h = H, x = 60, y = 60,
-                      direct = true,
-                      menubar = {
-                        { title = "File", items = {
-                          { text = "Open ROM...", on_choose = open_rom },
-                          { separator = true },
-                          { text = "Quit", on_choose = function() win:close() end },
-                        } },
-                        { title = "View", items = { size_item } },
-                        { title = "Game", items = { pause_item, reset_item } },
-                      } }
+                      direct = true, header = true }
+
+--
+-- **The three dots** (`docs/snes.html`): Game, File and View, and
+-- Shortcuts at the foot - made when they open, so Pause says Resume while
+-- the game is paused.
+--
+local function dots_items()
+  return {
+    { heading = true, text = "Game" },
+    { text = pause_item.text, line = paused and "play" or "pause", hint = "P",
+      on_choose = pause_item.on_choose },
+    { text = "Reset", line = "reload", on_choose = reset_item.on_choose },
+    { heading = true, text = "File" },
+    { text = "Open ROM\u{2026}", line = "open", on_choose = open_rom },
+    { text = "Quit", on_choose = function() win:close() end },
+    { heading = true, text = "View" },
+    { text = size_item.text, on_choose = size_item.on_choose },
+    { foot = "right", text = "Shortcuts", line = "keyboard",
+      on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "shortcuts", wait = false })
+      end },
+  }
+end
+
+-- Published by name (`window:controls`), as the menu bar's items were:
+-- `menu/more/Reset` pressed from outside as by a click.
+local function publish()
+  win:publish_controls(function()
+    local out = { { kind = "button", label = pause_item.text,
+                    press = function() pause_item.on_choose() end } }
+
+    for _, it in ipairs(dots_items()) do
+      if it.text and not it.heading and it.on_choose then
+        out[#out + 1] = { kind = "menu", label = "more/" .. it.text,
+                          press = function() it.on_choose(it) end }
+      end
+    end
+
+    return out
+  end)
+end
 
 if not win then
   print("snes: " .. tostring(err))
@@ -462,6 +562,8 @@ if not win:surface() then
   print("snes: this window did not get a shared surface")
   return
 end
+
+publish()
 
 print(("snes: %s, %d KB, %g Hz, a %d by %d window"):format(path, size // 1024,
                                                         fps, W, H))
@@ -566,6 +668,7 @@ end
 -- `starved`, and as silence between the frames.
 --
 local REPORT = counter_hz * 10
+local decode = keys.decoder()
 local report_at = sys.ticks()
 local frames, busy, lost = 0, 0, 0
 local broken = false                    -- the core failed: nothing to keep
@@ -574,7 +677,8 @@ while win.running do
   local now = sys.ticks()
 
   if not paused and owed(now) then
-    local fine, dropped = pcall(snes.frame, win:surface(), scale)
+    local s = win:surface()
+    local fine, dropped = pcall(snes.frame, s, scale, TOP)
     local after = sys.ticks()
 
     drained()
@@ -585,7 +689,17 @@ while win.running do
       break
     end
 
-    if not win:commit{ x = 0, y = 0, w = W, h = H } then
+    -- The header into this buffer when it is owed one; otherwise only
+    -- the picture changed.
+    local whole = header_owed > 0
+
+    if whole and s then
+      draw_header(s)
+      header_owed = header_owed - 1
+    end
+
+    if not win:commit(whole and { x = 0, y = 0, w = W, h = H }
+                      or { x = 0, y = TOP, w = W, h = H - TOP }) then
       break
     end
 
@@ -639,9 +753,36 @@ while win.running do
 
   for _, ev in ipairs(reply.events or {}) do
     if win:direct_event(ev) then
-      -- The menu bar's, or a menu's.
+      -- A menu's: the dots are lit while it is open, and not after.
+      header_owed = 2
+    elseif ev.type == "theme" then
+      header_owed = 2
     elseif ev.type == "close" then
       win:close()
+    elseif ev.type == "key" then
+      -- An open menu has the keys: the arrows move in it, Escape closes it.
+      -- The game reads the pad from the raw keys, below, and never these.
+      local a, b = decode(ev.code)
+
+      for _, c in ipairs({ a, b }) do
+        if c and win.menus and #win.menus > 0 then win:menu_key(c) end
+      end
+    elseif ev.type == "mouse" and not ev.menu then
+      local x, y = ev.x or 0, ev.y or 0
+
+      if ev.action == "press" and (ev.button or "left") == "left" and y < TOP then
+        if pk.inside(pause_button, x, y) then
+          pk.hold(pause_button, function() set_paused(not paused) end)
+        elseif pk.inside(dots, x, y) then
+          win:open_app_menu(dots, dots_items())
+        elseif win.headed then
+          win:take_hold(x, y)
+        end
+
+        header_owed = 2
+      elseif ev.action == "release" then
+        if pk.release(x, y) then header_owed = 2 end
+      end
     elseif ev.type == "rawkey" then
       local b = KEYS[ev.code]
 
@@ -651,6 +792,19 @@ while win.running do
         snes.button(b, ev.down)
       end
     end
+  end
+
+  local held = decode(nil)
+
+  if held and win.menus and #win.menus > 0 then
+    win:menu_key(held)
+    header_owed = 2
+  end
+
+  -- Paused, no frame runs to carry the header: drawn here instead.
+  if paused and header_owed > 0 then
+    show_paused()
+    header_owed = 0
   end
 
   if not paused and not out and due - sys.ticks() > 0

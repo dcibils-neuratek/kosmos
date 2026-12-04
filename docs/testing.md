@@ -47651,3 +47651,29 @@ its second picture the dots open.
 - **Held by** `x86-pdfview` (41 checks): the author read from the PDF, a
   click on the dots opening the menu with Single Page in it, and the rest
   pressed by their new names; `host`'s `test_pdf.lua` for `pdf.info`.
+
+## 18.1136 The Super Nintendo held to the guidelines
+
+H3's fifth application, and the third menu bar. It had no drawing, so
+`docs/snes.html` was drawn first.
+
+- **The header is above the picture.** The window is the header's height
+  taller, and `snes.frame` takes a third argument, the row the picture
+  starts at, so the blit (`snes_kosmos.c`) leaves the header's rows alone;
+  a row past the surface is refused. The window is double-buffered, so a
+  change to the header is drawn into each of the next two buffers and a
+  frame otherwise commits only the picture's rows.
+- **Pause or Resume and the dots.** ⋮ holds Game, File and View and
+  Shortcuts, published as `menu/more/<item>`. Pause and Play are new line
+  icons, Lucide's, with only their files kept. The window's own loop gives
+  an open menu the keys; the pad still reads the raw keys, so a game never
+  sees the arrows that move in a menu.
+- **`make snes-check` boots again.** Its disk was a fixed 160 MB carrying
+  every installed application, which outgrew it ("the disk is full"); and
+  sized up, the guest had no room left for the game's image. It carries
+  the Super Nintendo's own files now, sized from them. On x86-64, with a
+  ROM of Diego's that stays on this Mac: 8 checks, the new one P pausing
+  the game, a click on the dots opening the menu with Reset in it, and P
+  resuming it.
+- **Not in the gate**, as before: it needs a ROM, and none is in the
+  repository.
