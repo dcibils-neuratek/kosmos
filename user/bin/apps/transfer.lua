@@ -54,13 +54,29 @@ local remotehosts = use("/Kosmos/Libraries/remotehosts.lua")
 local knownhosts = use("/Kosmos/Libraries/knownhosts.lua")
 
 local L = ui.layout
-local W, H = 1040, L.head + 700
+--
+-- **As `docs/transfer.html` draws it**: the title, a bar of the server's
+-- menu and the verbs under it, the two sides edge to edge with a rule
+-- between them - each a heading with its place, the columns' names, the
+-- rows with their icons and a foot - and the copies below, across the
+-- window. It was cards with an Up button each and a "?" for a folder, the
+-- interface font having no U+25B8 (Diego, 3 December 2026: "transfer app
+-- is not showing the files icons or folders correctly", "is not matching
+-- the mockup exactly").
+--
+local W, H = 1040, L.head + 760
 local SIDE = 14
-local GAP = 12
-local PANE_W = (W - 2 * SIDE - GAP) // 2
-local PANE_Y = L.head + 10
-local PANE_H = 420
-local COPIES_Y = PANE_Y + PANE_H + 12
+local BAR_H = 46                        -- the bar under the title
+local PANE_W = W // 2
+local PANE_Y = L.head + BAR_H
+local PANE_H = 380
+local PANE_HEAD = 36                    -- a side's heading: its icon, its name, its place
+local COLS_H = 26                       -- Name, Size, Modified
+local FOOT_H = 30
+local ROW_H = 28
+local SIZE_W, WHEN_W = 90, 110          -- the two columns on a row's right
+local COPIES_Y = PANE_Y + PANE_H
+local COPIES_HEAD = 44
 local JOBS = "/Temporary/transfer"
 local HZ = (fs.read("/Devices/cpu") or {}).counter_hz or 62500000
 local TICK = (sys.info() or {}).tick_hz or 250
@@ -191,68 +207,202 @@ end
 -- The header.
 --------------------------------------------------------------------------
 
-local servers_button = ui.iconbutton{ icon = "menu", name = "Saved Servers" }
-local connect_button = ui.button{ text = "Connect\u{2026}", w = 104 }
-local upload = ui.button{ text = "Upload", w = 84 }
-local download = ui.button{ text = "Download", w = 96 }
-local new_folder = ui.button{ text = "New Folder", w = 104 }
-local disconnect = ui.button{ text = "Disconnect", w = 104 }
+local servers_button = ui.button{ text = "No server", chevron = true, dot = "line",
+                                  name = "Saved Servers" }
+local connect_button = ui.button{ text = "Connect\u{2026}" }
+local upload = ui.button{ text = "Upload", icon = "upload", go = true }
+local download = ui.button{ text = "Download", icon = "download" }
+local new_folder = ui.button{ text = "New Folder" }
+local disconnect = ui.button{ text = "Disconnect" }
 local header = ui.header{ x = 0, y = 0, w = W, title = "Transfer", sub = "Not connected",
-                          sub_room = 300, left = { servers_button },
-                          right = { connect_button, upload, download, new_folder, disconnect },
-                          title_bar = true }
+                          sub_room = 400, title_bar = true }
+
+--
+-- **The bar under the title**: the server's menu - a light, who and how -
+-- and Connect at the left, the verbs at the right, a rule beneath.
+--
+local bar = ui.view{ x = 0, y = L.head, w = W, h = BAR_H,
+                     draw = function(self, g)
+                       g:fill(0, self.h - 1, self.w, 1, "line_soft")
+                     end }
+
+local function place_bar()
+  servers_button:fit()
+
+  local y = (BAR_H - servers_button.h) // 2
+
+  servers_button.x, servers_button.y = SIDE - 2, y
+  connect_button.x, connect_button.y = servers_button.x + servers_button.w + 8, y
+
+  local right = W - SIDE + 2
+
+  for _, b in ipairs{ disconnect, new_folder, download, upload } do
+    right = right - b.w
+    b.x, b.y = right, y
+    right = right - 8
+  end
+end
+
+for _, b in ipairs{ servers_button, connect_button, upload, download, new_folder, disconnect } do
+  bar:add(b)
+end
+place_bar()
 
 --------------------------------------------------------------------------
--- A side: a folder's files, its place above and what is chosen below.
+-- A side: its heading and place, the columns, a folder's files, and what
+-- is chosen, at its foot.
 --------------------------------------------------------------------------
 
 local panes = {}
+local show                       -- below: a side opened at a path
+
+-- A path in pieces, each with where it leads: `/Home/Projects` is `/`,
+-- `Home/` and `Projects`, and a press on one opens it - the drawing's
+-- trail, which replaced each side's Up button.
+local function trail_of(path)
+  local out, at = { { text = "/", path = "/" } }, ""
+
+  for part in tostring(path or ""):gmatch("[^/]+") do
+    at = at .. "/" .. part
+    out[#out + 1] = { text = part, path = at }
+  end
+
+  for i = 2, #out - 1 do out[i].text = out[i].text .. "/" end
+  return out
+end
+
+local function draw_pane(p, g, w, h)
+  g:fill(0, 0, w, h, "sunken")
+  if p.x > 0 then g:fill(0, 0, 1, h, "line_soft") end
+
+  -- The heading: this computer's house or the server's globe, its name in
+  -- the label face, and its place - the folders above dim, the one open
+  -- not, each one pressable while it is inside the side's top.
+  local icon_y = (PANE_HEAD - 15) // 2
+
+  g:line_icon(SIDE, icon_y, p == panes[1] and "home" or "globe",
+              p == panes[1] and "text_dim" or "accent")
+
+  local x = SIDE + 15 + 8
+
+  g:text(x, (PANE_HEAD - gfx.height("label")) // 2, p.heading, "text", nil, "label")
+  x = x + gfx.measure(p.heading, "label") + 8
+
+  p.hits = {}
+
+  if p.path then
+    local parts = trail_of(p.path)
+    local ty = (PANE_HEAD - gfx.height("ui")) // 2
+    local room = w - x - SIDE
+    local first, width = 1, 0
+
+    for _, t in ipairs(parts) do width = width + gfx.measure(t.text, "ui") end
+
+    -- Too long for the heading: the first pieces go, and an ellipsis says so.
+    while width > room and first < #parts do
+      width = width - gfx.measure(parts[first].text, "ui")
+      first = first + 1
+      if first == 2 then width = width + gfx.measure("\u{2026}/", "ui") end
+    end
+
+    if first > 1 then
+      g:text(x, ty, "\u{2026}/", "text_dim", nil, "ui")
+      x = x + gfx.measure("\u{2026}/", "ui")
+    end
+
+    for i = first, #parts do
+      local t = parts[i]
+      local tw = gfx.measure(t.text, "ui")
+
+      g:text(x, ty, t.text, i == #parts and "text" or "text_dim", nil, "ui")
+
+      if p.root and i < #parts and #t.path >= #p.root then
+        p.hits[#p.hits + 1] = { x = x, w = tw, path = t.path }
+      end
+
+      x = x + tw
+    end
+  end
+
+  g:fill(0, PANE_HEAD - 1, w, 1, "line_soft")
+
+  -- The columns' names, over the rows' own places.
+  local cy = PANE_HEAD + (COLS_H - gfx.height("ui")) // 2
+  local right = w - 4 - SIDE
+
+  g:text(SIDE + 16 + 12, cy, "Name", "text_dim", nil, "ui")
+  g:text(right - WHEN_W - SIZE_W + SIZE_W - gfx.measure("Size", "ui"), cy, "Size",
+         "text_dim", nil, "ui")
+  g:text(right - gfx.measure("Modified", "ui"), cy, "Modified", "text_dim", nil, "ui")
+  g:fill(0, PANE_HEAD + COLS_H - 1, w, 1, "line_soft")
+
+  -- The foot's rule, and the server's padlock: shut while what crosses is
+  -- encrypted, open and in the warning's colour while it is not.
+  g:fill(0, h - FOOT_H, w, 1, "line_soft")
+
+  if p ~= panes[1] and p.lock then
+    g:line_icon(SIDE, h - FOOT_H + (FOOT_H - 15) // 2,
+                p.lock == "secure" and "secure" or "plain",
+                p.lock == "secure" and "good" or (ui.warning_colours()))
+  end
+end
 
 local function new_pane(spec)
   local p = { name = spec.name, root = spec.root, path = spec.path, entries = {},
-              seq = 0, said = "", opening = false }
+              seq = 0, said = "", opening = false, heading = spec.title, x = spec.x,
+              hits = {} }
 
   p.view = ui.view{ x = spec.x, y = PANE_Y, w = PANE_W, h = PANE_H,
-                    draw = function(self, g)
-                      g:fill_round(0, 0, self.w, self.h, "sunken", L.card_r)
-                    end }
+                    draw = function(self, g) draw_pane(p, g, self.w, self.h) end }
 
-  p.title = ui.label{ x = 12, y = 8, w = PANE_W - 120, text = spec.title, role = "label" }
-  p.where = ui.label{ x = 12, y = 32, w = PANE_W - 120, text = "", color = "text_dim",
-                      role = "ui" }
-  p.up = ui.button{ x = PANE_W - 100, y = 12, w = 88, text = "Up", name = "Up " .. spec.name }
-  p.list = ui.list{ x = 8, y = 60, w = PANE_W - 16, h = PANE_H - 60 - 30, many = true,
-                    name = spec.name, key_of = function(e) return e.name end }
-  p.foot = ui.label{ x = 12, y = PANE_H - 26, w = PANE_W - 24, text = "", color = "text_dim",
-                     role = "ui" }
+  function p.view:mouse(action, x, y)
+    return ui.click(self, action, x, y, function(px, py)
+      if py >= PANE_HEAD then return nil end
 
-  -- A row: the name, and its size and date on the right.
-  function p.list:draw_item(g, e, x, y, room, on)
-    local fg = on and "text_on" or "text"
-    local when = e.when or ""
-    local size = size_words(e)
-    local right = 210
-
-    g:text(x + 4, y, ui.fitted((e.kind == "directory" and "\u{25B8} " or "  ") .. e.name,
-                              room - right - 12, "text"), fg)
-    g:text(x + room - right, y, ui.fitted(size, 80, "ui"), on and "text_on" or "text_dim",
-           nil, "ui")
-    g:text(x + room - right + 90, y, ui.fitted(when, 120, "ui"), on and "text_on" or "text_dim",
-           nil, "ui")
+      for _, t in ipairs(p.hits) do
+        if px >= t.x and px < t.x + t.w then
+          return t.path, function() show(p, t.path) end
+        end
+      end
+    end)
   end
 
-  p.view:add(p.title)
-  p.view:add(p.where)
-  p.view:add(p.up)
+  p.list = ui.list{ x = p.x > 0 and 1 or 0, y = PANE_HEAD + COLS_H,
+                    w = PANE_W - (p.x > 0 and 1 or 0),
+                    h = PANE_H - PANE_HEAD - COLS_H - FOOT_H, many = true, bare = true,
+                    row_h = ROW_H, name = spec.name, key_of = function(e) return e.name end }
+  p.foot = ui.label{ x = SIDE, y = PANE_H - FOOT_H + (FOOT_H - gfx.height("ui")) // 2,
+                     w = PANE_W - 2 * SIDE, text = "", color = "text_dim", role = "ui" }
+
+  -- A row: its icon - a folder's, a picture's, a film's, as Tracker draws
+  -- them (`files.icon`) - its name, and its size and date on the right.
+  function p.list:draw_row(g, e, x, y, w, h, on)
+    local lit = on and not ui.theme.flat
+    local fg = lit and "text_on" or "text"
+    local dim = lit and "text_on" or "text_dim"
+    local right = x + w - SIDE
+    local ty = y + (h - gfx.height("text")) // 2
+    local uy = y + (h - gfx.height("ui")) // 2
+    local size = size_words(e)
+    local when = e.when or ""
+
+    files.icon(g, x + 2, y + (h - 16) // 2, e,
+               p.path and files.join(p.path, e.name) or nil, 16)
+    g:text(x + 2 + 16 + 12, ty, ui.fitted(e.name, w - SIZE_W - WHEN_W - 40, "text"), fg)
+    g:text(right - WHEN_W - gfx.measure(size, "ui"), uy, size, dim, nil, "ui")
+    g:text(right - gfx.measure(ui.fitted(when, WHEN_W, "ui"), "ui"), uy,
+           ui.fitted(when, WHEN_W, "ui"), dim, nil, "ui")
+  end
+
   p.view:add(p.list)
   p.view:add(p.foot)
   panes[#panes + 1] = p
   return p
 end
 
-local here = new_pane{ name = "This computer", title = "This computer", x = SIDE,
+local here = new_pane{ name = "This computer", title = "This computer", x = 0,
                        root = "/", path = "/Home" }
-local there = new_pane{ name = "Server", title = "Not connected", x = SIDE + PANE_W + GAP,
+local there = new_pane{ name = "Server", title = "Not connected", x = PANE_W,
                         root = nil, path = nil }
 
 local function other(p) return p == here and there or here end
@@ -280,6 +430,9 @@ local function foot_of(p)
   end
 
   p.foot.text = words
+  -- The server's foot starts after its padlock (`draw_pane`).
+  p.lock = (p == there and server) and (server.encrypted and "secure" or "plain") or nil
+  p.foot.x = p.lock and (SIDE + 15 + 6) or SIDE
   p.foot.color = (p == there and server and not server.encrypted) and (ui.warning_colours())
                  or "text_dim"
 end
@@ -296,13 +449,12 @@ local function shown_path(p)
   return p.path
 end
 
-local function show(p, path, after)
+function show(p, path, after)
   p.seq = p.seq + 1
 
   local seq = p.seq
 
   p.path, p.opening, p.said = path, true, ""
-  p.where.text = ui.fitted(shown_path(p), PANE_W - 132, "ui")
   p.foot.text, p.foot.color = "Opening\u{2026}", "text_dim"
   win.dirty = true
 
@@ -350,27 +502,51 @@ for _, p in ipairs(panes) do
   p.list.on_chosen = function() foot_of(p) end
   p.list.on_select = function() foot_of(p) end
 
-  p.up.on_click = function()
-    if not p.path or p.path == p.root then return end
-
-    local up = files.parent(p.path)
-
-    if #up < #p.root then up = p.root end
-    show(p, up)
-  end
 end
 
 --------------------------------------------------------------------------
 -- The copies.
 --------------------------------------------------------------------------
 
-local copies_title = ui.label{ x = SIDE, y = COPIES_Y + 4, w = 520, text = "Copies",
-                               role = "label" }
-local pause_all = ui.button{ x = W - SIDE - 220, y = COPIES_Y, w = 104, text = "Pause All" }
-local clear_done = ui.button{ x = W - SIDE - 108, y = COPIES_Y, w = 108, text = "Clear Done" }
-local job_list = ui.list{ x = SIDE, y = COPIES_Y + 36, w = W - 2 * SIDE,
-                          h = H - COPIES_Y - 36 - 14, name = "Copies", row_h = 44,
+--
+-- **The copies, across the window under both sides**: their heading - the
+-- word, and how far they have come beside it - with Pause All and Clear
+-- Done, and a row each, a rule between.
+--
+local copies = ui.view{ x = 0, y = COPIES_Y, w = W, h = H - COPIES_Y,
+                        draw = function(self, g)
+                          g:fill(0, 0, self.w, self.h, "sunken")
+                          g:fill(0, 0, self.w, 1, "line_soft")
+                          g:fill(0, COPIES_HEAD - 1, self.w, 1, "line_soft")
+                        end }
+local copies_title = ui.label{ x = SIDE, y = (COPIES_HEAD - gfx.height("label")) // 2,
+                               w = 80, text = "Copies", role = "label" }
+local copies_count = ui.label{ x = SIDE + gfx.measure("Copies", "label") + 10,
+                               y = (COPIES_HEAD - gfx.height("ui")) // 2, w = 520, text = "",
+                               color = "text_dim", role = "ui" }
+local pause_all = ui.button{ text = "Pause All" }
+local clear_done = ui.button{ text = "Clear Done" }
+local job_list = ui.list{ x = 0, y = COPIES_HEAD, w = W, h = H - COPIES_Y - COPIES_HEAD,
+                          name = "Copies", row_h = 56, bare = true,
                           key_of = function(j) return j.id end }
+
+-- The two buttons against the right, upright in the heading; Pause All's
+-- words change, so they are placed again when they do.
+local function place_copies()
+  pause_all:fit()
+  clear_done:fit()
+
+  local y = (COPIES_HEAD - clear_done.h) // 2
+
+  clear_done.x, clear_done.y = W - SIDE + 2 - clear_done.w, y
+  pause_all.x, pause_all.y = clear_done.x - 8 - pause_all.w, y
+end
+
+place_copies()
+
+for _, v in ipairs{ copies_title, copies_count, pause_all, clear_done, job_list } do
+  copies:add(v)
+end
 
 --
 -- **A copy's buttons are on its row** (`docs/transfer.html`): Pause and
@@ -381,7 +557,6 @@ local job_list = ui.list{ x = SIDE, y = COPIES_Y + 36, w = W - 2 * SIDE,
 -- bargain), and each is published by its words and the copy's name -
 -- `button/Pause magicword.mp4` - so a script presses what a person does.
 --
-local ACTS = 196                -- the room on a row's right for its buttons
 local acts = {}                 -- what each does, given the copy: below
 local hits = {}                 -- the buttons drawn last, in the list's own coordinates
 local pressing = nil            -- { key, act, job, inside } while one is held
@@ -397,7 +572,7 @@ end
 
 -- Where a row's buttons go: right to left from its right edge, upright in it.
 local function row_buttons(j, x, y, w, h)
-  local out, right = {}, x + w - 8
+  local out, right = {}, x + w - SIDE + 2
   local list = row_actions(j)
 
   for i = #list, 1, -1 do
@@ -449,27 +624,65 @@ local function job_words(j)
 end
 
 function job_list:draw_row(g, j, x, y, w, h, on)
-  local fg = on and "text_on" or "text"
-  local dim = on and "text_on" or "text_dim"
+  -- Chosen, the words stay as they are in a flat look - its chosen row is
+  -- a soft fill - and turn the accent's own in a bevelled one.
+  local lit = on and not ui.theme.flat
+  local fg = lit and "text_on" or "text"
+  local dim = lit and "text_on" or "text_dim"
   local s = j.s or {}
-  local line = gfx.height("text")
+  local lh, uh = gfx.height("label"), gfx.height("ui")
+  local buttons = row_buttons(j, x, y, w, h)
+  local leftmost = #buttons > 0 and buttons[#buttons].x or (x + w)
+  local HOW, BAR = 190, 210
+  local how_x = leftmost - 12 - HOW
+  local bx = how_x - 10 - BAR
 
-  local text_w = w - ACTS
-  local bw = 160
-  local bx = x + text_w - bw - 12
+  if h > 1 then g:fill(0, y + h - 1, self.w, 1, "line_soft") end
 
-  g:text(x + 8, y + 4, ui.fitted(j.title, text_w // 2, "text"), fg)
-  g:text(x + 8 + text_w // 2, y + 4, ui.fitted(j.where, text_w // 2 - 16, "ui"), dim, nil, "ui")
-  g:text(x + 8, y + 6 + line, ui.fitted(job_words(j), text_w - bw - 40, "ui"),
-         j.state == "failed" and "bad" or dim, nil, "ui")
+  -- Its arrow: up for what goes to the server, down for what comes here.
+  g:line_icon(x + 2, y + (h - 15) // 2, j.toward == there and "upload" or "download", dim)
 
-  if j.state == "working" or j.state == "paused" or j.state == "stopped" then
-    local by = y + h - 14
-    local total = s.bytes or 0
-    local fill = total > 0 and (bw * (s.bytes_done or 0) // total) or 0
+  local tx = x + 2 + 16 + 12
+  local room = bx - tx - 16
+  local top = y + (h - lh - 3 - uh) // 2
 
-    g:fill_round(bx, by, bw, 6, "track", 3)
-    if fill > 0 then g:fill_round(bx, by, math.max(fill, 6), 6, "accent", 3) end
+  g:text(tx, top, ui.fitted(j.title, room, "label"), fg, nil, "label")
+  g:text(tx, top + lh + 3, ui.fitted(j.where, room, "ui"), dim, nil, "ui")
+
+  -- Its bar: the accent while it copies, the warning's colour stopped or
+  -- paused, green done, and only the track while it waits.
+  local total = s.bytes or 0
+  local fill = j.state == "done" and BAR
+               or (total > 0 and (BAR * (s.bytes_done or 0) // total) or 0)
+  local colour = j.state == "done" and "good"
+                 or (j.state == "working" and "accent" or (ui.warning_colours()))
+  local by = y + (h - 6) // 2
+
+  g:fill_round(bx, by, BAR, 6, "track", 3)
+  if fill > 0 and j.state ~= "waiting" then
+    g:fill_round(bx, by, math.max(fill, 6), 6, colour, 3)
+  end
+
+  -- What it says, on two lines when one will not hold it.
+  local words = job_words(j)
+  local bad = j.state == "failed" or j.state == "stopped"
+  local first, rest = words, nil
+
+  if gfx.measure(words, "ui") > HOW then
+    local cut = nil
+
+    for at in words:gmatch("() ") do
+      if gfx.measure(words:sub(1, at - 1), "ui") <= HOW then cut = at else break end
+    end
+
+    if cut then first, rest = words:sub(1, cut - 1), words:sub(cut + 1) end
+  end
+
+  local wy = rest and (y + (h - 2 * uh - 2) // 2) or (y + (h - uh) // 2)
+
+  g:text(how_x, wy, ui.fitted(first, HOW, "ui"), bad and "bad" or dim, nil, "ui")
+  if rest then
+    g:text(how_x, wy + uh + 2, ui.fitted(rest, HOW, "ui"), bad and "bad" or dim, nil, "ui")
   end
 
   -- Its buttons, each remembered where it was drawn for the pointer.
@@ -562,17 +775,18 @@ local function copies_words()
     end
   end
 
-  if #jobs == 0 then return "Copies" end
+  if #jobs == 0 then return "" end
 
-  return ("Copies \u{00B7} %d of %d done%s%s"):format(done, #jobs,
+  return ("%d of %d done%s%s"):format(done, #jobs,
          left > 0 and (" \u{00B7} %s left"):format(files.size(left)) or "",
          held and " \u{00B7} paused" or "")
 end
 
 local function jobs_changed()
   job_list.items = jobs
-  copies_title.text = copies_words()
+  copies_count.text = copies_words()
   pause_all.text = held and "Resume All" or "Pause All"
+  place_copies()
   win.dirty = true
 end
 
@@ -867,11 +1081,16 @@ local function connected(h, got)
              encrypted = got.sealing == 1 or got.sealing == true,
              name = h.name or h.address }
   there.root = root
-  there.title.text = server.name
-  header.title = "Transfer \u{00B7} " .. server.name
-  header.sub = ("%s%s \u{00B7} %s"):format(h.user and (h.user .. "@") or "", h.address,
+  there.heading = server.name
+  header.sub = "\u{00B7} " .. server.name
+
+  -- The menu says who and how, its light green while encrypted.
+  servers_button.dot = server.encrypted and "good" or (ui.warning_colours())
+  servers_button.text = ("%s \u{00B7} %s%s \u{00B7} %s"):format(server.name,
+                                         h.user and (h.user .. "@") or "", h.address,
                                          server.encrypted and WORDS[h.protocol]
                                          or (WORDS[h.protocol] .. ", not encrypted"))
+  place_bar()
   say("connected to %s as %s by %s, %s, in %s", server.address, tostring(h.user),
       WORDS[h.protocol], server.encrypted and "encrypted" or "not encrypted", root)
 
@@ -1113,8 +1332,10 @@ disconnect.on_click = function()
 
   server = nil
   there.root, there.path, there.entries, there.list.items = nil, nil, {}, {}
-  there.title.text, there.where.text, there.foot.text = "Not connected", "", ""
-  header.title, header.sub = "Transfer", "Not connected"
+  there.heading, there.foot.text, there.lock = "Not connected", "", nil
+  header.sub = "Not connected"
+  servers_button.text, servers_button.dot = "No server", "line"
+  place_bar()
   win:ask(DISCONNECT, was.address, function(ok, why)
     say("let go of %s%s", was.address, ok and "" or (": " .. tostring(why)))
   end, "disconnect")
@@ -1329,7 +1550,8 @@ end
 
 servers_button.menu = servers_items
 servers_button.on_click = function()
-  win:open_menu(win.origin_x + servers_button.x, win.origin_y + L.head, servers_items())
+  win:open_menu(win.origin_x + servers_button.x,
+                win.origin_y + L.head + servers_button.y + servers_button.h, servers_items())
 end
 
 --------------------------------------------------------------------------
@@ -1358,12 +1580,10 @@ end
 --------------------------------------------------------------------------
 
 win:add(header)
+win:add(bar)
 win:add(here.view)
 win:add(there.view)
-win:add(copies_title)
-win:add(pause_all)
-win:add(clear_done)
-win:add(job_list)
+win:add(copies)
 win:add(status)
 
 jobs_changed()

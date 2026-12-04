@@ -706,11 +706,29 @@ local ICONS = {
   md   = "text",
 
   png  = "image",
+  jpg  = "image",
+  jpeg = "image",
+  gif  = "image",
+  webp = "image",
+  bmp  = "image",
   pdf  = "pdf",
   html = "html",
+  srt  = "text",
 
   mp3  = "audio",
   wav  = "audio",
+  flac = "audio",
+  ogg  = "audio",
+  m4a  = "audio",
+  aac  = "audio",
+
+  -- A film, as Transfer's drawing shows one (3 December 2026), and Tracker
+  -- with it: they were a plain page.
+  mp4  = "video",
+  mov  = "video",
+  mkv  = "video",
+  webm = "video",
+  avi  = "video",
 
   ttf  = "font",
   otf  = "font",

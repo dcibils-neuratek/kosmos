@@ -279,7 +279,7 @@ function packages.install(p, server, progress)
     -- tries again, holding the note itself.
     local m = packages.installed(p.name)
 
-    if m and packages.current(p) then return true, m end
+    if m and packages.current(p) then return true, m, "another" end
 
     return packages.install(p, server, progress)
   end
@@ -680,6 +680,38 @@ end
 -- says which were not. An install stops, since what comes after a
 -- dependency that failed could not work.
 --
+--
+-- **What came in is said, once** (Diego, 3 December 2026: "there needs to
+-- be a notification when apps are installed", "the installed needs to
+-- notify the user that some thing has been installed"). One notification
+-- for a run however many it brought - fifteen banners at once say less
+-- than one with fifteen names - from every installer: `pkg` at a prompt or
+-- for the Packages window, and `systemapps` at boot. `brought` holds the
+-- packages and whether each was here before; a press opens the one folder
+-- when there is one.
+--
+function packages.announce(brought, extra)
+  if #brought == 0 then return end
+
+  local names, fresh = {}, false
+
+  for _, b in ipairs(brought) do
+    names[#names + 1] = b.p.title or b.p.name
+    if not b.before then fresh = true end
+  end
+
+  local how = fresh and "installed" or "updated"
+  local title = #brought == 1 and (names[1] .. " " .. how)
+                or ("%d packages %s"):format(#brought, how)
+
+  pcall(function()
+    use("/Kosmos/Libraries/notify.lua").post{
+      title = title,
+      body = table.concat(names, ", ") .. (extra or "."),
+      open = #brought == 1 and brought[1].p.into or nil }
+  end)
+end
+
 function packages.command(words, say, note)
   local server, rest = packages.server(), {}
   local i = 1
@@ -815,7 +847,7 @@ function packages.command(words, say, note)
     end
   end
 
-  local failed, left = {}, {}
+  local failed, left, brought = {}, {}, {}
 
   for _, p in ipairs(plan) do
     local after = nil
@@ -839,6 +871,7 @@ function packages.command(words, say, note)
       done = done + (p.zip or 0)
 
       if ok then
+        if word ~= "another" then brought[#brought + 1] = { p = p, before = before } end
         say(("%s - %s%s in %s, %.1f s"):format(p.name,
             before and (before.version .. " -> ") or "", p.version, p.into,
             (sys.ticks() - started) / hz))
@@ -859,7 +892,7 @@ function packages.command(words, say, note)
     say("not updated: " .. table.concat(left, ", "))
   end
 
-  return all
+  return all, brought
 end
 
 return packages

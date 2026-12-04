@@ -14066,6 +14066,24 @@ copied a phone's home grid and shade, and was redrawn the same hour.
   with `write_from_at`, and `ramfs` has no request for a write at an
   offset or from a region, so the job fails at once there. `ramfs` should
   take `RAM_OP_WRITE_AT`, as `diskfs` does.
+- **IN PROGRESS: every new application as its mockup draws it** (Diego, 3
+  December 2026: "all the new apps need to match the design language and
+  specs as we agreed on the mokcups, all the detail needs to be
+  implemented. it is what make apps nice to use and feel"; and before it,
+  "it looks the apps are not deisgned with the level of detail the
+  mockups were"). Transfer was the drawing's outline only, with a "?" for
+  every folder (`testing.md` 18.1124). Each application is put beside its
+  page - the window as QEMU shows it and the mockup as a browser draws it
+  - and every difference is listed in its document and then built: the
+  icons on its buttons, the bars and headings, the rows' icons and
+  columns, the colours of a state, the spacing. What a mockup needs from
+  the kit goes into the kit, never into the application.
+  - DONE 0.12.219: Transfer (`docs/transfer.html`).
+  - Remote Terminal (`docs/sshclient.html`), Chat (`docs/irc.html`), then
+    Mail as its rework draws it (`docs/mailrework.html`, below).
+  - Then every other application with a mockup, newest first: Packages,
+    Automations, Bluetooth, the VPN's windows, Passwords, Shortcuts, This
+    Machine, Sandboxes, Servers, Maps, Kosmos Write, Music.
 - **Loose ends from the four applications** (3 December 2026):
   - Remote Terminal lists every saved host, FTP-only ones included. It
     should list only the hosts with SFTP.

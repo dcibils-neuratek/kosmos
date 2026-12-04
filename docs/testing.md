@@ -47270,3 +47270,54 @@ second, and the two kit changes of 0.12.216 turned out to need a third.
   System Monitor now prints "no GPU tile:" while it opens, so the wait
   ended before `tile` had run. It waits for a line that begins `tile: `
   and a number, and the pictures were taken (0.12.218).
+
+## 18.1124 Transfer as its drawing has it, and every install said
+
+Diego, 3 December 2026, on the M700: "transfer app is not showing the files
+icons or folders correctly", "is not matching the mockup exactly", "the
+transfer app had icons in the buttons for example", and "it looks the apps
+are not deisgned with the level of detail the mockups were". And, as
+`pkg update` brought fifteen packages there: "there needs to be a
+notification when apps are installed".
+
+- **Transfer.** Every row began with "?": a folder was marked with U+25B8,
+  which the interface font does not have. Past that, the window was the
+  drawing's outline only: two rounded cards with an Up button each, a
+  menu icon for the saved servers, plain buttons. It is now
+  `docs/transfer.html` as drawn. A bar under the title has the server's
+  menu (a light, green while encrypted and the warning's colour while not;
+  who, where and how), Connect, then Upload filled with an arrow, Download
+  with one, New Folder and Disconnect. Under it the two sides sit edge to
+  edge with a rule between. Each has a heading (a house or a globe, its
+  name, its place as a trail whose folders open on a press, which replaced
+  Up), the columns' names, rows with Tracker's icons (`files.icon`) and the
+  size and date right-aligned, and a foot, the server's after a padlock.
+  The copies are across the window: the word and how far they have come,
+  Pause All and Clear Done, and a row each with its arrow, its name and
+  where it goes, a bar (the accent while copying, the warning's colour
+  stopped or paused, green done) and its words beside it, on two lines
+  when one will not hold them.
+- **What it needed from the kit**, so no second copy: `ui.button`'s `dot`,
+  a status light in the icon's place; `upload` and `download` among the
+  line icons (Lucide's `arrow-up` and `arrow-down`, rendered by
+  `tools/lineicons.py`; the other icons it re-rendered differed by a few
+  pixels under a newer Chrome and were put back); and `files.lua`'s
+  extensions for pictures, films and sound (jpg, jpeg, gif, webp, bmp;
+  mp4, mov, mkv, webm, avi; flac, ogg, m4a, aac; srt), which Tracker drew
+  as plain pages too.
+- **Every install is said, once a run** (`packages.announce`). It was said
+  only for an application installed by clicking it (`pkg --announce`) and
+  for other packages updated at boot. Now `pkg install` and `pkg update`,
+  from a prompt or the Packages window, and `systemapps` at boot for
+  Kosmos's own (JetSki, WebKit, Music, Video) as well, post one
+  notification naming what came in - "Doom installed", or "15 packages
+  updated" with their names - and a package another installer finished
+  while this one waited is not said twice (`packages.install`'s third
+  value, `another`).
+- **The gate**: 165 suites, every one passing (953 s, `x86-usb-3` again
+  alone, starved under the others as before). It still ended in failure,
+  because two of `ftppeer.py`'s scratch folders were left behind. The
+  Transfer suites stopped their FTPS peers with SIGKILL, and a peer
+  removes the folder its certificate is in only when it leaves through
+  SIGTERM, as its own comment asks. `run_transfer.py`'s `stop` now sends
+  SIGTERM and waits, killing only a peer that will not go.

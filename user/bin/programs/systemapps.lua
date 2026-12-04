@@ -165,6 +165,8 @@ local function old_copy(p)
   end
 end
 
+local brought = {}          -- what came in, with what was here before: said at the end
+
 for _, p in ipairs(list) do
   if p.kind == "system" and p.into then
     local reason = stale(on_disk(p.into), p)
@@ -179,10 +181,12 @@ for _, p in ipairs(list) do
     else
       say(("%s here is %s: bringing %d MB from %s"):format(p.name, reason,
                                                            (p.zip or 0) // (1024 * 1024), server))
-      local ok, oops = packages.install(p, server)
+      local had = on_disk(p.into)
+      local ok, oops, word = packages.install(p, server)
 
       if ok then
         say(("%s is in %s, build %s"):format(p.name, p.into, tostring(p.build)))
+        if word ~= "another" then brought[#brought + 1] = { p = p, before = had } end
         old_copy(p)
       else
         say(("%s was not brought: %s"):format(p.name, tostring(oops)))
@@ -202,8 +206,6 @@ end
 -- so a new revision that changed nothing in Doom does not fetch Doom, and
 -- one for other protocols always differs, its image carrying the stamp.
 --
-local brought = {}
-
 local function differs(m, p)
   if sys.protostamp and m.protocols and m.protocols ~= sys.protostamp then
     return ("made for other protocols (%s; this is %s)"):format(tostring(m.protocols),
@@ -238,11 +240,11 @@ for _, p in ipairs(list) do
     else
       say(("%s here is %s: bringing %d MB from %s"):format(p.name, reason,
                                                            (p.zip or 0) // (1024 * 1024), server))
-      local ok, oops = packages.install(p, server)
+      local ok, oops, word = packages.install(p, server)
 
       if ok then
         say(("%s is in %s, %s"):format(p.name, p.into, tostring(p.version)))
-        brought[#brought + 1] = p.title or p.name
+        if word ~= "another" then brought[#brought + 1] = { p = p, before = m } end
       else
         say(("%s was not brought: %s"):format(p.name, tostring(oops)))
         failed = true
@@ -251,13 +253,8 @@ for _, p in ipairs(list) do
   end
 end
 
-if #brought > 0 then
-  pcall(function()
-    use("/Kosmos/Libraries/notify.lua").post{
-      title = #brought == 1 and (brought[1] .. " updated") or (#brought .. " applications updated"),
-      body = table.concat(brought, ", ") .. ", from " .. server .. ", for this build.",
-      open = "/Home/Apps" }
-  end)
-end
+-- What came in, said once (`packages.announce`): Kosmos's own and the
+-- rest together.
+packages.announce(brought, ", from " .. server .. ", for this build.")
 
 if failed then sys.exit(1) end

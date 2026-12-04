@@ -1043,6 +1043,18 @@ it is made of, and they are where a second copy is caught before it is
 written. Kosmos Write's PDF writer copied `zip.lua`'s region helpers because
 no document asked what already supplied them.
 
+**And the application is built to its mockup, detail by detail.** Diego, 3
+December 2026: "all the new apps need to match the design language and
+specs as we agreed on the mokcups, all the detail needs to be implemented.
+it is what make apps nice to use and feel". Transfer had shipped as the
+drawing's outline - cards where the page has flat sides, no icons on its
+buttons or rows, a "?" for every folder - and he found it on the M700. So
+before an application is called done, its window as QEMU shows it is put
+beside its page as a browser draws it, and every difference is either
+built or written down as a decision of his: the icons on the buttons and
+the rows, the bars, headings and columns, the colours of a state, the
+spacing. What the page needs from the kit goes into the kit.
+
 **The tests take five to ten minutes, never more.** Diego, 18 September
 2026, after a gate that ran for forty: "i dont want 40 minutes tests any
 more, 5 to 10 minutes max from now on so make sure the tests are built

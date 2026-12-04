@@ -93,6 +93,10 @@ ICONS = {
     # And Downloads (9 October, Diego: "Create a downloads folder", "as we
     # have a browser now") - what the browser fetches, what Mail saves.
     "downloads":  ("download", None),
+    # Transfer's Upload and Download, and its copies' arrows
+    # (`docs/transfer.html`, 3 December 2026).
+    "upload":     ("arrow-up", None),
+    "download":   ("arrow-down", None),
 
     # Preferences' Mouse page (9 October, roadmap 6zi): pointer speed and
     # double-click speed.

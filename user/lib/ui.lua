@@ -1882,6 +1882,9 @@ function ui.button(spec)
   -- button that says where you are and opens a menu of where else. `fit`
   -- sizes it again when its words change, since that is what it is for.
   --
+  -- `dot`, a colour, is a status light in the icon's place - Transfer's
+  -- server menu, green while connected (`docs/transfer.html`).
+  --
   local PAD, GAP, ICON, CHEV = 11, 7, 15, 11
 
   --
@@ -1897,8 +1900,8 @@ function ui.button(spec)
 
     local words = gfx.measure(tostring(self.text or ""), self.role) + hint_w(self)
 
-    if self.icon or self.chevron then
-      self.w = 1 + PAD + (self.icon and ICON + GAP or 0) + words
+    if self.icon or self.dot or self.chevron then
+      self.w = 1 + PAD + ((self.icon or self.dot) and ICON + GAP or 0) + words
                + (self.chevron and GAP + CHEV or 0) + PAD + 1
     else
       self.w = words + 26
@@ -1964,10 +1967,12 @@ function ui.button(spec)
     local ty = (self.h - gfx.height(self.role)) // 2
     local press = self.pressed and 1 or 0
 
-    if self.icon or self.chevron then
-      tx = 1 + PAD + (self.icon and ICON + GAP or 0)
+    if self.icon or self.dot or self.chevron then
+      tx = 1 + PAD + ((self.icon or self.dot) and ICON + GAP or 0)
 
-      if self.icon then
+      if self.dot then
+        g:fill_round(1 + PAD + 4 + press, (self.h - 8) // 2 + press, 8, 8, self.dot, 4)
+      elseif self.icon then
         g:line_icon(1 + PAD + press, (self.h - ICON) // 2 + press, self.icon,
                     theme.text_dim)
       end
@@ -1980,7 +1985,7 @@ function ui.button(spec)
 
     -- And the label moves with it, a pixel down and right, because a
     -- control that goes in takes its label with it.
-    if self.hint and not (self.icon or self.chevron) then
+    if self.hint and not (self.icon or self.dot or self.chevron) then
       tx = (self.w - gfx.measure(label, self.role) - hint_w(self)) // 2
     end
 

@@ -149,6 +149,18 @@ def start_peer(port, root, key, password, cut=None):
     return p, line[2]
 
 
+def stop(p):
+    """A peer stopped by SIGTERM, as `ftppeer.py` asks, so it removes the
+    scratch folder its certificate is in; SIGKILL left it behind, and the
+    gate counted it (`LEFT BEHIND`)."""
+    p.terminate()
+    try:
+        p.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+
+
 def start_ftp(root, password, tls="none", more=()):
     """The FTP peer on a port of its own: the process and its port."""
     args = [sys.executable, FTPPEER, "--port", "0", "--root", root, "--user", ACCOUNT,
@@ -632,10 +644,10 @@ def main():
         fails.append("%s: %s" % (type(e).__name__, e))
     finally:
         guest.close()
-        main_peer.kill()
-        cut_peer.kill()
+        stop(main_peer)
+        stop(cut_peer)
         for p in peers:
-            p.kill()
+            stop(p)
 
     if fails:
         print("FAIL: %d of %d checks on Transfer (key %s):\n  %s"
@@ -916,8 +928,8 @@ try("Connect", tr:press("button/Connect"))
         fails.append("%s: %s" % (type(e).__name__, e))
     finally:
         guest.close()
-        peer.kill()
-        tls_peer.kill()
+        stop(peer)
+        stop(tls_peer)
 
     if fails:
         print("FAIL: %d of %d checks on the Transfer window:\n  %s"
