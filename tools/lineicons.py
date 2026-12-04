@@ -151,6 +151,10 @@ ICONS = {
     "sidebar":    ("panel-left", None),
     "plus":       ("plus", None),
 
+    # Chat's header (`docs/irc.html`, `hig.md` 17): who is in the
+    # conversation, the button that shows them or not.
+    "people":     ("users", None),
+
     # A page that is a favorite (6zz d3): the same star, filled.
     "starred":    ("star", None),
 

@@ -365,7 +365,7 @@ end
 
 local show                    -- below: a conversation chosen by its name or its file
 
-local win, err = ui.window{ title = "Chat", w = W, h = H, x = 100, y = 70,
+local win, err = ui.window{ title = "Chat", w = W, h = H, x = 100, y = 70, header = true,
   properties = {
     -- `Peer/#kosmos`, or a history file's path: that conversation shown.
     -- What a second Chat, opened by a banner, hands this one.
@@ -389,12 +389,25 @@ end
 --------------------------------------------------------------------------
 
 --
--- **The menu bar, as the drawing has it** (`docs/irc.html`): Chat, Edit,
--- Conversation and View, across the top; everything else below it. Its
--- menus are filled in further down, once what they call exists.
+-- **The header, as the drawing has it** (`docs/irc.html`, `hig.md` 3): the
+-- conversation and, beside it, its network and how many are in it; Join
+-- Channel and Show People as buttons; and the dots, which hold every
+-- command Chat has (`hig.md` 4) and are published to automations as
+-- `menu/more/<item>`. There is no menu bar. The buttons' work and the
+-- dots' items are filled in further down, once what they call exists.
 --
-local menubar = ui.menubar{ x = 0, y = 0, w = W, menus = {} }
-local TOP = menubar.h
+local join_button = ui.iconbutton{ icon = "plus", name = "Join Channel" }
+local people_button = ui.iconbutton{ icon = "people", name = "Show People" }
+local dots_items
+local more = ui.iconbutton{ icon = "more", name = "more",
+                            menu = function() return dots_items() end }
+
+more.on_click = function() win:open_app_menu(more, dots_items()) end
+
+local header = ui.header{ x = 0, y = 0, w = W, title = "Chat", sub = "",
+                          sub_room = 420, title_bar = true, window = win,
+                          right = { join_button, people_button, more } }
+local TOP = header.h
 
 local side_ground = ui.view{ x = 0, y = TOP, w = SIDE, h = H - TOP,
                              follow = { "left", "top", "bottom" } }
@@ -830,6 +843,37 @@ function log:edit(kind)
   return false
 end
 
+--
+-- **The header says what is shown** (`docs/irc.html`): the conversation, and
+-- under it its network and how many are in it - read as it is drawn, so it
+-- is never a paint behind the sidebar.
+--
+local header_draw = header.draw
+
+function header:draw(g)
+  local c = chosen
+
+  if not c then
+    self.title, self.sub = "Chat", ""
+  elseif c.kind == "server" then
+    self.title, self.sub = c.net, ""
+  else
+    local n = c.people and #c.people
+
+    self.title = c.name
+    -- Nobody counted is a channel not joined yet, since a joined one has
+    -- this person in it: the network alone, rather than "0 people".
+    self.sub = c.net .. ((n and n > 0 and c.kind == "channel")
+                         and (" \u{00B7} %d %s"):format(n, n == 1 and "person" or "people") or "")
+  end
+
+  return header_draw(self, g)
+end
+
+--
+-- The topic row is the topic alone, the conversation's name being the
+-- header's.
+--
 function topic:draw(g)
   g:fill(0, 0, self.w, self.h, theme.window)
   g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
@@ -838,12 +882,7 @@ function topic:draw(g)
 
   if not c then return end
 
-  local name = c.kind == "server" and c.net or c.name
-  local y = (self.h - gfx.height("title")) // 2
-
-  g:text(16, y, name, theme.text, nil, "title")
-
-  local x = 16 + gfx.measure(name, "title") + 14
+  local x = 16
   local about = strip(c.topic or "")
 
   -- Who set it and when (332 and 333), as the drawing has it: "set by
@@ -1738,61 +1777,62 @@ side = ui.sidebar{ x = 0, y = TOP + 8, w = SIDE - 1, h = H - TOP - 16, items = {
                    end }
 
 --
--- **The menus** (`docs/irc.html`): Chat, Edit, Conversation and View.
+-- **The dots** (`docs/irc.html`): Chat, Conversation, View and Edit, and
+-- Shortcuts at the foot. Show People is a button in the header as well,
+-- drawn darker while the people are shown.
 --
 local function lay_out()
   crowd.hidden = not show_people
   log.w = W - SIDE - (show_people and PEOPLE or 0)
+  people_button.ink = show_people and theme.text or nil
   win.dirty = true
 end
 
 local function is_channel() return chosen and chosen.kind == "channel" end
 
-menubar.menus = {
-  { title = "Chat", items = function()
-      return {
-        { text = "Add Network\u{2026}", on_choose = function() add_network_sheet() end },
-        { text = "Settings\u{2026}", disabled = not chosen,
-          on_choose = function() settings_sheet() end },
-        { separator = true },
-        { text = "Quit", hint = "Ctrl Q", on_choose = function() win:close() end },
-      }
-    end },
-  { title = "Edit", items = function()
-      return {
-        { text = "Copy", hint = "Ctrl C", on_choose = function() log:edit("copy") end },
-        { text = "Paste", hint = "Ctrl V", on_choose = function() input:edit("paste") end },
-      }
-    end },
-  { title = "Conversation", items = function()
-      local n = chosen and net_info[chosen.net]
+local function toggle_people() show_people = not show_people lay_out() end
 
-      return {
-        { text = "Join Channel\u{2026}", on_choose = function() join_sheet() end },
-        { text = "Leave", disabled = not (chosen and chosen.kind ~= "server"),
-          on_choose = function()
-            ask({ type = "part", network = chosen.net, channel = chosen.name }, function() due = true end)
-          end },
-        { separator = true },
-        { text = "Change Topic\u{2026}", disabled = not is_channel(),
-          on_choose = function()
-            one_field_sheet("Change Topic", "Topic", strip(chosen.topic or ""), "/topic")
-          end },
-        { text = "Change Nickname\u{2026}", disabled = not n,
-          on_choose = function() one_field_sheet("Change Nickname", "Nickname", n.nick, "/nick") end },
-        { text = "Away", mark = (n and n.away) and true or false, disabled = not n,
-          on_choose = function() send_line(n.away and "/away" or "/away Away") end },
-      }
-    end },
-  { title = "View", items = function()
-      return {
-        { text = "Show People", mark = show_people,
-          on_choose = function() show_people = not show_people lay_out() end },
-        { text = "Show Joins and Parts", mark = show_quiet,
-          on_choose = function() show_quiet = not show_quiet win.dirty = true end },
-      }
-    end },
-}
+lay_out()
+
+join_button.on_click = function() join_sheet() end
+people_button.on_click = toggle_people
+
+dots_items = function()
+  local n = chosen and net_info[chosen.net]
+
+  return {
+    { heading = true, text = "Chat" },
+    { text = "Add Network\u{2026}", line = "network", on_choose = function() add_network_sheet() end },
+    { text = "Settings\u{2026}", line = "settings", disabled = not chosen,
+      on_choose = function() settings_sheet() end },
+    { text = "Quit", hint = "Ctrl Q", on_choose = function() win:close() end },
+    { heading = true, text = "Conversation" },
+    { text = "Join Channel\u{2026}", line = "plus", on_choose = function() join_sheet() end },
+    { text = "Leave", disabled = not (chosen and chosen.kind ~= "server"),
+      on_choose = function()
+        ask({ type = "part", network = chosen.net, channel = chosen.name }, function() due = true end)
+      end },
+    { text = "Change Topic\u{2026}", disabled = not is_channel(),
+      on_choose = function()
+        one_field_sheet("Change Topic", "Topic", strip(chosen.topic or ""), "/topic")
+      end },
+    { text = "Change Nickname\u{2026}", disabled = not n,
+      on_choose = function() one_field_sheet("Change Nickname", "Nickname", n.nick, "/nick") end },
+    { text = "Away", mark = (n and n.away) and true or false, disabled = not n,
+      on_choose = function() send_line(n.away and "/away" or "/away Away") end },
+    { heading = true, text = "View" },
+    { text = "Show People", mark = show_people, on_choose = toggle_people },
+    { text = "Show Joins and Parts", mark = show_quiet,
+      on_choose = function() show_quiet = not show_quiet win.dirty = true end },
+    { heading = true, text = "Edit" },
+    { text = "Copy", line = "copy", hint = "Ctrl C", on_choose = function() log:edit("copy") end },
+    { text = "Paste", line = "paste", hint = "Ctrl V", on_choose = function() input:edit("paste") end },
+    { foot = "right", text = "Shortcuts", line = "keyboard",
+      on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "shortcuts", wait = false })
+      end },
+  }
+end
 
 -- What a script reads by the sidebar's name: a row a conversation, its
 -- unread count after it and `!` for a mention.
@@ -1834,7 +1874,7 @@ function win:on_frame()
   return true
 end
 
-for _, v in ipairs({ menubar, side_ground, side, topic, log, crowd, bar, input }) do
+for _, v in ipairs({ header, side_ground, side, topic, log, crowd, bar, input }) do
   win:add(v)
 end
 

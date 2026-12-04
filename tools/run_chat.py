@@ -717,9 +717,9 @@ show("forgot", tostring(f and f.ok) .. " " .. tostring(f and f.keyring))
         check(o.get("forgot") == ["true true"], "the password not forgotten", repr(o.get("forgot")))
         check(ircpeer.PASSWORD not in guest.seen, "the password was printed")
 
-        # W10. Join Channel..., from the Conversation menu, as drawn.
+        # W10. Join Channel..., from the dots (hig.md 4), as drawn.
         o, _ = step("W10", r'''
-try("menu", chat:press("menu/Conversation/Join Channel\u{2026}"))
+try("menu", chat:press("menu/more/Join Channel\u{2026}"))
 try("channel", chat:type("Channel", "builds"))
 try("join", chat:press("button/Join"))
 show("side", has("Conversations", "Peer2/#builds"))
@@ -731,7 +731,7 @@ show("side", has("Conversations", "Peer2/#builds"))
 
         # W11. Add Network's picks fill the sheet; Cancel puts it away.
         o, _ = step("W11", r'''
-try("menu", chat:press("menu/Chat/Add Network\u{2026}"))
+try("menu", chat:press("menu/more/Add Network\u{2026}"))
 try("pick", chat:press("pick/OFTC"))
 show("name", chat:read("Name"))
 show("server", chat:read("Server"))
@@ -743,16 +743,23 @@ try("cancel", chat:press("button/Cancel"))
               "the OFTC pick did not fill the sheet", repr(o))
         check(o.get("password") == ["there"], "no Password row for an account's sign in", repr(o))
 
-        # W12. View: Show People off and on.
+        # W12. Show People off and on, from the dots and from the header's
+        # button, which is the same switch.
         o, _ = step("W12", r'''
-show("before", chat:read("menu/View/Show People"))
-try("off", chat:press("menu/View/Show People"))
-show("after", chat:read("menu/View/Show People"))
-try("on", chat:press("menu/View/Show People"))
+show("before", chat:read("menu/more/Show People"))
+try("off", chat:press("menu/more/Show People"))
+show("after", chat:read("menu/more/Show People"))
+try("on", chat:press("menu/more/Show People"))
 show("conv", chat:read("Conversation") ~= nil and "there" or "none")
+try("button", chat:press("button/Show People"))
+show("button", chat:read("menu/more/Show People"))
+try("back", chat:press("button/Show People"))
+show("back", chat:read("menu/more/Show People"))
 ''')
         check(o.get("before") == ["on"] and o.get("after") == ["off"] and o.get("conv") == ["there"],
-              "View's Show People did not turn the people off", repr(o))
+              "the dots' Show People did not turn the people off", repr(o))
+        check(o.get("button") == ["off"] and o.get("back") == ["on"],
+              "the header's Show People button did not turn the people off and on", repr(o))
     except Exception as e:                  # noqa: BLE001 - said below
         check(False, "the steps stopped: %s: %s" % (type(e).__name__, str(e).splitlines()[0][:300]))
     finally:

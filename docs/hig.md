@@ -489,6 +489,15 @@ last piece.
 **Menu bars** (4): Chat, PDF Viewer, the Super Nintendo, Video while
 playing. Each gets a header with ⋮ (decision 2).
 
+**Chat**: built to this on 4 December 2026 (0.12.229), its mockup redrawn
+first. The menu bar is gone. The header says the conversation, with its
+network and how many people are in it beside it ("#kosmos", "Kosmos · 38
+people"); then Join Channel and Show People as icons, and ⋮ with Chat
+(Add Network, Settings, Quit), Conversation (Join Channel, Leave, Change
+Topic, Change Nickname, Away), View (Show People, Show Joins and Parts)
+and Edit (Copy, Paste), Shortcuts at its foot. The topic row under it
+holds the topic alone.
+
 **JetSki**: tabs above its own bar of kit controls. Kept as a browser
 (3.6), its bar made the header.
 

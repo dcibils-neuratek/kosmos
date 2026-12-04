@@ -330,7 +330,11 @@ it as the basis for all UX". So:
   (`testing.md` 18.1132), with two differences from its drawing written in
   `hig.md` 17 for Diego; Transfer next, its mockup redrawn to the
   guidelines first. **Transfer done in 0.12.228** (`testing.md`
-  18.1133); Chat next.
+  18.1133). **Chat done in 0.12.229** (18.1134); PDF Viewer next.
+- **`x86-player` hears its tone a few hertz low**, 992 or 993 Hz for 997,
+  run alone as well as in the gate, since at least 0.12.216 (`testing.md`
+  18.1134). Something in Music's path drops or stretches samples, or the
+  zero-crossing count is reading a gap; to be found, not loosened.
 - **AGREED, 4 December - Welcome, the first application drawn to the
   guidelines.** Diego: "i want to create a welcome app that introduces the
   user to kosmos, its main ideas, concepts, apps and how to use it", "also

@@ -47586,3 +47586,40 @@ empty header and every verb in a row underneath.
   "Upload" names both and the automation refuses it; the suite says
   `button/Upload`, `button/Download`, `button/Pause All` and the rest.
 - **Held by** `x86-transfer` and `x86-transfer-window`.
+
+## 18.1134 Chat held to the guidelines
+
+H3's third application, and the first of the four with a menu bar
+(`hig.md` 17, decision 2). `docs/irc.html` was redrawn first, with the dots
+drawn open.
+
+- **The menu bar is gone.** Chat, Edit, Conversation and View were a row of
+  their own over the window; they are the dots' four groups now, with
+  Shortcuts at the foot, and each row with an icon where one says what it
+  does.
+- **The header says what is shown**: the conversation, and beside it its
+  network and how many are in it ("Kosmos · 38 people"); a network's own
+  page says the network alone. The header reads the chosen conversation as
+  it is drawn, so it is never a paint behind the sidebar. The topic row
+  under it holds the topic alone, since the name moved up.
+- **Join Channel and Show People are buttons** in the header. Show People
+  is the same switch as the dots' item, and its icon is darker while the
+  people are shown. The icon is new: Lucide's `users`, rendered as
+  `people` by `tools/lineicons.py` with only its four sizes kept.
+- **A heading is not a control.** The kit published every row of a menu
+  to automations, headings among them, so the dots' Conversation heading
+  became `menu/more/Conversation` - and a script asking for the
+  conversation by its name found two controls and was refused. Four of
+  `x86-irc-window`'s checks read an empty conversation for it. The kit
+  publishes chosen rows only now (`ui.lua`, `menu_controls`); Transfer's
+  headings had not collided with anything, which is why it showed here.
+- **Held by** `x86-irc` and `x86-irc-window`: W10, W11 and W12 press
+  `menu/more/...`, and W12 turns the people off and on again from the
+  header's button.
+
+Gate, with the kit changed: 196 suites in 1127 s, all passing but
+`x86-quicklook` and `x86-player`. Quick Look passed alone; its log had the
+fourth Up closing the panel, an arrow's sequence split across a batch.
+`x86-player` failed alone as well, the tone at 992 Hz against 997, as it
+has at 0.12.216, 0.12.220 and 0.12.225 - before this work, and written
+into the roadmap to be found.

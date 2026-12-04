@@ -10584,7 +10584,11 @@ end
 local function menu_controls(menus, out)
   for _, m in ipairs(menus or {}) do
     for _, it in ipairs(ui.menu_items(m)) do
-      if type(it) == "table" and it.text and not it.separator then
+      -- A heading is words over a group, not something to choose: Chat's
+      -- dots have a Conversation heading, and published it named the same
+      -- as the conversation itself, which an automation then refused as
+      -- two controls (`testing.md` 18.1134).
+      if type(it) == "table" and it.text and not it.separator and not it.heading then
         -- An item with a tick reads "on" or "off", as a switch does (Chat's
         -- View menu).
         out[#out + 1] = { kind = "menu", label = tostring(m.title) .. "/" .. tostring(it.text),
