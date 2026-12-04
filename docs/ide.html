@@ -11,8 +11,10 @@
 
   The toggle shows the one window in five moments: writing with the preview
   beside the code, stopped in the debugger, the profiler on a running app,
-  New Project, and the layout builder. Under it, the app's page and the More
-  menu.
+  New Project, and the layout builder. Under it, the app's page and the
+  three dots. Redrawn on 4 December 2026 to the guidelines (hig.md 17): the
+  tool row's tools are icon groups in the header, Run the go button, the
+  sidebar's toggle at the header's left, and More is ⋮.
 -->
 <html lang="en">
 <head>
@@ -99,7 +101,25 @@
   .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
   .lights i:nth-child(1) { background: #3cb24a; } .lights i:nth-child(2) { background: #e8a23a; } .lights i:nth-child(3) { background: #e2574c; }
 
-  /* The tools: Kosmos Write's - an icon and its word, 56 wide. */
+  /* The header's tools (hig.md 3.3): 26 icon buttons in groups, 12 between
+     groups with a rule; Run the one go button, with its word. */
+  .ib { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--w-dim); position: relative; flex: none; }
+  .ib svg { width: 15px; height: 15px; }
+  .ib.on { background: var(--w-raised); color: var(--w-accent); }
+  .ib.red { color: var(--err); }
+  .ib.off { opacity: .4; }
+  .ib .nb { position: absolute; top: -5px; right: -7px; font-size: 8.5px; color: #fff; background: #2a55c9; border-radius: 5px; padding: 0 3px; line-height: 12px; }
+  .hsep { width: 1px; height: 20px; background: var(--w-line); margin: 0 4px; flex: none; }
+  .htools { display: flex; align-items: center; gap: 4px; flex: none; }
+  .gobtn { height: 31px; padding: 0 14px 0 11px; border-radius: 7px; background: var(--w-accent); color: #fff; display: flex; align-items: center; gap: 6px; font-weight: 500; flex: none; }
+  .gobtn svg { width: 13px; height: 13px; }
+  .menu .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 10px 8px; }
+  .menu .tile { border: 1px solid var(--w-line); border-radius: 8px; padding: 8px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; }
+  .menu .tile svg { width: 15px; height: 15px; color: var(--w-dim); }
+  .menu .i.tick::before { content: "✓"; width: 0; margin-left: -10px; margin-right: 10px; }
+  .menu .foot { display: flex; justify-content: space-between; padding: 8px 14px 2px; color: var(--w-accent); border-top: 1px solid var(--w-line); margin-top: 5px; }
+  /* The tools: Kosmos Write's - an icon and its word, 56 wide. Kept for the
+     record of the drawing before the guidelines; no window shows them now. */
   .tools { height: 62px; display: flex; align-items: center; gap: 2px; padding: 0 12px; background: var(--w-head);
            border-bottom: 1px solid var(--w-line); flex: none; }
   .tool { width: 56px; height: 48px; border-radius: 10px; display: flex; flex-direction: column; align-items: center;
@@ -367,14 +387,15 @@
 <div class="stage">
   <div class="win" id="win" role="img" aria-label="The Kosmos IDE: tools, sidebar, editor, and a pane at the right">
     <div class="head">
+      <span class="ib on" title="Sidebar" id="sidebtn"></span>
       <span class="t">Kosmos IDE</span><span class="s" id="where">Converter · converter.lua</span>
       <span class="grow"></span>
       <span class="pill on" id="pill">running, 4 s</span>
       <span class="field"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 4 4"/></svg>Find a file  Ctrl P</span>
-      <span class="dots">⋯</span>
+      <span class="htools" id="tools"></span>
+      <span class="ib" title="More"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="3.5" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="8" cy="12.5" r="1.3"/></svg></span>
       <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
     </div>
-    <div class="tools" id="tools"></div>
     <div id="bodyhost" style="flex:1;min-height:0;display:flex;flex-direction:column"></div>
     <div class="foot" id="foot"></div>
     <div id="overlay"></div>
@@ -423,39 +444,51 @@
 <h2>The menus</h2>
 <div class="menus">
   <div>
-    <div class="menu" role="img" aria-label="The More menu, grown">
+    <div class="menu" role="img" aria-label="The IDE's three dots">
+      <div class="tiles"><span class="tile"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>New File</span><span class="tile"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5h4l1.5 1.5H14V13H2z"/></svg>Open…</span><span class="tile"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 2h8l2 2v10H3z M5 2v4h6V2 M5 10h6"/></svg>Save</span></div>
       <div class="h">File</div>
-      <div class="i">Open… <span>Ctrl O</span></div>
-      <div class="i">Save <span>Ctrl S</span></div>
+      <div class="i">New Project…</div>
       <div class="i">Save All</div>
       <div class="i">History… <em>NEW</em><span>Ctrl Alt H</span></div>
-      <div class="sep2"></div>
+      <div class="i">Close Tab<span>Ctrl W</span></div>
+      <div class="h">Edit</div>
+      <div class="i">Undo<span>Ctrl Z</span></div>
+      <div class="i">Redo<span>Ctrl Shift Z</span></div>
+      <div class="i">Find<span>Ctrl F</span></div>
+      <div class="i">Replace<span>Ctrl R</span></div>
+      <div class="i">Go to Line<span>Ctrl G</span></div>
+      <div class="i">Comment<span>Ctrl /</span></div>
       <div class="h">Code</div>
       <div class="i">Go to Definition <em>NEW</em><span>F12</span></div>
       <div class="i">Find Uses <em>NEW</em><span>Shift F12</span></div>
       <div class="i">Rename <em>NEW</em><span>F2</span></div>
       <div class="i">Format Code <em>NEW</em><span>Ctrl Shift I</span></div>
-      <div class="i">Find in Project <span>Ctrl Shift F</span></div>
-      <div class="sep2"></div>
+      <div class="i">Find in Project<span>Ctrl Shift F</span></div>
       <div class="h">Run</div>
-      <div class="i">Run <span>F5</span></div>
+      <div class="i">Run<span>F5</span></div>
       <div class="i">Debug <em>NEW</em><span>Ctrl F5</span></div>
       <div class="i">Profile <em>NEW</em><span>Alt F5</span></div>
       <div class="i">Run Tests <em>NEW</em><span>Ctrl T</span></div>
       <div class="i">Toggle Breakpoint <em>NEW</em><span>F9</span></div>
-      <div class="sep2"></div>
+      <div class="i">Build</div>
+      <div class="i">Check</div>
+      <div class="i">Stop</div>
       <div class="h">App</div>
       <div class="i">The App's Page… <em>NEW</em></div>
       <div class="i">Install in /Home/Apps <em>NEW</em></div>
       <div class="i">Make Package… <em>NEW</em></div>
-      <div class="sep2"></div>
+      <div class="h">View</div>
+      <div class="i tick">Sidebar<span>Ctrl B</span></div>
+      <div class="i">Console</div>
+      <div class="i">Preview <em>NEW</em></div>
+      <div class="i">Layout <em>NEW</em></div>
       <div class="h">Help</div>
-      <div class="i">Tutorial <span>F1</span></div>
-      <div class="i">Reference <span>Ctrl Shift R</span></div>
-      <div class="i">Keyboard Shortcuts</div>
+      <div class="i">Tutorial<span>F1</span></div>
+      <div class="i">Reference<span>Ctrl Shift R</span></div>
       <div class="i">Ask Xavier <em>NEW</em><span>Ctrl Shift X</span></div>
+      <div class="foot"><span>Help</span><span>Shortcuts</span></div>
     </div>
-    <p class="mcap"><b>⋯ More</b>, grouped as a menu bar would group it. <i>Kits and their calls</i>, disabled today, is the Reference tab; <i>Keyboard Shortcuts</i> opens Shortcuts on the IDE's keys.</p>
+    <p class="mcap"><b>⋮</b>, to the guidelines (<code>hig.md</code> 4): New File, Open and Save as tiles, then every command in groups under one-word headings, the header's tools among them, so a tool folded out of a narrow header is still here. <i>Help</i> at the foot opens the Tutorial; <i>Shortcuts</i> the system's keys.</p>
   </div>
   <div>
     <div class="menu" role="img" aria-label="The preview's size menu">
@@ -612,15 +645,20 @@ const ICON = {
   console: '<path d="M2 3h12v10H2z M2 6h12"/>', sidebar: '<path d="M3 3h10v10H3z M6 3v10"/>',
 };
 
+// The header's tools (hig.md 3.3): groups of icons, a rule between them,
+// Run the go button. New, Open and Save are ⋮'s tiles; Undo and Find are
+// keys and ⋮'s rows; Xavier is in Help. Folding: the right-most groups go
+// into ⋮ first as the window narrows.
+const I = (svg, title, cls = "", nb = "") => '<span class="ib ' + cls + '" title="' + title + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">' + svg + '</svg>' + (nb ? '<span class="nb">' + nb + '</span>' : '') + '</span>';
+const HSEP = '<span class="hsep"></span>';
 function tools(state) {
   const running = state === "preview" || state === "profile";
-  return T(ICON.new, "New ▾", state === "new" ? "on" : "") + T(ICON.open, "Open") + T(ICON.save, "Save") + SEP +
-    T(ICON.undo, "Undo") + T(ICON.find, "Find") + SEP +
-    T(ICON.build, "Build") + T(ICON.run, "Run", "go") + T(ICON.stop, "Stop", running || state === "debug" ? "red" : "off") + T(ICON.check, "Check") + SEP +
-    T(ICON.preview, "Preview", state === "preview" ? "on" : "", "new") + T(ICON.debug, "Debug", state === "debug" ? "on" : "", "new") +
-    T(ICON.profile, "Profile", state === "profile" ? "on" : "", "new") + T(ICON.tests, "Tests", "", "new") + SEP +
-    T(ICON.layout, "Layout", state === "layout" ? "on" : "", "new") + T(ICON.app, "App", "", "new") +
-    '<div class="grow"></div>' + T(ICON.xavier, "Xavier", "", "new") + T(ICON.console, "Console") + T(ICON.sidebar, "Sidebar");
+  return HSEP + I(ICON.build, "Build") + I(ICON.check, "Check") + I(ICON.stop, "Stop", running || state === "debug" ? "red" : "off") + HSEP +
+    I(ICON.preview, "Preview", state === "preview" ? "on" : "", "new") + I(ICON.debug, "Debug", state === "debug" ? "on" : "", "new") +
+    I(ICON.profile, "Profile", state === "profile" ? "on" : "", "new") + I(ICON.tests, "Tests", "", "new") + HSEP +
+    I(ICON.layout, "Layout", state === "layout" ? "on" : "", "new") + I(ICON.app, "The App's Page", "", "new") + HSEP +
+    I(ICON.console, "Console") +
+    '<span class="gobtn" style="margin-left:8px"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Run</span>';
 }
 
 function side(state) {
@@ -696,6 +734,7 @@ const CAPTION = {
 function show(state) {
   $("caption").textContent = CAPTION[state];
   $("tools").innerHTML = tools(state);
+  $("sidebtn").innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">' + ICON.sidebar + '</svg>';
   $("overlay").innerHTML = "";
   const pill = $("pill");
   pill.className = "pill" + (state === "debug" ? " paused" : (state === "preview" || state === "profile") ? " on" : "");

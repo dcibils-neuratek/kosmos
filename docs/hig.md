@@ -463,6 +463,18 @@ row too: Reader's Page Down and Page Up, Shortcuts' Add a Shortcut.
 **A second row** (5):
 - **The IDE**: a 64-high tool row and three tab strips. Its tools go into
   the header as icon groups; the open files' tabs stay (3.6).
+  Built to this on 4 December 2026 (0.12.235), `docs/ide.html` redrawn
+  first. The row is gone. The header holds the sidebar's toggle at its
+  left, then Find a file, Build, Check and Stop, Console, and Run as the
+  go button, ⋮ last; Console folds first and then the three when the
+  window narrows, through the kit's `fold`. ⋮ has New File, Open and Save
+  as tiles, then File, Edit, Run, View and Help, the tools among them with
+  their keys, Help and Shortcuts at its foot. New and New Project, which
+  were a menu on the New tool, are a tile and File's first row. The
+  file tabs stay above the editor, where the drawing has them. The
+  drawing's tools for what is not built yet - Preview, Debug, Profile,
+  Tests, Layout, the app's page - arrive in the header with their
+  features.
 - **Transfer**: built to this on 4 December 2026 (0.12.228), its mockup
   redrawn first. The server's menu at the left of the header with who and
   how beside it, Download as an icon, Upload the go button, and ⋮ with

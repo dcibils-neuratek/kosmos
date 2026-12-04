@@ -4201,8 +4201,14 @@ end
 function ui.dots(items)
   local b = ui.iconbutton{ icon = "more", name = "more", menu = items }
 
+  -- Its window by walking up (`view:in_window`): in a header it is the
+  -- header's child, and only a window's own children are handed `window`.
+  -- Clicked, it did nothing in the twelve windows of 0.12.233, whose suite
+  -- pressed its rows by name and never the dots (`testing.md` 18.1140).
   b.on_click = function(self)
-    if self.window then self.window:open_app_menu(self, items()) end
+    local _, _, win = self:in_window()
+
+    if win then win:open_app_menu(self, items()) end
   end
 
   return b

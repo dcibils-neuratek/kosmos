@@ -170,7 +170,7 @@ end
 -- **The tools' row under the header, and the find bar under that when it
 -- is open** (`docs/ide-layout.html`, 7 October): Kosmos Write's tools, at
 -- `ui.TOOL_H` in a row 64 high, and a bar of the find's fields.
-local TOOLS_H = 64
+local TOOLS_H = 0                     -- the tool row went into the header (hig.md 3.3)
 local FIND_H = 40
 
 -- What is shown decides where everything goes: the sidebar, and the bar.
@@ -684,10 +684,16 @@ end
 -- small and easy to read"): an icon and its word, the keys in the More
 -- menu. Not `run`: that is the function a program starts
 -- another with.
-local run_button = ui.tool{ text = "Run", icon = "run", go = true }
-local stop = ui.tool{ text = "Stop", icon = "stop", disabled = true }
-local check = ui.tool{ text = "Check", icon = "check" }
-local build_button = ui.tool{ text = "Build", icon = "archive" }
+--
+-- **Since 0.12.235 they are the header's** (`hig.md` 3.3, `docs/ide.html`
+-- redrawn on 4 December 2026): icon buttons in groups, their names in a
+-- tip, and Run the one go button with its word. The 64-high row they stood
+-- in is gone. `fold` is the order they go into ⋮ in when the window is too
+-- narrow: Console first, then Build, Check and Stop.
+local run_button = ui.button{ text = "Run", icon = "run", go = true }
+local stop = ui.iconbutton{ icon = "stop", name = "Stop", disabled = true, fold = 1 }
+local check = ui.iconbutton{ icon = "check", name = "Check", fold = 1 }
+local build_button = ui.iconbutton{ icon = "archive", name = "Build", fold = 1 }
 
 -- Finding a file by its name, at the header's right end where Tracker keeps
 -- its Search; what it finds and how are further down, under "Finding a file".
@@ -699,119 +705,86 @@ local find = ui.field{ w = FIND_FIELD, text = "", hint = "Find a file", icon = "
 local open_bar, close_bar, bar_step
 local TUTORIAL
 
--- **⋯ More**: what the tools do not show, grouped as a menu bar would group
--- it - Kosmos has no menu bars (`roadmap.md` 5zj) - each with its key.
+-- **⋮** (`hig.md` 4): New File, Open and Save as tiles, then every command
+-- in groups under one-word headings, the header's tools among them - so a
+-- tool folded out of a narrow header is still here - each with its key.
+-- The tools' own actions are set further down, so the rows call the
+-- buttons' `on_click`.
+local function toggle_side()
+  side_on = not side_on
+  place_body()
+end
+
 local function more_items()
   local items = {
-    { text = "Open\u{2026}", hint = "Ctrl O", on_choose = open_chosen },
-    { text = "Save", hint = "Ctrl S", on_choose = function() save() end },
+    { tile = true, text = "New File", line = "new", on_choose = new_file },
+    { tile = true, text = "Open\u{2026}", line = "open", on_choose = open_chosen },
+    { tile = true, text = "Save", line = "save", on_choose = function() save() end },
+
+    { heading = true, text = "File" },
+    { text = "New Project\u{2026}", on_choose = function() new_project() end },
     { text = "Save All", on_choose = save_all },
     { text = "Close Tab", hint = "Ctrl W twice",
       on_choose = function() if current then close_file(current) end end },
-    { separator = true },
-    { text = "Find", hint = "Ctrl F", on_choose = function() open_bar("file") end },
+
+    { heading = true, text = "Edit" },
+    { text = "Undo", line = "undo", disabled = not current or nil,
+      on_choose = function() if current then current.editor:undo() end end },
+    { text = "Redo", line = "redo", disabled = not current or nil,
+      on_choose = function() if current then current.editor:redo() end end },
+    { text = "Find", line = "search", hint = "Ctrl F", on_choose = function() open_bar("file") end },
     { text = "Replace", hint = "Ctrl R", on_choose = function() open_bar("file", true) end },
     { text = "Find in Project", hint = "Ctrl Shift F", on_choose = function() open_bar("project") end },
+    { text = "Find a File", hint = "Ctrl P", on_choose = function()
+      win:focus_on(find)
+      find:set_text(nil, true)
+    end },
     { text = "Go to Line", hint = "Ctrl G", on_choose = function() open_bar("line") end },
     { text = "Comment", hint = "Ctrl /", on_choose = function()
       if current then current.editor:key(ui.keywith(47, ui.CTRL)) end
     end },
-    { separator = true },
+
+    { heading = true, text = "Run" },
+    { text = run_button.text, line = "run", hint = "F5", on_choose = function() run_button.on_click() end },
+    { text = "Stop", line = "stop", hint = "Shift F5", disabled = stop.disabled or nil,
+      on_choose = function() stop.on_click() end },
+    { text = "Build", line = "archive", hint = "F6", on_choose = function() build_button.on_click() end },
+    { text = "Check", line = "check", hint = "F7", on_choose = function() check.on_click() end },
+
+    { heading = true, text = "View" },
+    { text = "Sidebar", line = "sidebar", mark = side_on, on_choose = toggle_side },
+    { text = "Console", line = "keyboard", on_choose = function() bottom_show(3) end },
   }
 
   for _, it in ipairs(text:items()) do items[#items + 1] = it end
 
   -- Help: the tutorial's pages, and each lesson's project (`roadmap.md`
-  -- item 7). The two after are the tutorial's later parts'.
-  items[#items + 1] = { separator = true }
+  -- item 7).
+  items[#items + 1] = { heading = true, text = "Help" }
   items[#items + 1] = { text = "Tutorial", hint = "F1", on_choose = function() TUTORIAL.open() end }
   items[#items + 1] = { text = "Lesson's Project", submenu = TUTORIAL.items() }
+  items[#items + 1] = { foot = "left", text = "Help", line = "help", on_choose = function() TUTORIAL.open() end }
+  items[#items + 1] = ui.shortcuts_foot()
 
   return items
 end
+
+local dots_button = ui.dots(more_items)
+local said_dots = nil
+
+local side_button = ui.iconbutton{ icon = "sidebar", name = "Sidebar", on_click = function() toggle_side() end }
 
 local header = ui.header{
   x = 0, y = 0, w = W, title = "Kosmos IDE", sub = "",
   -- Room for the project and the file, so what is after them stays where it
   -- is as the file in front changes; a longer path is cut.
   sub_room = 300,
-  right = { find, icon("more", function(self)
-    win:open_menu(win.origin_x + self.x, win.origin_y + self.y + self.h, more_items())
-  end) },
+  left = { side_button },
+  right = { find, ui.tool_gap(), build_button, check, stop, ui.tool_gap(),
+            ui.iconbutton{ icon = "keyboard", name = "Console", fold = 2, on_click = function() bottom_show(3) end },
+            run_button, dots_button },
   title_bar = true,
 }
-
--- The row the tools stand in, under the header.
-local toolbar = ui.view{ x = 0, y = L.head, w = W, h = TOOLS_H,
-                         follow = { "left", "right", "top" } }
-
-function toolbar:draw(g)
-  g:fill(0, 0, self.w, self.h, theme.window)
-  g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
-end
-
-local function tool(text_, icon_, action)
-  return ui.tool{ text = text_, icon = icon_, on_click = action }
-end
-
-local function toggle_side()
-  side_on = not side_on
-  place_body()
-end
-
-local tools_left = {
-  tool("New", "new", function(self)
-    win:open_menu(win.origin_x + self.x, win.origin_y + self.y + self.h, {
-      { text = "New File", hint = "Ctrl N", on_choose = new_file },
-      { text = "New Project\u{2026}", on_choose = function() new_project() end },
-    })
-  end),
-  tool("Open", "open", open_chosen),
-  tool("Save", "save", function() save() end),
-  false,
-  tool("Undo", "undo", function() if current then current.editor:undo() end end),
-  tool("Redo", "redo", function() if current then current.editor:redo() end end),
-  tool("Find", "search", function() open_bar("file") end),
-  false,
-  build_button, run_button, stop, check,
-}
-
-local tools_right = {
-  tool("Console", "keyboard", function() bottom_show(3) end),
-  tool("Sidebar", "sidebar", function() toggle_side() end),
-}
-
--- A thin line between groups of tools.
-local tool_lines = {}
-
-do
-  local x, y = 12, L.head + (TOOLS_H - ui.TOOL_H) // 2
-
-  for _, t in ipairs(tools_left) do
-    if t then
-      t.x, t.y = x, y
-      x = x + t.w + 2
-    else
-      local line = ui.view{ x = x + 8, y = y + 9, w = 1, h = 30 }
-
-      function line:draw(g) g:fill(0, 0, 1, self.h, theme.line_soft) end
-
-      tool_lines[#tool_lines + 1] = line
-      x = x + 17
-    end
-  end
-
-  x = W - 12
-
-  for i = #tools_right, 1, -1 do
-    local t = tools_right[i]
-
-    x = x - t.w
-    t.x, t.y = x, y
-    t.follow = { right = true, top = true }
-    x = x - 2
-  end
-end
 
 --------------------------------------------------------------------------
 -- Running (step 3).
@@ -2324,6 +2297,14 @@ function header:measure()
 
   header_measure(self)
 
+  -- Where ⋮ is, for whoever drives the IDE from outside (`x86-ide`).
+  local where = ("%d,%d"):format(dots_button.x + dots_button.w // 2, dots_button.y + dots_button.h // 2)
+
+  if where ~= said_dots then
+    said_dots = where
+    print("ide: dots at " .. where)
+  end
+
   -- The field to find a file takes what the bar leaves it, up to its drawn
   -- width, so a narrower window has a shorter field rather than one over
   -- Check; its right end stays against the dots.
@@ -2778,10 +2759,6 @@ win:add(console_view)
 win:add(console_in)
 win:add(search_view)
 win:add(foot)
-win:add(toolbar)
-for _, line in ipairs(tool_lines) do win:add(line) end
-for _, t in ipairs(tools_left) do if t then win:add(t) end end
-for _, t in ipairs(tools_right) do win:add(t) end
 win:add(header)
 place_body()
 

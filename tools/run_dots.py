@@ -36,7 +36,6 @@ APPS = [
     ("Shortcuts", "", "Add a Shortcut"),
     ("Bluetooth", "", "Turn Bluetooth"),
     ("Launcher Editor", "/Kosmos/Deskbar/Games/blocks", "Revert"),
-    ("Reader", "", "Open"),
     ("This Machine", "", "Full Report"),
     ("Sound Mixer", "", "Test Tone"),
     ("Scheduler", "", "12 ms"),
@@ -44,6 +43,7 @@ APPS = [
     ("Preferences", "", "Appearance"),
     ("Servers", "", "Start with the Machine"),
     ("GPU Fractal", "", "On the Processor"),
+    ("Reader", "", "Open"),                 # last: its dots are pressed, and stay open
 ]
 
 SCRIPT = r'''
@@ -77,6 +77,11 @@ for _, t in ipairs(APPS) do
     if name ~= "Shortcuts" then
       say(has(list, "Shortcuts") ~= nil, name .. "'s dots end in Shortcuts")
     end
+    if name == "Reader" then
+      local ok, no = a:press("button/more")
+      sys.sleep(25)
+      say(ok ~= nil, "Reader's dots pressed: " .. tostring(no))
+    end
     if name == "This Machine" then
       local ok, no = a:press("menu/more/Full Report")
       sys.sleep(25)
@@ -89,7 +94,7 @@ end
 print("DOTS done")
 '''
 
-CHECKS = 2 * len(APPS)                  # its own row and Shortcuts, less one, plus a press
+CHECKS = 2 * len(APPS) + 2              # its own row and Shortcuts, less one, two presses, the menu
 
 
 def main():
@@ -132,6 +137,13 @@ def main():
             fails.append("the script did not finish: %d lines said; the last of it:\n    %s"
                          % (len(said), "\n    ".join(lines[-12:])))
         fails += [what for verdict, what in said if verdict == "FAIL"]
+        # The dots pressed open the menu: the kit says where its rows are.
+        # Pressed by name only, they had done nothing in a header since
+        # 0.12.233 (`testing.md` 18.1140).
+        if re.search(r"ui: Reader's menu item Open", guest.seen):
+            said.append(("ok", "Reader's dots opened its menu"))
+        else:
+            fails.append("Reader's dots, pressed, opened no menu")
         if " died: " in guest.seen:
             at = guest.seen.find(" died: ")
             fails.append("something died: %s" % guest.seen[at - 80:][:300])

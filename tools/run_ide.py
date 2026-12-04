@@ -534,14 +534,18 @@ def main():
                 guest.mouse_button(False)
                 time.sleep(0.6)
 
+            # ⋮, where the IDE says it is, and New Project where the kit
+            # says that is (`hig.md` 4; the tool row went in 0.12.235).
+            dots = re.findall(r"ide: dots at (\d+),(\d+)", guest.seen)
             mark = len(guest.seen)
-            click(x0 + 24, y0 + 60)                     # New, among the tools
+            if dots:
+                click(x0 + int(dots[-1][0]), y0 + int(dots[-1][1]))
             menu = re.match(r"(\d+),(\d+) (\d+)x(\d+)",
                             said("wm: menu of Kosmos IDE at ", mark, 20) or "")
+            row = re.search(r" at (\d+),(\d+)", said("menu item New Project", mark, 10) or "")
 
-            if menu:
-                mx, my, mw, mh = (int(v) for v in menu.groups())
-                click(mx + mw // 2, my + mh * 3 // 4)  # New Project, its second row
+            if menu and row:
+                click(int(row.group(1)), int(row.group(2)))     # New Project
                 time.sleep(2)
                 width, height, rgb = R.pixel_reader(guest.screendump())
                 dx, dy = x0 + (w - 760) // 2, y0 + (h - 460) // 2
@@ -555,7 +559,7 @@ def main():
                                for k in KEYWORD):
                             through += 1
 
-        check(menu is not None, "New among the IDE's tools did not open its menu")
+        check(menu is not None, "the IDE's dots did not open its menu")
         check(through == 0, "New Project over a file opened since: %d pixels of "
               "the code's keywords inside the dialog's box - the editor drawn "
               "over it" % through)

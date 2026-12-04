@@ -47774,3 +47774,28 @@ narrows.
 - **Sandboxes' New Sandbox** moved left by one control when it got ⋮ in
   0.12.233, and `arm-sandboxwin` clicked where it had been; the window says
   its place from the dots now.
+
+## 18.1140 The IDE held to the guidelines, and the dots that did nothing
+
+`hig.md` 17: the IDE had a 64-high row of worded tools under its header.
+Its drawing, `docs/ide.html`, was redrawn first.
+
+- **The row went into the header.** The sidebar's toggle at the left;
+  Find a file; Build, Check and Stop as icons; Console; Run the go button
+  with its word ("Run again" while something runs); ⋮ last. The kit's
+  header folds what has `fold` when the window narrows, Console first.
+  `TOOLS_H` is 0, and every place that added it still does.
+- **⋮ holds every command**, with New File, Open and Save as tiles and
+  File, Edit, Run, View and Help under them, each with its key; its rows
+  call the tools' own `on_click`, which are set further down the file, so
+  no global appears (a listing of the file's globals before and after is
+  the same). The IDE says where ⋮ is, `ide: dots at`.
+- **`x86-ide` clicked New in the row** to reach New Project. It clicks ⋮
+  where the IDE says it is and New Project where the kit says that is.
+- **The dots did nothing when clicked, in every window of 0.12.233.**
+  `ui.dots` opened its menu through `self.window`, which only a window's
+  own children are given; in a header it is the header's child, so a
+  click found no window and did nothing. `x86-dots` pressed the rows by
+  name and never the dots, and passed. `ui.dots` finds its window by
+  walking up (`view:in_window`) now, and `x86-dots` presses Reader's dots
+  and waits for the kit to say where the menu's Open is.
