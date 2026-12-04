@@ -532,6 +532,14 @@ regions alone; it is the kit's application menu now, in Region (the
 made-up city and the regions in `/Home/Maps`, the one open ticked) and
 View (Sidebar, Zoom In, Zoom Out), with Shortcuts at its foot.
 
+**Linux**: built to this on 4 December 2026 (0.12.242), its drawing
+`docs/linux.html` redrawn first. The drawing had a menu bar - Linux, View,
+Edit - that was never built, and the window had no menu at all. Its header
+has ⋮ now, the kit's application menu: Linux (Stop while it runs, Start
+once it is set up and stopped) and Files (Show Downloads, in Tracker),
+with Shortcuts at its foot. The View and Edit commands join it when they
+are built (`roadmap.md`).
+
 **Mail**: built to this on 4 December 2026 (0.12.234), its drawing
 `docs/mailrework.html` redrawn first ("The header as the window
 narrows"). The search left the top of the list for the header, at the

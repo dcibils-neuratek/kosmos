@@ -47943,3 +47943,20 @@ its own header (`pk.header`), so the change is in `maps.lua`.
   foot.
 - **`x86-maps` is unchanged**: it reads the search's place from what Maps
   says (`maps: controls ... search X,Y`), and the header's field is there.
+
+## 18.1147 Linux's ⋮
+
+`hig.md` 17, drawn first in `docs/linux.html`, which had a menu bar no code
+ever had. Linux draws its own header (`pk.header`); the subject stops at ⋮,
+left of the three.
+
+- **⋮ is the kit's application menu**: Linux (Stop while Linux runs, Start
+  again from its disk once it is set up and stopped, dim while there is no
+  disk yet) and Files (Show Downloads, Tracker at `/Home/Downloads`),
+  Shortcuts at its foot.
+- **The press**: on ⋮ it opens the menu; anywhere else in the header it
+  moves the window, as before; below the header it goes to Linux.
+- **`arm-sandbox-linuxwin` and `arm-sandbox-linuxsetup` pass** with the
+  header changed: the window drawn, set up and run. Neither presses ⋮, so
+  the menu's rows are held by nothing yet; pressing them in
+  `arm-sandbox-linuxwin` is in `roadmap.md`.

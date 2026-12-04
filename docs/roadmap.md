@@ -347,7 +347,14 @@ it as the basis for all UX". So:
   done in 0.12.239** (18.1144): its tools as icons in folding groups, ⋮
   grouped; next, Camera. **Camera done in 0.12.240** (18.1145): ⋮
   grouped, the kit's; next, Maps. **Maps done in 0.12.241** (18.1146):
-  its search in the header, ⋮ grouped; next, Linux.
+  its search in the header, ⋮ grouped; next, Linux. **Linux done in
+  0.12.242** (18.1147): its menu bar, drawn and never built, became ⋮ -
+  Stop or Start, Show Downloads; **H3 is done**. Linux's View (fit the
+  window, actual pixels, full screen) and copying text across, which the
+  old drawing had, are wanted and join ⋮ when built.
+- **`arm-sandbox-linuxwin` presses Linux's ⋮** (`testing.md` 18.1147):
+  Stop, then Start, read back from what the window says; nothing holds
+  the menu's rows yet.
 - **`x86-player`'s tone breaks under a gate's load since 0.12.237**
   (`testing.md` 18.1143): just after the songs join, three times beside
   other suites and never alone. To find out whether moving Music's band

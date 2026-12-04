@@ -210,10 +210,16 @@ local function header_text()
   return state
 end
 
+-- The dots, at the header's right, left of the three (`hig.md` 4).
+local dots = { icon = "more", w = 26, h = 26 }
+
 local function draw_all()
   local surface = win:surface()
+  local three = (win.lights and win.lights.w) or 68
 
-  pk.header(surface, 0, 0, W, "Linux", header_text())
+  dots.x, dots.y = W - L.lights_in - three - L.head_edge - 26, (L.head - 1 - 26) // 2
+  pk.header(surface, 0, 0, W, "Linux", header_text(), dots.x - 8)
+  pk.iconbutton(surface, dots)
 
   surface:fill(0, L.head, W, H - L.head, 0xff101114)
 
@@ -297,6 +303,39 @@ local function start(how)
                       region = region.cap, offset = 4096 }
   last, whole = -1, 2
   return true
+end
+
+--
+-- **The dots** (`hig.md` 4; `docs/linux.html`, redrawn 4 December 2026):
+-- Linux - Stop while it runs, Start once it is set up and stopped; Files -
+-- Kosmos's Downloads in Tracker, where what Linux's browser saves lands;
+-- Shortcuts at the foot. It had a menu bar drawn and nothing built.
+--
+local function dots_menu()
+  local items = {
+    { heading = true, text = "Linux" },
+    { text = id and "Stop" or "Start",
+      disabled = not id and not (stage ~= "disk" and fs.getattr(READY)),
+      on_choose = function()
+        if id then
+          sandboxes.stop(s.name)
+          id = nil
+          say("Linux stopped")
+          tell("stopped")
+        else
+          stage = "run"
+          if start("run") then say("Web browser") end
+        end
+      end },
+    { heading = true, text = "Files" },
+    { text = "Show Downloads", on_choose = function()
+      fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/tracker.lua",
+                               args = "/Home/Downloads", wait = false })
+    end },
+    ui.shortcuts_foot(),
+  }
+
+  win:open_app_menu(dots, items)
 end
 
 --------------------------------------------------------------------------
@@ -687,6 +726,8 @@ while win.running do
       follow(ev.w, ev.h)
       whole = 2
       draw_all()
+    elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and pk.inside(dots, ev.x, ev.y) then
+      dots_menu()
     elseif ev.type == "mouse" and not ev.menu and ev.action == "press" and ev.y < L.head then
       win:take_hold(ev.x, ev.y)
     elseif ev.type == "mouse" and not ev.menu then
