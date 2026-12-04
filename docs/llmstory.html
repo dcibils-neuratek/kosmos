@@ -54,7 +54,10 @@ table.plain th { font-family: var(--display); font-weight: 600; }
 .head { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--a-raised); border-bottom: 1px solid var(--a-line); }
 .head .t { font-weight: 600; }
 .head .crumb { color: var(--a-dim); }
-.tabs { display: flex; gap: 2px; margin-left: 18px; }
+/* The pages, as segments in the header at the left of the tools (hig.md 3.6, redrawn 4 December 2026). */
+.tabs { display: flex; gap: 0; border: 1px solid var(--a-line); border-radius: 7px; padding: 1px; }
+.dots { font-size: 17px; line-height: 1; padding: 2px 8px; color: var(--a-dim); border-radius: 6px; }
+.hsep { width: 1px; align-self: stretch; margin: 2px 4px; background: var(--a-line); }
 .tab { padding: 3px 12px; border-radius: 6px; color: var(--a-dim); }
 .tab.on { background: var(--a-sunk); color: var(--a-ink); }
 .sp { flex: 1; }
@@ -131,12 +134,13 @@ label.chk { color: var(--a-dim); display: flex; gap: 6px; align-items: center; c
   <div class="win">
     <div class="head">
       <span class="t">LLM Monitor</span><span class="crumb">&middot; Qwen2.5 0.5B Q4_0 &middot; 24 layers, 896 numbers a word</span>
-      <div class="tabs"><span class="tab">Overview</span><span class="tab">Inside</span><span class="tab on">Story</span></div>
-      <span class="sp"></span>
+      <span class="sp"></span><div class="tabs"><span class="tab">Overview</span><span class="tab">Inside</span><span class="tab on">Story</span></div>
+      <span class="hsep"></span>
       <label class="chk"><input type="checkbox" id="sink"> show the resting place</label>
       <button class="btn" id="step" type="button">Step</button>
       <button class="btn on" id="play" type="button">Pause</button>
       <button class="btn" id="next" type="button">Next word</button>
+      <span class="dots" title="Every command: the pages, Step, Follow the model, Shortcuts">&#8942;</span>
     </div>
     <div class="steps" id="steps">
       <div class="stp"><b>1 &middot; Words to tokens</b>the text cut into pieces it knows</div>

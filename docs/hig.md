@@ -447,8 +447,11 @@ row with ⋮ drawn by the window manager.
 
 **Follow it already** (13): Tracker, Packages, Text Editor, Terminal, Log
 View, Photo, Gallery, Drives, Automations, System Monitor, Assistant,
-Network, Remote Terminal's host list. Smaller fixes: Packages puts search
-on the other side of ⋮; System Monitor's legends are in the header.
+Network, Remote Terminal's host list. Smaller fixes: Tracker's search
+stood after ⋮, and stands before New Folder since 0.12.236, its drawing
+(`docs/tracker-list.html`) redrawn first; Packages' was already before ⋮
+when it was looked at again that day; System Monitor's legends are in the
+header.
 
 **One row, no ⋮** (13): Passwords, Shortcuts, Bluetooth, Launcher Editor,
 Reader, This Machine, Mixer, Scheduler, Sandboxes, Preferences, Servers,
@@ -481,7 +484,12 @@ row too: Reader's Page Down and Page Up, Shortcuts' Add a Shortcut.
   Server (Connect to Server, Disconnect), Files (Upload, Download, New
   Folder) and Copies (Pause All, Clear Done), Shortcuts at its foot. The
   second row is gone.
-- **LLM Monitor**: a row of tabs. They become segments in the header.
+- **LLM Monitor**: built to this on 4 December 2026 (0.12.236), both its
+  drawings (`docs/llmviz.html`, `docs/llmstory.html`) redrawn first. Its
+  row of tabs is gone: Overview, Inside and Story are segments in the
+  header, at the left of ⋮, and ⋮ holds Page (the three, the one shown
+  ticked) and Token (Step Back, Step Forward, Follow the Model, with Left,
+  Right and End beside them), Shortcuts at its foot.
 - **Remote Terminal's sessions**: tabs (3.6).
 - **Music**: a now-playing band under the header. It moves to the bottom
   (3.6).
@@ -618,4 +626,5 @@ menu bar marked reversed (decision 2); Pewter's 16.32 marked removed.
 Comments in code, corrected with H2 when those files change anyway, so a
 comment alone does not run every suite: `pixelkit.lua:18` ("none of them
 draws with it today"; six do), `theme.lua:408` (a corner of 12; it is 10),
-`tracker.lua:839` (search "a press away"; it is always there).
+`tracker.lua:839` (search "a press away"; it is always there; corrected
+in 0.12.236).

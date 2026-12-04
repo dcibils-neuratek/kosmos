@@ -338,7 +338,9 @@ it as the basis for all UX". So:
   Mail. **Mail done in 0.12.234** (18.1139): search in the header, the
   tools in four groups folding into ⋮, ⋮ grouped; next, the IDE. **The
   IDE done in 0.12.235** (18.1140): its tool row in the header; next, LLM
-  Monitor.
+  Monitor. **LLM Monitor done in 0.12.236** (18.1141): its pages as
+  segments in the header, and ⋮; and Tracker's search before New Folder
+  (Packages' was already before ⋮); next, Music's band to the bottom.
 - **`x86-player` hears its tone a few hertz low**, 992 or 993 Hz for 997,
   run alone as well as in the gate, since at least 0.12.216 (`testing.md`
   18.1134). Something in Music's path drops or stretches samples, or the

@@ -52,7 +52,6 @@ local OPEN_STORY = (tostring(args or "")):find("%-%-story") ~= nil
 local keys = use("/Kosmos/Libraries/keys.lua")
 
 local W        = 1140
-local TABS_H   = 32
 local FAST_HZ  = 10                     -- Inside reads the ring ten times a second
 local TILE_H   = 92
 local GRAPH_H  = 130
@@ -219,7 +218,7 @@ end
 
 local M = measure()
 
-local win, err = ui.window{ title = "LLM Monitor", w = W, h = L.head + TABS_H + M.h,
+local win, err = ui.window{ title = "LLM Monitor", w = W, h = L.head + M.h,
                             x = 150, y = 100, header = true }
 
 if not win then
@@ -227,7 +226,40 @@ if not win then
   return
 end
 
-win:add(ui.header{ x = 0, y = 0, w = W, title = "LLM Monitor", title_bar = true })
+--
+-- The pages are segments in the header, at the left of the dots (`hig.md`
+-- 3.6 and 17; `docs/llmviz.html`, redrawn 4 December 2026), where a row of
+-- tabs under it had cost 32 pixels. `show_page` is made further down, once
+-- the pages are; the segments and the dots reach it through this local.
+--
+local show_page
+local step
+local pages = ui.segments{ items = { "Overview", "Inside", "Story" }, name = "Page",
+                           on_change = function(_, i) show_page(i) end }
+
+local dots = ui.dots(function()
+  local items = { { heading = true, text = "Page" } }
+
+  for i, word in ipairs(pages.items) do
+    items[#items + 1] = { text = word, mark = pages.on == i,
+                          on_choose = function() show_page(i) end }
+  end
+
+  local watching = pages.on ~= 1
+  items[#items + 1] = { heading = true, text = "Token" }
+  items[#items + 1] = { text = "Step Back", hint = "Left", disabled = not watching,
+                        on_choose = function() step(keys.LEFT) end }
+  items[#items + 1] = { text = "Step Forward", hint = "Right", disabled = not watching,
+                        on_choose = function() step(keys.RIGHT) end }
+  items[#items + 1] = { text = "Follow the Model", hint = "End", disabled = not watching,
+                        on_choose = function() step(keys.END) end }
+  items[#items + 1] = ui.shortcuts_foot()
+
+  return items
+end)
+
+win:add(ui.header{ x = 0, y = 0, w = W, title = "LLM Monitor", title_bar = true,
+                   right = { pages, dots } })
 
 --------------------------------------------------------------------------
 -- The page.
@@ -408,7 +440,7 @@ local function askers(g, x, y)
   end
 end
 
-local body = ui.view{ x = 0, y = L.head + TABS_H, w = W, h = M.h }
+local body = ui.view{ x = 0, y = L.head, w = W, h = M.h }
 
 function body:draw(g)
   local x = L.page_side
@@ -542,7 +574,7 @@ do
   IN.note = IN.stream + 24
 end
 
-local inside_view = ui.view{ x = 0, y = L.head + TABS_H, w = W, h = M.h, hidden = true }
+local inside_view = ui.view{ x = 0, y = L.head, w = W, h = M.h, hidden = true }
 
 local function token_strip(g, x, y, w, r, look_pos)
   local chip_h, gap, row_h = 20, 3, 24
@@ -841,7 +873,7 @@ win:add(inside_view)
 -- kept; while an answer runs the server is busy, and it is asked again.
 --------------------------------------------------------------------------
 
-local story_view = ui.view{ x = 0, y = L.head + TABS_H, w = W, h = M.h, hidden = true }
+local story_view = ui.view{ x = 0, y = L.head, w = W, h = M.h, hidden = true }
 local lenses, lens_order = {}, {}       -- by record seq: { layers } or { why }
 local story_layer = nil                 -- a row chosen, 1-based, or nil: where it arrives
 
@@ -1033,11 +1065,8 @@ end
 
 win:add(story_view)
 
-local tabs = ui.tabs{ x = 0, y = L.head, w = W,
-                      items = { { text = "Overview" }, { text = "Inside" }, { text = "Story" } } }
-
-local function show_page(i)
-  tabs.on = i
+function show_page(i)
+  pages.on = i
   body.hidden = i ~= 1
   inside_view.hidden = i ~= 2
   story_view.hidden = i ~= 3
@@ -1048,13 +1077,10 @@ local function show_page(i)
 end
 
 
-tabs.on_choose = function(_, i) show_page(i) end
-
-win:add(tabs)
-
 -- Left and Right step back and forward through what is held; End follows
--- the model again, and forgets a head chosen.
-win.on_key = function(_, c)
+-- the model again, and forgets a head chosen. The dots' Token rows are
+-- the same three.
+function step(c)
   if (inside_view.hidden and story_view.hidden) or #recs == 0 then return false end
 
   if c == keys.LEFT then
@@ -1072,6 +1098,8 @@ win.on_key = function(_, c)
   win.dirty = true
   return true
 end
+
+win.on_key = function(_, c) return step(c) end
 
 --------------------------------------------------------------------------
 -- The sampling, on the window kit's clock: Overview's every two seconds,

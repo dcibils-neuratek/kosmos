@@ -59,6 +59,11 @@ table.plain th { font-family: var(--display); font-weight: 600; }
 .views { margin-left: 8px; display: flex; border: 1px solid var(--w-line); border-radius: 7px; overflow: hidden; }
 .views span { padding: 2px 9px; color: var(--w-dim); }
 .views span.on { background: #e9edf6; color: var(--w-ink); }
+/* Search at the left of the tools, then New Folder, View and the dots last
+   (hig.md 3.5 and 17, decision 1; redrawn 4 December 2026). */
+.ib { width: 26px; height: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--w-dim); font-size: 16px; }
+.ib svg { width: 15px; height: 15px; }
+.views { margin-left: 0; }
 .search { margin-left: auto; width: 200px; border: 1px solid var(--w-line); border-radius: 7px; padding: 2px 10px; color: #9aa0a8; }
 .lights { display: flex; gap: 7px; margin-left: 10px; }
 .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
@@ -170,8 +175,10 @@ const SEL = 2;
 function chrome(view) {
   return `<div class="top"><div class="t">Files</div>
     <div class="bar"><span class="crumb">Music</span>
-      <span class="views"><span>Icons</span><span class="on">List</span></span>
       <span class="search">Search</span>
+      <span class="ib" title="New Folder"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h4l1.5 1.5H14v7.5H2z"/><path d="M8 8v3M6.5 9.5h3"/></svg></span>
+      <span class="views"><span>Icons</span><span class="on">List</span></span>
+      <span class="ib" title="Every command">&#8942;</span>
       <span class="lights"><i style="background:#3fbf4f"></i><i style="background:#f2b233"></i><i style="background:#ee5048"></i></span></div></div>
     <div class="side"><div>Home</div><div>Desktop</div><div>Documents</div><div>Downloads</div><div class="on">Music</div>
       <div>Photos</div><div>Movies</div><div>Trash</div><h6>Network</h6><div>Studio</div></div>

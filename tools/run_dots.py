@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 #  Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE.
-"""The three dots in twelve windows (`docs/dots.html`, `hig.md` 17).
+"""The three dots in twelve windows (`docs/dots.html`, `hig.md` 17), and LLM
+Monitor's, whose pages became segments beside them.
 
 The windows that had one header row and no menu each have ⋮ now. Their
 rows are published as `menu/more/<row>` (`window:controls`), so an
@@ -43,6 +44,7 @@ APPS = [
     ("Preferences", "", "Appearance"),
     ("Servers", "", "Start with the Machine"),
     ("GPU Fractal", "", "On the Processor"),
+    ("LLM Monitor", "", "Follow the Model"),
     ("Reader", "", "Open"),                 # last: its dots are pressed, and stay open
 ]
 

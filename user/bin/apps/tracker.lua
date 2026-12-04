@@ -829,33 +829,19 @@ function extract_zip(path)
 end
 
 --
--- The search box, top right, which is where every file manager puts it.
+-- The search box, always there, with the magnifier inside it - Finder's
+-- (`roadmap.md` 5zy). Diego, 24 September: "lets add search textbox as the
+-- screenshot to make search widely and easy in files". It had been a
+-- magnifier that turned the sidebar's head into a field, a press before
+-- every search and a field nobody sees until they know to ask for it.
 --
--- `follow` pins it to the right edge rather than the left, so widening the
--- window widens the gap between the buttons and the box instead of leaving
--- it stranded in the middle.
---
---
--- **The search box is a press away rather than always on screen.**
---
--- It was a field in the toolbar, which is where every file manager puts
--- one - and a field that is always there is a field that is always taking
--- room from the thing being searched. The magnifier swaps it for the place
--- button, which is the one control it can take the room from without
--- costing anything: you are either looking at where you are or typing what
--- you want.
+-- **It stands at the left of the tools**, before New Folder, View and ⋮,
+-- where search is in every window (`hig.md` 3.5 and 17, decision 1; it was
+-- at the far right, after ⋮, until 4 December 2026).
 --
 -- **The queries are untouched.** `kind:note` is Tracker's own idea and the
 -- thing it has that a file manager usually does not; simplifying a window
 -- is not a reason to lose a feature (`roadmap.md` 5zg).
---
---
--- **Always there, at the header's right, with the magnifier inside it** -
--- Finder's (`roadmap.md` 5zy). Diego, 24 September: "lets add search
--- textbox as the screenshot to make search widely and easy in files". It
--- was a magnifier that turned the sidebar's head into a field, which is a
--- press before every search and a field nobody sees until they know to
--- ask for it.
 --
 search = ui.field{ w = 200, text = "", hint = "Search", icon = "search" }
 
@@ -3410,7 +3396,7 @@ end
 header = ui.header{
   x = SIDE_W, y = 0, w = W - SIDE_W, title = "", edge = { 6, 8 },
   left = { back_button, forward_button, place_button },
-  right = { over, new_button, view_button, more_button, search },
+  right = { over, search, new_button, view_button, more_button },
 
   -- The title bar, when the look has none; its window from the start, so
   -- the place it says for View below already leaves room for the three.
@@ -3460,7 +3446,7 @@ if not backdrop then
   -- controls at the right: what a press moves the window by, when the
   -- header is the title bar.
   local band_l = place_button.x + place_button.w
-  local band_r = new_button.x
+  local band_r = search.x            -- the first control at the right
 
   print(("tracker: band at %d,%d"):format(SIDE_W + (band_l + band_r) // 2,
                                           L.head // 2))

@@ -47799,3 +47799,29 @@ Its drawing, `docs/ide.html`, was redrawn first.
   name and never the dots, and passed. `ui.dots` finds its window by
   walking up (`view:in_window`) now, and `x86-dots` presses Reader's dots
   and waits for the kit to say where the menu's Open is.
+
+## 18.1141 LLM Monitor's pages in its header, and Tracker's search moved
+
+`hig.md` 17, both drawn first: `docs/llmviz.html` and `docs/llmstory.html`
+for LLM Monitor, `docs/tracker-list.html` for Tracker.
+
+- **LLM Monitor's row of tabs is gone.** Overview, Inside and Story are
+  `ui.segments` in the header, at the left of ⋮, and the pages start under
+  the header, 32 pixels higher. ⋮ holds Page, the three with the one shown
+  ticked, and Token: Step Back, Step Forward and Follow the Model, which
+  are the Left, Right and End keys, now one function (`step`) both reach.
+  The rows are disabled on Overview, where the keys did nothing either. A
+  listing of the file's globals before and after is the same.
+- **`x86-dots` opens LLM Monitor** as the thirteenth window and reads
+  Follow the Model and Shortcuts among its dots' rows. `x86-llmmon` opens
+  its pages by their switches (`--inside`, `--story`) and needed nothing.
+- **Tracker's search stands before New Folder**, where search is in every
+  window, after ⋮ until now. Its comment said search was "a press away",
+  which stopped being true in September; corrected. **`x86-magnet` found
+  what the move broke**: Tracker says where its header's empty band is,
+  for a drag, and measured it as ending at New Folder, which search now
+  stands before - so the drag began on the search field and moved
+  nothing. The band ends at the first control on the right now.
+- **The 0.12.235 gate**: 163 of 166, and the three - `x86-ssh` (scp under
+  load), `x86-mail-10` (the Shift-Down flake) and `x86-usb-3` (QEMU's
+  sound starved, 110 ms) - passed alone.
