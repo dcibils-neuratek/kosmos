@@ -4785,6 +4785,24 @@ end
 -- Placed from its own width every time it is drawn, so a window that is
 -- resized keeps its controls in the corner without a `follow` of their own.
 --
+--
+-- **Between two groups of tools in a header** (`hig.md` 3.2): a one-pixel
+-- rule with room either side, which with the gap round it is the drawings'
+-- 12. Put in `right` between the groups; it goes when a group beside it
+-- folds away.
+--
+function ui.tool_gap()
+  local v = ui.view{ w = 5, h = 20 }
+
+  v.tool_gap = true
+
+  function v:draw(g)
+    g:fill(2, 0, 1, self.h, theme.line_soft)
+  end
+
+  return v
+end
+
 function ui.header(spec)
   --
   -- **The default `follow` goes in before the view is made**, because
@@ -4857,14 +4875,74 @@ function ui.header(spec)
       r = lx - L.head_edge
     end
 
-    for i = #self.right, 1, -1 do
-      local c = self.right[i]
+    --
+    -- **Tools that fold into the dots** (`hig.md` 3.3): when the subject
+    -- and the tools do not both fit, a control with `fold` is left out,
+    -- the highest `fold` first, until they do. Every one of them is in the
+    -- dots' menu already, so nothing becomes unreachable; and they come back
+    -- as the window widens, because this runs at every paint.
+    --
+    local function shown(c) return not c.hidden and not c.folded end
 
-      if not c.hidden then
-        r = r - c.w
-        c.x, c.y = r, centre(c)
-        r = r - L.head_gap
+    local function visible()
+      local out = {}
+
+      for _, c in ipairs(self.right) do
+        if shown(c) then
+          -- A group's gap with nothing on one side of it is no gap.
+          if not (c.tool_gap and (#out == 0 or out[#out].tool_gap)) then
+            out[#out + 1] = c
+          end
+        end
       end
+
+      while #out > 0 and out[#out].tool_gap do out[#out] = nil end
+
+      return out
+    end
+
+    local function width(list)
+      local n = 0
+
+      for _, c in ipairs(list) do n = n + c.w + L.head_gap end
+
+      return n
+    end
+
+    for _, c in ipairs(self.right) do c.folded = nil end
+
+    local title = tostring(self.title or "")
+    local need_left = self.title_x + (title ~= "" and gfx.measure(title, "title") + 8 or 0)
+                      + 40
+
+    while width(visible()) > r - need_left do
+      local worst = nil
+
+      for _, c in ipairs(self.right) do
+        if c.fold and shown(c) and (not worst or c.fold > worst.fold) then worst = c end
+      end
+
+      if not worst then break end
+
+      worst.folded = true
+    end
+
+    for _, c in ipairs(self.right) do
+      if not shown(c) then c.x = -1000 end
+    end
+
+    local list = visible()
+
+    for _, c in ipairs(self.right) do
+      if c.tool_gap then c.x = -1000 end
+    end
+
+    for i = #list, 1, -1 do
+      local c = list[i]
+
+      r = r - c.w
+      c.x, c.y = r, centre(c)
+      r = r - L.head_gap
     end
 
     self.room = r - L.head_edge
@@ -11453,20 +11531,14 @@ local MENU_ARROW = 12
 local MENU_ICON = 32
 
 --
--- Room on the left for the mark that says which of a set of choices is in
--- force - "as icons" against "as list", one of three icon sizes, which
--- column a listing is sorted on.
+-- **A mark says which of a set of choices is in force**, or that something
+-- is switched on - "as icons" against "as list", Check Spelling as You Type.
+-- A tick at the right of the row (`hig.md` 4.3; it was a diamond in a
+-- column on the left until the guidelines). **`mark = false` is not the
+-- same as no mark**, which is why it reads `~= nil`: an item that *can* be
+-- marked and is not still keeps the tick's room, so its shortcut does not
+-- move when the tick comes and goes.
 --
--- **`mark = false` is not the same as no mark**, and that is the whole of
--- why this reads `~= nil`. An item that *can* be marked and is not still
--- gives the menu its column, so the names line up and the mark appears
--- beside a row rather than shifting every row when it moves.
---
--- A diamond rather than a tick, because every one of these is a choice
--- among several rather than something switched on, and because it is five
--- rectangles where a tick would be a new verb in this file.
---
-local MENU_MARK = 12
 
 --
 -- **A word on the right of an item, dim** (`docs/rightclick.html`): what
@@ -11484,9 +11556,52 @@ local function menu_pictured(items)
   return false
 end
 
+local function menu_lined(items)
+  for _, it in ipairs(items) do
+    if it.line then return true end
+  end
+
+  return false
+end
+
 local function menu_marked(items)
   for _, it in ipairs(items) do
     if it.mark ~= nil then return true end
+  end
+
+  return false
+end
+
+--
+-- **The application menu's pieces** (`docs/hig.md` section 4, agreed 4
+-- December 2026). Diego: "apps just say 'i need a menu with these items,
+-- this icons, this shortcuts' and the ux maanger will draw them based on
+-- HIG". So an item describes itself and this draws it:
+--
+--   `line = "save"`    a line icon at 15 in a column of its own
+--   `tile = true`      one of up to three tiles across the top, its icon
+--                      above a short name
+--   `heading = true`   names the group under it; the group sits on a
+--                      faintly raised band
+--   `mark = true`      a tick at the right while it is on
+--   `value = fn`       a value changed in place: `less` and `more` are its
+--                      - and +, and pressing them leaves the menu open
+--   `foot = "left"`    in the footer: Help on the left, Settings on the
+--                      right, drawn as links in the accent
+--
+-- A menu with none of these lays out exactly as before, so nothing that
+-- presses a row by where it is moves.
+--
+local MENU_LINE   = 15    -- a line icon, and the column it sits in
+local MENU_LINE_W = 24
+local MENU_TILE_H = 58
+local MENU_FOOT_H = 30
+local MENU_STEP   = 26    -- a value's - and +, round
+local MENU_TICK_W = 20
+
+local function menu_new_style(items)
+  for _, it in ipairs(items) do
+    if it.tile or it.foot then return true end
   end
 
   return false
@@ -11497,33 +11612,98 @@ end
 -- row, separators included, so Tracker's `...` menu - eleven items, four
 -- separators - was fifteen rows tall, with bands of nothing between its
 -- groups. Diego, on the M700: "it shouldnt occupy all this vertical space".
--- The drawing, the height, the item under the pointer and where a submenu
--- opens all ask these, so no two of them can disagree about where an item
--- is.
 --
-local function menu_step(it, row)
-  return it.separator and row // 3 or row
-end
-
--- Where item `n` starts, below the menu's two pixels of edge.
-local function menu_item_y(items, row, n)
-  local y = 2
-
-  for i = 1, n - 1 do y = y + menu_step(items[i], row) end
-
-  return y
-end
-
--- Which item is at `y`: nil on the edges.
-local function menu_item_at(items, row, y)
-  local top = 2
+-- **Where everything is, worked out once a menu**: a list of lines, each a
+-- top, a height and the items in it with where each starts and how wide it
+-- is. Tiles share one line, and so does the footer; every other item is a
+-- line of its own. The drawing, the height, the item under the pointer and
+-- where a submenu opens all read this, so no two of them can disagree about
+-- where an item is.
+--
+local function menu_layout(items, row, w)
+  local fresh = menu_new_style(items)
+  local pad = fresh and MENU_PAD or 2
+  local lines, y = {}, pad
+  local tiles, foot = {}, {}
 
   for i, it in ipairs(items) do
-    local h = menu_step(it, row)
+    if it.tile then tiles[#tiles + 1] = i end
+    if it.foot then foot[#foot + 1] = i end
+  end
 
-    if y >= top and y < top + h then return i end
+  if #tiles > 0 then
+    local gap = 8
+    local tw = (w - pad * 2 - gap * (#tiles - 1)) // #tiles
+    local cells = {}
 
-    top = top + h
+    for k, i in ipairs(tiles) do
+      cells[k] = { i = i, x = pad + (k - 1) * (tw + gap), w = tw }
+    end
+
+    lines[#lines + 1] = { y = y, h = MENU_TILE_H, cells = cells, kind = "tiles" }
+    y = y + MENU_TILE_H + 8
+  end
+
+  for i, it in ipairs(items) do
+    if not it.tile and not it.foot then
+      local h = it.separator and row // 3 or row
+
+      if it.heading and fresh then h = row - 4 end
+
+      lines[#lines + 1] = { y = y, h = h, kind = it.separator and "sep"
+                            or (it.heading and "heading" or "row"),
+                            cells = { { i = i, x = 0, w = w } } }
+      y = y + h
+    end
+  end
+
+  if #foot > 0 then
+    local cells = {}
+
+    for _, i in ipairs(foot) do
+      local half = (w - pad * 2) // 2
+      local left = items[i].foot ~= "right"
+
+      cells[#cells + 1] = { i = i, x = left and pad or pad + half, w = half,
+                            right = not left }
+    end
+
+    y = y + 4
+    lines[#lines + 1] = { y = y, h = MENU_FOOT_H, cells = cells, kind = "foot" }
+    y = y + MENU_FOOT_H
+  end
+
+  return lines, y + pad
+end
+
+-- The line item `n` is in, and that cell.
+local function menu_find(lay, n)
+  for _, line in ipairs(lay) do
+    for _, c in ipairs(line.cells) do
+      if c.i == n then return line, c end
+    end
+  end
+
+  return nil
+end
+
+-- Where item `n` starts.
+local function menu_item_y(lay, n)
+  local line = menu_find(lay, n)
+
+  return line and line.y or 2
+end
+
+-- Which item is at `x`, `y`: nil on the edges and between tiles.
+local function menu_item_at(lay, x, y)
+  for _, line in ipairs(lay) do
+    if y >= line.y and y < line.y + line.h then
+      for _, c in ipairs(line.cells) do
+        if x >= c.x and x < c.x + c.w then return c.i end
+      end
+
+      return nil
+    end
   end
 
   return nil
@@ -11533,24 +11713,52 @@ local function menu_metrics(items)
   local widest = 0
   local deep = false
   local pictured = menu_pictured(items)
+  local valued = false
 
   for _, it in ipairs(items) do
-    -- Measured, not counted. A character count is a width only while every
-    -- glyph is the same width, and the interface font need not be.
-    local n = gfx.measure(tostring(it.text or ""))
-              + (it.hint and gfx.measure(tostring(it.hint)) + MENU_HINT_GAP or 0)
+    if not it.tile and not it.foot then
+      -- Measured, not counted. A character count is a width only while every
+      -- glyph is the same width, and the interface font need not be.
+      local n = gfx.measure(tostring(it.text or ""))
+                + (it.hint and gfx.measure(tostring(it.hint)) + MENU_HINT_GAP or 0)
 
-    if n > widest then widest = n end
-    if it.submenu then deep = true end
+      if it.value then
+        n = n + MENU_STEP * 2 + 52 + MENU_HINT_GAP
+        valued = true
+      end
+
+      if n > widest then widest = n end
+      if it.submenu then deep = true end
+    end
   end
 
   -- A row of the fixed layout, or tall enough for its 32-pixel icon.
   local row = pictured and math.max(ROW, MENU_ICON + 4) or ROW
 
-  return widest + MENU_PAD * 2 + 12 + (deep and MENU_ARROW or 0)
-                + (pictured and MENU_ICON + 6 or 0)
-                + (menu_marked(items) and MENU_MARK or 0),
-         menu_item_y(items, row, #items + 1) + 2, row
+  local w = widest + MENU_PAD * 2 + 12 + (deep and MENU_ARROW or 0)
+            + (pictured and MENU_ICON + 6 or 0)
+            + (menu_lined(items) and MENU_LINE_W or 0)
+            + (menu_marked(items) and MENU_TICK_W or 0)
+
+  -- Tiles want room for three names across, and a footer for two links.
+  if menu_new_style(items) then w = math.max(w, 300) end
+
+  local lay, h = menu_layout(items, row, w)
+
+  return w, h, row, lay
+end
+
+-- A value's - and +, at the right of its row: where each is.
+local function menu_steppers(m, y)
+  local plus_x = m.w - MENU_PAD - 4 - MENU_STEP
+  local minus_x = plus_x - 52 - MENU_STEP
+
+  return minus_x, plus_x, y + (m.row - MENU_STEP) // 2
+end
+
+-- The band a group sits on: the menu's ground a little toward its text.
+local function menu_band()
+  return theme.mix(theme.raised, theme.text, 60)
 end
 
 --
@@ -11596,84 +11804,196 @@ function window:paint_menu(m)
     g:raised(0, 0, m.w, m.h, "raised")
   end
 
-  local marks  = menu_marked(m.items)
-  local mark_w = marks and MENU_MARK or 0
-  local text_x = MENU_PAD + 4 + mark_w
+  local lined  = menu_lined(m.items)
+  local text_x = MENU_PAD + 4
                  + (menu_pictured(m.items) and MENU_ICON + 6 or 0)
+                 + (lined and MENU_LINE_W or 0)
 
-  for i, it in ipairs(m.items) do
-    local y = menu_item_y(m.items, m.row, i)
+  --
+  -- **The bands groups sit on** (`hig.md` 4.2): from a heading's next row to
+  -- the row before the next heading, separator or the footer.
+  --
+  local band_from = nil
 
-    if it.separator then
-      g:groove(MENU_PAD, y + (menu_step(it, m.row) - 2) // 2,
-               m.w - MENU_PAD * 2, 2)
-    else
-      -- A greyed item is drawn and never lit: it is there to say the thing
-      -- exists and is not ready, which a missing item cannot say.
-      local hot = (i == m.hot) and not it.disabled
-      local bg  = hot and theme.accent or (not glass and theme.raised) or nil
+  local function band_to(last)
+    if band_from and last and last.y + last.h > band_from then
+      g:fill_round(MENU_PAD - 4, band_from - 2, m.w - (MENU_PAD - 4) * 2,
+                   last.y + last.h - band_from + 4, menu_band(), 8)
+    end
 
-      if hot then g:fill(2, y, m.w - 4, m.row, "accent") end
+    band_from = nil
+  end
 
-      --
-      -- The mark, when this item is the one in force. Seven stacked rows,
-      -- widest in the middle, which is a diamond at this size and is built
-      -- the same way as the submenu arrow below.
-      --
-      if it.mark then
-        local ink = hot and theme.text_on or theme.text
-        local my = y + (m.row - 7) // 2
+  local prev = nil
 
-        for k = 0, 6 do
-          local run = 7 - 2 * math.abs(k - 3)
+  for _, line in ipairs(m.lay) do
+    if line.kind == "heading" then
+      band_to(prev)
+      band_from = line.y + line.h
+    elseif line.kind ~= "row" then
+      band_to(prev)
+    end
 
-          g:fill(MENU_PAD + 2 + (7 - run) // 2, my + k, run, 1, ink)
+    prev = line
+  end
+
+  band_to(prev)
+
+  local function ink_of(it, hot)
+    if it.disabled or (it.install == "offered" and not hot) then
+      return theme.text_dim
+    end
+
+    return hot and theme.text_on or theme.text
+  end
+
+  for _, line in ipairs(m.lay) do
+    for _, c in ipairs(line.cells) do
+      local i, it, y = c.i, m.items[c.i], line.y
+      local hot = (i == m.hot) and not it.disabled and not it.heading
+                  and not it.value
+
+      if line.kind == "sep" then
+        g:groove(MENU_PAD, y + (line.h - 2) // 2, m.w - MENU_PAD * 2, 2)
+
+      elseif line.kind == "tiles" then
+        --
+        -- A tile: a rounded outline, its icon in the accent above a short
+        -- name; lit like a row when the pointer is on it.
+        --
+        if hot then
+          g:fill_round(c.x, y, c.w, line.h, "accent", 10)
+        else
+          g:frame_round(c.x, y, c.w, line.h, theme.line_soft, 10)
         end
-      end
 
-      if it.icon then
-        local ix, iy = MENU_PAD + 2 + mark_w, y + (m.row - MENU_ICON) // 2
+        local name = tostring(it.text or "")
+        local nh = gfx.height()
+        local top = y + (line.h - MENU_LINE - 6 - nh) // 2
 
-        g:icon(ix, iy, it.icon .. ".png", MENU_ICON,
-               it.install == "offered" and ui.OFFERED_FADE or nil)
+        if it.line then
+          g:line_icon(c.x + (c.w - MENU_LINE) // 2, top, it.line,
+                      hot and theme.text_on or theme.accent, MENU_LINE)
+        end
 
-        -- Not quite here: offered by the package server, or made for
-        -- another Kosmos (`gc:install_mark`; `docs/packages.md` P6).
-        if it.install then g:install_mark(ix, iy, MENU_ICON, it.install) end
-      end
+        g:text(c.x + (c.w - gfx.measure(name)) // 2, top + MENU_LINE + 6, name,
+               ink_of(it, hot), nil)
 
-      -- A heading names the rows under it, as a menu bar's title does in a
-      -- menu that has none: at the edge, dim, and never lit or chosen.
-      g:text(it.heading and MENU_PAD + 4 or text_x, y + centred(m.row), tostring(it.text or ""),
-             (it.disabled or it.heading or (it.install == "offered" and not hot)) and theme.text_dim
-             or (hot and theme.text_on or theme.text), bg)
+      elseif line.kind == "foot" then
+        local name = tostring(it.text or "")
+        local wd = gfx.measure(name) + (it.line and MENU_LINE + 6 or 0)
+        local x0 = c.right and (c.x + c.w - wd - 4) or (c.x + 4)
 
-      if it.hint then
-        local hint = tostring(it.hint)
-        local hx = m.w - MENU_PAD - 4 - gfx.measure(hint)
-                   - (it.submenu and MENU_ARROW or 0)
+        if hot then
+          g:fill_round(x0 - 6, y + 2, wd + 12, line.h - 4, theme.line_soft, 6)
+        end
 
-        g:text(hx, y + centred(m.row), hint,
-               (hot and not it.disabled) and theme.text_on or theme.text_dim,
-               bg)
-      end
+        if it.line then
+          g:line_icon(x0, y + (line.h - MENU_LINE) // 2, it.line, theme.accent, MENU_LINE)
+          x0 = x0 + MENU_LINE + 6
+        end
 
-      --
-      -- The submenu marker, built out of fills because there is no line and
-      -- no triangle a window can draw. Five stacked rows, widest in the
-      -- middle: at this size that reads as an arrow and costs five
-      -- rectangles, where a real triangle would cost a new op in the
-      -- compositor and a new verb in this file.
-      --
-      if it.submenu then
-        local ax = m.w - MENU_ARROW - 4
-        local ay = y + (m.row - 5) // 2
-        local ink = hot and theme.text_on or theme.text
+        g:text(x0, y + centred(line.h), name,
+               it.disabled and theme.text_dim or theme.accent, nil)
 
-        for k = 0, 4 do
-          local run = 3 - math.abs(k - 2)
+      else
+        -- A greyed item is drawn and never lit: it is there to say the thing
+        -- exists and is not ready, which a missing item cannot say.
+        local bg = hot and theme.accent or nil
 
-          if run > 0 then g:fill(ax, ay + k, run, 1, ink) end
+        if hot then g:fill_round(MENU_PAD - 2, y, m.w - (MENU_PAD - 2) * 2, line.h, "accent", 7) end
+
+        if it.icon then
+          local ix, iy = MENU_PAD + 2, y + (m.row - MENU_ICON) // 2
+
+          g:icon(ix, iy, it.icon .. ".png", MENU_ICON,
+                 it.install == "offered" and ui.OFFERED_FADE or nil)
+
+          -- Not quite here: offered by the package server, or made for
+          -- another Kosmos (`gc:install_mark`; `docs/packages.md` P6).
+          if it.install then g:install_mark(ix, iy, MENU_ICON, it.install) end
+        end
+
+        if it.line then
+          g:line_icon(text_x - MENU_LINE_W, y + (line.h - MENU_LINE) // 2, it.line,
+                      hot and theme.text_on or theme.text_dim, MENU_LINE)
+        end
+
+        --
+        -- A heading names the rows under it: a plain word in the text
+        -- colour, at the edge, never lit or chosen (`hig.md` 4.2).
+        --
+        if it.heading then
+          g:text(MENU_PAD + 4, y + centred(line.h), tostring(it.text or ""),
+                 theme.text, nil, "heading")
+        else
+          g:text(text_x, y + centred(line.h), tostring(it.text or ""),
+                 ink_of(it, hot), nil)
+        end
+
+        local right = m.w - MENU_PAD - 4
+
+        --
+        -- The tick, while it is on (`hig.md` 4.3): the last thing on the
+        -- right, in the accent - or the lit row's ink, where the accent is
+        -- the ground.
+        --
+        if it.mark then
+          g:line_icon(right - MENU_LINE, y + (line.h - MENU_LINE) // 2, "check",
+                      hot and theme.text_on or theme.accent, MENU_LINE)
+        end
+
+        if it.mark ~= nil then right = right - MENU_TICK_W end
+
+        if it.hint then
+          local hint = tostring(it.hint)
+          local hx = right - gfx.measure(hint) - (it.submenu and MENU_ARROW or 0)
+
+          g:text(hx, y + centred(line.h), hint,
+                 (hot and not it.disabled) and theme.text_on or theme.text_dim,
+                 bg)
+        end
+
+        --
+        -- **A value, changed in place**: its - and +, round, with what it is
+        -- between them, and pressing them leaves the menu open.
+        --
+        if it.value then
+          local mx, px, sy = menu_steppers(m, y)
+          local v = tostring((type(it.value) == "function" and it.value()) or it.value)
+          local on = m.step_hot
+
+          for k, sx in ipairs({ mx, px }) do
+            local lit = on and on.i == i and on.k == k
+
+            g:fill_round(sx, sy, MENU_STEP, MENU_STEP,
+                         theme.mix(theme.raised, theme.text, lit and 260 or 140),
+                         MENU_STEP // 2)
+            g:line_icon(sx + (MENU_STEP - MENU_LINE) // 2, sy + (MENU_STEP - MENU_LINE) // 2,
+                        k == 1 and "minus" or "plus", theme.text, MENU_LINE)
+          end
+
+          g:text(mx + MENU_STEP + (52 - gfx.measure(v)) // 2, y + centred(line.h), v,
+                 theme.text, nil)
+        end
+
+        --
+        -- The submenu marker, built out of fills because there is no line and
+        -- no triangle a window can draw. Five stacked rows, widest in the
+        -- middle: at this size that reads as an arrow and costs five
+        -- rectangles, where a real triangle would cost a new op in the
+        -- compositor and a new verb in this file.
+        --
+        if it.submenu then
+          local ax = m.w - MENU_ARROW - 4
+          local ay = y + (m.row - 5) // 2
+          local ink = hot and theme.text_on or theme.text
+
+          for k = 0, 4 do
+            local run = 3 - math.abs(k - 2)
+
+            if run > 0 then g:fill(ax, ay + k, run, 1, ink) end
+          end
         end
       end
     end
@@ -11706,7 +12026,7 @@ end
 -- only that something above it in the stack is still open.
 --
 function window:push_menu(x, y, items, above)
-  local w, h, row = menu_metrics(items)
+  local w, h, row, lay = menu_metrics(items)
 
   if above then y = y - h end
 
@@ -11734,12 +12054,17 @@ function window:push_menu(x, y, items, above)
   -- window manager pulls a menu back onto the screen and says so in the
   -- reply. A caller that did not read this could not place a submenu beside
   -- its parent.
-  local m = { handle = reply.window, items = items, row = row,
+  local m = { handle = reply.window, items = items, row = row, lay = lay,
               x = reply.x, y = reply.y, w = reply.w, h = reply.h,
               hot = nil, region = region, cap = cap, pct = pct }
 
   self.menus[#self.menus + 1] = m
   self:paint_menu(m)
+
+  -- Every menu says where it landed and how wide it is, a context menu or a
+  -- submenu as much as one under the dots: the tick is at its right edge
+  -- (`hig.md` 4.3), and a suite reading it has to know where that is.
+  print(("ui: menu placed %d wide at %d,%d"):format(m.w, m.x, m.y))
 
   return m
 end
@@ -12225,7 +12550,8 @@ function window:open_menu(x, y, items, above)
 
   -- And how high its rows are, so a suite can press one by where it is.
   if m and m.row then
-    print(("ui: %s's menu, rows of %d"):format(tostring(self.title), m.row))
+    print(("ui: %s's menu, rows of %d, %d wide at %d,%d"):format(
+          tostring(self.title), m.row, m.w, m.x, m.y))
   end
 
   if m and from then
@@ -12237,6 +12563,129 @@ function window:open_menu(x, y, items, above)
   end
 
   return m
+end
+
+--
+-- **The application menu, under its dots** (`hig.md` 4.1): the panel's
+-- right edge lined up with the button's, just below the header. What an
+-- application says is the button and the items; where the panel goes is
+-- the kit's, so it is the same in every window.
+--
+function window:open_app_menu(button, items)
+  local bx, by = button:in_window()
+  local w = menu_metrics(items)
+  local L = ui.layout
+
+  return self:open_menu(self.origin_x + math.max(0, bx + button.w - w),
+                        self.origin_y + math.max(by + button.h + 4, L.head), items)
+end
+
+--
+-- **A submenu, beside its row**: to the right, overlapping by the border so
+-- the two read as one shape - or, when the window manager had to pull it
+-- back onto the screen because there was no room there, to the left
+-- (`hig.md` 4.4). An application menu sits at the window's right edge, so
+-- its submenus usually open to the left.
+--
+function window:open_submenu(m, row)
+  local item = m.items[row]
+  local y = m.y + menu_item_y(m.lay, row)
+  local want = m.x + m.w - 2
+  local sub = self:push_menu(want, y, item.submenu)
+
+  if sub and sub.x < want - 2 then
+    self:close_menus(#self.menus)
+    sub = self:push_menu(math.max(0, m.x - sub.w + 2), y, item.submenu)
+  end
+
+  return sub
+end
+
+--
+-- **A menu from the keyboard** (`hig.md` 4.5): the arrows move the light
+-- through the deepest menu open, Right goes into a submenu and Left comes
+-- out of one, Return chooses and Escape closes. A key that is none of
+-- these is the window's, as though no menu were open.
+--
+local function menu_choosable(it)
+  return it and not it.separator and not it.heading and not it.disabled
+end
+
+function window:menu_key(c)
+  local depth = #self.menus
+  local m = self.menus[depth]
+
+  if not m then return false end
+
+  local key = keys.parts(c)
+
+  if key == 27 then
+    if depth > 1 then self:close_menus(depth) else self:close_menus() end
+    return true
+  end
+
+  if c == keys.UP or c == keys.DOWN then
+    local n, step = #m.items, (c == keys.DOWN) and 1 or -1
+    local i = m.hot or (step == 1 and 0 or n + 1)
+
+    for _ = 1, n do
+      i = i + step
+      if i < 1 then i = n elseif i > n then i = 1 end
+      if menu_choosable(m.items[i]) then break end
+    end
+
+    if menu_choosable(m.items[i]) then
+      m.hot = i
+      self:paint_menu(m)
+    end
+
+    return true
+  end
+
+  local item = m.hot and m.items[m.hot]
+
+  if c == keys.RIGHT then
+    if item and item.submenu then
+      local sub = self:open_submenu(m, m.hot)
+
+      if sub then
+        for i, it in ipairs(sub.items) do
+          if menu_choosable(it) then sub.hot = i break end
+        end
+
+        self:paint_menu(sub)
+      end
+    elseif item and item.value and item.more then
+      pcall(item.more, item)
+      self:paint_menu(m)
+    end
+
+    return true
+  end
+
+  if c == keys.LEFT then
+    if item and item.value and item.less then
+      pcall(item.less, item)
+      self:paint_menu(m)
+    elseif depth > 1 then
+      self:close_menus(depth)
+    end
+
+    return true
+  end
+
+  if key == 10 or key == 13 then
+    if item and item.submenu then return self:menu_key(keys.RIGHT) end
+    if not menu_choosable(item) or item.value then return true end
+
+    self:close_menus()
+
+    if item.on_choose then pcall(item.on_choose, item) end
+
+    return true
+  end
+
+  return false
 end
 
 --
@@ -12258,10 +12707,10 @@ function window:menu_mouse(ev)
 
   local row, inside = nil, false
 
-  if ev.x >= 0 and ev.x < m.w then
-    local i = menu_item_at(m.items, m.row, ev.y)
+  if ev.x >= 0 and ev.x < m.w and ev.y >= 0 and ev.y < m.h then
+    local i = menu_item_at(m.lay, ev.x, ev.y)
 
-    inside = i ~= nil
+    inside = true
 
     if i and not m.items[i].separator and not m.items[i].heading then
       row = i
@@ -12290,6 +12739,44 @@ function window:menu_mouse(ev)
     end
 
     return true
+  end
+
+  --
+  -- **A value's - and +** (`hig.md` 4.4): pressed, the value moves and the
+  -- menu stays, so Zoom can be stepped three times without opening it three
+  -- times. Which one the pointer is on is drawn lit.
+  --
+  if item and item.value then
+    local mx, px, sy = menu_steppers(m, menu_item_y(m.lay, row))
+    local k = nil
+
+    if ev.y >= sy and ev.y < sy + MENU_STEP then
+      if ev.x >= mx and ev.x < mx + MENU_STEP then k = 1
+      elseif ev.x >= px and ev.x < px + MENU_STEP then k = 2 end
+    end
+
+    local was = m.step_hot
+
+    m.step_hot = k and { i = row, k = k } or nil
+
+    if ev.action == "release" then
+      local fn = k == 1 and item.less or (k == 2 and item.more) or nil
+
+      if fn then pcall(fn, item) end
+
+      self:paint_menu(m)
+      return true
+    end
+
+    if m.hot ~= row or (was and was.k) ~= k then
+      m.hot = row
+      self:close_menus(at + 1)
+      self:paint_menu(m)
+    end
+
+    return true
+  elseif m.step_hot then
+    m.step_hot = nil
   end
 
   if ev.action == "release" then
@@ -12324,10 +12811,7 @@ function window:menu_mouse(ev)
   self:paint_menu(m)
 
   if item and item.submenu then
-    -- Beside the parent and level with the row, overlapping by the border
-    -- so the two read as one shape rather than two windows.
-    self:push_menu(m.x + m.w - 2, m.y + menu_item_y(m.items, m.row, row),
-                   item.submenu)
+    self:open_submenu(m, row)
   end
 
   return true
@@ -12972,6 +13456,14 @@ function window:run()
         -- itself and the byte that disproved it.
         local a, b = decode_key(ev.code)
 
+        -- An open menu has the keys first (`hig.md` 4.5).
+        if a and #self.menus > 0 and self:menu_key(a) then
+          changed, a = true, nil
+        end
+        if b and #self.menus > 0 and self:menu_key(b) then
+          changed, b = true, nil
+        end
+
         if a and dispatch(self, a) then changed = true end
         if b and dispatch(self, b) then changed = true end
       elseif EDITS[ev.type] then
@@ -13008,6 +13500,12 @@ function window:run()
     -- sequence, and is the key itself (`keys.lua`).
     do
       local held = decode_key(nil)
+
+      -- An open menu has it first, as it has every other key: a lone
+      -- Escape is resolved only here, and it is the key that closes one.
+      if held and #self.menus > 0 and self:menu_key(held) then
+        changed, held = true, nil
+      end
 
       if held and dispatch(self, held) then changed = true end
     end

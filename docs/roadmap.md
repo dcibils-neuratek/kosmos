@@ -316,6 +316,13 @@ it as the basis for all UX". So:
   standard piece drawn by the kit and the window manager from what the
   application describes, and only content with a UX of its own (a map, a
   game, Groove's pads) drawn by the application (`hig.md` 1.1).
+  **First half built in 0.12.226** (`testing.md` 18.1131): tiles, headings
+  and bands, line icons, the tick at the right, values with − and +,
+  submenus, a footer, the keyboard, `open_app_menu` under the dots, and the
+  header's folding and tool groups. Left: tabs in the header row
+  (decision 3), Alt-F and F10 opening the dots, `pk.header`'s groups and a
+  menu path for direct windows, and `pk.menu` and `inspector.lua`'s menus
+  removed.
 - **H3 every application held to it**, one at a time, each window put
   beside the guidelines and every difference built or written down as
   Diego's decision; Write first, whose File, View, Export and Zoom go into

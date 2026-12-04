@@ -2334,3 +2334,53 @@ review is `docs/uireview.md`; these are its rules, agreed the same day.
 8. **Show only what works.** No disabled items for what is not built. An
    empty state is a short title and one button. Measurements stay off
    screen except in the applications that are about them.
+
+## 16.34 The application menu's pieces, described and drawn by the kit
+
+`hig.md` section 4, agreed 4 December 2026. Diego: "apps just say 'i need a
+menu with these items, this icons, this shortcuts' and the ux maanger will
+draw them based on HIG". So an item describes itself, `window:open_menu`
+draws it, and no application draws a menu of its own:
+
+```
+{ tile = true, text = "Save", line = "save", on_choose = fn }  -- across the top
+{ heading = true, text = "Document" }                          -- a group's name
+{ text = "Save As...", line = "saveas", hint = "Shift-Ctrl-S", on_choose = fn }
+{ text = "Page Thumbnails", line = "thumbs", mark = true }     -- a tick at the right
+{ text = "Export", line = "export", submenu = { ... } }
+{ text = "Zoom", line = "zoom", value = fn, less = fn, more = fn }
+{ foot = "left", text = "Help", line = "help", on_choose = fn }
+```
+
+- **`window:open_app_menu(button, items)`** opens it under the dots, its
+  right edge lined up with the button's (4.1). Where the panel goes is the
+  kit's, so it is the same in every window.
+- **Lines, worked out once a menu** (`menu_layout`): tiles share one line,
+  the footer another, every other item is a line of its own. The drawing,
+  the height, the item under the pointer and where a submenu opens all read
+  the same list.
+- **A menu with no tiles and no footer lays out as it always did**, two
+  pixels from the top and its separators a third of a row, so every suite
+  that presses a row by where it is still lands on it. A menu with either
+  has the guidelines' padding of 8 round it.
+- **Groups sit on a band** from a heading to the next heading, separator or
+  the footer: the menu's ground a little toward its text, so it is right in
+  every look.
+- **The tick replaced the diamond**: a `check` line icon at the right in the
+  accent, or in the lit row's ink. `mark = false` keeps its room.
+- **A value's - and +** are pressed in place and leave the menu open; Left
+  and Right step it from the keyboard.
+- **A submenu opens to the right**, and to the left when the window manager
+  had to pull it back onto the screen - which is where an application
+  menu's usually go, its panel being at the window's right edge.
+- **The keyboard** (`window:menu_key`): an open menu has the keys first.
+  The arrows move the light through the deepest menu, Right goes in, Left
+  comes out, Return chooses, Escape closes.
+- **The header's tools fold** (`hig.md` 3.3): a control in `right` with
+  `fold = n` is left out, the highest first, when the subject and the
+  controls do not both fit, and comes back as the window widens;
+  `ui.tool_gap()` between two groups is the drawings' 12 with a rule, and
+  goes when a group beside it folds away.
+
+The gallery's dots open one of each, and `x86-display-1`'s widgets phase
+presses them (`check_app_menu` in `tools/run_screenshot.py`).

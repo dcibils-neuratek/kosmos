@@ -2220,6 +2220,83 @@ def gallery_layout(guest, mark, seconds=30):
                   + guest.seen[mark:][-800:])
 
 
+def check_app_menu(guest, width, height, mark):
+    """The application menu as the guidelines draw it (`docs/hig.md` section
+    4, agreed 4 December 2026), on the gallery, whose dots open one of each
+    of its pieces: tiles, a group under a heading, a tick, a submenu, a value
+    stepped in place, a footer.
+
+    - It opens under the dots, its rows 32 and its panel at least 300 wide.
+    - Level's + steps the value twice with the menu staying open between:
+      a value changes in place (4.4).
+    - The arrows and Return choose from the keyboard (4.5): Down twice from
+      nothing lit is the second tile, First, which selects the list's first
+      row and says so.
+
+    The gallery sits at 60,90 under the harness's window manager.
+    """
+    m = re.search(r"gallery: dots at (\d+),(\d+)", guest.seen[mark:])
+
+    if not m:
+        raise Failure("the gallery never said where its dots are.")
+
+    dx, dy = 60 + int(m.group(1)), 90 + int(m.group(2))
+
+    def click(x, y):
+        guest.mouse_to(*_to_tablet(x, y, width, height))
+        time.sleep(0.3)
+        guest.mouse_button(True)
+        time.sleep(0.15)
+        guest.mouse_button(False)
+
+    at = len(guest.seen)
+    click(dx, dy)
+    menu = guest.wait_for_line("ui: gallery's menu, rows of ", "the application menu", at)
+    m = re.match(r"(\d+), (\d+) wide at (-?\d+),(-?\d+)", menu)
+
+    if not m or int(m.group(1)) != 32 or int(m.group(2)) < 300:
+        raise Failure("the gallery's dots opened no menu of 32-pixel rows at "
+                      f"least 300 wide: it said {menu!r}. `hig.md` 4.3.")
+
+    _, mw, mx, my = (int(g) for g in m.groups())
+
+    #
+    # Level is the fourth row of the group under Controls: below the tiles
+    # (8 of padding, 58, 8) and the heading (28), each row 32. Its + is the
+    # last thing on the right, 26 round, `MENU_PAD + 4` in from the edge.
+    #
+    level_y = my + 8 + 58 + 8 + 28 + 32 * 3 + 16
+    plus_x = mx + mw - 12 - 13
+
+    for want in (70, 80):
+        at = len(guest.seen)
+        click(plus_x, level_y)
+        guest.wait_for_line("gallery: level %d" % want,
+                            "Level's + stepping to %d with the menu open" % want, at)
+
+    #
+    # From the keyboard: Escape closes it, and the dots open it again with
+    # nothing lit - the pointer is on the dots, not in the menu - so Down,
+    # Down, Return is the second tile. Left open after the + it would start
+    # from Level, and two Downs from there are the footer's Preferences.
+    #
+    guest.sendkey("esc")
+    time.sleep(0.5)
+    at = len(guest.seen)
+    click(dx, dy)
+    guest.wait_for_line("ui: gallery's menu, rows of ", "the menu opened again", at)
+    at = len(guest.seen)
+    guest.sendkey("down")
+    time.sleep(0.3)
+    guest.sendkey("down")
+    time.sleep(0.3)
+    guest.sendkey("ret")
+    guest.wait_for_line("gallery: said Chose Threads",
+                        "First chosen from the keyboard", at)
+
+    return 3
+
+
 def check_widgets(guest):
     """The UI kit, driven from the keyboard.
 
@@ -2239,6 +2316,7 @@ def check_widgets(guest):
     Before the window-drag phase, which needs the desktop to itself.
     """
     mark = len(guest.seen)
+    mark_gallery = mark
     guest.type("wm gallery")
     started(guest)
     laid = gallery_layout(guest, mark)
@@ -2394,6 +2472,8 @@ def check_widgets(guest):
             f"rather than 2 ({bar_before} then {after})."
         )
 
+    menu_checks = check_app_menu(guest, width, height, mark_gallery)
+
     # Hand the screen back, or the next phase types its command at a shell
     # that is still blocked waiting for this window manager to finish.
     mark = len(guest.seen)
@@ -2425,7 +2505,7 @@ def check_widgets(guest):
             + guest.seen[max(0, mark - 1500):mark]
         )
 
-    return 2
+    return 2 + menu_checks
 
 
 # The focused window's tab, 0xffc700.
@@ -10108,13 +10188,28 @@ def check_icon_sizes(guest):
     #
     # **Which row is marked, which is which size is in force.**
     #
-    # The mark is a diamond in a column of its own on the left of every row -
-    # `MENU_MARK` in `ui.lua`, 12 wide, the shape drawn from `MENU_PAD + 2`.
-    # What is between it and the text is the menu's own background, and that
-    # is what "ink" means here: the menu is not the desktop's colour, so the
-    # test the rest of this phase uses would count every pixel of it.
+    # The mark is a tick at the right of its row (`hig.md` 4.3; a diamond on
+    # the left until 4 December 2026): a 15-pixel line icon ending
+    # `MENU_PAD + 4` in from the menu's right edge, which is read from the
+    # line `ui.lua` prints as the menu opens. What is around it is the menu's
+    # own background, and that is what "ink" means here: the menu is not the
+    # desktop's colour, so the test the rest of this phase uses would count
+    # every pixel of it.
     #
+    def menu_placed():
+        found = re.findall(r"ui: menu placed (\d+) wide at (-?\d+),(-?\d+)",
+                           guest.seen)
+        return tuple(int(v) for v in found[-1]) if found else None
+
     def marked_rows(w, pixels, ox, oy, rows, skip=()):
+        # Where the menu really is, as it said when it opened: the window
+        # manager may have moved it to keep it on the screen.
+        placed = menu_placed()
+        mw = 200
+
+        if placed:
+            mw, ox, oy = placed
+
         #
         # `skip` names the menu's separators. A groove is drawn from
         # `MENU_PAD` to the far side, which crosses the mark's column - so a
@@ -10122,7 +10217,9 @@ def check_icon_sizes(guest):
         # separators is clearer here than teaching this to tell a diamond
         # from a line eight pixels wide.
         #
-        o = ((oy + 2 + MENU_ROW // 2) * w + ox + 20) * 3
+        # The ground beside the first row's tick, past it towards the edge,
+        # where no row draws anything: the text starts at the left now.
+        o = ((oy + 2 + MENU_ROW // 2) * w + ox + mw - 4) * 3
         background = tuple(pixels[o:o + 3])
         out = []
 
@@ -10135,14 +10232,16 @@ def check_icon_sizes(guest):
             top = oy + 2 + (row - 1 - above) * MENU_ROW + above * MENU_SEP
             ink = 0
 
-            for yy in range(top + 6, top + 18):
-                for xx in range(ox + 10, ox + 18):
+            for yy in range(top + 9, top + 23):
+                for xx in range(ox + mw - 27, ox + mw - 5):
                     at = (yy * w + xx) * 3
 
                     if tuple(pixels[at:at + 3]) != background:
                         ink += 1
 
-            if ink > 8:
+            # A tick is more ink than a submenu's arrow, which is nine pixels
+            # in the same column (`paint_menu`).
+            if ink > 14:
                 out.append(row)
 
         return out

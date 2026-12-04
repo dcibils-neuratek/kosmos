@@ -47504,3 +47504,38 @@ machine nobody had set up was a machine nobody could use.
 - **Held by** `x86-lock` (20 checks; the first now that a fresh boot shows
   no sheet and no lock), `x86-lockpage` (25), `x86-autologin` (13),
   `x86-ssh` (16) and `x86-remoteterm` (79): 5 suites, 225 s.
+
+## 18.1131 The application menu, described by the app and drawn by the kit
+
+The Human Interface Guidelines, agreed 4 December 2026, put every
+application's commands behind the three dots and have the kit draw the
+menu from what the application lists (`hig.md` 4, `ui.md` 16.34). This is
+H2's first half: the pieces of that menu, in `ui.lua`.
+
+- **What an application can list.** Tiles for the three commands that
+  stand out (`tile = true`), headings with a band under the rows they head,
+  rows with a line icon and a tick at the right where the old diamond was
+  on the left, a value with − and + that steps it and keeps the menu open
+  (`value`, `less`, `more`), submenus that open on the side with room, and
+  a footer of links (`foot`). A menu with neither tiles nor a footer keeps
+  the old layout, so the suites that press rows by position still find
+  them.
+- **The keyboard.** An open menu has the keys first: Up and Down skip what
+  cannot be chosen, Right opens a submenu or steps a value up, Left steps
+  it down or closes the submenu, Return chooses, Escape closes one level.
+  The test found that a lone Escape, which the decoder only resolves at
+  the end of a batch, went to the window and never to the menu; it goes to
+  the menu first now.
+- **Where it opens.** `window:open_app_menu` hangs the menu under the
+  dots, its right edge on theirs. Every menu now says where it landed
+  (`ui: menu placed W wide at X,Y`), because a tick at the right edge is
+  found only by knowing the width.
+- **Folding.** `ui.header` folds tools into the dots, highest `fold`
+  first, when the title would otherwise be crowded, and `ui.tool_gap()`
+  groups them. No application uses it yet; Write is the first, in H3.
+- **Held by** `x86-display-1`'s new check on the gallery's menu (rows of
+  32 and at least 300 wide, + stepping Level from 60 to 70 and 80 with the
+  menu open, Escape, then Down, Down, Return choosing the second tile: 3
+  checks), and by `x86-display-4` and `x86-drawself`, whose checks for a
+  marked row now look for the tick at the right - more ink than the
+  nine pixels of a submenu's arrow, which shares its column.

@@ -39,6 +39,7 @@ local foot                               -- where `say` writes
 
 local function say(text)
   if foot then foot.text = text end
+  if text ~= "" then print("gallery: said " .. text) end
 end
 
 --
@@ -136,19 +137,72 @@ foot = ui.label{ x = L.page_side + 3, y = foot_y,
                  text = "", color = "text_dim", role = "ui" }
 
 --
--- Everything back as it opened: the menu the dots open, and the kit's menu
--- being one more thing this window shows.
+-- **The dots open the application menu as the guidelines draw it**
+-- (`docs/hig.md` section 4): tiles across the top, groups under headings,
+-- line icons, a tick on what is on, a submenu, a value stepped in place, and
+-- a footer. The gallery is where the kit shows what it can draw, so its
+-- menu has one of each - and every one of them does what it says, to the
+-- controls on this page.
 --
-more.on_click = function()
-  win:open_menu(win.origin_x + more.x, win.origin_y + L.head, {
-    { text = "Reset", on_choose = function()
-        c.switch.on, c.tick.checked = true, false
-        c.choice.value, c.level.value = ITEMS[1], 60
-        c.words.text = "Some text"
-        list.selected = 1
-        say("")
+local function reset()
+  c.switch.on, c.tick.checked = true, false
+  c.choice.value, c.level.value = ITEMS[1], 60
+  c.words.text = "Some text"
+  list.selected = 1
+  say("")
+end
+
+local function menu_items()
+  local choices = {}
+
+  for _, name in ipairs(ITEMS) do
+    choices[#choices + 1] = { text = name, mark = (c.choice.value == name),
+                              on_choose = function()
+                                c.choice.value = name
+                                say("Chose " .. name)
+                              end }
+  end
+
+  return {
+    { tile = true, text = "Reset", line = "reload", on_choose = reset },
+    { tile = true, text = "First", line = "ascending",
+      on_choose = function() list.selected = 1 say("Chose " .. ITEMS[1]) end },
+    { tile = true, text = "Clear", line = "close",
+      on_choose = function() c.words.text = "" say("") end },
+
+    { heading = true, text = "Controls" },
+    { text = "Switch", line = "power", mark = c.switch.on and true or false,
+      on_choose = function() c.switch.on = not c.switch.on end },
+    { text = "Tick Box", line = "document", mark = c.tick.checked and true or false,
+      on_choose = function() c.tick.checked = not c.tick.checked end },
+    { text = "Choice", line = "insert", submenu = choices },
+    { text = "Level", line = "zoom",
+      value = function() return tostring(math.floor(c.level.value)) end,
+      less = function()
+        c.level.value = math.max(0, c.level.value - 10)
+        print(("gallery: level %d"):format(c.level.value))
+      end,
+      more = function()
+        c.level.value = math.min(100, c.level.value + 10)
+        print(("gallery: level %d"):format(c.level.value))
       end },
-  })
+
+    { heading = true, text = "List" },
+    { text = "Next Item", line = "descending", hint = "Down",
+      on_choose = function()
+        list.selected = math.min(#ITEMS, (list.selected or 0) + 1)
+        say("Chose " .. ITEMS[list.selected])
+      end },
+
+    { foot = "right", text = "Preferences", line = "settings",
+      on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "preferences", wait = false })
+      end },
+  }
+end
+
+more.on_click = function()
+  win:open_app_menu(more, menu_items())
 end
 
 --
@@ -185,5 +239,9 @@ print(("gallery: %dx%d, list at %d,%d %dx%d, buttons at %d,%d %d,%d, "
        .. "field at %d,%d, status at %d,%d %dx%d")
       :format(W, H, list.x, list.y, list.w, list.h, px, py, vx, vy, fx, fy,
               foot.x, foot.y, foot.w, foot.h or L.line))
+
+-- And the dots, for the suite that opens the application menu.
+header:measure()
+print(("gallery: dots at %d,%d"):format(more.x + more.w // 2, more.y + more.h // 2))
 
 win:run()

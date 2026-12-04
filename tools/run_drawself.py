@@ -175,19 +175,22 @@ def main():
 
         if said["menu"]:
             # Which rows carry the mark, read as the dock's suite reads the
-            # desktop's menu: ink in the mark's column against the menu's
-            # ground beside the first row.
-            mx, my = (int(v) for v in said["menu"][-1][:2])
-            o = ((my + 2 + R.MENU_ROW // 2) * w0 + mx + 20) * 3
+            # desktop's menu: ink where the tick is - at the right of its
+            # row, ending `MENU_PAD + 4` in from the edge (`hig.md` 4.3) -
+            # against the menu's ground beside the first row.
+            mx, my, mw = (int(v) for v in said["menu"][-1][:3])
+            o = ((my + 2 + R.MENU_ROW // 2) * w0 + mx + mw - 4) * 3
             ground = px0[o:o + 3]
             marked = []
 
             for row in range(1, 4):
                 top = my + 2 + (row - 1) * R.MENU_ROW
-                ink = sum(1 for yy in range(top + 6, top + 18) for xx in range(mx + 10, mx + 18)
+                ink = sum(1 for yy in range(top + 9, top + 23) for xx in range(mx + mw - 27, mx + mw - 5)
                           if px0[(yy * w0 + xx) * 3:(yy * w0 + xx) * 3 + 3] != ground)
 
-                if ink > 8:
+                # A tick is more ink than a submenu's arrow, which is nine pixels
+                # in the same column (`paint_menu`).
+                if ink > 14:
                     marked.append(row)
 
             said["menu marked"] = marked
