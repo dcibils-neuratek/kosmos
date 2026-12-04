@@ -383,7 +383,9 @@ it as the basis for all UX". So:
   first desktop on a new `/Home` and once after each update, with Show at
   Startup; What's new from hand-written files; an application's line from
   its own `-- kosmos: about`; the pages as files; named Welcome. W1 to W5
-  come right after Mail's D5b, before the Astra review.
+  come right after Mail's D5b, before the Astra review. **W1 and W2 built
+  in 0.12.249** (`testing.md` 18.1154): the changes library and the 0.12
+  file, and the window with its five pages; W3, W4 and W5 next.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**

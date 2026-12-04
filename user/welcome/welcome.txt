@@ -1,0 +1,13 @@
+# Welcome's first page (docs/welcome.md). A line each: lead, group, or
+# row icon | title | words | right, where right is "key ...", "open ..." or
+# "book ...". Icons are the line set's.
+lead Kosmos is an operating system built to feel quick: small programs that each do one job and ask each other for the rest, and a desktop that answers before you wait for it. These are the three things to try first.
+
+group Start here
+row menu | The Kosmos menu | Every application and the places on this machine, at the left of the Deskbar. |
+row search | The launcher pad | Press Super and type the first letters of what you want. | key Super
+row folder | Tracker | Your files in /Home, the drives you plug in, and the network. | open tracker
+
+group Every window
+row more | Its commands are behind the three dots | At the right of its header, in groups, with their keys beside them. |
+row keyboard | Help and Shortcuts are at its foot | Help opens its pages, Shortcuts every key it answers. |

@@ -1,0 +1,9 @@
+# How Kosmos works, the ideas in plain words (docs/welcome.md). Each card
+# ends with its page in the book.
+lead Kosmos is made of small programs that ask each other for what they need. A few ideas explain most of how it behaves.
+
+group The ideas
+row network | Small programs that ask each other | Files, sound, the network and the screen are each a program of their own. An application asks them, and none of them can stop the others. | book system/servers
+row display | A window is drawn by its application | Each application draws its own window, and the desktop puts them together on the screen. | book system/astra
+row shield | Nothing you were not handed | A program can reach only what it was given when it started. There is no global list of everything to look things up in. | book using/security
+row folder | /Kosmos and /Home | /Kosmos is the system as it ships, read only. /Home is yours: your files, your settings, and what you install. | book system/namespace

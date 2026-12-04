@@ -41,7 +41,32 @@ def main():
 
     new = f"{major}.{minor}.{revision}"
     FILE.write_text(new + "\n")
+    heading(major, minor, new)
     print(new)
+
+
+# The new version's heading at the top of its minor's changes file
+# (`docs/welcome.md` 2.3), so a change a person can see has a place to be
+# written in the same commit. A version that gets no lines shows nowhere:
+# `changes.lua` drops a heading with nothing under it.
+CHANGES = FILE.parent / "user" / "changes"
+
+
+def heading(major, minor, new):
+    path = CHANGES / f"{major}.{minor}.txt"
+    text = path.read_text() if path.exists() else ""
+
+    if text.split("\n", 1)[0].strip() == new:
+        return
+
+    # A heading left empty above is the last bump's, and goes.
+    lines = text.split("\n")
+    if lines and lines[0].strip() and all(ch.isdigit() or ch == "." for ch in lines[0].strip()) \
+       and len(lines) > 1 and lines[1].strip() == "":
+        text = "\n".join(lines[2:])
+
+    CHANGES.mkdir(parents=True, exist_ok=True)
+    path.write_text(new + "\n" + ("\n" + text if text.strip() else ""))
 
 
 if __name__ == "__main__":

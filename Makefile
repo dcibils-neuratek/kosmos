@@ -3937,6 +3937,16 @@ LESSONS := $(wildcard user/tutorial/*/*)
 # lean image, goes without.
 BOOK_FILES := $(if $(BOOK),$(sort $(shell find book -type f ! -name '*.md' ! -name '.*')))
 
+# **Welcome's words** (`docs/welcome.md`, W1 and W2): what changed in each
+# version, a hand-written file per minor version (`user/changes/0.12.txt`),
+# and Welcome's written pages (`user/welcome/`), carried as
+# `tutorial/changes/...` and `tutorial/welcome/...` - which binfs shows as
+# /Kosmos/Documentation/changes/ and /welcome/ - in every image, the lean
+# one too: a few kilobytes, and What's new is how a person learns what an
+# update brought.
+CHANGES_FILES := $(sort $(wildcard user/changes/*.txt))
+WELCOME_FILES := $(sort $(wildcard user/welcome/*.txt))
+
 
 # **Whom the TLS Kit trusts, by name**, for the browser's Settings (`roadmap.md`
 # 6zz d5): the date of Mozilla's bundle and each root's name, read out of
@@ -3974,7 +3984,7 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
                  $(ASSET_FILES) $(ASSET_LIST) LICENSE \
                  docs/cheatsheet.html tools/assets2c.py $(SCENE_FILES) $(TUTORIAL_FILES) \
                  $(WRITE_TEMPLATE_FILES) \
-                 $(IDE_TUTORIAL_FILES) $(BOOK_FILES) \
+                 $(IDE_TUTORIAL_FILES) $(BOOK_FILES) $(CHANGES_FILES) $(WELCOME_FILES) \
                  $(NETSURF_SHEETS) $(ROOT_NAMES) $(GEN)/port-alder.pmtiles $(AVATAR_FILES) \
                  $(SPELL_DICTS)
 	@mkdir -p $(dir $@)
@@ -3991,6 +4001,8 @@ $(GEN)/assets.c: assets/images/test-pattern.png assets/images/test-quads.jpg \
 	        --prefix=tutorial/cafesa3d/ $(TUTORIAL_FILES) \
 	        --prefix=tutorial/ide/ $(IDE_TUTORIAL_FILES) \
 	        --prefix=tutorial/book/ --root=book $(BOOK_FILES) --root= \
+	        --prefix=tutorial/changes/ $(CHANGES_FILES) \
+	        --prefix=tutorial/welcome/ $(WELCOME_FILES) \
 	        --prefix=netsurf/ $(NETSURF_SHEETS) \
 	        --prefix=hyphenation/ $(HYPH_FILES) \
 	        --prefix=dictionaries/ $(SPELL_DICTS) \
@@ -7153,6 +7165,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	$(HOSTDIR)/lua tools/test_mailthreads.lua
 	$(HOSTDIR)/lua tools/test_oauth.lua
 	$(HOSTDIR)/lua tools/test_mailsigs.lua
+	@# Welcome's What's new: the changes library and the tree's own files
+	@# (`docs/welcome.md` 2.3, W1).
+	$(HOSTDIR)/lua tools/test_changes.lua
 	$(HOSTDIR)/lua tools/test_airports.lua build/airports/airports.tsv
 	@# Flight's model flown on this machine (`docs/flight.md` F10b): both
 	@# aircraft under the autopilot, then the control - its integrators

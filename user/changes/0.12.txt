@@ -1,0 +1,544 @@
+0.12.249
+Welcome: a new application that introduces Kosmos in five pages, from the Kosmos menu.
+Welcome: What's new lists what changed in each version, newest first.
+
+0.12.248
+Mail: change an account's password in Settings; the old one is kept until the server takes the new one.
+Mail: change an account's servers, or remove it, in Settings.
+Mail: a password typed again for an account already added no longer replaces the right one when it is wrong.
+Lists: Shift with the arrows keeps choosing after the list refreshes.
+
+0.12.247
+Mail: a Settings window, opened from the three dots or with Ctrl Comma, with pages for Accounts, Signatures and Composing.
+
+0.12.246
+Mail: write signatures for each account.
+Mail: a new message, reply or forward starts with your chosen signature, and the Signature row in the composer changes it.
+
+0.12.245
+Mail: send a message later, tomorrow or Monday at 08:00, or at a day and time you choose.
+Mail: the status bar says when a message will go, and Waiting to Send in the menu has Send Now and Don't Send.
+
+0.12.244
+Mail: undo a send for ten seconds after pressing Send; Undo opens the message again as it was.
+
+0.12.242
+Linux: Stop, Start and Show Downloads in its menu.
+
+0.12.241
+Maps: search from the top of the window.
+Maps: choose a region or a view from its menu.
+
+0.12.240
+Camera: mirror the picture, change its size, choose the camera and start or stop recording from the three dots.
+
+0.12.239
+Cafesa3D: its tools are icons in the window's header, and every command is in the three dots.
+
+0.12.238
+Remote Terminal: sessions are tabs in the window's title row.
+
+0.12.237
+Music: the band showing what is playing moved to the bottom of the window.
+Music: a menu behind the three dots with Playback, View and Library.
+
+0.12.236
+LLM Monitor: its pages are in the header, and the three dots hold Step Back, Step Forward and Follow the Model.
+Tracker: the search field sits before New Folder, where other windows have it.
+
+0.12.235
+IDE: its tools are icons in the header, and every command is in the three dots.
+Desktop: the three dots in a window's header open their menu when clicked.
+
+0.12.234
+Mail: search from the header.
+Mail: the tools fold into the three dots when the window is narrow, and every command is there with its key.
+
+0.12.233
+Desktop: Passwords, Shortcuts, Bluetooth, Launcher Editor, Reader, This Machine, Mixer, Scheduler, Sandboxes, Preferences, Servers and GPU Fractal each have the three dots, with every command they have.
+
+0.12.232
+Video: the menu bar is gone; the title row shows the film's name, Full Screen and the three dots.
+
+0.12.231
+Super Nintendo: the menu over the picture is gone; the title row shows the game's name, Pause or Resume and the three dots.
+
+0.12.230
+PDF Viewer: the title row shows the document's title and author, with Find, the sidebar, the page, the zoom and the three dots.
+
+0.12.229
+Chat: the header shows the conversation, its network and how many people are in it.
+Chat: Join Channel and Show People are icons in the header, and every command is in the three dots.
+
+0.12.228
+Transfer: one row at the top with the server, Download, Upload and the three dots.
+
+0.12.227
+Kosmos Write: its tools are in the header, and every command is in the three dots.
+Kosmos Write: Chart and Shape open a panel under their buttons.
+
+0.12.226
+Desktop: application menus under the three dots, with icons, ticks, submenus, values you step with - and +, and the keyboard.
+
+0.12.225
+Desktop: a new system goes straight to the desktop with no password; set one in Preferences' Lock page if you want one.
+Preferences: the password sheet has Cancel.
+
+0.12.224
+Mail: Add Account shows Gmail, iCloud, Outlook, IMAP and POP as tiles.
+Mail: add an iCloud account with an app password.
+Mail: an Outlook account signs in on Microsoft's own page.
+Mail: with no account, the window says so and offers Add Account.
+
+0.12.223
+Mail: a conversation opens as a stack, the older messages folded and the newest in a card.
+Mail: unsubscribe from a mailing list with one press.
+Mail: the status bar shows a link's address under the pointer.
+Mail: save a message as a PDF from its menu.
+
+0.12.222
+Mail: the list groups messages by conversation unless By Message is ticked.
+Mail: with several messages chosen, Archive, Move To, Mark as Read and Move to Trash act on all of them.
+Mail: Move To lists mailboxes under each account, and Choose by Name finds one (Ctrl Shift M).
+Mail: a red dot beside an account says what went wrong.
+
+0.12.221
+Remote Terminal: your hosts as tiles, with a card for the one chosen.
+Remote Terminal: a Remote Sessions window with a tab per session and a light that shows if it is connected.
+Remote Terminal: reconnect a closed session from its tab.
+Remote Terminal: a host's settings are one sheet with Connection and Terminal tabs.
+
+0.12.220
+Chat: the sidebar shows each network's state, unread counts and mentions.
+Chat: sheets for Add Network, Join Channel, Change Topic and Change Nickname.
+Chat: a line marks each day, and messages that mention you stand out.
+Chat: sign in to a network with a password, and connect when you log in.
+
+0.12.219
+Transfer: both sides side by side with their paths, Tracker's icons, sizes and dates, and progress bars for copies.
+Packages: one notification for everything installed or updated.
+
+0.12.216
+Terminal: scp copies files to and from other computers.
+Chat: catch up on what was said while you were away.
+Automations: post to a Chat channel, and run when someone mentions you.
+Transfer: buttons on each row, and Connect to Server takes sftp://, ftps:// and ftp:// addresses.
+
+0.12.215
+Terminal: ssh signs in with this computer's key, and ssh --key shows the line to give a server.
+
+0.12.214
+Kosmos Write: open Word documents.
+
+0.12.213
+Kosmos Write: spelling is checked as you type, and a wrong word is underlined.
+Kosmos Write: right-click a wrong word for suggestions, Ignore and Add to Dictionary.
+Kosmos Write: turn spelling off and on in View; the document's language decides the dictionary.
+
+0.12.212
+Kosmos Write: a document keeps a small picture of its first page.
+Kosmos Write: New from Template offers Blank, CV, Essay, Letter, Report and your own templates.
+
+0.12.211
+Transfer: connect to FTP and FTPS servers, which show up under /Network.
+Chat: banners, several networks at once, links, Copy, and a question before pasting several lines.
+Mail: choose several messages; Move To, Junk and Not Junk; drag messages onto a mailbox.
+
+0.12.210
+Remote Terminal: passwords kept in Passwords, this computer's key, scrollback, Copy and Log to File.
+Transfer: open an SFTP server under /Network, and resume a copy that stopped.
+Chat: a new application for IRC.
+Mail: conversations, Load Older, and sign-in with Google or Microsoft.
+Tracker: the window stays responsive while a folder is listed.
+
+0.12.205
+Remote Terminal: a new application for SSH, with saved hosts and a tab per session.
+Remote Terminal: the server's key is checked before your password is asked, and a changed key is refused.
+
+0.12.204
+Deskbar: seven sections in the menu and the launcher pad; Bluetooth, Network, Preferences and Shortcuts are under System, and Media & Graphics is one section.
+Tracker: says "Opening..." while it lists its first folder.
+
+0.12.203
+Network: Add from file opens its Open panel again; it used to close Network.
+
+0.12.202
+Packages: a failed install is shown in the look's colours, and every icon is drawn.
+
+0.12.201
+Preferences: a System page with a card for each part of the machine, each with a button to its page.
+Packages: redesigned, with search, kinds, sections, progress on each row, and a question before an install or removal that takes something else with it.
+Servers: shows when a key was last used.
+
+0.12.196
+Bluetooth: a new application; turn Bluetooth on and off, see your devices with Disconnect and Forget, and add one nearby.
+Bluetooth: the six digits to type are shown when a keyboard pairs.
+Desktop: a switch flips with Space only, so pressing Return elsewhere no longer turns it off.
+
+0.12.195
+Bluetooth: forget a paired device so it must pair again.
+
+0.12.194
+Bluetooth: a paired keyboard connects again after a restart without pairing.
+Passwords: shows the keys kept for Bluetooth devices.
+
+0.12.191
+Bluetooth: pair a keyboard with a passkey and type on it.
+
+0.12.190
+Desktop: a window with unsaved changes asks Save, Don't Save or Cancel before it closes, Super Q included.
+Desktop: the save panel asks before replacing a file.
+Text Editor: Tab indents a list, Ctrl Shift Z redoes and Ctrl Shift S saves as.
+Text Editor: double-click chooses a word and triple-click a line.
+Text Editor: Return continues a list, and files with Windows line endings keep them.
+
+0.12.189
+Packages: the window lays itself out when you make it larger.
+
+0.12.188
+Preferences: choose a look from a carousel of small desktops, with Left and Right.
+Preferences: Wallpaper & Screensaver has a page of its own.
+Desktop: the Night look is gone; a desktop saved in it wears Starlight.
+Desktop: icons on the desktop and in the dock drawn properly again.
+Tracker: the sidebar scrolls.
+
+0.12.187
+Desktop: six Kosmos wallpapers and six looks.
+Desktop: Packages, Xavier and Music on the desktop, and the version on two lines.
+Desktop: plainer words on labels, buttons and menus across the system.
+Lock: your name is filled in.
+Desktop: the machine signs in at boot and does not lock when idle unless you ask.
+Terminal: colour schemes.
+Preferences: a File Types page.
+Servers: the window scrolls and lays itself out when resized.
+Keyboard: media keys work on USB keyboards; play, next, previous and stop go to whatever is playing, then Music, then the window in front.
+Keyboard: an Apple keyboard's F7 to F12 work.
+
+0.12.186
+Preferences: twenty solid colours for the desktop.
+Launcher pad: tall enough for every section.
+Dock: shows JetSki's own icon.
+
+0.12.184
+Desktop: Terminal, JetSki and System Monitor on the desktop.
+
+0.12.183
+Desktop: 71 icons drawn for Kosmos replace the Haiku set, and the dock's rocket is new.
+
+0.12.182
+Deskbar: Plasma, Hello Window, WM Latency and Stuck are out of the menu.
+
+0.12.181
+Deskbar: Launcher Editor is out of the menu.
+Flight: game mode takes it.
+Text Editor: opens Markdown files; Reader no longer claims them.
+
+0.12.180
+Deskbar: the GL demos are out of the menu; the IDE's Examples keep them.
+
+0.12.179
+Deskbar: nine sections in the menu: Media, Graphics & 3D, Work, Internet, Games, Demos, Development, System and Preferences.
+
+0.12.178
+Servers: a page for each server, Web, SSH, Telnet, Screen sharing and File sharing, each naming its protocol.
+Servers: SSH's page has the port, key-only or password sign-in, this machine's key, and the keys let in with when each was added and last used.
+Servers: make a key, or add a key for another machine.
+
+0.12.175
+Terminal: ssh connects to other computers; a new server key is asked about and a changed one is refused.
+
+0.12.174
+Terminal: programs that draw on the whole terminal, like vi, less and top, show properly.
+
+0.12.173
+Servers: an SSH row with the port, how people sign in, start with the machine, the key's fingerprint, and sessions with Disconnect.
+Preferences: the Lock page shows this machine's key and the keys let in over the network, with Remove and a field to paste a new one.
+
+0.12.172
+SSH: copy files to and from Kosmos with scp and sftp from another computer.
+
+0.12.171
+SSH: sign in to Kosmos from another computer with a key or the password.
+
+0.12.167
+Telnet: asks for the password on a machine that has one.
+
+0.12.166
+Preferences: a Lock page to set, change or remove the password, sign in at boot, and choose when to lock.
+
+0.12.165
+Lock: sign in automatically at boot, if you tick it when choosing a password.
+
+0.12.164
+Lock: choose a picture for yourself from ten, from a planet to a cat.
+
+0.12.163
+Lock: asks your name and password; the first-password sheet asks your full name and a user name.
+
+0.12.162
+Lock: a lock screen at boot, on Super L, from Lock Screen in the Kosmos menu, and after ten idle minutes.
+
+0.12.160
+Photo: opens GIF and WebP pictures.
+
+0.12.158
+JetSki: a start page of your favourite sites as tiles, with Edit and Add, and Remove on the right button.
+JetSki: Settings has History, to choose how many days to keep and clear them, and Privacy and Ad Blocking, to remove sites you let past blocking.
+
+0.12.156
+Terminal: every part of a pipe runs at once, so lines show as they come.
+Terminal: the prompt reads kosmos>, the same as the machine's own.
+
+0.12.155
+Desktop: Astra in the Starlight look with the dock floating at the bottom is the default.
+Desktop: the Kosmos Book is in the system, opened from the menu or a desktop launcher.
+
+0.12.153
+Desktop: Astra is the only desktop; the Pewter and Starlight desktops are gone, and Starlight's colours stay as a look.
+
+0.12.145
+Drives: read the files on a Windows disk inside the computer.
+
+0.12.144
+Prompt: pipes, redirects, loops, conditions, jobs and history; sort and uniq are new.
+
+0.12.142
+Sound: Music, Groove and films keep playing if the sound server restarts.
+
+0.12.141
+Network: if the network stops, it starts again and keeps its address.
+
+0.12.140
+Network: if the Intel network card's driver stops, it starts again and connections carry on.
+
+0.12.139
+Notifications: banners keep coming after the notification server restarts.
+
+0.12.138
+File sharing: the computer is announced on the network again after the service that announces it restarts.
+
+0.12.135
+VPN: comes back on by itself if it stops.
+
+0.12.134
+Prompt: service lists every server and driver, and restarts, stops and starts them by name.
+
+0.12.133
+System: a server that stops by fault is started again, up to three times a minute.
+
+0.12.132
+JetSki: each tab reopens with its back and forward history.
+
+0.12.131
+JetSki: suggestions under the address field as you type.
+
+0.12.130
+Drives: read NTFS sticks.
+
+0.12.129
+Drives: read exFAT sticks.
+
+0.12.128
+JetSki: close a tab with Super W.
+JetSki: gives memory back when the machine runs short and when it closes.
+
+0.12.125
+VPN: a VPN that was on comes back on after a restart.
+VPN: nothing leaves the machine outside the tunnel at boot or while the VPN is starting.
+
+0.12.124
+Network: a VPN page with a switch for each VPN, Add from file and New.
+Deskbar: a key shows while a VPN is on.
+Prompt: vpn lists, imports, makes and removes VPNs.
+
+0.12.119
+JetSki: cookies from other sites are refused, and the shield's panel can allow them on a site.
+JetSki: a private window asks sites not to track you.
+
+0.12.118
+JetSki: open a private window from the menu, with Ctrl Shift N, from a link's menu, or from the JetSki Private launcher.
+JetSki: a private window's start page says what is kept and what is not, and its Deskbar button wears a mask.
+
+0.12.117
+JetSki: a private window keeps no cookies, history or site data once it closes.
+
+0.12.116
+Desktop: when an application does not start, a window says why and offers Update and open, Try again, Show in Tracker or Show the log.
+Packages: one package installs at a time; a second request waits and shows the first's progress.
+
+0.12.114
+Deskbar: applications you can install show faded with a blue arrow and their size, in the menu, the launcher pad and the dock; one click brings and opens them.
+
+0.12.113
+System Monitor: Process Viewer, GPU Monitor, Disk Monitor and Network Monitor are now its pages, and their names open it.
+
+0.12.112
+System Monitor: graphs over one minute, ten minutes or an hour; the pointer over a graph shows its time and numbers.
+
+0.12.110
+Music: a spectrum of 31 bands beside what is playing; click it to fill the window.
+
+0.12.109
+System Monitor: the LLM row is gone; LLM Monitor stays.
+Sound: a USB speaker keeps further ahead after a gap, so it crackles less.
+
+0.12.107
+System Monitor: Memory and Heat and power pages.
+System Monitor: every page lays itself out at the window's size.
+
+0.12.106
+Mixer: the format tiles are tall enough for their lines.
+System Monitor: LLM brings its window to the front when it is already open.
+
+0.12.103
+System Monitor: GPU, Disks and Network pages.
+
+0.12.102
+System Monitor: a Processes page, with End.
+
+0.12.101
+Tracker: ogg, oga, opus and aif files are known as sound.
+
+0.12.99
+Music: a new Music, a library of your songs.
+System Monitor: a new application, with an Overview and a CPU page, opened from the Deskbar's meters.
+
+0.12.96
+Video: plays WebM and Matroska films as well as MP4.
+
+0.12.91
+Sound: a USB speaker switches to the best rate and depth among what is playing.
+
+0.12.84
+Sound: cleaner conversion between sample rates, and a mix with more depth.
+
+0.12.83
+Mixer: an Output card shows the device that plays, its format and what else it offers.
+Deskbar: a notification when a speaker is plugged in or taken out, saying where the sound now plays.
+
+0.12.82
+Sound: choose which device plays, and the choice is kept; a speaker taken out mid-song hands the sound back.
+
+0.12.81
+Packages: installed packages are brought up to date when you log in, with a notification.
+
+0.12.80
+Sound: play through a USB speaker.
+
+0.12.72
+Xavier: the GPU switch in Settings moves the model between the GPU and the processor.
+
+0.12.67
+Quake III: draws on Intel's GPU where there is one.
+Quake III: plays the full game when its files are in your home folder.
+
+0.12.66
+Quake III: Quake III Arena in a Kosmos window.
+
+0.12.65
+Desktop: a game can hold the pointer for mouse look; Super gives it back.
+
+0.12.63
+Flight: the engine is always heard.
+
+0.12.62
+Flight: a Fly to row in the sheet lists airports with their distance; Q flies there.
+
+0.12.61
+Flight: the autopilot takes off and lands by itself.
+
+0.12.60
+Flight: with an airport chosen, Q flies a route there.
+
+0.12.59
+Flight: an autopilot on Q holds heading, height and speed; the arrows, A and Z change them.
+
+0.12.58
+Flight: a long flight keeps its runways and ground.
+
+0.12.57
+Flight: fly a Boeing 747 with jet engines.
+
+0.12.56
+Flight: choose an aircraft in the sheet.
+
+0.12.55
+Flight: X speeds time up to 4x.
+
+0.12.54
+Flight: a map in the lower left corner with the aircraft, runways and a scale.
+
+0.12.53
+Flight: runway lights from dusk to dawn and under cloud.
+
+0.12.52
+Flight: F1 shows every key, and the sheet has a Keys button.
+Flight: Space brakes, and the tyres chirp on touchdown.
+
+0.12.51
+GPU Monitor: counts the GPU work of programs that draw in 3D.
+
+0.12.50
+Flight: throttle on Page Up and Page Down, + and -, and 0 to 9.
+Flight: the chase camera follows behind the nose, and the wind sounds less like the sea.
+
+0.12.49
+Flight: fly with a game controller; the left stick is the yoke, the triggers the throttle, A the brakes and B the flaps.
+
+0.12.48
+Flight: weather, clear, haze or low cloud, and wind with gusts.
+
+0.12.47
+Flight: shadows from the sun; H turns them off.
+
+0.12.46
+Flight: roofs show the aerial photograph.
+
+0.12.45
+Flight: buildings stand at their real heights.
+
+0.12.44
+Prompt: radio plays an internet radio station from its address.
+
+0.12.43
+Flight: runways drawn with their markings.
+
+0.12.42
+Flight: start at real airports, 9,498 of them; land gently or crash.
+
+0.12.41
+Flight: the propeller turns, and the engine and wind are heard; M turns the sound off and on.
+
+0.12.40
+Flight: T changes the time of day, from dawn to night.
+Flight: V or a click on the view's name steps through Chase, Cockpit and Tower.
+
+0.12.38
+Flight: with no internet, flies over an invented island.
+
+0.12.37
+Flight: P pauses and opens a sheet to search for a place, pick a recent one, start on a runway or on final, restart or fly on.
+
+0.12.36
+Flight: the place's name at top left, the imagery's credit at bottom right, and the tower view stands on the airfield.
+
+0.12.35
+Flight: draws on Intel's GPU, many times faster.
+
+0.12.34
+Flight: uses every processor when there is no GPU to draw with.
+
+0.12.33
+Flight: a graphics panel at top right with frames a second and the GPU's time; F3 hides it.
+
+0.12.32
+Flight: the cockpit view has the six round instruments.
+
+0.12.31
+Flight: speed, altitude, heading, climb, throttle and flaps along the bottom of the chase view.
+
+0.12.28
+Flight: a new application; fly a Cessna 172 over real cities, their aerial photographs and their hills.
+
+0.12.19
+Dock: stays drawn when the pointer leaves it.

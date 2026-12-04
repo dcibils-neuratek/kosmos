@@ -155,6 +155,32 @@ files, taken with them.
 5. **The name**: Welcome. Other names asked about: "Getting Started",
    "Tour". *Recommended: Welcome*, as the first thing it says.
 
+### Built
+
+- **W1, the changes library (0.12.249).** `user/lib/changes.lua`, one
+  door: `all`, `of`, `since`, `about`, `newest`, `split`. The words are
+  `user/changes/0.12.txt`, written back to 0.12.0 from each revision's
+  commit and `testing.md` section - 150 versions with lines, the ones a
+  person cannot see left out - and carried as
+  `/Kosmos/Documentation/changes/` in every image. `make bump` writes the
+  new version's heading at the top, and a heading left empty is the next
+  bump's to replace. `tools/test_changes.lua`, in the host suite, holds the
+  library and the tree's files.
+- **W2, the window (0.12.249).** `user/bin/apps/welcome.lua`, as the
+  mockup draws it: the sidebar with its head, the header with the page's
+  name and the version, the page's lead and cards of rows with icons, and
+  a foot with Help and Shortcuts. Welcome, The desktop and How Kosmos
+  works are files in `user/welcome/`, carried as
+  `/Kosmos/Documentation/welcome/`, a line each - `lead`, `group`, `row
+  icon | title | words | right`, the right `key`, `open` or `book`.
+  Applications reads the Kosmos menu's own launchers and lays them in two
+  columns. What's new lists every version, a dot beside each one after the
+  last seen and none on a first look; opening it counts them seen. ⋮ has
+  Go (Ctrl 1 to Ctrl 5), Show at Startup and Open the Book.
+  - Different from the page: no date beside a version, since the changes
+    files carry none; and Applications' rows have no line of their own
+    until W3.
+
 ### What building it would take
 
 W1 the changes library and the first file, filled back to 0.12.0 from the

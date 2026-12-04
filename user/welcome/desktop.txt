@@ -1,0 +1,17 @@
+# The desktop, a card each (docs/welcome.md).
+lead Astra is the desktop: the bar, the windows and the looks. The Shortcuts window lists every key it answers.
+row page | The desktop, in the book | Everything here, at more length. | book using/desktop
+
+group The bar
+row menu | The Deskbar or the dock | The Kosmos menu, the windows that are open, the clock and the indicators. Preferences chooses which. | open preferences
+row search | The launcher pad | Every application, found by typing. | key Super
+row bell | Notifications | A banner at the corner when something wants you. |
+
+group Windows
+row sidebar | A window's header | Its name, its tools, and the three dots last, with every command. |
+row fullscreen | Moving between windows | Super Tab goes to the next one. | key Super Tab
+row close | Closing a window | Asks first when something is not saved. | key Super Q
+
+group How it looks
+row appearance | Looks | Colours, the font and the wallpaper, in Preferences. | open preferences
+row keyboard | Every key | The Shortcuts window lists every key the desktop answers. | open shortcuts

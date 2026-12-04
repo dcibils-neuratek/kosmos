@@ -48105,3 +48105,28 @@ typed again for a kept account replacing the right one.
   (18.1134), which nothing here reaches. x86-ssh (scp got nothing) and
   x86-mail-3 (QEMU gone before the bar, in one second) failed starting
   under load, and were run again alone.
+
+## 18.1154 Welcome's window, and the changes library
+
+`docs/welcome.md` W1 and W2.
+
+- **`tools/test_changes.lua`**, in the host suite: 20 checks on
+  `changes.lua` over texts standing in for the files - versions newest
+  first as numbers (0.12.9 below 0.12.241), a CR taken off, an empty
+  version dropped, `since`, `about` (Mai is not Mail), a line split - and
+  then on the tree's own `user/changes/0.12.txt`: every heading but a new
+  one at the top has lines, newest first, every version a 0.12, every line
+  saying what it is about. `make bump`'s heading was tried by hand both
+  ways: written at the top, and an empty one replaced by the next.
+- **`x86-welcome`**, a new suite (`tools/run_welcome.py`, about ten
+  seconds): Welcome opened at the prompt on its first page with the
+  version; Ctrl 2 to Ctrl 5 - The desktop and How Kosmos works from their
+  files (four groups and one), Applications from the menu's launchers
+  (seven sections, 49 applications), What's new with every version the
+  tree's files have, 150, and opening it counting them seen. 7 checks.
+  `KEEP_SHOT` keeps each page, and they were put beside
+  `docs/welcome.html`: the row icons and the foot's were missing at size
+  16 and 13, which the line set does not have, the version was in the
+  title rather than dim beside it, a line after its subject began in lower
+  case, a first look marked every version unseen, and Applications was one
+  column where the page has two. All five fixed.
