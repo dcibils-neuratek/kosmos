@@ -2,6 +2,11 @@
 
 Section 16 of the [design](design.md).
 
+**What a window must look like and do is `docs/hig.md`**, the Kosmos Human
+Interface Guidelines, agreed on 4 December 2026. This document says how the
+kit and the window manager are built to draw it; where the two disagree,
+the guidelines are right and this text is corrected.
+
 BeOS lineage, with the corrections a microkernel and a Lua userland make possible.
 
 ---
@@ -368,7 +373,7 @@ both paths itself now and leaves the answers where the host can read them.
 
 ## 16.8b The look: dimensional on purpose
 
-*Since 0.11.506 flat or dimensional is a desktop's choice, not a look's: Astra and Starlight are flat, Pewter is bevelled (`astra.md`, *A desktop's style, a look's colours*). What follows is why bevels were kept at all.*
+*Since 0.11.506 flat or dimensional is a desktop's choice, not a look's: Astra and Starlight are flat, Pewter is bevelled (`astra.md`, *A desktop's style, a look's colours*). Pewter was removed on 29 November 2026 and Astra is flat, so what follows, through 16.8g, is the history of why bevels were kept at all, and the full-width amber bar and the tab-coloured thumb in it are gone (16.25, 16.23). The window as it is: `hig.md` section 2.*
 
 **Reversed, September 2026.** This section used to say "take the structure,
 not the skin", and it called bevels "a period costume" that would make the
@@ -701,6 +706,12 @@ loading.
 
 ## 16.8h A menu bar above a window that draws its own pixels
 
+*Reversed on 4 December 2026 (`hig.md` decision 2): menu bars go, and a
+window that draws its own pixels takes a header with the three dots, as
+every other window does. The Super Nintendo, Video and the PDF Viewer still
+use what follows until each is moved (`roadmap.md` H3); it goes with the
+last of them.*
+
 **A direct window can carry a menu bar**, and the window manager draws it.
 `ui.window{ direct = true, menubar = { { title = "File", items = {...} } } }`
 sends the titles; the window manager puts a strip of them above the
@@ -782,8 +793,9 @@ tokens and nothing else now, and the faces are applied on purpose by
 whoever chose the theme. `tools/test_theme.lua` holds both, with a control.
 
 **The layout is fixed, and no theme changes it** (`roadmap.md` 5x,
-`theme.metrics`): a row is 24 pixels, a button 28, a field 26, a window's
-tab 26 and the Deskbar 32, in every look and at every face, and the kit
+`theme.metrics`): a row is 32 pixels, a button 31, a field 31, a window's
+tab 26 and the Deskbar 32, in every look and at every face (the drawings'
+numbers since 24 September; they were 24, 28 and 26), and the kit
 centres the words of the face in force inside those boxes. A look's faces
 are chosen to fit them. For a morning on 22 September a theme could pad
 rows, buttons and fields; a larger face then moved every widget below it,
@@ -1596,12 +1608,17 @@ head_edge = 10    controls, in from either edge
 head_gap  = 4     between two controls
 ```
 
-`title` in the title face, `sub` beside it in the dim `ui` face and cut with
-an ellipsis before the controls rather than run under them; `left` controls
+`title` in the title face, `sub` beside it in the dim `ui` face, shown whole
+or not at all (16.33, rule 6; it was cut with an ellipsis); `left` controls
 before the subject (Tracker's back, forward and place), `right` against the
 far edge, each centred in the band and a hidden one taking no room. It places
 them from its own width every time it is drawn, so a resized window keeps
 them in its corner without a `follow` of their own.
+
+*Amended 4 December 2026 (`hig.md` 3.3, decision 6): a window that does a
+lot holds more than three tools, as icon buttons in groups that fold into
+the dots when the window narrows; search sits before the tools and the dots
+are always last. What follows is how "three" was argued.*
 
 **Three is the rule.** Tracker has search, a new folder, the view and the
 dots; Preferences draws its own header from its drawing and has no controls
@@ -1744,6 +1761,10 @@ keyboard through QEMU.
 
 ## 16.22 A frame on every side, and a scrollbar in one colour
 
+*The frame went with the window manager's tab in 16.25: a window has no
+border now, and its header is its title bar (`hig.md` 2.2). The scrollbar
+below stands.*
+
 `roadmap.md` 5zr. Two photographs of corners, the same afternoon.
 
 **The frame.** A window's sides and bottom were a 2-pixel line of the title
@@ -1885,6 +1906,9 @@ nothing from the application; Diego, asked how a hung window should move
 once the tab went: "Super+drag, anywhere". It was Super and Control.
 
 ## 16.32 Pewter: a second desktop, with a menu bar
+
+*Removed on 29 November 2026, with Starlight; Starlight's colours were kept
+as a look of Astra's (`pewter.md`). Kept here as the record.*
 
 Diego, 5 November 2026, having used `docs/pewter.html`, asked whether
 Mac OS 9.2's manner should be one more look or a desktop of its own: "a

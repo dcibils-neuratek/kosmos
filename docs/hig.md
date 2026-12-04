@@ -21,8 +21,9 @@ written. Its drawings are in `docs/hig.html`.
   session. A guideline that is written down and no longer true is worse
   than none.
 
-**Status: drafted 4 December 2026 for Diego to agree.** The questions at the
-end are his. Until he agrees, nothing is changed in any application.
+**Agreed by Diego on 4 December 2026**: "Yes to all recomendations", to the
+seven questions in section 18, whose answers are now the rules above. Every
+application is brought to it one at a time (`roadmap.md`, H2 and H3).
 
 ---
 
@@ -82,7 +83,7 @@ the kit, never worked around in the application.
 pads and sequencer, Cafesa3D's viewport, a fractal, Paint's canvas. That is
 the application's to draw, in whatever way suits it. Its window's chrome -
 the header, ⋮ and menus, sheets - is still the kit's, so even a game opens,
-moves and offers its commands like every other window (question 7).
+moves and offers its commands like every other window (decision 7).
 
 ---
 
@@ -198,11 +199,13 @@ it. A window whose search finds text inside one document (Write, Text
 Editor, PDF Viewer) opens a find bar under the header while it is used, and
 closes it when it is done; that bar is the one row allowed to come and go.
 
-### 3.6 Two exceptions to one row
+### 3.6 Tabs, and a transport
 
 - **Document tabs.** A window that holds several documents at once (JetSki,
-  Remote Terminal's sessions, the IDE's open files) has a row of tabs. The
-  tabs are the content's, so they are allowed - see question 3.
+  Remote Terminal's sessions, the IDE's open files) shows them as tabs **in
+  the header row**, in place of the subject, as Chrome does - so they cost
+  no row (decision 3). The left controls stay before them and the tools
+  after them.
 - **A transport.** Music's now-playing band and Video's controls are the
   content's own controls, at the bottom of the window, never under the
   header.
@@ -229,7 +232,7 @@ find a button can always find the command.
 From top to bottom:
 1. **Tiles**, up to three, for the commands used most: New, Open, Save in
    a document application; New Window, New Folder in Tracker. An icon above
-   a short name. Only where three commands stand out (question 5).
+   a short name. Only where three commands stand out (decision 5).
 2. **Groups**, each under a heading of one plain word (Document, Edit,
    View, Window). A group is a faintly raised band.
 3. **A footer**: Help on the left if the application has pages, its
@@ -295,7 +298,7 @@ behave.
 - In a window whose sidebar is its navigation, the arrows choose.
 - Places come in the order Places, System, Drives.
 - Search for what the sidebar lists goes in the header, not at the top of
-  the sidebar (question 1).
+  the sidebar (decision 1).
 
 ---
 
@@ -402,7 +405,7 @@ And: count from one ("Core 1"), active voice, no "X, not Y".
 - Colours are named (`text_dim`, `accent`) and resolved when drawn, so a
   look changes everything at once.
 - **The accent** marks what is chosen and what is lit: the chosen sidebar
-  row, the go button, the lit menu row (question 4), the selection.
+  row, the go button, the lit menu row (decision 4), the selection.
 - Warning amber has one source, `ui.warning_colours()`.
 
 ---
@@ -472,7 +475,7 @@ tools go into the header as groups, its commands into ⋮, and its menus to
 the window manager's. The first application fixed.
 
 **Menu bars** (4): Chat, PDF Viewer, the Super Nintendo, Video while
-playing. Each gets a header with ⋮ (question 2).
+playing. Each gets a header with ⋮ (decision 2).
 
 **JetSki**: tabs above its own bar of kit controls. Kept as a browser
 (3.6), its bar made the header.
@@ -485,43 +488,50 @@ as they are.
 
 ---
 
-## 18. Questions for Diego
+## 18. Decisions
+
+Diego, 4 December 2026: "Yes to all recomendations". Each was asked as a
+question with a recommendation; the recommendation is the rule.
 
 1. **Where search sits.** Tracker has it at the far right, after ⋮. These
    guidelines put ⋮ last in every window, Chrome's way, and search before
    the tools - so Tracker's search moves left of New Folder. And Mail's,
    Maps' and Remote Terminal's search move from the top of their sidebar
-   or list into the header. *Recommended: yes to both.*
+   or list into the header. **Agreed.**
 2. **Menu bars go**, the Super Nintendo's and Video's included: each gets a
    header with ⋮, and a game in full screen shows its header when the
    pointer reaches the top. This reverses 16.8h, which gave the Super
-   Nintendo a menu bar on 18 September. *Recommended: yes.*
+   Nintendo a menu bar on 18 September. **Agreed.**
 3. **Document tabs**, in JetSki, Remote Terminal and the IDE: a row of their
    own under the header (as now), or in the header row in place of the
-   subject (Chrome's way, which saves the row). *Recommended: in the
-   header row, which is what "the content gets the room" asks.*
+   subject (Chrome's way, which saves the row). **Agreed: in the
+   header row.**
 4. **The lit menu row**: filled with the accent, as every system menu does
    now, or a quiet raised fill as Chrome does and as its first drawing did.
-   *Recommended: the accent, which already works in every look and is
-   what the chosen sidebar row uses.*
+   **Agreed: the accent**, which already works in every look and is what
+   the chosen sidebar row uses.
 5. **Tiles at the top of ⋮**: only where three commands stand out (New,
-   Open, Save), or in every menu. *Recommended: only where they stand out.*
+   Open, Save), or in every menu. **Agreed: only where they stand out.**
 6. **More than three tools in a header** (Write, Mail, the IDE, Cafesa3D):
    allowed in groups that fold into ⋮ when the window narrows (3.3), which
-   replaces `ui.md`'s "three is the rule". *Recommended: yes.*
+   replaces `ui.md`'s "three is the rule". **Agreed.**
 
 7. **The chrome of an application with its own UX.** Maps, the games,
    Groove and Cafesa3D draw their content themselves (1.1). Their header,
    ⋮ and menus: the kit's, so every window behaves alike, or theirs too,
-   as Groove's top bar and menus are now. *Recommended: the kit's, with
+   as Groove's top bar and menus are now. **Agreed: the kit's**, with
    Groove keeping its own colours inside its pads; a full-screen game hides
-   the header until the pointer reaches the top.*
+   the header until the pointer reaches the top.
 
-## 19. Text elsewhere to correct once these are agreed
+## 19. Text elsewhere, corrected
 
-`ui.md`: the old sizes at 784 (row 24, button 28, field 26), the
-dimensional look and the full-width amber bar at 369-470, the frame of 4
-at 1755, the sub-line cut with an ellipsis at 1601, Pewter's 16.32, and
-"three is the rule" at 1606 if question 6 is yes. `pixelkit.lua:18` ("none
-of them draws with it today"; six do). `theme.lua:408` (a corner of 12; it
-is 10). `tracker.lua:839` (search "a press away").
+`ui.md`, on 4 December 2026: a pointer to these guidelines at its top; the
+old sizes (row 24, button 28, field 26) made 32, 31 and 31; the dimensional
+look, the full-width amber bar and the frame of 4 marked as history; the
+sub-line shown whole; "three is the rule" amended for decision 6; 16.8h's
+menu bar marked reversed (decision 2); Pewter's 16.32 marked removed.
+
+Comments in code, corrected with H2 when those files change anyway, so a
+comment alone does not run every suite: `pixelkit.lua:18` ("none of them
+draws with it today"; six do), `theme.lua:408` (a corner of 12; it is 10),
+`tracker.lua:839` (search "a press away"; it is always there).

@@ -301,7 +301,12 @@ it as the basis for all UX". So:
   the screen real estate" - one header row and no second toolbar or menu
   bar under it, every mockup drawn to the guidelines (Transfer's, Chat's
   and Remote Terminal's were not, and the apps were built as drawn). For
-  Diego to agree before H2.
+  Diego to agree before H2. **DONE 4 December**: drafted, and agreed the
+  same day - Diego: "Yes to all recomendations", to its seven questions
+  (search before the tools and the dots last; menu bars go; document tabs
+  in the header row; the lit menu row in the accent; tiles only where
+  three commands stand out; more than three tools, in groups that fold
+  into the dots; an application with its own UX takes the kit's chrome).
 - **H2 the kit**: what the guidelines need that the kit lacks - the menu's
   tiles, groups, icons, shortcuts, in-place values, hover everywhere - in
   `ui.lua` and the window manager's menu, so no application draws a menu
