@@ -47926,3 +47926,20 @@ drawing grew so the whole menu shows. Camera draws its own header
 - **The display harness's camera phase counted rows** to choose the silent
   pattern - Mirror, a separator, then the cameras. It clicks the row the
   kit names now (`ui: Camera's menu item Silent pattern at`).
+
+## 18.1146 Maps' search in the header, and its ⋮
+
+`hig.md` 17 and 18 decision 1, drawn first in `docs/maps.html`. Maps draws
+its own header (`pk.header`), so the change is in `maps.lua`.
+
+- **The search is in the header**, 240 wide at most, left of ⋮; the
+  subject stops at it. It was the sidebar's first row. Its matches are
+  still listed in the sidebar, which now starts with them or with Pinned,
+  and which opens when something is typed while it is hidden. Hiding the
+  sidebar no longer takes the caret from the search.
+- **⋮ is the kit's application menu**, under its button: Region (Port
+  Alder and the `.pmtiles` files in `/Home/Maps`, the one open ticked)
+  and View (Sidebar with Ctrl B, Zoom In, Zoom Out), Shortcuts at the
+  foot.
+- **`x86-maps` is unchanged**: it reads the search's place from what Maps
+  says (`maps: controls ... search X,Y`), and the header's field is there.

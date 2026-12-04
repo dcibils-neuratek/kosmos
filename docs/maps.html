@@ -86,6 +86,18 @@
   .side { background: var(--w-window); border-right: 1px solid var(--w-line); padding: 12px 12px 0; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
   .search { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 10px; background: var(--w-sunken); border: 1px solid var(--w-line); color: var(--w-dim); }
   .search svg { width: 16px; height: 16px; }
+  /* The search in the header, left of the tools (hig.md 3.5 and 18
+     decision 1; redrawn 4 December 2026). It was the sidebar's first row. */
+  .head .search { height: 31px; width: 240px; border-radius: 8px; font-size: 13.5px; }
+  .appmenu { width: 240px; background: #fff; color: #241f31; border-radius: 10px; padding: 4px 0;
+             box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 13.5px; }
+  .appmenu h6 { margin: 6px 0 2px; padding: 0 12px; font-size: 11px; font-weight: 600; color: #77767b;
+                text-transform: uppercase; letter-spacing: .05em; }
+  .appmenu div { height: 32px; display: flex; align-items: center; padding: 0 12px 0 34px; position: relative; }
+  .appmenu div.on::before { content: "\2713"; position: absolute; left: 13px; }
+  .appmenu kbd { margin-left: auto; font: inherit; color: #77767b; }
+  .appmenu .ft { display: flex; justify-content: flex-end; margin: 4px 0 0; padding: 8px 12px 4px;
+                 border-top: 1px solid #e3e0dd; color: #77767b; font-size: 12.5px; }
   .sec { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--w-dim); padding: 10px 6px 2px; }
   .pins { display: flex; gap: 12px; padding: 4px 4px 6px; }
   .pin { width: 62px; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12px; color: var(--w-dim); }
@@ -139,8 +151,10 @@
 <div class="shell" id="shell"><div class="stage" id="stage">
   <div class="win night" id="win">
     <div class="head">
+      <span class="ib" title="Sidebar"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M8 4v12"/></svg></span>
       <span class="t">Maps</span><span class="sub">Port Alder</span>
       <span class="sp"></span>
+      <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.6"/><path d="m10.6 10.6 3.8 3.8"/></svg>Search Maps</div>
       <div class="seg"><span class="on">Explore</span><span>Satellite</span><span>Transit</span></div>
       <span class="ib" title="Directions"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10 2 18 10 10 18 2 10Z"/><path d="M8 11V9h4M10.5 7.5 12 9l-1.5 1.5"/></svg></span>
       <span class="ib" title="More"><svg viewBox="0 0 20 20" fill="currentColor"><circle cx="10" cy="4.5" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="10" cy="15.5" r="1.6"/></svg></span>
@@ -148,7 +162,6 @@
     </div>
     <div class="body">
       <aside class="side">
-        <div class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.6"/><path d="m10.6 10.6 3.8 3.8"/></svg>Search Maps</div>
         <div class="sec">Pinned</div>
         <div class="pins">
           <span class="pin"><b style="background:#3584e4"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 3 2.5 9.5H5V17h4v-4.5h2V17h4V9.5h2.5Z"/></svg></b>Home</span>
@@ -187,6 +200,17 @@
     </div>
   </div>
 </div></div>
+
+<h2>&#8942;</h2>
+<div class="notes">
+  <div class="note" style="grid-column: span 2; align-self: start"><b>Every command, in groups</b><p>The kit's application menu
+  under its button (<code>hig.md</code> 4): Region - the made-up city and the regions of one's own in
+  <code>/Home/Maps</code>, the one open ticked; View - the sidebar, and zooming in and out. Shortcuts at
+  its foot. While something is typed in the search, its matches are in the sidebar, which opens for them.</p></div>
+  <div class="appmenu"><h6>Region</h6><div class="on">Port Alder</div><div>montevideo.pmtiles</div>
+    <h6>View</h6><div class="on">Sidebar<kbd>Ctrl B</kbd></div><div>Zoom In<kbd>+</kbd></div><div>Zoom Out<kbd>&minus;</kbd></div>
+    <p class="ft">Shortcuts</p></div>
+</div>
 
 <h2>What a person can do</h2>
 <div class="notes">

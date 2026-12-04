@@ -524,6 +524,14 @@ and Shortcuts at its foot.
 menu now, in Picture (Mirror, and the sizes as a submenu), Camera (which
 one) and Recording (Record or Stop), with Shortcuts at its foot.
 
+**Maps**: built to this on 4 December 2026 (0.12.241), its drawing
+`docs/maps.html` redrawn first. The search left the top of the sidebar
+for the header, left of ⋮, as decision 1 has it; what it finds is still
+listed in the sidebar, which opens when something is typed. ⋮ was the
+regions alone; it is the kit's application menu now, in Region (the
+made-up city and the regions in `/Home/Maps`, the one open ticked) and
+View (Sidebar, Zoom In, Zoom Out), with Shortcuts at its foot.
+
 **Mail**: built to this on 4 December 2026 (0.12.234), its drawing
 `docs/mailrework.html` redrawn first ("The header as the window
 narrows"). The search left the top of the list for the header, at the

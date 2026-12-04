@@ -587,7 +587,15 @@ local function place_controls()
   zoom_in.x, zoom_in.y = mx + mw - 16 - 40, my + 16
   zoom_out.x, zoom_out.y = zoom_in.x, zoom_in.y + 40
 
-  search.x, search.y, search.w, search.h = 12, L.head + 12, SIDE_W - 24, 38
+  --
+  -- **The search is in the header**, left of the dots (`hig.md` 3.5 and 18
+  -- decision 1; `docs/maps.html`, redrawn 4 December 2026). It was the
+  -- sidebar's first row; what it finds is still listed there.
+  --
+  search.w = math.max(120, math.min(240, dots.x - L.head_gap - (side_button.x + 26 + 10)
+                                         - gfx.measure("Maps", "title") - 120))
+  search.h = 31
+  search.x, search.y = dots.x - L.head_gap - search.w, pk.centre(31)
 
   -- Said once a place, for a harness to aim at rather than work out.
   local where = ("sidebar %d,%d; zoom in %d,%d; zoom out %d,%d; search %d,%d; map %d,%d %dx%d")
@@ -602,10 +610,29 @@ end
 
 local function draw_header(s)
   pk.header(s, 0, 0, W, "Maps", not net and not made_up and region_path or nil,
-            dots.x - 8, side_button.x + 26 + 10)
+            search.x - 8, side_button.x + 26 + 10)
   side_button.pressed = sidebar
   pk.iconbutton(s, side_button)
   pk.iconbutton(s, dots)
+
+  pk.field(s, search, search_focused)
+  pk.icon(s, "search", search.x + 10, search.y + (search.h - 15) // 2, theme.text_dim)
+
+  local tx = search.x + 10 + 15 + 8
+  local ty = search.y + (search.h - gfx.height()) // 2
+  local room = search.x + search.w - 10 - tx
+
+  if search.text == "" then
+    s:text(tx, ty, "Search Maps", theme.text_dim, nil, "ui")
+  else
+    s:text(tx, ty, ui.fitted(search.text, room, "ui"), theme.text, nil, "ui")
+  end
+
+  if search_focused then
+    local cx_ = tx + (search.text == "" and 0 or math.min(room, gfx.measure(search.text)))
+
+    s:fill(cx_, search.y + 7, 2, search.h - 14, theme.accent)
+  end
 end
 
 local function section(s, y, text)
@@ -639,25 +666,7 @@ local function draw_sidebar(s)
   s:fill(0, L.head, SIDE_W, H - L.head, theme.window)
   s:fill(SIDE_W - 1, L.head, 1, H - L.head, theme.line_soft)
 
-  pk.field(s, search, search_focused)
-  pk.icon(s, "search", search.x + 12, search.y + (search.h - 15) // 2, theme.text_dim)
-
-  local tx = search.x + 12 + 15 + 10
-  local ty = search.y + (search.h - gfx.height()) // 2
-
-  if search.text == "" then
-    s:text(tx, ty, "Search Maps", theme.text_dim, nil, "ui")
-  else
-    s:text(tx, ty, search.text, theme.text, nil, "ui")
-  end
-
-  if search_focused then
-    local cx_ = tx + (search.text == "" and 0 or gfx.measure(search.text))
-
-    s:fill(cx_, search.y + 9, 2, search.h - 18, theme.accent)
-  end
-
-  local y = search.y + search.h + 16
+  local y = L.head + 16
 
   -- While something is typed: what matches, the chosen one lit.
   if search.text ~= "" then
@@ -1274,13 +1283,19 @@ end
 
 local function toggle_sidebar()
   sidebar = not sidebar
-  search_focused = search_focused and sidebar
   print("maps: sidebar " .. (sidebar and "shown" or "hidden"))
 end
 
+--
+-- **The dots** (`hig.md` 4; `docs/maps.html`, redrawn 4 December 2026):
+-- Region - the made-up city and the regions in /Home/Maps, the one open
+-- ticked, each in a window of its own; View - the sidebar and the zoom;
+-- Shortcuts at the foot. It was the regions alone until then.
+--
 local function dots_menu()
   local items = {
-    { text = made_up and "Port Alder (made up)" or "Port Alder", on_choose = function()
+    { heading = true, text = "Region" },
+    { text = "Port Alder", mark = made_up, on_choose = function()
       if not made_up then
         fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/maps.lua", wait = false })
       end
@@ -1292,14 +1307,25 @@ local function dots_menu()
     local n = type(name) == "table" and name.name or name
 
     if tostring(n):match("%.pmtiles$") then
-      items[#items + 1] = { text = tostring(n), on_choose = function()
+      local path = "/Home/Maps/" .. tostring(n)
+
+      items[#items + 1] = { text = tostring(n), mark = region_path == path, on_choose = function()
         fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/maps.lua",
                                  args = "/Home/Maps/" .. tostring(n), wait = false })
       end }
     end
   end
 
-  win:open_menu(win.origin_x + dots.x, win.origin_y + L.head, items)
+  items[#items + 1] = { heading = true, text = "View" }
+  items[#items + 1] = { text = "Sidebar", hint = "Ctrl B", mark = sidebar,
+                        on_choose = toggle_sidebar }
+  items[#items + 1] = { text = "Zoom In", hint = "+",
+                        on_choose = function() zoom_by(1) end }
+  items[#items + 1] = { text = "Zoom Out", hint = "-",
+                        on_choose = function() zoom_by(-1) end }
+  items[#items + 1] = ui.shortcuts_foot()
+
+  win:open_app_menu(dots, items)
 end
 
 --------------------------------------------------------------------------
@@ -1435,6 +1461,9 @@ local function key(c)
     end
 
     if search.text ~= typed then
+      -- What it finds is listed in the sidebar, so the sidebar opens for it.
+      if search.text ~= "" and not sidebar then toggle_sidebar() end
+
       world.asked, world.results, world.said = nil, nil, nil
       if net then net.finding = nil end
       results, chosen_result = search_for(search.text), 1
@@ -1517,7 +1546,11 @@ while win.running do
           dirty = true
         elseif pk.inside(dots, x, y) then
           dots_menu()
+        elseif pk.inside(search, x, y) then
+          search_focused = true
+          dirty = true
         elseif y < L.head then
+          search_focused = false
           win:take_hold(x, y)
         elseif card and pk.inside(close_button, x, y) then
           pk.hold(close_button, function() card = nil end)
@@ -1545,10 +1578,7 @@ while win.running do
         elseif pk.inside(zoom_out, x, y) then
           pk.hold(zoom_out, function() zoom_by(-1) clicked_moved = true end)
         elseif sidebar and x < SIDE_W then
-          -- The field takes the caret on the press; a row goes to its
-          -- place on the release.
-          search_focused = pk.inside(search, x, y)
-
+          -- A row goes to its place on the release.
           local p = row_at(x, y)
 
           if p then place_held = { from = "row", key = place_key(p) } end
