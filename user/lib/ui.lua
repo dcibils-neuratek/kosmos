@@ -4250,6 +4250,7 @@ end
 --------------------------------------------------------------------------
 
 local TAB_H = 32
+local HEADER_TAB_TOP = 8         -- a tab in a header row hangs this far down
 local TAB_PAD = 12
 local TAB_DOT = 7
 
@@ -4276,6 +4277,27 @@ function ui.tabs(spec)
   --
   local PLUS_W = 38
 
+  --
+  -- **In the header row** (`in_header`; `hig.md` 3.6, decision 3): a
+  -- window's documents as tabs in place of its subject, Chrome's way, so
+  -- they cost no row. The strip has no ground of its own - the header's
+  -- shows through - and hangs from the header's top margin to its foot,
+  -- the chosen tab open to the content below; the header gives it the
+  -- room between the left controls and the right ones (`fill`). The band
+  -- after the last tab still moves the window (`moves_window`).
+  --
+  if v.in_header then
+    v.fill, v.hang = true, true
+    v.h = L.head - HEADER_TAB_TOP
+
+    function v:moves_window(x)
+      local p = placed[#placed]
+      local last = self.plus_x and (self.plus_x + PLUS_W) or (p and p.x + p.w) or 0
+
+      return x >= last
+    end
+  end
+
   local function width(item)
     local w = TAB_PAD + gfx.measure(tostring(item.text or ""), "ui") + TAB_PAD
 
@@ -4294,7 +4316,7 @@ function ui.tabs(spec)
     local rule = self.rule or theme.line_soft
     local ink, ink_on = self.ink or theme.text_dim, self.ink_on or theme.text
 
-    g:fill(0, 0, self.w, self.h, ground)
+    if not self.in_header then g:fill(0, 0, self.w, self.h, ground) end
     g:fill(0, self.h - 1, self.w, 1, rule)
 
     placed = {}
@@ -4309,6 +4331,10 @@ function ui.tabs(spec)
       -- under the chosen one.
       if on and self.flat then
         g:fill(x, self.h - 2, w, 2, theme.accent)
+      elseif on and self.in_header then
+        g:fill_round(x, 0, w, self.h, self.on_ground or theme.sunken, 7)
+        g:fill(x, self.h - 7, w, 7, self.on_ground or theme.sunken)
+        if not self.on_ground then g:fill(x, self.h - 3, w, 2, theme.accent) end
       elseif on then
         g:fill(x, 0, w, self.h - 1, self.on_ground or theme.sunken)
         if not self.on_ground then g:fill(x, self.h - 3, w, 2, theme.accent) end
@@ -4980,6 +5006,8 @@ function ui.header(spec)
 
     self.room = r - L.head_edge
 
+    local right_room = self.room
+
     --
     -- After the subject and its words, or after the room kept for them: the
     -- words are cut to fit before the bar, never the bar to fit the words.
@@ -5001,7 +5029,8 @@ function ui.header(spec)
       for _, c in ipairs(self.after) do
         if not c.hidden then
           x = x + (c.space or 0)
-          c.x, c.y = x, centre(c)
+          if c.fill then c.w = math.max(0, right_room - x) end
+          c.x, c.y = x, c.hang and (L.head - c.h) or centre(c)
           x = x + c.w + L.head_gap
         end
       end
@@ -13116,7 +13145,11 @@ local function dispatch_mouse(self, ev)
     -- move, not a widget's to press (`window:take_hold`). Nothing is
     -- grabbed, so the rest of this press is nobody's here.
     --
-    if target and target.moves_window and self.headed then
+    local moves = target and target.moves_window
+
+    if type(moves) == "function" then moves = target:moves_window(lx, ly) end
+
+    if moves and self.headed then
       self:take_hold(ev.x, ev.y)
       return false
     end

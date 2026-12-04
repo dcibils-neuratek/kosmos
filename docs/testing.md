@@ -47849,3 +47849,37 @@ to be held inside the sidebar.
   read the band and not a square of the list.
 - **The gate**: 15 of 16, and `x86-player` heard a break in the tone 3.46 s
   in, under load; alone, 25 of 25, the worst 2 steps off a sine.
+
+## 18.1143 Remote Terminal's tabs in the header row
+
+`hig.md` 17 and decision 3, drawn first in `docs/sshclient.html`: a
+window's documents as tabs in the header row, in place of the subject, as
+Chrome has them. Remote Terminal is the first window to do it.
+
+- **The kit does it.** `ui.tabs{ in_header = true }`, put in a header's
+  `after`, has no ground of its own and hangs from 8 pixels down to the
+  header's foot, the chosen tab rounded at the top and open to the
+  content. The header gives a control with `fill` the room from where it
+  starts to the first control on the right, and puts one with `hang`
+  against its foot.
+- **The band after the "+" still moves the window.** A view's
+  `moves_window` may be a function of where it was pressed, and the
+  window asks it: the tab strip answers yes past its last tab, so a press
+  there is a drag and a press on a tab chooses it.
+- **Remote Terminal's sessions window** has its tabs in the header and
+  the terminal starts under it, 32 pixels higher. The header has no
+  subject; the tab says the session. A listing of the file's globals
+  before and after is the same.
+- **Seen in QEMU**, from `x86-remoteterm` with a picture taken at its end:
+  four sessions' tabs in the header, the chosen one the terminal's ground.
+  `x86-remoteterm` passed, 79 of 79, and needed nothing: it reaches the
+  tabs by keys and the menu by its name. Nothing presses the band beside
+  the tabs yet.
+- **The gate**: 161 of 165. `x86-ssh` (scp), `x86-mail-10` (the
+  Shift-Down flake), `x86-player` and `x86-film-load` passed alone.
+  `x86-player` has heard its tone break just after the songs join in
+  three runs with other suites beside it since 0.12.237 (3.46, 3.51 s and
+  once more beside `x86-film-load`), and never alone; on the roadmap to
+  find out whether Music's band at the foot costs the audio thread
+  anything, or whether the suite was always this sensitive and simply
+  had not run under a full gate's load.

@@ -205,7 +205,8 @@ closes it when it is done; that bar is the one row allowed to come and go.
   Remote Terminal's sessions, the IDE's open files) shows them as tabs **in
   the header row**, in place of the subject, as Chrome does - so they cost
   no row (decision 3). The left controls stay before them and the tools
-  after them.
+  after them. The kit's `ui.tabs{ in_header = true }`, in the header's
+  `after`, is this tab strip.
 - **A transport.** Music's now-playing band and Video's controls are the
   content's own controls, at the bottom of the window, never under the
   header.
@@ -490,7 +491,14 @@ row too: Reader's Page Down and Page Up, Shortcuts' Add a Shortcut.
   header, at the left of ⋮, and ⋮ holds Page (the three, the one shown
   ticked) and Token (Step Back, Step Forward, Follow the Model, with Left,
   Right and End beside them), Shortcuts at its foot.
-- **Remote Terminal's sessions**: tabs (3.6).
+- **Remote Terminal's sessions**: built to this on 4 December 2026
+  (0.12.238), its drawing (`docs/sshclient.html`) redrawn first. The tabs
+  are in the header row, in place of the subject, and their own row is
+  gone. The kit does it: `ui.tabs{ in_header = true }` in a header's
+  `after` takes the room up to the right controls and hangs from the top
+  margin to the foot, the chosen tab open to the content, and the band
+  after the "+" still moves the window. JetSki and the IDE can take it the
+  same way.
 - **Music**: built to this on 4 December 2026 (0.12.237), its drawing
   (`docs/music.html`) redrawn first. The now-playing band is at the
   window's foot (3.6). Music had no ⋮; it has one, with Playback (Play or

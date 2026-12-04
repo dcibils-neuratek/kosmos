@@ -1178,11 +1178,16 @@ local function sessions_main()
   -- The header and the tabs, dark: the terminal's ground.
   ------------------------------------------------------------------------
 
+  --
+  -- **The tabs are in the header row**, in place of its subject, as
+  -- Chrome has them (`hig.md` 3.6, decision 3; `docs/sshclient.html`,
+  -- redrawn 4 December 2026). They had a row of their own under it.
+  --
   local more = ui.iconbutton{ icon = "more" }
-  local header = ui.header{ x = 0, y = 0, w = W, title = SESSIONS_NAME, right = { more },
-                            title_bar = true }
-  local tabs = ui.tabs{ x = 0, y = L.head, w = W, items = {}, on = 1, plus = true }
-  local TOP = L.head + tabs.h
+  local tabs = ui.tabs{ items = {}, on = 1, plus = true, in_header = true }
+  local header = ui.header{ x = 0, y = 0, w = W, title = "", after = { tabs },
+                            right = { more }, title_bar = true }
+  local TOP = L.head
 
   local function current()
     return sessions[tabs.on]
@@ -1445,7 +1450,6 @@ local function sessions_main()
     local sess = current()
 
     chrome(sess)
-    header.title = sess and tabs.items[tabs.on].text or SESSIONS_NAME
     place_pill()
     if sess then win:focus_on(term) end
     win.dirty = true
@@ -1937,7 +1941,6 @@ local function sessions_main()
     if changed then
       sess.title = title or ""
       tabs.items = tab_items()
-      if sess == current() then header.title = tabs.items[tabs.on].text end
     end
   end
 
@@ -2187,7 +2190,6 @@ local function sessions_main()
   ------------------------------------------------------------------------
 
   win:add(header)
-  win:add(tabs)
   win:add(term)
   win:add(pill)
   win:add(status)

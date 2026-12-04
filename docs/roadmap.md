@@ -342,7 +342,14 @@ it as the basis for all UX". So:
   segments in the header, and ⋮; and Tracker's search before New Folder
   (Packages' was already before ⋮); next, Music's band to the bottom.
   **Music done in 0.12.237** (18.1142): the band at the foot, and ⋮; next,
-  Remote Terminal's tabs.
+  Remote Terminal's tabs. **Remote Terminal done in 0.12.238** (18.1143):
+  its tabs in the header row, by the kit; next, Cafesa3D.
+- **`x86-player`'s tone breaks under a gate's load since 0.12.237**
+  (`testing.md` 18.1143): just after the songs join, three times beside
+  other suites and never alone. To find out whether moving Music's band
+  to the foot costs the sound thread anything - a larger damage area, a
+  repaint where there was none - or whether the suite had simply not run
+  under a full gate before.
 - **`x86-player` hears its tone a few hertz low**, 992 or 993 Hz for 997,
   run alone as well as in the gate, since at least 0.12.216 (`testing.md`
   18.1134). Something in Music's path drops or stretches samples, or the

@@ -169,10 +169,19 @@
   .swin .titlebar { background: #22252c; color: #e3e5ea; border-bottom: 1px solid #0d0e11; }
   .swin .titlebar .lights i { background: #464a53; }
   .swin .titlebar .more { color: #9aa0ab; }
-  .stabs { display: flex; background: #1c1f25; border-bottom: 1px solid #0d0e11; overflow-x: auto; }
+  /* The tabs in the header row, in place of the subject, as Chrome has
+     them (hig.md 3.6, decision 3; redrawn 4 December 2026 from a strip of
+     their own under the title bar). The band right of the "+" moves the
+     window; the chosen tab is the terminal's ground, open to it below. */
+  .shead { height: 46px; display: flex; align-items: flex-end; gap: 10px; padding: 0 12px 0 8px;
+           background: #22252c; border-bottom: 1px solid #0d0e11; }
+  .shead .more { color: #9aa0ab; font-size: 17px; line-height: 1; align-self: center; margin-left: auto; padding: 2px 6px; }
+  .shead .lights { display: flex; gap: 7px; align-self: center; }
+  .shead .lights i { width: 12px; height: 12px; border-radius: 50%; background: #464a53; display: block; }
+  .stabs { display: flex; overflow-x: auto; min-width: 0; height: 38px; margin-bottom: -1px; }
   .stab {
-    display: flex; align-items: center; gap: 8px; padding: 7px 14px; font-size: 12.5px; color: #9aa0ab;
-    border-right: 1px solid #0d0e11; white-space: nowrap; cursor: pointer;
+    display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 12.5px; color: #9aa0ab;
+    border-right: 1px solid #0d0e11; white-space: nowrap; cursor: pointer; border-radius: 8px 8px 0 0;
   }
   .stab.on { background: var(--term); color: #eef0f3; }
   .stab .x { color: #6c727d; font-size: 13px; }
@@ -191,7 +200,7 @@
     box-shadow: 0 8px 20px rgba(0,0,0,.4);
   }
   .menu {
-    position: absolute; right: 10px; top: 34px; width: 230px; background: #fff; color: var(--w-ink);
+    position: absolute; right: 10px; top: 44px; width: 230px; background: #fff; color: var(--w-ink);
     border-radius: 9px; box-shadow: 0 12px 28px rgba(0,0,0,.35); font-size: 13px; padding: 5px 0; z-index: 3;
   }
   .menu div { padding: 6px 14px; display: flex; justify-content: space-between; }
@@ -384,12 +393,15 @@ says what it is made of. <b>Choose a view.</b></p>
 <!-- ================================================================ session -->
 <div class="view" id="v-session">
 <div class="swin">
-  <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>M700 &mdash; top<div class="more">&middot;&middot;&middot;</div></div>
-  <div class="stabs">
-    <div class="stab on"><i class="dot live"></i>M700 &mdash; top<span class="x">&times;</span></div>
-    <div class="stab"><i class="dot live"></i>Home server<span class="x">&times;</span></div>
-    <div class="stab"><i class="dot live"></i>M700<span class="x">&times;</span></div>
-    <div class="stab plus" title="New Session">+</div>
+  <div class="shead">
+    <div class="stabs">
+      <div class="stab on"><i class="dot live"></i>M700 &mdash; top<span class="x">&times;</span></div>
+      <div class="stab"><i class="dot live"></i>Home server<span class="x">&times;</span></div>
+      <div class="stab"><i class="dot live"></i>M700<span class="x">&times;</span></div>
+      <div class="stab plus" title="New Session">+</div>
+    </div>
+    <div class="more" title="Every command">&#8942;</div>
+    <div class="lights"><i></i><i></i><i></i></div>
   </div>
   <div class="menu" id="smenu" style="display:none">
     <div>New Session&hellip;</div>
