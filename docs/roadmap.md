@@ -281,6 +281,54 @@ unblocks.
 
 ### Being built now
 
+**The Kosmos Human Interface Guidelines - AGREED on 4 December 2026, first
+of everything that touches a window.** Diego, after Write's File menu
+showed no highlight under the pointer and looked unlike the rest: "app
+menus should always open from the 3 dot menu like chrome does", "in all
+the kosmos apps", "and entire operating system"; "the kosmos tracker app
+has the best ux", "it has the 3 dot menu, shortcut bittons, search field,
+and other things in the same row", "which makes great use of the space",
+"other apps dont follow this ux guideline for some reason"; and then "we
+need to have one single kosmos Human INterface GUideline document and
+follow it entirely", "perhaps we need to crate that one first and then use
+it as the basis for all UX". So:
+- **H1 the document**: `docs/hig.md`, with its drawings in `docs/hig.html`
+  - one place for every rule a window follows, gathered from `ui.md`,
+  `uireview.md` and the drawings and made to agree, with Tracker's one
+  header row as the model and the application menu behind the three dots
+  (first drawn alone as `appmenu.html`, now part of `hig.html`). Its first two principles are
+  Diego's, the same day: "we need to be consistent and make good use of
+  the screen real estate" - one header row and no second toolbar or menu
+  bar under it, every mockup drawn to the guidelines (Transfer's, Chat's
+  and Remote Terminal's were not, and the apps were built as drawn). For
+  Diego to agree before H2.
+- **H2 the kit**: what the guidelines need that the kit lacks - the menu's
+  tiles, groups, icons, shortcuts, in-place values, hover everywhere - in
+  `ui.lua` and the window manager's menu, so no application draws a menu
+  of its own (pixelkit's `pk.menu`, Write's `inspector.lua`). Diego, the same
+  day: "apps just say 'i need a menu with these items, this icons, this
+  shortcuts' and the ux maanger will draw them based on HIG" - every
+  standard piece drawn by the kit and the window manager from what the
+  application describes, and only content with a UX of its own (a map, a
+  game, Groove's pads) drawn by the application (`hig.md` 1.1).
+- **H3 every application held to it**, one at a time, each window put
+  beside the guidelines and every difference built or written down as
+  Diego's decision; Write first, whose File, View, Export and Zoom go into
+  the three dots and whose second row goes.
+- **AGREED, 4 December - Welcome, the first application drawn to the
+  guidelines.** Diego: "i want to create a welcome app that introduces the
+  user to kosmos, its main ideas, concepts, apps and how to use it", "also
+  i want this app to show update changelogs and what has changed with each
+  update". Designed as every application is - `docs/welcome.md` (feature
+  set and architecture), `docs/welcome.html`, `docs/welcome-architecture.png`
+  - for Diego to agree, right after H1, so it is the guidelines' first test.
+  What it stands on is the architecture's question: About Kosmos, the
+  tutorial and the book already explain parts of this, and a changelog
+  needs words a person reads, which `git log`'s subjects are not.
+- H1 comes before Mail's D4 and D5, so the composer and Settings are
+  built to it; the Astra review (Deskbar, dock, launcher pad, banners,
+  chrome) becomes H3's desktop half.
+
 **The UI in plain words - AGREED on 1 December 2026, being built.**
 Diego, looking at the screenshots: "the AI language is also present in the
 UI. the pills, the way the things are written", and then "i agree with the

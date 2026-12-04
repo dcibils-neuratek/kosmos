@@ -1,0 +1,527 @@
+# Kosmos Human Interface Guidelines
+
+Diego, 4 December 2026: "we need to have one single kosmos Human INterface
+GUideline document and follow it entirely", "perhaps we need to crate that
+one first and then use it as the basis for all UX". And the same day: "we
+need to be consistent and make good use of the screen real estate".
+
+This is that document. Every window in Kosmos follows it: the applications,
+the desktop's own windows, and every mockup drawn before an application is
+written. Its drawings are in `docs/hig.html`.
+
+**How it relates to the rest.**
+- A mockup is drawn to these guidelines. If a mockup and the guidelines
+  disagree, the mockup is wrong and is redrawn. Transfer, Chat and Remote
+  Terminal were drawn without them, and were built as drawn.
+- `ui.md` says how the kit is built: its widgets, its numbers, why each
+  one is the way it is. This says what a window must look like and do.
+  When `ui.md` gives a number, the number is the same here.
+- `uireview.md`'s eight rules on words are section 11 here, unchanged.
+- When a decision changes a rule, the rule changes here in the same
+  session. A guideline that is written down and no longer true is worse
+  than none.
+
+**Status: drafted 4 December 2026 for Diego to agree.** The questions at the
+end are his. Until he agrees, nothing is changed in any application.
+
+---
+
+## 1. Principles
+
+Five, and when two disagree the first one wins.
+
+1. **Consistent.** The same thing looks the same and is in the same place
+   in every window. Somebody who has used Tracker can use any application
+   without looking for where things are.
+2. **The content gets the room.** One row at the top for the window's
+   controls, and everything else is the document, the files, the
+   conversation, the picture. A second toolbar, a menu bar or a strip of
+   buttons under the header takes room from the content and is not allowed
+   (2.6 has the two exceptions).
+3. **Instant.** A control shows its new state the moment it is pressed,
+   from what the application already knows. Nothing waits on a reply or a
+   timer before it paints.
+4. **Plain words.** Labels are what a person would say. Section 11.
+5. **Only what works.** A command that is not built is not shown. One that
+   cannot run right now is shown dimmed.
+
+Tracker is the reference window. Where this document is unclear, do what
+Tracker does.
+
+### 1.1 The application says what it needs; the system draws it
+
+Diego, 4 December 2026: "the ui kit and window manager in kosmos should
+handle all standard UX compoents and layouts so apps just say 'i need a
+menu with these items, this icons, this shortcuts' and the ux maanger will
+draw them based on HIG", "If we leave each app to draw menus themselves we
+will have a lot of different ux all over the place", "the ux maanger shuild
+know how to draw main Ux pieces and not the app" - "thats not the case with
+specific apps like maps, games, groove, etc", "which have specific UXs".
+
+So **every standard piece is drawn by the kit and the window manager**, from
+a description the application hands over:
+
+| Piece | The application says | Drawn by |
+|---|---|---|
+| The header | subject, sub-line, left controls, search, tools in groups, go button | the kit (`ui.header`; `pk.header` in a window that draws its own pixels) |
+| ⋮ and every menu | items: name, icon, group, shortcut, tick, submenu, value, tile | the window manager (`win:open_menu`) |
+| Sidebar | rows: name, icon, heading, dot, count | the kit |
+| Lists and columns | rows and columns | the kit |
+| Controls | kind, label, state | the kit |
+| Sheets, Open and Save, errors | title, fields, buttons | the kit |
+| Foot, empty state | words, one button | the kit |
+| Banners | title, words, an action | the notification server |
+
+When the guidelines change, these pieces change in one place and every
+application follows without being edited. **An application that draws one
+of them itself is a defect**, as a second copy of any kit is (CLAUDE.md,
+*Kits, servers and drivers supply*). What a piece cannot yet say is added to
+the kit, never worked around in the application.
+
+**The exception is content with a UX of its own**: a map, a game, Groove's
+pads and sequencer, Cafesa3D's viewport, a fractal, Paint's canvas. That is
+the application's to draw, in whatever way suits it. Its window's chrome -
+the header, ⋮ and menus, sheets - is still the kit's, so even a game opens,
+moves and offers its commands like every other window (question 7).
+
+---
+
+## 2. The window
+
+### 2.1 Four shapes
+
+Every application window is one of these, and the mockup says which.
+
+| Shape | What it is | Examples |
+|---|---|---|
+| **Browser** | a sidebar of places or groups on the left, a list or the content on the right | Tracker, Mail, Preferences, Passwords, Packages, Servers |
+| **Document** | one document filling the window, its tools in the header | Write, Text Editor, Photo, PDF Viewer, Video |
+| **Utility** | one page of controls or readings | Terminal, Mixer, This Machine, System Monitor, Bluetooth |
+| **Canvas** | the application draws everything and the header is its only chrome, or it has none | Calculator, Paint, Cube, the games |
+
+A browser window's sidebar has a head of its own, as tall as the header,
+with the application's name in it (Tracker's "Tracker").
+
+### 2.2 The header is the title bar
+
+The window manager draws no tab and no border. The header row is the window's
+title bar:
+- its empty band moves the window, and a double-click there maximises it;
+- the window manager draws the three window buttons at its right end:
+  18-pixel circles, 12 in from the edge, 10 after the last control,
+  coloured on the front window and grey behind;
+- buttons, fields and the trail in it keep their own presses.
+
+A window with no header (a canvas) keeps the window manager's bar at its
+top. Super and a drag moves any window from anywhere in it.
+
+Corner 10, the front window's shadow deeper than the rest.
+
+### 2.3 Sizes
+
+Everything is in points and scales with the one scale in Preferences
+(100 to 200% in seven steps). The numbers below are at 100%.
+
+---
+
+## 3. The header row
+
+### 3.1 What it holds, in order
+
+From left to right:
+
+```
+[ left controls ] Subject  sub-line ......... [ search ] [ tools ] [ go ] [ ⋮ ]  ● ● ●
+```
+
+- **Left controls**, only when the window navigates: back, forward, and
+  the place (Tracker's Home ▾). A browser window's sidebar toggle goes
+  here too (Mail, Maps).
+- **The subject**: what the window is showing. The document's name, the
+  place, the account. In the title face.
+- **The sub-line**: one fact the window would otherwise not say, beside
+  the subject in the dim face - "3 pages, saved", "following · 127 lines",
+  "Not connected". Shown whole or not at all, never cut.
+- **The band**: empty space, which moves the window.
+- **Search**, when the window has something to search. A field 31 high,
+  with its icon and "Search" in it.
+- **Tools**: the things done most, as icon buttons (3.3).
+- **The go button**: at most one, the thing the window exists to start -
+  Connect, Upload, Send, Render. Filled with the accent, with a word.
+- **⋮**, always the last control, always there in a window that has
+  commands. Section 4.
+
+### 3.2 Numbers
+
+```
+head       46   the row; its rule is the last pixel
+head_in    18   the subject, in from the left
+head_edge  10   controls, in from either edge
+head_gap    4   between two controls
+group gap  12   between two groups of tools, with a 1-pixel rule
+```
+
+Controls are centred in the row. The subject is 14 semibold, the sub-line
+12.5 in the dim colour.
+
+### 3.3 Tools in the header
+
+Tracker's header holds search, New Folder, View and ⋮ - four things - and
+that is the size to aim for. A window that does a lot (Write, Mail, the
+IDE, Cafesa3D) holds more, and the rules for that are:
+
+- **A tool is a 26-pixel icon button**, the Lucide line icon at 15 in the
+  dim text colour, no border; a fill while pressed. Its name shows in a
+  tip when the pointer rests on it. Only the go button has a word.
+- **Tools come in groups** of related things - Mail's reply, reply all,
+  forward; Write's table, chart, shape, picture - with 12 between groups.
+- **When the window is too narrow for every tool, the right-most groups
+  fold into ⋮**, as Chrome folds its extensions. Every tool is in ⋮ already
+  (4.2), so nothing becomes unreachable.
+- **A tool is in the header only if it is used while working.** A command
+  used once a session (Export, Print, Settings) is only in ⋮.
+
+### 3.4 What never goes in a window's top
+
+- A **second row** of buttons under the header.
+- A **menu bar** (File, Edit, View).
+- A **button that opens a menu of commands** (Write's File, View, Export).
+  Commands are in ⋮.
+- A **row of word buttons** where icons would do. The go button is the one
+  word.
+
+### 3.5 Search
+
+Search is in the header, at the left of the tools, so it is in the same
+place in every window. Ctrl-F (Cmd-F on a Mac keyboard) puts the caret in
+it. A window whose search finds text inside one document (Write, Text
+Editor, PDF Viewer) opens a find bar under the header while it is used, and
+closes it when it is done; that bar is the one row allowed to come and go.
+
+### 3.6 Two exceptions to one row
+
+- **Document tabs.** A window that holds several documents at once (JetSki,
+  Remote Terminal's sessions, the IDE's open files) has a row of tabs. The
+  tabs are the content's, so they are allowed - see question 3.
+- **A transport.** Music's now-playing band and Video's controls are the
+  content's own controls, at the bottom of the window, never under the
+  header.
+
+---
+
+## 4. The application menu (⋮)
+
+Diego, 4 December 2026, with Chrome's menu beside it: "app menus should
+always open from the 3 dot menu like chrome does", "in all the kosmos
+apps", "and entire operating system".
+
+### 4.1 Where
+
+One ⋮ per window, the last control in the header. It opens a panel whose
+right edge lines up with the button's, below the header.
+
+### 4.2 What is in it
+
+**Every command the application has**, including those that are also a
+button in the header. It is the one complete list, so a person who cannot
+find a button can always find the command.
+
+From top to bottom:
+1. **Tiles**, up to three, for the commands used most: New, Open, Save in
+   a document application; New Window, New Folder in Tracker. An icon above
+   a short name. Only where three commands stand out (question 5).
+2. **Groups**, each under a heading of one plain word (Document, Edit,
+   View, Window). A group is a faintly raised band.
+3. **A footer**: Help on the left if the application has pages, its
+   Settings on the right if it has a settings window, otherwise Shortcuts.
+
+### 4.3 A row
+
+- 32 high (36 when the menu has icons), 8 of padding round the panel.
+- An icon on the left, the name, and on the right one of: its shortcut,
+  a › for a submenu, a tick when it is on.
+- **The row under the pointer is lit the moment the pointer arrives**,
+  across its whole width. Section 13 has the colour.
+- A command that cannot run now is dimmed and never lit.
+- A name ending in … opens a window.
+
+### 4.4 Submenus and values
+
+- A **submenu** opens beside its row when the pointer rests there, to the
+  left of the panel, since the panel sits at the window's right edge. The
+  row stays lit while the pointer is in the submenu.
+- A **value** changes in place: Zoom is a − and a + inside its row, Text
+  Size the same. Pressing them leaves the menu open. Choosing any other row
+  runs it and closes the menu.
+
+### 4.5 The keyboard
+
+The arrows move the light, Right goes into a submenu and Left comes out,
+Return chooses, Escape closes. Alt-F (and F10) opens ⋮ from the keyboard.
+
+### 4.6 Who draws it
+
+**The window manager**, as it draws every kit menu now (`win:open_menu`).
+An application hands it the items - names, icons, groups, tiles, shortcuts,
+ticks, values - and never draws a menu itself. So every application gets
+the same panel and the same light, in every look. `pk.menu`, Write's
+`inspector.lua` menus and Groove's `drawMenu` go.
+
+---
+
+## 5. Every other menu
+
+**The same panel and rows as ⋮**, wherever it opens:
+- a **right-click** menu, opened at the pointer;
+- a **picker** opened by a tool (Write's Shape and Chart, the place button
+  in Tracker), opened below its button;
+- a **dropdown**'s choices;
+- the **desktop**'s menus: the Deskbar's Kosmos menu, the desktop's right
+  click, the dock's.
+
+They open where they open now. What they share is how they look and
+behave.
+
+---
+
+## 6. The sidebar
+
+- Rows 32, 8 in, radius 7, the chosen row in the accent.
+- A **heading** names a group: 24 high, dim, never chosen; it may carry
+  one accent action ("Connect…").
+- A row may carry a dot (live, warning, off), a count at the right, a
+  lock, or be dimmed.
+- A row that leads nowhere is quiet and ignores a press.
+- In a window whose sidebar is its navigation, the arrows choose.
+- Places come in the order Places, System, Drives.
+- Search for what the sidebar lists goes in the header, not at the top of
+  the sidebar (question 1).
+
+---
+
+## 7. Lists, rows and cards
+
+- **List and tree rows 32.** One click selects; a second click on the same
+  row, or Return, opens.
+- **Many at once**: Ctrl toggles, Shift extends, Shift and an arrow
+  stretches, Ctrl-A chooses all. A right press chooses the row and opens its
+  menu (section 5). A drag starts after 4 pixels.
+- **Columns** have a header row with the sorted one marked; widths are
+  measured, never counted in characters.
+- **Cards of rows** for settings and readings: page 22 from the top and 26
+  from the sides; a group's name 19, 26 to its card, 20 between cards;
+  card radius 10, rows at least 48 with 14 in.
+- **The scrollbar** is one pill 6 wide in a 16 column, no trough or arrows.
+  A press above or below the pill pages.
+- **A trail** (Tracker's path) has no dead pixels between parts; the last
+  part is where you are and is not a button.
+
+---
+
+## 8. Controls
+
+| Control | Size | Rules |
+|---|---|---|
+| Button | 31 high, radius 7, 13 either side of the word | the go button is filled with the accent |
+| Icon button | 26 square | no border; fill while pressed |
+| Field | 31 high | its placeholder says what goes in it; secret fields show bullets and refuse copy |
+| Dropdown | 31 high | its choices are a menu (section 5) |
+| Segments | 31 high | the chosen word on a quiet fill, the others dim |
+| Switch | 40 by 23, knob 18 | flips on Space and a press; Return is the window's default button |
+| Tick box | 18, radius 5 | |
+| Slider | track 4, knob 16 | |
+| Status | an 8-pixel dot and one word | ok, warning, bad, off; a pill only for something pressable |
+
+A disabled control is faded, takes no focus and answers nothing.
+
+---
+
+## 9. Sheets, dialogs and notices
+
+- A **sheet** drops over its window, centred, the window dimmed behind it.
+  Its buttons at the bottom right: Cancel, then the go button. Return is
+  the go button, Escape is Cancel. It does not move when its content
+  changes; its top is fixed by its tallest state.
+- **Open and Save** are one window (`panel.lua`), with Tracker's sidebar
+  and trail.
+- An **error** has a short title that says what went wrong and one button
+  that does something about it ("Couldn't reach the package server." -
+  Try Again). Details are folded under Details.
+- A **banner** (a notification) takes a press and never the keys. A **tip**
+  takes neither. A **popup** takes the keys.
+
+---
+
+## 10. The foot and empty states
+
+- A **foot** (status line) is 26 high, at the bottom of a browser window,
+  with counts and the state of a long job. Never shortcuts, and no
+  "loaded" on success. A count is said in one place.
+- An **empty state** is a short title and at most one button, centred in
+  the content: "No mail account" and Add Account…. Never a command, a path
+  or a mention of the roadmap.
+
+---
+
+## 11. Words
+
+`uireview.md`'s eight rules, agreed 1 December 2026:
+
+1. No pills for state. A dot and a word.
+2. No eyebrows and no capitals for emphasis. Headings in sentence case.
+3. No captions explaining how something works. A note only where the label
+   alone would mislead.
+4. Labels are words a person says.
+5. Say a fact once.
+6. Never cut a word; show it whole or leave it out.
+7. Standard command names, in Title Case, with … when they open a window:
+   New, Open…, Save, Save As…, Move to Trash, Get Info, Replace All.
+   Shortcuts sit beside menu items, never in a label or a foot.
+8. Show only what works. Empty states are short.
+
+And: count from one ("Core 1"), active voice, no "X, not Y".
+
+---
+
+## 12. Icons
+
+- **Application and file icons** are Kosmos's own set, with a detailed
+  drawing for 32 and up and a simple one for 16 and 24. Sizes a person
+  chooses are 16, 32 and 64.
+- **Icons on buttons and in menus** are Lucide line icons, 15 in a button,
+  in the dim text colour; the go button's in the accent ink.
+- Every row in a menu has an icon, or none in that menu has.
+
+---
+
+## 13. Looks and colour
+
+- A look is chosen whole: its colours and its five type faces. **No look
+  changes the layout**: every number in this document is the same in Night,
+  Liquid Glass and the rest.
+- Colours are named (`text_dim`, `accent`) and resolved when drawn, so a
+  look changes everything at once.
+- **The accent** marks what is chosen and what is lit: the chosen sidebar
+  row, the go button, the lit menu row (question 4), the selection.
+- Warning amber has one source, `ui.warning_colours()`.
+
+---
+
+## 14. The keyboard
+
+- **The system's keys are on Super**: Super-drag moves a window, Super and
+  the arrows snap it, Super-Tab switches, Super-L locks.
+- In a window: Ctrl-F search, Alt-F or F10 the ⋮ menu, Return the default
+  button, Escape closes a sheet or a menu, Tab moves through controls in
+  the order they were added (the sidebar before the page).
+- Every command reachable by the pointer is reachable from the keyboard,
+  through ⋮ at least.
+
+---
+
+## 15. Feedback
+
+- A press paints its result at once, from what the application knows.
+- Nothing on the desktop waits on a server. A window draws what it has and
+  asks on its own clock; a long job shows its progress in the foot.
+- A change made elsewhere arrives by being told (`watch`), never by asking
+  every second.
+
+---
+
+## 16. The desktop
+
+The Deskbar, the dock, the launcher pad, notifications' banners and the
+window chrome follow the same sizes, menus (section 5) and words. They are
+reviewed against their own drawings in H3's desktop half (`roadmap.md`).
+
+---
+
+## 17. Where every application stands
+
+From a survey of every window on 4 December 2026. "Follows" means one header
+row with ⋮ drawn by the window manager.
+
+**Follow it already** (13): Tracker, Packages, Text Editor, Terminal, Log
+View, Photo, Gallery, Drives, Automations, System Monitor, Assistant,
+Network, Remote Terminal's host list. Smaller fixes: Packages puts search
+on the other side of ⋮; System Monitor's legends are in the header.
+
+**One row, no ⋮** (13): Passwords, Shortcuts, Bluetooth, Launcher Editor,
+Reader, This Machine, Mixer, Scheduler, Sandboxes, Preferences, Servers,
+GPU Fractal, Video's empty window. Each gets ⋮ with its commands.
+
+**A second row** (5):
+- **The IDE**: a 64-high tool row and three tab strips. Its tools go into
+  the header as icon groups; the open files' tabs stay (3.6).
+- **Transfer**: an empty header and every verb in a second row. The server
+  menu goes to the left of the header, Upload is the go button, Download
+  beside it, the rest in ⋮.
+- **LLM Monitor**: a row of tabs. They become segments in the header.
+- **Remote Terminal's sessions**: tabs (3.6).
+- **Music**: a now-playing band under the header. It moves to the bottom
+  (3.6).
+
+**Drawn by the application, one row** (5): Mail, Cafesa3D, Camera, Maps,
+Linux. They follow the layout; Mail's eleven tools are grouped with
+folding (3.3); Linux's ⋮ is wired to a menu.
+
+**Write**: a second row of word buttons, File, View and Export opening
+menus Write draws itself with no light under the pointer, and no ⋮. Its
+tools go into the header as groups, its commands into ⋮, and its menus to
+the window manager's. The first application fixed.
+
+**Menu bars** (4): Chat, PDF Viewer, the Super Nintendo, Video while
+playing. Each gets a header with ⋮ (question 2).
+
+**JetSki**: tabs above its own bar of kit controls. Kept as a browser
+(3.6), its bar made the header.
+
+**Groove**: its own drawing throughout, capitals, and its own menus. Brought
+to the guidelines, its own colours kept for the pads.
+
+**Canvases with no header** (Calculator, Paint, Cube, the games, dialogs):
+as they are.
+
+---
+
+## 18. Questions for Diego
+
+1. **Where search sits.** Tracker has it at the far right, after ⋮. These
+   guidelines put ⋮ last in every window, Chrome's way, and search before
+   the tools - so Tracker's search moves left of New Folder. And Mail's,
+   Maps' and Remote Terminal's search move from the top of their sidebar
+   or list into the header. *Recommended: yes to both.*
+2. **Menu bars go**, the Super Nintendo's and Video's included: each gets a
+   header with ⋮, and a game in full screen shows its header when the
+   pointer reaches the top. This reverses 16.8h, which gave the Super
+   Nintendo a menu bar on 18 September. *Recommended: yes.*
+3. **Document tabs**, in JetSki, Remote Terminal and the IDE: a row of their
+   own under the header (as now), or in the header row in place of the
+   subject (Chrome's way, which saves the row). *Recommended: in the
+   header row, which is what "the content gets the room" asks.*
+4. **The lit menu row**: filled with the accent, as every system menu does
+   now, or a quiet raised fill as Chrome does and as its first drawing did.
+   *Recommended: the accent, which already works in every look and is
+   what the chosen sidebar row uses.*
+5. **Tiles at the top of ⋮**: only where three commands stand out (New,
+   Open, Save), or in every menu. *Recommended: only where they stand out.*
+6. **More than three tools in a header** (Write, Mail, the IDE, Cafesa3D):
+   allowed in groups that fold into ⋮ when the window narrows (3.3), which
+   replaces `ui.md`'s "three is the rule". *Recommended: yes.*
+
+7. **The chrome of an application with its own UX.** Maps, the games,
+   Groove and Cafesa3D draw their content themselves (1.1). Their header,
+   ⋮ and menus: the kit's, so every window behaves alike, or theirs too,
+   as Groove's top bar and menus are now. *Recommended: the kit's, with
+   Groove keeping its own colours inside its pads; a full-screen game hides
+   the header until the pointer reaches the top.*
+
+## 19. Text elsewhere to correct once these are agreed
+
+`ui.md`: the old sizes at 784 (row 24, button 28, field 26), the
+dimensional look and the full-width amber bar at 369-470, the frame of 4
+at 1755, the sub-line cut with an ellipsis at 1601, Pewter's 16.32, and
+"three is the rule" at 1606 if question 6 is yes. `pixelkit.lua:18` ("none
+of them draws with it today"; six do). `theme.lua:408` (a corner of 12; it
+is 10). `tracker.lua:839` (search "a press away").

@@ -1,0 +1,493 @@
+<!-- Kosmos. Copyright (c) 2026 Diego Cibils. MIT; see LICENSE. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  The Kosmos Human Interface Guidelines, drawn: the header row every window
+  opens with, the application menu behind its three dots, and Write and
+  Transfer before and after. The rules are in docs/hig.md; this page is
+  their pictures. The menu was first drawn alone, as docs/appmenu.html.
+
+  Diego, 4 December 2026, about Kosmos Write's File menu: "the kosmos write
+  now has some menus when i click the file icon which dont show wich option i
+  am hovering with the mouse", "also the meny style looks off", "we have ux
+  inconsistencias" - and then, with a screenshot of Chrome's menu: "app menus
+  should always open from the 3 dot menu like chrome does", "in all the
+  kosmos apps", "and entire operating system".
+
+  And: "we need to have one single kosmos Human INterface GUideline
+  document and follow it entirely", "we need to be consistent and make good
+  use of the screen real estate".
+
+  Drawn for him to agree; nothing here is built. Night look.
+-->
+<title>Kosmos Human Interface Guidelines</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #f3f4f7; --ink: #1b2330; --muted: #5b6677; --rule: #dde2ea;
+    --accent: #2a55c9; --card: #ffffff;
+    --display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+    /* Astra's Night look, as write.html draws it. */
+    --d-wall: #070b14;
+    --d-surface: rgba(30, 38, 54, 0.96);
+    --d-surface-solid: #1e2636;
+    --d-raised: #2a3446;
+    --d-raised-2: #343f53;
+    --d-line: rgba(255, 255, 255, 0.08);
+    --d-ink: #e6eaf2;
+    --d-muted: #a3adbf;
+    --d-accent: #a8c7fa;
+    --d-accent-ink: #0a1b38;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+      --rule: #283241; --accent: #85a8ff; --card: #171e28;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0f141b; --ink: #e6edf3; --muted: #97a3b4;
+    --rule: #283241; --accent: #85a8ff; --card: #171e28;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.6 var(--body); }
+  main { max-width: 1320px; margin: 0 auto; padding: 44px 16px 72px; }
+  .text { max-width: 1100px; margin: 0 auto; }
+  h1 { font: 600 clamp(30px, 5vw, 42px)/1.1 var(--display); margin: 0 0 12px; text-wrap: balance; }
+  h2 { font: 600 24px/1.2 var(--display); margin: 48px 0 10px; text-wrap: balance; }
+  p, li { max-width: 72ch; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 19px; color: var(--muted); }
+  code { font: 0.88em var(--mono); background: var(--card); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; }
+  .said { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; color: var(--muted); font-style: italic; margin: 16px 0; }
+  ol.rules li { margin-bottom: 8px; }
+  .hint { font: 500 13px var(--mono); color: var(--muted); margin: 18px 0 8px; }
+
+  /* ---- the screen ---- */
+  .stage { overflow-x: auto; border-radius: 14px; }
+  .screen {
+    position: relative; width: 1280px; height: 820px; margin: 0 auto;
+    background: radial-gradient(1200px 700px at 20% 10%, #1b2a4a 0, transparent 60%), var(--d-wall);
+    border-radius: 14px; overflow: hidden; color: var(--d-ink); font: 13px/1.4 var(--body);
+  }
+  .win {
+    position: absolute; left: 70px; top: 40px; width: 1140px; height: 740px;
+    background: var(--d-surface-solid); border-radius: 16px; overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 1px var(--d-line);
+    display: grid; grid-template-rows: 46px 1fr;
+  }
+  .titlebar { display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--d-muted); font-size: 12.5px; }
+  .lights { display: flex; gap: 7px; margin-right: 10px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .titlebar .name { flex: 1; text-align: center; margin-right: 70px; }
+
+  /* the header: subject left, tools, and the dots at the far right */
+  .header { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--d-line); }
+  .subject { font: 600 15px var(--body); margin-right: 8px; white-space: nowrap; }
+  .subject span { font-weight: 400; color: var(--d-muted); font-size: 12.5px; margin-left: 6px; }
+  .tools { display: flex; gap: 2px; margin-left: auto; margin-right: 6px; }
+  .tool { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--d-muted); font-size: 0; cursor: default; }
+  .tool:hover { background: var(--d-raised); }
+  .tool svg { width: 15px; height: 15px; }
+  .sep { width: 1px; height: 24px; background: var(--d-line); margin: 0 6px; }
+  .dots { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--d-ink); background: none; border: 0; cursor: pointer; }
+  .dots:hover, .dots[aria-expanded="true"] { background: var(--d-raised); }
+  .dots svg { width: 15px; height: 15px; }
+  .dots:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 1px; }
+
+  .body { position: relative; display: grid; grid-template-columns: 1fr; background: #141a26; }
+  .page { margin: 26px auto; width: 560px; background: #fbfaf7; color: #20242c; border-radius: 3px; padding: 56px 64px; font: 14px/1.65 "IBM Plex Serif", Georgia, serif; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .page h3 { font: 600 22px/1.25 "IBM Plex Serif", Georgia, serif; margin: 0 0 14px; }
+  .page p { margin: 0 0 12px; max-width: none; }
+
+  /* ---- the menu ---- */
+  .menu {
+    position: absolute; right: 152px; top: 90px; width: 318px; z-index: 5;
+    background: var(--d-surface); border-radius: 14px; padding: 10px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.55), 0 0 0 1px var(--d-line);
+    backdrop-filter: blur(18px);
+  }
+  .menu[hidden] { display: none; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .tile { height: 58px; border-radius: 11px; border: 1px solid rgba(255,255,255,.14); display: grid; place-items: center; align-content: center; gap: 4px; font-size: 12px; color: var(--d-ink); cursor: default; }
+  .tile svg { width: 18px; height: 18px; color: var(--d-accent); }
+  .tile:hover { background: var(--d-raised); }
+  .heading { font: 600 13.5px var(--body); color: var(--d-ink); padding: 10px 8px 6px; }
+  .group { background: rgba(255,255,255,.035); border-radius: 11px; padding: 4px; margin-bottom: 6px; }
+  .row {
+    position: relative; display: grid; grid-template-columns: 24px 1fr auto; align-items: center;
+    height: 32px; padding: 0 10px 0 8px; border-radius: 8px; cursor: default; color: var(--d-ink);
+  }
+  .row svg.i { width: 15px; height: 15px; color: var(--d-muted); }
+  .row .key { font: 11.5px var(--mono); color: var(--d-muted); }
+  .row .more { color: var(--d-muted); font-size: 15px; line-height: 1; }
+  .row:hover, .row.lit { background: var(--d-accent); color: var(--d-accent-ink); }
+  .row:hover svg.i, .row.lit svg.i, .row:hover .key, .row.lit .key, .row:hover .more, .row.lit .more, .row:hover .tick, .row.lit .tick { color: var(--d-accent-ink); }
+  .row.value:hover { background: none; color: var(--d-ink); }
+  .row.value:hover svg.i { color: var(--d-muted); }
+  .row.off { color: rgba(230,234,242,.38); }
+  .row.off:hover { background: none; }
+  .row .tick { width: 15px; height: 15px; color: var(--d-accent); }
+  /* a value changed in place: the row does not close the menu */
+  .row.value { grid-template-columns: 24px 1fr auto; }
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper b { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--d-raised); font-weight: 500; font-size: 15px; }
+  .stepper b:hover { background: var(--d-raised-2); outline: 1px solid rgba(255,255,255,.18); }
+  .stepper span { width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+  .foot { display: flex; justify-content: space-between; padding: 8px 8px 2px; font-size: 13px; }
+  .foot span { color: var(--d-accent); display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 6px; cursor: default; }
+  .foot span:hover { background: var(--d-raised); }
+  .foot svg { width: 14px; height: 14px; }
+
+  /* a submenu: to the left of the panel, beside its row, while the row is lit */
+  .sub {
+    display: none; position: absolute; right: calc(100% + 14px); top: -6px; width: 236px;
+    background: var(--d-surface-solid); border-radius: 12px; padding: 6px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.55), 0 0 0 1px var(--d-line);
+  }
+  .row:hover > .sub, .row.lit > .sub { display: block; }
+  .sub .row { grid-template-columns: 24px 1fr auto; }
+
+
+  /* ---- header rows drawn alone ---- */
+  .rowpic { width: 1140px; margin: 0 auto; background: var(--d-wall); border-radius: 14px; padding: 18px; }
+  .hrow { height: 46px; background: var(--d-surface-solid); border-radius: 12px 12px 0 0; border-bottom: 1px solid var(--d-line);
+          display: flex; align-items: center; gap: 4px; padding: 0 10px; color: var(--d-ink); font: 13px/1.3 var(--body); position: relative; }
+  .hrow + .below { height: 46px; background: var(--d-surface-solid); border-bottom: 1px solid var(--d-line); display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--d-ink); font: 13px var(--body); }
+  .hrow .subj { font-weight: 600; font-size: 14px; margin: 0 6px 0 8px; white-space: nowrap; }
+  .hrow .subj span { font-weight: 400; color: var(--d-muted); font-size: 12.5px; margin-left: 6px; }
+  .hrow .band { flex: 1; align-self: stretch; }
+  .ib { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--d-muted); flex: none; }
+  .ib svg { width: 15px; height: 15px; }
+  .ib.on { background: rgba(255,255,255,.07); color: var(--d-ink); }
+  .grp { width: 1px; height: 20px; background: var(--d-line); margin: 0 4px; flex: none; }
+  .fld { height: 31px; width: 190px; border-radius: 8px; background: var(--d-raised); color: var(--d-muted); display: flex; align-items: center; gap: 8px; padding: 0 10px; flex: none; }
+  .fld svg { width: 14px; height: 14px; }
+  .wbtn { height: 31px; border-radius: 7px; padding: 0 13px; display: flex; align-items: center; gap: 7px; background: var(--d-raised); flex: none; white-space: nowrap; }
+  .wbtn svg { width: 14px; height: 14px; }
+  .wbtn.go { background: var(--d-accent); color: var(--d-accent-ink); font-weight: 600; }
+  .ddown { height: 31px; border-radius: 7px; padding: 0 10px; display: flex; align-items: center; gap: 8px; background: var(--d-raised); flex: none; white-space: nowrap; }
+  .live { width: 8px; height: 8px; border-radius: 50%; background: #5fd38a; }
+  .lights3 { display: flex; gap: 4px; margin-left: 10px; flex: none; }
+  .lights3 i { width: 18px; height: 18px; border-radius: 50%; display: block; }
+  .tool2 { width: 58px; height: 46px; display: grid; place-items: center; align-content: center; gap: 3px; font-size: 10.5px; color: var(--d-ink); }
+  .tool2 svg { width: 16px; height: 16px; }
+  .notes { display: flex; gap: 0; font: 12px var(--mono); color: var(--d-muted); margin-top: 10px; position: relative; height: 40px; }
+  .notes span { position: absolute; top: 0; white-space: nowrap; border-left: 1px solid var(--d-muted); padding-left: 6px; height: 34px; }
+  .tag { display: inline-block; font: 600 12px var(--body); color: var(--d-muted); margin: 0 0 8px 2px; }
+  .gain { font: 500 13px var(--mono); color: #5fd38a; margin: 8px 0 0 2px; }
+  .lose { font: 500 13px var(--mono); color: #f2a65a; margin: 8px 0 0 2px; }
+
+  /* ---- the smaller examples ---- */
+  .others { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; margin-top: 18px; }
+  .other { background: var(--d-wall); border-radius: 14px; padding: 18px; color: var(--d-ink); font: 13px/1.4 var(--body); }
+  .other .cap { font: 600 13px var(--body); color: var(--d-muted); margin: 0 0 10px 4px; display: flex; justify-content: space-between; }
+  .other .menu { position: static; width: auto; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></symbol>
+    <symbol id="new" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="saveas" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h9l3 3v5"/><path d="M5 3v17a1 1 0 0 0 1 1h5"/><path d="M14 20l6-6 1.5 1.5-6 6H14z"/></symbol>
+    <symbol id="template" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 9h16M9 9v11"/></symbol>
+    <symbol id="export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></symbol>
+    <symbol id="pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M8.5 16v-4h1.5a1.2 1.2 0 0 1 0 2.4H8.5" stroke-linecap="round"/></symbol>
+    <symbol id="word" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 12l1.5 5 2.5-4 2.5 4 1.5-5"/></symbol>
+    <symbol id="thumbs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="6" height="7" rx="1"/><rect x="3" y="13" width="6" height="7" rx="1"/><rect x="12" y="4" width="9" height="16" rx="1"/></symbol>
+    <symbol id="spell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15l3.5-9L11 15M5.3 12h4.4M13 17l3 3 5-7"/></symbol>
+    <symbol id="inspector" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M15 4v16"/></symbol>
+    <symbol id="zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01"/></symbol>
+    <symbol id="keys" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></symbol>
+    <symbol id="table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 15h18M9 5v14M15 5v14"/></symbol>
+    <symbol id="textbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="1.5" stroke-dasharray="3 2"/><path d="M8 9h8M12 9v7"/></symbol>
+    <symbol id="shape" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="8" cy="9" r="4.5"/><rect x="11" y="11" width="9" height="9" rx="1"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20h16M7 17v-5M12 17V7M17 17v-8"/></symbol>
+    <symbol id="comment" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="picture" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></symbol>
+    <symbol id="window" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9h18"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M12 11v5M9.5 13.5h5"/></symbol>
+    <symbol id="rename" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+    <symbol id="cut" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M8 15L18 3M16 15L6 3"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    <symbol id="paste" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="5" width="14" height="16" rx="1.5"/><path d="M9 5V3h6v2"/></symbol>
+    <symbol id="select" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2"><rect x="4" y="4" width="16" height="16" rx="1.5"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01M8 16.5h.01" stroke-linecap="round"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
+    <symbol id="clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h7M16 15l5 5M21 15l-5 5"/></symbol>
+    <symbol id="textsize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l4-11 4 11M4.5 14h5M14 18l3-8 3 8M15 15.5h4"/></symbol>
+    <symbol id="settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="fwd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+    <symbol id="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+    <symbol id="pagebreak" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 3v6h12V3M6 21v-6h12v6M3 12h3M9 12h2M13 12h2M18 12h3"/></symbol>
+  </defs>
+</svg>
+
+<main>
+<div class="text">
+  <h1>Kosmos Human Interface Guidelines</h1>
+  <p class="lede">The pictures for <code>docs/hig.md</code>: the one row every window opens with, the menu behind its three dots, and two applications before and after.</p>
+  <p class="said">"we need to have one single kosmos Human INterface GUideline document and follow it entirely", "we need to be consistent and make good use of the screen real estate" - Diego, 4 December 2026</p>
+
+  <h2>The header row</h2>
+  <p>Tracker's, as the guidelines draw it (<code>hig.md</code> section 3). Everything a window does sits in this one row: where you are on the left, then the empty band you move the window by, then search, the tools, and the three dots last, before the window buttons. Here search has moved to the left of the tools, which is question 1.</p>
+</div>
+<div class="stage"><div class="rowpic">
+  <div class="hrow">
+    <span class="ib"><svg><use href="#back"/></svg></span><span class="ib"><svg><use href="#fwd"/></svg></span>
+    <span class="ddown"><svg style="width:14px;height:14px"><use href="#home"/></svg>Home<svg style="width:12px;height:12px;color:var(--d-muted)"><use href="#chev"/></svg></span>
+    <span class="subj">Documents<span>24 items</span></span>
+    <span class="band"></span>
+    <span class="fld"><svg><use href="#search"/></svg>Search</span>
+    <span class="grp"></span>
+    <span class="ib"><svg><use href="#folder"/></svg></span><span class="ib"><svg><use href="#grid"/></svg></span>
+    <span class="ib on"><svg><use href="#dots"/></svg></span>
+    <div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div>
+  </div>
+  <div class="notes">
+    <span style="left:10px">left controls</span>
+    <span style="left:150px">subject · sub-line</span>
+    <span style="left:420px">band: moves the window</span>
+    <span style="left:690px">search</span>
+    <span style="left:905px">tools</span>
+    <span style="left:968px">⋮ last</span>
+    <span style="left:1040px">window</span>
+  </div>
+</div></div>
+<div class="text">
+  <p class="hint">46 high · subject 18 in · controls 10 from the edge, 4 apart, 12 between groups · icon buttons 26 · field and buttons 31</p>
+
+  <h2>Write, before and after</h2>
+  <p>Before: the header, then a second row of word buttons. File, View and Export each opened a menu Write drew itself, with no light under the pointer. After: one row. The tools you use while writing are icon groups in the header; File, View and Export are in the three dots, drawn by the window manager.</p>
+</div>
+<div class="stage"><div class="rowpic">
+  <span class="tag">Before</span>
+  <div class="hrow"><span class="subj">Kosmos Write<span>Trip notes.write</span></span><span class="band"></span><div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div></div>
+  <div class="below" style="height:64px;gap:2px">
+    <div class="tool2"><svg><use href="#new"/></svg>File</div><div class="tool2"><svg><use href="#thumbs"/></svg>View</div><div class="tool2"><svg><use href="#zoom"/></svg>125%</div><div class="tool2"><svg><use href="#pagebreak"/></svg>Page Break</div>
+    <div class="grp"></div>
+    <div class="tool2"><svg><use href="#table"/></svg>Table</div><div class="tool2"><svg><use href="#chart"/></svg>Chart</div><div class="tool2"><svg><use href="#textbox"/></svg>Text</div><div class="tool2"><svg><use href="#shape"/></svg>Shape</div><div class="tool2"><svg><use href="#picture"/></svg>Picture</div><div class="tool2"><svg><use href="#comment"/></svg>Comment</div>
+    <span style="flex:1"></span>
+    <div class="tool2"><svg><use href="#export"/></svg>Export</div><div class="tool2"><svg><use href="#inspector"/></svg>Format</div>
+  </div>
+  <p class="lose">110 pixels above the page, and three menus with no light</p>
+  <span class="tag" style="margin-top:14px">After</span>
+  <div class="hrow"><span class="subj">Trip notes<span>3 pages, saved</span></span><span class="band"></span>
+    <span class="ib"><svg><use href="#pagebreak"/></svg></span>
+    <span class="grp"></span>
+    <span class="ib"><svg><use href="#table"/></svg></span><span class="ib"><svg><use href="#chart"/></svg></span><span class="ib"><svg><use href="#textbox"/></svg></span><span class="ib"><svg><use href="#shape"/></svg></span><span class="ib"><svg><use href="#picture"/></svg></span><span class="ib"><svg><use href="#comment"/></svg></span>
+    <span class="grp"></span>
+    <span class="ib"><svg><use href="#inspector"/></svg></span>
+    <span class="ib on"><svg><use href="#dots"/></svg></span><div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div></div>
+  <p class="gain">46 pixels above the page: 64 more for the document, every command in one menu</p>
+</div></div>
+
+<div class="text">
+  <h2>Transfer, before and after</h2>
+  <p>Before: a header with nothing in it, and every verb in a row underneath. After: the server menu is on the left, where Tracker's place is, and Upload is the one filled button. Download sits beside it, and Connect…, New Folder and Disconnect are in the three dots.</p>
+</div>
+<div class="stage"><div class="rowpic">
+  <span class="tag">Before</span>
+  <div class="hrow"><span class="subj">Transfer<span>M700</span></span><span class="band"></span><div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div></div>
+  <div class="below">
+    <span class="ddown"><span class="live"></span>M700 · diego@192.168.1.40 · SFTP<svg style="width:12px;height:12px;color:var(--d-muted)"><use href="#chev"/></svg></span>
+    <span class="wbtn">Connect…</span><span style="flex:1"></span>
+    <span class="wbtn go"><svg><use href="#up"/></svg>Upload</span><span class="wbtn"><svg><use href="#down"/></svg>Download</span><span class="wbtn">New Folder</span><span class="wbtn">Disconnect</span>
+  </div>
+  <p class="lose">92 pixels above the files</p>
+  <span class="tag" style="margin-top:14px">After</span>
+  <div class="hrow">
+    <span class="ddown"><span class="live"></span>M700<svg style="width:12px;height:12px;color:var(--d-muted)"><use href="#chev"/></svg></span>
+    <span class="subj"><span style="margin-left:0">diego@192.168.1.40 · SFTP</span></span>
+    <span class="band"></span>
+    <span class="ib"><svg><use href="#down"/></svg></span>
+    <span class="wbtn go"><svg><use href="#up"/></svg>Upload</span>
+    <span class="ib on"><svg><use href="#dots"/></svg></span><div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div></div>
+  <p class="gain">46 pixels above the files: one row back for both panes</p>
+</div></div>
+
+<div class="text">
+  <h2>The application menu</h2>
+  <p>Every command an application has, behind the three dots (section 4). The window manager draws it, so it looks and works the same in every application and every look. Here it is on Write. Move the pointer over the rows: Open Recent and Export open to the left, and Zoom changes in place without closing the menu.</p>
+</div>
+
+<div class="text"><p class="hint">Kosmos Write, Night look, 1280 x 820. Click the dots to close or open the menu.</p></div>
+<div class="stage">
+<div class="screen">
+  <div class="win">
+    <div class="header">
+      <div class="subject">Trip notes<span>3 pages, saved</span></div>
+      <div class="tools">
+        <div class="tool"><svg><use href="#table"/></svg>Table</div>
+        <div class="tool"><svg><use href="#textbox"/></svg>Text Box</div>
+        <div class="tool"><svg><use href="#shape"/></svg>Shape</div>
+        <div class="tool"><svg><use href="#chart"/></svg>Chart</div>
+        <div class="tool"><svg><use href="#comment"/></svg>Comment</div>
+        <div class="tool"><svg><use href="#picture"/></svg>Picture</div>
+        <div class="sep"></div>
+        <div class="tool"><svg><use href="#inspector"/></svg>Format</div>
+      </div>
+      <button class="dots" id="dots" aria-expanded="true" aria-controls="menu" aria-label="Menu"><svg><use href="#dots"/></svg></button>
+      <div class="lights3"><i style="background:#28c840"></i><i style="background:#febc2e"></i><i style="background:#ff5f57"></i></div>
+    </div>
+    <div class="body">
+      <div class="page">
+        <h3>Three days in Colonia</h3>
+        <p>We took the early boat across the river and were in the old town before the shops opened. The streets are cobbled and uneven, so leave the suitcase with wheels at home.</p>
+        <p>The lighthouse is open from ten. Climb it in the morning, when the light comes in low over the water and you can see the whole bay and, on a clear day, the towers of Buenos Aires.</p>
+        <p>Lunch at the corner place on the plaza: grilled fish, a salad, and the house white. Nobody hurries you, and nobody should.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="menu" id="menu" role="menu" aria-label="Kosmos Write">
+    <div class="tiles">
+      <div class="tile" role="menuitem"><svg><use href="#new"/></svg>New</div>
+      <div class="tile" role="menuitem"><svg><use href="#open"/></svg>Open…</div>
+      <div class="tile" role="menuitem"><svg><use href="#save"/></svg>Save</div>
+    </div>
+
+    <div class="heading">Document</div>
+    <div class="group">
+      <div class="row lit" role="menuitem" aria-haspopup="true"><svg class="i"><use href="#clock"/></svg>Open Recent<span class="more">›</span>
+        <div class="sub" role="menu">
+          <div class="row" role="menuitem"><svg class="i"><use href="#word"/></svg>Budget 2027.write<span></span></div>
+          <div class="row" role="menuitem"><svg class="i"><use href="#word"/></svg>Letter to the bank.write<span></span></div>
+          <div class="row" role="menuitem"><svg class="i"><use href="#word"/></svg>Kosmos notes.write<span></span></div>
+        </div>
+      </div>
+      <div class="row" role="menuitem"><svg class="i"><use href="#saveas"/></svg>Save As…<span class="key">⇧⌘S</span></div>
+      <div class="row" role="menuitem"><svg class="i"><use href="#template"/></svg>New from Template…<span></span></div>
+      <div class="row" role="menuitem" aria-haspopup="true"><svg class="i"><use href="#export"/></svg>Export<span class="more">›</span>
+        <div class="sub" role="menu">
+          <div class="row" role="menuitem"><svg class="i"><use href="#pdf"/></svg>PDF…<span></span></div>
+          <div class="row" role="menuitem"><svg class="i"><use href="#word"/></svg>Word Document…<span></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="heading">View</div>
+    <div class="group">
+      <div class="row value"><svg class="i"><use href="#zoom"/></svg>Zoom
+        <div class="stepper"><b role="button" aria-label="Zoom out" id="zout">−</b><span id="zv">100%</span><b role="button" aria-label="Zoom in" id="zin">+</b></div>
+      </div>
+      <div class="row" role="menuitemcheckbox" aria-checked="true"><svg class="i"><use href="#thumbs"/></svg>Page Thumbnails<svg class="tick"><use href="#tick"/></svg></div>
+      <div class="row" role="menuitemcheckbox" aria-checked="true"><svg class="i"><use href="#spell"/></svg>Check Spelling as You Type<svg class="tick"><use href="#tick"/></svg></div>
+    </div>
+
+    <div class="foot">
+      <span><svg><use href="#help"/></svg>Help ›</span>
+      <span><svg><use href="#keys"/></svg>Shortcuts</span>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="text">
+  <p>The rules for the menu are <code>hig.md</code> section 4. The row under the pointer is filled with the accent here, as every system menu already does it. A quiet grey fill, as Chrome's, is the other choice (question 4).</p>
+
+  <h2>The same menu in other applications</h2>
+  <p>Built from the lists the UI review agreed (<code>uireview.md</code>), with nothing added that the application does not do.</p>
+</div>
+
+<div class="others">
+  <div class="other">
+    <div class="cap"><span>Tracker</span><span>⋮</span></div>
+    <div class="menu">
+      <div class="tiles">
+        <div class="tile"><svg><use href="#window"/></svg>New Window</div>
+        <div class="tile"><svg><use href="#folder"/></svg>New Folder</div>
+        <div class="tile"><svg><use href="#server"/></svg>Connect…</div>
+      </div>
+      <div class="heading">File</div>
+      <div class="group">
+        <div class="row"><svg class="i"><use href="#open"/></svg>Open<span class="key">⌘O</span></div>
+        <div class="row"><svg class="i"><use href="#rename"/></svg>Rename<span class="key">Return</span></div>
+        <div class="row"><svg class="i"><use href="#trash"/></svg>Move to Trash<span class="key">⌘⌫</span></div>
+        <div class="row off"><svg class="i"><use href="#trash"/></svg>Empty Trash<span></span></div>
+      </div>
+      <div class="heading">Edit</div>
+      <div class="group">
+        <div class="row"><svg class="i"><use href="#cut"/></svg>Cut<span class="key">⌘X</span></div>
+        <div class="row"><svg class="i"><use href="#copy"/></svg>Copy<span class="key">⌘C</span></div>
+        <div class="row"><svg class="i"><use href="#paste"/></svg>Paste<span class="key">⌘V</span></div>
+        <div class="row"><svg class="i"><use href="#select"/></svg>Select All<span class="key">⌘A</span></div>
+      </div>
+      <div class="group">
+        <div class="row"><svg class="i"><use href="#refresh"/></svg>Refresh<span class="key">⌘R</span></div>
+      </div>
+      <div class="foot"><span><svg><use href="#help"/></svg>Help ›</span><span><svg><use href="#settings"/></svg>Settings</span></div>
+    </div>
+  </div>
+
+  <div class="other">
+    <div class="cap"><span>Terminal</span><span>⋮</span></div>
+    <div class="menu">
+      <div class="tiles" style="grid-template-columns: 1fr 1fr">
+        <div class="tile"><svg><use href="#window"/></svg>New Window</div>
+        <div class="tile"><svg><use href="#clear"/></svg>Clear</div>
+      </div>
+      <div class="heading">Edit</div>
+      <div class="group">
+        <div class="row"><svg class="i"><use href="#copy"/></svg>Copy<span class="key">⇧⌘C</span></div>
+        <div class="row"><svg class="i"><use href="#paste"/></svg>Paste<span class="key">⇧⌘V</span></div>
+      </div>
+      <div class="heading">View</div>
+      <div class="group">
+        <div class="row value"><svg class="i"><use href="#textsize"/></svg>Text Size
+          <div class="stepper"><b>−</b><span>14</span><b>+</b></div>
+        </div>
+      </div>
+      <div class="foot"><span><svg><use href="#help"/></svg>Help ›</span><span><svg><use href="#keys"/></svg>Shortcuts</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="text">
+  <h2>Questions</h2>
+  <p>Seven, at the end of <code>hig.md</code>, each with a recommendation: where search sits, menu bars going, document tabs in the header row, the colour of the lit menu row, tiles, more than three tools in a header, and the chrome of applications with a UX of their own.</p>
+</div>
+</main>
+
+<script>
+  const dots = document.getElementById('dots');
+  const menu = document.getElementById('menu');
+  dots.addEventListener('click', () => {
+    const open = menu.hidden;
+    menu.hidden = !open;
+    dots.setAttribute('aria-expanded', String(open));
+  });
+  // The first row starts lit, for the still picture; the pointer takes over.
+  menu.addEventListener('pointerover', () => {
+    menu.querySelectorAll('.row.lit').forEach(r => r.classList.remove('lit'));
+  }, { once: true });
+  const zooms = [50, 75, 100, 125, 150, 200];
+  let z = 2;
+  const zv = document.getElementById('zv');
+  document.getElementById('zout').addEventListener('click', e => { e.stopPropagation(); z = Math.max(0, z - 1); zv.textContent = zooms[z] + '%'; });
+  document.getElementById('zin').addEventListener('click', e => { e.stopPropagation(); z = Math.min(zooms.length - 1, z + 1); zv.textContent = zooms[z] + '%'; });
+</script>
+</body>
+</html>
