@@ -145,16 +145,19 @@ end
 local version = 0
 
 -- The messages being sent, by their id: { id, account, subject, state =
--- "held" | "sending" | "failed", why, job, at }. A message is held for the
--- seconds its envelope's `hold` says - Undo Send's (`docs/mailrework.md`
--- D4) - and can be taken back while it is (`unsend`).
+-- "held" | "later" | "sending" | "failed", why, job, at }. A message is
+-- held for the seconds its envelope's `hold` says - Undo Send's
+-- (`docs/mailrework.md` D4) - or until the moment its `send_at` names - Send
+-- Later's - and can be taken back while it waits (`unsend`) or sent at once
+-- (`send_now`).
 local outbox = {}
 
 function outbox_status()
   local out = {}
 
   for _, o in pairs(outbox) do
-    out[#out + 1] = { id = o.id, account = o.account, subject = o.subject, state = o.state, why = o.why }
+    out[#out + 1] = { id = o.id, account = o.account, subject = o.subject, state = o.state, why = o.why,
+                      send_at = o.send_at }
   end
 
   table.sort(out, function(x, y) return x.id < y.id end)
@@ -1508,7 +1511,7 @@ local function start_send(id)
 
   local o = outbox[id]
 
-  if o and (o.state == "sending" or o.state == "held") then return true end
+  if o and (o.state == "sending" or o.state == "held" or o.state == "later") then return true end
 
   local env = fs.read(OUTBOX .. "/" .. id .. ".send")
   local path = OUTBOX .. "/" .. id .. ".eml"
@@ -1530,6 +1533,27 @@ local function start_send(id)
   if #rcpt == 0 then send_failed(o, "it is to nobody") return true end
 
   o.rcpt, o.a = rcpt, a
+
+  --
+  -- **Sent later** (D4b): `send_at` is seconds since 1970, UTC, as
+  -- `/Devices/clock` counts them. It is turned into this process's own clock
+  -- once, here, so the loop compares two counter readings and never reads the
+  -- clock device on a pass; a `maild` started again works it out again from
+  -- what the envelope says. A moment already past sends now.
+  --
+  local send_at = math.tointeger(env.send_at)
+
+  if send_at then
+    local dev = fs.read("/Devices/clock")
+    local now = type(dev) == "table" and math.tointeger(dev.epoch)
+
+    if now and send_at > now then
+      o.state, o.send_at, o.at = "later", send_at, seconds_now() + (send_at - now)
+      print(("maild: sending %s in %d s"):format(id, send_at - now))
+      publish()
+      return true
+    end
+  end
 
   -- Held for Undo Send: half a minute at most, on this process's clock,
   -- and stepped below once the time has come. A `maild` started again
@@ -1595,8 +1619,8 @@ end
 -- server does not keep it, and its draft's copy taken away.
 local function step_sending(conns)
   for id, o in pairs(outbox) do
-    -- Held long enough for Undo Send: sent now.
-    if o.state == "held" and seconds_now() >= o.at then
+    -- Held long enough for Undo Send, or its time come: sent now.
+    if (o.state == "held" or o.state == "later") and seconds_now() >= o.at then
       o.state = "sending"
       begin_job(o)
     end
@@ -1747,11 +1771,12 @@ local function answer()
 
       reply = { ok = ok, why = why }
     elseif t == "unsend" and id_ok(req.name) then
-      -- Undo Send: a message still held taken out of the Outbox; its draft
-      -- is still here, for the window to open again.
+      -- Undo Send, or Don't Send for one sent later: a message still
+      -- waiting taken out of the Outbox; its draft is still here, for the
+      -- window to open again.
       local o = outbox[req.name]
 
-      if o and o.state == "held" then
+      if o and (o.state == "held" or o.state == "later") then
         outbox[req.name] = nil
         files.remove(o.path)
         files.remove(OUTBOX .. "/" .. req.name .. ".send")
@@ -1760,6 +1785,17 @@ local function answer()
         reply = { ok = true }
       else
         reply = { ok = false, why = "it has been sent" }
+      end
+    elseif t == "send_now" and id_ok(req.name) then
+      -- One waiting to be sent later, sent at the next pass.
+      local o = outbox[req.name]
+
+      if o and (o.state == "held" or o.state == "later") then
+        o.at = 0
+        print(("maild: sending %s now"):format(req.name))
+        reply = { ok = true }
+      else
+        reply = { ok = false, why = "it is not waiting" }
       end
     elseif t == "draft" and a and id_ok(req.name) then
       local path = DRAFTS .. "/" .. req.name .. ".eml"

@@ -74,6 +74,7 @@ local FILES_MOST = 25 * 1024 * 1024
 local FILE_H = 34
 local ATTACH_FROM = "/Home/Documents"
 
+local ARROW_W = 24               -- Send's arrow, the right end of the button
 local FIELDS = { "to", "cc", "bcc", "subject" }
 local LABELS = { to = "To", cc = "Cc", bcc = "Bcc", subject = "Subject" }
 
@@ -175,6 +176,7 @@ function compose.open(spec)
                              on_change = function() c:edited() end })
   c.book = addresses.gather({ c.account and c.account.address })
   c.send_b = { text = "Send", go = true }
+  c.later_b = {}                  -- Send's arrow: Send Later (D4b)
   c.attach_b = { icon = "attachment" }
   c.focused_at = sys.ticks()
 
@@ -583,7 +585,7 @@ end
 -- with its envelope - everyone it goes to, the Bcc among them - and
 -- `maild` asked. The draft goes: it is a message now.
 --
-function C:send()
+function C:send(send_at)
   for _, name in ipairs({ "to", "cc", "bcc" }) do
     if not self:settle(name) then
       self.said = ("\u{201c}%s\u{201d} is not an address"):format(self.rows[name].text)
@@ -619,22 +621,27 @@ function C:send()
   -- draft stays here until it has gone, so Undo opens it again as it was.
   -- With no hold the draft goes now, as it always did.
   --
+  -- One sent later is not held as well: it waits for its moment, and is
+  -- taken back from Mail's menu while it does (`Waiting to Send`), so its
+  -- draft stays too.
   local hold = math.tointeger(prefs.open("mail", { undo = 10 }).undo) or 10
 
-  if hold < 0 then hold = 0 end
+  if hold < 0 or send_at then hold = 0 end
   self:save()
 
   local asked, no = mailout.post(self.id, { account = self.account.address, rcpt = rcpt,
                                             subject = self.rows.subject.text, draft = self.id,
-                                            replaces = self.replaces, hold = hold })
+                                            replaces = self.replaces, hold = hold,
+                                            send_at = send_at })
 
-  if hold == 0 then
+  if hold == 0 and not send_at then
     files.remove(DRAFTS .. "/" .. self.id .. ".draft")
     if fs.getattr(DRAFTS .. "/" .. self.id .. "-files") then files.remove(DRAFTS .. "/" .. self.id .. "-files") end
   end
 
   self.sent = true
   self.held = asked and hold > 0
+  self.later = asked and send_at or nil
 
   -- Who it went to, as the status bar says it: "Priya Nair and Marta Ruiz".
   local names = {}
@@ -648,9 +655,207 @@ function C:send()
   self.sent_to = #names <= 2 and table.concat(names, " and ")
                  or ("%s and %d others"):format(names[1], #names - 1)
 
-  print(("mail: composer %s sent to %d, maild %s"):format(self.id, #rcpt,
+  print(("mail: composer %s %s to %d, maild %s"):format(self.id,
+        send_at and ("to be sent at " .. tostring(send_at)) or "sent", #rcpt,
         asked and "has it" or ("not running: " .. tostring(no))))
   self:close()
+  return true
+end
+
+--
+-- **The moments Send's arrow offers** (`docs/mailrework.html`, R5 and
+-- N2): tomorrow at eight, and Monday at eight - the next Monday, a week
+-- on when it is Monday already - on the wall clock here, as seconds since
+-- 1970 in UTC, which is what `maild` waits for. Nil without a clock.
+--
+function compose.moments(now)
+  now = now or clock.now()
+
+  if not now then return nil end
+
+  local midnight = now.epoch - (now.hour * 3600 + now.min * 60 + now.sec)
+  local monday = (1 - now.weekday) % 7
+
+  if monday == 0 then monday = 7 end
+
+  return { tomorrow = midnight + 86400 + 8 * 3600, monday = midnight + monday * 86400 + 8 * 3600 }
+end
+
+--
+-- **Send, with its arrow**: the accent button the guidelines give the verb
+-- that starts something, its words at the left and, behind a fine rule at
+-- its right end, the arrow that opens Send Later - a triangle drawn here,
+-- since a face may not have one.
+--
+function C:draw_send(s)
+  local b, a = self.send_b, self.later_b
+  local fill = b.pressed and theme.lift(theme.accent, -24) or theme.accent
+  local words_w = b.w - ARROW_W
+
+  s:fill_round(b.x, b.y, b.w, b.h, fill, 7)
+  if a.pressed then s:fill_round(a.x, a.y, a.w, a.h, theme.lift(theme.accent, -24), 7) end
+  s:text(b.x + (words_w - gfx.measure("Send")) // 2, b.y + (b.h - gfx.height()) // 2, "Send",
+         theme.text_on, nil, "ui")
+  s:fill(a.x, b.y + 7, 1, b.h - 14, theme.mix(theme.accent, theme.text_on, 350))
+
+  local cx, cy = a.x + a.w // 2, b.y + b.h // 2 - 1
+
+  for i = 0, 3 do s:fill(cx - 3 + i, cy + i, 7 - 2 * i, 1, theme.text_on) end
+end
+
+--
+-- **Send's menu**: Send, then the two moments and Send Later, which asks
+-- for a day and a time. What it says is "Send Tomorrow at 08:00" whatever
+-- the day, as the drawing has it, so the words stay where a hand learns
+-- them.
+--
+function C:send_menu()
+  local m = compose.moments()
+  local function later(at) return function() self:send(at) end end
+
+  self.win:open_app_menu(self.later_b, {
+    { text = "Send", hint = "Ctrl Return", on_choose = function() self:send() end },
+    { separator = true },
+    { text = "Send Tomorrow at 08:00", disabled = not m or nil, on_choose = m and later(m.tomorrow) },
+    { text = "Send Monday at 08:00", disabled = not m or nil, on_choose = m and later(m.monday) },
+    { text = "Send Later\u{2026}", disabled = not m or nil, on_choose = function() self:open_later() end },
+  })
+end
+
+--
+-- **Send Later...**: a sheet over the composer, drawn here as Mail draws
+-- its own (`mailsheet.lua`), since this window draws its pixels. A day -
+-- today and the four weeks after it, stepped with the arrows - and a time
+-- in half hours; Send Later goes once the moment is still to come.
+--
+local SHEET_W, SHEET_H = 380, 214
+local DAYS_AHEAD = 28
+
+function C:open_later()
+  local now = clock.now()
+
+  if not now then return end
+
+  -- Tomorrow at eight, where the menu's first moment is, to change from.
+  self.later_sheet = { day = 1, minutes = 8 * 60, now = now }
+  print(("mail: composer %s send later open"):format(self.id))
+end
+
+-- The moment the sheet says, in seconds since 1970, UTC.
+function C:later_moment()
+  local k = self.later_sheet
+  local now = k.now
+  local midnight = now.epoch - (now.hour * 3600 + now.min * 60 + now.sec)
+
+  return midnight + k.day * 86400 + k.minutes * 60
+end
+
+function C:draw_later(s)
+  local k = self.later_sheet
+
+  self.later_boxes = nil
+  if not k then return end
+
+  s:fill_round(0, L.head, self.W, self.H - L.head, (0x48 << 24) | (theme.text & 0xffffff), 1)
+
+  local cx = (self.W - SHEET_W) // 2
+  local cy = L.head + math.max(10, (self.H - L.head - SHEET_H) // 3)
+  local gh, boxes = gfx.height(), {}
+
+  s:fill_round(cx, cy, SHEET_W, SHEET_H, theme.window, 12)
+  s:frame_round(cx, cy, SHEET_W, SHEET_H, theme.line_soft, 12)
+  s:text(cx + 22, cy + 16, "Send Later", theme.text, nil, "title")
+
+  local at = self:later_moment()
+  local t = clock.at(at, k.now.offset)
+  local day = k.day == 0 and "Today" or k.day == 1 and "Tomorrow"
+              or ("%s %d %s"):format(clock.DAYS[t.weekday + 1], t.day, clock.MONTHS[t.month])
+  local rows = { { "Day", day, "day" }, { "Time", ("%02d:%02d"):format(t.hour, t.min), "time" } }
+
+  for i, row in ipairs(rows) do
+    local y = cy + 52 + (i - 1) * 44
+
+    s:fill(cx + 22, y, SHEET_W - 44, 1, theme.line_soft)
+    s:text(cx + 22, y + (44 - gh) // 2, row[1], theme.text_dim, nil, "label")
+
+    local fwd = { x = cx + SHEET_W - 22 - 26, y = y + 9, icon = "forward", step = 1, what = row[3] }
+    local back = { x = fwd.x - 30 - 110, y = y + 9, icon = "back", step = -1, what = row[3] }
+
+    back.disabled = (row[3] == "day" and k.day <= 0) or (row[3] == "time" and k.minutes <= 0) or nil
+    fwd.disabled = (row[3] == "day" and k.day >= DAYS_AHEAD) or (row[3] == "time" and k.minutes >= 23 * 60 + 30) or nil
+    pk.iconbutton(s, back)
+    pk.iconbutton(s, fwd)
+    s:text(back.x + 26 + (110 + 4 - gfx.measure(row[2])) // 2, y + (44 - gh) // 2, row[2], theme.text, nil, "ui")
+    boxes[#boxes + 1], boxes[#boxes + 2] = back, fwd
+  end
+
+  -- The foot: a rule, why it cannot go yet, and the two buttons.
+  local fy = cy + SHEET_H - 56
+  local future = at > (clock.now() or k.now).epoch
+
+  s:fill(cx, fy, SHEET_W, 1, theme.line_soft)
+  if not future then
+    s:text(cx + 22, fy + (56 - gh) // 2, "That time has passed", theme.text_dim, nil, "ui")
+  end
+
+  local go = { text = "Send Later", go = true, disabled = not future or nil, act = "go" }
+  local cancel = { text = "Cancel", act = "cancel" }
+
+  go.w, cancel.w = pk.button_width(go.text), pk.button_width(cancel.text)
+  go.x, go.y = cx + SHEET_W - 18 - go.w, fy + 12
+  cancel.x, cancel.y = go.x - 8 - cancel.w, fy + 12
+  pk.button(s, cancel)
+  pk.button(s, go)
+  boxes[#boxes + 1], boxes[#boxes + 2] = cancel, go
+  self.later_boxes = boxes
+
+  local where = ("day %d,%d time %d,%d go %d,%d cancel %d,%d"):format(
+    boxes[2].x + 13, boxes[2].y + 13, boxes[4].x + 13, boxes[4].y + 13,
+    go.x + go.w // 2, go.y + 15, cancel.x + cancel.w // 2, cancel.y + 15)
+
+  if where ~= self.said_later then
+    self.said_later = where
+    print(("mail: composer %s send later %s, %s"):format(self.id, where, ("%s %02d:%02d"):format(day, t.hour, t.min)))
+  end
+end
+
+-- A press while the sheet is up: an arrow steps, the buttons act, and the
+-- rest of the window waits.
+function C:press_later(x, y)
+  local k = self.later_sheet
+
+  for _, b in ipairs(self.later_boxes or {}) do
+    if pk.inside(b, x, y) and not b.disabled then
+      if b.what == "day" then
+        k.day = math.max(0, math.min(DAYS_AHEAD, k.day + b.step))
+      elseif b.what == "time" then
+        k.minutes = math.max(0, math.min(23 * 60 + 30, k.minutes + 30 * b.step))
+      elseif b.act == "cancel" then
+        pk.hold(b, function() self.later_sheet = nil end)
+      elseif b.act == "go" then
+        pk.hold(b, function()
+          local at = self:later_moment()
+
+          self.later_sheet = nil
+          self:send(at)
+        end)
+      end
+      return
+    end
+  end
+end
+
+function C:key_later(k)
+  if k == keys.ESCAPE then
+    self.later_sheet = nil
+  elseif k == keys.ENTER or k == 10 then
+    local at = self:later_moment()
+
+    if at > (clock.now() or self.later_sheet.now).epoch then
+      self.later_sheet = nil
+      self:send(at)
+    end
+  end
   return true
 end
 
@@ -777,17 +982,21 @@ function C:layout()
 
   local three = (self.win.lights and self.win.lights.w) or 68
 
-  self.send_b.w = pk.button_width("Send")
+  self.send_b.w = pk.button_width("Send") + ARROW_W
   self.send_b.x = W - L.lights_in - three - L.head_edge - self.send_b.w
   self.send_b.y = pk.centre(31)
+  self.send_b.h = 31
+  self.later_b.x, self.later_b.y = self.send_b.x + self.send_b.w - ARROW_W, self.send_b.y
+  self.later_b.w, self.later_b.h = ARROW_W, 31
   self.attach_b.x, self.attach_b.y = self.send_b.x - 36, pk.centre(26)
 
-  local where = ("to %d,%d cc %d,%d bcc %d,%d subject %d,%d body %d,%d send %d,%d attach %d,%d files %d")
+  local where = ("to %d,%d cc %d,%d bcc %d,%d subject %d,%d body %d,%d send %d,%d attach %d,%d files %d later %d,%d")
     :format(self.places.to.fx, self.places.to.y + 19, self.places.cc.fx, self.places.cc.y + 19,
             self.places.bcc.fx, self.places.bcc.y + 19, self.places.subject.fx,
             self.places.subject.y + 19, 40, self.body_at.y + 20,
             self.send_b.x + self.send_b.w // 2, self.send_b.y + 15,
-            self.attach_b.x + 13, self.attach_b.y + 13, #self.files)
+            self.attach_b.x + 13, self.attach_b.y + 13, #self.files,
+            self.later_b.x + self.later_b.w // 2, self.later_b.y + 15)
 
   if where ~= self.said_where then
     self.said_where = where
@@ -806,8 +1015,7 @@ function C:draw()
   local subject = self.rows.subject.text
 
   pk.header(s, 0, 0, self.W, self.title, subject ~= "" and subject or nil, self.attach_b.x - 12)
-  self.send_b.pressed = false
-  pk.button(s, self.send_b)
+  self:draw_send(s)
   pk.iconbutton(s, self.attach_b)
 
   local gh = gfx.height()
@@ -879,6 +1087,7 @@ function C:draw()
   end
 
   self:draw_suggestions(s)
+  self:draw_later(s)
 
   return self.win:commit{ x = 0, y = 0, w = self.W, h = self.H }
 end
@@ -986,6 +1195,8 @@ function C:key(c)
 
   self.said = nil
 
+  if self.later_sheet then return self:key_later(k) end
+
   if ctrl and (k == keys.ENTER or k == 10) then
     self:send()
     return true
@@ -1055,8 +1266,19 @@ end
 function C:press(x, y)
   self.said = nil
 
+  if self.later_sheet then
+    if y >= L.head then self:press_later(x, y) end
+    return
+  end
+
   -- Send, the paperclip, a file's x and a suggestion: held on the press,
   -- done on the release over them (`pk.hold`).
+  -- Send's arrow: its menu, opened on the press as every menu is.
+  if pk.inside(self.later_b, x, y) then
+    self:send_menu()
+    return
+  end
+
   if pk.inside(self.send_b, x, y) then
     pk.hold(self.send_b, function() self:send() end)
     return

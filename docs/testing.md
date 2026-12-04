@@ -47998,3 +47998,28 @@ Welcome's design was written alongside (`docs/welcome.md`, `.html`,
   check turns it on: a message to Tomás held, Undo Send pressed, `maild`
   giving it back, the composer open again with what was written, and
   then sent, held again and gone ten seconds later.
+
+## 18.1150 Mail's Send Later
+
+`docs/mailrework.md` D4b, from the Writing picture's menu on Send's arrow.
+
+- **Send has its arrow**, the button's last 24 pixels behind a fine rule,
+  and the composer says where it is (`later X,Y` in its places line). A
+  press opens the kit's menu: Send, Send Tomorrow at 08:00, Send Monday at
+  08:00 and Send Later..., a sheet of a day and a time drawn by the
+  composer, which says its places (`mail: composer <id> send later day
+  X,Y time X,Y go X,Y cancel X,Y, Tomorrow 08:00`).
+- **`maild` waits for `send_at`**, seconds since 1970 in UTC, turned once
+  into its own counter (`maild: sending <id> in N s`), and steps it with
+  the held ones. `send_now` sends one waiting at the next pass (`maild:
+  sending <id> now`); `unsend` takes back one waiting as it does one held.
+- **Mail says what waits**: "1 message to send Tomorrow at 08:00" in the
+  status bar, and ⋮'s Waiting to Send group with Send Now and Don't Send
+  for each.
+- **One check in `x86-mail-*`**: a message to Tomás, Send Tomorrow at 08:00
+  chosen from Send's menu, `maild` holding it between eight and thirty-two
+  hours, then Waiting to Send's Send Now pressed in Mail's ⋮ and the
+  message at the server.
+- **Not pressed by a suite yet**: the Send Later... sheet and Don't Send.
+  They join the next Mail check, with the signature (D4c). Here it waited
+  42031 s, which is 08:00 the next day by the guest's clock.

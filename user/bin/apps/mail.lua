@@ -481,11 +481,12 @@ end
 -- What the Outbox is doing, for the header: "Sending 1 message", or why
 -- one was not sent.
 function outbox_said()
-  local sending, failed = 0, nil
+  local sending, failed, later = 0, nil, {}
 
   for _, o in ipairs(status.outbox or {}) do
     if o.state == "sending" then sending = sending + 1 end
     if o.state == "failed" and not failed then failed = o end
+    if o.state == "later" then later[#later + 1] = o end
   end
 
   if failed then
@@ -497,7 +498,68 @@ function outbox_said()
     return ("Sending %d %s\u{2026}"):format(sending, sending == 1 and "message" or "messages")
   end
 
+  -- Sent later (D4b): when, for one; how many, for several - each is in
+  -- the menu's Waiting to Send.
+  if #later == 1 then return "1 message to send " .. later_words(later[1].send_at) end
+  if #later > 1 then return ("%d messages waiting to be sent"):format(#later) end
+
   return nil
+end
+
+--
+-- **When a message sent later goes**, as a person says it: "Tomorrow at
+-- 08:00", "Today at 18:30", "Mon 7 Dec at 08:00".
+--
+function later_words(epoch)
+  local now = clock.now()
+
+  epoch = math.tointeger(epoch)
+  if not (now and epoch) then return "later" end
+
+  local t = clock.at(epoch, now.offset)
+  local day = (epoch + now.offset * 60) // 86400 - (now.epoch + now.offset * 60) // 86400
+  local words = day == 0 and "Today" or day == 1 and "Tomorrow"
+                or ("%s %d %s"):format(clock.DAYS[t.weekday + 1], t.day, clock.MONTHS[t.month])
+
+  return ("%s at %02d:%02d"):format(words, t.hour, t.min)
+end
+
+--
+-- **Waiting to Send**, in the menu while anything is (D4b): each message
+-- sent later by its subject and when it goes, and from it Send Now, or
+-- Don't Send, which takes it back from `maild` and opens it again to write
+-- on, as Undo Send does.
+--
+function waiting_items()
+  local out = {}
+
+  for _, o in ipairs(status.outbox or {}) do
+    if o.state == "later" then
+      local id = o.id
+
+      out[#out + 1] = {
+        text = (o.subject or "") ~= "" and o.subject or "(no subject)", hint = later_words(o.send_at),
+        submenu = {
+          { text = "Send Now", on_choose = function() ask{ type = "send_now", name = id } end },
+          { text = "Don't Send", on_choose = function() dont_send(id) end },
+        },
+      }
+    end
+  end
+
+  return out
+end
+
+-- Taken back from `maild` and opened again: Undo Send's path, from the menu.
+function dont_send(id)
+  local ok, reply = pcall(fs.send, "/Running/maild", { type = "unsend", name = id })
+
+  if ok and type(reply) == "table" and reply.ok then
+    print("mail: did not send " .. id)
+    opened(compose.reopen(id, next_place()))
+  else
+    print("mail: too late to keep " .. id)
+  end
 end
 
 function draw_header(s)
@@ -792,6 +854,13 @@ function controls.dots.items()
 
   if older_count() > 0 then
     items[#items + 1] = { text = "Load Older Messages", on_choose = function() ask_older() end }
+  end
+
+  local waiting = waiting_items()
+
+  if #waiting > 0 then
+    items[#items + 1] = { heading = true, text = "Waiting to Send" }
+    for _, it in ipairs(waiting) do items[#items + 1] = it end
   end
 
   items[#items + 1] = { heading = true, text = "View" }

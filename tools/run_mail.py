@@ -1427,6 +1427,44 @@ def part4(image):
                     "/Temporary/undo-off.lua")
         session.run("/Temporary/undo-off.lua")
 
+        # 3c. Send Later (`docs/mailrework.md` D4b): Send's arrow, Send
+        #     Tomorrow at 08:00 from its menu, maild holding it for that
+        #     moment; the header saying when, and the dots' Waiting to Send
+        #     sending it now.
+        mark = len(guest.seen)
+        click(*[v + 13 for v in at("compose", places)])
+        lid, lx_, ly_, lwhere = composer("New Message", mark)
+        typed("tomas@example.org")
+        key("tab"); key("tab"); key("tab")
+        typed("Saturday plans")
+        key("tab")
+        typed("The bridge at nine.")
+        mark = len(guest.seen)
+        click(*at("later", lwhere), ox=lx_, oy=ly_)
+        row = guest.wait_for_line("ui: New Message's menu item Send Tomorrow at 08:00 at ",
+                                  "Send's menu", mark)
+        rx_, ry_ = (int(v) for v in re.match(r"(\d+),(\d+)", row).groups())
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(rx_, ry_, ox=0, oy=0)
+        said["later"] = guest.wait_for_line("maild: sending %s in " % lid, "held for tomorrow", mark)
+        time.sleep(2)
+        mark = len(guest.seen)
+        click(*[v + 13 for v in at("dots", places)])
+        guest.wait_for_line("mail: dots menu at ", "the dots' menu", mark)
+        row = guest.wait_for_line("ui: Mail's menu item Saturday plans at ", "Waiting to Send", mark)
+        rx_, ry_ = (int(v) for v in re.match(r"(\d+),(\d+)", row).groups())
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(rx_, ry_, ox=0, oy=0)
+        row = guest.wait_for_line("ui: Mail's menu item Send Now at ", "Send Now", mark)
+        rx_, ry_ = (int(v) for v in re.match(r"(\d+),(\d+)", row).groups())
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(rx_, ry_, ox=0, oy=0)
+        guest.wait_for("maild: sending %s now" % lid, "Send Now asked", mark)
+        said["later_sent"] = guest.wait_for_line("maild: sent %s" % lid, "sent now", mark)
+
         # 4. Nobody there: the server's refusal said, the message kept.
         mark = len(guest.seen)
         click(*[v + 13 for v in at("compose", places)])
@@ -1454,6 +1492,13 @@ def part4(image):
 
     if error:
         fails.append("the machine stopped: " + error + " ... " + seen[-1200:])
+
+    later_s = re.match(r"(\d+) s", said.get("later", ""))
+    if said.get("later") is not None and not (later_s and 8 * 3600 - 60 < int(later_s.group(1)) <= 32 * 3600):
+        fails.append("Send Tomorrow at 08:00 was held for %r, not until tomorrow at eight" % said.get("later"))
+    with peer.lock:
+        if said.get("later_sent") is not None and not any("Saturday plans" in m["data"] for m in peer.sent):
+            fails.append("the message sent later, then sent now, did not reach the server")
 
     if not said.get("setup", "").startswith(who):
         fails.append("the account was not signed in: %r" % said.get("setup"))

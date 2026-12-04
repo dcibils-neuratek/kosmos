@@ -681,6 +681,24 @@ differences built, a revision each.
     `maild` started again holds what it finds in the Outbox for its
     seconds again. Settings (D5) will show `undo`; until then it is the
     `mail` settings file's.
+  - **D4b, Send Later (0.12.245).** Send has its arrow at the right end,
+    behind a fine rule, and the arrow opens the drawing's menu: Send (Ctrl
+    Return), then **Send Tomorrow at 08:00**, **Send Monday at 08:00** (the
+    next Monday, a week on when it is Monday) and **Send Later...**, a sheet
+    over the composer with a day - today and the four weeks after it - and
+    a time in half hours, stepped with arrows; it will not go for a time
+    already past. The moment goes in the envelope as `send_at`, seconds
+    since 1970 in UTC, and `maild` turns it into its own counter once, when
+    it reads the envelope, so its loop never reads the clock device. While
+    one waits Mail's status bar says "1 message to send Tomorrow at 08:00",
+    and ⋮ has a **Waiting to Send** group, each message by its subject and
+    when it goes, with **Send Now** (`send_now`) and **Don't Send**, which
+    takes it back as Undo Send does and opens its draft. A message sent
+    later is not held for Undo Send as well, since it can be taken back
+    from the menu until its time.
+    - Different from the page: the page draws Send Later... as a menu row
+      and not its sheet; the sheet is drawn here as Add Account's is, in
+      the composer's own pixels.
 - **D5, Settings**: a window of its own, Accounts first, Change Password...
 
 ---
