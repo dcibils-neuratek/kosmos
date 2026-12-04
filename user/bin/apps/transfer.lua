@@ -55,8 +55,9 @@ local knownhosts = use("/Kosmos/Libraries/knownhosts.lua")
 
 local L = ui.layout
 --
--- **As `docs/transfer.html` draws it**: the title, a bar of the server's
--- menu and the verbs under it, the two sides edge to edge with a rule
+-- **As `docs/transfer.html` draws it**: one header - the server's menu at
+-- the left, who and how beside it, Download, Upload and the dots at the
+-- right (`hig.md` 3, redrawn 4 December 2026) - the two sides edge to edge with a rule
 -- between them - each a heading with its place, the columns' names, the
 -- rows with their icons and a foot - and the copies below, across the
 -- window. It was cards with an Up button each and a "?" for a folder, the
@@ -66,9 +67,8 @@ local L = ui.layout
 --
 local W, H = 1040, L.head + 760
 local SIDE = 14
-local BAR_H = 46                        -- the bar under the title
 local PANE_W = W // 2
-local PANE_Y = L.head + BAR_H
+local PANE_Y = L.head
 local PANE_H = 380
 local PANE_HEAD = 36                    -- a side's heading: its icon, its name, its place
 local COLS_H = 26                       -- Name, Size, Modified
@@ -209,43 +209,32 @@ end
 
 local servers_button = ui.button{ text = "No server", chevron = true, dot = "line",
                                   name = "Saved Servers" }
-local connect_button = ui.button{ text = "Connect\u{2026}" }
 local upload = ui.button{ text = "Upload", icon = "upload", go = true }
-local download = ui.button{ text = "Download", icon = "download" }
-local new_folder = ui.button{ text = "New Folder" }
-local disconnect = ui.button{ text = "Disconnect" }
-local header = ui.header{ x = 0, y = 0, w = W, title = "Transfer", sub = "Not connected",
-                          sub_room = 400, title_bar = true }
+local download = ui.iconbutton{ icon = "download", name = "Download" }
 
 --
--- **The bar under the title**: the server's menu - a light, who and how -
--- and Connect at the left, the verbs at the right, a rule beneath.
+-- **The dots** (`hig.md` 4): every command Transfer has - the server's,
+-- the files', the copies' - in the kit's menu; published to automations as
+-- `menu/more/<item>`. Its items are made when it opens, below, once the
+-- commands they call exist.
 --
-local bar = ui.view{ x = 0, y = L.head, w = W, h = BAR_H,
-                     draw = function(self, g)
-                       g:fill(0, self.h - 1, self.w, 1, "line_soft")
-                     end }
+local dots_items
+local more = ui.iconbutton{ icon = "more", name = "more",
+                            menu = function() return dots_items() end }
 
+more.on_click = function() win:open_app_menu(more, dots_items()) end
+
+local header = ui.header{ x = 0, y = 0, w = W, title = "", sub = "Not connected",
+                          sub_room = 400, title_bar = true, window = win,
+                          left = { servers_button }, right = { download, upload, more } }
+
+-- Laid out again when the server's menu changes its words.
 local function place_bar()
   servers_button:fit()
-
-  local y = (BAR_H - servers_button.h) // 2
-
-  servers_button.x, servers_button.y = SIDE - 2, y
-  connect_button.x, connect_button.y = servers_button.x + servers_button.w + 8, y
-
-  local right = W - SIDE + 2
-
-  for _, b in ipairs{ disconnect, new_folder, download, upload } do
-    right = right - b.w
-    b.x, b.y = right, y
-    right = right - 8
-  end
+  header:measure()
+  win.dirty = true
 end
 
-for _, b in ipairs{ servers_button, connect_button, upload, download, new_folder, disconnect } do
-  bar:add(b)
-end
 place_bar()
 
 --------------------------------------------------------------------------
@@ -1082,14 +1071,13 @@ local function connected(h, got)
              name = h.name or h.address }
   there.root = root
   there.heading = server.name
-  header.sub = "\u{00B7} " .. server.name
-
-  -- The menu says who and how, its light green while encrypted.
+  -- The menu says which server, its light green while encrypted; the
+  -- header's words beside it, who and how.
   servers_button.dot = server.encrypted and "good" or (ui.warning_colours())
-  servers_button.text = ("%s \u{00B7} %s%s \u{00B7} %s"):format(server.name,
-                                         h.user and (h.user .. "@") or "", h.address,
-                                         server.encrypted and WORDS[h.protocol]
-                                         or (WORDS[h.protocol] .. ", not encrypted"))
+  servers_button.text = server.name
+  header.sub = ("%s%s \u{00B7} %s"):format(h.user and (h.user .. "@") or "", h.address,
+                                           server.encrypted and WORDS[h.protocol]
+                                           or (WORDS[h.protocol] .. ", not encrypted"))
   place_bar()
   say("connected to %s as %s by %s, %s, in %s", server.address, tostring(h.user),
       WORDS[h.protocol], server.encrypted and "encrypted" or "not encrypted", root)
@@ -1323,9 +1311,7 @@ connect_sheet = function(saved)
   win:focus_on(saved and password or address)
 end
 
-connect_button.on_click = function() connect_sheet(nil) end
-
-disconnect.on_click = function()
+local function disconnect()
   if not server then return end
 
   local was = server
@@ -1346,7 +1332,7 @@ end
 -- New Folder: on the side that has the keyboard, or the server's.
 --------------------------------------------------------------------------
 
-new_folder.on_click = function()
+local function new_folder()
   local p = here.list.focused and here or (there.path and there or here)
 
   close_sheet()
@@ -1576,11 +1562,42 @@ function status:read()
 end
 
 --------------------------------------------------------------------------
+-- The dots: every command, in groups (`hig.md` 4.2), and `docs/transfer.html`.
+--------------------------------------------------------------------------
+
+dots_items = function()
+  local off = server == nil
+
+  return {
+    { heading = true, text = "Server" },
+    { text = "Connect to Server\u{2026}", line = "globe",
+      on_choose = function() connect_sheet(nil) end },
+    { text = "Disconnect", line = "offline", disabled = off,
+      on_choose = function() disconnect() end },
+
+    { heading = true, text = "Files" },
+    { text = "Upload", line = "upload", disabled = off,
+      on_choose = function() upload.on_click(upload) end },
+    { text = "Download", line = "download", disabled = off,
+      on_choose = function() download.on_click(download) end },
+    { text = "New Folder", line = "newfolder", on_choose = function() new_folder() end },
+
+    { heading = true, text = "Copies" },
+    { text = pause_all.text, on_choose = function() pause_all.on_click(pause_all) end },
+    { text = "Clear Done", on_choose = function() clear_done.on_click(clear_done) end },
+
+    { foot = "right", text = "Shortcuts", line = "keyboard",
+      on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "shortcuts", wait = false })
+      end },
+  }
+end
+
+--------------------------------------------------------------------------
 -- Put together.
 --------------------------------------------------------------------------
 
 win:add(header)
-win:add(bar)
 win:add(here.view)
 win:add(there.view)
 win:add(copies)

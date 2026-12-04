@@ -64,6 +64,25 @@
   .tbar .three { margin-left: auto; display: flex; gap: 6px; }
   .tbar .three i { width: 12px; height: 12px; border-radius: 50%; background: #d4d6db; display: block; }
 
+  .hdr { height: 46px; background: var(--w-head); border-bottom: 1px solid var(--w-line); display: flex; align-items: center; padding: 0 10px; gap: 4px; }
+  .hdr .subj { font-size: 12.5px; color: var(--w-dim); margin-left: 8px; white-space: nowrap; }
+  .hdr .band { flex: 1; }
+  .hdr .ib { width: 26px; height: 26px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--w-dim); }
+  .hdr .ib.on { background: var(--w-line); color: var(--w-ink); }
+  .hdr .ib svg { width: 15px; height: 15px; }
+  .hdr .btn { margin: 0 4px; }
+  .hdr .three { display: flex; gap: 6px; margin-left: 10px; }
+  .hdr .three i { width: 12px; height: 12px; border-radius: 50%; background: #d4d6db; display: block; }
+  .amenu { position: absolute; right: 64px; top: 44px; width: 260px; background: #fff; border: 1px solid var(--w-line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.14); padding: 8px; font-size: 12.5px; z-index: 2; }
+  .amenu .h { font-weight: 600; padding: 6px 8px 4px; }
+  .amenu .g { background: #f3f4f6; border-radius: 8px; }
+  .amenu .r { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 8px; border-radius: 7px; }
+  .amenu .r svg { width: 15px; height: 15px; color: var(--w-dim); }
+  .amenu .r.lit { background: var(--w-accent); color: #fff; }
+  .amenu .r.lit svg { color: #fff; }
+  .amenu .r .k { margin-left: auto; color: var(--w-dim); }
+  .amenu .r.dim { color: #b3b6bc; }
+  .amenu .foot { display: flex; justify-content: flex-end; padding: 8px 8px 2px; color: var(--w-accent); }
   .tools { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--w-line); background: #f6f7f9; flex-wrap: wrap; }
   .tools .gap { flex: 1; }
   .btn { font: 500 12px var(--body); padding: 5px 11px; border-radius: 7px; border: 1px solid var(--w-line); background: #fff; color: var(--w-ink); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
@@ -191,16 +210,34 @@
 
   <h2>Connected to a server, copying both ways</h2>
   <div class="scroller"><div class="stage">
-  <div class="win" style="width:1040px">
-    <div class="tbar"><span class="t">Transfer</span><span class="d">&middot; M700</span><span class="three"><i></i><i></i><i></i></span></div>
-    <div class="tools">
-      <span class="drop"><span class="dot live"></span>M700 &middot; diego@192.168.1.40 &middot; SFTP<svg><use href="#chev"/></svg></span>
-      <span class="btn">Connect&hellip;</span>
-      <span class="gap"></span>
+  <div class="win" style="width:1040px;position:relative">
+    <div class="hdr">
+      <span class="drop"><span class="dot live"></span>M700<svg><use href="#chev"/></svg></span>
+      <span class="subj">diego@192.168.1.40 &middot; SFTP</span>
+      <span class="band"></span>
+      <span class="ib" title="Download"><svg><use href="#down"/></svg></span>
       <span class="btn primary"><svg><use href="#up"/></svg>Upload</span>
-      <span class="btn"><svg><use href="#down"/></svg>Download</span>
-      <span class="btn">New Folder</span>
-      <span class="btn">Disconnect</span>
+      <span class="ib on" title="More"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/></svg></span>
+      <span class="three"><i></i><i></i><i></i></span>
+    </div>
+    <div class="amenu">
+      <div class="h">Server</div>
+      <div class="g">
+        <div class="r"><svg><use href="#globe"/></svg>Connect to Server&hellip;</div>
+        <div class="r"><svg><use href="#globe"/></svg>Disconnect</div>
+      </div>
+      <div class="h">Files</div>
+      <div class="g">
+        <div class="r lit"><svg><use href="#up"/></svg>Upload</div>
+        <div class="r"><svg><use href="#down"/></svg>Download</div>
+        <div class="r"><svg><use href="#folder"/></svg>New Folder</div>
+      </div>
+      <div class="h">Copies</div>
+      <div class="g">
+        <div class="r">Pause All</div>
+        <div class="r">Clear Done</div>
+      </div>
+      <div class="foot">Shortcuts</div>
     </div>
     <div class="sides">
       <div class="pane">
@@ -238,7 +275,7 @@
     </div>
   </div>
   </div></div>
-  <p class="cap">The left side is this computer, the right side the server, both ordinary folders: the right one is <code>/Network/M700</code>, the same place Tracker shows. Drag between them, or select and press <b>Upload</b> or <b>Download</b>; a folder goes whole. The copies run one after another in a process of their own, so closing the window does not stop them. One that stopped keeps what it had, and <b>Resume</b> goes on from there. The foot of the server's side says whether the connection is encrypted. The servers saved before are in the menu at the top left.</p>
+  <p class="cap">The left side is this computer, the right side the server, both ordinary folders: the right one is <code>/Network/M700</code>, the same place Tracker shows. Drag between them, or select and press <b>Upload</b> or <b>Download</b>; a folder goes whole. The copies run one after another in a process of their own, so closing the window does not stop them. One that stopped keeps what it had, and <b>Resume</b> goes on from there. The foot of the server's side says whether the connection is encrypted. The servers saved before are in the menu at the top left, where Tracker's place is. Upload is the one filled button and Download sits beside it as an icon; Connect to Server, Disconnect and New Folder are in the three dots with everything else, drawn open here (<code>hig.md</code> 3, 4 - redrawn to the guidelines on 4 December 2026).</p>
 
   <h2>Connecting, the first time</h2>
   <div class="scroller"><div class="stage">

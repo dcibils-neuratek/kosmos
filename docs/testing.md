@@ -47564,3 +47564,25 @@ Export opened menus it drew itself with nothing lit under the pointer.
   900x700 as they did at 1200.
 - **Held by** `x86-writeapp`, and by `x86-display-3`'s Plex check, which
   now finds Write's dots and Table 26 round in the header's band.
+
+## 18.1133 Transfer held to the guidelines
+
+H3's second application (`hig.md` 17). Its mockup, `docs/transfer.html`,
+was redrawn to the guidelines first: the drawing it was built from had an
+empty header and every verb in a row underneath.
+
+- **One row.** The server's menu at the left of the header, as Tracker's
+  place is, with who and how beside it ("diego@192.168.1.40 · SFTP", or
+  "Not connected"); then Download as an icon, Upload as the go button, and
+  the dots. The sides and the copies are 46 pixels higher.
+- **Every command in the dots**: Server (Connect to Server, Disconnect),
+  Files (Upload, Download, New Folder), Copies (Pause All or Resume All,
+  Clear Done), and Shortcuts. Disconnect, Upload and Download are dimmed
+  while nothing is connected.
+- **The automations reach them** as `menu/more/<item>`, because the dots
+  are an icon button that names its menu; `x86-transfer-window` now
+  presses `menu/more/Connect to Server…` and `menu/more/Disconnect`. A
+  command that is both a button and an item is two controls, so a bare
+  "Upload" names both and the automation refuses it; the suite says
+  `button/Upload`, `button/Download`, `button/Pause All` and the rest.
+- **Held by** `x86-transfer` and `x86-transfer-window`.

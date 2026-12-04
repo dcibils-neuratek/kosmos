@@ -329,7 +329,8 @@ it as the basis for all UX". So:
   the three dots and whose second row goes. **Write done in 0.12.227**
   (`testing.md` 18.1132), with two differences from its drawing written in
   `hig.md` 17 for Diego; Transfer next, its mockup redrawn to the
-  guidelines first.
+  guidelines first. **Transfer done in 0.12.228** (`testing.md`
+  18.1133); Chat next.
 - **AGREED, 4 December - Welcome, the first application drawn to the
   guidelines.** Diego: "i want to create a welcome app that introduces the
   user to kosmos, its main ideas, concepts, apps and how to use it", "also

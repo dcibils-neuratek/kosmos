@@ -771,7 +771,7 @@ def window_main(image):
         # Connect: the address as typed, and the server said to have no TLS.
         mark = len(guest.seen)
         step("Connect...", r'''
-try("Connect...", tr:press("button/Connect\u{2026}"))
+try("Connect...", tr:press("menu/more/Connect to Server\u{2026}"))
 try("Address", tr:type("Address", "%s"))
 try("User", tr:type("User", "%s"))
 try("Password", tr:type("Password", "%s"))
@@ -802,7 +802,7 @@ try("Connect", tr:press("button/Connect"))
         mark = len(guest.seen)
         step("Download", '''
 try("bytes.bin chosen", choose("Server", "bytes.bin"))
-try("Download", tr:press("Download"))
+try("Download", tr:press("button/Download"))
 ''')
         logged("transfer: bytes.bin done: 1 of 1 files", mark, 60, "the download did not finish")
         try:
@@ -815,7 +815,7 @@ try("Download", tr:press("Download"))
         mark = len(guest.seen)
         step("Upload", '''
 try("up.bin chosen", choose("This computer", "up.bin"))
-try("Upload", tr:press("Upload"))
+try("Upload", tr:press("button/Upload"))
 ''')
         logged("transfer: up.bin done: 1 of 1 files", mark, 60, "the upload did not finish")
         there = os.path.join(ftp_root, "up.bin")
@@ -826,7 +826,7 @@ try("Upload", tr:press("Upload"))
         mark = len(guest.seen)
         step("Upload again", '''
 try("up.bin chosen", choose("This computer", "up.bin"))
-try("Upload", tr:press("Upload"))
+try("Upload", tr:press("button/Upload"))
 ''')
         logged("transfer: /Network/10.0.2.2/up.bin is there already: asked", mark, 60,
                "a name already there was not asked about")
@@ -845,9 +845,9 @@ try("Upload", tr:press("Upload"))
         # A copy's own buttons: held, waiting, stopped, resumed, done.
         mark = len(guest.seen)
         said = step("row buttons, waiting", ROWS + '''
-try("Pause All", tr:press("Pause All"))
+try("Pause All", tr:press("button/Pause All"))
 try("row.bin chosen", choose("This computer", "row.bin"))
-try("Upload", tr:press("Upload"))
+try("Upload", tr:press("button/Upload"))
 try("a waiting row offers Stop", has("Stop row.bin"))
 try("and not Pause", not has("Pause row.bin"))
 try("Stop row.bin", tr:press("Stop row.bin"))
@@ -855,7 +855,7 @@ try("a stopped row offers Resume", has("Resume row.bin"))
 try("and Remove", has("Remove row.bin"))
 try("and not Stop", not has("Stop row.bin"))
 print("TW STATUS " .. tostring(tr:read("Transfer status")))
-try("Resume All", tr:press("Resume All"))
+try("Resume All", tr:press("button/Resume All"))
 try("Resume row.bin", tr:press("Resume row.bin"))
 ''')
         check("row.bin: stopped" in said, "Stop on a waiting row did not stop it: %r" % said[-400:])
@@ -872,7 +872,9 @@ try("and not Resume", not has("Resume row.bin"))
               "the copy resumed by its row's button is not on the Mac whole")
 
         mark = len(guest.seen)
-        step("Disconnect", 'try("Disconnect", tr:press("Disconnect"))\n')
+        # Disconnect and Connect to Server are in the dots since the header
+        # was drawn to the guidelines (`hig.md` 4, 4 December 2026).
+        step("Disconnect", 'try("Disconnect", tr:press("menu/more/Disconnect"))\n')
         logged("transfer: let go of %s" % addr, mark, 20, "the server was not let go of")
 
         # Connect to Server, as Tracker opens it, with an ftps:// address.

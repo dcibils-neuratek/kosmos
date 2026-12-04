@@ -457,9 +457,12 @@ GPU Fractal, Video's empty window. Each gets ⋮ with its commands.
 **A second row** (5):
 - **The IDE**: a 64-high tool row and three tab strips. Its tools go into
   the header as icon groups; the open files' tabs stay (3.6).
-- **Transfer**: an empty header and every verb in a second row. The server
-  menu goes to the left of the header, Upload is the go button, Download
-  beside it, the rest in ⋮.
+- **Transfer**: built to this on 4 December 2026 (0.12.228), its mockup
+  redrawn first. The server's menu at the left of the header with who and
+  how beside it, Download as an icon, Upload the go button, and ⋮ with
+  Server (Connect to Server, Disconnect), Files (Upload, Download, New
+  Folder) and Copies (Pause All, Clear Done), Shortcuts at its foot. The
+  second row is gone.
 - **LLM Monitor**: a row of tabs. They become segments in the header.
 - **Remote Terminal's sessions**: tabs (3.6).
 - **Music**: a now-playing band under the header. It moves to the bottom
