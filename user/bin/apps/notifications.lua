@@ -136,9 +136,13 @@ local function act(e)
   print(("notifications: opened %s with %s"):format(path, program))
 end
 
-local SMALL = ui.sized("ui", 13)
-local BODY  = ui.sized("ui", 14)
-local TITLE = ui.sized("ui", 15, "bold")
+-- The kit's sizes (the Astra review, `hig.md` 16): a title in the title
+-- face, its words in the row's, and who said it and when at the kit's
+-- small size, 16. They were 15, 14 and 13, a size of this window's own
+-- smaller than every window beside it.
+local SMALL = ui.sized("ui", 16)
+local BODY  = "ui"
+local TITLE = "title"
 
 -- The drawing's surfaces for Night, and the look's own otherwise: a card a
 -- shade lighter than a window, its hairline, the muted ink.
@@ -170,7 +174,7 @@ end
 -- The banners.
 --------------------------------------------------------------------------
 
-local CARD_W  = 372
+local CARD_W  = 400
 local PAD_X, PAD_Y = 14, 12
 local ICON    = 40
 local GAP     = 10
@@ -457,7 +461,7 @@ end
 --------------------------------------------------------------------------
 
 local function history()
-  local PW = 396
+  local PW = 420
   local wa = fs.send("/Running/wm", { type = "workarea" }) or {}
   local screen = gfx.screen()
   local sw, sh = 1920, 1080
@@ -511,7 +515,7 @@ local function history()
   print(("notifications: the history at %d,%d %dx%d, %d kept in %d groups"):format(
         px, top, PW, ph, #all, #groups))
 
-  local HEAD = ui.sized("ui", 18, "bold")
+  local HEAD = "title"
   local P = 14
   local ITEM_W = PW - 2 * P - 24
 
@@ -536,11 +540,11 @@ local function history()
 
     -- Do Not Disturb: a row of its own, the switch at its end.
     local dy = P + 36
-    local dh = 52
+    local dh = 8 + gfx.height(TITLE) + gfx.height(SMALL) + 8
 
     g:fill_round(P, dy, self.w - 2 * P, dh, p.card, 18)
-    g:fill_round(P + 12, dy + 11, 30, 30, r.dnd and theme.accent or 0xff4a5468, 15)
-    g:line_icon(P + 12 + 6, dy + 11 + 6, "moon", 0xffffffff, 19)
+    g:fill_round(P + 12, dy + (dh - 30) // 2, 30, 30, r.dnd and theme.accent or 0xff4a5468, 15)
+    g:line_icon(P + 12 + 6, dy + (dh - 30) // 2 + 6, "moon", 0xffffffff, 19)
     g:text(P + 54, dy + 8, "Do Not Disturb", p.ink, p.card, TITLE)
     g:text(P + 54, dy + 8 + gfx.height(TITLE),
            r.dnd and "Banners hidden" or "Banners shown",
@@ -562,7 +566,7 @@ local function history()
     end
 
     for _, gr in ipairs(groups) do
-      local h = 10 + 22
+      local h = 10 + gfx.height(SMALL) + 6
       local rows = {}
 
       for _, e in ipairs(gr.items) do
@@ -584,7 +588,7 @@ local function history()
 
         g:text(self.w - P - 12 - gfx.measure(n, SMALL), y + 12, n, p.muted, p.card, SMALL)
 
-        local ry = y + 10 + 22
+        local ry = y + 10 + gfx.height(SMALL) + 6
 
         for i, row in ipairs(rows) do
           if i > 1 then g:fill(P + 12, ry, self.w - 2 * P - 24, 1, p.line) end

@@ -1,3 +1,6 @@
+0.12.251
+Notifications: banners and the history drawn at the same size as every window.
+
 0.12.250
 Welcome: Applications shows a line about each application, from the application itself.
 Welcome: opens by itself on a new Home, and after an update on What's new.

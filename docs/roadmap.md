@@ -390,7 +390,10 @@ it as the basis for all UX". So:
   Applications, and Welcome opening by itself on a new /Home and after an
   update, with its switch in Preferences; and W5, the suite grown and
   Welcome in the dated screenshot. **Welcome is done.** Next, the Astra
-  review.
+  review. **Begun in 0.12.251** (`hig.md` 16, `testing.md` 18.1156): the
+  launcher pad and the dock as drawn; the notification centre and its
+  banners moved to the kit's sizes. The Deskbar at the top, the menus and
+  the window chrome next.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**

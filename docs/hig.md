@@ -439,6 +439,31 @@ The Deskbar, the dock, the launcher pad, notifications' banners and the
 window chrome follow the same sizes, menus (section 5) and words. They are
 reviewed against their own drawings in H3's desktop half (`roadmap.md`).
 
+**Where each stands** (the Astra review, begun 4 December 2026, each put
+beside its drawing in QEMU at 1920 by 1080):
+
+- **The launcher pad** (`launcher.html`): as drawn - the search, the
+  sections down the side with their counts, Recent under All, the power
+  row. Its two differences from the page were decided after it was drawn
+  (`uireview.md`): the foot says the version without the time up, and
+  "Recently used" is "Recent".
+- **The dock** (`dock.html`): as drawn - the strip with the time at the
+  left and the indicators at the right, the floating dock with the Kosmos
+  button, the pinned and then the running, a dot under each running one.
+  Quick settings, drawn under the indicators, are `astra.md` A6, agreed
+  and not built. The desktop's icons on the right in round tiles were
+  Night's, and went with Starlight's desktop on 29 November.
+- **Notifications** (`notifications.html`): the banners and the history
+  as drawn, but in sizes of their own - 15, 14 and 13, below every window
+  beside them. **Fixed in 0.12.251**: the title face, the row's size for
+  the words, the kit's small size (16) for who and when; the card 400
+  wide and the history 420, so the words wrap where they did.
+- **Still to put beside their drawings**: the Deskbar at the top, the
+  Kosmos menu and the desktop's right click (section 5), and the window
+  chrome. A type scale every one of these draws from is `astra.md` A1,
+  agreed on 17 November and not built: until it is, a size of a window's
+  own is found by looking, as this one was.
+
 ---
 
 ## 17. Where every application stands

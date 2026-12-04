@@ -46,7 +46,7 @@ os.environ["KOSMOS_DISK"] = _DISK
 import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
 
-CARD_W = 372        # `notifications.lua`'s CARD_W
+CARD_W = 400        # `notifications.lua`'s CARD_W
 EDGE = 8            # and EDGE: room round the cards
 
 FOCUS = ('local r = use("/Kosmos/Libraries/wmproto.lua").windows()\n'

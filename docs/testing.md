@@ -48174,3 +48174,15 @@ typed again for a kept account replacing the right one.
   on its second run alone (a known load flake).
 - **W5**: Welcome joins `make shot`'s gallery (`OPEN` in
   `tools/run_gallery.py`).
+
+## 18.1156 The Astra review begun: notifications in the kit's sizes
+
+`hig.md` 16. The launcher pad, the dock and the notification centre put
+beside `launcher.html`, `dock.html` and `notifications.html` in QEMU at
+1920 by 1080. The pad and the dock as drawn, their differences decided
+since; the notification centre and its banners drawn at 15, 14 and 13
+where every window uses 18 and 16. Now the title face, the row's size and
+the kit's 16, the card 400 wide (372) and the history 420 (396), the Do
+Not Disturb row as tall as its two lines. `x86-notify` held the banner's
+place to the old width and failed on it; its `CARD_W` follows. It, the
+display harness's four, the dock's two and `x86-glass`: all pass.
