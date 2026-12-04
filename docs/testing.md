@@ -47623,3 +47623,31 @@ fourth Up closing the panel, an arrow's sequence split across a batch.
 `x86-player` failed alone as well, the tone at 992 Hz against 997, as it
 has at 0.12.216, 0.12.220 and 0.12.225 - before this work, and written
 into the roadmap to be found.
+
+## 18.1135 PDF Viewer held to the guidelines
+
+H3's fourth application, and the second with a menu bar. `docs/pdfview.html`
+was redrawn first: Find before the tools, the dots last, no menu row, and
+its second picture the dots open.
+
+- **The band is gone.** The kit drew the window's title and File, Edit,
+  View and Go over the viewer's own header; the header is the title bar
+  now, the window manager putting the lights in it, and a press on its
+  empty part moves the window.
+- **The subject is what the document says it is.** `pdf.info`, new in the
+  PDF Kit, reads the `/Info` dictionary's title and author, in UTF-16 or
+  Latin bytes as the contents' titles are (the decoding now shared); the
+  header shows the title, or the file's name, with the author beside it.
+  `mkpdf.py --author` writes one, and `test_pdf.lua` reads it back - its
+  negative control, a wrong author, fails.
+- **Every command in the dots**: File, Edit, View (the zoom a row that
+  steps in place), Go, and Shortcuts. Next and Previous Page are the
+  header's arrows; Continuous and Single Page are one ticked item, as are
+  Pages and Contents. Published as `menu/more/<item>` beside the header's
+  buttons.
+- **An open menu has the keys first.** The viewer runs its own loop, which
+  sent every key to its own handler, the zoom's menu included; the arrows
+  and Escape go to an open menu now, as in a window the kit runs.
+- **Held by** `x86-pdfview` (41 checks): the author read from the PDF, a
+  click on the dots opening the menu with Single Page in it, and the rest
+  pressed by their new names; `host`'s `test_pdf.lua` for `pdf.info`.

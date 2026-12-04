@@ -7553,8 +7553,9 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# The PDF object layer against a document made here: four hundred
 	@# numbered lines are nine pages of text (finding 136).
 	seq 1 400 > $(HOSTDIR)/pdf_lines.txt
-	python3 tools/mkpdf.py $(HOSTDIR)/pdf_lines.txt $(HOSTDIR)/pdf_lines.pdf
-	$(HOSTDIR)/lua tools/test_pdf.lua $(HOSTDIR)/pdf_lines.pdf 9 9 0 -
+	@# Its /Info an author in UTF-16, which the viewer's header shows.
+	python3 tools/mkpdf.py $(HOSTDIR)/pdf_lines.txt $(HOSTDIR)/pdf_lines.pdf --author "Diego Cibils é"
+	$(HOSTDIR)/lua tools/test_pdf.lua $(HOSTDIR)/pdf_lines.pdf 9 9 0 - - "Diego Cibils é"
 	@# And when an automation fires next, what a step found in the next
 	@# one's words, and what makes a file not an automation (A3).
 	$(HOSTDIR)/lua tools/test_automations.lua

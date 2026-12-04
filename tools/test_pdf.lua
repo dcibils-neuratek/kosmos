@@ -21,7 +21,7 @@
 -- would test the parser against my reading of the specification. This tests
 -- it against ConvertAPI's output, which is the thing it has to survive.
 
-local path, want_pages, want_text, want_images, want_filter = ...
+local path, want_pages, want_text, want_images, want_filter, want_title, want_author = ...
 
 if not path then
   path, want_pages, want_text, want_images, want_filter =
@@ -168,6 +168,15 @@ for i = 1, #doc.pages do
 end
 ok("every page has contents",  no_contents, 0)
 ok("every page has resources", no_resources, 0)
+
+-- What the document says it is (`pdf.info`), when the line says what that
+-- should be: an author written in UTF-16 read back as letters.
+if want_author then
+  local info = pdf.info(doc)
+
+  ok("the document's title, from /Info",  info.title, want_title ~= "-" and want_title or "")
+  ok("the document's author, from /Info", info.author, want_author)
+end
 
 -- The point of the whole design: the document is 1.6 MB and the parser
 -- never held it. If this ever exceeds the file size, something started

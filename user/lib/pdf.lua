@@ -757,6 +757,41 @@ function pdf.boxes(...)
 end
 
 --
+-- A text string as a document writes one (7.9.2.2): UTF-16 with its mark,
+-- or Latin bytes. A title in the contents and the document's own title are
+-- both written this way.
+--
+local function text_string(t)
+  if type(t) ~= "string" then return "" end
+
+  if t:sub(1, 2) == "\254\255" then
+    local out = {}
+
+    for i = 3, #t - 1, 2 do out[#out + 1] = utf8.char(t:byte(i) * 256 + t:byte(i + 1)) end
+    return table.concat(out)
+  end
+
+  return t
+end
+
+--
+-- **What the document says it is**: its `/Info` dictionary's title and
+-- author, as `{ title =, author = }`, each "" when it says nothing. What the
+-- viewer's header shows beside the file (`docs/pdfview.html`).
+--
+function pdf.info(doc)
+  local info = doc:resolve(doc.trailer and doc.trailer.Info)
+
+  if type(info) ~= "table" then return { title = "", author = "" } end
+
+  local function field(key)
+    return (text_string(doc:resolve(info[key])):gsub("^%s+", ""):gsub("%s+$", ""))
+  end
+
+  return { title = field("Title"), author = field("Author") }
+end
+
+--
 -- **The document's contents** (`docs/pdfview.md` step 1): its `/Outlines`
 -- as `{ { title =, page =, depth =, children = { ... } }, ... }`, `page` the
 -- number in `doc.pages` the entry goes to (nil when it goes nowhere this
@@ -792,21 +827,7 @@ function pdf.outline(doc)
     return nil
   end
 
-  local function title_of(item)
-    local t = doc:resolve(item.Title)
-
-    if type(t) ~= "string" then return "" end
-
-    -- UTF-16 with its mark, as a title may be written; Latin bytes otherwise.
-    if t:sub(1, 2) == "\254\255" then
-      local out = {}
-
-      for i = 3, #t - 1, 2 do out[#out + 1] = utf8.char(t:byte(i) * 256 + t:byte(i + 1)) end
-      return table.concat(out)
-    end
-
-    return t
-  end
+  local function title_of(item) return text_string(doc:resolve(item.Title)) end
 
   local function level(first, depth)
     local out = {}

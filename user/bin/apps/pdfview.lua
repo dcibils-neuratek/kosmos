@@ -34,11 +34,12 @@
 -- time - so the window moves when it is asked to and sharpens after, and
 -- no key waits behind a render.
 --
--- **A direct window** (`gfx.md` 19.4) whose band - its title and its
--- menus' titles - the kit draws; the header under it, the pages and the
--- foot are this file's, drawn with `pixelkit` as Mail and Maps draw theirs.
--- The menus are the kit's, and so published by name (`window:controls`):
--- `menu/View/One page at a time` is pressed from outside as by a click.
+-- **A direct window** (`gfx.md` 19.4) whose header is its title bar
+-- (`hig.md` 3): the header, the pages and the foot are this file's, drawn
+-- with `pixelkit` as Write draws its; the window manager puts the lights
+-- in it. Every command is behind the three dots, the kit's menu, and
+-- published by name: `menu/more/Single Page` is pressed from outside as
+-- by a click.
 
 local ui      = use("/Kosmos/Libraries/ui.lua")
 local files   = use("/Kosmos/Libraries/files.lua")
@@ -59,7 +60,7 @@ if screen then sw, sh = screen:size() end
 
 local path = files.words(args)[1]
 
-local TOOL_H = 46                     -- the header under the band
+local TOOL_H = ui.layout.head        -- the header, the window's title bar
 local FOOT_H = 26                     -- the foot
 local BAR_W  = 12                     -- the scroll bar
 local GAP    = 16                     -- desk between pages, and round them
@@ -166,8 +167,11 @@ local function list_h() return math.max(1, view_h() - TABS_H) end
 local PER_MS = math.max(1, ((fs.read("/Devices/cpu") or {}).counter_hz or 62500000) // 1000)
 
 --------------------------------------------------------------------------
--- The menus. Their `items` are functions, so each opens saying what is in
--- force now - the zoom's mark, a page that has no next.
+-- **The three dots** (`docs/pdfview.html`, `hig.md` 4): every command the
+-- viewer has, in four groups - File, Edit, View, Go - and Shortcuts at the
+-- foot. Made when they open, so each says what is in force now: the zoom,
+-- the tick on a page at a time, a page that has no next. What the header
+-- already holds - the page's arrows - is not repeated here.
 --------------------------------------------------------------------------
 
 local act = {}                        -- filled in below, before any opens
@@ -180,86 +184,58 @@ end
 
 local function shown_pct() return math.floor(scale / ACTUAL * 100 + 0.5) end
 
-local function view_items()
+local function dots_items()
+  local n = doc and #doc.pages or 0
+
   return {
-    { text = "Zoom In", hint = "Ctrl +", on_choose = function() act.zoom_by(1) end },
-    { text = "Zoom Out", hint = "Ctrl -", on_choose = function() act.zoom_by(-1) end },
-    { separator = true },
+    { heading = true, text = "File" },
+    { text = "Open\u{2026}", line = "open", hint = "Ctrl O", on_choose = function() act.choose() end },
+    { text = "Open Recent", line = "recent",
+      submenu = recentdocs.items(recent, function(p) act.open(p) end) },
+    { text = "Close", hint = "Ctrl W", on_choose = function() act.close() end },
+
+    { heading = true, text = "Edit" },
+    { text = "Copy", line = "copy", hint = "Ctrl C",
+      disabled = not (selection and #selection.runs > 0) or nil,
+      on_choose = function() act.copy() end },
+    { text = "Select All", hint = "Ctrl A", disabled = not doc or nil,
+      on_choose = function() act.select_page() end },
+    { text = "Find", line = "search", hint = "Ctrl F", disabled = not doc or nil,
+      on_choose = function() act.find_focus() end },
+
+    { heading = true, text = "View" },
+    { text = "Zoom", line = "zoom", value = function() return shown_pct() .. "%" end,
+      less = function() act.zoom_by(-1) end, more = function() act.zoom_by(1) end },
     { text = "Fit Width", hint = "Ctrl 0", mark = fit == "width",
       on_choose = function() act.fit("width") end },
     { text = "Fit Page", mark = fit == "page", on_choose = function() act.fit("page") end },
     { text = "Actual Size", hint = "Ctrl 1", mark = (fit == nil and pct == 100),
       on_choose = function() act.step(100) end },
-    { separator = true },
-    { text = "Continuous", mark = not single,
-      on_choose = function() act.single(false) end },
-    { text = "Single Page", mark = single,
-      on_choose = function() act.single(true) end },
-    { separator = true },
-    { text = "Sidebar", hint = "Ctrl B", mark = sidebar,
+    { text = "Single Page", mark = single, on_choose = function() act.single(not single) end },
+    { text = "Sidebar", line = "sidebar", hint = "Ctrl B", mark = sidebar,
       on_choose = function() act.sidebar(not sidebar) end },
-    { text = "Pages", mark = tab == "pages", on_choose = function() act.tab("pages") end },
     { text = "Contents", mark = tab == "contents",
-      on_choose = function() act.tab("contents") end },
-  }
-end
+      on_choose = function() act.tab(tab == "contents" and "pages" or "contents") end },
 
-local function go_items()
-  local n = doc and #doc.pages or 0
-
-  return {
-    { text = "Next Page", hint = ".", disabled = current >= n or nil,
-      on_choose = function() act.go(current + 1) end },
-    { text = "Previous Page", hint = ",", disabled = current <= 1 or nil,
-      on_choose = function() act.go(current - 1) end },
-    { separator = true },
+    { heading = true, text = "Go" },
     { text = "First Page", hint = "Home", disabled = n == 0 or nil,
       on_choose = function() act.jump(1) end },
     { text = "Last Page", hint = "End", disabled = n == 0 or nil,
       on_choose = function() act.jump(n) end },
-    { separator = true },
-    { text = "Go to Page", hint = "Ctrl G", disabled = n == 0 or nil,
+    { text = "Go to Page\u{2026}", hint = "Ctrl G", disabled = n == 0 or nil,
       on_choose = function() act.goto_focus() end },
-    { text = "Back", hint = "Alt Left", disabled = #history == 0 or nil,
+    { text = "Back", line = "back", hint = "Alt Left", disabled = #history == 0 or nil,
       on_choose = function() act.back() end },
+
+    { foot = "right", text = "Shortcuts", line = "keyboard",
+      on_choose = function()
+        fs.send("/Running/wm", { type = "launch", program = "shortcuts", wait = false })
+      end },
   }
 end
 
-local MENUS = {
-  { title = "File", items = function()
-      return {
-        { text = "Open\u{2026}", hint = "Ctrl O", on_choose = function() act.choose() end },
-        { text = "Open Recent",
-          submenu = recentdocs.items(recent, function(p) act.open(p) end) },
-        { separator = true },
-        { text = "Close", hint = "Ctrl W", on_choose = function() act.close() end },
-      }
-    end },
-  { title = "Edit", items = function()
-      local found = #find.matches > 0
-
-      return {
-        { text = "Copy", hint = "Ctrl C",
-          disabled = not (selection and #selection.runs > 0) or nil,
-          on_choose = function() act.copy() end },
-        { text = "Select All", hint = "Ctrl A", disabled = not doc or nil,
-          on_choose = function() act.select_page() end },
-        { separator = true },
-        { text = "Find", hint = "Ctrl F", disabled = not doc or nil,
-          on_choose = function() act.find_focus() end },
-        { text = "Find Next", hint = "Return", disabled = not found or nil,
-          on_choose = function() act.find_step(1) end },
-        { text = "Find Previous", hint = "Shift Return", disabled = not found or nil,
-          on_choose = function() act.find_step(-1) end },
-      }
-    end },
-  { title = "View", items = view_items },
-  { title = "Go", items = go_items },
-}
-
 local win, err = ui.window{
-  title = title, w = W, h = H, centre = true, direct = true, resizable = true,
-  menubar = MENUS,
+  title = title, w = W, h = H, centre = true, direct = true, resizable = true, header = true,
 }
 
 if not win then
@@ -735,6 +711,11 @@ local forward = { icon = "forward" }
 local pagebox = { w = 52, h = 30 }
 local zoombox = { w = 128, h = 30 }
 local findbox = { w = 220, h = 30 }
+local dots = { icon = "more" }
+
+-- What the document says it is (`pdf.info`): the header's subject and the
+-- words beside it. Its file's name when it says nothing.
+local about = { title = "", author = "" }
 local open_button = { text = "Open\u{2026}", go = true }
 local tabs = { items = { { text = "Pages" }, { text = "Contents" } } }
 
@@ -756,9 +737,10 @@ local function say_controls()
   if key == controls_said then return end
   controls_said = key
 
-  print(("pdfview: controls back %d,%d forward %d,%d zoom %d,%d")
+  print(("pdfview: controls back %d,%d forward %d,%d zoom %d,%d dots %d,%d")
         :format(ox + back.x + 13, oy + back.y + 13, ox + forward.x + 13, oy + forward.y + 13,
-                ox + zoombox.x + zoombox.w // 2, oy + zoombox.y + zoombox.h // 2))
+                ox + zoombox.x + zoombox.w // 2, oy + zoombox.y + zoombox.h // 2,
+                ox + dots.x + 13, oy + dots.y + 13))
 end
 
 -- The desk's colour: the look's sunken well a fifth of the way to its
@@ -924,6 +906,28 @@ draw_sidebar = function(s, top_y, vh)
   end
 end
 
+-- The window's three, at the header's right end, said to the window
+-- manager only when where they go changes; none where the look keeps the
+-- title bars.
+local lights_said = nil
+
+local function place_lights()
+  local l = win.headed and win.lights or nil
+
+  if not l then
+    lights_said = nil
+    return
+  end
+
+  local x = W - ui.layout.lights_in - l.w
+  local y = (ui.layout.head - 1 - l.h) // 2
+
+  if lights_said == x * 65536 + y then return end
+
+  lights_said = x * 65536 + y
+  fs.send("/Running/wm", { type = "lights", window = win.handle, x = x, y = y })
+end
+
 local function frame()
   local s = win:surface()
 
@@ -932,51 +936,82 @@ local function frame()
   local vw, vh = view_w(), view_h()
   local n = doc and #sizes or 0
 
-  -- The header: back and forward a page, the page and its count, the zoom.
-  s:fill(0, 0, W, TOOL_H - 1, theme.window)
-  s:fill(0, TOOL_H - 1, W, 1, theme.line_soft)
+  -- **The header** (`docs/pdfview.html`, `hig.md` 3): the document and its
+  -- author; then Find, before the tools; the sidebar, the page and its
+  -- count between back and forward, the zoom; and the dots last, before
+  -- the window's lights. Laid out from the right, and drawn after.
+  local L = ui.layout
+  local right = W - L.head_edge
 
-  local cy = (TOOL_H - 1 - 30) // 2
+  if win.headed and win.lights then right = W - L.lights_in - win.lights.w - 12 end
 
-  toggle.x, toggle.y = 12, cy + 2
-  toggle.disabled = W < NARROW
-  pk.iconbutton(s, toggle)
-
+  local cy = (L.head - 1 - 30) // 2
   local ty = cy + (30 - gfx.height()) // 2
+  local count = "of " .. n
+
+  dots.x, dots.y = right - 26, cy + 2
+
+  local x = dots.x - 8
 
   -- With no document there is no page to be on: the page controls, the
   -- zoom and Find are not drawn, and not there to press.
   if not doc then
     back.x, forward.x, pagebox.x, zoombox.x, findbox.x = nil, nil, nil, nil, nil
   else
-    back.x, back.y = 48, cy + 2
+    zoombox.text = zoom_label()
+    zoombox.x, zoombox.y = x - zoombox.w, cy
+    forward.x, forward.y = zoombox.x - 10 - 26, cy + 2
+    pagebox.x, pagebox.y = forward.x - 6 - gfx.measure(count) - 8 - pagebox.w, cy
+    back.x, back.y = pagebox.x - 6 - 26, cy + 2
+    x = back.x - 12
+  end
+
+  -- The sidebar's toggle goes where there is no room for the sidebar.
+  if W >= NARROW then
+    toggle.x, toggle.y = x - 26, cy + 2
+    x = toggle.x - 12
+  else
+    toggle.x = nil
+  end
+
+  local subject = about.title ~= "" and about.title
+                  or (path and (path:match("([^/]+)$") or path):gsub("%.[Pp][Dd][Ff]$", ""))
+                  or "PDF Viewer"
+  local subject_w = L.head_in + gfx.measure(subject, "title") + 8
+
+  if doc then
+    findbox.w = math.min(FIND_W, x - subject_w - 16)
+    findbox.x, findbox.y, findbox.h = x - findbox.w, cy, 30
+    if findbox.w >= 90 then x = findbox.x - 12 else findbox.x = nil end
+  end
+
+  pk.header(s, 0, 0, W, subject, about.author, x)
+
+  if toggle.x then pk.iconbutton(s, toggle) end
+
+  if doc then
     back.disabled = current <= 1
     pk.iconbutton(s, back)
 
-    forward.x, forward.y = 76, cy + 2
-    forward.disabled = current >= n
-    pk.iconbutton(s, forward)
-
-    pagebox.x, pagebox.y = 112, cy
     pk.field(s, pagebox, focus == "page")
 
     local number = focus == "page" and (page_typed .. "|") or tostring(current)
 
     s:text(pagebox.x + (pagebox.w - gfx.measure(number)) // 2, ty, number, theme.text, nil, "ui")
-
-    local count = "of " .. n
     s:text(pagebox.x + pagebox.w + 8, ty, count, theme.text_dim, nil, "ui")
 
-    zoombox.x = pagebox.x + pagebox.w + 8 + gfx.measure(count) + 18
-    zoombox.y = cy
-    zoombox.text = zoom_label()
-    pk.chooser(s, zoombox)
+    forward.disabled = current >= n
+    pk.iconbutton(s, forward)
 
-    -- Find, at the header's right end: the words, and how many were found
-    -- and which one this is.
-    findbox.w = math.min(FIND_W, W - (zoombox.x + zoombox.w) - 24)
-    findbox.x, findbox.y, findbox.h = W - findbox.w - 12, cy, 30
+    pk.chooser(s, zoombox)
   end
+
+  -- Lit while its menu is open, as Write's are.
+  if win.menus and #win.menus > 0 then
+    s:fill_round(dots.x, dots.y, 26, 26, theme.line_soft, 6)
+  end
+
+  pk.iconbutton(s, dots)
 
   if doc and findbox.w >= 90 then
     pk.field(s, findbox, focus == "find")
@@ -1056,6 +1091,7 @@ local function frame()
   end
 
   win:commit{ x = 0, y = 0, w = W, h = H }
+  place_lights()
   say_controls()
 end
 
@@ -1172,6 +1208,11 @@ local function open(file)
 
   title = file:match("([^/]+)$") or file
   win:retitle(title)
+
+  local ok_i, info = pcall(pdf.info, doc)
+
+  about = ok_i and info or { title = "", author = "" }
+  print(("pdfview: says it is %q by %q"):format(about.title, about.author))
 
   current, top, left = 1, 0, 0
   print(("pdfview: %s, %d pages, %d in its contents, read in %d ms"):format(file, #sizes,
@@ -1523,6 +1564,17 @@ win:publish_controls(function()
     { kind = "button", label = "Back", disabled = #history == 0, press = function() act.back() end },
   }
 
+  -- The dots' items, as `menu/more/<item>`: what the window's menu holds
+  -- a script presses, and an item with a tick reads "on" or "off".
+  for _, it in ipairs(dots_items()) do
+    if it.text and not it.heading and it.on_choose then
+      out[#out + 1] = { kind = "menu", label = "more/" .. it.text, disabled = it.disabled,
+                        read = it.mark ~= nil and function() return it.mark and "on" or "off" end
+                               or nil,
+                        press = function() it.on_choose(it) end }
+    end
+  end
+
   -- The documents opened lately, each by its name.
   for _, e in ipairs(recent) do
     out[#out + 1] = { kind = "recent", label = e.path:match("([^/]+)$") or e.path,
@@ -1740,14 +1792,20 @@ local function press(x, y)
       focus = "find"
     elseif pk.inside(pagebox, x, y) and doc then
       if was ~= "page" then act.goto_focus() end
-    elseif pk.inside(toggle, x, y) and not toggle.disabled then
+    elseif toggle.x and pk.inside(toggle, x, y) then
       pk.hold(toggle, function() act.sidebar(not sidebar) end)
     elseif pk.inside(back, x, y) and not back.disabled then
       pk.hold(back, function() act.go(current - 1) end)
     elseif pk.inside(forward, x, y) and not forward.disabled then
       pk.hold(forward, function() act.go(current + 1) end)
-    elseif pk.inside(zoombox, x, y) then
+    elseif pk.inside(zoombox, x, y) and doc then
       zoom_menu()
+    elseif pk.inside(dots, x, y) then
+      win:open_app_menu(dots, dots_items())
+    elseif win.headed then
+      -- The rest of the header is the window's title bar: held, it moves
+      -- the window; twice, it fills the screen.
+      win:take_hold(x, y)
     end
 
     return
@@ -1802,6 +1860,14 @@ if path then open(path) end
 local decode = keys.decoder()
 local dirty = true
 
+-- An open menu - the dots', the zoom's - has every key first, as it has in
+-- a window the kit runs: the arrows move in it and Escape closes it.
+local function take_key(c)
+  if not c then return false end
+  if win.menus and #win.menus > 0 and win:menu_key(c) then return true end
+  return key(c)
+end
+
 while win.running do
   if dirty then
     trim()
@@ -1848,7 +1914,7 @@ while win.running do
       local a, b = decode(ev.code)
 
       for _, c in ipairs({ a, b }) do
-        if key(c) then dirty = true end
+        if take_key(c) then dirty = true end
       end
     elseif ev.type == "wheel" then
       if doc and (ev.x or W) < side_w() then
@@ -1892,7 +1958,7 @@ while win.running do
   end
 
   local held = decode(nil)
-  if held and key(held) then dirty = true end
+  if held and take_key(held) then dirty = true end
 
   -- Where it is, kept when the page or the zoom has changed.
   keep_place(false)

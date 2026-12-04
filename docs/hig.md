@@ -498,6 +498,17 @@ Topic, Change Nickname, Away), View (Show People, Show Joins and Parts)
 and Edit (Copy, Paste), Shortcuts at its foot. The topic row under it
 holds the topic alone.
 
+**PDF Viewer**: built to this on 4 December 2026 (0.12.230), its mockup
+redrawn first. The kit's band with File, Edit, View and Go is gone; the
+header is the title bar. It says the document by its own title, or its
+file's name, with its author beside it (`pdf.info`); then Find, before the
+tools; the sidebar, the page between back and forward, the zoom; and ⋮
+with File (Open, Open Recent, Close), Edit (Copy, Select All, Find), View
+(Zoom stepped in place, Fit Width, Fit Page, Actual Size, Single Page,
+Sidebar, Contents) and Go (First Page, Last Page, Go to Page, Back),
+Shortcuts at its foot. Next and Previous Page are the header's arrows and
+not repeated in ⋮.
+
 **JetSki**: tabs above its own bar of kit controls. Kept as a browser
 (3.6), its bar made the header.
 

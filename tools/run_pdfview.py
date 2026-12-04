@@ -11,8 +11,10 @@ the viewer on a desktop:
   - End goes to page 6 and Home back to 1, the cache rendering what comes
     into view;
   - Control-plus zooms a step in from Fit width, Control-0 back to it;
-  - the View menu, pressed by name (`menu/View/Single Page`), lays
-    out one page, the Go menu's Next page turns it, and the published
+  - the header says the document's author from its /Info, and a click on
+    the three dots opens the menu (`hig.md` 4);
+  - the dots' Single Page, pressed by name (`menu/more/Single Page`),
+    lays out one page, the header's Next page turns it, and the published
     Page field takes a number;
   - the window made smaller by the window manager lays its pages out
     again, at Fit width a smaller zoom, at the same page - and, narrower
@@ -20,7 +22,7 @@ the viewer on a desktop:
   - the sidebar (step 3): thumbnails rendered for the pages in it, one
     clicked with the pointer going to its page and ringing it; Control-B
     hiding it and the pages growing into the room; the Contents tab from the
-    View menu, and a chapter in it pressed by its title;
+    dots, and a chapter in it pressed by its title;
   - Find, Copy, Go to page and Back (step 4): words typed into Find found
     on every page and stepped through with Return and Shift-Return, the
     Found tab listing them; Back to where the search began; Control-G and a
@@ -89,7 +91,7 @@ RED = (0xd0, 0x28, 0x28)
 LAYOUT = r"pdfview: (\d+) of (\d+), ([^,]+), (\d+)%, ([^,]+), the view (\d+)x(\d+), the sidebar (\w+)"
 
 
-def fixture(work, name="doc.pdf", flags=("--tounicode", "--outline")):
+def fixture(work, name="doc.pdf", flags=("--tounicode", "--outline", "--author", "Homer")):
     text = os.path.join(work, "doc.txt")
     out = os.path.join(work, name)
     with open(text, "w") as f:
@@ -231,6 +233,28 @@ def main():
         check(back is not None and back.group(3) == "Fit Width" and int(back.group(4)) == fit_pct,
               "Control-0 did not go back to Fit width at %d%%: %r" % (fit_pct, back and back.group(0)))
 
+        # ---- the header (hig.md 3): what the document says it is, and the
+        # three dots, clicked, opening on every command ----
+        says = re.search(r'pdfview: says it is "([^"]*)" by "([^"]*)"', guest.seen)
+        said["says"] = says and says.group(0)
+        check(says is not None and says.group(2) == "Homer",
+              "the document's author, from its /Info, was not read: %r" % said["says"])
+        where = line(r"pdfview: controls .* dots (\d+),(\d+)", 0, 10)
+        check(where is not None, "the viewer did not say where its three dots are")
+        if where:
+            width, height, _ = R.parse_ppm(guest.screendump())
+            mark = len(guest.seen)
+            guest.mouse_to(*R._to_tablet(int(where.group(1)), int(where.group(2)), width, height))
+            time.sleep(0.4)
+            guest.mouse_button(True)
+            time.sleep(0.1)
+            guest.mouse_button(False)
+            item = line(r"ui: [^\n]*'s menu item Single Page at ", mark, 10)
+            check(item is not None, "a click on the three dots did not open the menu with "
+                  "Single Page in it")
+            guest.sendkey("esc")
+            time.sleep(0.6)
+
         # ---- the menus and the page, by name ----
         names = session.run("/Temporary/names.lua").decode(errors="replace")
         app = None
@@ -248,13 +272,13 @@ def main():
             return out
 
         mark = len(guest.seen)
-        out = ask("press", "menu/View/Single Page")
+        out = ask("press", "menu/more/Single Page")
         laid = line(LAYOUT, mark, 10)
         check("ok" in out and laid is not None and laid.group(5) == "one page at a time",
               "View, Single Page did not lay out one page: %r %r" % (out, laid and laid.group(0)))
 
         mark = len(guest.seen)
-        out = ask("press", "menu/Go/Next Page")
+        out = ask("press", "button/Next page")
         laid = line(LAYOUT, mark, 10)
         check(laid is not None and laid.group(1) == "2" and laid.group(5) == "one page at a time",
               "Go, Next page did not turn to page 2: %r %r" % (out, laid and laid.group(0)))
@@ -268,7 +292,7 @@ def main():
         check("ok 4" in out, "the Page field does not read 4: %r" % out)
 
         mark = len(guest.seen)
-        ask("press", "menu/View/Continuous")
+        ask("press", "menu/more/Single Page")
         laid = line(LAYOUT, mark, 10)
         check(laid is not None and laid.group(5) == "the whole document" and laid.group(1) == "4",
               "back to the whole document, page 4 was not kept: %r" % (laid and laid.group(0)))
@@ -313,7 +337,7 @@ def main():
 
         # ---- the contents, from the View menu, and a chapter by its title ----
         mark = len(guest.seen)
-        ask("press", "menu/View/Contents")
+        ask("press", "menu/more/Contents")
         told = line(r"pdfview: the sidebar shows its (\w+)", mark, 10)
         check(told is not None and told.group(1) == "contents",
               "View, Contents did not show the contents: %r" % (told and told.group(0)))
@@ -323,7 +347,7 @@ def main():
         check(at is not None and at.group(1) == "5",
               "the contents' Page 5 did not go to page 5: %r %r" % (out, at and at.group(0)))
         mark = len(guest.seen)
-        ask("press", "menu/Go/Previous Page")
+        ask("press", "button/Previous page")
         at = line(r"pdfview: at page (\d+) of %d" % PAGES, mark, 10)
         mark = len(guest.seen)
         ask("press", "contents/Page 4")
@@ -391,8 +415,8 @@ def main():
 
         # ---- Copy: the page's text, read back from the clipboard ----
         mark = len(guest.seen)
-        ask("press", "menu/Edit/Select All")
-        ask("press", "menu/Edit/Copy")
+        ask("press", "menu/more/Select All")
+        ask("press", "menu/more/Copy")
         copied = line(r"pdfview: copied (\d+) characters", mark, 10)
         pasted = session.run("/Temporary/paste.lua").decode(errors="replace")
         said["paste"] = pasted
@@ -458,10 +482,10 @@ def main():
 
         # ---- the control: no text map, so no text - said, not "none" ----
         # Left at Actual size, for step 5 to find again.
-        ask("press", "menu/View/Actual Size")
+        ask("press", "menu/more/Actual Size")
         time.sleep(0.5)
         mark = len(guest.seen)
-        ask("press", "menu/File/Close")
+        ask("press", "menu/more/Close")
         line(r"process \d+ \(pdfview\) ended", mark, 15)
         mark = len(guest.seen)
         session.run("/Temporary/launch.lua /Temporary/bare.pdf")

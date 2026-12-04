@@ -85,6 +85,19 @@ mark.cur { background: #ff9f1a; box-shadow: 0 0 0 2px #ff9f1a; }
 .menu div kbd { color: var(--a-dim); font-family: var(--body); }
 .menu div.hi { background: #2f6bdc; } .menu div.hi kbd { color: #dfe8ff; }
 .menu div.mark::before { content: "\2713"; position: absolute; left: 9px; }
+.dots { padding: 3px 8px; border-radius: 7px; color: var(--a-dim); font-weight: 700; letter-spacing: 1px; }
+.dots.on { background: var(--a-raised); color: var(--a-ink); }
+.amenu { position: absolute; background: #2b3242; border: 1px solid #424b5d; border-radius: 10px; padding: 8px; width: 300px; font-size: 12.5px; box-shadow: 0 14px 30px rgba(0,0,0,.35); }
+.amenu .h { font-weight: 600; padding: 6px 8px 4px; }
+.amenu .g { background: #333b4d; border-radius: 8px; }
+.amenu .r { display: flex; align-items: center; height: 30px; padding: 0 10px 0 30px; border-radius: 7px; position: relative; }
+.amenu .r kbd { margin-left: auto; color: var(--a-dim); font-family: var(--body); }
+.amenu .r.mark::before { content: "\2713"; position: absolute; left: 10px; color: var(--a-accent); font-weight: 700; }
+.amenu .r.hi { background: #2f6bdc; } .amenu .r.hi kbd { color: #dfe8ff; }
+.amenu .r .step { margin-left: auto; display: inline-flex; gap: 10px; align-items: center; color: var(--a-ink); }
+.amenu .r .step i { font-style: normal; width: 22px; height: 22px; border-radius: 6px; background: #3b4458; display: inline-flex; align-items: center; justify-content: center; }
+.amenu .r .more { margin-left: auto; color: var(--a-dim); }
+.amenu .foot2 { display: flex; justify-content: flex-end; padding: 8px 8px 2px; color: var(--a-accent); }
 .menu hr { border: 0; border-top: 1px solid #424b5d; margin: 5px 4px; }
 .sheet { position: absolute; left: 50%; top: 76px; transform: translateX(-50%); background: var(--a-raised); border: 1px solid #424b5d; border-top: 0;
          border-radius: 0 0 12px 12px; padding: 16px 18px; width: 320px; box-shadow: 0 14px 30px rgba(0,0,0,.45); z-index: 3; }
@@ -103,17 +116,17 @@ ul.feats li { margin: 4px 0; }
 <body>
 <div class="wrap">
 <h1>PDF Viewer, made again</h1>
-<p class="sub">The reader from the first builds - a page at a time, no menu, a window that does not resize - as a reader of today: a menu, zoom, the whole document scrolled, pages and contents in a sidebar, search, the window resizable, and every document opened where it was left. Drawn before it is built.</p>
+<p class="sub">The reader from the first builds - a page at a time, no menu, a window that does not resize - as a reader of today: its commands behind the three dots, zoom, the whole document scrolled, pages and contents in a sidebar, search, the window resizable, and every document opened where it was left. Drawn before it is built.</p>
 
 <div class="q"><b>Diego, 10 October 2026</b>: "we need to revisit our pdf reader which hasnt been updated since the first kosmos builds", "it needs a menu, zoom, better navigation, window resizing, etc".</div>
 
 <h2>As it opens: the document scrolled whole, its pages beside it</h2>
 <div class="scroller"><div class="win" id="w1" style="width:1000px"></div></div>
-<p class="cap">The menu bar under the header - <b>File, Edit, View, Go</b> - as every Kosmos window with a menu has it. In the header: the page as a number to type into and its count, back and forward by a page, the zoom with its levels a click away, the sidebar shown or hidden, and Find. The pages are one column, scrolled with the wheel, the keys or the scroll bar, each with a gap of desk between; the sidebar's thumbnails follow, the page in view ringed. The foot says the zoom and where the document came from.</p>
+<p class="cap">One header, as the guidelines have it (<code>hig.md</code>): the document and its author, then Find, then the tools, and the three dots last, which hold every command - <b>File, Edit, View, Go</b>. There is no menu bar. The tools: the page as a number to type into and its count, back and forward by a page, the zoom with its levels a click away, the sidebar shown or hidden, and Find. The pages are one column, scrolled with the wheel, the keys or the scroll bar, each with a gap of desk between; the sidebar's thumbnails follow, the page in view ringed. The foot says the zoom and where the document came from.</p>
 
-<h2>The View menu, and the zoom's levels</h2>
+<h2>The three dots, and the zoom's levels</h2>
 <div class="scroller"><div class="win" id="w2" style="width:820px"></div></div>
-<p class="cap"><b>Fit width</b> - the default - lays the pages as wide as the window and follows it as the window is resized; <b>Fit page</b> a whole page in view; <b>Actual size</b> a page at its printed size at the screen's density; and steps between 50% and 400%. <b>One page at a time</b> is there for a document read as slides. The sidebar shows the pages, or the document's own contents when it has them.</p>
+<p class="cap">The dots open on the four groups, the zoom a row that steps in place. <b>Fit width</b> - the default - lays the pages as wide as the window and follows it as the window is resized; <b>Fit page</b> a whole page in view; <b>Actual size</b> a page at its printed size at the screen's density; and steps between 50% and 400%. <b>One page at a time</b> is there for a document read as slides. The sidebar shows the pages, or the document's own contents when it has them.</p>
 
 <h2>Find</h2>
 <div class="scroller"><div class="win" id="w3" style="width:1000px"></div></div>
@@ -128,7 +141,7 @@ ul.feats li { margin: 4px 0; }
 
 <h2>A narrow window</h2>
 <div class="scroller"><div class="win" id="w6" style="width:520px"></div></div>
-<p class="cap">Resized, the pages are laid out again at the window's width and nothing is cut: the header keeps the page, the zoom and Find, and puts the rest in the menu; the sidebar is hidden below a width and comes back when there is room.</p>
+<p class="cap">Resized, the pages are laid out again at the window's width and nothing is cut: the header keeps the page, the zoom and Find, and puts the rest behind the three dots; the sidebar is hidden below a width and comes back when there is room.</p>
 
 <h2>What it does</h2>
 <ul class="feats">
@@ -149,14 +162,15 @@ ul.feats li { margin: 4px 0; }
 
 <script>
 const LIGHTS = '<span class="lights"><i style="background:#3fbf4f"></i><i style="background:#f2b233"></i><i style="background:#ee5048"></i></span>';
-const MENUS = (on) => '<div class="menubar">' + ["File", "Edit", "View", "Go"].map(m => `<span class="${m === on ? "on" : ""}">${m}</span>`).join("") + "</div>";
+const MENUS = () => "";
 
-function head(page, of, zoom, search, narrow) {
+function head(page, of, zoom, search, narrow, open) {
   return `<div class="head"><span class="t">${narrow ? "Odyssey" : "The Odyssey"}</span>${narrow ? "" : '<span class="s">Homer, tr. Samuel Butler</span>'}<span class="grow"></span>
-    <span class="tools">${narrow ? "" : '<span class="btn icon">&#9776;</span>'}
+    <span class="tools">${search === null ? "" : `<span class="search${search ? " on" : ""}">&#9906; ${search || "Find"}</span>`}
+      ${narrow ? "" : '<span class="btn icon">&#9776;</span>'}
       <span class="pagebox"><span class="btn icon">&#8249;</span><b>${page}</b>of ${of}<span class="btn icon">&#8250;</span></span>
       <span class="btn">${zoom} &#9662;</span>
-      ${search === null ? "" : `<span class="search${search ? " on" : ""}">&#9906; ${search || "Find"}</span>`}</span>${LIGHTS}</div>`;
+      <span class="dots${open ? " on" : ""}">&#8942;</span></span>${LIGHTS}</div>`;
 }
 
 const PARA = [
@@ -190,14 +204,15 @@ document.getElementById("w1").innerHTML = head(1, 377, "Fit width", "") + MENUS(
   `<div class="body" style="height:620px">${thumbs(1, 5)}<div class="desk">${page(560, 1)}${page(560, 2)}</div></div>` +
   '<div class="foot"><span>Fit width &middot; 91%</span><span style="margin-left:auto">/Home/Documents/odyssey.pdf</span></div>';
 
-// 2: the View menu open.
-document.getElementById("w2").innerHTML = head(12, 377, "100%", "") + MENUS("View") +
-  `<div class="body" style="height:430px">${thumbs(12, 4, 11)}<div class="desk">${page(430, 12)}</div></div>` +
-  `<div class="menu" style="left:150px;top:74px">
-     <div>Zoom in<kbd>&#8984; +</kbd></div><div>Zoom out<kbd>&#8984; &minus;</kbd></div>
-     <hr><div class="mark hi">Fit width<kbd>&#8984; 0</kbd></div><div>Fit page</div><div>Actual size<kbd>&#8984; 1</kbd></div>
-     <hr><div class="mark">The whole document, scrolled</div><div>One page at a time</div>
-     <hr><div class="mark">Sidebar<kbd>&#8984; B</kbd></div><div>Pages</div><div>Contents</div></div>`;
+// 2: the three dots open.
+document.getElementById("w2").innerHTML = head(12, 377, "100%", "", false, true) +
+  `<div class="body" style="height:900px">${thumbs(12, 6, 11)}<div class="desk">${page(430, 12)}</div></div>` +
+  `<div class="amenu" style="right:70px;top:44px">
+     <div class="h">File</div><div class="g"><div class="r">Open&hellip;<kbd>Ctrl O</kbd></div><div class="r">Open Recent<span class="more">&#8250;</span></div><div class="r">Close<kbd>Ctrl W</kbd></div></div>
+     <div class="h">Edit</div><div class="g"><div class="r">Copy<kbd>Ctrl C</kbd></div><div class="r">Select All<kbd>Ctrl A</kbd></div><div class="r">Find<kbd>Ctrl F</kbd></div></div>
+     <div class="h">View</div><div class="g"><div class="r">Zoom<span class="step"><i>&minus;</i>100%<i>+</i></span></div><div class="r hi">Fit Width<kbd>Ctrl 0</kbd></div><div class="r">Fit Page</div><div class="r mark">Actual Size<kbd>Ctrl 1</kbd></div><div class="r">Single Page</div><div class="r mark">Sidebar<kbd>Ctrl B</kbd></div><div class="r">Contents</div></div>
+     <div class="h">Go</div><div class="g"><div class="r">First Page<kbd>Home</kbd></div><div class="r">Last Page<kbd>End</kbd></div><div class="r">Go to Page&hellip;<kbd>Ctrl G</kbd></div><div class="r">Back<kbd>Alt Left</kbd></div></div>
+     <div class="foot2">Shortcuts</div></div>`;
 
 // 3: Find.
 document.getElementById("w3").innerHTML = head(1, 377, "Fit width", "Ulysses") + MENUS() +

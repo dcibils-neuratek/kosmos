@@ -34,12 +34,16 @@ an option, as real producers write them:
   --outline     the document's contents: every line starting `# ` an entry,
                 titled by the rest of it, pointing at its page;
   --jpeg FILE   a picture - DCTDecode, the JPEG as it is - drawn on page 1
-                200 points square at (72, 400), so a test knows where.
+                200 points square at (72, 400), so a test knows where;
+  --author NAME the document's `/Info` dictionary, its `/Author` written in
+                UTF-16 with its mark as many producers write it, and its
+                `/Title` the same when `--title` is given - what
+                `pdf.info` reads.
 
 Usage:
     mkpdf.py <text file> <out.pdf> [--font assets/fonts/IBMPlexSans-Regular.ttf]
              [--tounicode] [--outline] [--jpeg FILE]
-             [--title "The Odyssey"]
+             [--title "The Odyssey"] [--author "Homer"]
 """
 
 import argparse
@@ -275,6 +279,7 @@ def main():
     ap.add_argument("--tounicode", action="store_true")
     ap.add_argument("--outline", action="store_true")
     ap.add_argument("--jpeg", default=None)
+    ap.add_argument("--author", default=None)
     args = ap.parse_args()
 
     with open(args.font, "rb") as f:
@@ -460,6 +465,18 @@ def main():
         objs[cid] = (b"<< /Length %d >>\nstream\n" % len(body)
                      + body + b"\nendstream")
 
+    # The document's own words about itself, in UTF-16 with its mark.
+    info = None
+
+    if args.author is not None:
+        def utf16(t):
+            return "<FEFF%s>" % t.encode("utf-16-be").hex().upper()
+
+        info = max(objs) + 1
+        objs[info] = ("<< /Author %s%s >>" % (
+            utf16(args.author),
+            (" /Title %s" % utf16(args.title)) if args.title else "")).encode()
+
     out = bytearray(b"%PDF-1.4\n")
     offsets = {}
 
@@ -475,8 +492,8 @@ def main():
     for n in range(1, top):
         out += b"%010d 00000 n \n" % offsets.get(n, 0)
 
-    out += (b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"
-            % (top, xref_at))
+    out += (b"trailer\n<< /Size %d /Root 1 0 R%s >>\nstartxref\n%d\n%%%%EOF\n"
+            % (top, (b" /Info %d 0 R" % info) if info else b"", xref_at))
 
     with open(args.out, "wb") as f:
         f.write(bytes(out))
