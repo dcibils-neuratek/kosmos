@@ -601,6 +601,7 @@ return function(_ENV)
     s:fill(x, y, w, h, theme.window)
 
     add_button = nil
+    several_buttons = {}
 
     if #accounts == 0 then
       s:text(x + 24, y + 24, "No mail account", theme.text, nil, "title")
@@ -611,12 +612,64 @@ return function(_ENV)
       return
     end
 
-    -- Several chosen (R3): how many, and what the tools now do.
+    -- Several chosen (R3), as the drawing has it: a stack of pages, how
+    -- many, and what can be done to all of them, in the middle of the pane.
+
     if several() then
-      s:text(x + 24, y + 24, ("%d messages chosen"):format(picked:count()), theme.text, nil, "title")
-      s:text(x + 24, y + 24 + gfx.height("title") + 6,
-             ui.fitted("Every tool and the right button act on all of them.", w - 48, "ui"),
-             theme.text_dim, nil, "ui")
+      local pw, ph = 120, 92
+      local px = x + (w - pw) // 2
+      local title = ("%d messages chosen"):format(picked:count())
+      local acts = {
+        { text = "Archive", run = function() take_away("archive") end },
+        { text = "Move To\u{2026}", run = function() open_chooser() end },
+        { text = "Mark as Read", run = function() flag_chosen("seen") end },
+        { text = "Move to Trash", run = function() take_away("delete") end },
+      }
+      local bw = 0
+
+      for _, b in ipairs(acts) do
+        b.w, b.h = pk.button_width(b.text), 28
+        bw = bw + b.w + 8
+      end
+
+      bw = bw - 8
+
+      local total = ph + 8 + 16 + gfx.height("title") + 14 + 28
+      local py = y + math.max(24, (h - total) // 2)
+
+      for i = 3, 1, -1 do
+        local o = (i - 1) * 3
+
+        s:fill_round(px + o, py + o, pw, ph, theme.raised, 6)
+        s:frame_round(px + o, py + o, pw, ph, theme.line_soft, 6)
+      end
+
+      local ty = py + ph + 8 + 16
+
+      s:text(x + (w - gfx.measure(title, "title")) // 2, ty, title, theme.text, nil, "title")
+
+      local bx, by = x + (w - bw) // 2, ty + gfx.height("title") + 14
+
+      for _, b in ipairs(acts) do
+        b.x, b.y = bx, by
+        pk.button(s, b)
+        several_buttons[#several_buttons + 1] = b
+        bx = bx + b.w + 8
+      end
+
+      local where = {}
+
+      for _, b in ipairs(several_buttons) do
+        where[#where + 1] = ("%s %d,%d"):format(b.text, b.x + b.w // 2, b.y + b.h // 2)
+      end
+
+      where = table.concat(where, "; ")
+
+      if where ~= said_at.several then
+        said_at.several = where
+        print("mail: several chosen, " .. where)
+      end
+
       return
     end
 

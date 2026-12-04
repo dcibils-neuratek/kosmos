@@ -600,6 +600,42 @@ suites named here are what the gate has to pass.
   suites read moves with it. It is left for the main session, with the
   WebKit pane (W3) that has to land in the same window.
 
+### To the drawing, from 3 December 2026
+
+Diego, 3 December: "all the new apps need to match the design language and
+specs as we agreed on the mokcups, all the detail needs to be implemented".
+Each picture in `mailrework.html` put beside the window QEMU shows, and the
+differences built, a revision each.
+
+- **D1, the main window (0.12.222).** The header's tools as drawn: New
+  Message; Reply, Reply All, Forward; Archive, Move To, Junk, Move to
+  Trash, Flag; Get Mail and the dots. Mark as Read left the header for the
+  right button and Control-Shift-U, where the page has it. The list is by
+  conversation unless By Message is ticked in the dots, and says "5
+  conversations"; a conversation's row names its people - "Priya Nair,
+  Tomás", "you" for the account's own - with its count in a pill after the
+  subject. A chosen row, one or several, is on the accent. The status bar
+  has the counts at its left, "5 conversations, 4 unread", and what `maild`
+  is doing at its right. An account that is not well has a red dot beside
+  its heading, and the dot says why. Several chosen shows a stack of pages,
+  how many, and Archive, Move To..., Mark as Read and Move to Trash. Move To
+  has the account as a heading and ends in **Choose by Name...**
+  (Control-Shift-M), a small sheet whose field narrows the mailboxes as it
+  is typed. The keys are written `Ctrl Shift R`, as elsewhere. Three line
+  icons were added: `moveto`, and `cloud` and `idcard` for Add Account.
+  - Different from the page: the search keeps its All, which searches every
+    mailbox (*Finding*); the idle status says "Up to date", which the page,
+    drawn while busy, does not show; the dot's menu has Get Mail and not yet
+    Change Password..., which comes with Settings (D5).
+- **D2, reading**: the conversation as a stack, the head with Unsubscribe,
+  the pictures bar, the files as chips, a link's address in the status bar,
+  Save as PDF....
+- **D3, Add Account** as the drawn sheet: five kinds with their icons,
+  Sign in with Google... across it, "or with an app password".
+- **D4, the composer**: From, addresses as chips with suggestions, Send's
+  arrow and Send Later, the signature, Undo Send in the main window.
+- **D5, Settings**: a window of its own, Accounts first, Change Password...
+
 ---
 
 ## Decisions for Diego

@@ -217,6 +217,12 @@ ICONS = {
     "mail":       ("mail", None),
     "mailopen":   ("mail-open", None),
     "attachment": ("paperclip", None),
+    # The rework (`docs/mailrework.html`): Move To in the header, and Add
+    # Account's iCloud and Outlook beside Gmail's `mail`, IMAP's `server`
+    # and POP's `download`.
+    "moveto":     ("folder-input", None),
+    "cloud":      ("cloud", None),
+    "idcard":     ("id-card", None),
 }
 
 # The ones drawn filled as well as stroked - Lucide's shapes are outlines,

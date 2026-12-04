@@ -47411,3 +47411,23 @@ lists what was built and the three places it differs from the page.
   title; the height is a local now. `x86-ssh` (scp up, `None` bytes),
   `x86-player` and `x86-film-load` (sound under the others' load) failed
   with it, and the four passed alone, 212 s.
+
+## 18.1127 Mail's main window as its drawing has it
+
+The fourth application, and the first part of it: `docs/mailrework.md` D1.
+Mail was already three columns with a header of tools, so what differed was
+detail - two tools missing and one extra, a grey chosen row, "6 messages ·
+3 unread" where the page counts conversations, an account's error written
+under its heading, and several chosen as two lines of text.
+
+- **The list by conversation by default.** It was off, so every suite ran
+  per message; turning it on moved no row a suite presses, and all ten
+  passed on the first run (169 s).
+- **Choose by Name** is a sheet Mail draws, as Add Account is, because
+  Mail is a window of its own pixels until R1 moves it onto views.
+- **Held by `x86-mail-10`**, 11 checks, three new: the pane's four buttons
+  said for three chosen, and those three moved to Café by Control-Shift-M,
+  "caf" and Return, checked at the server; the Archive's move is 197 now.
+- **The line icons**: `tools/lineicons.py` run for `moveto`, `cloud` and
+  `idcard`. This Mac's Chrome drew a dozen of the existing icons a pixel
+  differently; those were put back, so only the three new ones changed.

@@ -383,15 +383,19 @@ controls = {
   replyall = { icon = "replyall" },
   forward = { icon = "forwardmail" },
   archive = { icon = "archive" },
+  move = { icon = "moveto" },
+  junk = { icon = "junk" },
   delete = { icon = "trash" },
   flag = { icon = "flag" },
-  read = { icon = "mailopen" },
   fetch = { icon = "reload" },
   dots = { icon = "more" },
 }
 
-RIGHT = { "compose", "|", "reply", "replyall", "forward", "|", "archive", "delete",
-                "flag", "read", "fetch", "dots" }
+-- The drawing's groups (`docs/mailrework.html`): writing, answering, what
+-- happens to the message, and getting mail. Mark as Read is the right
+-- button's and Control-Shift-U's, as the page has it.
+RIGHT = { "compose", "|", "reply", "replyall", "forward", "|", "archive", "move", "junk",
+                "delete", "flag", "|", "fetch", "dots" }
 
 said_places = nil
 
@@ -412,12 +416,13 @@ function place_controls()
     end
   end
 
-  local where = ("compose %d,%d reply %d,%d replyall %d,%d forward %d,%d side %d,%d archive %d,%d delete %d,%d flag %d,%d read %d,%d fetch %d,%d dots %d,%d list %d,%d rows %d")
+  local where = ("compose %d,%d reply %d,%d replyall %d,%d forward %d,%d side %d,%d archive %d,%d move %d,%d junk %d,%d delete %d,%d flag %d,%d fetch %d,%d dots %d,%d list %d,%d rows %d")
     :format(controls.compose.x, controls.compose.y, controls.reply.x, controls.reply.y,
             controls.replyall.x, controls.replyall.y, controls.forward.x, controls.forward.y,
             controls.side.x, controls.side.y, controls.archive.x, controls.archive.y,
+            controls.move.x, controls.move.y, controls.junk.x, controls.junk.y,
             controls.delete.x, controls.delete.y, controls.flag.x, controls.flag.y,
-            controls.read.x, controls.read.y, controls.fetch.x, controls.fetch.y,
+            controls.fetch.x, controls.fetch.y,
             controls.dots.x, controls.dots.y, sidebar and SIDE_W or 0, L.head + 86, ROW_H)
 
   if where ~= said_places then
@@ -463,9 +468,8 @@ function draw_header(s)
   controls.side.pressed = sidebar
   controls.flag.pressed = f.flagged == true
   controls.flag.icon = f.flagged and "flagged" or "flag"
-  controls.read.icon = f.seen and "mail" or "mailopen"
 
-  for _, name in ipairs({ "archive", "delete", "flag", "read", "reply", "replyall", "forward" }) do
+  for _, name in ipairs({ "archive", "move", "junk", "delete", "flag", "reply", "replyall", "forward" }) do
     controls[name].disabled = row == nil
   end
 
@@ -493,9 +497,9 @@ end
 -- **The status bar** (Diego, 9 October 2026: "mail app needs a status bar at
 -- the bottom like the browser has"): what Mail and `maild` are doing, from
 -- `maild`'s own status - signing in, checking, sending, an account's error
--- - and when nothing is happening, that every account is up to date. How
--- many messages and how many unread are the header's and the list's to say,
--- and are not said a second time here.
+-- - and when nothing is happening, that every account is up to date - at
+-- its right, as `mailrework.html` draws it, with how many conversations and
+-- how many unread at its left.
 --
 statusbar = { said = nil }
 
@@ -524,14 +528,31 @@ function statusbar.words()
   return "Up to date", false
 end
 
+-- What the mailbox holds, at the bar's left as the drawing has it: "48
+-- conversations, 3 unread".
+function statusbar.counts()
+  if not current then return "" end
+
+  local n = #shown
+  local what = conversations and query == "" and (n == 1 and "conversation" or "conversations")
+               or (n == 1 and "message" or "messages")
+  local unread = current.box.unseen or 0
+
+  return unread > 0 and ("%d %s, %d unread"):format(n, what, unread) or ("%d %s"):format(n, what)
+end
+
 function statusbar.draw(s)
   local y = H - STAT
   local left, bad = statusbar.words()
+  local counts = statusbar.counts()
   local ty = y + (STAT - gfx.height()) // 2
+  local room = W - 20 - (counts ~= "" and gfx.measure(counts) + 24 or 0)
+  local words = ui.fitted(left, math.max(0, room))
 
   s:fill(0, y, W, STAT, theme.window)
   s:fill(0, y, W, 1, theme.line_soft)
-  s:text(10, ty, ui.fitted(left, W - 20), bad and (theme.bad or theme.text) or theme.text_dim)
+  s:text(10, ty, counts, theme.text_dim)
+  s:text(W - 10 - gfx.measure(words), ty, words, bad and (theme.bad or theme.text) or theme.text_dim)
 
   if left ~= statusbar.said then
     statusbar.said = left
@@ -549,6 +570,7 @@ function draw_all()
   draw_header(s)
   statusbar.draw(s)
   draw_sheet(s)
+  draw_chooser(s)
 
   return win:commit{ x = 0, y = 0, w = W, h = H }
 end
@@ -575,6 +597,7 @@ function key(c)
   local k, mods = keys.parts(c)
 
   if sheet then return sheet_key(k, mods) end
+  if chooser then return chooser_key(k, mods) end
 
   if search_focused then
     if k == keys.ESCAPE then
@@ -624,7 +647,7 @@ function key(c)
 
     take_away(row and row.box and row.box.use == "junk" and "notjunk" or "junk")
   elseif ctrl_shift("m") then
-    menu_at((sidebar and SIDE_W or 0) + 24, L.head + 86, move_items(), "move")
+    open_chooser()
   elseif c == 6 then
     search_focused = true
     print("mail: search focused")
@@ -668,8 +691,10 @@ function controls.dots.items()
 
   -- Conversations, and Load Older (`docs/mailrework.md` R4), after what
   -- the menu always had, so those keep their rows.
+  -- By Message, ticked while each message is a row of its own; the list is
+  -- by conversation otherwise, as the drawing has it.
   items[#items + 1] = {
-    text = conversations and "Show Every Message" or "Show Conversations",
+    text = "By Message", mark = not conversations,
     on_choose = function()
       conversations = not conversations
       filter()
@@ -816,9 +841,21 @@ do
     said = "Getting mail\u{2026}"
   end)
   act("flag", "Flag", true, function() flag_chosen("flagged") end)
-  act("read", "Mark as Read", true, function() flag_chosen("seen") end)
   act("archive", "Archive", true, function() take_away("archive") end)
-  act("delete", "Delete", true, function() take_away("delete") end)
+  -- Move To's menu under its button, the mailboxes as the right button
+  -- offers them.
+  act("move", "Move To", true, function()
+    local b = controls.move
+
+    menu_at(b.x, b.y + 30, move_items(), "move")
+  end)
+  act("junk", "Junk", true, function()
+    local row = chosen_row()
+    local in_junk = row and row.box and row.box.use == "junk"
+
+    take_away(in_junk and "notjunk" or "junk")
+  end)
+  act("delete", "Move to Trash", true, function() take_away("delete") end)
 end
 
 --
@@ -875,6 +912,11 @@ function press(x, y, mods)
     return
   end
 
+  if chooser then
+    if y < L.head then win:take_hold(x, y) else press_chooser(x, y) end
+    return
+  end
+
   local row = chosen_row()
 
   -- The header's buttons: held on the press, done on the release over them
@@ -909,6 +951,8 @@ function press(x, y, mods)
 
     search_focused = pk.inside(search, x, y)
 
+    if sidebar and press_side_dot(x, y) then return end
+
     for _, r in ipairs(side_rows) do
       if pk.inside(r, x, y) then open_box(r.account, r.box) return end
     end
@@ -923,6 +967,13 @@ function press(x, y, mods)
     for _, r in ipairs(list_rows) do
       if pk.inside(r, x, y) then
         press_row(r, x, y, mods)
+        return
+      end
+    end
+
+    for _, b in ipairs(several_buttons or {}) do
+      if pk.inside(b, x, y) then
+        pk.hold(b, b.run)
         return
       end
     end
@@ -958,7 +1009,7 @@ function press(x, y, mods)
 end
 
 function wheel(x, y, n)
-  if sheet then return end
+  if sheet or chooser then return end
 
   if sidebar and x < SIDE_W then
     -- Three rows a notch, as everything the kit scrolls, to where the last

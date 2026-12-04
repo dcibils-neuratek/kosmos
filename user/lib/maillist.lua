@@ -112,9 +112,10 @@ return function(_ENV)
   -- conversation of several carries its count; with `conversations` on, the
   -- list shows each conversation once, at its newest row, and the pane
   -- lists the rest. Grouped only when every row's facts are already known -
-  -- from the index - so gathering never costs a `getattr` a message.
+  -- from the index - so gathering never costs a `getattr` a message. On
+  -- unless By Message is ticked, as `mailrework.html` draws the list.
   --
-  conversations = false
+  conversations = true
   conversation_of = {}      -- path -> { key, newest, rows, count, unseen }
 
   function thread_of(row)
@@ -755,21 +756,159 @@ return out
   -- Move To: the mailboxes of the account the chosen messages are in, but
   -- the one they are in - as a menu's items, for the right button, the
   -- key and the published `menu/Move To/...`.
-  function move_items()
-    local list = targets()
-    local first = list[1]
-    local items = {}
+  -- The mailboxes the chosen messages can go to: their account's, but the
+  -- one they are in.
+  function move_targets()
+    local first = targets()[1]
+    local out = {}
 
-    if not (first and first.account) then return items end
+    if not (first and first.account) then return out, nil end
 
     for _, b in ipairs(first.account.boxes or {}) do
-      if b.name ~= (first.box and first.box.name) and b.selectable ~= false then
-        items[#items + 1] = { text = ("  "):rep(math.min(3, b.depth or 0)) .. tostring(b.label),
-                              on_choose = function() take_away("move", b.name) end }
+      if b.name ~= (first.box and first.box.name) and b.selectable ~= false then out[#out + 1] = b end
+    end
+
+    return out, first.account
+  end
+
+  -- Move To's menu as the drawing has it: the account as a heading, its
+  -- mailboxes indented as in the column, and Choose by Name... at the foot.
+  function move_items()
+    local boxes, a = move_targets()
+    local items = {}
+
+    if not a then return items end
+
+    items[#items + 1] = { text = tostring(a.name or a.address), heading = true }
+
+    for _, b in ipairs(boxes) do
+      items[#items + 1] = { text = ("  "):rep(math.min(3, b.depth or 0)) .. tostring(b.label),
+                            on_choose = function() take_away("move", b.name) end }
+    end
+
+    items[#items + 1] = { separator = true }
+    items[#items + 1] = { text = "Choose by Name\u{2026}", hint = "Ctrl Shift M",
+                          on_choose = function() open_chooser() end }
+    return items
+  end
+
+  --
+  -- **Choose by Name** (Control-Shift-M): a small sheet whose field narrows
+  -- the mailboxes as it is typed, as the drawing's Move To ends in. The
+  -- arrows go through what is left, Return moves the chosen messages to
+  -- the one lit, Escape closes it.
+  --
+  chooser = nil
+
+  function open_chooser()
+    if #targets() == 0 then return end
+
+    chooser = { text = "", lit = 1 }
+    print("mail: choose a mailbox by name")
+  end
+
+  function chooser_boxes()
+    local out = {}
+    local want = chooser.text:lower()
+
+    for _, b in ipairs((move_targets())) do
+      if want == "" or tostring(b.label):lower():find(want, 1, true) then out[#out + 1] = b end
+    end
+
+    return out
+  end
+
+  function chooser_move(b)
+    chooser = nil
+
+    if b then
+      print("mail: chosen by name, " .. tostring(b.label))
+      take_away("move", b.name)
+    end
+  end
+
+  function chooser_key(k, mods)
+    local found = chooser_boxes()
+
+    if k == keys.ESCAPE then
+      chooser = nil
+    elseif k == keys.ENTER or k == 10 then
+      chooser_move(found[chooser.lit])
+    elseif k == keys.DOWN then
+      chooser.lit = math.min(#found, chooser.lit + 1)
+    elseif k == keys.UP then
+      chooser.lit = math.max(1, chooser.lit - 1)
+    else
+      local now = typed_into(chooser.text, k, mods)
+
+      if not now then return false end
+
+      chooser.text, chooser.lit = now, 1
+    end
+
+    return true
+  end
+
+  chooser_rows = {}
+
+  function draw_chooser(s)
+    chooser_rows = {}
+
+    if not chooser then return end
+
+    s:fill(0, L.head, W, H - L.head, theme.mix(theme.window, theme.text, 120))
+
+    local found = chooser_boxes()
+    local shown_n = math.min(8, #found)
+    local cw = 360
+    local ch = 16 + gfx.height("title") + 12 + 30 + 10 + math.max(1, shown_n) * 30 + 14
+    local cx, cy = (W - cw) // 2, L.head + 60
+
+    s:fill_round(cx, cy, cw, ch, theme.window, 12)
+    s:frame_round(cx, cy, cw, ch, theme.line_soft, 12)
+    s:text(cx + 18, cy + 16, ("Move %s To"):format(several() and picked:count() .. " Messages" or "Message"),
+           theme.text, nil, "title")
+
+    local box = { x = cx + 18, y = cy + 16 + gfx.height("title") + 12, w = cw - 36, h = 30 }
+
+    pk.field(s, box, true)
+    pk.icon(s, "search", box.x + 10, box.y + (30 - 15) // 2, theme.text_dim)
+    s:text(box.x + 32, box.y + (30 - gfx.height()) // 2,
+           chooser.text == "" and "Mailbox" or chooser.text,
+           chooser.text == "" and theme.text_dim or theme.text, nil, "ui")
+    s:fill(box.x + 32 + (chooser.text == "" and 0 or gfx.measure(chooser.text)), box.y + 7, 2, 16,
+           theme.accent)
+
+    local y = box.y + 30 + 10
+
+    if #found == 0 then
+      s:text(cx + 18, y + (30 - gfx.height()) // 2, "No mailbox by that name.", theme.text_dim, nil, "ui")
+    end
+
+    for i = 1, shown_n do
+      local b = found[i]
+      local on = i == chooser.lit
+
+      if on then s:fill_round(cx + 10, y, cw - 20, 30, theme.accent, 7) end
+
+      pk.icon(s, USE_ICON[b.use] or "folder", cx + 20, y + (30 - 15) // 2,
+              on and theme.text_on or theme.text_dim)
+      s:text(cx + 20 + 15 + 10, y + (30 - gfx.height()) // 2, ui.fitted(tostring(b.label), cw - 80, "ui"),
+             on and theme.text_on or theme.text, nil, "ui")
+      chooser_rows[#chooser_rows + 1] = { x = cx + 10, y = y, w = cw - 20, h = 30, box = b }
+      y = y + 30
+    end
+  end
+
+  function press_chooser(x, y)
+    for _, r in ipairs(chooser_rows) do
+      if pk.inside(r, x, y) then
+        chooser_move(r.box)
+        return
       end
     end
 
-    return items
+    chooser = nil               -- a press beside it closes it
   end
 
   -- What the right button offers on a message, and the keys beside each
@@ -785,21 +924,21 @@ return out
     local one = #list == 1
 
     local items = {
-      { text = "Reply", hint = "Ctrl+R", disabled = not one, on_choose = function() write_answer("reply") end },
-      { text = "Reply All", hint = "Ctrl+Shift+R", disabled = not one,
+      { text = "Reply", hint = "Ctrl R", disabled = not one, on_choose = function() write_answer("reply") end },
+      { text = "Reply All", hint = "Ctrl Shift R", disabled = not one,
         on_choose = function() write_answer("replyall") end },
-      { text = "Forward", hint = "Ctrl+Shift+F", disabled = not one,
+      { text = "Forward", hint = "Ctrl Shift F", disabled = not one,
         on_choose = function() write_answer("forward") end },
       { separator = true },
-      { text = f.seen and "Mark as Unread" or "Mark as Read", hint = "Ctrl+Shift+U",
+      { text = f.seen and "Mark as Unread" or "Mark as Read", hint = "Ctrl Shift U",
         on_choose = function() flag_chosen("seen") end },
-      { text = f.flagged and "Unflag" or "Flag", hint = "Ctrl+Shift+L",
+      { text = f.flagged and "Unflag" or "Flag", hint = "Ctrl Shift L",
         on_choose = function() flag_chosen("flagged") end },
       { text = "Move To", submenu = move_items() },
-      { text = "Archive", hint = "Ctrl+Shift+A", on_choose = function() take_away("archive") end },
-      { text = junk_box and "Not Junk" or "Junk", hint = "Ctrl+Shift+J",
+      { text = "Archive", hint = "Ctrl Shift A", on_choose = function() take_away("archive") end },
+      { text = junk_box and "Not Junk" or "Junk", hint = "Ctrl Shift J",
         on_choose = function() take_away(junk_box and "notjunk" or "junk") end },
-      { text = "Delete", hint = "Delete", on_choose = function() take_away("delete") end },
+      { text = "Move to Trash", hint = "Delete", on_choose = function() take_away("delete") end },
     }
 
     if one and f.from_address then
@@ -992,6 +1131,47 @@ return out
     return word == "yesterday" and "Yesterday" or word
   end
 
+  --
+  -- **Who a row is from**: a message's sender, and a conversation's people
+  -- as the drawing names them - the newest one's sender in full, the others
+  -- by their first names, and "you" for a message of this account's own,
+  -- "Tomás Ferreira, Ana, you".
+  --
+  function people_of(row, c)
+    local f = facts_of(row)
+
+    if not (c and c.count > 1) then return tostring(f.from or "?") end
+
+    local mine = {}
+
+    for _, a in ipairs(own_addresses()) do mine[tostring(a):lower()] = true end
+
+    local names, seen, you = {}, {}, false
+    local list = {}
+
+    for _, r in ipairs(c.rows) do list[#list + 1] = r end
+    table.sort(list, function(x, y) return (facts_of(x).date or 0) > (facts_of(y).date or 0) end)
+
+    for _, r in ipairs(list) do
+      local g = facts_of(r)
+      local addr = tostring(g.from_address or ""):lower()
+
+      if mine[addr] then
+        you = true
+      elseif not seen[addr ~= "" and addr or tostring(g.from)] then
+        seen[addr ~= "" and addr or tostring(g.from)] = true
+
+        local name = tostring(g.from or "?")
+
+        names[#names + 1] = #names == 0 and name or (name:match("^(%S+)") or name)
+      end
+    end
+
+    if you then names[#names + 1] = "you" end
+
+    return #names > 0 and table.concat(names, ", ") or tostring(f.from or "?")
+  end
+
   function draw_list(s)
     list_rows = {}
 
@@ -1006,8 +1186,12 @@ return out
     s:fill(x0, y0 + 85, LIST_W - 1, 1, theme.line_soft)
 
     local title = current and (current.box.label or current.box.title) or "Mail"
+    -- How many rows the list holds, by what a row is: the unread are the
+    -- status bar's to say, as the drawing has it.
     local line = said ~= "" and said
-                 or current and ("%d messages \u{00b7} %d unread"):format(#rows, current.box.unseen or 0)
+                 or current and ("%d %s"):format(#shown, conversations and query == ""
+                                                 and (#shown == 1 and "conversation" or "conversations")
+                                                 or (#shown == 1 and "message" or "messages"))
                  or ""
 
     s:text(x0 + 12, y0 + 8, ui.fitted(title, LIST_W - 24, "title"), theme.text, nil, "title")
@@ -1059,40 +1243,50 @@ return out
       local on = row.path == chosen or picked:has(row)
       local unread = not f.seen
 
-      if on then s:fill(x0, y, LIST_W - 1, ROW_H, theme.line_soft) end
+      -- A chosen row on the accent, its words in the colour that reads on
+      -- it, as the drawing chooses one and several alike.
+      local ink = on and theme.text_on or theme.text
+      local dim = on and theme.mix(theme.text_on, theme.accent, 250) or theme.text_dim
+
+      if on then s:fill(x0, y, LIST_W - 1, ROW_H, theme.accent) end
       s:fill(x0, y + ROW_H - 1, LIST_W - 1, 1, theme.line_soft)
 
-      if unread then s:disc(x0 + 12, y + 17, 4, theme.accent) end
+      if unread then s:disc(x0 + 12, y + 17, 4, on and theme.text_on or theme.accent) end
 
       local when = when_of(f.date)
       local ww = gfx.measure(when)
       local marks = (f.flagged and 18 or 0) + ((f.attachments or 0) > 0 and 18 or 0)
 
-      s:text(x0 + 24, y + 9, ui.fitted(tostring(f.from or "?"), LIST_W - 50 - ww - marks, "ui"),
-             theme.text, nil, unread and "title" or "ui")
-      s:text(x0 + LIST_W - 12 - ww, y + 10, when, theme.text_dim, nil, "ui")
-
-      -- A conversation of several says how many, beside the subject.
       local c = conversation_of[row.path]
-      local count = c and c.count > 1 and tostring(c.count) or nil
-      local cw = count and gfx.measure(count) + 12 or 0
 
-      if count then
-        local by = y + 9 + gfx.height("title")
-
-        s:fill_round(x0 + LIST_W - 12 - cw, by, cw, gfx.height("ui"), theme.line_soft, 6)
-        s:text(x0 + LIST_W - 6 - cw, by, count, theme.text_dim, nil, "ui")
-      end
+      s:text(x0 + 24, y + 9, ui.fitted(people_of(row, c), LIST_W - 50 - ww - marks, "ui"),
+             ink, nil, unread and "title" or "ui")
+      s:text(x0 + LIST_W - 12 - ww, y + 10, when, dim, nil, "ui")
 
       local mx = x0 + LIST_W - 16 - ww - marks
 
-      if f.flagged then pk.icon(s, "flagged", mx, y + 10, 0xe5a50a) mx = mx + 18 end
-      if (f.attachments or 0) > 0 then pk.icon(s, "attachment", mx, y + 10, theme.text_dim) end
+      if f.flagged then pk.icon(s, "flagged", mx, y + 10, on and theme.text_on or 0xe5a50a) mx = mx + 18 end
+      if (f.attachments or 0) > 0 then pk.icon(s, "attachment", mx, y + 10, dim) end
 
-      s:text(x0 + 24, y + 9 + gfx.height("title"), ui.fitted(tostring(f.subject or ""),
-             LIST_W - 36 - cw, "ui"), theme.text, nil, "ui")
-      s:text(x0 + 24, y + 9 + gfx.height("title") + gfx.height("ui"),
-             ui.fitted(tostring(f.preview or ""), LIST_W - 36, "ui"), theme.text_dim, nil, "ui")
+      -- A conversation of several says how many, in a pill just after its
+      -- subject.
+      local count = c and c.count > 1 and tostring(c.count) or nil
+      local cw = count and gfx.measure(count) + 12 or 0
+      local sy = y + 9 + gfx.height("title")
+      local subject = ui.fitted(tostring(f.subject or ""), LIST_W - 36 - (count and cw + 6 or 0), "ui")
+
+      s:text(x0 + 24, sy, subject, ink, nil, "ui")
+
+      if count then
+        local px = x0 + 24 + gfx.measure(subject) + 6
+
+        s:fill_round(px, sy, cw, gfx.height("ui"), on and theme.mix(theme.text_on, theme.accent, 700)
+                     or theme.line_soft, 6)
+        s:text(px + 6, sy, count, dim, nil, "ui")
+      end
+
+      s:text(x0 + 24, sy + gfx.height("ui"),
+             ui.fitted(tostring(f.preview or ""), LIST_W - 36, "ui"), dim, nil, "ui")
 
       list_rows[#list_rows + 1] = { x = x0, y = y, w = LIST_W - 1, h = ROW_H, path = row.path }
       y = y + ROW_H

@@ -14,8 +14,10 @@ return function(_ENV)
   side_scroll, side_total = 0, 0
   said_side = nil
 
+  side_dots = {}
+
   function draw_sidebar(s)
-    side_rows = {}
+    side_rows, side_dots = {}, {}
 
     if not sidebar then return end
 
@@ -76,22 +78,24 @@ return function(_ENV)
     end
 
     for _, a in ipairs(accounts) do
-      -- An account's heading: its name, "Lena".
+      -- An account's heading: its name, "Lena", and when it is not well a
+      -- dot at the right, red for an error, which says why when pressed.
       local words = a.name or a.address
+      local ill = a.state == "error"
 
       if y + 8 >= L.head then
-        s:text(16, y + 8, ui.fitted(words, SIDE_W - 32, "label"), theme.text_dim, nil, "label")
+        s:text(16, y + 8, ui.fitted(words, SIDE_W - 32 - (ill and 20 or 0), "label"), theme.text_dim,
+               nil, "label")
+
+        if ill then
+          local dy = y + 8 + gfx.height("label") // 2
+
+          s:disc(SIDE_W - 22, dy, 4, theme.bad)
+          side_dots[#side_dots + 1] = { x = SIDE_W - 32, y = dy - 10, w = 20, h = 20, account = a }
+        end
       end
 
       y = y + 8 + gfx.height("label") + 6
-
-      if a.state == "error" then
-        if y >= L.head then
-          s:text(16, y, ui.fitted(tostring(a.why), SIDE_W - 32, "ui"), theme.text_dim, nil, "ui")
-        end
-
-        y = y + gfx.height("ui") + 4
-      end
 
       for _, b in ipairs(a.boxes) do box_row(a, b) end
 
@@ -149,6 +153,25 @@ return function(_ENV)
       b.unseen = 0
       print(("mail: %d marked as read in %s"):format(#uids, tostring(b.label)))
     end, "mark read")
+  end
+
+  -- An account's dot pressed: why it is not well, and Get Mail to try
+  -- again.
+  function press_side_dot(x, y)
+    for _, d in ipairs(side_dots) do
+      if pk.inside(d, x, y) then
+        local a = d.account
+
+        menu_at(d.x, d.y + d.h, {
+          { text = tostring(a.why or "Not signed in"), heading = true },
+          { text = "Get Mail", on_choose = function() ask{ type = "sync" } end },
+        }, "account")
+        print(("mail: %s is not well: %s"):format(tostring(a.address), tostring(a.why)))
+        return true
+      end
+    end
+
+    return false
   end
 
   function context_on_side(x, y)

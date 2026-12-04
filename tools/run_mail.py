@@ -2687,10 +2687,10 @@ PRESS = ('local verb, rest = args:match("^([^|]*)|(.*)$")\n'
 
 
 def part10(image):
-    """R2 and R3: several messages chosen - Shift with the arrows, Control-A
-    - Junk by the right button's item, and 200 moved to the Archive in one
-    UID MOVE, checked at the server. Every request went from the window's
-    worker (`win:ask`)."""
+    """R2 and R3: several messages chosen - Shift with the arrows, the pane's
+    buttons, three to Café by Choose by Name, Control-A - Junk by the right
+    button's item, and 197 moved to the Archive in one UID MOVE, checked at
+    the server. Every request went from the window's worker (`win:ask`)."""
     import re
     import time
 
@@ -2737,15 +2737,28 @@ def part10(image):
         w.key("shift-down")
         time.sleep(1)
         said["shift"] = chosen()
+        said["several_pane"] = re.findall(r"mail: several chosen, ([^\r\n]*)", guest.seen[mark:])
 
-        # Control-A, until every row kept is in the window: 200 left.
+        # The three to Café by Choose by Name (Control-Shift-M): "caf"
+        # typed, the one left lit, Return.
+        mark = len(guest.seen)
+        w.key("ctrl-shift-m")
+        guest.wait_for_line("mail: choose a mailbox by name", "the chooser", mark)
+        w.typed("caf")
+        time.sleep(0.5)
+        w.key("ret")
+        said["by_name"] = guest.wait_for_line("mail: chosen by name, ", "a mailbox chosen by name", mark)
+        guest.wait_for_line("maild: %s: move " % who, "the three moved at maild", mark)
+        time.sleep(2)
+
+        # Control-A, until every row kept is in the window: 197 left.
         count = -1
         deadline = time.time() + 40
         while time.time() < deadline:
             w.key("ctrl-a")
             time.sleep(1)
             count = chosen()
-            if count == 200:
+            if count == 197:
                 break
             time.sleep(1)
         said["all"] = count
@@ -2772,25 +2785,34 @@ def part10(image):
             fails.append("the junk message has no $Junk keyword: %r" % junk.messages[0]["flags"])
 
         to_archive = [m for m in peer.moves if m[0] == "INBOX" and m[1] == "Archive"]
-        if len(to_archive) != 1 or len(to_archive[0][2]) != 200:
-            fails.append("the 200 were not one UID MOVE: %r"
+        if len(to_archive) != 1 or len(to_archive[0][2]) != 197:
+            fails.append("the 197 were not one UID MOVE: %r"
                          % [(a, b, len(u)) for a, b, u in to_archive])
-        if len(peer.boxes["Archive"].messages) != 200 or peer.boxes["INBOX"].messages:
-            fails.append("the server's Archive holds %d and its Inbox %d, not 200 and 0"
+        if len(peer.boxes["Archive"].messages) != 197 or peer.boxes["INBOX"].messages:
+            fails.append("the server's Archive holds %d and its Inbox %d, not 197 and 0"
                          % (len(peer.boxes["Archive"].messages), len(peer.boxes["INBOX"].messages)))
+        cafe = peer.boxes.get("Caf&AOk-")
+        if not cafe or len(cafe.messages) != 3:
+            fails.append("Choose by Name did not put the three in Café: %r" % (cafe and len(cafe.messages)))
 
     if said.get("shift") != 3:
         fails.append("Shift-Down twice did not choose three: %r" % said.get("shift"))
-    if said.get("all") != 200:
-        fails.append("Control-A did not choose the 200: %r" % said.get("all"))
-    if "mail: move 200 messages to " not in seen:
-        fails.append("the window did not say it moved 200")
+    if said.get("all") != 197:
+        fails.append("Control-A did not choose the 197: %r" % said.get("all"))
+    if "mail: move 197 messages to " not in seen:
+        fails.append("the window did not say it moved 197")
+    pane = (said.get("several_pane") or [""])[-1]
+    if not all(w_ in pane for w_ in ("Archive ", "Move To\u2026 ", "Mark as Read ", "Move to Trash ")):
+        fails.append("the pane did not offer Archive, Move To..., Mark as Read and Move to Trash "
+                     "for the three: %r" % said.get("several_pane"))
+    if not said.get("by_name", "").startswith("Caf"):
+        fails.append("Choose by Name chose %r, not Café" % said.get("by_name"))
     if "ui: Mail has no worker" in seen:
         fails.append("Mail asked in the window, with no worker: R2 did not run on one")
     if " died: " in seen:
         fails.append("something died: " + seen[seen.find(" died: ") - 80:][:300])
 
-    checks = 8
+    checks = 11
 
     if fails:
         print("FAIL: %d of %d checks on Mail's several chosen:" % (len(fails), checks))
@@ -2798,9 +2820,9 @@ def part10(image):
             print("  " + f)
         return 1
 
-    print("PASS: %d checks on Mail's several chosen (R3: Shift with the arrows, Control-A, Junk "
-          "with its keyword, 200 moved in one UID MOVE at the server; R2: every request from "
-          "the window's worker)." % checks)
+    print("PASS: %d checks on Mail's several chosen (R3: Shift with the arrows, the pane's four "
+          "buttons, three to Café by Choose by Name, Control-A, Junk with its keyword, 197 moved "
+          "in one UID MOVE at the server; R2: every request from the window's worker)." % checks)
     return 0
 
 

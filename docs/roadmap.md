@@ -14091,7 +14091,9 @@ copied a phone's home grid and shade, and was redrawn the same hour.
     password and a changed key (`docs/sshclient.md` T8, `testing.md`
     18.1126). The kit took the sidebar's tiles and second line, flat tabs
     and a plus tab, cards, boxes and pages in a sheet, and a stop button.
-  - Mail as its rework draws it (`docs/mailrework.html`, below).
+  - Mail as its rework draws it (`docs/mailrework.html`, below), in five
+    revisions, D1 to D5 in `docs/mailrework.md`. DONE 0.12.222: D1, the
+    main window (`testing.md` 18.1127).
   - **Then Astra itself, after the four applications** (Diego, 3 December
     2026: "in fact the entire astra desktop ui was never detailed as the
     mockcups. perhaps is a good moment to review it and make sure it has
