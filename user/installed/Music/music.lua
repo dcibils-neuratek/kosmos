@@ -65,8 +65,8 @@ local L = ui.layout
 
 local W, H = 1080, 660
 local SIDE = 206                -- the sidebar's column
-local NOW_H = 96                -- what is playing, under the header
-local TOP = L.head + NOW_H      -- where the sidebar and the main view begin
+local NOW_H = 96                -- what is playing, at the window's foot
+local TOP = L.head              -- where the sidebar and the main view begin
 local FOOT = 30                 -- the sidebar's foot
 local ROW = 31                  -- a song's row
 local HEAD_ROW = 30             -- the columns' names
@@ -517,7 +517,7 @@ end
 -- The sidebar's column: its ground, the title and the foot.
 --------------------------------------------------------------------------
 
-local side_ground = ui.view{ x = 0, y = 0, w = SIDE, h = H,
+local side_ground = ui.view{ x = 0, y = 0, w = SIDE, h = H - NOW_H,
                              follow = { "left", "top", "bottom" } }
 
 function side_ground:draw(g)
@@ -548,6 +548,7 @@ function side_ground:draw(g)
 end
 
 local side
+local band_act, show_playing     -- below, by the band and the keys
 
 local function sidebar_items()
   local items = {
@@ -586,14 +587,18 @@ end
 --------------------------------------------------------------------------
 
 local search = ui.field{ w = 240, text = "", hint = "Search the library", name = "Search" }
+local dots                      -- below, once what it does is made
 local header = ui.header{ x = SIDE, y = 0, w = W - SIDE, title = "Songs",
                           title_bar = true, right = { search } }
 
 --------------------------------------------------------------------------
--- What is playing, across the top.
+-- What is playing, across the bottom: the content's own controls, where a
+-- player keeps them (`hig.md` 3.6 and 17; `docs/music.html`, redrawn 4
+-- December 2026). It was under the header until then.
 --------------------------------------------------------------------------
 
-local nowv = ui.view{ x = 0, y = L.head, w = W, h = NOW_H, follow = { "left", "right", "top" } }
+local nowv = ui.view{ x = 0, y = H - NOW_H, w = W, h = NOW_H,
+                      follow = { "left", "right", "bottom" } }
 
 -- The transport's places, in the band, laid out by `place_now`.
 local spots = {}
@@ -667,7 +672,7 @@ end
 
 function nowv:draw(g)
   g:fill(0, 0, self.w, self.h, theme.raised)
-  g:fill(0, self.h - 1, self.w, 1, theme.line_soft)
+  g:fill(0, 0, self.w, 1, theme.line_soft)
 
   local song = now.song
   local s = song and lib:song(song.path) or song
@@ -798,6 +803,29 @@ local function volume_to(x)
   if q then q:volume(level) end
 end
 
+-- What a press on the band does, and the dots' Playback rows with it.
+function band_act(name, mode)
+  if not q then return end
+
+  if name == "play" then
+    if now.song then q:toggle() else play_list(rows, selected) end
+  elseif name == "next" then
+    q:next()
+  elseif name == "prev" then
+    q:previous()
+  elseif name == "shuffle" then
+    q:shuffle(not q.shuffled)
+  elseif name == "repeat" then
+    q:repeating(mode or ({ off = "all", all = "one", one = "off" })[q.repeat_mode])
+  elseif name == "spec" then
+    big = not big
+    print("music: spectrum " .. (big and "big" or "in the strip"))
+  end
+
+  now = q:now()
+  win.dirty = true
+end
+
 function nowv:mouse(action, x, y)
   if action == "press" then
     if inside(spots.bar, x, y) then
@@ -825,27 +853,7 @@ function nowv:mouse(action, x, y)
   return ui.click(self, action, x, y, function(px, py)
     for name, r in pairs(spots) do
       if name ~= "bar" and name ~= "vol" and inside(r, px, py) then
-        return name, function()
-          if not q then return end
-
-          if name == "play" then
-            if now.song then q:toggle() else play_list(rows, selected) end
-          elseif name == "next" then
-            q:next()
-          elseif name == "prev" then
-            q:previous()
-          elseif name == "shuffle" then
-            q:shuffle(not q.shuffled)
-          elseif name == "repeat" then
-            q:repeating(({ off = "all", all = "one", one = "off" })[q.repeat_mode])
-          elseif name == "spec" then
-            big = not big
-            print("music: spectrum " .. (big and "big" or "in the strip"))
-          end
-
-          now = q:now()
-          win.dirty = true
-        end
+        return name, function() band_act(name) end
       end
     end
 
@@ -857,7 +865,7 @@ end
 -- The main view: Songs, Albums, an album opened, Artists, and search.
 --------------------------------------------------------------------------
 
-local main = ui.view{ x = SIDE, y = TOP, w = W - SIDE, h = H - TOP,
+local main = ui.view{ x = SIDE, y = TOP, w = W - SIDE, h = H - TOP - NOW_H,
                       follow = { "left", "right", "top", "bottom" } }
 main.focusable = true
 
@@ -1626,7 +1634,7 @@ function search:on_enter()
   if found and found.songs[1] then play_list(found.songs, 1) end
 end
 
-side = ui.sidebar{ x = 0, y = TOP + 8, w = SIDE - 1, h = H - TOP - FOOT - 12,
+side = ui.sidebar{ x = 0, y = TOP + 8, w = SIDE - 1, h = H - TOP - FOOT - 12 - NOW_H,
                    follow = { "left", "top", "bottom" },
                    items = sidebar_items(), selected = "songs",
                    on_select = function(_, id)
@@ -1677,6 +1685,61 @@ function win:on_media(action)
   return true
 end
 
+-- Control L, and the dots' row: the song playing, chosen in Songs.
+function show_playing()
+  if not now.song then return end
+
+  source = "songs"
+  rows = songs_of(source)
+  choose_view("songs")
+
+  for i, s in ipairs(rows) do
+    if s.path == now.song.path then selected = i end
+  end
+
+  keep_in_view()
+end
+
+--
+-- **The dots** (`hig.md` 4): every command Music has - the band's, the
+-- sidebar's three views, Control L and Control F - in groups, Shortcuts at
+-- the foot. Music had none until 4 December 2026.
+--
+dots = ui.dots(function()
+  local playing = q and q.playing
+  local mode = q and q.repeat_mode or "off"
+  local shown = view == "album" and "albums" or view
+  local items = {
+    { heading = true, text = "Playback" },
+    { text = playing and "Pause" or "Play", hint = "Space", on_choose = function() band_act("play") end },
+    { text = "Next", disabled = not now.song, on_choose = function() band_act("next") end },
+    { text = "Previous", disabled = not now.song, on_choose = function() band_act("prev") end },
+    { text = "Shuffle", mark = q and q.shuffled, on_choose = function() band_act("shuffle") end },
+    { text = "Repeat All", mark = mode == "all",
+      on_choose = function() band_act("repeat", mode == "all" and "off" or "all") end },
+    { text = "Repeat One", mark = mode == "one",
+      on_choose = function() band_act("repeat", mode == "one" and "off" or "one") end },
+    { heading = true, text = "View" },
+  }
+
+  for _, v in ipairs({ { "songs", "Songs" }, { "albums", "Albums" }, { "artists", "Artists" } }) do
+    items[#items + 1] = { text = v[2], mark = shown == v[1],
+                          on_choose = function() side.on_select(side, v[1]) end }
+  end
+
+  items[#items + 1] = { text = "The Song Playing", hint = "Ctrl L", disabled = not now.song,
+                        on_choose = show_playing }
+  items[#items + 1] = { text = "Big Spectrum", mark = big, on_choose = function() band_act("spec") end }
+  items[#items + 1] = { heading = true, text = "Library" }
+  items[#items + 1] = { text = "Search", hint = "Ctrl F", on_choose = function() win:focus_on(search) end }
+  items[#items + 1] = ui.shortcuts_foot()
+
+  return items
+end)
+
+header.right[#header.right + 1] = dots
+header:add(dots)
+
 function win:on_key(c)
   if c == 32 then
     if q and now.song then q:toggle() else play_list(current_list(), selected) end
@@ -1686,17 +1749,7 @@ function win:on_key(c)
     win:focus_on(search)
     return true
   elseif c == 12 then
-    if now.song then
-      source = "songs"
-      rows = songs_of(source)
-      choose_view("songs")
-
-      for i, s in ipairs(rows) do
-        if s.path == now.song.path then selected = i end
-      end
-
-      keep_in_view()
-    end
+    show_playing()
     return true
   elseif c == 27 and big then
     big = false

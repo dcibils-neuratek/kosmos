@@ -47825,3 +47825,27 @@ for LLM Monitor, `docs/tracker-list.html` for Tracker.
 - **The 0.12.235 gate**: 163 of 166, and the three - `x86-ssh` (scp under
   load), `x86-mail-10` (the Shift-Down flake) and `x86-usb-3` (QEMU's
   sound starved, 110 ms) - passed alone.
+
+## 18.1142 Music's band at the foot, and its ⋮
+
+`hig.md` 17, drawn first in `docs/music.html`: the now-playing band moved
+from under the header to the window's foot, where a player keeps its
+controls (3.6). In the drawing the list's row had to be `minmax(0, 1fr)`,
+or the list pushed the band out of the window, and the sidebar's foot had
+to be held inside the sidebar.
+
+- **The band is the window's last 96 pixels**, pinned to the bottom; the
+  sidebar and the list start under the header and stop above it. Its rule
+  is on its top edge now.
+- **Music had no ⋮.** It has one: Playback, View and Library, each row
+  with its key where it has one, Shortcuts at the foot. A press on the
+  band and a row in ⋮ run one function (`band_act`), and Control L and its
+  row another (`show_playing`); a listing of the file's globals before
+  and after is the same.
+- **`x86-player` read the band 46 pixels down**, as fixed numbers. It
+  turns the window's place into the band's (`band_of`) and every number
+  is from the band's top, the two controls that must fail - the arrow
+  while playing, the cover with nothing playing - included, so they still
+  read the band and not a square of the list.
+- **The gate**: 15 of 16, and `x86-player` heard a break in the tone 3.46 s
+  in, under load; alone, 25 of 25, the worst 2 steps off a sine.

@@ -341,6 +341,8 @@ it as the basis for all UX". So:
   Monitor. **LLM Monitor done in 0.12.236** (18.1141): its pages as
   segments in the header, and ⋮; and Tracker's search before New Folder
   (Packages' was already before ⋮); next, Music's band to the bottom.
+  **Music done in 0.12.237** (18.1142): the band at the foot, and ⋮; next,
+  Remote Terminal's tabs.
 - **`x86-player` hears its tone a few hertz low**, 992 or 993 Hz for 997,
   run alone as well as in the gate, since at least 0.12.216 (`testing.md`
   18.1134). Something in Music's path drops or stretches samples, or the

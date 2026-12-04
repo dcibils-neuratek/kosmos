@@ -491,8 +491,12 @@ row too: Reader's Page Down and Page Up, Shortcuts' Add a Shortcut.
   ticked) and Token (Step Back, Step Forward, Follow the Model, with Left,
   Right and End beside them), Shortcuts at its foot.
 - **Remote Terminal's sessions**: tabs (3.6).
-- **Music**: a now-playing band under the header. It moves to the bottom
-  (3.6).
+- **Music**: built to this on 4 December 2026 (0.12.237), its drawing
+  (`docs/music.html`) redrawn first. The now-playing band is at the
+  window's foot (3.6). Music had no ⋮; it has one, with Playback (Play or
+  Pause, Next, Previous, Shuffle, Repeat All, Repeat One), View (Songs,
+  Albums, Artists, The Song Playing, Big Spectrum) and Library (Search),
+  Shortcuts at its foot.
 
 **Drawn by the application, one row** (5): Mail, Cafesa3D, Camera, Maps,
 Linux. They follow the layout; Mail's eleven tools are grouped with

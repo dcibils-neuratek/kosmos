@@ -104,14 +104,15 @@ FIRST = "/Home/Music/Tones/01-First.flac"
 NOWHERE = "/Home/nowhere/song.mp3"
 
 #
-# **Where `music.lua` draws what is playing**, in the window's own pixels
-# from the corner the window manager names. The window draws its own header
-# (`header = true`), so there is no kit's header to step under, and the band
-# of what is playing starts `ui.layout.head` down. Cover, title and
+# **Where `music.lua` draws what is playing**, in the band's own pixels.
+# The band is the window's last 96 (`NOW_H`), at its foot since 4 December
+# 2026 (`hig.md` 3.6), so `band_of` turns the window's place into the
+# band's and every number below is from the band's top. Cover, title and
 # transport are `nowv:draw`'s and `place_now`'s numbers; when those move,
 # these do.
 #
-BAND = 46                        # ui.layout.head: the band's top
+NOW_H = 96                       # music.lua's NOW_H: the band's height
+BAND = 0                         # the band's top, in the band
 COVER_X, COVER_Y, COVER_SIZE = 16, BAND + 14, 68
 TITLE_X, TITLE_TOP, TITLE_BOTTOM = 98, BAND + 4, BAND + 48
 PLAY_X, PLAY_Y, PLAY_SIZE = 164, BAND + 52, 32
@@ -320,6 +321,12 @@ def window_of(guest, since, seconds=60):
     return None
 
 
+def band_of(place):
+    """The band's place, (x, y, w, h), from the window's."""
+    x, y, w, h = place
+    return (x, y + h - NOW_H, w, NOW_H)
+
+
 def pixel(shot, place, dx, dy):
     """The colour at (dx, dy) of the window at `place`; None off the screen."""
     width, height, px = shot
@@ -399,7 +406,7 @@ def title_and_meta(shot, place):
 def surface_grey(shot, place):
     """How many places in the window are the grey a new surface is filled
     with - and, for the control, how many in the band are its own ground."""
-    ground = pixel(shot, place, *GROUND)
+    ground = pixel(shot, band_of(place), *GROUND)
     grey = own = 0
 
     for dy in range(8, place[3] - 8, 4):
@@ -407,7 +414,7 @@ def surface_grey(shot, place):
             c = pixel(shot, place, dx, dy)
 
             grey += c == FILL_GREY
-            own += c == ground and BAND <= dy < BAND + 96
+            own += c == ground and place[3] - NOW_H <= dy < place[3]
 
     return grey, own
 
@@ -569,7 +576,8 @@ def main():
             check(False, "Music's window was never placed:\n"
                   + guest.seen[first_seen:][-800:])
         else:
-            shot = look(R, guest, place,
+            whole, place = place, band_of(place)
+            shot = look(R, guest, whole,
                         lambda s: len(cover_colours(s, place)) == 4 and arrow_drawn(s, place))
             colours = cover_colours(shot, place)
 
@@ -602,7 +610,7 @@ def main():
                   % (pixel(shot, place, PLAY_X + 15, PLAY_Y + PLAY_SIZE // 2),
                      pixel(shot, place, PLAY_X + 24, PLAY_Y + 11), ground))
 
-            grey, own = surface_grey(shot, place)
+            grey, own = surface_grey(shot, whole)
             check(grey == 0,
                   "%d places in Music's window are the grey a new surface is filled "
                   "with, so part of the window is not being drawn" % grey)
@@ -665,7 +673,7 @@ def main():
 
             if where:
                 time.sleep(1.0)
-                playing["shot"] = (R.parse_ppm(guest.screendump()), where)
+                playing["shot"] = (R.parse_ppm(guest.screendump()), band_of(where))
 
         seen = len(guest.seen)
         mark, end, _ = play_album(R, guest, wav, "the album muted", while_playing)
@@ -714,7 +722,7 @@ def main():
                   + guest.seen[seen:][-800:])
         else:
             time.sleep(1.5)
-            empty = cover_colours(R.parse_ppm(guest.screendump()), where)
+            empty = cover_colours(R.parse_ppm(guest.screendump()), band_of(where))
             check(len(empty) < 4,
                   "control: the cover square with nothing playing showed four colours "
                   "(%r), so the cover check is not reading the cover"
