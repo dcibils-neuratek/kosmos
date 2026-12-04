@@ -2846,9 +2846,14 @@ def part10(image):
         # chooses three.
         guest.wait_for_line("mail: showing ", "the next one shown", mark)
         time.sleep(1)
-        w.key("shift-down")
-        w.key("shift-down")
-        time.sleep(1)
+        # Each Shift-Down waited for before the next: under a full gate two
+        # sent together could reach the window as one pass's key and be
+        # read as one (two chosen, twice in a loaded batch).
+        for want in (2, 3):
+            w.key("shift-down")
+            deadline = time.time() + 8
+            while time.time() < deadline and chosen() < want:
+                time.sleep(0.4)
         said["shift"] = chosen()
         said["several_pane"] = re.findall(r"mail: several chosen, ([^\r\n]*)", guest.seen[mark:])
 

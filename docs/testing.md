@@ -47472,5 +47472,14 @@ from myaccount.google.com/apppasswords" under the password.
   Sign in with Google, iCloud's three and no servers, Outlook's two and
   Sign in with Microsoft; the five tiles in the same places for Gmail and
   Outlook; and Outlook's Sign In asking for the address first.
-- `x86-mail-10` chose two with Shift-Down twice once in the batch of ten
-  and passed alone, as it has before under load.
+- `x86-mail-10` chose two with Shift-Down twice in two loaded runs - the
+  batch of ten and `make prepush` - and three alone. The suite sent both
+  keys at once; it now waits for each one's choice before the next, and
+  passes so. Mail extends from the choice's cursor, so two keys read in
+  one pass still choose three; the keys were QEMU's to time.
+- `make prepush` at 0.12.224: 203 suites, four failed and each passed
+  alone (`x86-ssh`, `x86-glass` - no prompt in 150 s - `x86-film-load`,
+  and `x86-mail-10` with the change above); `x86-usb-3` passed on its
+  retry. Spotlight and iCloud Drive held most of the Mac's processor at
+  the time, and `x86-usb-3` alone reported QEMU's speaker starved (57
+  late transfers, 112 ms the longest).
