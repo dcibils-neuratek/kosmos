@@ -137,8 +137,9 @@ def main():
         return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
 
     try:
-        # The machine's password, set on the sheet a fresh /Home opens on.
-        guest.wait_for("wm: the first-password sheet (boot)", "the first-password sheet")
+        # The machine's password, set on the sheet as Preferences' Set
+        # Password... opens it: no password is the default.
+        S.password_sheet(guest, telnet)
         time.sleep(2)
         for ch in K.FULL:
             guest.sendkey("shift-" + ch.lower() if ch.isupper() else {" ": "spc"}.get(ch, ch))

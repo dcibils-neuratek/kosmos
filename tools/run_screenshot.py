@@ -280,9 +280,11 @@ X86_ARGS = [
     "-fw_cfg", "name=opt/kosmos/camera,string=pattern+silent",   # `QEMU_ARGS` says
     "-fw_cfg", "name=opt/kosmos/midi,string=virtual",            # and MIDI's
     "-fw_cfg", "name=opt/kosmos/bluetooth,string=simulated",     # and Bluetooth's
-    # **No first-password sheet** (`docs/login.md` D8): a suite's desktop
-    # starts as it always did. It changes nothing on a disk with a password,
-    # which `run_lock.py` sets and locks; `without_word` takes it out.
+    # **No lock** (`docs/login.md` D8): a suite's desktop starts as it
+    # always did. Since no password is the default (4 December 2026) a boot
+    # never asks for one anyway; the word is kept so a disk that has one,
+    # which `run_lock.py` sets, says it is ignored. `without_word` takes it
+    # out.
     "-fw_cfg", "name=opt/kosmos/lock,string=none",
     "-display", "none",
     "-vga", "none",

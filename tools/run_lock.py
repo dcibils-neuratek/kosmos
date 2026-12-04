@@ -7,9 +7,11 @@ One boot of the desktop on a fresh disk, in the keyring suite's mode
 of a colour nothing else on the screen has, that says every key it is sent.
 Then:
 
-  1. **No password: the first-password sheet**, before the desktop starts -
-     this boot leaves out the harness's `lock=none` (`docs/login.md` D8) -
-     and nothing else of the desktop until it is answered.
+  1. **No password is the default** (Diego, 4 December 2026): the desktop
+     starts with no sheet and no lock - this boot leaves out the harness's
+     `lock=none` (`docs/login.md` D8), so the boot itself decides - and the
+     first-password sheet opens only as Preferences' Set Password... opens
+     it (`lock_sheet`).
   2. **A person, a picture and a password set on the sheet** (`login.md`
      D16, D17), typed: a full name; Shift-Tab to the pictures, Left past the
      first and Right nine times, to the cat whatever the sheet chose first;
@@ -159,12 +161,11 @@ def main():
     guest = S.boot(image, telnet, web, extra=["-fw_cfg", "name=opt/kosmos/locktest,string=1"])
 
     try:
-        # 1. No password: the sheet, and no desktop behind it yet.
-        guest.wait_for("wm: the first-password sheet (boot)", "the first-password sheet")
-        time.sleep(2)
-        guest._read_available()
-        check("wm: window Deskbar at " not in guest.seen,
-              "the desktop started behind the first-password sheet", guest.seen)
+        # 1. No password: the desktop, with no sheet and no lock; then the
+        # sheet, as Preferences opens it.
+        S.password_sheet(guest, telnet)
+        check("wm: the first-password sheet (boot)" not in guest.seen,
+              "the first-password sheet came at boot, where no password is the default", guest.seen)
         check("wm: locked" not in guest.seen, "the desktop locked with no password set",
               guest.seen)
         if os.environ.get("KOSMOS_SHEET_SHOT"):

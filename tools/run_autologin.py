@@ -79,9 +79,10 @@ def main():
             f.write(guest.seen)
 
     # 1. The sheet, ticked.
-    guest, _ = boot()
+    guest, telnet = boot()
     try:
-        guest.wait_for("wm: the first-password sheet (boot)", "the first-password sheet")
+        # As Preferences' Set Password... opens it: no sheet at boot.
+        S.password_sheet(guest, telnet)
         time.sleep(2)
         mark = len(guest.seen)
         for ch in FULL:

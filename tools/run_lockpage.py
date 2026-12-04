@@ -135,9 +135,11 @@ def main():
         return K.wait_line(guest, r"preferences lock: " + pattern, since, seconds)
 
     try:
-        # The password, set on the sheet at boot - the tick taken off, which
-        # comes on since D19, so the page starts from *at boot off*.
-        guest.wait_for("wm: the first-password sheet (boot)", "the first-password sheet")
+        # The password, set on the sheet as Preferences' Set Password...
+        # opens it (no password is the default, so none comes at boot) - the
+        # tick taken off, which comes on since D19, so the page starts from
+        # *at boot off*.
+        S.password_sheet(guest, telnet)
         time.sleep(2)
         mark = len(guest.seen)
         for ch in FULL:

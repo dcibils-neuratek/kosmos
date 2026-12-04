@@ -228,6 +228,24 @@ def boot(image, telnet, web, vnc=None, extra=(), more=None):
         setattr(R, board, saved)
 
 
+def password_sheet(guest, port):
+    """The first-password sheet, opened as Preferences' Set Password...
+    opens it (`lock_sheet`), once the desktop is up: no password is the
+    default (Diego, 4 December 2026), so a boot never shows it. `telnetd`,
+    started by the boot word on a machine with no password, serves without
+    one. Returns the session, which stays signed in after a password is
+    set."""
+    guest.wait_for("wm: window Deskbar at ", "the bar")
+    guest.wait_for("telnetd: on port ", "telnetd listening")
+    session = connect(port)
+    session.put(b'fs.send("/Running/wm", { type = "lock_sheet", what = "set" })\n',
+                "/Temporary/password-sheet.lua")
+    mark = len(guest.seen)
+    session.run("/Temporary/password-sheet.lua")
+    guest.wait_for_line("wm: the first-password sheet (preferences)", "the first-password sheet", mark)
+    return session
+
+
 def connect(port, seconds=40):
     import kosmos_telnet as K
 

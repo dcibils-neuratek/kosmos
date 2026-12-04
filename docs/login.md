@@ -88,15 +88,16 @@ This is the case for doing this, and every line below comes from a file:
 
 ### Setting the password
 
-- **The first time, from the desktop.** On a machine with no password, the
-  first time the desktop starts after this lands, the window manager shows a
-  sheet titled *Choose a password for this machine*. It has the password
-  twice, an optional hint, and **Not now**. **Not now** keeps today's
-  behaviour, with no lock. The sheet comes back at the next boot until a
-  password is set or *Don't ask again* is ticked (D1).
-- **Any time, from Preferences**, on a new page called **Lock**: *Set
-  Password...* when there is none, and *Change Password...* when there is
-  one.
+- **No password is the default** (D1, amended 4 December 2026; Diego: "By
+  default there is no user pass", "Unless the user opts in for a user and
+  password, login screen security"). A machine with none starts its
+  desktop and asks nothing. Until that day the sheet below came at every
+  boot until a password was set or *Don't ask again* was ticked.
+- **A person opts in from Preferences**, on the page called **Lock**: *Set
+  Password...* when there is none, which opens the window manager's sheet
+  titled *Choose a password for this machine* - the password twice, an
+  optional hint, *Sign in automatically*, **Cancel** and **Continue** - and
+  *Change Password...* and *Remove Password...* when there is one.
 - **The password itself is typed into a sheet the window manager draws**,
   never into a field of Preferences. Preferences only asks for the sheet to
   be shown. So the only processes that ever see a password typed at this
@@ -974,7 +975,10 @@ blink does not.
 
 ## Decisions, for Diego - a recommendation first in each
 
-1. **Is a password required?** *Recommended*: **optional, but offered.** A
+1. **Is a password required?** **Amended 4 December 2026: optional, and
+   not offered at boot** - the sheet opens only from the Lock page (*Setting
+   the password*). What was recommended and taken first: **optional, but
+   offered.** A
    machine with none behaves as today. The first desktop of such a machine
    shows *Choose a password* with **Not now**, at every boot until one is
    set or *Don't ask again* is ticked. The network servers that hand out a

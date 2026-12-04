@@ -229,7 +229,8 @@ return function(ctx)
   --
   -- **The first-password sheet** (`docs/login.md`, *Setting the password*,
   -- D1): *Choose a password for this machine* - the password twice, a hint
-  -- if wanted, *Not now*, and *Don't ask again*. Drawn here, by the window
+  -- if wanted, and *Cancel*. Opened from Preferences' Lock page, never at
+  -- boot, since no password is the default. Drawn here, by the window
   -- manager, so the only processes that see a password typed at this
   -- keyboard are this one and the keyring. The hint is kept in the clear,
   -- so it is a Lua string; the two passwords are secrets, compared in C.
@@ -239,9 +240,9 @@ return function(ctx)
   -- What each of the sheet's six places holds: the picture, a name in the
   -- clear, or a password, which is a secret (D16 put the two names first,
   -- D17 the picture before them). The passwords are `fields[focus - 3]`.
-  -- After the fields, the two tick boxes, which Tab reaches too and Space
-  -- ticks (D18).
-  local SHEET_KEYS = { "picture", "full", "user", "secret", "secret", "hint", "at_boot", "dont_ask" }
+  -- After the fields, the tick box, which Tab reaches too and Space ticks
+  -- (D18).
+  local SHEET_KEYS = { "picture", "full", "user", "secret", "secret", "hint", "at_boot" }
   local SHEET_LABELS = { "Picture", "Full name", "User name", "Password", "Confirm password", "Hint (optional)" }
   local FIELDS_N = #SHEET_LABELS
   local SHEET_N = #SHEET_KEYS
@@ -331,14 +332,12 @@ return function(ctx)
       L.targets[#L.targets + 1] = { what = "field", n = i, x = r.x, y = r.y, w = r.w, h = r.h }
     end
 
-    -- Two tick boxes on a line: *Sign in automatically* - the password not
-    -- asked at boot (D18), which goes with Continue - and *Don't ask again*,
-    -- which goes with Not now.
+    -- The tick box: *Sign in automatically* - the password not asked at
+    -- boot (D18).
     local last = rows[FIELDS_N]
     local by = last.y + last.h + px(22)
     local box = px(18)
-    local ticks = { { "at_boot", 7, "Sign in automatically", last.x },
-                    { "dont_ask", 8, "Don't ask again", last.x + px(270) } }
+    local ticks = { { "at_boot", 7, "Sign in automatically", last.x } }
 
     for _, t in ipairs(ticks) do
       local tx = t[4]
@@ -361,12 +360,12 @@ return function(ctx)
               by + box + px(20), SOFT, face_ui)
     end
 
-    -- Not now, and Set Password.
+    -- Cancel, and Continue.
     local bw, bh = px(150), px(40)
     local bx = last.x + last.w - 2 * bw - px(16)
     local byb = by + box + px(56)
 
-    for _, b in ipairs({ { "not_now", "Not Now" }, { "set", "Continue" } }) do
+    for _, b in ipairs({ { "cancel", "Cancel" }, { "set", "Continue" } }) do
       local lit = L.hover == b[1]
       local fill = b[1] == "set" and (lit and 0xff5b8de8 or 0xff4a7bd6) or (lit and 0x40ffffff or 0x26ffffff)
       local tw = gfx.measure(b[2], face_ui)
@@ -640,7 +639,7 @@ return function(ctx)
                     picture = sys.ticks() % #PICTURES + 1,
                     -- Ticked unless untouched (D19): one person at home signs in
                     -- at boot, and asking every time is what they opt into.
-                    at_boot = true, dont_ask = false, said = "" } or nil
+                    at_boot = true, said = "" } or nil
     L.ask = nil
     if L.mode == "ask" then
       local spec = ASKS[what]
@@ -842,20 +841,11 @@ return function(ctx)
     draw()
   end
 
-  -- **Not now**: no lock, as before; asked again at the next boot unless
-  -- *Don't ask again* is ticked, which the Lock page can undo.
-  local function not_now()
+  -- **Cancel**: no password, as before the sheet was opened.
+  local function cancel_set()
     if L.checking then return end
 
-    if L.sheet.dont_ask then
-      local kept = prefs.read("lock")
-
-      kept = type(kept) == "table" and kept or {}
-      kept.dont_ask = true
-      prefs.write("lock", kept)
-    end
-
-    print("wm: no password for now" .. (L.sheet.dont_ask and ", and not asked again" or ""))
+    print("wm: no password set")
     open()
   end
 
@@ -1012,7 +1002,7 @@ return function(ctx)
         draw()
       elseif key == "picture" then
         return                                           -- the pictures take arrows alone
-      elseif key == "at_boot" or key == "dont_ask" then
+      elseif key == "at_boot" then
         if c == 32 then
           sh[key] = not sh[key]
           draw()
@@ -1110,13 +1100,13 @@ return function(ctx)
         elseif b.what == "picture" then
           L.sheet.picture, L.sheet.focus = b.n, 1
           draw()
-        elseif b.what == "dont_ask" or b.what == "at_boot" then
+        elseif b.what == "at_boot" then
           L.sheet[b.what] = not L.sheet[b.what]
           draw()
         elseif b.what == "set" then
           submit_set()
-        elseif b.what == "not_now" then
-          not_now()
+        elseif b.what == "cancel" then
+          cancel_set()
         end
       elseif b and b.what == "field" then
         L.focus = b.n
@@ -1223,21 +1213,13 @@ return function(ctx)
       L.after = nil
     end
 
-    -- **No password yet**: the sheet, at a desktop's start, until one is set
-    -- or *Don't ask again* is ticked (D1) - never for `wm` started with
-    -- programs of its own, and never in a boot that says `lock=none`, the
-    -- harness's (D8).
-    local asked_not = type(kept) == "table" and kept.dont_ask == true
-
-    if r and r.state == NONE and ctx.desktop() and not asked_not
-       and sys.boot("opt/kosmos/lock") ~= "none" then
-      L.after = start
-
-      if L.show("boot", "set") then return end
-
-      L.after = nil
-    end
-
+    -- **No password is the default** (Diego, 4 December 2026: "By default
+    -- there is no user pass", "Unless the user opts in for a user and
+    -- password, login screen security"). A machine with none starts its
+    -- desktop and asks nothing; the first-password sheet opens only from
+    -- Preferences' Lock page, Set Password... (`lock_sheet`). It used to
+    -- come at every boot until a password was set or *Don't ask again* was
+    -- ticked (D1).
     start()
   end
 

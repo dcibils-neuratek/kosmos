@@ -47483,3 +47483,24 @@ from myaccount.google.com/apppasswords" under the password.
   retry. Spotlight and iCloud Drive held most of the Mac's processor at
   the time, and `x86-usb-3` alone reported QEMU's speaker starved (57
   late transfers, 112 ms the longest).
+
+## 18.1130 No password unless one is chosen
+
+Diego, 4 December 2026: "We need to make the user pass not a default
+setting in kosmos", "By default there is no user pass", "Unless the user
+opts in for a user and password, login screen security". A fresh `/Home`
+stopped at the first-password sheet before there was a Deskbar, so a
+machine nobody had set up was a machine nobody could use.
+
+- **The boot sheet is gone.** A fresh `/Home` goes straight to the
+  desktop. A password is chosen in Preferences, Lock, and the sheet that
+  sets it now offers **Cancel** beside **Continue**, which leaves the
+  machine with none (`wm: no password set`). "Don't ask again" went with
+  the boot sheet, since there is nothing left to stop asking.
+- **The suites that type a password open the sheet themselves** -
+  `S.password_sheet` in `tools/run_servers.py` posts `lock_sheet` to the
+  window manager over Telnet and waits for the sheet - in place of
+  waiting for one at boot.
+- **Held by** `x86-lock` (20 checks; the first now that a fresh boot shows
+  no sheet and no lock), `x86-lockpage` (25), `x86-autologin` (13),
+  `x86-ssh` (16) and `x86-remoteterm` (79): 5 suites, 225 s.
