@@ -1465,6 +1465,72 @@ def part4(image):
         guest.wait_for("maild: sending %s now" % lid, "Send Now asked", mark)
         said["later_sent"] = guest.wait_for_line("maild: sent %s" % lid, "sent now", mark)
 
+        # 3d. A signature (`docs/mailrework.md` D4c): the account given two,
+        #     Home chosen, so a new message starts with it; Work chosen from
+        #     the composer's Signature row in its place. Then Send Later...'s
+        #     sheet, a day on, and the dots' Don't Send, which opens the
+        #     message again to be sent now - Work's signature in it.
+        session.put(('use("/Kosmos/Libraries/mailsigs.lua").write("%s", { chosen = "Home", list = {'
+                     ' { name = "Home", text = "Lena" },'
+                     ' { name = "Work", text = "Lena Moreau\\nNorthbank Studio" } } })\n' % who).encode(),
+                    "/Temporary/sigs.lua")
+        session.run("/Temporary/sigs.lua")
+        mark = len(guest.seen)
+        click(*[v + 13 for v in at("compose", places)])
+        sid, sx_, sy_, swhere = composer("New Message", mark)
+        typed("tomas@example.org")
+        key("tab"); key("tab"); key("tab")
+        typed("Signature check")
+        key("tab")
+        typed("See you there.")
+        mark = len(guest.seen)
+        click(*at("signature", swhere), ox=sx_, oy=sy_)
+        line = guest.wait_for_line("mail: composer %s signature menu at " % sid, "the Signature menu", mark)
+        m = re.match(r"(\d+),(\d+), rows of (\d+)", line)
+        mx_, my_, mrow = (int(v) for v in m.groups())
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(mx_ + 24, my_ + 2 + 2 * mrow + mrow // 2, ox=0, oy=0)        # Work, the third
+        said["signature"] = guest.wait_for_line("mail: composer %s signature " % sid, "Work chosen", mark)
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(*at("later", swhere), ox=sx_, oy=sy_)
+        row = guest.wait_for_line("ui: New Message's menu item Send Later\u2026 at ", "Send Later...", mark)
+        rx_, ry_ = (int(v) for v in re.match(r"(\d+),(\d+)", row).groups())
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(rx_, ry_, ox=0, oy=0)
+        sheet_at = guest.wait_for_line("mail: composer %s send later day " % sid, "the Send Later sheet", mark)
+        sheet_at = "day " + sheet_at
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(*at("day", sheet_at), ox=sx_, oy=sy_)                          # a day on
+        said["later_day"] = guest.wait_for_line("mail: composer %s send later day " % sid, "a day on", mark)
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(*at("go", sheet_at), ox=sx_, oy=sy_)
+        said["later_sheet"] = guest.wait_for_line("maild: sending %s in " % sid, "held for two days on", mark)
+        time.sleep(2)
+        mark = len(guest.seen)
+        click(*[v + 13 for v in at("dots", places)])
+        guest.wait_for_line("mail: dots menu at ", "the dots' menu", mark)
+        row = guest.wait_for_line("ui: Mail's menu item Signature check at ", "Waiting to Send", mark)
+        rx_, ry_ = (int(v) for v in re.match(r"(\d+),(\d+)", row).groups())
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(rx_, ry_, ox=0, oy=0)
+        row = guest.wait_for_line("ui: Mail's menu item Don't Send at ", "Don't Send", mark)
+        rx_, ry_ = (int(v) for v in re.match(r"(\d+),(\d+)", row).groups())
+        time.sleep(0.6)
+        mark = len(guest.seen)
+        click(rx_, ry_, ox=0, oy=0)
+        guest.wait_for("maild: unsent %s" % sid, "maild gave it back", mark)
+        said["dont_send"] = guest.wait_for_line("mail: composer %s open" % sid, "opened again", mark)
+        time.sleep(1)
+        mark = len(guest.seen)
+        key("ctrl-ret")
+        guest.wait_for("maild: sent %s" % sid, "sent now", mark)
+
         # 4. Nobody there: the server's refusal said, the message kept.
         mark = len(guest.seen)
         click(*[v + 13 for v in at("compose", places)])
@@ -1496,6 +1562,17 @@ def part4(image):
     later_s = re.match(r"(\d+) s", said.get("later", ""))
     if said.get("later") is not None and not (later_s and 8 * 3600 - 60 < int(later_s.group(1)) <= 32 * 3600):
         fails.append("Send Tomorrow at 08:00 was held for %r, not until tomorrow at eight" % said.get("later"))
+    if said.get("signature") is not None and not said["signature"].startswith("Work"):
+        fails.append("Work's signature was not chosen: %r" % said["signature"])
+    later_s = re.match(r"(\d+) s", said.get("later_sheet", ""))
+    if said.get("later_sheet") is not None and not (later_s and 32 * 3600 - 60 < int(later_s.group(1)) <= 56 * 3600):
+        fails.append("Send Later... a day on was held for %r, not until the day after tomorrow" % said.get("later_sheet"))
+    with peer.lock:
+        signed = [m_ for m_ in peer.sent if "Signature check" in m_["data"]]
+        if said.get("dont_send") is not None and not (
+                len(signed) == 1 and "See you there.\r\n\r\nLena Moreau\r\nNorthbank Studio" in signed[0]["data"]):
+            fails.append("the signed message did not reach the server once, with Work's signature under "
+                         "what was written: %r" % [m_["data"][-300:] for m_ in signed])
     with peer.lock:
         if said.get("later_sent") is not None and not any("Saturday plans" in m["data"] for m in peer.sent):
             fails.append("the message sent later, then sent now, did not reach the server")

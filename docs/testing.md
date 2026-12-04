@@ -48021,5 +48021,30 @@ Welcome's design was written alongside (`docs/welcome.md`, `.html`,
   hours, then Waiting to Send's Send Now pressed in Mail's ⋮ and the
   message at the server.
 - **Not pressed by a suite yet**: the Send Later... sheet and Don't Send.
-  They join the next Mail check, with the signature (D4c). Here it waited
-  42031 s, which is 08:00 the next day by the guest's clock.
+  They join the next Mail check, with the signature (D4c, 18.1151). Here
+  it waited 42031 s, which is 08:00 the next day by the guest's clock.
+
+## 18.1151 Mail's signatures
+
+`docs/mailrework.md` D4c.
+
+- **`tools/test_mailsigs.lua`**, in the host suite: an account's
+  `signatures` file read into one shape whatever it held (names unique,
+  none empty, `chosen` only one of them), and a signature put at the foot
+  of a new message, above a reply's quote and a forward's message,
+  changed for another where it was, taken away, and left alone when it
+  was written over. 14 checks, one a control.
+- **One check in `x86-mail-*`** (step 3d): the account given Home and
+  Work, Home chosen; a new message to Tomás, Work chosen from the
+  composer's Signature row; then Send Later... from Send's menu, the
+  sheet's day stepped one on and Send Later pressed, `maild` holding it
+  between 32 and 56 hours; then the dots' Waiting to Send, Don't Send,
+  `maild` giving it back and the composer open again; sent now, and at
+  the server once, with "Lena Moreau / Northbank Studio" under what was
+  written. So the Send Later... sheet and Don't Send (18.1150) are
+  pressed too.
+- **Its first run found the sheet's own line wrong**: it said where its
+  controls were only when they moved, and an arrow moves nothing, so a day
+  stepped on was never said. It says the moment as well now. The same
+  gate's x86-mail-10 chose two with Shift-Down where it wanted three, the
+  key-timing load flake its own comment names; alone it passed.

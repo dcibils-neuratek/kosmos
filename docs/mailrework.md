@@ -699,6 +699,23 @@ differences built, a revision each.
     - Different from the page: the page draws Send Later... as a menu row
       and not its sheet; the sheet is drawn here as Add Account's is, in
       the composer's own pixels.
+  - **D4c, the signature (0.12.246).** An account's signatures are a
+    `signatures` file in its folder, read and written through one door,
+    `mailsigs.lua`: a list of a name and its text, and the one chosen for
+    a new message. A new message, a reply or a forward starts with the
+    chosen one at the foot of what is written, above the quoted or
+    forwarded message; a draft opened again keeps the one it was left
+    with. While the account has any, the composer has a row with
+    "Signature: Home" at its right, and a press opens None and each of
+    them, the one in use ticked; choosing another changes the text where
+    it was put, and a signature written over by hand is left as it is.
+    Choosing another account in From changes to that account's. A message
+    with nothing but its signature counts as empty when it is closed.
+    Signatures are written in Settings' Signatures page (D5); until then
+    the file is the way in.
+    - Different from the page: the page puts "Signature: Home" on the row
+      of the Plain Text and Styled segments, which wait for
+      `richhtml.lua` (O5, rule 8), so the row holds the signature alone.
 - **D5, Settings**: a window of its own, Accounts first, Change Password...
 
 ---

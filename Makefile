@@ -7148,9 +7148,11 @@ host-check: build/airports/airports.tsv $(HOSTDIR)/test_wpa $(HOSTDIR)/test_wpa_
 	@# second `TIMES` ended it with no line to show where. Then every
 	@# airport Flight can start from, and the library that answers which
 	@# (`docs/flight.md` F8, testing.md 18.962).
-	@# And Mail's conversations and OAuth 2 (`docs/mailrework.md`, R4 and R6).
+	@# And Mail's conversations, OAuth 2 and signatures (`docs/mailrework.md`,
+	@# R4, R6 and D4c).
 	$(HOSTDIR)/lua tools/test_mailthreads.lua
 	$(HOSTDIR)/lua tools/test_oauth.lua
+	$(HOSTDIR)/lua tools/test_mailsigs.lua
 	$(HOSTDIR)/lua tools/test_airports.lua build/airports/airports.tsv
 	@# Flight's model flown on this machine (`docs/flight.md` F10b): both
 	@# aircraft under the autopilot, then the control - its integrators

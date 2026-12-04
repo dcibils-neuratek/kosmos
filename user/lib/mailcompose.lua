@@ -49,6 +49,7 @@ local addresses = use("/Kosmos/Libraries/addresses.lua")
 local panel = use("/Kosmos/Libraries/panel.lua")
 local mailkit = use("/Kosmos/Kits/mail")
 local mailout = use("/Kosmos/Libraries/mailout.lua")
+local sigs = use("/Kosmos/Libraries/mailsigs.lua")
 local prefs = use("/Kosmos/Libraries/prefs.lua")
 local pk = use("/Kosmos/Libraries/pixelkit.lua").new(ui)
 
@@ -162,6 +163,26 @@ function compose.open(spec)
 
   for _, path in ipairs(spec.attachments or {}) do c:add_file(path, true) end
 
+  --
+  -- **The signature** (D4c): a new message, a reply or a forward starts
+  -- with the account's chosen one at the foot of what is written; a draft
+  -- opened again has the one it was left with, and keeps it as written.
+  --
+  local body = spec.body or ""
+
+  c.signatures = sigs.read(c.account and c.account.address)
+
+  if spec.reopened or spec.replaces then
+    c.sig_name, c.sig_text = spec.signature, spec.signature_text
+  else
+    local chosen = c.signatures.chosen and sigs.named(c.signatures, c.signatures.chosen)
+
+    if chosen then
+      c.sig_name, c.sig_text = chosen.name, chosen.text
+      body = sigs.swap(body, nil, chosen.text) or body
+    end
+  end
+
   c.win = ui.window{ title = c.title, w = W, h = H, direct = true, header = true, resizable = true,
                      x = spec.x, y = spec.y, centre = spec.x == nil, drops = true }
 
@@ -170,7 +191,7 @@ function compose.open(spec)
     return nil
   end
 
-  c.page = docview.new(ui, { x = 0, y = 0, w = W, h = H, text = spec.body or "", wrap = true,
+  c.page = docview.new(ui, { x = 0, y = 0, w = W, h = H, text = body, wrap = true,
                              takes_tab = false,   -- Tab moves between the fields, as it did
                              column = 400, ground = theme.window,
                              on_change = function() c:edited() end })
@@ -470,7 +491,8 @@ end
 function C:state()
   local out = { account = self.account, title = self.title, subject = self.rows.subject.text,
                 body = self.page:content(), in_reply_to = self.in_reply_to,
-                references = self.references, replaces = self.replaces, attachments = {} }
+                references = self.references, replaces = self.replaces, attachments = {},
+                signature = self.sig_name, signature_text = self.sig_text }
 
   for i, f in ipairs(self.files) do out.attachments[i] = f.path end
 
@@ -488,8 +510,11 @@ end
 function C:empty()
   local s = self:state()
 
+  -- Nothing but its signature is nothing written.
+  local body = self.sig_text and sigs.swap(s.body, self.sig_text, nil) or s.body
+
   return #s.to == 0 and #s.cc == 0 and #s.bcc == 0 and s.subject == ""
-         and s.body:match("^%s*$") ~= nil and #self.files == 0
+         and body:match("^%s*$") ~= nil and #self.files == 0
 end
 
 -- A file added: a whole path, a file and not a folder, within what a
@@ -553,6 +578,23 @@ function C:edited()
 end
 
 -- What is typed, kept in `Drafts here`.
+--
+-- Another signature, or none: the one in what is written changed for it
+-- where it was put. One written over by hand is left as it is, and only
+-- the choice changes.
+--
+function C:choose_signature(one)
+  local new = one and one.text or nil
+  local body = sigs.swap(self.page:content(), self.sig_text, new)
+
+  if body then self.page:set(body) end
+  self.sig_name, self.sig_text = one and one.name or nil, new
+  self.dirty = true
+  self:edited()
+  print(("mail: composer %s signature %s%s"):format(self.id, self.sig_name or "none",
+        body and "" or ", the text left as written"))
+end
+
 function C:save()
   files.make_folder(DRAFTS)
   fs.write(DRAFTS .. "/" .. self.id .. ".draft", self:state())
@@ -809,13 +851,15 @@ function C:draw_later(s)
   boxes[#boxes + 1], boxes[#boxes + 2] = cancel, go
   self.later_boxes = boxes
 
-  local where = ("day %d,%d time %d,%d go %d,%d cancel %d,%d"):format(
+  -- Where its controls are and the moment it says, each time either
+  -- changes - an arrow pressed changes only the second.
+  local where = ("day %d,%d time %d,%d go %d,%d cancel %d,%d, %s %02d:%02d"):format(
     boxes[2].x + 13, boxes[2].y + 13, boxes[4].x + 13, boxes[4].y + 13,
-    go.x + go.w // 2, go.y + 15, cancel.x + cancel.w // 2, cancel.y + 15)
+    go.x + go.w // 2, go.y + 15, cancel.x + cancel.w // 2, cancel.y + 15, day, t.hour, t.min)
 
   if where ~= self.said_later then
     self.said_later = where
-    print(("mail: composer %s send later %s, %s"):format(self.id, where, ("%s %02d:%02d"):format(day, t.hour, t.min)))
+    print(("mail: composer %s send later %s"):format(self.id, where))
   end
 end
 
@@ -957,6 +1001,16 @@ function C:layout()
     y = y + p.h
   end
 
+  -- The signature, a row of its own while the account has any (D4c):
+  -- "Signature: Home" at its right, as the drawing has it, and a press for
+  -- the others.
+  self.sig_at = nil
+
+  if #self.signatures.list > 0 then
+    self.sig_at = { x = 0, y = y, w = W, h = ROW_H }
+    y = y + ROW_H
+  end
+
   -- The files, a row of chips under the subject, as many lines as they need.
   self.file_chips = {}
 
@@ -990,13 +1044,14 @@ function C:layout()
   self.later_b.w, self.later_b.h = ARROW_W, 31
   self.attach_b.x, self.attach_b.y = self.send_b.x - 36, pk.centre(26)
 
-  local where = ("to %d,%d cc %d,%d bcc %d,%d subject %d,%d body %d,%d send %d,%d attach %d,%d files %d later %d,%d")
+  local where = ("to %d,%d cc %d,%d bcc %d,%d subject %d,%d body %d,%d send %d,%d attach %d,%d files %d later %d,%d signature %d,%d")
     :format(self.places.to.fx, self.places.to.y + 19, self.places.cc.fx, self.places.cc.y + 19,
             self.places.bcc.fx, self.places.bcc.y + 19, self.places.subject.fx,
             self.places.subject.y + 19, 40, self.body_at.y + 20,
             self.send_b.x + self.send_b.w // 2, self.send_b.y + 15,
             self.attach_b.x + 13, self.attach_b.y + 13, #self.files,
-            self.later_b.x + self.later_b.w // 2, self.later_b.y + 15)
+            self.later_b.x + self.later_b.w // 2, self.later_b.y + 15,
+            self.sig_at and (self.W - EDGE - 40) or 0, self.sig_at and (self.sig_at.y + ROW_H // 2) or 0)
 
   if where ~= self.said_where then
     self.said_where = where
@@ -1057,6 +1112,19 @@ function C:draw()
     end
 
     s:fill(0, p.y + p.h - 1, self.W, 1, theme.line_soft)
+  end
+
+  if self.sig_at then
+    local p = self.sig_at
+    local words = "Signature: " .. (self.sig_name or "None")
+    local tw = gfx.measure(words)
+    local tx = self.W - EDGE - 14 - tw
+    local cy = p.y + ROW_H // 2 - 1
+
+    s:text(tx, p.y + (ROW_H - gh) // 2, words, theme.text_dim, nil, "ui")
+    for i = 0, 3 do s:fill(self.W - EDGE - 7 + i, cy + i, 7 - 2 * i, 1, theme.text_dim) end
+    s:fill(0, p.y + p.h - 1, self.W, 1, theme.line_soft)
+    p.tx = tx
   end
 
   -- The files: each a chip, its name and size, an x to take it off.
@@ -1323,6 +1391,26 @@ function C:press(x, y)
     return
   end
 
+  -- The signature: None and each of the account's, the one in use ticked.
+  if self.sig_at and y >= self.sig_at.y and y < self.sig_at.y + self.sig_at.h then
+    local items = { { text = "None", mark = self.sig_name == nil or nil,
+                      on_choose = function() self:choose_signature(nil) end } }
+
+    for _, one in ipairs(self.signatures.list) do
+      items[#items + 1] = { text = one.name, mark = self.sig_name == one.name or nil,
+                            on_choose = function() self:choose_signature(one) end }
+    end
+
+    local m = self.win:open_menu((self.win.origin_x or 0) + (self.sig_at.tx or EDGE),
+                                 (self.win.origin_y or 0) + self.sig_at.y + self.sig_at.h, items)
+
+    if m then
+      print(("mail: composer %s signature menu at %d,%d, rows of %d"):format(self.id, m.x, m.y, m.row))
+    end
+
+    return
+  end
+
   -- From: its menu, the accounts, on the press as a menu opens.
   if self.from_at and y >= self.from_at.y and y < self.from_at.y + self.from_at.h then
     local items = {}
@@ -1330,6 +1418,11 @@ function C:press(x, y)
     for _, a in ipairs(from_accounts) do
       items[#items + 1] = { text = a.address, on_choose = function()
         self.account = { address = a.address, name = a.name or "" }
+        self.signatures = sigs.read(a.address)
+
+        local chosen = self.signatures.chosen and sigs.named(self.signatures, self.signatures.chosen)
+
+        self:choose_signature(chosen)
         self.dirty = true
         self:edited()
         print(("mail: composer %s from %s"):format(self.id, a.address))

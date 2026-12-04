@@ -87,7 +87,7 @@ LLM = ["server:llm", "kit:llm", "lib:llm.lua"]
 MAIL = ["app:mail", "program:maild", "program:mailpass", "kit:mail", "lib:imap.lua", "lib:smtp.lua",
         "lib:pop3.lua", "lib:mailcompose.lua", "lib:mailarrived.lua", "lib:mailout.lua",
         "lib:netstream.lua", "lib:maillist.lua", "lib:mailpane.lua", "lib:mailsheet.lua",
-        "lib:mailside.lua", "lib:mailindex.lua", "lib:mailthreads.lua", "lib:oauth.lua"] + TLS + KEYRING
+        "lib:mailside.lua", "lib:mailindex.lua", "lib:mailthreads.lua", "lib:oauth.lua", "lib:mailsigs.lua"] + TLS + KEYRING
 FILM = ["app:video", "lib:video.lua", "kit:playback", "kit:media"]
 WRITE = ["lib:writedoc.lua", "lib:docfile.lua", "lib:richtext.lua", "lib:pageset.lua",
          "lib:pdfwrite.lua", "lib:docxwrite.lua", "lib:faces.lua", "lib:hyphen.lua", "kit:pdf",
