@@ -766,7 +766,8 @@ Many are right - a map's water, a graph's series, Groove's instrument look
   switcher's panel, `PANEL = 0xf0262a31` (`switcher.lua` 41): both
   deliberately dark in every look, which is right for an overlay, but each
   its own number - they want one `overlay` token, which glass would then
-  become;
+  become. **Built in 0.12.258**: `theme.overlay` and `overlay_text`, the
+  switcher's numbers, every look's unless it names its own;
 - `theme.bad or 0xffe04848` (`deskbar.lua` 1365, 1488) and the launcher
   pad's mixes towards `0xffd6e4ff` (`launchpad.lua` 347): fallbacks for
   tokens every look has.

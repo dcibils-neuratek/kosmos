@@ -43,6 +43,9 @@ theme.palettes = {}
 -- offers, Starlight, which the window manager reads over this one and
 -- applies in `default_appearance`. The display harness names this one,
 -- because its colours are the ones that harness looks for.
+-- The overlay every look has unless it names its own (`overlay` below).
+theme.OVERLAY, theme.OVERLAY_TEXT = 0xf0262a31, 0xfff1f3f7
+
 theme.palettes.dark = {
   name      = "dark",
 
@@ -250,6 +253,16 @@ theme.tokens = {
   -- as every bar had (`theme.apply`).
   --
   "strip", "strip_text",
+  --
+  -- **`overlay` and `overlay_text`: what floats over everything** - the
+  -- Deskbar's tip, the window switcher's panel. Dark and nearly opaque in
+  -- every look, because it sits over windows of any colour and has to read
+  -- on all of them (`docs/astra.md` 3.5). They had a number each,
+  -- `0xf0202227` and `0xf0262a31`; this is the switcher's, as
+  -- `docs/switcher.html` draws it. A look that does not say them has these
+  -- (`theme.apply`), never the look before's.
+  --
+  "overlay", "overlay_text",
   --
   -- **`swatch`: the one colour that stands for the look** where somebody
   -- chooses between looks - Preferences' Theme row, as `docs/
@@ -743,6 +756,8 @@ function theme.apply(palette)
   if palette.strip_text == nil and palette.tab_text ~= nil then
     theme.strip_text = palette.tab_text
   end
+  if palette.overlay == nil then theme.overlay = theme.OVERLAY end
+  if palette.overlay_text == nil then theme.overlay_text = theme.OVERLAY_TEXT end
 
   -- **The desktop's style over whatever came** (`theme.wear`): in the
   -- window manager, the desktop's - `flat`, `title_bars` and `shadow` - so a look cannot bring them; every other

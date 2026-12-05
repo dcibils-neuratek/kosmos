@@ -1468,7 +1468,7 @@ function bar:draw(g)
     local label = ("%d%%"):format(bat.percent)
     local low = bat.critical == 1
                 or (bat.state == "discharging" and bat.percent <= 10)
-    local ink = low and (theme.bad or 0xffe04848) or (theme.strip_text or theme.tab_text)
+    local ink = low and (theme.bad) or (theme.strip_text or theme.tab_text)
     local glyph = battery_glyph(bat)
     local lw = gfx.measure(label)
 
@@ -1583,7 +1583,7 @@ function bar:draw(g)
 
       if w_.installing and not w_.failed then g:install_mark(s.x + 4, iy, ICON, w_.installing) end
       if w_.badge then g:badge_mark(s.x + 4, iy, ICON, w_.badge) end
-      if w_.failed then g:fill_round(s.x + ICON - 4, iy + ICON - 8, 9, 9, theme.bad or 0xffe04848, 4) end
+      if w_.failed then g:fill_round(s.x + ICON - 4, iy + ICON - 8, 9, 9, theme.bad, 4) end
     end
 
     --
@@ -1597,7 +1597,7 @@ function bar:draw(g)
     local ink = (theme.strip_text or theme.tab_text)
 
     if w_.failed then
-      ink = theme.bad or 0xffe04848
+      ink = theme.bad
     elseif w_.installing or w_.starting then
       ink = halfway((theme.strip_text or theme.tab_text), face)
     end
@@ -2353,7 +2353,6 @@ if DOCKED then
   --
   local tip, tip_for = nil, nil
   local TIP_H, TIP_ARROW, TIP_IN = 26, 6, 12
-  local TIP_BACK, TIP_INK = 0xf0202227, 0xffffffff
 
   local function tip_name(it)
     local attrs = programs[it.name]
@@ -2417,10 +2416,11 @@ if DOCKED then
       g:fill(0, 0, self.w, self.h, 0x00000000)
       -- A hairline round it, as the dock has, for a dark window behind.
       g:fill_round(0, 0, self.w, TIP_H, 0x30ffffff, TIP_H // 2)
-      g:fill_round(1, 1, self.w - 2, TIP_H - 2, TIP_BACK, TIP_H // 2 - 1)
+      local back = theme.overlay
+      g:fill_round(1, 1, self.w - 2, TIP_H - 2, back, TIP_H // 2 - 1)
       g:triangle(self.w // 2 - TIP_ARROW, TIP_H, self.w // 2 + TIP_ARROW, TIP_H,
-                 self.w // 2, TIP_H + TIP_ARROW, TIP_BACK)
-      g:text(TIP_IN, (TIP_H - gfx.font.h) // 2, name, TIP_INK, TIP_BACK)
+                 self.w // 2, TIP_H + TIP_ARROW, back)
+      g:text(TIP_IN, (TIP_H - gfx.font.h) // 2, name, theme.overlay_text, back)
     end
 
     tip:add(face)
@@ -2944,8 +2944,8 @@ if not DOCKED then
     local face = ui.view{ x = 0, y = 0, w = w, h = TIP_H }
 
     function face:draw(g)
-      g:fill_round(0, 0, self.w, self.h, 0xf0202227, 6)
-      g:text(TIP_IN, (TIP_H - gfx.font.h) // 2, text, 0xffffffff, 0xf0202227)
+      g:fill_round(0, 0, self.w, self.h, theme.overlay, 6)
+      g:text(TIP_IN, (TIP_H - gfx.font.h) // 2, text, theme.overlay_text, theme.overlay)
     end
 
     tip:add(face)

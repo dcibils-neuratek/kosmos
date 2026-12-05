@@ -38,9 +38,11 @@ return function(ctx)
   local S = { showing = false }
 
   local TAB, LEFT, RIGHT, UP, DOWN, ESC, Q = 15, 105, 106, 103, 108, 1, 16
-  local PANEL = 0xf0262a31          -- dark, nearly opaque (`switcher.html`)
   local LIT = 0x2effffff
-  local NAME = 0xfff1f3f7
+  -- The panel and its names are the look's `overlay`, dark and nearly
+  -- opaque in every look (`switcher.html`, `theme.lua`), read as it is
+  -- drawn, since a look can change while the window manager runs.
+  local theme = ctx.theme
 
   local apps, lit, row, lit_win = {}, 1, false, 1
   local picture, at_x, at_y, pw, ph = nil, 0, 0, 0, 0
@@ -144,7 +146,7 @@ return function(ctx)
     end
 
     picture:fill(0, 0, w, h, 0)
-    picture:fill_round(0, 0, w, h, PANEL, px(22))
+    picture:fill_round(0, 0, w, h, theme.overlay, px(22))
 
     local x0 = (w - (#apps * cell + (#apps - 1) * gap)) // 2
 
@@ -157,7 +159,7 @@ return function(ctx)
         local n = a.name
         local nw = gfx.measure(n)
 
-        picture:text(x + (cell - nw) // 2, pad + cell + px(6), n, NAME, PANEL)
+        picture:text(x + (cell - nw) // 2, pad + cell + px(6), n, theme.overlay_text, theme.overlay)
       end
 
       local pic = icon(a.icon)
@@ -202,7 +204,7 @@ return function(ctx)
 
         while gfx.measure(t) > tw and #t > 1 do t = t:sub(1, -2) end
 
-        picture:text(x, y + th + px(6), t, NAME, PANEL)
+        picture:text(x, y + th + px(6), t, theme.overlay_text, theme.overlay)
       end
     end
 

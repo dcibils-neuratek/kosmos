@@ -420,6 +420,12 @@ it as the basis for all UX". So:
   legend's next row where a word would not fit, and the page is named
   Wallpaper until the screensaver's group joins it, with no heading over
   its one group.
+- **A1's `overlay`, in 0.12.258** (18.1163): the Deskbar's tip and the
+  window switcher's panel share `theme.overlay` and `overlay_text`, the
+  switcher's colours, which a look that names neither has. The motion
+  durations (decision 3: open 150, close 120, minimise 200, menus 80
+  ms) go in with A5, the step that first reads them; a token nothing
+  draws with would be a guess at its shape.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**

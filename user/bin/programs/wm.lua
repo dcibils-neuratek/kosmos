@@ -8180,6 +8180,7 @@ OUT.game = use("/Kosmos/Libraries/wm/gamemode.lua"){
 OUT.switcher = use("/Kosmos/Libraries/wm/switcher.lua"){
   OUT = OUT, windows = windows, raise = raise, post = post, add_damage = add_damage,
   picture_from = picture_from, px = function(n) return scale.px(n) end, W = W, H = H,
+  theme = theme,
 }
 
 --

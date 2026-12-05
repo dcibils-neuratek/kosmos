@@ -48289,3 +48289,20 @@ since the header already says it (rule 5).
 The whole gate: 1 of 167 failed, x86-film-load, its input dry once; it
 passes alone. x86-usb-3 failed its first try, the host too busy for its
 sound, and passed the gate's second.
+
+## 18.1163 One overlay
+
+`astra.md` 3.5 and A1's token sheet: the Deskbar's tip and the window
+switcher's panel are dark in every look and had a number each,
+`0xf0202227` and `0xf0262a31`. They are `theme.overlay` and
+`overlay_text` now, the switcher's colours as `switcher.html` draws
+them; a look that names neither has those, never the look before's
+(`theme.apply`), so no `.theme` file had to change. The window manager
+hands the switcher its `theme`, read as it draws. The Deskbar's three
+`theme.bad or 0xffe04848` went too: every look has `bad`.
+`test_theme` passes its 297 checks with the two new tokens.
+
+
+The whole gate: 1 of 174 failed, x86-glass, whose guest never reached
+its prompt in 150 s; it passes its 18 checks alone. x86-usb-3 failed
+its first try and passed the gate's second.
