@@ -52,7 +52,12 @@ settings.CATEGORIES = {
   -- appearance panel"). The wallpaper's two rows moved here; the
   -- screensaver's group joins them when it is built (`docs/screensaver.md`).
   --
-  { id = "wallpaper",  name = "Wallpaper & Screensaver", icon = "pictures" },
+  -- Named **Wallpaper** until then (4 December 2026): "Wallpaper &
+  -- Screensaver" was cut to "Screensa..." in the sidebar, and it named a
+  -- page nothing on it does yet - `hig.md` 11, rules 6 and 8. It takes the
+  -- screensaver's name back with its group.
+  --
+  { id = "wallpaper",  name = "Wallpaper", icon = "pictures" },
   --
   -- **Magnet** (`docs/magnet.html`): windows snapped to halves, quarters
   -- and the whole room - beside Appearance, as the drawing has it.
@@ -201,7 +206,9 @@ settings.ITEMS = {
         --
         keep_default = true, clears = { "fonts" } },
 
-  item{ category = "wallpaper", group = "Wallpaper",
+  -- The page's one group, so no heading over it: the header already says
+  -- Wallpaper (`hig.md` 11, rule 5). The screensaver's group brings it back.
+  item{ category = "wallpaper", group = "Wallpaper", heading = false,
         label = "Wallpaper",
         kind = "choice", file = settings.APPEARANCE, key = "wallpaper",
         default = "", choices = nil },   -- filled at run time from the image

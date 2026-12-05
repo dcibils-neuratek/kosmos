@@ -416,7 +416,10 @@ it as the basis for all UX". So:
 - **Found on the way**, both `hig.md` 11, rule 6 (never cut a word):
   System Monitor's CPU page cuts the last word of Activity by core's
   legend ("Id" for idle) in a window of its opening width; and
-  Preferences' sidebar shows "Wallpaper & Screensa..." at its width.
+  Preferences' sidebar shows "Wallpaper & Screensa..." at its width. **Both fixed in 0.12.257** (18.1162): the kit's lanes begin their
+  legend's next row where a word would not fit, and the page is named
+  Wallpaper until the screensaver's group joins it, with no heading over
+  its one group.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
   in 0.12.246** (18.1151), and **D5a, Mail Settings, in 0.12.247**

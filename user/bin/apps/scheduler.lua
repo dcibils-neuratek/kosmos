@@ -254,7 +254,7 @@ end
 local LEFT_W = (W - 2 * PAD - GAP) * 155 // 255
 local RIGHT_W = W - 2 * PAD - GAP - LEFT_W
 local TURN_H = 10 + LH + 6 + UH + 4 + 10 + 6 + 6 + trade_lines(RIGHT_W) * LH + 10
-local LANES_H = 10 + LH + 8 + ui.lanes.height(CORES, { face = LBL }) + 10
+local LANES_H = 10 + LH + 8 + ui.lanes.height(CORES, { face = LBL, w = LEFT_W - 24, inks = INKS }) + 10
 local TILE_H = 8 + gfx.height("title") + LH + 8
 local LADDER_H = 10 + LH + 8 + #RUNGS * (LH + 8) + 6 + LH + 10
 

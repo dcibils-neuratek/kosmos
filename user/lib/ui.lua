@@ -5839,16 +5839,45 @@ function ui.lanes.inks(band_names)
   return out
 end
 
+-- The legend's entries placed in `w`: each `{ x, row, name, colour }`,
+-- Idle last with no colour, a row begun again where the next would not
+-- fit - a word is never cut (`hig.md` 11, rule 6). And how many rows.
+local function legend_places(inks, face, w)
+  local out, gx, row = {}, 0, 0
+  local entries = {}
+
+  for _, b in ipairs(inks and inks.legend or {}) do entries[#entries + 1] = b end
+  entries[#entries + 1] = { "Idle", false }
+
+  for _, b in ipairs(entries) do
+    local ew = 13 + gfx.measure(b[1], face)
+
+    if gx > 0 and w and gx + ew > w then gx, row = 0, row + 1 end
+    out[#out + 1] = { gx, row, b[1], b[2] }
+    gx = gx + ew + 12
+  end
+
+  return out, row + 1
+end
+
 -- How tall `cores` lanes and their legend are: a lane `lane_h` high and
--- `gap` under each, then the legend's line.
+-- `gap` under each, then the legend's rows - as many as `w` needs for
+-- `inks`, given both, and one otherwise.
 function ui.lanes.height(cores, spec)
   spec = spec or {}
 
   local face = spec.face or "label"
   local lane_h = spec.lane_h or math.max(12, gfx.height(face) - 4)
   local gap = spec.gap or 6
+  local rows = 1
 
-  return cores * (lane_h + gap) + (spec.legend == false and 0 or 6 + gfx.height(face))
+  if spec.w and spec.inks then
+    local _, n = legend_places(spec.inks, face, spec.w)
+
+    rows = n
+  end
+
+  return cores * (lane_h + gap) + (spec.legend == false and 0 or rows * (6 + gfx.height(face)))
 end
 
 --
@@ -5911,18 +5940,20 @@ function ui.lanes.draw(g, x, y, w, lanes, spec)
 
   if spec.legend == false then return end
 
-  local gx = x
   ly = ly + 6
 
-  for _, b in ipairs(inks.legend) do
-    g:fill_round(gx, ly + (fh - 9) // 2, 9, 9, b[2], 2)
-    g:text(gx + 13, ly, b[1], theme.text_dim, bg, face)
-    gx = gx + 13 + gfx.measure(b[1], face) + 12
-  end
+  for _, p in ipairs((legend_places(inks, face, w))) do
+    local gx, gy = x + p[1], ly + p[2] * (6 + fh)
 
-  g:fill_round(gx, ly + (fh - 9) // 2, 9, 9, theme.sunken, 2)
-  g:frame_round(gx, ly + (fh - 9) // 2, 9, 9, theme.line, 2)
-  g:text(gx + 13, ly, "Idle", theme.text_dim, bg, face)
+    if p[4] then
+      g:fill_round(gx, gy + (fh - 9) // 2, 9, 9, p[4], 2)
+    else
+      g:fill_round(gx, gy + (fh - 9) // 2, 9, 9, theme.sunken, 2)
+      g:frame_round(gx, gy + (fh - 9) // 2, 9, 9, theme.line, 2)
+    end
+
+    g:text(gx + 13, gy, p[3], theme.text_dim, bg, face)
+  end
 end
 
 --

@@ -311,7 +311,8 @@ function M.new(spec)
     m.lanes_w = (inner - GAP_X) * 8 // 13
     m.mini_x = L.page_side + m.lanes_w + GAP_X
     m.mini_w = inner - m.lanes_w - GAP_X
-    y = y + math.max(ui.lanes.height(CORES, { lane_h = LANE_H, gap = LANE_GAP }), 3 * MINI_H + 2 * 6)
+    y = y + math.max(ui.lanes.height(CORES, { lane_h = LANE_H, gap = LANE_GAP,
+                                                w = m.lanes_w, inks = INKS }), 3 * MINI_H + 2 * 6)
 
     m.h = y + L.page_foot
     self.m, self.h = m, m.h

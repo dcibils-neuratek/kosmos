@@ -1,3 +1,7 @@
+0.12.257
+System Monitor: the lanes' colour key starts a new line instead of cutting its last word, and the Scheduler's too.
+Preferences: Wallpaper is the page's name until the screensaver joins it.
+
 0.12.256
 This Machine: the machine's name in the large size of its drawing, and so in Preferences' System page.
 LLM Monitor: its figures in the large size every monitor uses.

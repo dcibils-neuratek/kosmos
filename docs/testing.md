@@ -48270,3 +48270,22 @@ following its height. `tools/test_typescale.lua`'s list keeps two: the K
 on the Kosmos look's thumbnail and JetSki's letter tiles, letters drawn
 as pictures at the picture's size.
 
+## 18.1162 Two cut words
+
+`hig.md` 11, rule 6, both found putting windows beside their drawings
+(18.1161). **The lanes' legend** (`ui.lanes`): seven entries in one row,
+which System Monitor's CPU page at its opening width cut to "Id" for
+Idle. The entries are placed once, a row begun where the next would not
+fit, by the same function `ui.lanes.height` counts rows with when it is
+handed the width and the colours - which System Monitor's page and the
+Scheduler's pane now do, so the space below grows with the rows. Looked
+at: Idle on a line of its own under the six. **Preferences' Wallpaper
+page** was "Wallpaper & Screensaver", cut to "Screensa..." in the
+sidebar, and naming a screensaver that is not built (rule 8): it is
+Wallpaper until that group joins it, and its one group has no heading,
+since the header already says it (rule 5).
+
+
+The whole gate: 1 of 167 failed, x86-film-load, its input dry once; it
+passes alone. x86-usb-3 failed its first try, the host too busy for its
+sound, and passed the gate's second.
