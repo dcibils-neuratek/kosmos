@@ -1,3 +1,8 @@
+0.12.261
+Sandboxes: its sidebar is the one every window has, the chosen row in the accent as drawn.
+Sandboxes, Passwords, Automations, Notifications: an empty list says so in the middle, in one way.
+Shortcuts: its groups are named in ordinary letters.
+
 0.12.260
 Every window: corners rounded in three sizes, one for controls, one for cards and windows, one for what floats over the desktop.
 Mixer: the same switch as everywhere else.

@@ -418,87 +418,82 @@ local function image_title(id)
 end
 
 --
--- **The sidebar**: the groups, the images there are, and the machine.
+-- **The sidebar**: the groups, the images there are, and the machine - the
+-- kit's sidebar (`ui.sidebar`, `docs/astra.md` 3.3), with the chosen row
+-- filled with the accent as `docs/sandboxes.html` draws it. An image is a
+-- row that leads nowhere (`quiet`), "Get Image..." a link, and what the
+-- machine allows a few dim lines under the last row, as the drawing has
+-- them: words, never rows to choose.
 --
-local side = ui.view{ x = 0, y = L.head, w = SIDE, h = H - L.head, follow = { "left", "top", "bottom" } }
-local side_rows = {}
+local side = ui.sidebar{ x = 0, y = L.head, w = SIDE, h = H - L.head, filled = true,
+                         follow = { "left", "top", "bottom" } }
 
-local function draw_group(g, y, title)
-  g:text(18, y, title, theme.text_dim, nil, "label")
-  return y + gfx.height("label") + 8
-end
-
-function side:draw(g)
+-- The rows, made again from what is known whenever they are drawn.
+local function side_items()
   local c = counts()
-  local y = 14
-
-  side_rows = {}
-  g:fill(0, 0, self.w, self.h, "panel")
-  g:fill(self.w - 1, 0, 1, self.h, theme.line_soft)
-
-  y = draw_group(g, y, "Sandboxes")
-
-  -- Watching one, its own group is the one lit, as the drawing has it.
-  local lit = group
-
-  if watched then
-    local w = find(watched)
-    local st = w and state_of(w)
-
-    lit = (st == "task") and "tasks" or (st == "running" or st == "starting" or st == "restarting")
-          and "running" or "stopped"
-  end
+  local items = { { heading = true, name = "Sandboxes" } }
 
   for _, it in ipairs({ { "all", "All" }, { "running", "Running" }, { "stopped", "Stopped" }, { "tasks", "Tasks" } }) do
-    local on = lit == it[1] and not helping
-
-    if on then g:fill_round(8, y, self.w - 16, 30, theme.accent, 7) end
-
-    local ink = on and 0xffffffff or theme.text
-
-    g:icon(16, y + 5, ICON_SANDBOX, 20)
-    g:text(44, y + (30 - gfx.height()) // 2, it[2], ink, nil, "ui")
-
-    local n = tostring(c[it[1]] or 0)
-
-    g:text(self.w - 22 - gfx.measure(n), y + (30 - gfx.height()) // 2, n,
-           on and 0xffffffff or theme.text_dim, nil, "ui")
-    side_rows[#side_rows + 1] = { y = y, h = 30, group = it[1] }
-    y = y + 32
+    items[#items + 1] = { id = it[1], name = it[2], picture = ICON_SANDBOX,
+                          note = tostring(c[it[1]] or 0) }
   end
 
-  y = draw_group(g, y + 14, "Images")
+  items[#items + 1] = { heading = true, name = "Images" }
 
-  if #images == 0 then
-    g:text(20, y, "None", theme.text_dim, nil, "ui")
-    y = y + gfx.height() + 6
+  if #images == 0 then items[#items + 1] = { id = "image:none", name = "None", quiet = true } end
+
+  for k, i in ipairs(images) do
+    items[#items + 1] = { id = "image:" .. k, name = i.title, picture = ICON_IMAGE, quiet = true,
+                          note = ("%d MB"):format(i.bytes // MB) }
   end
 
-  for _, i in ipairs(images) do
-    local size = ("%d MB"):format(i.bytes // MB)
-    local lines = ui.wrapped(i.title, self.w - 44 - 22 - gfx.measure(size, "label") - 8, "ui", 2)
+  items[#items + 1] = { id = "get", name = "Get Image…", link = true }
+  items[#items + 1] = { gap = true }
+  items[#items + 1] = { id = "help", name = "How sandboxes work", picture = "info.png" }
 
-    g:icon(16, y + 1, ICON_IMAGE, 20)
+  return items
+end
 
-    for k, line in ipairs(lines) do
-      g:text(44, y + (k - 1) * (gfx.height() + 2), line, theme.text, nil, "ui")
-    end
+-- Watching one, its own group is the one lit, as the drawing has it.
+local function side_lit()
+  if helping then return "help" end
+  if not watched then return group end
 
-    g:text(self.w - 22 - gfx.measure(size, "label"), y + 2, size, theme.text_dim, nil, "label")
-    y = y + #lines * (gfx.height() + 2) + 8
+  local w = find(watched)
+  local st = w and state_of(w)
+
+  return (st == "task") and "tasks" or (st == "running" or st == "starting" or st == "restarting")
+         and "running" or "stopped"
+end
+
+local side_rows_draw = side.draw
+
+function side:draw(g)
+  self.items, self.selected = side_items(), side_lit()
+
+  g:fill(0, 0, self.w, self.h, "panel")
+  g:fill(self.w - 1, 0, 1, self.h, theme.line_soft)
+  side_rows_draw(self, g)
+
+  -- The machine, under the last row.
+  -- Its name as the kit draws a group's: dim, in the small face, in a
+  -- row 24 tall.
+  local c = counts()
+  local top, extent = self:scrolled()
+  local small = ui.type("small")
+  local y = extent - top + 12
+
+  g:text(18, y + (24 - gfx.height(small)) // 2, "Machine", theme.text_dim, nil, small)
+  y = y + 24 + 2
+  local lines = {
+    ("%d of %d processors"):format(c.running + c.tasks, machine.cpus or 1),
+    ("%s given"):format(amount_of(given_mb(), (machine.ram or 0) // MB)),
+  }
+
+  for _, line in ipairs(lines) do
+    g:text(18, y, line, theme.text_dim, nil, small)
+    y = y + gfx.height(small) + 4
   end
-
-  g:text(20, y, "Get Image…", theme.accent, nil, "ui")
-  side_rows[#side_rows + 1] = { y = y - 4, h = gfx.height() + 8, get_image = true }
-  y = y + gfx.height() + 22
-
-  y = draw_group(g, y, "Machine")
-  g:text(20, y, ("%d of %d processors"):format(c.running + c.tasks, machine.cpus or 1),
-         theme.text_dim, nil, "ui")
-  y = y + gfx.height() + 4
-  g:text(20, y, ("%s given"):format(amount_of(given_mb(), (machine.ram or 0) // MB)),
-         theme.text_dim, nil, "ui")
-  y = y + gfx.height() + 4
 
   -- What the processor and its firmware allow (`sysinfo.virt`, probed at
   -- boot): on a PC, whether VT-x is there and what its setup decided.
@@ -509,48 +504,38 @@ function side:draw(g)
                      [3] = "VT-x is not locked; not supported" })[machine.virt]
                or "Sandboxes cannot run on this machine"
 
-  for _, line in ipairs(ui.wrapped(virt, self.w - 36, "ui", 3)) do
-    g:text(20, y, line, machine.guests and theme.text_dim or theme.io_out, nil, "ui")
-    y = y + gfx.height() + 2
+  for _, line in ipairs(ui.wrapped(virt, self.w - 36, small, 3)) do
+    g:text(18, y, line, machine.guests and theme.text_dim or theme.io_out, nil, small)
+    y = y + gfx.height(small) + 2
   end
 
-  -- The help, a row of its own, lit while it is shown.
-  y = y + 10
+  if TELL then
+    local hy, hh = self:row_of("help")
 
-  if helping then g:fill_round(8, y, self.w - 16, 30, theme.accent, 7) end
-
-  g:text(20, y + (30 - gfx.height()) // 2, "How sandboxes work", helping and 0xffffffff or theme.text, nil, "ui")
-  side_rows[#side_rows + 1] = { y = y, h = 30, help = true }
-
-  if TELL and side.told_help ~= y then
-    side.told_help = y
-    print(("sandboxes: help row at %d,%d"):format(60, L.head + y + 15))
+    if hy and self.told_help ~= hy then
+      self.told_help = hy
+      print(("sandboxes: help row at %d,%d"):format(60, L.head + hy + hh // 2))
+    end
   end
 end
 
-function side:mouse(action, x, y)
-  return ui.click(self, action, x, y, function(_, py)
-    for _, r in ipairs(side_rows) do
-      if py >= r.y and py < r.y + r.h then
-        if r.help then
-          return "help", function() helping, watched = true, nil apply_views() print("sandboxes: help") end
-        end
+function side:on_select(id)
+  if id == "help" then
+    helping, watched = true, nil
+    apply_views()
+    print("sandboxes: help")
+  elseif id == "all" or id == "running" or id == "stopped" or id == "tasks" then
+    group, watched, helping = id, nil, false
+    apply_views()
+    print("sandboxes: showing " .. id)
+  end
+end
 
-        if r.get_image then
-          return "get", function()
-            fs.send("/Running/wm", { type = "launch", program = "packages", wait = false })
-            print("sandboxes: get an image")
-          end
-        end
-
-        return r.group, function()
-          group, watched, helping = r.group, nil, false
-          apply_views()
-          print("sandboxes: showing " .. r.group)
-        end
-      end
-    end
-  end)
+function side:on_action(id)
+  if id == "get" then
+    fs.send("/Running/wm", { type = "launch", program = "packages", wait = false })
+    print("sandboxes: get an image")
+  end
 end
 
 win:add(side)
@@ -723,9 +708,13 @@ function grid:draw(g)
   local rows = shown()
 
   if #rows == 0 then
-    local line = #all == 0 and "No sandboxes" or "None here"
+    -- Centred, as every empty state is (`ui.empty`); New Sandbox... is in
+    -- the header already, so no second button here.
+    local line = #all == 0 and "No sandboxes"
+                 or ({ running = "No sandboxes running", stopped = "No sandboxes stopped",
+                       tasks = "No tasks" })[group] or "No sandboxes"
 
-    g:text(24, 24, line, theme.text_dim, nil, "ui")
+    ui.empty(g, 0, 0, self.w, self.h, line)
     return
   end
 

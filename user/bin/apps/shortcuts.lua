@@ -376,7 +376,7 @@ local side = ui.sidebar{ x = 0, y = L.head + 10, w = SIDE_W, h = H - L.head - 10
                          end }
 
 local function side_items()
-  local items = { { heading = true, name = "KOSMOS", id = "#kosmos" } }
+  local items = { { heading = true, name = "Kosmos", id = "#kosmos" } }
 
   for _, g in ipairs(GROUPS) do
     items[#items + 1] = { id = g.id, name = g.name, picture = g.picture,
@@ -384,7 +384,7 @@ local function side_items()
   end
 
   items[#items + 1] = { gap = true }
-  items[#items + 1] = { heading = true, name = "MADE HERE", id = "#made" }
+  items[#items + 1] = { heading = true, name = "Made here", id = "#made" }
   items[#items + 1] = { id = "yours", name = "Yours", picture = YOURS.picture,
                         note = tostring(count("yours")) }
 

@@ -48344,3 +48344,22 @@ in the Console tab, passes alone. x86-wifi failed in the gate and again
 beside it, each answer arriving just after its check gave up, and
 passes alone with the machine quieter (25 checks). x86-usb-3 failed its
 first try and passed the gate's second.
+
+## 18.1166 One sidebar, one empty state
+
+`astra.md` 3.3, 3.9 and 3.12. **Sandboxes' sidebar** is `ui.sidebar`
+with `filled` - the groups with their counts, the images as quiet rows,
+Get Image... a link, How sandboxes work - and the machine's lines drawn
+under its last row, "Machine" in the kit's heading face. The suite clicks
+All and the help row where the window says they are, and passes its 19
+checks. **`ui.empty`**: a title in the heading face, dim, and at most one
+accent button, centred in the part of a view it is given (`hig.md` 10).
+Sandboxes' cards, Passwords' list and pane, Automations' list and pane,
+and the notification history use it; Sandboxes says "No sandboxes
+running" for an empty group where it said "None here". **Shortcuts'**
+group names in sentence case (rule 2). Looked at: Sandboxes, Passwords
+and Automations empty, each centred.
+
+
+The whole gate: 1 of 167 failed, x86-player, a known flake; it passes
+its 25 checks alone.

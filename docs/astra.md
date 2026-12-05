@@ -745,6 +745,20 @@ calling `ui.sidebar`. Automations' left column is a list of *things*, where
 the accent is right by the same rule. **Fix**: the four navigation
 sidebars moved to the kit's, which is what 16.21 already wrote down.
 
+**Where each stands, 0.12.261.** Sandboxes' is the kit's, `filled` as
+`sandboxes.html` draws it, its images quiet rows and the machine's lines
+under the last row. Packages' had been the kit's for a while. Mail draws
+its window as pixels (`pixelkit`), where a kit view does not go; its
+sidebar moves with `mailrework.md`, which puts Mail on the kit's views.
+The launcher pad's is kept: `launcher.html`, agreed on 7 October, draws
+exactly the raised row and the accent's bar it has, and the guidelines
+say an application follows its drawing - Diego's to say if the drawing
+should change instead. **And a question for Diego**: `hig.md` 6 says
+"the chosen row in the accent", where the kit's sidebar since `ui.md`
+16.21 fills it quietly in `line_soft` with only the icon in the accent;
+Sandboxes and Shortcuts fill it with the accent as their drawings do.
+Which is every sidebar's?
+
 ### 3.4 Controls drawn by hand beside the kit's
 
 - **The notification centre's Do Not Disturb switch** is painted with two
@@ -826,6 +840,11 @@ Uppercase small captions - Maps' "PINNED", "SAVED", Sandboxes'
 headings in the same weight and place - Files' "Network", Disk Monitor's
 "Drives", Preferences' "Look", Servers' "Servers" (gallery shots). One
 kit call, `ui.section` or a `heading` role in the type scale, decides it.
+**Decided by `hig.md` 11, rule 2** (no capitals for emphasis, headings in
+sentence case): Shortcuts' "KOSMOS" and "MADE HERE" are "Kosmos" and
+"Made here" in 0.12.261, and Maps' and Sandboxes' were already so; a
+sidebar's group is the kit's `heading` row, a card's the type scale's
+`heading` role.
 
 ### 3.10 Icons: one picture for six applications, and colour where lines are
 
@@ -858,7 +877,12 @@ kit call, `ui.section` or a `heading` role in the type scale, decides it.
 - **Empty states**: "Nothing is kept yet.", "No sandboxes yet - ...",
   "No automations yet. + New makes one.", "Nothing has been said"
   (`notifications.lua` 545) - each placed and worded its own way. A kit
-  `ui.empty{ picture, words, action }` would make them one.
+  `ui.empty{ picture, words, action }` would make them one. **Built in
+  0.12.261** as `hig.md` 10 has it - a short title and at most one
+  button, centred: `ui.empty(g, x, y, w, h, title, button)`, a picture
+  for a window's own view, the button's box handed back. Sandboxes,
+  Passwords, Automations and the notification history use it, and the
+  two "Nothing selected" panes.
 
 ---
 

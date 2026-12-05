@@ -451,7 +451,7 @@ function side:draw(g)
   end
 
   if #list == 0 then
-    g:text(18, 20, "No automations", theme.text_dim, nil, "ui")
+    ui.empty(g, 0, 0, self.w, self.h, "No automations")
   end
 end
 
@@ -550,7 +550,7 @@ function main:draw(g)
   self.links = {}
 
   if not e then
-    g:text(PAD, y + 10, "Nothing selected", theme.text_dim, nil, "title")
+    ui.empty(g, 0, 0, self.w, self.h, "Nothing selected")
     return
   end
 

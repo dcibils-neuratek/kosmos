@@ -432,7 +432,10 @@ it as the basis for all UX". So:
   centre's Do Not Disturb drawn by the kit's switch (`ui.paint_switch`).
   The menu's lit row was already inset. **The applications' radii in
   0.12.260** (18.1165), with the check, and the Mixer's switch on the
-  kit's. **Next**: A2's sidebars (Sandboxes, the launcher pad, Packages, Mail), one section
+  kit's. **A2 in 0.12.261** (18.1166): Sandboxes' sidebar on the kit's,
+  sentence-case headings, `ui.empty`; the launcher pad kept as drawn and
+  Mail with its rework (`astra.md` 3.3), and Diego asked which chosen row
+  every sidebar wears. **Next**: A3, two-layer shadows. Earlier: A2's sidebars (Sandboxes, the launcher pad, Packages, Mail), one section
   heading, `ui.empty`.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,

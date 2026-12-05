@@ -2206,6 +2206,42 @@ function ui.paint_switch(g, x, y, on, disabled, ringed)
                or KNOB_WHITE, KNOB // 2)
 end
 
+--
+-- **An empty state** (`docs/hig.md` 10, `docs/astra.md` 3.12): a short
+-- title and at most one button, centred in the content - "No mail
+-- account" and Add Account... It is a picture, as `ui.paint_switch` is,
+-- because an empty state sits inside a window's own view (its cards, its
+-- list) rather than beside it. `x, y, w, h` is the part of the view it is
+-- centred in; the button's box comes back, `{ x, y, w, h }` in the view,
+-- for the view's own press to test, or nil with no button. `pressed` draws
+-- it held.
+--
+-- It was each window's own words, placed its own way: "No sandboxes" at
+-- the top left of the cards, "No notifications" under a heading, "No
+-- automations" at another inset.
+--
+local EMPTY_BUTTON_H, EMPTY_GAP = 31, 14
+
+function ui.empty(g, x0, y0, w, h, title, button, pressed)
+  local face = "heading"
+  local th = gfx.height(face)
+  local bw = button and gfx.measure(button) + 2 * 13 or 0
+  local total = th + (button and (EMPTY_GAP + EMPTY_BUTTON_H) or 0)
+  local y = y0 + math.max(0, (h - total) // 2)
+  local words = tostring(title or "")
+
+  g:text(x0 + (w - gfx.measure(words, face)) // 2, y, words, theme.text_dim, nil, face)
+
+  if not button then return nil end
+
+  local box = { x = x0 + (w - bw) // 2, y = y + th + EMPTY_GAP, w = bw, h = EMPTY_BUTTON_H }
+  local fill = pressed and theme.lift(theme.accent, -24) or theme.accent
+
+  g:fill_round(box.x, box.y, box.w, box.h, fill, CONTROL_R)
+  g:text(box.x + 13, box.y + (box.h - gfx.height()) // 2, button, theme.text_on, fill)
+  return box
+end
+
 function ui.switch(spec)
   local v = ui.view(spec)
   v.control = v.control or "switch"     -- published by name (`window:controls`)

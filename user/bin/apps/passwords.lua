@@ -265,8 +265,7 @@ function list:draw(g)
   end
 
   if #shown == 0 then
-    g:text(16, 16, query ~= "" and "No matches" or "No passwords",
-           theme.text_dim, nil, "ui")
+    ui.empty(g, 0, 0, self.w, self.h, query ~= "" and "No matches" or "No passwords")
   end
 end
 
@@ -306,7 +305,7 @@ function detail:draw(g)
   local e = chosen_entry()
 
   if not e then
-    g:text(24, 24, "Nothing selected", theme.text_dim, nil, "ui")
+    ui.empty(g, 0, 0, self.w, self.h, "Nothing selected")
     return
   end
 

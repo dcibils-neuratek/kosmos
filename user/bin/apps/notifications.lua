@@ -559,7 +559,7 @@ local function history()
     local bottom = self.h - P
 
     if #groups == 0 then
-      g:text(P + 6, y + 6, "No notifications", p.muted, face, BODY)
+      ui.empty(g, P, y, self.w - 2 * P, bottom - y, "No notifications")
     end
 
     for _, gr in ipairs(groups) do
