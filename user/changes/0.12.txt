@@ -1,3 +1,6 @@
+0.12.274
+Banners: a notification slides in from the right.
+
 0.12.273
 Menus and panels: menus fade in, and the launcher pad, quick settings and the app switcher fade in as they rise into place.
 

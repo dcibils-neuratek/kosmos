@@ -2468,6 +2468,11 @@ function OUT.arrives(win)
   elseif win.popup and not win.blend then
     OUT.motion.fade_in(win, OUT.motion.PANEL_S, OUT.motion.RISE,
                        { x = win.x, y = win.y, w = win.w, h = win.h }, win.title)
+  elseif win.banner then
+    -- From past the right edge of the screen to its place.
+    OUT.motion.fade_in(win, OUT.motion.BANNER_S, 0,
+                       { x = win.x, y = win.y, w = win.w, h = win.h }, "banner",
+                       W - win.x)
   end
 end
 
@@ -2836,16 +2841,19 @@ function OUT.describe()
     local ox, oy, ow, oh, alpha = OUT.motion.look(win)
 
     if not ox then
-      local a, dy = OUT.motion.faded(win)
+      local a, dy, dx = OUT.motion.faded(win)
 
-      if a then ox, oy, ow, oh, alpha = win.x, win.y + dy, win.w, win.h, a end
+      if a then ox, oy, ow, oh, alpha = win.x + dx, win.y + dy, win.w, win.h, a end
+
+      -- A banner slides, opaque, with its glass.
+      if a and win.banner then alpha = nil end
     end
 
     if ox then
       scene:window(k, ox, oy, ow, oh, flags, pic(shown),
                    win.src_w or win.w, win.src_h or lower,
                    pic(bar and bar.surface or nil), bar and bar.h or 0, bx, by, held)
-      scene:fade(k, alpha)
+      if alpha then scene:fade(k, alpha) end
     else
       scene:window(k, win.x, win.y, win.w, win.h, flags, pic(shown),
                    win.src_w or win.w, win.src_h or lower,

@@ -1145,9 +1145,12 @@ scene or the window manager, which every application stands on.
    0.12.273** (18.1178): a menu fading in in 80 ms, and a popup - the
    launcher pad, quick settings - and the switcher fading in and rising
    8 px in 120 ms, without glass until they are all there
-   (`sc_menu.opacity`, the panel's alpha, both on the wire). Left of
-   4.4's table: Magnet's preview and a banner sliding in, and `frames`
-   on the M700. *Test*: `x86-motion`, the outline into the button
+   (`sc_menu.opacity`, the panel's alpha, both on the wire). **A
+   banner sliding in built in 0.12.274** (18.1179): from past the right
+   edge in 160 ms, opaque, its glass with it. Left of 4.4's table:
+   Magnet's preview, which is an outline today - its tint is not built,
+   and its fade comes with it - and `frames` during an open on the
+   M700, under one frame's time. *Test*: `x86-motion`, the outline into the button
    the bar sent and back, none under Reduce motion, and a window opening
    in frames with a key pressed as it starts reaching it while it opens;
    `test_draw`'s faded window; to come, `frames` during an open on the

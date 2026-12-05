@@ -48710,3 +48710,23 @@ new): the Kosmos menu in 7 frames over 84 ms, quick settings in 11 over
 The gate at 0.12.273, its plan for the scene and the window manager:
 197 of 200 in 1133 s; `x86-film-load`, `x86-wifi` (a join under the
 load) and `x86-display-4` failed and passed alone, in 178 s.
+
+## 18.1179 A banner sliding in (A5)
+
+`astra.md` 4.4. A notification's banner window slides in from past the
+right edge of the screen to its place in 160 ms, eased, opaque all the
+way: it is described at its place plus what it has still to travel and
+not faded, so its glass and its rim go with it. `fade_in` took a sixth
+argument for the slide, `faded` a third value, and the pass repaints the
+rectangle and the slide to its right. Magnet's preview is left: it is an
+outline, with no tint to fade.
+
+`x86-motion` (26 checks, 1 new) posts a notification from a script: the
+banner slid in in 16 frames over 167 ms. The suite's window list is read
+a page at a time now - six a page - after the banner's window put the
+second Calculator on the second page and its close found nothing.
+
+The whole gate at 0.12.274: 176 suites in 1066 s, two failed - `x86-irc`
+(1 of 28 checks on `chatd`) and `x86-player` (1 of 25 on an album), both
+known flakes that passed run alone (138 s); `x86-usb-3` failed once and
+passed on its retry.

@@ -33,6 +33,9 @@
 -- the panel's alpha, a window's `sc:fade`), and like everything here
 -- they take a press from the first frame.
 --
+-- **A banner slides in from the right** in 160 ms, from past the edge of
+-- the screen, opaque all the way, so its glass travels with it.
+--
 -- **Reduce motion** (Appearance) makes every one of them a cut: nothing
 -- starts, and the window is simply gone or back.
 --
@@ -50,6 +53,7 @@ return function(ctx)
     MENU_S = 0.080,            -- a menu fading in
     PANEL_S = 0.120,           -- a popup or the switcher: fading and rising
     RISE = 8,                  -- how far they rise, in pixels
+    BANNER_S = 0.160,          -- a banner sliding in from the right
     EDGE = 2,                  -- the outline's thickness, as a drag's
 
     reduce = false,            -- Appearance's Reduce motion
@@ -162,16 +166,17 @@ return function(ctx)
   -- window, the switcher - over `rect`, which the pass repaints with
   -- `rise` pixels below it.
   --
-  function motion.fade_in(key, s, rise, rect, why)
+  function motion.fade_in(key, s, rise, rect, why, slide)
     if motion.reduce then return false end
 
     motion.fades[key] = { at = sys.ticks(), s = s, rise = rise or 0, rect = rect,
-                          frames = 0, why = why }
+                          frames = 0, why = why, slide = slide or 0 }
     print(("wm: motion fade %s"):format(tostring(why)))
     return true
   end
 
-  -- How it is drawn now: its opacity and how far below its place, or nil.
+  -- How it is drawn now: its opacity, how far below its place and how far
+  -- right of it, or nil.
   function motion.faded(key)
     local f = motion.fades[key]
 
@@ -185,7 +190,7 @@ return function(ctx)
 
     f.frames = f.frames + 1
     return math.max(1, math.min(254, math.floor(255 * k))),
-           math.floor(f.rise * (1 - k) + 0.5)
+           math.floor(f.rise * (1 - k) + 0.5), math.floor(f.slide * (1 - k) + 0.5)
   end
 
   -- A key delivered to a window while it opens, counted.
@@ -262,7 +267,7 @@ return function(ctx)
     for key, f in pairs(motion.fades) do
       local r = f.rect
 
-      ctx.add_damage(r.x, r.y, r.w, r.h + f.rise)
+      ctx.add_damage(r.x, r.y, r.w + f.slide, r.h + f.rise)
 
       if now - f.at >= f.s * motion.HZ then
         motion.fades[key] = nil

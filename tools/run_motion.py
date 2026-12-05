@@ -30,6 +30,7 @@ A5d, menus and panels:
 
   7. **The Kosmos menu** fades in; **quick settings** (Super A) and **the
      switcher** (Super Tab) fade in and rise, each in frames.
+  8. **A notification's banner** slides in from the right, in frames.
 
 Usage: run_motion.py IMAGE
 """
@@ -57,10 +58,16 @@ import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
 
 # Tracker, which the boot opens, put away or raised again by its handle from
-# the window manager's list - the requests the Deskbar's button sends.
+# the window manager's list - every page of it, six windows a page - with
+# the requests the Deskbar's button sends.
 def ask(what, title="Tracker"):
-    return ('local r = fs.send("/Running/wm", { type = "windows" }) or {}\n'
-            'for _, w in ipairs(r.windows or {}) do\n'
+    return ('local from, list = 1, {}\n'
+            'while from do\n'
+            '  local r = fs.send("/Running/wm", { type = "windows", from = from }) or {}\n'
+            '  for _, w in ipairs(r.windows or {}) do list[#list + 1] = w end\n'
+            '  from = r.more\n'
+            'end\n'
+            'for _, w in ipairs(list) do\n'
             '  if w.title == "%s" then\n'
             '    local a, why = fs.send("/Running/wm", { type = "%s", window = w.handle })\n'
             '    print("%s " .. tostring(a and a.ok) .. " " .. tostring(a and a.error or why))\n'
@@ -69,6 +76,9 @@ def ask(what, title="Tracker"):
 
 LAUNCH = ('print("LAUNCH " .. tostring(fs.send("/Running/wm", '
           '{ type = "launch", program = "/Kosmos/Apps/calc.lua" }).ok))\n')
+
+NOTIFY = ('local notify = use("/Kosmos/Libraries/notify.lua")\n'
+          'print("NOTIFY " .. tostring(notify.post{ title = "Motion", body = "A banner" }))\n')
 
 REDUCE = ('print("REDUCE " .. tostring(fs.send("/Running/wm", '
           '{ type = "theme", reduce_motion = true }).ok))\n')
@@ -128,7 +138,7 @@ def main():
 
         for name, text in (("raise", ask("raise")), ("minimise", ask("minimise")),
                            ("reduce", REDUCE), ("launch", LAUNCH),
-                           ("close", ask("close", "Calculator"))):
+                           ("close", ask("close", "Calculator")), ("notify", NOTIFY)):
             session.put(text.encode(), "/Temporary/%s.lua" % name)
 
         width, height, _ = R.parse_ppm(guest.screendump())
@@ -248,6 +258,12 @@ def main():
         keys(False, "tab")
         faded("switcher", mark)
         keys(False, "meta_l")
+        time.sleep(1)
+
+        # ---- 8: a banner ----
+        mark = len(guest.seen)
+        said["notify"] = session.run("/Temporary/notify.lua").decode(errors="replace").strip()
+        faded("banner", mark)
         time.sleep(1)
 
         # ---- 3: Reduce motion makes it a cut ----
