@@ -1114,7 +1114,7 @@ scene or the window manager, which every application stands on.
    `dock.html`; a feature list, architecture and diagram before code, as
    every new window gets - **designed on 5 December 2026**:
    `quicksettings.md` (Q1 to Q4; its five decisions agreed as
-   recommended on 5 December; **Q1 built in 0.12.263**),
+   recommended on 5 December; **Q1 built in 0.12.263, Q2 in 0.12.264**),
    `quicksettings.html`, `quicksettings-architecture.png`. *Test*: `x86-quick`, every tile turned and read
    back.
 7. **A7 - backdrop glass (G2).** *Test*: `x86-scene` composing with and

@@ -4,7 +4,7 @@
 -- kosmos: name Quick Settings
 -- kosmos: section none
 -- kosmos: about The sound, the brightness and a few switches, under the strip
--- kosmos: needs screen
+-- kosmos: needs screen bluetooth
 --
 -- quick: quick settings, a panel under the strip's indicators
 -- (`docs/quicksettings.md`, drawn in `docs/quicksettings.html`; `astra.md`
@@ -27,7 +27,7 @@
 -- elsewhere - Mixer, a volume key - shows here too.
 --
 -- Q1 of the steps: the top row, the volume, the brightness, Do Not Disturb
--- and Screenshot. Wi-Fi and Bluetooth are Q2, the VPN and Servers Q3.
+-- and Screenshot; Q2 Wi-Fi and Bluetooth. The VPN and Servers are Q3.
 
 local ui         = use("/Kosmos/Libraries/ui.lua")
 local prefs      = use("/Kosmos/Libraries/prefs.lua")
@@ -37,6 +37,9 @@ local theme      = ui.theme
 
 local have_audio, audio = pcall(use, "/Kosmos/Libraries/audio.lua")
 local have_light, backlight = pcall(use, "/Kosmos/Libraries/backlight.lua")
+local have_wifi, wifi = pcall(use, "/Kosmos/Libraries/wifi.lua")
+local have_bt, bt = pcall(use, "/Kosmos/Libraries/bluetooth.lua")
+local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
 
 local TITLE = "Quick Settings"
 
@@ -82,6 +85,51 @@ local function dnd_now()
   return prefs.read("notifications").dnd == true
 end
 
+--
+-- **The network's tile** (decision 3): Wi-Fi where `wifid` has a radio;
+-- where it has none and a cable is in, the tile is the network - "Wired"
+-- and the address - and a press does nothing but its › opens Network; with
+-- neither there is no tile. `{ kind = "wifi", s = the station's state }`,
+-- `{ kind = "wired", address = "10.0.2.15" }`, or nil.
+--
+local function network_now()
+  if have_wifi then
+    local ok, s = pcall(wifi.state)
+
+    if ok and s and s.radio ~= "none" then return { kind = "wifi", s = s } end
+  end
+
+  local ok, info = pcall(fs.net_info, "/Network")
+
+  if ok and type(info) == "table" and info.card then
+    return { kind = "wired", address = ipv4.text(info.address, "") }
+  end
+
+  return nil
+end
+
+-- Bluetooth: whether it is on, and the names of what is connected; nil
+-- where there is no adapter (then no tile).
+local function bluetooth_now()
+  if not have_bt then return nil end
+
+  local ok, s = pcall(bt.state)
+
+  if not ok or not s or not s.present then return nil end
+
+  local names = {}
+
+  if s.on then
+    local got, list = pcall(bt.devices)
+
+    for _, d in ipairs(got and list or {}) do
+      if d.connected then names[#names + 1] = (d.name ~= "" and d.name or d.address) end
+    end
+  end
+
+  return { on = s.on, names = names }
+end
+
 local function percent(level) return (level * 100 + 128) // 256 end
 
 --------------------------------------------------------------------------
@@ -96,13 +144,26 @@ local level, muted = volume_now()
 local light = light_now()
 local battery = battery_now()
 local dnd = dnd_now()
+local net = network_now()
+local blue = bluetooth_now()
 
--- The tiles, two to a row. Q1's two; Wi-Fi and Bluetooth come first when
--- they arrive (Q2), the VPN and Servers after Do Not Disturb (Q3).
-local tile_specs = {
-  { id = "dnd", icon = "moon", name = "Do Not Disturb" },
-  { id = "shot", icon = "camera", name = "Screenshot", once = true },
-}
+-- The tiles, two to a row, in decision 2's order: Wi-Fi, Bluetooth, Do Not
+-- Disturb, then the VPN and Servers (Q3), and Screenshot last. A tile with
+-- nothing behind it on this machine is not there.
+local tile_specs = {}
+
+if net and net.kind == "wifi" then
+  tile_specs[#tile_specs + 1] = { id = "wifi", icon = "wifi", name = "Wi-Fi", more = true }
+elseif net then
+  tile_specs[#tile_specs + 1] = { id = "wifi", icon = "wired", name = "Network", more = true }
+end
+
+if blue then
+  tile_specs[#tile_specs + 1] = { id = "bt", icon = "bluetooth", name = "Bluetooth", more = true }
+end
+
+tile_specs[#tile_specs + 1] = { id = "dnd", icon = "moon", name = "Do Not Disturb" }
+tile_specs[#tile_specs + 1] = { id = "shot", icon = "camera", name = "Screenshot", once = true }
 
 local rows_h = BUTTON + GAP + ROW + (light and (GAP // 2 + ROW) or 0)
 local tile_rows = (#tile_specs + 1) // 2
@@ -256,12 +317,78 @@ local tiles = {}
 local ty0 = PAD + rows_h + GAP
 local TILE_W = (W - 2 * PAD - TILE_GAP) // 2
 
+-- Each tile's on or off and its line, from what was last heard.
+local JOINING = { scanning = true, authenticating = true, associating = true, handshake = true }
+
 local function state_of(id)
   if id == "dnd" then return dnd, dnd and "Banners hidden" or "Banners shown" end
   if id == "shot" then return false, "Whole screen" end
+
+  if id == "wifi" then
+    if net.kind == "wired" then
+      return true, net.address ~= "" and ("Wired, " .. net.address) or "Wired"
+    end
+
+    local st = net.s
+
+    if st.state == "off" then return false, "Off" end
+    if st.state == "connected" and st.joined then return true, st.joined.ssid end
+    if JOINING[st.state] and st.joined then return true, "Joining " .. st.joined.ssid end
+
+    return true, "Not connected"
+  end
+
+  if id == "bt" then
+    if not blue.on then return false, "Off" end
+    if #blue.names == 1 then return true, blue.names[1] end
+    if #blue.names > 1 then return true, ("%d connected"):format(#blue.names) end
+
+    return true, "On"
+  end
+end
+
+-- When a tile was last pressed: what the server says is not read back for
+-- two seconds after, so the state painted at the press is not undone by
+-- an answer from before it.
+local pressed_at = {}
+
+local function launch(program, args_)
+  win:close()
+  fs.send("/Running/wm", { type = "launch", program = program, args = args_ })
+  say("opened " .. program)
 end
 
 local press = {
+  -- The radio off and on (`WIFI_OP_RADIO`); a wired network's tile is
+  -- only a way into Network, by its ›.
+  wifi = function(t)
+    if net.kind ~= "wifi" then return end
+
+    local on = not t.on
+
+    t.on, t.state = on, on and "Not connected" or "Off"
+    pressed_at.wifi = sys.ticks()
+    win.dirty = true
+
+    local st, why = wifi.radio(on)
+
+    if st then net.s = st end
+    say(st and ("Wi-Fi " .. (on and "on" or "off")) or ("Wi-Fi not turned: " .. tostring(why)))
+  end,
+
+  bt = function(t)
+    local on = not t.on
+
+    t.on, t.state = on, on and "On" or "Off"
+    pressed_at.bt = sys.ticks()
+    win.dirty = true
+
+    local st, why = bt.power(on)
+
+    if st then blue.on = st.on end
+    say(st and ("Bluetooth " .. (on and "on" or "off")) or ("Bluetooth not turned: " .. tostring(why)))
+  end,
+
   dnd = function(t)
     dnd = not dnd
     t.on, t.state = state_of("dnd")
@@ -282,6 +409,13 @@ local press = {
   end,
 }
 
+-- The ›: the window behind a tile. Network has no Wi-Fi page until W9
+-- draws one, so Wi-Fi's › opens Network as it stands.
+local more_of = {
+  wifi = function() launch("/Kosmos/Apps/network.lua") end,
+  bt = function() launch("/Kosmos/Apps/bluetooth.lua") end,
+}
+
 for i, spec in ipairs(tile_specs) do
   local col, row = (i - 1) % 2, (i - 1) // 2
   local on, state = state_of(spec.id)
@@ -289,10 +423,19 @@ for i, spec in ipairs(tile_specs) do
   tiles[spec.id] = root:add(ui.tile{
     x = PAD + col * (TILE_W + TILE_GAP), y = ty0 + row * (TILE_H + TILE_GAP),
     w = TILE_W, h = TILE_H, icon = spec.icon, name = spec.name, once = spec.once,
-    on = on, state = state,
+    on = on, state = state, more = spec.more,
     on_press = press[spec.id],
+    on_more = more_of[spec.id],
   })
 end
+
+local order = {}
+
+for _, spec in ipairs(tile_specs) do order[#order + 1] = spec.id end
+
+say(("tiles %s; network %s, Bluetooth %s"):format(table.concat(order, " "),
+    net and ((net.kind == "wired") and ("wired " .. net.address) or ("wifi " .. net.s.state)) or "none",
+    blue and (blue.on and "on" or "off") or "none"))
 
 win:add(root)
 
@@ -369,11 +512,32 @@ win.on_frame = function()
     end
 
     battery = battery_now() or battery
+
+    -- The network and Bluetooth, unless a tile was pressed just now.
+    if tiles.wifi and asked - (pressed_at.wifi or 0) > 2 * hz then
+      net = network_now() or net
+      local on, line_ = state_of("wifi")
+
+      if on ~= tiles.wifi.on or line_ ~= tiles.wifi.state then
+        tiles.wifi.on, tiles.wifi.state = on, line_
+        changed = true
+      end
+    end
+
+    if tiles.bt and asked - (pressed_at.bt or 0) > 2 * hz then
+      blue = bluetooth_now() or blue
+      local on, line_ = state_of("bt")
+
+      if on ~= tiles.bt.on or line_ ~= tiles.bt.state then
+        tiles.bt.on, tiles.bt.state = on, line_
+        changed = true
+      end
+    end
   end
 
   return changed
 end
 
-win:focus_on(tiles.dnd)
+win:focus_on(tiles[tile_specs[1].id])
 win:run()
 say("closed")

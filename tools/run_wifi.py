@@ -130,6 +130,22 @@ def main():
         check("wifi: joined Kosmos WPA2" in said,
               "the station did not stay joined:\n" + said[-400:])
 
+        # The radio off and on (`docs/quicksettings.md` Q2): off leaves the
+        # network and says so, a join is refused while it is off, and on
+        # again it joins as before.
+        said = run("wifi off", "kosmos> ")
+        check("wifi: the radio is off" in said and "wifid: the radio off" in guest.seen,
+              "the radio did not turn off:\n" + said[-400:])
+        said = run('wifi join "Kosmos Open"', "kosmos> ")
+        check("wifi: Wi-Fi is turned off" in said,
+              "a join was not refused with the radio off:\n" + said[-400:])
+        said = run("wifi on", "kosmos> ")
+        check("wifid: the radio on" in guest.seen and "the radio is off" not in said,
+              "the radio did not turn on again:\n" + said[-400:])
+        said = run('wifi join "Kosmos Open"', "kosmos> ", 40)
+        check("wifi: joined Kosmos Open, open, channel 1" in said,
+              "the radio on again did not join:\n" + said[-800:])
+
         # W1: the dongles' firmware is in the image, where their driver
         # reads it (`user/drivers/firmware.c`), at the sizes vendored.
         said = run('print("fw " .. #sys.asset("firmware/rtlwifi/rtl8188eufw.bin") '

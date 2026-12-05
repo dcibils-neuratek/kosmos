@@ -13,8 +13,8 @@ Drawn in `docs/quicksettings.html`; what it stands on in
 `docs/quicksettings-architecture.png`, from
 `docs/quicksettings-architecture.html`. **Agreed on 5 December 2026**,
 every decision as recommended (Diego: "Yes go ahead with your
-recommendations"). **Q1 built in 0.12.263** (`testing.md` 18.1168); Q2 to
-Q4 to be.
+recommendations"). **Q1 built in 0.12.263** (`testing.md` 18.1168), **Q2 in
+0.12.264** (18.1169); Q3 and Q4 to be.
 
 ---
 
@@ -41,7 +41,8 @@ Q4 to be.
 5. **Go further from a tile**: a tile that has more to it - Wi-Fi,
    Bluetooth, VPN, Servers - has a › at its right end, and a press there
    opens its window: Network on its Wi-Fi page, Bluetooth, the VPN's page
-   in Network, Servers. The tile's middle is the switch; the › is the way
+   in Network, Servers. (Network has no Wi-Fi page until `wifi.md` W9
+   draws one; until then Wi-Fi's › opens Network as it is.) The tile's middle is the switch; the › is the way
    in.
 6. **See the battery** - its percentage, and whether it is charging - at
    the panel's top, beside the version, on a machine with one.
@@ -165,7 +166,7 @@ an off one the quiet ground. Sliders are the kit's, 40 high rows.
    strip's press and Super A. *Test*: `x86-quick` - opens on a press,
    every tile pressed and read back (Do Not Disturb in its preference, the
    volume in the audio server's master), a press outside closes it.
-2. **Q2, Wi-Fi and Bluetooth**: `WIFI_OP_RADIO` in `wifiproto.h`, `wifid`
+2. **Q2, Wi-Fi and Bluetooth** - **built in 0.12.264**: `WIFI_OP_RADIO` in `wifiproto.h`, `wifid`
    and `wifi.lua`; the two tiles and their ›. *Test*: `x86-wifi` turns the
    simulated radio off and on and reads the state; `x86-quick` the tiles.
 3. **Q3, VPN and Servers**, and Network and Servers opened on a page.

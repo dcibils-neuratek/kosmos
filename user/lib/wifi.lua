@@ -17,6 +17,8 @@
 --   wifi.networks()              -> every network heard, strongest first
 --   wifi.join(ssid, passphrase)  -> the state, or nil and a sentence
 --   wifi.leave()                 -> the state
+--   wifi.radio(on)               -> the state; off leaves first, and
+--                                   `state` is "off" until it is on again
 --
 -- A network is {ssid, security, channel, rssi, bssid}. Each returns nil
 -- and a sentence when there is no station to ask.
@@ -25,7 +27,7 @@ local wifi = {}
 
 local PATH = "/Devices/wifi"
 
-local OP_STATE, OP_SCAN, OP_LIST, OP_JOIN, OP_LEAVE = 1, 2, 3, 4, 5
+local OP_STATE, OP_SCAN, OP_LIST, OP_JOIN, OP_LEAVE, OP_RADIO = 1, 2, 3, 4, 5, 6
 local PAGE = 16
 
 local REQUEST = "<I4I4I4I4c32c64"
@@ -39,7 +41,7 @@ assert(#string.pack(NETWORK, "", 0, 0, 0, 0, "", "") == 44,
        "wifi: the network layout does not match wifiproto.h")
 
 wifi.STATES = { [0] = "idle", "scanning", "authenticating", "associating",
-                "handshake", "connected" }
+                "handshake", "connected", "off" }
 
 wifi.SECURITY = { [0] = "open", "WPA2", "WPA3", "other" }
 
@@ -63,7 +65,8 @@ wifi.REASONS = {
 }
 
 wifi.ERRORS = { [1] = "there is no Wi-Fi radio", [2] = "the station did not understand that",
-                [3] = "a WPA2 password is 8 to 63 characters" }
+                [3] = "a WPA2 password is 8 to 63 characters",
+                [4] = "Wi-Fi is turned off" }
 
 local function network(bytes, at)
   local ssid, len, security, channel, rssi, bssid = string.unpack(NETWORK, bytes, at)
@@ -98,7 +101,7 @@ local function ask(op, arg, ssid, passphrase)
     list = {},
   }
 
-  if state >= 2 then s.joined = network(reply, 33) end
+  if state >= 2 and state <= 5 then s.joined = network(reply, 33) end
 
   for i = 1, math.min(listed, (#reply - HEAD_BYTES) // 44) do
     s.list[i] = network(reply, HEAD_BYTES + (i - 1) * 44 + 1)
@@ -110,6 +113,7 @@ end
 function wifi.state() return ask(OP_STATE) end
 function wifi.scan() return ask(OP_SCAN) end
 function wifi.leave() return ask(OP_LEAVE) end
+function wifi.radio(on) return ask(OP_RADIO, on and 1 or 0) end
 
 function wifi.join(ssid, passphrase)
   if type(ssid) ~= "string" or #ssid == 0 or #ssid > 32 then

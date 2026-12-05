@@ -48429,3 +48429,34 @@ x86-film-load and x86-wifi passed alone; x86-cafesa3d-2 had read a
 screendump short (an empty picture, a `ValueError` in the harness) and
 passed alone; x86-player heard its tone at 993.33 Hz alone once, and its
 25 checks the next time.
+
+## 18.1169 Quick settings, Q2
+
+`quicksettings.md` Q2. `WIFI_OP_RADIO` in `wifiproto.h` and `wifid`:
+off leaves the network first, a scan or a join is then refused with
+`WIFI_ERR_OFF`, and the state is the new `WIFI_STATE_OFF`; on again, it
+joins as before. `wifid`'s reply said `radio` 1, simulated, on every
+machine; it says 0 now where `opt/kosmos/wifi` asked for none, so a
+window does not offer Wi-Fi on a machine without it. `wifi.radio(on)`
+and `wifi off` / `wifi on` at the prompt. Quick settings' tiles in
+decision 2's order: Wi-Fi (or, with no radio and a cable, the network:
+"Wired" and the address, its press doing nothing), Bluetooth where there
+is an adapter, Do Not Disturb, Screenshot. Each paints its new state at
+the press and reads the server again only two seconds after.
+
+`x86-wifi` grows four checks (29): the radio off and said so, a join
+refused while it is off, on again, and the open network joined after.
+`x86-quick` boots with the simulated radio, and the harness's simulated
+Bluetooth adapter is already there (21): the tiles in order, Wi-Fi's
+tile turning `wifid`'s radio off and on, Bluetooth's the adapter, and
+Wi-Fi's › opening Network, which has no Wi-Fi page until W9.
+
+A suite's mistake worth keeping: the first run closed Network with
+Control W, which is the window manager's prefix for moving the window in
+front, and the Super A after it was taken as the rest of a move and
+dropped. A trace of every byte the key handler read showed the bytes
+arriving; the suite now opens Network last and closes nothing.
+
+Run on what it reaches: x86-quick, x86-wifi, x86-network, x86-wmwait and
+host, all passing.
+

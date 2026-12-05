@@ -1,3 +1,7 @@
+0.12.264
+Quick Settings: Wi-Fi and Bluetooth tiles turn each radio off and on; on a machine with only a cable the tile shows the wired address.
+Wi-Fi: wifi off and wifi on at the prompt.
+
 0.12.263
 Quick Settings: the volume, the brightness, Do Not Disturb, a screenshot, and Lock, Restart and Shut Down, in a panel under the strip. Super A opens it.
 

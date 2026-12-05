@@ -65,6 +65,8 @@ static struct {
     uint64_t tick_hz;               /* the scheduler's */
     uint64_t timer;                 /* the station's deadline, ms; 0 none */
     bool     joined;
+    bool     off;                   /* turned off by WIFI_OP_RADIO */
+    bool     radio;                 /* a radio was asked for: wifisim, until W7 */
     uint8_t  bssid[6];
     uint16_t sequence;              /* data frames out */
     uint32_t scans;
@@ -445,8 +447,11 @@ static unsigned ranked(unsigned order[STATION_RESULTS_MAX])
 
 static void state_into(struct wifi_reply *r)
 {
-    r->radio = 1;                   /* simulated, until W7 */
-    r->state = (uint32_t)station.state;
+    /* Simulated when it was asked for, until W7; otherwise none, so a
+     * window does not offer Wi-Fi on a machine without it (quick settings'
+     * tile). The station still answers, as it always has. */
+    r->radio = w.radio ? 1u : 0u;
+    r->state = w.off ? WIFI_STATE_OFF : (uint32_t)station.state;
     r->reason = (uint32_t)station.reason;
     r->code = station.code;
     r->scans = w.scans;
@@ -514,6 +519,11 @@ static void answer_control(const struct message *msg, uint64_t sender)
         case WIFI_OP_SCAN: {
             struct station_event e;
 
+            if (w.off) {
+                r.error = WIFI_ERR_OFF;
+                break;
+            }
+
             memset(&e, 0, sizeof(e));
             e.kind = STATION_EV_SCAN;
             e.now = now_ms();
@@ -533,7 +543,42 @@ static void answer_control(const struct message *msg, uint64_t sender)
         }
 
         case WIFI_OP_JOIN:
-            join(&q, &r);
+            if (w.off) {
+                r.error = WIFI_ERR_OFF;
+            } else {
+                join(&q, &r);
+            }
+            break;
+
+        /*
+         * **The radio off, and on** (`docs/quicksettings.md` Q2): quick
+         * settings' tile and Network's switch. Off leaves the network
+         * first, as LEAVE does, and then a scan or a join is refused until
+         * it is on again; the state says "off" rather than idle, so a
+         * window can tell a radio turned off from one not joined. With
+         * wifisim the radio is this process's, so off is a flag; with a
+         * real one (W7) it is the driver told to power down.
+         */
+        case WIFI_OP_RADIO:
+            if (q.arg > 1u) {
+                r.error = WIFI_ERR_REQUEST;
+            } else if (q.arg == 0u && !w.off) {
+                struct station_event e;
+
+                if (station.state != STATION_IDLE) {
+                    memset(&e, 0, sizeof(e));
+                    e.kind = STATION_EV_DISCONNECT;
+                    e.now = now_ms();
+                    step(&e);
+                    pump();
+                }
+
+                w.off = true;
+                say(console, "wifid: the radio off");
+            } else if (q.arg == 1u && w.off) {
+                w.off = false;
+                say(console, "wifid: the radio on");
+            }
             break;
 
         case WIFI_OP_LEAVE: {
@@ -727,6 +772,8 @@ void wifid_server(long console_cap, long control_cap, long frames_cap)
     if (n <= 0 || strcmp(word, "simulated") != 0) {
         say(console, "wifid: no radio: opt/kosmos/wifi=simulated is the one "
                      "there is");
+    } else {
+        w.radio = true;
     }
 
     if (kosmos_entropy(seed, sizeof(seed)) != (long)sizeof(seed)) {

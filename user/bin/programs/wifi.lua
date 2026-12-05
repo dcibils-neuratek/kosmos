@@ -6,6 +6,7 @@
 --   wifi join NAME [PASSWORD]      join, and wait up to fifteen seconds
 --                                  to say how it went
 --   wifi leave
+--   wifi off | wifi on             the radio off, leaving first, and on
 --
 -- The smallest thing that uses `/Devices/wifi` end to end, through
 -- `wifi.lua`, as `bt` is for Bluetooth. A name with a space in it is
@@ -23,6 +24,8 @@ local function say_state(s)
   if s.state == "connected" and s.joined then
     print(("wifi: joined %s, %s, channel %d, %d dBm"):format(
       s.joined.ssid, s.joined.security, s.joined.channel, s.joined.rssi))
+  elseif s.state == "off" then
+    print("wifi: the radio is off")
   elseif s.state ~= "idle" then
     print(("wifi: %s%s"):format(s.state, s.joined and (" " .. s.joined.ssid) or ""))
   elseif s.why ~= "" then
@@ -86,6 +89,10 @@ elseif verb == "leave" then
   local s, why = wifi.leave()
   if not s then return fail(why) end
   say_state(s)
+elseif verb == "off" or verb == "on" then
+  local s, why = wifi.radio(verb == "on")
+  if not s then return fail(why) end
+  say_state(s)
 else
-  fail("wifi, wifi scan, wifi join NAME [PASSWORD], or wifi leave")
+  fail("wifi, wifi scan, wifi join NAME [PASSWORD], wifi leave, wifi off or wifi on")
 end

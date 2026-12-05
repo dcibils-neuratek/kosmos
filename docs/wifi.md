@@ -219,6 +219,18 @@ dongle; then W9.
 - **The mockup of W9**, `docs/wifi.html`, with four questions for Diego.
 - **Who may join** is everybody with `/Devices/wifi` for now; the join
   door of its own (*Who may ask*, above) comes with W9's window.
+- **The radio off and on** (0.12.264, `quicksettings.md` Q2):
+  `WIFI_OP_RADIO` in `wifiproto.h`, `arg` 1 or 0. Off leaves the network
+  first, then a scan or a join is refused with `WIFI_ERR_OFF` until it is
+  on again, and the state is `WIFI_STATE_OFF` rather than idle, so a
+  window can tell a radio turned off from one not joined. With wifisim it
+  is a flag in `wifid`; with a real radio (W7) it is the driver told to
+  power down. `wifi.radio(on)` and `wifi off` / `wifi on` at the prompt.
+  Not kept across a restart yet: `wifid` has no preferences to read.
+- **`radio` says none without one**: the reply's `radio` was 1,
+  "simulated", on every machine, `opt/kosmos/wifi` or not; it is 0 now
+  where no radio was asked for, so quick settings show no Wi-Fi tile on a
+  machine without it.
 
 ## W8: Intel's AX200 to AX211, on `iwx`'s model
 

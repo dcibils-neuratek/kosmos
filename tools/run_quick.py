@@ -20,6 +20,11 @@ keys and pointer and read back over Telnet:
   6. **Screenshot's tile** closes the panel and takes the screen into
      /Home/Captures, as Print Screen does.
 
+Q2, with the simulated radio and the harness's simulated Bluetooth
+adapter: the tiles are Wi-Fi, Bluetooth, Do Not Disturb and Screenshot,
+in that order; Wi-Fi's tile turns `wifid`'s radio off and on again,
+Bluetooth's the adapter, and Wi-Fi's › opens Network.
+
 `KEEP_SHOT=path.png` keeps the panel's picture, to be held beside
 `docs/quicksettings.html`.
 
@@ -74,6 +79,9 @@ def main():
     else:
         sound += ("-device", "virtio-sound-device,audiodev=snd0")
 
+    # The simulated radio (`opt/kosmos/wifi=simulated`), so Wi-Fi's tile is
+    # there to turn; the harness boots a simulated Bluetooth adapter already.
+    sound += ("-fw_cfg", "name=opt/kosmos/wifi,string=simulated")
     guest = S.boot(image, telnet, web, extra=sound)
     checks, fails, said = 0, [], {}
     keep = os.environ.get("KEEP_SHOT")
@@ -120,7 +128,19 @@ def main():
     def opened(mark):
         m = line(r"quick: open at (\d+),(\d+) (\d+)x(\d+), volume (\S+), "
                  r"brightness (\S+), Do Not Disturb (\S+)\r?\n", mark, 40)
+        t = line(r"quick: tiles ([a-z ]+); network ([^,]+), Bluetooth (\S+)\r?\n", mark, 10)
+        if m and t:
+            said["tiles"] = t.groups()
         return m.groups() if m else None
+
+    def tile_at(x, y, name, more=False):
+        """The middle of a tile, or its ›, from the order the panel said."""
+        order = (said.get("tiles") or ("",))[0].split()
+        i = order.index(name)
+        tile_w = (W - 2 * PAD - 8) // 2
+        tx = x + PAD + (i % 2) * (tile_w + 8)
+        ty = y + PAD + BUTTON + GAP + ROW + GAP + (i // 2) * (TILE_H + 8)
+        return (tx + tile_w - 6 - 13 if more else tx + tile_w // 2), ty + TILE_H // 2
 
     try:
         guest.wait_for("wm: window Deskbar at ", "the bar")
@@ -147,15 +167,16 @@ def main():
             x, y = int(first[0]), int(first[1])
             vy = y + PAD + BUTTON + GAP
             ty = y + PAD + BUTTON + GAP + ROW + GAP
-            tile_w = (W - 2 * PAD - 8) // 2
             time.sleep(1.0)
 
             if keep:
                 R.write_png(keep, guest.screendump())
 
+            said["first tiles"] = said.get("tiles")
+
             # ---- 2: Do Not Disturb's tile ----
             mark = len(guest.seen)
-            click(x + PAD + tile_w // 2, ty + TILE_H // 2)
+            click(*tile_at(x, y, "dnd"))
             said["dnd"] = line(r"quick: Do Not Disturb (on|off)\r?\n", mark, 10)
             said["rules"] = session.run("/Temporary/rules.lua").decode(errors="replace")
 
@@ -170,6 +191,24 @@ def main():
             click(x + PAD + BUTTON // 2, vy + ROW // 2)
             said["mute"] = line(r"quick: muted (on|off)\r?\n", mark, 10)
             said["sound muted"] = session.run("/Temporary/sound.lua").decode(errors="replace")
+
+            # ---- Q2: Wi-Fi's tile turns the radio off, and on ----
+            mark = len(guest.seen)
+            click(*tile_at(x, y, "wifi"))
+            said["wifi off"] = line(r"quick: Wi-Fi (on|off)\r?\n", mark, 10)
+            said["radio off"] = line(r"wifid: the radio off", mark, 10)
+            mark = len(guest.seen)
+            click(*tile_at(x, y, "wifi"))
+            said["wifi on"] = line(r"quick: Wi-Fi (on|off)\r?\n", mark, 10)
+            said["radio on"] = line(r"wifid: the radio on", mark, 10)
+
+            # ---- Q2: Bluetooth's tile, off and on (the simulated adapter) ----
+            mark = len(guest.seen)
+            click(*tile_at(x, y, "bt"))
+            said["bt off"] = line(r"quick: Bluetooth (on|off)\r?\n", mark, 10)
+            mark = len(guest.seen)
+            click(*tile_at(x, y, "bt"))
+            said["bt on"] = line(r"quick: Bluetooth (on|off)\r?\n", mark, 10)
 
             # ---- 4: Escape closes it; opened again, Do Not Disturb is on ----
             mark = len(guest.seen)
@@ -191,15 +230,31 @@ def main():
             super_a()
             third = opened(mark)
 
+            if not third:
+                print("Super A for Screenshot, and what the machine said:\n"
+                      + guest.seen[mark - 1500:][-3000:])
+
             if third:
-                x, y = int(third[0]), int(third[1])
-                ty = y + PAD + BUTTON + GAP + ROW + GAP
                 mark = len(guest.seen)
-                click(x + PAD + tile_w + 8 + tile_w // 2, ty + TILE_H // 2)
+                click(*tile_at(int(third[0]), int(third[1]), "shot"))
                 said["shot asked"] = line(r"quick: a screenshot asked for", mark, 10)
                 said["shot closed"] = line(r"wm: closed Quick Settings", mark, 10)
                 said["shot"] = line(r"screenshot: (/Home/Captures/\S+), (\d+)x(\d+)", mark, 40)
                 said["captures"] = session.run("/Temporary/captures.lua").decode(errors="replace")
+                if not said.get("shot asked"):
+                    print("Screenshot's tile, and what the machine said:\n" + guest.seen[mark:][-2000:])
+
+            # ---- Q2: Wi-Fi's › opens Network ----
+            mark = len(guest.seen)
+            super_a()
+            more = opened(mark)
+
+            if more:
+                mark = len(guest.seen)
+                click(*tile_at(int(more[0]), int(more[1]), "wifi", more=True))
+                said["network"] = line(r"quick: opened /Kosmos/Apps/network\.lua", mark, 10)
+                said["network window"] = line(r"wm: window Network at ", mark, 30)
+
     finally:
         guest.close()
 
@@ -224,6 +279,22 @@ def main():
         check(first[6] == "off", "Do Not Disturb did not start off: %r" % first[6])
 
     check(said.get("window") is not None, "the window manager did not show the panel")
+    tiles = said.get("first tiles")
+    check(tiles is not None and tiles[0] == "wifi bt dnd shot" and tiles[1].startswith("wifi ")
+          and tiles[2] == "on",
+          "the tiles were not Wi-Fi, Bluetooth, Do Not Disturb and Screenshot, in that "
+          "order: %r" % (tiles,))
+    check(said.get("bt off") is not None and said["bt off"].group(1) == "off"
+          and said.get("bt on") is not None and said["bt on"].group(1) == "on",
+          "Bluetooth's tile did not turn the adapter off and on")
+    check(said.get("wifi off") is not None and said["wifi off"].group(1) == "off"
+          and said.get("radio off") is not None,
+          "Wi-Fi's tile did not turn the radio off in wifid")
+    check(said.get("wifi on") is not None and said["wifi on"].group(1) == "on"
+          and said.get("radio on") is not None,
+          "Wi-Fi's tile did not turn the radio on again")
+    check(said.get("network") is not None and said.get("network window") is not None,
+          "Wi-Fi's › did not open Network")
     check(said.get("dnd") is not None and said["dnd"].group(1) == "on",
           "Do Not Disturb's tile did not turn it on")
     check("RULES dnd=true" in (said.get("rules") or ""),

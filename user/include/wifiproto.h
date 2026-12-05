@@ -23,11 +23,13 @@
 #define WIFI_OP_LIST    3u      /* what answered, from entry `arg` */
 #define WIFI_OP_JOIN    4u      /* `ssid`, and `passphrase` when it is secured */
 #define WIFI_OP_LEAVE   5u
+#define WIFI_OP_RADIO   6u      /* `arg` 1: the radio on; 0: off, leaving first */
 
 #define WIFI_OK               0u
 #define WIFI_ERR_NO_RADIO     1u    /* no radio, simulated or real */
 #define WIFI_ERR_REQUEST      2u    /* an operation or a field it cannot take */
 #define WIFI_ERR_PASSPHRASE   3u    /* WPA2's is 8 to 63 characters */
+#define WIFI_ERR_OFF          4u    /* a scan or a join while the radio is off */
 
 /* What the station is doing, `station.h`'s states as numbers. */
 #define WIFI_STATE_IDLE            0u
@@ -36,6 +38,7 @@
 #define WIFI_STATE_ASSOCIATING     3u
 #define WIFI_STATE_HANDSHAKE       4u
 #define WIFI_STATE_CONNECTED       5u
+#define WIFI_STATE_OFF             6u    /* turned off (`WIFI_OP_RADIO`), not idle */
 
 /* What a network asks for. */
 #define WIFI_SECURITY_OPEN    0u
