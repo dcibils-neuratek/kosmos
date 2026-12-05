@@ -1,3 +1,6 @@
+0.12.265
+Quick Settings: a VPN tile, where one is kept, turns it on and off; a Servers tile says how many are on and opens Servers.
+
 0.12.264
 Quick Settings: Wi-Fi and Bluetooth tiles turn each radio off and on; on a machine with only a cable the tile shows the wired address.
 Wi-Fi: wifi off and wifi on at the prompt.

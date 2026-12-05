@@ -14,7 +14,7 @@ Drawn in `docs/quicksettings.html`; what it stands on in
 `docs/quicksettings-architecture.html`. **Agreed on 5 December 2026**,
 every decision as recommended (Diego: "Yes go ahead with your
 recommendations"). **Q1 built in 0.12.263** (`testing.md` 18.1168), **Q2 in
-0.12.264** (18.1169); Q3 and Q4 to be.
+0.12.264** (18.1169), **Q3 in 0.12.265** (18.1170); Q4 to be.
 
 ---
 
@@ -169,7 +169,7 @@ an off one the quiet ground. Sliders are the kit's, 40 high rows.
 2. **Q2, Wi-Fi and Bluetooth** - **built in 0.12.264**: `WIFI_OP_RADIO` in `wifiproto.h`, `wifid`
    and `wifi.lua`; the two tiles and their ›. *Test*: `x86-wifi` turns the
    simulated radio off and on and reads the state; `x86-quick` the tiles.
-3. **Q3, VPN and Servers**, and Network and Servers opened on a page.
+3. **Q3, VPN and Servers** - **built in 0.12.265**, and Network and Servers opened on a page.
    *Test*: `x86-quick` with a VPN kept and with one server on.
 4. **Q4, the other places drop what moved**: the strip's speaker and
    network open quick settings rather than Mixer and Network (Mixer stays
@@ -177,6 +177,17 @@ an off one the quiet ground. Sliders are the kit's, 40 high rows.
    speaker and finds the panel.
 
 ---
+
+## A question from Q3
+
+**What Servers' tile does when pressed.** Built: it opens Servers, as its
+› does. A switch would have to start the servers a person keeps on, each
+with its port and folder, and that knowledge is the Servers window's own
+table (`servers.lua`'s `SERVERS`); the panel starting them would be a
+second copy of it, or the table moved into a library both use. Off
+alone - every running server stopped - would be one call each. For
+Diego: keep it opening the window, or move the table to a library and
+make the tile a switch.
 
 ## Decisions
 

@@ -4,7 +4,7 @@
 -- kosmos: name Quick Settings
 -- kosmos: section none
 -- kosmos: about The sound, the brightness and a few switches, under the strip
--- kosmos: needs screen bluetooth
+-- kosmos: needs screen bluetooth vpn
 --
 -- quick: quick settings, a panel under the strip's indicators
 -- (`docs/quicksettings.md`, drawn in `docs/quicksettings.html`; `astra.md`
@@ -27,7 +27,7 @@
 -- elsewhere - Mixer, a volume key - shows here too.
 --
 -- Q1 of the steps: the top row, the volume, the brightness, Do Not Disturb
--- and Screenshot; Q2 Wi-Fi and Bluetooth. The VPN and Servers are Q3.
+-- and Screenshot; Q2 Wi-Fi and Bluetooth; Q3 the VPN and Servers.
 
 local ui         = use("/Kosmos/Libraries/ui.lua")
 local prefs      = use("/Kosmos/Libraries/prefs.lua")
@@ -40,6 +40,8 @@ local have_light, backlight = pcall(use, "/Kosmos/Libraries/backlight.lua")
 local have_wifi, wifi = pcall(use, "/Kosmos/Libraries/wifi.lua")
 local have_bt, bt = pcall(use, "/Kosmos/Libraries/bluetooth.lua")
 local ipv4 = use("/Kosmos/Libraries/ipv4.lua")
+local netprogram = use("/Kosmos/Libraries/netprogram.lua")
+local have_vpn, vpn = pcall(use, "/Kosmos/Libraries/vpn.lua")
 
 local TITLE = "Quick Settings"
 
@@ -130,6 +132,43 @@ local function bluetooth_now()
   return { on = s.on, names = names }
 end
 
+--
+-- **The VPN** (decision 2: only on a machine with one kept): the one on,
+-- or else the first kept; whether it is up or on its way.
+-- `{ name = "Office", state = "up" | "connecting" | "off" }`, or nil.
+--
+local function vpn_now()
+  if not have_vpn then return nil end
+
+  local ok, list = pcall(vpn.list)
+
+  if not ok or type(list) ~= "table" or #list == 0 then return nil end
+
+  local got, st = pcall(vpn.status)
+
+  if got and type(st) == "table" and st.state and st.state ~= "off" and st.name then
+    return { name = st.name, state = (st.state == "up") and "up" or "connecting" }
+  end
+
+  return { name = list[1].name, state = "off" }
+end
+
+--
+-- **The servers**: how many of Web, SSH, Telnet and Screen sharing are
+-- running, as the Servers window reads each (`netprogram`).
+--
+local SERVER_PROGRAMS = { "httpd", "sshd", "telnetd", "vncd" }
+
+local function servers_now()
+  local n = 0
+
+  for _, program in ipairs(SERVER_PROGRAMS) do
+    if netprogram.running(program) then n = n + 1 end
+  end
+
+  return n
+end
+
 local function percent(level) return (level * 100 + 128) // 256 end
 
 --------------------------------------------------------------------------
@@ -146,6 +185,8 @@ local battery = battery_now()
 local dnd = dnd_now()
 local net = network_now()
 local blue = bluetooth_now()
+local tunnel = vpn_now()
+local serving = servers_now()
 
 -- The tiles, two to a row, in decision 2's order: Wi-Fi, Bluetooth, Do Not
 -- Disturb, then the VPN and Servers (Q3), and Screenshot last. A tile with
@@ -163,6 +204,12 @@ if blue then
 end
 
 tile_specs[#tile_specs + 1] = { id = "dnd", icon = "moon", name = "Do Not Disturb" }
+
+if tunnel then
+  tile_specs[#tile_specs + 1] = { id = "vpn", icon = "vpn", name = "VPN", more = true }
+end
+
+tile_specs[#tile_specs + 1] = { id = "servers", icon = "server", name = "Servers", more = true }
 tile_specs[#tile_specs + 1] = { id = "shot", icon = "camera", name = "Screenshot", once = true }
 
 local rows_h = BUTTON + GAP + ROW + (light and (GAP // 2 + ROW) or 0)
@@ -338,6 +385,17 @@ local function state_of(id)
     return true, "Not connected"
   end
 
+  if id == "vpn" then
+    if tunnel.state == "up" then return true, tunnel.name .. ", Connected" end
+    if tunnel.state == "connecting" then return true, tunnel.name .. ", Connecting" end
+
+    return false, tunnel.name
+  end
+
+  if id == "servers" then
+    return serving > 0, serving > 0 and ("%d on"):format(serving) or "None on"
+  end
+
   if id == "bt" then
     if not blue.on then return false, "Off" end
     if #blue.names == 1 then return true, blue.names[1] end
@@ -389,6 +447,28 @@ local press = {
     say(st and ("Bluetooth " .. (on and "on" or "off")) or ("Bluetooth not turned: " .. tostring(why)))
   end,
 
+  -- The VPN on or off, through `vpn.lua` as Network's page and the
+  -- Deskbar's key do; on, it is "Connecting" until `wgd` says it is up.
+  vpn = function(t)
+    local on = not t.on
+
+    tunnel.state = on and "connecting" or "off"
+    t.on, t.state = state_of("vpn")
+    pressed_at.vpn = sys.ticks()
+    win.dirty = true
+
+    local st, why
+
+    if on then st, why = vpn.on(tunnel.name) else st, why = vpn.off() end
+
+    say(st and ("VPN " .. tunnel.name .. (on and " asked on" or " off"))
+        or ("VPN not turned: " .. tostring(why)))
+  end,
+
+  -- Servers opens its window, as its › does: which servers a switch
+  -- would start, on which ports, is the Servers window's to know.
+  servers = function() launch("/Kosmos/Apps/servers.lua") end,
+
   dnd = function(t)
     dnd = not dnd
     t.on, t.state = state_of("dnd")
@@ -414,6 +494,8 @@ local press = {
 local more_of = {
   wifi = function() launch("/Kosmos/Apps/network.lua") end,
   bt = function() launch("/Kosmos/Apps/bluetooth.lua") end,
+  vpn = function() launch("/Kosmos/Apps/network.lua", "vpn") end,
+  servers = function() launch("/Kosmos/Apps/servers.lua") end,
 }
 
 for i, spec in ipairs(tile_specs) do
@@ -433,9 +515,10 @@ local order = {}
 
 for _, spec in ipairs(tile_specs) do order[#order + 1] = spec.id end
 
-say(("tiles %s; network %s, Bluetooth %s"):format(table.concat(order, " "),
+say(("tiles %s; network %s, Bluetooth %s, VPN %s, servers %d"):format(table.concat(order, " "),
     net and ((net.kind == "wired") and ("wired " .. net.address) or ("wifi " .. net.s.state)) or "none",
-    blue and (blue.on and "on" or "off") or "none"))
+    blue and (blue.on and "on" or "off") or "none",
+    tunnel and (tunnel.name .. " " .. tunnel.state) or "none", serving))
 
 win:add(root)
 
@@ -520,6 +603,27 @@ win.on_frame = function()
 
       if on ~= tiles.wifi.on or line_ ~= tiles.wifi.state then
         tiles.wifi.on, tiles.wifi.state = on, line_
+        changed = true
+      end
+    end
+
+    if tiles.vpn and asked - (pressed_at.vpn or 0) > 2 * hz then
+      tunnel = vpn_now() or tunnel
+      local on, line_ = state_of("vpn")
+
+      if on ~= tiles.vpn.on or line_ ~= tiles.vpn.state then
+        tiles.vpn.on, tiles.vpn.state = on, line_
+        changed = true
+      end
+    end
+
+    serving = servers_now()
+
+    do
+      local on, line_ = state_of("servers")
+
+      if on ~= tiles.servers.on or line_ ~= tiles.servers.state then
+        tiles.servers.on, tiles.servers.state = on, line_
         changed = true
       end
     end

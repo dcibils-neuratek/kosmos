@@ -25,6 +25,10 @@ adapter: the tiles are Wi-Fi, Bluetooth, Do Not Disturb and Screenshot,
 in that order; Wi-Fi's tile turns `wifid`'s radio off and on again,
 Bluetooth's the adapter, and Wi-Fi's › opens Network.
 
+Q3, with a VPN kept on the disk: its tile names it, off, and its › opens
+Network on the VPN page; Servers counts the Telnet server the harness
+runs, and its tile opens Servers.
+
 `KEEP_SHOT=path.png` keeps the panel's picture, to be held beside
 `docs/quicksettings.html`.
 
@@ -49,6 +53,19 @@ subprocess.run([os.path.join(os.path.dirname(HERE), "build", "host", "lua"),
                 os.path.join(HERE, "kfs.lua"), "create", _DISK, "16"],
                check=True, capture_output=True, cwd=os.path.dirname(HERE))
 os.environ["KOSMOS_DISK"] = _DISK
+
+# A VPN kept, so its tile is there (Q3): made-up keys and an endpoint that
+# answers nothing, since the suite never turns it on - a tunnel up would
+# carry the Telnet session somewhere that does not exist.
+_CONF = os.path.join(WORK, "Test.conf")
+with open(_CONF, "w") as _f:
+    _f.write("[Interface]\nPrivateKey = " + "A" * 43 + "=\nAddress = 10.7.0.2/32\n\n"
+             "[Peer]\nPublicKey = " + "B" * 43 + "=\nAllowedIPs = 0.0.0.0/0\n"
+             "Endpoint = 10.9.0.1:51820\n")
+subprocess.run([os.path.join(os.path.dirname(HERE), "build", "host", "lua"),
+                os.path.join(HERE, "kfs.lua"), "put", _DISK, _CONF,
+                "/Home/Preferences/VPN/Test.conf"],
+               check=True, capture_output=True, cwd=os.path.dirname(HERE))
 
 import run_screenshot as R                                  # noqa: E402
 import run_servers as S                                     # noqa: E402
@@ -128,7 +145,8 @@ def main():
     def opened(mark):
         m = line(r"quick: open at (\d+),(\d+) (\d+)x(\d+), volume (\S+), "
                  r"brightness (\S+), Do Not Disturb (\S+)\r?\n", mark, 40)
-        t = line(r"quick: tiles ([a-z ]+); network ([^,]+), Bluetooth (\S+)\r?\n", mark, 10)
+        t = line(r"quick: tiles ([a-z ]+); network ([^,]+), Bluetooth ([^,]+), "
+                 r"VPN ([^,]+), servers (\d+)\r?\n", mark, 10)
         if m and t:
             said["tiles"] = t.groups()
         return m.groups() if m else None
@@ -254,6 +272,28 @@ def main():
                 click(*tile_at(int(more[0]), int(more[1]), "wifi", more=True))
                 said["network"] = line(r"quick: opened /Kosmos/Apps/network\.lua", mark, 10)
                 said["network window"] = line(r"wm: window Network at ", mark, 30)
+                time.sleep(1.5)
+
+            # ---- Q3: the VPN's › opens Network on its VPN page ----
+            mark = len(guest.seen)
+            super_a()
+            more = opened(mark)
+
+            if more:
+                mark = len(guest.seen)
+                click(*tile_at(int(more[0]), int(more[1]), "vpn", more=True))
+                said["vpn page"] = line(r"network: open on (\S+),", mark, 30)
+                time.sleep(1.5)
+
+            # ---- Q3: Servers' tile opens Servers ----
+            mark = len(guest.seen)
+            super_a()
+            more = opened(mark)
+
+            if more:
+                mark = len(guest.seen)
+                click(*tile_at(int(more[0]), int(more[1]), "servers"))
+                said["servers"] = line(r"wm: window Servers at ", mark, 30)
 
     finally:
         guest.close()
@@ -280,10 +320,16 @@ def main():
 
     check(said.get("window") is not None, "the window manager did not show the panel")
     tiles = said.get("first tiles")
-    check(tiles is not None and tiles[0] == "wifi bt dnd shot" and tiles[1].startswith("wifi ")
-          and tiles[2] == "on",
-          "the tiles were not Wi-Fi, Bluetooth, Do Not Disturb and Screenshot, in that "
-          "order: %r" % (tiles,))
+    check(tiles is not None and tiles[0] == "wifi bt dnd vpn servers shot"
+          and tiles[1].startswith("wifi ") and tiles[2] == "on",
+          "the tiles were not Wi-Fi, Bluetooth, Do Not Disturb, VPN, Servers and "
+          "Screenshot, in that order: %r" % (tiles,))
+    check(tiles is not None and tiles[3] == "Test off" and int(tiles[4]) >= 1,
+          "the VPN tile did not name the one kept, off, or Servers did not count "
+          "Telnet's server running: %r" % (tiles,))
+    check(said.get("vpn page") is not None and said["vpn page"].group(1) == "vpn",
+          "the VPN's › did not open Network on its VPN page")
+    check(said.get("servers") is not None, "Servers' tile did not open Servers")
     check(said.get("bt off") is not None and said["bt off"].group(1) == "off"
           and said.get("bt on") is not None and said["bt on"].group(1) == "on",
           "Bluetooth's tile did not turn the adapter off and on")

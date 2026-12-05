@@ -48460,3 +48460,22 @@ arriving; the suite now opens Network last and closes nothing.
 Run on what it reaches: x86-quick, x86-wifi, x86-network, x86-wmwait and
 host, all passing.
 
+## 18.1170 Quick settings, Q3
+
+`quicksettings.md` Q3. The VPN's tile, only where one is kept in
+`/Home/Preferences/VPN`: the one on, or else the first kept, "Connected"
+or "Connecting" after its name while `wgd` has it, and turned on and off
+through `vpn.lua`'s `on` and `off`, as Network's page and the Deskbar's
+key do; its › opens Network on the VPN page. Servers' tile counts Web,
+SSH, Telnet and Screen sharing running (`netprogram.running`, as the
+Servers window reads them), and its press opens Servers, as its › does -
+a switch would need the Servers window's table of ports and folders, a
+question left for Diego in the design.
+
+`x86-quick` keeps a made-up VPN on its disk (24 checks): the six tiles
+in order, the VPN's named and off, Servers counting the harness's Telnet
+server, the VPN's › on Network's VPN page, and Servers' tile opening
+Servers. The VPN is never turned on: a tunnel to an endpoint that
+answers nothing would take the Telnet session with it. Held beside the
+drawing: the six tiles, three lit, as `quicksettings.html` has them.
+
