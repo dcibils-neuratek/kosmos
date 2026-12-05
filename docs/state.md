@@ -7,7 +7,7 @@ and nothing older: every session before 19 November 2026 is in
 `docs/state-history.md`, moved there whole, and every revision is in
 `testing.md` section 18 and `book/logbook.md`.
 
-Last updated: 2026-12-05, at 0.12.277; pushed to 0.12.247, 0.12.248 to 0.12.277 not yet.
+Last updated: 2026-12-05, at 0.12.278; pushed to 0.12.247, 0.12.248 to 0.12.278 not yet.
 
 ---
 
@@ -66,7 +66,14 @@ Since 0.12.257, in order:
   Terminal and both line editors take any; the PS/2 driver's missing
   Right Alt found and mapped.
 
-**Next**: Release 1 (`release1.md` 6) - the clipboard C1-C4 (time T2-T5
+- **Clipboard C1** (0.12.278, `testing.md` 18.1183): the clipboard in a
+  region, no cap - a megabyte copied whole; one copy holds text, a picture
+  and files; every window told by a `clipboard` event; a read only on a
+  paste or press a person made, a write while focused, and `needs
+  clipboard` lending `/Running/wm/clipboard`. Suites that copy or read from
+  a script boot with `opt/kosmos/cliptest`.
+
+**Next**: Release 1 (`release1.md` 6) - the clipboard C2-C4 (time T2-T5
 waits on question 16, the ten time decisions; keys K4, Preferences'
 Keyboard page, after phase 1), then Wi-Fi's W2, W7 and W8 and
 Bluetooth's B6 and B3. Waiting on Diego: whether Servers'
