@@ -130,6 +130,8 @@ def main():
     guest = S.boot(image, telnet, web, more="hostfwd=tcp::%d-:22" % sshp, extra=[
         "-fw_cfg", "name=opt/kosmos/sshd,string=22",
         "-fw_cfg", "name=opt/kosmos/locktest,string=1",
+        # The clipboard read from a step's script (`wm.lua`, *The clipboard.*).
+        "-fw_cfg", "name=opt/kosmos/cliptest,string=1",
     ])
     here = "10.0.2.2:%d" % sshp
     session = None

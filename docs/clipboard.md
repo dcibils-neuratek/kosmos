@@ -826,6 +826,24 @@ moved onto it.
 
   **Test**: the suite's megabyte check, the background read refused, the
   event's shape. **Control**: `CLIP_MAX` put back.
+
+  **Built** (0.12.278, `testing.md` 18.1183). What was built differs from
+  the plan in four places:
+  - **One region per copy.** The plan said "a region per kind" in one place
+    and "one region laid out as a short table of contents" in another.
+    The second is what was built: one copy is one region and one message
+    whatever it holds, `kinds` naming each kind's offset and length.
+  - **The read rule is stamped when the window collects the event**, not
+    when the window manager posts it. A window busy for more than a second
+    under the gate's load would otherwise have its own paste refused.
+  - **A request names its process's windows.** `wmproto` remembers every
+    handle it has polled and sends them with `clip_put` and `clip_get`, so
+    no caller passes a window. A press on a menu counts, because a menu's
+    events are its owner's.
+  - **`opt/kosmos/cliptest`** lets every process read and write, for the
+    suites that copy or read from a script beside an application (Chat's
+    W8, the PDF viewer, Remote Terminal). The C1 checks themselves boot
+    without it.
 - **C2. Every window answers.**
   - The `copies` and `pastes` header words, and `clipcheck.py`.
   - The kit's Edit items in the dots menu, the right click and Pewter's

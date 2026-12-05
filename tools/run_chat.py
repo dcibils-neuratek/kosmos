@@ -230,8 +230,11 @@ def boot(image, work, scripts):
 
     board = "X86_ARGS" if R.machine(image) == "x86_64" else "QEMU_ARGS"
     saved = getattr(R, board)
+    # W8 copies from a script, which only the window a person is using may
+    # do otherwise (`wm.lua`, *The clipboard.*).
     setattr(R, board, saved + ["-netdev", "user,id=net0",
-                               "-device", R.device(image, "net") + ",netdev=net0"])
+                               "-device", R.device(image, "net") + ",netdev=net0",
+                               "-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
 
     try:
         guest = R.Guest(image, 180)
@@ -533,7 +536,10 @@ def window_main(image):
     import run_servers as S
 
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
-    guest = S.boot(image, telnet, web)
+    # W8 copies from a script, which only the window a person is using may
+    # do otherwise (`wm.lua`, *The clipboard.*).
+    guest = S.boot(image, telnet, web,
+                   extra=["-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
     session = None
     checks, fails, said = 0, [], {}
 

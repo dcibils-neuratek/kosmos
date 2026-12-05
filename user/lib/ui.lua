@@ -8623,32 +8623,6 @@ function ui.editor(spec)
   end
 
   --
-  -- Where you land `n` bytes after `(y, x)`, counting a line break as one.
-  --
-  -- Only the clipboard needs this, and it needs it because the clipboard
-  -- has a size limit and the limit has to be *shown* rather than
-  -- mentioned. Counting the break is what makes the answer agree with what
-  -- `v:selected` produced, which joined its lines with one.
-  --
-  local function advance(y, x, n)
-    local lines = buf.lines
-
-    while true do
-      local room = #lines[y] - (x - 1)
-
-      if n <= room then return y, x + n end
-
-      n = n - room - 1
-
-      if n < 0 or y >= #lines then
-        return y, #lines[y] + 1
-      end
-
-      y, x = y + 1, 1
-    end
-  end
-
-  --
   -- Select-all, copy, cut and paste, arriving from the window manager's
   -- prefix by way of `window:dispatch_edit`.
   --
@@ -8670,28 +8644,10 @@ function ui.editor(spec)
 
       if not text then return false end
 
-      local bytes, dropped = wmproto.copy(text)
-
-      if not bytes then return false end
-
-      --
-      -- More was selected than a clipboard holds, so the highlight moves
-      -- back to what actually left.
-      --
-      -- **The screen says it rather than a message box.** A selection is
-      -- already a picture of a range of text; shrinking it to the range
-      -- that was copied makes the limit something you can see, in the one
-      -- place you were already looking.
-      --
-      -- A cut then removes exactly the shortened run, which is why this
-      -- happens before the delete rather than after it.
-      --
-      if dropped > 0 then
-        local y1, x1 = buf:selection()
-
-        buf.anchor = { y1, x1 }
-        buf.cy, buf.cx = advance(y1, x1, bytes)
-      end
+      -- The whole selection, whatever its size: the clipboard is a region
+      -- (`docs/clipboard.md` C1). The highlight moved back to what fitted
+      -- when it held 1900 bytes.
+      if not wmproto.copy(text) then return false end
 
       if kind == "cut" then return self:delete_selected() end
 
@@ -12500,6 +12456,10 @@ function window:direct_event(ev)
     return true
   end
 
+  -- What the clipboard holds now, its kinds and sizes (`docs/clipboard.md`
+  -- C1), kept for Paste to be greyed from; left for the application too.
+  if ev.type == "clipboard" then self.clipboard = ev end
+
   return false
 end
 
@@ -13745,6 +13705,9 @@ function window:run()
       elseif ev.type == "changed" then
         -- A folder this window watches changed (`watch_folder`).
         self:folder_changed(ev)
+      elseif ev.type == "clipboard" then
+        -- What the clipboard holds now (`docs/clipboard.md` C1), for Paste.
+        self.clipboard = ev
       elseif ev.type == "theme" then
         --
         -- The desktop changed its appearance and every window is being told.

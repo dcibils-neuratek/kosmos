@@ -1,3 +1,6 @@
+0.12.278
+Clipboard: copies of any size, a megabyte or more, and a program in the background can no longer read what you copied.
+
 0.12.277
 Keyboard: Latin American, Spanish and US international can be chosen with `keyboard` at the prompt, and ñ, accents and every other character type everywhere, AltGr included.
 

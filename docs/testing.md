@@ -48866,3 +48866,42 @@ without the new `Keyboards`, corrected; `x86-mail-10` (Shift-Down read as
 one under load, as its comment records) and `x86-usb-3` passed run again
 alone; `host`, `x86-formats`, `x86-mediakit` and `x86-skia` hang behind
 the wedged Rosetta.
+
+## 18.1183 The clipboard in a region (clipboard C1)
+
+`docs/clipboard.md` C1. A copy is a region handed to the window manager to
+copy from (`clip_put`, with `kinds` saying where each kind lies); it copies
+the bytes into a region of its own with `sys.region_copy` and lets the
+copier's go. A paste asks the size (`clip_size`), makes a region to fit and
+hands it over (`clip_get`). No cap: `CLIP_MAX` is gone from `wm.lua` and
+`wmproto.lua`, and `ui.editor`'s highlight no longer shrinks on a copy.
+Every window is posted `{ type = "clipboard", kinds, sizes, serial }`, and
+the kit keeps it as `win.clipboard` for C2's greyed Paste. A window reads
+only within a second of collecting a paste intent or a press, and writes
+while focused or in that second; `wmproto` names the windows its process
+has polled. `kosmos: needs clipboard` lends `/Running/wm/clipboard`,
+without the rule and with `clip_watch`'s pulse.
+
+`x86-display-4`'s clipboard phase changed: the report copied whole by its
+button and by Control-A and Control-C, the same size both ways and the
+highlight left alone (it shrank to 1900 bytes before); then a probe window
+of its own under a fresh desktop copies 1,048,583 bytes, is told by a
+`clipboard` event naming the text and its size, is refused a read with
+nobody pasting, reads all of it, ending THE-END, after Control-V, and a read
+naming no window right after that paste is refused. 7 checks in the phase.
+
+Chat (both halves), the PDF viewer and Remote Terminal copy or read from a
+script beside the application, and boot with `opt/kosmos/cliptest`, which
+lets every process through and says so.
+
+Controls: `wmproto` cutting a copy at 1900 bytes again fails the phase -
+"the clipboard event said 'text 1900 1'"; the read rule always true fails
+it - "a window read the clipboard with nobody pasting".
+
+The whole gate (201 suites, 1351 s): `x86-display-4` compared the copy's
+number rather than its size, corrected; `x86-irc-window` was refused its
+script's copy, and showed `wmproto` dropping the window manager's why
+(`fs.send` gives a refusal as nil and why) - both fixed, and it passed
+with `x86-display-4` and `x86-jetski` (396 Hz heard against 440 under load)
+run again; `host`, `x86-formats`, `x86-mediakit` and `x86-skia` hang behind
+the wedged Rosetta.

@@ -13641,7 +13641,9 @@ hook-up lands:
   answering. `docs/clipboard.md` first, with the choices that are Diego's. **Designed and AGREED the same day, all nine decisions as recommended**
   (`docs/clipboard.md`, an inventory of 71 applications - 8 answering, 15
   in part, 48 not; "Agreed on both, go with your proposals"). Steps
-  C1-C10, after the login's L1-L4.
+  C1-C10, after the login's L1-L4. **C1 done** (0.12.278, `testing.md`
+  18.1183): the clipboard in a region, no cap, the `clipboard` event, a read
+  only on a paste a person made, and `needs clipboard`.
 - **Several people, each with their own `/Home`, after the login's L1-L8**
   (Diego, 29 November 2026: "how hard is to make kosmos multiuser so 2
   users can use it with their own home directories?", then "add multiuser

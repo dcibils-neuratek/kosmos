@@ -125,7 +125,10 @@ def main():
     bare = fixture(scratch.directory("pdfview"), "bare.pdf", ())
 
     telnet, web = random.randint(20000, 40000), random.randint(40001, 60000)
-    guest = S.boot(image, telnet, web)
+    # The clipboard read from a script beside the viewer, which only a
+    # person's paste may do otherwise (`wm.lua`, *The clipboard.*).
+    guest = S.boot(image, telnet, web,
+                   extra=["-fw_cfg", "name=opt/kosmos/cliptest,string=1"])
     checks, fails, said = 0, [], {}
 
     def check(ok, complaint):

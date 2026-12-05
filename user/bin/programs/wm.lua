@@ -1262,6 +1262,24 @@ OUT.stamp_machine = b.platform
 
 local windows = {}
 local by_handle = {}
+
+--
+-- The clipboard's state (*The clipboard.*, far below), declared here
+-- because `launch` lends its door and `events_for` stamps it: the moment a
+-- window collects a paste or a press is the moment a person acted in it,
+-- and that is what lets it read.
+--
+local CLIP = {
+  cap = nil,            -- the region holding what was copied, this process's own
+  kinds = {},           -- kind -> { at, bytes, w, h, cut }
+  serial = 0,           -- one more for every copy
+  acted = {},           -- window handle -> when it collected a paste or a press
+  watchers = {},        -- an endpoint's capability -> the code it is pulsed with
+  ep = sys.endpoint(),  -- `/Running/wm/clipboard`, lent to `needs clipboard`
+  handlers = {},
+  test = sys.boot and sys.boot("opt/kosmos/cliptest") == "1",
+}
+
 local pending_pid = nil
 
 -- And which program that launch was, for the same window. See where
@@ -4984,6 +5002,12 @@ handlers.launch = function(req, who)
       shares["/Running/wm/remote"] = remote.ep
       print(("wm: lending the desktop to %s"):format(tostring(req.program)))
     end
+
+    -- The clipboard without a person's second (*The clipboard.*).
+    if word == "clipboard" then
+      shares["/Running/wm/clipboard"] = CLIP.ep
+      print(("wm: lending the clipboard to %s"):format(tostring(req.program)))
+    end
   end
 
   l.co = coroutine.create(function()
@@ -6399,6 +6423,10 @@ local function events_for(win)
     else
       out[#out + 1] = ev
 
+      if ev.type == "paste" or (ev.type == "mouse" and ev.action == "press") then
+        CLIP.acted[win.handle] = sys.ticks()
+      end
+
       if not sys.fits(reply) then
         out[#out] = nil
 
@@ -6419,7 +6447,7 @@ local function events_for(win)
 end
 
 --------------------------------------------------------------------------
--- The clipboard.
+-- The clipboard (`docs/clipboard.md`).
 --
 -- **Here because this is the one process every window already talks to.**
 -- A clipboard is shared state between programs that must not be able to
@@ -6428,42 +6456,295 @@ end
 -- global name, no shared page, nothing an application can reach that it
 -- was not handed.
 --
--- One buffer, not a ring of them. BeOS had numbered clipboards and almost
--- nothing used more than the first; a second one can be added the day
--- something wants it.
+-- **The bytes are in a region, and never in this process's Lua** (C1). A
+-- copy hands over a region to copy *from*: its bytes are copied into one
+-- of this process's own with `sys.region_copy`, and the copier's
+-- capability is let go, so nobody else can change what was copied. A paste
+-- hands over a region the size `clip_size` said, and the bytes are copied
+-- into it. What this file holds is a capability and a few numbers. That
+-- took away the cap of 1900 bytes a message-shaped clipboard had, and kept
+-- a 40 MB copy out of the collector of the process that draws every frame.
+-- Every copy takes the one path, twelve bytes or forty megabytes, so every
+-- suite that copies anything tests the path that matters.
 --
--- **It is capped, and the cap is a message.** `MSG_BYTES` is 2048 and the
--- text travels inside a serialised table, so a selection larger than that
--- cannot cross in one piece. `design.md` 7.4's rule says a *stream*
--- belongs in shared memory and a one-shot payload is fine as a message - a
--- copy is one-shot, so this is the right shape, and the cap is the honest
--- edge of it rather than a design mistake.
+-- **One copy holds several kinds** - `text`, a `picture` in gfx's own
+-- pixels with its width and height, and `files`, paths a line each - laid
+-- out in the one region: `kinds` says where each is and how long.
 --
--- **The cap that matters is `wmproto`'s, and this one is not it.** A
--- message too big to serialise makes `fs.send` raise in the *caller*, so
--- by the time anything arrives here it has already fit; `wmproto.copy` is
--- where the text is cut and where the caller is told how much was left
--- behind. This bound exists because a server does not get to assume its
--- callers are the library - `design.md` 17, a server receives what it
--- expects rather than whatever somebody sent - and it is the same number
--- so that the two never disagree about what a full clipboard is.
+-- **Who may read it, and write it** (decision 8). A window reads only
+-- within a second of collecting a paste intent or a press from a person,
+-- and writes only while it has the focus or within that second; a request
+-- names its process's windows (`wmproto` sends the ones it has polled).
+-- What does not stop a program in the background reading what was copied
+-- - a password - is nothing a person did, and that is the point. A program
+-- that must read without a person - `vncd`, the Linux window's bridge -
+-- declares `kosmos: needs clipboard` and is lent `/Running/wm/clipboard`,
+-- where the rule does not apply and where it can ask to be pulsed when the
+-- clipboard changes. The handles are numbers a program could guess; the
+-- second's window and the focus are what a guess would also have to win.
+--
+-- `opt/kosmos/cliptest` lets every process read, for the suites that
+-- check what an application copied from a script beside it, and says so.
 --------------------------------------------------------------------------
 
-local CLIP_MAX = 1900
+CLIP.KINDS = { text = true, picture = true, files = true }
+CLIP.LAPSE = COUNTER_HZ                 -- a second, in the counter's units
+CLIP.MOST = 16384                        -- a picture's side, at most
 
-local clipboard = ""
-
-handlers.clip_put = function(req)
-  local text = tostring(req.text or "")
-  local taken = text:sub(1, CLIP_MAX)
-
-  clipboard = taken
-
-  return { ok = true, bytes = #taken, dropped = #text - #taken }
+if CLIP.test then
+  print("wm: the clipboard may be read by every process (opt/kosmos/cliptest)")
 end
 
-handlers.clip_get = function()
-  return { ok = true, text = clipboard }
+-- The windows a request names that are still windows; at most 64.
+function CLIP.windows_of(req)
+  local mine = {}
+
+  for _, h in ipairs(type(req.windows) == "table" and req.windows or {}) do
+    local win = by_handle[tonumber(h) or -1]
+
+    if win then mine[#mine + 1] = win end
+    if #mine >= 64 then break end
+  end
+
+  return mine
+end
+
+-- Whether a person is acting in one of the caller's windows: a paste or a
+-- press collected within the second, or, for a copy, the focus.
+function CLIP.may(req, write)
+  if CLIP.test then return true end
+
+  local now = sys.ticks()
+  local focused = focused_window()
+
+  for _, win in ipairs(CLIP.windows_of(req)) do
+    local at = CLIP.acted[win.handle]
+
+    if at and now - at <= CLIP.LAPSE then return true end
+    if write and win == focused then return true end
+  end
+
+  return false
+end
+
+-- What the clipboard holds, as a window is told it: the kinds as words and
+-- each one's size. Never a byte of it.
+function CLIP.news()
+  local words, sizes = {}, {}
+
+  for _, kind in ipairs({ "text", "picture", "files" }) do
+    local k = CLIP.kinds[kind]
+
+    if k then
+      words[#words + 1] = kind
+      sizes[kind] = k.bytes
+    end
+  end
+
+  return { type = "clipboard", kinds = table.concat(words, " "), sizes = sizes,
+           serial = CLIP.serial }
+end
+
+--
+-- A copy: `{ kinds = { { kind, at, bytes [, w, h] [, cut] }, ... } }` with
+-- the region they are in. Each kind once, each inside the region, a picture
+-- exactly its width by its height in pixels. The answer says how many
+-- bytes were taken, or why none were.
+--
+function CLIP.put(req, cap, trusted)
+  local function done(answer)
+    if cap and cap >= 0 then sys.release(cap) end
+    return answer
+  end
+
+  if not cap or cap < 0 then
+    return done({ ok = false, error = "a copy is a region passed with the message" })
+  end
+
+  if not trusted and not CLIP.may(req, true) then
+    return done({ ok = false, error = "only the window a person is using may copy" })
+  end
+
+  local pages = sys.memory_size(cap)
+
+  if not pages or pages < 1 then
+    return done({ ok = false, error = "what came with the copy is not a region" })
+  end
+
+  local room = pages * 4096
+  local list = type(req.kinds) == "table" and req.kinds or {}
+  local kinds, finish = {}, 0
+
+  if #list == 0 or #list > 3 then
+    return done({ ok = false, error = "a copy holds one to three kinds" })
+  end
+
+  for _, k in ipairs(list) do
+    local kind = type(k) == "table" and k.kind
+    local at, bytes = math.tointeger(k.at), math.tointeger(k.bytes)
+
+    if not CLIP.KINDS[kind] or kinds[kind] then
+      return done({ ok = false, error = ("%s is not a kind the clipboard holds, "
+                                         .. "or was given twice"):format(tostring(kind)) })
+    end
+
+    if not at or not bytes or at < 0 or bytes < 0 or at > room or bytes > room - at then
+      return done({ ok = false, error = ("the %s is not inside the region"):format(kind) })
+    end
+
+    local held = { at = at, bytes = bytes }
+
+    if kind == "picture" then
+      local w, h = math.tointeger(k.w), math.tointeger(k.h)
+
+      if not w or not h or w < 1 or h < 1 or w > CLIP.MOST or h > CLIP.MOST
+         or w * h * 4 ~= bytes then
+        return done({ ok = false, error = "a picture is its width by its height, four bytes a pixel" })
+      end
+
+      held.w, held.h = w, h
+    end
+
+    if kind == "files" then held.cut = k.cut == true end
+
+    kinds[kind] = held
+    finish = math.max(finish, at + bytes)
+  end
+
+  local own, why = sys.memory(math.max(1, (finish + 4095) // 4096))
+
+  if not own then
+    return done({ ok = false, error = ("no room for a copy of %d KB: %s")
+                                     :format(finish // 1024, tostring(why)) })
+  end
+
+  local copied, oops = sys.region_copy(own, 0, cap, 0, finish)
+
+  if not copied then
+    sys.release(own)
+    return done({ ok = false, error = tostring(oops) })
+  end
+
+  if CLIP.cap then sys.release(CLIP.cap) end
+
+  CLIP.cap, CLIP.kinds, CLIP.serial = own, kinds, CLIP.serial + 1
+
+  -- Every window told, so Paste can be greyed or not without asking, and
+  -- every watcher pulsed, never waiting; one that has gone is let go.
+  local news = CLIP.news()
+
+  for _, win in ipairs(windows) do post(win, news) end
+
+  for watcher, code in pairs(CLIP.watchers) do
+    local ok, failed = sys.pulse(watcher, code, CLIP.serial)
+
+    if not ok and tostring(failed):find("no such capability", 1, true) then
+      CLIP.watchers[watcher] = nil
+      pcall(sys.release, watcher)
+    end
+  end
+
+  print(("wm: the clipboard holds %s, %d bytes, copy %d")
+        :format(news.kinds, finish, CLIP.serial))
+
+  return done({ ok = true, bytes = finish, serial = CLIP.serial })
+end
+
+-- How large a kind is, before a region is made to fit it.
+function CLIP.size(req)
+  local kind = tostring(req.kind or "text")
+  local k = CLIP.kinds[kind]
+
+  if not k then return { ok = true, kind = kind, serial = CLIP.serial } end
+
+  return { ok = true, kind = kind, bytes = k.bytes, w = k.w, h = k.h, cut = k.cut,
+           serial = CLIP.serial }
+end
+
+-- A kind, copied into the region that came with the message.
+function CLIP.get(req, cap, trusted)
+  local function done(answer)
+    if cap and cap >= 0 then sys.release(cap) end
+    return answer
+  end
+
+  if not trusted and not CLIP.may(req, false) then
+    return done({ ok = false, refused = true,
+                  error = "the clipboard is read on a paste a person made" })
+  end
+
+  local kind = tostring(req.kind or "text")
+  local k = CLIP.kinds[kind]
+
+  if not k then return done({ ok = true, kind = kind, bytes = 0, serial = CLIP.serial }) end
+
+  if not cap or cap < 0 then
+    return done({ ok = false, error = "a paste is a region passed with the message" })
+  end
+
+  local pages = sys.memory_size(cap)
+
+  -- A copy can land between `clip_size` and here: the new size is said,
+  -- and `wmproto` asks again with a region that fits.
+  if not pages or pages * 4096 < k.bytes then
+    return done({ ok = false, bytes = k.bytes, serial = CLIP.serial,
+                  error = ("the %s is %d bytes, more than that region"):format(kind, k.bytes) })
+  end
+
+  local copied, oops = sys.region_copy(cap, 0, CLIP.cap, k.at, k.bytes)
+
+  if not copied then return done({ ok = false, error = tostring(oops) }) end
+
+  return done({ ok = true, kind = kind, bytes = k.bytes, w = k.w, h = k.h, cut = k.cut,
+                serial = CLIP.serial })
+end
+
+handlers.clip_put = function(req, _, cap) return CLIP.put(req, cap, false) end
+handlers.clip_get = function(req, _, cap) return CLIP.get(req, cap, false) end
+handlers.clip_size = function(req) return CLIP.size(req) end
+handlers.clip_kinds = function() local n = CLIP.news() n.ok = true return n end
+
+-- The door lent to `needs clipboard`: the same, without a person's second,
+-- and a pulse of `code` to the endpoint passed with `clip_watch` at every
+-- copy - as `chatd`'s watchers are.
+CLIP.handlers.clip_put = function(req, _, cap) return CLIP.put(req, cap, true) end
+CLIP.handlers.clip_get = function(req, _, cap) return CLIP.get(req, cap, true) end
+CLIP.handlers.clip_size = handlers.clip_size
+CLIP.handlers.clip_kinds = handlers.clip_kinds
+CLIP.handlers.clip_door = function() return { ok = true, door = true } end
+
+CLIP.handlers.clip_watch = function(req, _, cap)
+  local code = math.tointeger(req.code)
+
+  if not code or not cap or cap < 0 then
+    if cap and cap >= 0 then sys.release(cap) end
+    return { ok = false, error = "a watch is a code and an endpoint passed with it" }
+  end
+
+  local count = 0
+
+  for _ in pairs(CLIP.watchers) do count = count + 1 end
+
+  if count >= 16 then
+    sys.release(cap)
+    return { ok = false, error = "the clipboard is watched by sixteen already" }
+  end
+
+  CLIP.watchers[cap] = code
+  return { ok = true, serial = CLIP.serial }
+end
+
+CLIP.handlers.clip_unwatch = function(req)
+  local code = math.tointeger(req.code)
+
+  for watcher, c in pairs(CLIP.watchers) do
+    if c == code then
+      CLIP.watchers[watcher] = nil
+      pcall(sys.release, watcher)
+    end
+  end
+
+  return { ok = true }
 end
 
 --
@@ -8936,6 +9217,29 @@ while OUT.running do
       if cap and cap >= 0 then sys.release(cap) end
 
       reply = { ok = false, error = "not something lent: " .. tostring(type(req) == "table" and req.type) }
+    else
+      local ok, result = pcall(handler, req, who, cap)
+
+      reply = ok and result or { ok = false, error = tostring(result) }
+    end
+
+    pcall(sys.reply, who, reply)
+  end
+
+  -- 2c. The clipboard's own door, for `needs clipboard`.
+  while CLIP.ep do
+    local req, who, cap = sys.receive(CLIP.ep, true)
+
+    if not req then break end
+
+    local handler = type(req) == "table" and CLIP.handlers[req.type]
+    local reply
+
+    if not handler then
+      if cap and cap >= 0 then sys.release(cap) end
+
+      reply = { ok = false, error = "not something the clipboard does: "
+                                    .. tostring(type(req) == "table" and req.type) }
     else
       local ok, result = pcall(handler, req, who, cap)
 

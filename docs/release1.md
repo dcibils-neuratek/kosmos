@@ -282,7 +282,9 @@ in whichever order question 2 says.
 - **Why**: Control-C and Control-V doing nothing is the first thing a person
   notices. Today 8 of 71 applications answer, 15 in part, and 48 not at
   all. Copied text is cut at 1900 bytes.
-- **State**: agreed, and next in `state.md`.
+- **State**: agreed. **C1 built** (0.12.278): the clipboard in a region with
+  no cap, the `clipboard` event, and a read only on a paste a person made.
+  C2 to C4 next.
 - **Size**: L. **Depends on**: nothing.
 
 ### R1-8. Closing a window does not lose work

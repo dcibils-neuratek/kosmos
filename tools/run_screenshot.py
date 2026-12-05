@@ -7542,9 +7542,6 @@ def check_log_view(guest):
 # a widened cursor, so it is the same colour by construction.
 HIGHLIGHT = (0x58, 0xa6, 0xff)
 
-# What a clipboard holds, `wmproto.CLIP_MAX`: less than a message's 2048.
-CLIP_MAX = 1900
-
 
 def _colour_area(width, height, px, want):
     """How many pixels of the screen are this colour.
@@ -7984,12 +7981,13 @@ def check_clipboard(guest):
     here - it is what stops a program, in nine checks in this file - so the
     letters everyone knows have to live behind something.
 
-    **A copy larger than a message shrinks to what fits, visibly.** A
-    message is 2048 bytes, so selecting a four-kilobyte report and copying
-    it cannot take all of it. What must not happen is taking part of it in
-    silence, so the highlight comes back to exactly the run that left, and
-    that is what the third measurement below is looking at: the selection
-    getting *smaller* when you copy it.
+    **A copy is taken whole, whatever its size** (`docs/clipboard.md` C1).
+    The clipboard is a region now, so the whole report copied leaves its
+    highlight as it was - it shrank to the 1900 bytes a message held until
+    December 2026 - and a megabyte copied by a window of its own comes back
+    byte for byte on Control-V. That window is told of the copy by a
+    `clipboard` event, and a read nobody pasted for is refused, before the
+    paste and right after it.
 
     **And This Machine's report follows its window when it is made bigger**,
     checked here because this is the window already open: the window manager
@@ -8174,14 +8172,11 @@ def check_clipboard(guest):
     time.sleep(1.0)
 
     #
-    # **How big the report is, from its own Copy button** (8 in, 58 up from
-    # the foot, `machine.lua`), which says how many bytes the clipboard took.
-    # The report lost its explanations on 1 December 2026 (`docs/uireview.md`)
-    # and on a small machine it can now fit a clipboard whole - and then
-    # copying all of it rightly leaves the highlight as it was. So the cap is
-    # held to the screen when the report is bigger than a clipboard, and a
-    # report that fits is held to the opposite: copied whole, nothing taken
-    # back from the highlight.
+    # **The whole report, by its own Copy button** (8 in, 58 up from the
+    # foot, `machine.lua`), and then by Control-A and Control-C: the window
+    # manager says how many bytes it holds each time, and the two agree, with
+    # the highlight left as it was. A report bigger than a message was cut to
+    # 1900 bytes, with its highlight moved back, until C1.
     #
     clip_mark = len(guest.seen)
     guest.mouse_to(*_to_tablet(report[0] + 30, report[1] + report[3] - 46,
@@ -8194,7 +8189,9 @@ def check_clipboard(guest):
                                  "This Machine to copy its report by its button",
                                  clip_mark)
     copied_bytes = int((re.match(r"(\d+)", copied) or re.match("(0)", "0")).group(1))
-    over = copied_bytes >= CLIP_MAX
+    held = guest.wait_for_line("wm: the clipboard holds text, ",
+                               "the window manager to hold the report",
+                               clip_mark)
     time.sleep(0.8)
 
     guest.mouse_to(*_to_tablet(report[0] + 200, report[1] + 340,
@@ -8210,27 +8207,28 @@ def check_clipboard(guest):
     width, height, px = parse_ppm(guest.screendump())
     everything = _highlight_area(width, height, px)
 
-    send(b"\x03", 1.5)                       # copy, which cannot take it all
+    keyed_mark = len(guest.seen)
+    send(b"\x03", 1.5)                       # copy, all of it
+
+    keyed = guest.wait_for_line("wm: the clipboard holds text, ",
+                                "the window manager to hold the selection",
+                                keyed_mark)
 
     width, height, px = parse_ppm(guest.screendump())
     capped = _highlight_area(width, height, px)
 
-    if not over and capped != everything:
+    if capped != everything:
         raise Failure(
-            f"copying the whole report, {copied_bytes} bytes and less than a "
-            f"clipboard's {CLIP_MAX}, changed its highlight: {everything} "
-            f"highlighted pixels before the copy and {capped} after - a copy "
-            "that fits should take all of it and leave the selection alone."
+            f"copying the whole report, {copied_bytes} bytes, changed its "
+            f"highlight: {everything} highlighted pixels before the copy and "
+            f"{capped} after - a copy takes all of it and leaves the "
+            "selection alone."
         )
 
-    if over and capped >= everything:
+    if held.split(",")[0].strip() != keyed.split(",")[0].strip():
         raise Failure(
-            f"copying a selection bigger than a message left it the same "
-            f"size on screen: {everything} highlighted pixels before the "
-            f"copy and {capped} after. A clipboard holds "
-            "less than 2048 bytes, so the highlight should have come back "
-            "to the run that actually left - and if it did not, the copy "
-            "was truncated without saying so."
+            f"the report copied by its button and by Control-A and Control-C "
+            f"are different sizes on the clipboard: {held!r} and {keyed!r}."
         )
 
     #
@@ -8355,7 +8353,130 @@ def check_clipboard(guest):
         raise Failure("Control-C did not get the screen back after the "
                       "clipboard.")
 
-    return 4
+    _clip_megabyte(guest)
+
+    return 7
+
+
+# A window of its own that copies a megabyte, is told, is refused a read it
+# did not paste for, and reads it all after Control-V (`docs/clipboard.md`
+# C1). Its lines start "clipprobe: ".
+CLIP_PROBE = r"""
+local ui = use("/Kosmos/Libraries/ui.lua")
+local wmproto = use("/Kosmos/Libraries/wmproto.lua")
+local win = ui.window{ title = "clipprobe", w = 320, h = 120 }
+
+local function events(wait)
+  local r = wmproto.poll(win.handle, wait)
+  return r and r.events or {}
+end
+
+events(0)
+
+local big = string.rep("0123456789abcdef", 65536) .. "THE-END"
+local took, why = wmproto.copy(big)
+
+print("clipprobe: copied " .. tostring(took) .. " " .. tostring(why))
+
+local news
+
+for _ = 1, 200 do
+  for _, ev in ipairs(events(25)) do
+    if ev.type == "clipboard" then news = ev end
+  end
+
+  if news then break end
+end
+
+print(("clipprobe: told %s %s %s"):format(tostring(news and news.kinds),
+      tostring(news and news.sizes and news.sizes.text), tostring(news and news.serial)))
+
+local text, refused = wmproto.paste()
+
+print("clipprobe: unasked " .. tostring(text and #text) .. " " .. tostring(refused))
+print("clipprobe: waiting")
+
+local got
+
+for _ = 1, 1200 do
+  for _, ev in ipairs(events(25)) do
+    if ev.type == "paste" then
+      local t, w = wmproto.paste()
+
+      got = t and (#t .. " " .. t:sub(-7)) or ("nil " .. tostring(w))
+
+      -- And a read naming no window - a program in the background - right
+      -- after the paste a person made in this one.
+      local regions = use("/Kosmos/Libraries/regions.lua")
+      local r = regions.unmapped(4096)
+      local bg, bgwhy = fs.send("/Running/wm", { type = "clip_get", kind = "text" }, r.cap)
+
+      regions.free(r)
+      print("clipprobe: behind " .. tostring(bg ~= nil) .. " " .. tostring(bgwhy))
+    end
+  end
+
+  if got then break end
+end
+
+print("clipprobe: pasted " .. tostring(got))
+"""
+
+
+def _clip_megabyte(guest):
+    """`CLIP_PROBE`, under a desktop of its own, and Control-V sent to it."""
+    # In pieces, as `tabs.lua` is: a line typed at the prompt is cut at
+    # about a kilobyte.
+    guest.type("CLIP_SRC = ''")
+
+    for at in range(0, len(CLIP_PROBE), 600):
+        guest.type("CLIP_SRC = CLIP_SRC .. %r" % CLIP_PROBE[at:at + 600])
+        time.sleep(0.3)
+
+    guest.type("fs.write('/Temporary/clipprobe.lua', CLIP_SRC) print('clip' .. '-written')")
+    guest.wait_for("clip-written", "write the clipboard's probe")
+    mark = len(guest.seen)
+    guest.type("wm /Temporary/clipprobe.lua")
+
+    copied = guest.wait_for_line("clipprobe: copied ", "the probe to copy a megabyte", mark)
+    want = 16 * 65536 + 7
+
+    if copied.split()[0] != str(want):
+        raise Failure(f"a window copying {want} bytes was answered {copied!r}: "
+                      "the clipboard did not take a megabyte.")
+
+    told = guest.wait_for_line("clipprobe: told ", "the probe to be told of its copy", mark)
+
+    if told.split() != ["text", str(want), told.split()[-1]] or not told.split()[-1].isdigit():
+        raise Failure(f"the clipboard event said {told!r}, where it should name "
+                      f"the text, its {want} bytes and the copy's number.")
+
+    unasked = guest.wait_for_line("clipprobe: unasked ", "the probe to read unasked", mark)
+
+    if not unasked.startswith("nil ") or "paste a person made" not in unasked:
+        raise Failure(f"a window read the clipboard with nobody pasting: {unasked!r}")
+
+    guest.wait_for("clipprobe: waiting", "the probe to wait for its paste", since=mark)
+    time.sleep(1.0)
+    guest.proc.stdin.write(b"\x16")           # Control-V
+    guest.proc.stdin.flush()
+
+    behind = guest.wait_for_line("clipprobe: behind ", "a read naming no window", mark)
+    pasted = guest.wait_for_line("clipprobe: pasted ", "the probe's paste", mark)
+
+    if pasted.split() != [str(want), "THE-END"]:
+        raise Failure(f"Control-V gave the probe {pasted!r}, where the whole "
+                      f"megabyte, {want} bytes ending THE-END, was copied.")
+
+    if not behind.startswith("false ") or "paste a person made" not in behind:
+        raise Failure(f"a read naming no window was answered {behind!r}, right "
+                      "after a paste in another window: a program in the "
+                      "background could read what was copied.")
+
+    mark = len(guest.seen)
+    guest.proc.stdin.write(STOP_DESKTOP)
+    guest.proc.stdin.flush()
+    guest.wait_for(PROMPT, "the screen back after the clipboard's probe", since=mark)
 
 
 def check_deskbar(guest):

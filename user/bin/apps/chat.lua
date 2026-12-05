@@ -832,12 +832,9 @@ function log:edit(kind)
 
     for i = lo, hi do out[#out + 1] = line_text(list[i], offset) end
 
-    local taken, left = wmproto.copy(table.concat(out, "\n"))
+    if not wmproto.copy(table.concat(out, "\n")) then return false end
 
-    if not taken then return false end
-
-    print(("chat: copied %d line(s)%s"):format(hi - lo + 1,
-                                               (left or 0) > 0 and (", " .. left .. " bytes past what the clipboard holds") or ""))
+    print(("chat: copied %d line(s)"):format(hi - lo + 1))
     return true
   end
 

@@ -863,7 +863,8 @@ is no global name and no shared page. An application that was never handed
 `/Running/wm` has no clipboard, which is the correct answer rather than a
 missing feature.
 
-`wmproto.copy(text)` and `wmproto.paste()` are the whole client side, and
+`wmproto.copy(text)` and `wmproto.paste()` are the client side for text,
+with `copy_kinds` and `paste_into` beside them for a picture and files, and
 they are in `wmproto` for the reason `poll` is: it is the one module that
 knows the shape of a message to the window manager, and a second place that
 built one by hand is what cost a factor of a quarter of a million in 0.9.1.
@@ -975,28 +976,34 @@ as a `clip_put`. So the window manager holds a string it never looked
 inside, which is the same division it already keeps with pixels, and a
 widget never has to know which keys a board happens to have.
 
-### The cap, and why it is visible
+### The bytes in a region, and who may read them
 
-A message is `MSG_BYTES`, which is 2048, and the text travels inside a
-serialised table - so a copy larger than about nineteen hundred bytes
-cannot cross in one piece. §7.4's rule in `design.md` says a *stream*
-belongs in shared memory and a one-shot payload is fine as a message; a
-copy is one-shot, so a message is the right shape and the cap is the honest
-edge of it.
+**What was copied is in a region, and the messages say where** (`docs/clipboard.md`
+C1, December 2026). A copy hands the window manager a region to copy
+*from*: it copies the bytes into one of its own with `sys.region_copy` and
+lets the copier's capability go, so nobody can change what was copied
+after copying it. A paste asks the size (`clip_size`), makes a region that
+fits and hands it over (`clip_get`). The window manager holds a capability
+and a few numbers, never the bytes in its Lua, and one copy may hold text,
+a picture in gfx's pixels and files, laid out in the one region.
 
-**The cap is enforced in `wmproto`, on the way out, and that is not a
-detail.** A table too big to serialise makes `fs.send` *raise* in the
-caller: capping in the server would be too late by one process, and an
-application that copied a long report would die where it stood. The window
-manager keeps a bound of its own anyway, because a server does not get to
-assume its callers are the library.
+**This section said the opposite until then**: a copy was one-shot, so a
+message was the right shape, and its 1900 bytes were "the honest edge of
+it" - enforced in `wmproto` because a table too big to serialise raises in
+the caller, and shown by `ui.editor` moving the highlight back to the run
+that fitted. That was a cap from the transport's shape and never the
+machine's, and the rule against caps (*no hard limits*) is the one it
+broke: half a page of code was as much as a clipboard could hold. The
+shrinking highlight went with it.
 
-**And the truncation is shown rather than mentioned.** When more was
-selected than fits, `ui.editor` moves the highlight back to exactly the run
-that left. A selection is already a picture of a range of text, so
-shrinking it makes the limit something you can see, in the one place you
-were already looking - where a dialog saying "1900 of 4212 bytes" would be
-the same fact, later, and in the way.
+**A window reads the clipboard only on a paste a person made** (decision
+8): within a second of collecting a paste intent or a press, and it writes
+while it has the focus or in that second. A request names the windows its
+process has polled. A program that has to read with nobody there -
+`vncd`, the Linux window's bridge - declares `kosmos: needs clipboard` and
+is lent `/Running/wm/clipboard`, and can be pulsed when it changes. Every
+window is posted `{ type = "clipboard", kinds, sizes, serial }` at each
+copy, so Paste can be greyed from what it has already heard.
 
 ## 16.12 The desktop: icons where they are put, launchers, and pictures
 

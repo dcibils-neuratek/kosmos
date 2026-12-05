@@ -142,7 +142,11 @@ wmproto.banded = {}
 --
 wmproto.served = {}
 
+local remember
+
 function wmproto.poll(handle, wait_ticks)
+  if handle then remember(handle) end
+
   local reply = fs.send(wmproto.WM, {
     type = "poll",
     window = handle,
@@ -163,52 +167,203 @@ end
 --
 -- The clipboard.
 --
--- **One buffer, held by the window manager**, for the reason it holds the
--- screen: a clipboard is shared between programs that cannot reach each
--- other, so it belongs to the one process both of them already talk to.
--- No global name and no shared page - an application that was not given
--- `/Running/wm` has no clipboard, which is the right answer rather than a
--- missing feature.
+-- **Held by the window manager**, for the reason it holds the screen: a
+-- clipboard is shared between programs that cannot reach each other, so it
+-- belongs to the one process both of them already talk to. No global name
+-- and no shared page - an application that was not given `/Running/wm` has
+-- no clipboard, which is the right answer rather than a missing feature.
 --
--- **The cap is enforced here, on the way out, and that is not a detail.**
--- The text travels inside a message and `MSG_BYTES` is 2048, so a copy
--- larger than that does not arrive truncated - `fs.send` *raises*, and an
--- application that copied a long report dies where it stood. Capping in
--- the server would be too late by one process.
+-- **The bytes travel in a region** (`docs/clipboard.md` C1), whatever the
+-- size: a copy hands the window manager a region to copy from, and a paste
+-- asks the size, makes a region that fits and hands it over to be filled.
+-- There is no cap but the machine's - the message-shaped clipboard held
+-- 1900 bytes, because a message holds 2048.
 --
--- 1900 leaves room for the rest of the message. A table with two string
--- fields costs a tag and a length for each of the four items plus one
--- byte to open it and one to close, which is about thirty-five - so this
--- is comfortable rather than exact, and being exact would mean tying a
--- protocol constant to the serialiser's encoding.
+-- **A request names this process's windows**, every one it has polled, so
+-- the window manager can tell a paste a person made from a program in the
+-- background reading what was copied (`wm.lua`, *The clipboard.*).
+-- `wmproto.CLIPBOARD`, the door lent to `kosmos: needs clipboard`, is used
+-- when this process was lent it.
 --
--- `copy` returns how many bytes were actually taken, and how many were
--- not. Both, because a clipboard that silently holds half of what you
--- copied is worse than one that says so, and only the caller knows how to
--- say it: `ui.editor` shrinks the highlight to what fits, which is the
--- screen telling the truth without a word of prose.
+-- `copy(text)` and `paste()` are what they always were: text in, text out.
+-- `copy` says how many bytes were taken and that none were left behind -
+-- `#text, 0` - or nil and why. `paste` is "" when nothing is copied, and
+-- nil and why when the window manager would not let this process read.
 --
-wmproto.CLIP_MAX = 1900
+wmproto.CLIPBOARD = "/Running/wm/clipboard"
+
+local mine = {}                -- the handles this process has polled, newest last
+
+remember = function(handle)
+  for i = #mine, 1, -1 do
+    if mine[i] == handle then return end
+  end
+
+  mine[#mine + 1] = handle
+
+  if #mine > 32 then table.remove(mine, 1) end
+end
+
+-- Where a clipboard request goes: the lent door, or the window manager.
+local function clip_door()
+  -- Asked once: only the lent door answers `clip_door`, and without the
+  -- door the name falls to `/Running/wm`, which does not.
+  if wmproto.lent == nil then
+    local ok, r = pcall(fs.send, wmproto.CLIPBOARD, { type = "clip_door" })
+
+    wmproto.lent = ok and type(r) == "table" and r.door == true
+  end
+
+  return wmproto.lent and wmproto.CLIPBOARD or wmproto.WM
+end
+
+local function regions() return use("/Kosmos/Libraries/regions.lua") end
+
+--
+-- `copy_kinds{ text = "...", picture = surface, files = { paths } or "a\nb",
+-- cut = true }`: one copy holding each kind given, laid out in one region -
+-- the picture first, at the start of a page, as gfx's pixels; then the text;
+-- then the files, a path a line. The bytes taken, or nil and why.
+--
+function wmproto.copy_kinds(what)
+  local kinds, finish = {}, 0
+  local picture, pw, ph = what.picture, nil, nil
+
+  if picture then
+    pw, ph = picture:size()
+    kinds[#kinds + 1] = { kind = "picture", at = 0, bytes = pw * ph * 4, w = pw, h = ph }
+    finish = pw * ph * 4
+  end
+
+  local text = what.text ~= nil and tostring(what.text) or nil
+  local files = what.files
+
+  if type(files) == "table" then files = table.concat(files, "\n") end
+
+  if text then
+    kinds[#kinds + 1] = { kind = "text", at = finish, bytes = #text }
+    finish = finish + #text
+  end
+
+  if files then
+    files = tostring(files)
+    kinds[#kinds + 1] = { kind = "files", at = finish, bytes = #files, cut = what.cut == true }
+    finish = finish + #files
+  end
+
+  if #kinds == 0 then return nil, "nothing to copy" end
+
+  local R = regions()
+  local r, why = (picture and R.make or R.unmapped)(math.max(1, finish))
+
+  if not r then return nil, why end
+
+  if picture then
+    gfx.wrap{ at = r.at, w = pw, h = ph }:blit(picture, 0, 0, pw, ph, 0, 0)
+  end
+
+  if text and #text > 0 then sys.region_write(r.cap, kinds[picture and 2 or 1].at, text) end
+  if files and #files > 0 then sys.region_write(r.cap, kinds[#kinds].at, files) end
+
+  -- The capability goes with the message and is the window manager's from
+  -- there; this process's own is given back either way.
+  -- `fs.send` answers a refusal with nil and the window manager's why.
+  local ok, reply, why = pcall(fs.send, clip_door(),
+                               { type = "clip_put", kinds = kinds, windows = mine }, r.cap)
+
+  R.free(r)
+
+  if not ok then return nil, tostring(reply) end
+  if not reply then return nil, why or "the window manager did not answer" end
+
+  return reply.bytes
+end
 
 function wmproto.copy(text)
   text = tostring(text or "")
 
-  local taken = text:sub(1, wmproto.CLIP_MAX)
-  local r = fs.send(wmproto.WM, { type = "clip_put", text = taken })
+  local bytes, why = wmproto.copy_kinds{ text = text }
 
-  if not r or not r.ok then return nil end
+  if not bytes then return nil, why end
 
-  return r.bytes, #text - #taken
+  return #text, 0
 end
 
 --
--- What was last copied, or "" when nothing has been. Never nil on success,
--- so a caller can paste it without testing.
+-- What the clipboard holds now: `{ kinds = "text picture", sizes = { text =
+-- n, ... }, serial = n }`, the same as the `clipboard` event a window is
+-- posted when it changes. For a window that opened after the last copy.
 --
+function wmproto.clip_kinds()
+  local ok, reply = pcall(fs.send, clip_door(), { type = "clip_kinds" })
+
+  return ok and reply and reply.ok and reply or nil
+end
+
+--
+-- `paste_into(kind)`: a kind of what was copied. Text and files as a string,
+-- "" when there is none; a picture as `{ surface, region, w, h }`, its
+-- pixels in a region of this process's to free with `regions.free` when the
+-- surface is done with - or nil when there is none. Nil and why when the
+-- window manager would not let this process read.
+--
+function wmproto.paste_into(kind)
+  kind = kind or "text"
+
+  local R = regions()
+
+  -- Twice at most: a copy can land between the size and the bytes.
+  for _ = 1, 2 do
+    local ok, size, refused = pcall(fs.send, clip_door(), { type = "clip_size", kind = kind })
+
+    if not ok then return nil, tostring(size) end
+    if not size then return nil, refused or "the window manager did not answer" end
+
+    if not size.bytes then
+      if kind == "picture" then return nil end
+      return ""
+    end
+
+    local r, why = (kind == "picture" and R.make or R.unmapped)(math.max(1, size.bytes))
+
+    if not r then return nil, why end
+
+    local sent, got, failed = pcall(fs.send, clip_door(),
+                                    { type = "clip_get", kind = kind, windows = mine }, r.cap)
+
+    if not sent or not got then
+      R.free(r)
+
+      -- A copy landed between the size and the bytes: asked again.
+      if sent and tostring(failed):find("more than that region", 1, true) then goto again end
+
+      return nil, sent and (failed or "the window manager did not answer") or tostring(got)
+    end
+
+    if got.ok and kind == "picture" and got.bytes and got.bytes > 0 then
+      return { surface = gfx.wrap{ at = r.at, w = got.w, h = got.h },
+               region = r, w = got.w, h = got.h }
+    end
+
+    if got.ok then
+      local text = (got.bytes or 0) > 0 and sys.region_read(r.cap, 0, got.bytes) or ""
+
+      R.free(r)
+
+      if kind == "picture" then return nil end
+      return text, got.cut
+    end
+
+    R.free(r)
+
+    ::again::
+  end
+
+  return nil, "the clipboard kept changing"
+end
+
 function wmproto.paste()
-  local r = fs.send(wmproto.WM, { type = "clip_get" })
-  if not r or not r.ok then return nil end
-  return r.text or ""
+  return wmproto.paste_into("text")
 end
 
 --------------------------------------------------------------------------

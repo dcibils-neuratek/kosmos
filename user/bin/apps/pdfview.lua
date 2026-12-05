@@ -1514,10 +1514,9 @@ function act.copy()
 
   if text == "" then return end
 
-  local taken, left_out = wmproto.copy(text)
+  local taken = wmproto.copy(text)
 
-  said = taken and ((left_out or 0) > 0 and ("copied the first %d characters"):format(taken)
-                    or "copied") or "the clipboard did not take it"
+  said = taken and "copied" or "the clipboard did not take it"
   print(("pdfview: copied %d characters of %d: %q"):format(taken or 0, #text, text:sub(1, 80)))
 end
 
