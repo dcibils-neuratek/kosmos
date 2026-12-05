@@ -131,6 +131,7 @@ struct ws_scene_head {
     int32_t  cursor, cursor_x, cursor_y;
     int32_t  badge, badge_x, badge_y;
     int32_t  panel, panel_x, panel_y;
+    uint32_t panel_flags;       /* SC_GLASS: over the wallpaper's glass (A4c) */
 };
 
 struct ws_scene_window {

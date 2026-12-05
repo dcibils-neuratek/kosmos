@@ -39,6 +39,7 @@ return function(ctx)
 
   local TAB, LEFT, RIGHT, UP, DOWN, ESC, Q = 15, 105, 106, 103, 108, 1, 16
   local LIT = 0x2effffff
+  local GLASS_ALPHA = 0xb8
   -- The panel and its names are the look's `overlay`, dark and nearly
   -- opaque in every look (`switcher.html`, `theme.lua`), read as it is
   -- drawn, since a look can change while the window manager runs.
@@ -146,7 +147,16 @@ return function(ctx)
     end
 
     picture:fill(0, 0, w, h, 0)
-    picture:fill_round(0, 0, w, h, theme.overlay, px(22))
+
+    -- Over the wallpaper's glass (A4c), the drawing's 72 per cent -
+    -- `rgba(36,40,48,.72)` over `blur(18px)` - in the look's own colour;
+    -- with nothing behind it frosted, nearly opaque, as it always was.
+    local ground = theme.overlay
+
+    if OUT.panel_glass and OUT.panel_glass() then
+      ground = (GLASS_ALPHA << 24) | (ground & 0xffffff)
+    end
+    picture:fill_round(0, 0, w, h, ground, px(22))
 
     local x0 = (w - (#apps * cell + (#apps - 1) * gap)) // 2
 

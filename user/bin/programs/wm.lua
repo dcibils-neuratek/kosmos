@@ -2642,6 +2642,16 @@ end
 --
 OUT.want_live_glass = OUT.want_live_glass or false
 
+--
+-- **Whether the switcher's panel is over the wallpaper's glass** (A4c):
+-- a wallpaper with its glass made, under a look or a Transparency that is
+-- glass. Asked when the scene is described and by the switcher, which
+-- draws its panel lighter over glass, as `switcher.html` has it.
+--
+function OUT.panel_glass()
+  return (wallpaper and OUT.wall_glass and theme.glassy()) and true or false
+end
+
 function OUT.live_glass_radius()
   if not (OUT.want_live_glass and wallpaper and OUT.wall_glass and theme.glassy()) then
     return nil
@@ -2815,16 +2825,20 @@ function OUT.describe()
 
   if OUT.switcher then panel, panel_x, panel_y = OUT.switcher.picture() end
 
+  -- The switcher's panel over the wallpaper's glass, as a menu is, when
+  -- the look or the Transparency is glass (`docs/astra.md` A4c).
+  local panel_flags = (panel and OUT.panel_glass()) and 4096 or 0
+
   if o then
     scene:above(o.x, o.y, o.w, o.h, focused_colour(),
                 pic(alpha > 0 and osd.surface or nil), osd.x, osd.y, alpha,
                 pic(OUT.cursor_picture), PT.x, PT.y, pic(badge), bx, by,
-                pic(panel), panel_x, panel_y)
+                pic(panel), panel_x, panel_y, panel_flags)
   else
     scene:above(nil, 0, 0, 0, 0,
                 pic(alpha > 0 and osd.surface or nil), osd.x, osd.y, alpha,
                 pic(OUT.cursor_picture), PT.x, PT.y, pic(badge), bx, by,
-                pic(panel), panel_x, panel_y)
+                pic(panel), panel_x, panel_y, panel_flags)
   end
 end
 

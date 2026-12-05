@@ -1116,11 +1116,13 @@ scene or the window manager, which every application stands on.
    included. **A4b built in 0.12.268** (18.1173): a popup - the launcher pad, quick
    settings - is glass whenever the look or the Transparency is, its
    ground the tint as a menu's is, where an ordinary window is glass only
-   in a look whose windows are (`theme.glass_for`). **A4c left**: the
-   switcher, which the window manager draws in the scene's layer above
-   every window; that layer blends a picture and frosts nothing, so it
-   needs the scene (`scene.c`) to frost under its panel as it does under
-   a menu. *Test*: `tools/test_blur.c` (the SIMD blur against its scalar
+   in a look whose windows are (`theme.glass_for`). **A4c built in 0.12.269** (18.1174): the
+   switcher's panel, drawn in the scene's layer above every window, over
+   the wallpaper's glass - `panel_flags` in the scene and on the wire
+   (`windowproto.h`), and its ground at the drawing's 72 per cent there
+   and 94 where nothing behind it is frosted. **A4 is done.** Live glass
+   under the panel is not done: the scene widens damage to a window's and
+   a menu's reach, not the panel's. *Test*: `tools/test_blur.c` (the SIMD blur against its scalar
    reference, natively and through Rosetta), `x86-dock` reading a pixel of
    the dock as the blurred wallpaper's, tinted.
 5. **A5 - the minimise outline and window open and close** (4.4), with

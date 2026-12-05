@@ -48565,3 +48565,32 @@ Tiles on the panel stay solid, as `quicksettings.html` draws them. The
 harness `x86-quick` boots has no wallpaper, so no wallpaper's glass, and
 there the panel is opaque: without a glass to show, a popup shows its
 ground as it always did.
+
+## 18.1174 The switcher on glass (A4c)
+
+`astra.md` A4. The switcher is not a window: the window manager draws it
+as a picture the scene blends over every window (`scene:above`'s panel),
+and that layer frosted nothing. The panel has `panel_flags` now - in
+`struct scene`, in `ws_scene_head` on the wire, and read by the window
+server - and with `SC_GLASS` the scene lays the wallpaper's glass under
+it where it draws, unbent, as it does under a menu, before blending it.
+`OUT.panel_glass()` is the one question, asked when the scene is
+described and by the switcher, whose ground is the drawing's
+`rgba(36,40,48,.72)` - the look's overlay at 72 per cent - over glass,
+and its 94 per cent where nothing behind it is frosted. Live glass under
+the panel is left: `scene_widen` widens damage to a window's and a
+menu's reach, and the panel has none.
+
+`x86-glass` (21 checks) holds Super, presses Tab and reads a row of the
+panel's top padding against the roughest stretch of the same row beside
+it. With one application the panel is 140 wide, and a row of it over
+the frost spreads 4 - under the 8 the others are held to - so the
+switcher's check is a fiftieth of the wallpaper's roughness and any
+drift at all: the tree 0.1 and 4, the control (`panel_glass` false) 0.0
+and one colour. The margin is narrow, since a window lies behind the
+panel's middle and the control sees it at 6 per cent; it bites.
+`x86-switcher` and `x86-scene` pass as they did.
+
+The whole gate at 0.12.269: 192 of 195 in 1060 s; `x86-player`,
+`x86-film-load` (sound under the gate's load) and `arm-sandbox-linuxwin`
+(its key meter) failed and passed alone, in 148 s together.

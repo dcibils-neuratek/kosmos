@@ -19,7 +19,7 @@
  *                                                       flags 4096 is glass
  *   sc:above(outline x, y, w, h, colour | nil, osd, ox, oy, alpha | nil,
  *            cursor, cx, cy | nil, badge, bx, by | nil,
- *            panel, px, py | nil)                       over everything
+ *            panel, px, py[, flags] | nil)             over everything
  *   sc:compose(x, y, w, h)  -> pixels drawn             one damaged rectangle
  *   sc:wire(at, bytes, damage) -> true | false, need    for the window server
  *
@@ -470,6 +470,7 @@ static int l_scene_above(lua_State *L)
     sc->panel = opt_picture(L, 17, &sc->panel_slot);
     sc->panel_x = (long)luaL_optinteger(L, 18, 0);
     sc->panel_y = (long)luaL_optinteger(L, 19, 0);
+    sc->panel_flags = (unsigned)luaL_optinteger(L, 20, 0) & SC_GLASS;
 
     hold(L, UV_MISC, MISC_OSD, 7);
     hold(L, UV_MISC, MISC_CURSOR, 11);
@@ -604,6 +605,7 @@ static int l_scene_wire(lua_State *L)
     head->panel = (int32_t)sc->panel_slot;
     head->panel_x = (int32_t)sc->panel_x;
     head->panel_y = (int32_t)sc->panel_y;
+    head->panel_flags = sc->panel_flags;
 
     for (k = 0; k < sc->nwin; k++) {
         const struct sc_window *w = &sc->win[k];

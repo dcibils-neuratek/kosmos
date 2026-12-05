@@ -1391,6 +1391,13 @@ long scene_compose(struct scene *sc, long rx, long ry, long rw, long rh)
         long y1 = r.y + r.h < sc->panel_y + ph ? r.y + r.h : sc->panel_y + ph;
 
         if (x1 > x0 && y1 > y0) {
+            /* Glass where it draws, unbent: its corner is its own, and the
+             * lens is made for a window's. */
+            if ((sc->panel_flags & SC_GLASS) && sc->glass != NULL && sc->glass->pixels != NULL) {
+                struct rim_shape shape = { NULL, sc->panel_x, sc->panel_y, pw, ph };
+
+                glass_under(sc, sc->panel, sc->panel_x, sc->panel_y, &shape, x0, y0, x1, y1);
+            }
             blend_on(sc->back, sc->panel, x0 - sc->panel_x, y0 - sc->panel_y, x1 - x0, y1 - y0,
                      x0, y0, 255);
         }

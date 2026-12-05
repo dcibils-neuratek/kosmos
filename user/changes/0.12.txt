@@ -1,3 +1,6 @@
+0.12.269
+The app switcher: shows the wallpaper frosted behind it.
+
 0.12.268
 Quick Settings and the launcher: show the wallpaper frosted behind them, as menus and the dock do.
 

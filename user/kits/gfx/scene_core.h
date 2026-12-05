@@ -176,9 +176,13 @@ struct scene {
     long badge_x, badge_y;
 
     /* A panel over every window and under the pointer - the app switcher
-     * (`docs/switcher.html`) - blended by its own alpha. */
+     * (`docs/switcher.html`) - blended by its own alpha; with SC_GLASS in
+     * `panel_flags`, over the wallpaper's glass where it draws, as a menu
+     * is (`docs/astra.md` A4c). Never live: the damage is not widened to
+     * its reach, as `scene_widen` does for a window or a menu. */
     struct surface *panel;
     long panel_x, panel_y;
+    unsigned panel_flags;
 
     /* The pictures above, by slot, when described for the window server. */
     int wallpaper_slot, stamp_slot, osd_slot, cursor_slot, badge_slot, panel_slot;

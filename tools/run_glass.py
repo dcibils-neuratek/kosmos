@@ -55,7 +55,7 @@ sys.path.insert(0, HERE)
 
 import run_screenshot as R                                  # noqa: E402
 
-CHECKS = 20
+CHECKS = 21
 
 # **The glass look the desktop starts in**, written into a person's own
 # Themes folder (`themes.lua`) before the desktop starts. Night was the one
@@ -209,7 +209,7 @@ def roughness(at, x0, x1, y):
     return total / max(1, x1 - x0 - 1)
 
 
-def frosted(guest, what, row, x0, x1, inside_y, above_y, most, fails, beside=None):
+def frosted(guest, what, row, x0, x1, inside_y, above_y, most, fails, beside=None, least=8):
     """A surface's ground frosted: a row of it, clear of its words and
     icons, far smoother than a row of the wallpaper beside it - the blur's
     doing. Over the sharp wallpaper the tint alone would leave two thirds
@@ -237,7 +237,7 @@ def frosted(guest, what, row, x0, x1, inside_y, above_y, most, fails, beside=Non
     spread = max(max(p[c] for p in pixels) - min(p[c] for p in pixels) for c in range(3))
     print("frost: the %s %s; a row inside %.1f, the wallpaper beside %.1f; the row spreads %d"
           % (what, row, inside, above, spread))
-    if not (above > 3 and inside < most * above and spread >= 8):
+    if not (above > 3 and inside < most * above and spread >= least):
         fails.append("the %s's ground is not frosted: a row inside it changes %.1f a pixel and "
                      "spreads %d end to end, the wallpaper beside it %.1f"
                      % (what, inside, spread, above))
@@ -513,6 +513,58 @@ def quick_frosted(guest, session, fails, what="quick"):
     return said
 
 
+def switcher_frosted(guest, fails):
+    """The switcher (A4c), Super+Tab held: a row of its panel in the
+    padding above its icons, held to the roughest of three stretches of the
+    same row elsewhere. It is drawn in the scene's layer above every window
+    rather than as a window, so its glass is the scene's own."""
+    def keys(down, *names):
+        guest._qmp("input-send-event", {"events": [
+            {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": n}}}
+            for n in names]})
+        time.sleep(0.25)
+
+    guest.mouse_to(200, 200)
+    mark = len(guest.seen)
+    keys(True, "meta_l")
+    keys(True, "tab")
+    keys(False, "tab")
+    at = line(guest, r"wm: switcher at (-?\d+),(-?\d+) (\d+)x(\d+)", mark, 20)
+    said = None
+    if not at:
+        fails.append("the switcher never showed")
+    else:
+        x, y, w, h = (int(at.group(i)) for i in range(1, 5))
+        time.sleep(1.5)
+        shot = guest.screendump()
+        head = shot.split(b"\n", 3)
+        sw_ = int(head[1].split()[0])
+        data = head[3]
+
+        def at_(px, py):
+            o = (py * sw_ + px) * 3
+            return tuple(data[o:o + 3])
+
+        row = y + 6
+        span = w - 60
+        places = [(40, 40 + span), (sw_ - 40 - span, sw_ - 40),
+                  (sw_ // 2 - span // 2, sw_ // 2 + span // 2)]
+        places = [p for p in places if p[1] <= x or p[0] >= x + w] or places
+        beside = max(places, key=lambda p: roughness(at_, p[0], p[1], row))
+        # A fiftieth of the wallpaper's roughness, and any drift at all: the
+        # panel at its nearly opaque 94 per cent over the sharp wallpaper
+        # leaves about 3 of 50 (the control, popups' glass taken away),
+        # and over the glass at 72 per cent about 0.1; it is too narrow
+        # with one application for the spread of 8 the others are held to.
+        said = frosted(guest, "switcher", "at %d,%d %dx%d" % (x, y, w, h),
+                       x + 30, x + w - 30, row, row, 0.02, fails, beside=beside, least=1)
+    keys(True, "esc")
+    keys(False, "esc")
+    keys(False, "meta_l")
+    time.sleep(1)
+    return said
+
+
 # **Live glass** (LG6): About moved so that its lower part is under the
 # dock, over Telnet once every other check has looked at it.
 LIVE_MOVE = r'''
@@ -730,6 +782,7 @@ def run(fails):
         import run_servers as S
         session = S.connect(telnet)
         quick_frosted(guest, session, fails)
+        switcher_frosted(guest, fails)
         # And under Endeavour, a look whose windows keep their ground, given
         # the wallpaper's glass by the default Transparency: a popup is glass
         # there too, where a window is not (A4b).
@@ -807,7 +860,7 @@ def main():
     print("PASS: %d checks on the wallpaper's glass (the desktop in a glass look of a person's own, its "
           "wallpaper placed; the glass made the picture's size, three passes "
           "at the look's reach; given back for Endeavour and made again for "
-          "the glass look; the dock, a banner, a window, a menu and quick settings frosted; a window's rim lit from the upper left, warm in front; live glass over About under the dock, and the same blur over the wallpaper; nothing stopped)." % CHECKS)
+          "the glass look; the dock, a banner, a window, a menu, quick settings and the switcher frosted; a window's rim lit from the upper left, warm in front; live glass over About under the dock, and the same blur over the wallpaper; nothing stopped)." % CHECKS)
     return 0
 
 
