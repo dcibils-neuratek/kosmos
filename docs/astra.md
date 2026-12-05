@@ -1113,8 +1113,14 @@ scene or the window manager, which every application stands on.
    default - a look with none of its own given the window's colour at the
    dock glass's alpha, its windows keeping their ground, as Starlight's
    glass is. *Tinted* means nothing blurred in any look, Starlight's
-   included. **A4b next**: the switcher, the launcher pad and quick
-   settings, which are popups and know no glass yet. *Test*: `tools/test_blur.c` (the SIMD blur against its scalar
+   included. **A4b built in 0.12.268** (18.1173): a popup - the launcher pad, quick
+   settings - is glass whenever the look or the Transparency is, its
+   ground the tint as a menu's is, where an ordinary window is glass only
+   in a look whose windows are (`theme.glass_for`). **A4c left**: the
+   switcher, which the window manager draws in the scene's layer above
+   every window; that layer blends a picture and frosts nothing, so it
+   needs the scene (`scene.c`) to frost under its panel as it does under
+   a menu. *Test*: `tools/test_blur.c` (the SIMD blur against its scalar
    reference, natively and through Rosetta), `x86-dock` reading a pixel of
    the dock as the blurred wallpaper's, tinted.
 5. **A5 - the minimise outline and window open and close** (4.4), with

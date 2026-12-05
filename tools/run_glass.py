@@ -55,7 +55,7 @@ sys.path.insert(0, HERE)
 
 import run_screenshot as R                                  # noqa: E402
 
-CHECKS = 18
+CHECKS = 20
 
 # **The glass look the desktop starts in**, written into a person's own
 # Themes folder (`themes.lua`) before the desktop starts. Night was the one
@@ -463,6 +463,56 @@ def banner_frosted(guest, at, fails):
                    y + h + 8, 0.1, fails)
 
 
+# A look put in force over Telnet, by name: `endeavour`, or `glass`, the
+# person's own look this suite wears.
+WEAR = r'''
+local theme = use("/Kosmos/Libraries/theme.lua")
+local look, c = theme.read(use("/Kosmos/Libraries/themes.lua")[args], "dark"), {}
+for _, k in ipairs(theme.tokens) do c[k] = look[k] end
+print("WORN", args, fs.send("/Running/wm", { type = "theme", palette = c }).ok)
+'''
+
+
+def quick_frosted(guest, session, fails, what="quick"):
+    """Quick settings (A4b), a popup: opened, and a row of its panel under
+    its last row of tiles held to the roughest of three stretches of
+    the same row elsewhere - the wallpaper, wherever no window covers it.
+    A popup is glass whenever the look is, its windows' or not."""
+    mark = len(guest.seen)
+    run_script(guest, session, "quick",
+               'fs.send("/Running/wm", { type = "launch", program = "/Kosmos/Apps/quick.lua" })\n')
+    at = line(guest, r"quick: open at (\d+),(\d+) (\d+)x(\d+)", mark, 30)
+    if not at:
+        fails.append("quick settings never opened")
+        return None
+    x, y, w, h = (int(at.group(i)) for i in range(1, 5))
+    time.sleep(2)
+    shot = guest.screendump()
+    head = shot.split(b"\n", 3)
+    sw_ = int(head[1].split()[0])
+    data = head[3]
+
+    def at_(px, py):
+        o = (py * sw_ + px) * 3
+        return tuple(data[o:o + 3])
+
+    # In the padding under its last tiles: its top lies under the banner
+    # this suite leaves at the right (1496,34 416x91 against 1532,38), whose
+    # own glass a row there measured - the control with popups not glass
+    # passed it.
+    row = y + h - 5
+    span = w - 40
+    places = [(sw_ // 2 - span // 2, sw_ // 2 + span // 2),
+              (sw_ // 4 - span // 2, sw_ // 4 + span // 2),
+              (max(0, x - span - 60), x - 60)]
+    beside = max(places, key=lambda p: roughness(at_, p[0], p[1], row))
+    said = frosted(guest, what, "at %d,%d %dx%d" % (x, y, w, h),
+                   x + 20, x + w - 20, row, row, 0.4, fails, beside=beside)
+    guest.sendkey("esc")
+    time.sleep(1)
+    return said
+
+
 # **Live glass** (LG6): About moved so that its lower part is under the
 # dock, over Telnet once every other check has looked at it.
 LIVE_MOVE = r'''
@@ -679,6 +729,16 @@ def run(fails):
         focus_damage(guest, fails)
         import run_servers as S
         session = S.connect(telnet)
+        quick_frosted(guest, session, fails)
+        # And under Endeavour, a look whose windows keep their ground, given
+        # the wallpaper's glass by the default Transparency: a popup is glass
+        # there too, where a window is not (A4b).
+        session.put(WEAR.encode(), "/Temporary/wear.lua")
+        session.run("/Temporary/wear.lua endeavour")
+        time.sleep(2)
+        quick_frosted(guest, session, fails, "quick under Endeavour")
+        session.run("/Temporary/wear.lua glass")
+        time.sleep(2)
         live_glass(guest, session, last or dockat, fails)
         guest._read_available()
         seen = guest.seen[mark:]
@@ -747,7 +807,7 @@ def main():
     print("PASS: %d checks on the wallpaper's glass (the desktop in a glass look of a person's own, its "
           "wallpaper placed; the glass made the picture's size, three passes "
           "at the look's reach; given back for Endeavour and made again for "
-          "the glass look; the dock, a banner, a window and a menu frosted; a window's rim lit from the upper left, warm in front; live glass over About under the dock, and the same blur over the wallpaper; nothing stopped)." % CHECKS)
+          "the glass look; the dock, a banner, a window, a menu and quick settings frosted; a window's rim lit from the upper left, warm in front; live glass over About under the dock, and the same blur over the wallpaper; nothing stopped)." % CHECKS)
     return 0
 
 

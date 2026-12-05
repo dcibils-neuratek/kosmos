@@ -48532,3 +48532,36 @@ Endeavour under Tinted, so the glass is given back, and to its glass
 look under the default, so it is made again; its swap script had to be
 shortened, since it is typed as one console line of at most 1024
 characters, and one past that never ran and the suite waited for ever.
+
+## 18.1173 Popups on glass (A4b)
+
+`astra.md` A4. A popup - the launcher pad over the dock, quick settings
+under the strip - is a floating surface, glanced at as a menu is, so it
+is glass whenever the look or Appearance's Transparency is: Starlight's
+glass and a look given the wallpaper's both, where an ordinary window
+stays its own ground. `theme.glass_for(popup)` is the one question; the
+kit asks it for the ground, the popup's being the tint at its own alpha
+as a menu's is, and the window manager for the frost and the rim's
+damage. The kit's window now keeps `popup`, which it had only sent.
+
+`x86-glass` (20 checks) opens quick settings over Telnet and holds a row
+of its panel under the last tiles to the roughest of three stretches of
+the same row elsewhere, in its own glass look and again under Endeavour,
+whose windows keep their ground. It took three tries to make it honest.
+The first row chosen, 5 under the panel's top, lay under the banner the
+suite leaves at the right (1496,34 416x91 against the panel's 1532,38)
+and measured the banner's glass: it passed, and so did the control with
+popups made not glass. Moved to the bottom padding, the control failed
+both - and so did the tree, the gate found: quick settings and the
+launcher pad filled their ground with `theme.window`, a number, which
+the kit cannot answer with the glass. They fill `"window"` now, by name,
+and the launcher pad's sections and foot take the kit's `"panel"` on
+glass. The tree passes both, 0.3 and 0.2 against the wallpaper's 37.4;
+the control reads 0.0 and one colour end to end, an opaque panel. Before
+this, quick settings had not been glass under a look with glass windows
+either.
+
+Tiles on the panel stay solid, as `quicksettings.html` draws them. The
+harness `x86-quick` boots has no wallpaper, so no wallpaper's glass, and
+there the panel is opaque: without a glass to show, a popup shows its
+ground as it always did.

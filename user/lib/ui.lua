@@ -10410,6 +10410,8 @@ function ui.window(spec)
     background = spec.background,
     glassable = (draws_itself and spec.background == nil and not spec.strip
                  and not spec.tip and not spec.banner) or nil,
+    -- A popup's ground is glass where a window's would not be (A4b).
+    popup = spec.popup or nil,
 
     -- Whether its header is its title bar, and the room the three take in
     -- it (`window:place_lights`).
@@ -13215,8 +13217,14 @@ function window:paint()
     local g = new_gc()
     g.cw, g.ch = self.frame.w, self.frame.h
 
-    -- Glass when the window manager was told it may be and the look is.
-    glass_ground = self.glassable and theme.glass_window() and theme.glass_ground() or nil
+    -- Glass when the window manager was told it may be and the look is: a
+    -- popup the tint at its own alpha, as a menu is; a window the quieter
+    -- ground it is read on (`theme.glass_for`, `theme.glass_ground`).
+    if self.glassable and theme.glass_for(self.popup) then
+      glass_ground = self.popup and theme.glass_tint or theme.glass_ground()
+    else
+      glass_ground = nil
+    end
 
     if self.background ~= false then
       g.ops[#g.ops + 1] = { op = "fill", x = 0, y = 0,

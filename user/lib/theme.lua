@@ -913,6 +913,19 @@ function theme.glass_window()
 end
 
 --
+-- **Whether a window the kit draws is glass** (A4b): a popup - the
+-- launcher pad, quick settings - is a floating surface, glanced at as a
+-- menu is, so it is glass whenever the look or Appearance's Transparency
+-- is, Starlight's and a look given the wallpaper's glass included; an
+-- ordinary window only where the look's windows are glass. One question,
+-- asked by the kit for the ground and by the window manager for the frost.
+--
+function theme.glass_for(popup)
+  if popup then return theme.glassy() end
+  return theme.glass_window()
+end
+
+--
 -- **A window's glass**: the tint, its alpha taken halfway to opaque. The
 -- dock, a banner and a menu are glanced at; a window is read, for minutes,
 -- and its dimmer words over a vivid wallpaper at the dock's 40% were

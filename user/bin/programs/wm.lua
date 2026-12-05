@@ -2748,7 +2748,7 @@ function OUT.describe()
     -- picture is shown as it is" - not while it is stretched in a resize,
     -- or stale, or under a menu bar, when it is copied as any window is.
     --
-    if win.glassable and OUT.wall_glass and not win.blend and theme.glass_window() then
+    if win.glassable and OUT.wall_glass and not win.blend and theme.glass_for(win.popup) then
       flags = flags | 4096
     end
     if framed then flags = flags | 4 | 8 end
@@ -3325,7 +3325,7 @@ function OUT.damage_focus(win)
   -- The rim: four bands as deep as the lens's side, which is the corner
   -- and the bevel, so the corners' light is inside them. Not overlapping,
   -- so nothing in them is composed twice.
-  if win.glassable and OUT.wall_glass and theme.glass_window() then
+  if win.glassable and OUT.wall_glass and theme.glass_for(win.popup) then
     local side = math.min(OUT.corner + scale.px(theme.bevel or 0), w // 2, h // 2)
 
     add_damage(x, y, w, side)

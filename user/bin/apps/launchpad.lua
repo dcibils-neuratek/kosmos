@@ -287,7 +287,9 @@ local function grid_mode(ax, ay)
     local P = grid.PAD
     local face = theme.window
 
-    g:fill(0, 0, self.w, self.h, face)
+    -- The ground by name, so the kit answers it with the glass where the
+    -- pad is glass (A4b); the colours mixed from `face` below stay solid.
+    g:fill(0, 0, self.w, self.h, "window")
 
     -- The search: a pill, the glass, what was typed or what to type, and
     -- the caret where the next letter goes.
@@ -309,7 +311,8 @@ local function grid_mode(ax, ay)
     -- The sections: a column of their own, the chosen one lit with the
     -- accent's bar at its edge, and a rule under All. While something is
     -- typed the search is every application, and no section is lit.
-    local column = mix(face, 0xff000000, 55)
+    -- On glass, the kit's panel - the look's tint, as a glass sidebar is.
+    local column = theme.glass_for(true) and "panel" or mix(face, 0xff000000, 55)
     local lit = mix(face, 0xffffffff, 86)
     local RI = grid.ROW_IN
 

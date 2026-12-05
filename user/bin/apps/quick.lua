@@ -240,7 +240,9 @@ local root = ui.view{ x = 0, y = 0, w = W, h = H }
 local ver_text = "Kosmos " .. tostring((sys.build() or {}).version or "")
 
 function root:draw(g)
-  g:fill(0, 0, self.w, self.h, theme.window)
+  -- By name, so the kit answers it with the glass where the panel is
+  -- glass (`theme.glass_for`, A4b), and with the window's colour where not.
+  g:fill(0, 0, self.w, self.h, "window")
 
   -- The version, and the battery beside it on a machine with one.
   local ty = PAD + (BUTTON - gfx.height(ui.type("small"))) // 2
