@@ -452,35 +452,17 @@ local APPLY = {
     return fs.send("/Running/wm", { type = "theme", shadow = on })
   end,
 
-  live_glass = function(on)
-    return fs.send("/Running/wm", { type = "theme", live_glass = on })
-  end,
-
-  -- The dock in glass: the window manager frosts under it, the Deskbar
-  -- draws its pill as glass.
-  dock_glass = function(on)
-    local ok, why = fs.write("/Running/Deskbar/glass", tostring(on))
-
-    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
-
-    return fs.send("/Running/wm", { type = "theme", dock_glass = on })
+  -- Transparency (A4): the window manager works the glass out of it and
+  -- hands every window the palette, the Deskbar's pill among them.
+  transparency = function(kind)
+    return fs.send("/Running/wm", { type = "theme", transparency = kind })
   end,
 
   -- Where the bar is, and how wide the dock: told to the Deskbar, which
   -- starts itself again there. A machine with no Deskbar running keeps the
   -- setting all the same, for the next one to read.
-  -- The dock's transparency, told as the slider moves: the Deskbar draws its
-  -- pill again and starts nothing.
   dock_size = function(size)
     local ok, why = fs.write("/Running/Deskbar/size", tostring(size))
-
-    if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
-
-    return true
-  end,
-
-  dock_transparency = function(percent)
-    local ok, why = fs.write("/Running/Deskbar/transparency", tostring(percent))
 
     if not ok then print("preferences: the Deskbar was not told: " .. tostring(why)) end
 

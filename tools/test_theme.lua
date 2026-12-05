@@ -308,6 +308,64 @@ glass_windows = maybe
   check(theme.glass == "none", "a built-in palette after a glass look kept the glass")
 end
 
+-- 2c. Appearance's Transparency (`docs/astra.md` A4): a look with no glass
+-- of its own given the wallpaper's under `wallpaper` and `glass`, its own
+-- colour, its windows keeping their ground; `tinted` and `off` no glass at
+-- all, a glass look's included; a look applied after the
+-- choice worked out at it; a palette that carries the choice worn as it
+-- came; and a file from before A4 read as one of the four.
+do
+  local endeavour = theme.read(themes.endeavour, "dark")
+  local starlight = theme.read(themes.starlight, "dark")
+
+  theme.transparency = nil
+  theme.apply(endeavour)
+  check(not theme.glassy(), "Endeavour is glass with no Transparency said")
+
+  check(theme.transparent("wallpaper") == "wallpaper" and theme.glassy()
+        and theme.glass == "frosted" and theme.glass_windows == false
+        and theme.glass_blur == theme.GLASS_ANY_BLUR
+        and theme.glass_tint == (theme.GLASS_ANY_ALPHA << 24) | (endeavour.window & 0xffffff),
+        "wallpaper glass did not give Endeavour the wallpaper's glass in its window colour")
+  check(not theme.glass_window(), "wallpaper glass made Endeavour's windows glass")
+
+  theme.transparent("tinted")
+  check(not theme.glassy(), "tinted left Endeavour glass")
+
+  theme.transparent("off")
+  theme.apply(starlight)
+  check(not theme.glassy() and theme.transparency == "off",
+        "Starlight applied with Transparency off is still glass")
+
+  theme.transparent("tinted")
+  check(not theme.glassy(), "tinted left Starlight glass")
+
+  theme.transparent("wallpaper")
+  check(theme.glassy() and theme.glass_tint == starlight.glass_tint,
+        "wallpaper glass did not give Starlight its own glass back")
+
+  theme.transparent("glass")
+  check(theme.glass_tint == starlight.glass_tint and theme.glass_top == starlight.glass_top,
+        "glass did not keep Starlight's own glass")
+
+  local sent = theme.current()
+  check(sent.transparency == "glass", "the palette a window is handed does not carry the choice")
+
+  theme.transparent("off")
+  theme.apply(sent)
+  check(theme.glassy() and theme.transparency == "glass",
+        "a palette carrying the choice was worked out again rather than worn")
+
+  check(theme.transparency_of({}) == "wallpaper", "the default is not wallpaper glass")
+  check(theme.transparency_of({ live_glass = true }) == "glass", "live glass is not glass")
+  check(theme.transparency_of({ transparency = "tinted", live_glass = true }) == "tinted",
+        "the choice did not win over the switch it replaced")
+  check(theme.transparent("smoke") == "wallpaper", "an unknown choice is not the default")
+
+  theme.transparency = nil
+  theme.apply("dark")
+end
+
 -- 3. A face chosen for its weight is an exact face the image carries, not
 -- a prefix standing in for one. Plex, which this held value for value to
 -- `docs/plex.html`, went with the looks on 1 December 2026.

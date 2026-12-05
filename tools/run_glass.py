@@ -101,23 +101,20 @@ GLASS_LOOK = (
     "rim_front = #ffc878\n"
 )
 
+# Endeavour tinted, not glass (A4); the glass look on the default again.
+# No comments inside: it is typed as one line (`one_line`).
 SWAP = r'''
 local theme = use("/Kosmos/Libraries/theme.lua")
 local themes = use("/Kosmos/Libraries/themes.lua")
-
-local function send(name)
-  local look = theme.read(themes[name], "dark")
-  local colours = {}
-
-  for _, k in ipairs(theme.tokens) do colours[k] = look[k] end
-
-  local r = fs.send("/Running/wm", { type = "theme", palette = colours })
-
+local function send(name, t)
+  local look, c = theme.read(themes[name], "dark"), {}
+  for _, k in ipairs(theme.tokens) do c[k] = look[k] end
+  fs.send("/Running/wm", { type = "theme", transparency = t })
+  local r = fs.send("/Running/wm", { type = "theme", palette = c })
   print("GLASSSWAP " .. name .. " " .. tostring(r and r.ok))
 end
-
-send("endeavour")
-send("glass")
+send("endeavour", "tinted")
+send("glass", "wallpaper")
 '''
 
 # A banner, in a script of its own: the two in one typed line are past what
@@ -482,7 +479,7 @@ print("LIVEAT", m.x, m.y)
 '''
 
 LIVE_ON = r'''
-print("LIVEON", fs.send("/Running/wm", { type = "theme", live_glass = true }).ok)
+print("LIVEON", fs.send("/Running/wm", { type = "theme", transparency = "glass" }).ok)
 '''
 
 # Ten small moves of About under the dock with live glass on, under
@@ -502,7 +499,7 @@ for i = 1, 10 do
 end
 local p = S{ type = "profile" } or {}
 S{ type = "profile", on = false }
-S{ type = "theme", live_glass = false }
+S{ type = "theme", transparency = "wallpaper" }
 print("LIVEMOVES", p.px, p.frames)
 '''
 
@@ -573,7 +570,7 @@ def live_glass(guest, session, dockat, fails):
     before = screen_at(guest, "live-off")
     mark = len(guest.seen)
     run_script(guest, session, "liveon", LIVE_ON)
-    if not line(guest, r"wm: live glass on", mark, 30):
+    if not line(guest, r"wm: transparency glass", mark, 30):
         fails.append("live glass: the window manager never said it was on")
         return
     time.sleep(3)

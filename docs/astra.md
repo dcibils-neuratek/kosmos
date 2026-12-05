@@ -985,7 +985,11 @@ affordable. Where there is no GPU (QEMU, the Pi until it has one), G1 or G2.
 
 **Off switch**: Appearance's *Transparency* becomes four choices - Off
 (opaque), Tinted (today's), Wallpaper glass (G1, default), Glass (G2) -
-and the dock's own percentage folds into it.
+and the dock's own percentage folds into it. **Built in 0.12.267** (A4a):
+Tinted is the dock's old 25 per cent and nothing blurred, in every look;
+the dock's slider, its glass switch of 1 December and *Blur behind menus
+and dock* went into the one choice, and a file that had live glass on
+reads as Glass.
 
 **Recommended**: G1 now and as the default; G2 after, behind the choice,
 the default where it measures under budget; G3 with 7d.
@@ -1103,7 +1107,14 @@ scene or the window manager, which every application stands on.
    pass, the gallery shot.
 4. **A4 - wallpaper glass (G1)** for the strip, dock, menus, banners, the
    switcher and the launcher pad; Appearance's *Transparency* as four
-   choices. *Test*: `tools/test_blur.c` (the SIMD blur against its scalar
+   choices. **A4a built in 0.12.267** (`testing.md` 18.1172): the four
+   choices, carried in the palette as `transparency`, and the strip, the
+   dock, menus and banners on the wallpaper's glass in every look by
+   default - a look with none of its own given the window's colour at the
+   dock glass's alpha, its windows keeping their ground, as Starlight's
+   glass is. *Tinted* means nothing blurred in any look, Starlight's
+   included. **A4b next**: the switcher, the launcher pad and quick
+   settings, which are popups and know no glass yet. *Test*: `tools/test_blur.c` (the SIMD blur against its scalar
    reference, natively and through Rosetta), `x86-dock` reading a pixel of
    the dock as the blurred wallpaper's, tinted.
 5. **A5 - the minimise outline and window open and close** (4.4), with

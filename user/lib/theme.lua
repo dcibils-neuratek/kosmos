@@ -356,6 +356,16 @@ theme.tokens = {
   --
   "glass", "glass_tint", "glass_blur", "bevel", "refraction", "split",
   "specular", "rim_front", "glass_top", "glass_bottom", "grain", "horizon", "glass_windows",
+
+  --
+  -- **`transparency`: Appearance's choice, carried with the palette**
+  -- (`docs/astra.md` A4, section 4.3): `off`, `tinted`, `wallpaper` or
+  -- `glass`. The window manager holds it and works the glass keys above
+  -- out of it (`theme.transparent`); every window is handed both in the
+  -- palette, so one that draws a surface - the dock's pill - knows which
+  -- of the four it is drawing without reading a preference of its own.
+  --
+  "transparency",
 }
 
 -- What a look that is not glass has, and what each glass number may be.
@@ -369,6 +379,40 @@ theme.GLASS_POINTS_MOST = 64
 local GLASS_POINTS = { glass_blur = true, bevel = true }
 local GLASS_PERCENT = { refraction = true, split = true, specular = true }
 theme.GRAIN_MOST = 32
+
+--
+-- **Appearance's Transparency, four choices** (`docs/astra.md` A4): `off`,
+-- every surface opaque, a glass look's too - the *Reduce transparency* of
+-- L8; `tinted`, the floating surfaces their own colour at a fixed alpha
+-- and nothing blurred, a glass look's included - the dock as its slider
+-- had it before A4;
+-- `wallpaper`, the default, the wallpaper's blur under the strip, the
+-- dock, menus and banners in every look; `glass`, what is really behind
+-- them, blurred (live glass, LG6). In this order in Appearance.
+--
+theme.TRANSPARENCY = { "off", "tinted", "wallpaper", "glass" }
+theme.TRANSPARENCY_DEFAULT = "wallpaper"
+
+local TRANSPARENCY_KNOWN = { off = true, tinted = true, wallpaper = true, glass = true }
+
+-- What `/Home/Preferences/appearance` says, as one of the four. A file
+-- from before A4 said it in two switches, and says the same here: live
+-- glass is `glass`, and anything else the default.
+function theme.transparency_of(saved)
+  saved = type(saved) == "table" and saved or {}
+  if TRANSPARENCY_KNOWN[saved.transparency] then return saved.transparency end
+  if saved.live_glass == true then return "glass" end
+  return theme.TRANSPARENCY_DEFAULT
+end
+
+--
+-- **A look with no glass of its own, given the wallpaper's**: the window's
+-- colour at the alpha the dock's glass switch used (1 December 2026), the
+-- frost at Night's reach, and the windows keeping their ground - what
+-- Starlight's glass does, for any look.
+--
+theme.GLASS_ANY_ALPHA = 0x8c
+theme.GLASS_ANY_BLUR = 24
 
 -- What `corner` and `shadow` are when nothing names them, and the most a
 -- desktop's shadow may be: past that a window is a capsule.
@@ -793,6 +837,16 @@ function theme.apply(palette)
     if palette[k] == nil then theme[k] = v end
   end
 
+  -- A look's own glass, kept, and Appearance's Transparency over it. A
+  -- palette that carries `transparency` is one the window manager worked
+  -- out already (`theme.transparent`) and is worn as it came; a look read
+  -- from a file is worked out here, at the choice in force.
+  theme.own_glass = {}
+  for k in pairs(theme.GLASS_NONE) do theme.own_glass[k] = theme[k] end
+  if palette.transparency == nil and theme.transparency then
+    theme.transparent(theme.transparency)
+  end
+
   -- **`panel`: the quiet ground beside or below a window's page** - a
   -- sidebar, a foot - derived, never named: 330 thousandths from `window`
   -- to `line_soft`, as `docs/preferences.html` draws it (`theme.mix`).
@@ -808,6 +862,35 @@ function theme.apply(palette)
   theme.metrics.shadow = theme.shadow
 
   return theme
+end
+
+--
+-- **Appearance's Transparency put in force** (A4): the glass keys worked
+-- out from the look's own (`theme.own_glass`) and the choice. Called by
+-- the window manager, which hands the result to every window.
+--
+function theme.transparent(kind)
+  if not TRANSPARENCY_KNOWN[kind] then kind = theme.TRANSPARENCY_DEFAULT end
+  theme.transparency = kind
+
+  local own = theme.own_glass or theme.GLASS_NONE
+
+  for k in pairs(theme.GLASS_NONE) do
+    local v = own[k]
+    if v == nil then v = theme.GLASS_NONE[k] end
+    theme[k] = v
+  end
+
+  if kind == "off" or kind == "tinted" then
+    for k, v in pairs(theme.GLASS_NONE) do theme[k] = v end
+  elseif not theme.glassy() then
+    theme.glass = "frosted"
+    theme.glass_tint = (theme.GLASS_ANY_ALPHA << 24) | ((theme.window or 0) & 0xffffff)
+    theme.glass_blur = theme.GLASS_ANY_BLUR
+    theme.glass_windows = false
+  end
+
+  return kind
 end
 
 --

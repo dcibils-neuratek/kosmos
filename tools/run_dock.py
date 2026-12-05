@@ -168,13 +168,8 @@ BEHIND = ('local r = use("/Kosmos/Libraries/wmproto.lua").windows()\n'
           'end\n')
 FOLLOW = ('local on = args == "on"\n'
           'fs.send("/Running/wm", { type = "keys", focus_follows = on, focus_delay_ms = 250 })\n')
-# Waits for the value rather than reading once: Preferences writes the file
-# just after it has told the Deskbar, and a read in that instant found the
-# change shown and not yet kept - 3 runs in 5 on 12 October.
-CLEAR = ('local f\n'
-         'for _ = 1, 40 do f = fs.read("/Home/Preferences/appearance") '
-         'if type(f) == "table" and f.dock_transparency then break end sys.sleep(25) end\n'
-         'print("CLEAR " .. tostring(type(f) == "table" and f.dock_transparency))\n')
+# Appearance's Transparency (A4), as Preferences tells it.
+CLEAR = ('print("CLEAR", fs.send("/Running/wm", { type = "theme", transparency = args }).ok)\n')
 
 
 def room(session):
@@ -316,7 +311,7 @@ def main():
         # **The later half's own start** (`--part 2`): the Kosmos button's
         # colour unlit, which the whole width finds its button by - taken
         # by the first half in 3, after the pointer has left the dock and
-        # the transparency is back at its 25.
+        # the Transparency is back at its default, wallpaper glass.
         if part == 2:
             guest.mouse_to(*R._to_tablet(width // 2, height // 3, width, height))
             time.sleep(2)
@@ -479,10 +474,10 @@ def main():
                 time.sleep(1)
 
             # ---- 2d: how much shows through the dock ----
-            # Diego, 4 October: a slider from 100% to 0%, 25% unless said, and
-            # the icons as they are. The pill sampled in its end's padding and an
-            # icon at its middle, at 0, 100 and 25; then the slider in
-            # Preferences pressed at its middle.
+            # Appearance's Transparency (`docs/astra.md` A4): the pill sampled
+            # in its end's padding and an icon at its middle, opaque, tinted
+            # and over the wallpaper's glass - three different pills, one
+            # icon. It replaced the dock's own slider (Diego, 4 October).
             #
             # Nothing but the desktop behind the pill (`BEHIND`) - closed
             # first, since a running application's cell going makes the dock
@@ -497,15 +492,15 @@ def main():
             guest.mouse_to(*R._to_tablet(width // 2, height // 3, width, height))
             time.sleep(1)
 
-            def dock_at(percent):
+            def dock_at(kind):
                 mark_ = len(guest.seen)
-                session.run("setprop /Running/Deskbar/transparency %d" % percent)
-                heard = maybe("deskbar: the dock %d%% transparent" % percent, "the transparency", mark_)
-                time.sleep(1)
+                session.run("/Temporary/clear.lua %s" % kind)
+                heard = maybe("wm: transparency %s" % kind, "the transparency", mark_)
+                time.sleep(1.5)
                 shot_ = guest.screendump()
 
                 if os.environ.get("KOSMOS_DOCK_SHOTS"):
-                    with open(os.path.join(ROOT, "build", "dock", "clear-%d.ppm" % percent), "wb") as f_:
+                    with open(os.path.join(ROOT, "build", "dock", "clear-%s.ppm" % kind), "wb") as f_:
                         f_.write(shot_)
 
                 _, _, at_ = R.pixel_reader(shot_)
@@ -513,49 +508,13 @@ def main():
                 icon = at_(dx + cell[0] + cell[1] // 2, dy + dh // 2) if cell else None
                 return heard is not None, pill, icon
 
-            said["clear 0"] = dock_at(0)
-            said["clear 100"] = dock_at(100)
-            said["clear 25"] = dock_at(25)
+            said["clear off"] = dock_at("off")
+            said["clear tinted"] = dock_at("tinted")
+            said["clear wallpaper"] = dock_at("wallpaper")
 
             mark = len(guest.seen)
             session.run("/Temporary/prefs.lua")
             prefs = maybe("wm: window Preferences at ", "Preferences", mark)
-            slider = maybe("preferences slider: dock_transparency at ", "the slider", mark)
-            p_ = re.match(r"(\d+),(\d+)", prefs or "")
-            s_ = re.match(r"(\d+),(\d+), (\d+) wide", slider or "")
-            ph_ = re.search(r" \d+x(\d+)", prefs or "")
-
-            # **Scrolled to it when it is below the window's foot**: since 1
-            # December the Dock rows are a group of their own after the
-            # wallpapers, and the page is taller than the window. The wheel
-            # over the page, a notch at a time, until the slider is placed
-            # inside the window, which every rebuild says again.
-            if p_ and s_ and ph_:
-                guest.mouse_to(*R._to_tablet(int(p_.group(1)) + 400, int(p_.group(2)) + 300,
-                                             width, height))
-                time.sleep(0.4)
-
-                for _ in range(16):
-                    if int(s_.group(2)) <= int(ph_.group(1)) - 60:
-                        break
-
-                    mark = len(guest.seen)
-                    guest.mouse_button(True, "wheel-down")
-                    time.sleep(0.05)
-                    guest.mouse_button(False, "wheel-down")
-                    moved_ = maybe("preferences slider: dock_transparency at ", "the page scrolled", mark, 10)
-                    s_ = re.match(r"(\d+),(\d+), (\d+) wide", moved_ or "") or s_
-
-                    if not moved_:
-                        break
-
-            if p_ and s_:
-                time.sleep(1)
-                mark = len(guest.seen)
-                click(int(p_.group(1)) + int(s_.group(1)) + int(s_.group(3)) // 2,
-                      int(p_.group(2)) + int(s_.group(2)), width, height)
-                said["slid"] = maybe("deskbar: the dock ", "the slider pressed", mark)
-                said["slid kept"] = session.run("/Temporary/clear.lua").decode(errors="replace")
 
             # **Preferences made taller by its grip** (Diego, 8 October: "when
             # resizing the preferences app it breaks the layout"): its page and
@@ -1292,28 +1251,17 @@ def main():
                          % (said.get("super grid"), said.get("super closed")))
 
         # ---- 2d ----
-        c0, c100, c25 = said.get("clear 0"), said.get("clear 100"), said.get("clear 25")
+        c0, ct, cw = said.get("clear off"), said.get("clear tinted"), said.get("clear wallpaper")
 
-        if not (c0 and c100 and c25 and c0[0] and c100[0] and c25[0]):
-            fails.append("the dock's transparency was not taken as it was set: %r"
-                         % ((c0, c100, c25),))
-        elif not (c0[1] != c25[1] != c100[1] and c0[1] != c100[1]):
-            fails.append("the dock's pill did not change with its transparency - 0, 25, "
-                         "100: %r %r %r" % (c0[1], c25[1], c100[1]))
-        elif not (c0[2] is not None and c0[2] == c100[2] == c25[2]):
-            fails.append("the dock's icon changed with the pill's transparency: %r %r %r"
-                         % (c0[2], c25[2], c100[2]))
-
-        # Pressed at its middle, the slider says about half - a pixel either
-        # side of the middle is a percent - and the file keeps what it says.
-        slid = re.match(r"(\d+)% transparent", said.get("slid") or "")
-        kept = re.search(r"CLEAR (\d+)", said.get("slid kept") or "")
-
-        if not (slid and kept and 45 <= int(slid.group(1)) <= 55
-                and kept.group(1) == slid.group(1)):
-            fails.append("the slider in Preferences, pressed at its middle, did not make "
-                         "the dock about half transparent and keep it: %r"
-                         % ((said.get("slid"), said.get("slid kept")),))
+        if not (c0 and ct and cw and c0[0] and ct[0] and cw[0]):
+            fails.append("the window manager did not take Appearance's Transparency: %r"
+                         % ((c0, ct, cw),))
+        elif not (c0[1] != ct[1] != cw[1] and c0[1] != cw[1]):
+            fails.append("the dock's pill did not change with the Transparency - off, tinted, "
+                         "wallpaper glass: %r %r %r" % (c0[1], ct[1], cw[1]))
+        elif not (c0[2] is not None and c0[2] == ct[2] == cw[2]):
+            fails.append("the dock's icon changed with the Transparency: %r %r %r"
+                         % (c0[2], ct[2], cw[2]))
 
         if said.get("follows on") is None or (said.get("followed") or "").strip() != "Calculator":
             fails.append("with focus following the pointer, resting on the Calculator behind the "

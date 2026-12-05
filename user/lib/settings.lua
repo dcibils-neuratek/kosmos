@@ -238,32 +238,11 @@ settings.ITEMS = {
         choices = { { "floating", "Floating" }, { "whole", "Whole width" } } },
 
   --
-  -- **How much shows through the dock** (Diego, 4 October: "a slider from
-  -- 100% to 0% for the dock bar", 25% unless said); its icons stay as they
-  -- are. Told to the Deskbar as it moves (`preferences.lua`).
-  --
-  item{ category = "appearance", group = "Dock",
-        label = "Transparency",
-        kind = "percent", file = settings.APPEARANCE, key = "dock_transparency",
-        default = 25 },
-
-  --
   -- **How much the dock's icons grow under the pointer** (Diego, 8
   -- November: "a setting in preferences that allow to magnify between off
   -- and large (a slider)"): 0 not at all, 100 twice their size. Told to the
   -- Deskbar as it moves (`preferences.lua`).
   --
-  --
-  -- **The dock in glass under any look** (Diego, 1 December 2026: "can we
-  -- add an option for the dock bar to have the glass effect we worked
-  -- on?"): the wallpaper frosted under the dock's pill. Night is glass
-  -- already. Told to the window manager and the Deskbar at once.
-  --
-  item{ category = "appearance", group = "Dock",
-        label = "Glass",
-        kind = "switch", file = settings.APPEARANCE, key = "dock_glass",
-        default = false },
-
   item{ category = "appearance", group = "Dock",
         label = "Magnification",
         kind = "percent", file = settings.APPEARANCE, key = "dock_magnify",
@@ -314,17 +293,21 @@ settings.ITEMS = {
         default = false },
 
   --
-  -- **Live glass** (Liquid Glass LG6, `docs/astra.md` L7): under a glass
-  -- look, the dock, banners and menus blur what is really under them -
-  -- windows included - rather than the wallpaper alone. Off by default
-  -- until `frames` says a machine has room for it; told to the window
-  -- manager at once.
+  -- **Transparency, four choices** (`docs/astra.md` A4, section 4.3): the
+  -- strip, the dock, menus and banners opaque, tinted, over the
+  -- wallpaper's blur - the default, in every look - or over what is
+  -- really behind them, blurred. It replaced the dock's own slider (Diego,
+  -- 4 October) and glass switch (1 December) and *Blur behind menus and
+  -- dock* (LG6), which said three parts of it. Told to the window manager
+  -- at once, which hands it to every window with the look.
   --
   item{ category = "appearance", group = "Windows",
-        label = "Blur behind menus and dock",
-        note = "Slower on old machines",
-        kind = "switch", file = settings.APPEARANCE, key = "live_glass",
-        default = false },
+        label = "Transparency",
+        note = "Glass is slower on old machines",
+        kind = "choice", file = settings.APPEARANCE, key = "transparency",
+        default = "wallpaper",
+        choices = { { "off", "Off" }, { "tinted", "Tinted" },
+                    { "wallpaper", "Wallpaper glass" }, { "glass", "Glass" } } },
 
   --
   -- **Focus follows the pointer** (`roadmap.md`, agreed 7 October; Diego:

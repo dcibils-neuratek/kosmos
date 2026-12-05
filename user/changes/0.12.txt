@@ -1,3 +1,7 @@
+0.12.267
+Appearance: Transparency is one choice - Off, Tinted, Wallpaper glass or Glass; the dock's slider and glass switch went into it.
+Every look: the strip, the dock, menus and banners show the wallpaper frosted behind them, unless Transparency says otherwise.
+
 0.12.266
 Deskbar: a press on the speaker or the network opens Quick Settings; Mixer is in the Kosmos menu.
 

@@ -335,30 +335,17 @@ local DOCKED = (asked_bar or appearance.bar or boot_bar or "dock") == "dock"
 local FLOATING = (asked_dock or appearance.dock or "floating") == "floating"
 
 --
--- **How much of what is behind shows through the dock** (Diego, 4 October:
--- "a slider from 100% to 0% for the dock bar", "the icons within the dock
--- are not altered by that setting", 25% unless said): Appearance's
--- `dock_transparency`, a percentage - 100 is all of it, 0 none. Only the
--- pill, its fill and its edge, is drawn at it; what is on the pill is drawn
--- at its own.
+-- **How much of what is behind shows through the dock**: Appearance's
+-- Transparency (`docs/astra.md` A4), carried in the palette as
+-- `theme.transparency` - off, tinted, wallpaper glass or glass - with the
+-- glass worked out by the window manager. It replaced, on 5 December
+-- 2026, the dock's own slider (Diego, 4 October: "a slider from 100% to
+-- 0% for the dock bar", 25% unless said) and its glass switch (1
+-- December), as A4 agreed: `tinted` is the slider's 25. Only the pill,
+-- its fill and its edge, is drawn at it; what is on the pill is drawn at
+-- its own.
 --
-local DOCK_TRANSPARENCY = 25
-
-local function transparency_of(v)
-  v = math.floor(tonumber(v) or DOCK_TRANSPARENCY)
-
-  return math.max(0, math.min(100, v))
-end
-
-local transparency = transparency_of(appearance.dock_transparency)
-
--- **The dock in glass under any look** (Diego, 1 December 2026: "can we
--- add an option for the dock bar to have the glass effect we worked on?"):
--- Appearance's `dock_glass`. The window manager frosts what is under the
--- pill; this draws the pill as a look with glass would, in the window's
--- colour at the glass's alpha when the look has no tint of its own.
-local dock_glass = appearance.dock_glass == true
-local DOCK_GLASS_ALPHA = 0x8c
+local TINTED = 25
 
 -- **How much the icon under the pointer grows** (Diego, 8 November: "a
 -- setting in preferences that allow to magnify between off and large (a
@@ -541,25 +528,6 @@ win:publish("size",
     end
 
     leaving = { "dock", FLOATING and "floating" or "whole", v }
-  end)
-
--- The dock's transparency, as Appearance's slider moves: drawn again, and
--- nothing started again.
-win:publish("transparency",
-  function() return tostring(transparency) end,
-  function(v)
-    transparency = transparency_of(v)
-    win.dirty = true
-    print(("deskbar: the dock %d%% transparent"):format(transparency))
-  end)
-
--- And its glass, as Appearance's switch moves.
-win:publish("glass",
-  function() return tostring(dock_glass) end,
-  function(v)
-    dock_glass = v == true or v == "true" or v == "on"
-    win.dirty = true
-    print("deskbar: the dock in glass " .. (dock_glass and "on" or "off"))
   end)
 
 -- And its magnification, as Appearance's slider moves.
@@ -2037,23 +2005,21 @@ if DOCKED then
   end
 
   function paint_ground(g, x, y, w, h, into)
-    local fill = (255 * (100 - transparency) + 50) // 100
-    local edge = (0x18 * (100 - transparency) + 50) // 100
+    local clear = theme.transparency == "off" and 0 or TINTED
+    local fill = (255 * (100 - clear) + 50) // 100
+    local edge = (0x18 * (100 - clear) + 50) // 100
     local ground = theme.window
 
     --
-    -- **Under a glass look** (Liquid Glass LG4) the dock is the look's tint
-    -- - its colour, and its own alpha, at Appearance's transparency as well
-    -- - and the window manager frosts what is behind it with the
-    -- wallpaper's glass: the pill is frosted glass, its hairline the rim.
+    -- **Under glass** (Liquid Glass LG4, and every look's wallpaper glass
+    -- since A4) the dock is the tint - its colour, and its own alpha - and
+    -- the window manager frosts what is behind it with the wallpaper's
+    -- glass: the pill is frosted glass, its hairline the rim.
     --
     if theme.glassy() then
       ground = theme.glass_tint
-      fill = ((theme.glass_tint >> 24) * (100 - transparency) + 50) // 100
-      edge = (0x60 * (100 - transparency) + 50) // 100
-    elseif dock_glass then
-      fill = (DOCK_GLASS_ALPHA * (100 - transparency) + 50) // 100
-      edge = (0x60 * (100 - transparency) + 50) // 100
+      fill = theme.glass_tint >> 24
+      edge = 0x60
     end
 
     if FLOATING then
@@ -2113,9 +2079,8 @@ if DOCKED then
     -- The fill replaces rather than blends, so the inner shape leaves a
     -- ring of the outer one.
     --
-    -- At Appearance's transparency (`transparency`, above): the fill at that
-    -- much less than opaque, and the hairline with it, so at 100% the pill
-    -- is gone and only what is on it is left.
+    -- At Appearance's Transparency (`TINTED`, above): opaque when it is
+    -- off, the tint's own alpha under glass, and a quarter clear tinted.
     --
     -- Floating and magnified, the lens draws the pill as wide as the grown
     -- row (`lens`, below), as a dock widens under the pointer; the whole

@@ -48494,3 +48494,41 @@ window manager placed, finds the panel open and closes it with Escape.
 The first run found the harness's desktop draws the bar rather than the
 strip, which had the only line saying where the speaker was; both say it
 now.
+
+The whole gate over Q1 to Q4 at 0.12.266: 197 of 199 in 1257 s.
+`x86-display-4` failed as it has before (no replicant green), and
+`x86-loader` hung past its 180 s under the gate's load, the first time it
+has; both passed alone, in 165 s together.
+
+## 18.1172 Transparency, four choices (A4a)
+
+`astra.md` A4, section 4.3. Appearance's *Transparency*: Off, Tinted,
+Wallpaper glass and Glass, the third the default. It replaced three
+settings that each said part of it - the dock's slider (4 October), its
+glass switch (1 December) and *Blur behind menus and dock* (LG6). The
+window manager holds the choice and works the glass keys out of it
+(`theme.transparent`): Off and Tinted no glass at all, a glass look's
+included; Wallpaper glass and Glass the look's own glass, or for a look
+with none the window's colour at the dock glass's alpha (`0x8c`), the
+frost at 24 points, and the windows keeping their ground - what
+Starlight's glass does. Glass adds live glass. The choice travels in the
+palette every window is handed, as `transparency`, so the Deskbar draws
+its pill from it without a preference of its own: opaque, a quarter
+clear, or the tint. A look applied after the choice is worked out at it;
+a palette that carries it is worn as it came.
+
+The first try kept a glass look's own glass under Tinted, and
+`x86-dock-1` found Tinted and Wallpaper glass the same pill under
+Starlight, the default look. Tinted now blurs nothing in any look, so
+the four are four steps.
+
+`test_theme.lua` holds `theme.transparent` (13 checks): Endeavour given
+the wallpaper's glass in its own colour and not glass windows, Tinted and
+Off taking it away, Starlight's own glass back under Wallpaper glass, the
+palette carrying the choice and worn rather than worked out again, and a
+file from before A4 read as one of the four. `x86-dock-1` sets the three
+and reads the pill: three colours, one icon. `x86-glass` swaps to
+Endeavour under Tinted, so the glass is given back, and to its glass
+look under the default, so it is made again; its swap script had to be
+shortened, since it is typed as one console line of at most 1024
+characters, and one past that never ran and the suite waited for ever.

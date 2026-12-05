@@ -518,8 +518,10 @@ local function load_appearance()
   --
   if saved.corner ~= nil then OUT.want_corner = saved.corner and true end
   if saved.shadow ~= nil then OUT.want_shadow = saved.shadow and true end
-  if saved.live_glass ~= nil then OUT.want_live_glass = saved.live_glass and true end
-  if saved.dock_glass ~= nil then OUT.want_dock_glass = saved.dock_glass and true end
+
+  -- Appearance's Transparency (A4), before the look is applied below, so
+  -- the look is worked out at it (`theme.transparent`).
+  OUT.want_live_glass = theme.transparent(theme.transparency_of(saved)) == "glass"
 
   -- The rendering mode (`docs/rendering.md`), applied once the window
   -- server and the pointer are set up.
@@ -774,18 +776,18 @@ end
 OUT.wall_glass, OUT.wall_glass_of = nil, nil
 
 --
--- **The dock in glass under any look** (Diego, 1 December 2026: "can we add
--- an option for the dock bar to have the glass effect we worked on?"):
--- Appearance's `dock_glass`. A look with no glass of its own then gets the
--- wallpaper's glass at Night's reach, 24 points, for the dock alone.
+-- How far the wallpaper's glass is frosted: the look's reach, worked out
+-- with Appearance's Transparency (`theme.transparent`) - a look with no
+-- glass of its own is given some under `wallpaper` and `glass` (A4). The
+-- dock's own glass switch of 1 December 2026 (Diego: "can we add an option
+-- for the dock bar to have the glass effect we worked on?") is that, for
+-- every floating surface, and went into it.
 --
-OUT.DOCK_GLASS_BLUR = 24
-
 function OUT.glass_blur()
   if theme.glass and theme.glass ~= "none" and (theme.glass_blur or 0) > 0 then
     return theme.glass_blur
   end
-  return OUT.want_dock_glass and OUT.DOCK_GLASS_BLUR or 0
+  return 0
 end
 
 function OUT.glass_wallpaper()
@@ -2638,12 +2640,10 @@ end
 -- nil - none - when Appearance has not asked for it or the look is not
 -- glass.
 --
-OUT.want_live_glass = false
-OUT.want_dock_glass = OUT.want_dock_glass or false
+OUT.want_live_glass = OUT.want_live_glass or false
 
 function OUT.live_glass_radius()
-  if not (OUT.want_live_glass and wallpaper and OUT.wall_glass
-          and (theme.glassy() or OUT.want_dock_glass)) then
+  if not (OUT.want_live_glass and wallpaper and OUT.wall_glass and theme.glassy()) then
     return nil
   end
   if theme.glassy() and theme.glass == "clear" then return 0 end
@@ -2733,10 +2733,9 @@ function OUT.describe()
     -- saw About through the lens's pill, sharp: it said "the dock, its
     -- lens" here and asked for strips and banners only.
     --
-    -- Under a look with no glass, only the dock, when Appearance asks
-    -- (`OUT.want_dock_glass`).
-    if win.blend and (win.strip or win.tip) and OUT.wall_glass
-       and (theme.glassy() or (win.strip and OUT.want_dock_glass)) then
+    -- Under a look with no glass of its own, the same, at Appearance's
+    -- Transparency (`theme.transparent`, A4).
+    if win.blend and (win.strip or win.tip) and OUT.wall_glass and theme.glassy() then
       flags = flags | 4096
       -- And live (LG6, `SC_LIVE`): the floating ones over what is really
       -- under them, when Appearance asks - never the desktop's own window,
@@ -7268,16 +7267,17 @@ handlers.theme = function(req)
     add_damage(0, 0, W, H)
   end
 
-  if req.live_glass ~= nil then
-    OUT.want_live_glass = req.live_glass and true or false
-    print("wm: live glass " .. (OUT.want_live_glass and "on" or "off"))
-    add_damage(0, 0, W, H)
-  end
+  --
+  -- **Appearance's Transparency** (A4): the glass keys worked out again
+  -- from the look's own, the wallpaper's glass made or freed to suit, and
+  -- every window handed the palette below, as for a look.
+  --
+  if req.transparency ~= nil then
+    local kind = theme.transparent(tostring(req.transparency))
 
-  if req.dock_glass ~= nil then
-    OUT.want_dock_glass = req.dock_glass and true or false
+    OUT.want_live_glass = kind == "glass"
     OUT.glass_wallpaper()
-    print("wm: the dock in glass " .. (OUT.want_dock_glass and "on" or "off"))
+    print("wm: transparency " .. kind)
     add_damage(0, 0, W, H)
   end
 
