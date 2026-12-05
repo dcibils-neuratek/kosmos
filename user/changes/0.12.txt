@@ -1,3 +1,6 @@
+0.12.262
+Every window: with Drop shadows on, a window casts two shadows, a soft wide one and a tight one under its edge, as drawn.
+
 0.12.261
 Sandboxes: its sidebar is the one every window has, the chosen row in the accent as drawn.
 Sandboxes, Passwords, Automations, Notifications: an empty list says so in the middle, in one way.

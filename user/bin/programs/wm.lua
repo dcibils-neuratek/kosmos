@@ -1646,8 +1646,11 @@ function OUT.shadowed(win)
 
   if s <= 0 then return fx, fy, fw, fh end
 
-  -- Down by a third, as `shadow` in the gfx kit draws it.
-  return fx - s, fy - s + s // 3, fw + s * 2, fh + s * 2
+  -- The box the two layers darken, from the kit that draws them
+  -- (`gfx_shadow_reach`), so the two cannot disagree.
+  local reach, drop = gfx.shadow_reach(s)
+
+  return fx - reach, fy - reach + drop, fw + reach * 2, fh + reach * 2
 end
 
 local function damage_window(win)

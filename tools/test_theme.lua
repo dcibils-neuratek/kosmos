@@ -458,7 +458,7 @@ do
   end
   local desktops = dofile("user/lib/desktops.lua")
   local want = {
-    Astra     = { flat = true, title_bars = false, shadow = 14 },
+    Astra     = { flat = true, title_bars = false, shadow = 40 },
   }
 
   for name, w in pairs(want) do
@@ -485,7 +485,7 @@ do
         -- A palette that carries a style of its own - an older
         -- Preferences', or the last desktop's - does not beat it either.
         local carried = theme.read(themes[look], "dark")
-        carried.flat, carried.title_bars, carried.shadow = not w.flat, not w.title_bars, 40
+        carried.flat, carried.title_bars, carried.shadow = not w.flat, not w.title_bars, 14
         theme.apply(carried)
         check(theme.flat == w.flat and theme.title_bars == w.title_bars
               and theme.metrics.shadow == w.shadow,

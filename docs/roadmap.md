@@ -435,7 +435,9 @@ it as the basis for all UX". So:
   kit's. **A2 in 0.12.261** (18.1166): Sandboxes' sidebar on the kit's,
   sentence-case headings, `ui.empty`; the launcher pad kept as drawn and
   Mail with its rework (`astra.md` 3.3), and Diego asked which chosen row
-  every sidebar wears. **Next**: A3, two-layer shadows. Earlier: A2's sidebars (Sandboxes, the launcher pad, Packages, Mail), one section
+  every sidebar wears. **A3 in 0.12.262** (18.1167): the two-layer
+  shadow, built and held to its reference; on by default waits for
+  `frames` on the M700. **A6 designed on 5 December** (`quicksettings.md`, its page and diagram): a Lua program of its own under the strip, the kit's new `ui.tile`, `WIFI_OP_RADIO`; Q1 to Q4 once Diego agrees its five decisions. **Next**: A4, wallpaper glass, while A6 waits. Earlier: A2's sidebars (Sandboxes, the launcher pad, Packages, Mail), one section
   heading, `ui.empty`.
 - **Mail D4a, Undo Send, done in 0.12.244** (`testing.md` 18.1149), and
   **D4b, Send Later, in 0.12.245** (18.1150), and **D4c, the signature,
@@ -7069,6 +7071,12 @@ processors, and still what follows USB:
    pixels darkens four times the band of one reaching 14 on every frame of
    a drag, which is what made the shadow slow on 24 September; `frames`
    and `tools/test_shadow.c` say whether it is affordable.
+   **Built in 0.12.262** (`testing.md` 18.1167, `astra.md` 3.6): both
+   layers from the look's one number, Astra's 40, each the Gaussian's
+   falloff, held by `tools/test_shadow.c` to an exact reference within two
+   steps. 0.276 ms for a 900 by 700 window on this Mac, 0.013 ms for a
+   drag's 96-pixel strip. *Drop shadows* stays off by default until
+   `frames` measures a drag on the M700.
 
 6zj. **WANTED on 27 September - windows that open straight onto their
    content: the header is the title bar.** Diego, with the right-click

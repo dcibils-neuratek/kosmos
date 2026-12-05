@@ -46,6 +46,7 @@
 #include "windowproto.h"
 #include "init/say.h"
 #include "kits/gfx/surface.h"
+#include "kits/gfx/shadow.h"
 #include "kits/gfx/draw_primitives.h"
 #include "kits/gfx/scene_core.h"
 #include "kits/gfx/blur.h"
@@ -1148,7 +1149,13 @@ static bool uncovered(struct piece *list, int *n, int k)
         }
 
         if ((a->flags & SC_SHADOW) && s > 0) {
-            if (!cut(list, n, PIECES_MAX, a->x - s, a->y - s + s / 3, a->w + 2 * s, a->h + 2 * s)) {
+            long reach, drop;
+
+            /* The two layers' box, as the kit casts it (`gfx_shadow_reach`). */
+            gfx_shadow_reach(s, &reach, &drop);
+
+            if (!cut(list, n, PIECES_MAX, a->x - reach, a->y - reach + drop,
+                     a->w + 2 * reach, a->h + 2 * reach)) {
                 return false;
             }
         }

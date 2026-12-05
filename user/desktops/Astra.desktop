@@ -25,4 +25,4 @@ background = notifications
 # bar, and the kit's shadow - Plex's, the look a first boot wears.
 flat       = yes
 title_bars = no
-shadow     = 14
+shadow     = 40

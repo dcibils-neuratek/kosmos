@@ -3758,7 +3758,24 @@ int gfx_draw_ascent(int face)
     return f->loaded ? f->ascent : GLYPH_H;
 }
 
+/*
+ * `gfx.shadow_reach(s)` - `reach, drop`: how far a window's shadow of size
+ * `s` reaches past it on every side, and how far down that box is moved,
+ * so the window manager repaints exactly what `gfx_shadow_cast` darkens
+ * (`shadow.c`). One answer, in C, for both.
+ */
+static int l_shadow_reach(lua_State *L)
+{
+    long reach, drop;
+
+    gfx_shadow_reach((long)luaL_checkinteger(L, 1), &reach, &drop);
+    lua_pushinteger(L, reach);
+    lua_pushinteger(L, drop);
+    return 2;
+}
+
 static const luaL_Reg gfx_functions[] = {
+    { "shadow_reach", l_shadow_reach },
     { "use_font", l_use_font },
     { "face",     l_face },
     { "release_faces", l_release_faces },

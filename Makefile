@@ -3440,7 +3440,7 @@ $(HOSTDIR)/test_draw: tools/test_draw.c $(DRAW_HOST_SOURCES) user/kits/gfx/surfa
 $(HOSTDIR)/test_shadow: tools/test_shadow.c user/kits/gfx/shadow.c user/kits/gfx/shadow.h
 	@mkdir -p $(dir $@)
 	$(HOST_CC) -std=c11 -Wall -Wextra -Werror -O2 -o $@ \
-	        tools/test_shadow.c user/kits/gfx/shadow.c
+	        tools/test_shadow.c user/kits/gfx/shadow.c -lm
 
 # The ELF reader (`docs/elf.md` step 2): a Kosmos program built in memory,
 # read into its image and broken twenty-three ways - and the system's own ELF

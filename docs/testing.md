@@ -48363,3 +48363,30 @@ and Automations empty, each centred.
 
 The whole gate: 1 of 167 failed, x86-player, a known flake; it passes
 its 25 checks alone.
+
+## 18.1167 Two shadows
+
+`astra.md` 3.6, `roadmap.md` 6zk. A window casts the drawings' two
+shadows: a big soft one and a tight one under its edge, both from the
+look's one number (`theme.SHADOW` and Astra's `shadow`, 40 where they
+were 14). `tools/test_shadow.c` holds `gfx_shadow_layer` to an exact
+reference built on `erf` over 200 rounds of random windows, blurs, drops
+and clips - within two steps of 255 - leaves the window's own pixels
+untouched, finds a clipped cast equal to the whole one inside the clip,
+and checks that `gfx_shadow_reach` covers both layers for every number
+from 1 to 60: 96,768,000 checks. Timed on this Mac for a 900 by 700
+window: the old single shadow 0.040 ms, the two layers 0.276 ms, and
+0.0127 ms for a 96-pixel strip as a drag repaints it. Looked at, with
+*Drop shadows* turned on for the picture: About's window, the tight edge
+and the long fall-off below it, its corners round. *Drop shadows* stays
+off by default until `frames` measures a drag on the M700.
+
+
+The whole gate: 4 of 173 failed. Two were this change's: `host`'s theme
+test and `x86-desktops` both held Astra's shadow to 14, and now hold it
+to 40; the theme test's check that a palette's own shadow does not beat
+the desktop's plants 14 where it planted 40, which had become the
+desktop's own number and so proved nothing. x86-player and x86-film-load
+are known flakes, rerun alone with the two; x86-usb-3 failed in the
+whole gate and once more alone, on the speaker's beeps, and passed its 77
+checks the third time.

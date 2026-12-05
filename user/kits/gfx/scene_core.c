@@ -1157,17 +1157,20 @@ static void draw_window(struct scene *sc, const struct sc_window *w, const struc
 static void cast_shadow(struct scene *sc, const struct sc_window *w, const struct sc_rect *r)
 {
     long s = sc->shadow;
-    long sx, sy, sw, sh;
+    long sx, sy, sw, sh, reach, drop;
     long clip[4];
 
     if (s <= 0 || !(w->flags & SC_SHADOW) || (w->flags & SC_HIDDEN)) {
         return;
     }
 
-    sx = w->x - s;
-    sy = w->y - s + s / 3;
-    sw = w->w + s * 2;
-    sh = w->h + s * 2;
+    /* The two layers' box (`gfx_shadow_reach`), as the window manager
+     * repaints it (`OUT.shadowed`). */
+    gfx_shadow_reach(s, &reach, &drop);
+    sx = w->x - reach;
+    sy = w->y - reach + drop;
+    sw = w->w + reach * 2;
+    sh = w->h + reach * 2;
 
     if (sx >= r->x + r->w || sx + sw <= r->x || sy >= r->y + r->h || sy + sh <= r->y) {
         return;
@@ -1177,9 +1180,9 @@ static void cast_shadow(struct scene *sc, const struct sc_window *w, const struc
     clip[1] = r->y;
     clip[2] = r->w;
     clip[3] = r->h;
-    gfx_shadow(sc->back->pixels, sc->back->pitch, (long)sc->back->width,
-               (long)sc->back->height, w->x, w->y, w->w, w->h, sc->corner, s,
-               (w->flags & SC_DIM) ? 55 : 90, clip);
+    gfx_shadow_cast(sc->back->pixels, sc->back->pitch, (long)sc->back->width,
+                    (long)sc->back->height, w->x, w->y, w->w, w->h, sc->corner, s,
+                    (w->flags & SC_DIM) ? 1 : 0, clip);
 }
 
 /* Both lists of pieces at least `want` long; they keep what they hold.

@@ -14,7 +14,7 @@ that ticks Tracker and a program that does not exist; then `wm`, and:
     posted a row for each: the shell's pieces ready, Tracker ready, and the
     program that does not exist did not start, counted as failed rather
     than ready, with the desktop opened anyway;
-  - Astra wears its own style: flat, no title bars, a shadow of 14;
+  - Astra wears its own style: flat, no title bars, a shadow of 40;
   - the loading screen goes once everything has settled, and the Deskbar
     is up.
 
@@ -98,7 +98,7 @@ def main():
             fails.append("Astra was not started")
         # Its style is its own, whatever look is chosen (Diego, 18 November
         # 2026: "the theme is colors and transparency").
-        if not line(r"wm: style flat yes, title bars no, shadow 14", mark, 5):
+        if not line(r"wm: style flat yes, title bars no, shadow 40", mark, 5):
             fails.append("Astra did not wear its own style: "
                          + str(re.findall(r"wm: style [^\n]*", guest.seen[mark:])))
         for piece in ("Notifications", "Deskbar", "Tracker \\(desktop\\)", "Tracker"):

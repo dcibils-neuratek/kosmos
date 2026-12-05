@@ -372,7 +372,7 @@ theme.GRAIN_MOST = 32
 
 -- What `corner` and `shadow` are when nothing names them, and the most a
 -- desktop's shadow may be: past that a window is a capsule.
-theme.CORNER, theme.SHADOW, theme.METRIC_MOST = 10, 14, 40
+theme.CORNER, theme.SHADOW, theme.METRIC_MOST = 10, 40, 40
 
 --
 -- **How round a thing is, by what kind of thing it is** (`docs/hig.md` 2.3

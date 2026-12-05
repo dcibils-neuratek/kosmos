@@ -311,3 +311,237 @@ void gfx_shadow(uint32_t *pixels, unsigned long pitch, long width,
         }
     }
 }
+
+/*
+ * **The drawings' shadow: two blurred layers** (`roadmap.md` 6zk,
+ * `docs/astra.md` 3.6). Diego, 27 September: "the drop shadow in the
+ * mockups look amazing, but the real drop shadow looks much worse". The
+ * drawings cast `0 18px 40px` at 28 per cent and `0 2px 6px` at 20: a
+ * large soft shadow and a tight one, each the window's rectangle blurred,
+ * which falls quickly near the window and then has a long tail. The one
+ * above is a straight ramp of 14 pixels.
+ *
+ * **A blurred rectangle is a product.** Blurring a box by a Gaussian is
+ * the same as blurring it across and then down, so its darkness at a point
+ * is one curve of the distance to the left and right edges times one curve
+ * of the distance to the top and bottom - `E(d)`, the Gaussian's integral,
+ * the same curve for both. So each layer is a table of `E` made once per
+ * call, one number per row, and spans: the middle of a row above or below
+ * the window is one amount (`gfx_darken_span`), and only the bands within
+ * reach of a corner are worked out a pixel at a time.
+ *
+ * `E` is held to 4096 and the darkness worked in integers; floating point
+ * is used only for the table, a few hundred entries a call.
+ */
+#define E_ONE 4096
+
+/* The Gaussian's integral at `t` standard deviations, from `erf` by
+ * Abramowitz and Stegun's 7.1.26 (within 1.5e-7), with the exponential
+ * summed as a series after halving its argument until it is small - the
+ * kit links no maths library. */
+static double soft_exp(double x)
+{
+    int halvings = 0;
+    double term = 1.0, sum = 1.0;
+    int k;
+
+    while (x > 0.5 || x < -0.5) {
+        x /= 2.0;
+        halvings++;
+    }
+
+    for (k = 1; k < 12; k++) {
+        term *= x / k;
+        sum += term;
+    }
+
+    while (halvings-- > 0) {
+        sum *= sum;
+    }
+
+    return sum;
+}
+
+static long gauss_cdf(double t)
+{
+    double x = (t < 0 ? -t : t) / 1.4142135623730951;
+    double k = 1.0 / (1.0 + 0.3275911 * x);
+    double poly = k * (0.254829592 + k * (-0.284496736 + k * (1.421413741
+                  + k * (-1.453152027 + k * 1.061405429))));
+    double erf = 1.0 - poly * soft_exp(-x * x);
+    double v = t < 0 ? 0.5 * (1.0 - erf) : 0.5 * (1.0 + erf);
+
+    return (long)(v * E_ONE + 0.5);
+}
+
+/* `E` for a signed distance in pixels, `-reach .. reach`, from a table. */
+static inline long e_at(const int32_t *table, long reach, long d)
+{
+    if (d <= -reach) return 0;
+    if (d >= reach) return E_ONE;
+    return table[d + reach];
+}
+
+void gfx_shadow_layer(uint32_t *pixels, unsigned long pitch, long width,
+                      long height, long rx, long ry, long rw, long rh, long r,
+                      long blur, long drop, long alpha, const long *clip)
+{
+    int32_t table[2 * 256 + 1];
+    long reach, x0, y0, x1, y1, y, d;
+    long sy0 = ry + drop, sy1 = ry + rh + drop;     /* the shadow's own box */
+    double sigma;
+
+    if (blur <= 0 || alpha <= 0) {
+        return;
+    }
+
+    if (alpha > 255) alpha = 255;
+
+    /* Three standard deviations, where the curve has given up all but a
+     * tenth of a per cent; a CSS blur of `b` is a deviation of `b / 2`. */
+    sigma = blur / 2.0;
+    reach = (blur * 3 + 1) / 2;
+    if (reach > 256) reach = 256;
+    if (reach < 1) reach = 1;
+
+    for (d = -reach; d <= reach; d++) {
+        table[d + reach] = (int32_t)gauss_cdf((double)d / sigma);
+    }
+
+    x0 = rx - reach;
+    x1 = rx + rw + reach;
+    y0 = sy0 - reach;
+    y1 = sy1 + reach;
+
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > width) x1 = width;
+    if (y1 > height) y1 = height;
+
+    if (clip != NULL) {
+        if (x0 < clip[0]) x0 = clip[0];
+        if (y0 < clip[1]) y0 = clip[1];
+        if (x1 > clip[0] + clip[2]) x1 = clip[0] + clip[2];
+        if (y1 > clip[1] + clip[3]) y1 = clip[1] + clip[3];
+    }
+
+    if (x1 <= x0 || y1 <= y0) {
+        return;
+    }
+
+    for (y = y0; y < y1; y++) {
+        uint32_t *row = (uint32_t *)((uint8_t *)pixels + (size_t)y * pitch);
+        long fy = e_at(table, reach, y - sy0) + e_at(table, reach, sy1 - 1 - y) - E_ONE;
+        long beside = y >= ry && y < ry + rh;           /* the window's rows */
+        long corner_rows = beside && r > 0 && (y < ry + r || y >= ry + rh - r);
+        long inset = reach > r ? reach : r;               /* clear of both */
+        long mid0 = rx + inset, mid1 = rx + rw - inset;   /* where fx is all */
+        long x;
+
+        if (fy <= 0) {
+            continue;
+        }
+
+        for (x = x0; x < x1; ) {
+            long fx, a;
+            uint32_t keep;
+
+            /* The middle of a row: every pixel the same, one span - or the
+             * window itself, which covers it. */
+            if (x >= mid0 && x < mid1) {
+                long end = mid1 < x1 ? mid1 : x1;
+
+                if (!beside) {
+                    a = (alpha * fy) / E_ONE;
+                    keep = (uint32_t)(256 - (a * 256 + 127) / 255);
+                    gfx_darken_span(row + x, end - x, keep);
+                }
+
+                x = end;
+                continue;
+            }
+
+            /* Inside the window, nothing - but in a corner square, the
+             * rounding leaves a little of the row outside it. */
+            if (beside && x >= rx && x < rx + rw) {
+                if (!corner_rows || (x >= rx + r && x < rx + rw - r) ||
+                    gfx_round_cover(x, y, rx, ry, rw, rh, r) >= 255) {
+                    x++;
+                    continue;
+                }
+            }
+
+            fx = e_at(table, reach, x - rx) + e_at(table, reach, rx + rw - 1 - x) - E_ONE;
+
+            if (fx > 0) {
+                a = (alpha * fx / E_ONE) * fy / E_ONE;
+                keep = (uint32_t)(256 - (a * 256 + 127) / 255);
+                row[x] = darken1(row[x], keep);
+            }
+
+            x++;
+        }
+    }
+}
+
+/*
+ * **The two layers, from the look's one number.** `s` is the large
+ * layer's blur, in pixels on this screen - the drawings' 40 at a scale of
+ * one - and the rest follows the drawings' proportions: dropped by 18 of
+ * 40, at 28 per cent; the tight one blurred by 6 of 40, dropped by 2, at
+ * 20. A window behind the front one (`dim`) casts the same at three fifths
+ * of the strength, as the single shadow did (90 and 55).
+ */
+static void layers(long s, long dim, long *big_drop, long *tight_blur,
+                   long *tight_drop, long *big_a, long *tight_a)
+{
+    *big_drop = s * 18 / 40;
+    *tight_blur = s * 6 / 40 > 2 ? s * 6 / 40 : 2;
+    *tight_drop = s * 2 / 40 > 1 ? s * 2 / 40 : 1;
+    *big_a = dim ? 43 : 71;
+    *tight_a = dim ? 31 : 51;
+}
+
+void gfx_shadow_reach(long s, long *reach, long *drop)
+{
+    long bd, tb, td, ba, ta;
+
+    if (s <= 0) {
+        *reach = 0;
+        *drop = 0;
+        return;
+    }
+
+    layers(s, 0, &bd, &tb, &td, &ba, &ta);
+
+    /* The box both layers fit in: each reaches `(blur * 3 + 1) / 2` round
+     * its own box, which is dropped by its own amount - so the top is the
+     * nearer of the two, the bottom the farther, the sides the wider. */
+    {
+        long rb = (s * 3 + 1) / 2 > 256 ? 256 : (s * 3 + 1) / 2;
+        long rt = (tb * 3 + 1) / 2 > 256 ? 256 : (tb * 3 + 1) / 2;
+        long top = rb - bd > rt - td ? rb - bd : rt - td;
+        long bottom = rb + bd > rt + td ? rb + bd : rt + td;
+        long side = rb > rt ? rb : rt;
+        long r = (top + bottom + 1) / 2;
+
+        if (r < side) r = side;
+        *reach = r;
+        *drop = bottom - r;
+    }
+}
+
+void gfx_shadow_cast(uint32_t *pixels, unsigned long pitch, long width,
+                     long height, long rx, long ry, long rw, long rh, long r,
+                     long s, long dim, const long *clip)
+{
+    long bd, tb, td, ba, ta;
+
+    if (s <= 0) {
+        return;
+    }
+
+    layers(s, dim, &bd, &tb, &td, &ba, &ta);
+    gfx_shadow_layer(pixels, pitch, width, height, rx, ry, rw, rh, r, s, bd, ba, clip);
+    gfx_shadow_layer(pixels, pitch, width, height, rx, ry, rw, rh, r, tb, td, ta, clip);
+}

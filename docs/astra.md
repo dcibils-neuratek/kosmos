@@ -812,6 +812,20 @@ them but a hairline. The cost that made it off was fixed on 24 September
 SSE2), and the thin single shadow Diego found worse than the drawings'
 (`roadmap.md` 6zk, two layers: 40 px at 28%, 6 px at 20%) is still to do.
 
+**The two layers are built, 0.12.262** (`testing.md` 18.1167). A look's
+one number is the big layer's blur - 40 for Astra and for any look that
+names none, where it was 14 - and the tight layer follows from it: blur
+`s*6/40`, drop `s*2/40`, against the big one's `s*18/40`, at 28 and 20 per
+cent (17 and 12 behind a window that is not in front). Each layer is a
+blurred rectangle, which is a horizontal edge curve times a vertical one,
+both the Gaussian's integral (`shadow.c`, `gfx_shadow_layer`); a row
+beside nothing but the window's middle is one `gfx_darken_span`. The
+window manager, the scene and the window server take the box both layers
+fit in from one function, `gfx_shadow_reach`. On this Mac a 900 by 700
+window's two layers take 0.276 ms whole, seven times the old single
+shadow, and 0.013 ms for a 96-pixel strip a drag repaints. *Drop shadows*
+stays off until `frames` has measured a drag on the M700 (decision 2).
+
 ### 3.7 What was drawn with glass was built without it
 
 `docs/dock.html` 188 (`backdrop-filter: blur(20px)` on the dock), 204 (the
@@ -1098,7 +1112,9 @@ scene or the window manager, which every application stands on.
    open, under one frame's time.
 6. **A6 - quick settings** (agreed), on glass. Drawn already in
    `dock.html`; a feature list, architecture and diagram before code, as
-   every new window gets. *Test*: `x86-quick`, every tile turned and read
+   every new window gets - **designed on 5 December 2026**:
+   `quicksettings.md` (Q1 to Q4, five decisions for Diego),
+   `quicksettings.html`, `quicksettings-architecture.png`. *Test*: `x86-quick`, every tile turned and read
    back.
 7. **A7 - backdrop glass (G2).** *Test*: `x86-scene` composing with and
    without `SC_GLASS` over 1500 passes, the glass region compared against

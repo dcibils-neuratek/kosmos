@@ -25,4 +25,14 @@ void gfx_shadow(uint32_t *pixels, unsigned long pitch, long width,
                 long height, long rx, long ry, long rw, long rh, long r,
                 long spread, long alpha, const long *clip);
 
+void gfx_shadow_layer(uint32_t *pixels, unsigned long pitch, long width,
+                      long height, long rx, long ry, long rw, long rh, long r,
+                      long blur, long drop, long alpha, const long *clip);
+
+void gfx_shadow_cast(uint32_t *pixels, unsigned long pitch, long width,
+                     long height, long rx, long ry, long rw, long rh, long r,
+                     long s, long dim, const long *clip);
+
+void gfx_shadow_reach(long s, long *reach, long *drop);
+
 #endif
