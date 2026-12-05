@@ -17,7 +17,6 @@
 struct pointer_state;
 
 bool virtio_keyboard_init(void);
-int  virtio_keyboard_getchar(void);
 bool virtio_keyboard_present(void);
 bool virtio_key_event(unsigned *code, bool *down);
 

@@ -15,7 +15,7 @@
  * a pointer**, which is the whole of what a desktop needs from a person.
  *
  * **Interrupts and questions both, and it was questions alone until the
- * first real machine.** `hal.h` asks for `hal_getchar` and
+ * first real machine.** `hal.h` asks for key events and
  * `hal_pointer_poll`, so this driver read the controller only when asked -
  * fine for a keyboard, and a poor fit for a pointer: the controller holds
  * *one* byte, a TrackPoint sends three a report a hundred times a second,
@@ -254,63 +254,15 @@ static bool fake_shift(uint8_t scan)
     return scan == 0x2a || scan == 0x36;
 }
 
-static bool shift;
-static bool ctrl;
-static bool caps;
-static bool alt;
-
 /*
- * Super, and whether anything was pressed while it was held.
- *
- * The second is what separates *tapping* the key - which opens the menu -
- * from holding it to make a combination. Without it, Win+Q would open the
- * menu as well as closing the window, because the release still happens.
+ * Key transitions: which key went down or up, and that is all this driver
+ * says (`docs/keys.md`, K2). What it types is the console server's to
+ * decide, so this queue is the keyboard's only door - 256 of them, room for
+ * what a fast typist sends while the console is busy. A key held sends its
+ * press again, the keyboard's own repeat; the console knows which keys are
+ * down and makes repeat itself, the same for every keyboard.
  */
-static bool super;
-static bool super_used;
-
-/* Characters, for the console. A ring, so a burst is not lost. */
-#define CHARS 32
-
-static unsigned char chars[CHARS];
-static unsigned chars_head, chars_tail;
-
-static void put_char(int c)
-{
-    unsigned next = (chars_head + 1) % CHARS;
-
-    if (next == chars_tail) {
-        return;                     /* full: the oldest keystroke wins */
-    }
-
-    chars[chars_head] = (unsigned char)c;
-    chars_head = next;
-}
-
-/*
- * One key's characters, into the same ring.
- *
- * One key can be several characters: an arrow becomes the escape sequence a
- * terminal would have sent, which is the same choice `hal/virtio/input.c`
- * makes and for the same reason - one input language above this layer.
- */
-static void put_sequence(const char *s)
-{
-    unsigned n;
-
-    for (n = 0; n < KEY_SEQUENCE_MAX && s[n] != '\0'; n++) {
-        put_char((unsigned char)s[n]);
-    }
-}
-
-/*
- * Key transitions, for whoever wants keys rather than characters.
- *
- * The window manager holds Control-W and wants to know a key went down
- * rather than what letter it was, so this is the same queue the virtio
- * driver keeps and it means the same thing.
- */
-#define KEYQ 32
+#define KEYQ 256
 
 static struct { uint8_t code; uint8_t down; } keyq[KEYQ];
 static unsigned keyq_head, keyq_tail;
@@ -525,9 +477,6 @@ static void kbd_byte(uint8_t b)
     static bool escaped;
     unsigned code;
     bool down;
-    char buffer[KEY_SEQUENCE_MAX];
-    const char *sequence;
-    int c;
 
     if (b == 0xe0) {
         escaped = true;
@@ -558,77 +507,6 @@ static void kbd_byte(uint8_t b)
     }
 
     key_transition(code, down);
-
-    switch (code) {
-    case KEY_LEFTSHIFT:
-    case KEY_RIGHTSHIFT: shift = down; return;
-    case KEY_LEFTCTRL:
-    case KEY_RIGHTCTRL:  ctrl = down;  return;
-    case KEY_CAPSLOCK:   if (down) { caps = !caps; } return;
-    case KEY_LEFTALT:    alt = down;   return;   /* the right is AltGr, which types */
-
-    case KEY_LEFTMETA:
-    case KEY_RIGHTMETA:
-        if (down) {
-            super = true;
-            super_used = false;
-        } else {
-            /* Tapped, so it meant itself: the menu. Held and used, so the
-             * combination has already been sent and this release says
-             * nothing. */
-            if (super && !super_used) {
-                put_sequence(hal_key_super(0, 0, buffer));
-            }
-
-            super = false;
-        }
-        return;
-
-    default: break;
-    }
-
-    if (!down) {
-        return;
-    }
-
-    sequence = hal_key_sequence(code, (shift ? KEY_MOD_SHIFT : 0u) | (alt ? KEY_MOD_ALT : 0u)
-                                      | (ctrl ? KEY_MOD_CTRL : 0u)
-                                      | (super ? KEY_MOD_SUPER : 0u), buffer);
-
-    if (sequence != NULL) {
-        super_used = super_used || super;
-        put_sequence(sequence);
-        return;
-    }
-
-    c = hal_key_char(code, shift, ctrl, caps);
-
-    if (c < 0) {
-        return;
-    }
-
-    /*
-     * Held with Super, so it is a command rather than a character. The
-     * whole sequence goes out in place of the letter, and the key is marked
-     * as used so the eventual release does not also open the menu.
-     */
-    if (super) {
-        super_used = true;
-        put_sequence(hal_key_super(c, alt ? KEY_MOD_ALT : 0u, buffer));
-        return;
-    }
-
-    /* Control with Alt: a command too, the character without Control. */
-    if (alt && ctrl) {
-        int plain = hal_key_char(code, shift, false, caps);
-
-        if (plain > 0) {
-            put_sequence(hal_key_chord(plain, KEY_MOD_ALT | KEY_MOD_CTRL, buffer));
-            return;
-        }
-    }
-
-    put_char(c);
 }
 
 /*
@@ -900,22 +778,6 @@ static bool pointer_init_unlocked(void)
  * The questions `hal.h` asks.
  *----------------------------------------------------------------------*/
 
-static int getchar_unlocked(void)
-{
-    drain_asked();
-
-    if (chars_head == chars_tail) {
-        return HAL_NO_INPUT;
-    }
-
-    {
-        int c = (int)chars[chars_tail];
-
-        chars_tail = (chars_tail + 1) % CHARS;
-        return c;
-    }
-}
-
 bool i8042_present(void)
 {
     return present;
@@ -967,7 +829,7 @@ static bool pending_unlocked(void)
 
     drain_asked();
 
-    return chars_head != chars_tail || keyq_head != keyq_tail;
+    return keyq_head != keyq_tail;
 }
 
 bool i8042_input_pending(void)
@@ -1000,17 +862,8 @@ static void interrupt_unlocked(unsigned line)
  * The ways in, each taking the lock around the unlocked version above.
  * `drain` prints on a resync and for the click probe, so the console's lock
  * nests inside this one - and never the other way round: the only path into
- * this file from a system call, `SYS_GETCHAR`, holds no lock.
+ * this file from a system call, `SYS_KEY_EVENT`, holds no lock.
  */
-int i8042_getchar(void)
-{
-    unsigned long flags = spin_lock(&i8042_lock);
-    int c = getchar_unlocked();
-
-    spin_unlock(&i8042_lock, flags);
-    return c;
-}
-
 bool i8042_key_event(unsigned *code, bool *down)
 {
     unsigned long flags = spin_lock(&i8042_lock);

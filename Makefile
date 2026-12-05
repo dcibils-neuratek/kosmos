@@ -855,6 +855,8 @@ USER_SRCS := user/init/start-$(ARCH).S \
              $(SMB_KOSMOS) \
              $(LIBSMB2_SRCS) \
              user/servers/console.c \
+             user/kits/keymap/keymap.c \
+             user/kits/keymap/layout_us.c \
              user/servers/ramfs.c \
              user/servers/ramstore.c \
              user/servers/progcount.c \
@@ -5305,6 +5307,11 @@ RADEON_FW_FILES := $(foreach c,tahiti pitcairn,$(foreach e,pfp me ce rlc,$(RADEO
 $(UBUILD)/user/drivers/display/amdgpu_fw.c.o: UCFLAGS += -DAMDGPU_FW_DIR='"$(RADEON_FW)"'
 $(UBUILD)/user/drivers/display/amdgpu_fw.c.o: $(RADEON_FW_FILES)
 $(UBUILD)/user/kits/tcc/stamp.c.o: UCFLAGS += -Iuser/kits/tcc
+# The console's Keymap Kit (docs/keys.md, K2): its header beside it, and
+# the US layout carried in the image as the `.keys` file xkb2keys.py made.
+$(UBUILD)/user/servers/console.c.o: UCFLAGS += -Iuser/kits/keymap
+$(UBUILD)/user/kits/keymap/layout_us.c.o: UCFLAGS += -DKEYMAP_US_FILE='"build/keys/us.keys"'
+$(UBUILD)/user/kits/keymap/layout_us.c.o: build/keys/us.keys
 # The XML Kit's core speaks to expat by its own header.
 $(UBUILD)/user/kits/xml/xml.c.o: UCFLAGS += -I$(EXPAT)/lib
 # The Mail Kit's charsets are libparserutils' tables, read as they ship.

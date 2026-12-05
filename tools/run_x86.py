@@ -6374,6 +6374,98 @@ def usb_keyboard(image, check):
           "move a window and not type its own name.")
 
 
+def keys_ps2(image, check):
+    """**Keys typed on the PS/2 keyboard, made into text by the console**
+    (`docs/keys.md`, K2; `testing.md` 18.1181).
+
+    Since K2 Nebula reports only which key went down or up; the console
+    server's Keymap Kit decides what each types and makes a held key repeat,
+    the same for every keyboard. So this types through QEMU's monitor - the
+    emulated i8042, never the serial cable, which carries text - and needs:
+
+    - Shift, Control, and the key beside the left Shift, which the kernel's
+      US table left empty and the layout gives `<` and `>`: `say Kx<>! ~|`
+      and Control-C, which the console's line editor echoes as typed and
+      ends with `^C` - the shell would take `<`, `>` and `|` as its own;
+    - x held for 1.2 seconds repeats, which QEMU's PS/2 keyboard does not
+      do itself - the console makes it, half a second then about thirty a
+      second.
+    `usb_keyboard`, in x86-usb-2, types and holds keys on a USB keyboard
+    through the same kit.
+    """
+    import socket
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+
+    extra = ("-monitor", "tcp:127.0.0.1:%d,server,nowait" % port)
+
+    keys = ["s", "a", "y", "spc", "shift-k", "x", "less", "shift-less",
+            "shift-1", "spc", "shift-grave_accent", "shift-backslash", "ctrl-c"]
+
+    def typed():
+        try:
+            line = socket.create_connection(("127.0.0.1", port), 10)
+        except OSError as why:
+            print("keys_ps2: no monitor at %d: %s" % (port, why))
+            return
+
+        time.sleep(0.5)
+
+        for key in keys:
+            line.sendall(("sendkey " + key + "\n").encode())
+            time.sleep(0.2)
+
+        time.sleep(0.8)
+
+        for key in ("s", "a", "y", "spc"):
+            line.sendall(("sendkey " + key + "\n").encode())
+            time.sleep(0.2)
+
+        line.sendall(b"sendkey x 1200\n")
+        time.sleep(1.6)
+        line.sendall(b"sendkey ret\n")
+        time.sleep(0.8)
+
+        for key in ("d", "e", "v", "i", "c", "e", "s", "ret"):
+            line.sendall(("sendkey " + key + "\n").encode())
+            time.sleep(0.2)
+
+        line.close()
+
+    out = boot(image, None, 90.0, extra=extra,
+               # After the network driver's report, which lands five seconds
+               # in and would otherwise split the echoed line in two.
+               poke=("in its first five seconds", typed),
+               until="Devices found on this machine")
+
+    if out is None:
+        check(False, "the machine would not boot for the PS/2 keys")
+        return
+
+    lines = [l.strip() for l in out.replace("\r", "").splitlines()]
+
+    check(any(l.endswith("say Kx<>! ~|^C") for l in lines),
+          "`say Kx<>! ~|` and Control-C typed on the PS/2 keyboard were not "
+          "echoed as that line ending in ^C. "
+          "Shift is the console's Keymap Kit's now, and the key beside the "
+          "left Shift (LSGT, evdev 86) is < and > in the US layout - the "
+          "kernel's table had nothing there:\n    "
+          + "\n    ".join(l for l in lines if "say" in l or "Kx" in l)[-600:])
+
+    held = max((len(run) for l in lines if not l.startswith("kosmos>")
+                for run in re.findall(r"x+", l)), default=0)
+
+    check(held >= 10,
+          "x held for 1.2 seconds on the PS/2 keyboard printed %d x's. QEMU's "
+          "keyboard does not repeat; the console does, from the kit's clock, "
+          "half a second and then every 33 ms" % held)
+
+    check("Devices found on this machine" in out,
+          "`devices` typed on the PS/2 keyboard did not run")
+
+
 def usb_stack(image, check):
     """**The machine on the network through a USB Ethernet adapter** -
     `usb.md` 7d, `roadmap.md` 5m-d.
@@ -7359,7 +7451,7 @@ def memory(image, check):
           "range is being counted and not adopted: %r" % said)
 
 
-PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
+PARTS = ["core"] + ['sound', 'sound_slow_codec', 'sound_eapd', 'synth_start', 'audio_restart', 'audio_clock', 'storage', 'memdisk', 'usb', 'usb_blocks', 'usb_diskbench', 'usb_home', 'usb_second_stick', 'usb_home_late', 'usb_home_named', 'usb_sandboxes', 'usb_models', 'usb_home_large', 'usb_drives', 'usb_exfat', 'usb_flush_refused', 'cmdline_long', 'usb_hotplug', 'usb_mouse', 'usb_mouse_recovers', 'usb_keyboard', 'keys_ps2', 'usb_list', 'usb_list_none', 'usb_audio', 'usb_audio_tone', 'usb_audio_play', 'usb_audio_choose', 'usb_audio_mixer', 'usb_audio_format', 'usb_audio_switch', 'usb_audio_exact', 'usb_audio_exact_bits', 'usb_ethernet', 'usb_stack', 'ethernet', 'ethernet_unsent', 'ethernet_pch',
     'memory', 'memory_home', 'restart', 'notifications', 'settings_text', 'identity', 'firmware', 'machine_report', 'pointer', 'power_button', 'battery']
 
 
@@ -7470,6 +7562,8 @@ def main():
         usb_mouse(image, check)
     if 'usb_keyboard' in wanted:
         usb_keyboard(image, check)
+    if 'keys_ps2' in wanted:
+        keys_ps2(image, check)
 
     # And every USB device listed to a program, driven or not (M1).
     if 'usb_list' in wanted:

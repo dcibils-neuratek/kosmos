@@ -43,6 +43,8 @@
  * `luaL_optinteger` on a field would need the value on the stack first, and
  * every one of these is the same four lines otherwise.
  */
+static void key_fields(lua_State *L, const struct con_key *k);
+
 static uint32_t field_u32(lua_State *L, int idx, const char *name,
                           uint32_t fallback)
 {
@@ -193,11 +195,8 @@ static int l_decode_reply(lua_State *L)
                              ? CON_EVENTS_MAX : rep.nevents), 0);
 
     for (i = 0; i < rep.nevents && i < CON_EVENTS_MAX; i++) {
-        lua_createtable(L, 0, 2);
-        lua_pushinteger(L, (lua_Integer)rep.events[i].code);
-        lua_setfield(L, -2, "code");
-        lua_pushboolean(L, rep.events[i].down != 0);
-        lua_setfield(L, -2, "down");
+        lua_createtable(L, 0, 6);
+        key_fields(L, &rep.events[i]);
         lua_rawseti(L, -2, (lua_Integer)i + 1);
     }
 
@@ -315,8 +314,23 @@ static int l_encode_reply(lua_State *L)
             if (lua_istable(L, -1)) {
                 struct con_key *k = &rep.events[rep.nevents++];
 
-                k->code = field_u32(L, -1, "code", 0);
-                k->down = field_u32(L, -1, "down", 0);
+                size_t n = 0;
+                const char *text;
+
+                k->code = (uint16_t)field_u32(L, -1, "code", 0);
+                k->flags = (uint8_t)((field_u32(L, -1, "down", 0) ? CON_KEY_DOWN : 0u)
+                                     | (field_u32(L, -1, "repeat", 0) ? CON_KEY_REPEAT : 0u));
+                k->mods = (uint8_t)field_u32(L, -1, "mods", 0);
+                k->base = field_u32(L, -1, "base", 0);
+
+                lua_getfield(L, -1, "text");
+                text = lua_isstring(L, -1) ? lua_tolstring(L, -1, &n) : NULL;
+
+                for (size_t t = 0; text != NULL && t < n && t < sizeof k->text; t++) {
+                    k->text[t] = text[t];
+                }
+
+                lua_pop(L, 1);
             }
 
             lua_pop(L, 1);
@@ -356,6 +370,34 @@ static int l_encode_reply(lua_State *L)
  * safe: an old sixth key left behind when only five arrived would be read
  * as a sixth key.
  */
+/*
+ * A key event's fields into the table on top (`struct con_key`, K2): `code`
+ * and `down` as before, and now `repeat`, `mods`, `base` and `text` - what
+ * the console's Keymap Kit made of it. `text` is clamped to its 8 bytes,
+ * since the struct came from another process.
+ */
+static void key_fields(lua_State *L, const struct con_key *k)
+{
+    size_t n = 0;
+
+    while (n < sizeof k->text && k->text[n] != '\0') {
+        n++;
+    }
+
+    lua_pushinteger(L, (lua_Integer)k->code);
+    lua_setfield(L, -2, "code");
+    lua_pushboolean(L, (k->flags & CON_KEY_DOWN) != 0);
+    lua_setfield(L, -2, "down");
+    lua_pushboolean(L, (k->flags & CON_KEY_REPEAT) != 0);
+    lua_setfield(L, -2, "repeat");
+    lua_pushinteger(L, (lua_Integer)k->mods);
+    lua_setfield(L, -2, "mods");
+    lua_pushinteger(L, (lua_Integer)k->base);
+    lua_setfield(L, -2, "base");
+    lua_pushlstring(L, k->text, n);
+    lua_setfield(L, -2, "text");
+}
+
 static void clear_array(lua_State *L, int idx, unsigned keep)
 {
     lua_Integer n = (lua_Integer)lua_rawlen(L, idx);
@@ -465,10 +507,7 @@ static int l_wait(lua_State *L)
             lua_rawseti(L, -3, (lua_Integer)i + 1);
         }
 
-        lua_pushinteger(L, (lua_Integer)r->events[i].code);
-        lua_setfield(L, -2, "code");
-        lua_pushboolean(L, r->events[i].down != 0);
-        lua_setfield(L, -2, "down");
+        key_fields(L, &r->events[i]);
         lua_pop(L, 1);
     }
 

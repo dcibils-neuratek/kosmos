@@ -130,6 +130,38 @@ int keymap_repeat(struct keymap_state *st, const struct keymap *km,
 /* A click elsewhere, or focus moving: a waiting dead key is dropped. */
 void keymap_cancel(struct keymap_state *st);
 
+/* What `code` types with `mods` (KEYMAP_SHIFT, _ALTGR and _CAPS count; the
+ * rest are ignored), before dead keys: a code point, KEYMAP_DEAD | a dead
+ * key's index, or 0 for nothing. */
+uint32_t keymap_typed(const struct keymap *km, unsigned code, uint8_t mods);
+
+/*
+ * **An event as the bytes a terminal would have sent** (docs/keys.md, K2):
+ * what the kernel's `hal/keys.c` made of a key until 0.12.276, made here
+ * from the event instead, so the shell, the line editor and every window
+ * that reads `key` see what they saw before - the text in UTF-8, and
+ * xterm's sequences for the rest: an arrow `ESC [ A`, with modifiers
+ * `ESC [ 1 ; m A`; Control with a letter its control character, with any
+ * other key `ESC [ c ; m u`; a character with Super, or with Control and
+ * Alt, `ESC [ 27 ; m ; c ~`; and Super tapped alone, on its release,
+ * `ESC [ 1 ; 9 ~`. Return is byte 10, as it always was here.
+ *
+ * Writes at most KEYMAP_BYTES_MAX bytes into `out` and answers how many;
+ * 0 for an event that types nothing. `st` is whether Super is held and
+ * whether anything was pressed while it was - the caller's, zeroed to
+ * begin.
+ */
+#define KEYMAP_BYTES_MAX 16
+
+struct keymap_bytes_state {
+    uint8_t super_used;         /* a key went down while Super was held  */
+    uint8_t reserved[3];
+};
+
+size_t keymap_bytes(struct keymap_bytes_state *st, const struct keymap *km,
+                    const struct keymap_event *ev,
+                    char out[KEYMAP_BYTES_MAX]);
+
 /* xkb's name for a key ("AD01") and its evdev number, both ways: -1, or
  * NULL, for a key the kit has no name for. */
 int keymap_code(const char *name, size_t len);

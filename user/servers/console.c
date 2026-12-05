@@ -37,6 +37,7 @@
 
 #include "kosmos.h"
 #include "conproto.h"
+#include "keymap.h"
 
 /*
  * How long the loop may sleep in `receive` while a line is half-typed.
@@ -61,6 +62,221 @@
  */
 static uint8_t typed[CON_KEYS_MAX];
 static unsigned n_typed;
+
+/*
+ * How many more loops to assume somebody still wants key events.
+ *
+ * Set whenever a client asks for them and counted down otherwise, so
+ * "nobody is collecting these" is a question about the recent past rather
+ * than about this instant - the window manager asks every pass, and a gap
+ * of one pass is not it going away.
+ */
+static unsigned events_wanted;
+
+/* Whether a window manager has ever asked, and what was dropped since. */
+static bool desktop_waited;
+static unsigned long dropped_events, dropped_times;
+
+/*
+ * **What a key types is decided here** (`docs/keys.md`, K2). Nebula hands
+ * this process which key went down or up, in evdev's numbering, and
+ * nothing else: the layout, Shift and AltGr and Caps Lock, dead keys and
+ * repeat are the Keymap Kit's, run in this loop. Until 0.12.276 the three
+ * keyboard drivers each did that inside the kernel, through one US table.
+ *
+ * The layout is US, carried in the image as the `.keys` file
+ * `tools/xkb2keys.py` made, and parsed once at start. A layout that will
+ * not parse is said, and leaves only the keypad typing - a fault in the
+ * build, never a reason for the console not to serve.
+ */
+extern const char keymap_builtin_us[], keymap_builtin_us_end[];
+
+static struct keymap layout;
+static struct keymap_state keys;
+static struct keymap_bytes_state key_bytes;
+
+/*
+ * Which keys are down, so a keyboard's own repeat - a PS/2 keyboard and
+ * QEMU's send the press again while a key is held - is not taken for a
+ * second press. Repeat is this loop's, the same for every keyboard, made
+ * by `keymap_repeat` on the clock.
+ */
+static uint8_t key_down[KEYMAP_KEYS / 8];
+
+/* Counter ticks a millisecond, from `sysinfo`, for the kit's clock. */
+static unsigned long counter_per_ms;
+
+/*
+ * The bytes the keys typed, waiting for a reader (`keymap_bytes`): the
+ * text, and xterm's sequences for the rest, as Nebula made them before.
+ * Typed ahead while nobody reads, as the kernel's ring held them before;
+ * full, the newest is refused, as `typed` refuses.
+ */
+#define KEY_BYTES 512u
+
+static uint8_t kb[KEY_BYTES];
+static unsigned kb_head, kb_tail;
+
+/*
+ * And the events, for the window manager's `wait` - kept only while it is
+ * asking (`events_wanted`). Full, the oldest goes: a lost release is a key
+ * held for ever.
+ */
+#define KEY_EVENTS 128u
+
+static struct con_key evq[KEY_EVENTS];
+static unsigned evq_head, evq_tail;
+
+/* Scheduler ticks a second, which every timeout here is counted in. */
+#define CON_TICK_HZ 250u
+
+static uint64_t now_ms(void)
+{
+    return kosmos_ticks() / counter_per_ms;
+}
+
+static void keyboard_start(void)
+{
+    struct sysinfo info;
+    struct keymap_error err;
+
+    memset(&info, 0, sizeof(info));
+    (void)kosmos_sysinfo(&info);
+    counter_per_ms = info.counter_hz / 1000u;
+
+    if (counter_per_ms == 0) {
+        counter_per_ms = 62500u;            /* 62.5 MHz, QEMU's virt */
+    }
+
+    keymap_reset(&keys);
+
+    if (keymap_parse(keymap_builtin_us,
+                     (size_t)(keymap_builtin_us_end - keymap_builtin_us),
+                     &layout, &err) != 0) {
+        static const char said[] = "console: the US layout did not parse; "
+                                   "only the keypad types\n";
+
+        memset(&layout, 0, sizeof(layout));
+        kosmos_write(said, sizeof(said) - 1);
+    }
+}
+
+static void queue_event(const struct con_key *k)
+{
+    unsigned next = (evq_head + 1u) % KEY_EVENTS;
+
+    if (next == evq_tail) {
+        evq_tail = (evq_tail + 1u) % KEY_EVENTS;
+    }
+
+    evq[evq_head] = *k;
+    evq_head = next;
+}
+
+/* One event of the kit's: its bytes for the readers, itself for the
+ * window manager. */
+static void emit(const struct keymap_event *ev)
+{
+    char out[KEYMAP_BYTES_MAX];
+    size_t n = keymap_bytes(&key_bytes, &layout, ev, out);
+    struct con_key k;
+    size_t i;
+
+    for (i = 0; i < n; i++) {
+        unsigned next = (kb_head + 1u) % KEY_BYTES;
+
+        if (next == kb_tail) {
+            break;
+        }
+
+        kb[kb_head] = (uint8_t)out[i];
+        kb_head = next;
+    }
+
+    _Static_assert(sizeof(k) == sizeof(*ev), "con_key is the kit's event");
+    memcpy(&k, ev, sizeof(k));
+    queue_event(&k);
+}
+
+/*
+ * Everything Nebula has, through the kit, and a held key's repeat when it
+ * is due. Called before anything here looks at what was typed.
+ */
+static void pump_keys(void)
+{
+    struct keymap_event ev;
+    unsigned code, down;
+
+    while (kosmos_key_event(&code, &down) == 0) {
+        if (code >= KEYMAP_KEYS) {
+            /* A game pad's button: an event, never a character. */
+            struct con_key k;
+
+            memset(&k, 0, sizeof(k));
+            k.code = (uint16_t)code;
+            k.flags = down ? CON_KEY_DOWN : 0u;
+            queue_event(&k);
+            continue;
+        }
+
+        if (down && (key_down[code / 8u] & (1u << (code % 8u))) != 0) {
+            continue;                       /* the keyboard's own repeat */
+        }
+
+        if (down) {
+            key_down[code / 8u] |= (uint8_t)(1u << (code % 8u));
+        } else {
+            key_down[code / 8u] &= (uint8_t)~(1u << (code % 8u));
+        }
+
+        keymap_key(&keys, &layout, code, down != 0, now_ms(), &ev);
+        emit(&ev);
+    }
+
+    if (keymap_repeat(&keys, &layout, now_ms(), &ev)) {
+        emit(&ev);
+    }
+}
+
+/*
+ * How long a wait may sleep with a key held: until its next repeat is due,
+ * in scheduler ticks and at least one, or `ticks` if that is sooner.
+ */
+static unsigned long until_repeat(unsigned long ticks)
+{
+    uint64_t now, wait_ms;
+    unsigned long t;
+
+    if (keys.repeat_code == 0 || ticks == 0) {
+        return ticks;
+    }
+
+    now = now_ms();
+    wait_ms = (keys.repeat_at > now) ? keys.repeat_at - now : 0;
+    t = (unsigned long)(wait_ms * CON_TICK_HZ / 1000u) + 1u;
+
+    return (t < ticks) ? t : ticks;
+}
+
+/* A byte the keyboard typed, or from the serial line, or -1. */
+static int device_byte(void)
+{
+    long c;
+
+    if (kb_head == kb_tail) {
+        pump_keys();
+    }
+
+    if (kb_head != kb_tail) {
+        int out = kb[kb_tail];
+
+        kb_tail = (kb_tail + 1u) % KEY_BYTES;
+        return out;
+    }
+
+    c = kosmos_getchar();
+    return (c < 0) ? -1 : (int)(c & 0xff);
+}
 
 /* The line being edited, and who is waiting for it. */
 static char     line[CON_TEXT_MAX];
@@ -229,8 +445,6 @@ static void stash(uint8_t c)
  */
 static int next_byte(void)
 {
-    long c;
-
     if (n_typed > 0) {
         int out = typed[0];
 
@@ -239,8 +453,7 @@ static int next_byte(void)
         return out;
     }
 
-    c = kosmos_getchar();
-    return (c < 0) ? -1 : (int)(c & 0xff);
+    return device_byte();
 }
 
 static void reply_with(uint64_t to, const struct con_reply *rep)
@@ -470,13 +683,11 @@ static void give_raw(void)
  */
 static void drain_key_events(struct con_reply *rep)
 {
-    unsigned code, down;
+    pump_keys();
 
-    while (rep->nevents < CON_EVENTS_MAX
-           && kosmos_key_event(&code, &down) == 0) {
-        rep->events[rep->nevents].code = code;
-        rep->events[rep->nevents].down = down;
-        rep->nevents++;
+    while (rep->nevents < CON_EVENTS_MAX && evq_tail != evq_head) {
+        rep->events[rep->nevents++] = evq[evq_tail];
+        evq_tail = (evq_tail + 1u) % KEY_EVENTS;
     }
 }
 
@@ -582,20 +793,6 @@ static void fill_pointer(struct con_reply *rep)
         rep->moved   = where.moved;
     }
 }
-
-/*
- * How many more loops to assume somebody still wants key events.
- *
- * Set whenever a client asks for them and counted down otherwise, so
- * "nobody is collecting these" is a question about the recent past rather
- * than about this instant - the window manager asks every pass, and a gap
- * of one pass is not it going away.
- */
-static unsigned events_wanted;
-
-/* Whether a window manager has ever asked, and what was dropped since. */
-static bool desktop_waited;
-static unsigned long dropped_events, dropped_times;
 
 static size_t add_text(char *line, size_t size, size_t at, const char *text)
 {
@@ -728,13 +925,17 @@ static void answer(const struct message *msg, uint64_t sender)
              * arriving now waited for the sleep to end - 11.5 ms on an idle
              * desktop. With it, the reply goes as soon as they call.
              */
+            /* A key held is a repeat due, which no interrupt announces:
+             * the sleep ends when it is (`until_repeat`). */
+            unsigned long sleep = until_repeat(req.ticks);
+
             if (watched >= 0
-                && kosmos_wait_input_or_call(req.ticks, watched) != 0) {
+                && kosmos_wait_input_or_call(sleep, watched) != 0) {
                 (void)kosmos_cap_drop(watched);
                 watched = -1;
-                (void)kosmos_wait_input(req.ticks);
+                (void)kosmos_wait_input(sleep);
             } else if (watched < 0) {
-                (void)kosmos_wait_input(req.ticks);
+                (void)kosmos_wait_input(sleep);
             }
 
             /*
@@ -831,16 +1032,16 @@ static void answer(const struct message *msg, uint64_t sender)
          * An event loop asking ten times a second hit it on the first pass.
          */
         for (;;) {
-            long c = kosmos_getchar();
+            int c = device_byte();
 
             if (c < 0) {
                 break;
             }
 
-            if ((c & 0xff) == 3) {
+            if (c == 3) {
                 rep.seen = 1;
             } else {
-                stash((uint8_t)(c & 0xff));
+                stash((uint8_t)c);
             }
         }
 
@@ -869,6 +1070,8 @@ static void answer(const struct message *msg, uint64_t sender)
 
 void console_server(long endpoint)
 {
+    keyboard_start();
+
     for (;;) {
         struct message msg;
         uint64_t sender = 0;
@@ -918,16 +1121,14 @@ void console_server(long endpoint)
          * machine is at a prompt - they are drained and dropped, because an
          * event with nobody to give it to is not input.
          */
+        pump_keys();
+
         if (events_wanted > 0) {
             events_wanted--;
         } else {
-            unsigned code;
-            unsigned down;
-            unsigned long n = 0;
+            unsigned long n = (evq_head + KEY_EVENTS - evq_tail) % KEY_EVENTS;
 
-            while (kosmos_key_event(&code, &down) == 0) {
-                n++;
-            }
+            evq_tail = evq_head;
 
             /*
              * **Said, once a desktop has asked for them** (`testing.md`

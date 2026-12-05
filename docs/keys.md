@@ -12,7 +12,7 @@ Keyboard page and the Super keys as they would look, and
 `keys-architecture.png` is the picture of what it stands on. Written on 29
 November 2026; agreed 30 November 2026, every decision as recommended but
 the keyboard question (decision 3), asked again. K1 built on 5 December
-2026 (`testing.md` 18.1180); K2 onward to be.
+2026 (`testing.md` 18.1180), K2 the same day (18.1181); K3 onward to be.
 
 The review before 0.12.0 named the cause (`review.md`, *Rethink*, *How a
 key reaches an application*): one decision, a key turned into a character
@@ -486,6 +486,44 @@ Each leaves a permanent test, and each suite names its subjects in
   `usb-kbd`, at the machine's prompt and in a desktop text field, types
   the same line; a held key repeats at the set rate on all three; Super
   tapped opens the menu; `make size` shows the kernel smaller.
+
+  **Built** (5 December 2026, 0.12.276, `testing.md` 18.1181). Nebula's
+  keyboards report transitions and nothing else: `hal/keys.c` keeps the
+  queue a process's keyboard pushes into, and the US tables, the
+  modifiers, the repeat and every character function are gone from it, from
+  the i8042 driver and from virtio-input - 1153 lines out of `hal/` and 101
+  in. `make size` reads 14256 before and 14233 after, because it counts
+  `hal/qemu-virt/` and not the PC's driver or the shared files, where most
+  of it was. The console server runs the Keymap Kit with the US layout
+  linked into it (`layout_us.c`, the `.keys` file by `.incbin`), makes
+  repeat on the counter for every keyboard, and drops the keyboard's own
+  repeat. `test_keymap` grew to 3257 checks.
+
+  Where it departs from the step as written above:
+
+  - **`keys[]`, the bytes, stays in the reply, and the console makes them.**
+    The kit grew `keymap_bytes`, which turns an event into exactly the bytes
+    the kernel used to make - xterm's sequences, Control-letter as the
+    control character, `CSI u` for the chords that have no control
+    character, `ESC[27;m;c~` for Super chords, `ESC[1;9~` for Super tapped
+    alone - with every case the kernel had ported into `test_keymap`. One
+    door, in C, made the window manager's `keys.bytes` in Lua a second copy
+    of it, so the window manager is unchanged and `wm/keys.lua` keeps
+    reading escape sequences until K5 gives it the events to read.
+  - **So Control-I is still Tab in a window.** The event says Control and
+    `i`; the bytes say Tab, and the window manager reads the bytes. It
+    comes back with K5.
+  - **Repeat reaches the window manager as a down event with `repeat` set**,
+    and a Super chord or a Control-Alt chord makes no repeat bytes, as
+    before.
+  - **No `virtio-keyboard` test on x86-64**: the PC binds no virtio
+    keyboard, so `x86-keys` types on PS/2 - a line with Shift, the `<` key,
+    `~`, `|` and Control-C, and x held 1.2 s repeating - and USB is held by
+    `x86-usb-2`'s `usb_keyboard`, which already typed and repeated through
+    the new path. Super tapped opening the menu is not in it yet.
+  - **Keys typed in the first second after the banner were lost** on the
+    first run, "sa" of "say". Not understood; the test types after e1000's
+    five-second report, which also keeps that line out of the echo.
 - **K3 - Latin American, and every character.** `keys.lua`'s number takes
   any code point (`keys.parts` and `keys.with` widened; `test_keys.lua`);
   the kit's text field, text area and the IDE's editor insert UTF-8; the

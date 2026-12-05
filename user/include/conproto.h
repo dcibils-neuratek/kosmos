@@ -117,13 +117,38 @@
  */
 #define CON_TEXT_MAX    1024u
 #define CON_KEYS_MAX      64u   /* bytes typed since anyone last asked */
-#define CON_EVENTS_MAX    32u   /* key transitions, for the window manager */
+#define CON_EVENTS_MAX    32u   /* key events, for the window manager */
 #define CON_CLICKS_MAX    16u   /* button transitions, for the same reason */
 
+/*
+ * **One key going down, up or repeating, and what it typed** (`docs/keys.md`,
+ * K2): the Keymap Kit's event as the console made it, the same 16 bytes as
+ * `struct keymap_event`. `code` is evdev's number - the key's place, not its
+ * letter; `base` what the key types alone, which a chord is matched on; and
+ * `text` what it typed, UTF-8 and NUL-padded, empty for a modifier, a
+ * release, a dead key waiting and a key held with Control, Alt or Super.
+ * It was a code and a boolean while Nebula made the characters.
+ */
+#define CON_KEY_DOWN      0x01u   /* pressed; absent, released            */
+#define CON_KEY_REPEAT    0x02u   /* made by repeat, not by the keyboard  */
+#define CON_KEY_DEAD      0x04u   /* a dead key is waiting for the next   */
+
+#define CON_MOD_SHIFT     0x01u
+#define CON_MOD_CONTROL   0x02u
+#define CON_MOD_ALT       0x04u
+#define CON_MOD_SUPER     0x08u
+#define CON_MOD_ALTGR     0x10u
+#define CON_MOD_CAPS      0x20u
+
 struct con_key {
-    uint32_t code;
-    uint32_t down;
+    uint16_t code;
+    uint8_t  flags;             /* CON_KEY_DOWN, _REPEAT, _DEAD          */
+    uint8_t  mods;              /* CON_MOD_SHIFT ... CON_MOD_CAPS        */
+    uint32_t base;              /* what the key types alone, a code point */
+    char     text[8];           /* what it typed, UTF-8, NUL-padded       */
 };
+
+_Static_assert(sizeof(struct con_key) == 16, "a key event is 16 bytes");
 
 /*
  * One button transition, and where the pointer was when it happened.

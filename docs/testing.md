@@ -48781,3 +48781,46 @@ Rosetta and sat in state U beyond any signal - the Rosetta wedge only a
 restart of the Mac clears - before it reached `test_keymap`. Run outside
 the suite, `test_keymap` passes its 3191 checks and `test_licences` its 89.
 `host` runs whole again after the restart.
+
+## 18.1181 The characters out of Nebula (K2)
+
+`docs/keys.md` K2. The kernel's keyboards - PS/2, virtio-input, and a USB
+keyboard pushed in by its driver - report a key's code and whether it went
+down or up, and nothing else. `hal_getchar` is the serial line. The US
+tables, the modifiers, the repeat and the character functions are gone from
+`hal/keys.c`, `hal/pc/i8042.c` and `hal/virtio/input.c`: 1153 lines out of
+`hal/`, 101 in. `make size` moves from 14256 to 14233, since it counts
+`hal/qemu-virt/` alone and most of what went was the PC's and the shared
+files'.
+
+The console server carries the Keymap Kit and the US layout, linked in from
+`build/keys/us.keys`. It turns events into characters, makes repeat on the
+counter for every keyboard (a down for a key it already holds is the
+keyboard's own repeat, and is dropped), and keeps the events for the window
+manager in `struct con_key`, 16 bytes: code, flags, mods, the base
+character and the text. The bytes a window reads are still made, by the
+kit's new `keymap_bytes`, which makes exactly what the kernel made: the
+kernel's cases moved into `test_keymap`, now 3257 checks - xterm's
+sequences, Control-letter, `CSI u` for Control with a non-letter and
+Control-Shift-letter and Shift-Return, `ESC[27;m;c~` for Super and
+Control-Alt chords, Super tapped alone as `ESC[1;9~`, no repeat bytes for a
+command chord, ñ in UTF-8 on Latin American, a dead acute then e as é.
+
+`x86-keys` is new, 16 s: QEMU's monitor types `say Kx<>! ~|` and Control-C
+on the PS/2 keyboard at the prompt, and the console's echo has to be that
+line ending `^C`; x held 1.2 s has to give ten or more; `devices` still
+runs. `x86-usb-2`'s `usb_keyboard` types and repeats on a USB keyboard and
+`x86-display-1` types into the desktop, both on the new path.
+
+Control: `keymap_repeat` returning nothing fails the held x ("printed 1
+x's"). The first run lost "sa" of "say", typed half a second after the
+banner; the test types after e1000's five-second report, which also keeps
+that line out of the echo. The loss is not understood.
+
+The whole gate (201 suites, 1332 s) found one thing K2 broke: the kernel
+suite's "a driver's key comes out, and is let go" fills the pushed queue
+up to 200 keys to see it refuse, and K2 raised the queue from 64 to 256,
+so it never filled. The bound is 1000 now. `x86-formats`, `x86-mediakit`
+and `x86-skia` hung at 180 s and `x86-glass` missed its prompt, with ten
+suites running side by side; they were run again alone. `host` hangs at
+`test_llmdot_x86` behind the wedged Rosetta, as at 0.12.275.

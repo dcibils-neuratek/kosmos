@@ -24,8 +24,8 @@
  * **Woken by the interrupt, read by whoever asks.** The device's interrupt
  * only says that something arrived, and wakes a thread asleep for input
  * (`virtio_input_interrupt`); the events stay in the used ring until
- * `keyboard_getchar` or `hal_pointer_poll` drains them, in a thread, so the
- * keymap and the cursor are never touched from a handler.
+ * `virtio_key_event` or `hal_pointer_poll` drains them, in a thread, so the
+ * key queue and the cursor are never touched from a handler.
  *
  * The transport - the register map, the handshake and the queues - is
  * `virtio.h`'s, shared with the disk, the network, the sound and the GPU.
@@ -47,7 +47,7 @@
  * The input devices' lock.
  *
  * **A queue of key transitions and a cursor position**, filled by
- * `input_interrupt` and drained by `keyboard_getchar` and
+ * `input_interrupt` and drained by `virtio_key_event` and
  * `hal_pointer_poll` - the clearest interrupt-versus-syscall pair in the
  * tree, and the one whose failure a person would actually see: a torn
  * head and tail index is a keystroke that arrives twice or not at all.
@@ -157,48 +157,6 @@ static struct vinput tablet;
 static volatile bool input_arrived;
 
 /*
- * Bytes waiting to come out of `hal_getchar`, most recent last.
- *
- * One keypress can be more than one character. Every key that is not a
- * character is turned into the escape sequence a terminal would have sent
- * for it, so that everything above this layer sees one input language
- * rather than two - the shell's line editor, the window manager and the
- * widget kit all already understand `ESC [ A`, because that is what arrives
- * over the cable.
- *
- * Translating here rather than above is what keeps that true. The
- * alternative is a second set of key codes that only exist on a real
- * keyboard, and then every consumer has to know about both.
- */
-static char     pending[KEY_SEQUENCE_MAX];
-static unsigned pending_len;
-static unsigned pending_at;
-
-static void queue(const char *s)
-{
-    unsigned n = 0;
-
-    while (s[n] != '\0' && n < sizeof(pending)) {
-        pending[n] = s[n];
-        n++;
-    }
-
-    pending_len = n;
-    pending_at = 0;
-}
-
-/* Modifier state, which belongs to the keyboard and to nothing else. */
-static bool      shift;
-
-/* Super, and whether a key was pressed while it was held. See the key
- * handler below for why the second is needed. */
-static bool      super;
-static bool      super_used;
-static bool      ctrl;
-static bool      caps;
-static bool      alt;
-
-/*
  * Where the pointer is, rebuilt from the events as they arrive.
  *
  * A tablet reports absolute position, so this is the position rather than a
@@ -223,15 +181,15 @@ static struct {
  *
  * Transitions rather than which keys are down, because a press and its
  * release can both arrive between two looks, and a key that was tapped must
- * still be seen to have been pressed. Filled on the same pass through the
- * virtqueue as the characters, so there is no second reader and nothing can
- * see one and miss the other.
+ * still be seen to have been pressed. The keyboard's only door since K2
+ * (`docs/keys.md`): what a key types is the console server's to decide.
  *
- * Sixty-four is four frames of frantic typing. Full, the *oldest* goes: a
- * lost press is an action you did not take, and a lost release is a key
- * stuck down for ever, which is worse than either.
+ * Two hundred and fifty-six, room for what a fast typist sends while the
+ * console is busy. Full, the *oldest* goes: a lost press is an action you
+ * did not take, and a lost release is a key stuck down for ever, which is
+ * worse than either.
  */
-#define KEYQ 64
+#define KEYQ 256
 
 static struct {
     uint16_t code;
@@ -253,17 +211,29 @@ static void keyq_put(unsigned code, int down)
     }
 }
 
+static void keyboard_drain_locked(void);
+
+/*
+ * The next transition, after taking whatever the device has finished with
+ * - which is the keyboard's whole job now (`docs/keys.md`, K2): which key,
+ * down or up, and the console server decides what it types.
+ */
 bool virtio_key_event(unsigned *code, bool *down)
 {
-    if (keyq_head == keyq_tail) {
-        return false;
+    unsigned long flags = spin_lock(&input_lock);
+    bool got;
+
+    keyboard_drain_locked();
+    got = keyq_head != keyq_tail;
+
+    if (got) {
+        *code = keyq[keyq_tail].code;
+        *down = keyq[keyq_tail].down != 0;
+        keyq_tail = (keyq_tail + 1) % KEYQ;
     }
 
-    *code = keyq[keyq_tail].code;
-    *down = keyq[keyq_tail].down != 0;
-    keyq_tail = (keyq_tail + 1) % KEYQ;
-
-    return true;
+    spin_unlock(&input_lock, flags);
+    return got;
 }
 
 /* Hands descriptor `i` back to the device as somewhere to put an event. */
@@ -686,173 +656,29 @@ bool virtio_pointer_poll(struct pointer_state *out)
     return r;
 }
 
-static int keyboard_getchar_locked(void)
+static void keyboard_drain_locked(void)
 {
-    /* Whatever the last key still owes. An arrow is three bytes and they
-     * leave one at a time, in order, like any other input. */
-    if (pending_at < pending_len) {
-        return (unsigned char)pending[pending_at++];
-    }
-
     if (!keyboard.present) {
-        return -1;
+        return;
     }
 
     /*
-     * Everything the device has finished with since the last look. A loop
-     * rather than one entry, because a single key produces at least a press
-     * and a release and only one of them is a character - returning after
-     * the first would leave the release to be found next time and halve the
-     * effective rate.
+     * Everything the device has finished with since the last look, as
+     * transitions. value 2 is the device's auto-repeat, which is not a
+     * transition: the key was already down and still is, and repeat is the
+     * console's, the same for every keyboard.
      */
     for (;;) {
         struct virtio_input_event event;
-        int c;
 
         if (!next_event(&keyboard, &event)) {
-            return -1;              /* nothing waiting */
+            return;
         }
 
-        if (event.type != EV_KEY || event.code >= 128) {
-            continue;               /* EV_SYN, and anything off the map */
-        }
-
-        /*
-         * Recorded before anything below returns or continues.
-         *
-         * Everything after this point is the *character* path, and it takes
-         * several early exits - a modifier is consumed, a release is
-         * dropped, a key with no character becomes a sequence and returns
-         * mid-loop. Putting this first is what makes the two streams agree:
-         * every transition the device reported is here, whatever the
-         * character half decided to do with it.
-         *
-         * value 2 is auto-repeat, which is not a transition: the key was
-         * already down and still is.
-         */
-        if (event.value != 2) {
+        if (event.type == EV_KEY && event.value != 2) {
             keyq_put(event.code, event.value != 0);
         }
-
-        /* value: 0 released, 1 pressed, 2 auto-repeat. Both 1 and 2 are a
-         * character; a release only matters for the modifiers. */
-        if (event.code == KEY_LEFTSHIFT || event.code == KEY_RIGHTSHIFT) {
-            shift = (event.value != 0);
-            continue;
-        }
-
-        if (event.code == KEY_LEFTCTRL || event.code == KEY_RIGHTCTRL) {
-            ctrl = (event.value != 0);
-            continue;
-        }
-
-        if (event.code == KEY_LEFTALT) {      /* the right is AltGr, which types */
-            alt = (event.value != 0);
-            continue;
-        }
-
-        if (event.code == KEY_CAPSLOCK) {
-            if (event.value == 1) {
-                caps = !caps;
-            }
-            continue;
-        }
-
-        /*
-         * Super - Windows on a PC keyboard, Command on an Apple one. Unlike
-         * shift and control it means something *by itself*, so its release
-         * is a keystroke rather than bookkeeping: tapped it opens the menu,
-         * held it makes a combination. `super_used` is what tells the two
-         * apart, and without it Win+Q would close the window and then open
-         * the menu on the way back up.
-         */
-        if (event.code == KEY_LEFTMETA || event.code == KEY_RIGHTMETA) {
-            if (event.value != 0) {
-                super = true;
-                super_used = false;
-            } else {
-                bool tapped = super && !super_used;
-
-                super = false;
-
-                if (tapped) {
-                    char buffer[KEY_SEQUENCE_MAX];
-
-                    queue(hal_key_super(0, 0, buffer));
-                    return (unsigned char)pending[pending_at++];
-                }
-            }
-
-            continue;
-        }
-
-        if (event.value == 0) {
-            continue;               /* a release of an ordinary key */
-        }
-
-        /*
-         * A key with no character of its own. Turned into the sequence a
-         * terminal would have sent, and handed out a byte at a time.
-         */
-        {
-            char buffer[KEY_SEQUENCE_MAX];
-            const char *sequence = hal_key_sequence(event.code,
-                (shift ? KEY_MOD_SHIFT : 0u) | (alt ? KEY_MOD_ALT : 0u)
-                | (ctrl ? KEY_MOD_CTRL : 0u) | (super ? KEY_MOD_SUPER : 0u), buffer);
-
-            if (sequence != NULL) {
-                super_used = super_used || super;
-                queue(sequence);
-                return (unsigned char)pending[pending_at++];
-            }
-        }
-
-        /*
-         * The rules are the same on every keyboard, so they live in
-         * `hal/keys.c` with the tables: caps lock is not a second shift,
-         * and control names a control character. -1 is a key that says
-         * nothing, which is not the same as a key with no character.
-         */
-        c = hal_key_char(event.code, shift, ctrl, caps);
-
-        if (c < 0) {
-            continue;
-        }
-
-        /* Held with Super: a command rather than a character. */
-        if (super) {
-            char buffer[KEY_SEQUENCE_MAX];
-
-            super_used = true;
-            queue(hal_key_super(c, alt ? KEY_MOD_ALT : 0u, buffer));
-            return (unsigned char)pending[pending_at++];
-        }
-
-        /* Control with Alt: a command too, the character without Control. */
-        if (alt && ctrl) {
-            char buffer[KEY_SEQUENCE_MAX];
-            int plain = hal_key_char(event.code, shift, false, caps);
-
-            if (plain > 0) {
-                queue(hal_key_chord(plain, KEY_MOD_ALT | KEY_MOD_CTRL, buffer));
-                return (unsigned char)pending[pending_at++];
-            }
-        }
-
-        return c;
     }
-}
-
-/*
- * Takes one byte out of the queue the interrupt fills.
- */
-int virtio_keyboard_getchar(void)
-{
-    unsigned long flags = spin_lock(&input_lock);
-    int r = keyboard_getchar_locked();
-
-    spin_unlock(&input_lock, flags);
-    return r;
 }
 
 bool virtio_keyboard_present(void)

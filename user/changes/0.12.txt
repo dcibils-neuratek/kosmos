@@ -1,3 +1,6 @@
+0.12.276
+Keyboard: keys become characters in the console instead of the kernel, through the Keymap Kit, and key repeat works the same on every keyboard.
+
 0.12.275
 Keyboard: the Keymap Kit types Latin American, Spanish, US and US international from xkeyboard-config's own files, dead keys included; not yet used by the system.
 

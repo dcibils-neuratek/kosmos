@@ -597,6 +597,142 @@ static void fuzz(const char *dir)
     free(src);
 }
 
+/*
+ * The bytes a key makes (`keymap_bytes`, K2): the strings the kernel's
+ * `hal/keys.c` made until Nebula stopped making them, held here to the
+ * same table tests.c held the kernel to - so every window that reads
+ * `key` sees what it saw before - and then what only a layout can say.
+ */
+enum { F1 = 59, F10 = 68, F11 = 87, F12 = 88, TAB = 15, RET = 28, UP = 103,
+       DOWN = 108, RIGHT = 106, HOME = 102, END = 107, PGUP = 104, PGDN = 109,
+       INS = 110, DEL = 111, KP7 = 71, KPENTER = 96, RCTRL = 97 };
+enum { S = 1, C = 2, A = 4, W = 8 };    /* Shift, Control, Alt, Super */
+
+static size_t typing(const struct keymap *km, unsigned mods, unsigned code,
+                    char *out)
+{
+    struct keymap_state st;
+    struct keymap_bytes_state bs;
+    struct keymap_event ev;
+    char junk[KEYMAP_BYTES_MAX];
+    size_t n;
+
+    keymap_reset(&st);
+    memset(&bs, 0, sizeof bs);
+    if (mods & S) { keymap_key(&st, km, LSHIFT, true, 0, &ev); (void)keymap_bytes(&bs, km, &ev, junk); }
+    if (mods & C) { keymap_key(&st, km, LCTRL, true, 0, &ev); (void)keymap_bytes(&bs, km, &ev, junk); }
+    if (mods & A) { keymap_key(&st, km, LALT, true, 0, &ev); (void)keymap_bytes(&bs, km, &ev, junk); }
+    if (mods & W) { keymap_key(&st, km, LMETA, true, 0, &ev); (void)keymap_bytes(&bs, km, &ev, junk); }
+    keymap_key(&st, km, code, true, 0, &ev);
+    n = keymap_bytes(&bs, km, &ev, out);
+    out[n] = '\0';
+    return n;
+}
+
+static void bytes(const struct keymap *us, const struct keymap *latam)
+{
+    static const struct { unsigned code, mods; const char *want; } cases[] = {
+        { UP, 0, "\x1b[A" },          { UP, S, "\x1b[1;2A" },
+        { LEFT, C, "\x1b[1;5D" },     { RIGHT, S | C, "\x1b[1;6C" },
+        { HOME, 0, "\x1b[H" },        { END, S, "\x1b[1;2F" },
+        { PGUP, 0, "\x1b[5~" },       { PGDN, S, "\x1b[6;2~" },
+        { DEL, C, "\x1b[3;5~" },      { INS, 0, "\x1b[2~" },
+        { F1, 0, "\x1bOP" },          { F1 + 3, S, "\x1b[1;2S" },
+        { F1 + 4, 0, "\x1b[15~" },    { F1 + 4, S, "\x1b[15;2~" },
+        { F1 + 5, 0, "\x1b[17~" },    { F1 + 6, 0, "\x1b[18~" },
+        { F10, 0, "\x1b[21~" },       { F11, 0, "\x1b[23~" },
+        { F12, S | C, "\x1b[24;6~" }, { TAB, S, "\x1b[Z" },
+        { TAB, C, "\x1b[9;5u" },      { SPACE, C, "\x1b[32;5u" },
+        { RET, C, "\x1b[13;5u" },     { RET, S, "\x1b[13;2u" },
+        { 53, C, "\x1b[47;5u" },      { 41, S | C, "\x1b[96;6u" },
+        { 33, S | C, "\x1b[102;6u" },
+        { RIGHT, W, "\x1b[1;9C" },    { LEFT, W, "\x1b[1;9D" },
+        { UP, S | W, "\x1b[1;10A" },  { DOWN, W | A, "\x1b[1;11B" },
+        { RIGHT, A, "\x1b[1;3C" },    { F12, S | C | W | A, "\x1b[24;16~" },
+        /* And what must stay a character stays one. */
+        { 30, 0, "a" },               { 30, S, "A" },
+        { 30, C, "\x01" },            { 46, C, "\x03" },
+        { TAB, 0, "\t" },             { SPACE, S, " " },
+        { RET, 0, "\n" },             { RET, S | A, "\n" },
+        { ESC, 0, "\x1b" },           { BKSP, 0, "\x08" },
+        { 2, 0, "1" },                { 2, S, "!" },
+        { KP7, 0, "7" },              { KPENTER, 0, "\n" },
+        { KP7, C, "" },               { 30, A, "a" },
+        /* Super with a character, and Control with Alt. */
+        { 46, W, "\x1b[27;9;99~" },   { 2, W | A, "\x1b[27;11;49~" },
+        { 20, W | S, "\x1b[27;9;84~" },
+        { 23, C | A, "\x1b[27;7;105~" }, { 23, C | A | S, "\x1b[105;8u" },
+        /* A modifier alone types nothing. */
+        { LSHIFT, 0, "" },            { RCTRL, 0, "" },
+    };
+    char out[KEYMAP_BYTES_MAX + 1], a[64], b[64];
+    struct keymap_state st;
+    struct keymap_bytes_state bs;
+    struct keymap_event ev;
+    size_t n;
+
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        (void)typing(us, cases[i].mods, cases[i].code, out);
+        hex(out, a);
+        hex(cases[i].want, b);
+        CHECK(strcmp(out, cases[i].want) == 0,
+              "bytes: key %u with %u made %s, not %s", cases[i].code,
+              cases[i].mods, a, b);
+    }
+
+    /* Super tapped alone is the menu, on its release; used, it is nothing. */
+    keymap_reset(&st);
+    memset(&bs, 0, sizeof bs);
+    keymap_key(&st, us, LMETA, true, 0, &ev);
+    CHECK(keymap_bytes(&bs, us, &ev, out) == 0, "bytes: Super down typed");
+    keymap_key(&st, us, LMETA, false, 0, &ev);
+    n = keymap_bytes(&bs, us, &ev, out);
+    out[n] = '\0';
+    CHECK(strcmp(out, "\x1b[1;9~") == 0, "bytes: Super tapped was not the menu");
+    keymap_key(&st, us, LMETA, true, 0, &ev);
+    (void)keymap_bytes(&bs, us, &ev, out);
+    keymap_key(&st, us, 16, true, 0, &ev);
+    (void)keymap_bytes(&bs, us, &ev, out);
+    keymap_key(&st, us, 16, false, 0, &ev);
+    (void)keymap_bytes(&bs, us, &ev, out);
+    keymap_key(&st, us, LMETA, false, 0, &ev);
+    CHECK(keymap_bytes(&bs, us, &ev, out) == 0, "bytes: Super and Q also opened the menu");
+
+    /* A held letter repeats; a held command does not. */
+    keymap_reset(&st);
+    memset(&bs, 0, sizeof bs);
+    keymap_key(&st, us, 30, true, 0, &ev);
+    (void)keymap_bytes(&bs, us, &ev, out);
+    CHECK(keymap_repeat(&st, us, 600, &ev) == 1
+          && keymap_bytes(&bs, us, &ev, out) == 1 && out[0] == 'a',
+          "bytes: a held a did not repeat as a");
+    keymap_reset(&st);
+    keymap_key(&st, us, LMETA, true, 0, &ev);
+    (void)keymap_bytes(&bs, us, &ev, out);
+    keymap_key(&st, us, 16, true, 0, &ev);
+    (void)keymap_bytes(&bs, us, &ev, out);
+    CHECK(keymap_repeat(&st, us, 600, &ev) == 1
+          && keymap_bytes(&bs, us, &ev, out) == 0,
+          "bytes: Super and Q held repeated");
+
+    /* What only a layout can say: the < > key, ñ in UTF-8, a dead key. */
+    (void)typing(us, 0, 86, out);
+    CHECK(strcmp(out, "<") == 0, "bytes: the key beside Left Shift typed nothing on us");
+    (void)typing(latam, 0, 39, out);
+    CHECK(strcmp(out, "\xc3\xb1") == 0, "bytes: latam's n with a tilde was not UTF-8");
+    keymap_reset(&st);
+    memset(&bs, 0, sizeof bs);
+    keymap_key(&st, latam, 26, true, 0, &ev);          /* dead acute */
+    CHECK(keymap_bytes(&bs, latam, &ev, out) == 0, "bytes: a waiting dead key typed");
+    keymap_key(&st, latam, 26, false, 0, &ev);
+    keymap_key(&st, latam, 18, true, 0, &ev);          /* e */
+    n = keymap_bytes(&bs, latam, &ev, out);
+    out[n] = '\0';
+    CHECK(strcmp(out, "\xc3\xa9") == 0, "bytes: dead acute and e did not make e acute");
+    (void)typing(latam, C, 39, out);
+    CHECK(strcmp(out, "\x1b[241;5u") == 0, "bytes: Control and n tilde was not CSI u");
+}
+
 int main(int argc, char **argv)
 {
     static struct keymap maps[8];
@@ -615,6 +751,7 @@ int main(int argc, char **argv)
         chords(&maps[0], &maps[2]);
         repeat(&maps[0]);
         handed_over(&maps[0]);
+        bytes(&maps[2], &maps[0]);
     }
     refusals();
     fuzz(argv[2]);
@@ -625,6 +762,6 @@ int main(int argc, char **argv)
     }
     printf("PASS: %d checks on the Keymap Kit (four layouts typed at four levels, "
            "Caps off and on, every combination, the dead keys' rules, repeat, "
-           "the parser fuzzed)\n", passed);
+           "the bytes each key makes, the parser fuzzed)\n", passed);
     return 0;
 }

@@ -606,10 +606,10 @@ const char *hal_fb_describe(void);
  * arriving over the serial line is how this system ran until M6 and is how
  * it runs on a board with a cable and no keyboard.
  *
- * There is deliberately no hal_keyboard_getchar. A keyboard is a source of
- * characters and `hal_getchar` is where characters come from, so the board
- * answers from whichever of its sources has one. Nothing above the HAL
- * changes because a keyboard exists.
+ * A keyboard is a source of key transitions, handed out by `hal_key_event`,
+ * and nothing else. Which character a key types is a layout's answer, and
+ * the layout is the console server's (`docs/keys.md` K2). It said here that
+ * a keyboard was a source of characters for `hal_getchar` until 0.12.276.
  */
 bool hal_keyboard_init(void);
 
@@ -863,19 +863,19 @@ bool hal_net_info(struct netdev *out);
 /*
  * The next key transition, oldest first, or false when there are none.
  *
- * **This is a departure from what `CLAUDE.md` says about keyboards**, and
- * worth stating rather than sliding past. A keyboard is a source of
- * characters and `hal_getchar` is where characters come from - but "W went
- * down" and "W came up" are not characters, and no stream of characters
- * expresses holding a key, which is the whole of moving in a game and half
- * of a modifier in a shortcut. Transitions rather than a state, because a
+ * **Since K2 (0.12.276) this is everything a keyboard says.** It arrived as
+ * a departure, beside characters the kernel made from one US table, because
+ * no stream of characters expresses holding a key, which is the whole of
+ * moving in a game and half of a modifier in a shortcut. The characters have
+ * since left Nebula and are made from these. Transitions rather than a state, because a
  * press and its release can both happen between two looks, and a key that
  * was tapped must still be seen to have been pressed.
  *
  * `code` is the board's own numbering, undecoded - Linux's
  * `input-event-codes.h` here, because that is what virtio-input speaks.
- * Turning it into a character is `hal_getchar`'s job and turning it into
- * something an application means is the window manager's.
+ * Turning it into a character is the console server's job, through the
+ * Keymap Kit, and turning it into something an application means is the
+ * window manager's.
  */
 bool hal_key_event(unsigned *code, bool *down);
 

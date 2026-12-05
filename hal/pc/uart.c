@@ -170,21 +170,12 @@ static struct spinlock uart_lock = SPINLOCK("uart");
 int hal_getchar(void)
 {
     /*
-     * Two sources, one answer - and `hal/qemu-virt/uart.c` says the same
-     * sentence for the same reason. A character is a character: the console
-     * server, the shell and every process reading a line are unchanged by a
-     * keyboard existing, which is why `hal.h` has no `hal_keyboard_getchar`
-     * for them to have to know about.
-     *
-     * The keyboard first, because the person at the screen is more likely
-     * to be the one typing; with both attached, either works.
+     * **The serial line, and only the serial line** (`docs/keys.md`, K2).
+     * The keyboard's characters were merged in here until 0.12.276; a
+     * keyboard reports keys now (`hal_key_event`), and the console server
+     * decides what they type. A terminal at the far end of a cable has
+     * applied its own layout already, so what arrives here is text.
      */
-    int key = keyboard_getchar();
-
-    if (key >= 0) {
-        return key;
-    }
-
     if (!present) {
         return HAL_NO_INPUT;
     }

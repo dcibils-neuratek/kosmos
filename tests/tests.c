@@ -8736,11 +8736,12 @@ static bool test_a_driver_key_comes_out_and_is_let_go(void)
       && !hal_key_release_all();
 
     /* Full, then refused - and a key pressed into it still let go. */
-    for (i = 0; i < 200u && hal_key_push(0x131u, (i & 1u) == 0); i++) {
+    /* Past the queue's 256, which K2 raised from 64. */
+    for (i = 0; i < 1000u && hal_key_push(0x131u, (i & 1u) == 0); i++) {
         filled++;
     }
 
-    ok = ok && filled > 0 && filled < 200u;
+    ok = ok && filled > 0 && filled < 1000u;
 
     while (hal_key_event(&code, &down)) {
         /* drained */
@@ -8753,107 +8754,6 @@ static bool test_a_driver_key_comes_out_and_is_let_go(void)
     }
 
     return ok && !hal_key_release_all();
-}
-
-/*
- * **A key with its modifiers, as one sequence** (`roadmap.md` 6n, step 0).
- *
- * Shift with an arrow was an arrow and Control with anything but a letter
- * said nothing, so nothing could select from the keyboard and the IDE's
- * Ctrl+/, Ctrl+Space and Ctrl+Enter could not be typed. The board puts the
- * modifier inside the key's own sequence now, in xterm's shapes, and these
- * are the strings each key has to make - `tools/test_keys.lua` holds the
- * kit's decoder to reading the same ones back. And what must stay a
- * character stays one: a letter, with Control or without, and Tab, Space
- * and Enter alone.
- */
-static bool test_a_modified_key_is_one_sequence(void)
-{
-    static const struct {
-        unsigned code;
-        bool shift, ctrl;
-        const char *want;
-        unsigned more;                  /* KEY_MOD_ALT, KEY_MOD_SUPER */
-    } cases[] = {
-        { KEY_UP,       false, false, "\x1b[A", 0 },
-        { KEY_UP,       true,  false, "\x1b[1;2A", 0 },
-        { KEY_LEFT,     false, true,  "\x1b[1;5D", 0 },
-        { KEY_RIGHT,    true,  true,  "\x1b[1;6C", 0 },
-        { KEY_HOME,     false, false, "\x1b[H", 0 },
-        { KEY_END,      true,  false, "\x1b[1;2F", 0 },
-        { KEY_PAGEUP,   false, false, "\x1b[5~", 0 },
-        { KEY_PAGEDOWN, true,  false, "\x1b[6;2~", 0 },
-        { KEY_DELETE,   false, true,  "\x1b[3;5~", 0 },
-        { KEY_INSERT,   false, false, "\x1b[2~", 0 },
-        { KEY_F1,       false, false, "\x1bOP", 0 },
-        { KEY_F1 + 3,   true,  false, "\x1b[1;2S", 0 },     /* Shift+F4 */
-        { KEY_F1 + 4,   false, false, "\x1b[15~", 0 },      /* F5, Run */
-        { KEY_F1 + 4,   true,  false, "\x1b[15;2~", 0 },    /* Shift+F5, Stop */
-        { KEY_F1 + 5,   false, false, "\x1b[17~", 0 },      /* F6: no 16 */
-        { KEY_F1 + 6,   false, false, "\x1b[18~", 0 },      /* F7, check */
-        { KEY_F10,      false, false, "\x1b[21~", 0 },
-        { KEY_F11,      false, false, "\x1b[23~", 0 },
-        { KEY_F12,      true,  true,  "\x1b[24;6~", 0 },
-        { KEY_TAB,      true,  false, "\x1b[Z", 0 },
-        { KEY_TAB,      false, true,  "\x1b[9;5u", 0 },
-        { 57,           false, true,  "\x1b[32;5u", 0 },    /* Ctrl+Space */
-        { 28,           false, true,  "\x1b[13;5u", 0 },    /* Ctrl+Enter */
-        { 28,           true,  false, "\x1b[13;2u", 0 },    /* Shift+Enter */
-        { 53,           false, true,  "\x1b[47;5u", 0 },    /* Ctrl+/ */
-        { 41,           true,  true,  "\x1b[96;6u", 0 },    /* the longest */
-        { 33,           true,  true,  "\x1b[102;6u", 0 },   /* Ctrl+Shift+F */
-
-        /* Super and Alt in the modifier number (Magnet's keys, 13 October). */
-        { KEY_RIGHT,    false, false, "\x1b[1;9C",  KEY_MOD_SUPER },
-        { KEY_LEFT,     false, false, "\x1b[1;9D",  KEY_MOD_SUPER },
-        { KEY_UP,       true,  false, "\x1b[1;10A", KEY_MOD_SUPER },
-        { KEY_DOWN,     false, false, "\x1b[1;11B", KEY_MOD_SUPER | KEY_MOD_ALT },
-        { KEY_RIGHT,    false, false, "\x1b[1;3C",  KEY_MOD_ALT },
-        { KEY_F12,      true,  true,  "\x1b[24;16~", KEY_MOD_SUPER | KEY_MOD_ALT },
-    };
-    char buffer[KEY_SEQUENCE_MAX];
-    bool ok = true;
-    unsigned i;
-
-    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        const char *got = hal_key_sequence(cases[i].code,
-            (cases[i].shift ? KEY_MOD_SHIFT : 0u) | (cases[i].ctrl ? KEY_MOD_CTRL : 0u)
-            | cases[i].more, buffer);
-
-        if (got == NULL || strcmp(got, cases[i].want) != 0) {
-            kputs("\n   (key ");
-            kputu(cases[i].code);
-            kputs(cases[i].shift ? " with Shift" : "");
-            kputs(cases[i].ctrl ? " with Control" : "");
-            kputs((cases[i].more & KEY_MOD_ALT) ? " with Alt" : "");
-            kputs((cases[i].more & KEY_MOD_SUPER) ? " with Super" : "");
-            kputs(got == NULL ? " made no sequence)" : " made another sequence)");
-            ok = false;
-        }
-    }
-
-    /*
-     * And a character with Super is xterm's other shape, the character in
-     * decimal - so Super+C and Super+Right are no longer one sequence - and
-     * Super tapped alone the one no key makes.
-     */
-    return ok
-        && hal_key_sequence(30, 0, buffer) == NULL                    /* a */
-        && hal_key_sequence(30, KEY_MOD_CTRL, buffer) == NULL         /* ^A */
-        && hal_key_sequence(30, KEY_MOD_SUPER, buffer) == NULL        /* Super+A: a character */
-        && hal_key_char(30, false, true, false) == 1
-        && hal_key_sequence(KEY_TAB, 0, buffer) == NULL
-        && hal_key_sequence(KEY_TAB, KEY_MOD_SHIFT | KEY_MOD_SUPER, buffer) == NULL
-        && hal_key_sequence(57, KEY_MOD_SHIFT, buffer) == NULL        /* Space */
-        && hal_key_sequence(28, 0, buffer) == NULL                    /* Enter */
-        && hal_key_sequence(28, KEY_MOD_SHIFT | KEY_MOD_ALT, buffer) == NULL  /* as before */
-        && strcmp(hal_key_super(0, 0, buffer), "\x1b[1;9~") == 0
-        && strcmp(hal_key_super('c', 0, buffer), "\x1b[27;9;99~") == 0
-        && strcmp(hal_key_super('1', KEY_MOD_ALT, buffer), "\x1b[27;11;49~") == 0
-        && strcmp(hal_key_super(255, KEY_MOD_ALT, buffer), "\x1b[27;11;255~") == 0
-        /* Control-Alt-I, JetSki's Web Inspector: the letter, not a Tab. */
-        && strcmp(hal_key_chord('i', KEY_MOD_ALT | KEY_MOD_CTRL, buffer), "\x1b[27;7;105~") == 0
-        && strcmp(hal_key_chord('I', KEY_MOD_ALT | KEY_MOD_CTRL, buffer), "\x1b[27;7;73~") == 0;
 }
 
 static bool test_the_boot_announced_every_stage(void)
@@ -12033,8 +11933,6 @@ static const struct test tests[] = {
                                           test_a_click_between_two_looks_is_not_lost },
     { "input: a driver's wheel adds up, and a look takes it",
                                           test_a_driver_wheel_adds_up },
-    { "input: a key with its modifiers is one sequence",
-                                          test_a_modified_key_is_one_sequence },
     { "boot: every stage was announced",       test_the_boot_announced_every_stage },
     { "fb: the display comes up",              test_the_display_comes_up },
     { "console: a write carries its colour, and UTF-8",

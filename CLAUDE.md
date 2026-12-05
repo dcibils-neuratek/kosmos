@@ -880,9 +880,9 @@ of a given kind is. The third is what keeps *no hardware addresses outside
 `hal/`* true for userland drivers: init is userland too, so the address has to
 come from the board, through the kernel, as a value the driver is handed.
 
-There is deliberately no `hal_keyboard_getchar`. A keyboard is a source of characters and `hal_getchar` is where characters come from, so the board answers from whichever of its sources has one. Nothing above the HAL changes because a keyboard exists.
+**A keyboard is a source of key transitions, and nothing else.** `hal_key_event` hands out each key going down or up, in evdev's numbering, from every keyboard the board has - PS/2, virtio-input, and a USB keyboard whose driver pushes its keys in with `hal_key_push`. `hal_getchar` is the serial line alone. Which character a key types is a layout's answer, and a layout is the console server's, through the Keymap Kit (`docs/keys.md`).
 
-What a stream of characters cannot say is that a key is *held* - which is the whole of moving in a game and half of a modifier in a shortcut - so the board also hands out key transitions, `hal_key_event`, in its own numbering. `hal/hal.h` calls that a departure from this paragraph and says why; characters still come from `hal_getchar` alone.
+This said the opposite until 5 December 2026: a keyboard was "another source for `hal_getchar`", turned into characters inside Nebula through one US table, and transitions were added beside it for games. One table in the kernel meant no layouts, no dead keys and no releases a web page could see, and K2 took the characters out (`keys.md`, `testing.md` 18.1181).
 
 The pointer *does* get its own pair, and the difference is the point: a character can come from any of several sources and be the same character, so merging them costs nothing. A position is like that only when it is relative. A tablet says where it is, and two of those would be two opinions to choose between. A TrackPoint and a mouse say how far they moved, and two of those are only more movement: **the board adds every relative device into the one position it reports, and holds each one's buttons** (`hal/pc/pointer.c`). `hal_pointer_move` is that for a device whose driver is a process - the ThinkPad's USB mouse.
 

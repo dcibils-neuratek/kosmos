@@ -366,25 +366,9 @@ void net_interrupt(unsigned line);
  * whole argument. */
 void blk_interrupt(unsigned line);
 
-/*
- * One character from the keyboard, or -1 when nothing is waiting - and
- * whether there is a keyboard at all.
- *
- * A board calls this from its own `hal_getchar`, because `hal.h` says a
- * board answers from whichever of its sources has a character and the HAL
- * deliberately has no `hal_keyboard_getchar`. Both boards have the same two
- * sources and the same order: the keyboard first, since the person at the
- * screen is the more likely one to be typing.
- *
- * **Declared here because the driver that answers it is here.** It used to
- * be declared in `hal/qemu-virt/qemu-virt.h`, left behind when `input.c`
- * moved into `hal/virtio/`, and a board header is exactly where the second
- * board cannot see it: `hal/pc/uart.c` read only the 16550, so every key
- * pressed on the PC went into a virtqueue that nothing ever drained. The
- * machine booted, found a keyboard, said so, and could not be typed at.
- */
-int keyboard_getchar(void);
-
+/* Whether the board has a keyboard at all - which driver answers is the
+ * board's (`input_bind.c`). A keyboard reports keys, never characters
+ * (`hal_key_event`, `docs/keys.md` K2). */
 bool keyboard_present(void);
 
 /*

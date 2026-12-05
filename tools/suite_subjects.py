@@ -212,6 +212,12 @@ suite("x86-usb-2", "core",
       "run_x86.py parts usb_home_named, usb_sandboxes, usb_models, usb_home_large, usb_drives, usb_exfat "
       "(FAT at /Drives), flush_refused, cmdline_long, hotplug, usb_mouse(+recovers), usb_keyboard, "
       "usb_list(+none), usb_audio, pointer (PS/2)")
+suite("x86-keys", "core",
+      ["core", "server:console", "kit:keymap", "files:user/kits/console/*", "files:hal/pc/i8042*",
+       "files:hal/keys.c", "files:hal/pc/input_bind.c", "files:user/include/conproto.h",
+       "files:tools/xkb2keys.py", "files:assets/xkb/*"],
+      "run_x86.py part keys_ps2: keys typed on the PS/2 keyboard made into text by the console's "
+      "Keymap Kit (Shift, Control, the LSGT key), and a held key repeated by the console (K2)")
 suite("x86-usb-3", "core",
       [USB, "driver:usb/uac", AUDIO_X86, "program:beep", "app:mixer", "app:deskbar"],
       "run_x86.py parts usb_audio_tone, _play, _choose, _mixer, _format (USB speaker, the mix "

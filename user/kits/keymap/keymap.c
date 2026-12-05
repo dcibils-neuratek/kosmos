@@ -719,3 +719,242 @@ int keymap_repeat(struct keymap_state *st, const struct keymap *km,
         put(out, v);
     return 1;
 }
+
+uint32_t keymap_typed(const struct keymap *km, unsigned code, uint8_t mods)
+{
+    return typed(km, code, mods & (KEYMAP_SHIFT | KEYMAP_ALTGR | KEYMAP_CAPS));
+}
+
+/* The bytes ---------------------------------------------------------------- */
+
+/*
+ * What `hal/keys.c` made of a key, made from the event. The shapes and the
+ * reasons for each are that file's, kept here as they were:
+ *
+ *   an arrow, Home, End            ESC [ A        ESC [ 1 ; m A
+ *   Insert, Delete, the page keys  ESC [ 5 ~      ESC [ 5 ; m ~
+ *   F1 to F4                       ESC O P        ESC [ 1 ; m P
+ *   F5 to F12                      ESC [ 15 ~     ESC [ 15 ; m ~
+ *   Shift+Tab                      ESC [ Z
+ *   Control with a key that is     ESC [ c ; m u, `c` what the key types
+ *   not a letter, or with Shift    alone - 47 for /, 13 for Return
+ *   and a letter; Shift+Return
+ *   a character with Super, or     ESC [ 27 ; m ; c ~
+ *   with Control and Alt
+ *   Super tapped alone             ESC [ 1 ; 9 ~
+ *
+ * `m` is xterm's modifier number: 1, and 1 for Shift, 2 for Alt, 4 for
+ * Control and 8 for Super. AltGr is not in it - it chooses a character, as
+ * Shift does without being a command.
+ */
+enum {
+    K_TAB = 15,
+    K_F1 = 59, K_F10 = 68, K_F11 = 87, K_F12 = 88,
+    K_HOME = 102, K_UP, K_PAGEUP, K_LEFT, K_RIGHT, K_END, K_DOWN, K_PAGEDOWN,
+    K_INSERT, K_DELETE,
+};
+
+static size_t put_number(char *out, size_t at, uint32_t n)
+{
+    char digits[10];
+    size_t d = 0;
+
+    do {
+        digits[d++] = (char)('0' + n % 10u);
+        n /= 10u;
+    } while (n > 0 && d < sizeof digits);
+    while (d > 0)
+        out[at++] = digits[--d];
+    return at;
+}
+
+static size_t csi(char *out, uint32_t number, unsigned m, char final, bool ss3)
+{
+    size_t at = 0;
+
+    out[at++] = 0x1b;
+    if (ss3 && m == 1) {                /* F1 to F4, unmodified: ESC O P */
+        out[at++] = 'O';
+        out[at++] = final;
+        return at;
+    }
+    out[at++] = '[';
+    if (number == 0 && m > 1)
+        number = 1;
+    if (number > 0)
+        at = put_number(out, at, number);
+    if (m > 1) {
+        out[at++] = ';';
+        at = put_number(out, at, m);
+    }
+    out[at++] = final;
+    return at;
+}
+
+static size_t chord(char *out, uint32_t c, unsigned m)
+{
+    size_t at = 0;
+
+    out[at++] = 0x1b;
+    out[at++] = '[';
+    out[at++] = '2';
+    out[at++] = '7';
+    out[at++] = ';';
+    at = put_number(out, at, m);
+    out[at++] = ';';
+    at = put_number(out, at, c);
+    out[at++] = '~';
+    return at;
+}
+
+/* A key whose character is the kit's own rather than the layout's: the
+ * keypad, which the kernel's tables never gave a Control sequence. */
+static bool keypad(const struct keymap *km, unsigned code)
+{
+    const uint32_t *s = km->sym[code];
+
+    return s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0
+           && fixed_char(code) != 0;
+}
+
+static uint32_t alone(const struct keymap *km, uint32_t v)
+{
+    return (v & KEYMAP_DEAD) ? km->dead_alone[(v & ~KEYMAP_DEAD) % KEYMAP_DEADS]
+                             : v;
+}
+
+/* The sequence a key makes, or 0 bytes for a key that is a character. */
+static size_t sequence(const struct keymap *km, unsigned code, uint8_t mods,
+                       unsigned m, char *out)
+{
+    bool shift = (mods & KEYMAP_SHIFT) != 0, ctrl = (mods & KEYMAP_CONTROL) != 0;
+    uint32_t base;
+
+    switch (code) {
+    case K_UP:       return csi(out, 0, m, 'A', false);
+    case K_DOWN:     return csi(out, 0, m, 'B', false);
+    case K_RIGHT:    return csi(out, 0, m, 'C', false);
+    case K_LEFT:     return csi(out, 0, m, 'D', false);
+    case K_HOME:     return csi(out, 0, m, 'H', false);
+    case K_END:      return csi(out, 0, m, 'F', false);
+    case K_INSERT:   return csi(out, 2, m, '~', false);
+    case K_DELETE:   return csi(out, 3, m, '~', false);
+    case K_PAGEUP:   return csi(out, 5, m, '~', false);
+    case K_PAGEDOWN: return csi(out, 6, m, '~', false);
+    case K_F11:      return csi(out, 23, m, '~', false);
+    case K_F12:      return csi(out, 24, m, '~', false);
+    default:         break;
+    }
+
+    /* F1 to F10: consecutive codes, not consecutive numbers - xterm skipped
+     * 16 and 22, as the VT220 did. */
+    if (code >= K_F1 && code <= K_F10) {
+        static const unsigned char numbers[] = { 0, 0, 0, 0, 15, 17, 18, 19, 20, 21 };
+        unsigned i = code - K_F1;
+
+        if (i < 4u)
+            return csi(out, 0, m, (char)('P' + i), true);
+        return csi(out, numbers[i], m, '~', false);
+    }
+
+    /* Alt does not change it: Alt+Shift+Tab is back round the windows. */
+    if (code == K_TAB
+        && (mods & (KEYMAP_SHIFT | KEYMAP_CONTROL | KEYMAP_SUPER)) == KEYMAP_SHIFT)
+        return csi(out, 0, 1, 'Z', false);
+
+    if (keypad(km, code))
+        return 0;
+
+    base = alone(km, typed(km, code, 0));
+
+    if (ctrl && base != 0) {
+        if (!(base >= 'a' && base <= 'z'))
+            return csi(out, base == 0x0d ? 13u : base, m, 'u', false);
+        if (shift)
+            return csi(out, base, m, 'u', false);
+    }
+
+    /* Shift-Return, a key of its own: Shift only. */
+    if (base == 0x0d
+        && (mods & (KEYMAP_SHIFT | KEYMAP_ALT | KEYMAP_CONTROL | KEYMAP_SUPER)) == KEYMAP_SHIFT)
+        return csi(out, 13, m, 'u', false);
+
+    return 0;
+}
+
+size_t keymap_bytes(struct keymap_bytes_state *st, const struct keymap *km,
+                    const struct keymap_event *ev, char out[KEYMAP_BYTES_MAX])
+{
+    unsigned code = ev->code;
+    uint8_t mods = ev->mods;
+    bool down = (ev->flags & KEYMAP_DOWN) != 0;
+    bool repeat = (ev->flags & KEYMAP_REPEAT) != 0;
+    bool ctrl = (mods & KEYMAP_CONTROL) != 0, alt = (mods & KEYMAP_ALT) != 0;
+    bool super = (mods & KEYMAP_SUPER) != 0;
+    unsigned m = 1u + ((mods & KEYMAP_SHIFT) ? 1u : 0u) + (alt ? 2u : 0u)
+                 + (ctrl ? 4u : 0u) + (super ? 8u : 0u);
+    uint32_t base, ch, c;
+    size_t n, at = 0;
+
+    if (code >= KEYMAP_KEYS)
+        return 0;
+
+    /* Super: a fresh press is a fresh chance to be tapped, and a release
+     * with nothing pressed since is the tap - the menu. */
+    if (code == K_LEFTMETA || code == K_RIGHTMETA) {
+        if (down) {
+            if (!repeat)
+                st->super_used = 0;
+            return 0;
+        }
+        if (st->super_used)
+            return 0;
+        st->super_used = 1;
+        return csi(out, 1, 9, '~', false);
+    }
+
+    if (!down || modifier_bit(km, code) != 0 || code == K_CAPSLOCK)
+        return 0;
+
+    if (super)
+        st->super_used = 1;
+
+    /* A held command does not repeat: Super and Q held would close one
+     * window after another. */
+    if (repeat && (super || (ctrl && alt)))
+        return 0;
+
+    n = sequence(km, code, mods, m, out);
+    if (n > 0)
+        return n;
+
+    base = alone(km, typed(km, code, 0));
+    ch = alone(km, keymap_typed(km, code, mods));
+
+    /* Control turns a letter into the control character it names, and
+     * anything else that was not a sequence above into nothing. */
+    if (ctrl)
+        c = (base >= 'a' && base <= 'z') ? base - 'a' + 1u : 0;
+    else
+        c = ch;
+    if (c == 0)
+        return 0;
+
+    if (super)
+        return chord(out, c, 1u + 8u + (alt ? 2u : 0u));
+    if (alt && ctrl)
+        return (ch != 0) ? chord(out, ch, 7) : 0;
+
+    /* Plain, or with Shift or AltGr: what the event typed, dead keys and
+     * all - nothing while one waits. */
+    if (!ctrl && !alt) {
+        for (n = 0; n < sizeof ev->text && ev->text[n] != '\0'; n++)
+            out[at++] = (ev->text[n] == '\r') ? '\n' : ev->text[n];
+        return at;
+    }
+
+    if (c == 0x0d)
+        c = '\n';
+    utf8_put(out, KEYMAP_BYTES_MAX, &at, c);
+    return at;
+}

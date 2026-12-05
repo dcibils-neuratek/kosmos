@@ -1426,6 +1426,11 @@ SUITES = [
                         "usb_keyboard,usb_list,usb_list_none,usb_audio,"
                         "pointer"],
           x86=True),
+    # Keys made into text by the console, not by Nebula (docs/keys.md, K2):
+    # typed on the PS/2 keyboard through QEMU's monitor, Shift and Control
+    # and the key beside the left Shift, and a held key repeated.
+    Suite("x86-keys", ["python3", "tools/run_x86.py", X86, "--parts", "keys_ps2"],
+          x86=True),
     # The USB speaker's parts, out of x86-usb-2 when U10c added a fifth
     # (testing.md 18.1010): what it plays, chosen, the Mixer, and streams
     # in formats of their own; and the speaker's setting following the best

@@ -256,7 +256,8 @@ in whichever order question 2 says.
   first key, and today every keyboard is turned into characters by one US
   table inside the kernel.
 - **State**: agreed 30 November. K1, the Keymap Kit on the Mac, built 5
-  December (`testing.md` 18.1180); K2 and K3 next. Diego still has to say
+  December (`testing.md` 18.1180); K2, the characters out of Nebula, the
+  same day (18.1181); K3 next. Diego still has to say
   which three characters his key left of 1 prints.
 - **Size**: L. **Depends on**: nothing.
 
@@ -424,8 +425,9 @@ be corrected when R5 lands.
 
 - **Text Editor**, checked in `texteditor.lua:535-559`:
   - **Control-I does not make italic.** It arrives as Tab (roadmap line
-    242), so Italic is only in the menu, with no shortcut shown. It is
-    fixed by R1-5's K2.
+    242), so Italic is only in the menu, with no shortcut shown. K2 put
+    Control and `i` in the event, but the window manager reads the bytes
+    until `keys.md` K5, so it is fixed there.
   - **Tab and Shift-Tab do not indent a list item.** Nothing handles them.
   - **Control-click does not open a link.** There is no click handler for
     links.
