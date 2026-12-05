@@ -67,8 +67,6 @@ local ALLOWED = {
   ["user/bin/apps/llmmon.lua"]         = { 1, "title 24, the model's figure" },
   ["user/bin/apps/preferences.lua"]    = { 2, "title 15 and 25, the scale's preview" },
   ["user/lib/ui.lua"]                  = { 1, "title 24, the model face of ui.models" },
-  ["user/lib/sysmon/overview.lua"]     = { 2, "title 17 and 20, a gauge's name and figure" },
-  ["user/lib/sysmon/cpu.lua"]          = { 1, "title 21, the processor's name" },
   ["user/installed/JetSki/startpage.lua"] = { 1, "title 26, the start page's clock" },
 }
 

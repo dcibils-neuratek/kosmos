@@ -63,8 +63,10 @@ function M.new(spec)
   local P = spec.processor or cpu_page.processor(S.cores)
   local CORES = S.cores
 
-  local NAME_FACE = ui.sized("title", 17)
-  local BIG_FACE = ui.sized("title", 20)
+  -- The type scale (`hig.md` 11a): a tile's kind in the title face, and
+  -- its numbers now in `display`, the drawing's 22 (`docs/sysmonitor.html`).
+  local NAME_FACE = ui.type("title")
+  local BIG_FACE = ui.type("display")
   local LH, NH, UH = gfx.height("label"), gfx.height(NAME_FACE), gfx.height("ui")
   local TOP_H = math.max(PIC, NH + UH + UH)
   local NUMS_H = LH + UH + 8

@@ -245,7 +245,9 @@ function M.new(spec)
   local GRAPH_TOP = 22                  -- a graph's line of words above it
   local GAP_X, GAP_Y = 12, 12
   local DIE      = 64                   -- the chip with its maker's mark (13 October, "B for the chip")
-  local CHIP_FACE = ui.sized("title", 21)
+  -- The model and the figure beside it in the type scale's `display`, the
+  -- drawing's 21 (`docs/sysmonitor.html`, `hig.md` 11a).
+  local CHIP_FACE = ui.type("display")
   -- Its model, its facts and its features' line, and 13 above and below,
   -- and at least the chip and 13 above and below it.
   local CHIP_H   = math.max(26 + gfx.height(CHIP_FACE) + gfx.height("ui")

@@ -1,3 +1,6 @@
+0.12.255
+System Monitor: the figures and the processor's name in the large sizes of its drawing.
+
 0.12.254
 Appearance: one scale of type sizes, so small words and large figures match in every window.
 

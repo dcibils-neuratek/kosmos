@@ -48243,3 +48243,17 @@ passing on nothing.
 The whole gate: 3 of 168 failed - x86-glass, its guest no prompt in 150 s;
 x86-wifi, the open network not joined; x86-film-load, its input dry once.
 All three pass alone.
+
+## 18.1160 System Monitor on the type scale
+
+`hig.md` 11a, the first two files off `tools/test_typescale.lua`'s list.
+Put beside `docs/sysmonitor.html` in QEMU: the drawing gives a tile's
+name 17, its figures 22 and the processor's model 21, in CSS - which the
+code had carried across as the same numbers, where a size here is 1.30
+times the CSS it matches (`theme.lua`). So the figures and the model are
+`display` (28) now, and the tile's kind, the title since `uireview.md`
+took the small capitals away, is the title face at 18. Both pages lay
+themselves out from `gfx.height`, and looked at after: the overview's
+"4%" stands above its "busy", and the processor's name heads its page.
+The list is five files.
+
