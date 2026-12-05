@@ -48663,3 +48663,26 @@ System Monitor in 6 or 7 frames each under TCG.
 The gate at 0.12.271, its plan for the scene, the window server and the
 window manager: 198 of 200 in 1291 s; `x86-glass` (its boot) and
 `x86-ntfs` (hung) failed under the load and passed alone, in 78 s.
+
+## 18.1177 A window closing (A5c)
+
+`astra.md` 4.4. A window closing is the opening run backwards from its
+last picture: to 96 per cent and transparent in 120 ms. It leaves the
+window list at once - nothing clicks or types into it, and the Deskbar
+no longer lists it - and its picture is kept as a ghost (`motion.ghosts`)
+the scene draws above every window, rounded, at the ghost's opacity;
+when it has faded, what it held is let go: the compositing surface and
+the application's own regions, which `handlers.close` gave back at once
+before and now hands to `OUT.let_go`, called then or at the end. Every
+path that closes a window goes through `handlers.close`, so a process
+that dies fades out too. Ordinary windows only, as for opening; Reduce
+motion lets go at once.
+
+`x86-motion` (22 checks, 5 new) closes Calculator with the request the
+kit sends: it left the list, faded in 10 frames over 129 ms, and under
+Reduce motion a second one closed with no motion.
+
+The gate at 0.12.272, its plan for the window manager: 173 of 176 in
+1055 s; `x86-ssh` (an scp short), `x86-dock-1` (the Preferences resize
+check) and `x86-usb-3` (QEMU starving the speaker's TDs) failed under
+the load and passed alone, in 280 s.

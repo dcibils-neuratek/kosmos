@@ -2467,6 +2467,7 @@ OUT.motion = use("/Kosmos/Libraries/wm/motion.lua"){
   hz = COUNTER_HZ,
   add_damage = add_damage,
   damage_window = function(win) add_damage(OUT.shadowed(win)) end,
+  shadowed = function(r) return OUT.shadowed(r) end,
   size = function() return W, H end,
 }
 OUT.motion.reduce = OUT.want_reduce_motion or false
@@ -2744,7 +2745,9 @@ function OUT.describe()
   local count = order and #order or #windows
   local front = focused_window()
 
-  scene:windows(count)
+  local ghosts = OUT.motion.ghosts
+
+  scene:windows(count + #ghosts)
 
   for k = 1, count do
     local i = order and order[k] or k
@@ -2841,6 +2844,19 @@ function OUT.describe()
     local rim = win.rim
 
     if rim and win.blend then scene:shape(k, rim.x, rim.y, rim.w, rim.h, rim.r) end
+  end
+
+  -- Windows closing (A5c), above the rest: each one's last picture,
+  -- shrinking and fading, rounded as it was.
+  for j, g in ipairs(ghosts) do
+    local win = g.win
+    local gx, gy, gw, gh, alpha = OUT.motion.ghost_look(g)
+    local shown = win.shared and win.shared[win.shared.live] or win.surface
+    local lower = win.menubar and (win.h - win.menubar.h) or win.h
+
+    scene:window(count + j, gx, gy, gw, gh, 4, pic(shown),
+                 win.src_w or win.w, win.src_h or lower)
+    scene:fade(count + j, alpha)
   end
 
   scene:menus(#menus)
@@ -6911,7 +6927,29 @@ handlers.close = function(req)
     end
   end
 
+  --
+  -- **Closing with motion** (A5c): an ordinary window that was on the
+  -- screen fades and shrinks out from its last picture, above the others,
+  -- and only then gives its memory back (`OUT.let_go`). It has left the
+  -- list already: nothing clicks or types into it, and nothing asks.
+  --
+  if OUT.opens(win) and not win.hidden and win.drawn ~= false
+     and OUT.motion.close(win, OUT.let_go) then
+    return { ok = true }
+  end
+
+  OUT.let_go(win)
+  return { ok = true }
+end
+
+--
+-- What a window that has gone was holding: its compositing surface, and
+-- the regions the application drew into. At once when it closes, or when
+-- its closing motion ends (`motion.lua`).
+--
+function OUT.let_go(win)
   if win.surface then win.surface:free() end
+  win.surface = nil
 
   --
   -- **And the application's own region, which this process was holding.**
@@ -6950,8 +6988,6 @@ handlers.close = function(req)
     OUT.let_go_buffers(win.inset)
     win.inset = nil
   end
-
-  return { ok = true }
 end
 
 

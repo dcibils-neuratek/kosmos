@@ -22,6 +22,11 @@
 -- the smaller rectangle at the opacity (`sc:fade`), letting what is under
 -- it show; its shadow, lights and inset come once it is all there.
 --
+-- **A window closing: the reverse, from its last picture**, in 120 ms. It
+-- has left the window list at once - nothing clicks into it - and its
+-- picture is kept, drawn above the other windows, until it has faded;
+-- then what it held is let go.
+--
 -- **Reduce motion** (Appearance) makes every one of them a cut: nothing
 -- starts, and the window is simply gone or back.
 --
@@ -35,6 +40,7 @@ return function(ctx)
     OUTLINE_S = 0.200,         -- minimise and restore
     OPEN_S = 0.150,            -- a window opening
     OPEN_FROM = 0.96,          -- the size it opens from
+    CLOSE_S = 0.120,           -- a window closing
     EDGE = 2,                  -- the outline's thickness, as a drag's
 
     reduce = false,            -- Appearance's Reduce motion
@@ -44,6 +50,10 @@ return function(ctx)
     -- Windows opening: win -> { at, frames }. Weak, so a window that goes
     -- while it opens takes its entry with it.
     opening = setmetatable({}, { __mode = "k" }),
+
+    -- Windows closing: { win, at, x, y, w, h, frames, done }, drawn above
+    -- the rest until they have faded, then let go.
+    ghosts = {},
   }
 
   local function damage(o)
@@ -121,7 +131,7 @@ return function(ctx)
 
   -- Whether a pass should come soon: something is moving.
   function motion.busy()
-    return motion.run ~= nil or next(motion.opening) ~= nil
+    return motion.run ~= nil or next(motion.opening) ~= nil or #motion.ghosts > 0
   end
 
   -- A window first shown: it opens, unless motion is reduced.
@@ -138,6 +148,33 @@ return function(ctx)
     local o = motion.opening[win]
 
     if o then o.keys = o.keys + 1 end
+  end
+
+  --
+  -- A window closing: kept as a ghost until it has faded, then `done(win)`
+  -- lets it go. False under Reduce motion, and the caller lets it go now.
+  --
+  function motion.close(win, done)
+    if motion.reduce then return false end
+
+    motion.opening[win] = nil
+    motion.ghosts[#motion.ghosts + 1] = { win = win, at = sys.ticks(), frames = 0,
+                                          x = win.x, y = win.y, w = win.w, h = win.h,
+                                          done = done }
+    print(("wm: motion close %s"):format(tostring(win.title)))
+    return true
+  end
+
+  -- How a ghost is drawn now: its rectangle and opacity.
+  function motion.ghost_look(g)
+    local t = math.min(1, (sys.ticks() - g.at) / (motion.CLOSE_S * motion.HZ))
+    local k = ease(math.max(0, t))
+    local s = 1 - (1 - motion.OPEN_FROM) * k
+    local w, h = math.floor(g.w * s + 0.5), math.floor(g.h * s + 0.5)
+
+    g.frames = g.frames + 1
+    return g.x + (g.w - w) // 2, g.y + (g.h - h) // 2, w, h,
+           math.max(1, math.min(254, math.floor(255 * (1 - k))))
   end
 
   --
@@ -174,6 +211,19 @@ return function(ctx)
         motion.opening[win] = nil
         print(("wm: motion open %s done, %d frames in %d ms, %d keys"):format(
               tostring(win.title), o.frames, (now - o.at) * 1000 // motion.HZ, o.keys))
+      end
+    end
+
+    for i = #motion.ghosts, 1, -1 do
+      local g = motion.ghosts[i]
+
+      ctx.add_damage(ctx.shadowed(g))
+
+      if now - g.at >= motion.CLOSE_S * motion.HZ then
+        table.remove(motion.ghosts, i)
+        print(("wm: motion close %s done, %d frames in %d ms"):format(tostring(g.win.title),
+              g.frames, (now - g.at) * 1000 // motion.HZ))
+        g.done(g.win)
       end
     end
 

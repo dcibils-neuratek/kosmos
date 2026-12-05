@@ -20,6 +20,12 @@ A5b, a window opening:
      catches up.
   5. Under Reduce motion, a window opens as a cut.
 
+A5c, a window closing:
+
+  6. **Calculator closed** fades and shrinks out from its last picture, in
+     frames, after it has left the window list; under Reduce motion the
+     second one closes as a cut.
+
 Usage: run_motion.py IMAGE
 """
 
@@ -47,14 +53,14 @@ import run_servers as S                                     # noqa: E402
 
 # Tracker, which the boot opens, put away or raised again by its handle from
 # the window manager's list - the requests the Deskbar's button sends.
-def ask(what):
+def ask(what, title="Tracker"):
     return ('local r = fs.send("/Running/wm", { type = "windows" }) or {}\n'
             'for _, w in ipairs(r.windows or {}) do\n'
-            '  if w.title == "Tracker" then\n'
+            '  if w.title == "%s" then\n'
             '    local a, why = fs.send("/Running/wm", { type = "%s", window = w.handle })\n'
             '    print("%s " .. tostring(a and a.ok) .. " " .. tostring(a and a.error or why))\n'
             '  end\n'
-            'end\n') % (what, what.upper())
+            'end\n') % (title, what, what.upper())
 
 LAUNCH = ('print("LAUNCH " .. tostring(fs.send("/Running/wm", '
           '{ type = "launch", program = "/Kosmos/Apps/calc.lua" }).ok))\n')
@@ -104,7 +110,8 @@ def main():
         session = S.connect(telnet)
 
         for name, text in (("raise", ask("raise")), ("minimise", ask("minimise")),
-                           ("reduce", REDUCE), ("launch", LAUNCH)):
+                           ("reduce", REDUCE), ("launch", LAUNCH),
+                           ("close", ask("close", "Calculator"))):
             session.put(text.encode(), "/Temporary/%s.lua" % name)
 
         width, height, _ = R.parse_ppm(guest.screendump())
@@ -183,6 +190,19 @@ def main():
               f"a key pressed as it opened did not reach it while it opened: {said['open']}")
         time.sleep(1)
 
+        # ---- 6: and closing it ----
+        mark = len(guest.seen)
+        said["close"] = session.run("/Temporary/close.lua").decode(errors="replace").strip()
+        closing = line(r"wm: motion close Calculator\r?\n", mark, 10)
+        closed = line(r"wm: closed Calculator", mark, 10)
+        close_done = line(r"wm: motion close Calculator done, (\d+) frames in (\d+) ms", mark, 10)
+        said["close done"] = close_done.group(0).strip() if close_done else None
+        check(closed is not None, f"Calculator did not close: {said['close']}")
+        check(closing is not None, "Calculator closed with no motion")
+        check(close_done is not None and int(close_done.group(1)) >= 2,
+              f"the closing drew no frames: {said['close done']}")
+        time.sleep(1)
+
         # ---- 3: Reduce motion makes it a cut ----
         mark = len(guest.seen)
         said["reduce"] = session.run("/Temporary/reduce.lua").decode(errors="replace").strip()
@@ -207,6 +227,15 @@ def main():
         check(cut_open is not None, "Calculator did not open under Reduce motion")
         check("wm: motion open" not in guest.seen[mark:],
               "a window opened with motion under Reduce motion")
+
+        mark = len(guest.seen)
+        session.run("/Temporary/close.lua")
+        cut_close = line(r"wm: closed Calculator", mark, 10)
+        time.sleep(1.5)
+        guest._read_available()
+        check(cut_close is not None, "Calculator did not close under Reduce motion")
+        check("wm: motion close" not in guest.seen[mark:],
+              "a window closed with motion under Reduce motion")
     finally:
         guest._read_available()
         with open("build/x86_64/motion-guest.log", "w") as f:

@@ -1138,8 +1138,11 @@ scene or the window manager, which every application stands on.
    (`sc_window.opacity`, `sc:fade`, on the wire in `ws_scene_window`),
    its picture stretched to the smaller rectangle at it, letting what is
    under it show, with no shadow, lights or inset until it is all there.
-   Next: windows closing (A5c), from their last picture, then menus and
-   panels fading (A5d). *Test*: `x86-motion`, the outline into the button
+   **A5c built in 0.12.272** (18.1177): a window closing, from its last
+   picture to 96% and transparent in 120 ms - out of the window list at
+   once, its picture kept above the others as a ghost until it has
+   faded, then its memory let go (`OUT.let_go`). Next: menus and panels
+   fading (A5d). *Test*: `x86-motion`, the outline into the button
    the bar sent and back, none under Reduce motion, and a window opening
    in frames with a key pressed as it starts reaching it while it opens;
    `test_draw`'s faded window; to come, `frames` during an open on the

@@ -1,3 +1,6 @@
+0.12.272
+Closing a window: it fades out and shrinks a little as it goes.
+
 0.12.271
 Opening a window: it grows into place from slightly smaller and fades in, and takes your typing from the first moment.
 
