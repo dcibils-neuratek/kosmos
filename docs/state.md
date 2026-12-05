@@ -34,8 +34,19 @@ Since 0.12.257, in order:
   wallpaper's glass in every look; popups (the launcher pad, quick
   settings) and the switcher too.
 
-**Next**: A5, motion - the minimise outline, windows opening and closing,
-*Reduce motion* (`astra.md` 4.4). Waiting on Diego: whether Servers'
+- **A5, motion** (0.12.270-0.12.274, `astra.md` 4.4): minimising and
+  raising draw an outline between the window and its place on the dock
+  or bar (200 ms); a window opens from 0.96 and fades in (150 ms) and
+  closes as a fading ghost (120 ms); menus fade in (80 ms), popups rise
+  8 px as they fade (120 ms) and a banner slides in from the right
+  (160 ms). Faded windows, menus and panels are drawn by the scene at an
+  alpha. Appearance's *Reduce motion* cuts every one. Held by
+  `x86-motion` (26 checks) and `test_draw`'s fades. Magnet's preview is
+  still an outline, with no fade.
+
+**Next**: Release 1 (`release1.md` 6) - phase 1's keys K1-K3, time
+T2-T5 and the clipboard C1-C4, then Wi-Fi's W2, W7 and W8 and
+Bluetooth's B6 and B3. Waiting on Diego: whether Servers'
 tile is a switch or opens the window (`quicksettings.md`, *A question
 from Q3*); the sidebar's chosen-row style and the radius departures
 (`astra.md`); the launcher pad; the two Write questions and the Kosmos
